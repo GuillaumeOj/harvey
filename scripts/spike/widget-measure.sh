@@ -130,7 +130,8 @@ save log < "$work/log-raw.txt"
 
 # Timings from the log points (SpikeStore.logPoint): per intent, perform → FFI return →
 # reload requested → next getTimeline completion. The extension pid tells cold from warm.
-python3 -I - "$work/log.ndjson" > "$work/latency.txt" <<'PY'
+# Non-fatal: a parse failure must not discard the memory, jetsam and same-path evidence below.
+python3 -I - "$work/log.ndjson" > "$work/latency.txt" <<'PY' || echo "latency analysis failed (see log.txt)" >> "$work/latency.txt"
 import json, statistics, sys
 from datetime import datetime
 events = []
