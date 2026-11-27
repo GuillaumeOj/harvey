@@ -56,7 +56,8 @@ pub enum FfiError {
     /// SQLite / IO error. `key` is a stable short code, never user data or paths.
     #[error("storage error: {key}")]
     Storage { key: String },
-    /// Panic or invariant violation caught at the boundary.
+    /// Reserved for #87: nothing returns it yet. With `panic = "unwind"`, UniFFI reports a Rust
+    /// panic to Swift as its own internal error (not this variant), and `abort` kills the process.
     #[error("internal error")]
     Internal,
 }
