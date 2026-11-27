@@ -37,6 +37,28 @@ Bundles land in `target/release/bundle/macos/`. Both are release builds: no devt
 server origin in the navigation allow-list. A `--debug` bundle (`tauri build --debug`) with the production identifier
 hits the dev-identifier guard and refuses to start: add the dev overlay.
 
+## Release build
+
+`scripts/release/build.sh` builds the unsigned release: it produces `Harvey.app`, a zip and a checksum file in `dist/`:
+
+```sh
+scripts/release/build.sh                      # channel "release": Harvey.app, com.harvey
+HARVEY_CHANNEL=dev scripts/release/build.sh   # channel "dev": Harvey Dev.app, com.harvey.dev
+```
+
+Outputs, all in `dist/`:
+
+- `Harvey-<version>-arm64-unsigned.zip`
+- `SHA256SUMS`
+- `Harvey.app` (not uploaded by CI)
+
+With `HARVEY_CHANNEL=dev` the names become `Harvey Dev.app` and `Harvey-Dev-<version>-arm64-unsigned.zip`.
+
+In CI, the `build-macos` job (`.github/workflows/ci.yml`) runs the script on `macos-15` for every pull request and push
+to `main`. It uploads the zip and `SHA256SUMS` as the `harvey-macos-unsigned` artifact, kept 5 days. Signing and
+notarization are not part of this job. The script's options, steps and checks are described in
+[`scripts/release/README.md`](../scripts/release/README.md).
+
 ## Rust checks
 
 See `docs/architecture.md` › Commands. In short, from the repo root:
