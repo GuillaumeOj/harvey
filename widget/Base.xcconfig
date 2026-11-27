@@ -1,0 +1,7 @@
+// SPIKE(#26): shared settings for the widget spike. Local.xcconfig is optional and
+// git-ignored: it holds DEVELOPMENT_TEAM for signed builds.
+#include? "Local.xcconfig"
+
+// The App Group, read at runtime from Info.plist (HarveyAppGroup) and granted by the
+// entitlements as $(TeamIdentifierPrefix)com.harvey.dev.
+HARVEY_APP_GROUP = $(DEVELOPMENT_TEAM).com.harvey.dev
