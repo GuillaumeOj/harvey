@@ -2,7 +2,8 @@
 # Shared helpers for the release steps. Sourced by every step, never run directly.
 #
 # After sourcing, a step calls `release_init` to validate HARVEY_CHANNEL / HARVEY_VERSION and set:
-#   ROOT DIST TARGET CHANNEL VERSION APP_NAME APP BUNDLE_ID URL_SCHEME ZIP_NAME TAURI_CONF_ARGS
+#   CHANNEL APP_NAME BUNDLE_ID URL_SCHEME URL_TYPES_JSON TAURI_CONF_ARGS APP CONTENTS PLIST VERSION ZIP_NAME
+# Set on source: ROOT DIST TARGET MCP_BIN CALENDARS_USAGE REMINDERS_USAGE MIN_MACOS.
 # shellcheck disable=SC2034 # the variables set here are used by the steps that source this file
 set -euo pipefail
 
@@ -28,8 +29,6 @@ require_macos() {
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DIST="${ROOT}/dist"
 TARGET="aarch64-apple-darwin"
-TAURI_CONF="${ROOT}/crates/harvey-app/tauri.conf.json"
-TAURI_DEV_CONF="${ROOT}/crates/harvey-app/tauri.dev.conf.json"
 MCP_BIN="${ROOT}/target/${TARGET}/release/harvey-mcp"
 
 # The French usage strings (Info.plist and fr.lproj/InfoPlist.strings).
@@ -43,13 +42,13 @@ load_channel() {
   case "${CHANNEL}" in
     release)
       URL_SCHEME="harvey"
+      conf="${ROOT}/crates/harvey-app/tauri.conf.json"
       TAURI_CONF_ARGS=()
-      conf="${TAURI_CONF}"
       ;;
     dev)
       URL_SCHEME="harvey-dev"
-      TAURI_CONF_ARGS=(--config "${TAURI_DEV_CONF}")
-      conf="${TAURI_DEV_CONF}"
+      conf="${ROOT}/crates/harvey-app/tauri.dev.conf.json"
+      TAURI_CONF_ARGS=(--config "${conf}")
       ;;
     *) die "HARVEY_CHANNEL must be 'release' or 'dev' (got '${CHANNEL}')" ;;
   esac
@@ -57,6 +56,11 @@ load_channel() {
   APP_NAME="$(jq -er '.productName' "${conf}")" || die "no productName in ${conf}"
   BUNDLE_ID="$(jq -er '.identifier' "${conf}")" || die "no identifier in ${conf}"
   APP="${DIST}/${APP_NAME}.app"
+  CONTENTS="${APP}/Contents"
+  PLIST="${CONTENTS}/Info.plist"
+  # The CFBundleURLTypes value 30 writes and 40 expects.
+  URL_TYPES_JSON="$(jq -cn --arg id "${BUNDLE_ID}" --arg scheme "${URL_SCHEME}" \
+    '[{CFBundleURLName: $id, CFBundleURLSchemes: [$scheme]}]')"
 }
 
 load_version() {
@@ -75,6 +79,14 @@ release_init() {
   require_tool jq cargo
   load_channel
   load_version
+}
+
+# True when the bundle carries a resource seal. Output is captured before grep: `cmd | grep -q` would SIGPIPE cmd
+# on an early match, and pipefail would turn the match into a failure.
+has_seal() {
+  local info
+  info="$(codesign -dv "$1" 2>&1 || true)"
+  grep -q '^Sealed Resources version' <<<"${info}"
 }
 
 require_app() {

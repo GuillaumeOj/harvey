@@ -9,21 +9,17 @@ require_tool plutil install
 require_app
 [[ -f "${MCP_BIN}" ]] || die "${MCP_BIN} not found: run 20-build-mcp.sh first"
 
-contents="${APP}/Contents"
-plist="${contents}/Info.plist"
-[[ -f "${plist}" ]] || die "${plist} not found: run 10-build-app.sh first"
+[[ -f "${PLIST}" ]] || die "${PLIST} not found: run 10-build-app.sh first"
 
 log "copy harvey-mcp into Contents/MacOS"
-install -m 755 "${MCP_BIN}" "${contents}/MacOS/harvey-mcp"
+install -m 755 "${MCP_BIN}" "${CONTENTS}/MacOS/harvey-mcp"
 
 log "patch Info.plist"
-plutil -replace NSCalendarsFullAccessUsageDescription -string "${CALENDARS_USAGE}" "${plist}"
-plutil -replace NSRemindersFullAccessUsageDescription -string "${REMINDERS_USAGE}" "${plist}"
-url_types="$(jq -cn --arg id "${BUNDLE_ID}" --arg scheme "${URL_SCHEME}" \
-  '[{CFBundleURLName: $id, CFBundleURLSchemes: [$scheme]}]')"
-plutil -replace CFBundleURLTypes -json "${url_types}" "${plist}"
-plutil -replace LSMinimumSystemVersion -string "${MIN_MACOS}" "${plist}"
-plutil -replace CFBundleDevelopmentRegion -string "fr" "${plist}"
+plutil -replace NSCalendarsFullAccessUsageDescription -string "${CALENDARS_USAGE}" "${PLIST}"
+plutil -replace NSRemindersFullAccessUsageDescription -string "${REMINDERS_USAGE}" "${PLIST}"
+plutil -replace CFBundleURLTypes -json "${URL_TYPES_JSON}" "${PLIST}"
+plutil -replace LSMinimumSystemVersion -string "${MIN_MACOS}" "${PLIST}"
+plutil -replace CFBundleDevelopmentRegion -string "fr" "${PLIST}"
 
 # .strings escaping: backslash and double quote. The texts hold neither today; escape anyway.
 strings_escape() {
@@ -32,7 +28,7 @@ strings_escape() {
 }
 
 log "write fr.lproj/InfoPlist.strings"
-lproj="${contents}/Resources/fr.lproj"
+lproj="${CONTENTS}/Resources/fr.lproj"
 mkdir -p "${lproj}"
 {
   printf '/* Usage strings shown by macOS when Harvey asks for access (SPEC §6.6). */\n'

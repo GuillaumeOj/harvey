@@ -8,10 +8,8 @@ release_init
 require_tool plutil lipo codesign strings
 require_app
 
-contents="${APP}/Contents"
-plist="${contents}/Info.plist"
-strings_file="${contents}/Resources/fr.lproj/InfoPlist.strings"
-mcp="${contents}/MacOS/harvey-mcp"
+strings_file="${CONTENTS}/Resources/fr.lproj/InfoPlist.strings"
+mcp="${CONTENTS}/MacOS/harvey-mcp"
 
 fail() {
   printf '[%s] FAIL [check %s] %s\n' "${STEP}" "$1" "$2" >&2
@@ -19,10 +17,10 @@ fail() {
 }
 pass() { log "ok   [check $1]"; }
 
-plist_get() { plutil -extract "$1" raw -o - "${plist}" 2>/dev/null || true; }
+plist_get() { plutil -extract "$1" raw -o - "${PLIST}" 2>/dev/null || true; }
 
 # 1. plutil -lint
-for f in "${plist}" "${strings_file}"; do
+for f in "${PLIST}" "${strings_file}"; do
   [[ -f "${f}" ]] || fail "1: plutil -lint" "${f#"${DIST}/"} is missing"
   plutil -lint -s "${f}" >/dev/null 2>&1 || fail "1: plutil -lint" "${f#"${DIST}/"} is not valid"
 done
@@ -38,9 +36,8 @@ expect_key NSCalendarsFullAccessUsageDescription "${CALENDARS_USAGE}"
 expect_key NSRemindersFullAccessUsageDescription "${REMINDERS_USAGE}"
 expect_key LSMinimumSystemVersion "${MIN_MACOS}"
 expect_key CFBundleDevelopmentRegion "fr"
-url_types="$(plutil -extract CFBundleURLTypes json -o - "${plist}" 2>/dev/null || true)"
-jq -e --arg id "${BUNDLE_ID}" --arg scheme "${URL_SCHEME}" \
-  '. == [{CFBundleURLName: $id, CFBundleURLSchemes: [$scheme]}]' <<<"${url_types:-null}" >/dev/null 2>&1 ||
+url_types="$(plutil -extract CFBundleURLTypes json -o - "${PLIST}" 2>/dev/null || true)"
+jq -e --argjson want "${URL_TYPES_JSON}" '. == $want' <<<"${url_types:-null}" >/dev/null 2>&1 ||
   fail "2: Info.plist keys" "CFBundleURLTypes is '${url_types}', expected one entry ${BUNDLE_ID} / ${URL_SCHEME}"
 pass "2: Info.plist keys (scheme ${URL_SCHEME})"
 
@@ -52,7 +49,7 @@ pass "4: harvey-mcp"
 # 3. arm64 only
 main_exe_name="$(plist_get CFBundleExecutable)"
 [[ -n "${main_exe_name}" ]] || fail "3: lipo -archs" "CFBundleExecutable is missing"
-main_exe="${contents}/MacOS/${main_exe_name}"
+main_exe="${CONTENTS}/MacOS/${main_exe_name}"
 for bin in "${main_exe}" "${mcp}"; do
   archs="$(lipo -archs "${bin}" 2>/dev/null || true)"
   [[ "${archs}" == "arm64" ]] || fail "3: lipo -archs" "${bin#"${APP}/"} is '${archs}', expected exactly arm64"
@@ -79,36 +76,28 @@ if strings -a "${main_exe}" | grep -i 'webdriver' >/dev/null; then
 fi
 pass "6: no e2e/devtools"
 
-# 7. Code signature status.
-# The pipeline signs nothing (60-sign.sh is #116). But ld always gives an arm64 Mach-O an ad-hoc "linker-signed"
-# signature, which the kernel needs to run it, and which binds neither Info.plist nor resources. On a bundle whose
-# executable is linker-signed, `codesign --verify` reports "code has no resources but signature indicates they must
-# be present": that is the expected unsigned state, not a broken seal. So the check accepts:
-#   - `codesign --verify` passes, or reports "not signed at all";
-#   - or the bundle has no sealed resources and every Mach-O in Contents/MacOS is linker-signed (or unsigned), and
-#     its own signature still matches its code (`codesign --verify` on it passes or only reports "no resources").
-# It fails when the bundle carries a seal that does not verify (for example one the Info.plist patch broke), or when a
-# binary was modified after linking ("invalid signature": the kernel would kill it at launch).
+# 7. Code signature status. Nothing is signed, but ld gives every arm64 Mach-O an ad-hoc "linker-signed" signature
+# with no sealed resources, so `codesign --verify` on the bundle reports "code has no resources…": that is the expected
+# unsigned state. See README › "Signing: why check 7 accepts a linker-signed bundle".
+check7="7: code signature"
 if verify_out="$(codesign --verify --strict "${APP}" 2>&1)"; then
-  pass "7: code signature (valid signature)"
+  pass "${check7} (valid signature)"
 elif grep -q 'not signed at all' <<<"${verify_out}"; then
-  pass "7: code signature (not signed at all)"
+  pass "${check7} (not signed at all)"
+elif has_seal "${APP}"; then
+  fail "${check7}" "the bundle is sealed but the seal does not verify: ${verify_out}"
 else
-  if codesign -dv "${APP}" 2>&1 | grep '^Sealed Resources version' >/dev/null; then
-    fail "7: code signature" "the bundle is sealed but the seal does not verify: ${verify_out}"
-  fi
-  for bin in "${contents}"/MacOS/*; do
+  for bin in "${CONTENTS}"/MacOS/*; do
     info="$(codesign -dv "${bin}" 2>&1 || true)"
-    if ! grep -q 'not signed at all' <<<"${info}" && ! grep -q 'flags=.*linker-signed' <<<"${info}"; then
-      fail "7: code signature" "${bin#"${APP}/"} has a signature that is not linker-signed and does not verify"
-    fi
-    if ! bin_out="$(codesign --verify --strict "${bin}" 2>&1)" &&
-      ! grep -q -e 'not signed at all' -e 'code has no resources but signature indicates they must be present' \
-        <<<"${bin_out}"; then
-      fail "7: code signature" "${bin#"${APP}/"} does not verify: ${bin_out}"
-    fi
+    grep -q -e 'not signed at all' -e 'flags=.*linker-signed' <<<"${info}" ||
+      fail "${check7}" "${bin#"${APP}/"} has a signature that is not linker-signed and does not verify"
+    # The binary's own signature must still match its code (a post-link edit makes the kernel kill it).
+    bin_out="$(codesign --verify --strict "${bin}" 2>&1)" ||
+      grep -q -e 'not signed at all' -e 'code has no resources but signature indicates they must be present' \
+        <<<"${bin_out}" ||
+      fail "${check7}" "${bin#"${APP}/"} does not verify: ${bin_out}"
   done
-  pass "7: code signature (unsealed, linker-signed ad-hoc binaries only)"
+  pass "${check7} (unsealed, linker-signed ad-hoc binaries only)"
 fi
 
 # 8. Bundle tree
