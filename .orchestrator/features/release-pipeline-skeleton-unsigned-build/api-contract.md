@@ -12,8 +12,9 @@ scripts/release/build.sh            # from the repo root (it works from any dire
 - Exit `0` on success. Non-zero on any failure, with the reason on stderr.
 - It needs only the tools on a `macos-15` GitHub runner after `setup-bun` and `rustup`: `bun`, `cargo` (toolchain from
   `rust-toolchain.toml`, target `aarch64-apple-darwin`), Xcode CLT (`plutil`, `lipo`, `ditto`, `codesign`, `strings`),
-  `shasum`, `jq`. It does not install tools itself, except `bun install --frozen-lockfile` and the `rustup` toolchain
-  (installed when `cargo` first runs).
+  `shasum`, `jq`. It does not install tools itself, except `bun install --frozen-lockfile`. CI runs
+  `rustup toolchain install` (it reads `rust-toolchain.toml`) before `build.sh`. Locally, the rustup proxy installs
+  the pinned toolchain on the first `cargo` call.
 - It uses no secret and no network beyond the bun and crates.io registries.
 
 ## Environment
