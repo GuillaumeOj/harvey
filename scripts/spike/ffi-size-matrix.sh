@@ -23,10 +23,10 @@ fi
 variants="async sync"; ltos="off thin fat"; opts="3 s z"; panics="unwind abort"
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --variants) variants="$2"; shift 2 ;;
-    --lto) ltos="$2"; shift 2 ;;
-    --opt) opts="$2"; shift 2 ;;
-    --panic) panics="$2"; shift 2 ;;
+    --variants) variants="${2:?--variants needs a value}"; shift 2 ;;
+    --lto) ltos="${2:?--lto needs a value}"; shift 2 ;;
+    --opt) opts="${2:?--opt needs a value}"; shift 2 ;;
+    --panic) panics="${2:?--panic needs a value}"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -47,7 +47,8 @@ features_for() {
 
 build() { # variant lto opt panic
   local opt_value="$3"
-  [[ "$opt_value" == 3 ]] || opt_value="\"$opt_value\""
+  # Numeric levels are TOML integers; only "s" and "z" are strings.
+  [[ "$opt_value" =~ ^[0-9]+$ ]] || opt_value="\"$opt_value\""
   # shellcheck disable=SC2046
   CARGO_TARGET_DIR="$target_dir" cargo build -q -p harvey-ffi --profile ffi-size --locked \
     --target "$target" $(features_for "$1") \

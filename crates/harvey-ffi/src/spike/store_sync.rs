@@ -5,7 +5,7 @@
 //! `harvey-core`'s sqlx repositories.
 
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 
@@ -41,7 +41,7 @@ impl Store {
     }
 
     pub(crate) fn get(&self) -> Result<i64, FfiError> {
-        let conn = self.conn.lock().map_err(|_| FfiError::Internal)?;
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         let value = conn
             .query_row(SELECT_VALUE, [], |row| row.get(0))
             .optional()
@@ -50,7 +50,7 @@ impl Store {
     }
 
     pub(crate) fn increment(&self) -> Result<i64, FfiError> {
-        let mut conn = self.conn.lock().map_err(|_| FfiError::Internal)?;
+        let mut conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| storage("begin"))?;
@@ -62,14 +62,14 @@ impl Store {
     }
 
     pub(crate) fn user_version(&self) -> Result<i64, FfiError> {
-        let conn = self.conn.lock().map_err(|_| FfiError::Internal)?;
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         conn.query_row(USER_VERSION, [], |row| row.get(0))
             .map_err(|_| storage("user_version"))
     }
 
     #[cfg(test)]
     pub(crate) fn set_user_version(&self, version: i64) -> Result<(), FfiError> {
-        let conn = self.conn.lock().map_err(|_| FfiError::Internal)?;
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         conn.pragma_update(None, "user_version", version)
             .map_err(|_| storage("user_version"))
     }

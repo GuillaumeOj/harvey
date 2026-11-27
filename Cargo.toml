@@ -1,7 +1,5 @@
 [workspace]
 members = ["crates/*"]
-# SPIKE(#26): variant B (sync rusqlite) has its own lockfile; see its Cargo.toml.
-exclude = ["crates/harvey-ffi/spike-sync"]
 resolver = "3"
 
 [workspace.package]

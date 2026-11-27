@@ -16,8 +16,8 @@ variant=async
 profile=release
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --variant) variant="$2"; shift 2 ;;
-    --profile) profile="$2"; shift 2 ;;
+    --variant) variant="${2:?--variant needs a value}"; shift 2 ;;
+    --profile) profile="${2:?--profile needs a value}"; shift 2 ;;
     *) echo "usage: $0 [--variant async|sync] [--profile <name>]" >&2; exit 2 ;;
   esac
 done
@@ -32,7 +32,13 @@ esac
 
 out="$root/widget/Generated"
 target_dir="$(cargo metadata --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')"
-lib="$target_dir/$target/$profile/libharvey_ffi.a"
+# Cargo writes the built-in `dev`/`test` profiles to `debug/` and `bench` to `release/`.
+case "$profile" in
+  dev|test) profile_dir=debug ;;
+  bench) profile_dir=release ;;
+  *) profile_dir="$profile" ;;
+esac
+lib="$target_dir/$target/$profile_dir/libharvey_ffi.a"
 
 cargo build -p harvey-ffi --profile "$profile" --locked --target "$target" ${features[@]+"${features[@]}"}
 

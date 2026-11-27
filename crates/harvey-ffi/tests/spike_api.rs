@@ -62,4 +62,14 @@ fn exported_api_lifecycle() {
     } else {
         assert_eq!(info.phys_footprint_bytes, 0);
     }
+
+    // Deleting the data dir after the open: no stale reads from the unlinked file.
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(spike_counter_get(), Err(FfiError::NotInitialized));
+    assert_eq!(spike_open(path(&dir)), Err(FfiError::NotInitialized));
+    // Recreated (as the host app would): the same path reopens the new, empty file.
+    std::fs::create_dir(&dir).unwrap();
+    assert_eq!(spike_open(path(&dir)), Ok(()));
+    assert_eq!(spike_counter_get(), Ok(0));
+    assert_eq!(spike_counter_increment(), Ok(1));
 }

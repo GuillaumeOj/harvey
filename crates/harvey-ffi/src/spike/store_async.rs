@@ -5,7 +5,7 @@
 //! is opened and committed inside one `block_on`, so it never spans a return to Swift.
 
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqliteSynchronous};
 use sqlx::{Connection, Executor};
@@ -57,7 +57,7 @@ impl Store {
     }
 
     pub(crate) fn get(&self) -> Result<i64, FfiError> {
-        let mut conn = self.conn.lock().map_err(|_| FfiError::Internal)?;
+        let mut conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         runtime()?.block_on(async {
             let value: Option<i64> = sqlx::query_scalar(SELECT_VALUE)
                 .fetch_optional(&mut *conn)
@@ -68,7 +68,7 @@ impl Store {
     }
 
     pub(crate) fn increment(&self) -> Result<i64, FfiError> {
-        let mut conn = self.conn.lock().map_err(|_| FfiError::Internal)?;
+        let mut conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         runtime()?.block_on(async {
             let mut tx = conn
                 .begin_with("BEGIN IMMEDIATE")
@@ -84,7 +84,7 @@ impl Store {
     }
 
     pub(crate) fn user_version(&self) -> Result<i64, FfiError> {
-        let mut conn = self.conn.lock().map_err(|_| FfiError::Internal)?;
+        let mut conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         runtime()?.block_on(async {
             sqlx::query_scalar(USER_VERSION)
                 .fetch_one(&mut *conn)
@@ -95,7 +95,7 @@ impl Store {
 
     #[cfg(test)]
     pub(crate) fn set_user_version(&self, version: i64) -> Result<(), FfiError> {
-        let mut conn = self.conn.lock().map_err(|_| FfiError::Internal)?;
+        let mut conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
         runtime()?.block_on(async {
             conn.execute(sqlx::AssertSqlSafe(format!(
                 "PRAGMA user_version = {version}"
