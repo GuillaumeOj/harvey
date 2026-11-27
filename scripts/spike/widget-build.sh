@@ -37,7 +37,7 @@ fi
 
 widget="$root/widget"
 want="$(tr -d '[:space:]' < "$widget/.xcodegen-version")"
-have="$(xcodegen --version 2>/dev/null | sed -n 's/^Version: //p')"
+have="$(xcodegen --version 2>/dev/null | sed -n 's/^Version: //p' || true)"
 if [[ "$have" != "$want" ]]; then
   echo "widget-build: XcodeGen $want required (widget/.xcodegen-version), found '${have:-none}'" >&2
   exit 1
