@@ -14,15 +14,14 @@ budget we can enforce later.
 
 ## 2. Preconditions (lead)
 
-- The integration branch is behind `origin/main` (it lacks the #17 Cargo workspace and the
-  #24 ADR files). The lead brings `main` in **before any task starts**
-  (`rebase_base`). Every task assumes the workspace from #17
+- The integration branch carries a copy of `origin/main` at 8f8c54e: the #17 Cargo
+  workspace and the #24 ADR files. It was brought in before any task started, and the
+  copy disappears when the PR is rebased. Every task assumes the workspace from #17
   (Rust 1.100.0, edition 2024, exact pins, `[profile.release] lto="thin"`,
   `codegen-units=1`, `strip="symbols"`) and `docs/adr/000-template.md`.
-- App Group ID for development: `$(TeamID).com.fusily.harvey.dev` (spec §6.5). If the
-  ADR-001 entitlement draft on `main` says something else (an early draft used
-  `com.harvey.dev`), the spike follows the spec and ADR-003 records the mismatch as a
-  follow-up for #116. It does not edit ADR-001, which is immutable.
+- App Group ID for development: `$(TeamID).com.harvey.dev`, as in spec §6.5 and ADR-001
+  on `main`. The issue text's `com.fusily.harvey.dev` is outdated: `main` renamed the
+  identifiers to `com.harvey`. ADR-001 is immutable; the spike does not edit it.
 - No real Team ID in the repo. It is read from a git-ignored `widget/Local.xcconfig`
   (`DEVELOPMENT_TEAM = …`) and from the `HARVEY_TEAM_ID` environment variable for
   scripts and the CLI. A `widget/Local.xcconfig.example` is committed.
@@ -97,7 +96,7 @@ The FFI surface shared by back and front is fixed in [`api-contract.md`](api-con
   increments, and after a get. It runs for A and B. This works inside the agent sandbox
   because the process measures itself.
 - **CLI stand-in** (`examples/spike_cli.rs`): a non-sandboxed process, like `harvey-mcp`.
-  It resolves `~/Library/Group Containers/$HARVEY_TEAM_ID.com.fusily.harvey.dev/` from
+  It resolves `~/Library/Group Containers/$HARVEY_TEAM_ID.com.harvey.dev/` from
   `$HOME`, prints the path, then prints or increments the counter in `spike.sqlite`.
   It is used to prove that the app, the CLI and the widget see the same file.
 - **Tests** (run on Linux and macOS): `spike_open` / `get` / `increment` against a temp dir;
@@ -138,7 +137,7 @@ The FFI surface shared by back and front is fixed in [`api-contract.md`](api-con
   `FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:)` and passes
   `…/Harvey-spike/` to `spike_open`. It never uses `$HOME`, which inside the sandbox points
   to the extension's own container. Both the host and the extension log the resolved path.
-- **Instrumentation**: `Logger(subsystem: "com.fusily.harvey.dev.spike")` plus `OSSignposter`
+- **Instrumentation**: `Logger(subsystem: "com.harvey.dev.spike")` plus `OSSignposter`
   intervals for the intent (`perform` start → FFI return → `WidgetCenter.reloadTimelines`)
   and for `getTimeline` (enter → FFI return → completion). Also log `spike_runtime_info()`
   and the process `phys_footprint` at each point.
@@ -152,7 +151,7 @@ The FFI surface shared by back and front is fixed in [`api-contract.md`](api-con
   - `scripts/spike/widget-measure.sh`: a runbook script **the user runs outside the
     sandbox**. It finds the extension pid, samples `footprint` / `vmmap --summary` during
     timeline generation and intent execution, extracts the signpost and log timings
-    (`log show --predicate 'subsystem == "com.fusily.harvey.dev.spike"'`), and checks the
+    (`log show --predicate 'subsystem == "com.harvey.dev.spike"'`), and checks the
     path with the CLI stand-in. It writes the raw output to `docs/adr/evidence/003-widget/`,
     redacting the home directory and Team ID.
   - Agents verify the unsigned build. Signing, installing, adding the widget to the
@@ -175,7 +174,7 @@ The FFI surface shared by back and front is fixed in [`api-contract.md`](api-con
    repeatable test procedure (`pluginkit -m -v -p com.apple.widgetkit-extension`,
    `chronod` reset steps).
 7. Same-path proof: the host app, the CLI stand-in and the widget all report the same
-   `~/Library/Group Containers/<TeamID>.com.fusily.harvey.dev/` and see the same counter
+   `~/Library/Group Containers/<TeamID>.com.harvey.dev/` and see the same counter
    value.
 
 Budgets in ADR-003: `max .appex size` and `max peak memory`, each = measured × 1.5,
