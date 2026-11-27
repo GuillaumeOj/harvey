@@ -59,6 +59,11 @@ redact() {
 save() { redact > "$out/$label-$1.txt"; echo "wrote docs/adr/evidence/003-widget/$label-$1.txt"; }
 pause() { read -r -p "$1 [Enter] " _; }
 pid_of() { pgrep -x "$proc" | head -n 1 || true; }
+snap_vmmap() {
+  local pid
+  pid="$(pid_of)"
+  if [[ -n "$pid" ]]; then vmmap --summary "$pid" > "$work/vmmap-$1.txt" 2>&1 || true; fi
+}
 
 start="$(date '+%Y-%m-%d %H:%M:%S')"
 
@@ -104,8 +109,7 @@ echo
 echo "== Warm taps: tap the widget's +1 button $taps times (about one per second)."
 pause "Ready?"
 pause "Done tapping $taps times?"
-pid="$(pid_of)"
-if [[ -n "$pid" ]]; then vmmap --summary "$pid" > "$work/vmmap-warm.txt" 2>&1 || true; fi
+snap_vmmap warm
 
 echo
 echo "== Cold taps: the script stops the extension before each tap ($cold taps)."
@@ -115,8 +119,7 @@ for (( i = 1; i <= cold; i++ )); do
   sleep 2
   pause "Cold tap $i/$cold: tap +1 once, wait for the number to change, then"
 done
-pid="$(pid_of)"
-if [[ -n "$pid" ]]; then vmmap --summary "$pid" > "$work/vmmap-cold.txt" 2>&1 || true; fi
+snap_vmmap cold
 kill "$sampler" 2>/dev/null || true
 
 log show --start "$start" --info --debug --signpost --style ndjson \
@@ -153,14 +156,17 @@ for i, (ts, pid, point, fp) in enumerate(events):
     seen_pids.add(pid)
     t = {"cold": cold}
     for ts2, pid2, p2, _ in events[i + 1:]:
-        if pid2 == pid and p2 == "intent.ffiReturned" and "ffi" not in t and "ffi_failed" not in t:
-            t["ffi"] = (ts2 - ts).total_seconds() * 1000
-        elif pid2 == pid and p2 == "intent.ffiFailed" and "ffi" not in t and "ffi_failed" not in t:
-            t["ffi_failed"] = True
-        elif pid2 == pid and p2 == "intent.reloadRequested" and "reload" not in t:
-            t["reload"] = (ts2 - ts).total_seconds() * 1000
-        elif p2 == "getTimeline.completed" and "reload" in t:
-            t["timeline"] = (ts2 - ts).total_seconds() * 1000
+        ms = (ts2 - ts).total_seconds() * 1000
+        if pid2 == pid:
+            first_ffi = {"ffi", "ffi_failed"}.isdisjoint(t)
+            if p2 == "intent.ffiReturned" and first_ffi:
+                t["ffi"] = ms
+            elif p2 == "intent.ffiFailed" and first_ffi:
+                t["ffi_failed"] = True
+            elif p2 == "intent.reloadRequested" and "reload" not in t:
+                t["reload"] = ms
+        if p2 == "getTimeline.completed" and "reload" in t:
+            t["timeline"] = ms
             break
     taps.append(t)
 print("intent taps:", len(taps), "(cold = first intent of an extension process)")

@@ -26,44 +26,38 @@ struct HarveySpikeWidget: Widget {
 struct SpikeEntry: TimelineEntry {
     let date: Date
     let state: SpikeState
-    /// Fixed start for `Text(timerInterval:)`, so the timer ticks without timeline reloads.
-    let timerStart: Date
 }
 
-/// Opens the store (never creates the data folder) and reads the counter.
+/// Opens the store (never creates the data folder) and runs one FFI call.
 enum WidgetStore {
-    static func read() -> SpikeState {
-        do {
-            let dir = try SpikeStore.dataDirectory()
-            Spike.logger.info("extension group path: \(dir.path, privacy: .public)")
-            try SpikeStore.open(dataDirectory: dir)
-            return .value(try spikeCounterGet())
-        } catch {
-            Spike.logger.error("extension read failed: \(String(describing: error), privacy: .public)")
-            return .from(error: error)
-        }
+    /// Resolved once per process (and logged once, for the same-path check).
+    private static let dataDirectory = Result {
+        let dir = try SpikeStore.dataDirectory()
+        Spike.logger.info("extension group path: \(dir.path, privacy: .public)")
+        return dir
     }
 
-    static func increment() -> SpikeState {
+    static func read() -> SpikeState { run("read", spikeCounterGet) }
+    static func increment() -> SpikeState { run("increment", spikeCounterIncrement) }
+
+    private static func run(_ name: StaticString, _ call: () throws -> Int64) -> SpikeState {
         do {
-            try SpikeStore.open(dataDirectory: try SpikeStore.dataDirectory())
-            return .value(try spikeCounterIncrement())
+            try SpikeStore.open(dataDirectory: try dataDirectory.get())
+            return .value(try call())
         } catch {
-            Spike.logger.error("extension increment failed: \(String(describing: error), privacy: .public)")
+            Spike.logger.error("extension \(name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
             return .from(error: error)
         }
     }
 }
 
 struct SpikeProvider: TimelineProvider {
-    static var timerStart: Date { Calendar.current.startOfDay(for: Date()) }
-
     func placeholder(in context: Context) -> SpikeEntry {
-        SpikeEntry(date: Date(), state: .value(0), timerStart: Self.timerStart)
+        SpikeEntry(date: Date(), state: .value(0))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SpikeEntry) -> Void) {
-        completion(SpikeEntry(date: Date(), state: WidgetStore.read(), timerStart: Self.timerStart))
+        completion(SpikeEntry(date: Date(), state: WidgetStore.read()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SpikeEntry>) -> Void) {
@@ -71,9 +65,8 @@ struct SpikeProvider: TimelineProvider {
         let state = signposter.beginInterval("getTimeline", id: signposter.makeSignpostID())
         SpikeStore.logPoint("getTimeline.enter")
         let value = WidgetStore.read()
-        signposter.emitEvent("getTimeline.ffiReturned")
-        SpikeStore.logPoint("getTimeline.ffiReturned")
-        let entry = SpikeEntry(date: Date(), state: value, timerStart: Self.timerStart)
+        SpikeStore.mark("getTimeline.ffiReturned")
+        let entry = SpikeEntry(date: Date(), state: value)
         completion(Timeline(entries: [entry], policy: .never))
         SpikeStore.logPoint("getTimeline.completed")
         signposter.endInterval("getTimeline", state)
@@ -91,12 +84,10 @@ struct SpikeIncrementIntent: AppIntent {
         let result = WidgetStore.increment()
         // Only a committed write is "ffiReturned": widget-measure.sh times it as the DB commit.
         if case let .value(value) = result {
-            signposter.emitEvent("intent.ffiReturned")
-            SpikeStore.logPoint("intent.ffiReturned")
+            SpikeStore.mark("intent.ffiReturned")
             Spike.logger.info("intent committed value=\(value)")
         } else {
-            signposter.emitEvent("intent.ffiFailed")
-            SpikeStore.logPoint("intent.ffiFailed")
+            SpikeStore.mark("intent.ffiFailed")
         }
         WidgetCenter.shared.reloadTimelines(ofKind: Spike.widgetKind)
         SpikeStore.logPoint("intent.reloadRequested")
@@ -124,8 +115,10 @@ struct SpikeWidgetView: View {
             Button(intent: SpikeIncrementIntent()) {
                 Label("+1", systemImage: "plus")
             }
+            // Fixed start (start of the entry's day), so it ticks without timeline reloads.
             // Open-ended: with `.never` a 24 h range would freeze the timer at the next midnight.
-            Text(timerInterval: entry.timerStart...Date.distantFuture, countsDown: false)
+            Text(timerInterval: Calendar.current.startOfDay(for: entry.date)...Date.distantFuture,
+                 countsDown: false)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
         }

@@ -27,6 +27,7 @@ enum SpikeState: Equatable {
 
 enum SpikeStoreError: Error, Equatable {
     /// The App Group container is not available (missing entitlement or unsigned build).
+    /// Carries the raw Info.plist value, so the log shows what was wrong.
     case noAppGroup(String)
 }
 
@@ -42,11 +43,13 @@ enum SpikeStore {
     /// `<group container>/Harvey-spike/`, resolved through the App Group API. Never `$HOME`,
     /// which inside the sandbox points at the extension's own container.
     static func dataDirectory(bundle: Bundle = .main) throws -> URL {
-        let id = appGroupID(bundle: bundle) ?? ""
-        guard !id.isEmpty,
+        guard let id = appGroupID(bundle: bundle),
               let container = FileManager.default.containerURL(
                   forSecurityApplicationGroupIdentifier: id)
-        else { throw SpikeStoreError.noAppGroup(id) }
+        else {
+            let raw = bundle.object(forInfoDictionaryKey: "HarveyAppGroup") as? String ?? ""
+            throw SpikeStoreError.noAppGroup(raw)
+        }
         return container.appendingPathComponent(Spike.dataDirName, isDirectory: true)
     }
 
@@ -75,15 +78,32 @@ enum SpikeStore {
         }
     }
 
-    /// Logs the runtime variant and the process footprint at a named point.
-    static func logPoint(_ point: StaticString) {
+    /// Runtime info, read once per process and logged once: the variant and UniFFI version
+    /// are constants, and the Rust footprint is a one-time cross-check of `Footprint`.
+    private static let runtimeInfo: SpikeRuntimeInfo = {
         let info = spikeRuntimeInfo()
         Spike.logger.info(
-            "\(point, privacy: .public) variant=\(info.variant, privacy: .public) uniffi=\(info.uniffiVersion, privacy: .public) phys_footprint=\(Footprint.current()) rust_phys_footprint=\(info.physFootprintBytes)"
+            "runtime variant=\(info.variant, privacy: .public) uniffi=\(info.uniffiVersion, privacy: .public) rust_phys_footprint=\(info.physFootprintBytes)"
         )
+        return info
+    }()
+
+    /// Logs the process footprint at a named point. Kept to one `task_info` call (no FFI),
+    /// since these points sit inside the intervals widget-measure.sh times.
+    static func logPoint(_ point: StaticString) {
+        _ = runtimeInfo
+        Spike.logger.info("\(point, privacy: .public) phys_footprint=\(Footprint.current())")
+    }
+
+    /// A signpost event plus a log point with the same name (widget-measure.sh parses the name).
+    static func mark(_ point: StaticString) {
+        Spike.signposter.emitEvent(point)
+        logPoint(point)
     }
 }
 
+/// Swift-side `phys_footprint`: unlike `spikeRuntimeInfo()`, no FFI call or string
+/// allocation per log point.
 enum Footprint {
     /// `phys_footprint` of the current process in bytes (the value jetsam limits apply to).
     static func current() -> UInt64 {

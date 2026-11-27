@@ -55,9 +55,11 @@ derived="$build/DerivedData"
 mkdir -p "$build"
 
 scripts/build-ffi.sh --variant "$variant"
-xcodegen generate --spec "$widget/project.yml" --project "$widget" --quiet
+# --use-cache: regenerate only when project.yml (or the file list) changed.
+xcodegen generate --spec "$widget/project.yml" --project "$widget" --quiet \
+  --use-cache --cache-path "$build/xcodegen.cache"
 
-xcb=(xcodebuild -project "$widget/HarveySpike.xcodeproj" -scheme HarveySpikeHost
+xcb=(xcodebuild -project "$widget/HarveySpike.xcodeproj"
   -destination 'platform=macOS,arch=arm64' -derivedDataPath "$derived"
   HARVEY_SKIP_FFI_BUILD=YES)
 case "$mode" in
@@ -75,12 +77,12 @@ run_xcb() {
   fi
   grep -E '^\*\* (BUILD|TEST)' "$log" || true
 }
-run_xcb -configuration Release build
+run_xcb -scheme HarveySpikeHost -configuration Release build
 if [[ "$run_tests" == 1 ]]; then
   # Tests run unsigned in Debug: they only exercise the FFI against a temp dir.
   # `xcrun xctest` runs the bundle in-process: `xcodebuild test` needs testmanagerd, which
   # the agent sandbox blocks.
-  run_xcb CODE_SIGNING_ALLOWED=NO -configuration Debug build-for-testing
+  run_xcb -scheme HarveySpikeTests CODE_SIGNING_ALLOWED=NO -configuration Debug build-for-testing
   xcrun xctest "$derived/Build/Products/Debug/HarveySpikeTests.xctest"
 fi
 
@@ -93,7 +95,6 @@ echo "== widget-build: mode=$mode variant=$variant xcode=$(xcodebuild -version |
 echo "appex du -sk: $(du -sk "$appex" | cut -f1) KiB"
 echo "host app du -sk: $(du -sk "$app" | cut -f1) KiB"
 echo "extension binary bytes: $(stat -f %z "$bin")"
-echo "libharvey_ffi.a bytes: $(stat -f %z "$widget/Generated/lib/libharvey_ffi.a")"
 echo "size (segments) of the extension binary:"
 size -m "$bin" | grep -E '^(Segment|	Section __text|total)' || size "$bin"
 if [[ "$mode" != unsigned ]]; then
