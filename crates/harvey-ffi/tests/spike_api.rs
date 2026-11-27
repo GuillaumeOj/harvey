@@ -22,7 +22,10 @@ fn exported_api_lifecycle() {
     assert_eq!(spike_counter_increment(), Err(FfiError::NotOpen));
     assert_eq!(spike_schema_check(0), Err(FfiError::NotOpen));
     assert_eq!(spike_open(path(&dir)), Err(FfiError::NotInitialized));
-    assert!(!dir.exists());
+    assert!(!dir.exists(), "the spike must never create the data dir");
+    let file = root.path().join("not-a-dir");
+    std::fs::write(&file, b"").unwrap();
+    assert_eq!(spike_open(path(&file)), Err(FfiError::NotInitialized));
 
     std::fs::create_dir(&dir).unwrap();
     std::fs::create_dir(&other).unwrap();

@@ -5,53 +5,49 @@
 //! `harvey-core`'s sqlx repositories.
 
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 
 use super::{
-    BUSY_TIMEOUT, CREATE_TABLE, DB_FILE, FfiError, SELECT_VALUE, UPSERT_INCREMENT, USER_VERSION,
-    existing_dir, storage,
+    BUSY_TIMEOUT, CREATE_TABLE, FfiError, SELECT_VALUE, UPSERT_INCREMENT, USER_VERSION, storage,
 };
 
 pub(crate) const VARIANT: &str = "sync+rusqlite";
 
+/// The same pragmas variant A sets through `SqliteConnectOptions` (busy timeout aside).
+const PRAGMAS: &str =
+    "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;";
+
 #[derive(Debug)]
 pub(crate) struct Store {
-    conn: Mutex<Connection>,
+    conn: Connection,
 }
 
 impl Store {
-    pub(crate) fn open(dir: &Path) -> Result<Self, FfiError> {
-        let dir = existing_dir(dir)?;
-        let conn = Connection::open(dir.join(DB_FILE)).map_err(|_| storage("open"))?;
+    /// Opens `db_path`, creating the file and the spike table. The caller checked that its
+    /// directory exists (the spike never creates it).
+    pub(crate) fn open(db_path: &Path) -> Result<Self, FfiError> {
+        let conn = Connection::open(db_path).map_err(|_| storage("open"))?;
         conn.busy_timeout(BUSY_TIMEOUT)
-            .map_err(|_| storage("pragma"))?;
-        conn.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get::<_, String>(0))
-            .map_err(|_| storage("pragma"))?;
-        conn.pragma_update(None, "foreign_keys", "ON")
-            .map_err(|_| storage("pragma"))?;
-        conn.pragma_update(None, "synchronous", "NORMAL")
+            .and_then(|()| conn.execute_batch(PRAGMAS))
             .map_err(|_| storage("pragma"))?;
         conn.execute_batch(CREATE_TABLE)
             .map_err(|_| storage("create_table"))?;
-        Ok(Self {
-            conn: Mutex::new(conn),
-        })
+        Ok(Self { conn })
     }
 
-    pub(crate) fn get(&self) -> Result<i64, FfiError> {
-        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
-        let value = conn
+    pub(crate) fn get(&mut self) -> Result<i64, FfiError> {
+        let value = self
+            .conn
             .query_row(SELECT_VALUE, [], |row| row.get(0))
             .optional()
             .map_err(|_| storage("get"))?;
         Ok(value.unwrap_or(0))
     }
 
-    pub(crate) fn increment(&self) -> Result<i64, FfiError> {
-        let mut conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
-        let tx = conn
+    pub(crate) fn increment(&mut self) -> Result<i64, FfiError> {
+        let tx = self
+            .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| storage("begin"))?;
         let value = tx
@@ -61,16 +57,16 @@ impl Store {
         Ok(value)
     }
 
-    pub(crate) fn user_version(&self) -> Result<i64, FfiError> {
-        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
-        conn.query_row(USER_VERSION, [], |row| row.get(0))
+    pub(crate) fn user_version(&mut self) -> Result<i64, FfiError> {
+        self.conn
+            .query_row(USER_VERSION, [], |row| row.get(0))
             .map_err(|_| storage("user_version"))
     }
 
     #[cfg(test)]
-    pub(crate) fn set_user_version(&self, version: i64) -> Result<(), FfiError> {
-        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
-        conn.pragma_update(None, "user_version", version)
+    pub(crate) fn set_user_version(&mut self, version: i64) -> Result<(), FfiError> {
+        self.conn
+            .pragma_update(None, "user_version", version)
             .map_err(|_| storage("user_version"))
     }
 }

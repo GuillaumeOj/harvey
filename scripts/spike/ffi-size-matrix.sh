@@ -72,7 +72,7 @@ proxy_source() { # header dir
   } > "$work/proxy.c"
 }
 
-size_of() { stat -f %z "$1"; }
+size_of() { wc -c < "$1" | tr -d ' '; }
 kib() { echo $(( ($1 + 1023) / 1024 )); }
 
 echo "| variant | lto | opt-level | panic | libharvey_ffi.a (KiB) | stripped proxy exe (KiB) |"

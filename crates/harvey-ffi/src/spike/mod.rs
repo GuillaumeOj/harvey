@@ -16,14 +16,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 mod footprint;
-#[cfg(feature = "spike-async")]
-#[cfg_attr(
-    feature = "spike-sync",
-    allow(
-        dead_code,
-        reason = "with both variants enabled, B is exported and A is only tested"
-    )
-)]
+// With both variants enabled, B is exported and A is compiled only for its tests.
+#[cfg(all(feature = "spike-async", any(test, not(feature = "spike-sync"))))]
 pub(crate) mod store_async;
 #[cfg(feature = "spike-sync")]
 pub(crate) mod store_sync;
@@ -84,16 +78,16 @@ pub struct SpikeRuntimeInfo {
 
 /// Returns the canonical data directory, or `NotInitialized` when it is missing.
 /// The spike never creates it: Harvey (the host app) owns the container layout.
-pub(crate) fn existing_dir(dir: &Path) -> Result<PathBuf, FfiError> {
+fn existing_dir(dir: &Path) -> Result<PathBuf, FfiError> {
     match dir.canonicalize() {
         Ok(path) if path.is_dir() => Ok(path),
         _ => Err(FfiError::NotInitialized),
     }
 }
 
-/// Identity of `<dir>/spike.sqlite` (device and inode on Unix), or `None` when it is missing.
-fn db_file_id(dir: &Path) -> Option<(u64, u64)> {
-    let meta = std::fs::metadata(dir.join(DB_FILE)).ok()?;
+/// Identity of the database file (device and inode on Unix), or `None` when it is missing.
+fn db_file_id(db_path: &Path) -> Option<(u64, u64)> {
+    let meta = std::fs::metadata(db_path).ok()?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -108,16 +102,10 @@ fn db_file_id(dir: &Path) -> Option<(u64, u64)> {
 #[derive(Debug)]
 struct Opened {
     dir: PathBuf,
+    db_path: PathBuf,
     /// `db_file_id` at open time: an open connection keeps using a deleted or replaced file.
-    file_id: Option<(u64, u64)>,
+    file_id: (u64, u64),
     store: backend::Store,
-}
-
-impl Opened {
-    /// False once the data dir or the database file was deleted or replaced since the open.
-    fn is_current(&self) -> bool {
-        self.file_id.is_some() && db_file_id(&self.dir) == self.file_id
-    }
 }
 
 /// One store per process, opened by `spike_open`. The mutex also serialises FFI calls.
@@ -130,19 +118,31 @@ fn lock_state() -> MutexGuard<'static, Option<Opened>> {
     STATE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn with_store<T>(f: impl FnOnce(&backend::Store) -> Result<T, FfiError>) -> Result<T, FfiError> {
-    let mut state = lock_state();
-    let opened = state.as_ref().ok_or(FfiError::NotOpen)?;
-    if !opened.is_current() {
-        let dir_missing = !opened.dir.is_dir();
-        *state = None;
-        return Err(if dir_missing {
-            FfiError::NotInitialized
-        } else {
-            FfiError::NotOpen
-        });
+/// Drops the opened store when its data dir or database file was deleted or replaced since
+/// the open, and returns the error a call on it reports (`NotInitialized` if the dir is gone).
+fn drop_if_stale(state: &mut Option<Opened>) -> Option<FfiError> {
+    let opened = state.as_ref()?;
+    if db_file_id(&opened.db_path) == Some(opened.file_id) {
+        return None;
     }
-    f(&opened.store)
+    let error = if opened.dir.is_dir() {
+        FfiError::NotOpen
+    } else {
+        FfiError::NotInitialized
+    };
+    *state = None;
+    Some(error)
+}
+
+fn with_store<T>(
+    f: impl FnOnce(&mut backend::Store) -> Result<T, FfiError>,
+) -> Result<T, FfiError> {
+    let mut state = lock_state();
+    if let Some(error) = drop_if_stale(&mut state) {
+        return Err(error);
+    }
+    let opened = state.as_mut().ok_or(FfiError::NotOpen)?;
+    f(&mut opened.store)
 }
 
 /// Opens (once per process) `<db_dir>/spike.sqlite`. Creates the file and the throwaway
@@ -157,10 +157,8 @@ fn with_store<T>(f: impl FnOnce(&backend::Store) -> Result<T, FfiError>) -> Resu
 pub fn spike_open(db_dir: String) -> Result<(), FfiError> {
     let dir = existing_dir(Path::new(&db_dir))?;
     let mut state = lock_state();
-    if state.as_ref().is_some_and(|opened| !opened.is_current()) {
-        // The dir or file was deleted (or recreated) under us: reopen the live file.
-        *state = None;
-    }
+    // The dir or file was deleted (or recreated) under us: reopen the live file.
+    drop_if_stale(&mut state);
     if let Some(opened) = state.as_ref() {
         return if opened.dir == dir {
             Ok(())
@@ -168,10 +166,12 @@ pub fn spike_open(db_dir: String) -> Result<(), FfiError> {
             Err(storage("already_open_elsewhere"))
         };
     }
-    let store = backend::Store::open(&dir)?;
-    let file_id = db_file_id(&dir);
+    let db_path = dir.join(DB_FILE);
+    let store = backend::Store::open(&db_path)?;
+    let file_id = db_file_id(&db_path).ok_or_else(|| storage("open"))?;
     *state = Some(Opened {
         dir,
+        db_path,
         file_id,
         store,
     });
