@@ -30,8 +30,9 @@ its own runtime). The aggregate target `HarveyFFI` runs `scripts/build-ffi.sh` a
 pre-build step; `widget-build.sh` builds the bindings first (XcodeGen needs the files) and
 sets `HARVEY_SKIP_FFI_BUILD=YES`.
 
-The App Group ID is `$(DEVELOPMENT_TEAM).com.harvey.dev`: the entitlements use
-`$(TeamIdentifierPrefix)com.harvey.dev`, and the code reads `HarveyAppGroup` from
+The App Group ID is `$(DEVELOPMENT_TEAM).com.harvey.dev` (`HARVEY_APP_GROUP` in
+`Base.xcconfig`): the entitlements (written by XcodeGen from the `entitlements.properties`
+in `project.yml`) grant `$(HARVEY_APP_GROUP)`, and the code reads `HarveyAppGroup` from
 Info.plist and resolves the container with
 `FileManager.containerURL(forSecurityApplicationGroupIdentifier:)`. An unsigned build has
 no Team ID, so the app shows "Groupe d'apps indisponible".

@@ -17,6 +17,7 @@ struct HarveySpikeHostApp: App {
 final class HostModel: ObservableObject {
     @Published var path = "…"
     @Published var state: SpikeState = .failure("…")
+    private var opened = false
 
     func load() {
         do {
@@ -26,6 +27,7 @@ final class HostModel: ObservableObject {
             // Only the host creates the data folder (Harvey owns the container layout).
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try SpikeStore.open(dataDirectory: dir)
+            opened = true
             SpikeStore.logPoint("host.opened")
             state = .value(try spikeCounterGet())
         } catch {
@@ -34,7 +36,15 @@ final class HostModel: ObservableObject {
         }
     }
 
+    /// Retries `load()` when it failed, so a button shows the real cause ("Groupe d'apps
+    /// indisponible"…) rather than the `NotOpen` that follows a failed open.
+    private func ensureOpen() -> Bool {
+        if !opened { load() }
+        return opened
+    }
+
     func increment() {
+        guard ensureOpen() else { return }
         do {
             state = .value(try spikeCounterIncrement())
             WidgetCenter.shared.reloadTimelines(ofKind: Spike.widgetKind)
@@ -44,6 +54,7 @@ final class HostModel: ObservableObject {
     }
 
     func refresh() {
+        guard ensureOpen() else { return }
         do { state = .value(try spikeCounterGet()) } catch { state = .from(error: error) }
     }
 }

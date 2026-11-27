@@ -3,5 +3,6 @@
 #include? "Local.xcconfig"
 
 // The App Group, read at runtime from Info.plist (HarveyAppGroup) and granted by the
-// entitlements as $(TeamIdentifierPrefix)com.harvey.dev.
+// entitlements with the same value (project.yml `entitlements.properties`), so the ad-hoc
+// signature carries the same group ID as an Apple Development one.
 HARVEY_APP_GROUP = $(DEVELOPMENT_TEAM).com.harvey.dev

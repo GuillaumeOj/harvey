@@ -89,10 +89,14 @@ struct SpikeIncrementIntent: AppIntent {
         let state = signposter.beginInterval("intent", id: signposter.makeSignpostID())
         SpikeStore.logPoint("intent.perform")
         let result = WidgetStore.increment()
-        signposter.emitEvent("intent.ffiReturned")
-        SpikeStore.logPoint("intent.ffiReturned")
+        // Only a committed write is "ffiReturned": widget-measure.sh times it as the DB commit.
         if case let .value(value) = result {
+            signposter.emitEvent("intent.ffiReturned")
+            SpikeStore.logPoint("intent.ffiReturned")
             Spike.logger.info("intent committed value=\(value)")
+        } else {
+            signposter.emitEvent("intent.ffiFailed")
+            SpikeStore.logPoint("intent.ffiFailed")
         }
         WidgetCenter.shared.reloadTimelines(ofKind: Spike.widgetKind)
         SpikeStore.logPoint("intent.reloadRequested")
@@ -120,8 +124,8 @@ struct SpikeWidgetView: View {
             Button(intent: SpikeIncrementIntent()) {
                 Label("+1", systemImage: "plus")
             }
-            Text(timerInterval: entry.timerStart...entry.timerStart.addingTimeInterval(86_400),
-                 countsDown: false)
+            // Open-ended: with `.never` a 24 h range would freeze the timer at the next midnight.
+            Text(timerInterval: entry.timerStart...Date.distantFuture, countsDown: false)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
         }

@@ -65,8 +65,13 @@ targets:
       - target: HarveyWidgetExtension
         embed: true
         codeSign: true
+    # XcodeGen rewrites the entitlements file from `properties` on every generate.
+    # Not sandboxed (stands in for Harvey.app, ADR-001): App Group only.
     entitlements:
       path: HarveySpikeHost/HarveySpikeHost.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - "$(HARVEY_APP_GROUP)"
     info:
       path: HarveySpikeHost/Info.plist
       properties:
@@ -93,8 +98,13 @@ targets:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
       - sdk: AppIntents.framework
+    # Spike copy of scripts/release/entitlements/widget.dev.entitlements: sandbox + App Group.
     entitlements:
       path: HarveyWidget/HarveyWidget.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups:
+          - "$(HARVEY_APP_GROUP)"
     info:
       path: HarveyWidget/Info.plist
       properties:

@@ -31,6 +31,9 @@ while [[ $# -gt 0 ]]; do
     *) echo "usage: $0 [--taps N] [--cold N] [--label L]" >&2; exit 2 ;;
   esac
 done
+for n in "$taps" "$cold"; do
+  [[ "$n" =~ ^[0-9]+$ ]] || { echo "--taps and --cold take a non-negative integer" >&2; exit 2; }
+done
 
 team="${HARVEY_TEAM_ID:?set HARVEY_TEAM_ID to your Apple Team ID}"
 app=/Applications/HarveySpikeHost.app
@@ -45,7 +48,13 @@ mkdir -p "$out"
 [[ -d "$appex" ]] || { echo "not installed: $app (run widget-build.sh --signed)" >&2; exit 1; }
 
 redact() {
-  sed -e "s#$HOME#~#g" -e "s#$team#<TeamID>#g" -e "s#$(id -un)#<user>#g"
+  # Literal matches (\Q…\E). The user name only as a standalone token, so a short one
+  # (e.g. "dev") leaves identifiers such as "com.harvey.dev" intact.
+  R_HOME="$HOME" R_TEAM="$team" R_USER="$(id -un)" perl -pe '
+    s/\Q$ENV{R_HOME}\E/~/g;
+    s/\Q$ENV{R_TEAM}\E/<TeamID>/g;
+    s/(?<![\w.-])\Q$ENV{R_USER}\E(?![\w.-])/<user>/g;
+  '
 }
 save() { redact > "$out/$label-$1.txt"; echo "wrote docs/adr/evidence/003-widget/$label-$1.txt"; }
 pause() { read -r -p "$1 [Enter] " _; }
@@ -100,7 +109,8 @@ if [[ -n "$pid" ]]; then vmmap --summary "$pid" > "$work/vmmap-warm.txt" 2>&1 ||
 
 echo
 echo "== Cold taps: the script stops the extension before each tap ($cold taps)."
-for i in $(seq 1 "$cold"); do
+# Not `seq 1 "$cold"`: BSD seq counts down, so --cold 0 would make two taps.
+for (( i = 1; i <= cold; i++ )); do
   killall -9 "$proc" 2>/dev/null || true
   sleep 2
   pause "Cold tap $i/$cold: tap +1 once, wait for the number to change, then"
@@ -143,8 +153,10 @@ for i, (ts, pid, point, fp) in enumerate(events):
     seen_pids.add(pid)
     t = {"cold": cold}
     for ts2, pid2, p2, _ in events[i + 1:]:
-        if pid2 == pid and p2 == "intent.ffiReturned" and "ffi" not in t:
+        if pid2 == pid and p2 == "intent.ffiReturned" and "ffi" not in t and "ffi_failed" not in t:
             t["ffi"] = (ts2 - ts).total_seconds() * 1000
+        elif pid2 == pid and p2 == "intent.ffiFailed" and "ffi" not in t and "ffi_failed" not in t:
+            t["ffi_failed"] = True
         elif pid2 == pid and p2 == "intent.reloadRequested" and "reload" not in t:
             t["reload"] = (ts2 - ts).total_seconds() * 1000
         elif p2 == "getTimeline.completed" and "reload" in t:
@@ -154,7 +166,7 @@ for i, (ts, pid, point, fp) in enumerate(events):
 print("intent taps:", len(taps), "(cold = first intent of an extension process)")
 for kind in ("cold", "warm"):
     sel = [t for t in taps if t["cold"] == (kind == "cold")]
-    print(f"== {kind}: {len(sel)} taps")
+    print(f"== {kind}: {len(sel)} taps, {sum(1 for t in sel if t.get('ffi_failed'))} failed writes")
     for key, name in (("ffi", "perform -> FFI committed"), ("reload", "perform -> reload requested"),
                       ("timeline", "perform -> timeline completed")):
         vals = [t[key] for t in sel if key in t]
@@ -184,7 +196,12 @@ cat "$work/host-state.txt" "$work/latency.txt" | save latency
     --style compact 2>&1 | tail -n 50 || true
   echo "== JetsamEvent reports mentioning $proc"
   for f in "$HOME"/Library/Logs/DiagnosticReports/JetsamEvent*.ips /Library/Logs/DiagnosticReports/JetsamEvent*.ips; do
-    [[ -f "$f" ]] && grep -l "$proc" "$f" 2>/dev/null && grep -A3 "\"$proc\"" "$f" | head -n 20
+    # An `if`, not `&&`: a false test as the loop's last command would fail the pipeline and,
+    # under `set -e -o pipefail`, end the script before the same-path check.
+    if [[ -f "$f" ]] && grep -q "$proc" "$f" 2>/dev/null; then
+      echo "$f"
+      grep -A3 "\"$proc\"" "$f" | head -n 20 || true
+    fi
   done
 } | save jetsam
 
@@ -194,12 +211,15 @@ echo "== Same-path check"
   echo "-- paths logged by the host and the widget"
   grep -oE '(host|extension) group path: .*' "$work/log-raw.txt" | sort -u || true
   echo "-- CLI stand-in (harvey-mcp stand-in, not sandboxed)"
-  HARVEY_TEAM_ID="$team" cargo run -q -p harvey-ffi --locked --example spike_cli -- get 2>&1
+  # A CLI failure (e.g. the group container is not readable) is evidence: record its exit code.
+  HARVEY_TEAM_ID="$team" cargo run -q -p harvey-ffi --locked --example spike_cli -- get 2>&1 \
+    || echo "spike_cli get exited with $?"
 } > "$work/same-path.txt"
 redact < "$work/same-path.txt"
 read -r -p "Counter value shown by the widget now: " widget_value
 read -r -p "Counter value shown by the host app (press Relire first): " host_value
-HARVEY_TEAM_ID="$team" cargo run -q -p harvey-ffi --locked --example spike_cli -- increment > "$work/cli-inc.txt" 2>&1
+HARVEY_TEAM_ID="$team" cargo run -q -p harvey-ffi --locked --example spike_cli -- increment > "$work/cli-inc.txt" 2>&1 \
+  || echo "spike_cli increment exited with $?" >> "$work/cli-inc.txt"
 redact < "$work/cli-inc.txt"
 pause "Click 'Recharger le widget' in the host app, check the widget shows the new value, then"
 read -r -p "Counter value shown by the widget after the CLI increment: " widget_after
