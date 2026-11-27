@@ -82,7 +82,7 @@ which owns the container layout). The extension never creates it, so the extensi
 
 ## Identifiers
 
-- App Group: `$(TeamID).com.fusily.harvey.dev` (`$(DEVELOPMENT_TEAM)` in Xcode,
+- App Group: `$(TeamID).com.harvey.dev` (`$(DEVELOPMENT_TEAM)` in Xcode,
   `HARVEY_TEAM_ID` for scripts and CLI).
-- Bundle IDs: `com.fusily.harvey.dev.spikehost`, `com.fusily.harvey.dev.spikehost.widget`.
-- Widget kind: `HarveySpikeWidget`. Log subsystem: `com.fusily.harvey.dev.spike`.
+- Bundle IDs: `com.harvey.dev.spikehost`, `com.harvey.dev.spikehost.widget`.
+- Widget kind: `HarveySpikeWidget`. Log subsystem: `com.harvey.dev.spike`.
