@@ -62,7 +62,7 @@ load_channel() {
 load_version() {
   # Single source: [workspace.package] version, as cargo resolves it for harvey-app.
   VERSION="$(cd "${ROOT}" && cargo metadata --no-deps --format-version 1 --locked |
-    jq -r '.packages[] | select(.name == "harvey-app") | .version')"
+    jq -r '.packages[] | select(.name == "harvey-app") | .version')" || VERSION=""
   [[ -n "${VERSION}" ]] || die "could not read the workspace version with cargo metadata"
   if [[ -n "${HARVEY_VERSION:-}" && "${HARVEY_VERSION}" != "${VERSION}" ]]; then
     die "version mismatch: HARVEY_VERSION=${HARVEY_VERSION} but the workspace version is ${VERSION}"

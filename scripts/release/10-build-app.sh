@@ -21,7 +21,8 @@ src="${ROOT}/target/${TARGET}/release/bundle/macos/${APP_NAME}.app"
 [[ -d "${src}" ]] || die "tauri build did not produce ${src}"
 
 # Tauri must not seal the bundle: 30 patches Info.plist and would break the seal (see README, check 7).
-if codesign -dv "${src}" 2>&1 | grep -q '^Sealed Resources version'; then
+# (No `grep -q` here: an early exit would SIGPIPE codesign and pipefail would hide the match.)
+if codesign -dv "${src}" 2>&1 | grep '^Sealed Resources version' >/dev/null; then
   die "tauri signed and sealed ${src}; the unsigned pipeline expects no seal (is a signing identity configured?)"
 fi
 

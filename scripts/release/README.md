@@ -93,9 +93,11 @@ bundle, `codesign --verify Harvey.app` reports `code has no resources but signat
 That is the expected unsigned state, not a broken seal. So check 7 passes when:
 
 - `codesign --verify` passes, or reports "not signed at all"; or
-- the bundle has no sealed resources and each Mach-O in `Contents/MacOS/` is linker-signed or unsigned.
+- the bundle has no sealed resources and each Mach-O in `Contents/MacOS/` is linker-signed or unsigned, and its own
+  signature still matches its code.
 
-It fails when the bundle carries a seal that doesn't verify, for example one the `Info.plist` patch broke.
+It fails when the bundle carries a seal that doesn't verify, for example one the `Info.plist` patch broke, or when a
+binary was modified after linking (`invalid signature`: the kernel would kill it at launch).
 
 ## Rules
 

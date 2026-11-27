@@ -73,7 +73,8 @@ fi
 if grep -qi 'webdriver' <<<"${tree}"; then
   fail "6: no e2e/devtools" "a webdriver crate is in the dependency graph"
 fi
-if strings -a "${main_exe}" | grep -qi 'webdriver'; then
+# No `grep -q` after a pipe: it exits on the first match, strings dies of SIGPIPE, and pipefail hides the match.
+if strings -a "${main_exe}" | grep -i 'webdriver' >/dev/null; then
   fail "6: no e2e/devtools" "the main binary contains 'webdriver'"
 fi
 pass "6: no e2e/devtools"
@@ -84,20 +85,27 @@ pass "6: no e2e/devtools"
 # executable is linker-signed, `codesign --verify` reports "code has no resources but signature indicates they must
 # be present": that is the expected unsigned state, not a broken seal. So the check accepts:
 #   - `codesign --verify` passes, or reports "not signed at all";
-#   - or the bundle has no sealed resources and every Mach-O in Contents/MacOS is linker-signed (or unsigned).
-# It fails when the bundle carries a seal that does not verify (for example one the Info.plist patch broke).
+#   - or the bundle has no sealed resources and every Mach-O in Contents/MacOS is linker-signed (or unsigned), and
+#     its own signature still matches its code (`codesign --verify` on it passes or only reports "no resources").
+# It fails when the bundle carries a seal that does not verify (for example one the Info.plist patch broke), or when a
+# binary was modified after linking ("invalid signature": the kernel would kill it at launch).
 if verify_out="$(codesign --verify --strict "${APP}" 2>&1)"; then
   pass "7: code signature (valid signature)"
 elif grep -q 'not signed at all' <<<"${verify_out}"; then
   pass "7: code signature (not signed at all)"
 else
-  if codesign -dv "${APP}" 2>&1 | grep -q '^Sealed Resources version'; then
+  if codesign -dv "${APP}" 2>&1 | grep '^Sealed Resources version' >/dev/null; then
     fail "7: code signature" "the bundle is sealed but the seal does not verify: ${verify_out}"
   fi
   for bin in "${contents}"/MacOS/*; do
     info="$(codesign -dv "${bin}" 2>&1 || true)"
     if ! grep -q 'not signed at all' <<<"${info}" && ! grep -q 'flags=.*linker-signed' <<<"${info}"; then
       fail "7: code signature" "${bin#"${APP}/"} has a signature that is not linker-signed and does not verify"
+    fi
+    if ! bin_out="$(codesign --verify --strict "${bin}" 2>&1)" &&
+      ! grep -q -e 'not signed at all' -e 'code has no resources but signature indicates they must be present' \
+        <<<"${bin_out}"; then
+      fail "7: code signature" "${bin#"${APP}/"} does not verify: ${bin_out}"
     fi
   done
   pass "7: code signature (unsealed, linker-signed ad-hoc binaries only)"
