@@ -24,6 +24,13 @@ specta-typescript = "=0.0.15"
 tauri = "=2.12.7"
 tauri-build = "=2.7.6"
 tauri-specta = "=2.0.0-rc.29"
+# FFI (harvey-ffi). Exact pins.
+uniffi = { version = "=0.33.0" }
+sqlx = { version = "=0.9.1", default-features = false, features = ["sqlite-bundled", "runtime-tokio"] }
+thiserror = { version = "=2.0.21" }
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+libc = { version = "=0.2.191" }
+tempfile = { version = "=3.27.0" }
 
 # Async runtime. Exact pin; features are chosen per crate.
 tokio = { version = "=1.54.1", default-features = false }
@@ -62,3 +69,8 @@ needless_pass_by_value = "warn"
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# Base profile for the FFI static library size matrix (scripts/spike/ffi-size-matrix.sh).
+# The script varies lto / opt-level / panic with `--config 'profile.ffi-size.…'`.
+[profile.ffi-size]
+inherits = "release"
