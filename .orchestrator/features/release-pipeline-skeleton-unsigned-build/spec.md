@@ -90,9 +90,17 @@ ships, or `bun -e`). `40-verify.sh` asserts that `CFBundleShortVersionString` eq
      `tauri build` uses) shows no `tauri` feature `devtools` and no crate whose name contains `webdriver`.
    - `strings` on the main binary finds no `webdriver` (case-insensitive) and no `tauri-plugin-webdriver`.
    - `--debug` builds are not supported by `build.sh`.
-7. Code signature status: `codesign --verify` either reports "not signed at all", or passes. A bundle seal that the
-   patch broke fails the check. If Tauri seals the bundle before assembly, `10`/`30` must handle it (for example by
-   not letting Tauri sign). The back node decides how and writes it in the README.
+7. Code signature status. It passes when one of these holds:
+   - `codesign --verify` passes;
+   - `codesign` reports "not signed at all";
+   - the bundle is unsealed: the main executable and `harvey-mcp` carry only the `linker-signed` ad-hoc signature that
+     `ld` gives every arm64 binary, with no sealed resources.
+
+   It fails when the bundle has sealed resources that no longer verify (a seal the patch broke), or when a signature
+   that is not linker-signed does not verify. Tauri must not sign: no `signingIdentity`, the `APPLE_*` variables unset,
+   `--ci`. `10` fails if it finds a sealed bundle. Nothing in 10–50 runs `codesign -s`. (Decision from the back node's
+   plan: on arm64, plain `codesign --verify` always fails on an honest unsigned bundle, "code has no resources but
+   signature indicates they must be present".)
 8. Prints the bundle tree (`find "<App>.app" -maxdepth 4` or similar).
 
 **Rules:**
