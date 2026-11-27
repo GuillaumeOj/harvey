@@ -105,7 +105,11 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
         no_prompt: false,
     };
     while let Some(arg) = args.next() {
-        let mut value = |flag: &str| args.next().ok_or(format!("{flag} needs a value"));
+        let mut value = |flag: &str| {
+            args.next()
+                .filter(|v| !v.starts_with("--"))
+                .ok_or(format!("{flag} needs a value"))
+        };
         match arg.as_str() {
             "--report" => cli.report = Some(PathBuf::from(value("--report")?)),
             "--show-titles" => cli.show_titles = true,
@@ -179,6 +183,7 @@ mod tests {
         assert!(parse_str("status extra").is_err());
         assert!(parse_str("status --bogus").is_err());
         assert!(parse_str("watch --secs").is_err());
+        assert!(parse_str("all --report --show-titles").is_err());
         assert!(parse_str("watch --secs x").is_err());
         assert!(parse_str("status --runloop main").is_err());
     }

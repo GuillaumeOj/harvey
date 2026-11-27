@@ -72,7 +72,10 @@ the manual session (`request`, `watch` with access granted). See ADR-002.
   nothing else. Items are only created in, and deleted from, these calendars.
 - Source choice: `--source <index>` (index from `sources`), else the local
   source, else the CalDAV source titled `iCloud`. If none is found, the
-  command exits with an error.
+  command exits with an error. A spike calendar that already exists in
+  another source is never reused (the command fails and asks for `cleanup`
+  or the matching `--source`), so `bench` cannot land in iCloud without
+  `--yes`.
 - `bench` on a non-local source requires `--yes`: N events would sync to
   iCloud and the iPhone. A guard deletes the seeded events even when a step
   fails.
@@ -87,7 +90,7 @@ the manual session (`request`, `watch` with access granted). See ADR-002.
 
 ```sh
 # terminal binary (unbundled: TCC attributes access to the terminal app)
-cargo run -p harvey-calendar --example eventkit_spike -- status
+cargo run --locked -p harvey-calendar --example eventkit_spike -- status
 
 # dev bundle: HarveyEventKitSpike.app, ad-hoc signed, hardened runtime
 crates/harvey-calendar/examples/eventkit_spike/bundle.sh [--release]

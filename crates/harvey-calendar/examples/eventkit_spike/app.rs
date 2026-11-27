@@ -307,6 +307,18 @@ async fn watch(cli: &Cli, h: &Handle, out: &mut Output) {
         }
     }
     h.call(ek::remove_observers).await;
+    // Closing the input flushes a burst still inside its window.
+    drop(tick_tx);
+    while let Some(burst) = coalesced_rx.recv().await {
+        bursts += 1;
+        out.text(
+            &format!(
+                "+{:.3}s debounced (flushed at end)",
+                started.elapsed().as_secs_f64()
+            ),
+            format!("{} raw → 1 forward", burst.raw_count),
+        );
+    }
     out.text(
         "watch total",
         format!("{raw_total} raw notification(s), {bursts} debounced forward(s)"),

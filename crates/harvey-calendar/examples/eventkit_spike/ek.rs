@@ -20,8 +20,8 @@ use objc2_event_kit::{
     EKEventStore, EKEventStoreChangedNotification, EKReminder, EKSource, EKSourceType, EKSpan,
 };
 use objc2_foundation::{
-    NSArray, NSCalendar, NSCalendarUnit, NSDate, NSDateComponentUndefined, NSError, NSNotification,
-    NSNotificationCenter, NSString, NSThread, NSTimeZone, NSURL, NSUUID,
+    NSArray, NSCalendar, NSCalendarOptions, NSCalendarUnit, NSDate, NSDateComponentUndefined,
+    NSError, NSNotification, NSNotificationCenter, NSString, NSThread, NSTimeZone, NSURL, NSUUID,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -324,7 +324,15 @@ fn find_calendar(ctx: &Ctx, kind: Kind, title: &str) -> Option<Retained<EKCalend
         .find(|c| unsafe { c.title() }.to_string() == title)
 }
 
-/// Finds or creates a spike calendar (exact spike title only).
+fn same_source(a: &EKSource, b: &EKSource) -> bool {
+    // SAFETY: plain getters on EKSources of this store.
+    unsafe { a.sourceIdentifier().to_string() == b.sourceIdentifier().to_string() }
+}
+
+/// Finds or creates a spike calendar (exact spike title only), in the chosen
+/// source. A spike calendar left in another source (e.g. iCloud after
+/// `keep --source <n>`) is never reused: `bench` checked only the chosen
+/// source before asking for `--yes`.
 fn ensure_calendar(
     ctx: &Ctx,
     source_index: Option<usize>,
@@ -333,9 +341,6 @@ fn ensure_calendar(
     facts: &mut Facts,
 ) -> Result<Retained<EKCalendar>, String> {
     assert!(SPIKE_TITLES.contains(&title), "not a spike title: {title}");
-    if let Some(found) = find_calendar(ctx, kind, title) {
-        return Ok(found);
-    }
     let mut candidates = vec![choose_source(ctx, source_index)?];
     if kind == Kind::Reminders {
         // The local source may not accept reminder lists; fall back to the
@@ -346,6 +351,26 @@ fn ensure_calendar(
         {
             candidates.push(src);
         }
+    }
+    let existing: Vec<_> = calendars(&ctx.store, kind)
+        .into_iter()
+        // SAFETY: plain getter.
+        .filter(|c| unsafe { c.title() }.to_string() == title)
+        .collect();
+    // SAFETY: plain getter on a calendar of this store.
+    let in_candidates = |c: &EKCalendar| {
+        unsafe { c.source() }.is_some_and(|s| candidates.iter().any(|c| same_source(c, &s)))
+    };
+    if let Some(found) = existing.iter().find(|c| in_candidates(c)) {
+        return Ok(found.clone());
+    }
+    if let Some(other) = existing.first() {
+        // SAFETY: plain getter.
+        let source_type = unsafe { other.source() }.map_or("none", |s| source_label(&s));
+        return Err(format!(
+            "{title} already exists in another source (type {source_type}); \
+             run `cleanup` or pass --source <index> for that source"
+        ));
     }
     let mut last_error = String::new();
     for source in candidates {
@@ -529,7 +554,16 @@ fn lookup(ctx: &Ctx, item_id: &str, external: Option<&str>, facts: &mut Facts, p
         &format!("{prefix} by calendarItemIdentifier"),
         by_id.as_deref().map_or_else(
             || "not found".into(),
-            |i| format!("found url={}", url_of(i)),
+            // `check-url` takes any id: keep only spike-made URLs, which
+            // hold a random UUID, never a user's own URL.
+            |i| {
+                let url = url_of(i);
+                if url == "nil" || url.starts_with("harvey://") {
+                    format!("found url={url}")
+                } else {
+                    "found url=<non-harvey url, redacted>".to_owned()
+                }
+            },
         ),
     ));
     if let Some(ext) = external {
@@ -577,7 +611,15 @@ fn roundtrip_event_inner(
             now_plus(86_400.0)
         };
         let end = if all_day {
-            start.dateByAddingTimeInterval(86_400.0)
+            // One calendar day, not 86 400 s: a DST day is 23 h or 25 h.
+            calendar
+                .dateByAddingUnit_value_toDate_options(
+                    NSCalendarUnit::Day,
+                    1,
+                    &start,
+                    NSCalendarOptions::empty(),
+                )
+                .ok_or("cannot add one day to the all-day start")?
         } else {
             start.dateByAddingTimeInterval(3600.0)
         };
@@ -1063,13 +1105,26 @@ struct BenchGuard<'a> {
     events: Vec<Retained<EKEvent>>,
 }
 
+impl BenchGuard<'_> {
+    /// Removes every seeded event in one commit. Returns the number of
+    /// failed removals and the commit error, if any.
+    fn delete_all(&mut self) -> (usize, Option<String>) {
+        let failed = self
+            .events
+            .drain(..)
+            .filter(|event| remove_event(self.store, event, false).is_err())
+            .count();
+        // SAFETY: committing this store's pending removals.
+        let commit = unsafe { self.store.commit() }.err().map(|e| error_text(&e));
+        (failed, commit)
+    }
+}
+
 impl Drop for BenchGuard<'_> {
     fn drop(&mut self) {
-        for event in self.events.drain(..) {
-            let _ = remove_event(self.store, &event, false);
+        if !self.events.is_empty() {
+            let _ = self.delete_all();
         }
-        // SAFETY: committing this store's pending removals.
-        let _ = unsafe { self.store.commit() };
     }
 }
 
@@ -1182,11 +1237,17 @@ fn bench_inner(
 
     let t = Instant::now();
     let count = guard.events.len();
-    drop(guard);
+    let (failed, commit_error) = guard.delete_all();
     facts.push(text(
         "delete (batched, one commit)",
         format!("{count} in {:?}", t.elapsed()),
     ));
+    if failed > 0 || commit_error.is_some() {
+        return Err(format!(
+            "delete: {failed} removal(s) failed, commit {}; run `cleanup`",
+            commit_error.as_deref().unwrap_or("ok")
+        ));
+    }
     Ok(())
 }
 

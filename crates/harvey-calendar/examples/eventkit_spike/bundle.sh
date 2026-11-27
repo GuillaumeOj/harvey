@@ -15,13 +15,16 @@ if [[ "${1:-}" == "--release" ]]; then
   cargo_flags+=(--release)
 fi
 
-cargo build -p harvey-calendar --example eventkit_spike ${cargo_flags[@]+"${cargo_flags[@]}"}
+cargo build --locked -p harvey-calendar --example eventkit_spike ${cargo_flags[@]+"${cargo_flags[@]}"}
 
-out="$root/target/spike"
+# Honour CARGO_TARGET_DIR / build.target-dir instead of assuming ./target.
+target="$(cargo metadata --locked --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
+
+out="$target/spike"
 app="$out/HarveyEventKitSpike.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
-cp "$root/target/$profile/examples/eventkit_spike" "$app/Contents/MacOS/HarveyEventKitSpike"
+cp "$target/$profile/examples/eventkit_spike" "$app/Contents/MacOS/HarveyEventKitSpike"
 cp "$here/Info.plist" "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 

@@ -125,8 +125,9 @@ pub struct AllDayEnd {
 
 pub fn all_day_end(start_unix: f64, end_unix: f64) -> AllDayEnd {
     let span_secs = end_unix - start_unix;
-    let rem = span_secs.rem_euclid(86_400.0);
-    let end_is_inclusive_235959 = (rem - 86_399.0).abs() < 0.5;
+    // Local days are 23 h or 25 h across a DST change, so the span is whole
+    // days ± 1 h: an end at 23:59:59 is one second short of a whole hour.
+    let end_is_inclusive_235959 = (span_secs.rem_euclid(3600.0) - 3599.0).abs() < 0.5;
     // Rounded day count; spans are a few days, far inside i64.
     #[allow(clippy::cast_possible_truncation)]
     let days_inclusive = ((span_secs + 1.0) / 86_400.0).round() as i64;
@@ -213,7 +214,13 @@ mod tests {
 
         let two_days = all_day_end(start, start + 2.0 * 86_400.0 - 1.0);
         assert_eq!(two_days.days_inclusive, 2);
-        // A 23 h DST day stays recognisable as one day.
-        assert_eq!(all_day_end(start, start + 82_799.0).days_inclusive, 1);
+        // 23 h and 25 h DST days stay recognisable as one inclusive day.
+        let short_day = all_day_end(start, start + 82_799.0);
+        assert_eq!(short_day.days_inclusive, 1);
+        assert!(short_day.end_is_inclusive_235959);
+        let long_day = all_day_end(start, start + 89_999.0);
+        assert_eq!(long_day.days_inclusive, 1);
+        assert!(long_day.end_is_inclusive_235959);
+        assert!(!all_day_end(start, start + 82_800.0).end_is_inclusive_235959);
     }
 }
