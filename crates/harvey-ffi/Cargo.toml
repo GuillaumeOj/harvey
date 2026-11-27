@@ -12,7 +12,30 @@ workspace = true
 crate-type = ["lib", "staticlib"]
 
 [features]
+default = ["spike-async"]
 fake-platform = ["harvey-core/fake-platform"]
+# Builds the pinned `uniffi-bindgen` binary (same uniffi version as the library).
+bindgen = ["uniffi/cli"]
+# SPIKE(#26): runtime variants. A (default) = sqlx + tokio current_thread; B = sync rusqlite.
+# When both are enabled (`--all-features`), the exported API uses B and both stores are tested.
+spike-async = ["dep:sqlx", "dep:tokio"]
+spike-sync = ["dep:rusqlite"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
 
 [dependencies]
 harvey-core = { workspace = true }
+uniffi = { workspace = true }
+sqlx = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true, features = ["rt"] }
+rusqlite = { workspace = true, optional = true }
+thiserror = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
