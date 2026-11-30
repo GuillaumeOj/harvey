@@ -69,6 +69,14 @@
       "enabled": false
     }
   },
+  "yaml": {
+    "formatter": {
+      "enabled": false
+    },
+    "linter": {
+      "enabled": false
+    }
+  },
   "overrides": [
     {
       "includes": ["brand/tokens.json"],

@@ -10,3 +10,5 @@ lcov.info
 
 # Tauri-generated ACL schemas
 crates/harvey-app/gen/
+.venv/
+tools/swift-format-pin/.build/
