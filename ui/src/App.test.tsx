@@ -31,6 +31,12 @@ describe("App", () => {
     expect(screen.getByText("exactement").closest("p")).toHaveClass("note-corps");
   });
 
+  it("tags the status line with the app-info test id for e2e", () => {
+    mockInfo();
+    render(<App />);
+    expect(screen.getByRole("status")).toHaveAttribute("data-testid", "app-info");
+  });
+
   it("shows a loading state, then the version and channel", async () => {
     mockInfo();
     render(<App />);

@@ -38,7 +38,7 @@ export function App() {
         Vous retrouvez ici chaque note de dossier, <em>exactement</em> telle que vous l’avez écrite.
       </p>
       <p className="mono">2026-0001</p>
-      <p className="mono text-muted-foreground" role="status">
+      <p className="mono text-muted-foreground" role="status" data-testid="app-info">
         {appInfoLine(info)}
       </p>
       <div>
