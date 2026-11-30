@@ -260,7 +260,7 @@ jobs:
         with:
           bun-version: 1.4.2  # keep equal to `packageManager` in package.json
 
-      # Cargo flags for this leg, shared by the steps below. ubuntu: whole
+      # Cargo flags and gate mode for this leg, shared by the steps below. ubuntu: whole
       # workspace with fake-platform; macOS: `-p` for each MACOS_ONLY_CRATES
       # entry, real platform code.
       - name: Select packages
@@ -269,11 +269,17 @@ jobs:
             IFS=, read -ra crates <<< "$MACOS_ONLY_CRATES"
             packages=()
             for c in "${crates[@]}"; do packages+=(-p "$c"); done
-            echo "PACKAGES=${packages[*]}" >> "$GITHUB_ENV"
-            echo "FEATURES=" >> "$GITHUB_ENV"
+            {
+              echo "PACKAGES=${packages[*]}"
+              echo "FEATURES="
+              echo "GATE_MODE=--crates"
+            } >> "$GITHUB_ENV"
           else
-            echo "PACKAGES=--workspace" >> "$GITHUB_ENV"
-            echo "FEATURES=--features fake-platform" >> "$GITHUB_ENV"
+            {
+              echo "PACKAGES=--workspace"
+              echo "FEATURES=--features fake-platform"
+              echo "GATE_MODE=--skip"
+            } >> "$GITHUB_ENV"
           fi
 
       # lint-rust (ubuntu) only sees the fake-platform code: the real macOS code
@@ -306,13 +312,9 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
+      # macOS: --crates (only the macOS-only crates); ubuntu: --skip (all the others).
       - name: Coverage gate
-        run: |
-          if [[ "$RUNNER_OS" == "macOS" ]]; then
-            bun scripts/coverage-gate.ts coverage.json --crates "$MACOS_ONLY_CRATES"
-          else
-            bun scripts/coverage-gate.ts coverage.json --skip "$MACOS_ONLY_CRATES"
-          fi
+        run: bun scripts/coverage-gate.ts coverage.json "$GATE_MODE" "$MACOS_ONLY_CRATES"
 
       # Also reported when the gate fails, so both problems show in one run.
       - name: Bindings are fresh

@@ -101,7 +101,8 @@ The command prints nothing when no WebKit data exists. If a folder does exist, i
 Tauri needs the WebKitGTK stack on Ubuntu runners (#21):
 
 ```sh
-sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev
+sudo apt-get install -y --no-install-recommends \
+  libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev build-essential pkg-config
 ```
 
 CI builds and tests with `--features fake-platform`. The CI jobs, required checks and local commands are in [ci.md](ci.md).

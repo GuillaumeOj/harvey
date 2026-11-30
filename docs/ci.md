@@ -27,7 +27,7 @@ Job names are the required status checks of `main`. Renaming a job means updatin
 Runner images are pinned to a version label, never `-latest`. Every job has a `timeout-minutes`.
 
 Rust jobs that build `harvey-app` on Ubuntu (`lint-rust`, `test-rust (ubuntu-24.04)`) first install the Tauri system
-packages: `libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev build-essential pkg-config`.
+packages listed in [dev-setup.md](dev-setup.md#linux-ci).
 None of the Rust jobs needs a built `ui/dist`: debug builds of `harvey-app` load the dev server URL and do not embed
 the frontend.
 
@@ -103,25 +103,28 @@ bun brand/build-tokens.ts --check   # to regenerate: bun brand/build-tokens.ts
 `test-rust (ubuntu-24.04)` (needs Linux, or runs on macOS with the fake platform):
 
 ```sh
+MACOS_ONLY_CRATES=harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app   # as in ci.yml
 cargo llvm-cov --workspace --features fake-platform --locked --lcov --output-path lcov.info
 cargo llvm-cov report --workspace --locked --json --output-path coverage.json
-bun scripts/coverage-gate.ts coverage.json --skip harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app
+bun scripts/coverage-gate.ts coverage.json --skip "$MACOS_ONLY_CRATES"
 git diff --exit-code ui/src/bindings.ts
 ```
 
-`test-rust (macos-15)`:
+`test-rust (macos-15)`, in bash (the same array code as the workflow):
 
-```sh
-cargo clippy -p harvey-backup -p harvey-calendar -p harvey-swift-bridge -p harvey-app --all-targets --locked -- -D warnings
-cargo llvm-cov -p harvey-backup -p harvey-calendar -p harvey-swift-bridge -p harvey-app --locked --lcov --output-path lcov.info
-cargo llvm-cov report -p harvey-backup -p harvey-calendar -p harvey-swift-bridge -p harvey-app --locked --json --output-path coverage.json
-bun scripts/coverage-gate.ts coverage.json --crates harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app
+```bash
+MACOS_ONLY_CRATES=harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app   # as in ci.yml
+IFS=, read -ra crates <<< "$MACOS_ONLY_CRATES"
+packages=(); for c in "${crates[@]}"; do packages+=(-p "$c"); done
+cargo clippy "${packages[@]}" --all-targets --locked -- -D warnings
+cargo llvm-cov "${packages[@]}" --locked --lcov --output-path lcov.info
+cargo llvm-cov report "${packages[@]}" --locked --json --output-path coverage.json
+bun scripts/coverage-gate.ts coverage.json --crates "$MACOS_ONLY_CRATES"
 git diff --exit-code ui/src/bindings.ts
 ```
 
 `cargo-llvm-cov` is pinned to 0.9.2 in CI: `cargo install --locked cargo-llvm-cov@0.9.2`. `cargo llvm-cov report`
-takes the run's package flags but not `--features`. The bindings check alone,
-without coverage:
+takes the run's package flags but not `--features`. The bindings check alone, without coverage:
 
 ```sh
 cargo test -p harvey-app --locked export_bindings && git diff --exit-code ui/src/bindings.ts
