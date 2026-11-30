@@ -2,6 +2,7 @@
 //! logic: commands are thin adapters over `harvey-core` (§6.4). See `docs/architecture.md` › IPC.
 
 // The e2e test build is debug only (ADR-005): with `e2e`, `build.rs` also refuses the release profile.
+// `compile_error!` takes only a literal: keep the command in sync with `e2e_guard::E2E_BUILD_COMMAND`.
 #[cfg(all(feature = "e2e", not(debug_assertions)))]
 compile_error!(
     "the `e2e` feature is for the debug test build only and must never reach a release build. Build the test app \

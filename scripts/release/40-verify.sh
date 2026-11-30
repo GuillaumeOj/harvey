@@ -62,10 +62,10 @@ short="$(plist_get CFBundleShortVersionString)"
 pass "5: version ${VERSION}"
 
 # 6. No e2e / devtools in the release build. The e2e test build (ADR-005) is debug only and refused by three guards in
-# harvey-app; this is the fourth. E2E_PLUGIN is the WebDriver plugin crate (workspace Cargo.toml), in both spellings:
-# the graph prints `-`, the binary's symbols and panic paths use `_`.
-E2E_PLUGIN_PATTERN='tauri[-_]plugin[-_]wdio[-_]webdriver'
-E2E_IDENTIFIER='com.harvey.e2e.dev'
+# harvey-app; this is the fourth. The e2e WebDriver plugin (tauri-plugin-wdio-webdriver) is caught by the `webdriver`
+# matches: if it is ever replaced by a crate whose name lacks "webdriver", add that name here.
+E2E_IDENTIFIER="$(jq -er .identifier "${ROOT}/crates/harvey-app/tauri.e2e.conf.json")" ||
+  fail "6: no e2e/devtools" "cannot read the e2e identifier from tauri.e2e.conf.json"
 # Local paths are dropped before matching: the checkout's own path may contain "webdriver" or "e2e" (a worktree name).
 tree="$(cd "${ROOT}" && cargo tree --locked -p harvey-app --target "${TARGET}" -e features)" ||
   fail "6: no e2e/devtools" "cargo tree failed"
@@ -80,10 +80,7 @@ if grep -q 'harvey-app feature "e2e"' <<<"${app_features}"; then
   fail "6: no e2e/devtools" "harvey-app feature e2e is enabled"
 fi
 if grep -qi 'webdriver' <<<"${tree}"; then
-  fail "6: no e2e/devtools" "a webdriver crate is in the dependency graph"
-fi
-if grep -qiE "${E2E_PLUGIN_PATTERN}" <<<"${tree}"; then
-  fail "6: no e2e/devtools" "the e2e WebDriver plugin is in the dependency graph"
+  fail "6: no e2e/devtools" "a webdriver crate (e.g. the e2e plugin) is in the dependency graph"
 fi
 # No `grep -q` after a pipe: it exits on the first match, strings dies of SIGPIPE, and pipefail hides the match.
 # The checkout path is cut out of each string, not the whole line dropped: Rust string literals are not NUL-separated,
@@ -95,9 +92,6 @@ main_strings="$(strings -a "${main_exe}" | ROOT="${ROOT}" awk '{
 }')" || fail "6: no e2e/devtools" "strings failed on the main binary"
 if grep -i 'webdriver' >/dev/null <<<"${main_strings}"; then
   fail "6: no e2e/devtools" "the main binary contains 'webdriver'"
-fi
-if grep -iE "${E2E_PLUGIN_PATTERN}" >/dev/null <<<"${main_strings}"; then
-  fail "6: no e2e/devtools" "the main binary contains the e2e WebDriver plugin"
 fi
 if grep -F "${E2E_IDENTIFIER}" >/dev/null <<<"${main_strings}"; then
   fail "6: no e2e/devtools" "the main binary embeds the e2e identifier ${E2E_IDENTIFIER}"

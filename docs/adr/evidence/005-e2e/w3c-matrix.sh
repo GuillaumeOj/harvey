@@ -11,6 +11,7 @@ OUT="target/e2e-matrix"
 PORT="${PORT:-4445}"
 BASE="http://127.0.0.1:${PORT}"
 ACCENTED='« Éléonore Dupré-Çà, cœur »'
+NEW_SESSION='{"capabilities":{"alwaysMatch":{"wdio:tauriServiceOptions":{"windowLabel":"main"}}}}'
 rm -rf "${OUT}" && mkdir -p "${OUT}"
 LOG="${OUT}/matrix.log"
 exec > >(tee "${LOG}") 2>&1
@@ -42,11 +43,9 @@ echo "== ready after $(($(date +%s) - start)) s: $(curl -s "${BASE}/status")"
 # wd METHOD PATH [JSON]: prints the HTTP code and the body (long values cut), keeps the body in LAST.
 wd() {
   local method="$1" path="$2" body="${3:-}" response code
-  if [[ -n "${body}" ]]; then
-    response="$(curl -s -w '\n%{http_code}' -X "${method}" -H 'Content-Type: application/json' -d "${body}" "${BASE}${path}")"
-  else
-    response="$(curl -s -w '\n%{http_code}' -X "${method}" "${BASE}${path}")"
-  fi
+  local args=()
+  [[ -n "${body}" ]] && args=(-H 'Content-Type: application/json' -d "${body}")
+  response="$(curl -s -w '\n%{http_code}' -X "${method}" ${args[@]+"${args[@]}"} "${BASE}${path}")"
   code="${response##*$'\n'}"
   LAST="${response%$'\n'*}"
   printf '   %s %s -> %s %s\n' "${method}" "${path/${SID:-none}/\{sid\}}" "${code}" \
@@ -58,7 +57,7 @@ element_id() { jq -r '.value | to_entries[0].value' <<<"${LAST}"; }
 row() { echo; echo "== $*"; }
 
 row "new session (window main)"
-wd POST /session '{"capabilities":{"alwaysMatch":{"wdio:tauriServiceOptions":{"windowLabel":"main"}}}}'
+wd POST /session "${NEW_SESSION}"
 SID="$(value .value.sessionId)"
 S="/session/${SID}"
 echo "   capabilities: $(jq -c .value.capabilities <<<"${LAST}")"
@@ -137,7 +136,7 @@ wd DELETE "${S}"
 wd GET "${S}/title"
 
 row "behaviour when the app quits"
-wd POST /session '{"capabilities":{"alwaysMatch":{"wdio:tauriServiceOptions":{"windowLabel":"main"}}}}'
+wd POST /session "${NEW_SESSION}"
 SID="$(value .value.sessionId)"
 kill -TERM "${app_pid}"
 quit_start=$(date +%s)
