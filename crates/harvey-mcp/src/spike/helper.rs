@@ -30,25 +30,26 @@ pub async fn run(cmd: &str, args: &[String]) -> Result<(), HelperError> {
     match cmd {
         "seed" => seed(flag(args, "--rows", 5)?).await,
         "hold" => hold(flag(args, "--seconds", 600)?).await,
-        "bump-version" => {
-            let version = args
-                .first()
-                .and_then(|v| v.parse().ok())
-                .ok_or(HelperError::Usage)?;
-            bump_version(version).await
-        }
-        "where" => where_(args.iter().any(|a| a == "--full")),
+        "bump-version" => match args {
+            [version] => bump_version(version.parse().map_err(|_| HelperError::Usage)?).await,
+            _ => Err(HelperError::Usage),
+        },
+        "where" => match args {
+            [] => where_(false),
+            [full] if full == "--full" => where_(true),
+            _ => Err(HelperError::Usage),
+        },
         _ => Err(HelperError::Usage),
     }
 }
 
+/// The value of `name <value>`, or `default` when `args` is empty. Any other argument is a usage
+/// error: a mistyped flag (`--row 3`) must not silently fall back to the default.
 fn flag<T: std::str::FromStr>(args: &[String], name: &str, default: T) -> Result<T, HelperError> {
-    match args.iter().position(|a| a == name) {
-        None => Ok(default),
-        Some(i) => args
-            .get(i + 1)
-            .and_then(|v| v.parse().ok())
-            .ok_or(HelperError::Usage),
+    match args {
+        [] => Ok(default),
+        [flag, value] if flag == name => value.parse().map_err(|_| HelperError::Usage),
+        _ => Err(HelperError::Usage),
     }
 }
 
@@ -90,7 +91,7 @@ async fn seed(rows: u32) -> Result<(), HelperError> {
     Ok(())
 }
 
-async fn hold(seconds: i64) -> Result<(), HelperError> {
+async fn hold(seconds: u32) -> Result<(), HelperError> {
     let (path, mut conn) = open_existing().await?;
     println!(
         "holding {} in WAL mode for {seconds} s (one row per second)",
@@ -99,15 +100,15 @@ async fn hold(seconds: i64) -> Result<(), HelperError> {
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     for n in 1..=seconds {
         tick.tick().await;
-        db::insert_item(&mut conn, n)
+        db::insert_item(&mut conn, i64::from(n))
             .await
             .map_err(sqlite("insert"))?;
         if n % 10 == 0 {
-            log("hold_rows_written", Value::Count(n));
+            log("hold_rows_written", Value::Count(i64::from(n)));
         }
     }
     conn.close().await.map_err(sqlite("close"))?;
-    println!("done, wrote {} rows", seconds.max(0));
+    println!("done, wrote {seconds} rows");
     Ok(())
 }
 
