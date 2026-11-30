@@ -1,12 +1,14 @@
 // Driver-capability regression spec: keeps the W3C matrix of docs/adr/evidence/005-e2e reproducible.
 // A plugin upgrade that breaks one of these commands fails here.
 
-import { mkdtempSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { statSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { $, browser, expect } from "@wdio/globals";
 import { byLabel } from "../support/selectors.ts";
 
+const ARTIFACTS = join(dirname(fileURLToPath(import.meta.url)), "..", "artifacts", "driver");
 const ACCENTED = "« Éléonore Dupré-Çà, cœur »";
 
 describe("driver capabilities", () => {
@@ -32,7 +34,8 @@ describe("driver capabilities", () => {
 
   it("runs sync and async scripts", async () => {
     expect(await browser.execute(() => 1 + 1)).toBe(2);
-    // WebdriverIO 10 has no executeAsync: it awaits an async function through W3C "execute async".
+    // WebdriverIO 10 has no executeAsync: it wraps an async function in a callback-style script and sends it through
+    // the W3C "execute async" endpoint (executeAsyncScript).
     expect(
       await browser.execute(async () => {
         await new Promise((done) => setTimeout(done, 10));
@@ -41,8 +44,27 @@ describe("driver capabilities", () => {
     ).toBe("ok");
   });
 
+  it("runs a callback-style async script (raw execute async)", async () => {
+    const script = "const done = arguments[arguments.length - 1]; setTimeout(() => done('ok'), 10);";
+    expect(await browser.executeAsyncScript(script, [])).toBe("ok");
+  });
+
+  it("clicks a button", async () => {
+    await browser.execute(() => {
+      const button = document.createElement("button");
+      button.setAttribute("aria-label", "e2e-click");
+      // addEventListener, not an inline handler: the CSP forbids inline scripts.
+      button.addEventListener("click", () => button.setAttribute("data-clicked", "1"));
+      document.body.appendChild(button);
+    });
+    const button = $(byLabel("e2e-click"));
+    await button.click();
+    expect(await button.getAttribute("data-clicked")).toBe("1");
+  });
+
   it("takes an element screenshot", async () => {
-    const file = join(mkdtempSync(join(tmpdir(), "harvey-e2e-shot-")), "element.png");
+    await mkdir(ARTIFACTS, { recursive: true });
+    const file = join(ARTIFACTS, "element.png");
     await $(byLabel("e2e-probe")).saveScreenshot(file);
     expect(statSync(file).size).toBeGreaterThan(0);
   });
