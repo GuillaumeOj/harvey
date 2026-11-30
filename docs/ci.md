@@ -17,7 +17,7 @@ Job names are the required status checks of `main`. Renaming a job means updatin
 | `lint-ui` | `ubuntu-24.04` | `bunx biome ci .`; `bun run --cwd ui typecheck` |
 | `lint-swift` | `macos-15` | `scripts/swift-format.sh lint` (pinned swift-format, `--strict`) |
 | `lint-docs` | `ubuntu-24.04` | `bunx markdownlint-cli2`; `scripts/yamllint.sh`; `scripts/sqlfluff.sh lint` |
-| `deps-exact` | `ubuntu-24.04` | `bun scripts/deps-exact.ts`: every dependency, toolchain and action pinned exactly |
+| `deps-exact` | `ubuntu-24.04` | `bun scripts/deps-exact.ts`: every dependency, toolchain and action pinned exactly; `bun test scripts/` (tests of `deps-exact` and the coverage gate) |
 | `brand` | `ubuntu-24.04` | `bun brand/build-tokens.ts --check`: `brand/generated/` is up to date |
 | `test-rust (ubuntu-24.04)` | `ubuntu-24.04` | Workspace tests with `fake-platform` under `cargo llvm-cov`; per-crate coverage gate; `ui/src/bindings.ts` fresh |
 | `test-rust (macos-15)` | `macos-15` | clippy with `-D warnings` on the macOS-only crates (real platform code); their tests under `cargo llvm-cov`; their coverage gate; `ui/src/bindings.ts` fresh |
@@ -92,6 +92,7 @@ scripts/sqlfluff.sh lint
 
 ```sh
 bun scripts/deps-exact.ts
+bun test scripts/
 ```
 
 `brand`:
@@ -165,10 +166,11 @@ macOS leg:
 ```text
 crate                  lines  coverage  threshold  status
 harvey-app           694/775    89.55%     70.00%  PASS
+harvey-backup            1/1   100.00%     90.00%  PASS
 harvey-calendar          1/1   100.00%     90.00%  PASS
 harvey-swift-bridge      1/1   100.00%     70.00%  PASS
 
-coverage-gate: 3 gated, 3 passed, 0 failed, 0 missing
+coverage-gate: 4 gated, 4 passed, 0 failed, 0 missing
 ```
 
 `lines` is covered/instrumented lines of the crate's `src/`.

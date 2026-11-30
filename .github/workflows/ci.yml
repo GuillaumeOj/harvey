@@ -203,6 +203,10 @@ jobs:
       # Offline, no dependency: no `bun install` needed.
       - run: bun scripts/deps-exact.ts
 
+      # Tests of the repo scripts (deps-exact, coverage-gate): bun:test and node: only, no install.
+      - name: Script tests
+        run: bun test scripts/
+
   brand:
     name: brand
     runs-on: ubuntu-24.04

@@ -235,7 +235,8 @@ It checks every `package.json`, `Cargo.toml`, `Package.swift`, `requirements*.in
 
 ### Full-repo commands (what CI runs)
 
-The same commands, with no file arguments, run on the whole repository. CI (#21) calls exactly these:
+The same commands, with no file arguments, run on the whole repository. CI (#21) calls these, except that it runs the
+Rust and UI tests under coverage (`cargo llvm-cov`, `test:coverage`, see [ci.md](ci.md)):
 
 ```sh
 scripts/fmt.sh --check
