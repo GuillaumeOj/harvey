@@ -1,0 +1,76 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+version = "0.1.0"
+publish = false
+
+[workspace.dependencies]
+harvey-db = { path = "crates/harvey-db" }
+harvey-core = { path = "crates/harvey-core" }
+harvey-calendar = { path = "crates/harvey-calendar" }
+harvey-backup = { path = "crates/harvey-backup" }
+harvey-ffi = { path = "crates/harvey-ffi" }
+harvey-swift-bridge = { path = "crates/harvey-swift-bridge" }
+# Third-party, exact pins. specta / tauri-specta / specta-typescript are the trio tauri-specta documents.
+paste = "=1.0.15"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+specta = { version = "=2.0.0-rc.28", features = ["derive", "function"] }
+specta-typescript = "=0.0.15"
+tauri = "=2.12.7"
+tauri-build = "=2.7.6"
+tauri-specta = "=2.0.0-rc.29"
+# FFI (harvey-ffi). Exact pins.
+uniffi = { version = "=0.33.0" }
+sqlx = { version = "=0.9.1", default-features = false, features = ["sqlite-bundled", "runtime-tokio"] }
+thiserror = { version = "=2.0.21" }
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+libc = { version = "=0.2.191" }
+tempfile = { version = "=3.27.0" }
+
+# Async runtime. Exact pin; features are chosen per crate.
+tokio = { version = "=1.54.1", default-features = false }
+
+# Objective-C bindings (macOS only). Exact pins: the generated bindings change
+# shape between releases. Features are chosen per crate; see
+# crates/harvey-calendar/examples/eventkit_spike/README.md.
+objc2 = { version = "=0.6.5", default-features = false }
+objc2-foundation = { version = "=0.3.2", default-features = false }
+objc2-event-kit = { version = "=0.3.2", default-features = false }
+objc2-core-foundation = { version = "=0.3.2", default-features = false }
+objc2-core-graphics = { version = "=0.3.2", default-features = false }
+block2 = { version = "=0.6.2", default-features = false }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.cargo]
+# Skeleton crates declare their final dependency direction before any code uses it.
+unused_dependencies = "allow"
+unused_workspace_dependencies = "allow"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cloned_instead_of_copied = "warn"
+explicit_iter_loop = "warn"
+semicolon_if_nothing_returned = "warn"
+redundant_closure_for_method_calls = "warn"
+uninlined_format_args = "warn"
+needless_pass_by_value = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+# Base profile for the FFI static library size matrix (scripts/spike/ffi-size-matrix.sh).
+# The script varies lto / opt-level / panic with `--config 'profile.ffi-size.…'`.
+[profile.ffi-size]
+inherits = "release"

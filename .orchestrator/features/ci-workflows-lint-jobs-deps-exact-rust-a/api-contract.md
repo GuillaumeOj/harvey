@@ -98,19 +98,25 @@ ubuntu-24.04 leg:
 ```sh
 cargo llvm-cov --workspace --features fake-platform --locked --lcov --output-path lcov.info
 cargo llvm-cov report --json --output-path coverage.json
-bun scripts/coverage-gate.ts coverage.json --skip harvey-calendar,harvey-swift-bridge,harvey-app
+bun scripts/coverage-gate.ts coverage.json --skip harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app
 git diff --exit-code ui/src/bindings.ts
 ```
 
 macos-15 leg:
 
 ```sh
-cargo llvm-cov -p harvey-calendar -p harvey-swift-bridge -p harvey-app --locked --lcov --output-path lcov.info
+cargo llvm-cov -p harvey-backup -p harvey-calendar -p harvey-swift-bridge -p harvey-app --locked --lcov --output-path lcov.info
 cargo llvm-cov report --json --output-path coverage.json
-bun scripts/coverage-gate.ts coverage.json --crates harvey-calendar,harvey-swift-bridge,harvey-app
+bun scripts/coverage-gate.ts coverage.json --crates harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app
 git diff --exit-code ui/src/bindings.ts
 ```
 
+- The macOS-only crate list is written **once**, as a job-level `env` (e.g.
+  `MACOS_ONLY_CRATES: harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app`), and both legs derive their gate flag (and the
+  macOS `-p` flags) from it, so the two lists can never drift apart. The literal commands above show the expanded form.
+- The bindings diff runs on both legs on purpose: `ui/src/bindings.ts` must be the same with and without
+  `fake-platform`. If the legs ever produce different bindings, that is a bug to fix in `harvey-app`, not a reason to
+  drop the check on one leg.
 - `cargo llvm-cov report` reuses the profile data of the previous run (no rebuild); if the pinned version needs
   `--locked` or package flags on `report` too, pass the same ones.
 - Upload `lcov.info` and `coverage.json` as artifact `coverage-${{ matrix.os }}` (`if-no-files-found: error`)

@@ -1,0 +1,16 @@
+target/
+node_modules/
+.DS_Store
+dist/
+coverage/
+lcov.info
+*.profraw
+*.profdata
+*.tsbuildinfo
+
+# Tauri-generated ACL schemas
+crates/harvey-app/gen/
+.venv/
+tools/swift-format-pin/.build/
+widget/Generated/
+widget/Generated.new/
