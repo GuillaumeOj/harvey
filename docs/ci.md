@@ -13,14 +13,14 @@ Job names are the required status checks of `main`. Renaming a job means updatin
 
 | Job | Runner | What it checks |
 | --- | --- | --- |
-| `lint-rust` | `ubuntu-24.04` | `scripts/fmt.sh --check` (pinned nightly rustfmt); clippy with `-D warnings`, once with `--all-features`, once with `--features fake-platform` |
+| `lint-rust` | `ubuntu-24.04` | `scripts/fmt.sh --check` (pinned nightly rustfmt); clippy with `-D warnings`, once with `--all-features`, once with `--features fake-platform` (fake platform code only: the real macOS code is linted in `test-rust (macos-15)`) |
 | `lint-ui` | `ubuntu-24.04` | `bunx biome ci .`; `bun run --cwd ui typecheck` |
 | `lint-swift` | `macos-15` | `scripts/swift-format.sh lint` (pinned swift-format, `--strict`) |
 | `lint-docs` | `ubuntu-24.04` | `bunx markdownlint-cli2`; `scripts/yamllint.sh`; `scripts/sqlfluff.sh lint` |
 | `deps-exact` | `ubuntu-24.04` | `bun scripts/deps-exact.ts`: every dependency, toolchain and action pinned exactly |
 | `brand` | `ubuntu-24.04` | `bun brand/build-tokens.ts --check`: `brand/generated/` is up to date |
 | `test-rust (ubuntu-24.04)` | `ubuntu-24.04` | Workspace tests with `fake-platform` under `cargo llvm-cov`; per-crate coverage gate; `ui/src/bindings.ts` fresh |
-| `test-rust (macos-15)` | `macos-15` | Tests of the macOS-only crates (real platform code) under `cargo llvm-cov`; their coverage gate; `ui/src/bindings.ts` fresh |
+| `test-rust (macos-15)` | `macos-15` | clippy with `-D warnings` on the macOS-only crates (real platform code); their tests under `cargo llvm-cov`; their coverage gate; `ui/src/bindings.ts` fresh |
 | `test-ui` | `ubuntu-24.04` | `bun run --cwd ui test:coverage` (Vitest, 90 % thresholds in `ui/vite.config.ts`) |
 | `build-macos` | `macos-15` | Unsigned release build, `scripts/release/build.sh` (#23, see [dev-setup.md](dev-setup.md#release-build)) |
 
@@ -105,16 +105,17 @@ bun brand/build-tokens.ts --check   # to regenerate: bun brand/build-tokens.ts
 ```sh
 cargo llvm-cov --workspace --features fake-platform --locked --lcov --output-path lcov.info
 cargo llvm-cov report --workspace --locked --json --output-path coverage.json
-bun scripts/coverage-gate.ts coverage.json --skip harvey-calendar,harvey-swift-bridge,harvey-app
+bun scripts/coverage-gate.ts coverage.json --skip harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app
 git diff --exit-code ui/src/bindings.ts
 ```
 
 `test-rust (macos-15)`:
 
 ```sh
-cargo llvm-cov -p harvey-calendar -p harvey-swift-bridge -p harvey-app --locked --lcov --output-path lcov.info
-cargo llvm-cov report -p harvey-calendar -p harvey-swift-bridge -p harvey-app --locked --json --output-path coverage.json
-bun scripts/coverage-gate.ts coverage.json --crates harvey-calendar,harvey-swift-bridge,harvey-app
+cargo clippy -p harvey-backup -p harvey-calendar -p harvey-swift-bridge -p harvey-app --all-targets --locked -- -D warnings
+cargo llvm-cov -p harvey-backup -p harvey-calendar -p harvey-swift-bridge -p harvey-app --locked --lcov --output-path lcov.info
+cargo llvm-cov report -p harvey-backup -p harvey-calendar -p harvey-swift-bridge -p harvey-app --locked --json --output-path coverage.json
+bun scripts/coverage-gate.ts coverage.json --crates harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app
 git diff --exit-code ui/src/bindings.ts
 ```
 
@@ -143,12 +144,12 @@ bun run --cwd ui test:coverage
 bun scripts/coverage-gate.ts <report.json> [--thresholds <file>] [--crates a,b,…] [--skip a,b,…]
 ```
 
-Each crate is gated on the leg where its full code compiles. The macOS-only crates (`harvey-calendar`,
-`harvey-swift-bridge`, `harvey-app`) are listed once, in the `MACOS_ONLY_CRATES` variable of the `test-rust` job:
+Each crate is gated on the leg where its full code compiles. The macOS-only crates (`harvey-backup`,
+`harvey-calendar`, `harvey-swift-bridge`, `harvey-app`) are listed once, in the `MACOS_ONLY_CRATES` variable of the `test-rust` job:
 
 - the **ubuntu** leg runs the whole workspace with `fake-platform` and gates every crate **except** those
   (`--skip`);
-- the **macOS** leg runs only those crates, without `fake-platform`, and gates **only** them (`--crates`).
+- the **macOS** leg lints (clippy), runs and gates **only** those crates, without `fake-platform` (`--crates`).
 
 Only the lines of `crates/<name>/src/` count. Tests (`crates/<name>/tests/`), `build.rs`, dependencies and generated
 code (UniFFI scaffolding, `generated/` directories) are left out.

@@ -228,9 +228,10 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15]
     env:
-      # Crates whose real code only compiles on macOS. The macOS leg measures and
-      # gates exactly these; the ubuntu leg (fake-platform) gates all the others.
-      MACOS_ONLY_CRATES: harvey-calendar,harvey-swift-bridge,harvey-app
+      # Crates whose real code only compiles on macOS. The macOS leg lints,
+      # measures and gates exactly these; the ubuntu leg (fake-platform) gates
+      # all the others.
+      MACOS_ONLY_CRATES: harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -259,23 +260,39 @@ jobs:
         with:
           bun-version: 1.4.2  # keep equal to `packageManager` in package.json
 
-      # ubuntu: whole workspace with fake-platform; macOS: `-p` for each
-      # MACOS_ONLY_CRATES entry, real platform code. The report takes the same
-      # package flags as the run, so it never covers a different set
-      # (`report` rejects `--features`). The run also executes harvey-app's
-      # `export_bindings` test, which rewrites ui/src/bindings.ts (checked below).
-      - name: cargo llvm-cov
-        id: cov
+      # Cargo flags for this leg, shared by the steps below. ubuntu: whole
+      # workspace with fake-platform; macOS: `-p` for each MACOS_ONLY_CRATES
+      # entry, real platform code.
+      - name: Select packages
         run: |
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             IFS=, read -ra crates <<< "$MACOS_ONLY_CRATES"
             packages=()
             for c in "${crates[@]}"; do packages+=(-p "$c"); done
-            features=()
+            echo "PACKAGES=${packages[*]}" >> "$GITHUB_ENV"
+            echo "FEATURES=" >> "$GITHUB_ENV"
           else
-            packages=(--workspace)
-            features=(--features fake-platform)
+            echo "PACKAGES=--workspace" >> "$GITHUB_ENV"
+            echo "FEATURES=--features fake-platform" >> "$GITHUB_ENV"
           fi
+
+      # lint-rust (ubuntu) only sees the fake-platform code: the real macOS code
+      # is linted here.
+      - name: clippy (macOS platform code)
+        if: runner.os == 'macOS'
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          cargo clippy "${packages[@]}" --all-targets --locked -- -D warnings
+
+      # The report takes the same package flags as the run, so it never covers a
+      # different set (`report` rejects `--features`). The run also executes
+      # harvey-app's `export_bindings` test, which rewrites ui/src/bindings.ts
+      # (checked below).
+      - name: cargo llvm-cov
+        id: cov
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          read -ra features <<< "$FEATURES"
           cargo llvm-cov "${packages[@]}" "${features[@]}" --locked --lcov --output-path lcov.info
           cargo llvm-cov report "${packages[@]}" --locked --json --output-path coverage.json
 
