@@ -182,7 +182,8 @@ bunx lefthook install
   tests.
 
 Generated files are never linted: `brand/generated/`, `ui/src/bindings.ts`, `.sqlx/`, `Package.resolved`,
-`bun.lock`, `Cargo.lock`.
+`bun.lock`, `Cargo.lock`. `scripts/swift-format.sh` also skips `scripts/fixtures/`: the `Package.swift` test data
+for `deps-exact` is deliberately written in forms swift-format rejects (e.g. a `.package` entry split over two lines).
 
 ### SQL migrations and the FTS5 / trigger convention
 
