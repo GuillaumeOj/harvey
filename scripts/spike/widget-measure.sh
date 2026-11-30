@@ -223,8 +223,9 @@ echo "== Same-path check"
     || echo "spike_cli get exited with $?"
 } > "$work/same-path.txt"
 redact < "$work/same-path.txt"
+pause "Launch HarveySpikeHost again (it was quit for the taps), click Relire, then"
 read -r -p "Counter value shown by the widget now: " widget_value
-read -r -p "Counter value shown by the host app (press Relire first): " host_value
+read -r -p "Counter value shown by the host app: " host_value
 HARVEY_TEAM_ID="$team" cargo run -q -p harvey-ffi --locked --example spike_cli -- increment > "$work/cli-inc.txt" 2>&1 \
   || echo "spike_cli increment exited with $?" >> "$work/cli-inc.txt"
 redact < "$work/cli-inc.txt"
