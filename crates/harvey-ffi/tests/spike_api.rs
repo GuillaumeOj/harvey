@@ -75,4 +75,18 @@ fn exported_api_lifecycle() {
     assert_eq!(spike_open(path(&dir)), Ok(()));
     assert_eq!(spike_counter_get(), Ok(0));
     assert_eq!(spike_counter_increment(), Ok(1));
+
+    // Deleting only the database (the dir stays): `NotOpen` until `spike_open` again. The
+    // WAL and shm files go too: the dropped connection may close later, without a
+    // checkpoint, and a leftover WAL index must not leak into the new file.
+    for file in ["spike.sqlite", "spike.sqlite-wal", "spike.sqlite-shm"] {
+        match std::fs::remove_file(dir.join(file)) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            result => result.unwrap(),
+        }
+    }
+    assert_eq!(spike_counter_get(), Err(FfiError::NotOpen));
+    assert_eq!(spike_counter_increment(), Err(FfiError::NotOpen));
+    assert_eq!(spike_open(path(&dir)), Ok(()));
+    assert_eq!(spike_counter_get(), Ok(0));
 }
