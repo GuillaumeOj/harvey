@@ -75,4 +75,11 @@ fn exported_api_lifecycle() {
     assert_eq!(spike_open(path(&dir)), Ok(()));
     assert_eq!(spike_counter_get(), Ok(0));
     assert_eq!(spike_counter_increment(), Ok(1));
+
+    // Deleting only the database file (the dir stays): `NotOpen` until `spike_open` again.
+    std::fs::remove_file(dir.join("spike.sqlite")).unwrap();
+    assert_eq!(spike_counter_get(), Err(FfiError::NotOpen));
+    assert_eq!(spike_counter_increment(), Err(FfiError::NotOpen));
+    assert_eq!(spike_open(path(&dir)), Ok(()));
+    assert_eq!(spike_counter_get(), Ok(0));
 }

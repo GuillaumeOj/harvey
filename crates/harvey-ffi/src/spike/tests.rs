@@ -2,6 +2,50 @@
 
 use std::path::Path;
 
+use super::storage;
+
+/// A second, independent connection to a spike database, to change it under an open store.
+/// Uses `sqlx` when variant A is compiled, `rusqlite` otherwise.
+#[cfg(feature = "spike-async")]
+struct Sql {
+    runtime: tokio::runtime::Runtime,
+    conn: sqlx::SqliteConnection,
+}
+
+#[cfg(feature = "spike-async")]
+impl Sql {
+    fn open(db: &Path) -> Self {
+        use sqlx::Connection;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let options = sqlx::sqlite::SqliteConnectOptions::new().filename(db);
+        let conn = runtime
+            .block_on(sqlx::SqliteConnection::connect_with(&options))
+            .unwrap();
+        Self { runtime, conn }
+    }
+
+    fn exec(&mut self, sql: &'static str) {
+        use sqlx::Executor;
+        self.runtime.block_on(self.conn.execute(sql)).unwrap();
+    }
+}
+
+#[cfg(not(feature = "spike-async"))]
+struct Sql(rusqlite::Connection);
+
+#[cfg(not(feature = "spike-async"))]
+impl Sql {
+    fn open(db: &Path) -> Self {
+        Self(rusqlite::Connection::open(db).unwrap())
+    }
+
+    fn exec(&mut self, sql: &'static str) {
+        self.0.execute_batch(sql).unwrap();
+    }
+}
+
 /// Store-level tests, run against every compiled variant (A, B, or both with `--all-features`).
 /// The data-dir rules (`NotInitialized`) live in `spike_open` and are tested in
 /// `tests/spike_api.rs`.
@@ -58,6 +102,37 @@ macro_rules! store_tests {
                 assert_eq!(store.user_version(), Ok(0));
                 store.set_user_version(7).unwrap();
                 assert_eq!(open(dir.path()).user_version(), Ok(7));
+            }
+
+            #[test]
+            fn open_in_a_missing_directory_is_a_storage_error() {
+                let dir = tempfile::tempdir().unwrap();
+                let db = dir.path().join("missing").join(DB_FILE);
+                assert_eq!(Store::open(&db).unwrap_err(), storage("open"));
+                assert!(!db.exists());
+            }
+
+            #[test]
+            fn missing_table_fails_get_and_increment() {
+                let dir = tempfile::tempdir().unwrap();
+                let mut store = open(dir.path());
+                assert_eq!(store.increment(), Ok(1));
+                // Another connection drops the table under the open store.
+                Sql::open(&dir.path().join(DB_FILE)).exec("DROP TABLE spike_counter");
+                assert_eq!(store.get(), Err(storage("get")));
+                assert_eq!(store.increment(), Err(storage("increment")));
+            }
+
+            #[test]
+            fn begin_fails_while_another_connection_holds_the_write_lock() {
+                let dir = tempfile::tempdir().unwrap();
+                let mut store = open(dir.path());
+                let mut writer = Sql::open(&dir.path().join(DB_FILE));
+                writer.exec("BEGIN IMMEDIATE");
+                // Waits for the store's busy timeout, then gives up.
+                assert_eq!(store.increment(), Err(storage("begin")));
+                writer.exec("ROLLBACK");
+                assert_eq!(store.increment(), Ok(1));
             }
 
             #[test]
