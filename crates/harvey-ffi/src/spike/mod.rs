@@ -50,7 +50,8 @@ pub enum FfiError {
     /// `PRAGMA user_version` differs from the one this build expects.
     #[error("schema mismatch: found {found}, expected {expected}")]
     SchemaMismatch { found: i64, expected: i64 },
-    /// A call was made before `spike_open`.
+    /// A call was made before `spike_open`, or the database file was deleted or replaced
+    /// since the open (call `spike_open` again).
     #[error("not open")]
     NotOpen,
     /// SQLite / IO error. `key` is a stable short code, never user data or paths.
@@ -79,10 +80,17 @@ pub struct SpikeRuntimeInfo {
 
 /// Returns the canonical data directory, or `NotInitialized` when it is missing.
 /// The spike never creates it: Harvey (the host app) owns the container layout.
+/// Any other error (e.g. the sandbox denies the App Group container) is a storage error, so
+/// the widget does not tell the user to launch Harvey when the real cause is an entitlement.
 fn existing_dir(dir: &Path) -> Result<PathBuf, FfiError> {
+    use std::io::ErrorKind;
     match dir.canonicalize() {
         Ok(path) if path.is_dir() => Ok(path),
-        _ => Err(FfiError::NotInitialized),
+        Ok(_) => Err(FfiError::NotInitialized),
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Err(FfiError::NotInitialized)
+        }
+        Err(_) => Err(storage("data_dir")),
     }
 }
 

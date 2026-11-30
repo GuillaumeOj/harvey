@@ -1,0 +1,27 @@
+# SPIKE(#26) evidence for ADR-003, produced in the agent sandbox (no signing).
+# Command: cargo run -p harvey-ffi --release --locked --example spike_mem [--no-default-features --features spike-sync]
+# Environment: macOS 27.0.1 (26A434), Xcode 27.2 (27B52), rustc 1.100.0, Apple silicon Mac (arm64).
+# Date: 2026-11-30
+# phys_footprint of the harness process itself (proc_pid_rusage), release profile.
+
+## Runtime A
+
+variant: tokio-current-thread+sqlx (uniffi 0.33.0)
+| step | phys_footprint (KiB) | delta vs start (KiB) |
+|---|---:|---:|
+| start | 1232 | +0 |
+| after spike_open | 1472 | +240 |
+| after 1 increment | 1696 | +464 |
+| after 100 increments | 2080 | +848 |
+| after get | 2096 | +864 |
+
+## Runtime B
+
+variant: sync+rusqlite (uniffi 0.33.0)
+| step | phys_footprint (KiB) | delta vs start (KiB) |
+|---|---:|---:|
+| start | 1216 | +0 |
+| after spike_open | 1408 | +192 |
+| after 1 increment | 1600 | +384 |
+| after 100 increments | 1728 | +512 |
+| after get | 1728 | +512 |
