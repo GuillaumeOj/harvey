@@ -265,6 +265,7 @@ jobs:
       # (`report` rejects `--features`). The run also executes harvey-app's
       # `export_bindings` test, which rewrites ui/src/bindings.ts (checked below).
       - name: cargo llvm-cov
+        id: cov
         run: |
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             IFS=, read -ra crates <<< "$MACOS_ONLY_CRATES"
@@ -286,6 +287,7 @@ jobs:
             lcov.info
             coverage.json
           if-no-files-found: error
+          retention-days: 5
 
       - name: Coverage gate
         run: |
@@ -295,7 +297,9 @@ jobs:
             bun scripts/coverage-gate.ts coverage.json --skip "$MACOS_ONLY_CRATES"
           fi
 
+      # Also reported when the gate fails, so both problems show in one run.
       - name: Bindings are fresh
+        if: ${{ !cancelled() && steps.cov.outcome == 'success' }}
         run: git diff --exit-code ui/src/bindings.ts
 
   test-ui:

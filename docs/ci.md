@@ -4,7 +4,8 @@ Every pull request and every push to `main` runs one workflow, [`.github/workflo
 (`name: CI`). A newer push to the same pull request cancels the run in progress; pushes to `main` are never cancelled.
 
 The jobs call the same scripts and commands as the git hooks (`lefthook.yml`, see [dev-setup.md](dev-setup.md)), with
-no CI-only flags: a job that fails in CI fails the same way locally.
+no CI-only flags, so the commands below reproduce a CI failure locally. The hooks skip the coverage thresholds and the
+coverage gate, which only the `test-*` jobs and their commands below run.
 
 ## Jobs
 
@@ -182,7 +183,7 @@ Failing and missing crates are repeated on stderr (`coverage-gate: <crate> <pct>
 missing, `2` usage or input error.
 
 The reports are uploaded **before** the gate runs, as the artifact `coverage-ubuntu-24.04` or `coverage-macos-15`
-(`lcov.info` and `coverage.json`) on the run's summary page, so they are there when the gate fails. Open `lcov.info` in
+(`lcov.info` and `coverage.json`, kept 5 days) on the run's summary page, so they are there when the gate fails. Open `lcov.info` in
 an editor coverage viewer, or run `cargo llvm-cov --html` locally, to find the uncovered lines.
 
 Thresholds are never lowered or disabled to make a pull request pass: add tests.
@@ -207,7 +208,8 @@ Thresholds are never lowered or disabled to make a pull request pass: add tests.
   secrets (signing, notarization, publishing) live in **separate workflows** triggered by tags, never by pull
   requests: `build-macos` here builds an **unsigned** app only (#23), and `sign-notarize` is its own tag-only workflow
   (#117).
-- Every `uses:` is pinned to a full 40-hex commit SHA with a `# vX.Y.Z` comment; `deps-exact` fails otherwise. Tool
+- Every `uses:` is pinned to a full 40-hex commit SHA with a `# vX.Y.Z` comment; `deps-exact`
+  fails on any `uses:` not pinned to a SHA (the comment is a review rule, not checked). Tool
   versions are pinned in `with:` (`bun-version`, uv `version`, `cargo-llvm-cov@x.y.z`).
 
 ## Adding a job
