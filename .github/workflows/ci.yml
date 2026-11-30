@@ -381,6 +381,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Typecheck the e2e harness
+        run: bun run --cwd e2e typecheck
+
       - name: Build the e2e test app
         run: bun run --cwd e2e build:app
 
