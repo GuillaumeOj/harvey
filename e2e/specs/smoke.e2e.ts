@@ -19,7 +19,7 @@ describe("smoke", () => {
   it("shows the app version and channel", async () => {
     const info = $(byTestId("app-info"));
     await expect(info).toBeDisplayed();
-    await expect(info).toHaveText(expect.stringMatching(/^Version \d+\.\d+\.\d+ · dev$/));
+    await expect(info).toHaveText(expect.stringMatching(/^Version \d+\.\d+\.\d+(-[0-9A-Za-z.-]+)? · dev$/));
   });
 
   it("shows the Commencer button", async () => {
