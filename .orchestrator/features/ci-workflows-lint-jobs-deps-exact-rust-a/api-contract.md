@@ -30,6 +30,7 @@ bun scripts/coverage-gate.ts <report.json> [--thresholds <file>] [--crates a,b,â
 - `--crates`: gate only these crates (each must be in the thresholds file and present in the report).
 - `--skip`: gate every threshold crate except these. `--crates` and `--skip` are mutually exclusive.
 - Without either flag: every crate of the thresholds file is gated and must be present in the report.
+- A gated crate absent from the report is printed with status `MISSING` and counts as a failure (exit 1).
 - Crates present in the report but not gated are printed with status `not gated` (absent from thresholds) or `skipped`
   (excluded by the flags).
 - Output: a plain-text table on stdout, sorted by crate name, percentages with 2 decimals, then one summary line.
@@ -40,8 +41,12 @@ bun scripts/coverage-gate.ts <report.json> [--thresholds <file>] [--crates a,b,â
 ### File â†’ crate mapping
 
 - A file belongs to crate `<name>` when its path contains `/crates/<name>/src/` (absolute paths in the report).
-- Ignored: anything else (`crates/<name>/tests/`, `build.rs`, `target/`, registry sources), and under `src/` any path
-  matching the generated-code list kept as a constant in the script: `/generated/`, `uniffi`, `_scaffolding`.
+- Ignored: anything else (`crates/<name>/tests/`, `build.rs`, `target/`, registry sources), and any file whose path
+  **relative to `crates/<name>/src/`** matches the generated-code list kept as a constant in the script: `generated/`
+  directory, `uniffi`, `_scaffolding`. The list is never matched against the absolute prefix: a checkout under a
+  directory such as `spike-widgetkit-uniffi-â€¦` must not drop every file.
+- Gated crates are compared on the unrounded ratio (`covered * 100 >= threshold * count`); the 2-decimal percentage is
+  display only (a `89.996` crate fails and prints `90.00 FAIL`; the table is rounded, the verdict is not).
 
 ## Workflow
 
