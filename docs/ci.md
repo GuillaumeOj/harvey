@@ -24,7 +24,8 @@ Job names are the required status checks of `main`. Renaming a job means updatin
 | `test-ui` | `ubuntu-24.04` | `bun run --cwd ui test:coverage` (Vitest, 90 % thresholds in `ui/vite.config.ts`) |
 | `build-macos` | `macos-15` | Unsigned release build, `scripts/release/build.sh` (#23, see [dev-setup.md](dev-setup.md#release-build)) |
 
-Runner images are pinned to a version label, never `-latest`. Every job has a `timeout-minutes`.
+Runner images are pinned to a version label, never `-latest` (`lint-swift`'s `xcode-27` label pins the Xcode major
+version, not the macOS version: see below). Every job has a `timeout-minutes`.
 
 `lint-swift` runs on the `xcode-27` image with `DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer`
 (Swift 6.4), not on `macos-15`. The pinned swift-format (`tools/swift-format-pin/`, 604.x) needs Swift tools 6.4, and
@@ -33,7 +34,8 @@ Xcode 26.x, while only the `xcode-27` image ships Xcode 27 (see the
 [runner-images list](https://github.com/actions/runner-images#available-images)). swift-format's major.minor follows the
 Swift toolchain (604 ⇔ 6.4): bumping one means bumping the other, here and in `tools/swift-format-pin/Package.swift`
 (see [dev-setup.md](dev-setup.md#3-swift-format)). `.github/actionlint.yaml` declares the `xcode-27` label, which
-actionlint 1.7.12 does not know yet.
+actionlint 1.7.12 does not know yet. When the image drops Xcode 27.2, `lint-swift` fails on an invalid `DEVELOPER_DIR`:
+bump it to an Xcode listed for the image, together with swift-format if the Swift minor version changes.
 
 Rust jobs that build `harvey-app` on Ubuntu (`lint-rust`, `test-rust (ubuntu-24.04)`) first install the Tauri system
 packages listed in [dev-setup.md](dev-setup.md#linux-ci).
