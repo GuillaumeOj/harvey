@@ -44,6 +44,24 @@ pub enum Command {
     All,
 }
 
+impl Command {
+    /// The name typed on the command line (`check-url`, not `checkurl`).
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Status => "status",
+            Self::Request => "request",
+            Self::Sources => "sources",
+            Self::Roundtrip => "roundtrip",
+            Self::Keep => "keep",
+            Self::CheckUrl => "check-url",
+            Self::Cleanup => "cleanup",
+            Self::Watch => "watch",
+            Self::Bench => "bench",
+            Self::All => "all",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RunLoopMode {
     /// The actor blocks on `mpsc::Receiver::recv`; no run loop ever runs.
@@ -174,6 +192,7 @@ mod tests {
         let cli = parse_str("check-url A-1 B-2 --secs 3").unwrap();
         assert_eq!(cli.ids, ["A-1", "B-2"]);
         assert_eq!(cli.secs, 3);
+        assert_eq!(cli.command.label(), "check-url");
     }
 
     #[test]

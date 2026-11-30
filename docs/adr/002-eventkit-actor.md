@@ -125,7 +125,8 @@ All crates are exact-pinned in `[workspace.dependencies]`, with
     request while the prompt was still open, and the person granted access
     later. #100 must not put a short timeout on `request_access`. It waits
     without a timeout (or with a very long one) and supports cancellation,
-    for example when onboarding is closed.
+    for example when onboarding is closed. The spike now gives requests a
+    separate 5 min timeout.
   - Other async calls (the reminder predicate fetch) keep a timeout,
     because EventKit can drop a block without calling it. 30 s is enough:
     the fetch took 4 ms.

@@ -579,6 +579,24 @@ fn lookup(ctx: &Ctx, item_id: &str, external: Option<&str>, facts: &mut Facts, p
     }
 }
 
+/// Runs its closure on drop unless disarmed: removes a spike item that a
+/// failed round-trip step would otherwise leave behind.
+struct Undo<F: FnMut()>(Option<F>);
+
+impl<F: FnMut()> Undo<F> {
+    fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl<F: FnMut()> Drop for Undo<F> {
+    fn drop(&mut self) {
+        if let Some(undo) = self.0.as_mut() {
+            undo();
+        }
+    }
+}
+
 /// Event round trip: create (timed + all-day), save, fetch both ways,
 /// update, move A → B, re-fetch, read back, delete.
 pub fn roundtrip_event(ctx: &Ctx, source: Option<usize>) -> Facts {
@@ -632,6 +650,10 @@ fn roundtrip_event_inner(
         }
         let t = Instant::now();
         save_event(store, &event)?;
+        // A failed step below must not leave the event in the spike calendar.
+        let mut undo = Undo(Some(|| {
+            let _ = remove_event(store, &event, true);
+        }));
         facts.push(text(
             &format!("{prefix} create+save"),
             format!("{:?}", t.elapsed()),
@@ -701,6 +723,7 @@ fn roundtrip_event_inner(
         }
 
         remove_event(store, &event, true)?;
+        undo.disarm();
         // SAFETY: lookup by identifier on this store.
         let gone =
             unsafe { store.calendarItemWithIdentifier(&NSString::from_str(&moved_id)) }.is_none();
@@ -804,8 +827,9 @@ fn reminder_readback(reminder: &EKReminder, facts: &mut Facts, prefix: &str) {
 }
 
 /// Async `fetchRemindersMatchingPredicate:completion:` over the given spike
-/// lists. Resolves `reply` from the completion block with
-/// `(item ids, harvey:// URLs, facts)`.
+/// lists. Resolves `reply` from the completion block with facts: the count
+/// of reminders and of `harvey://` URLs, the completion thread, and one
+/// (redacted) id per reminder.
 pub fn fetch_spike_reminders(ctx: &Ctx, label: String, reply: oneshot::Sender<Facts>) {
     let lists: Vec<_> = SPIKE_TITLES
         .iter()
@@ -874,6 +898,11 @@ pub fn reminder_finish(ctx: &Ctx, source: Option<usize>, item_id: &str) -> Facts
     let mut facts = Vec::new();
     let result = (|| {
         let reminder = reminder_by_id(ctx, item_id).ok_or("reminder not found by id")?;
+        // A failed step below must not leave the reminder in a spike list.
+        let mut undo = Undo(Some(|| {
+            // SAFETY: removing a reminder fetched from this store, in a spike list.
+            let _ = unsafe { ctx.store.removeReminder_commit_error(&reminder, true) };
+        }));
         // Due date-time: hour + minute + explicit time zone.
         let due = NSCalendar::currentCalendar().components_fromDate(
             NSCalendarUnit::Year
@@ -917,6 +946,7 @@ pub fn reminder_finish(ctx: &Ctx, source: Option<usize>, item_id: &str) -> Facts
         // SAFETY: removing a reminder fetched from this store, in a spike list.
         unsafe { ctx.store.removeReminder_commit_error(&reminder, true) }
             .map_err(|e| error_text(&e))?;
+        undo.disarm();
         let gone = reminder_by_id(ctx, &moved_id).is_none();
         facts.push(text("reminder delete", format!("gone={gone}")));
         Ok::<_, String>(())

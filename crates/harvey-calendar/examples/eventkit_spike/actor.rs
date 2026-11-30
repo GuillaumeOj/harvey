@@ -158,7 +158,7 @@ impl Handle {
             let _ = reply.send(f(ctx));
         })
         .await
-        .expect("synchronous job always replies")
+        .expect("synchronous job always replies unless it panicked on the actor thread")
     }
 
     /// Runs `f` on the actor thread and hands it the oneshot sender, so an
