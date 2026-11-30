@@ -90,9 +90,9 @@ Smoke spec target: under 60 s on CI, excluding the build.
 
 | | Local (macOS, Apple Silicon) | CI (`macos-15`) |
 | --- | --- | --- |
-| Smoke + driver suite | TODO(front's report, task 563) | **TODO(lead): fill after the first green `e2e` run** |
-| `build:app`, cold cache | TODO | **TODO(lead)** |
-| `build:app`, cached | TODO | **TODO(lead)** |
+| Smoke + driver suite | **PENDING LIVE RUN** (local suite not run yet) | **PENDING LIVE RUN** (first green `e2e` job) |
+| `build:app`, cold cache | 1 m 07 s | **PENDING LIVE RUN** |
+| `build:app`, cached | **PENDING LIVE RUN** | **PENDING LIVE RUN** |
 
 ### Hermeticity findings
 
@@ -102,7 +102,10 @@ now the isolation is on the harness side and the **hermeticity report** printed 
 under `~/Library/{Application Support,Caches,WebKit}/com.harvey.e2e.dev`. The main window is `incognito`, but WKWebView
 may still create its container folder.
 
-TODO(front's report, task 563): paste the observed list here.
+**PENDING LIVE RUN:** the list of new paths observed after the suite.
+
+Known limitation (accepted): if a session never opens (app not ready, build error), the harness's temp data dirs stay
+in `$TMPDIR`; they are not copied to `e2e/artifacts`. Nothing in them is sensitive (fresh, empty dirs).
 
 ### How a later "E2E: …" issue adds a spec
 
@@ -137,8 +140,8 @@ differs: fonts, `-webkit-` features, input handling), which is why macOS stays t
 - Negative: the test build has its own cargo profile output (`target/debug`, feature set `e2e`): a second cold build
   and cache. Clippy and tests with `--all-features` also compile the `e2e` feature, in debug only.
 - Negative: native surfaces stay manual (list above).
-- Follow-ups: #31 wires `HARVEY_DATA_DIR` / `HARVEY_LOCAL_DIR`; the "E2E: …" issues add specs; the lead updates the CI
-  runtimes above after the first green run.
+- Follow-ups: #31 wires `HARVEY_DATA_DIR` / `HARVEY_LOCAL_DIR`; the "E2E: …" issues add specs; the lead fills the pending-live-run
+  lines above.
 
 ## Alternatives considered
 
@@ -165,7 +168,8 @@ differs: fonts, `-webkit-` features, input handling), which is why macOS stays t
 
 ## Open questions
 
-- CI runtimes and the cold/cached build time: filled after the first green `e2e` run (lead).
+- CI runtimes, cached build time, local suite runtime, live W3C column, hermeticity list: **pending live run**, filled
+  by the lead from the first local run of `w3c-matrix.sh` / the suite and the first green `e2e` job.
 - Does the plugin's 2.0.0-next line change the API? Revisit when it is stable; `driver.e2e.ts` is the safety net.
 - WKWebView container created by `incognito` windows: confirm the hermeticity list once #31 lands, and tighten the
   report into an assertion if it stays empty.
