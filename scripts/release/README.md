@@ -2,8 +2,8 @@
 
 Builds Harvey for macOS 14+ on Apple silicon (arm64). Today it makes an **unsigned** build: the Tauri app plus
 `harvey-mcp`, a patched `Info.plist` and the French `InfoPlist.strings`, zipped with a checksum. The `build-macos` CI
-job runs it on every PR and every push to `main`, with no secrets. Signing, notarization and the DMG come with #116 and
-#117.
+job runs it on every PR and every push to `main`, with no secrets. Signing, notarization and the DMG come with #116
+and #117.
 
 ## Run it
 
@@ -21,7 +21,7 @@ step to run first.
 ### Inputs
 
 | Variable | Values | Default | Effect |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `HARVEY_CHANNEL` | `release`, `dev` | `release` | `dev` builds with `--config crates/harvey-app/tauri.dev.conf.json`. Any other value fails. |
 | `HARVEY_VERSION` | SemVer | unset | When set, it must equal the workspace version, or every step fails at the start. It never overrides the version. #117 uses it to tie a tag to the build. |
 
@@ -32,7 +32,7 @@ bundle name and identifier are read from the Tauri config of the channel, never 
 ### Outputs
 
 | | `release` | `dev` |
-|---|---|---|
+| --- | --- | --- |
 | Bundle | `dist/Harvey.app` | `dist/Harvey Dev.app` |
 | Identifier | `com.harvey` | `com.harvey.dev` |
 | URL scheme | `harvey` | `harvey-dev` |
@@ -48,7 +48,7 @@ cd dist && shasum -a 256 -c SHA256SUMS
 ## Steps (SPEC §13)
 
 | Script | SPEC §13 | Status |
-|---|---|---|
+| --- | --- | --- |
 | `10-build-app.sh` | 1. `tauri build --bundles app`, unsigned, arm64 | **Done.** `bun install --frozen-lockfile`, then `bunx tauri build --bundles app --target aarch64-apple-darwin --ci`. The bundle is copied to `dist/` with `ditto`. |
 | `20-build-mcp.sh` | 2. (the `harvey-mcp` binary) | **Done.** `cargo build --release --locked -p harvey-mcp --target aarch64-apple-darwin`. |
 | `30-assemble.sh` | 2. Assemble and patch | **Done:** copies `harvey-mcp` into `Contents/MacOS/` (mode 755), patches `Info.plist` (usage strings, `CFBundleURLTypes`, `LSMinimumSystemVersion` 14.0, `CFBundleDevelopmentRegion` fr), writes `Contents/Resources/fr.lproj/InfoPlist.strings`. **Placeholders (#116):** widget `.appex` build and embedding; `actool` → `Assets.car` and `CFBundleIconName`. The script logs both as `SKIPPED … TODO(#116)`. |

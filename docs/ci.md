@@ -1,0 +1,225 @@
+# Continuous integration
+
+Every pull request and every push to `main` runs one workflow, [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+(`name: CI`). A newer push to the same pull request cancels the run in progress; pushes to `main` are never cancelled.
+
+The jobs call the same scripts and commands as the git hooks (`lefthook.yml`, see [dev-setup.md](dev-setup.md)), with
+no CI-only flags: a job that fails in CI fails the same way locally.
+
+## Jobs
+
+Job names are the required status checks of `main`. Renaming a job means updating the branch protection too.
+
+| Job | Runner | What it checks |
+| --- | --- | --- |
+| `lint-rust` | `ubuntu-24.04` | `scripts/fmt.sh --check` (pinned nightly rustfmt); clippy with `-D warnings`, once with `--all-features`, once with `--features fake-platform` |
+| `lint-ui` | `ubuntu-24.04` | `bunx biome ci .`; `bun run --cwd ui typecheck` |
+| `lint-swift` | `macos-15` | `scripts/swift-format.sh lint` (pinned swift-format, `--strict`) |
+| `lint-docs` | `ubuntu-24.04` | `bunx markdownlint-cli2`; `scripts/yamllint.sh`; `scripts/sqlfluff.sh lint` |
+| `deps-exact` | `ubuntu-24.04` | `bun scripts/deps-exact.ts`: every dependency, toolchain and action pinned exactly |
+| `brand` | `ubuntu-24.04` | `bun brand/build-tokens.ts --check`: `brand/generated/` is up to date |
+| `test-rust (ubuntu-24.04)` | `ubuntu-24.04` | Workspace tests with `fake-platform` under `cargo llvm-cov`; per-crate coverage gate; `ui/src/bindings.ts` fresh |
+| `test-rust (macos-15)` | `macos-15` | Tests of the macOS-only crates (real platform code) under `cargo llvm-cov`; their coverage gate; `ui/src/bindings.ts` fresh |
+| `test-ui` | `ubuntu-24.04` | `bun run --cwd ui test:coverage` (Vitest, 90 % thresholds in `ui/vite.config.ts`) |
+| `build-macos` | `macos-15` | Unsigned release build, `scripts/release/build.sh` (#23, see [dev-setup.md](dev-setup.md#release-build)) |
+
+Runner images are pinned to a version label, never `-latest`. Every job has a `timeout-minutes`.
+
+Rust jobs that build `harvey-app` on Ubuntu (`lint-rust`, `test-rust (ubuntu-24.04)`) first install the Tauri system
+packages: `libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev build-essential pkg-config`.
+None of the Rust jobs needs a built `ui/dist`: debug builds of `harvey-app` load the dev server URL and do not embed
+the frontend.
+
+## Branch protection on `main`
+
+Applied by the repository owner in GitHub (Settings › Branches), from this list:
+
+- Require a pull request before merging, with **1 approving review**.
+- **Dismiss stale pull request approvals** when new commits are pushed.
+- Require **linear history**.
+- Require status checks to pass, with these **required checks** (exact names):
+  - `lint-rust`
+  - `lint-ui`
+  - `lint-swift`
+  - `lint-docs`
+  - `deps-exact`
+  - `brand`
+  - `test-rust (ubuntu-24.04)`
+  - `test-rust (macos-15)`
+  - `test-ui`
+  - `build-macos`
+
+A job added later (see [Adding a job](#adding-a-job)) is added to this list in the same pull request.
+
+## Run a job locally
+
+Run from the repository root, after the setup in [dev-setup.md](dev-setup.md) (`bun install --frozen-lockfile`, the
+`.venv` Python tools, the nightly rustfmt). The commands are the ones each job runs.
+
+`lint-rust`:
+
+```sh
+scripts/fmt.sh --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo clippy --workspace --all-targets --features fake-platform --locked -- -D warnings
+```
+
+`lint-ui`:
+
+```sh
+bun install --frozen-lockfile
+bunx biome ci .
+bun run --cwd ui typecheck
+```
+
+`lint-swift`:
+
+```sh
+scripts/swift-format.sh lint
+```
+
+`lint-docs`:
+
+```sh
+uv venv .venv && uv pip install --python .venv --require-hashes -r requirements-dev.txt
+bunx markdownlint-cli2
+scripts/yamllint.sh
+scripts/sqlfluff.sh lint
+```
+
+`deps-exact`:
+
+```sh
+bun scripts/deps-exact.ts
+```
+
+`brand`:
+
+```sh
+bun brand/build-tokens.ts --check   # to regenerate: bun brand/build-tokens.ts
+```
+
+`test-rust (ubuntu-24.04)` (needs Linux, or runs on macOS with the fake platform):
+
+```sh
+cargo llvm-cov --workspace --features fake-platform --locked --lcov --output-path lcov.info
+cargo llvm-cov report --workspace --features fake-platform --locked --json --output-path coverage.json
+bun scripts/coverage-gate.ts coverage.json --skip harvey-calendar,harvey-swift-bridge,harvey-app
+git diff --exit-code ui/src/bindings.ts
+```
+
+`test-rust (macos-15)`:
+
+```sh
+cargo llvm-cov -p harvey-calendar -p harvey-swift-bridge -p harvey-app --locked --lcov --output-path lcov.info
+cargo llvm-cov report -p harvey-calendar -p harvey-swift-bridge -p harvey-app --locked --json --output-path coverage.json
+bun scripts/coverage-gate.ts coverage.json --crates harvey-calendar,harvey-swift-bridge,harvey-app
+git diff --exit-code ui/src/bindings.ts
+```
+
+`cargo-llvm-cov` is pinned to 0.9.2 in CI: `cargo install --locked cargo-llvm-cov@0.9.2`. The bindings check alone,
+without coverage:
+
+```sh
+cargo test -p harvey-app --locked export_bindings && git diff --exit-code ui/src/bindings.ts
+```
+
+`test-ui`:
+
+```sh
+bun run --cwd ui test:coverage
+```
+
+`build-macos`: `scripts/release/build.sh` (see [dev-setup.md](dev-setup.md#release-build)).
+
+## Coverage gate
+
+`cargo llvm-cov` only has a global threshold, so `scripts/coverage-gate.ts` checks line coverage **per crate** against
+`coverage-thresholds.json` (90 % for most crates, 70 % for `harvey-app` and `harvey-swift-bridge`).
+
+```text
+bun scripts/coverage-gate.ts <report.json> [--thresholds <file>] [--crates a,b,…] [--skip a,b,…]
+```
+
+Each crate is gated on the leg where its full code compiles. The macOS-only crates (`harvey-calendar`,
+`harvey-swift-bridge`, `harvey-app`) are listed once, in the `MACOS_ONLY_CRATES` variable of the `test-rust` job:
+
+- the **ubuntu** leg runs the whole workspace with `fake-platform` and gates every crate **except** those
+  (`--skip`);
+- the **macOS** leg runs only those crates, without `fake-platform`, and gates **only** them (`--crates`).
+
+Only the lines of `crates/<name>/src/` count. Tests (`crates/<name>/tests/`), `build.rs`, dependencies and generated
+code (UniFFI scaffolding, `generated/` directories) are left out.
+
+### Reading the table
+
+The gate prints one row per crate found in the report, sorted by name:
+
+```text
+crate | lines | covered | % | threshold | status
+```
+
+| Status | Meaning | Fails the job |
+| --- | --- | --- |
+| `ok` | At or above its threshold | no |
+| `FAIL` | Below its threshold | yes |
+| `MISSING` | Gated, but no file of the crate is in the report (not built or not tested on this leg) | yes |
+| `not gated` | In the report, absent from `coverage-thresholds.json` (e.g. `harvey-bench`) | no |
+| `skipped` | Has a threshold, but gated on the other leg (`--crates` / `--skip`) | no |
+
+The verdict uses the exact ratio; the percentage shown is rounded to 2 decimals, so `90.00 FAIL` means just under 90.
+Failing crates are repeated on stderr (`coverage-gate: <crate> <pct>% < <threshold>%`). Exit codes: `0` pass, `1` a
+gated crate failed or is missing, `2` usage or input error.
+
+The reports are uploaded **before** the gate runs, as the artifact `coverage-ubuntu-24.04` or `coverage-macos-15`
+(`lcov.info` and `coverage.json`) on the run's summary page, so they are there when the gate fails. Open `lcov.info` in
+an editor coverage viewer, or run `cargo llvm-cov --html` locally, to find the uncovered lines.
+
+Thresholds are never lowered or disabled to make a pull request pass: add tests.
+
+## Caching
+
+- **Cargo**: `Swatinem/rust-cache` in `lint-rust`, `test-rust` and `build-macos`, keyed on the job, the OS, the
+  compiler version and `Cargo.lock`. The #21 jobs save it only on `main`; pull requests restore `main`'s cache.
+- **bun**: `actions/cache` on `~/.bun/install/cache`, keyed on `bun.lock`, in the jobs that run `bun install`
+  (`setup-bun` caches only the bun binary). `deps-exact`, `brand` and the gate need no install: those scripts have no
+  dependency.
+- **Python tools**: `setup-uv`'s own cache, keyed on `requirements-dev.txt`.
+- **swift-format**: `actions/cache` on `tools/swift-format-pin/.build`, keyed on the Swift version and
+  `tools/swift-format-pin/Package.resolved`. The first build from source takes a few minutes.
+
+## Security rules
+
+- Triggers are `pull_request` and `push` to `main` only. `pull_request_target` is never used.
+- The workflow token is read-only (`permissions: contents: read`, no job asks for more), and `actions/checkout` runs
+  with `persist-credentials: false`.
+- **No secret is ever exposed to a `pull_request` workflow**: `ci.yml` references no `secrets.*`. Jobs that need
+  secrets (signing, notarization, publishing) live in **separate workflows** triggered by tags, never by pull
+  requests: `build-macos` here builds an **unsigned** app only (#23), and `sign-notarize` is its own tag-only workflow
+  (#117).
+- Every `uses:` is pinned to a full 40-hex commit SHA with a `# vX.Y.Z` comment; `deps-exact` fails otherwise. Tool
+  versions are pinned in `with:` (`bun-version`, uv `version`, `cargo-llvm-cov@x.y.z`).
+
+## Adding a job
+
+Later issues extend this workflow:
+
+| Issue | Change |
+| --- | --- |
+| #22 | `cargo-deny` step at the end of `lint-rust`; dependency scanning (osv-scanner), Renovate, CODEOWNERS |
+| #28 | `e2e` job |
+| #32 | `scripts/sqlx-prepare.sh --check` step at the end of `lint-rust` |
+| #88 | `test-widget` job (Swift widget tests, macOS) |
+| #117 | `sign-notarize`, in a separate tag-only workflow, never in `ci.yml` |
+
+When you add a job or an action:
+
+1. Give the job an explicit `name:` equal to its id, a pinned runner image and a `timeout-minutes`.
+2. Pin every new action to the commit SHA of a release tag, resolved with
+   `git ls-remote https://github.com/<owner>/<repo> 'refs/tags/<tag>*'` (use the peeled `^{}` SHA of an annotated tag),
+   with the `# vX.Y.Z` comment. Reuse the SHAs already in the file for the same action.
+3. Use `--locked` on every cargo command and `--frozen-lockfile` on every `bun install`; call the same script as the
+   git hook.
+4. Run `scripts/yamllint.sh .github/workflows/ci.yml` and `bun scripts/deps-exact.ts`.
+5. Add the job's name to [the required checks](#branch-protection-on-main) above, and ask the repository owner to add
+   it in GitHub.

@@ -104,7 +104,7 @@ Tauri needs the WebKitGTK stack on Ubuntu runners (#21):
 sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev
 ```
 
-CI builds and tests with `--features fake-platform`.
+CI builds and tests with `--features fake-platform`. The CI jobs, required checks and local commands are in [ci.md](ci.md).
 
 ## Lint and format tooling
 
