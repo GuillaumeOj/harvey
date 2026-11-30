@@ -26,6 +26,12 @@ TAURI_CONFIG="${probe_config}" CARGO_TARGET_DIR=target/e2e-probe \
   cargo build -p harvey-app --features e2e,fake-platform --locked
 app="target/e2e-probe/debug/harvey-app"
 
+# A stale app on the port would answer instead of the one launched below: refuse to start.
+if curl -s -o /dev/null --max-time 2 "${BASE}/status"; then
+  echo "port ${PORT} is already in use (a stale harvey-app?): stop it or set PORT=… and run again" >&2
+  exit 1
+fi
+
 data="$(mktemp -d)" && local_dir="$(mktemp -d)"
 HARVEY_DATA_DIR="${data}" HARVEY_LOCAL_DIR="${local_dir}" TAURI_WEBDRIVER_PORT="${PORT}" "${app}" \
   >"${OUT}/app.log" 2>&1 &
@@ -52,6 +58,14 @@ wd() {
     "$(jq -c '.value | if type == "string" and length > 120 then .[:60] + "…(\(length) chars)" else . end' \
       <<<"${LAST}" 2>/dev/null || head -c 200 <<<"${LAST}")"
 }
+# wd_wait METHOD PATH JSON: like wd, but retries silently for up to 5 s until the endpoint answers 2xx (an implicit
+# wait for finds that must succeed: the page may not have rendered yet), then logs the final answer.
+wd_wait() {
+  local deadline=$((SECONDS + 5))
+  until curl -sf -o /dev/null -X "$1" -H 'Content-Type: application/json' -d "$3" "${BASE}$2" ||
+    ((SECONDS >= deadline)); do sleep 0.2; done
+  wd "$@"
+}
 value() { jq -r "${1:-.value}" <<<"${LAST}"; }
 element_id() { jq -r '.value | to_entries[0].value' <<<"${LAST}"; }
 row() { echo; echo "== $*"; }
@@ -66,16 +80,16 @@ row "get title"
 wd GET "${S}/title"
 
 row "find element: css, xpath, tag name, link text"
-wd POST "${S}/element" '{"using":"css selector","value":"h1"}'
+wd_wait POST "${S}/element" '{"using":"css selector","value":"h1"}'
 h1="$(element_id)"
-wd POST "${S}/element" '{"using":"xpath","value":"//button[normalize-space()=\"Commencer\"]"}'
+wd_wait POST "${S}/element" '{"using":"xpath","value":"//button[normalize-space()=\"Commencer\"]"}'
 button="$(element_id)"
 wd POST "${S}/elements" '{"using":"tag name","value":"p"}'
 wd POST "${S}/element" '{"using":"css selector","value":"[data-testid=\"does-not-exist\"]"}'
 
 row "element text / attribute / property / displayed / enabled / computed role + label"
 wd GET "${S}/element/${h1}/text"
-wd POST "${S}/element" '{"using":"css selector","value":"[role=\"status\"]"}'
+wd_wait POST "${S}/element" '{"using":"css selector","value":"[role=\"status\"]"}'
 status_el="$(element_id)"
 wd GET "${S}/element/${status_el}/text"
 wd GET "${S}/element/${status_el}/attribute/role"
@@ -119,7 +133,7 @@ wd GET "${S}/window"
 wd GET "${S}/window/handles"
 wd POST "${S}/window" '{"handle":"probe"}'
 wd GET "${S}/window"
-wd POST "${S}/element" '{"using":"css selector","value":"h1"}'
+wd_wait POST "${S}/element" '{"using":"css selector","value":"h1"}'
 wd GET "${S}/screenshot"
 value | base64 -d >"${OUT}/probe.png" && file "${OUT}/probe.png"
 wd POST "${S}/window" '{"handle":"main"}'

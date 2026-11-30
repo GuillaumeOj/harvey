@@ -32,9 +32,12 @@ describe("driver capabilities", () => {
 
   it("runs sync and async scripts", async () => {
     expect(await browser.execute(() => 1 + 1)).toBe(2);
-    expect(await browser.execute(async () => new Promise<string>((done) => setTimeout(() => done("ok"), 10)))).toBe(
-      "ok",
-    );
+    // W3C "execute async": the script reports through its last argument. A sync script returning a Promise would not be awaited.
+    expect(
+      await browser.executeAsync<string, []>((done) => {
+        setTimeout(() => done("ok"), 10);
+      }),
+    ).toBe("ok");
   });
 
   it("takes an element screenshot", async () => {
