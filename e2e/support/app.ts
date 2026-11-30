@@ -120,14 +120,21 @@ export async function startApp(specPath: string): Promise<RunningApp> {
       });
     }),
   };
-  child.stdout?.on("data", (chunk: Buffer) => log.write(chunk));
+  // stdio can still deliver data after the `exit` event, i.e. after stopApp ended the log: a write after end would
+  // raise an unhandled stream error, so drop it.
+  const write = (chunk: Buffer) => {
+    if (!log.writableEnded) log.write(chunk);
+  };
+  log.on("error", () => undefined);
+  child.stdout?.on("data", write);
   child.stderr?.on("data", (chunk: Buffer) => {
-    log.write(chunk);
+    write(chunk);
     app.stderrTail = (app.stderrTail + chunk.toString("utf8")).slice(-STDERR_TAIL_BYTES);
   });
   current = app;
 
-  const timeoutMs = Number(process.env.HARVEY_E2E_READY_TIMEOUT_MS ?? READY_TIMEOUT_MS);
+  const configured = Number(process.env.HARVEY_E2E_READY_TIMEOUT_MS ?? READY_TIMEOUT_MS);
+  const timeoutMs = Number.isFinite(configured) && configured > 0 ? configured : READY_TIMEOUT_MS;
   const deadline = Date.now() + timeoutMs;
   try {
     while (!(await isReady(port))) {

@@ -39,6 +39,9 @@ For each spec file the harness (`e2e/support/app.ts`, driven from `e2e/wdio.conf
 3. opens a session on the `main` window and runs the spec;
 4. stops the app (SIGTERM, SIGKILL after 5 s) and deletes the temp dirs.
 
+The app does not read `HARVEY_DATA_DIR` or `HARVEY_LOCAL_DIR` yet (feature #31 wires them): until then the
+isolation is only the harness side, and the hermeticity report is the check.
+
 Specs run one at a time (`maxInstances: 1`). After the suite the runner prints any new path under
 `~/Library/{Application Support,Caches,WebKit}/com.harvey.e2e.dev` (hermeticity report).
 
