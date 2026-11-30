@@ -45,7 +45,8 @@ enum WidgetStore {
             try SpikeStore.open(dataDirectory: try dataDirectory.get())
             return .value(try call())
         } catch {
-            Spike.logger.error("extension \(name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            Spike.logger.error(
+                "extension \(name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
             return .from(error: error)
         }
     }
@@ -117,10 +118,12 @@ struct SpikeWidgetView: View {
             }
             // Fixed start (start of the entry's day), so it ticks without timeline reloads.
             // Open-ended: with `.never` a 24 h range would freeze the timer at the next midnight.
-            Text(timerInterval: Calendar.current.startOfDay(for: entry.date)...Date.distantFuture,
-                 countsDown: false)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+            Text(
+                timerInterval: Calendar.current.startOfDay(for: entry.date)...Date.distantFuture,
+                countsDown: false
+            )
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
         }
     }
 }

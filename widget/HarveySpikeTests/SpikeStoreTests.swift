@@ -22,7 +22,7 @@ final class SpikeStoreTests: XCTestCase {
 
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try SpikeStore.open(dataDirectory: dir)
-        try SpikeStore.open(dataDirectory: dir) // idempotent
+        try SpikeStore.open(dataDirectory: dir)  // idempotent
         XCTAssertEqual(try spikeCounterGet(), 0)
         XCTAssertEqual(try spikeCounterIncrement(), 1)
         XCTAssertEqual(try spikeCounterIncrement(), 2)
