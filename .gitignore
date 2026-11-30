@@ -12,3 +12,5 @@ lcov.info
 crates/harvey-app/gen/
 .venv/
 tools/swift-format-pin/.build/
+widget/Generated/
+widget/Generated.new/
