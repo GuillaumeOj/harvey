@@ -88,6 +88,26 @@ store_tests!(variant_a, crate::spike::store_async::Store);
 #[cfg(feature = "spike-sync")]
 store_tests!(variant_b, crate::spike::store_sync::Store);
 
+#[cfg(unix)]
+#[test]
+fn unreadable_data_dir_is_a_storage_error_not_not_initialized() {
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = tempfile::tempdir().unwrap();
+    assert_eq!(
+        super::existing_dir(&root.path().join("missing")),
+        Err(super::FfiError::NotInitialized)
+    );
+    let locked = root.path().join("locked");
+    let dir = locked.join("Harvey-spike");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::set_permissions(&locked, Permissions::from_mode(0o000)).unwrap();
+    let result = super::existing_dir(&dir);
+    std::fs::set_permissions(&locked, Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(result, Err(super::storage("data_dir")));
+}
+
 #[test]
 fn uniffi_version_matches_lockfile() {
     let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock"))

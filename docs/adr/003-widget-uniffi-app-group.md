@@ -201,6 +201,18 @@ peak and latency in its signed run.
   asked. A separate `harvey-ffi-bindgen` crate is an option for #87 or #116
   if the `uniffi/cli` dependencies should stay out of `harvey-ffi`'s
   feature set.
+- `NotInitialized` means only "the data directory is missing". Any other
+  error on it (for example the sandbox denying the container when the App
+  Group entitlement is wrong) is `Storage { key: "data_dir" }`, so the
+  widget never tells the user to launch Harvey for an entitlement problem.
+  The spike does this; #87 keeps it.
+- The spike reopens its connection when `spike.sqlite` is deleted or
+  replaced on its own. With WAL, closing the stale connection can
+  checkpoint into the old file and remove the new database's `-wal` and
+  `-shm`, which loses commits. #87 does not support replacing the database
+  file: §6.9 already restores through the SQLite online backup API and a
+  generation counter, never by swapping files. #87 reconnects on the
+  generation counter, not on a changed file identity.
 - The spike module (`crates/harvey-ffi/src/spike/`, marked
   `SPIKE(#26): replaced by #87`) is deleted by #87.
 
@@ -213,6 +225,11 @@ peak and latency in its signed run.
   `WidgetCenter.reloadTimelines`; the timeline uses
   `Text(timerInterval:)`. Keep the `OSSignposter` intervals of the spike to
   measure latency.
+- The FFI calls block: a Rust mutex, and `BEGIN IMMEDIATE` waits up to the
+  5 s `busy_timeout`. The spike calls them directly from the `async`
+  `perform`, which ties up a Swift concurrency thread while it waits. #88
+  runs them off the cooperative pool (a dedicated serial `DispatchQueue`,
+  bridged with a checked continuation) and measures latency that way.
 - XCTest: `xcodebuild test` fails in the agent sandbox (testmanagerd). The
   spike runs `build-for-testing` and then `xcrun xctest` on the bundle; the
   `test-widget` CI job on a GitHub macOS runner can use `xcodebuild test`
