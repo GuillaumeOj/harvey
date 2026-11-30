@@ -18,6 +18,8 @@ and never shipped. Production code is #100.
 The versions are exact-pinned in the workspace `Cargo.toml`. They are
 macOS-only dev-dependencies of `harvey-calendar`, except `tokio`.
 
+<!-- markdownlint-disable MD013 -->
+
 | Crate | Version | Features | Why |
 |---|---|---|---|
 | `objc2` | =0.6.5 | `std` | `Retained`, `AnyThread::alloc`, `Bool`, `ProtocolObject` |
@@ -27,6 +29,8 @@ macOS-only dev-dependencies of `harvey-calendar`, except `tokio`.
 | `objc2-core-graphics` | =0.3.2 | `std`, `CGColor` | calendar colour → `#RRGGBB` |
 | `block2` | =0.6.2 | `std` | `RcBlock` for completion handlers and the notification observer |
 | `tokio` | =1.54.1 | `rt`, `time`, `sync`, `macros`, `test-util` | caller runtime, oneshot replies, debounce, heartbeat, paused-clock tests (not target-gated) |
+
+<!-- markdownlint-enable MD013 -->
 
 `objc2-app-kit` (`EKCalendar.color` as `NSColor`) is deliberately not
 enabled; `CGColor` is enough.
@@ -49,8 +53,8 @@ See the module docs in `actor.rs`. In short:
   bursts.
 - Caller: a Tokio current-thread runtime stands in for the Tauri main thread.
   A heartbeat task (`heartbeat.rs`) ticks every 1 ms and records how late
-  each tick is (target: p99 within 5 ms, as in ADR-002). It also records when the outliers
-  happen, so they can be lined up with commands.
+  each tick is (target: p99 within 5 ms, as in ADR-002). It also records
+  when the outliers happen, so they can be lined up with commands.
 
 ### Run-loop modes (`--runloop`)
 
