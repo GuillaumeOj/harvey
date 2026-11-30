@@ -15,7 +15,8 @@ const DEFAULT_THRESHOLDS = resolve(REPO_ROOT, "coverage-thresholds.json");
 /** Generated code, matched against the path relative to `crates/<name>/src/` only (never the absolute prefix). */
 const GENERATED_MARKERS = ["/generated/", "uniffi", "_scaffolding"];
 
-const CRATE_FILE = /\/crates\/([^/]+)\/src\/(.+)$/;
+// Greedy prefix: the last `/crates/<name>/src/` wins, so a checkout under a directory with that shape is harmless.
+const CRATE_FILE = /^.*\/crates\/([^/]+)\/src\/(.+)$/;
 
 export type Status = "PASS" | "FAIL" | "MISSING" | "not gated" | "skipped";
 
@@ -81,6 +82,7 @@ export function parseArgs(argv: string[]): Options {
   let thresholds = DEFAULT_THRESHOLDS;
   let crates: string[] | undefined;
   let skip: string[] | undefined;
+  const seen = new Set<string>();
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
     if (!arg.startsWith("--")) {
@@ -98,7 +100,9 @@ export function parseArgs(argv: string[]): Options {
     } else {
       value = argv[++i];
     }
-    if (value === undefined || value === "") throw new UsageError(`${flag} needs a value`);
+    if (value === undefined || value === "" || value.startsWith("--")) throw new UsageError(`${flag} needs a value`);
+    if (seen.has(flag)) throw new UsageError(`${flag} given twice`);
+    seen.add(flag);
     if (flag === "--thresholds") thresholds = resolve(value);
     else if (flag === "--crates") crates = parseList(flag, value);
     else skip = parseList(flag, value);
@@ -219,8 +223,9 @@ export function run(argv: string[]): Result {
     const thresholds = loadThresholds(options.thresholds);
     const totals = aggregate(readJson(options.report, "report"), options.report);
     const rows = evaluate(totals, thresholds, options.crates, options.skip);
-    const failing = rows.filter((row) => row.status === "FAIL" || row.status === "MISSING");
-    const gatedRows = rows.filter((row) => row.status === "PASS" || row.status === "FAIL" || row.status === "MISSING");
+    const gatedRows = rows.filter((row) => row.status !== "not gated" && row.status !== "skipped");
+    if (gatedRows.length === 0) throw new UsageError("no crate to gate (--crates/--skip leave nothing)");
+    const failing = gatedRows.filter((row) => row.status !== "PASS");
     const missing = failing.filter((row) => row.status === "MISSING").length;
     const summary =
       `coverage-gate: ${gatedRows.length} gated, ${gatedRows.length - failing.length} passed, ` +
@@ -236,8 +241,9 @@ export function run(argv: string[]): Result {
       stderr: stderr.join(""),
     };
   } catch (error) {
-    if (!(error instanceof UsageError)) throw error;
-    return { code: 2, stdout: "", stderr: `coverage-gate: ${error.message}\n${USAGE}\n` };
+    // Any unexpected error is exit 2 too: exit 1 means "coverage below threshold", never an internal error.
+    const message = error instanceof Error ? error.message : String(error);
+    return { code: 2, stdout: "", stderr: `coverage-gate: ${message}\n${USAGE}\n` };
   }
 }
 

@@ -119,6 +119,7 @@ describe("file to crate mapping", () => {
 
   test("a checkout directory named after uniffi or generated does not drop real files", () => {
     expect(crateOf("/home/uniffi/generated/crates/harvey-db/src/lib.rs")).toBe("harvey-db");
+    expect(crateOf("/home/crates/proj/src/harvey/crates/harvey-db/src/lib.rs")).toBe("harvey-db");
   });
 });
 
@@ -155,6 +156,15 @@ describe("usage and input errors (exit 2)", () => {
     expectUsage([fixture("nope.json"), ...THRESHOLDS], "cannot read report");
     expectUsage([fixture("report.json"), "--bogus"], "unknown option --bogus");
     expectUsage([fixture("report.json"), "--crates"], "--crates needs a value");
+  });
+
+  test("flag followed by a flag, repeated flag, nothing left to gate", () => {
+    expectUsage([fixture("report.json"), ...THRESHOLDS, "--crates", "--skip", "crate-a"], "--crates needs a value");
+    expectUsage([fixture("report.json"), ...THRESHOLDS, "--crates", "crate-a", "--crates", "crate-b"], "given twice");
+    expectUsage(
+      [fixture("report.json"), ...THRESHOLDS, "--skip", "crate-a,crate-b,crate-c,crate-d"],
+      "no crate to gate",
+    );
   });
 
   test("invalid thresholds file", () => {
