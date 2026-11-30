@@ -1,0 +1,15 @@
+{
+  "manifest_version": "0.3",
+  "name": "harvey-spike-a",
+  "display_name": "Harvey spike (A, chemin absolu)",
+  "version": "0.1.0",
+  "description": "SPIKE(#27) strategy A: runs harvey-mcp from the installed host app by absolute path.",
+  "author": { "name": "Harvey spike" },
+  "server": {
+    "type": "binary",
+    "entry_point": "@HARVEY_MCP_PATH@",
+    "mcp_config": { "command": "@HARVEY_MCP_PATH@", "args": [], "env": {} }
+  },
+  "tools": [{ "name": "spike_ping", "description": "Returns { schema_version, row_count } from the Harvey spike database." }],
+  "compatibility": { "platforms": ["darwin"] }
+}
