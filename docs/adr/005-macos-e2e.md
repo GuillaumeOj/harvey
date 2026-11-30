@@ -137,7 +137,7 @@ differs: fonts, `-webkit-` features, input handling), which is why macOS stays t
 - Positive: a dedicated identity keeps WebKit and Application Support state apart from dev and release builds.
 - Negative: the e2e job needs a macOS runner (slower and costlier than Linux) and a GUI session: it does not run in a
   sandboxed shell or over plain SSH.
-- Negative: the test build has its own cargo profile output (`target/debug`, feature set `e2e`): a second cold build
+- Negative: the test build has its own cargo profile output (its own target dir `target/e2e`, feature set `e2e`): a second cold build
   and cache. Clippy and tests with `--all-features` also compile the `e2e` feature, in debug only.
 - Negative: native surfaces stay manual (list above).
 - Follow-ups: #31 wires `HARVEY_DATA_DIR` / `HARVEY_LOCAL_DIR`; the "E2E: …" issues add specs; the lead fills the pending-live-run
