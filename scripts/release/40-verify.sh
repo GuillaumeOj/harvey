@@ -86,7 +86,13 @@ if grep -qiE "${E2E_PLUGIN_PATTERN}" <<<"${tree}"; then
   fail "6: no e2e/devtools" "the e2e WebDriver plugin is in the dependency graph"
 fi
 # No `grep -q` after a pipe: it exits on the first match, strings dies of SIGPIPE, and pipefail hides the match.
-main_strings="$(strings -a "${main_exe}" | grep -vF "${ROOT}" || true)"
+# The checkout path is cut out of each string, not the whole line dropped: Rust string literals are not NUL-separated,
+# so one `strings` line can hold several literals, and dropping it would hide a match next to the path.
+main_strings="$(strings -a "${main_exe}" | ROOT="${ROOT}" awk '{
+  root = ENVIRON["ROOT"]
+  while (root != "" && (i = index($0, root)) > 0) $0 = substr($0, 1, i - 1) substr($0, i + length(root))
+  print
+}')" || fail "6: no e2e/devtools" "strings failed on the main binary"
 if grep -i 'webdriver' >/dev/null <<<"${main_strings}"; then
   fail "6: no e2e/devtools" "the main binary contains 'webdriver'"
 fi

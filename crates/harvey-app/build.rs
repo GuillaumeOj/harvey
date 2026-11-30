@@ -48,9 +48,14 @@ fn configure_e2e() {
         (!manifest_dir.join("../../ui/dist/index.html").is_file()).then(write_placeholder);
     let inline = e2e_inline_config(&overlay, external.as_ref(), placeholder.as_deref());
 
-    let identifier =
-        effective_identifier(&read_json(&manifest_dir.join("tauri.conf.json")), &inline)
-            .unwrap_or_default();
+    // Tauri's base config is `tauri.conf.json` with `tauri.<target_os>.conf.json` merged over it when that file exists.
+    let mut base = read_json(&manifest_dir.join("tauri.conf.json"));
+    let target_os = env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS");
+    let platform_config = manifest_dir.join(format!("tauri.{target_os}.conf.json"));
+    if platform_config.is_file() {
+        merge_patch(&mut base, &read_json(&platform_config));
+    }
+    let identifier = effective_identifier(&base, &inline).unwrap_or_default();
     let profile = env::var("PROFILE").expect("PROFILE");
     if let Err(message) = check_e2e_build(&identifier, &profile) {
         panic!("harvey-app e2e build refused: {message}");

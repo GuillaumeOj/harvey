@@ -33,12 +33,13 @@ trap 'kill "${app_pid}" 2>/dev/null || true; rm -rf "${data}" "${local_dir}"' EX
 
 start=$(date +%s)
 until curl -sf "${BASE}/status" | jq -e '.value.ready' >/dev/null 2>&1; do
+  kill -0 "${app_pid}" 2>/dev/null || { echo "app exited before ready"; tail -20 "${OUT}/app.log"; exit 1; }
   (($(date +%s) - start < 60)) || { echo "not ready after 60 s"; tail -20 "${OUT}/app.log"; exit 1; }
   sleep 0.5
 done
 echo "== ready after $(($(date +%s) - start)) s: $(curl -s "${BASE}/status")"
 
-# wd METHOD PATH [JSON]: prints the HTTP code and the body (long values cut), returns the body on fd 3.
+# wd METHOD PATH [JSON]: prints the HTTP code and the body (long values cut), keeps the body in LAST.
 wd() {
   local method="$1" path="$2" body="${3:-}" response code
   if [[ -n "${body}" ]]; then
@@ -146,5 +147,5 @@ curl -s -m 3 "${BASE}/session/${SID}/title" && echo || echo "   request after qu
 
 echo
 echo "== hermeticity: files under the temp dirs"
-find "${data}" "${local_dir}" -type f | head
+find "${data}" "${local_dir}" -type f | head || true
 echo "== done, log in ${LOG}"

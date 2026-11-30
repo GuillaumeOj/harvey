@@ -12,6 +12,8 @@ pub mod capabilities;
 pub mod commands;
 #[cfg(test)]
 mod e2e_config;
+// Only in the e2e build and tests, so a release binary never carries the e2e identifier (40-verify check 6).
+#[cfg(any(test, feature = "e2e"))]
 pub mod e2e_guard;
 pub mod error;
 pub mod navigation;
