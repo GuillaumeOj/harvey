@@ -103,7 +103,7 @@ bun brand/build-tokens.ts --check   # to regenerate: bun brand/build-tokens.ts
 
 ```sh
 cargo llvm-cov --workspace --features fake-platform --locked --lcov --output-path lcov.info
-cargo llvm-cov report --workspace --features fake-platform --locked --json --output-path coverage.json
+cargo llvm-cov report --workspace --locked --json --output-path coverage.json
 bun scripts/coverage-gate.ts coverage.json --skip harvey-calendar,harvey-swift-bridge,harvey-app
 git diff --exit-code ui/src/bindings.ts
 ```
@@ -117,7 +117,8 @@ bun scripts/coverage-gate.ts coverage.json --crates harvey-calendar,harvey-swift
 git diff --exit-code ui/src/bindings.ts
 ```
 
-`cargo-llvm-cov` is pinned to 0.9.2 in CI: `cargo install --locked cargo-llvm-cov@0.9.2`. The bindings check alone,
+`cargo-llvm-cov` is pinned to 0.9.2 in CI: `cargo install --locked cargo-llvm-cov@0.9.2`. `cargo llvm-cov report`
+takes the run's package flags but not `--features`. The bindings check alone,
 without coverage:
 
 ```sh
@@ -153,23 +154,32 @@ code (UniFFI scaffolding, `generated/` directories) are left out.
 
 ### Reading the table
 
-The gate prints one row per crate found in the report, sorted by name:
+The gate prints one row per crate (found in the report or gated), sorted by name, then a summary line. Output of the
+macOS leg:
 
 ```text
-crate | lines | covered | % | threshold | status
+crate                  lines  coverage  threshold  status
+harvey-app           694/775    89.55%     70.00%  PASS
+harvey-calendar          1/1   100.00%     90.00%  PASS
+harvey-swift-bridge      1/1   100.00%     70.00%  PASS
+
+coverage-gate: 3 gated, 3 passed, 0 failed, 0 missing
 ```
+
+`lines` is covered/instrumented lines of the crate's `src/`.
 
 | Status | Meaning | Fails the job |
 | --- | --- | --- |
-| `ok` | At or above its threshold | no |
+| `PASS` | At or above its threshold | no |
 | `FAIL` | Below its threshold | yes |
 | `MISSING` | Gated, but no file of the crate is in the report (not built or not tested on this leg) | yes |
 | `not gated` | In the report, absent from `coverage-thresholds.json` (e.g. `harvey-bench`) | no |
 | `skipped` | Has a threshold, but gated on the other leg (`--crates` / `--skip`) | no |
 
-The verdict uses the exact ratio; the percentage shown is rounded to 2 decimals, so `90.00 FAIL` means just under 90.
-Failing crates are repeated on stderr (`coverage-gate: <crate> <pct>% < <threshold>%`). Exit codes: `0` pass, `1` a
-gated crate failed or is missing, `2` usage or input error.
+The verdict uses the exact ratio; the percentage shown is rounded to 2 decimals, so `90.00%` with `FAIL` means just under 90.
+Failing and missing crates are repeated on stderr (`coverage-gate: <crate> <pct>% < <threshold>%`,
+`coverage-gate: <crate> missing from the report`). Exit codes: `0` pass, `1` a gated crate is below its threshold or
+missing, `2` usage or input error.
 
 The reports are uploaded **before** the gate runs, as the artifact `coverage-ubuntu-24.04` or `coverage-macos-15`
 (`lcov.info` and `coverage.json`) on the run's summary page, so they are there when the gate fails. Open `lcov.info` in
