@@ -61,18 +61,40 @@ short="$(plist_get CFBundleShortVersionString)"
 [[ "${short}" == "${VERSION}" ]] || fail "5: version" "CFBundleShortVersionString is '${short}', expected ${VERSION}"
 pass "5: version ${VERSION}"
 
-# 6. No e2e / devtools in the release build
+# 6. No e2e / devtools in the release build. The e2e test build (ADR-005) is debug only and refused by three guards in
+# harvey-app; this is the fourth. The e2e WebDriver plugin (tauri-plugin-wdio-webdriver) is caught by the `webdriver`
+# matches: if it is ever replaced by a crate whose name lacks "webdriver", add that name here.
+E2E_IDENTIFIER="$(jq -er .identifier "${ROOT}/crates/harvey-app/tauri.e2e.conf.json")" ||
+  fail "6: no e2e/devtools" "cannot read the e2e identifier from tauri.e2e.conf.json"
+# Local paths are dropped before matching: the checkout's own path may contain "webdriver" or "e2e" (a worktree name).
 tree="$(cd "${ROOT}" && cargo tree --locked -p harvey-app --target "${TARGET}" -e features)" ||
   fail "6: no e2e/devtools" "cargo tree failed"
+tree="$(sed -E 's# \(/[^)]*\)##g' <<<"${tree}")"
 if grep -q 'tauri feature "devtools"' <<<"${tree}"; then
   fail "6: no e2e/devtools" "tauri feature devtools is enabled"
 fi
+# The root package's own features only show in the inverted tree.
+app_features="$(cd "${ROOT}" && cargo tree --locked -p harvey-app --target "${TARGET}" -e features -i harvey-app)" ||
+  fail "6: no e2e/devtools" "cargo tree -i harvey-app failed"
+if grep -q 'harvey-app feature "e2e"' <<<"${app_features}"; then
+  fail "6: no e2e/devtools" "harvey-app feature e2e is enabled"
+fi
 if grep -qi 'webdriver' <<<"${tree}"; then
-  fail "6: no e2e/devtools" "a webdriver crate is in the dependency graph"
+  fail "6: no e2e/devtools" "a webdriver crate (e.g. the e2e plugin) is in the dependency graph"
 fi
 # No `grep -q` after a pipe: it exits on the first match, strings dies of SIGPIPE, and pipefail hides the match.
-if strings -a "${main_exe}" | grep -i 'webdriver' >/dev/null; then
+# The checkout path is cut out of each string, not the whole line dropped: Rust string literals are not NUL-separated,
+# so one `strings` line can hold several literals, and dropping it would hide a match next to the path.
+main_strings="$(strings -a "${main_exe}" | ROOT="${ROOT}" awk '{
+  root = ENVIRON["ROOT"]
+  while (root != "" && (i = index($0, root)) > 0) $0 = substr($0, 1, i - 1) substr($0, i + length(root))
+  print
+}')" || fail "6: no e2e/devtools" "strings failed on the main binary"
+if grep -i 'webdriver' >/dev/null <<<"${main_strings}"; then
   fail "6: no e2e/devtools" "the main binary contains 'webdriver'"
+fi
+if grep -F "${E2E_IDENTIFIER}" >/dev/null <<<"${main_strings}"; then
+  fail "6: no e2e/devtools" "the main binary embeds the e2e identifier ${E2E_IDENTIFIER}"
 fi
 pass "6: no e2e/devtools"
 

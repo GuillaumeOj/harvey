@@ -13,6 +13,9 @@ name = "harvey_app"
 
 [features]
 fake-platform = ["harvey-core/fake-platform", "harvey-swift-bridge/fake-platform"]
+# Test build driven by WebdriverIO (ADR-005, docs/testing-e2e.md). Debug only, identifier `com.harvey.e2e.dev`,
+# fake platform, embedded `ui/dist`. Never in a release: see the guards in src/e2e_guard.rs and 40-verify check 6.
+e2e = ["fake-platform", "tauri/custom-protocol", "dep:tauri-plugin-wdio-webdriver"]
 
 [dependencies]
 harvey-core = { workspace = true }
@@ -20,8 +23,9 @@ harvey-swift-bridge = { workspace = true }
 paste = { workspace = true }
 serde = { workspace = true }
 specta = { workspace = true }
-# Default features only: never `devtools`, and no `tauri-plugin-*` crate (§6.10).
+# Default features only: never `devtools`, and no `tauri-plugin-*` crate (§6.10) except the e2e-only one below.
 tauri = { workspace = true }
+tauri-plugin-wdio-webdriver = { workspace = true, optional = true }
 tauri-specta = { workspace = true }
 
 [dev-dependencies]
@@ -31,4 +35,5 @@ specta-typescript = { workspace = true }
 tauri-specta = { workspace = true, features = ["typescript"] }
 
 [build-dependencies]
+serde_json = { workspace = true }
 tauri-build = { workspace = true }
