@@ -10,9 +10,9 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const E2E_DIR = resolve(here, "..");
-export const REPO_ROOT = resolve(E2E_DIR, "..");
-export const ARTIFACTS_DIR = join(E2E_DIR, "artifacts");
+const E2E_DIR = resolve(here, "..");
+const REPO_ROOT = resolve(E2E_DIR, "..");
+const ARTIFACTS_DIR = join(E2E_DIR, "artifacts");
 
 const DEFAULT_BINARY = join(REPO_ROOT, "target", "debug", "harvey-app");
 const READY_TIMEOUT_MS = 60_000;
