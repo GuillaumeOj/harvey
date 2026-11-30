@@ -27,8 +27,8 @@ pub enum DbError {
     Missing,
     /// `user_version` differs from [`SPIKE_SCHEMA_VERSION`].
     Outdated,
-    /// Open or query failed; the SQLite extended result code, if any.
-    Unavailable(Option<i64>),
+    /// Open or query failed, or the DB is not in WAL mode (the code goes to the log).
+    Unavailable,
 }
 
 impl DbError {
@@ -37,7 +37,7 @@ impl DbError {
         match self {
             Self::Missing => MSG_MISSING,
             Self::Outdated => MSG_UPDATE,
-            Self::Unavailable(_) => MSG_UNAVAILABLE,
+            Self::Unavailable => MSG_UNAVAILABLE,
         }
     }
 }
@@ -52,7 +52,7 @@ fn unavailable(stage: &'static str, err: &sqlx::Error) -> DbError {
     let code = sqlite_code(err);
     log("db_error_stage", Value::Word(stage));
     log("db_error_code", Value::Count(code.unwrap_or(-1)));
-    DbError::Unavailable(code)
+    DbError::Unavailable
 }
 
 /// Answer of `spike_ping`.
@@ -82,11 +82,7 @@ pub async fn open_server(db: &Path) -> Result<SqliteConnection, DbError> {
             "rw-query-only"
         }),
     );
-    let base = SqliteConnectOptions::new()
-        .filename(db)
-        .create_if_missing(false)
-        .busy_timeout(BUSY_TIMEOUT)
-        .foreign_keys(true);
+    let base = base_options(db).create_if_missing(false);
     let options = if read_only {
         base.read_only(true)
     } else {
@@ -105,7 +101,7 @@ pub async fn open_server(db: &Path) -> Result<SqliteConnection, DbError> {
         // The app always runs in WAL (§6.9.1); any other mode means the file is not one it wrote.
         log("db_error_stage", Value::Word("not-wal"));
         let _ = conn.close().await;
-        return Err(DbError::Unavailable(None));
+        return Err(DbError::Unavailable);
     }
     Ok(conn)
 }
@@ -137,15 +133,20 @@ async fn ping_on(conn: &mut SqliteConnection) -> Result<Ping, DbError> {
     })
 }
 
+/// Options shared by the server and the app (§6.9.1).
+fn base_options(db: &Path) -> SqliteConnectOptions {
+    SqliteConnectOptions::new()
+        .filename(db)
+        .busy_timeout(BUSY_TIMEOUT)
+        .foreign_keys(true)
+}
+
 /// Opens a connection the way the app does (#31 pragmas). `create` lets `seed` make the file.
 pub async fn open_app(db: &Path, create: bool) -> Result<SqliteConnection, sqlx::Error> {
-    let options = SqliteConnectOptions::new()
-        .filename(db)
+    let options = base_options(db)
         .create_if_missing(create)
         .journal_mode(SqliteJournalMode::Wal)
-        .synchronous(SqliteSynchronous::Normal)
-        .busy_timeout(BUSY_TIMEOUT)
-        .foreign_keys(true);
+        .synchronous(SqliteSynchronous::Normal);
     SqliteConnection::connect_with(&options).await
 }
 

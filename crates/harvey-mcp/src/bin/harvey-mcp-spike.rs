@@ -32,14 +32,8 @@ fn main() -> ExitCode {
             eprintln!("{}", helper::USAGE);
             ExitCode::from(2)
         }
-        Err(e) => {
-            let word = match e {
-                HelperError::Usage => "usage",
-                HelperError::Path(w) | HelperError::Sqlite(w) => w,
-                HelperError::CreateDir => "create-dir",
-                HelperError::Missing => "db-missing",
-            };
-            log("helper_error", Value::Word(word));
+        Err(HelperError::Failed(step)) => {
+            log("helper_error", Value::Word(step));
             ExitCode::FAILURE
         }
     }

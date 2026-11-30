@@ -10,17 +10,18 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use harvey_mcp::spike::db::READ_ONLY_ENV;
+use harvey_mcp::spike::paths::DATA_DIR_ENV;
+use harvey_mcp::spike::{MSG_MISSING, MSG_UPDATE};
 use serde_json::{Value, json};
 
 const BIN: &str = env!("CARGO_BIN_EXE_harvey-mcp-spike");
 const TIMEOUT: Duration = Duration::from_secs(20);
-const MSG_UPDATE: &str = "Ouvrez Harvey pour mettre à jour";
-const MSG_MISSING: &str = "Base Harvey introuvable. Ouvrez Harvey.";
 
 fn helper(dir: &Path, args: &[&str]) {
     let out = Command::new(BIN)
         .args(args)
-        .env("HARVEY_DATA_DIR", dir)
+        .env(DATA_DIR_ENV, dir)
         .output()
         .expect("run helper");
     assert!(
@@ -42,7 +43,7 @@ struct Server {
 impl Server {
     fn start(dir: &Path, envs: &[(&str, &str)]) -> Self {
         let mut child = Command::new(BIN)
-            .env("HARVEY_DATA_DIR", dir)
+            .env(DATA_DIR_ENV, dir)
             .envs(envs.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -137,15 +138,15 @@ impl Server {
     fn finish(mut self) -> (Vec<String>, String) {
         drop(self.stdin.take());
         let mut waited = Duration::ZERO;
-        while self.child.try_wait().expect("try_wait").is_none() {
+        let status = loop {
+            if let Some(status) = self.child.try_wait().expect("try_wait") {
+                break status;
+            }
             assert!(waited < TIMEOUT, "server did not exit after stdin closed");
             std::thread::sleep(Duration::from_millis(20));
             waited += Duration::from_millis(20);
-        }
-        assert!(
-            self.child.wait().expect("wait").success(),
-            "server exit status"
-        );
+        };
+        assert!(status.success(), "server exit status");
         while let Ok(line) = self.lines.recv_timeout(Duration::from_millis(200)) {
             self.stdout.push(line);
         }
@@ -261,7 +262,7 @@ fn read_only_connection_without_writer() {
         "rw + query_only left sidecar files"
     );
 
-    let mut server = Server::start(dir.path(), &[("HARVEY_SPIKE_READ_ONLY", "1")]);
+    let mut server = Server::start(dir.path(), &[(READ_ONLY_ENV, "1")]);
     server.initialize();
     assert_eq!(server.ping()["structuredContent"]["row_count"], json!(2));
     let (stdout, stderr) = server.finish();

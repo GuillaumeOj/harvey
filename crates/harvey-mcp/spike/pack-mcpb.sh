@@ -24,11 +24,9 @@ launcher="$root/target/mcp-spike/$variant/harvey-mcp-launcher"
 
 rm -rf "$out"
 mkdir -p "$out/stage-a" "$out/stage-b/server"
-# JSON-escape is not needed for normal paths; reject quotes and backslashes to be safe, and the
-# sed delimiter `|` and `&` (sed's "whole match" in a replacement).
-[[ "$server" != *'"'* && "$server" != *\\* && "$server" != *'|'* && "$server" != *'&'* ]] ||
-  { echo "unsupported path" >&2; exit 2; }
-sed "s|@HARVEY_MCP_PATH@|$server|g" "$here/mcpb/a/manifest.json" > "$out/stage-a/manifest.json"
+# jq (in /usr/bin since macOS 15) escapes the path, whatever characters it has.
+jq --arg p "$server" '.server.entry_point = $p | .server.mcp_config.command = $p' \
+  "$here/mcpb/a/manifest.json" > "$out/stage-a/manifest.json"
 cp "$here/mcpb/b/manifest.json" "$out/stage-b/manifest.json"
 cp "$launcher" "$out/stage-b/server/harvey-mcp-launcher"
 

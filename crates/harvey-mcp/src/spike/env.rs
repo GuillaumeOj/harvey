@@ -37,14 +37,8 @@ pub fn log_startup(resolved: &Result<DbPath, PathError>) {
             log("db_source", Value::Word(db.source.word()));
             log("db_path", Value::Path(db.redacted()));
             log("db_exists", Value::Flag(db.db.is_file()));
-            #[cfg(target_os = "macos")]
-            if let (paths::Source::GroupContainer, Some(group)) = (db.source, paths::group_id())
-                && let Some(group_dir) = db.dir().parent()
-            {
-                log(
-                    "container_api",
-                    Value::Word(crate::spike::container::compare(group_dir, &group)),
-                );
+            if let Some(result) = db.container_check() {
+                log("container_api", Value::Word(result));
             }
         }
         Err(e) => log("db_path_error", Value::Word(e.word())),
@@ -115,20 +109,20 @@ fn log_signature() {
         return;
     };
     let started = Instant::now();
-    let info = Command::new("/usr/bin/codesign")
-        .arg("-dv")
-        .arg(&exe)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output();
-    let entitlements = Command::new("/usr/bin/codesign")
-        .args(["-d", "--entitlements", "-", "--xml"])
-        .arg(&exe)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output();
+    // Both probes run at once; neither can write to fd 1 (stdout and stderr are piped).
+    let codesign = |args: &[&str]| {
+        Command::new("/usr/bin/codesign")
+            .args(args)
+            .arg(&exe)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+    };
+    let info = codesign(&["-dv"]);
+    let entitlements = codesign(&["-d", "--entitlements", "-", "--xml"]);
+    let info = info.and_then(std::process::Child::wait_with_output);
+    let entitlements = entitlements.and_then(std::process::Child::wait_with_output);
     log(
         "signature_probe",
         Value::Millis(started.elapsed().as_millis()),

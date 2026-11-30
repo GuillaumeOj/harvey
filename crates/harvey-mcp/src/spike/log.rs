@@ -24,6 +24,13 @@ pub enum Value {
     Millis(u128),
 }
 
+impl Value {
+    /// A count from a `usize` (saturates).
+    pub fn count(n: usize) -> Self {
+        Self::Count(i64::try_from(n).unwrap_or(i64::MAX))
+    }
+}
+
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

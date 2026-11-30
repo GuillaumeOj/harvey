@@ -73,14 +73,7 @@ codesign -d --entitlements - --xml "$app" 2>/dev/null | redact || true
 echo
 
 # Local only (contains the absolute path): gitignored under target/.
-cat > "$out/claude_desktop_config.snippet.json" <<JSON
-{
-  "mcpServers": {
-    "harvey-spike-$variant": {
-      "command": "$app/Contents/MacOS/harvey-mcp"
-    }
-  }
-}
-JSON
+jq -n --arg name "harvey-spike-$variant" --arg cmd "$app/Contents/MacOS/harvey-mcp" \
+  '{mcpServers: {($name): {command: $cmd}}}' > "$out/claude_desktop_config.snippet.json"
 echo "==> claude_desktop_config.json snippet: target/mcp-spike/$variant/claude_desktop_config.snippet.json"
 redact < "$out/claude_desktop_config.snippet.json"

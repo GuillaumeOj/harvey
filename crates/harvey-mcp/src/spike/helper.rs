@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use sqlx::Connection;
+use sqlx::{Connection, SqliteConnection};
 
 use crate::spike::db;
 use crate::spike::log::{Value, log};
@@ -16,19 +16,13 @@ use crate::spike::paths::{self, DbPath};
 pub const USAGE: &str = "usage: harvey-mcp-spike [seed [--rows N] | hold [--seconds S] | bump-version <n> | where [--full]]
        (no argument: serve MCP on stdio)";
 
-/// Helper failure, as a static word for the log and the exit status.
+/// Helper failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HelperError {
     /// Unknown command or bad argument.
     Usage,
-    /// Path could not be resolved.
-    Path(&'static str),
-    /// The directory could not be created.
-    CreateDir,
-    /// The DB file is missing (`hold` and `bump-version` do not create it).
-    Missing,
-    /// A SQLite call failed.
-    Sqlite(&'static str),
+    /// A step failed; the static word names it, for the log.
+    Failed(&'static str),
 }
 
 /// Runs one helper command.
@@ -59,25 +53,35 @@ fn flag<T: std::str::FromStr>(args: &[String], name: &str, default: T) -> Result
 }
 
 fn resolve() -> Result<DbPath, HelperError> {
-    paths::resolve().map_err(|e| HelperError::Path(e.word()))
+    paths::resolve().map_err(|e| HelperError::Failed(e.word()))
+}
+
+fn sqlite(step: &'static str) -> impl FnOnce(sqlx::Error) -> HelperError {
+    move |_| HelperError::Failed(step)
+}
+
+/// Opens the existing DB like the app (`hold` and `bump-version` never create it).
+async fn open_existing() -> Result<(DbPath, SqliteConnection), HelperError> {
+    let path = resolve()?;
+    if !path.db.is_file() {
+        return Err(HelperError::Failed("db-missing"));
+    }
+    let conn = db::open_app(&path.db, false)
+        .await
+        .map_err(sqlite("open"))?;
+    Ok((path, conn))
 }
 
 async fn seed(rows: u32) -> Result<(), HelperError> {
     let path = resolve()?;
-    std::fs::create_dir_all(path.dir()).map_err(|_| HelperError::CreateDir)?;
-    let mut conn = db::open_app(&path.db, true)
-        .await
-        .map_err(|_| HelperError::Sqlite("open"))?;
-    db::seed(&mut conn, rows)
-        .await
-        .map_err(|_| HelperError::Sqlite("seed"))?;
+    std::fs::create_dir_all(path.dir()).map_err(|_| HelperError::Failed("create-dir"))?;
+    let mut conn = db::open_app(&path.db, true).await.map_err(sqlite("open"))?;
+    db::seed(&mut conn, rows).await.map_err(sqlite("seed"))?;
     let version = db::sqlite_version(&mut conn)
         .await
-        .map_err(|_| HelperError::Sqlite("sqlite_version"))?;
+        .map_err(sqlite("sqlite_version"))?;
     // Closing the last connection checkpoints the WAL and removes `-wal` / `-shm`.
-    conn.close()
-        .await
-        .map_err(|_| HelperError::Sqlite("close"))?;
+    conn.close().await.map_err(sqlite("close"))?;
     println!(
         "seeded {rows} rows, user_version {}, sqlite {version}, at {}",
         crate::spike::SPIKE_SCHEMA_VERSION,
@@ -86,51 +90,33 @@ async fn seed(rows: u32) -> Result<(), HelperError> {
     Ok(())
 }
 
-async fn hold(seconds: u64) -> Result<(), HelperError> {
-    let path = resolve()?;
-    if !path.db.is_file() {
-        return Err(HelperError::Missing);
-    }
-    let mut conn = db::open_app(&path.db, false)
-        .await
-        .map_err(|_| HelperError::Sqlite("open"))?;
+async fn hold(seconds: i64) -> Result<(), HelperError> {
+    let (path, mut conn) = open_existing().await?;
     println!(
         "holding {} in WAL mode for {seconds} s (one row per second)",
         path.redacted()
     );
-    let mut written = 0_i64;
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     for n in 1..=seconds {
         tick.tick().await;
-        db::insert_item(&mut conn, i64::try_from(n).unwrap_or(i64::MAX))
+        db::insert_item(&mut conn, n)
             .await
-            .map_err(|_| HelperError::Sqlite("insert"))?;
-        written += 1;
-        if written % 10 == 0 {
-            log("hold_rows_written", Value::Count(written));
+            .map_err(sqlite("insert"))?;
+        if n % 10 == 0 {
+            log("hold_rows_written", Value::Count(n));
         }
     }
-    conn.close()
-        .await
-        .map_err(|_| HelperError::Sqlite("close"))?;
-    println!("done, wrote {written} rows");
+    conn.close().await.map_err(sqlite("close"))?;
+    println!("done, wrote {} rows", seconds.max(0));
     Ok(())
 }
 
 async fn bump_version(version: i64) -> Result<(), HelperError> {
-    let path = resolve()?;
-    if !path.db.is_file() {
-        return Err(HelperError::Missing);
-    }
-    let mut conn = db::open_app(&path.db, false)
-        .await
-        .map_err(|_| HelperError::Sqlite("open"))?;
+    let (_, mut conn) = open_existing().await?;
     db::set_version(&mut conn, version)
         .await
-        .map_err(|_| HelperError::Sqlite("user_version"))?;
-    conn.close()
-        .await
-        .map_err(|_| HelperError::Sqlite("close"))?;
+        .map_err(sqlite("user_version"))?;
+    conn.close().await.map_err(sqlite("close"))?;
     println!("user_version set to {version}");
     Ok(())
 }
@@ -147,14 +133,8 @@ fn where_(full: bool) -> Result<(), HelperError> {
         path.source.word(),
         path.db.is_file()
     );
-    #[cfg(target_os = "macos")]
-    if let (paths::Source::GroupContainer, Some(group)) = (path.source, paths::group_id())
-        && let Some(group_dir) = path.dir().parent()
-    {
-        println!(
-            "container_api: {}",
-            crate::spike::container::compare(group_dir, &group)
-        );
+    if let Some(result) = path.container_check() {
+        println!("container_api: {result}");
     }
     Ok(())
 }

@@ -60,6 +60,18 @@ impl DbPath {
         self.db.parent().unwrap_or(Path::new("/"))
     }
 
+    /// macOS: how `containerURLForSecurityApplicationGroupIdentifier` compares with the computed
+    /// group directory. `None` under `HARVEY_DATA_DIR` or off macOS.
+    pub fn container_check(&self) -> Option<&'static str> {
+        #[cfg(target_os = "macos")]
+        if self.source == Source::GroupContainer
+            && let (Some(group), Some(group_dir)) = (group_id(), self.dir().parent())
+        {
+            return Some(crate::spike::container::compare(group_dir, &group));
+        }
+        None
+    }
+
     /// The path for logs.
     pub fn redacted(&self) -> Redacted {
         match self.source {
@@ -97,9 +109,9 @@ pub fn resolve() -> Result<DbPath, PathError> {
         });
     }
     let group = group_id().ok_or(PathError::NoTeamId)?;
-    let home = real_user().ok_or(PathError::NoHome)?.home;
+    let home = &real_user().ok_or(PathError::NoHome)?.home;
     Ok(DbPath {
-        db: group_dir(&home, &group).join("Harvey").join(DB_FILE),
+        db: group_dir(home, &group).join("Harvey").join(DB_FILE),
         source: Source::GroupContainer,
     })
 }
@@ -118,9 +130,14 @@ pub struct RealUser {
     pub name: OsString,
 }
 
-/// Reads the current user's entry with `getpwuid_r(getuid())`.
+/// The current user's entry, read once with `getpwuid_r(getuid())`.
+pub fn real_user() -> Option<&'static RealUser> {
+    static USER: std::sync::OnceLock<Option<RealUser>> = std::sync::OnceLock::new();
+    USER.get_or_init(read_user).as_ref()
+}
+
 #[allow(unsafe_code)]
-pub fn real_user() -> Option<RealUser> {
+fn read_user() -> Option<RealUser> {
     let mut buf = vec![0 as libc::c_char; 16 * 1024];
     let mut pwd = std::mem::MaybeUninit::<libc::passwd>::uninit();
     let mut result: *mut libc::passwd = std::ptr::null_mut();
@@ -163,41 +180,38 @@ impl fmt::Display for Redacted {
 
 /// Masks the home directory, the user name and the team ID in `path`.
 pub fn redact(path: &Path) -> Redacted {
-    redact_with(path, real_user().as_ref(), team_id())
+    redact_with(path, real_user(), team_id())
 }
 
+/// One mechanism: (secret, placeholder) pairs replaced longest first, so a secret that contains
+/// another (home ⊃ user name, team ID ⊃ a short user name) is masked whole.
 fn redact_with(path: &Path, user: Option<&RealUser>, team: Option<&str>) -> Redacted {
+    let env_home = std::env::var_os("HOME");
+    let mut secrets: Vec<(String, &str)> = Vec::new();
+    if let Some(u) = user {
+        secrets.push((u.home.to_string_lossy().into_owned(), "~"));
+        secrets.push((u.name.to_string_lossy().into_owned(), "<user>"));
+    }
     // `$HOME` too, in case it differs from the getpwuid home (containers, CI).
-    let env_home = std::env::var_os("HOME")
-        .filter(|h| h.len() > 1)
-        .map(PathBuf::from);
-    let rest = user
-        .and_then(|u| path.strip_prefix(&u.home).ok())
-        .or_else(|| env_home.as_deref().and_then(|h| path.strip_prefix(h).ok()));
-    let mut text = match rest {
-        Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
-        Some(rest) => format!("~/{}", rest.to_string_lossy()),
-        None => path.to_string_lossy().into_owned(),
-    };
-    // Team ID first: a user name that is a substring of it would otherwise leave part of it.
-    if let Some(team) = team.filter(|t| !t.is_empty()) {
-        text = text.replace(team, "<TeamID>");
+    if let Some(h) = env_home {
+        secrets.push((h.to_string_lossy().into_owned(), "~"));
     }
-    if let Some(name) = user
-        .map(|u| u.name.to_string_lossy())
-        .filter(|n| !n.is_empty())
-    {
-        text = text.replace(name.as_ref(), "<user>");
+    if let Some(t) = team {
+        secrets.push((t.to_owned(), "<TeamID>"));
     }
+    // A home of `/` (or an empty value) would mask every separator.
+    secrets.retain(|(secret, _)| secret.len() > 1);
+    secrets.sort_by_key(|(secret, _)| std::cmp::Reverse(secret.len()));
+    let text = secrets.iter().fold(
+        path.to_string_lossy().into_owned(),
+        |text, (secret, mask)| text.replace(secret.as_str(), mask),
+    );
     Redacted(text)
 }
 
 /// Redacts each entry of a `PATH`-like list.
 pub fn redact_path_list(list: &OsStr) -> Redacted {
-    let user = real_user();
-    let parts: Vec<String> = std::env::split_paths(list)
-        .map(|p| redact_with(&p, user.as_ref(), team_id()).0)
-        .collect();
+    let parts: Vec<String> = std::env::split_paths(list).map(|p| redact(&p).0).collect();
     Redacted(parts.join(":"))
 }
 
