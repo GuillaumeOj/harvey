@@ -11,17 +11,16 @@ The integration branch was cut from an old `main` (`da1e6a6`: spec + brand only)
   `requirements-dev.txt`, `.yamllint.yml`, `.markdownlint-cli2.jsonc`, `tools/swift-format-pin/`) — issue closed; its
   branch `orch/lint-and-format-tooling-lefthook-sqlfluf/integration` already contains `origin/main`.
 
-The lead brings `main` in (`rebase_base`) right after approval and **before any task starts**. If #20 is not on `main`
-yet at that point, the lead asks the user. Tasks are written against that layout (paths below are from it).
+Done: the integration branch now sits on `origin/main` (`a7ce6b8`). Tasks are written against that layout.
 
-### Overlap with #23 (release pipeline, not merged yet)
+### Overlap with #23 (release pipeline, merged in PR #156)
 
-#23 creates `.github/workflows/ci.yml` with the workflow header and a `build-macos` job. Whichever lands second merges
-the other's jobs into the same file. To keep that conflict trivial:
+Update 2026-11-30: the integration branch now sits on `origin/main` `a7ce6b8`, which holds #19, #20 and #23.
+`.github/workflows/ci.yml` therefore **already exists** with the header and the `build-macos` job. This feature:
 
-- The header is **identical** to #23's (`name: CI`, triggers, `permissions`, `concurrency`, see api-contract.md).
-- Shared actions use **the same SHAs** as #23 (table in api-contract.md).
-- Jobs are added under `jobs:`; `build-macos` is never touched by this feature.
+- keeps that header as is (`name: CI`, triggers, `permissions`, `concurrency`, see api-contract.md);
+- uses **the same SHAs** as #23 for shared actions (table in api-contract.md);
+- adds its jobs under `jobs:` next to `build-macos` and never modifies `build-macos`.
 
 ## Decisions
 
@@ -36,7 +35,7 @@ the other's jobs into the same file. To keep that conflict trivial:
 | Coverage split by leg | **ubuntu** leg: whole workspace with `--features fake-platform`, gates every crate of `coverage-thresholds.json` **except** the three macOS-only crates. **macOS** leg: `-p harvey-calendar -p harvey-swift-bridge -p harvey-app` **without** `fake-platform` (real EventKit / Swift bridge / Tauri code compiles), gates those three only. | Each crate is gated where its full code compiles; macOS minutes stay lean (no second full-workspace run). |
 | Gate selection | `scripts/coverage-gate.ts --crates <a,b,…>` / `--skip <a,b,…>`; thresholds file stays the flat map of the issue | Keeps `coverage-thresholds.json` exactly as specified. |
 | Bindings freshness | After the `cargo llvm-cov` run (which runs `export_bindings` among `harvey-app` tests), `git diff --exit-code ui/src/bindings.ts` — on **both** legs | Avoids a second non-instrumented `harvey-app` build on macOS; the instrumented run already writes the file. `docs/ci.md` gives the local command `cargo test -p harvey-app --locked export_bindings && git diff --exit-code ui/src/bindings.ts`. |
-| Swift lint | `scripts/swift-format.sh lint` on `macos-15`; cache `tools/swift-format-pin/.build` with `actions/cache` keyed on `tools/swift-format-pin/Package.resolved` | The script exits 0 when there is no Swift file; when Swift lands (widget, #26) the build is cached. |
+| Swift lint | `scripts/swift-format.sh lint` on `macos-15`; cache `tools/swift-format-pin/.build` with `actions/cache` keyed on `runner.os` + the Swift version + `tools/swift-format-pin/Package.resolved` | The script exits 0 when there is no Swift file; when Swift lands (widget, #26) the build is cached. |
 | Matrix names | `test-rust` matrix job named `test-rust (${{ matrix.os }})` → checks `test-rust (ubuntu-24.04)` and `test-rust (macos-15)` | Stable, explicit required-check names. |
 | Checkout | `persist-credentials: false` everywhere | No token left in `.git/config`. |
 | Timeouts | Every job has `timeout-minutes` | A hung macOS job must not burn minutes. |
@@ -51,11 +50,12 @@ Contract: api-contract.md › coverage gate. Summary:
   `summary.lines.{count,covered}`).
 - Maps each file to a crate by its path `…/crates/<name>/src/**`. Files outside a crate's `src/` (`tests/`, `build.rs`,
   `OUT_DIR`/`target/`, `~/.cargo/registry`) are ignored. Generated Rust under `src/` matching the exclusion list
-  (UniFFI scaffolding `*uniffi*`/`*_scaffolding*`, `**/generated/**`) is ignored too.
+  (UniFFI scaffolding `*uniffi*`/`*_scaffolding*`, `**/generated/**`, matched on the path relative to the crate's
+  `src/`, never on the absolute prefix) is ignored too.
 - Aggregates `covered/count` per crate (sum of lines, not average of percents); prints a table
-  `crate | lines | covered | % | threshold | status` (status: `ok`, `FAIL`, `not gated`, `skipped`).
-- Exit 1 if any gated crate is below its threshold, or if a gated crate listed in `--crates` has no file in the report
-  (a missing crate must not pass silently). A crate with 0 instrumented lines counts as 100 %.
+  `crate | lines | covered | % | threshold | status` (status: `ok`, `FAIL`, `MISSING`, `not gated`, `skipped`).
+- Exit 1 if any gated crate is below its threshold, or if any gated crate (listed in `--crates`, kept by `--skip`, or
+  from the thresholds file by default) has no file in the report (a missing crate must not pass silently). A crate with 0 instrumented lines counts as 100 %.
 - Exit 2 on usage errors (bad flag, unreadable/invalid JSON, unknown crate name in `--crates`/`--skip`).
 - `scripts/coverage-gate.test.ts` (`bun test`) with fixtures under `scripts/fixtures/coverage-gate/`: crate above,
   below, exactly at threshold, absent from thresholds (reported, not gated), gated crate missing from report,
