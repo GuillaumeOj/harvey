@@ -44,6 +44,37 @@ pub enum Command {
     All,
 }
 
+impl Command {
+    pub const ALL: [Self; 10] = [
+        Self::Status,
+        Self::Request,
+        Self::Sources,
+        Self::Roundtrip,
+        Self::Keep,
+        Self::CheckUrl,
+        Self::Cleanup,
+        Self::Watch,
+        Self::Bench,
+        Self::All,
+    ];
+
+    /// The name typed on the command line (`check-url`, not `checkurl`).
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Status => "status",
+            Self::Request => "request",
+            Self::Sources => "sources",
+            Self::Roundtrip => "roundtrip",
+            Self::Keep => "keep",
+            Self::CheckUrl => "check-url",
+            Self::Cleanup => "cleanup",
+            Self::Watch => "watch",
+            Self::Bench => "bench",
+            Self::All => "all",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RunLoopMode {
     /// The actor blocks on `mpsc::Receiver::recv`; no run loop ever runs.
@@ -78,20 +109,11 @@ pub struct Cli {
 
 pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
     let mut args = args.into_iter();
-    let command = match args.next().as_deref() {
-        Some("status") => Command::Status,
-        Some("request") => Command::Request,
-        Some("sources") => Command::Sources,
-        Some("roundtrip") => Command::Roundtrip,
-        Some("keep") => Command::Keep,
-        Some("check-url") => Command::CheckUrl,
-        Some("cleanup") => Command::Cleanup,
-        Some("watch") => Command::Watch,
-        Some("bench") => Command::Bench,
-        Some("all") => Command::All,
-        Some(other) => return Err(format!("unknown command `{other}`")),
-        None => return Err("missing command".into()),
-    };
+    let name = args.next().ok_or("missing command")?;
+    let command = Command::ALL
+        .into_iter()
+        .find(|c| c.label() == name)
+        .ok_or(format!("unknown command `{name}`"))?;
     let mut cli = Cli {
         command,
         ids: Vec::new(),
@@ -174,6 +196,7 @@ mod tests {
         let cli = parse_str("check-url A-1 B-2 --secs 3").unwrap();
         assert_eq!(cli.ids, ["A-1", "B-2"]);
         assert_eq!(cli.secs, 3);
+        assert_eq!(cli.command.label(), "check-url");
     }
 
     #[test]

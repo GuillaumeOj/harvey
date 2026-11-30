@@ -20,6 +20,9 @@ use crate::{debounce, mapping};
 
 /// Completion handlers that never fire must not hang the spike.
 const ASYNC_TIMEOUT: Duration = Duration::from_secs(30);
+/// An access request waits for a person to answer the TCC prompt: 30 s fired
+/// before the answer in the manual session (ADR-002, step 4).
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 const POLL_EVERY: Duration = Duration::from_secs(2);
 
 pub fn main() -> ExitCode {
@@ -91,7 +94,7 @@ fn header(cli: &Cli) -> Header {
         // A bare terminal binary has no bundle identifier.
         bundled: NSBundle::mainBundle().bundleIdentifier().is_some(),
         runloop: cli.runloop.label(),
-        command: format!("{:?}", cli.command).to_lowercase(),
+        command: cli.command.label().to_owned(),
     }
 }
 
@@ -179,13 +182,9 @@ async fn request(cli: &Cli, h: &Handle, out: &mut Output) {
             continue;
         }
         let reply = h.call_async(move |ctx, reply| ek::request_access(ctx, kind, reply));
-        match timeout(ASYNC_TIMEOUT, reply).await {
-            Ok(Ok(facts)) => out.emit(facts),
-            Ok(Err(e)) => out.text(&format!("{} request FAILED", kind.label()), e),
-            Err(_) => out.text(
-                &format!("{} request FAILED", kind.label()),
-                format!("no completion within {ASYNC_TIMEOUT:?}"),
-            ),
+        match within(REQUEST_TIMEOUT, reply).await {
+            Ok(facts) => out.emit(facts),
+            Err(e) => out.text(&format!("{} request FAILED", kind.label()), e),
         }
         let after = h.call(move |_| ek::status_raw(kind)).await;
         out.text(
@@ -210,14 +209,20 @@ async fn roundtrip(cli: &Cli, h: &Handle, out: &mut Output) {
 
 async fn reminder_fetch(h: &Handle, out: &mut Output, label: &'static str) {
     let reply = h.call_async(move |ctx, reply| ek::fetch_spike_reminders(ctx, label.into(), reply));
-    match timeout(ASYNC_TIMEOUT, reply).await {
-        Ok(Ok(facts)) => out.emit(facts),
-        Ok(Err(e)) => out.text(&format!("{label} FAILED"), e),
-        Err(_) => out.text(
-            &format!("{label} FAILED"),
-            format!("no completion within {ASYNC_TIMEOUT:?}"),
-        ),
+    match within(ASYNC_TIMEOUT, reply).await {
+        Ok(facts) => out.emit(facts),
+        Err(e) => out.text(&format!("{label} FAILED"), e),
     }
+}
+
+/// Awaits an async EventKit reply, folding a missing completion into `Err`.
+async fn within<T>(
+    limit: Duration,
+    reply: impl Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    timeout(limit, reply)
+        .await
+        .unwrap_or_else(|_| Err(format!("no completion within {limit:?}")))
 }
 
 /// Raw ids of `keep` items, for `check-url` without arguments. Local only:
@@ -230,8 +235,11 @@ async fn keep(cli: &Cli, h: &Handle, out: &mut Output) -> Result<(), String> {
     let source = cli.source;
     let (facts, ids) = h.call(move |ctx| ek::keep(ctx, source)).await;
     out.emit(facts);
-    if !ids.is_empty() {
-        let path = keep_state();
+    let path = keep_state();
+    if ids.is_empty() {
+        // Never leave a previous run's ids for `check-url` to pick up.
+        let _ = std::fs::remove_file(&path);
+    } else {
         std::fs::write(&path, ids.join("\n"))
             .map_err(|e| format!("write {}: {e}", path.display()))?;
         println!(

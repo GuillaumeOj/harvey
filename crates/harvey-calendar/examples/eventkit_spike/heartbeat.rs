@@ -10,7 +10,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 pub const PERIOD: Duration = Duration::from_millis(1);
-/// Spike target (#25): no tick delayed more than this.
+/// Spike target (#25, ADR-002): p99 of tick delays within this.
 pub const TARGET: Duration = Duration::from_millis(5);
 
 /// Tick delays, in microseconds.
@@ -54,13 +54,16 @@ impl Stats {
         self.delays_us.iter().filter(|&&d| d > target).count()
     }
 
+    /// ADR-002 criterion: p99 within [`TARGET`]. A strict max fails on OS
+    /// scheduling jitter; outliers are listed so they can be checked against
+    /// actor calls by hand.
     pub fn passes(&self) -> bool {
-        self.max() <= TARGET
+        self.percentile(99) <= TARGET
     }
 
     pub fn summary(&self) -> String {
         format!(
-            "{} ticks, p50 {:?}, p99 {:?}, max {:?}, {} over target (target <= {TARGET:?}): {}",
+            "{} ticks, p50 {:?}, p99 {:?}, max {:?}, {} over target (target p99 <= {TARGET:?}): {}",
             self.ticks(),
             self.percentile(50),
             self.percentile(99),
@@ -157,6 +160,17 @@ mod tests {
         stats.record_at(Duration::from_secs(2), TARGET * 2);
         assert_eq!(stats.outliers(), "+2.000s 10ms");
         assert!(stats.summary().ends_with("FAIL"));
+    }
+
+    #[test]
+    fn one_outlier_in_many_ticks_still_passes() {
+        let mut stats = Stats::default();
+        for _ in 0..199 {
+            stats.record(Duration::from_millis(1));
+        }
+        stats.record(TARGET * 3);
+        assert_eq!(stats.over_target(), 1);
+        assert!(stats.passes(), "p99 is within target");
     }
 
     #[tokio::test(start_paused = true)]

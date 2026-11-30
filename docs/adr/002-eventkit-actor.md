@@ -1,7 +1,7 @@
 # ADR-002: EventKit actor via objc2-event-kit
 
 - Status: Proposed
-- Date: 2026-11-27
+- Date: 2026-11-27, updated 2026-11-30 with the manual session
 - Spec refs: §6.6, §6.8 (ADR-001), FR-100–FR-108, §14 M0, §15
 - Related issues: #25, #4, #24, #100, #103, #104, #109, #110, #116
 
@@ -27,17 +27,43 @@ The prototype is
 [`crates/harvey-calendar/examples/eventkit_spike.rs`](../../crates/harvey-calendar/examples/eventkit_spike.rs),
 with its modules and the dev bundle script in
 [`examples/eventkit_spike/`](../../crates/harvey-calendar/examples/eventkit_spike/).
-It is throwaway code and is never shipped. Everything an agent could run
-without a TCC prompt was run on a development Mac. That covers the build,
-the unbundled terminal binary, both run-loop modes and the failure paths.
-Everything else waits for the [manual session](#manual-runbook) and is
-marked **TO VERIFY**.
+It is throwaway code and is never shipped.
+
+Two sets of runs feed this ADR:
+
+- An agent ran everything that needs no TCC prompt on a development Mac:
+  the build, the unbundled terminal binary, both run-loop modes and the
+  failure paths.
+- The developer ran steps 1–8 of the [manual runbook](#manual-runbook) on
+  macOS 27.0.1 with an iCloud account, using the signed dev bundle. Steps
+  9–16 (pump-mode watch, revocation, iPhone check, `check-url`, bench,
+  cleanup, terminal binary, TCC log) were skipped. The developer removed
+  the spike calendars and lists by hand afterwards.
+
+What the skipped steps would have covered is listed under
+[Open questions](#open-questions), for #100 and the #110 checklist.
 
 ## Decision
 
 **Proposed: go.** Harvey drives EventKit from Rust through `objc2-event-kit`,
-on a single actor thread. This becomes Accepted once the manual session
-confirms the items marked TO VERIFY.
+on a single actor thread.
+
+- **Proven on macOS 27.0.1 with iCloud:** the actor model, the bindings,
+  permission requests, create/read/update/move/delete of events and
+  reminders, the identifier behaviour and the content-hash read-back.
+- **The actor thread runs a `CFRunLoop`** (the `pump` design below). With
+  no run loop, the `EKEventStoreChangedNotification` observer received
+  nothing while the developer edited items. Completion handlers do not need
+  the run loop, but notifications apparently do.
+- **Still to verify before #100 relies on them:** notifications in pump
+  mode (expected to work; the first check in #100), and `harvey://` URL
+  survival through iCloud to the iPhone.
+- **Until notifications are confirmed,** #100 reconciles at startup, when
+  Harvey gains focus and on a periodic poll. It never relies on
+  notifications alone.
+
+The status stays Proposed because the spec §7 criteria on notifications,
+revocation, URL survival, bench timings and macOS 14 are not covered.
 
 ### Crates and features
 
@@ -61,10 +87,13 @@ All crates are exact-pinned in `[workspace.dependencies]`, with
 - The objc2 crates are macOS-only:
   `[target.'cfg(target_os = "macos")'.dependencies]`. In the spike they are
   dev-dependencies.
+- The manual session exercised every API Harvey needs with these features:
+  requests, sources, calendars, events, reminders, alarms, URLs and the
+  reminder predicate fetch. No missing binding was found.
 - `NSBundle`, `NSProcessInfo` and `NSThread` are diagnostics for the spike.
   #100 can drop them.
 - `objc2-app-kit` (`EKCalendar.color` as `NSColor`) is not needed:
-  `CGColor` is enough to get `#RRGGBB`.
+  `CGColor` gives `#RRGGBB` for every calendar seen.
 - Recurrence (`EKRecurrenceRule`) is available behind the `EKRecurrenceRule`
   feature. Mapping it is #109.
 
@@ -73,7 +102,8 @@ All crates are exact-pinned in `[workspace.dependencies]`, with
 - **One thread owns the store.** A thread named `harvey-eventkit` creates
   the `Retained<EKEventStore>`, which is neither `Send` nor `Sync`. The
   store, and every EventKit object it hands out, stays on that thread. The
-  thread returns plain Rust values only.
+  thread returns plain Rust values only. In the bundled runs, every job ran
+  on `harvey-eventkit`, never on the main thread.
 - **Commands.** Commands travel over `std::sync::mpsc`, and each one carries
   a `tokio::sync::oneshot::Sender` for its reply. The caller only `.await`s.
   The spike sends boxed closures. #100 should send a typed `Command` enum,
@@ -84,18 +114,33 @@ All crates are exact-pinned in `[workspace.dependencies]`, with
   `fetchRemindersMatchingPredicate:completion:`. The oneshot sender is moved
   into the `block2::RcBlock`, inside a `Mutex<Option<_>>`, because the block
   is `Fn` and runs on another thread. The completion handler resolves the
-  reply directly, from whatever thread EventKit uses. The caller guards
-  every async reply with a timeout (30 s in the spike), because EventKit can
-  drop a block without calling it.
+  reply directly, from whatever thread EventKit uses:
+  - request completions arrive on an XPC queue of `CalendarAgent`
+    (`com.apple.NSXPCConnection.m-user.com.apple.CalendarAgent`);
+  - reminder fetch completions arrive on `com.apple.eventkit.reminders.search`;
+  - neither is the main thread, and neither needs a run loop on the actor.
+- **Timeouts.**
+  - A permission request completes only when the person answers the
+    prompt. In the manual run, the spike's 30 s timeout fired on the events
+    request while the prompt was still open, and the person granted access
+    later. #100 must not put a short timeout on `request_access`. It waits
+    without a timeout (or with a very long one) and supports cancellation,
+    for example when onboarding is closed. The spike now gives requests a
+    separate 5 min timeout.
+  - Other async calls (the reminder predicate fetch) keep a timeout,
+    because EventKit can drop a block without calling it. 30 s is enough:
+    the fetch took 4 ms.
 - **Multi-step operations.** An operation that mixes sync and async EventKit
   calls is split into several actor jobs. One example is a reminder round
   trip that does a predicate fetch half-way. The actor never blocks waiting
   for its own completion handler.
-- **Run loop.** The default is that the actor blocks on `Receiver::recv`
-  and no run loop runs (`--runloop none`). Pumping a run loop is only
-  needed if the manual session shows that completion handlers or
-  `EKEventStoreChangedNotification` require one. **TO VERIFY.** If it is
-  needed, the pump design is the one the spike validated:
+- **Run loop.** The actor runs a run loop (`--runloop pump`), because the
+  change observer got nothing in mode `none` (see
+  [notifications](#change-notifications-and-debounce)). Completion handlers
+  do not depend on it: in mode `none` the requests and the reminder fetch
+  completed with no run loop, and in mode `pump` the requests completed in
+  about 2 ms on the same XPC queue. The pump design is the one the spike
+  validated:
   - The actor runs `CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1 s,
     returnAfterSourceHandled: true)` and drains the channel between runs.
   - A custom version-0 `CFRunLoopSource` with a no-op `perform` is attached
@@ -112,22 +157,37 @@ All crates are exact-pinned in `[workspace.dependencies]`, with
   `addObserverForName:object:queue:usingBlock:` and `queue = nil`, which
   delivers on the posting thread. The block only sends a tick on a Tokio
   unbounded channel. It never touches the store.
-- **Delivering thread.** TO VERIFY: which thread delivers the notification,
-  and whether this works with `--runloop none`.
+- **Mode `none`: no notifications.** During a 120 s `watch` in mode
+  `none`, the developer edited items in Calendar.app and Reminders.app at
+  about 20, 50 and 80 s. The observer (`queue = nil`, registered on the
+  actor thread, which blocks on `recv()` with no run loop) received **0**
+  notifications. The polls kept reading `fullAccess` and steady counts, so
+  the store itself was fine.
+- **Mode `pump`: expected to work, TO VERIFY first thing in #100.** The
+  pump-mode `watch` (runbook step 9) was not run.
+- **Alternative, untested:** register the observer with a dedicated
+  `NSOperationQueue` instead of `queue = nil`, so delivery does not depend
+  on the actor's run loop. #100 evaluates it alongside pump mode.
 - **Debounce.** A trailing debounce of **500 ms**: each tick restarts the
   window, and one coalesced event is forwarded when the window ends.
-  #100 proposed 1 s. The spike keeps 500 ms until the count of
-  notifications per edit is known. **TO VERIFY.**
+  #100 proposed 1 s. 500 ms stays until the count of notifications per edit
+  is known.
 - **Max-wait cap.** Add a cap of 5 s in #100, so that a continuous stream of
   ticks still flushes.
+- **Fallback.** Until notifications are confirmed, #100 reconciles at
+  startup, on focus and on a periodic poll. The `watch` polls (a 7-day
+  predicate fetch every 2 s) took 25–66 ms each with full access, so a poll
+  every few minutes is cheap. Even once notifications work, the startup and
+  focus passes stay, to catch changes made while Harvey was not running.
 - **Reconcile.** On each coalesced event, #104 treats every cached EventKit
   object as stale and re-fetches by id. This follows Apple's guidance on
   `EKEventStoreChangedNotification`.
 - **Refresh and reset.** `refreshSourcesIfNecessary` is cheap, and is called
   before a reconcile pass. `reset` drops every cached object, and is used
-  only after an access change, if needed. **TO VERIFY:** whether a store
-  created before a (re-)grant sees the calendars without `reset`. The
-  `watch` poll compares the actor's store with a fresh store.
+  only after an access change, if needed. In the `watch` run with full
+  access, the actor's long-lived store and a fresh store always saw the same
+  counts. Whether a store created before a (re-)grant needs `reset` was not
+  tested (revocation step skipped).
 
 ### Permission states
 
@@ -148,11 +208,19 @@ maps to #100's `AccessStatus`:
 
 <!-- markdownlint-enable MD013 -->
 
-The two entity types are independent. Harvey can have events without
-reminders, or the other way round.
+- **Observed.** `notDetermined` → prompt → `fullAccess`, for both entity
+  types. The two prompts named "HarveyEventKitSpike.app" and showed the
+  French usage strings.
+- **Independent types.** Harvey can have events without reminders, or the
+  other way round. In the manual run, reminders were granted while the
+  events request was still waiting for an answer.
+- **Status read right after a request.** When a request has not completed,
+  the status still reads `notDetermined`. Harvey re-reads the status when
+  the request completes, and after each change notification, never only
+  once after asking.
 
-**Revoked while running.** This is the expected behaviour, and all of it is
-TO VERIFY:
+**Revoked while running.** Not tested (step 10 skipped). The expected
+behaviour, to check in #110 (item 3):
 
 - A notification is posted.
 - `calendarsForEntityType:` returns an empty list.
@@ -163,19 +231,47 @@ TO VERIFY:
 `harvey-calendar` maps that state to `CalendarError::AccessDenied`, and
 never treats an empty list as "the user deleted everything".
 
+### Sources and calendars
+
+What the manual run saw on a Mac with iCloud on:
+
+- **Source types:** birthdays, subscribed, CalDAV iCloud (two sources with
+  the same title), other CalDAV accounts, and a CalDAV delegate source.
+- **No local source** exists when iCloud is on. The default target for
+  Harvey is therefore the CalDAV iCloud source. Since two sources can have
+  the same title, #100 identifies the source by `sourceIdentifier`, never by
+  title.
+- **Calendar types:** CalDAV, birthday (immutable, not modifiable),
+  subscription (found both in the iCloud source and in the subscribed
+  source), and non-modifiable CalDAV calendars (shared with the user).
+- **Targets.** #100 offers only calendars with
+  `allowsContentModifications == true` that are neither birthday nor
+  subscription calendars (FR-100). Reminder lists were all in the CalDAV
+  iCloud source.
+
 ### Identifier strategy
 
 - **What to store.** For each item, Harvey stores `calendarItemIdentifier`
   (`item_id`) and `calendarItemExternalIdentifier` (`external_id`, which may
   be nil until the server assigns one).
-- **Lookup.** Look up by `calendarItemWithIdentifier:` first. If nothing is
-  found, fall back to `calendarItemsWithExternalIdentifier:`, which may
-  return several items. Keep the one whose URL is the item's `harvey://`
-  URL. After each lookup, write back the current ids.
-- **When ids change.** TO VERIFY: whether either id changes after a move
-  between calendars, or after an iCloud sync. The spike's `roundtrip`
-  records whether ids change on a move, and `check-url` re-reads the kept
-  ids after a sync.
+- **Events.** Moving an event from one calendar to another (iCloud A → B)
+  kept both `calendarItemIdentifier` and the external id. A fetch by
+  external id returned exactly one item.
+- **Reminders.** For a reminder, the external id is equal to the item id.
+  **Moving a reminder to another list changed its
+  `calendarItemIdentifier`.** A stored `item_id` is therefore not enough to
+  find a reminder that the user moved in Reminders.app.
+- **Lookup.**
+  1. Look up by `calendarItemWithIdentifier:`.
+  2. If nothing is found, fall back to `calendarItemsWithExternalIdentifier:`,
+     which may return several items. Keep the one whose URL is the item's
+     `harvey://` URL.
+  3. For reminders, if both fail, scan the reminder lists of the source for
+     the `harvey://` URL (or the notes marker, see below).
+  4. After each lookup, write back the current ids. A changed id is not a
+     deletion.
+- **After an iCloud sync.** Whether ids change after a sync to another
+  device was not tested (`check-url` skipped).
 - **Do not use the other ids.** `eventIdentifier` and `UUID` are not part of
   the strategy.
 
@@ -184,15 +280,17 @@ never treats an empty list as "the user deleted everything".
 - **Every item gets a URL.** Each event and reminder gets
   `URL = harvey://matter/{uuid}` (or `harvey://client/{uuid}`). This URL is
   how Harvey recognises its own items (FR-106).
-- **Events:** TO VERIFY that the URL survives iCloud sync and shows on the
-  iPhone. That is expected for CalDAV sources.
-- **Reminders:** TO VERIFY. Reminders.app may not show `URL`, and the
-  iCloud (CloudKit) Reminders backend may drop it.
-- **Fallback if Reminders drops it.** The proposal: write a marker as the
-  last line of the notes, `harvey: harvey://matter/{uuid}`, and identify an
-  item by the URL or, failing that, by the marker. `content_hash` hashes
-  the notes without the marker line, so adding the marker does not count as
-  a user edit.
+- **On the Mac:** the URL was set and read back on an iCloud event and on an
+  iCloud reminder.
+- **On the iPhone and after a sync:** not tested (steps 11 and 12 skipped).
+  The concern remains for reminders: Reminders.app may not show `URL`, and
+  the iCloud Reminders backend may drop it.
+- **Fallback if Reminders drops it.** Write a marker as the last line of the
+  notes, `harvey: harvey://matter/{uuid}`, and identify an item by the URL
+  or, failing that, by the marker. `content_hash` hashes the notes without
+  the marker line, so adding the marker does not count as a user edit.
+  #100 implements the URL first and keeps the marker ready behind a flag
+  until #110 item 6 settles it.
 
 ### Content-hash read-back rules (for #100 `hash.rs`)
 
@@ -201,23 +299,31 @@ and calendar id (§6.6). The same canonical form is computed from what
 Harvey sent and from what EventKit returns.
 
 - **Timed events.** `startDate` and `endDate` as UTC instants, truncated to
-  whole seconds, in ISO-8601 with `Z`. The event's `timeZone` is not hashed;
-  the spike only records it.
+  whole seconds, in ISO-8601 with `Z`. EventKit returns them as instants and
+  sets `timeZone` to the local zone (`Europe/Paris` in the run). The
+  `timeZone` is not hashed.
 - **All-day events.**
-  - Hash local dates (`YYYY-MM-DD`), never instants.
-  - Read the dates in the event's `timeZone`, or in the current calendar
-    when it is nil (a floating event).
-  - Harvey's end date is inclusive (#100). EventKit is expected to return
-    the last day at 23:59:59 local. On DST days, the check uses the span
-    modulo one hour, not one day. Exclusive end = `endDate + 1 s`.
-  - TO VERIFY: the raw `endDate`, and whether `timeZone` is nil for
-    all-day events. The spike records both.
+  - Observed: `timeZone` is nil (floating) and `startDate` is local
+    midnight. `endDate` is 23:59:59 local on the last day (inclusive): a
+    2-day event spans 172 799 s.
+  - Hash local dates (`YYYY-MM-DD`), never instants. Read the dates in the
+    current calendar, since the event is floating.
+  - Harvey's end date is inclusive (#100), like EventKit's. Exclusive end =
+    `endDate + 1 s`. On DST days, the check uses the span modulo one hour,
+    not one day.
   - When creating an all-day event, set the end with
     `NSCalendar dateByAddingUnit:Day`, never `+ 86400 s`.
-- **Alarms.** Hash the relative offsets in seconds, sorted ascending.
-  Absolute-date alarms are hashed as UTC instants after the offsets. Do not
-  rely on the order EventKit returns (TO VERIFY: the spike prints it).
+- **Alarms.**
+  - Observed: alarms come back in insertion order (`[-900, -3600]` for
+    `[-900, -3600]` sent). Hash the relative offsets in seconds, sorted
+    ascending.
+  - On the all-day event, the alarm read back as an offset of 32 400 s
+    (09:00 on the day). Hash all-day alarms from what EventKit returns, and
+    check in #100 how an offset sent for an all-day event is stored.
+  - Absolute-date alarms are hashed as UTC instants after the offsets.
 - **Notes.**
+  - Observed: notes come back verbatim, including trailing spaces and the
+    final `\n`. Normalisation is needed.
   - Normalise `\r\n` to `\n`.
   - Trim trailing whitespace on each line and at the end.
   - Drop the `harvey:` marker line, if the fallback is used.
@@ -225,13 +331,17 @@ Harvey sent and from what EventKit returns.
   are not used.
 - **Calendar id.** `EKCalendar.calendarIdentifier`.
 - **Reminders.** Hash `dueDateComponents`.
-  - Date only (`hour` undefined) hashes as `YYYY-MM-DD`.
-  - A date-time hashes as a UTC instant, using the components' `timeZone`,
-    or the current zone when it is nil.
+  - Date only (`hour` undefined) hashes as `YYYY-MM-DD`. Observed:
+    `timeZone` nil.
+  - Date-time: the spike set the local `timeZone` explicitly, and it read
+    back **nil (floating)**. Hash the date-time as local wall-clock
+    components (`YYYY-MM-DDTHH:MM`), not as a UTC instant, so that a zone
+    dropped by EventKit does not count as a user edit.
   - Also hash the priority, mapped to `none` / `high` / `medium` / `low`
-    (EventKit 0 / 1–4 / 5 / 6–9).
-  - Also hash `completionDate`, as a UTC instant.
-  - TO VERIFY: what `timeZone` reads back as for a date-only due date.
+    (EventKit 0 / 1–4 / 5 / 6–9). Observed: 1 reads back as high, 5 as
+    medium.
+  - Also hash `completionDate`, as a UTC instant. Observed: setting
+    `completed = true` sets `completionDate`.
 
 ### Entitlement keys (for #24 and #116)
 
@@ -239,16 +349,21 @@ Harvey sent and from what EventKit returns.
   `com.apple.security.personal-information.calendars` (hardened runtime,
   resource access: Calendars; Apple's documentation for
   [`com.apple.security.personal-information.calendars`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.personal-information.calendars)).
-- **Usage strings.** `NSCalendarsFullAccessUsageDescription` and
-  `NSRemindersFullAccessUsageDescription`, in French, as in #100. Add
-  `NSCalendarsUsageDescription` and `NSRemindersUsageDescription` with the
-  same text; they are harmless on macOS 14+.
 - **Reminders.** Apple's list of hardened-runtime resource-access
   entitlements has no separate key for Reminders
   ([Hardened Runtime](https://developer.apple.com/documentation/security/hardened-runtime)).
-  The spike bundle is signed with the calendars key only. If `request`
-  grants reminders and the reminder round trip works, that proves the
-  calendars key covers Reminders. **TO VERIFY.**
+  The spike bundle was signed with the calendars key only, and the
+  reminders request was granted and the reminder round trip worked. So the
+  calendars key, plus the Reminders usage string, covers Reminders under an
+  ad-hoc hardened-runtime signature on macOS 27.0.1. #116 re-checks it with
+  the Developer ID signature.
+- **Usage strings.** `NSCalendarsFullAccessUsageDescription` and
+  `NSRemindersFullAccessUsageDescription`, in French, as in #100. Add
+  `NSCalendarsUsageDescription` and `NSRemindersUsageDescription` with the
+  same text; they are harmless on macOS 14+. The prompts showed the French
+  text.
+- **Attribution.** Launched through `open`, the bundle is the responsible
+  process: the prompts named "HarveyEventKitSpike.app".
 - **Signing identity.** TCC keys the grant on the code-signing identity.
   The spike's ad-hoc signature changes with every rebuild, so a rebuilt
   bundle may prompt again. Release (Developer ID) and dev builds keep a
@@ -256,27 +371,29 @@ Harvey sent and from what EventKit returns.
 
 ### Timings
 
-Bench numbers on about 1 000 events are TO VERIFY: list (1-year predicate),
-create (save + commit), fetch by id, p50/p95.
+Measured on macOS 27.0.1, iCloud source, full access:
 
-Observed without access:
+- Event create and save: 53 ms the first time, 8.7 ms the second.
+- Reminder predicate fetch (one match): 4 ms.
+- Request completion when already granted: about 2 ms.
+- `watch` poll (7-day event predicate fetch): 25–66 ms.
 
-- A whole `status` run (process start, store creation, status check)
-  takes about 10 ms. The first run after a build took 0.39 s.
-- The 7-day predicate fetch in each `watch` poll takes 0.7–11 ms, the first
-  one being the slowest. With no access it returns nothing, so this is a
-  floor, not a real figure.
+Bench numbers on about 1 000 events (list with a 1-year predicate, create,
+fetch by id, p50/p95) were not measured: there is no local source when
+iCloud is on, and the bench in iCloud was not confirmed with `--yes`.
 
 ### Non-blocking criterion
 
 The spike's caller heartbeat proves that the Tokio thread never blocks on
 EventKit. The original target was "no tick later than 5 ms", but a strict
 max fails on OS scheduling jitter that has nothing to do with EventKit.
-The proposed criterion for the spike, and for a #100 test, is:
+The criterion for the spike, and for a #100 test, is:
 
 - **p99 of the 1 ms heartbeat delay ≤ 5 ms**, and
 - **no over-target tick aligned with an actor call**: each outlier is
   timestamped and compared with the actor command times.
+
+The bundled runs meet it (see [Evidence](#manual-session-results)).
 
 ## Consequences (positive / negative / follow-ups)
 
@@ -286,7 +403,10 @@ The proposed criterion for the spike, and for a #100 test, is:
   is enough, and the code is testable with the fake provider on Linux.
 - The store never crosses threads, so the threading rules are simple and
   the compiler enforces them, because `EKEventStore` is not `Send`.
-- The caller never blocks: Tauri commands `.await` a oneshot.
+- The caller never blocks: Tauri commands `.await` a oneshot. The bundled
+  runs, with real iCloud data, kept p99 under 1.4 ms.
+- Completion handlers need no run loop, so requests and fetches work
+  whatever the run-loop mode.
 - The pure parts are testable on Linux CI with a paused clock: mappings,
   hash rules, debounce and redaction. The spike already has 20 unit tests.
 
@@ -296,6 +416,13 @@ The proposed criterion for the spike, and for a #100 test, is:
   `// SAFETY:` comments has to be maintained.
 - The objc2 bindings are generated code and change shape between minor
   releases. Pins are exact, and upgrades need care.
+- Reminder ids change on a move, so reminder lookup needs the external id
+  and URL fallbacks, and an id write-back.
+- EventKit drops the time zone of a reminder's due date-time, so reminders
+  are floating: a reminder at 09:00 stays at 09:00 when the Mac changes
+  zone.
+- Notifications need a run loop on the actor (or a dedicated queue), and
+  are not yet proven in pump mode, so #100 carries a polling fallback.
 - The open questions below need a person with a Mac, an iCloud account and
   an iPhone. They cannot run in CI.
 - If Reminders drops the URL, Harvey needs the notes-marker fallback, which
@@ -305,32 +432,46 @@ The proposed criterion for the spike, and for a #100 test, is:
 
 - **#100:**
   - Reuse the actor skeleton (`actor.rs`), with a typed `Command` enum.
+  - First task: verify `EKEventStoreChangedNotification` in pump mode, and
+    the `NSOperationQueue` observer variant, with a manual check (edit in
+    Calendar.app and Reminders.app while Harvey runs).
+  - Run the actor in pump mode (signalled `CFRunLoopSource`), unless the
+    `NSOperationQueue` variant works without it.
+  - No short timeout on `request_access`: wait for the answer, support
+    cancellation, and re-read the status when it completes.
   - Reuse the pure mappings (`mapping.rs`) and the debounce, with a 5 s
     max-wait cap.
-  - Apply the lookup fallback and the hash rules above.
+  - Reconcile at startup, on focus and on a periodic poll; never rely on
+    notifications alone.
+  - Apply the lookup order above, with id write-back, for reminders moved
+    between lists.
+  - Apply the hash rules above: sorted alarms, normalised notes, inclusive
+    all-day end, floating reminder date-times.
+  - Identify sources by `sourceIdentifier`; default to the CalDAV iCloud
+    source; offer only modifiable, non-birthday, non-subscription calendars.
   - Check status before each batch and after each change notification.
   - Map `EKErrorDomain` code 29 to `AccessDenied`.
-  - Implement the run-loop mode the manual session confirms.
   - Make the heartbeat test the non-blocking criterion.
 - **#103:** titles sent to EventKit follow the privacy templates. Never
   log titles, notes or locations: the spike redacts titles by default, and
   prints only `harvey://` URLs.
 - **#104:**
-  - Reconcile on each debounced notification.
+  - Reconcile on each debounced notification, at startup, on focus and on
+    the periodic poll.
   - Call `refreshSourcesIfNecessary` first.
-  - Re-fetch by id with the external-id fallback.
+  - Re-fetch by id with the external-id and URL fallbacks.
   - Compare content hashes.
   - Treat an empty calendar list under a non-`FullAccess` status as
     "access lost", not as deletions.
 - **#116:**
   - The app entitlement file keeps
-    `com.apple.security.personal-information.calendars`, plus a reminders
-    key only if the manual session shows one is needed.
+    `com.apple.security.personal-information.calendars` only; no reminders
+    key is needed.
   - Put the four usage strings in Info.plist.
   - Sign with the hardened runtime and a stable signing identity, so TCC
-    grants survive updates.
+    grants survive updates. Re-check the Reminders grant with Developer ID.
 - **#24 / ADR-001:** the open question on EventKit entitlement keys is
-  answered here once the manual session is done.
+  answered: the calendars key covers both Calendars and Reminders.
 
 ### Checklist items for #110 (EventKit manual checks)
 
@@ -346,23 +487,26 @@ The proposed criterion for the spike, and for a #100 test, is:
    alarms and URL.
 6. A reminder created by Harvey appears on the iPhone with its due date,
    priority and URL (or the notes marker).
-7. Editing the event on the iPhone or in Calendar.app is detected by
+7. Editing an event in Calendar.app while Harvey runs gives Harvey at
+   least one debounced change within 2 s.
+8. Editing the event on the iPhone or in Calendar.app is detected by
    reconcile within the debounce window plus the sync delay.
-8. Moving the event to another calendar in Calendar.app is still found (id
+9. Moving the event to another calendar in Calendar.app is still found (id
    fallback).
-9. Deleting the event in Calendar.app is detected as a remote deletion.
-10. An all-day event on a DST-change day (last Sunday of March or October,
+10. Moving a reminder to another list in Reminders.app is still found, and
+    its new id is written back.
+11. Deleting the event in Calendar.app is detected as a remote deletion.
+12. An all-day event on a DST-change day (last Sunday of March or October,
     Europe/Paris) keeps the same dates on the Mac and the iPhone.
-11. A subscribed or read-only calendar is not offered as a target, and
+13. A subscribed or read-only calendar is not offered as a target, and
     shows a warning (FR-100).
-12. Run on macOS 14 and on the current macOS release.
+14. Run on macOS 14 and on the current macOS release.
 
 ## Alternatives considered
 
-- **EventKit in Swift through `harvey-swift-bridge`.** Rejected for now. It
-  would need a Swift build step and an FFI boundary for every DTO, and the
-  objc2 bindings cover every API the spike needed. This option comes back
-  only if the manual session finds an API objc2 cannot call.
+- **EventKit in Swift through `harvey-swift-bridge`.** Rejected. It would
+  need a Swift build step and an FFI boundary for every DTO, and the objc2
+  bindings covered every API the spike and the manual session needed.
 - **EventKit on the main thread** (the Tauri or AppKit main run loop).
   Rejected: EventKit calls, for example a predicate fetch over a year, would
   block the UI, and the main thread is not ours to block in Tauri.
@@ -374,6 +518,10 @@ The proposed criterion for the spike, and for a #100 test, is:
 - **A pump-mode run loop woken by `CFRunLoopWakeUp` only.** Rejected: the
   run loop wakes, finds no source to handle, and sleeps until the timeout.
   Each command then waited about 1 s.
+- **Observer on a dedicated `NSOperationQueue`.** Not tested. It could make
+  notification delivery independent of the actor's run loop, so the actor
+  could keep blocking on `recv()`. The block would still only send a tick,
+  never touch the store. #100 evaluates it against pump mode.
 - **`crossbeam-channel` with `select!`.** Not needed: `std::sync::mpsc`
   plus the signalled run-loop source covers both modes.
 
@@ -394,6 +542,8 @@ The proposed criterion for the spike, and for a #100 test, is:
   `cargo test --workspace --locked` (20 spike unit tests), clippy with
   `-D warnings` and `scripts/fmt.sh --check` all pass on macOS 27.0.1,
   toolchain 1.100.0.
+- macOS versions tested: **27.0.1 only**, with an iCloud account. macOS 14
+  and 26 were not tested.
 - Linux was checked with `cargo tree` only (see Open questions).
 
 ### Agent runs: macOS 27.0.1, unbundled terminal binary, no access
@@ -419,8 +569,6 @@ The proposed criterion for the spike, and for a #100 test, is:
   - `status` returns `notDetermined` for the terminal binary.
   - The TCC log could not be read from the agent's sandbox (`log show`
     refuses to run there).
-  - TO VERIFY: which app the prompt names when an unbundled binary calls
-    `request` (expected: the terminal app).
 - **Running the bundle binary directly.** Running
   `HarveyEventKitSpike.app/Contents/MacOS/HarveyEventKitSpike` from a shell
   finds the main bundle (the report header says "bundled"), but the
@@ -457,34 +605,108 @@ The proposed criterion for the spike, and for a #100 test, is:
 
 ### Manual session results
 
-TO VERIFY: paste the redacted reports from the runbook here. They cover
-macOS versions, bundled runs, prompts, the full run, revocation,
-notifications, URL survival and timings.
+Run by the developer on macOS 27.0.1 with an iCloud account, using the
+release dev bundle launched with `open`, run-loop mode `none` unless noted.
+Runbook steps 1–8 were run; steps 9–16 were skipped. The raw reports are
+not committed: they hold counts of the developer's own events. Only the
+facts below come from them.
+
+<!-- markdownlint-disable MD013 -->
+
+| Step | Command | Result |
+| --- | --- | --- |
+| 3 | `status` | `notDetermined` for both; jobs on `harvey-eventkit`, `main=false` |
+| 4 | `all` | Prompts named "HarveyEventKitSpike.app", in French. Events request: the spike's 30 s timeout fired before the answer, status read `notDetermined`; access was granted later and worked by the round trip. Reminders request: granted after 5.7 s, completion on the `CalendarAgent` XPC queue, `main=false`. Round trip: see below. Bench skipped (no local source, no `--yes`). Cleanup ran. |
+| 5 | `request --runloop pump` | Both already granted; completions in about 2 ms on the same XPC queue |
+| 6 | `sources` | Source and calendar types as listed in [Sources and calendars](#sources-and-calendars); colours read as hex; no local source |
+| 7 | `keep --source N` | Calendar `Harvey Spike A` and list `Harvey Spike` created in the CalDAV iCloud source, one event and one reminder kept with a `harvey://` URL; reminder external id equal to its item id |
+| 8 | `watch --secs 120` | Edits made in Calendar.app and Reminders.app at about 20, 50 and 80 s; **0 raw notifications, 0 forwarded** (negative result for mode `none`). Polls steady at `fullAccess`, 25–66 ms each, same counts on the actor store and on a fresh store |
+
+<!-- markdownlint-enable MD013 -->
+
+The recorded step 8 run used `object: nil` (notifications from any store in
+the process, so it could only receive more, and its 0 stands). The
+prototype now filters on the actor's store, as #100 will.
+
+**Event round trip (iCloud, step 4).**
+
+- Create and save: 53 ms the first time, 8.7 ms the second.
+- URL `harvey://matter/<uuid>` set and read back.
+- Fetch by item id works; fetch by external id returns one match.
+- Move A → B: `calendarItemIdentifier` and external id unchanged.
+- Timed: start and end are UTC instants; `timeZone` = `Europe/Paris`.
+- All-day: `timeZone` nil; start at local midnight; end at 23:59:59 on the
+  last day; 172 799 s for 2 days.
+- Notes verbatim, with trailing spaces and the final `\n`.
+- Alarms in insertion order, `[-900, -3600]`; all-day alarm at 32 400 s.
+
+**Reminder round trip (iCloud, step 4).**
+
+- External id equal to `calendarItemIdentifier`.
+- URL set and read back on the Mac.
+- Date-only due: `hour` undefined, `timeZone` nil. Date-time due:
+  `timeZone` nil, although the spike set the local zone.
+- Priority 1 reads back as high, 5 as medium.
+- `completed = true` sets `completionDate`.
+- Predicate fetch: one result in 4 ms, completion on
+  `com.apple.eventkit.reminders.search`.
+- Move to another list: **`calendarItemIdentifier` changed**.
+
+**Heartbeat (bundled runs).**
+
+<!-- markdownlint-disable MD013 -->
+
+| Run | Ticks | p99 | Max | Over 5 ms | Aligned with an actor call |
+| --- | --- | --- | --- | --- | --- |
+| `status`, `request`, `sources`, `keep` | — | 1.26–1.28 ms | — | 0 | — |
+| `all` | 16 100 | 1.383 ms | 9.46 ms | 3 | — |
+| `watch --secs 120` | 52 947 | 1.329 ms | 7.2 ms | 4 | no |
+
+<!-- markdownlint-enable MD013 -->
+
+The criterion (p99 ≤ 5 ms, no outlier aligned with an actor call) is met.
+
+**Cleanup.** `keep` created `Harvey Spike A` and `Harvey Spike` and their
+two items. The `cleanup` command was not run after it; the developer
+removed them by hand.
 
 ## Open questions
 
-- Do completion handlers and `EKEventStoreChangedNotification` work with
-  `--runloop none`, and on which thread are they delivered? → manual
-  session (#25), then #100.
-- How many notifications does one edit produce, and is 500 ms the right
-  debounce? → manual session (#25).
-- What happens on revocation while running, and is a fresh store or `reset`
-  needed after a re-grant? → manual session (#25).
-- Do the ids change after a move or after an iCloud sync? → manual session
-  (#25).
-- Does the `harvey://` URL survive on events and on reminders, on the
-  iPhone and after `refreshSourcesIfNecessary` / `reset`? → manual session
-  (#25). If Reminders drops it, use the notes marker in #100.
-- Does the calendars entitlement cover Reminders under the hardened
-  runtime? → manual session (#25), then #24 / #116.
-- What are the bench timings on about 1 000 events? → manual session (#25).
-- Does it behave the same on macOS 14 and macOS 26? The dev Mac runs
-  27.0.1. A version that cannot be tested stays open for #110.
-- Does the example build on Linux? This was checked with `cargo tree`
-  only: on Linux, `harvey-calendar` depends on `harvey-db` and `tokio` only,
-  and all objc2 code is `cfg(target_os = "macos")`. The agent sandbox could
-  not install the Linux target. The `test-rust` job on Ubuntu CI is the
-  real check. → #25 PR CI.
+Each question points to the #110 checklist item that settles it.
+
+- **Notifications in pump mode.** Mode `none` received none. Is
+  `EKEventStoreChangedNotification` delivered in pump mode, or with an
+  observer on a dedicated `NSOperationQueue`? On which thread? How many
+  notifications does one edit produce, and is 500 ms the right debounce?
+  → first task of #100, then #110 items 7 and 8; #100 keeps the startup,
+  focus and poll reconcile until then.
+- **Revocation while running.** What happens when access is revoked while
+  Harvey runs, and is a fresh store or `reset` needed after a re-grant?
+  → #110 items 3 and 4.
+- **URL survival on the iPhone.** Does `harvey://` survive iCloud sync for
+  events and for reminders, and show on the iPhone? If Reminders drops it,
+  #100 turns on the notes marker. → #110 items 5 and 6.
+- **`refreshSourcesIfNecessary` and `reset`.** Do the kept items still
+  resolve by id and by URL after each of them, and after a sync from another
+  device (`check-url`)? → #110 items 4, 9 and 10.
+- **All-day alarms.** How does EventKit store a relative offset sent for an
+  all-day event (32 400 s was read back)? → #100 test, #110 item 12.
+- **Bench timings.** List, create and fetch on about 1 000 events in the
+  iCloud source. → #100 (optional `bench --yes`), not blocking.
+- **TCC log.** The count of TCC entries for the bundle was not read. Only
+  useful for debugging attribution. → #110 item 1.
+- **Terminal-binary prompt.** Which app the prompt names when an unbundled
+  binary calls `request` (expected: the terminal app). Only matters for
+  developers. → #110 item 1.
+- **Developer ID signature.** Does the calendars key still cover Reminders
+  with the Developer ID signature? → #116, #110 item 1.
+- **Other macOS versions.** Only 27.0.1 was tested. macOS 14 and 26 stay
+  open. → #110 item 14.
+- **Linux build.** This was checked with `cargo tree` only: on Linux,
+  `harvey-calendar` depends on `harvey-db` and `tokio` only, and all objc2
+  code is `cfg(target_os = "macos")`. The agent sandbox could not install
+  the Linux target. The `test-rust` job on Ubuntu CI is the real check.
+  → #25 PR CI.
 
 ## Manual runbook
 
