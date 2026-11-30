@@ -46,8 +46,8 @@ I/O or a return to Swift. This is what spec §6.7 already says, so the spec
 does not change.
 
 Runtime B (synchronous `rusqlite`, no async) was measured for comparison.
-It is smaller (−656 KiB on the `.appex`, −352 KiB of Rust-side memory) but
-it is rejected: see [Alternatives considered](#alternatives-considered).
+It is smaller (see [Evidence](#evidence-spike-results-measurements-links-to-prototype-code))
+but it is rejected: see [Alternatives considered](#alternatives-considered).
 
 ### UniFFI and bindings
 
@@ -92,7 +92,7 @@ xcodebuild -project widget/<Project>.xcodeproj -scheme <HostScheme> \
 The `.appex` is then taken from
 `Build/Products/Release/<Host>.app/Contents/PlugIns/` and copied into
 `Harvey.app/Contents/PlugIns/` (§13 step 2). The pipeline builds unsigned
-and signs afterwards, inside-out, as in ADR-001. The spike's wrapper is
+and signs afterwards (see [Signing](#signing)). The spike's wrapper is
 [`scripts/spike/widget-build.sh`](../../scripts/spike/widget-build.sh); the
 spike names (`HarveySpike`, `HarveySpikeHost`) are replaced by #88.
 
@@ -108,29 +108,25 @@ The library uses the workspace `[profile.release]` unchanged (`lto =
   `com.apple.security.application-groups` = `$(TeamID).com.harvey.dev`.
   The host (and later Harvey.app) is not sandboxed and has the App Group
   entitlement only (ADR-001).
-- **Release**: Developer ID Application, hardened runtime, the entitlement
-  files of ADR-001 (`widget.entitlements` with `$(TeamID).com.harvey`),
-  signed inside-out, never `--deep`.
-- Whether a provisioning profile is needed for the team-prefixed group on
-  macOS (ADR-001 assumes not), and whether an ad-hoc signature is enough for
-  local development, were **not** tested. See
-  [Open questions](#open-questions).
+- **Release**: Developer ID Application, with the entitlement files and
+  the inside-out signing order of
+  [ADR-001](001-process-sandbox-entitlements.md).
+- The signing matrix (ad-hoc, provisioning profile) was **not** tested:
+  see [Open questions](#open-questions).
 
 ### App Group ID
 
 - Development: `$(TeamID).com.harvey.dev`; production:
-  `$(TeamID).com.harvey`. This matches spec §6.5, ADR-001 and the
-  entitlement drafts in `scripts/release/entitlements/`. There is no
-  mismatch to fix.
+  `$(TeamID).com.harvey`, as in spec §6.5 and ADR-001. The entitlement
+  drafts in `scripts/release/entitlements/` match; there is no mismatch.
 - Issue #26's text uses the old `com.fusily.harvey.dev`; `main` renamed the
   identifiers to `com.harvey` before the spike started. The issue text is
   outdated, not the files.
-- Swift resolves the container with
-  `FileManager.containerURL(forSecurityApplicationGroupIdentifier:)`, read
-  from the `HarveyAppGroup` Info.plist key, and never from `$HOME` (inside
-  the sandbox `$HOME` is the extension's own container). The data
-  directory is created only by the host app; the extension gets
-  `NotInitialized` when it is missing.
+- Swift resolves the container through the App Group API (see
+  [`widget/README.md`](../../widget/README.md)), never from `$HOME`: inside
+  the sandbox `$HOME` is the extension's own container. Only the host app
+  creates the data directory; the extension gets `NotInitialized` when it
+  is missing.
 
 ### Budgets
 
@@ -143,7 +139,7 @@ in a new ADR that supersedes this one.
 
 | Budget | Value | Basis | Platform limit |
 | --- | --- | --- | --- |
-| Max `.appex` size on disk | **4700 KiB** | Runtime A, unsigned, `du -sk`: 3128 KiB (largest of two runs) × 1.5 = 4692, rounded up | None documented; size only matters for download and launch |
+| Max `.appex` size on disk | **4700 KiB** | Runtime A, unsigned, `du -sk`: 3124 KiB × 1.5 = 4686, rounded up | None documented; size only matters for download and launch |
 | Max Rust-side memory delta | **1300 KiB** | `spike_mem` A: +864 KiB after open, 100 writes and a get × 1.5 = 1296, rounded up | — |
 | Max extension peak `phys_footprint` | **20 MiB** (not measured) | Assumed limit 30 MiB ÷ 1.5 headroom | Commonly reported WidgetKit extension limit of about 30 MB (iOS reports); **not observed on macOS** |
 | Intent latency, warm | `perform` start → DB commit ≤ 50 ms p95; tap → timeline reloaded ≤ 1 s p95 | Target, not measured | — |
@@ -151,9 +147,9 @@ in a new ADR that supersedes this one.
 
 <!-- markdownlint-enable MD013 -->
 
-Issue #87 keeps `harvey-ffi` within the Rust-side delta, and #88 enforces the
-`.appex` size in CI (`du -sk` of the built `.appex`) and checks the memory
-peak and latency in its signed run.
+Issue #87 keeps `harvey-ffi` within the Rust-side delta. #88 fails CI
+when the built `.appex` (`du -sk`) exceeds the size budget, and checks the
+memory peak and latency in its signed run.
 
 ## Consequences (positive / negative / follow-ups)
 
@@ -169,8 +165,8 @@ peak and latency in its signed run.
 
 ### Negative
 
-- Runtime A costs 656 KiB more on the `.appex` and 352 KiB more Rust-side
-  memory than B. Both are well inside the provisional budgets.
+- Runtime A is larger than B on disk and in memory; both stay well inside
+  the provisional budgets.
 - The `.appex` links its own copy of `libharvey_ffi.a` (35.7 MB as an
   archive, about 2.5 MB once dead-stripped). Harvey.app and the extension
   each carry their own Rust code and runtime.
@@ -230,30 +226,25 @@ peak and latency in its signed run.
   `perform`, which ties up a Swift concurrency thread while it waits. #88
   runs them off the cooperative pool (a dedicated serial `DispatchQueue`,
   bridged with a checked continuation) and measures latency that way.
-- XCTest: `xcodebuild test` fails in the agent sandbox (testmanagerd). The
-  spike runs `build-for-testing` and then `xcrun xctest` on the bundle; the
-  `test-widget` CI job on a GitHub macOS runner can use `xcodebuild test`
-  directly.
-- CI installs the pinned XcodeGen and fails when the built `.appex`
-  exceeds 4700 KiB.
+- XCTest: the agent-sandbox workaround is in
+  [`widget/README.md`](../../widget/README.md); the `test-widget` CI job on
+  a GitHub macOS runner can use `xcodebuild test` directly.
+- CI installs the pinned XcodeGen and enforces the `.appex` size budget.
 - #88's first signed build closes the open questions below and replaces
   the provisional budgets with measured ones.
 
 ### #116: release pipeline
 
-- Run the build commands above, unsigned, then copy the `.appex` into
-  `Harvey.app/Contents/PlugIns/` and sign inside-out with the ADR-001
-  entitlement files (`widget.entitlements`: sandbox + `$(TeamID).com.harvey`).
-- The group ID in the entitlement drafts matches spec §6.5; no change
-  needed.
+- Run the [build commands](#build-commands-for-116) and sign as in
+  [Signing](#signing).
 - Verify with `codesign -dv --entitlements -` on the `.appex` (§13 step 4).
-  Whether the Developer ID build needs a provisioning profile for the App
-  Group is an open question shared with #88.
+  The Developer ID part of the signing matrix is an open question shared
+  with #88.
 
 ## Alternatives considered
 
-- **Runtime B: synchronous `rusqlite`, no async.** Smaller (2468 vs
-  3124 KiB `.appex`, +512 vs +864 KiB Rust-side memory). Rejected: it splits
+- **Runtime B: synchronous `rusqlite`, no async.** Smaller: −656 KiB on
+  the `.appex`, −352 KiB of Rust-side memory. Rejected: it splits
   the data layer. `harvey-core` and `harvey-db` repositories are `sqlx`; the
   widget would need its own connection factory, its own copies of the timer
   queries and its own schema guard, kept in step with every migration by
@@ -288,7 +279,7 @@ Spike code: `crates/harvey-ffi/` (spike module, examples `spike_mem` and
 
 | Runtime | `.appex` (`du -sk`) | Extension binary | `libharvey_ffi.a` |
 | --- | ---: | ---: | ---: |
-| A (sqlx + tokio) | 3124 KiB (front's earlier run: 3128 KiB) | 3,182,664 B | 35,717,216 B |
+| A (sqlx + tokio) | 3124 KiB | 3,182,664 B | 35,717,216 B |
 | B (rusqlite) | 2468 KiB | 2,513,480 B | 23,178,320 B |
 
 <!-- markdownlint-enable MD013 -->
@@ -336,28 +327,18 @@ plain process, not the WidgetKit extension.
 
 <!-- markdownlint-enable MD013 -->
 
-### Not measured
-
-No signed run was made (user decision). So the spec §6 items 2 (extension
-peak and observed limit), 3 (intent latency), 5 (signing matrix), 6
-(widget availability) and 7 (same-path proof) have no data.
-
-Two acceptance criteria of #26 are **not met**:
-
-- A widget tap running the intent and writing to `spike.sqlite` with the
-  host app not running was **not demonstrated** on a signed build.
-- The same-path check (host app, `spike_cli` and widget reading the same
-  file) was **not run**.
+Two acceptance criteria of #26 are **not met**: the widget tap writing to
+`spike.sqlite` with the host app not running was not demonstrated on a
+signed build, and the same-path check was not run. Both are open questions
+below.
 
 ## Open questions
 
 All are closed by one signed development build of the widget: the first
-signed build of #88. Procedure: `cp widget/Local.xcconfig.example
-widget/Local.xcconfig` (set `DEVELOPMENT_TEAM`), then
-`scripts/spike/widget-build.sh --adhoc` and
-`scripts/spike/widget-build.sh --signed`, add the widget to the desktop,
-and run `HARVEY_TEAM_ID=… scripts/spike/widget-measure.sh` (or #88's
-equivalent). It writes redacted evidence to `evidence/003-widget/`.
+signed build of #88: `widget-build.sh --adhoc` and `--signed`, then
+`widget-measure.sh` (or #88's equivalent), as listed in
+[`widget/README.md`](../../widget/README.md#build). The runbook writes
+redacted evidence to `evidence/003-widget/`.
 
 - **Extension memory**: peak `phys_footprint` during timeline generation
   and intent execution, and the jetsam limit observed in `log show` or

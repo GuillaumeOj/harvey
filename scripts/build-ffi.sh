@@ -36,16 +36,16 @@ cargo build -p harvey-ffi --release --locked --target "$target" ${features[@]+"$
 
 # Generate into a staging dir and swap it in only on success, so a failed bindgen run does
 # not leave widget/Generated/ deleted (XcodeGen would then drop harvey_ffi.swift).
-staging="$(mktemp -d "$target_dir/ffi-generated.XXXXXX")"
+# A sibling of $out keeps the final mv a same-filesystem rename.
+staging="$out.new"
+rm -rf "$staging"
 trap 'rm -rf "$staging"' EXIT
-chmod 755 "$staging"  # mktemp creates 0700
 mkdir -p "$staging/lib"
 # Library mode reads the proc-macro metadata embedded in the static library.
 cargo run -q -p harvey-ffi --locked --features bindgen --bin uniffi-bindgen -- \
   generate --library "$lib" --language swift --out-dir "$staging"
 cp "$lib" "$staging/lib/libharvey_ffi.a"
 rm -rf "$out"
-mkdir -p "$(dirname "$out")"
 mv "$staging" "$out"
 
 echo "variant: $variant"

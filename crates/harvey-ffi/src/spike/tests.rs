@@ -90,7 +90,7 @@ store_tests!(variant_b, crate::spike::store_sync::Store);
 
 #[cfg(unix)]
 #[test]
-fn unreadable_data_dir_is_a_storage_error_not_not_initialized() {
+fn data_dir_missing_is_not_initialized_but_unreadable_is_storage() {
     use std::fs::Permissions;
     use std::os::unix::fs::PermissionsExt;
 
