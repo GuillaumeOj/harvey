@@ -624,6 +624,10 @@ facts below come from them.
 
 <!-- markdownlint-enable MD013 -->
 
+The recorded step 8 run used `object: nil` (notifications from any store in
+the process, so it could only receive more, and its 0 stands). The
+prototype now filters on the actor's store, as #100 will.
+
 **Event round trip (iCloud, step 4).**
 
 - Create and save: 53 ms the first time, 8.7 ms the second.

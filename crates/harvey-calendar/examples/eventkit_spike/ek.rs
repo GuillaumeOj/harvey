@@ -544,6 +544,12 @@ fn remove_event(store: &EKEventStore, event: &EKEvent, commit: bool) -> Result<(
         .map_err(|e| error_text(&e))
 }
 
+fn remove_reminder(store: &EKEventStore, reminder: &EKReminder) -> Result<(), String> {
+    // SAFETY: removing a reminder fetched from this store, inside a spike
+    // list (callers only pass spike reminders).
+    unsafe { store.removeReminder_commit_error(reminder, true) }.map_err(|e| error_text(&e))
+}
+
 fn lookup(ctx: &Ctx, item_id: &str, external: Option<&str>, facts: &mut Facts, prefix: &str) {
     // SAFETY: lookups by identifier on this store.
     let by_id = unsafe {
@@ -579,20 +585,21 @@ fn lookup(ctx: &Ctx, item_id: &str, external: Option<&str>, facts: &mut Facts, p
     }
 }
 
-/// Runs its closure on drop unless disarmed: removes a spike item that a
-/// failed round-trip step would otherwise leave behind.
-struct Undo<F: FnMut()>(Option<F>);
+/// Removes a spike item exactly once: explicitly with [`Undo::run`] at the
+/// end of a round trip, or on drop when a step fails before that, so the
+/// item is not left behind.
+struct Undo<F: FnOnce() -> Result<(), String>>(Option<F>);
 
-impl<F: FnMut()> Undo<F> {
-    fn disarm(&mut self) {
-        self.0 = None;
+impl<F: FnOnce() -> Result<(), String>> Undo<F> {
+    fn run(mut self) -> Result<(), String> {
+        self.0.take().map_or(Ok(()), |remove| remove())
     }
 }
 
-impl<F: FnMut()> Drop for Undo<F> {
+impl<F: FnOnce() -> Result<(), String>> Drop for Undo<F> {
     fn drop(&mut self) {
-        if let Some(undo) = self.0.as_mut() {
-            undo();
+        if let Some(remove) = self.0.take() {
+            let _ = remove();
         }
     }
 }
@@ -651,9 +658,7 @@ fn roundtrip_event_inner(
         let t = Instant::now();
         save_event(store, &event)?;
         // A failed step below must not leave the event in the spike calendar.
-        let mut undo = Undo(Some(|| {
-            let _ = remove_event(store, &event, true);
-        }));
+        let undo = Undo(Some(|| remove_event(store, &event, true)));
         facts.push(text(
             &format!("{prefix} create+save"),
             format!("{:?}", t.elapsed()),
@@ -722,8 +727,7 @@ fn roundtrip_event_inner(
             event_readback(&fresh, facts, &format!("{prefix} re-read"));
         }
 
-        remove_event(store, &event, true)?;
-        undo.disarm();
+        undo.run()?;
         // SAFETY: lookup by identifier on this store.
         let gone =
             unsafe { store.calendarItemWithIdentifier(&NSString::from_str(&moved_id)) }.is_none();
@@ -899,10 +903,7 @@ pub fn reminder_finish(ctx: &Ctx, source: Option<usize>, item_id: &str) -> Facts
     let result = (|| {
         let reminder = reminder_by_id(ctx, item_id).ok_or("reminder not found by id")?;
         // A failed step below must not leave the reminder in a spike list.
-        let mut undo = Undo(Some(|| {
-            // SAFETY: removing a reminder fetched from this store, in a spike list.
-            let _ = unsafe { ctx.store.removeReminder_commit_error(&reminder, true) };
-        }));
+        let undo = Undo(Some(|| remove_reminder(&ctx.store, &reminder)));
         // Due date-time: hour + minute + explicit time zone.
         let due = NSCalendar::currentCalendar().components_fromDate(
             NSCalendarUnit::Year
@@ -943,10 +944,7 @@ pub fn reminder_finish(ctx: &Ctx, source: Option<usize>, item_id: &str) -> Facts
             "reminder re-fetch",
         );
 
-        // SAFETY: removing a reminder fetched from this store, in a spike list.
-        unsafe { ctx.store.removeReminder_commit_error(&reminder, true) }
-            .map_err(|e| error_text(&e))?;
-        undo.disarm();
+        undo.run()?;
         let gone = reminder_by_id(ctx, &moved_id).is_none();
         facts.push(text("reminder delete", format!("gone={gone}")));
         Ok::<_, String>(())
@@ -1060,8 +1058,10 @@ pub fn check_url(ctx: &Ctx, ids: &[String], refresh: StoreRefresh) -> Facts {
 
 // ------------------------------------------------------------------ watch
 
-/// Registers an `EKEventStoreChangedNotification` observer. The block runs
-/// on the posting thread (`queue = nil`) and only forwards a log line.
+/// Registers an `EKEventStoreChangedNotification` observer for the actor's
+/// store only (`poll` opens fresh stores, which must not add ticks). The
+/// block runs on the posting thread (`queue = nil`) and only forwards a log
+/// line.
 pub fn observe_changes(ctx: &Ctx, raw: mpsc::UnboundedSender<String>) {
     let block = RcBlock::new(move |note: NonNull<NSNotification>| {
         // SAFETY: EventKit passes a valid notification for the call.
@@ -1069,12 +1069,13 @@ pub fn observe_changes(ctx: &Ctx, raw: mpsc::UnboundedSender<String>) {
         let _ = raw.send(format!("{} name={}", thread_info(), note.name()));
     });
     let center = NSNotificationCenter::defaultCenter();
-    // SAFETY: the name is EventKit's exported constant; object and queue nil
-    // (any sender, posting thread); the block only touches Send data.
+    // SAFETY: the name is EventKit's exported constant; the object (the
+    // actor's store) is only used to filter senders; queue nil (posting
+    // thread); the block only touches Send data.
     let token = unsafe {
         center.addObserverForName_object_queue_usingBlock(
             Some(EKEventStoreChangedNotification),
-            None,
+            Some(AsRef::<AnyObject>::as_ref(&*ctx.store)),
             None,
             &block,
         )

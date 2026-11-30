@@ -45,6 +45,19 @@ pub enum Command {
 }
 
 impl Command {
+    pub const ALL: [Self; 10] = [
+        Self::Status,
+        Self::Request,
+        Self::Sources,
+        Self::Roundtrip,
+        Self::Keep,
+        Self::CheckUrl,
+        Self::Cleanup,
+        Self::Watch,
+        Self::Bench,
+        Self::All,
+    ];
+
     /// The name typed on the command line (`check-url`, not `checkurl`).
     pub fn label(self) -> &'static str {
         match self {
@@ -96,20 +109,11 @@ pub struct Cli {
 
 pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
     let mut args = args.into_iter();
-    let command = match args.next().as_deref() {
-        Some("status") => Command::Status,
-        Some("request") => Command::Request,
-        Some("sources") => Command::Sources,
-        Some("roundtrip") => Command::Roundtrip,
-        Some("keep") => Command::Keep,
-        Some("check-url") => Command::CheckUrl,
-        Some("cleanup") => Command::Cleanup,
-        Some("watch") => Command::Watch,
-        Some("bench") => Command::Bench,
-        Some("all") => Command::All,
-        Some(other) => return Err(format!("unknown command `{other}`")),
-        None => return Err("missing command".into()),
-    };
+    let name = args.next().ok_or("missing command")?;
+    let command = Command::ALL
+        .into_iter()
+        .find(|c| c.label() == name)
+        .ok_or(format!("unknown command `{name}`"))?;
     let mut cli = Cli {
         command,
         ids: Vec::new(),
