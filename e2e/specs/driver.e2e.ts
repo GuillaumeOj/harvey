@@ -32,10 +32,11 @@ describe("driver capabilities", () => {
 
   it("runs sync and async scripts", async () => {
     expect(await browser.execute(() => 1 + 1)).toBe(2);
-    // W3C "execute async": the script reports through its last argument. A sync script returning a Promise would not be awaited.
+    // WebdriverIO 10 has no executeAsync: it awaits an async function through W3C "execute async".
     expect(
-      await browser.executeAsync<string, []>((done) => {
-        setTimeout(() => done("ok"), 10);
+      await browser.execute(async () => {
+        await new Promise((done) => setTimeout(done, 10));
+        return "ok";
       }),
     ).toBe("ok");
   });

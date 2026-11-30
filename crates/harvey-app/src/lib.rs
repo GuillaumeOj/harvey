@@ -6,7 +6,7 @@
 #[cfg(all(feature = "e2e", not(debug_assertions)))]
 compile_error!(
     "the `e2e` feature is for the debug test build only and must never reach a release build. Build the test app \
-     with `bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked`."
+     with `bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e`."
 );
 
 pub mod capabilities;

@@ -9,6 +9,7 @@ import { reportNewFiles, snapshot } from "./support/hermeticity.ts";
 
 let artifactsDir = "";
 let failed = true;
+let screenshots = 0;
 let libraryBefore = new Map<string, number>();
 
 export const config: Options.Testrunner & { capabilities: WebdriverIO.Capabilities[] } = {
@@ -39,6 +40,7 @@ export const config: Options.Testrunner & { capabilities: WebdriverIO.Capabiliti
   },
 
   async beforeSession(sessionConfig, _capabilities, specs) {
+    screenshots = 0;
     failed = true; // until the spec finishes with no failing test (keeps the data dirs when the session never opens)
     try {
       const app = await startApp(specs[0] ?? "spec");
@@ -56,7 +58,9 @@ export const config: Options.Testrunner & { capabilities: WebdriverIO.Capabiliti
   async afterTest(test, _context, { passed }) {
     if (passed) return;
     failed = true;
-    await browser.saveScreenshot(join(artifactsDir, `${slug(test.title)}.png`)).catch(() => undefined);
+    // Titles can repeat across suites (or within one): prefix the suite and a counter so no file is overwritten.
+    const name = `${String(++screenshots).padStart(2, "0")}-${slug(`${test.parent} ${test.title}`)}.png`;
+    await browser.saveScreenshot(join(artifactsDir, name)).catch(() => undefined);
   },
 
   after(failures) {

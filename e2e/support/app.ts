@@ -14,7 +14,9 @@ const E2E_DIR = resolve(here, "..");
 const REPO_ROOT = resolve(E2E_DIR, "..");
 const ARTIFACTS_DIR = join(E2E_DIR, "artifacts");
 
-const DEFAULT_BINARY = join(REPO_ROOT, "target", "debug", "harvey-app");
+const DEFAULT_BINARY = join(REPO_ROOT, "target", "e2e", "debug", "harvey-app");
+// A plain `cargo build` / `bun run dev` writes to target/debug and can never overwrite this binary.
+const BUILD_HINT = "bun run --cwd e2e build:app";
 const READY_TIMEOUT_MS = 60_000;
 const READY_POLL_MS = 250;
 const KILL_GRACE_MS = 5_000;
@@ -82,9 +84,7 @@ export async function startApp(specPath: string): Promise<RunningApp> {
   if (current) throw new Error(`app already running for spec "${current.specName}"`);
   const binary = process.env.HARVEY_E2E_APP ?? DEFAULT_BINARY;
   if (!existsSync(binary)) {
-    throw new Error(
-      `Test app not found at ${binary}. Build it with: bun run --cwd e2e build:app (or set HARVEY_E2E_APP)`,
-    );
+    throw new Error(`Test app not found at ${binary}. Build it with: ${BUILD_HINT} (or set HARVEY_E2E_APP)`);
   }
   const specName = specNameOf(specPath);
   const artifactsDir = join(ARTIFACTS_DIR, specName);
@@ -139,7 +139,12 @@ export async function startApp(specPath: string): Promise<RunningApp> {
   try {
     while (!(await isReady(port))) {
       if (app.exitMessage) throw new Error(`Test app ${app.exitMessage} before it was ready`);
-      if (Date.now() > deadline) throw new Error(`Test app not ready after ${timeoutMs / 1000} s (port ${port})`);
+      if (Date.now() > deadline) {
+        throw new Error(
+          `Test app not ready after ${timeoutMs / 1000} s (port ${port}). If the binary is not the e2e build ` +
+            `(a dev build refuses to start the WebDriver server), rebuild it with: ${BUILD_HINT}`,
+        );
+      }
       await sleep(READY_POLL_MS);
     }
   } catch (error) {

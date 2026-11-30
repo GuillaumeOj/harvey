@@ -7,10 +7,10 @@ plugin, and the frontend reads it after syncing the integration branch. Anything
 
 | Item | Value |
 | --- | --- |
-| Build command | `bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked` |
+| Build command | `bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e` |
 | Wrapper script | `bun run --cwd e2e build:app` runs exactly the line above |
 | Profile | debug only (`release` + `e2e` fails to compile) |
-| Binary | `target/debug/harvey-app` (override: `HARVEY_E2E_APP`) |
+| Binary | `target/e2e/debug/harvey-app` (own target dir: a dev build never overwrites it; override: `HARVEY_E2E_APP`) |
 | Identifier | `com.harvey.e2e.dev` (overlay `crates/harvey-app/tauri.e2e.conf.json`) |
 | Product name | `Harvey E2E` |
 | Main window | label `main`, title `Harvey` |
