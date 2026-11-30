@@ -7,8 +7,8 @@
 
 use std::process::ExitCode;
 
-use harvey_mcp::spike::MSG_APP_NOT_FOUND;
 use harvey_mcp::spike::log::{Value, log};
+use harvey_mcp::spike::{MSG_APP_NOT_FOUND, MSG_LAUNCH_FAILED};
 
 const BUNDLE_ID: &str = match option_env!("HARVEY_LAUNCHER_BUNDLE_ID") {
     Some(id) => id,
@@ -17,7 +17,11 @@ const BUNDLE_ID: &str = match option_env!("HARVEY_LAUNCHER_BUNDLE_ID") {
 
 fn main() -> ExitCode {
     let err = launch();
-    eprintln!("{MSG_APP_NOT_FOUND}");
+    let message = match err {
+        "no-server-binary" | "exec-failed" => MSG_LAUNCH_FAILED,
+        _ => MSG_APP_NOT_FOUND,
+    };
+    eprintln!("{message}");
     log("launcher_error", Value::Word(err));
     ExitCode::FAILURE
 }
@@ -28,19 +32,30 @@ fn launch() -> &'static str {
     use std::os::unix::process::CommandExt;
 
     let apps = harvey_mcp::spike::launch::app_urls(BUNDLE_ID);
-    // Several apps can match (a copy in ~/Downloads, a stale build). Log only the count and take
-    // the first, which is LaunchServices' preferred one.
+    // Several apps can match (a copy in ~/Downloads, a stale build, a deleted app still in the
+    // Trash). Log only the counts, skip Trash copies, and take the first remaining one that has
+    // the server binary, in LaunchServices' preference order.
     log(
         "launcher_apps_found",
         Value::Count(i64::try_from(apps.len()).unwrap_or(i64::MAX)),
     );
-    let Some(app) = apps.first() else {
+    let in_trash = |p: &std::path::Path| p.components().any(|c| c.as_os_str() == ".Trash");
+    let trashed = apps.iter().filter(|a| in_trash(a)).count();
+    log(
+        "launcher_apps_in_trash",
+        Value::Count(i64::try_from(trashed).unwrap_or(i64::MAX)),
+    );
+    if apps.len() == trashed {
         return "no-app";
-    };
-    let server = app.join("Contents/MacOS/harvey-mcp");
-    if !server.is_file() {
-        return "no-server-binary";
     }
+    let Some(server) = apps
+        .iter()
+        .filter(|a| !in_trash(a))
+        .map(|a| a.join("Contents/MacOS/harvey-mcp"))
+        .find(|s| s.is_file())
+    else {
+        return "no-server-binary";
+    };
     log(
         "launcher_exec",
         Value::Path(harvey_mcp::spike::paths::redact(&server)),

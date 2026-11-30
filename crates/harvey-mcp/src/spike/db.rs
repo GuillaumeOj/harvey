@@ -4,7 +4,8 @@
 //! `harvey-mcp` writes (FR-165), so its WAL / `-shm` behaviour is the one of a read-write
 //! connection. `HARVEY_SPIKE_READ_ONLY=1` switches to a `SQLITE_OPEN_READONLY` connection to
 //! record how that mode behaves (ADR-004 evidence). Pragmas follow §6.9.1 where they apply
-//! (`busy_timeout=5000`, `foreign_keys=ON`); the journal mode is only checked, never set.
+//! (`busy_timeout=5000`, `foreign_keys=ON`); the journal mode is only checked (must be `wal`,
+//! otherwise the call is refused), never set.
 
 use std::path::Path;
 use std::time::Duration;
@@ -98,10 +99,14 @@ pub async fn open_server(db: &Path) -> Result<SqliteConnection, DbError> {
         .fetch_one(&mut conn)
         .await
         .map_err(|e| unavailable("journal_mode", &e))?;
-    log(
-        "db_journal_wal",
-        Value::Flag(mode.eq_ignore_ascii_case("wal")),
-    );
+    let wal = mode.eq_ignore_ascii_case("wal");
+    log("db_journal_wal", Value::Flag(wal));
+    if !wal {
+        // The app always runs in WAL (§6.9.1); any other mode means the file is not one it wrote.
+        log("db_error_stage", Value::Word("not-wal"));
+        let _ = conn.close().await;
+        return Err(DbError::Unavailable(None));
+    }
     Ok(conn)
 }
 

@@ -26,3 +26,6 @@ pub const MSG_NO_PATH: &str = "Emplacement de la base Harvey inconnu. Réinstall
 /// Launcher error when no Harvey app is registered with LaunchServices.
 pub const MSG_APP_NOT_FOUND: &str =
     "Harvey est introuvable. Installez ou rouvrez Harvey, puis réessayez.";
+/// Launcher error when the app is found but its server cannot be started.
+pub const MSG_LAUNCH_FAILED: &str =
+    "Harvey est installé mais son connecteur ne démarre pas. Réinstallez Harvey.";

@@ -101,9 +101,11 @@ it has the same signature and group as the server, as the real app would.
   app's `harvey-mcp`, so re-pack after moving the app.
 - `harvey-spike-b.mcpb`: ships `server/harvey-mcp-launcher` (exec bit kept), with
   `command = ${__dirname}/server/harvey-mcp-launcher`. The launcher looks up the bundle id with
-  LaunchServices. It logs only how many apps match, then runs the first one (LaunchServices'
+  LaunchServices. It logs only how many apps match (and how many are in the Trash), skips Trash
+  copies, then runs the first remaining one that has `harvey-mcp` (LaunchServices'
   preferred one). With no match, it prints « Harvey est introuvable. Installez ou rouvrez Harvey,
-  puis réessayez. ».
+  puis réessayez. ». If an app is found but its server is missing or cannot start, it prints
+  « Harvey est installé mais son connecteur ne démarre pas. Réinstallez Harvey. ».
 
 It packs with the pinned `mcpb` CLI through `npx`, or zips by hand if that is not available.
 

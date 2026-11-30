@@ -167,19 +167,27 @@ pub fn redact(path: &Path) -> Redacted {
 }
 
 fn redact_with(path: &Path, user: Option<&RealUser>, team: Option<&str>) -> Redacted {
-    let mut text = match user.and_then(|u| path.strip_prefix(&u.home).ok()) {
+    // `$HOME` too, in case it differs from the getpwuid home (containers, CI).
+    let env_home = std::env::var_os("HOME")
+        .filter(|h| h.len() > 1)
+        .map(PathBuf::from);
+    let rest = user
+        .and_then(|u| path.strip_prefix(&u.home).ok())
+        .or_else(|| env_home.as_deref().and_then(|h| path.strip_prefix(h).ok()));
+    let mut text = match rest {
         Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
         Some(rest) => format!("~/{}", rest.to_string_lossy()),
         None => path.to_string_lossy().into_owned(),
     };
+    // Team ID first: a user name that is a substring of it would otherwise leave part of it.
+    if let Some(team) = team.filter(|t| !t.is_empty()) {
+        text = text.replace(team, "<TeamID>");
+    }
     if let Some(name) = user
         .map(|u| u.name.to_string_lossy())
         .filter(|n| !n.is_empty())
     {
         text = text.replace(name.as_ref(), "<user>");
-    }
-    if let Some(team) = team {
-        text = text.replace(team, "<TeamID>");
     }
     Redacted(text)
 }
@@ -224,6 +232,14 @@ mod tests {
         assert_eq!(
             redact_with(Path::new("/usr/bin"), Some(&user()), None).0,
             "/usr/bin"
+        );
+        let upper = RealUser {
+            home: PathBuf::from("/Users/CDE"),
+            name: OsString::from("CDE"),
+        };
+        assert_eq!(
+            redact_with(Path::new("/x/ABCDE12345"), Some(&upper), Some("ABCDE12345")).0,
+            "/x/<TeamID>"
         );
     }
 

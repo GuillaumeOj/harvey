@@ -128,6 +128,9 @@ async fn bump_version(version: i64) -> Result<(), HelperError> {
     db::set_version(&mut conn, version)
         .await
         .map_err(|_| HelperError::Sqlite("user_version"))?;
+    conn.close()
+        .await
+        .map_err(|_| HelperError::Sqlite("close"))?;
     println!("user_version set to {version}");
     Ok(())
 }
