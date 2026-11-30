@@ -15,7 +15,7 @@ Job names are the required status checks of `main`. Renaming a job means updatin
 | --- | --- | --- |
 | `lint-rust` | `ubuntu-24.04` | `scripts/fmt.sh --check` (pinned nightly rustfmt); clippy with `-D warnings`, once with `--all-features`, once with `--features fake-platform` (fake platform code only: the real macOS code is linted in `test-rust (macos-15)`) |
 | `lint-ui` | `ubuntu-24.04` | `bunx biome ci .`; `bun run --cwd ui typecheck` |
-| `lint-swift` | `macos-15` | `scripts/swift-format.sh lint` (pinned swift-format, `--strict`) |
+| `lint-swift` | `xcode-27` (Xcode 27.2) | `scripts/swift-format.sh lint` (pinned swift-format, `--strict`) |
 | `lint-docs` | `ubuntu-24.04` | `bunx markdownlint-cli2`; `scripts/yamllint.sh`; `scripts/sqlfluff.sh lint` |
 | `deps-exact` | `ubuntu-24.04` | `bun scripts/deps-exact.ts`: every dependency, toolchain and action pinned exactly; `bun test scripts/` (tests of `deps-exact` and the coverage gate) |
 | `brand` | `ubuntu-24.04` | `bun brand/build-tokens.ts --check`: `brand/generated/` is up to date |
@@ -25,6 +25,15 @@ Job names are the required status checks of `main`. Renaming a job means updatin
 | `build-macos` | `macos-15` | Unsigned release build, `scripts/release/build.sh` (#23, see [dev-setup.md](dev-setup.md#release-build)) |
 
 Runner images are pinned to a version label, never `-latest`. Every job has a `timeout-minutes`.
+
+`lint-swift` runs on the `xcode-27` image with `DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer`
+(Swift 6.4), not on `macos-15`. The pinned swift-format (`tools/swift-format-pin/`, 604.x) needs Swift tools 6.4, and
+its dependency swift-markdown needs at least 6.2: `macos-15` defaults to Xcode 16.4 (Swift 6.1) and `macos-26` stops at
+Xcode 26.x, while only the `xcode-27` image ships Xcode 27 (see the
+[runner-images list](https://github.com/actions/runner-images#available-images)). swift-format's major.minor follows the
+Swift toolchain (604 ⇔ 6.4): bumping one means bumping the other, here and in `tools/swift-format-pin/Package.swift`
+(see [dev-setup.md](dev-setup.md#3-swift-format)). `.github/actionlint.yaml` declares the `xcode-27` label, which
+actionlint 1.7.12 does not know yet.
 
 Rust jobs that build `harvey-app` on Ubuntu (`lint-rust`, `test-rust (ubuntu-24.04)`) first install the Tauri system
 packages listed in [dev-setup.md](dev-setup.md#linux-ci).

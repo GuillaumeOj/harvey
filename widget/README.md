@@ -3,7 +3,7 @@
 SPIKE(#26): throwaway code, replaced by #88. Decision record: ADR-003.
 
 | Path | What |
-|---|---|
+| --- | --- |
 | `project.yml` | XcodeGen spec (version pinned in `.xcodegen-version`). The `.xcodeproj` is generated and git-ignored. |
 | `Base.xcconfig` | Shared settings; optionally includes the git-ignored `Local.xcconfig` (`DEVELOPMENT_TEAM`). |
 | `HarveySpikeHost/` | Host app, **not sandboxed** (stands in for Harvey.app, ADR-001), App Group only. Creates `Harvey-spike/`, shows the path and counter, Increment / Relire / Recharger le widget. |

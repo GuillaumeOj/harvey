@@ -125,8 +125,14 @@ jobs:
 
   lint-swift:
     name: lint-swift
-    runs-on: macos-15
+    # tools/swift-format-pin needs Swift 6.4 (swift-format 604), which only
+    # Xcode 27 ships; macos-15 (Xcode 16.4, Swift 6.1) and macos-26 (Xcode 26.x)
+    # cannot build it. The xcode-27 image is pinned to Xcode 27; the exact
+    # Xcode is selected below.
+    runs-on: xcode-27
     timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
