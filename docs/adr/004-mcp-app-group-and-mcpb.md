@@ -314,8 +314,8 @@ Use **only fake data**: the spike writes to `spike.sqlite`, never to
 path out of what you paste back.
 
 Every helper command below is written with its **exact flags**. The helper
-ignores flags it does not know and falls back to defaults (`seed --row 3`
-seeds 5 rows, not 3), so copy them as they are.
+rejects a flag it does not know with a usage error (`seed --row 3` exits 2),
+so copy them as they are.
 
 Variables used below (set them in your shell, never in a file).
 `HARVEY_SIGN_IDENTITY` is the full name of your Developer ID Application or
@@ -340,7 +340,14 @@ export HARVEY_SIGN_IDENTITY="<signing identity name>"
    Keep the `codesign -dv` and entitlements output (it masks the team and
    your user name). If the ad-hoc build is killed at launch or `codesign`
    refuses the entitlement, record that: it is an answer to Q2.
-3. **Install the host app** where a real app would live:
+
+   `bundle.sh team` needs a valid signing identity in your keychain
+   (`security find-identity -v -p codesigning` must list it). If you have
+   none, skip the team variant, write "no signing identity" in the report,
+   and run the rest of the session with the ad-hoc build, so the session is
+   not blocked. The same-team answers then stay `TO VERIFY`.
+3. **Install the host app** where a real app would live (use the `adhoc`
+   folder instead of `team` below if you skipped the team variant):
 
    ```sh
    mkdir -p ~/Applications
@@ -376,7 +383,8 @@ export HARVEY_SIGN_IDENTITY="<signing identity name>"
    ```
 
    Install `target/mcp-spike/mcpb/harvey-spike-a.mcpb` in Claude Desktop
-   (double-click or Settings › Extensions). Ask for `spike_ping`. Record:
+   (double-click, or Réglages › Extensions in Claude Desktop). Ask for
+   `spike_ping`. Record:
    where the extension was unpacked (look under
    `~/Library/Application Support/Claude/`), the log `home_env`, `cwd`,
    `parent_process` lines, and any prompt (Q1, Q2, Q4, Q5).
@@ -390,7 +398,8 @@ export HARVEY_SIGN_IDENTITY="<signing identity name>"
    `target/mcp-spike/adhoc/HarveyMcpSpike.app` (copy it under another name,
    for example `HarveyMcpSpikeAdhoc.app`, and keep the same database).
    Record each difference: prompt or no prompt, which app the prompt names,
-   and Settings › Privacy & Security entries (Q2).
+   and the entries in Réglages Système › Confidentialité et sécurité
+   (Privacy & Security) (Q2).
 9. **WAL ownership.** Stop `hold`. Delete `spike.sqlite-wal` and
    `spike.sqlite-shm` (leave `spike.sqlite`). Start the server first (ask
    Claude for `spike_ping`), then start `"$SPIKE" hold --seconds 60`. Then
@@ -456,7 +465,7 @@ Prompt:
 Prompt differences:
 container_api (same-team): same / different / nil
 container_api (ad-hoc): same / different / nil
-Privacy & Security entries added:
+Réglages Système › Confidentialité et sécurité entries added:
 
 ## 9 WAL ownership
 Server first: owner/mode of -wal, -shm, group dir, Harvey dir:
