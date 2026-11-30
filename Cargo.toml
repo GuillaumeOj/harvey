@@ -25,6 +25,19 @@ tauri = "=2.12.7"
 tauri-build = "=2.7.6"
 tauri-specta = "=2.0.0-rc.29"
 
+# Async runtime. Exact pin; features are chosen per crate.
+tokio = { version = "=1.54.1", default-features = false }
+
+# Objective-C bindings (macOS only). Exact pins: the generated bindings change
+# shape between releases. Features are chosen per crate; see
+# crates/harvey-calendar/examples/eventkit_spike/README.md.
+objc2 = { version = "=0.6.5", default-features = false }
+objc2-foundation = { version = "=0.3.2", default-features = false }
+objc2-event-kit = { version = "=0.3.2", default-features = false }
+objc2-core-foundation = { version = "=0.3.2", default-features = false }
+objc2-core-graphics = { version = "=0.3.2", default-features = false }
+block2 = { version = "=0.6.2", default-features = false }
+
 [workspace.lints.rust]
 unsafe_code = "deny"
 missing_debug_implementations = "warn"

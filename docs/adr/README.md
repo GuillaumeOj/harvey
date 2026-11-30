@@ -43,6 +43,7 @@ Each ADR PR adds or updates its row.
 | ADR | Title | Status | Date |
 | --- | --- | --- | --- |
 | [ADR-001](001-process-sandbox-entitlements.md) | Process, sandbox and entitlement model | Accepted | 2026-11-27 |
+| [ADR-002](002-eventkit-actor.md) | EventKit actor via objc2-event-kit | Proposed | 2026-11-27 |
 
 <!-- markdownlint-enable MD013 -->
 
@@ -54,7 +55,6 @@ table to the index.
 
 | ADR | Topic | Issue |
 | --- | --- | --- |
-| ADR-002 | EventKit actor | #25 |
 | ADR-003 | WidgetKit + UniFFI + App Group | #26 |
 | ADR-004 | MCP App Group access and `.mcpb` path | #27 |
 | ADR-005 | macOS end-to-end tests | #28 |
