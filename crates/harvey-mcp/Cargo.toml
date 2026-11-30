@@ -11,5 +11,22 @@ workspace = true
 [features]
 fake-platform = ["harvey-core/fake-platform"]
 
+# SPIKE(#27): `src/lib.rs`, `src/spike/` and the `harvey-mcp-spike` / `harvey-mcp-launcher`
+# binaries are throwaway spike code. The production `harvey-mcp` binary (`src/main.rs`) uses none
+# of it, and the release pipeline copies only `harvey-mcp`.
+
 [dependencies]
 harvey-core = { workspace = true }
+rmcp = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros", "io-std", "time"] }
+serde_json = { workspace = true }
+libc = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { workspace = true, features = ["std", "NSFileManager", "NSURL", "NSString"] }
+objc2-core-foundation = { workspace = true, features = ["std", "CFArray", "CFString", "CFURL", "CFError"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tempfile = { workspace = true }
