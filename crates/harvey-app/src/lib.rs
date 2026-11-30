@@ -1,8 +1,18 @@
 //! `harvey-app`: the Tauri 2 shell. Windows, typed commands, capabilities and the §6.10 hardening. No business
 //! logic: commands are thin adapters over `harvey-core` (§6.4). See `docs/architecture.md` › IPC.
 
+// The e2e test build is debug only (ADR-005): with `e2e`, `build.rs` also refuses the release profile.
+#[cfg(all(feature = "e2e", not(debug_assertions)))]
+compile_error!(
+    "the `e2e` feature is for the debug test build only and must never reach a release build. Build the test app \
+     with `bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked`."
+);
+
 pub mod capabilities;
 pub mod commands;
+#[cfg(test)]
+mod e2e_config;
+pub mod e2e_guard;
 pub mod error;
 pub mod navigation;
 
@@ -36,9 +46,18 @@ pub fn run() {
         eprintln!("harvey: {message}");
         std::process::exit(1);
     }
+    #[cfg(feature = "e2e")]
+    if let Err(message) = e2e_guard::check_e2e_identifier(&context.config().identifier) {
+        eprintln!("harvey: {message}");
+        std::process::exit(1);
+    }
 
     let specta = commands::specta_builder();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Embedded W3C WebDriver server on 127.0.0.1 (`TAURI_WEBDRIVER_PORT`, default 4445), test build only.
+    #[cfg(feature = "e2e")]
+    let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
+    builder
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             specta.mount_events(app);

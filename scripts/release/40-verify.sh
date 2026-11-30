@@ -61,18 +61,40 @@ short="$(plist_get CFBundleShortVersionString)"
 [[ "${short}" == "${VERSION}" ]] || fail "5: version" "CFBundleShortVersionString is '${short}', expected ${VERSION}"
 pass "5: version ${VERSION}"
 
-# 6. No e2e / devtools in the release build
+# 6. No e2e / devtools in the release build. The e2e test build (ADR-005) is debug only and refused by three guards in
+# harvey-app; this is the fourth. E2E_PLUGIN is the WebDriver plugin crate (workspace Cargo.toml), in both spellings:
+# the graph prints `-`, the binary's symbols and panic paths use `_`.
+E2E_PLUGIN_PATTERN='tauri[-_]plugin[-_]wdio[-_]webdriver'
+E2E_IDENTIFIER='com.harvey.e2e.dev'
+# Local paths are dropped before matching: the checkout's own path may contain "webdriver" or "e2e" (a worktree name).
 tree="$(cd "${ROOT}" && cargo tree --locked -p harvey-app --target "${TARGET}" -e features)" ||
   fail "6: no e2e/devtools" "cargo tree failed"
+tree="$(sed -E 's# \(/[^)]*\)##g' <<<"${tree}")"
 if grep -q 'tauri feature "devtools"' <<<"${tree}"; then
   fail "6: no e2e/devtools" "tauri feature devtools is enabled"
+fi
+# The root package's own features only show in the inverted tree.
+app_features="$(cd "${ROOT}" && cargo tree --locked -p harvey-app --target "${TARGET}" -e features -i harvey-app)" ||
+  fail "6: no e2e/devtools" "cargo tree -i harvey-app failed"
+if grep -q 'harvey-app feature "e2e"' <<<"${app_features}"; then
+  fail "6: no e2e/devtools" "harvey-app feature e2e is enabled"
 fi
 if grep -qi 'webdriver' <<<"${tree}"; then
   fail "6: no e2e/devtools" "a webdriver crate is in the dependency graph"
 fi
+if grep -qiE "${E2E_PLUGIN_PATTERN}" <<<"${tree}"; then
+  fail "6: no e2e/devtools" "the e2e WebDriver plugin is in the dependency graph"
+fi
 # No `grep -q` after a pipe: it exits on the first match, strings dies of SIGPIPE, and pipefail hides the match.
-if strings -a "${main_exe}" | grep -i 'webdriver' >/dev/null; then
+main_strings="$(strings -a "${main_exe}" | grep -vF "${ROOT}" || true)"
+if grep -i 'webdriver' >/dev/null <<<"${main_strings}"; then
   fail "6: no e2e/devtools" "the main binary contains 'webdriver'"
+fi
+if grep -iE "${E2E_PLUGIN_PATTERN}" >/dev/null <<<"${main_strings}"; then
+  fail "6: no e2e/devtools" "the main binary contains the e2e WebDriver plugin"
+fi
+if grep -F "${E2E_IDENTIFIER}" >/dev/null <<<"${main_strings}"; then
+  fail "6: no e2e/devtools" "the main binary embeds the e2e identifier ${E2E_IDENTIFIER}"
 fi
 pass "6: no e2e/devtools"
 

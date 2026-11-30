@@ -75,8 +75,15 @@ It is read-only. It exits 1 with `FAIL [check N: name] …` on the first check t
 4. `harvey-mcp` exists, is a regular file and is executable. (It runs before 3, so a missing file is named as such.)
 5. `CFBundleShortVersionString` equals the workspace version.
 6. No e2e or devtools: `cargo tree -e features` for `harvey-app` (default features, as `tauri build` uses them) shows no
-   `tauri` feature `devtools` and no `webdriver` crate, and `strings` finds no `webdriver` in the main binary.
-   `build.sh` doesn't support `--debug` builds.
+   `tauri` feature `devtools`, no `webdriver` crate and not the e2e WebDriver plugin (`tauri-plugin-wdio-webdriver`);
+   the inverted tree (`-i harvey-app`, the only one that lists the root package's own features) shows no `harvey-app`
+   feature `e2e`; `strings` finds in the main binary neither `webdriver`, nor the plugin's crate name (`-` or `_`
+   spelling), nor the e2e identifier `com.harvey.e2e.dev`. Local paths (the checkout's own, which may be a worktree
+   named after a feature) are dropped before matching. `build.sh` doesn't support `--debug` builds.
+   This is the last of four guards against shipping the e2e test build (ADR-005): `harvey-app` also refuses it at
+   compile time (`compile_error!` on `e2e` without `debug_assertions`), in `build.rs` (release profile or an identifier
+   other than `com.harvey.e2e.dev`) and at start-up (identifier check in `run()`). If the plugin changes, update
+   `E2E_PLUGIN_PATTERN` in `40-verify.sh`.
 7. Code signature status (see below).
 8. Prints the bundle tree.
 

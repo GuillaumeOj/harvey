@@ -1,0 +1,131 @@
+// How the `e2e` build hands its config to tauri-build and `generate_context!` (both merge the `TAURI_CONFIG` env
+// var over `tauri.conf.json`). `build.rs` includes this file (plain `serde_json`, no `crate::` paths, no inner doc
+// comment); the lib compiles it for its tests only.
+
+/// RFC 7396 JSON merge patch: the merge Tauri applies to `TAURI_CONFIG` (`json_patch::merge`). Objects merge key by
+/// key, `null` removes a key, anything else (arrays included) replaces.
+pub fn merge_patch(target: &mut serde_json::Value, patch: &serde_json::Value) {
+    let serde_json::Value::Object(patch) = patch else {
+        *target = patch.clone();
+        return;
+    };
+    if !target.is_object() {
+        *target = serde_json::Value::Object(serde_json::Map::new());
+    }
+    if let serde_json::Value::Object(target) = target {
+        for (key, value) in patch {
+            if value.is_null() {
+                target.remove(key);
+            } else {
+                merge_patch(
+                    target.entry(key.clone()).or_insert(serde_json::Value::Null),
+                    value,
+                );
+            }
+        }
+    }
+}
+
+/// The inline config of the e2e build: the `tauri.e2e.conf.json` overlay, then a `TAURI_CONFIG` given from outside
+/// (it wins, as it does for Tauri, and the identifier guard then judges the result), then, when `ui/dist` is not
+/// built, `build.frontendDist` pointing at a placeholder page so `--all-features` checks compile anywhere.
+pub fn e2e_inline_config(
+    overlay: &serde_json::Value,
+    external: Option<&serde_json::Value>,
+    placeholder_dist: Option<&str>,
+) -> serde_json::Value {
+    let mut inline = overlay.clone();
+    if let Some(external) = external {
+        merge_patch(&mut inline, external);
+    }
+    if let Some(dist) = placeholder_dist {
+        merge_patch(
+            &mut inline,
+            &serde_json::json!({ "build": { "frontendDist": dist } }),
+        );
+    }
+    inline
+}
+
+/// The identifier Tauri ends up with: `tauri.conf.json` merged with the inline config.
+pub fn effective_identifier(
+    base: &serde_json::Value,
+    inline: &serde_json::Value,
+) -> Option<String> {
+    let mut config = base.clone();
+    merge_patch(&mut config, inline);
+    config.get("identifier")?.as_str().map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::e2e_guard::E2E_IDENTIFIER;
+
+    fn read(name: &str) -> serde_json::Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn merge_patch_follows_rfc_7396() {
+        let mut target = json!({ "a": { "b": 1, "c": 2 }, "list": [1, 2], "gone": true });
+        merge_patch(
+            &mut target,
+            &json!({ "a": { "b": 3 }, "list": [9], "gone": null, "new": "x" }),
+        );
+        assert_eq!(
+            target,
+            json!({ "a": { "b": 3, "c": 2 }, "list": [9], "new": "x" })
+        );
+    }
+
+    #[test]
+    fn the_overlay_is_the_e2e_identity() {
+        let overlay = read("tauri.e2e.conf.json");
+        let inline = e2e_inline_config(&overlay, None, None);
+        assert_eq!(
+            effective_identifier(&read("tauri.conf.json"), &inline).as_deref(),
+            Some(E2E_IDENTIFIER)
+        );
+        assert_eq!(overlay["productName"], "Harvey E2E");
+        let windows = overlay["app"]["windows"].as_array().unwrap();
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0]["label"], crate::MAIN_WINDOW);
+        assert_eq!(
+            windows[0]["title"], "Harvey",
+            "the smoke spec asserts this title"
+        );
+        assert_eq!(windows[0]["incognito"], true);
+        assert_eq!(
+            windows[0]["create"], false,
+            "run() builds the main window itself"
+        );
+    }
+
+    #[test]
+    fn an_outside_identifier_wins_so_the_guard_sees_it() {
+        let inline = e2e_inline_config(
+            &read("tauri.e2e.conf.json"),
+            Some(&json!({ "identifier": "com.harvey" })),
+            None,
+        );
+        assert_eq!(
+            effective_identifier(&read("tauri.conf.json"), &inline).as_deref(),
+            Some("com.harvey")
+        );
+    }
+
+    #[test]
+    fn the_placeholder_replaces_the_frontend_dist_only() {
+        let inline =
+            e2e_inline_config(&read("tauri.e2e.conf.json"), None, Some("/tmp/placeholder"));
+        assert_eq!(
+            inline["build"],
+            json!({ "frontendDist": "/tmp/placeholder" })
+        );
+        assert_eq!(inline["identifier"], E2E_IDENTIFIER);
+    }
+}
