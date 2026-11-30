@@ -1,8 +1,8 @@
 # CI for Harvey.
 #
 # One workflow, one set of required checks (see docs/ci.md): `build-macos`
-# (#23) and the lint, dependency, brand and test jobs (#21). Later issues add
-# their jobs here (#22, #28, #32, #88).
+# (#23), the lint, dependency, brand and test jobs (#21) and `e2e` (#28).
+# Later issues add their jobs here (#22, #32, #88).
 # `sign-notarize` is NOT here: it lives in a separate, tag-only workflow (#117),
 # so no secret is ever reachable from this one.
 name: CI
