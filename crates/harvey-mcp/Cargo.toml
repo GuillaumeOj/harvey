@@ -10,6 +10,7 @@ workspace = true
 
 [features]
 fake-platform = ["harvey-core/fake-platform"]
+dev-ids = ["harvey-core/dev-ids"]
 
 # SPIKE(#27): `src/lib.rs`, `src/spike/` and the `harvey-mcp-spike` / `harvey-mcp-launcher`
 # binaries are throwaway spike code. The production `harvey-mcp` binary (`src/main.rs`) uses none

@@ -14,6 +14,7 @@ crate-type = ["lib", "staticlib"]
 [features]
 default = ["spike-async"]
 fake-platform = ["harvey-core/fake-platform"]
+dev-ids = ["harvey-core/dev-ids"]
 # Builds the pinned `uniffi-bindgen` binary (same uniffi version as the library).
 bindgen = ["uniffi/cli"]
 # SPIKE(#26): runtime variants. A (default) = sqlx + tokio current_thread; B = sync rusqlite.

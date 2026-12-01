@@ -4,8 +4,8 @@
 //!
 //! Allowed workspace dependencies: none.
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn skeleton_compiles() {}
-}
+pub mod error;
+pub mod paths;
+
+pub use error::DbError;
+pub use paths::{Channel, DataDir, LocalDir};
