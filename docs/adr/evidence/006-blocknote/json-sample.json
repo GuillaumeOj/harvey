@@ -1,0 +1,566 @@
+[
+  {
+    "id": "2b03f328-9f1f-4327-b463-0c788e9dce5d",
+    "type": "heading",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left",
+      "level": 1,
+      "isToggleable": false
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Note de dossier — exemple",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "b5c63368-e8b9-4635-975e-4346ac5ccbaa",
+    "type": "paragraph",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Texte ",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "gras",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "text",
+        "text": ", ",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "italique",
+        "styles": {
+          "italic": true
+        }
+      },
+      {
+        "type": "text",
+        "text": ", ",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "souligné",
+        "styles": {
+          "underline": true
+        }
+      },
+      {
+        "type": "text",
+        "text": ", ",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "barré",
+        "styles": {
+          "strike": true
+        }
+      },
+      {
+        "type": "text",
+        "text": ", ",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "code",
+        "styles": {
+          "code": true
+        }
+      },
+      {
+        "type": "text",
+        "text": ", ",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "couleur",
+        "styles": {
+          "textColor": "blue"
+        }
+      },
+      {
+        "type": "text",
+        "text": " et ",
+        "styles": {}
+      },
+      {
+        "type": "link",
+        "href": "https://exemple.test/dossier",
+        "content": [
+          {
+            "type": "text",
+            "text": "un lien",
+            "styles": {}
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "text": ". Avec ",
+        "styles": {}
+      },
+      {
+        "type": "mention",
+        "props": {
+          "entity": "person",
+          "id": "0b7e5c1a-0000-4000-8000-000000000001",
+          "label": "Camille Fictive"
+        }
+      },
+      {
+        "type": "text",
+        "text": ", ",
+        "styles": {}
+      },
+      {
+        "type": "mention",
+        "props": {
+          "entity": "company",
+          "id": "0b7e5c1a-0000-4000-8000-00000000000b",
+          "label": "Société Alpha Fictive"
+        }
+      },
+      {
+        "type": "text",
+        "text": " et ",
+        "styles": {}
+      },
+      {
+        "type": "mention",
+        "props": {
+          "entity": "matter",
+          "id": "0b7e5c1a-0000-4000-8000-000000000015",
+          "label": "Lambert c/ Orpheline"
+        }
+      },
+      {
+        "type": "text",
+        "text": ", audience le ",
+        "styles": {}
+      },
+      {
+        "type": "date",
+        "props": {
+          "date": "2027-03-12"
+        }
+      },
+      {
+        "type": "text",
+        "text": ".",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "3c60522c-1a98-46d0-8567-f23f7beb13ea",
+    "type": "heading",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left",
+      "level": 2,
+      "isToggleable": false
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Listes",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "2c0dc8c1-ce71-4a6e-bf89-bfdb64bd2a8b",
+    "type": "bulletListItem",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Puce",
+        "styles": {}
+      }
+    ],
+    "children": [
+      {
+        "id": "aec764d9-5f1c-41f7-856c-5e54aff96beb",
+        "type": "bulletListItem",
+        "props": {
+          "backgroundColor": "default",
+          "textColor": "default",
+          "textAlignment": "left"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Puce imbriquée",
+            "styles": {}
+          }
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "id": "db32cdca-3a50-4cd7-9959-6548829e38fb",
+    "type": "numberedListItem",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Premier",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "f55c40d3-b374-4481-9444-dae2a140afbe",
+    "type": "numberedListItem",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Second",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "a1c556d2-a852-4b1c-accf-b063fe8d7d98",
+    "type": "checkListItem",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left",
+      "checked": true
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Tâche faite",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "a2ccbddc-0314-4be8-8d43-acea3d6f4981",
+    "type": "checkListItem",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left",
+      "checked": false
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Tâche à faire",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "ac1c150e-091a-4ea5-843c-8f5d6a3e8504",
+    "type": "toggleListItem",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Élément repliable",
+        "styles": {}
+      }
+    ],
+    "children": [
+      {
+        "id": "b93719ba-f90c-4c8e-904b-5c57e2ddbf42",
+        "type": "paragraph",
+        "props": {
+          "backgroundColor": "default",
+          "textColor": "default",
+          "textAlignment": "left"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Contenu replié.",
+            "styles": {}
+          }
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "id": "30a06e87-5dc3-4b48-be4b-cff4c0615180",
+    "type": "heading",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left",
+      "level": 3,
+      "isToggleable": false
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Blocs",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "60247080-3a54-485d-82cc-4a3344b55366",
+    "type": "quote",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "« Citation d'une pièce du dossier. »",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "2b20b211-f3d3-43fd-9377-7183f9b6a6be",
+    "type": "callout",
+    "props": {
+      "variant": "info"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Encadré information.",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "6154bacd-d3c3-44f2-9125-681d355a8c82",
+    "type": "callout",
+    "props": {
+      "variant": "warning"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Encadré attention.",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "636f29bc-52f4-4d7c-bf32-eb316207d903",
+    "type": "callout",
+    "props": {
+      "variant": "success"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Encadré succès.",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "f9281944-e19f-47a1-8ca2-41bce2e65ad9",
+    "type": "callout",
+    "props": {
+      "variant": "error"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Encadré erreur.",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "6f4cb15c-7f63-42e8-910c-47cd0b3d9c2e",
+    "type": "codeBlock",
+    "props": {
+      "language": "typescript"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "const delai = \"un mois\";",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "744381bd-abce-4d00-ab4e-22aa30fbe643",
+    "type": "table",
+    "props": {
+      "textColor": "default"
+    },
+    "content": {
+      "type": "tableContent",
+      "columnWidths": [
+        null,
+        null
+      ],
+      "rows": [
+        {
+          "cells": [
+            {
+              "type": "tableCell",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Échéance",
+                  "styles": {
+                    "bold": true
+                  }
+                }
+              ],
+              "props": {
+                "colspan": 1,
+                "rowspan": 1,
+                "backgroundColor": "default",
+                "textColor": "default",
+                "textAlignment": "left"
+              }
+            },
+            {
+              "type": "tableCell",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Action",
+                  "styles": {
+                    "bold": true
+                  }
+                }
+              ],
+              "props": {
+                "colspan": 1,
+                "rowspan": 1,
+                "backgroundColor": "default",
+                "textColor": "default",
+                "textAlignment": "left"
+              }
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "type": "tableCell",
+              "content": [
+                {
+                  "type": "date",
+                  "props": {
+                    "date": "2027-03-12"
+                  }
+                }
+              ],
+              "props": {
+                "colspan": 1,
+                "rowspan": 1,
+                "backgroundColor": "default",
+                "textColor": "default",
+                "textAlignment": "left"
+              }
+            },
+            {
+              "type": "tableCell",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Dépôt des conclusions",
+                  "styles": {}
+                }
+              ],
+              "props": {
+                "colspan": 1,
+                "rowspan": 1,
+                "backgroundColor": "default",
+                "textColor": "default",
+                "textAlignment": "left"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "children": []
+  },
+  {
+    "id": "66890c99-2ec7-4246-9a9b-d775735a0d8e",
+    "type": "divider",
+    "props": {},
+    "children": []
+  },
+  {
+    "id": "a05cf940-c30a-4948-90f2-d5d2883ac2b1",
+    "type": "paragraph",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Fin de l'exemple.",
+        "styles": {}
+      }
+    ],
+    "children": []
+  }
+]

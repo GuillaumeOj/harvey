@@ -16,7 +16,9 @@
       "!ui/src/bindings.ts",
       "!.claude",
       "!.orchestrator",
-      "!e2e/artifacts"
+      "!e2e/artifacts",
+      "!ui/spike/fixtures/paste/*.html",
+      "!ui/spike/fixtures/paste/*.txt"
     ]
   },
   "formatter": {

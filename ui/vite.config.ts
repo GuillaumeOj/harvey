@@ -1,13 +1,29 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+/** Exact BlockNote versions pinned in package.json, shown in the spike's self-test report (#29). */
+function blocknoteVersions(): Record<string, string> {
+  const pkg = JSON.parse(readFileSync(here("./package.json"), "utf8")) as { devDependencies?: Record<string, string> };
+  return Object.fromEntries(
+    Object.entries(pkg.devDependencies ?? {}).filter(([name]) => name.startsWith("@blocknote/")),
+  );
+}
+
 // Loaded by the Tauri WKWebView (macOS 14+): devUrl http://localhost:1420, frontendDist ui/dist (#19).
-export default defineConfig({
+// `--mode spike` (spike #29) also builds the dev-only BlockNote screen `spike/editor.html` into `dist-spike/`;
+// the default build input stays `index.html` only.
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    alias: { "@": here("./src") },
+  },
+  define: {
+    __BLOCKNOTE_VERSIONS__: JSON.stringify(blocknoteVersions()),
   },
   clearScreen: false,
   envPrefix: "HARVEY_",
@@ -21,6 +37,12 @@ export default defineConfig({
   },
   build: {
     target: "safari17",
+    ...(mode === "spike" && {
+      outDir: "dist-spike",
+      rolldownOptions: {
+        input: { main: here("./index.html"), spike: here("./spike/editor.html") },
+      },
+    }),
   },
   test: {
     environment: "jsdom",
@@ -30,9 +52,11 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov"],
+      // `spike/` (the BlockNote spike, #29) is outside the coverage scope on purpose: it is a dev-only test bench
+      // that is never shipped. Its paste filter and serialiser still have Vitest tests (`spike/**/*.test.ts`).
       include: ["src/**"],
       exclude: ["src/bindings.ts", "src/components/ui/**", "src/main.tsx", "src/test/**", "src/**/*.css"],
       thresholds: { lines: 90, statements: 90, functions: 90, branches: 90 },
     },
   },
-});
+}));
