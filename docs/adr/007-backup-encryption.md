@@ -507,7 +507,9 @@ Follow-ups:
     `PRAGMA integrity_check` → hash the snapshot (`db_sha256`) → ustar
     (`manifest.json`, `harvey.sqlite`) → age (X25519 + `harvey-v1` stanza)
     → hidden temp file in the destination → `fsync` → rename; the temp file
-    is deleted on any error;
+    is deleted on any error; the database is hashed again while it is
+    archived, and a digest that differs from `db_sha256` fails the backup
+    (as in the spike), so a backup that cannot be restored is never written;
   - `age = "=0.11.5"` and `age-core` move from dev-dependencies to
     `harvey-backup`'s dependencies once the advisory ignores are approved;
     the spike example is deleted;

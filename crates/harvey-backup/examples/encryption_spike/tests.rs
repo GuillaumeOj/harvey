@@ -190,6 +190,24 @@ fn round_trip(scheme: &Scheme, len: usize) {
     assert_eq!(listing(&fx.path("restored")), ["harvey.sqlite"]);
 }
 
+/// An archive of exactly 4 segments, so the last chunk is full and sealed as
+/// last: 5 blocks of 512 bytes besides the database (manifest header, the
+/// manifest itself, under 512 bytes, database header, two end-of-archive
+/// blocks).
+fn round_trip_whole_segments(scheme: &Scheme) {
+    let fx = Fixture::new(4 * SEGMENT - 5 * 512);
+    let bytes = fx.encrypt(scheme);
+    assert_eq!(
+        bytes.len() - scheme.payload_start(&bytes),
+        4 * CHUNK,
+        "the archive is not 4 whole segments"
+    );
+    scheme
+        .decrypt(&fx.backup(), &fx.restored(), &fx.path("tmp"))
+        .unwrap();
+    assert_eq!(std::fs::read(fx.restored()).unwrap(), fx.plain);
+}
+
 fn expect_failure(
     scheme: &Scheme,
     mutate: impl FnOnce(&Scheme, &mut Vec<u8>),
@@ -250,7 +268,7 @@ macro_rules! both_options {
 both_options! {
     round_trip_gives_identical_bytes_and_db_sha256 => |s| round_trip(&s, FIXTURE_LEN);
     round_trip_empty_database => |s| round_trip(&s, 0);
-    round_trip_archive_of_whole_segments => |s| round_trip(&s, 4 * SEGMENT - 4 * 512);
+    round_trip_archive_of_whole_segments => |s| round_trip_whole_segments(&s);
     flipped_header_byte_fails => |s| expect_failure(&s, |s, b| flip_header(s, b), &SpikeError::Authentication);
     flipped_middle_chunk_byte_fails => |s| expect_failure(&s, |s, b| flip_middle_chunk(s, b), &SpikeError::Authentication);
     flipped_last_chunk_byte_fails => |s| expect_failure(&s, |s, b| flip_last_chunk(s, b), &SpikeError::Authentication);
@@ -458,17 +476,49 @@ fn option_b_newer_format_version_is_refused() {
 
 #[test]
 fn option_b_wrong_recovery_key_text_is_refused_before_decryption() {
+    let scheme = Scheme::b();
     let fx = Fixture::new(1_000);
-    let key = RecoveryKey::generate().unwrap();
+    fx.encrypt(&scheme);
+    let Scheme::B(key) = &scheme else {
+        unreachable!()
+    };
     let text = key.encode();
     let mut typo: Vec<char> = text.chars().collect();
     typo[0] = if typo[0] == 'Z' { 'Y' } else { 'Z' };
     let typo: String = typo.into_iter().collect();
-    assert_eq!(
-        RecoveryKey::decode(&typo).unwrap_err(),
-        SpikeError::InvalidRecoveryKey("checksum mismatch")
-    );
+    let key_file = fx.path("typo.txt");
+    std::fs::write(&key_file, &typo).unwrap();
+    let error = crate::cli::decrypt(
+        crate::cli::Opt::B,
+        &key_file,
+        &fx.backup(),
+        &fx.restored(),
+        &fx.path("tmp"),
+    )
+    .unwrap_err();
+    assert_eq!(error, SpikeError::InvalidRecoveryKey("checksum mismatch"));
     fx.assert_no_plaintext_left();
+}
+
+#[test]
+fn option_b_reader_keeps_failing_after_an_authentication_error() {
+    use std::io::{ErrorKind, Read as _, Write as _};
+
+    let key = RecoveryKey::generate().unwrap();
+    let mut writer = opt_b::SegmentWriter::new(Vec::new(), &key).unwrap();
+    writer.write_all(&[7_u8; 1_000]).unwrap();
+    let mut bytes = writer.finish().unwrap();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0x01;
+    let mut reader = opt_b::SegmentReader::new(bytes.as_slice(), &key).unwrap();
+    let mut out = [0_u8; 64];
+    // The second read must not hand out the ciphertext left in the buffer.
+    for _ in 0..2 {
+        assert_eq!(
+            reader.read(&mut out).unwrap_err().kind(),
+            ErrorKind::InvalidData
+        );
+    }
 }
 
 #[test]

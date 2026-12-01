@@ -13,7 +13,8 @@ code is #62, which deletes this spike.
 - Coverage: excluded explicitly by `COV_IGNORE` in `.github/workflows/ci.yml`
   (`SPIKE(#30)`).
 - `unsafe` (the `wait4(2)` call in `bench`, the Security framework calls in
-  `keychain`) stays in this example (`#![allow(unsafe_code)]` here only), and
+  `keychain`) stays in this example (`#[allow(unsafe_code)]` on those two
+  module declarations in `../encryption_spike.rs` only), and
   every block has a `// SAFETY:` comment.
 - Evidence: `docs/adr/evidence/007-backup/`.
 
