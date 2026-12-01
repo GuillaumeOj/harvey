@@ -269,7 +269,9 @@ jobs:
       MACOS_ONLY_CRATES: harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app
       # SPIKE(#27): throwaway harvey-mcp spike code (ADR-004), excluded from coverage until #111
       # deletes it. Passed to both `cargo llvm-cov` calls. Matches spike paths only.
-      COV_IGNORE: 'crates/harvey-mcp/(src/spike/|src/lib\.rs$|src/bin/harvey-mcp-(spike|launcher)\.rs$)'
+      # SPIKE(#30): the backup encryption spike example (ADR-007), run by `cargo test` (`test = true`) and
+      # excluded here explicitly; #62 deletes it. The gate only counts `src/` files, this keeps it out of the reports.
+      COV_IGNORE: 'crates/harvey-mcp/(src/spike/|src/lib\.rs$|src/bin/harvey-mcp-(spike|launcher)\.rs$)|crates/harvey-backup/examples/encryption_spike'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
