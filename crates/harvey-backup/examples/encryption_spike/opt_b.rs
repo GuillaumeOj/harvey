@@ -291,12 +291,9 @@ impl<R: Read> Read for SegmentReader<R> {
                 Ok(true) => {}
                 Ok(false) => return Ok(0),
                 Err(error) => {
-                    // A failed open leaves the ciphertext in `buffer`: drop it
-                    // and refuse every later read.
+                    // A failed open leaves the ciphertext in `buffer`: refuse
+                    // every later read so it is never handed out.
                     self.failed = true;
-                    self.stream = None;
-                    self.buffer.clear();
-                    self.pos = 0;
                     return Err(error);
                 }
             }

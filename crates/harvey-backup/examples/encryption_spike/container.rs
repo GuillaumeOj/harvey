@@ -69,21 +69,12 @@ impl SnapshotInfo {
 
 /// Hashes `path` in one streaming pass. Returns the hex digest and the length.
 pub fn hash_file(path: &Path) -> Result<(String, u64)> {
-    let mut file = File::open(path)?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0_u8; COPY_BUFFER];
-    let mut len = 0_u64;
-    loop {
-        let n = match file.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(n) => n,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(e.into()),
-        };
-        hasher.update(&buffer[..n]);
-        len += n as u64;
-    }
-    Ok((hex(&hasher.finalize()), len))
+    let mut reader = HashingReader {
+        inner: BufReader::with_capacity(COPY_BUFFER, File::open(path)?),
+        hasher: Sha256::new(),
+    };
+    let len = io::copy(&mut reader, &mut io::sink())?;
+    Ok((hex(&reader.hasher.finalize()), len))
 }
 
 /// Writes the two-entry archive into `out` (the encrypting writer) and returns
@@ -248,7 +239,7 @@ fn check_entry<R: Read>(entry: &tar::Entry<'_, R>, expected: &str) -> Result<()>
     Ok(())
 }
 
-/// Hashes what `tar` reads from the snapshot, to check it against the first pass.
+/// A reader that hashes what passes through it (both passes over the snapshot).
 struct HashingReader<R> {
     inner: R,
     hasher: Sha256,

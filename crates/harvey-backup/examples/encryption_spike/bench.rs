@@ -15,11 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
-use zeroize::Zeroizing;
-
-use crate::cli::{Opt, gen_random, write_key_file};
-use crate::opt_a::AgeKey;
-use crate::recovery::RecoveryKey;
+use crate::cli::{Opt, ensure_key_file, gen_random};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Timer {
@@ -100,7 +96,7 @@ pub fn run(sizes: &[u64], runs: usize, dir: &Path, timer: Timer) -> Result<(), S
     // Keys are written up front, so the first timed `encrypt` does not also
     // generate and `fsync` its key file.
     for opt in [Opt::A, Opt::B] {
-        write_key(opt, &key_path(opt))?;
+        ensure_key_file(opt, &key_path(opt)).map_err(|e| format!("key: {e}"))?;
     }
     let mut rows = Vec::new();
 
@@ -144,18 +140,6 @@ pub fn run(sizes: &[u64], runs: usize, dir: &Path, timer: Timer) -> Result<(), S
     }
     print_table(&rows, runs);
     Ok(())
-}
-
-/// Writes a fresh key file for `opt` (mode 0600), as `encrypt` would.
-fn write_key(opt: Opt, path: &Path) -> Result<(), String> {
-    let text = match opt {
-        Opt::A => AgeKey::generate().to_identity_file(),
-        Opt::B => {
-            let key = RecoveryKey::generate().map_err(|e| format!("key: {e}"))?;
-            Zeroizing::new(format!("{}\n", key.encode().as_str()))
-        }
-    };
-    write_key_file(path, &text).map_err(|e| format!("key: {e}"))
 }
 
 fn child(

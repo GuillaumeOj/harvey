@@ -509,7 +509,9 @@ Follow-ups:
     → hidden temp file in the destination → `fsync` → rename; the temp file
     is deleted on any error; the database is hashed again while it is
     archived, and a digest that differs from `db_sha256` fails the backup
-    (as in the spike), so a backup that cannot be restored is never written;
+    (as in the spike), so a backup that cannot be restored is never written.
+    That costs one more SHA-256 pass over the snapshot (not measured: the
+    benchmark evidence predates it);
   - `age = "=0.11.5"` and `age-core` move from dev-dependencies to
     `harvey-backup`'s dependencies once the advisory ignores are approved;
     the spike example is deleted;
@@ -544,21 +546,19 @@ Follow-ups:
 
 ## Alternatives considered
 
-- **B. AES-256-GCM STREAM (`aes-gcm` 0.10.3)**: works, fastest with the ARMv8
-  flags (up to 802 MB/s), lighter (+13 crates), no advisory. Rejected: every
-  part of the format (header, key wrap, nonce prefix, recovery-key encoding)
-  is Harvey's own, to specify, audit and keep readable forever, with no
-  outside tool to decrypt a backup if Harvey is gone. Its speed advantage
-  does not matter at Harvey's sizes, and without the `--cfg` flags (or
-  `aes-gcm` 0.11) it is the slower option.
+- **B. AES-256-GCM STREAM (`aes-gcm` 0.10.3)**: works, lighter, no
+  advisory, fastest with the ARMv8 flags (see [Comparison](#comparison)).
+  Rejected: every part of the format (header, key wrap, nonce prefix,
+  recovery-key encoding) is Harvey's own, to specify, audit and keep
+  readable forever, with no outside tool to decrypt a backup if Harvey is
+  gone.
 - **`ring` / `aws-lc-rs`** (on paper): both pass the licence allowlist, but
   need a C compiler, add a C supply chain, and have no streaming AEAD API, so
   Harvey would still hand-roll STREAM as in B. Nothing gained over B.
-- **`age` 0.12.1**: same file format, but +16 crates for unused recipient
-  types and RUSTSEC-2026-0387 (`crypto-bigint` timing), which cannot be
-  argued away like the 0.11.5 findings.
-- **Passphrase (scrypt) recipient** as the recovery path: forbidden next to
-  another recipient by the age spec; a passphrase-only file would need the
+- **`age` 0.12.1**: see [Decision](#decision) (RUSTSEC-2026-0387, which
+  cannot be argued away like the 0.11.5 findings).
+- **Passphrase (scrypt) recipient** as the recovery path: see
+  [Recovery key](#recovery-key); a passphrase-only file would also need the
   passphrase for every automatic backup.
 - **Key id only in the backup log** (no custom stanza): kept as the fallback
   path (try every stored identity), but a self-describing file is simpler
@@ -623,4 +623,4 @@ Follow-ups:
 - **M1 throughput**: measured on an M3 only. Optional re-run by the user;
   not decision-relevant given the margins.
 - **Data-protection keychain via a Developer ID provisioning profile**:
-  revisit with #116 if the login-keychain prompt is judged too weak.
+  see [Alternatives](#alternatives-considered); revisit with #116.

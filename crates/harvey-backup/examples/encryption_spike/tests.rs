@@ -171,9 +171,9 @@ fn listing(dir: &Path) -> Vec<String> {
 /// 3 full segments + a bit: the archive spans 4 chunks.
 const FIXTURE_LEN: usize = 3 * SEGMENT + 5_000;
 
-fn round_trip(scheme: &Scheme, len: usize) {
+fn round_trip(scheme: &Scheme, len: usize) -> Vec<u8> {
     let fx = Fixture::new(len);
-    fx.encrypt(scheme);
+    let bytes = fx.encrypt(scheme);
     let manifest = scheme
         .decrypt(&fx.backup(), &fx.restored(), &fx.path("tmp"))
         .unwrap();
@@ -188,6 +188,7 @@ fn round_trip(scheme: &Scheme, len: usize) {
         "temp file left after success"
     );
     assert_eq!(listing(&fx.path("restored")), ["harvey.sqlite"]);
+    bytes
 }
 
 /// An archive of exactly 4 segments, so the last chunk is full and sealed as
@@ -195,17 +196,12 @@ fn round_trip(scheme: &Scheme, len: usize) {
 /// manifest itself, under 512 bytes, database header, two end-of-archive
 /// blocks).
 fn round_trip_whole_segments(scheme: &Scheme) {
-    let fx = Fixture::new(4 * SEGMENT - 5 * 512);
-    let bytes = fx.encrypt(scheme);
+    let bytes = round_trip(scheme, 4 * SEGMENT - 5 * 512);
     assert_eq!(
         bytes.len() - scheme.payload_start(&bytes),
         4 * CHUNK,
         "the archive is not 4 whole segments"
     );
-    scheme
-        .decrypt(&fx.backup(), &fx.restored(), &fx.path("tmp"))
-        .unwrap();
-    assert_eq!(std::fs::read(fx.restored()).unwrap(), fx.plain);
 }
 
 fn expect_failure(
@@ -266,8 +262,8 @@ macro_rules! both_options {
 }
 
 both_options! {
-    round_trip_gives_identical_bytes_and_db_sha256 => |s| round_trip(&s, FIXTURE_LEN);
-    round_trip_empty_database => |s| round_trip(&s, 0);
+    round_trip_gives_identical_bytes_and_db_sha256 => |s| drop(round_trip(&s, FIXTURE_LEN));
+    round_trip_empty_database => |s| drop(round_trip(&s, 0));
     round_trip_archive_of_whole_segments => |s| round_trip_whole_segments(&s);
     flipped_header_byte_fails => |s| expect_failure(&s, |s, b| flip_header(s, b), &SpikeError::Authentication);
     flipped_middle_chunk_byte_fails => |s| expect_failure(&s, |s, b| flip_middle_chunk(s, b), &SpikeError::Authentication);
