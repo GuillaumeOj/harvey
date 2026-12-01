@@ -1,0 +1,21 @@
+## server, group-container path (terminal, sandboxed shell)
+harvey-mcp-spike: cwd=~/dev/harvey.worktrees/spike-harvey-mcp-opening-the-app-group-d/back-1
+harvey-mcp-spike: home_env=matches-getpwuid
+harvey-mcp-spike: path_env=<redacted list, see note>
+harvey-mcp-spike: parent_process=shell
+harvey-mcp-spike: signature_probe=19ms
+harvey-mcp-spike: signature=adhoc
+harvey-mcp-spike: signature_linker_signed=false
+harvey-mcp-spike: signature_team_identifier=not-set
+harvey-mcp-spike: entitlement_application_groups=true
+harvey-mcp-spike: team_id_compiled=true
+harvey-mcp-spike: db_source=group-container
+harvey-mcp-spike: db_path=~/Library/Group Containers/<TeamID>.com.harvey.dev/Harvey/spike.sqlite
+harvey-mcp-spike: db_exists=false
+harvey-mcp-spike: container_api=nil
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"harvey-mcp-spike","version":"0.1.0"}}}
+harvey-mcp-spike: server=ready
+harvey-mcp-spike: tool_call=spike_ping
+harvey-mcp-spike: tool_result=error
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"Base Harvey introuvable. Ouvrez Harvey."}],"isError":true}}
+harvey-mcp-spike: server_stopped=closed

@@ -1,0 +1,24 @@
+# Server connection mode vs WAL sidecar files, no writer open (seed exited, WAL checkpointed)
+# SQLite 3.54.1 (sqlx 0.9.1 sqlite-bundled), macOS 27.0.1
+## HARVEY_SPIKE_READ_ONLY=0; before: spike.sqlite 
+harvey-mcp-spike: db_open_mode=rw-query-only
+harvey-mcp-spike: db_journal_wal=true
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"row_count\":3,\"schema_version\":1}"}],"structuredContent":{"row_count":3,"schema_version":1},"isError":false}}
+after: -rw-r--r--@ spike.sqlite 
+## HARVEY_SPIKE_READ_ONLY=1; before: spike.sqlite 
+harvey-mcp-spike: db_open_mode=read-only
+harvey-mcp-spike: db_journal_wal=true
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"row_count\":3,\"schema_version\":1}"}],"structuredContent":{"row_count":3,"schema_version":1},"isError":false}}
+after: -rw-r--r--@ spike.sqlite -rw-r--r--@ spike.sqlite-shm -rw-r--r--@ spike.sqlite-wal 
+## both modes, directory not writable (chmod 555), no sidecars present
+### HARVEY_SPIKE_READ_ONLY=0
+harvey-mcp-spike: db_open_mode=rw-query-only
+harvey-mcp-spike: db_error_stage=journal_mode
+harvey-mcp-spike: db_error_code=1544
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"Base Harvey indisponible. Réessayez dans un instant."}],"isError":true}}
+### HARVEY_SPIKE_READ_ONLY=1
+harvey-mcp-spike: db_open_mode=read-only
+harvey-mcp-spike: db_error_stage=journal_mode
+harvey-mcp-spike: db_error_code=1544
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"Base Harvey indisponible. Réessayez dans un instant."}],"isError":true}}
+# 1544 = SQLITE_READONLY_DIRECTORY

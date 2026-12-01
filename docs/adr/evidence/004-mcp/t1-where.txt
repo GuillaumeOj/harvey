@@ -1,0 +1,5 @@
+## where (ad-hoc, fake team, no HARVEY_DATA_DIR)
+~/Library/Group Containers/<TeamID>.com.harvey.dev/Harvey/spike.sqlite
+source: group-container, exists: false
+container_api: nil
+exit=0

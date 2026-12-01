@@ -33,6 +33,8 @@ thiserror = { version = "=2.0.21" }
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
 libc = { version = "=0.2.191" }
 tempfile = { version = "=3.27.0" }
+# MCP server SDK. Exact pin; no default features (they pull chrono, RUSTSEC-2026-0543).
+rmcp = { version = "=3.12.0", default-features = false, features = ["server", "macros", "transport-io"] }
 
 # Async runtime. Exact pin; features are chosen per crate.
 tokio = { version = "=1.54.1", default-features = false }

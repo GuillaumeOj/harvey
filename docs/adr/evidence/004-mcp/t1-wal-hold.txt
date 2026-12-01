@@ -1,0 +1,24 @@
+## seed
+seeded 3 rows, user_version 1, sqlite 3.54.1, at $HARVEY_DATA_DIR/spike.sqlite
+## ping during hold #1, files: -rw-r--r--@ spike.sqlite -rw-r--r--@ spike.sqlite-shm -rw-r--r--@ spike.sqlite-wal 
+harvey-mcp-spike: db_open_mode=rw-query-only
+harvey-mcp-spike: db_journal_wal=true
+harvey-mcp-spike: tool_result=ok
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"row_count\":5,\"schema_version\":1}"}],"structuredContent":{"row_count":5,"schema_version":1},"isError":false}}
+## ping during hold #2, files: -rw-r--r--@ spike.sqlite -rw-r--r--@ spike.sqlite-shm -rw-r--r--@ spike.sqlite-wal 
+harvey-mcp-spike: db_open_mode=rw-query-only
+harvey-mcp-spike: db_journal_wal=true
+harvey-mcp-spike: tool_result=ok
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"row_count\":7,\"schema_version\":1}"}],"structuredContent":{"row_count":7,"schema_version":1},"isError":false}}
+## ping during hold #3, files: -rw-r--r--@ spike.sqlite -rw-r--r--@ spike.sqlite-shm -rw-r--r--@ spike.sqlite-wal 
+harvey-mcp-spike: db_open_mode=rw-query-only
+harvey-mcp-spike: db_journal_wal=true
+harvey-mcp-spike: tool_result=ok
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"row_count\":8,\"schema_version\":1}"}],"structuredContent":{"row_count":8,"schema_version":1},"isError":false}}
+## hold log
+holding $HARVEY_DATA_DIR/spike.sqlite in WAL mode for 6 s (one row per second)
+done, wrote 6 rows
+## after hold exits: spike.sqlite spike.sqlite-shm spike.sqlite-wal 
+## bump-version 2, then ping
+user_version set to 2
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"Ouvrez Harvey pour mettre à jour"}],"isError":true}}
