@@ -27,9 +27,11 @@ const encoder = new TextEncoder();
 type Progress = (step: string) => void;
 
 /** A paste event carrying `data`, as WebKit delivers one from ⌘V. Falls back when `clipboardData` can't be set. */
-function pasteEvent(data: Record<string, string>): { event: ClipboardEvent; synthetic: boolean } {
+function pasteEvent(data: Record<string, string>, withFiles: boolean): { event: ClipboardEvent; synthetic: boolean } {
   const transfer = new DataTransfer();
   for (const [type, value] of Object.entries(data)) transfer.setData(type, value);
+  // The image a spreadsheet puts next to its HTML: `types` then lists "Files".
+  if (withFiles) transfer.items.add(new File([new Uint8Array(8)], "cellules.png", { type: "image/png" }));
   const event = new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true });
   if (event.clipboardData?.getData("text/plain") === data["text/plain"]) return { event, synthetic: false };
   Object.defineProperty(event, "clipboardData", { value: transfer });
@@ -55,7 +57,7 @@ async function pasteFixture(editor: HarveyEditor, fixture: PasteFixture): Promis
   performance.clearResourceTimings();
   (window as { __harveyPwned?: boolean }).__harveyPwned = false;
   const started = performance.now();
-  const { event, synthetic } = pasteEvent(clipboardData(fixture));
+  const { event, synthetic } = pasteEvent(clipboardData(fixture), Boolean(fixture.withFiles));
   if (synthetic) notes.push("clipboardData posé à la main sur l'événement (ClipboardEventInit ignoré)");
   view?.dom.dispatchEvent(event);
   if (!event.defaultPrevented) notes.push("le collage n'a pas été intercepté par l'éditeur");
@@ -98,7 +100,7 @@ export async function loadFixture(editor: HarveyEditor): Promise<SelfTestReport[
   const { blocks, words } = generateFixture();
   const start = performance.now();
   editor.replaceBlocks(editor.document, toEditorBlocks(blocks));
-  const renderMs = (await afterNextPaint()) - start;
+  const renderMs = (await afterNextPaint()).at - start;
   const document = editor.document;
   const json = toJson(document);
   return {
@@ -119,7 +121,9 @@ async function programmaticLatency(editor: HarveyEditor, position: LatencyPositi
   for (let i = 0; i < LATENCY_SAMPLES; i++) {
     const start = performance.now();
     editor.insertInlineContent("x");
-    samples.push((await afterNextPaint()) - start);
+    // A timed-out sample (hidden window) measures nothing: it is left out, so `n` falls below LATENCY_SAMPLES.
+    const painted = await afterNextPaint();
+    if (!painted.timedOut) samples.push(painted.at - start);
   }
   return { position, ...summarise(samples) };
 }

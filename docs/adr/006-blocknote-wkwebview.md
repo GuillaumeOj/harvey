@@ -18,7 +18,7 @@ and to drops before the page sees them.
 Spike #29 built a dev-only screen (`ui/spike/`, outside `ui/src`, never in the production build) with the
 prototypes the spec asks for, an in-app self-test and a runbook for the checks that need a human at a keyboard.
 
-**Status of the evidence.** Everything that a program can check was checked: 117 Vitest tests in 17 files pass
+**Status of the evidence.** Everything that a program can check was checked: 125 Vitest tests in 17 files pass
 (jsdom), the spike and the production builds succeed, and `tauri.md` reads the pinned Tauri, wry and muda sources.
 The agent sandbox has no window server, so the in-app self-test (CSP violations in the real WKWebView, the
 fixture timings, the synthetic pastes) and every manual check are **not run yet**. They are marked
@@ -145,6 +145,11 @@ Hooks into BlockNote (`ui/spike/editor/guards.ts`):
   would strip the `data-*` attributes that mentions, dates and callouts need. It is still safe against media (the
   schema has none) and against bad links (the link guard), but another app could forge that clipboard type. #50 decides
   whether to keep this trust or to filter it with a variant of the allowlist that keeps those attributes.
+
+- **Files on the clipboard.** Spreadsheets (Excel, Numbers) always put an image of the cells next to `text/html`
+  (WebKit lists it as `Files`); Word and Pages may too. `text/html` is therefore filtered and pasted whatever `Files`
+  says. `Files` with no HTML pastes the plain text if there is any, else nothing: files never become blocks (BlockNote's
+  file handler is disabled).
 
 Known and accepted: `http:` links are dropped (spec §2.4). Word documents and web pages contain many `http:` links,
 so users will see links disappear silently, with the text kept. Proposal for #50: show a one-line notice « N lien(s)
@@ -302,6 +307,9 @@ By issue:
   inside the editor is cancelled by the drop guard; the link guard checks transactions only, so links in stored
   content loaded as `initialContent` must be sanitised on load; the `font` shorthand (`font: italic bold 12px Arial`)
   is not read by the filter.
+- **#50 (editor), known limits left open by the review**: the paste filter's `wrapContent` does not handle nested
+  lists; the JSON sample generator depends on the working directory (`json-sample` cwd); IME detection is
+  Chrome-style (`isComposing` / `key === "Process"`), to confirm against WKWebView's real events in the manual session.
 - **#50 (editor)**: carry the custom code listed in Block set (callout, mention, date, paste filter, drop guard, link guard,
   syntax highlighter); decide the `blocknote/html` trust; complete the French dictionary; replace the default menu so
   undo and redo work; theming per the `ui` notes; lazy-load `@blocknote/code-block`; move the packages to `dependencies`;
@@ -344,7 +352,7 @@ a different editing core, and the ADR would be reopened with a new spike.
 
 - Prototype: `ui/spike/` (screen `ui/spike/editor.html`, editor `ui/spike/editor/`, fixtures `ui/spike/fixtures/`,
   instrument `ui/spike/perf/`, self-test `ui/spike/self-test/`); guard `ui/scripts/check-no-spike.ts`.
-- Tests: `bun run --cwd ui test`: 17 files, 117 tests, all pass (paste filter 28, serialiser 10, guards 12, schema,
+- Tests: `bun run --cwd ui test`: 17 files, 125 tests, all pass (paste filter 28, serialiser 10, guards 17, schema,
   autosave, fixtures, self-test twin, xl guard, JSON sample, app smoke test, no-spike check).
 - `docs/adr/evidence/006-blocknote/tauri.md`: how to run, the CSP the run uses, default menu, drop handler (back).
 - `docs/adr/evidence/006-blocknote/licences.md`: the 88 packages added with licence and size.

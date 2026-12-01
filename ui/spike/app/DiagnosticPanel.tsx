@@ -76,7 +76,8 @@ export function DiagnosticPanel(props: Props) {
           </tbody>
         </table>
         <p className="legende text-muted-foreground">
-          Cible : p95 &lt; {TARGET_MS} ms. Frappes ignorées pendant une composition (IME) : {latency.composing}.
+          Cible : p95 &lt; {TARGET_MS} ms. Frappes ignorées pendant une composition (IME) : {latency.composing}. Sans
+          rendu (fenêtre masquée), exclues : {latency.timedOut}.
         </p>
         <Button variant="outline" size="sm" className="self-start" onClick={props.onResetLatency}>
           Réinitialiser

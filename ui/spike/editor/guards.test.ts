@@ -117,6 +117,59 @@ describe("paste handler", () => {
     expect(json).not.toContain("secret");
   });
 
+  describe("with Files on the clipboard", () => {
+    const table =
+      "<table><tbody><tr><td>Poste</td><td>Montant</td></tr><tr><td>Honoraires</td><td>1 200</td></tr></tbody></table>";
+    const pasteWith = (data: Record<string, string>, types: string[]) => {
+      const editor = makeEditor();
+      const event = dispatchTransfer(editor, "paste", data, types);
+      return { editor, event, json: JSON.stringify(editor.document) };
+    };
+    const noMedia = (json: string) => expect(json).not.toMatch(/"type":"(image|video|audio|file)"/);
+
+    it("pastes the filtered HTML when text/html comes with Files (Excel, Numbers: HTML, text, image)", () => {
+      const { json, event } = pasteWith({ "text/html": table, "text/plain": "Poste\tMontant" }, ["Files"]);
+      expect(event.defaultPrevented).toBe(true);
+      expect(json).toContain('"type":"table"');
+      expect(json).toContain("Honoraires");
+      noMedia(json);
+    });
+
+    it("pastes the filtered HTML whatever the order of the types WebKit reports", () => {
+      const onCapture = vi.fn();
+      const editor = makeEditor({ onClipboard: onCapture });
+      dispatchTransfer(editor, "paste", { "text/html": table, "text/plain": "x" }, ["text/plain", "Files"]);
+      expect(onCapture).toHaveBeenCalledWith(expect.objectContaining({ types: expect.arrayContaining(["Files"]) }));
+      expect(JSON.stringify(editor.document)).toContain("Honoraires");
+    });
+
+    it("inserts nothing for Files alone (image-only copy)", () => {
+      const { editor, event, json } = pasteWith({}, ["Files"]);
+      expect(event.defaultPrevented).toBe(true);
+      expect(editor.document).toHaveLength(1);
+      expect(json).not.toContain('"text":"');
+      noMedia(json);
+    });
+
+    it("pastes the plain text when Files comes with text/plain only", () => {
+      const { json } = pasteWith({ "text/plain": "Montant : 1 200" }, ["Files"]);
+      expect(json).toContain('"text":"Montant : 1 200"');
+      noMedia(json);
+    });
+
+    it("pastes the plain text, not the HTML, inside a code block", () => {
+      const editor = makeEditor();
+      const first = editor.document[0];
+      if (!first) throw new Error("no block");
+      editor.updateBlock(first, { type: "codeBlock" });
+      editor.setTextCursorPosition(first, "end");
+      dispatchTransfer(editor, "paste", { "text/html": table, "text/plain": "a\tb" }, ["Files"]);
+      const json = JSON.stringify(editor.document);
+      expect(json).toContain("a");
+      expect(json).not.toContain('"type":"table"');
+    });
+  });
+
   it("pastes text/plain as text: no Markdown blocks, no HTML; Tiptap paste rules still apply (finding)", () => {
     const editor = makeEditor();
     paste(editor, { "text/plain": '- puce\n**gras** <img src="https://x.test/p.png">' });
