@@ -33,7 +33,9 @@ export const createCalloutBlock = createReactBlockSpec(
             className="harvey-callout-icon"
             title={`${CALLOUT_LABELS[variant]} — cliquer pour passer à « ${CALLOUT_LABELS[next]} »`}
             aria-label={`Encadré ${CALLOUT_LABELS[variant]}, changer le type`}
-            onClick={() => editor.updateBlock(block, { props: { variant: next } })}
+            onClick={() => {
+              if (editor.isEditable) editor.updateBlock(block, { props: { variant: next } });
+            }}
           >
             <Icon aria-hidden="true" />
           </button>

@@ -18,7 +18,8 @@
       "!.orchestrator",
       "!e2e/artifacts",
       "!ui/spike/fixtures/paste/*.html",
-      "!ui/spike/fixtures/paste/*.txt"
+      "!ui/spike/fixtures/paste/*.txt",
+      "!docs/adr/evidence/006-blocknote/json-sample.json"
     ]
   },
   "formatter": {
