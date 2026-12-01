@@ -1,0 +1,7 @@
+# osv-scanner config (job `osv-scan`, docs/ci.md). Any change needs the owner's review (CODEOWNERS).
+# Vulnerabilities found in bun.lock / Cargo.lock fail CI unless ignored here. Upgrade first; an ignore is the exception:
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-01-31          # mandatory, at most 90 days ahead
+# reason = "<why it does not apply / what we wait for>, tracked in #NNN"

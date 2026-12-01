@@ -13,11 +13,12 @@ Job names are the required status checks of `main`. Renaming a job means updatin
 
 | Job | Runner | What it checks |
 | --- | --- | --- |
-| `lint-rust` | `ubuntu-24.04` | `scripts/fmt.sh --check` (pinned nightly rustfmt); clippy with `-D warnings`, once with `--all-features`, once with `--features fake-platform` (fake platform code only: the real macOS code is linted in `test-rust (macos-15)`) |
+| `lint-rust` | `ubuntu-24.04` | `scripts/fmt.sh --check` (pinned nightly rustfmt); clippy with `-D warnings`, once with `--all-features`, once with `--features fake-platform` (fake platform code only: the real macOS code is linted in `test-rust (macos-15)`); `cargo deny --locked check` (advisories, licences, bans, sources: `deny.toml`) |
 | `lint-ui` | `ubuntu-24.04` | `bunx biome ci .`; `bun run --cwd ui typecheck` |
 | `lint-swift` | `xcode-27` (Xcode 27.2) | `scripts/swift-format.sh lint` (pinned swift-format, `--strict`) |
 | `lint-docs` | `ubuntu-24.04` | `bunx markdownlint-cli2`; `scripts/yamllint.sh`; `scripts/sqlfluff.sh lint` |
 | `deps-exact` | `ubuntu-24.04` | `bun scripts/deps-exact.ts`: every dependency, toolchain and action pinned exactly; `bun test scripts/` (tests of `deps-exact` and the coverage gate) |
+| `osv-scan` | `ubuntu-24.04` | `osv-scanner scan source` on `bun.lock` and `Cargo.lock`: fails on any known vulnerability not ignored in `osv-scanner.toml` |
 | `brand` | `ubuntu-24.04` | `bun brand/build-tokens.ts --check`: `brand/generated/` is up to date |
 | `test-rust (ubuntu-24.04)` | `ubuntu-24.04` | Workspace tests with `fake-platform` under `cargo llvm-cov`; per-crate coverage gate; `ui/src/bindings.ts` fresh |
 | `test-rust (macos-15)` | `macos-15` | clippy with `-D warnings` on the macOS-only crates (real platform code); their tests under `cargo llvm-cov`; their coverage gate; `ui/src/bindings.ts` fresh |
@@ -55,6 +56,7 @@ Applied by the repository owner in GitHub (Settings › Branches), from this lis
   - `lint-swift`
   - `lint-docs`
   - `deps-exact`
+  - `osv-scan`
   - `brand`
   - `test-rust (ubuntu-24.04)`
   - `test-rust (macos-15)`
@@ -74,7 +76,11 @@ Run from the repository root, after the setup in [dev-setup.md](dev-setup.md) (`
 scripts/fmt.sh --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo clippy --workspace --all-targets --features fake-platform --locked -- -D warnings
+cargo deny --locked check
 ```
+
+`cargo-deny` is pinned to 0.22.1 in CI (`cargo install --locked cargo-deny@0.22.1`). It needs network for the advisory
+database (github.com). The policy and how to handle a hit are in [dependencies.md](dependencies.md).
 
 `lint-ui`:
 
@@ -104,6 +110,13 @@ scripts/sqlfluff.sh lint
 ```sh
 bun scripts/deps-exact.ts
 bun test scripts/
+```
+
+`osv-scan` (needs network: queries api.osv.dev; osv-scanner 2.7.1, e.g. `brew install osv-scanner` or the
+[release binary](https://github.com/google/osv-scanner/releases/tag/v2.7.1)):
+
+```sh
+osv-scanner scan source --config osv-scanner.toml --lockfile bun.lock --lockfile Cargo.lock
 ```
 
 `brand`:
@@ -227,7 +240,7 @@ Thresholds are never lowered or disabled to make a pull request pass: add tests.
   (#117).
 - Every `uses:` is pinned to a full 40-hex commit SHA with a `# vX.Y.Z` comment; `deps-exact`
   fails on any `uses:` not pinned to a SHA (the comment is a review rule, not checked). Tool
-  versions are pinned in `with:` (`bun-version`, uv `version`, `cargo-llvm-cov@x.y.z`).
+  versions are pinned in `with:` (`bun-version`, uv `version`, `cargo-llvm-cov@x.y.z`, `cargo-deny@x.y.z`, `osv-scanner@x.y.z`).
 
 ## Adding a job
 
@@ -235,7 +248,6 @@ Later issues extend this workflow:
 
 | Issue | Change |
 | --- | --- |
-| #22 | `cargo-deny` step at the end of `lint-rust`; dependency scanning (osv-scanner), Renovate, CODEOWNERS |
 | #28 | `e2e` job |
 | #32 | `scripts/sqlx-prepare.sh --check` step at the end of `lint-rust` |
 | #88 | `test-widget` job (Swift widget tests, macOS) |
