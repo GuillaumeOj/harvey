@@ -274,8 +274,12 @@ The shadcn variant is themed from the Harvey tokens only, in `ui/spike/spike.css
 BlockNote's `--bn-*` variables and the shadcn variables point at the token variables; light and dark follow
 `tokens.css`. The shadcn variant pulls `lucide-react` 0.525 and `tailwind-merge` 2.6 beside the app's own
 (1.82 and 3.7): two copies are installed (33 MB and 0.7 MB unpacked; tree-shaken in the bundle). #50 should check
-whether a newer `@blocknote/shadcn` follows the current majors. **`ui` review: requested, not received when this ADR was drafted;**
-its notes go into this section before the ADR is Accepted.
+whether a newer `@blocknote/shadcn` follows the current majors.
+
+`ui` review (from the code, nothing rendered; [theming-review.md](evidence/006-blocknote/theming-review.md)): token-only,
+and every checked pair passes contrast in light and dark. #50 must still set the selection colour, keep menus and
+toolbars in the UI font (`--bn-font-family` is the serif today), define note heading and bold styles, and override the
+shadcn components instead of copying the `@theme` type-scale shim into `globals.css`.
 
 ## Consequences (positive / negative / follow-ups)
 
@@ -361,5 +365,5 @@ a different editing core, and the ADR would be reopened with a new spike.
 5. **`dragDropEnabled`** and Finder file links (#79 / #80), and the SPEC §6.10 wording if option (a) is chosen.
 6. **`blocknote/html` paste trust** (#50): keep unfiltered or filter with a variant of the allowlist.
 7. **`http:` links**: keep dropping them with a notice, or amend §6.10 (not proposed).
-8. **Theming**: the `ui` review (see Theming).
+8. **Theming**: done, the `ui` review is in Theming; its #50 points are in `theming-review.md`. A look in a window is still to do.
 9. **Collaboration peers** (`yjs` and friends are optional peer dependencies of `@blocknote/core`, not installed): not needed for v1.
