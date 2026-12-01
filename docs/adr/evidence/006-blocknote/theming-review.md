@@ -125,6 +125,10 @@ Tailwind type classes.
   swatches. Remove pink from the editor's allowed colours rather than duplicating one. Also decide with UX whether
   note colours should reuse the list palette at all: it is the palette users already pick for list values.
 
+- « spike » `@source "../node_modules/@blocknote/shadcn/dist"` assumes the package is in `ui/node_modules`. In this
+  Bun workspace it may be hoisted to the root `node_modules`; then Tailwind generates none of the shadcn classes and
+  the menus look unstyled. Check after `bun install` before judging any look of the menus.
+
 ## Not verifiable without a window
 
 To check once someone runs `bun run --cwd ui dev` (`/spike/editor.html`): where the menus and toolbars are mounted and
