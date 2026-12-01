@@ -1,4 +1,4 @@
-export type LatencySummary = { n: number; p50: number; p95: number; max: number };
+type LatencySummary = { n: number; p50: number; p95: number; max: number };
 
 /** Nearest-rank percentile of `sorted` (ascending). 0 for an empty list. */
 export function percentile(sorted: readonly number[], p: number): number {

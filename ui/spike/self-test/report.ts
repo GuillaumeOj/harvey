@@ -1,5 +1,7 @@
 // Self-test report: exactly the shape of api-contract.md §3 (spike #29).
-export type LatencyPosition = "start" | "middle" | "end" | "table";
+export const LATENCY_POSITIONS = ["start", "middle", "end", "table"] as const;
+
+export type LatencyPosition = (typeof LATENCY_POSITIONS)[number];
 
 export type LatencyRow = { position: LatencyPosition; n: number; p50: number; p95: number; max: number };
 

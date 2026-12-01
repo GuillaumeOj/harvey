@@ -29,6 +29,13 @@ function html(source: string, payload: string, expect: PasteFixture["expect"]): 
   return { source, html: payload, text: textOf(payload), expect };
 }
 
+/** The clipboard types and payloads the fixture's source puts on the pasteboard. */
+export function clipboardData(fixture: PasteFixture): Record<string, string> {
+  return fixture.html === undefined
+    ? { "text/plain": fixture.text }
+    : { "text/html": fixture.html, "text/plain": fixture.text };
+}
+
 export function pasteFixtures(): PasteFixture[] {
   return [
     html("word-mac", wordMac, { nestedList: true, bold: true, table: true, keptLinks: 2 }),

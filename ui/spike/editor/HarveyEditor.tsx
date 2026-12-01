@@ -1,28 +1,14 @@
-import { syntaxHighlighter } from "@blocknote/code-block";
-import { fr } from "@blocknote/core/locales";
 import { SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
-import { useEffect, useRef } from "react";
-import { type ClipboardCapture, createLinkGuard, createPasteHandler, pasteGuard } from "./guards";
+import { memo, useEffect, useRef } from "react";
+import type { ClipboardCapture } from "./guards";
 import { mentionMenuItems, slashMenuItems } from "./menus";
-import { isAllowedHref } from "./paste-filter";
-import { type HarveyEditor as Editor, schema } from "./schema";
-import type { SerialisableBlock } from "./serialise";
-
-/** BlockNote's French dictionary, with the gaps of 0.57 filled for the spike (listed in ADR-006 for #50). */
-const dictionary = {
-  ...fr,
-  placeholders: {
-    ...fr.placeholders,
-    emptyDocument: "Commencez à écrire, ou tapez « / » pour insérer un bloc",
-    toggleListItem: "Élément repliable",
-  },
-};
+import { editorOptions } from "./options";
+import type { HarveyEditor as Editor, HarveyPartialBlock } from "./schema";
 
 type Props = {
   theme: "light" | "dark";
-  /** Typed structurally (fixtures are plain data); BlockNote validates it against the schema. */
-  initialContent: SerialisableBlock[];
+  initialContent: HarveyPartialBlock[];
   /** Called once the editor is mounted; may return a cleanup. */
   onReady: (editor: Editor) => (() => void) | undefined;
   onChange: () => void;
@@ -30,7 +16,15 @@ type Props = {
   onLinkRejected: (href: string) => void;
 };
 
-export function HarveyEditor({ theme, initialContent, onReady, onChange, onClipboard, onLinkRejected }: Props) {
+/** Memoised: the diagnostic panel re-renders the screen while the user types, the editor must not follow. */
+export const HarveyEditor = memo(function HarveyEditor({
+  theme,
+  initialContent,
+  onReady,
+  onChange,
+  onClipboard,
+  onLinkRejected,
+}: Props) {
   // The editor is created once: its paste and link callbacks read the latest props through a ref.
   const handlers = useRef({ onClipboard, onLinkRejected });
   useEffect(() => {
@@ -38,13 +32,11 @@ export function HarveyEditor({ theme, initialContent, onReady, onChange, onClipb
   }, [onClipboard, onLinkRejected]);
   const editor = useCreateBlockNote(
     {
-      schema,
-      dictionary,
-      initialContent: initialContent as Parameters<Editor["replaceBlocks"]>[1],
-      links: { isValidLink: isAllowedHref },
-      tables: { headers: true },
-      pasteHandler: createPasteHandler((capture) => handlers.current.onClipboard(capture)),
-      extensions: [syntaxHighlighter, pasteGuard, createLinkGuard((href) => handlers.current.onLinkRejected(href))],
+      ...editorOptions({
+        onClipboard: (capture) => handlers.current.onClipboard(capture),
+        onLinkRejected: (href) => handlers.current.onLinkRejected(href),
+      }),
+      initialContent,
     },
     [],
   );
@@ -82,4 +74,4 @@ export function HarveyEditor({ theme, initialContent, onReady, onChange, onClipb
       <SuggestionMenuController triggerCharacter="@" getItems={async (query) => mentionMenuItems(editor, query)} />
     </BlockNoteView>
   );
-}
+});

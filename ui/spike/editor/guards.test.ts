@@ -1,35 +1,15 @@
 import { BlockNoteEditor } from "@blocknote/core";
 import { describe, expect, it, vi } from "vitest";
-import { createLinkGuard, createPasteHandler, isFileDrop, pasteGuard } from "./guards";
-import { isAllowedHref } from "./paste-filter";
+import { dispatchTransfer, makeEditor, type TestEditor } from "../test-utils";
+import { isFileDrop } from "./guards";
 import { schema } from "./schema";
 
-// jsdom has no ClipboardEvent; ProseMirror's pasteText/pasteHTML construct one.
-if (!("ClipboardEvent" in globalThis)) {
-  Object.assign(globalThis, {
-    ClipboardEvent: class extends Event {
-      clipboardData: DataTransfer | null = null;
-    },
-  });
-}
-
-function makeEditor(onRejected = vi.fn(), onCapture = vi.fn()) {
-  const editor = BlockNoteEditor.create({
-    schema,
-    links: { isValidLink: isAllowedHref },
-    pasteHandler: createPasteHandler(onCapture),
-    extensions: [pasteGuard, createLinkGuard(onRejected)],
-  });
-  editor.mount(document.createElement("div"));
-  return editor;
-}
-
-const links = (editor: ReturnType<typeof makeEditor>) => JSON.stringify(editor.document).match(/"href":"[^"]*"/g) ?? [];
+const links = (editor: TestEditor) => JSON.stringify(editor.document).match(/"href":"[^"]*"/g) ?? [];
 
 describe("link guard", () => {
   it("removes a link with a refused scheme created through the API (⌘K path), keeps the text", () => {
     const onRejected = vi.fn();
-    const editor = makeEditor(onRejected);
+    const editor = makeEditor({ onLinkRejected: onRejected });
     const first = editor.document[0];
     if (!first) throw new Error("no block");
     editor.setTextCursorPosition(first, "end");
@@ -70,15 +50,7 @@ describe("link guard", () => {
 });
 
 describe("paste handler", () => {
-  function paste(editor: ReturnType<typeof makeEditor>, data: Record<string, string>) {
-    const clipboardData = {
-      types: Object.keys(data),
-      getData: (type: string) => data[type] ?? "",
-    } as unknown as DataTransfer;
-    const event = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
-    Object.defineProperty(event, "clipboardData", { value: clipboardData });
-    editor.prosemirrorView?.dom.dispatchEvent(event);
-  }
+  const paste = (editor: TestEditor, data: Record<string, string>) => dispatchTransfer(editor, "paste", data);
 
   it("keeps mentions, dates and callouts on copy/paste inside the editor (blocknote/html)", () => {
     // Headless (not mounted): BlockNote renders the React blocks to HTML only in that mode.
@@ -120,7 +92,7 @@ describe("paste handler", () => {
 
   it("filters text/html: no image, only allowed links, structure kept, capture reported", () => {
     const onCapture = vi.fn();
-    const editor = makeEditor(vi.fn(), onCapture);
+    const editor = makeEditor({ onClipboard: onCapture });
     paste(editor, {
       "text/html":
         '<h5>Titre</h5><p><img src="https://x.test/p.png" alt="alt"><a href="http://x.test">clair</a> ' +
@@ -159,12 +131,7 @@ describe("paste in a code block", () => {
     const code = editor.document[0];
     if (!code) throw new Error("no block");
     editor.setTextCursorPosition(code, "start");
-    const data: Record<string, string> = { "text/html": "<p><b>a</b></p><p>b</p>", "text/plain": "a\nb" };
-    const event = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
-    Object.defineProperty(event, "clipboardData", {
-      value: { types: Object.keys(data), getData: (type: string) => data[type] ?? "" } as unknown as DataTransfer,
-    });
-    editor.prosemirrorView?.dom.dispatchEvent(event);
+    dispatchTransfer(editor, "paste", { "text/html": "<p><b>a</b></p><p>b</p>", "text/plain": "a\nb" });
     expect(editor.document.map((block) => block.type)).toEqual(["codeBlock"]);
     expect(JSON.stringify(editor.document[0]?.content)).toContain(String.raw`"text":"a\nb"`);
   });
@@ -196,14 +163,8 @@ describe("file drops", () => {
   it("cancels a file drop on the editor before ProseMirror sees it, inserting nothing", () => {
     const editor = makeEditor();
     const before = JSON.stringify(editor.document);
-    const event = new Event("drop", { bubbles: true, cancelable: true });
-    Object.defineProperty(event, "dataTransfer", {
-      value: data(
-        { "text/uri-list": "file:///Users/exemple/x.png", "text/plain": "file:///Users/exemple/x.png" },
-        true,
-      ),
-    });
-    editor.prosemirrorView?.dom.dispatchEvent(event);
+    const file = "file:///Users/exemple/x.png";
+    const event = dispatchTransfer(editor, "drop", { "text/uri-list": file, "text/plain": file }, ["Files"]);
     expect(event.defaultPrevented).toBe(true);
     expect(JSON.stringify(editor.document)).toBe(before);
   });

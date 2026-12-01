@@ -7,6 +7,7 @@
  * quotes, callouts and toggles are their text; divider `---`; table rows one per line, cells tab-separated; mention
  * `@label`; date `jj/mm/aaaa`; code verbatim (each line indented with its block).
  */
+import { ISO_DATE } from "./dates";
 
 /** Inline content as BlockNote stores it: `text`, `link` (with styled text inside), or custom (`mention`, `date`). */
 export type SerialisableInline = {
@@ -33,7 +34,7 @@ export function toJson(blocks: readonly SerialisableBlock[]): string {
 
 /** `YYYY-MM-DD` → `jj/mm/aaaa`; anything else is returned unchanged. */
 export function formatDate(iso: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const match = ISO_DATE.exec(iso);
   return match ? `${match[3]}/${match[2]}/${match[1]}` : iso;
 }
 
@@ -48,8 +49,16 @@ export function inlineToText(content: readonly SerialisableInline[] | undefined)
   return out;
 }
 
-function cellText(cell: SerialisableTableCell): string {
-  return inlineToText(Array.isArray(cell) ? cell : cell.content);
+function cellInlines(cell: SerialisableTableCell): SerialisableInline[] {
+  return Array.isArray(cell) ? cell : cell.content;
+}
+
+/** Every inline item of a block, table cells included. */
+export function blockInlines(block: SerialisableBlock): SerialisableInline[] {
+  const content = block.content;
+  if (!content) return [];
+  if (Array.isArray(content)) return content;
+  return content.rows.flatMap((row) => row.cells.flatMap(cellInlines));
 }
 
 /** `marker` before the first line; a line break inside the item (⇧↩) continues under the text, not at column 0. */
@@ -62,7 +71,7 @@ function itemLines(marker: string, text: string): string[] {
 function blockLines(block: SerialisableBlock, number: number): string[] {
   const content = block.content;
   if (content && !Array.isArray(content)) {
-    return content.rows.map((row) => row.cells.map(cellText).join("\t"));
+    return content.rows.map((row) => row.cells.map((cell) => inlineToText(cellInlines(cell))).join("\t"));
   }
   const text = inlineToText(content);
   switch (block.type) {

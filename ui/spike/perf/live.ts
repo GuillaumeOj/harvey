@@ -1,33 +1,47 @@
 import type { EditorView } from "prosemirror-view";
-import type { LatencyPosition, LatencyRow } from "../self-test/report";
+import { LATENCY_POSITIONS, type LatencyPosition, type LatencyRow } from "../self-test/report";
 import { cursorPosition } from "./positions";
 import { afterNextPaint, summarise } from "./stats";
 
-export type LiveLatency = {
-  rows(): LatencyRow[];
+export type LiveLatencySnapshot = {
+  rows: LatencyRow[];
   /** Keystrokes skipped because an IME composition was in progress (measured on its commit instead). */
-  composing(): number;
-  reset(): void;
-  detach(): void;
+  composing: number;
 };
 
-const POSITIONS: readonly LatencyPosition[] = ["start", "middle", "end", "table"];
+export type LiveLatency = { reset(): void; detach(): void };
+
+/** The panel is refreshed at most this often, so re-rendering it stays out of the keystrokes being measured. */
+const REPORT_EVERY_MS = 250;
 
 /**
  * Typing latency, keystroke → next paint (spec §2.9): `keydown` stamps the start, the `beforeinput` that follows
  * confirms the keystroke edits the document (input without a keydown, such as dictation, an IME commit or the emoji
  * picker, starts at its `beforeinput`), and the sample ends after the next paint (double requestAnimationFrame).
  */
-export function attachLiveLatency(view: EditorView, onSample: () => void): LiveLatency {
+export function attachLiveLatency(view: EditorView, onReport: (snapshot: LiveLatencySnapshot) => void): LiveLatency {
   const root = view.dom;
-  const samples = new Map<LatencyPosition, number[]>(POSITIONS.map((p) => [p, []]));
+  const samples = new Map<LatencyPosition, number[]>(LATENCY_POSITIONS.map((p) => [p, []]));
   let keydownAt: number | undefined;
   let composingKeys = 0;
+  let reportTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const report = () => {
+    reportTimer = undefined;
+    onReport({
+      rows: LATENCY_POSITIONS.map((position) => ({ position, ...summarise(samples.get(position) ?? []) })),
+      composing: composingKeys,
+    });
+  };
+  const scheduleReport = () => {
+    reportTimer ??= setTimeout(report, REPORT_EVERY_MS);
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.isComposing || event.key === "Process") {
       composingKeys++;
       keydownAt = undefined;
+      scheduleReport();
       return;
     }
     keydownAt = event.timeStamp;
@@ -44,7 +58,7 @@ export function attachLiveLatency(view: EditorView, onSample: () => void): LiveL
     const position = cursorPosition(view);
     void afterNextPaint().then((end) => {
       samples.get(position)?.push(end - start);
-      onSample();
+      scheduleReport();
     });
   };
 
@@ -52,14 +66,13 @@ export function attachLiveLatency(view: EditorView, onSample: () => void): LiveL
   root.addEventListener("keyup", onKeyUp, true);
   root.addEventListener("beforeinput", onBeforeInput, true);
   return {
-    rows: () => POSITIONS.map((position) => ({ position, ...summarise(samples.get(position) ?? []) })),
-    composing: () => composingKeys,
     reset() {
       for (const list of samples.values()) list.length = 0;
       composingKeys = 0;
-      onSample();
+      report();
     },
     detach() {
+      clearTimeout(reportTimer);
       root.removeEventListener("keydown", onKeyDown, true);
       root.removeEventListener("keyup", onKeyUp, true);
       root.removeEventListener("beforeinput", onBeforeInput, true);

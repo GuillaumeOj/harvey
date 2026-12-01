@@ -1,17 +1,17 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it } from "vitest";
+import "../test-utils";
 import { SpikeApp } from "./SpikeApp";
 
 beforeAll(() => {
-  // jsdom lacks these: the screen reads the OS appearance, ProseMirror builds ClipboardEvents.
+  // jsdom has no matchMedia: the screen reads the OS appearance (test-utils adds ClipboardEvent).
   window.matchMedia ??= ((query: string) => ({
     matches: false,
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia;
-  if (!("ClipboardEvent" in globalThis)) Object.assign(globalThis, { ClipboardEvent: class extends Event {} });
 });
 
 const editorText = () => document.querySelector(".bn-editor")?.textContent ?? "";

@@ -27,6 +27,5 @@ export const schema = BlockNoteSchema.create({
   styleSpecs: defaultStyleSpecs,
 });
 
-export type HarveySchema = typeof schema;
 export type HarveyEditor = typeof schema.BlockNoteEditor;
-export type HarveyBlock = typeof schema.Block;
+export type HarveyPartialBlock = typeof schema.PartialBlock;

@@ -2,16 +2,24 @@
  * Small document with every block and inline type of the spike schema: the screen's initial content and the source
  * of docs/adr/evidence/006-blocknote/json-sample.json (spec §2.7). Fictional content only.
  */
-import { FAKE_ENTITIES } from "../editor/fake-entities";
-import type { SerialisableBlock } from "../editor/serialise";
+import { FAKE_ENTITIES, type FakeEntity, type MentionEntity } from "../editor/fake-entities";
+import type { HarveyPartialBlock } from "../editor/schema";
 
-const [person, company, matter] = FAKE_ENTITIES.filter(
-  (entity, index, all) => all.findIndex((other) => other.entity === entity.entity) === index,
-);
+function firstOf(kind: MentionEntity): FakeEntity {
+  const entity = FAKE_ENTITIES.find((candidate) => candidate.entity === kind);
+  if (!entity) throw new Error(`Aucune entité fictive de type ${kind}`);
+  return entity;
+}
 
-const text = (value: string, styles: Record<string, boolean | string> = {}) => ({ type: "text", text: value, styles });
+const person = firstOf("person");
+const company = firstOf("company");
+const matter = firstOf("matter");
 
-export const SAMPLE_DOCUMENT: SerialisableBlock[] = [
+type Styles = { bold?: true; italic?: true; underline?: true; strike?: true; code?: true; textColor?: string };
+
+const text = (value: string, styles: Styles = {}) => ({ type: "text" as const, text: value, styles });
+
+export const SAMPLE_DOCUMENT: HarveyPartialBlock[] = [
   { type: "heading", props: { level: 1 }, content: [text("Note de dossier — exemple")] },
   {
     type: "paragraph",
@@ -62,7 +70,7 @@ export const SAMPLE_DOCUMENT: SerialisableBlock[] = [
   { type: "callout", props: { variant: "warning" }, content: [text("Encadré attention.")] },
   { type: "callout", props: { variant: "success" }, content: [text("Encadré succès.")] },
   { type: "callout", props: { variant: "error" }, content: [text("Encadré erreur.")] },
-  { type: "codeBlock", props: { language: "typescript" }, content: [text('const delai = "un mois";')] },
+  { type: "codeBlock", props: { language: "typescript" }, content: 'const delai = "un mois";' },
   {
     type: "table",
     content: {

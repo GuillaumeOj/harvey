@@ -106,27 +106,32 @@ function badLink(mark: Mark): boolean {
   return mark.type.name === "link" && !isAllowedHref(mark.attrs.href as string | null);
 }
 
+/** Sorted union of overlapping or touching ranges, so each text node is scanned once. */
+function mergeRanges(ranges: [number, number][]): [number, number][] {
+  const merged: [number, number][] = [];
+  for (const [from, to] of [...ranges].sort((a, b) => a[0] - b[0])) {
+    const last = merged.at(-1);
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+    else merged.push([from, to]);
+  }
+  return merged;
+}
+
 /** Removes link marks with a refused scheme from the ranges a transaction touched. */
-export function stripBadLinks(
-  transactions: readonly Transaction[],
-  tr: Transaction,
-  onRejected: (href: string) => void,
-) {
-  const ranges: [number, number][] = [];
-  transactions.forEach((t, ti) => {
-    const rest = transactions.slice(ti + 1);
-    t.steps.forEach((step, index) => {
-      // Map a position in this step's output to the final document.
-      const toEnd = (pos: number) => rest.reduce((p, r) => r.mapping.map(p), t.mapping.slice(index + 1).map(pos));
-      if (step instanceof AddMarkStep && badLink(step.mark)) ranges.push([toEnd(step.from), toEnd(step.to)]);
-      step.getMap().forEach((_oldStart, _oldEnd, newStart, newEnd) => {
-        ranges.push([toEnd(newStart), toEnd(newEnd)]);
-      });
+function stripBadLinks(transactions: readonly Transaction[], tr: Transaction, onRejected: (href: string) => void) {
+  // Ranges touched so far, carried forward through each later step's map, so they end up in final positions.
+  let ranges: [number, number][] = [];
+  for (const step of transactions.flatMap((t) => t.steps)) {
+    const map = step.getMap();
+    ranges = ranges.map(([from, to]) => [map.map(from, -1), map.map(to, 1)]);
+    if (step instanceof AddMarkStep && badLink(step.mark)) ranges.push([step.from, step.to]);
+    map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+      ranges.push([newStart, newEnd]);
     });
-  });
+  }
   // One report per refused href, however many text nodes (styled runs) the link spans.
   const rejected = new Set<string>();
-  for (const [from, to] of ranges) {
+  for (const [from, to] of mergeRanges(ranges)) {
     const end = Math.min(to, tr.doc.content.size);
     if (from >= end) continue;
     tr.doc.nodesBetween(from, end, (node: PmNode, pos: number) => {

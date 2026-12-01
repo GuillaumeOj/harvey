@@ -15,8 +15,7 @@ const withoutIds = (json: string) => json.replace(/"id":\s*"[0-9a-f-]{36}"/g, '"
 function sampleJson(): string {
   const editor = BlockNoteEditor.create({
     schema,
-    // Fixtures are typed structurally; BlockNote validates them against the schema.
-    initialContent: SAMPLE_DOCUMENT as never,
+    initialContent: SAMPLE_DOCUMENT,
   });
   return `${JSON.stringify(editor.document, null, 2)}\n`;
 }

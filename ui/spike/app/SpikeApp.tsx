@@ -5,10 +5,9 @@ import type { ClipboardCapture } from "../editor/guards";
 import { FILE_DROP_BLOCKED_EVENT } from "../editor/guards";
 import { HarveyEditor } from "../editor/HarveyEditor";
 import type { HarveyEditor as Editor } from "../editor/schema";
-import type { SerialisableBlock } from "../editor/serialise";
 import { SAMPLE_DOCUMENT } from "../fixtures/sample";
-import { attachLiveLatency, type LiveLatency } from "../perf/live";
-import type { LatencyRow, SelfTestReport } from "../self-test/report";
+import { attachLiveLatency, type LiveLatency, type LiveLatencySnapshot } from "../perf/live";
+import type { SelfTestReport } from "../self-test/report";
 import { loadFixture, runSelfTest } from "../self-test/run";
 import "../spike.css";
 import { DiagnosticPanel, type DragCounts } from "./DiagnosticPanel";
@@ -46,13 +45,12 @@ export function SpikeApp() {
   const autosave = useMemo(
     () =>
       createAutosave(
-        () => (editorRef.current?.document ?? []) as unknown as SerialisableBlock[],
+        () => editorRef.current?.document ?? [],
         (snapshot) => setAutosaveSnapshot(snapshot),
       ),
     [],
   );
-  const [latency, setLatency] = useState<LatencyRow[]>([]);
-  const [composing, setComposing] = useState(0);
+  const [latency, setLatency] = useState<LiveLatencySnapshot>({ rows: [], composing: 0 });
   const [clipboard, setClipboard] = useState<ClipboardCapture>();
   const [showClipboard, setShowClipboard] = useState(false);
   const [rejectedLinks, setRejectedLinks] = useState<string[]>([]);
@@ -66,10 +64,7 @@ export function SpikeApp() {
     editorRef.current = editor;
     const view = editor.prosemirrorView;
     if (!view) return undefined;
-    const live = attachLiveLatency(view, () => {
-      setLatency(live.rows());
-      setComposing(live.composing());
-    });
+    const live = attachLiveLatency(view, setLatency);
     liveRef.current = live;
     const controller = new AbortController();
     const count = (key: keyof DragCounts) => () => setDrags((counts) => ({ ...counts, [key]: counts[key] + 1 }));
@@ -133,7 +128,7 @@ export function SpikeApp() {
     }
   };
 
-  const reportText = report ? JSON.stringify(report, null, 2) : "";
+  const reportText = useMemo(() => (report ? JSON.stringify(report, null, 2) : ""), [report]);
 
   const copyReport = async () => {
     if (!reportText) return;
@@ -201,7 +196,7 @@ export function SpikeApp() {
             theme={theme}
             initialContent={SAMPLE_DOCUMENT}
             onReady={onReady}
-            onChange={() => autosave.schedule()}
+            onChange={autosave.schedule}
             onClipboard={setClipboard}
             onLinkRejected={onLinkRejected}
           />
@@ -210,11 +205,9 @@ export function SpikeApp() {
           <DiagnosticPanel
             id="spike-diagnostic"
             latency={latency}
-            composing={composing}
             onResetLatency={() => liveRef.current?.reset()}
             autosave={autosaveSnapshot}
-            autosaveRuns={autosave.runs}
-            clipboard={showClipboard ? clipboard : undefined}
+            clipboard={clipboard}
             showClipboard={showClipboard}
             rejectedLinks={rejectedLinks}
             drags={drags}

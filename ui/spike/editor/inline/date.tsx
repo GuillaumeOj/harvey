@@ -1,5 +1,6 @@
 import { createReactInlineContentSpec } from "@blocknote/react";
 import { useState } from "react";
+import { ISO_DATE } from "../dates";
 import { formatDate } from "../serialise";
 
 /** `date` inline content (spec §2.6, #51): `{ date: "YYYY-MM-DD" }`, rendered as a `jj/mm/aaaa` chip. */
@@ -27,7 +28,7 @@ export const dateInline = createReactInlineContentSpec(
               if (event.key === "Escape" || event.key === "Enter") setEditing(false);
             }}
             onChange={(event) => {
-              if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) {
+              if (ISO_DATE.test(event.target.value)) {
                 updateInlineContent({ type: "date", props: { date: event.target.value } });
               }
             }}

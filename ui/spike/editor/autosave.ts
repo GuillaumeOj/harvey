@@ -9,6 +9,8 @@ export type AutosaveSnapshot = {
   textBytes: number;
   serialiseMs: number;
   savedAt: number;
+  /** Saves so far, this one included. */
+  runs: number;
 };
 
 export type Autosave = {
@@ -52,6 +54,7 @@ export function createAutosave(
       textBytes: encoder.encode(text).byteLength,
       serialiseMs,
       savedAt: Date.now(),
+      runs: durations.length,
     };
     onSaved(last);
   };

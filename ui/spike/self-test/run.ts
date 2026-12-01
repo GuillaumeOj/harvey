@@ -3,57 +3,28 @@
  * Pastes go through the editor's real paste path: a `paste` event with a `DataTransfer` dispatched on the editor.
  */
 import type { Autosave } from "../editor/autosave";
+import { toEditorBlocks } from "../editor/options";
 import { isAllowedHref } from "../editor/paste-filter";
 import type { HarveyEditor } from "../editor/schema";
-import { type SerialisableBlock, type SerialisableInline, toJson, toPlainText } from "../editor/serialise";
+import { toJson, toPlainText } from "../editor/serialise";
 import { countBlocks, generateFixture } from "../fixtures/generate";
-import { type PasteFixture, pasteFixtures } from "../fixtures/paste";
+import { clipboardData, type PasteFixture, pasteFixtures } from "../fixtures/paste";
 import { placeCursor } from "../perf/positions";
-import { afterNextPaint, percentile, summarise } from "../perf/stats";
+import { afterNextPaint, summarise } from "../perf/stats";
+import { analyse, mediaBlocks, pasteFailures } from "./analyse";
 import { cspViolations } from "./csp";
-import type { LatencyPosition, LatencyRow, PasteResult, SelfTestReport } from "./report";
+import {
+  LATENCY_POSITIONS,
+  type LatencyPosition,
+  type LatencyRow,
+  type PasteResult,
+  type SelfTestReport,
+} from "./report";
 
 export const LATENCY_SAMPLES = 200;
-const MEDIA_TYPES = new Set(["image", "video", "audio", "file"]);
 const encoder = new TextEncoder();
 
 type Progress = (step: string) => void;
-
-function inlineItems(block: SerialisableBlock): SerialisableInline[] {
-  const content = block.content;
-  if (!content) return [];
-  if (Array.isArray(content)) return content;
-  return content.rows.flatMap((row) => row.cells.flatMap((cell) => (Array.isArray(cell) ? cell : cell.content)));
-}
-
-type DocStats = {
-  blockTypes: Record<string, number>;
-  keptLinks: number;
-  disallowedLinks: number;
-  bold: boolean;
-  nestedList: boolean;
-};
-
-const LIST_TYPES = new Set(["bulletListItem", "numberedListItem", "checkListItem"]);
-
-export function analyse(blocks: readonly SerialisableBlock[], stats?: DocStats): DocStats {
-  const out = stats ?? { blockTypes: {}, keptLinks: 0, disallowedLinks: 0, bold: false, nestedList: false };
-  for (const block of blocks) {
-    out.blockTypes[block.type] = (out.blockTypes[block.type] ?? 0) + 1;
-    for (const item of inlineItems(block)) {
-      if (item.type === "link") {
-        if (isAllowedHref(item.href)) out.keptLinks++;
-        else out.disallowedLinks++;
-        if (item.content?.some((text) => text.styles?.bold)) out.bold = true;
-      }
-      if (item.styles?.bold) out.bold = true;
-    }
-    const children = block.children ?? [];
-    if (LIST_TYPES.has(block.type) && children.some((child) => LIST_TYPES.has(child.type))) out.nestedList = true;
-    analyse(children, out);
-  }
-  return out;
-}
 
 /** A paste event carrying `data`, as WebKit delivers one from ⌘V. Falls back when `clipboardData` can't be set. */
 function pasteEvent(data: Record<string, string>): { event: ClipboardEvent; synthetic: boolean } {
@@ -76,54 +47,41 @@ function remoteRequestsSince(start: number): string[] {
 async function pasteFixture(editor: HarveyEditor, fixture: PasteFixture): Promise<PasteResult> {
   const view = editor.prosemirrorView;
   const notes: string[] = [];
-  editor.replaceBlocks(editor.document, [{ type: "paragraph" }]);
-  const first = editor.document[0];
+  const [first] = editor.replaceBlocks(editor.document, [{ type: "paragraph" }]).insertedBlocks;
   if (first) editor.setTextCursorPosition(first, "start");
   view?.focus();
   // The resource timing buffer holds 250 entries and then drops new ones (a dev run loads hundreds of modules): empty
   // it so a request made by this paste is recorded.
   performance.clearResourceTimings();
   const started = performance.now();
-  const data: Record<string, string> = { "text/plain": fixture.text };
-  if (fixture.html !== undefined) data["text/html"] = fixture.html;
-  const { event, synthetic } = pasteEvent(data);
+  const { event, synthetic } = pasteEvent(clipboardData(fixture));
   if (synthetic) notes.push("clipboardData posé à la main sur l'événement (ClipboardEventInit ignoré)");
   view?.dom.dispatchEvent(event);
   if (!event.defaultPrevented) notes.push("le collage n'a pas été intercepté par l'éditeur");
   await afterNextPaint();
 
-  const blocks = editor.document as unknown as SerialisableBlock[];
-  const stats = analyse(blocks);
-  const mediaBlocks = Object.entries(stats.blockTypes)
-    .filter(([type]) => MEDIA_TYPES.has(type))
-    .reduce((sum, [, count]) => sum + count, 0);
+  const stats = analyse(editor.document);
   const imageBlocks =
-    mediaBlocks + (editor.domElement?.querySelectorAll("img, video, audio, iframe, object").length ?? 0);
+    mediaBlocks(stats) + (editor.domElement?.querySelectorAll("img, video, audio, iframe, object").length ?? 0);
   const domBadLinks = Array.from(editor.domElement?.querySelectorAll("a[href]") ?? []).filter(
     (a) => !isAllowedHref(a.getAttribute("href")),
   ).length;
-  const disallowedLinks = stats.disallowedLinks + domBadLinks;
   const remote = remoteRequestsSince(started);
   for (const url of remote) notes.push(`requête hors origine : ${url}`);
-  if ((window as { __harveyPwned?: boolean }).__harveyPwned) notes.push("un script du collage s'est exécuté");
 
-  const expect = fixture.expect;
   const failures = [
-    imageBlocks > 0 && "image présente",
-    disallowedLinks > 0 && "lien non autorisé présent",
-    stats.keptLinks !== expect.keptLinks && `liens gardés : ${stats.keptLinks}, attendu ${expect.keptLinks}`,
-    expect.nestedList && !stats.nestedList && "liste imbriquée absente",
-    expect.bold && !stats.bold && "gras absent",
-    expect.table && !stats.blockTypes.table && "tableau absent",
-    expect.checkList && !stats.blockTypes.checkListItem && "liste de cases absente",
+    ...pasteFailures(stats, fixture.expect),
+    imageBlocks > mediaBlocks(stats) && "image présente dans le DOM",
+    domBadLinks > 0 && "lien non autorisé présent dans le DOM",
     remote.length > 0 && "requête réseau hors origine",
+    (window as { __harveyPwned?: boolean }).__harveyPwned && "un script du collage s'est exécuté",
   ].filter((failure): failure is string => typeof failure === "string");
   notes.push(...failures);
   return {
     source: fixture.source,
-    pass: failures.length === 0 && !(window as { __harveyPwned?: boolean }).__harveyPwned,
+    pass: failures.length === 0,
     imageBlocks,
-    disallowedLinks,
+    disallowedLinks: stats.disallowedLinks + domBadLinks,
     keptLinks: stats.keptLinks,
     blockTypes: stats.blockTypes,
     notes,
@@ -138,9 +96,9 @@ async function gzipSize(text: string): Promise<number> {
 export async function loadFixture(editor: HarveyEditor): Promise<SelfTestReport["fixture"]> {
   const { blocks, words } = generateFixture();
   const start = performance.now();
-  editor.replaceBlocks(editor.document, blocks as Parameters<HarveyEditor["replaceBlocks"]>[1]);
+  editor.replaceBlocks(editor.document, toEditorBlocks(blocks));
   const renderMs = (await afterNextPaint()) - start;
-  const document = editor.document as unknown as SerialisableBlock[];
+  const document = editor.document;
   const json = toJson(document);
   return {
     words,
@@ -178,12 +136,11 @@ export async function runSelfTest(
   progress("Chargement du document de 50 pages");
   const fixture = await loadFixture(editor);
   const latency: LatencyRow[] = [];
-  for (const position of ["start", "middle", "end", "table"] as const) {
+  for (const position of LATENCY_POSITIONS) {
     progress(`Latence (${position}) : ${LATENCY_SAMPLES} insertions`);
     latency.push(await programmaticLatency(editor, position));
   }
   autosave.flush();
-  const durations = [...autosave.durations].sort((a, b) => a - b);
   return {
     schema: 1,
     ranAt: new Date().toISOString(),
@@ -194,6 +151,6 @@ export async function runSelfTest(
     paste,
     fixture,
     latency,
-    autosave: { runs: autosave.runs, p95SerializeMs: Math.round(percentile(durations, 95) * 10) / 10 },
+    autosave: { runs: autosave.runs, p95SerializeMs: summarise(autosave.durations).p95 },
   };
 }

@@ -13,8 +13,6 @@
 /** Link schemes a document may hold (same constant shape as #48/#49). Compared case-insensitively, without `:`. */
 export const ALLOWED_LINK_SCHEMES = ["https", "mailto", "tel", "harvey"] as const;
 
-export type AllowedLinkScheme = (typeof ALLOWED_LINK_SCHEMES)[number];
-
 /** True when `href` is an absolute URL whose scheme is allowed. Relative or unparsable URLs are refused. */
 export function isAllowedHref(href: string | null | undefined): boolean {
   if (!href) return false;

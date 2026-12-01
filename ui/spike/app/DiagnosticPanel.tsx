@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import type { AutosaveSnapshot } from "../editor/autosave";
 import { AUTOSAVE_DELAY_MS } from "../editor/autosave";
 import type { ClipboardCapture } from "../editor/guards";
+import type { LiveLatencySnapshot } from "../perf/live";
 import type { LatencyRow } from "../self-test/report";
 
 export type DragCounts = { dragStarts: number; drops: number; fileDropsBlocked: number };
@@ -17,11 +18,9 @@ const TARGET_MS = 50;
 
 type Props = {
   id: string;
-  latency: LatencyRow[];
-  composing: number;
+  latency: LiveLatencySnapshot;
   onResetLatency: () => void;
   autosave: AutosaveSnapshot | undefined;
-  autosaveRuns: number;
   clipboard: ClipboardCapture | undefined;
   showClipboard: boolean;
   rejectedLinks: string[];
@@ -61,7 +60,7 @@ export function DiagnosticPanel(props: Props) {
             </tr>
           </thead>
           <tbody className="mono-petit">
-            {latency.map((row) => (
+            {latency.rows.map((row) => (
               <tr key={row.position}>
                 <th scope="row" className="legende text-left">
                   {POSITION_LABELS[row.position]}
@@ -77,7 +76,7 @@ export function DiagnosticPanel(props: Props) {
           </tbody>
         </table>
         <p className="legende text-muted-foreground">
-          Cible : p95 &lt; {TARGET_MS} ms. Frappes ignorées pendant une composition (IME) : {props.composing}.
+          Cible : p95 &lt; {TARGET_MS} ms. Frappes ignorées pendant une composition (IME) : {latency.composing}.
         </p>
         <Button variant="outline" size="sm" className="self-start" onClick={props.onResetLatency}>
           Réinitialiser
@@ -88,7 +87,7 @@ export function DiagnosticPanel(props: Props) {
         {autosave ? (
           <dl className="legende grid grid-cols-2 gap-1">
             <dt className="text-muted-foreground">Sauvegardes</dt>
-            <dd>{props.autosaveRuns}</dd>
+            <dd>{autosave.runs}</dd>
             <dt className="text-muted-foreground">JSON</dt>
             <dd>{bytes(autosave.jsonBytes)}</dd>
             <dt className="text-muted-foreground">Texte brut</dt>

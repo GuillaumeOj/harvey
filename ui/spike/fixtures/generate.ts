@@ -2,6 +2,7 @@
  * Seeded 50-page fixture (spec §2.8): ~25 000 words of mixed blocks, generated in code (never committed as JSON).
  * Same seed → same document, so sizes and timings are comparable between runs and machines.
  */
+import { isoDate } from "../editor/dates";
 import { FAKE_ENTITIES } from "../editor/fake-entities";
 import type { SerialisableBlock, SerialisableInline } from "../editor/serialise";
 
@@ -52,7 +53,7 @@ export function generateFixture(seed = FIXTURE_SEED, pages = FIXTURE_PAGES): Gen
   });
   const date = (): SerialisableInline => ({
     type: "date",
-    props: { date: `2027-${String(int(1, 12)).padStart(2, "0")}-${String(int(1, 28)).padStart(2, "0")}` },
+    props: { date: isoDate(new Date(2027, int(1, 12) - 1, int(1, 28))) },
   });
   const mention = (): SerialisableInline => {
     const entity = pick(FAKE_ENTITIES);
