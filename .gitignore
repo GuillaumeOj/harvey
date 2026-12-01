@@ -16,3 +16,4 @@ crates/harvey-app/gen/
 tools/swift-format-pin/.build/
 widget/Generated/
 widget/Generated.new/
+dist-spike/
