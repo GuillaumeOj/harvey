@@ -383,10 +383,11 @@ mod tests {
             assert!(by_label.contains_key("main"), "{file}: no `main` window");
             by_label
         };
+        let base = windows("tauri.conf.json");
         for overlay in ["tauri.dev.conf.json", "tauri.spike.conf.json"] {
             assert_eq!(
                 windows(overlay),
-                windows("tauri.conf.json"),
+                base,
                 "{overlay}: `windows` must repeat every base window"
             );
         }
