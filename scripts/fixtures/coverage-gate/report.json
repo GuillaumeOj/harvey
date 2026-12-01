@@ -1,0 +1,189 @@
+{
+  "data": [
+    {
+      "files": [
+        {
+          "filename": "/Users/dev/spike-widgetkit-uniffi-checkout/crates/crate-a/src/lib.rs",
+          "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+          "functions": { "count": 2, "covered": 1, "percent": 50 },
+          "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+          "lines": { "count": 50, "covered": 50, "percent": 100 },
+          "regions": { "count": 50, "covered": 50, "notcovered": 0, "percent": 100 },
+          "summary": {
+            "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "functions": { "count": 2, "covered": 1, "percent": 50 },
+            "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+            "lines": { "count": 50, "covered": 50, "percent": 100 },
+            "mcdc": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "regions": { "count": 50, "covered": 50, "notcovered": 0, "percent": 100 }
+          }
+        },
+        {
+          "filename": "/Users/dev/spike-widgetkit-uniffi-checkout/crates/crate-a/src/nested/mod.rs",
+          "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+          "functions": { "count": 2, "covered": 1, "percent": 50 },
+          "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+          "lines": { "count": 50, "covered": 45, "percent": 90 },
+          "regions": { "count": 50, "covered": 45, "notcovered": 5, "percent": 90 },
+          "summary": {
+            "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "functions": { "count": 2, "covered": 1, "percent": 50 },
+            "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+            "lines": { "count": 50, "covered": 45, "percent": 90 },
+            "mcdc": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "regions": { "count": 50, "covered": 45, "notcovered": 5, "percent": 90 }
+          }
+        },
+        {
+          "filename": "/Users/dev/spike-widgetkit-uniffi-checkout/crates/crate-a/tests/it.rs",
+          "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+          "functions": { "count": 2, "covered": 1, "percent": 50 },
+          "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+          "lines": { "count": 50, "covered": 0, "percent": 0 },
+          "regions": { "count": 50, "covered": 0, "notcovered": 50, "percent": 0 },
+          "summary": {
+            "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "functions": { "count": 2, "covered": 1, "percent": 50 },
+            "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+            "lines": { "count": 50, "covered": 0, "percent": 0 },
+            "mcdc": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "regions": { "count": 50, "covered": 0, "notcovered": 50, "percent": 0 }
+          }
+        },
+        {
+          "filename": "/Users/dev/spike-widgetkit-uniffi-checkout/crates/crate-a/build.rs",
+          "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+          "functions": { "count": 2, "covered": 1, "percent": 50 },
+          "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+          "lines": { "count": 10, "covered": 0, "percent": 0 },
+          "regions": { "count": 10, "covered": 0, "notcovered": 10, "percent": 0 },
+          "summary": {
+            "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "functions": { "count": 2, "covered": 1, "percent": 50 },
+            "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+            "lines": { "count": 10, "covered": 0, "percent": 0 },
+            "mcdc": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "regions": { "count": 10, "covered": 0, "notcovered": 10, "percent": 0 }
+          }
+        },
+        {
+          "filename": "/Users/dev/spike-widgetkit-uniffi-checkout/crates/crate-a/src/generated/bindings.rs",
+          "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+          "functions": { "count": 2, "covered": 1, "percent": 50 },
+          "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+          "lines": { "count": 100, "covered": 0, "percent": 0 },
+          "regions": { "count": 100, "covered": 0, "notcovered": 100, "percent": 0 },
+          "summary": {
+            "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "functions": { "count": 2, "covered": 1, "percent": 50 },
+            "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+            "lines": { "count": 100, "covered": 0, "percent": 0 },
+            "mcdc": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "regions": { "count": 100, "covered": 0, "notcovered": 100, "percent": 0 }
+          }
+        },
+        {
+          "filename": "/Users/dev/spike-widgetkit-uniffi-checkout/crates/crate-a/src/uniffi_glue.rs",
+          "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+          "functions": { "count": 2, "covered": 1, "percent": 50 },
+          "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+          "lines": { "count": 100, "covered": 0, "percent": 0 },
+          "regions": { "count": 100, "covered": 0, "notcovered": 100, "percent": 0 },
+          "summary": {
+            "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "functions": { "count": 2, "covered": 1, "percent": 50 },
+            "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+            "lines": { "count": 100, "covered": 0, "percent": 0 },
+            "mcdc": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "regions": { "count": 100, "covered": 0, "notcovered": 100, "percent": 0 }
+          }
+        },
+        {
+          "filename": "/Users/dev/spike-widgetkit-uniffi-checkout/crates/crate-a/src/foo_scaffolding.rs",
+          "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+          "functions": { "count": 2, "covered": 1, "percent": 50 },
+          "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+          "lines": { "count": 100, "covered": 0, "percent": 0 },
+          "regions": { "count": 100, "covered": 0, "notcovered": 100, "percent": 0 },
+          "summary": {
+            "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "functions": { "count": 2, "covered": 1, "percent": 50 },
+            "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+            "lines": { "count": 100, "covered": 0, "percent": 0 },
+            "mcdc": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "regions": { "count": 100, "covered": 0, "notcovered": 100, "percent": 0 }
+          }
+        },
+        {
+          "filename": "/Users/dev/spike-widgetkit-uniffi-checkout/crates/crate-b/src/lib.rs",
+          "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+          "functions": { "count": 2, "covered": 1, "percent": 50 },
+          "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+          "lines": { "count": 100, "covered": 90, "percent": 90 },
+          "regions": { "count": 100, "covered": 90, "notcovered": 10, "percent": 90 },
+          "summary": {
+            "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "functions": { "count": 2, "covered": 1, "percent": 50 },
+            "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+            "lines": { "count": 100, "covered": 90, "percent": 90 },
+            "mcdc": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "regions": { "count": 100, "covered": 90, "notcovered": 10, "percent": 90 }
+          }
+        },
+        {
+          "filename": "/Users/dev/spike-widgetkit-uniffi-checkout/crates/crate-c/src/lib.rs",
+          "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+          "functions": { "count": 2, "covered": 1, "percent": 50 },
+          "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+          "lines": { "count": 100, "covered": 80, "percent": 80 },
+          "regions": { "count": 100, "covered": 80, "notcovered": 20, "percent": 80 },
+          "summary": {
+            "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "functions": { "count": 2, "covered": 1, "percent": 50 },
+            "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+            "lines": { "count": 100, "covered": 80, "percent": 80 },
+            "mcdc": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "regions": { "count": 100, "covered": 80, "notcovered": 20, "percent": 80 }
+          }
+        },
+        {
+          "filename": "/Users/dev/spike-widgetkit-uniffi-checkout/crates/crate-extra/src/lib.rs",
+          "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+          "functions": { "count": 2, "covered": 1, "percent": 50 },
+          "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+          "lines": { "count": 10, "covered": 10, "percent": 100 },
+          "regions": { "count": 10, "covered": 10, "notcovered": 0, "percent": 100 },
+          "summary": {
+            "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "functions": { "count": 2, "covered": 1, "percent": 50 },
+            "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+            "lines": { "count": 10, "covered": 10, "percent": 100 },
+            "mcdc": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "regions": { "count": 10, "covered": 10, "notcovered": 0, "percent": 100 }
+          }
+        },
+        {
+          "filename": "/Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.0/src/lib.rs",
+          "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+          "functions": { "count": 2, "covered": 1, "percent": 50 },
+          "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+          "lines": { "count": 100, "covered": 100, "percent": 100 },
+          "regions": { "count": 100, "covered": 100, "notcovered": 0, "percent": 100 },
+          "summary": {
+            "branches": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "functions": { "count": 2, "covered": 1, "percent": 50 },
+            "instantiations": { "count": 2, "covered": 1, "percent": 50 },
+            "lines": { "count": 100, "covered": 100, "percent": 100 },
+            "mcdc": { "count": 0, "covered": 0, "notcovered": 0, "percent": 0 },
+            "regions": { "count": 100, "covered": 100, "notcovered": 0, "percent": 100 }
+          }
+        }
+      ],
+      "functions": [],
+      "totals": {}
+    }
+  ],
+  "type": "llvm.coverage.json.export",
+  "version": "3.1.0",
+  "cargo_llvm_cov": { "version": "0.9.2", "manifest_path": "/Users/dev/spike-widgetkit-uniffi-checkout/Cargo.toml" }
+}
