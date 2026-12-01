@@ -80,7 +80,8 @@ The home directory comes from the password database, never `$HOME`. A data direc
 - Debug builds use the placeholder `0000000000` (with a build warning) when it is not set.
 - **Release builds fail without it.** Export your Apple Team ID, or build with `--features dev-ids` (forwarded by every
   crate: `cargo build --release -p harvey-app --features dev-ids`), which selects the development channel and the
-  placeholder. CI builds the unsigned release with the placeholder; the signing pipeline (#116) must refuse it.
+  placeholder. Every `--release` command (`cargo test --release`, `cargo check --release`, `scripts/build-ffi.sh`, so the
+  widget's Xcode build phase) needs the variable too. CI builds the unsigned release with the placeholder; the signing pipeline (#116) must refuse it.
 
 ```sh
 HARVEY_TEAM_ID=ABCDE12345 cargo build --release
