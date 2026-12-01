@@ -10,6 +10,8 @@
     "entry_point": "server/harvey-mcp-launcher",
     "mcp_config": { "command": "${__dirname}/server/harvey-mcp-launcher", "args": [], "env": {} }
   },
-  "tools": [{ "name": "spike_ping", "description": "Returns { schema_version, row_count } from the Harvey spike database." }],
+  "tools": [
+    { "name": "spike_ping", "description": "Returns { schema_version, row_count } from the Harvey spike database." }
+  ],
   "compatibility": { "platforms": ["darwin"] }
 }
