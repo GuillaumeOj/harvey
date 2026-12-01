@@ -187,7 +187,7 @@ export function SpikeApp() {
           {panelOpen ? "Masquer le diagnostic" : "Afficher le diagnostic"}
         </Button>
       </header>
-      <p className="legende border-b border-border px-3 py-2 text-muted-foreground" role="status">
+      <p className="corps border-b border-border px-3 py-2 text-muted-foreground" role="status">
         {status}
       </p>
       <div className="flex min-h-0 flex-1">
