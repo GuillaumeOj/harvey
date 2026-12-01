@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
-use crate::cli::{Opt, gen_random};
+use crate::cli::{Opt, ensure_key_file, gen_random};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Timer {
@@ -92,13 +92,19 @@ pub fn run(sizes: &[u64], runs: usize, dir: &Path, timer: Timer) -> Result<(), S
         .tempdir_in(dir)
         .map_err(|e| format!("bench dir: {e}"))?;
     let path = |name: &str| work.path().join(name);
+    let key_path = |opt: Opt| path(&format!("key-{}.txt", opt.flag()));
+    // Keys are written up front, so the first timed `encrypt` does not also
+    // generate and `fsync` its key file.
+    for opt in [Opt::A, Opt::B] {
+        ensure_key_file(opt, &key_path(opt)).map_err(|e| format!("key: {e}"))?;
+    }
     let mut rows = Vec::new();
 
     for &size in sizes {
         let input = path(&format!("in-{size}.bin"));
         gen_random(&input, size).map_err(|e| format!("gen: {e}"))?;
         for opt in [Opt::A, Opt::B] {
-            let key = path(&format!("key-{}.txt", opt.flag()));
+            let key = key_path(opt);
             let mut enc = Vec::new();
             let mut dec = Vec::new();
             for run in 1..=runs {

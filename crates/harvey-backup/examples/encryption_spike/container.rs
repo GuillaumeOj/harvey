@@ -4,7 +4,8 @@
 //! Both entries have normalised headers (mtime 0, uid/gid 0, empty user and
 //! group names, mode 0600), so the archive is reproducible apart from its
 //! content. Encrypt hashes the snapshot in one pass, writes the manifest, then
-//! streams the database. Decrypt reads the manifest first, streams the database
+//! streams the database, hashing it again to catch a snapshot that changed in
+//! between. Decrypt reads the manifest first, streams the database
 //! into a temp file while hashing it, checks `db_sha256`, checks there is no
 //! third entry, then drains the decrypting reader to its end, so the final
 //! chunk is authenticated before the temp file is persisted.
@@ -31,6 +32,8 @@ const COPY_BUFFER: usize = 64 * 1024;
 /// Write buffer for the restored database (fewer `write(2)` calls than
 /// `io::copy`'s 8 KiB).
 const RESTORE_WRITE_BUFFER: usize = 256 * 1024;
+/// Largest size the 11-digit octal ustar `size` field holds (8 GiB − 1).
+const USTAR_MAX_SIZE: u64 = 0o77_777_777_777;
 
 /// `manifest.json`, embedded inside the encrypted archive (FR-132).
 /// Unknown fields are ignored on read; a higher `format_version` is refused.
@@ -66,21 +69,12 @@ impl SnapshotInfo {
 
 /// Hashes `path` in one streaming pass. Returns the hex digest and the length.
 pub fn hash_file(path: &Path) -> Result<(String, u64)> {
-    let mut file = File::open(path)?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0_u8; COPY_BUFFER];
-    let mut len = 0_u64;
-    loop {
-        let n = match file.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(n) => n,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(e.into()),
-        };
-        hasher.update(&buffer[..n]);
-        len += n as u64;
-    }
-    Ok((hex(&hasher.finalize()), len))
+    let mut reader = HashingReader {
+        inner: BufReader::with_capacity(COPY_BUFFER, File::open(path)?),
+        hasher: Sha256::new(),
+    };
+    let len = io::copy(&mut reader, &mut io::sink())?;
+    Ok((hex(&reader.hasher.finalize()), len))
 }
 
 /// Writes the two-entry archive into `out` (the encrypting writer) and returns
@@ -105,17 +99,28 @@ pub fn write_archive<W: Write>(out: W, db: &Path, info: &SnapshotInfo) -> Result
         json.as_slice(),
     )?;
 
-    let mut db_reader = BufReader::with_capacity(COPY_BUFFER, File::open(db)?).take(db_len);
+    let mut db_reader = HashingReader {
+        inner: BufReader::with_capacity(COPY_BUFFER, File::open(db)?).take(db_len),
+        hasher: Sha256::new(),
+    };
     builder.append(&entry_header(DB_NAME, db_len)?, &mut db_reader)?;
-    if db_reader.limit() != 0 {
-        // `tar` pads whatever it read: a snapshot that shrank would corrupt the
-        // archive silently. Production snapshots are immutable (VACUUM INTO).
+    // `tar` pads whatever it read: a snapshot that shrank would corrupt the
+    // archive silently, and one rewritten between the two passes would not
+    // match `db_sha256`. Production snapshots are immutable (VACUUM INTO).
+    if db_reader.inner.limit() != 0 || hex(&db_reader.hasher.finalize()) != manifest.db_sha256 {
         return Err(SpikeError::Format("snapshot changed while it was archived"));
     }
     Ok((builder.into_inner()?, manifest))
 }
 
 fn entry_header(path: &str, size: u64) -> Result<tar::Header> {
+    // Above this, `tar` silently switches to the GNU base-256 size encoding
+    // and the archive is no longer plain ustar.
+    if size > USTAR_MAX_SIZE {
+        return Err(SpikeError::Format(
+            "entry larger than ustar allows (8 GiB - 1)",
+        ));
+    }
     let mut header = tar::Header::new_ustar();
     header.set_path(path)?;
     header.set_size(size);
@@ -232,6 +237,20 @@ fn check_entry<R: Read>(entry: &tar::Entry<'_, R>, expected: &str) -> Result<()>
         return Err(SpikeError::Format("unexpected entry name or order"));
     }
     Ok(())
+}
+
+/// A reader that hashes what passes through it (both passes over the snapshot).
+struct HashingReader<R> {
+    inner: R,
+    hasher: Sha256,
+}
+
+impl<R: Read> Read for HashingReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.hasher.update(&buf[..n]);
+        Ok(n)
+    }
 }
 
 struct HashingWriter<'a> {

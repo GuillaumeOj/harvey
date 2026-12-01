@@ -218,6 +218,9 @@ pub struct SegmentReader<R: Read> {
     buffer: Zeroizing<Vec<u8>>,
     pos: usize,
     carry: Option<u8>,
+    /// Set by the first error: every later read fails too, so a caller that
+    /// reads again never gets the unauthenticated bytes left in `buffer`.
+    failed: bool,
 }
 
 impl<R: Read> SegmentReader<R> {
@@ -235,6 +238,7 @@ impl<R: Read> SegmentReader<R> {
             buffer: Zeroizing::new(Vec::with_capacity(SEGMENT + TAG + 1)),
             pos: 0,
             carry: None,
+            failed: false,
         })
     }
 
@@ -279,9 +283,19 @@ impl<R: Read> SegmentReader<R> {
 
 impl<R: Read> Read for SegmentReader<R> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if self.failed {
+            return Err(invalid_data());
+        }
         while self.pos == self.buffer.len() {
-            if !self.next_segment()? {
-                return Ok(0);
+            match self.next_segment() {
+                Ok(true) => {}
+                Ok(false) => return Ok(0),
+                Err(error) => {
+                    // A failed open leaves the ciphertext in `buffer`: refuse
+                    // every later read so it is never handed out.
+                    self.failed = true;
+                    return Err(error);
+                }
             }
         }
         let n = out.len().min(self.buffer.len() - self.pos);

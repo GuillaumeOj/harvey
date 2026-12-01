@@ -163,6 +163,14 @@ pub fn decrypt(
     }
 }
 
+/// Loads the key file for `opt` at `path`, creating it (mode 0600) if missing.
+pub fn ensure_key_file(opt: Opt, path: &Path) -> Result<(), SpikeError> {
+    match opt {
+        Opt::A => load_or_create_age_key(path).map(drop),
+        Opt::B => load_or_create_recovery_key(path).map(drop),
+    }
+}
+
 fn load_or_create_age_key(path: &Path) -> Result<AgeKey, SpikeError> {
     if path.exists() {
         return AgeKey::from_identity_file(&read_key_file(path)?);
