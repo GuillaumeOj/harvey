@@ -54,8 +54,15 @@ export function HarveyEditor({ theme, initialContent, onReady, onChange, onClipb
     const ready = () => {
       cleanup = onReady(editor);
     };
-    if (editor.prosemirrorView) ready();
-    const unsubscribe = editor.prosemirrorView ? undefined : editor.onMount(ready);
+    // `prosemirrorView` is never null: before mount Tiptap returns a proxy whose `dom` throws.
+    let mounted = false;
+    try {
+      mounted = Boolean(editor.prosemirrorView?.dom);
+    } catch {
+      mounted = false;
+    }
+    if (mounted) ready();
+    const unsubscribe = mounted ? undefined : editor.onMount(ready);
     return () => {
       unsubscribe?.();
       cleanup?.();

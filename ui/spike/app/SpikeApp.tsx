@@ -99,12 +99,19 @@ export function SpikeApp() {
 
   const loadBigDocument = async () => {
     const editor = editorRef.current;
-    if (!editor) return;
+    if (!editor || running) return;
+    setRunning(true);
     setStatus("Chargement du document de 50 pages…");
-    const stats = await loadFixture(editor);
-    setStatus(
-      `Document de 50 pages : ${stats.words} mots, ${stats.blocks} blocs, JSON ${stats.jsonBytes} o (gzip ${stats.jsonGzipBytes} o), rendu ${stats.renderMs} ms.`,
-    );
+    try {
+      const stats = await loadFixture(editor);
+      setStatus(
+        `Document de 50 pages : ${stats.words} mots, ${stats.blocks} blocs, JSON ${stats.jsonBytes} o (gzip ${stats.jsonGzipBytes} o), rendu ${stats.renderMs} ms.`,
+      );
+    } catch (error) {
+      setStatus(`Le chargement a échoué : ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setRunning(false);
+    }
   };
 
   const runChecks = async () => {

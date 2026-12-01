@@ -2,7 +2,8 @@
  * Where the paste filter and the link-scheme check hook into BlockNote / ProseMirror (spec §2.4).
  *
  * - Clipboard paste: `harveyPasteHandler` (BlockNote `pasteHandler` option) filters `text/html` and pastes it; plain
- *   text is pasted as text (no Markdown interpretation).
+ *   text is pasted as text (no Markdown interpretation); BlockNote's own `blocknote/html` (copy inside the editor) is
+ *   pasted as is, see `createPasteHandler`.
  * - Drops of HTML from another app: `pasteGuard`'s `transformPastedHTML`. Skipped while our own paste handler pastes
  *   the already filtered HTML (BlockNote re-serialises it to its internal HTML first) and for drags inside the editor.
  * - Finder file drops (only reach the page when Tauri's `dragDropEnabled` is off): `pasteGuard` cancels, in the capture
@@ -22,7 +23,7 @@ let pastingFiltered = false;
 
 type PasteContext = {
   event: ClipboardEvent;
-  editor: { pasteHTML(html: string): void };
+  editor: { pasteHTML(html: string): void; transact<T>(callback: (tr: Transaction) => T): T };
   defaultPasteHandler: (context?: {
     prioritizeMarkdownOverHTML?: boolean;
     plainTextAsMarkdown?: boolean;
@@ -36,14 +37,22 @@ export function createPasteHandler(onCapture: (capture: ClipboardCapture) => voi
     const html = data.getData("text/html");
     const text = data.getData("text/plain");
     onCapture({ types: Array.from(data.types), html, text, at: Date.now() });
-    // Inside a code block BlockNote pastes plain text verbatim; files go to its (disabled) file handler.
-    if (!html || data.types.includes("Files")) {
+    // Inside a code block BlockNote's default handler pastes the plain text verbatim, even when HTML is on the
+    // clipboard; files go to its (disabled) file handler.
+    const inCodeBlock = editor.transact((tr) =>
+      Boolean(tr.selection.$from.parent.type.spec.code && tr.selection.$to.parent.type.spec.code),
+    );
+    if (inCodeBlock || data.types.includes("Files") || (!html && !data.types.includes("blocknote/html"))) {
       return defaultPasteHandler({ prioritizeMarkdownOverHTML: false, plainTextAsMarkdown: false });
     }
-    const filtered = filterPastedHtml(html);
     pastingFiltered = true;
     try {
-      editor.pasteHTML(filtered);
+      // Copy/paste inside BlockNote: its own `blocknote/html` carries the class/data-* attributes that mentions,
+      // dates, callouts and colours need, which the filter would strip. It is not filtered: the schema has no media
+      // node, links still go through `isValidLink` and the link guard, and ProseMirror parses it in a detached
+      // document. Another app could forge this type, so #50 decides whether to keep this trust (ADR-006).
+      if (data.types.includes("blocknote/html")) return defaultPasteHandler();
+      editor.pasteHTML(filterPastedHtml(html));
     } finally {
       pastingFiltered = false;
     }
@@ -63,7 +72,8 @@ export function isFileDrop(data: DropData | null | undefined): boolean {
   if (types.includes("Files")) return true;
   const uris = types.includes("text/uri-list") ? data.getData("text/uri-list") : "";
   const text = types.includes("text/plain") ? data.getData("text/plain") : "";
-  return /^\s*file:/im.test(uris) || /^\s*file:/i.test(text);
+  // text/plain only counts as a file drop when it is a `file://` URI, not any text starting with "file:".
+  return /^\s*file:/im.test(uris) || /^\s*file:\/\//i.test(text);
 }
 
 export const pasteGuard = createExtension({
@@ -114,7 +124,8 @@ export function stripBadLinks(
       });
     });
   });
-  let changed = false;
+  // One report per refused href, however many text nodes (styled runs) the link spans.
+  const rejected = new Set<string>();
   for (const [from, to] of ranges) {
     const end = Math.min(to, tr.doc.content.size);
     if (from >= end) continue;
@@ -122,13 +133,13 @@ export function stripBadLinks(
       if (!node.isText) return;
       for (const mark of node.marks) {
         if (!badLink(mark)) continue;
-        onRejected(String(mark.attrs.href ?? ""));
+        rejected.add(String(mark.attrs.href ?? ""));
         tr.removeMark(pos, pos + node.nodeSize, mark);
-        changed = true;
       }
     });
   }
-  return changed ? tr : null;
+  for (const href of rejected) onRejected(href);
+  return rejected.size > 0 ? tr : null;
 }
 
 export function createLinkGuard(onRejected: (href: string) => void) {

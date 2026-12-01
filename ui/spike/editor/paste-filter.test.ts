@@ -274,3 +274,25 @@ describe("filterPastedHtml — hostile fixture", () => {
     expect(out.textContent).not.toContain("secret");
   });
 });
+
+describe("review regressions", () => {
+  it("does not resolve tag names on Object.prototype (<constructor> is unwrapped, never a crash)", () => {
+    const out = parse('<p><constructor onclick="x()">texte</constructor></p>');
+    expect(out.querySelector("constructor")).toBeNull();
+    expect(out.textContent).toBe("texte");
+  });
+
+  it("reads italic from a combined Cocoa face such as Helvetica-BoldOblique", () => {
+    const out = parse(`<p><span style="font-family: 'Helvetica-BoldOblique'">gras italique</span></p>`);
+    expect(out.querySelector("strong em, em strong")?.textContent).toBe("gras italique");
+  });
+
+  it("puts a style set on a table or list on its cells and items, never between table parts", () => {
+    const table = parse('<table style="font-style:italic"><tbody><tr><td>a</td></tr></tbody></table>');
+    expect(table.querySelector("td > em")?.textContent).toBe("a");
+    expect(table.querySelector("table > em, tbody > em, tr > em")).toBeNull();
+    const list = parse('<ul style="font-weight:bold"><li>b</li></ul>');
+    expect(list.querySelector("li > strong")?.textContent).toBe("b");
+    expect(list.querySelector("ul > strong")).toBeNull();
+  });
+});

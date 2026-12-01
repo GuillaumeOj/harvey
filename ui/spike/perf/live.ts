@@ -32,6 +32,11 @@ export function attachLiveLatency(view: EditorView, onSample: () => void): LiveL
     }
     keydownAt = event.timeStamp;
   };
+  // A key that edits nothing (arrows, ⌘C, a shortcut handled on keydown) gets no beforeinput: forget its stamp on keyup
+  // so a later input without a keydown (dictation, emoji picker, menu paste) is not timed from it.
+  const onKeyUp = () => {
+    keydownAt = undefined;
+  };
   const onBeforeInput = (event: InputEvent) => {
     if (event.isComposing) return;
     const start = keydownAt ?? event.timeStamp;
@@ -44,6 +49,7 @@ export function attachLiveLatency(view: EditorView, onSample: () => void): LiveL
   };
 
   root.addEventListener("keydown", onKeyDown, true);
+  root.addEventListener("keyup", onKeyUp, true);
   root.addEventListener("beforeinput", onBeforeInput, true);
   return {
     rows: () => POSITIONS.map((position) => ({ position, ...summarise(samples.get(position) ?? []) })),
@@ -55,6 +61,7 @@ export function attachLiveLatency(view: EditorView, onSample: () => void): LiveL
     },
     detach() {
       root.removeEventListener("keydown", onKeyDown, true);
+      root.removeEventListener("keyup", onKeyUp, true);
       root.removeEventListener("beforeinput", onBeforeInput, true);
     },
   };

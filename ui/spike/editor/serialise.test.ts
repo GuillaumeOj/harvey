@@ -113,6 +113,11 @@ describe("toPlainText", () => {
     expect(toPlainText(doc)).toBe("if (x) {\n  y();\n}\n- liste\n  a\n  b");
   });
 
+  it("continues a line break inside a list item under its text, at the item's depth", () => {
+    const doc = [block("bulletListItem", "parent", { children: [block("checkListItem", "un\ndeux")] })];
+    expect(toPlainText(doc)).toBe("- parent\n  [ ] un\n      deux");
+  });
+
   it("returns an empty string for an empty document", () => {
     expect(toPlainText([])).toBe("");
   });

@@ -132,7 +132,8 @@ function styleFlags(style: string): StyleFlags {
   // Cocoa (TextEdit, Notes, Pages) names the bold/italic face in the font family, e.g. 'Helvetica-Bold'.
   const family = decls.get("font-family") ?? decls.get("font") ?? "";
   if (/-(bold|black|heavy|semibold)/.test(family)) flags.bold = true;
-  if (/-(italic|oblique)|bolditalic/.test(family)) flags.italic = true;
+  // The face may combine weight and slant: 'Helvetica-BoldOblique', 'Times-BoldItalic', 'Avenir-LightOblique'.
+  if (/-\w*(italic|oblique)|bolditalic/.test(family)) flags.italic = true;
   return flags;
 }
 
@@ -167,6 +168,22 @@ function wrapChildren(el: Element, tag: string): void {
   el.append(wrapper);
 }
 
+/** List and table containers can't hold an inline wrapper (the HTML parser would move it out of a table). */
+const INLINE_WRAP_CONTAINERS = new Set(["ul", "ol", "table", "thead", "tbody", "tfoot", "tr"]);
+
+/** Wraps `el`'s content in `tag`; for a list or table container, the content of each of its items or cells instead. */
+function wrapContent(el: Element, tag: string, skip?: string): void {
+  const name = el.tagName.toLowerCase();
+  if (!INLINE_WRAP_CONTAINERS.has(name)) {
+    wrapChildren(el, tag);
+    return;
+  }
+  const targets = name === "ul" || name === "ol" ? el.querySelectorAll(":scope > li") : el.querySelectorAll("td, th");
+  for (const target of Array.from(targets)) {
+    if (target.hasChildNodes() && !(skip && target.matches(skip))) wrapChildren(target, tag);
+  }
+}
+
 /** Class rules and inline styles → semantic tags. Runs before any attribute is dropped. */
 function normaliseStyles(doc: Document): void {
   const rules = classRules(doc);
@@ -186,10 +203,10 @@ function normaliseStyles(doc: Document): void {
       continue;
     }
     if (!el.hasChildNodes()) continue;
-    if (flags.bold && !el.closest(BOLD_EXEMPT) && tag !== "b" && tag !== "strong") wrapChildren(el, "strong");
-    if (flags.italic && tag !== "i" && tag !== "em") wrapChildren(el, "em");
-    if (flags.underline && tag !== "u" && tag !== "a") wrapChildren(el, "u");
-    if (flags.strike && tag !== "s" && tag !== "strike" && tag !== "del") wrapChildren(el, "s");
+    if (flags.bold && !el.closest(BOLD_EXEMPT) && tag !== "b" && tag !== "strong") wrapContent(el, "strong", "th");
+    if (flags.italic && tag !== "i" && tag !== "em") wrapContent(el, "em");
+    if (flags.underline && tag !== "u" && tag !== "a") wrapContent(el, "u");
+    if (flags.strike && tag !== "s" && tag !== "strike" && tag !== "del") wrapContent(el, "s");
   }
 }
 
@@ -311,7 +328,8 @@ function sanitiseNode(node: Node): void {
       continue;
     }
     sanitiseNode(el);
-    const allowed = ALLOWED_TAGS[tag];
+    // Own keys only: `<constructor>` must not resolve to `Object.prototype.constructor`.
+    const allowed = Object.hasOwn(ALLOWED_TAGS, tag) ? ALLOWED_TAGS[tag] : undefined;
     if (!allowed || (tag === "a" && !isAllowedHref(el.getAttribute("href")))) {
       unwrap(el);
       continue;

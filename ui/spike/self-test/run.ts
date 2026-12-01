@@ -80,6 +80,9 @@ async function pasteFixture(editor: HarveyEditor, fixture: PasteFixture): Promis
   const first = editor.document[0];
   if (first) editor.setTextCursorPosition(first, "start");
   view?.focus();
+  // The resource timing buffer holds 250 entries and then drops new ones (a dev run loads hundreds of modules): empty
+  // it so a request made by this paste is recorded.
+  performance.clearResourceTimings();
   const started = performance.now();
   const data: Record<string, string> = { "text/plain": fixture.text };
   if (fixture.html !== undefined) data["text/html"] = fixture.html;

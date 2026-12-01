@@ -80,6 +80,44 @@ describe("paste handler", () => {
     editor.prosemirrorView?.dom.dispatchEvent(event);
   }
 
+  it("keeps mentions, dates and callouts on copy/paste inside the editor (blocknote/html)", () => {
+    // Headless (not mounted): BlockNote renders the React blocks to HTML only in that mode.
+    const source = BlockNoteEditor.create({ schema });
+    source.replaceBlocks(source.document, [
+      {
+        type: "paragraph",
+        content: [
+          {
+            type: "mention",
+            props: { entity: "person", id: "0b7e5c1a-0000-4000-8000-000000000001", label: "Camille" },
+          },
+          " le ",
+          { type: "date", props: { date: "2027-03-12" } },
+        ],
+      },
+      { type: "callout", props: { variant: "warning" }, content: "Attention" },
+    ]);
+    const internal = source.blocksToFullHTML(source.document);
+    const target = makeEditor();
+    paste(target, { "blocknote/html": internal, "text/html": "<p>@Camille le 12/03/2027</p>", "text/plain": "x" });
+    const json = JSON.stringify(target.document);
+    expect(json).toContain('"type":"mention"');
+    expect(json).toContain('"date":"2027-03-12"');
+    expect(json).toContain('"variant":"warning"');
+  });
+
+  it("still refuses bad links and media in a forged blocknote/html", () => {
+    const editor = makeEditor();
+    paste(editor, {
+      "blocknote/html": '<p><a href="javascript:alert(1)">js</a> <img src="https://x.test/p.png"></p>',
+      "text/plain": "js",
+    });
+    const json = JSON.stringify(editor.document);
+    expect(links(editor)).toEqual([]);
+    expect(json).not.toMatch(/"type":"(image|video|audio|file)"/);
+    expect(json).toContain("js");
+  });
+
   it("filters text/html: no image, only allowed links, structure kept, capture reported", () => {
     const onCapture = vi.fn();
     const editor = makeEditor(vi.fn(), onCapture);
@@ -112,6 +150,26 @@ describe("paste handler", () => {
   });
 });
 
+describe("paste in a code block", () => {
+  it("pastes the plain text verbatim even when HTML is on the clipboard", () => {
+    const editor = makeEditor();
+    const first = editor.document[0];
+    if (!first) throw new Error("no block");
+    editor.replaceBlocks([first], [{ type: "codeBlock", content: "" }]);
+    const code = editor.document[0];
+    if (!code) throw new Error("no block");
+    editor.setTextCursorPosition(code, "start");
+    const data: Record<string, string> = { "text/html": "<p><b>a</b></p><p>b</p>", "text/plain": "a\nb" };
+    const event = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(event, "clipboardData", {
+      value: { types: Object.keys(data), getData: (type: string) => data[type] ?? "" } as unknown as DataTransfer,
+    });
+    editor.prosemirrorView?.dom.dispatchEvent(event);
+    expect(editor.document.map((block) => block.type)).toEqual(["codeBlock"]);
+    expect(JSON.stringify(editor.document[0]?.content)).toContain(String.raw`"text":"a\nb"`);
+  });
+});
+
 describe("file drops", () => {
   const data = (entries: Record<string, string>, files = false) => ({
     types: [...(files ? ["Files"] : []), ...Object.keys(entries)],
@@ -128,6 +186,7 @@ describe("file drops", () => {
   it("lets text, HTML and web-link drops through", () => {
     expect(isFileDrop(null)).toBe(false);
     expect(isFileDrop(data({ "text/plain": "du texte" }))).toBe(false);
+    expect(isFileDrop(data({ "text/plain": "File: rapport annuel" }))).toBe(false);
     expect(isFileDrop(data({ "text/html": "<p>x</p>", "text/plain": "x" }))).toBe(false);
     expect(isFileDrop(data({ "text/uri-list": "https://exemple.test", "text/plain": "https://exemple.test" }))).toBe(
       false,
