@@ -23,7 +23,11 @@ let pastingFiltered = false;
 
 type PasteContext = {
   event: ClipboardEvent;
-  editor: { pasteHTML(html: string): void; transact<T>(callback: (tr: Transaction) => T): T };
+  editor: {
+    pasteHTML(html: string): void;
+    pasteText(text: string): void;
+    transact<T>(callback: (tr: Transaction) => T): T;
+  };
   defaultPasteHandler: (context?: {
     prioritizeMarkdownOverHTML?: boolean;
     plainTextAsMarkdown?: boolean;
@@ -52,7 +56,15 @@ export function createPasteHandler(onCapture: (capture: ClipboardCapture) => voi
       // node, links still go through `isValidLink` and the link guard, and ProseMirror parses it in a detached
       // document. Another app could forge this type, so #50 decides whether to keep this trust (ADR-006).
       if (data.types.includes("blocknote/html")) return defaultPasteHandler();
-      editor.pasteHTML(filterPastedHtml(html));
+      const filtered = filterPastedHtml(html);
+      // HTML that filters to nothing (only svg, canvas, meta, an image…) would paste nothing: keep the plain text. The
+      // default handler is not used here: it prefers `text/html` over `text/plain`, so it would paste the raw HTML,
+      // unfiltered (`pastingFiltered` switches the drop guard off), instead of the plain text.
+      if (!filtered.trim()) {
+        if (text) editor.pasteText(text);
+        return true;
+      }
+      editor.pasteHTML(filtered);
     } finally {
       pastingFiltered = false;
     }
