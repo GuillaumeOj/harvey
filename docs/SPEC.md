@@ -259,7 +259,7 @@ Priorities: **M** = must (v1), **S** = should (v1 if time allows), **C** = could
 | ID | Pri | Requirement |
 | --- | --- | --- |
 | FR-130 | M | Onboarding asks for a backup folder (suggesting `iCloud Drive/Harvey Backups`; a local or external-disk folder is offered with equal prominence); skippable, with a persistent warning until set. |
-| FR-131 | M | **Backups are encrypted** (age / X25519, or AES-256-GCM — chosen in M0 ADR). The key is stored in the macOS Keychain; at setup the user must save a **recovery key** (printable/exportable) — without it, backups cannot be restored on another Mac. The live DB is not encrypted in v1. |
+| FR-131 | M | **Backups are encrypted** (`age` / X25519, decided in [ADR-007](adr/007-backup-encryption.md)). The key is stored in the macOS Keychain; at setup the user must save a **recovery key** (printable/exportable) — without it, backups cannot be restored on another Mac. The live DB is not encrypted in v1. |
 | FR-132 | M | Procedure: `VACUUM INTO` a temp file in the local container → `PRAGMA integrity_check` → encrypt → write to a hidden temp name in the destination (with file coordination) → `fsync` → rename to `Harvey-YYYYMMDD-HHMMSS.harvey-backup`. A small `manifest.json` (app version, schema version, SHA-256 of the database snapshot (the encrypted file's SHA-256 is kept in the backup log), record counts) is embedded *inside* the encrypted archive. |
 | FR-133 | M | Schedule: on quit, every N hours while running (default 4 h), and on first launch if the last backup is older than 24 h. Skipped when nothing changed since the last backup (`change_log` id unchanged). |
 | FR-134 | M | **Retention by time buckets**: all backups of the last 48 h, the last of each day for 30 days, the last of each month for 12 months (configurable). Pruning only runs right after a verified successful backup, never while the latest attempt failed, and never deletes the newest verified backup of a bucket. |
@@ -383,7 +383,7 @@ flowchart LR
 | Swift interop (app) | `swift-rs` → `harvey-swift-bridge` | For APIs without Objective-C surface: `WidgetCenter.reloadTimelines`, `SMAppService`. |
 | MCP | `rmcp` | stdio transport. |
 | Widget | Swift / SwiftUI / WidgetKit / App Intents | Calls Rust through **UniFFI** (`harvey-ffi`). |
-| Backup encryption | `age` (X25519) or AES-256-GCM | ADR in M0; key in Keychain + recovery key. |
+| Backup encryption | `age` (X25519) | [ADR-007](adr/007-backup-encryption.md); key in Keychain + recovery key. |
 | Front package manager | **bun** | `bun install`, `bun run`, `bunx`. |
 
 ### 6.3 Repository layout
