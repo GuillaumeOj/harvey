@@ -71,7 +71,10 @@ function itemLines(marker: string, text: string): string[] {
 function blockLines(block: SerialisableBlock, number: number): string[] {
   const content = block.content;
   if (content && !Array.isArray(content)) {
-    return content.rows.map((row) => row.cells.map((cell) => inlineToText(cellInlines(cell))).join("\t"));
+    // A line break inside a cell (⇧↩, or pasted paragraphs) becomes a space: a row is exactly one line.
+    return content.rows.map((row) =>
+      row.cells.map((cell) => inlineToText(cellInlines(cell)).replace(/\r?\n/g, " ")).join("\t"),
+    );
   }
   const text = inlineToText(content);
   switch (block.type) {

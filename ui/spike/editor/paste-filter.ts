@@ -308,6 +308,30 @@ function normaliseHeadingsAndMedia(doc: Document): void {
   }
 }
 
+/** Block wrappers a table cell may hold (Word, Google Docs, Pages put one paragraph per line in a cell). */
+const CELL_BLOCKS = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6"]);
+
+/**
+ * A table cell holds inline content only: paragraphs inside it would be merged by the editor ("c1" + "c2" → "c1c2").
+ * Unwrap them and put a `<br>` between consecutive lines, so each paragraph stays on its own line in the cell.
+ */
+function normaliseCellParagraphs(doc: Document): void {
+  for (const cell of Array.from(doc.body.querySelectorAll("td, th"))) {
+    for (const block of Array.from(cell.children)) {
+      if (!CELL_BLOCKS.has(block.tagName.toLowerCase())) continue;
+      if (previousSignificant(block)) block.before(doc.createElement("br"));
+      const next = block.nextSibling;
+      const nextIsBlock = next instanceof Element && CELL_BLOCKS.has(next.tagName.toLowerCase());
+      if (!nextIsBlock && isSignificant(next)) block.after(doc.createElement("br"));
+      unwrap(block);
+    }
+  }
+}
+
+function isSignificant(node: Node | null): boolean {
+  return node !== null && !isBlank(node);
+}
+
 function sanitiseNode(node: Node): void {
   for (const child of Array.from(node.childNodes)) {
     if (child.nodeType === 3) continue;
@@ -346,6 +370,7 @@ export function filterPastedHtml(html: string): string {
   normaliseWordLists(doc);
   normaliseListShapes(doc);
   normaliseHeadingsAndMedia(doc);
+  normaliseCellParagraphs(doc);
   sanitiseNode(doc.body);
   return doc.body.innerHTML.trim();
 }

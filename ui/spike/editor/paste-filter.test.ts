@@ -287,6 +287,15 @@ describe("review regressions", () => {
     expect(out.querySelector("strong em, em strong")?.textContent).toBe("gras italique");
   });
 
+  it("keeps paragraphs and divs of a table cell on separate lines instead of gluing them", () => {
+    const out = parse(
+      "<table><tr><td><p>c1</p><p>c2</p></td><td><div>d1</div><div>d2</div></td><td><p>solo</p></td><td>t<p>u</p></td></tr></table>",
+    );
+    const cells = Array.from(out.querySelectorAll("td"));
+    expect(cells.map((cell) => cell.innerHTML)).toEqual(["c1<br>c2", "d1<br>d2", "solo", "t<br>u"]);
+    expect(out.querySelector("td p, td div")).toBeNull();
+  });
+
   it("puts a style set on a table or list on its cells and items, never between table parts", () => {
     const table = parse('<table style="font-style:italic"><tbody><tr><td>a</td></tr></tbody></table>');
     expect(table.querySelector("td > em")?.textContent).toBe("a");
