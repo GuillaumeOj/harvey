@@ -64,7 +64,12 @@ pub fn parse_time_l(stderr: &str) -> Option<Sample> {
 
 pub fn median(values: &mut [f64]) -> f64 {
     values.sort_by(f64::total_cmp);
-    values.get(values.len() / 2).copied().unwrap_or(0.0)
+    let mid = values.len() / 2;
+    match values.len() {
+        0 => 0.0,
+        n if n % 2 == 0 => (values[mid - 1] + values[mid]) / 2.0,
+        _ => values[mid],
+    }
 }
 
 #[derive(Debug)]
@@ -199,7 +204,8 @@ fn rusage(cmd: &mut Command) -> Result<Sample, String> {
     if !(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0) {
         return Err(format!("child failed: {}", stderr.trim()));
     }
-    let seconds = |t: libc::timeval| t.tv_sec as f64 + f64::from(t.tv_usec) / 1e6;
+    // `tv_usec` is `i32` on macOS and `i64` on Linux: `f64::from` only takes the former.
+    let seconds = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
     // ru_maxrss is in bytes on macOS and in KiB on Linux.
     let rss_unit: u64 = if cfg!(target_os = "macos") { 1 } else { 1024 };
     Ok(Sample {
@@ -242,8 +248,7 @@ fn print_table(rows: &[Row], runs: usize) {
         let wall = median(&mut wall);
         let mb = row.size as f64 / 1_000_000.0;
         println!(
-            "| {} MB | {} | {} | {wall:.2} | {:.0} | {:.2} | {:.1} |",
-            row.size / 1_000_000,
+            "| {mb} MB | {} | {} | {wall:.2} | {:.0} | {:.2} | {:.1} |",
             row.opt.flag().to_ascii_uppercase(),
             row.op,
             if wall > 0.0 { mb / wall } else { 0.0 },
@@ -280,5 +285,11 @@ mod tests {
     #[test]
     fn median_of_three() {
         assert!((median(&mut [3.0, 1.0, 2.0]) - 2.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn median_of_an_even_count_is_the_mean_of_the_middle_two() {
+        assert!((median(&mut [4.0, 1.0, 3.0, 2.0]) - 2.5).abs() < f64::EPSILON);
+        assert!(median(&mut []).abs() < f64::EPSILON);
     }
 }

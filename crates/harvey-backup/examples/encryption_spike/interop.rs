@@ -94,8 +94,10 @@ pub fn run(dir: &Path) -> Result<(), String> {
                     .arg("-C")
                     .arg(&extract),
             );
-            let (restored_sha, _) =
-                hash_file(&extract.join("harvey.sqlite")).map_err(|e| e.to_string())?;
+            // A failed `tar xf` leaves no file: report FAIL and go on.
+            let restored_sha = hash_file(&extract.join("harvey.sqlite"))
+                .map(|(sha, _)| sha)
+                .unwrap_or_default();
             let manifest_ok = std::fs::read_to_string(extract.join("manifest.json"))
                 .map(|m| m.contains(manifest_sha.as_str()))
                 .unwrap_or(false);

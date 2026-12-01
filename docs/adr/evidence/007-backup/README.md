@@ -160,6 +160,9 @@ runbook.
   under the local temp dir, delete it on any error, then `fsync` and rename.
 - Error mapping (age): `NoMatchingKeys` (X25519) and `DecryptionFailed` (scrypt) → wrong key. Header MAC or syntax
   errors and payload `InvalidData`/`UnexpectedEof` → corrupted or truncated.
+  Caveat: a byte flipped inside the X25519 stanza itself (ephemeral share or wrapped file key) makes age skip
+  that stanza, so it reports `NoMatchingKeys` and the spike says "wrong key" for a damaged file. age cannot tell
+  the two apart, so the restore UX (#65/#66) should word that error as "wrong recovery key, or damaged backup".
 - age's `x25519::Identity` has no `Debug`: wrap it (the spike's `AgeKey` prints only the recipient).
 
 ## Re-run on an M1 (optional, user)

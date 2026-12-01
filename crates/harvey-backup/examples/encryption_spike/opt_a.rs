@@ -207,6 +207,9 @@ fn map_decrypt_error(error: age::DecryptError) -> SpikeError {
     match error {
         // X25519 identities skip stanzas they cannot open (NoMatchingKeys);
         // the scrypt identity claims its stanza and fails it (wrong passphrase).
+        // age cannot tell a wrong key from a tampered X25519 stanza (ephemeral
+        // share or wrapped key): both are NoMatchingKeys, so a flipped byte
+        // there reports WrongKey, not Authentication.
         E::NoMatchingKeys | E::DecryptionFailed => SpikeError::WrongKey,
         E::Io(e) => match e.kind() {
             std::io::ErrorKind::InvalidData | std::io::ErrorKind::UnexpectedEof => {

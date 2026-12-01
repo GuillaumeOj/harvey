@@ -28,8 +28,9 @@ impl PlaintextSink {
         self.0.as_file_mut()
     }
 
-    /// `fsync`, then rename to `dest` (same file system). On failure the temp
-    /// file is still deleted.
+    /// `fsync`, then rename to `dest`. `dest` must be on the same file system
+    /// as the temp dir: across volumes the rename fails (`CrossesDevices`)
+    /// after the whole decryption. On failure the temp file is still deleted.
     pub fn persist(self, dest: &Path) -> Result<()> {
         self.0.as_file().sync_all()?;
         self.0.persist(dest).map_err(|e| e.error)?;

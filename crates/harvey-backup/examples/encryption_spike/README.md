@@ -36,7 +36,8 @@ $S keychain-probe [--keep yes]                     # macOS only
 identity file for option A, a Crockford Base32 recovery key for option B. Keys
 are never printed. `decrypt` writes to a hidden temp file in `--tmp-dir`
 (default: the output's directory) and renames it on success; on any error the
-temp file is deleted.
+temp file is deleted. `--tmp-dir` must be on the same volume as the output: the
+rename fails across file systems.
 
 ## Modules
 
