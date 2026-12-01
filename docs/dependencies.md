@@ -51,7 +51,9 @@ for it to run).
 
 - **Schedule**: Mondays before 6 am, Europe/Paris. Lockfile maintenance runs on the same schedule.
 - **Delay**: `minimumReleaseAge` is 7 days, with `internalChecksFilter: "strict"`, so a version younger than 7 days
-  is never proposed.
+  is never proposed. Lockfile maintenance is the exception: Renovate does not apply `minimumReleaseAge` to it, so it
+  can move transitive dependencies to versions younger than 7 days. Review those pull requests with extra care and
+  check the dates of the new versions.
 - **No automerge**: `automerge` is `false` everywhere. A human merges every update.
 - **Pins**: `rangeStrategy: "pin"` keeps exact versions. Actions keep their full SHA and the `# vX.Y.Z` comment.
 - **Groups** (one pull request per group): `rust` (Cargo crates and `rust-toolchain.toml`), `ui` (bun packages and the
@@ -60,7 +62,9 @@ for it to run).
 - **Custom managers**: the `channel` of `rust-toolchain.toml`, and every `bun-version:` input of the workflows (kept
   equal to `packageManager` in `package.json`; both are in the `ui` group so they move together).
 - **Manual**: `rustfmt-nightly.toolchain` has no reliable datasource. Bump it by hand with the nightly date (see
-  [dev-setup.md](dev-setup.md)). `scripts/fixtures/**` is never updated.
+  [dev-setup.md](dev-setup.md)). The tool versions pinned in the workflows outside `uses:` (`tool:` of
+  `taiki-e/install-action`, `version:` of `astral-sh/setup-uv`, the cargo-deny and osv-scanner versions) have no
+  Renovate manager either: bump them by hand. `scripts/fixtures/**` is never updated.
 
 ### Reviewing a Renovate pull request
 
