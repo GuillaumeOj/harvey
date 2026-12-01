@@ -336,11 +336,24 @@ mod tests {
         }
     }
 
+    /// The spike overlay runs under the base CSP: it must set neither `csp` nor `devCsp` (spike #29 contract).
+    #[test]
+    fn spike_overlay_keeps_the_base_csp() {
+        let config = read_json("tauri.spike.conf.json");
+        for key in ["csp", "devCsp", "dangerousDisableAssetCspModification"] {
+            assert!(
+                config.pointer(&format!("/app/security/{key}")).is_none(),
+                "tauri.spike.conf.json must not set app.security.{key}"
+            );
+        }
+    }
+
     /// The dev and spike overlays replace the whole `windows` array (JSON merge patch), so they repeat every base
     /// window. Each must stay the base entry apart from the title (and the spike's `url`), and an overlay must not add
     /// or drop a window.
     #[test]
     fn overlay_windows_match_the_base() {
+        // Only the spike overlay may set a `url`, and then only an app-relative one (never an external page).
         let windows = |file: &str| {
             let config = read_json(file);
             let list = config
@@ -352,7 +365,15 @@ mod tests {
             for mut window in list {
                 let object = window.as_object_mut().expect("window object");
                 object.remove("title");
-                object.remove("url");
+                if let Some(url) = object.remove("url") {
+                    let url = url.as_str().unwrap_or_default();
+                    assert!(
+                        file == "tauri.spike.conf.json"
+                            && !url.contains(':')
+                            && !url.starts_with("//"),
+                        "{file}: window `url` {url:?} is only allowed as an app-relative path in the spike overlay"
+                    );
+                }
                 let label = object["label"]
                     .as_str()
                     .unwrap_or_else(|| panic!("{file}: window without a label"))
