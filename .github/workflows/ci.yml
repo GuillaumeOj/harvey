@@ -1,7 +1,8 @@
 # CI for Harvey.
 #
-# This file holds the workflow header and the `build-macos` job only. The other
-# CI jobs (lint, tests, deps checks...) come with #21 and are added next to it.
+# One workflow, one set of required checks (see docs/ci.md): `build-macos`
+# (#23) and the lint, dependency, brand and test jobs (#21). Later issues add
+# their jobs here (#22, #28, #32, #88).
 # `sign-notarize` is NOT here: it lives in a separate, tag-only workflow (#117),
 # so no secret is ever reachable from this one.
 name: CI
@@ -24,25 +25,25 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
         with:
-          bun-version: 1.4.2 # keep equal to `packageManager` in package.json
+          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
 
       # Installs the toolchain, components and targets from rust-toolchain.toml
       # (since rustup 1.28, `rustup show` no longer installs anything).
       - name: Install Rust toolchain
         run: rustup toolchain install
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
 
       - name: Build unsigned release
         run: scripts/release/build.sh
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: harvey-macos-unsigned
           path: |
@@ -50,3 +51,307 @@ jobs:
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 5
+
+  # ---------------------------------------------------------------------------
+  # #21: lint, dependency, brand and test jobs. Job names are the required
+  # status checks of `main` (docs/ci.md): never rename one without updating the
+  # branch protection.
+  # ---------------------------------------------------------------------------
+
+  lint-rust:
+    name: lint-rust
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Tauri system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev \
+            librsvg2-dev build-essential pkg-config
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      # scripts/fmt.sh formats with this nightly only (import-grouping options).
+      - name: Install pinned nightly rustfmt
+        run: rustup toolchain install "$(cat rustfmt-nightly.toolchain)" --profile minimal --component rustfmt
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: rustfmt
+        run: scripts/fmt.sh --check
+
+      - name: clippy (all features)
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+      # #22 adds the cargo-deny step and #32 adds `scripts/sqlx-prepare.sh --check`
+      # after this one (end of the job).
+      - name: clippy (fake-platform)
+        run: cargo clippy --workspace --all-targets --features fake-platform --locked -- -D warnings
+
+  lint-ui:
+    name: lint-ui
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
+        with:
+          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - run: bun install --frozen-lockfile
+
+      - name: Biome
+        run: bunx biome ci .
+
+      - name: Typecheck
+        run: bun run --cwd ui typecheck
+
+  lint-swift:
+    name: lint-swift
+    # tools/swift-format-pin needs Swift 6.4 (swift-format 604), which only
+    # Xcode 27 ships; macos-15 (Xcode 16.4, Swift 6.1) and macos-26 (Xcode 26.x)
+    # cannot build it. The xcode-27 image is pinned to Xcode 27; the exact
+    # Xcode is selected below.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Swift version
+        id: swift
+        run: |
+          swift --version
+          echo "version=$(swift --version 2>&1 | grep -oE 'Swift version [0-9.]+' | head -n1 | cut -d' ' -f3)" >> "$GITHUB_OUTPUT"
+
+      # The pinned swift-format is built from source on first use (a few minutes).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: tools/swift-format-pin/.build
+          key: swift-format-${{ runner.os }}-swift${{ steps.swift.outputs.version }}-${{ hashFiles('tools/swift-format-pin/Package.resolved') }}
+
+      - name: swift-format
+        run: scripts/swift-format.sh lint
+
+  lint-docs:
+    name: lint-docs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
+        with:
+          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - run: bun install --frozen-lockfile
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          version: 0.13.10
+          enable-cache: true
+          cache-dependency-glob: requirements-dev.txt
+
+      # Same command as docs/dev-setup.md: the scripts call .venv/bin/<tool>.
+      - name: Install Python tools
+        run: uv venv .venv && uv pip install --python .venv --require-hashes -r requirements-dev.txt
+
+      - name: markdownlint
+        run: bunx markdownlint-cli2
+
+      - name: yamllint
+        run: scripts/yamllint.sh
+
+      - name: sqlfluff
+        run: scripts/sqlfluff.sh lint
+
+  deps-exact:
+    name: deps-exact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
+        with:
+          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+
+      # Offline, no dependency: no `bun install` needed.
+      - run: bun scripts/deps-exact.ts
+
+      # Tests of the repo scripts (deps-exact, coverage-gate): bun:test and node: only, no install.
+      - name: Script tests
+        run: bun test scripts/
+
+  brand:
+    name: brand
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
+        with:
+          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+
+      # Fails when brand/generated/ is stale. No dependency: no `bun install` needed.
+      - run: bun brand/build-tokens.ts --check
+
+  test-rust:
+    name: test-rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    env:
+      # Crates whose real code only compiles on macOS. The macOS leg lints,
+      # measures and gates exactly these; the ubuntu leg (fake-platform) gates
+      # all the others.
+      MACOS_ONLY_CRATES: harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Tauri system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev \
+            librsvg2-dev build-essential pkg-config
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83  # v2.90.11
+        with:
+          tool: cargo-llvm-cov@0.9.2
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
+        with:
+          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+
+      # Cargo flags and gate mode for this leg, shared by the steps below. ubuntu: whole
+      # workspace with fake-platform; macOS: `-p` for each MACOS_ONLY_CRATES
+      # entry, real platform code.
+      - name: Select packages
+        run: |
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            IFS=, read -ra crates <<< "$MACOS_ONLY_CRATES"
+            packages=()
+            for c in "${crates[@]}"; do packages+=(-p "$c"); done
+            {
+              echo "PACKAGES=${packages[*]}"
+              echo "FEATURES="
+              echo "GATE_MODE=--crates"
+            } >> "$GITHUB_ENV"
+          else
+            {
+              echo "PACKAGES=--workspace"
+              echo "FEATURES=--features fake-platform"
+              echo "GATE_MODE=--skip"
+            } >> "$GITHUB_ENV"
+          fi
+
+      # lint-rust (ubuntu) only sees the fake-platform code: the real macOS code
+      # is linted here.
+      - name: clippy (macOS platform code)
+        if: runner.os == 'macOS'
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          cargo clippy "${packages[@]}" --all-targets --locked -- -D warnings
+
+      # The report takes the same package flags as the run, so it never covers a
+      # different set (`report` rejects `--features`). The run also executes
+      # harvey-app's `export_bindings` test, which rewrites ui/src/bindings.ts
+      # (checked below).
+      - name: cargo llvm-cov
+        id: cov
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          read -ra features <<< "$FEATURES"
+          cargo llvm-cov "${packages[@]}" "${features[@]}" --locked --lcov --output-path lcov.info
+          cargo llvm-cov report "${packages[@]}" --locked --json --output-path coverage.json
+
+      # Before the gate, so the reports are kept when the gate fails.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: coverage-${{ matrix.os }}
+          path: |
+            lcov.info
+            coverage.json
+          if-no-files-found: error
+          retention-days: 5
+
+      # macOS: --crates (only the macOS-only crates); ubuntu: --skip (all the others).
+      - name: Coverage gate
+        run: bun scripts/coverage-gate.ts coverage.json "$GATE_MODE" "$MACOS_ONLY_CRATES"
+
+      # Also reported when the gate fails, so both problems show in one run.
+      - name: Bindings are fresh
+        if: ${{ !cancelled() && steps.cov.outcome == 'success' }}
+        run: git diff --exit-code ui/src/bindings.ts
+
+  test-ui:
+    name: test-ui
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
+        with:
+          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - run: bun install --frozen-lockfile
+
+      # The Vitest 90 % thresholds (ui/vite.config.ts) fail the job.
+      - name: Vitest with coverage
+        run: bun run --cwd ui test:coverage

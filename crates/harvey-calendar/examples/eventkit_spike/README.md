@@ -21,7 +21,7 @@ macOS-only dev-dependencies of `harvey-calendar`, except `tokio`.
 <!-- markdownlint-disable MD013 -->
 
 | Crate | Version | Features | Why |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `objc2` | =0.6.5 | `std` | `Retained`, `AnyThread::alloc`, `Bool`, `ProtocolObject` |
 | `objc2-foundation` | =0.3.2 | `std`, `block2`, `NSArray`, `NSBundle`, `NSCalendar`, `NSDate`, `NSError`, `NSNotification`, `NSOperation`, `NSProcessInfo`, `NSString`, `NSThread`, `NSTimeZone`, `NSURL`, `NSUUID` | dates and date components, URLs, UUIDs, notification centre (`NSOperation` is needed for the `queue:` parameter), thread and bundle introspection, OS version |
 | `objc2-event-kit` | =0.3.2 | `std`, `block2`, `objc2-core-graphics`, `EKAlarm`, `EKCalendar`, `EKCalendarItem`, `EKError`, `EKEvent`, `EKEventStore`, `EKObject`, `EKReminder`, `EKSource`, `EKTypes` | store, items, calendars, sources, completion-handler methods (`block2`), `EKCalendar.CGColor` (`objc2-core-graphics`) |

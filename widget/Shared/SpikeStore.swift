@@ -35,7 +35,7 @@ enum SpikeStore {
     /// App Group ID from Info.plist (`$(DEVELOPMENT_TEAM).com.harvey.dev`).
     static func appGroupID(bundle: Bundle = .main) -> String? {
         guard let id = bundle.object(forInfoDictionaryKey: "HarveyAppGroup") as? String,
-              !id.isEmpty, !id.hasPrefix(".")
+            !id.isEmpty, !id.hasPrefix(".")
         else { return nil }
         return id
     }
@@ -44,8 +44,8 @@ enum SpikeStore {
     /// which inside the sandbox points at the extension's own container.
     static func dataDirectory(bundle: Bundle = .main) throws -> URL {
         guard let id = appGroupID(bundle: bundle),
-              let container = FileManager.default.containerURL(
-                  forSecurityApplicationGroupIdentifier: id)
+            let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: id)
         else {
             let raw = bundle.object(forInfoDictionaryKey: "HarveyAppGroup") as? String ?? ""
             throw SpikeStoreError.noAppGroup(raw)

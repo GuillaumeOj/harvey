@@ -4,6 +4,7 @@ node_modules/
 dist/
 coverage/
 lcov.info
+coverage.json
 *.profraw
 *.profdata
 *.tsbuildinfo
