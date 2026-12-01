@@ -47,6 +47,7 @@ Each ADR PR adds or updates its row.
 | [ADR-003](003-widget-uniffi-app-group.md) | WidgetKit + UniFFI + App Group | Accepted | 2026-11-30 |
 | [ADR-004](004-mcp-app-group-and-mcpb.md) | harvey-mcp App Group access and `.mcpb` path strategy | Proposed (B recommended, manual checks pending) | 2026-12-01 |
 | [ADR-005](005-macos-e2e.md) | macOS end-to-end tests with an embedded WebDriver | Accepted | 2026-11-30 |
+| [ADR-006](006-blocknote-wkwebview.md) | BlockNote in Tauri's WKWebView | Proposed | 2026-12-01 |
 | [ADR-007](007-backup-encryption.md) | Backup encryption with `age` | Accepted | 2026-12-01 |
 
 <!-- markdownlint-enable MD013 -->
@@ -57,8 +58,6 @@ These numbers are reserved for the M0 spikes so that parallel PRs do not
 collide. "Reserved" is not a status: a spike PR moves its row from this
 table to the index.
 
-| ADR | Topic | Issue |
-| --- | --- | --- |
-| ADR-006 | BlockNote in WKWebView | #29 |
+No number is reserved at the moment.
 
 The next free number for an unreserved ADR is **008**.

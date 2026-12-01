@@ -1,0 +1,360 @@
+# ADR-006: BlockNote in Tauri's WKWebView
+
+- Status: Proposed
+- Date: 2026-12-01
+- Spec refs: §6.2, §6.10, FR-40, FR-41, FR-42, FR-43, FR-44, NFR-04, NFR-05, §14 M0
+- Related issues: #29; feeds #49, #50, #51, #52, #53; file drops #79, #80; app menu #40; ADR-001, ADR-005
+
+## Context
+
+Harvey uses one block editor for every free-text field (FR-40): BlockNote, in the shadcn variant, inside Tauri's
+WKWebView. Five later issues build on it: #49 (the stored JSON shape), #50 (the editor component), #51 (mentions and
+dates), #52 (autosave and conflicts) and #53 (the 50-page fixture and latency). The spec fixes the paste policy
+(FR-41, §6.10) and the performance target (NFR-04: input latency < 50 ms on a 50-page note). Three things could not be
+known without trying: whether the stack builds and runs with the pinned React 19.3 / Vite 8.4 / Tailwind 4.3 and the
+production CSP; whether paste, IME and drag and drop behave inside WKWebView; and what Tauri does to the keyboard
+and to drops before the page sees them.
+
+Spike #29 built a dev-only screen (`ui/spike/`, outside `ui/src`, never in the production build) with the
+prototypes the spec asks for, an in-app self-test and a runbook for the checks that need a human at a keyboard.
+
+**Status of the evidence.** Everything that a program can check was checked: 116 Vitest tests in 17 files pass
+(jsdom), the spike and the production builds succeed, and `tauri.md` reads the pinned Tauri, wry and muda sources.
+The agent sandbox has no window server, so the in-app self-test (CSP violations in the real WKWebView, the
+fixture timings, the synthetic pastes) and every manual check are **not run yet**. They are marked
+**PENDING MANUAL RUN** below. This ADR is therefore **Proposed**, with a provisional recommendation
+(ADR-004 / ADR-005 precedent).
+
+## Decision
+
+**Provisional: go for BlockNote 0.57.0 (shadcn variant), with three conditions that the manual session must confirm.**
+It becomes final, and the status becomes Accepted, when the rows marked PENDING MANUAL RUN are filled.
+
+Why go:
+
+- It installs and builds on the workspace as it is (no React, Vite or Tailwind downgrade), with exact pins.
+- Everything the spec asks for is either built in or a small custom piece: callout (a custom block of 50 lines),
+  `mention` and `date` (custom inline content), headings 1–3, no media block. No `@blocknote/xl-*` package is needed.
+- The paste policy of spec §2.4 is implementable as one pure module, with tests (see Paste filter).
+- The JSON is deterministic and complete enough for #49 to mirror (see JSON shape).
+- Licences are clean: 88 packages added, 82 MIT, 4 MPL-2.0 (the four `@blocknote/*`), 2 ISC.
+
+The three conditions (each is a manual check that can flip the decision):
+
+1. **IME and dictation work in WKWebView, including during the 800 ms autosave** (runbook rows 4 to 8). ProseMirror
+   composition handling in WebKit is the main historical risk of any ProseMirror-based editor. If a Japanese or
+   Pinyin composition is broken or lost, the answer is no-go (see Fallback).
+2. **Block drag works, or its workaround is acceptable** (runbook row 12): the Tauri native drop handler is expected
+   to swallow in-page HTML5 drags (`tauri.md` §3). The workaround, `dragDropEnabled: false`, has a cost for Finder
+   file drops (see Consequences, #79/#80).
+3. **p95 typing latency < 50 ms on the 50-page fixture** at the start, middle, end and in a table (runbook § 6), on
+   the reference Mac or a stated machine. A programmatic estimate comes from the self-test; the real figure from typing.
+
+### Pinned versions
+
+| Package | Version | Where |
+| --- | --- | --- |
+| `@blocknote/core`, `@blocknote/react`, `@blocknote/shadcn`, `@blocknote/code-block` | `0.57.0` | `ui` devDependencies, exact; #50 moves them to `dependencies` |
+| `prosemirror-model` / `-state` / `-transform` / `-view` | `1.25.13` / `1.4.4` / `1.12.7` / `1.44.0` | direct, exact, same copies BlockNote resolves (the spike's guards import them) |
+| React / Vite / Tailwind / TypeScript | 19.3 / 8.4 / 4.3 / 5.9 | workspace, unchanged |
+| Tauri / wry / muda | 2.12.7 / 0.57.4 / 0.20.0 | read in `tauri.md` |
+
+UI variant: **shadcn** (`@blocknote/shadcn`), themed from the Harvey tokens. A Vitest test (`xl-guard.test.ts`) fails
+if any `@blocknote/xl-` name appears in `ui/package.json` or `bun.lock`.
+
+## Results
+
+Source: **A** = self-test (in the app), **V** = Vitest (jsdom), **M** = manual runbook, **S** = Tauri source reading,
+**B** = build. macOS versions: the issue asks for 14 and 26. None has been run yet; the runbook is run on whatever the
+user has, and a version not run stays an open question. The drafting machine is macOS 27.0.1 (build 26A434), where no
+window can be shown.
+
+| Check | Source | Result | macOS 14 | macOS 26 |
+| --- | --- | --- | --- | --- |
+| Builds on React 19.3 / Vite 8.4 / Tailwind 4.3 / Safari 17 target | B | Pass | n/a | n/a |
+| Production build contains no spike, BlockNote or ProseMirror code | V (`check-no-spike`) | Pass | n/a | n/a |
+| No `@blocknote/xl-*`; exact pins; licences | V, B | Pass | n/a | n/a |
+| Paste filter: remote, `data:`, `blob:`, `file:` images dropped, alt text kept | V | Pass | n/a | n/a |
+| Paste filter: `javascript:`, `file:`, `http:`, relative links lose the link, keep the text; `https`, `mailto`, `tel`, `harvey` kept | V | Pass | n/a | n/a |
+| Paste filter: script, style, iframe, object, embed, form, comments, event handlers removed | V | Pass | n/a | n/a |
+| 9 paste fixtures (the spec says 10 sources; the hostile one is the ninth) through the editor's paste path: no image block, no disallowed link, structure kept | V (jsdom) | Pass | n/a | n/a |
+| Same 9 fixtures in the real WKWebView | A | **PENDING MANUAL RUN** | pending | pending |
+| Zero CSP violations with the production CSP | A | **PENDING MANUAL RUN** | pending | pending |
+| `mention` and `date` render, insert from `@`, serialise to JSON and text | V | Pass | n/a | n/a |
+| 50-page fixture: size and render time | V (size), A (time) | Size known; render time **PENDING MANUAL RUN** | pending | pending |
+| Programmatic latency p50 / p95 (200 insertions at start, middle, end, table) | A | **PENDING MANUAL RUN** | pending | pending |
+| Real paste from Word, Pages, Safari, Chrome, Google Docs, Notes, TextEdit, plain text | M | **PENDING MANUAL RUN** | pending | pending |
+| Dead keys, long-press accents, `Option` combinations | M | **PENDING MANUAL RUN** | pending | pending |
+| Japanese (Romaji, Kana) and Pinyin IME, also during autosave | M | **PENDING MANUAL RUN** | pending | pending |
+| Dictation, autocorrect, spell-check, emoji picker | M | **PENDING MANUAL RUN** | pending | pending |
+| Block drag, text drag | M | **PENDING MANUAL RUN** (expected to fail with the native handler on) | pending | pending |
+| Finder file drop inserts nothing | V (guard logic), M | Guard logic Pass; real drop **PENDING MANUAL RUN** | pending | pending |
+| `⌘Z` / `⇧⌘Z` with Tauri's default Edit menu | M | **PENDING MANUAL RUN** (expected to fail, see Keyboard) | pending | pending |
+| `⌘B` `⌘I` `⌘U` `⌘K`, `/` menu, Markdown shortcuts | M | **PENDING MANUAL RUN** | pending | pending |
+| Real typing latency at start, middle, end, table | M | **PENDING MANUAL RUN** | pending | pending |
+
+Self-test report: not committed. The report (`self-test-report-<macos>.json`, shape in `api-contract.md` §3) was not
+produced because the app could not be launched from the agent sandbox (no window server, see `tauri.md` §4). The user
+runs it at the start of the manual session (runbook § 1) and the file is committed with the results.
+
+## Block set
+
+Each block of FR-41 (spec §2.5), with its status in BlockNote 0.57.0 and the custom code #50 must carry:
+
+| Block | Status | Notes |
+| --- | --- | --- |
+| Paragraph | Built in | |
+| Heading 1–3 | Built in, configured | `createHeadingBlockSpec({ levels: [1, 2, 3] })`; deeper levels are folded to 3 by the paste filter |
+| Bulleted, numbered, check list | Built in | Nesting through `children` |
+| Toggle | Built in | `toggleListItem` and `isToggleable` headings; French placeholder missing in the dictionary (see French) |
+| Quote | Built in | |
+| Callout | **Custom block** (`ui/spike/editor/blocks/callout.tsx`) | Prop `variant`: `info`, `warning`, `success`, `error`; inline content; icon button cycles the variant; `parse` reads `.harvey-callout`. #50 adds a variant picker and the paste mapping |
+| Code | Built in + `@blocknote/code-block` | Shiki with precompiled grammars, JS regex engine, no WebAssembly API used (see CSP). `defaultLanguage: "text"` |
+| Table | Built in | Headers on; cells hold inline content; `colspan`/`rowspan` supported |
+| Divider | Built in | `content` absent |
+| Image, video, audio, file, page break | **Removed from the schema** | So no `/` menu item, no paste, no drop can create one |
+
+Custom inline content: `mention` and `date` (see Inline content API). Custom extensions: `pasteGuard` (file-drop
+cancel + HTML transform), `createLinkGuard`, `syntaxHighlighter`.
+
+## Paste filter
+
+One pure module, `ui/spike/editor/paste-filter.ts`: HTML string in, sanitised HTML out, `DOMParser` as the only DOM
+global, so #50 lifts it as is. It exports `ALLOWED_LINK_SCHEMES = ["https", "mailto", "tel", "harvey"]`,
+`isAllowedHref` and `filterPastedHtml`.
+
+1. **Normalise** presentational markup into structure before attributes are dropped: `<style>` class rules and
+   inline `style` become `b`/`i`/`u`/`s` (Google Docs wraps the clipboard in `<b style="font-weight:normal">`; Apple HTML names the face
+   in the font, `Helvetica-Bold`); Word `mso-list` paragraphs become nested `ul`/`ol`; Google Docs checklists and
+   ul-inside-ul nesting are rebuilt; `h4`–`h6` become `h3`; images become their alt text.
+2. **Allowlist walk**: only listed tags and attributes survive; `script`, `style`, `iframe`, `object`, `embed`, `svg`,
+   forms, `video` and `audio` are removed with their content; event handlers and `style` never survive. A link keeps
+   its `href` only if `new URL(href)` parses and its scheme is in the allowlist (case-insensitive).
+
+Hooks into BlockNote (`ui/spike/editor/guards.ts`):
+
+- **Clipboard paste**: BlockNote's `pasteHandler` option. HTML goes through the filter; plain text is pasted as text
+  (no Markdown interpretation); inside a code block the plain text is pasted verbatim.
+- **Drops of HTML from another app**: ProseMirror's `transformPastedHTML`, skipped for the already filtered paste and
+  for drags inside the editor.
+- **Finder file drops** (only reach the page when `dragDropEnabled` is off): a capture-phase `drop` listener cancels any drop
+  carrying `Files` or a `file:` URI, so no link, path or block is created.
+- **Links from `⌘K`, the toolbar or the API**: `links.isValidLink` plus an `appendTransaction` guard that removes any
+  link mark whose `href` fails `isAllowedHref`.
+- **Copy and paste inside BlockNote** (`blocknote/html` on the clipboard) is **not filtered**, because the filter
+  would strip the `data-*` attributes that mentions, dates and callouts need. It is still safe against media (the
+  schema has none) and against bad links (the link guard), but another app could forge that clipboard type. #50 decides
+  whether to keep this trust or to filter it with a variant of the allowlist that keeps those attributes.
+
+Known and accepted: `http:` links are dropped (spec §2.4). Word documents and web pages contain many `http:` links,
+so users will see links disappear silently, with the text kept. Proposal for #50: show a one-line notice « N lien(s)
+non sécurisé(s) retiré(s) » after a paste (the guard already reports each refused href). Allowing `http` would be a
+spec change (§6.10) and is **not proposed**: the allowlist is a security line, and `https` upgrade is not safe to do silently.
+
+## Inline content API (for #51)
+
+Validated on the spike: `createReactInlineContentSpec` with `content: "none"` gives atomic, non-editable chips.
+
+```ts
+{ type: "mention", props: { entity: "person" | "company" | "matter", id: string /* uuid */, label: string } }
+{ type: "date",    props: { date: string /* "YYYY-MM-DD" */ } }
+```
+
+- Inserted with `editor.insertInlineContent([...])` from `@` (a `SuggestionMenuController` with `triggerCharacter="@"`
+  fed by a hard-coded list; dates: « Aujourd'hui », « Demain », « Date… »).
+- Rendered as `@Label` and `jj/mm/aaaa` (NFR-05). The label is a snapshot stored in the content: #51 must decide
+  whether to refresh it from the entity at render time (renames) and what to show for a deleted entity.
+- Serialised to JSON as above and to plain text as `@{label}` and `jj/mm/aaaa`.
+- `id` is the stable reference; the `harvey://{entity}/{uuid}` link target (§6.10) can be built from `entity` + `id`, which is #51's call.
+
+## JSON shape (for #49)
+
+Annotated sample: `docs/adr/evidence/006-blocknote/json-sample.json`, notes in `json-sample.md`; a Vitest test rebuilds it
+from the sample document with a headless editor, so it cannot drift. Summary:
+
+- Document = array of `{ id, type, props, content, children }`; `children` is always present.
+- `content` is an inline array (text blocks), `{ type: "tableContent", columnWidths, rows }` (table) or absent (divider).
+- Inline: `text` with `styles` (booleans for `bold`, `italic`, `underline`, `strike`, `code`; palette names for colours),
+  `link` with `href` and `content`, and the two custom types above.
+- **Unstable or noisy**: block `id` is a random UUID v4 regenerated whenever a block is created from partial content
+  (paste, `replaceBlocks`, `initialContent`); all default `props` are written in full (stripping them saves 22 % of
+  the compact JSON of the sample); `props` differ per block type; `columnWidths` entries are `null` until resized.
+- **Key order is deterministic** within a version, but may change between BlockNote versions: #49 must hash a canonical
+  form, not the raw string.
+- **Pin and validate**: #49's `harvey-core` validator should be per block type, accept the props above, and treat
+  unknown props as errors so MCP-written JSON (FR-44) cannot carry anything the editor cannot render. Schema
+  migration policy for BlockNote upgrades is #49's question (open question 3).
+
+Plain text (#49's derived `_text`): `toPlainText` (`ui/spike/editor/serialise.ts`), one line per block, children indented
+two spaces, prefixes `-`, `1.`, `[ ]`, `[x]` (each followed by a space), tab-separated table cells, `---` for the divider, code verbatim.
+
+## Performance (NFR-04)
+
+- **50-page fixture** (seeded, in code: `ui/spike/fixtures/generate.ts`, seed 29): 25 540 words, 2 270 blocks (20 tables).
+  Serialised from the generated blocks, **before** BlockNote adds ids and default props: JSON 508 996 bytes (gzip
+  64 389), plain text 200 748 bytes. The editor's own JSON, which the self-test reports, is larger; its figure is
+  **PENDING MANUAL RUN** along with the render time.
+- **Autosave** (simulated, 800 ms debounce, in memory, no IPC): serialising JSON and text of that document is measured
+  by the self-test (`autosave.p95SerializeMs`) and shown live in the diagnostic panel. **PENDING MANUAL RUN.**
+  Consequence for #52: the cost grows with the document, so serialise off the typing path (after a debounce, never on
+  each key) and consider `requestIdleCallback`.
+- **Typing and programmatic latency**: instrument and procedure ready (`ui/spike/perf/`), numbers **PENDING MANUAL RUN**.
+  Target: p95 < 50 ms. Machine to state: model, memory, macOS version.
+- **Bundle** (spike build, not shipped): the editor chunk is 1 290 kB (399 kB gzip) plus lazy Shiki grammars, each loaded
+  on demand. The production bundle is unchanged (`check-no-spike`). #50 should measure the production cost and keep
+  `@blocknote/code-block` lazy-loaded.
+
+## CSP
+
+The production CSP is unchanged by the spike. `spike:app` selects exactly `app.security.csp` (`tauri.md` §1).
+
+- **Static checks** on the spike build (done): no `eval`, `new Function` or `WebAssembly` API call in the editor chunk;
+  the one chunk named `wasm-*.js` is Shiki's grammar *for the WebAssembly language*, not a WebAssembly module. The code
+  block uses the JS regex engine (`@shikijs/engine-javascript`), so `'wasm-unsafe-eval'` should not be needed.
+- **`style-src 'self' 'unsafe-inline'`** is already in the CSP and is what BlockNote and floating-ui need (inline
+  `style` attributes for positioning).
+- **`img-src 'self' data: asset:`** allows `data:` images; the schema has no image block and the paste filter drops
+  them, so no `<img>` should ever be created. The self-test checks that no remote request is made.
+- The runtime check (a `securitypolicyviolation` listener installed before the editor mounts) is **PENDING MANUAL RUN**.
+
+## Keyboard
+
+Derived from the Tauri sources (`tauri.md` §2); the runtime confirmation is **PENDING MANUAL RUN** (runbook rows 15 to 28).
+
+- **`⌘Z` / `⇧⌘Z`**: Tauri's default Edit menu has native Undo and Redo items with those key equivalents, so AppKit
+  handles them before the page's `keydown`. WebKit then runs its own undo, which does not know ProseMirror's history.
+  Expected: undo does nothing, or something inconsistent. **Prescribed fix (for #40 / #50):** replace the default menu with an app menu
+  where Undo and Redo are plain items that emit an event to the page, which calls `editor.undo()` / `editor.redo()`; the
+  page owns the history and the enabled state.
+- **`⌘B` `⌘I` `⌘U`**: no menu item, the page receives them and BlockNote handles them. If a Format menu is added later:
+  accelerator plus forwarded event, or no accelerator.
+- **`⌘K`**: BlockNote uses it for the link dialog and the spec uses it for the global search palette (FR-110). Proposal
+  (a product call, not decided here): the palette keeps `⌘K` everywhere outside the editor; **inside the editor `⌘K`
+  stays the link shortcut**, and the palette opens with the toolbar search field or a second shortcut such as `⇧⌘K`
+  while an editor has the focus. Alternative: palette on `⌘K` always, link on `⌘⇧K`.
+- **`⌘T`, `⌘N`, `⌘,`**: BlockNote does not bind them, no native item exists yet; the page receives them. When #40 builds the menu,
+  give them accelerators there; they will then work whatever has the focus, with no collision.
+- **Markdown shortcuts** (`#`, `-`, `1.`, `[]`, `>`, ```` ``` ````) and the `/` menu are BlockNote built-ins.
+- **Consumed by the menu, never reach the page**: `⌘H`, `⌘M`, `⌘W`, `⌘Q`, `⌃⌘F`, and `⌘X` `⌘C` `⌘V` `⌘A` as key events (their DOM `cut`/`copy`/`paste` events still fire, so paste handling is unaffected).
+
+## Drag and drop
+
+- **Block drag and text drag** are HTML5 drags. Reading wry shows its WKWebView subclass answers every drag itself when
+  Tauri's handler is on (`dragDropEnabled` default `true`) and never lets WebKit see it: block drag is expected
+  **not to work** with the default (`tauri.md` §3). To confirm in the manual session, with the option on and off.
+- **Finder file drop**: with the default, the page receives no HTML5 drop; Tauri emits `tauri://drag-drop` with
+  absolute paths (SPEC §6.10: paths stay in Rust). With `dragDropEnabled: false`, the page receives `File` objects with
+  content and no path; the spike's drop guard cancels them so nothing is inserted.
+- **Conflict to resolve** (the main finding): FR-60 wants Finder drops of files and folders as links with no copy
+  (Rust needs the path), and FR-41 wants block drag. If the manual session confirms the default breaks block drag,
+  the options are: (a) `dragDropEnabled: false` on the editor window and a different route for file links (the
+  native picker `file_pick`, which §6.10 already has, plus a drop zone that is **not** in a window with the editor); (b) keep the
+  default and replace the side-menu drag with a pointer-event implementation (BlockNote allows replacing the side
+  menu, but that is real work, in #50); (c) keep the native handler on one window and the editor in another (not realistic).
+  Recommendation, pending the result: (a). It needs a spec edit: **proposed change to SPEC §6.10, applied only if the manual run confirms the
+  failure:** « file and folder selection happen in Rust (native picker; drop handler **on windows without an editor**) ». Not
+  applied now because nothing is confirmed yet.
+
+## French and dictionary
+
+`@blocknote/core/locales` `fr` is wired. Gaps found by diffing it against `en`:
+
+- Missing keys: `placeholders.emptyDocument`, `slash_menu.divider.aliases.3`. The spike supplies
+  `emptyDocument` and the toggle placeholder itself.
+- Strings still in English or left identical to English: the quote, code and page-break aliases, the `image`, `audio`
+  and `emoji` menu entries, `color_picker.colors.default` and `.orange`, `formatting_toolbar.code.tooltip`,
+  `formatting_toolbar.unnest.secondary_tooltip`, `generic.ctrl_shortcut`. (The media entries do not matter, they are
+  removed from the schema.)
+- Everything custom is Harvey's to translate: the callout entry and variants, the mention and date menus.
+- #50 owns a complete `fr` dictionary override and a test that fails when a key of `en` is not translated.
+
+## Theming
+
+The shadcn variant is themed from the Harvey tokens only, in `ui/spike/spike.css` (no hex, px or weight literal):
+BlockNote's `--bn-*` variables and the shadcn variables point at the token variables; light and dark follow
+`tokens.css`. The shadcn variant pulls `lucide-react` 0.525 and `tailwind-merge` 2.6 beside the app's own
+(1.82 and 3.7): two copies are installed (33 MB and 0.7 MB unpacked; tree-shaken in the bundle). #50 should check
+whether a newer `@blocknote/shadcn` follows the current majors. **`ui` review: requested, not received when this ADR was drafted;**
+its notes go into this section before the ADR is Accepted.
+
+## Consequences (positive / negative / follow-ups)
+
+Positive: no new runtime dependency outside the BlockNote tree; the paste filter, link guard, callout, mention and
+date, serialiser and fixture generator are written and tested and can be lifted by #50; the production CSP holds
+unchanged; the licence audit is done.
+
+Negative: BlockNote 0.57 is a 0.x library (breaking changes between minors are likely: pin exactly, upgrade deliberately,
+keep the JSON sample test); two extra copies of `lucide-react` and `tailwind-merge`; the editor is large (see
+Performance); the native Edit menu and the native drop handler both interfere with the editor, so #40 and #79/#80 are
+coupled to it.
+
+By issue:
+
+- **#49 (JSON shape)**: mirror the shape above, per block type; block `id` is the identity once stored; decide whether to
+  store default props or strip them (22 % saving); `columnWidths` nullable; validate MCP-written JSON per type; hash a canonical
+  form; plan for BlockNote upgrades changing key order or props (version the stored JSON).
+- **#50 (editor)**: carry the custom code listed in Block set (callout, mention, date, paste filter, drop guard, link guard,
+  syntax highlighter); decide the `blocknote/html` trust; complete the French dictionary; replace the default menu so
+  undo and redo work; theming per the `ui` notes; lazy-load `@blocknote/code-block`; move the packages to `dependencies`;
+  show the « liens retirés » notice; the `/` menu and the formatting toolbar need a visual pass.
+- **#51 (mentions and dates)**: use the inline API above; decide label refresh and deleted entities; the spike's date chip turns into a plain text input when clicked and the `@` menu offers today and
+  tomorrow only: a real date picker is not prototyped.
+- **#52 (autosave)**: the simulated autosave ran with a debounce of 800 ms and no IPC; IME safety under it is a manual
+  check (runbook rows 4, 6, 7). Rule to adopt: never replace or re-set the editor content while a composition is in
+  progress; save from `editor.document`, not by re-rendering; keep the `updated_at` handshake outside the typing path.
+- **#53 (fixture, latency)**: reuse `ui/spike/fixtures/generate.ts` (seeded, deterministic) and `ui/spike/perf/`; the live
+  panel reports p50/p95/max per position.
+- **#79 / #80 (file drops)**: see Drag and drop. The choice of `dragDropEnabled` for the editor window decides how file links are dropped; **do
+  not ship the editor window with the default before the manual result is in**.
+- **#40 (app menu)**: undo/redo items per Keyboard; accelerators for `⌘T`, `⌘N`, `⌘,`.
+
+## Alternatives considered
+
+- **TipTap directly** (fallback, see below): rejected for now: BlockNote is built on it and gives the `/` menu, side menu, drag
+  handles, tables, nested blocks and the JSON model for free; TipTap would mean writing and maintaining all of it.
+- **Lexical, Slate, Milkdown, Plate**: not prototyped. The spec fixes BlockNote (§6.2) and the issue asks for a go or
+  no-go on it; nothing found so far argues for reopening that choice.
+- **`@blocknote/xl-*`** (the extended packages): forbidden by the spec (§2.1 of the spike spec); none is needed.
+- **Allowing `http:` links**: rejected (security line); proposed notice instead.
+- **A Rust-side sanitiser** (ammonia) for paste instead of a JS filter: more robust against parser differentials, but an
+  IPC round-trip per paste and the HTML is already parsed by the webview; the JS allowlist works on a detached `DOMParser`
+  document and is applied again by the schema. Rust still validates stored JSON (FR-44), which is the real boundary.
+
+## Fallback if the decision turns to no-go
+
+Use **TipTap directly** (MIT, the same ProseMirror and `@tiptap/*` packages BlockNote already installs; no BlockNote
+needed). What would be lost: the `/` menu, the side menu with drag handles, the nested-block model (`children`),
+tables with column resize UI, the block-level `props` and BlockNote's JSON shape (#49 would define its own on the ProseMirror
+document), the colour palette, the formatting toolbar and link dialog (shadcn components to write), and the French
+dictionary. What would be kept: the paste filter (pure HTML to HTML), the link guard (a ProseMirror plugin), the serialiser rules,
+the fixture generator, the latency instrument, the self-test, and `mention` / `date` as TipTap nodes. If the failure is IME or
+dictation in WebKit, TipTap shares ProseMirror and would probably fail the same way: the fallback would then need
+a different editing core, and the ADR would be reopened with a new spike.
+
+## Evidence (spike results, measurements, links to prototype code)
+
+- Prototype: `ui/spike/` (screen `ui/spike/editor.html`, editor `ui/spike/editor/`, fixtures `ui/spike/fixtures/`,
+  instrument `ui/spike/perf/`, self-test `ui/spike/self-test/`); guard `ui/scripts/check-no-spike.ts`.
+- Tests: `bun run --cwd ui test`: 17 files, 116 tests, all pass (paste filter 28, serialiser 10, guards 11, schema,
+  autosave, fixtures, self-test twin, xl guard, JSON sample, app smoke test, no-spike check).
+- `docs/adr/evidence/006-blocknote/tauri.md`: how to run, the CSP the run uses, default menu, drop handler (back).
+- `docs/adr/evidence/006-blocknote/licences.md`: the 88 packages added with licence and size.
+- `docs/adr/evidence/006-blocknote/json-sample.json` and `json-sample.md`: the JSON shape and its stability notes.
+- `docs/adr/evidence/006-blocknote/manual-runbook.md`: the user's session (≤ 1 h) and the results table to fill.
+- Self-test report: **not produced** (no window server in the agent sandbox); `self-test-report-<macos>.json` is added
+  by the manual session.
+- Run it: `bun install --frozen-lockfile && bun run spike:app` from the repository root.
+
+## Open questions
+
+1. **Manual session** (all rows marked PENDING MANUAL RUN): IME and dictation, real pastes, drag and drop, undo,
+   latency. Answers the three conditions of the Decision. Owner: the user; task 4 of the spec fills this ADR in.
+2. **macOS 14 and 26**: which versions the user has; the ones not run stay listed as untested.
+3. **BlockNote upgrades vs the stored JSON** (#49): how Harvey versions and migrates the document JSON when BlockNote
+   changes props or key order.
+4. **`⌘K` inside the editor**: link or palette (a product call, #50 with the UX owner).
+5. **`dragDropEnabled`** and Finder file links (#79 / #80), and the SPEC §6.10 wording if option (a) is chosen.
+6. **`blocknote/html` paste trust** (#50): keep unfiltered or filter with a variant of the allowlist.
+7. **`http:` links**: keep dropping them with a notice, or amend §6.10 (not proposed).
+8. **Theming**: the `ui` review (see Theming).
+9. **Collaboration peers** (`yjs` and friends are optional peer dependencies of `@blocknote/core`, not installed): not needed for v1.
