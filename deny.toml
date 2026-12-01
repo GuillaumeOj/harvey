@@ -12,7 +12,7 @@ unmaintained = "workspace"
 unsound = "all"
 yanked = "deny"
 # Every entry: { id = "RUSTSEC-YYYY-NNNN", reason = "<why it does not apply / what we wait for> — expires YYYY-MM-DD, tracked in #NNN" }
-# Expiry at most 90 days ahead; an expired entry fails review.
+# Review rule (cargo-deny does not enforce it): expiry at most 90 days ahead; an expired entry fails review.
 ignore = [
   { id = "RUSTSEC-2024-0436", reason = "`paste` (unmaintained, no vulnerability; proc-macro only, build time) is a direct dependency of harvey-app and of specta; no drop-in release of specta/tauri-specta without it yet — expires 2027-02-28, tracked in #22" },
   { id = "RUSTSEC-2024-0429", reason = "glib 0.18 `VariantStrIter` unsoundness: only in the Linux gtk-rs stack pulled by tauri/wry (CI and dev only, the shipped macOS app does not link it), we never call VariantStrIter; fixed only by a gtk4-rs migration in tauri — expires 2027-02-28, tracked in #22" },

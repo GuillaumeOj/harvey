@@ -1,7 +1,51 @@
 # osv-scanner config (job `osv-scan`, docs/ci.md). Any change needs the owner's review (CODEOWNERS).
-# Vulnerabilities found in bun.lock / Cargo.lock fail CI unless ignored here. Upgrade first; an ignore is the exception:
+# Vulnerabilities found in bun.lock / Cargo.lock fail CI unless ignored here. Upgrade first; an ignore is the exception.
+# Template (review rules: `ignoreUntil` mandatory and at most 90 days ahead; osv-scanner only stops applying an
+# entry once the date has passed, it does not enforce the cap):
 #
 # [[IgnoredVulns]]
 # id = "GHSA-xxxx-xxxx-xxxx"
-# ignoreUntil = 2027-01-31          # mandatory, at most 90 days ahead
+# ignoreUntil = 2027-01-31
 # reason = "<why it does not apply / what we wait for>, tracked in #NNN"
+#
+# osv-scanner reads the whole lockfiles, with no target or feature filter and no `unmaintained = "workspace"`
+# scoping, so it reports more than cargo-deny (see deny.toml for the same entries on the cargo-deny side).
+
+# --- Cargo.lock ---
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0436"
+ignoreUntil = 2027-02-28
+reason = "`paste` unmaintained (no vulnerability), proc-macro used by harvey-app and specta; no replacement release yet, same as deny.toml, tracked in #22"
+
+[[IgnoredVulns]]
+id = "GHSA-wrw7-89jp-8q8g" # alias of RUSTSEC-2024-0429
+ignoreUntil = 2027-02-28
+reason = "glib 0.18 VariantStrIter unsoundness: Linux gtk-rs stack of tauri/wry only, not linked by the macOS app, never called; needs a gtk4 migration in tauri, same as deny.toml, tracked in #22"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0429"
+ignoreUntil = 2027-02-28
+reason = "Same as GHSA-wrw7-89jp-8q8g (RUSTSEC id), tracked in #22"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0370"
+ignoreUntil = 2027-02-28
+reason = "`proc-macro-error` unmaintained (no vulnerability), only in Cargo.lock (not in any buildable target graph per `cargo tree`; cargo-deny does not flag it); waiting for upstream to drop it, tracked in #22"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0374"
+ignoreUntil = 2027-02-28
+reason = "`basic-toml` unmaintained (no vulnerability), only in Cargo.lock (not in any buildable target graph per `cargo tree`); waiting for upstream to drop it, tracked in #22"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-02-28
+reason = "`chrono` unmaintained advisory (no vulnerability); only in Cargo.lock (not in any buildable target graph per `cargo tree`); waiting for upstream, tracked in #22"
+
+# --- bun.lock ---
+
+[[IgnoredVulns]]
+id = "GHSA-238p-pmpm-9mq7"
+ignoreUntil = 2027-02-28
+reason = "katex 0.16.47 prototype pollution (fixed in 0.18.2): dev-only: pulled by markdownlint-cli2 via micromark-extension-math, which accepts only katex ^0.16; no compatible fix, never shipped, tracked in #22"
