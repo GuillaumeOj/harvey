@@ -1,0 +1,154 @@
+# SPIKE(#26): widget spike project, generated with XcodeGen (version in .xcodegen-version).
+# `xcodegen generate --spec widget/project.yml` writes HarveySpike.xcodeproj (git-ignored).
+# Build with scripts/spike/widget-build.sh, which first runs scripts/build-ffi.sh so that
+# Generated/ (UniFFI bindings + libharvey_ffi.a) exists.
+name: HarveySpike
+
+options:
+  bundleIdPrefix: com.harvey.dev
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+configFiles:
+  Debug: Base.xcconfig
+  Release: Base.xcconfig
+
+settings:
+  base:
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: "NO"
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_HARDENED_RUNTIME: "YES"
+    DEAD_CODE_STRIPPING: "YES"
+    # UniFFI: the generated Swift file is compiled into each target; its C module
+    # (harvey_ffiFFI) comes from the module map, and the static library is linked.
+    OTHER_SWIFT_FLAGS: "$(inherited) -Xcc -fmodule-map-file=$(SRCROOT)/Generated/harvey_ffiFFI.modulemap"
+    LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Generated/lib"
+    OTHER_LDFLAGS: "$(inherited) -lharvey_ffi"
+
+# The FFI bindings and library are produced by an aggregate target that both app targets
+# depend on (the Xcode pre-build step). widget-build.sh builds them before `xcodegen`
+# and sets HARVEY_SKIP_FFI_BUILD=YES so they are not rebuilt twice.
+aggregateTargets:
+  HarveyFFI:
+    buildScripts:
+      - name: Build harvey-ffi (UniFFI)
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          if [ "${HARVEY_SKIP_FFI_BUILD:-NO}" = "YES" ]; then
+            echo "harvey-ffi: prebuilt by widget-build.sh"; exit 0
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # Xcode's SDK/deployment environment must not leak into the host-side cargo build.
+          unset SDKROOT
+          "$SRCROOT/../scripts/build-ffi.sh"
+    settings:
+      ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+
+# Every target that calls the FFI: shared Swift code, the generated bindings, and the
+# pre-build dependency on HarveyFFI.
+targetTemplates:
+  FFIClient:
+    sources:
+      - path: Shared
+      - path: Generated/harvey_ffi.swift
+        optional: true
+    dependencies:
+      - target: HarveyFFI
+
+targets:
+  HarveySpikeHost:
+    templates: [FFIClient]
+    type: application
+    platform: macOS
+    sources:
+      - path: HarveySpikeHost
+    dependencies:
+      - target: HarveyWidgetExtension
+        embed: true
+        codeSign: true
+    # XcodeGen writes the entitlements files from `properties` (git-ignored, like Info.plist).
+    # Not sandboxed (stands in for Harvey.app, ADR-001): App Group only.
+    entitlements:
+      path: HarveySpikeHost/HarveySpikeHost.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - "$(HARVEY_APP_GROUP)"
+    info:
+      path: HarveySpikeHost/Info.plist
+      properties:
+        CFBundleDisplayName: Harvey Spike Host
+        LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
+        LSApplicationCategoryType: public.app-category.productivity
+        HarveyAppGroup: "$(HARVEY_APP_GROUP)"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.harvey.dev.spikehost
+        PRODUCT_NAME: HarveySpikeHost
+        GENERATE_INFOPLIST_FILE: "NO"
+
+  HarveyWidgetExtension:
+    templates: [FFIClient]
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: HarveyWidget
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: AppIntents.framework
+    # Spike copy of scripts/release/entitlements/widget.dev.entitlements: sandbox + App Group.
+    entitlements:
+      path: HarveyWidget/HarveyWidget.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups:
+          - "$(HARVEY_APP_GROUP)"
+    info:
+      path: HarveyWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Harvey Spike Widget
+        HarveyAppGroup: "$(HARVEY_APP_GROUP)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.harvey.dev.spikehost.widget
+        PRODUCT_NAME: HarveyWidgetExtension
+        GENERATE_INFOPLIST_FILE: "NO"
+        SKIP_INSTALL: "YES"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+
+  HarveySpikeTests:
+    templates: [FFIClient]
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: HarveySpikeTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.harvey.dev.spikehost.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+
+schemes:
+  HarveySpikeHost:
+    build:
+      targets:
+        HarveySpikeHost: all
+    test:
+      targets:
+        - HarveySpikeTests
+  # Test-only scheme: build-for-testing builds just the test bundle, not the app + extension.
+  HarveySpikeTests:
+    build:
+      targets:
+        HarveySpikeTests: [test]
+    test:
+      targets:
+        - HarveySpikeTests

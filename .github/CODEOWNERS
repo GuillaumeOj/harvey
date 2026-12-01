@@ -1,0 +1,30 @@
+# Default owner. Later patterns win, so the sensitive paths below are listed explicitly.
+*                                       @GuillaumeOj
+
+# Dependency manifests and lockfiles
+package.json                            @GuillaumeOj
+**/package.json                         @GuillaumeOj
+bunfig.toml                             @GuillaumeOj
+bun.lock                                @GuillaumeOj
+Cargo.toml                              @GuillaumeOj
+**/Cargo.toml                           @GuillaumeOj
+Cargo.lock                              @GuillaumeOj
+requirements-dev.in                     @GuillaumeOj
+requirements-dev.txt                    @GuillaumeOj
+
+# Toolchains and dependency policy
+rust-toolchain.toml                     @GuillaumeOj
+rustfmt-nightly.toolchain               @GuillaumeOj
+deny.toml                               @GuillaumeOj
+osv-scanner.toml                        @GuillaumeOj
+renovate.json                           @GuillaumeOj
+tools/                                  @GuillaumeOj
+
+# CI, permissions, release and signing
+.github/                                @GuillaumeOj
+crates/harvey-app/capabilities/         @GuillaumeOj
+crates/harvey-app/tauri.conf.json       @GuillaumeOj
+crates/harvey-app/tauri.dev.conf.json     @GuillaumeOj
+crates/harvey-app/permissions/          @GuillaumeOj
+scripts/release/                        @GuillaumeOj
+**/*.entitlements                       @GuillaumeOj

@@ -1,0 +1,64 @@
+[package]
+name = "harvey-calendar"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+fake-platform = []
+
+[dependencies]
+harvey-db = { workspace = true }
+
+[dev-dependencies]
+# Not target-gated: the spike's pure modules (debounce, heartbeat, redaction)
+# are unit-tested on every platform.
+tokio = { workspace = true, features = ["rt", "time", "sync", "macros", "test-util"] }
+
+# EventKit spike (#25), example only. Never a library dependency.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2 = { workspace = true, features = ["std"] }
+objc2-foundation = { workspace = true, features = [
+  "std",
+  "block2",
+  "NSArray",
+  "NSBundle",
+  "NSCalendar",
+  "NSDate",
+  "NSError",
+  "NSNotification",
+  "NSOperation",
+  "NSProcessInfo",
+  "NSString",
+  "NSThread",
+  "NSTimeZone",
+  "NSURL",
+  "NSUUID",
+] }
+objc2-event-kit = { workspace = true, features = [
+  "std",
+  "block2",
+  "objc2-core-graphics",
+  "EKAlarm",
+  "EKCalendar",
+  "EKCalendarItem",
+  "EKError",
+  "EKEvent",
+  "EKEventStore",
+  "EKObject",
+  "EKReminder",
+  "EKSource",
+  "EKTypes",
+] }
+objc2-core-foundation = { workspace = true, features = ["std", "CFDate", "CFRunLoop"] }
+objc2-core-graphics = { workspace = true, features = ["std", "CGColor"] }
+block2 = { workspace = true, features = ["std"] }
+
+[[example]]
+name = "eventkit_spike"
+# Runs the pure modules' unit tests under `cargo test --workspace`.
+test = true

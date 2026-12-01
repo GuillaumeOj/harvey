@@ -1,0 +1,27 @@
+## launcher (strategy B), terminal
+harvey-mcp-spike: launcher_apps_found=1
+harvey-mcp-spike: launcher_exec=~/dev/harvey.worktrees/spike-harvey-mcp-opening-the-app-group-d/back-1/target/mcp-spike/adhoc/HarveyMcpSpike.app/Contents/MacOS/harvey-mcp
+harvey-mcp-spike: signature_probe=20ms
+harvey-mcp-spike: signature=adhoc
+harvey-mcp-spike: signature_linker_signed=false
+harvey-mcp-spike: signature_team_identifier=not-set
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"harvey-mcp-spike","version":"0.1.0"}}}
+## codesign -dv launcher
+Identifier=harvey-mcp-launcher-55554944e70f293e4ded3bdfbb81f96e0446dcb3
+Format=Mach-O thin (arm64)
+CodeDirectory v=20500 size=957 flags=0x10002(adhoc,runtime) hashes=23+2 location=embedded
+Signature=adhoc
+TeamIdentifier=not set
+## codesign -dv app (adhoc, fake team build)
+Identifier=com.harvey.dev.mcp-spike
+Format=app bundle with Mach-O thin (arm64)
+CodeDirectory v=20500 size=8825 flags=0x10002(adhoc,runtime) hashes=265+7 location=embedded
+Signature=adhoc
+TeamIdentifier=not set
+## macOS
+ProductName:		macOS
+ProductVersion:		27.0.1
+BuildVersion:		26A434
+## mcpb CLI: @anthropic-ai/mcpb@2.1.2, manifest_version 0.3
+## sqlite (sqlx-bundled): 3.54.1
+## note: all runs inside the Claude Code Seatbelt sandbox (writes to ~/Library/Group Containers are blocked by that sandbox, not by macOS)

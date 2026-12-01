@@ -1,0 +1,17 @@
+{
+  "manifest_version": "0.3",
+  "name": "harvey-spike-b",
+  "display_name": "Harvey spike (B, lanceur)",
+  "version": "0.1.0",
+  "description": "SPIKE(#27) strategy B: a thin launcher finds the host app by bundle id and execs its harvey-mcp.",
+  "author": { "name": "Harvey spike" },
+  "server": {
+    "type": "binary",
+    "entry_point": "server/harvey-mcp-launcher",
+    "mcp_config": { "command": "${__dirname}/server/harvey-mcp-launcher", "args": [], "env": {} }
+  },
+  "tools": [
+    { "name": "spike_ping", "description": "Returns { schema_version, row_count } from the Harvey spike database." }
+  ],
+  "compatibility": { "platforms": ["darwin"] }
+}
