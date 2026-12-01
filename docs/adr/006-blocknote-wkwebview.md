@@ -18,7 +18,7 @@ and to drops before the page sees them.
 Spike #29 built a dev-only screen (`ui/spike/`, outside `ui/src`, never in the production build) with the
 prototypes the spec asks for, an in-app self-test and a runbook for the checks that need a human at a keyboard.
 
-**Status of the evidence.** Everything that a program can check was checked: 127 Vitest tests in 17 files pass
+**Status of the evidence.** Everything that a program can check was checked: 129 Vitest tests in 17 files pass
 (jsdom), the spike and the production builds succeed, and `tauri.md` reads the pinned Tauri, wry and muda sources.
 The agent sandbox has no window server, so the in-app self-test (CSP violations in the real WKWebView, the
 fixture timings, the synthetic pastes) and every manual check are **not run yet**. They are marked
@@ -353,7 +353,7 @@ a different editing core, and the ADR would be reopened with a new spike.
 
 - Prototype: `ui/spike/` (screen `ui/spike/editor.html`, editor `ui/spike/editor/`, fixtures `ui/spike/fixtures/`,
   instrument `ui/spike/perf/`, self-test `ui/spike/self-test/`); guard `ui/scripts/check-no-spike.ts`.
-- Tests: `bun run --cwd ui test`: 17 files, 127 tests, all pass (paste filter 29, serialiser 11, guards 17, schema,
+- Tests: `bun run --cwd ui test`: 17 files, 129 tests, all pass (paste filter 31, serialiser 11, guards 17, schema,
   autosave, fixtures, self-test twin, xl guard, JSON sample, app smoke test, no-spike check).
 - `docs/adr/evidence/006-blocknote/tauri.md`: how to run, the CSP the run uses, default menu, drop handler (back).
 - `docs/adr/evidence/006-blocknote/licences.md`: the 88 packages added with licence and size.

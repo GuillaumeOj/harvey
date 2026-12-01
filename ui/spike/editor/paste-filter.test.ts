@@ -304,4 +304,25 @@ describe("review regressions", () => {
     expect(list.querySelector("li > strong")?.textContent).toBe("b");
     expect(list.querySelector("ul > strong")).toBeNull();
   });
+
+  it("keeps cell paragraphs on separate lines when a style or a div wraps them", () => {
+    const out = parse(
+      '<table><tr><td style="font-weight:700"><p>a</p><p>b</p></td><td><div><div><p>c</p><p>d</p></div></div></td></tr></table>',
+    );
+    const cells = Array.from(out.querySelectorAll("td"));
+    expect(cells.map((cell) => cell.innerHTML)).toEqual(["<strong>a</strong><br><strong>b</strong>", "c<br>d"]);
+    expect(out.querySelector("td p, td div")).toBeNull();
+  });
+
+  it("bounds colspan and rowspan: a huge span would freeze the editor", () => {
+    const out = parse(
+      '<table><tr><td colspan="1000000" rowspan=" 3 ">x</td><th colspan="0" rowspan="abc">y</th><td colspan="2">z</td></tr></table>',
+    );
+    const [first, second, third] = Array.from(out.querySelectorAll("td, th"));
+    expect(first?.getAttribute("colspan")).toBe("100");
+    expect(first?.getAttribute("rowspan")).toBe("3");
+    expect(second?.hasAttribute("colspan")).toBe(false);
+    expect(second?.hasAttribute("rowspan")).toBe(false);
+    expect(third?.getAttribute("colspan")).toBe("2");
+  });
 });

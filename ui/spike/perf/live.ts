@@ -31,6 +31,8 @@ export function attachLiveLatency(view: EditorView, onReport: (snapshot: LiveLat
   let reportTimer: ReturnType<typeof setTimeout> | undefined;
 
   const report = () => {
+    // Also called by `reset()` while a refresh is pending: cancel it, so no stale timer outlives `detach()`.
+    clearTimeout(reportTimer);
     reportTimer = undefined;
     onReport({
       rows: LATENCY_POSITIONS.map((position) => ({ position, ...summarise(samples.get(position) ?? []) })),
