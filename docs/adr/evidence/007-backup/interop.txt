@@ -1,0 +1,43 @@
+# Option A interop transcript (throwaway key, random 1 MB database)
+work dir: <tmp>/harvey-interop-zRh8v3
+key id: 14882675f15a7dcb
+
+## x25519-first.harvey-backup: header stanza lines
+age-encryption.org/v1
+-> X25519 nOocV65he7mlLZnlsSLZaVhen5oQm4Pb+4ezMjhAnQ8
+-> harvey-v1 14882675f15a7dcb 1
+-> }K(^$-grease @iKe7 1#*4 -0wp
+
+## harvey-first.harvey-backup: header stanza lines
+age-encryption.org/v1
+-> harvey-v1 14882675f15a7dcb 1
+-> X25519 A7+9Zfrlh6NauVY8jciBl8wih895mnKNqTufVB5x3CQ
+-> ]EXn3G:K-grease xy= Cf"'M b
+
+## age CLI (v1.3.2)
+$ age -d -i recovery.txt -o x25519-first.harvey-backup.age.tar x25519-first.harvey-backup
+  (exit 0)
+$ tar tvf x25519-first.harvey-backup.age.tar
+  -rw-------  0 0      0         221 Jan  1  1970 manifest.json
+  -rw-------  0 0      0     1000000 Jan  1  1970 harvey.sqlite
+  (exit 0)
+$ tar xf x25519-first.harvey-backup.age.tar -C x25519-first.harvey-backup.age.x
+  (exit 0)
+RESULT x25519-first.harvey-backup with age: PASS (sha256(harvey.sqlite) == input, manifest db_sha256 matches)
+$ age -d -i recovery.txt -o harvey-first.harvey-backup.age.tar harvey-first.harvey-backup
+  (exit 0)
+$ tar tvf harvey-first.harvey-backup.age.tar
+  -rw-------  0 0      0         221 Jan  1  1970 manifest.json
+  -rw-------  0 0      0     1000000 Jan  1  1970 harvey.sqlite
+  (exit 0)
+$ tar xf harvey-first.harvey-backup.age.tar -C harvey-first.harvey-backup.age.x
+  (exit 0)
+RESULT harvey-first.harvey-backup with age: PASS (sha256(harvey.sqlite) == input, manifest db_sha256 matches)
+$ age -d -i other.txt -o /dev/null x25519-first.harvey-backup   (wrong key, must fail)
+  age: error: no identity matched any of the recipients
+  age: report unexpected or unhelpful errors at https://filippo.io/age/report
+  (exit 1)
+RESULT wrong key with age: PASS (refused)
+
+## scrypt (passphrase) recipient next to X25519
+age::Encryptor::with_recipients refused: MixedRecipientAndPassphrase (scrypt::Recipient can't be used with other recipients.)

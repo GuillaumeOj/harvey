@@ -1,0 +1,41 @@
+# encryption_spike bench, accelerated release build: RUSTFLAGS="--cfg aes_armv8 --cfg polyval_armv8 --cfg chacha20_force_neon"
+# Apple M3 (MacBook Pro, Mac15,3), macOS 27.0.1, rustc 1.100.0, age 0.11.5, aes-gcm 0.10.3
+# encryption_spike bench: timer Rusage, 3 run(s) per case
+size=200000000 opt=a run=1 encrypt: real 0.56 s, user 0.37 s, sys 0.08 s, max RSS 6635520 bytes
+size=200000000 opt=a run=1 decrypt: real 0.85 s, user 0.38 s, sys 0.24 s, max RSS 6471680 bytes
+size=200000000 opt=a run=2 encrypt: real 0.75 s, user 0.38 s, sys 0.09 s, max RSS 6651904 bytes
+size=200000000 opt=a run=2 decrypt: real 0.91 s, user 0.39 s, sys 0.25 s, max RSS 6569984 bytes
+size=200000000 opt=a run=3 encrypt: real 0.76 s, user 0.38 s, sys 0.11 s, max RSS 6635520 bytes
+size=200000000 opt=a run=3 decrypt: real 0.73 s, user 0.39 s, sys 0.24 s, max RSS 6569984 bytes
+size=200000000 opt=b run=1 encrypt: real 0.41 s, user 0.18 s, sys 0.09 s, max RSS 6356992 bytes
+size=200000000 opt=b run=1 decrypt: real 0.54 s, user 0.24 s, sys 0.22 s, max RSS 6307840 bytes
+size=200000000 opt=b run=2 encrypt: real 0.41 s, user 0.18 s, sys 0.08 s, max RSS 6373376 bytes
+size=200000000 opt=b run=2 decrypt: real 0.66 s, user 0.24 s, sys 0.26 s, max RSS 6307840 bytes
+size=200000000 opt=b run=3 encrypt: real 0.37 s, user 0.18 s, sys 0.08 s, max RSS 6373376 bytes
+size=200000000 opt=b run=3 decrypt: real 0.49 s, user 0.24 s, sys 0.20 s, max RSS 6307840 bytes
+size=2000000000 opt=a run=1 encrypt: real 6.43 s, user 3.74 s, sys 1.02 s, max RSS 6176768 bytes
+size=2000000000 opt=a run=1 decrypt: real 8.02 s, user 3.84 s, sys 1.72 s, max RSS 6602752 bytes
+size=2000000000 opt=a run=2 encrypt: real 5.16 s, user 3.71 s, sys 0.91 s, max RSS 6176768 bytes
+size=2000000000 opt=a run=2 decrypt: real 7.59 s, user 3.84 s, sys 1.60 s, max RSS 6602752 bytes
+size=2000000000 opt=a run=3 encrypt: real 8.73 s, user 3.91 s, sys 1.23 s, max RSS 6176768 bytes
+size=2000000000 opt=a run=3 decrypt: real 8.75 s, user 3.85 s, sys 1.78 s, max RSS 6586368 bytes
+size=2000000000 opt=b run=1 encrypt: real 4.37 s, user 1.77 s, sys 0.91 s, max RSS 5963776 bytes
+size=2000000000 opt=b run=1 decrypt: real 5.90 s, user 2.36 s, sys 1.58 s, max RSS 6307840 bytes
+size=2000000000 opt=b run=2 encrypt: real 5.58 s, user 1.77 s, sys 0.99 s, max RSS 5963776 bytes
+size=2000000000 opt=b run=2 decrypt: real 6.55 s, user 2.38 s, sys 1.63 s, max RSS 6340608 bytes
+size=2000000000 opt=b run=3 encrypt: real 5.59 s, user 1.77 s, sys 1.04 s, max RSS 5963776 bytes
+size=2000000000 opt=b run=3 decrypt: real 6.64 s, user 2.37 s, sys 1.61 s, max RSS 6307840 bytes
+
+## Medians of 3 run(s) (MB = 10^6 bytes, RSS in MiB)
+
+| size | option | op | wall s | MB/s | user+sys s | max RSS MiB |
+|---:|:---:|:---|---:|---:|---:|---:|
+| 200 MB | A | encrypt | 0.75 | 268 | 0.46 | 6.3 |
+| 200 MB | A | decrypt | 0.85 | 236 | 0.63 | 6.3 |
+| 200 MB | B | encrypt | 0.41 | 487 | 0.26 | 6.1 |
+| 200 MB | B | decrypt | 0.54 | 369 | 0.46 | 6.0 |
+| 2000 MB | A | encrypt | 6.43 | 311 | 4.76 | 5.9 |
+| 2000 MB | A | decrypt | 8.02 | 249 | 5.56 | 6.3 |
+| 2000 MB | B | encrypt | 5.58 | 358 | 2.76 | 5.7 |
+| 2000 MB | B | decrypt | 6.55 | 306 | 3.98 | 6.0 |
+exit 0
