@@ -308,6 +308,78 @@ function normaliseHeadingsAndMedia(doc: Document): void {
   }
 }
 
+/** Block wrappers a table cell may hold (Word, Google Docs, Pages put one paragraph per line in a cell). */
+const CELL_BLOCKS = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6"]);
+
+function hasBlockChild(el: Element): boolean {
+  return Array.from(el.children).some((child) => CELL_BLOCKS.has(child.tagName.toLowerCase()));
+}
+
+/**
+ * Brings every paragraph of a cell up to a direct child of it, so `normaliseCellParagraphs` sees them all:
+ * `<strong><p>a</p><p>b</p></strong>` (a bold `td`) becomes `<p><strong>a</strong></p><p><strong>b</strong></p>`, and a
+ * `<div>` that wraps paragraphs is unwrapped (`<td><div><p>a</p><p>b</p></div></td>`). Innermost first.
+ */
+function liftCellBlocks(cell: Element): void {
+  const wrappers = Array.from(cell.querySelectorAll("strong, em, u, s, div")).reverse();
+  for (const el of wrappers) {
+    if (el.closest("td, th") !== cell || el.parentElement === null || !hasBlockChild(el)) continue;
+    const tag = el.tagName.toLowerCase();
+    if (tag === "div") {
+      unwrap(el);
+    } else {
+      // An inline mark `normaliseStyles` put around the cell's content, blocks included (`<td style="font-weight:bold">`).
+      for (const child of Array.from(el.childNodes)) {
+        if (child instanceof Element && CELL_BLOCKS.has(child.tagName.toLowerCase())) {
+          wrapChildren(child, tag);
+        } else if (!isBlank(child)) {
+          const mark = el.ownerDocument.createElement(tag);
+          child.replaceWith(mark);
+          mark.append(child);
+        }
+      }
+      unwrap(el);
+    }
+  }
+}
+
+/**
+ * A table cell holds inline content only: paragraphs inside it would be merged by the editor ("c1" + "c2" → "c1c2").
+ * Unwrap them and put a `<br>` between consecutive lines, so each paragraph stays on its own line in the cell.
+ */
+function normaliseCellParagraphs(doc: Document): void {
+  for (const cell of Array.from(doc.body.querySelectorAll("td, th"))) {
+    liftCellBlocks(cell);
+    for (const block of Array.from(cell.children)) {
+      if (!CELL_BLOCKS.has(block.tagName.toLowerCase())) continue;
+      if (previousSignificant(block)) block.before(doc.createElement("br"));
+      const next = block.nextSibling;
+      const nextIsBlock = next instanceof Element && CELL_BLOCKS.has(next.tagName.toLowerCase());
+      if (!nextIsBlock && isSignificant(next)) block.after(doc.createElement("br"));
+      unwrap(block);
+    }
+  }
+}
+
+function isSignificant(node: Node | null): boolean {
+  return node !== null && !isBlank(node);
+}
+
+/**
+ * Largest `colspan` / `rowspan` kept. prosemirror-tables builds a width × height map of the table: a pasted
+ * `colspan="1000000"` freezes the editor for seconds or overflows the stack, and the paste is lost.
+ */
+const MAX_SPAN = 100;
+
+/** Keeps a span attribute only as an integer in 1..MAX_SPAN (larger values are clamped, anything else dropped). */
+function clampSpan(el: Element, name: string): void {
+  const raw = el.getAttribute(name);
+  if (raw === null) return;
+  const value = /^\s*\d+\s*$/.test(raw) ? Number(raw) : 0;
+  if (value < 1) el.removeAttribute(name);
+  else el.setAttribute(name, String(Math.min(value, MAX_SPAN)));
+}
+
 function sanitiseNode(node: Node): void {
   for (const child of Array.from(node.childNodes)) {
     if (child.nodeType === 3) continue;
@@ -335,6 +407,9 @@ function sanitiseNode(node: Node): void {
     for (const attr of Array.from(el.attributes)) {
       if (!allowed.includes(attr.name.toLowerCase())) el.removeAttribute(attr.name);
     }
+    if (tag === "td" || tag === "th") {
+      for (const name of ["colspan", "rowspan"]) clampSpan(el, name);
+    }
     if (tag === "a") el.setAttribute("href", el.getAttribute("href")?.trim() ?? "");
   }
 }
@@ -346,6 +421,7 @@ export function filterPastedHtml(html: string): string {
   normaliseWordLists(doc);
   normaliseListShapes(doc);
   normaliseHeadingsAndMedia(doc);
+  normaliseCellParagraphs(doc);
   sanitiseNode(doc.body);
   return doc.body.innerHTML.trim();
 }

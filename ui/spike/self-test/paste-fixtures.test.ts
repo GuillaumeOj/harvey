@@ -7,7 +7,7 @@ import { analyse, pasteFailures } from "./analyse";
 describe("paste fixtures through the editor", () => {
   it.each(pasteFixtures().map((f) => [f.source, f] as const))("%s", (_source, fixture) => {
     const editor = makeEditor();
-    dispatchTransfer(editor, "paste", clipboardData(fixture));
+    dispatchTransfer(editor, "paste", clipboardData(fixture), fixture.withFiles ? ["Files"] : []);
     expect(pasteFailures(analyse(editor.document), fixture.expect)).toEqual([]);
   });
 });

@@ -105,6 +105,19 @@ describe("toPlainText", () => {
     expect(toPlainText(doc)).toBe("a\tb\nc\t");
   });
 
+  it("keeps a table row on one line when a cell holds a line break", () => {
+    const doc: SerialisableBlock[] = [
+      {
+        type: "table",
+        content: {
+          type: "tableContent",
+          rows: [{ cells: [[t("c1\nc2")], [t("d")]] }, { cells: [[t("e")], [t("f")]] }],
+        },
+      },
+    ];
+    expect(toPlainText(doc)).toBe("c1 c2\td\ne\tf");
+  });
+
   it("keeps code verbatim, indenting every line with its block", () => {
     const doc = [
       block("codeBlock", "if (x) {\n  y();\n}", { props: { language: "ts" } }),

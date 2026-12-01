@@ -20,7 +20,22 @@ export function summarise(samples: readonly number[]): LatencySummary {
   };
 }
 
-/** Resolves after the next paint: the second animation frame starts after the first one's frame was painted. */
-export function afterNextPaint(): Promise<number> {
-  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now()))));
+/** A hidden window never paints (no animation frames): give up after this long rather than hang. */
+export const PAINT_TIMEOUT_MS = 1000;
+
+/**
+ * Resolves after the next paint: the second animation frame starts after the first one's frame was painted. If no
+ * frame arrives within `timeoutMs` (hidden window, minimised), resolves anyway with `timedOut` set: such a sample
+ * measures nothing and must not enter the latency statistics.
+ */
+export function afterNextPaint(timeoutMs = PAINT_TIMEOUT_MS): Promise<{ at: number; timedOut: boolean }> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve({ at: performance.now(), timedOut: true }), timeoutMs);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        clearTimeout(timer);
+        resolve({ at: performance.now(), timedOut: false });
+      }),
+    );
+  });
 }

@@ -7,6 +7,8 @@ export type LiveLatencySnapshot = {
   rows: LatencyRow[];
   /** Keystrokes skipped because an IME composition was in progress (measured on its commit instead). */
   composing: number;
+  /** Keystrokes whose paint never came (hidden window): left out of the percentiles. */
+  timedOut: number;
 };
 
 export type LiveLatency = { reset(): void; detach(): void };
@@ -24,13 +26,18 @@ export function attachLiveLatency(view: EditorView, onReport: (snapshot: LiveLat
   const samples = new Map<LatencyPosition, number[]>(LATENCY_POSITIONS.map((p) => [p, []]));
   let keydownAt: number | undefined;
   let composingKeys = 0;
+  let timedOutKeys = 0;
+  let detached = false;
   let reportTimer: ReturnType<typeof setTimeout> | undefined;
 
   const report = () => {
+    // Also called by `reset()` while a refresh is pending: cancel it, so no stale timer outlives `detach()`.
+    clearTimeout(reportTimer);
     reportTimer = undefined;
     onReport({
       rows: LATENCY_POSITIONS.map((position) => ({ position, ...summarise(samples.get(position) ?? []) })),
       composing: composingKeys,
+      timedOut: timedOutKeys,
     });
   };
   const scheduleReport = () => {
@@ -56,8 +63,11 @@ export function attachLiveLatency(view: EditorView, onReport: (snapshot: LiveLat
     const start = keydownAt ?? event.timeStamp;
     keydownAt = undefined;
     const position = cursorPosition(view);
-    void afterNextPaint().then((end) => {
-      samples.get(position)?.push(end - start);
+    void afterNextPaint().then(({ at, timedOut }) => {
+      // Detached while waiting for the paint: the panel is gone, record and report nothing.
+      if (detached) return;
+      if (timedOut) timedOutKeys++;
+      else samples.get(position)?.push(at - start);
       scheduleReport();
     });
   };
@@ -69,9 +79,11 @@ export function attachLiveLatency(view: EditorView, onReport: (snapshot: LiveLat
     reset() {
       for (const list of samples.values()) list.length = 0;
       composingKeys = 0;
+      timedOutKeys = 0;
       report();
     },
     detach() {
+      detached = true;
       clearTimeout(reportTimer);
       root.removeEventListener("keydown", onKeyDown, true);
       root.removeEventListener("keyup", onKeyUp, true);

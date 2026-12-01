@@ -1,6 +1,7 @@
 // Paste fixtures (spec §2.11). Fictional content only. Each mimics what the source puts on the macOS pasteboard;
 // replace one by a real capture from the « Presse-papiers » panel during the manual session (no personal data).
 import chrome from "./chrome.html?raw";
+import excel from "./excel.html?raw";
 import googleDocs from "./google-docs.html?raw";
 import hostile from "./hostile.html?raw";
 import notes from "./notes.html?raw";
@@ -16,6 +17,8 @@ export type PasteFixture = {
   html?: string;
   /** `text/plain` payload (every source puts one on the pasteboard). */
   text: string;
+  /** Extra types besides the payloads: a spreadsheet puts an image next to `text/html`, which shows up as "Files". */
+  withFiles?: boolean;
   /** What the self-test expects to find after the paste. */
   expect: { nestedList?: boolean; bold?: boolean; table?: boolean; checkList?: boolean; keptLinks: number };
 };
@@ -25,8 +28,8 @@ function textOf(html: string): string {
   return new DOMParser().parseFromString(html, "text/html").body.textContent?.trim() ?? "";
 }
 
-function html(source: string, payload: string, expect: PasteFixture["expect"]): PasteFixture {
-  return { source, html: payload, text: textOf(payload), expect };
+function html(source: string, payload: string, expect: PasteFixture["expect"], withFiles = false): PasteFixture {
+  return { source, html: payload, text: textOf(payload), expect, ...(withFiles ? { withFiles } : {}) };
 }
 
 /** The clipboard types and payloads the fixture's source puts on the pasteboard. */
@@ -47,8 +50,10 @@ export function pasteFixtures(): PasteFixture[] {
     html("textedit", textedit, { nestedList: true, bold: true, table: true, keptLinks: 1 }),
     // Autolink runs on plain text: the https URL and the one inside the `<img>` text (with `">`) become links.
     { source: "plain", text: plain, expect: { keptLinks: 2 } },
+    // Excel and Numbers: `text/html`, `text/plain` and an image of the cells (WebKit lists it as "Files").
+    html("excel", excel, { bold: true, table: true, keptLinks: 1 }, true),
     html("hostile", hostile, { keptLinks: 5 }),
   ];
 }
 
-export const rawFixtures = { chrome, googleDocs, hostile, notes, pages, plain, safari, textedit, wordMac };
+export const rawFixtures = { chrome, excel, googleDocs, hostile, notes, pages, plain, safari, textedit, wordMac };

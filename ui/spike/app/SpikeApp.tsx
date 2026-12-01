@@ -50,7 +50,7 @@ export function SpikeApp() {
       ),
     [],
   );
-  const [latency, setLatency] = useState<LiveLatencySnapshot>({ rows: [], composing: 0 });
+  const [latency, setLatency] = useState<LiveLatencySnapshot>({ rows: [], composing: 0, timedOut: 0 });
   const [clipboard, setClipboard] = useState<ClipboardCapture>();
   const [showClipboard, setShowClipboard] = useState(false);
   const [rejectedLinks, setRejectedLinks] = useState<string[]>([]);

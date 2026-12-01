@@ -97,6 +97,7 @@ colonne « Liens refusés » du diagnostic liste ce qui a été retiré).
 | Pages | gras et italique (Pages les exprime par la police `Helvetica-Bold`), listes |
 | Safari | une page web fictive ou un fichier HTML local avec titres, liens, tableau |
 | Chrome | idem, depuis un fichier HTML local |
+| Excel, Numbers | un tableau de quelques cellules (fictives) : doit arriver comme tableau. Ces apps mettent aussi une image des cellules sur le presse-papiers (type « Files ») : elle est ignorée, le tableau est quand même collé |
 | Google Docs | gras global (balise `<b style="font-weight:normal">`), listes à cases, tableau |
 | Notes | liste de cases, titres, tableau (Notes → Format › Tableau) |
 | TextEdit (enrichi) | gras, italique, liste |
@@ -110,7 +111,7 @@ Si une source colle mal, remplacez la fixture du dépôt par une capture réelle
 2. Dans la zone `text/html` : sélectionnez tout (`⌘A`), copiez (`⌘C`), puis dans un terminal :
 
    ```sh
-   pbpaste > ui/spike/fixtures/paste/word-mac.html   # ou pages, safari, chrome, google-docs, notes, textedit
+   pbpaste > ui/spike/fixtures/paste/word-mac.html   # ou pages, excel, safari, chrome, google-docs, notes, textedit
    ```
 
 3. Relisez le fichier : il ne doit contenir **aucun** nom, chemin, adresse ou texte réel. Sinon, ne le gardez pas.

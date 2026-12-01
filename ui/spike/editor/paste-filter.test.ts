@@ -287,6 +287,15 @@ describe("review regressions", () => {
     expect(out.querySelector("strong em, em strong")?.textContent).toBe("gras italique");
   });
 
+  it("keeps paragraphs and divs of a table cell on separate lines instead of gluing them", () => {
+    const out = parse(
+      "<table><tr><td><p>c1</p><p>c2</p></td><td><div>d1</div><div>d2</div></td><td><p>solo</p></td><td>t<p>u</p></td></tr></table>",
+    );
+    const cells = Array.from(out.querySelectorAll("td"));
+    expect(cells.map((cell) => cell.innerHTML)).toEqual(["c1<br>c2", "d1<br>d2", "solo", "t<br>u"]);
+    expect(out.querySelector("td p, td div")).toBeNull();
+  });
+
   it("puts a style set on a table or list on its cells and items, never between table parts", () => {
     const table = parse('<table style="font-style:italic"><tbody><tr><td>a</td></tr></tbody></table>');
     expect(table.querySelector("td > em")?.textContent).toBe("a");
@@ -294,5 +303,26 @@ describe("review regressions", () => {
     const list = parse('<ul style="font-weight:bold"><li>b</li></ul>');
     expect(list.querySelector("li > strong")?.textContent).toBe("b");
     expect(list.querySelector("ul > strong")).toBeNull();
+  });
+
+  it("keeps cell paragraphs on separate lines when a style or a div wraps them", () => {
+    const out = parse(
+      '<table><tr><td style="font-weight:700"><p>a</p><p>b</p></td><td><div><div><p>c</p><p>d</p></div></div></td></tr></table>',
+    );
+    const cells = Array.from(out.querySelectorAll("td"));
+    expect(cells.map((cell) => cell.innerHTML)).toEqual(["<strong>a</strong><br><strong>b</strong>", "c<br>d"]);
+    expect(out.querySelector("td p, td div")).toBeNull();
+  });
+
+  it("bounds colspan and rowspan: a huge span would freeze the editor", () => {
+    const out = parse(
+      '<table><tr><td colspan="1000000" rowspan=" 3 ">x</td><th colspan="0" rowspan="abc">y</th><td colspan="2">z</td></tr></table>',
+    );
+    const [first, second, third] = Array.from(out.querySelectorAll("td, th"));
+    expect(first?.getAttribute("colspan")).toBe("100");
+    expect(first?.getAttribute("rowspan")).toBe("3");
+    expect(second?.hasAttribute("colspan")).toBe(false);
+    expect(second?.hasAttribute("rowspan")).toBe(false);
+    expect(third?.getAttribute("colspan")).toBe("2");
   });
 });
