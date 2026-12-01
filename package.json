@@ -8,7 +8,9 @@
   "packageManager": "bun@1.4.2",
   "scripts": {
     "tauri": "tauri",
-    "dev": "tauri dev --config crates/harvey-app/tauri.dev.conf.json"
+    "dev": "tauri dev --config crates/harvey-app/tauri.dev.conf.json",
+    "spike:dev": "tauri dev --config crates/harvey-app/tauri.dev.conf.json --config crates/harvey-app/tauri.spike.conf.json",
+    "spike:app": "tauri build --debug --no-bundle --config crates/harvey-app/tauri.spike.conf.json && target/debug/harvey-app"
   },
   "trustedDependencies": [],
   "devDependencies": {

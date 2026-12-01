@@ -24,11 +24,11 @@ before its task is done, and must then update this file in the same branch.
 | Identifier / product name | `com.harvey.spike.dev` / `Harvey Spike` |
 | Window | label `main`, title `Harvey Spike`, URL `spike/editor.html`, same size and `incognito: true` as `main` |
 | Dev run (HMR, dev CSP) | `bun run spike:dev` (root `package.json`) |
-| Recorded run (production CSP, debug build, embeds `ui/dist-spike`) | `bun run spike:app` (root `package.json`): builds `ui` with `--mode spike`, builds and launches the debug app |
-| CSP in `spike:app` | exactly the `app.security.csp` of `tauri.conf.json` (the overlay must not set `devCsp` into effect nor relax `csp`) |
+| Recorded run (production CSP, debug build, embeds `ui/dist-spike`) | `bun run spike:app` (root `package.json`): `tauri build --debug --no-bundle --config crates/harvey-app/tauri.spike.conf.json`, then runs `target/debug/harvey-app`. The overlay's `beforeBuildCommand` is `bun run --cwd ui build --mode spike` and its `frontendDist` is `../../ui/dist-spike`; the front only has to make `vite build --mode spike` write `ui/dist-spike/spike/editor.html` |
+| CSP in `spike:app` | exactly the `app.security.csp` of `tauri.conf.json` (the overlay sets neither `csp` nor `devCsp`). `tauri build` passes `--features tauri/custom-protocol`, so `is_dev()` is false and `devCsp` is never selected: see `docs/adr/evidence/006-blocknote/tauri.md` §1 |
 | Native drop | `dragDropEnabled` left at its default (on); no `tauri://drag-drop` listener in the spike |
 
-If `spike:app` cannot be a single command, the back documents the exact sequence here and in `tauri.md`.
+`spike:app` is a single command. Both modes need a logged-in macOS GUI session; the agent sandbox can build and start them but not show the window.
 
 ## 3. Self-test report (front)
 
