@@ -4,7 +4,8 @@ Throwaway prototype for ADR-004. It never ships: the release pipeline copies onl
 (`scripts/release/20-build-mcp.sh`). `cargo build -p harvey-mcp` still compiles the spike
 binaries.
 
-Spike paths (exclude them from the coverage gate once #21 lands):
+Spike paths (already excluded from the coverage gate by `COV_IGNORE` in `.github/workflows/ci.yml`;
+remove it when #111 deletes the spike):
 `crates/harvey-mcp/src/lib.rs`, `crates/harvey-mcp/src/spike/`,
 `crates/harvey-mcp/src/bin/harvey-mcp-spike.rs`, `crates/harvey-mcp/src/bin/harvey-mcp-launcher.rs`,
 `crates/harvey-mcp/tests/spike_stdio.rs`, `crates/harvey-mcp/spike/`.
