@@ -49,6 +49,17 @@ objc2-core-foundation = { version = "=0.3.2", default-features = false }
 objc2-core-graphics = { version = "=0.3.2", default-features = false }
 block2 = { version = "=0.6.2", default-features = false }
 
+# SPIKE(#30): backup encryption spike (ADR-007), dev-dependencies of harvey-backup only.
+# crates/harvey-backup/examples/encryption_spike/README.md. Exact pins.
+age = { version = "=0.11.5", default-features = false }
+age-core = { version = "=0.11.0", default-features = false }
+aes-gcm = { version = "=0.10.3", default-features = false }
+tar = { version = "=0.4.46", default-features = false }
+sha2 = { version = "=0.11.3", default-features = false }
+getrandom = { version = "=0.4.3", default-features = false }
+zeroize = { version = "=1.9.2", default-features = false }
+objc2-security = { version = "=0.3.2", default-features = false }
+
 [workspace.lints.rust]
 unsafe_code = "deny"
 missing_debug_implementations = "warn"
