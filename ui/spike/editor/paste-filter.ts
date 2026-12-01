@@ -311,9 +311,6 @@ function normaliseHeadingsAndMedia(doc: Document): void {
 /** Block wrappers a table cell may hold (Word, Google Docs, Pages put one paragraph per line in a cell). */
 const CELL_BLOCKS = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6"]);
 
-/** Inline wrappers `normaliseStyles` adds around a cell's content, blocks included (`<td style="font-weight:bold">`). */
-const INLINE_MARKS = new Set(["strong", "em", "u", "s"]);
-
 function hasBlockChild(el: Element): boolean {
   return Array.from(el.children).some((child) => CELL_BLOCKS.has(child.tagName.toLowerCase()));
 }
@@ -328,7 +325,10 @@ function liftCellBlocks(cell: Element): void {
   for (const el of wrappers) {
     if (el.closest("td, th") !== cell || el.parentElement === null || !hasBlockChild(el)) continue;
     const tag = el.tagName.toLowerCase();
-    if (INLINE_MARKS.has(tag)) {
+    if (tag === "div") {
+      unwrap(el);
+    } else {
+      // An inline mark `normaliseStyles` put around the cell's content, blocks included (`<td style="font-weight:bold">`).
       for (const child of Array.from(el.childNodes)) {
         if (child instanceof Element && CELL_BLOCKS.has(child.tagName.toLowerCase())) {
           wrapChildren(child, tag);
@@ -338,8 +338,6 @@ function liftCellBlocks(cell: Element): void {
           mark.append(child);
         }
       }
-      unwrap(el);
-    } else if (tag === "div") {
       unwrap(el);
     }
   }
