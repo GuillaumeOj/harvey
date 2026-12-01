@@ -1,15 +1,17 @@
 # ADR-004: harvey-mcp App Group access and `.mcpb` path strategy
 
 - Status: Proposed
-- Date: 2026-11-30
+- Date: 2026-12-01
 - Spec refs: §6.5, §6.8, §6.9, §13 (`.mcpb`), §15 Q10, §14 M0, FR-160,
   FR-161, FR-165, FR-169, FR-170
 - Related issues: #27, #111, #115, #116, ADR-001 (#24)
 
-> **Draft (T2).** Everything marked `TO VERIFY` needs the manual session
-> (see [Manual session runbook](#manual-session-runbook)). Nothing marked
-> `TO VERIFY` is a result. T3 replaces each marker with the observed result
-> and sets the final decision and status.
+> **Status: Proposed, because the manual session was not run.** The
+> decision below is a recommendation. Everything marked "Not verified"
+> needs the manual session (see
+> [Manual session runbook](#manual-session-runbook)); it is not a result.
+> The runbook and report template stay in this ADR so the session can be
+> run later, before #111 and #115 depend on this decision.
 
 ## Context
 
@@ -39,12 +41,13 @@ ships. The production `harvey-mcp` `main` is unchanged.
 
 ## Decision
 
-**Draft recommendation, not final.** The final text replaces this section
-in T3.
+This is a recommendation, not an accepted decision. Each condition that
+would turn it into one is listed under
+[Open questions](#open-questions).
 
 ### Database access
 
-- **Go, provisional**, if the manual session confirms that a same-team
+- **Provisional go**, conditional on a manual check that a same-team
   signed `harvey-mcp` reads the live App Group database while `hold` writes
   to it, with no prompt. The terminal runs already show that the code path
   works with `HARVEY_DATA_DIR` ([Evidence](#evidence-spike-results-measurements-links-to-prototype-code)).
@@ -75,12 +78,12 @@ in T3.
   never the cwd) plus `Library/Group Containers/<group>/Harvey/`. Whether
   `NSFileManager.containerURLForSecurityApplicationGroupIdentifier` returns
   the same directory is logged by the spike. Which of the two #111 should
-  use is `TO VERIFY` (the answer needs a same-team signed run; see
+  use is not verified (it needs a same-team signed run; see
   [Open questions](#open-questions)).
 
 ### `.mcpb` strategy
 
-**Draft leaning: B (thin launcher), conditional.** A is the baseline of the
+**Recommendation: B (thin launcher), with A as the fallback.** A is the baseline of the
 spec. The paper comparison favours B on the criteria that matter for a
 non-technical user, at the price of one more signed executable:
 
@@ -90,18 +93,18 @@ non-technical user, at the price of one more signed executable:
 | --- | --- | --- | --- |
 | App moved or renamed | Breaks until Harvey regenerates the `.mcpb` **and the user reinstalls it in Claude Desktop** (Harvey cannot do that silently) | Survives: the launcher looks the app up by bundle id | Survives, but see version skew |
 | Harvey updated in place | Survives (same path) | Survives | **Version skew**: the copy in the `.mcpb` stays old and the handshake refuses it until the user reinstalls |
-| Harvey deleted | Claude Desktop shows its own spawn error, in English and generic (`TO VERIFY`) | The launcher prints a French message on stderr and exits 1; whether Claude Desktop shows it is `TO VERIFY` | Still runs, against a database nobody maintains |
-| Executables to sign and notarize | 0 in the `.mcpb` | 1 (launcher), signed with the same Developer ID; hardened runtime, no App Group entitlement needed (`TO VERIFY`) | 1, and it needs the App Group entitlement of a team-signed `harvey-mcp` |
+| Harvey deleted | Claude Desktop shows its own spawn error, in English and generic (not verified) | The launcher prints a French message on stderr and exits 1; whether Claude Desktop shows it is not verified | Still runs, against a database nobody maintains |
+| Executables to sign and notarize | 0 in the `.mcpb` | 1 (launcher), signed with the same Developer ID; hardened runtime, no App Group entitlement needed (not verified) | 1, and it needs the App Group entitlement of a team-signed `harvey-mcp` |
 | Dev vs prod | The path decides (`Harvey.app` vs a dev app); a prod `.mcpb` cannot point at dev | The bundle id is compiled in (`HARVEY_LAUNCHER_BUNDLE_ID`), so a prod launcher cannot resolve `com.harvey.dev` | Not applicable |
 | Several matching apps (copy in `~/Downloads`, stale build, app in the Trash) | Not applicable | LaunchServices can return several. The prototype logs the count only, skips Trash copies and runs the first remaining, in LaunchServices' preference order. **This ambiguity is a criterion for B** | Not applicable |
-| Quarantine and exec bit after Claude Desktop installs the `.mcpb` | Nothing to execute from the `.mcpb` | The `.mcpb` zip keeps the exec bit (checked); quarantine behaviour after install is `TO VERIFY` | Same as B |
+| Quarantine and exec bit after Claude Desktop installs the `.mcpb` | Nothing to execute from the `.mcpb` | The `.mcpb` zip keeps the exec bit (checked); quarantine behaviour after install is not verified | Same as B |
 
 <!-- markdownlint-enable MD013 -->
 
-B becomes the decision if the manual session shows that the launcher runs
-after install (exec bit, quarantine, signature) and that the user sees a
-usable message when Harvey is missing. If not, A is the decision, and #115
-must regenerate the `.mcpb` on move and tell the user to reinstall it.
+B stands if a manual check shows that the launcher runs after install
+(exec bit, quarantine, signature) and that the user sees a usable message
+when Harvey is missing. If not, the fallback is A, and #115 must
+regenerate the `.mcpb` on move and tell the user to reinstall it.
 **C is rejected on paper**: version skew against the schema, a second copy
 to sign and keep entitled, and no way to tell the user that Harvey is
 gone.
@@ -148,11 +151,11 @@ time. The prototype manifests are in
   runtime, Developer ID. This is unchanged.
 - If B: the launcher is a second Mach-O to sign with the same identity and
   hardened runtime, notarized as part of the `.mcpb`'s delivery path
-  (`TO VERIFY`: whether Claude Desktop checks notarization of a binary
+  (not verified: whether Claude Desktop checks notarization of a binary
   inside a `.mcpb`). One launcher is built per environment, with its bundle
   id compiled in (`com.harvey` for prod).
 - Same-team versus ad-hoc behaviour decides whether a developer can run the
-  production-shaped path without a Developer ID. It is `TO VERIFY`; see the
+  production-shaped path without a Developer ID. It is not verified; see the
   runbook.
 
 ### Versions
@@ -202,9 +205,9 @@ time. The prototype manifests are in
 - **#116 (release pipeline)**: sign the launcher if B; the spike paths are
   not copied (`20-build-mcp.sh` and `30-assemble.sh` copy only
   `harvey-mcp`).
-- **ADR-001 and SPEC**: after the manual session, T3 states whether ADR-001
-  needs an update (App Group access by `harvey-mcp`) and updates SPEC §13
-  and §15 Q10 in the same PR, as the ADR rules require.
+- **ADR-001 and SPEC**: ADR-001 is unchanged. SPEC §13 and §15 Q10 point to
+  this ADR (Proposed, B recommended, pending manual checks); Q10 stays
+  open until the checks below are done.
 - **Coverage gate (#21)**: exclude the spike paths:
   `crates/harvey-mcp/src/lib.rs`, `crates/harvey-mcp/src/spike/`,
   `crates/harvey-mcp/src/bin/harvey-mcp-spike.rs`,
@@ -256,7 +259,7 @@ designed. All data came from fake rows; paths are redacted (`~`, `<user>`,
   `-wal` and `-shm` were created by the writer with mode `rw-r--r--`; the
   reader used them. Both processes ran as the same user, so this does not
   test the permission question across processes with different
-  identities (`TO VERIFY`).
+  identities (not verified).
 - **Connection modes** ([`t1-read-only.txt`](evidence/004-mcp/t1-read-only.txt)).
   No writer open: read-write plus `query_only` leaves no sidecar files;
   `SQLITE_OPEN_READONLY` creates `-wal` and `-shm` and leaves them. A
@@ -286,22 +289,22 @@ designed. All data came from fake rows; paths are redacted (`~`, `<user>`,
   manifests; A is a manifest-only archive, B ships
   `server/harvey-mcp-launcher` with the exec bit kept.
 
-### Not measured here: to be filled by the manual session
+### Not verified: the manual session was not run
 
 <!-- markdownlint-disable MD013 -->
 
 | Question (spec §5) | Result |
 | --- | --- |
-| Q1 Claude Desktop launches the spike via `claude_desktop_config.json` and via each `.mcpb`; `spike_ping` returns data while `hold` runs | `TO VERIFY` (Claude Desktop version: `TO VERIFY`) |
-| Q2 macOS 15+ "would like to access data from other apps" prompt: same-team build | `TO VERIFY` (macOS version: `TO VERIFY`) |
-| Q2 same prompt: ad-hoc build, and whether the ad-hoc binary with the `application-groups` entitlement is even allowed to start | `TO VERIFY` |
-| Q2 process the prompt or TCC record is attributed to: `harvey-mcp`, the host app, or Claude Desktop | `TO VERIFY` |
-| Q3 `-wal` / `-shm` owner and mode when the server opens first, or the helper does; server opening while no `-shm` exists | `TO VERIFY` |
-| Q3 Group Container directory permissions allow the server to create `-shm` | `TO VERIFY` |
-| Q4 environment from Claude Desktop (cwd, `HOME`, `PATH`, parent) for config file vs `.mcpb` | `TO VERIFY` |
-| Q5 behaviour after moving or renaming the host app, after deleting it, and the message shown | `TO VERIFY` |
-| Q5 where Claude Desktop unpacks a `.mcpb`, quarantine flag, exec bit | `TO VERIFY` |
-| Q6 same-team `container_api` result (same / different / nil) | `TO VERIFY` |
+| Q1 Claude Desktop launches the spike via `claude_desktop_config.json` and via each `.mcpb`; `spike_ping` returns data while `hold` runs | Not verified (manual session not run) |
+| Q2 macOS 15+ "would like to access data from other apps" prompt: same-team build | Not verified (manual session not run) |
+| Q2 same prompt: ad-hoc build, and whether the ad-hoc binary with the `application-groups` entitlement is even allowed to start | Not verified (manual session not run) |
+| Q2 process the prompt or TCC record is attributed to: `harvey-mcp`, the host app, or Claude Desktop | Not verified (manual session not run) |
+| Q3 `-wal` / `-shm` owner and mode when the server opens first, or the helper does; server opening while no `-shm` exists | Not verified (manual session not run) |
+| Q3 Group Container directory permissions allow the server to create `-shm` | Not verified (manual session not run) |
+| Q4 environment from Claude Desktop (cwd, `HOME`, `PATH`, parent) for config file vs `.mcpb` | Not verified (manual session not run) |
+| Q5 behaviour after moving or renaming the host app, after deleting it, and the message shown | Not verified (manual session not run) |
+| Q5 where Claude Desktop unpacks a `.mcpb`, quarantine flag, exec bit | Not verified (manual session not run) |
+| Q6 same-team `container_api` result (same / different / nil) | Not verified (manual session not run) |
 
 <!-- markdownlint-enable MD013 -->
 
@@ -345,7 +348,7 @@ export HARVEY_SIGN_IDENTITY="<signing identity name>"
    (`security find-identity -v -p codesigning` must list it). If you have
    none, skip the team variant, write "no signing identity" in the report,
    and run the rest of the session with the ad-hoc build, so the session is
-   not blocked. The same-team answers then stay `TO VERIFY`.
+   not blocked. The same-team answers then stay unverified.
 3. **Install the host app** where a real app would live (use the `adhoc`
    folder instead of `team` below if you skipped the team variant):
 
@@ -494,11 +497,12 @@ Works again after bump-version 1: yes / no
   run could not tell (`container_api=nil` for an ad-hoc binary without a
   real team entitlement). → manual session (Q6), then #111.
 - **macOS 14 and macOS 15+ behaviour.** The dev Mac runs macOS 27; the issue
-  asks for 14, 15 and 26. Versions not tested are listed in the final ADR
-  and become a checklist item for #111 and #115.
+  asks for 14, 15 and 26. Versions not tested become a checklist item for #111
+  and #115.
 - **Visibility of the launcher's French message** in Claude Desktop when
   Harvey is missing, and what the user sees under A. → manual session
   (Q5), then #115.
 - **Notarization of a launcher inside a `.mcpb`.** → #115 and #116.
-- **ADR-001 and SPEC §13 / §15 Q10 update.** → T3, after the manual
-  session.
+- **Closing SPEC §15 Q10 and moving this ADR to Accepted.** The manual
+  session (Q1 to Q6 above) was not run. Owners: Q3, Q6 → #111; Q1, Q2, Q4,
+  Q5 → #115. Until then Q10 stays open.
