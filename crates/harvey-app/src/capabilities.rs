@@ -317,7 +317,11 @@ mod tests {
     /// would bypass it. String references are allowed, and so is an absent or empty key.
     #[test]
     fn configs_declare_no_inline_capabilities() {
-        for file in ["tauri.conf.json", "tauri.dev.conf.json"] {
+        for file in [
+            "tauri.conf.json",
+            "tauri.dev.conf.json",
+            "tauri.spike.conf.json",
+        ] {
             let config = read_json(file);
             let Some(capabilities) = config.pointer("/app/security/capabilities") else {
                 continue;
@@ -332,10 +336,11 @@ mod tests {
         }
     }
 
-    /// The dev overlay replaces the whole `windows` array (JSON merge patch), so it repeats every base window. Each
-    /// must stay the base entry apart from the title, and the overlay must not add or drop a window.
+    /// The dev and spike overlays replace the whole `windows` array (JSON merge patch), so they repeat every base
+    /// window. Each must stay the base entry apart from the title (and the spike's `url`), and an overlay must not add
+    /// or drop a window.
     #[test]
-    fn dev_overlay_windows_match_the_base() {
+    fn overlay_windows_match_the_base() {
         let windows = |file: &str| {
             let config = read_json(file);
             let list = config
@@ -347,6 +352,7 @@ mod tests {
             for mut window in list {
                 let object = window.as_object_mut().expect("window object");
                 object.remove("title");
+                object.remove("url");
                 let label = object["label"]
                     .as_str()
                     .unwrap_or_else(|| panic!("{file}: window without a label"))
@@ -356,11 +362,13 @@ mod tests {
             assert!(by_label.contains_key("main"), "{file}: no `main` window");
             by_label
         };
-        assert_eq!(
-            windows("tauri.dev.conf.json"),
-            windows("tauri.conf.json"),
-            "the dev overlay's `windows` must repeat every base window"
-        );
+        for overlay in ["tauri.dev.conf.json", "tauri.spike.conf.json"] {
+            assert_eq!(
+                windows(overlay),
+                windows("tauri.conf.json"),
+                "{overlay}: `windows` must repeat every base window"
+            );
+        }
     }
 
     #[test]

@@ -23,7 +23,7 @@ window `main` with the same size, `incognito: true`, `create: false`, title `Har
 | Dev (HMR, dev CSP) | `bun run spike:dev` | `tauri dev` with `tauri.dev.conf.json` + `tauri.spike.conf.json`; `beforeDevCommand` starts Vite on `localhost:1420`; the window loads `http://localhost:1420/spike/editor.html`. |
 | Recorded run (production CSP) | `bun run spike:app` | `tauri build --debug --no-bundle --config crates/harvey-app/tauri.spike.conf.json`, then runs `target/debug/harvey-app`. `beforeBuildCommand` builds `ui/dist-spike` first. |
 
-Both must be run from the repository root, in a logged-in macOS GUI session, after `bun install --frozen-lockfile`.
+Both must be run from the repository root (`spike:app` launches `target/debug/harvey-app`, so it assumes the default cargo target dir), in a logged-in macOS GUI session, after `bun install --frozen-lockfile`.
 `spike:app` rebuilds the UI and the Rust crate each time; the front end is embedded in the binary.
 
 ### Which CSP `spike:app` uses
@@ -58,7 +58,7 @@ The debug build keeps `debug_assertions`, so the dev identifier guard (`check_de
 ## 2. The default macOS menu
 
 No menu code exists in `harvey-app`, so `Builder::build` installs Tauri's default one
-(`src/app.rs:2409-2414`: `self.menu.is_none() && self.enable_macos_default_menu`, default `true`, `src/app.rs:1683`),
+(`src/app.rs:2408-2412`: `self.menu.is_none() && self.enable_macos_default_menu`, default `true`, `src/app.rs:1683`),
 built by `Menu::default` (`src/menu/menu.rs:142-230`):
 
 | Menu | Items |
@@ -126,7 +126,8 @@ The sources show what happens there.
   through to WebKit's implementation.
 - With the default setting the webview therefore receives **no** HTML5 `dragenter` / `dragover` / `drop` for a
   Finder file drop. Tauri emits instead the events `tauri://drag-enter`, `tauri://drag-over`, `tauri://drag-drop`
-  (with absolute `paths` and a position) and `tauri://drag-leave` (`src/manager/webview.rs:728-762`), and adds each
+  (with absolute `paths` and a position) and `tauri://drag-leave` (names in `src/manager/window.rs:36-39`, emitted from
+  `src/manager/webview.rs:728-762`), and adds each
   dropped path to the asset-protocol and fs scopes. No file content reaches the page: #79 / #80 would read it from
   the paths in Rust.
 - The same overridden methods are on the view that is also the destination of a drag started inside the page

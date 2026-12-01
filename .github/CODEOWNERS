@@ -25,6 +25,7 @@ tools/                                  @GuillaumeOj
 crates/harvey-app/capabilities/         @GuillaumeOj
 crates/harvey-app/tauri.conf.json       @GuillaumeOj
 crates/harvey-app/tauri.dev.conf.json     @GuillaumeOj
+crates/harvey-app/tauri.spike.conf.json   @GuillaumeOj
 crates/harvey-app/permissions/          @GuillaumeOj
 scripts/release/                        @GuillaumeOj
 **/*.entitlements                       @GuillaumeOj
