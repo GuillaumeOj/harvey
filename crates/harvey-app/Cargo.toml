@@ -13,6 +13,7 @@ name = "harvey_app"
 
 [features]
 fake-platform = ["harvey-core/fake-platform", "harvey-swift-bridge/fake-platform"]
+dev-ids = ["harvey-core/dev-ids"]
 # Test build driven by WebdriverIO (ADR-005, docs/testing-e2e.md). Debug only, identifier `com.harvey.e2e.dev`,
 # fake platform, embedded `ui/dist`. Never in a release: see the guards in src/e2e_guard.rs and 40-verify check 6.
 e2e = ["fake-platform", "tauri/custom-protocol", "dep:tauri-plugin-wdio-webdriver"]

@@ -59,6 +59,34 @@ to `main`. It uploads the zip and `SHA256SUMS` as the `harvey-macos-unsigned` ar
 notarization are not part of this job. The script's options, steps and checks are described in
 [`scripts/release/README.md`](../scripts/release/README.md).
 
+## Database location, Team ID and `dev-ids`
+
+`harvey-db` resolves where the live database lives (`crates/harvey-db/src/paths.rs`):
+
+| Build | Directory |
+| --- | --- |
+| release | `~/Library/Group Containers/<TeamID>.com.harvey/Harvey` |
+| development (debug, or `dev-ids`) | `~/Library/Group Containers/<TeamID>.com.harvey.dev/Harvey` |
+| `HARVEY_DATA_DIR` set | that directory (absolute path; used by e2e and tests) |
+
+`HARVEY_LOCAL_DIR` does the same for device-local settings (default `~/Library/Application Support/com.harvey[.dev]/`).
+The home directory comes from the password database, never `$HOME`. A data directory under
+`~/Library/Mobile Documents` (iCloud Drive), also through a symlink, is refused. Off macOS there is no default: set
+`HARVEY_DATA_DIR`. The apps read the two variables at start-up (#36); `harvey-db` only resolves them.
+
+`HARVEY_TEAM_ID` (10 characters, `A-Z0-9`) names the App Group directory and is baked in at build time by
+`crates/harvey-db/build.rs`:
+
+- Debug builds use the placeholder `0000000000` (with a build warning) when it is not set.
+- **Release builds fail without it.** Export your Apple Team ID, or build with `--features dev-ids` (forwarded by every
+  crate: `cargo build --release -p harvey-app --features dev-ids`), which selects the development channel and the
+  placeholder. CI builds the unsigned release with the placeholder; the signing pipeline (#116) must refuse it.
+
+```sh
+HARVEY_TEAM_ID=ABCDE12345 cargo build --release
+cargo build --release --features dev-ids -p harvey-app
+```
+
 ## Rust checks
 
 See `docs/architecture.md` › Commands. In short, from the repo root:
