@@ -17,8 +17,8 @@ released (three build guards plus a check in `scripts/release/40-verify.sh`). Wh
 bun run --cwd e2e build:app
 ```
 
-This runs `bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked` from the repo
-root and produces `target/debug/harvey-app` (identifier `com.harvey.e2e.dev`, product name `Harvey E2E`). Rebuild
+This runs `bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e` from the repo
+root and produces `target/e2e/debug/harvey-app` (identifier `com.harvey.e2e.dev`, product name `Harvey E2E`). It has its own target dir, so `bun run dev` or a plain `cargo build` never overwrites it. Rebuild
 after any change to `ui/` or Rust code: the frontend is embedded in the binary.
 
 ## Run
@@ -69,7 +69,7 @@ Everything lands in `e2e/artifacts/<spec>/` (git-ignored; CI uploads it on failu
 | `data/` | copy of the temp data and local dirs, kept only when the spec failed |
 
 `e2e/artifacts/wdio-logs/` holds the WebdriverIO worker logs. To debug interactively, launch the binary by hand with
-`TAURI_WEBDRIVER_PORT=4445 target/debug/harvey-app` and query it, e.g. `curl http://127.0.0.1:4445/status`.
+`TAURI_WEBDRIVER_PORT=4445 target/e2e/debug/harvey-app` and query it, e.g. `curl http://127.0.0.1:4445/status`.
 
 Typical failures: `Test app not found` (run `build:app`), `not ready after 60 s` (no window: check the stderr tail
 in the error and `app.log`; a session without WindowServer access never shows a window), an `h1` or title assertion

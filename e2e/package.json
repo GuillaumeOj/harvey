@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "build:app": "cd .. && bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked",
+    "build:app": "cd .. && bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e",
     "test": "wdio run wdio.conf.ts",
     "typecheck": "tsc --noEmit"
   },

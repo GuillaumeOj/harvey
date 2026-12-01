@@ -7,8 +7,7 @@
 pub const E2E_IDENTIFIER: &str = "com.harvey.e2e.dev";
 
 /// The one command that builds the e2e test app (`bun run --cwd e2e build:app` runs it).
-pub const E2E_BUILD_COMMAND: &str =
-    "bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked";
+pub const E2E_BUILD_COMMAND: &str = "bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e";
 
 /// An `e2e` binary runs only with the e2e identifier (runtime guard in `run()`, and part of the build-script guard).
 pub fn check_e2e_identifier(identifier: &str) -> Result<(), String> {

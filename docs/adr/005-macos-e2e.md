@@ -23,7 +23,7 @@ server can never ship.
   or login item) and `tauri/custom-protocol` (the built `ui/dist` is embedded, no Vite server). It has its own
   identity: identifier `com.harvey.e2e.dev`, product name `Harvey E2E`, window title `Harvey`, set by
   `crates/harvey-app/tauri.e2e.conf.json`, which `build.rs` merges into `TAURI_CONFIG`. Command:
-  `bun run --cwd e2e build:app`, i.e. `bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked`.
+  `bun run --cwd e2e build:app`, i.e. `bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e`.
 - Harness in `e2e/` (`@harvey/e2e`, WebdriverIO + Mocha): one app process per spec file, each with fresh temp
   `HARVEY_DATA_DIR` and `HARVEY_LOCAL_DIR` and a free loopback port, readiness polled on `GET /status`. Details and
   commands: [`docs/testing-e2e.md`](../testing-e2e.md).
@@ -137,7 +137,7 @@ differs: fonts, `-webkit-` features, input handling), which is why macOS stays t
 - Positive: a dedicated identity keeps WebKit and Application Support state apart from dev and release builds.
 - Negative: the e2e job needs a macOS runner (slower and costlier than Linux) and a GUI session: it does not run in a
   sandboxed shell or over plain SSH.
-- Negative: the test build has its own cargo profile output (`target/debug`, feature set `e2e`): a second cold build
+- Negative: the test build has its own cargo profile output (its own target dir `target/e2e`, feature set `e2e`): a second cold build
   and cache. Clippy and tests with `--all-features` also compile the `e2e` feature, in debug only.
 - Negative: native surfaces stay manual (list above).
 - Follow-ups: #31 wires `HARVEY_DATA_DIR` / `HARVEY_LOCAL_DIR`; the "E2E: …" issues add specs; the lead fills the pending-live-run

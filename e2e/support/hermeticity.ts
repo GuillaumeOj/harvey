@@ -1,11 +1,13 @@
 // Hermeticity report: which files did the suite create outside its temp dirs? (spec #28 §4)
 // The test app has its own identifier, so anything under these folders comes from the e2e runs.
 
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const IDENTIFIER = "com.harvey.e2e.dev";
+// The identifier comes from the overlay the test build is made with, never a copy of it.
+const OVERLAY = new URL("../../crates/harvey-app/tauri.e2e.conf.json", import.meta.url);
+const IDENTIFIER = (JSON.parse(readFileSync(OVERLAY, "utf8")) as { identifier: string }).identifier;
 const ROOTS = ["Application Support", "Caches", "WebKit"].map((dir) => join(homedir(), "Library", dir, IDENTIFIER));
 
 function walk(path: string, into: Map<string, number>): void {
