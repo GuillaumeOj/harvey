@@ -53,6 +53,7 @@ async function pasteFixture(editor: HarveyEditor, fixture: PasteFixture): Promis
   // The resource timing buffer holds 250 entries and then drops new ones (a dev run loads hundreds of modules): empty
   // it so a request made by this paste is recorded.
   performance.clearResourceTimings();
+  (window as { __harveyPwned?: boolean }).__harveyPwned = false;
   const started = performance.now();
   const { event, synthetic } = pasteEvent(clipboardData(fixture));
   if (synthetic) notes.push("clipboardData posé à la main sur l'événement (ClipboardEventInit ignoré)");

@@ -52,7 +52,11 @@ export function createPasteHandler(onCapture: (capture: ClipboardCapture) => voi
       // node, links still go through `isValidLink` and the link guard, and ProseMirror parses it in a detached
       // document. Another app could forge this type, so #50 decides whether to keep this trust (ADR-006).
       if (data.types.includes("blocknote/html")) return defaultPasteHandler();
-      editor.pasteHTML(filterPastedHtml(html));
+      const filtered = filterPastedHtml(html);
+      // HTML that filters to nothing (only svg, canvas, meta, an image…) would paste nothing: keep the plain text.
+      if (!filtered.trim())
+        return defaultPasteHandler({ prioritizeMarkdownOverHTML: false, plainTextAsMarkdown: false });
+      editor.pasteHTML(filtered);
     } finally {
       pastingFiltered = false;
     }

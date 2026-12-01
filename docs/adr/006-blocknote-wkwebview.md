@@ -293,6 +293,11 @@ By issue:
 - **#49 (JSON shape)**: mirror the shape above, per block type; block `id` is the identity once stored; decide whether to
   store default props or strip them (22 % saving); `columnWidths` nullable; validate MCP-written JSON per type; hash a canonical
   form; plan for BlockNote upgrades changing key order or props (version the stored JSON).
+- **#50 (editor), findings of the review to carry**: a VS Code paste (`vscode-editor-data`) no longer becomes a code
+  block, because the filter takes every clipboard with HTML; a drag of selected text that starts with `file://`
+  inside the editor is cancelled by the drop guard; the link guard checks transactions only, so links in stored
+  content loaded as `initialContent` must be sanitised on load; the `font` shorthand (`font: italic bold 12px Arial`)
+  is not read by the filter.
 - **#50 (editor)**: carry the custom code listed in Block set (callout, mention, date, paste filter, drop guard, link guard,
   syntax highlighter); decide the `blocknote/html` trust; complete the French dictionary; replace the default menu so
   undo and redo work; theming per the `ui` notes; lazy-load `@blocknote/code-block`; move the packages to `dependencies`;
