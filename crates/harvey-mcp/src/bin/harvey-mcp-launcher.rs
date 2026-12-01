@@ -17,6 +17,10 @@ const BUNDLE_ID: &str = match option_env!("HARVEY_LAUNCHER_BUNDLE_ID") {
 
 /// Why the launcher could not hand over to the server.
 #[derive(Debug, Clone, Copy)]
+#[cfg_attr(
+    not(target_os = "macos"),
+    allow(dead_code, reason = "only `launch()` on macOS builds these")
+)]
 enum LaunchError {
     /// No app outside the Trash is registered for the bundle id.
     NoApp,
@@ -66,7 +70,10 @@ fn launch() -> LaunchError {
     // Several apps can match (a copy in ~/Downloads, a stale build, a deleted app still in the
     // Trash). Log only the counts, skip Trash copies, and take the first remaining one that has
     // the server binary, in LaunchServices' preference order.
-    let in_trash = |p: &std::path::Path| p.components().any(|c| c.as_os_str() == ".Trash");
+    let in_trash = |p: &std::path::Path| {
+        p.components()
+            .any(|c| c.as_os_str() == ".Trash" || c.as_os_str() == ".Trashes")
+    };
     let (trashed, live): (Vec<_>, Vec<_>) = apps.iter().partition(|a| in_trash(a));
     log("launcher_apps_found", Value::count(apps.len()));
     log("launcher_apps_in_trash", Value::count(trashed.len()));
