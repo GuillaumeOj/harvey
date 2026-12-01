@@ -1,8 +1,8 @@
 # CI for Harvey.
 #
 # One workflow, one set of required checks (see docs/ci.md): `build-macos`
-# (#23) and the lint, dependency, brand and test jobs (#21). Later issues add
-# their jobs here (#22, #28, #32, #88).
+# (#23), the lint, dependency, brand and test jobs (#21) and `e2e` (#28).
+# Later issues add their jobs here (#22, #32, #88).
 # `sign-notarize` is NOT here: it lives in a separate, tag-only workflow (#117),
 # so no secret is ever reachable from this one.
 name: CI
@@ -355,3 +355,45 @@ jobs:
       # The Vitest 90 % thresholds (ui/vite.config.ts) fail the job.
       - name: Vitest with coverage
         run: bun run --cwd ui test:coverage
+
+  # macOS end-to-end tests (ADR-005): WebdriverIO drives the real WKWebView of the debug test build, which embeds a
+  # loopback-only WebDriver server behind the `e2e` cargo feature. No secret, read-only token, own cache key.
+  e2e:
+    name: e2e
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
+        with:
+          bun-version: 1.4.2  # keep equal to `packageManager` in package.json
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          shared-key: e2e
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck the e2e harness
+        run: bun run --cwd e2e typecheck
+
+      - name: Build the e2e test app
+        run: bun run --cwd e2e build:app
+
+      - name: Run the e2e specs
+        run: bun run --cwd e2e test
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: failure()
+        with:
+          name: e2e-artifacts
+          path: e2e/artifacts/**
+          if-no-files-found: ignore
+          retention-days: 5

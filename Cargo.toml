@@ -24,6 +24,8 @@ specta-typescript = "=0.0.15"
 tauri = "=2.12.7"
 tauri-build = "=2.7.6"
 tauri-specta = "=2.0.0-rc.29"
+# e2e test build only (harvey-app feature `e2e`, ADR-005): embedded W3C WebDriver server. Exact pin.
+tauri-plugin-wdio-webdriver = "=1.5.1"
 # FFI (harvey-ffi). Exact pins.
 uniffi = { version = "=0.33.0" }
 sqlx = { version = "=0.9.1", default-features = false, features = ["sqlite-bundled", "runtime-tokio"] }

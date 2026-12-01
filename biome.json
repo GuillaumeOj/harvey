@@ -15,7 +15,8 @@
       "!**/node_modules",
       "!ui/src/bindings.ts",
       "!.claude",
-      "!.orchestrator"
+      "!.orchestrator",
+      "!e2e/artifacts"
     ]
   },
   "formatter": {
