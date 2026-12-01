@@ -1,0 +1,147 @@
+/**
+ * Where the paste filter and the link-scheme check hook into BlockNote / ProseMirror (spec §2.4).
+ *
+ * - Clipboard paste: `harveyPasteHandler` (BlockNote `pasteHandler` option) filters `text/html` and pastes it; plain
+ *   text is pasted as text (no Markdown interpretation).
+ * - Drops of HTML from another app: `pasteGuard`'s `transformPastedHTML`. Skipped while our own paste handler pastes
+ *   the already filtered HTML (BlockNote re-serialises it to its internal HTML first) and for drags inside the editor.
+ * - Finder file drops (only reach the page when Tauri's `dragDropEnabled` is off): `pasteGuard` cancels, in the capture
+ *   phase, any drop carrying `Files` or a `file:` URI, so no link, path or file block is inserted (#79/#80 own drops).
+ * - Links from the toolbar, ⌘K or the API: `linkGuard` removes any link mark whose href fails `isAllowedHref`.
+ *   Parsing, autolink and paste rules use the same check through BlockNote's `links.isValidLink`.
+ */
+import { createExtension } from "@blocknote/core";
+import type { Mark, Node as PmNode } from "prosemirror-model";
+import { Plugin, PluginKey, type Transaction } from "prosemirror-state";
+import { AddMarkStep } from "prosemirror-transform";
+import { filterPastedHtml, isAllowedHref } from "./paste-filter";
+
+export type ClipboardCapture = { types: string[]; html: string; text: string; at: number };
+
+let pastingFiltered = false;
+
+type PasteContext = {
+  event: ClipboardEvent;
+  editor: { pasteHTML(html: string): void };
+  defaultPasteHandler: (context?: {
+    prioritizeMarkdownOverHTML?: boolean;
+    plainTextAsMarkdown?: boolean;
+  }) => boolean | undefined;
+};
+
+export function createPasteHandler(onCapture: (capture: ClipboardCapture) => void) {
+  return ({ event, editor, defaultPasteHandler }: PasteContext): boolean | undefined => {
+    const data = event.clipboardData;
+    if (!data) return false;
+    const html = data.getData("text/html");
+    const text = data.getData("text/plain");
+    onCapture({ types: Array.from(data.types), html, text, at: Date.now() });
+    // Inside a code block BlockNote pastes plain text verbatim; files go to its (disabled) file handler.
+    if (!html || data.types.includes("Files")) {
+      return defaultPasteHandler({ prioritizeMarkdownOverHTML: false, plainTextAsMarkdown: false });
+    }
+    const filtered = filterPastedHtml(html);
+    pastingFiltered = true;
+    try {
+      editor.pasteHTML(filtered);
+    } finally {
+      pastingFiltered = false;
+    }
+    return true;
+  };
+}
+
+type DropData = Pick<DataTransfer, "types" | "getData">;
+
+/** Dispatched on the editor DOM when a file drop is cancelled (shown in the spike's diagnostic panel). */
+export const FILE_DROP_BLOCKED_EVENT = "harvey:file-drop-blocked";
+
+/** True for a drop of files or `file:` URIs (Finder), which must insert nothing. */
+export function isFileDrop(data: DropData | null | undefined): boolean {
+  if (!data) return false;
+  const types = Array.from(data.types);
+  if (types.includes("Files")) return true;
+  const uris = types.includes("text/uri-list") ? data.getData("text/uri-list") : "";
+  const text = types.includes("text/plain") ? data.getData("text/plain") : "";
+  return /^\s*file:/im.test(uris) || /^\s*file:/i.test(text);
+}
+
+export const pasteGuard = createExtension({
+  key: "harveyPasteGuard",
+  mount: ({ dom, signal }) => {
+    // Capture phase: runs before ProseMirror's and BlockNote's drop handlers (BlockNote's returns early on "Files"
+    // without cancelling the browser's default action).
+    dom.addEventListener(
+      "drop",
+      (event) => {
+        if (!isFileDrop(event.dataTransfer)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        dom.dispatchEvent(new CustomEvent(FILE_DROP_BLOCKED_EVENT));
+      },
+      { capture: true, signal },
+    );
+  },
+  prosemirrorPlugins: [
+    new Plugin({
+      key: new PluginKey("harveyPasteGuard"),
+      props: {
+        transformPastedHTML: (html, view) => (pastingFiltered || view.dragging ? html : filterPastedHtml(html)),
+      },
+    }),
+  ],
+});
+
+function badLink(mark: Mark): boolean {
+  return mark.type.name === "link" && !isAllowedHref(mark.attrs.href as string | null);
+}
+
+/** Removes link marks with a refused scheme from the ranges a transaction touched. */
+export function stripBadLinks(
+  transactions: readonly Transaction[],
+  tr: Transaction,
+  onRejected: (href: string) => void,
+) {
+  const ranges: [number, number][] = [];
+  transactions.forEach((t, ti) => {
+    const rest = transactions.slice(ti + 1);
+    t.steps.forEach((step, index) => {
+      // Map a position in this step's output to the final document.
+      const toEnd = (pos: number) => rest.reduce((p, r) => r.mapping.map(p), t.mapping.slice(index + 1).map(pos));
+      if (step instanceof AddMarkStep && badLink(step.mark)) ranges.push([toEnd(step.from), toEnd(step.to)]);
+      step.getMap().forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+        ranges.push([toEnd(newStart), toEnd(newEnd)]);
+      });
+    });
+  });
+  let changed = false;
+  for (const [from, to] of ranges) {
+    const end = Math.min(to, tr.doc.content.size);
+    if (from >= end) continue;
+    tr.doc.nodesBetween(from, end, (node: PmNode, pos: number) => {
+      if (!node.isText) return;
+      for (const mark of node.marks) {
+        if (!badLink(mark)) continue;
+        onRejected(String(mark.attrs.href ?? ""));
+        tr.removeMark(pos, pos + node.nodeSize, mark);
+        changed = true;
+      }
+    });
+  }
+  return changed ? tr : null;
+}
+
+export function createLinkGuard(onRejected: (href: string) => void) {
+  return createExtension({
+    key: "harveyLinkGuard",
+    prosemirrorPlugins: [
+      new Plugin({
+        key: new PluginKey("harveyLinkGuard"),
+        appendTransaction: (transactions, _old, state) => {
+          if (!transactions.some((t) => t.docChanged)) return null;
+          return stripBadLinks(transactions, state.tr, onRejected);
+        },
+      }),
+    ],
+  });
+}

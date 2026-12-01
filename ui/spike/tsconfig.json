@@ -1,0 +1,13 @@
+{
+  // The spike (#29) is type-checked on its own: BlockNote 0.57's types are not compatible with
+  // `exactOptionalPropertyTypes` (the heading spec's optional `isToggleable` prop breaks schema inference).
+  // Finding recorded in ADR-006 for #50; everything else is the app's strict config.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": false,
+    "paths": {
+      "@/*": ["../src/*"]
+    }
+  },
+  "include": [".", "../scripts"]
+}
