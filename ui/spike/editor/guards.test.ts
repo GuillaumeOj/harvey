@@ -109,6 +109,14 @@ describe("paste handler", () => {
     expect(onCapture).toHaveBeenCalledWith(expect.objectContaining({ types: ["text/html", "text/plain"] }));
   });
 
+  it("keeps the plain text, not the raw HTML, when the HTML filters to nothing", () => {
+    const editor = makeEditor();
+    paste(editor, { "text/html": "<svg><text>secret</text></svg><canvas></canvas>", "text/plain": "texte brut" });
+    const json = JSON.stringify(editor.document);
+    expect(json).toContain('"text":"texte brut"');
+    expect(json).not.toContain("secret");
+  });
+
   it("pastes text/plain as text: no Markdown blocks, no HTML; Tiptap paste rules still apply (finding)", () => {
     const editor = makeEditor();
     paste(editor, { "text/plain": '- puce\n**gras** <img src="https://x.test/p.png">' });
