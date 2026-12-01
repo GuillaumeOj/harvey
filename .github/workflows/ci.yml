@@ -1,8 +1,8 @@
 # CI for Harvey.
 #
 # One workflow, one set of required checks (see docs/ci.md): `build-macos`
-# (#23), the lint, dependency, brand and test jobs (#21) and `e2e` (#28).
-# Later issues add their jobs here (#22, #32, #88).
+# (#23), the lint, dependency, brand and test jobs (#21), `e2e` (#28) and the
+# dependency policy (#22). Later issues add their jobs here (#32, #88).
 # `sign-notarize` is NOT here: it lives in a separate, tag-only workflow (#117),
 # so no secret is ever reachable from this one.
 name: CI
@@ -91,10 +91,17 @@ jobs:
       - name: clippy (all features)
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
-      # #22 adds the cargo-deny step and #32 adds `scripts/sqlx-prepare.sh --check`
-      # after this one (end of the job).
       - name: clippy (fake-platform)
         run: cargo clippy --workspace --all-targets --features fake-platform --locked -- -D warnings
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83  # v2.90.11
+        with:
+          tool: cargo-deny@0.22.1
+
+      # Advisories, licences, bans and sources (deny.toml). #32 adds
+      # `scripts/sqlx-prepare.sh --check` after this step (end of the job).
+      - name: cargo-deny
+        run: cargo deny --locked check
 
   lint-ui:
     name: lint-ui
@@ -212,6 +219,24 @@ jobs:
       # Tests of the repo scripts (deps-exact, coverage-gate): bun:test and node: only, no install.
       - name: Script tests
         run: bun test scripts/
+
+  osv-scan:
+    name: osv-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83  # v2.90.11
+        with:
+          tool: osv-scanner@2.7.1
+
+      # Known vulnerabilities in the bun and Cargo lockfiles (queries api.osv.dev);
+      # exits non-zero on any not ignored in osv-scanner.toml.
+      - name: osv-scanner
+        run: osv-scanner scan source --config osv-scanner.toml --lockfile bun.lock --lockfile Cargo.lock
 
   brand:
     name: brand
