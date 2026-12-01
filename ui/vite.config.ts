@@ -8,9 +8,13 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 /** Exact BlockNote versions pinned in package.json, shown in the spike's self-test report (#29). */
 function blocknoteVersions(): Record<string, string> {
-  const pkg = JSON.parse(readFileSync(here("./package.json"), "utf8")) as { devDependencies?: Record<string, string> };
+  const pkg = JSON.parse(readFileSync(here("./package.json"), "utf8")) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+  // #50 moves the packages from devDependencies to dependencies: read both, so the report never goes empty.
   return Object.fromEntries(
-    Object.entries(pkg.devDependencies ?? {}).filter(([name]) => name.startsWith("@blocknote/")),
+    Object.entries({ ...pkg.devDependencies, ...pkg.dependencies }).filter(([name]) => name.startsWith("@blocknote/")),
   );
 }
 
