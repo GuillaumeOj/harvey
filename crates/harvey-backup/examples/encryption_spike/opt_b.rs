@@ -30,11 +30,11 @@ use aes_gcm::aead::generic_array::GenericArray;
 use aes_gcm::aead::stream::{DecryptorBE32, EncryptorBE32};
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 use crate::container::{self, Manifest, SnapshotInfo};
 use crate::error::{Result, SpikeError};
-use crate::output::CiphertextFile;
+use crate::output::{BACKUP_PREFIX, TempOutput};
 use crate::recovery::RecoveryKey;
 
 pub const MAGIC: [u8; 8] = *b"HRVYBK\0\x01";
@@ -56,7 +56,7 @@ impl Header {
         bytes[10..18].copy_from_slice(&recovery.key_id());
         getrandom::fill(&mut bytes[18..37])
             .map_err(|_| SpikeError::Encrypt("no system randomness"))?;
-        let wrapped = kek(recovery)
+        let wrapped = aes256gcm(recovery.expose())
             .encrypt(
                 Nonce::from_slice(&bytes[25..37]),
                 Payload {
@@ -90,7 +90,7 @@ impl Header {
             return Err(SpikeError::WrongKey);
         }
         let plain = Zeroizing::new(
-            kek(recovery)
+            aes256gcm(recovery.expose())
                 .decrypt(
                     Nonce::from_slice(&self.0[25..37]),
                     Payload {
@@ -122,12 +122,8 @@ impl fmt::Debug for Header {
     }
 }
 
-fn kek(recovery: &RecoveryKey) -> Aes256Gcm {
-    Aes256Gcm::new(GenericArray::from_slice(recovery.expose()))
-}
-
-fn segment_cipher(data_key: &[u8; 32]) -> Aes256Gcm {
-    Aes256Gcm::new(GenericArray::from_slice(data_key))
+fn aes256gcm(key: &[u8; 32]) -> Aes256Gcm {
+    Aes256Gcm::new(GenericArray::from_slice(key))
 }
 
 fn invalid_data() -> io::Error {
@@ -139,7 +135,7 @@ fn invalid_data() -> io::Error {
 ///
 /// [`finish`]: SegmentWriter::finish
 pub struct SegmentWriter<W: Write> {
-    stream: Option<EncryptorBE32<Aes256Gcm>>,
+    stream: EncryptorBE32<Aes256Gcm>,
     header: Header,
     /// Plaintext of the open segment (zeroized on drop).
     buffer: Zeroizing<Vec<u8>>,
@@ -154,11 +150,11 @@ impl<W: Write> SegmentWriter<W> {
         let header = Header::new(recovery, &data_key)?;
         out.write_all(&header.0)?;
         let stream = EncryptorBE32::from_aead(
-            segment_cipher(&data_key),
+            aes256gcm(&data_key),
             GenericArray::from_slice(header.nonce_prefix()),
         );
         Ok(Self {
-            stream: Some(stream),
+            stream,
             header,
             buffer: Zeroizing::new(Vec::with_capacity(SEGMENT + TAG)),
             out,
@@ -166,8 +162,7 @@ impl<W: Write> SegmentWriter<W> {
     }
 
     fn seal_full_segment(&mut self) -> io::Result<()> {
-        let stream = self.stream.as_mut().ok_or_else(invalid_data)?;
-        stream
+        self.stream
             .encrypt_next_in_place(&self.header.0, &mut *self.buffer)
             .map_err(|_| io::Error::other("segment counter exhausted"))?;
         self.out.write_all(&self.buffer)?;
@@ -176,14 +171,19 @@ impl<W: Write> SegmentWriter<W> {
     }
 
     /// Seals the last segment and returns the inner writer.
-    pub fn finish(mut self) -> io::Result<W> {
-        let stream = self.stream.take().ok_or_else(invalid_data)?;
+    pub fn finish(self) -> io::Result<W> {
+        let Self {
+            stream,
+            header,
+            mut buffer,
+            mut out,
+        } = self;
         stream
-            .encrypt_last_in_place(&self.header.0, &mut *self.buffer)
+            .encrypt_last_in_place(&header.0, &mut *buffer)
             .map_err(|_| io::Error::other("last segment"))?;
-        self.out.write_all(&self.buffer)?;
-        self.out.flush()?;
-        Ok(self.out)
+        out.write_all(&buffer)?;
+        out.flush()?;
+        Ok(out)
     }
 }
 
@@ -225,7 +225,7 @@ impl<R: Read> SegmentReader<R> {
         let header = Header::read(&mut input)?;
         let data_key = header.unwrap_data_key(recovery)?;
         let stream = DecryptorBE32::from_aead(
-            segment_cipher(&data_key),
+            aes256gcm(&data_key),
             GenericArray::from_slice(header.nonce_prefix()),
         );
         Ok(Self {
@@ -243,27 +243,18 @@ impl<R: Read> SegmentReader<R> {
         if self.stream.is_none() {
             return Ok(false);
         }
-        self.buffer.zeroize();
+        // The previous plaintext is overwritten by the next read; the whole
+        // capacity is wiped on drop (`Zeroizing`).
         self.buffer.clear();
         self.pos = 0;
         self.buffer.extend(self.carry.take());
         let want = SEGMENT + TAG + 1;
-        while self.buffer.len() < want {
-            let start = self.buffer.len();
-            self.buffer.resize(want, 0);
-            match self.input.read(&mut self.buffer[start..]) {
-                Ok(0) => {
-                    self.buffer.truncate(start);
-                    break;
-                }
-                Ok(n) => self.buffer.truncate(start + n),
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => self.buffer.truncate(start),
-                Err(e) => {
-                    self.buffer.truncate(start);
-                    return Err(e);
-                }
-            }
-        }
+        // Capacity is exactly `want`: reading up to the limit never reallocates
+        // (no unwiped copy of the buffer is left behind).
+        let limit = (want - self.buffer.len()) as u64;
+        (&mut self.input)
+            .take(limit)
+            .read_to_end(&mut self.buffer)?;
         if self.buffer.len() == want {
             self.carry = self.buffer.pop();
             let stream = self.stream.as_mut().ok_or_else(invalid_data)?;
@@ -306,8 +297,8 @@ pub fn encrypt(
     recovery: &RecoveryKey,
     info: &SnapshotInfo,
 ) -> Result<Manifest> {
-    let tmp = CiphertextFile::next_to(out)?;
-    let writer = SegmentWriter::new(BufWriter::with_capacity(IO_BUFFER, tmp.writer()?), recovery)?;
+    let tmp = TempOutput::next_to(out, BACKUP_PREFIX)?;
+    let writer = SegmentWriter::new(BufWriter::with_capacity(IO_BUFFER, tmp.file()), recovery)?;
     let (writer, manifest) = container::write_archive(writer, db, info)?;
     writer.finish()?.flush()?;
     tmp.persist(out)?;

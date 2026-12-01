@@ -41,26 +41,28 @@ rustc 1.100.0. **This is not an M1**: no M1 was available to the agent. An optio
 
 | Size | Option | Op | Default: wall s | Default: MB/s | Default: user+sys s | Accel.: wall s | Accel.: MB/s | Accel.: user+sys s | Max RSS MiB (both builds) |
 | ---: | :---: | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 200 MB | A | encrypt | 0.83 | 242 | 0.57 | 0.75 | 268 | 0.46 | 6.3–6.4 |
-| 200 MB | A | decrypt | 0.94 | 212 | 0.73 | 0.85 | 236 | 0.63 | 6.3–6.4 |
-| 200 MB | B | encrypt | 1.35 | 148 | 1.23 | 0.41 | 487 | 0.26 | 6.1 |
-| 200 MB | B | decrypt | 1.51 | 133 | 1.39 | 0.54 | 369 | 0.46 | 6.0–6.1 |
-| 2 GB | A | encrypt | 8.56 | 234 | 5.74 | 6.43 | 311 | 4.76 | 5.9 |
-| 2 GB | A | decrypt | 9.47 | 211 | 6.40 | 8.02 | 249 | 5.56 | 6.3–6.4 |
-| 2 GB | B | encrypt | 15.59 | 128 | 12.68 | 5.58 | 358 | 2.76 | 5.7 |
-| 2 GB | B | decrypt | 18.78 | 107 | 14.02 | 6.55 | 306 | 3.98 | 6.0–6.1 |
+| 200 MB | A | encrypt | 0.74 | 272 | 0.52 | 0.46 | 439 | 0.42 | 6.4 |
+| 200 MB | A | decrypt | 0.67 | 299 | 0.51 | 0.44 | 454 | 0.41 | 6.6–6.7 |
+| 200 MB | B | encrypt | 1.23 | 163 | 1.18 | 0.28 | 720 | 0.22 | 6.1–6.2 |
+| 200 MB | B | decrypt | 1.22 | 164 | 1.19 | 0.25 | 802 | 0.21 | 6.3–6.4 |
+| 2 GB | A | encrypt | 7.47 | 268 | 5.75 | 6.77 | 296 | 4.72 | 5.9 |
+| 2 GB | A | decrypt | 8.20 | 244 | 5.61 | 6.65 | 301 | 4.57 | 6.7 |
+| 2 GB | B | encrypt | 19.08 | 105 | 13.25 | 4.41 | 454 | 2.50 | 5.7 |
+| 2 GB | B | decrypt | 15.57 | 128 | 12.69 | 3.82 | 524 | 2.33 | 6.3 |
 
 Reading:
 
 - **Streaming is confirmed for both options**: max RSS is about 6 MiB at 200 MB and at 2 GB (×10 input, same
   memory). That covers the binary, two 256 KiB I/O buffers, a 64 KiB segment and the tar copy buffer.
-- **Default build**: A (age) is 1.6–2× faster than B, because B's AES-GCM runs in software.
+- **Default build**: A (age) is 1.7–2.6× faster than B, because B's AES-GCM runs in software.
 - **Accelerated build**: B becomes the fastest and uses about half of A's CPU (hardware AES + PMULL against
-  NEON ChaCha20 + software Poly1305). A gains 10–30 %.
-- Wall time at 2 GB includes hashing the input (pass 1), the `fsync` of the 2 GB output and page-cache effects.
-  The difference between the options matters less than CPU time suggests.
-- **Against the backup's real bottlenecks**: the worst case (B default, decrypt) is still 107 MB/s, about 20 s
-  for a 2 GB database. Harvey's databases are expected to be far smaller (FR-131 targets a lawyer's local
+  NEON ChaCha20 + software Poly1305). A gains 10–60 %.
+- Wall time at 2 GB includes hashing the input (pass 1), the `fsync` of the 2 GB output and page-cache effects,
+  and varies between sessions (B default, 2 GB encrypt: 15.6 s in a first session, 19.1 s in this one); CPU time
+  is stable. The difference between the options matters less than CPU time suggests.
+- These figures are from the final spike code (after the review: buffered restore writes, no per-segment wipe).
+- **Against the backup's real bottlenecks**: the worst case (B default, 2 GB encrypt) is still 105 MB/s, about
+  19 s for a 2 GB database. Harvey's databases are expected to be far smaller (FR-131 targets a lawyer's local
   database), and the destination is iCloud Drive, whose upload is network-bound (an assumption, not measured here:
   typically single-digit to tens of MB/s), while the local SSD is ≥ 1 GB/s. Every option and build is fast enough. **Performance does not decide
   between A and B.**

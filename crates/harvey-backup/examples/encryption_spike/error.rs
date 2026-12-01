@@ -42,4 +42,14 @@ impl From<io::Error> for SpikeError {
     }
 }
 
+/// An I/O error raised by a decrypting stream: `InvalidData` (a chunk failed
+/// to authenticate) and `UnexpectedEof` (truncation) mean a damaged backup;
+/// anything else is a real I/O failure.
+pub fn stream_error(kind: io::ErrorKind) -> SpikeError {
+    match kind {
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => SpikeError::Authentication,
+        kind => SpikeError::Io(kind),
+    }
+}
+
 pub type Result<T> = std::result::Result<T, SpikeError>;

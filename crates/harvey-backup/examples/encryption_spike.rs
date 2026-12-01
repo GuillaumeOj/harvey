@@ -14,12 +14,11 @@
 //! encryption_spike keychain-probe [--keep yes]   (macOS only)
 //! ```
 
-// `bench` reaps its children with `wait4(2)` and the macOS keychain probe
-// calls the Security framework; every `unsafe` block has a `// SAFETY:`
-// comment. This allow is for this example only: the workspace keeps
-// `unsafe_code = "deny"`.
-#![allow(unsafe_code)]
-
+// `unsafe` is allowed in two modules only, for this example only (the
+// workspace keeps `unsafe_code = "deny"`): `bench` reaps its children with
+// `wait4(2)`, `keychain` calls the Security framework. Every `unsafe` block
+// has a `// SAFETY:` comment.
+#[allow(unsafe_code)]
 #[path = "encryption_spike/bench.rs"]
 mod bench;
 #[path = "encryption_spike/cli.rs"]
@@ -31,6 +30,7 @@ mod error;
 #[path = "encryption_spike/interop.rs"]
 mod interop;
 #[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
 #[path = "encryption_spike/keychain.rs"]
 mod keychain;
 #[path = "encryption_spike/opt_a.rs"]

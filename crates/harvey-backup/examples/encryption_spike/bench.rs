@@ -81,8 +81,9 @@ struct Row {
 }
 
 pub fn run(sizes: &[u64], runs: usize, dir: &Path, timer: Timer) -> Result<(), String> {
-    if timer == Timer::TimeL && !Path::new("/usr/bin/time").exists() {
-        return Err("--timer time-l needs /usr/bin/time".to_owned());
+    // `-l` is the BSD `time` of macOS; GNU `time` on Linux has no such flag.
+    if timer == Timer::TimeL && !cfg!(target_os = "macos") {
+        return Err("--timer time-l needs macOS /usr/bin/time -l".to_owned());
     }
     println!("# encryption_spike bench: timer {timer:?}, {runs} run(s) per case");
     let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
@@ -120,18 +121,14 @@ pub fn run(sizes: &[u64], runs: usize, dir: &Path, timer: Timer) -> Result<(), S
                     std::fs::remove_file(file).map_err(|e| format!("cleanup: {e}"))?;
                 }
             }
-            rows.push(Row {
-                size,
-                opt,
-                op: "encrypt",
-                samples: enc,
-            });
-            rows.push(Row {
-                size,
-                opt,
-                op: "decrypt",
-                samples: dec,
-            });
+            for (op, samples) in [("encrypt", enc), ("decrypt", dec)] {
+                rows.push(Row {
+                    size,
+                    opt,
+                    op,
+                    samples,
+                });
+            }
         }
         std::fs::remove_file(&input).map_err(|e| format!("cleanup: {e}"))?;
     }
@@ -162,9 +159,10 @@ fn child(
 
 fn measure(timer: Timer, label: &str, command: &str, cmd: &mut Command) -> Result<Sample, String> {
     let sample = match timer {
-        Timer::Rusage => rusage(cmd).map_err(|e| format!("{label} {command}: {e}"))?,
-        Timer::TimeL => time_l(cmd).map_err(|e| format!("{label} {command}: {e}"))?,
-    };
+        Timer::Rusage => rusage(cmd),
+        Timer::TimeL => time_l(cmd),
+    }
+    .map_err(|e| format!("{label} {command}: {e}"))?;
     println!(
         "{label} {command}: real {:.2} s, user {:.2} s, sys {:.2} s, max RSS {} bytes",
         sample.real, sample.user, sample.sys, sample.max_rss

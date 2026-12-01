@@ -9,19 +9,17 @@
 //! third entry, then drains the decrypting reader to its end, so the final
 //! chunk is authenticated before the temp file is persisted.
 
-use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{self, BufReader, Read, Write};
+use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::Path;
-use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::error::{Result, SpikeError};
-use crate::output::PlaintextSink;
+use crate::error::{Result, SpikeError, stream_error};
+use crate::output::{RESTORE_PREFIX, TempOutput};
 use crate::recovery::hex;
 
 pub const MANIFEST_NAME: &str = "manifest.json";
@@ -30,6 +28,9 @@ pub const DB_NAME: &str = "harvey.sqlite";
 pub const FORMAT_VERSION: u32 = 1;
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 const COPY_BUFFER: usize = 64 * 1024;
+/// Write buffer for the restored database (fewer `write(2)` calls than
+/// `io::copy`'s 8 KiB).
+const RESTORE_WRITE_BUFFER: usize = 256 * 1024;
 
 /// `manifest.json`, embedded inside the encrypted archive (FR-132).
 /// Unknown fields are ignored on read; a higher `format_version` is refused.
@@ -104,12 +105,9 @@ pub fn write_archive<W: Write>(out: W, db: &Path, info: &SnapshotInfo) -> Result
         json.as_slice(),
     )?;
 
-    let mut counted = CountingReader {
-        inner: BufReader::with_capacity(COPY_BUFFER, File::open(db)?).take(db_len),
-        count: 0,
-    };
-    builder.append(&entry_header(DB_NAME, db_len)?, &mut counted)?;
-    if counted.count != db_len {
+    let mut db_reader = BufReader::with_capacity(COPY_BUFFER, File::open(db)?).take(db_len);
+    builder.append(&entry_header(DB_NAME, db_len)?, &mut db_reader)?;
+    if db_reader.limit() != 0 {
         // `tar` pads whatever it read: a snapshot that shrank would corrupt the
         // archive silently. Production snapshots are immutable (VACUUM INTO).
         return Err(SpikeError::Format("snapshot changed while it was archived"));
@@ -132,45 +130,19 @@ fn entry_header(path: &str, size: u64) -> Result<tar::Header> {
     Ok(header)
 }
 
-struct CountingReader<R> {
-    inner: R,
-    count: u64,
-}
-
-impl<R: Read> Read for CountingReader<R> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.inner.read(buf)?;
-        self.count += n as u64;
-        Ok(n)
-    }
-}
-
 /// Wraps the decrypting reader and records whether *it* failed, so an error
 /// that surfaces through `tar` can be classified: authentication failure or
 /// truncation of the ciphertext versus a malformed (but authentic) archive.
-pub struct StreamGuard<R> {
+struct StreamGuard<R> {
     inner: R,
-    failed: Rc<Cell<Option<io::ErrorKind>>>,
-}
-
-impl<R: Read> StreamGuard<R> {
-    pub fn new(inner: R) -> (Self, Rc<Cell<Option<io::ErrorKind>>>) {
-        let failed = Rc::new(Cell::new(None));
-        (
-            Self {
-                inner,
-                failed: Rc::clone(&failed),
-            },
-            failed,
-        )
-    }
+    failed: Option<io::ErrorKind>,
 }
 
 impl<R: Read> Read for StreamGuard<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.inner
             .read(buf)
-            .inspect_err(|e| self.failed.set(Some(e.kind())))
+            .inspect_err(|e| self.failed = Some(e.kind()))
     }
 }
 
@@ -178,23 +150,23 @@ impl<R: Read> Read for StreamGuard<R> {
 /// the database to a temp file under `tmp_dir`, and on success renames it to
 /// `out`. On any error the temp file is deleted (no partial plaintext).
 pub fn restore<R: Read>(plain: R, tmp_dir: &Path, out: &Path) -> Result<Manifest> {
-    let (guarded, failed) = StreamGuard::new(plain);
-    let mut sink = PlaintextSink::new_in(tmp_dir)?;
-    match read_archive(guarded, sink.file_mut()) {
+    let mut guarded = StreamGuard {
+        inner: plain,
+        failed: None,
+    };
+    let sink = TempOutput::new_in(tmp_dir, RESTORE_PREFIX)?;
+    match read_archive(&mut guarded, sink.file()) {
         Ok(manifest) => {
             sink.persist(out)?;
             Ok(manifest)
         }
-        Err(error) => Err(classify(error, failed.get())),
+        Err(error) => Err(classify(error, guarded.failed)),
     }
 }
 
 fn classify(error: SpikeError, stream_failure: Option<io::ErrorKind>) -> SpikeError {
     match (stream_failure, &error) {
-        (Some(io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof), _) => {
-            SpikeError::Authentication
-        }
-        (Some(kind), _) => SpikeError::Io(kind),
+        (Some(kind), _) => stream_error(kind),
         (None, SpikeError::Io(io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof)) => {
             SpikeError::Format("not a valid archive")
         }
@@ -202,7 +174,7 @@ fn classify(error: SpikeError, stream_failure: Option<io::ErrorKind>) -> SpikeEr
     }
 }
 
-fn read_archive<R: Read>(plain: R, db_out: &mut File) -> Result<Manifest> {
+fn read_archive<R: Read>(plain: R, db_out: &File) -> Result<Manifest> {
     let mut archive = tar::Archive::new(plain);
     let manifest = {
         let mut entries = archive.entries()?;
@@ -229,10 +201,11 @@ fn read_archive<R: Read>(plain: R, db_out: &mut File) -> Result<Manifest> {
             .ok_or(SpikeError::Format("database entry missing"))??;
         check_entry(&entry, DB_NAME)?;
         let mut hasher = HashingWriter {
-            inner: db_out,
+            inner: BufWriter::with_capacity(RESTORE_WRITE_BUFFER, db_out),
             hasher: Sha256::new(),
         };
         let copied = io::copy(&mut entry, &mut hasher)?;
+        hasher.inner.flush()?;
         if copied != entry.size() {
             return Err(SpikeError::Format("database entry is short"));
         }
@@ -262,7 +235,7 @@ fn check_entry<R: Read>(entry: &tar::Entry<'_, R>, expected: &str) -> Result<()>
 }
 
 struct HashingWriter<'a> {
-    inner: &'a mut File,
+    inner: BufWriter<&'a File>,
     hasher: Sha256,
 }
 

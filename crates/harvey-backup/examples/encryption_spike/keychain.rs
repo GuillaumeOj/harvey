@@ -56,64 +56,48 @@ fn probe_one(keychain: Keychain, keep: bool) {
 
     // SAFETY: the `kSec…` items are immutable `CFString` constants exported by
     // Security.framework, valid for the life of the process.
-    let (class, generic, attr_service, attr_account, sync, value, return_data, limit, limit_one) = unsafe {
-        (
-            kSecClass,
-            kSecClassGenericPassword,
-            kSecAttrService,
-            kSecAttrAccount,
-            kSecAttrSynchronizable,
-            kSecValueData,
-            kSecReturnData,
-            kSecMatchLimit,
-            kSecMatchLimitOne,
-        )
-    };
-    // SAFETY: as above.
-    let (data_protection, accessible, after_first_unlock) = unsafe {
-        (
-            kSecUseDataProtectionKeychain,
-            kSecAttrAccessible,
-            kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        )
+    let k = unsafe {
+        Keys {
+            class: kSecClass,
+            generic: kSecClassGenericPassword,
+            service: kSecAttrService,
+            account: kSecAttrAccount,
+            sync: kSecAttrSynchronizable,
+            value: kSecValueData,
+            return_data: kSecReturnData,
+            limit: kSecMatchLimit,
+            limit_one: kSecMatchLimitOne,
+            data_protection: kSecUseDataProtectionKeychain,
+            accessible: kSecAttrAccessible,
+            after_first_unlock: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        }
     };
 
-    let mut base_keys: Vec<&CFString> = vec![class, attr_service, attr_account, sync];
-    let mut base_values: Vec<&CFType> =
-        vec![generic.as_ref(), service.as_ref(), account.as_ref(), no];
+    let mut base: Vec<(&CFString, &CFType)> = vec![
+        (k.class, k.generic.as_ref()),
+        (k.service, service.as_ref()),
+        (k.account, account.as_ref()),
+        (k.sync, no),
+    ];
     if matches!(keychain, Keychain::DataProtection) {
-        base_keys.push(data_protection);
-        base_values.push(yes);
+        base.push((k.data_protection, yes));
     }
-    let dict = |extra_keys: &[&CFString],
-                extra_values: &[&CFType]|
-     -> CFRetained<CFDictionary<CFString, CFType>> {
-        let keys: Vec<&CFString> = base_keys
-            .iter()
-            .copied()
-            .chain(extra_keys.iter().copied())
-            .collect();
-        let values: Vec<&CFType> = base_values
-            .iter()
-            .copied()
-            .chain(extra_values.iter().copied())
-            .collect();
+    let dict = |extra: &[(&CFString, &CFType)]| -> CFRetained<CFDictionary<CFString, CFType>> {
+        let (keys, values): (Vec<&CFString>, Vec<&CFType>) =
+            base.iter().chain(extra).copied().unzip();
         CFDictionary::from_slices(&keys, &values)
     };
 
     // Start clean (a previous run may have left the item).
-    let query = dict(&[], &[]);
-    // SAFETY: `query` is a valid CFDictionary of CFString keys to CF values.
-    let status = unsafe { SecItemDelete(query.as_opaque()) };
-    report("SecItemDelete (cleanup before)", status);
+    delete(&dict(&[]), "SecItemDelete (cleanup before)");
 
     let add = if matches!(keychain, Keychain::DataProtection) {
-        dict(
-            &[value, accessible],
-            &[data.as_ref(), after_first_unlock.as_ref()],
-        )
+        dict(&[
+            (k.value, data.as_ref()),
+            (k.accessible, k.after_first_unlock.as_ref()),
+        ])
     } else {
-        dict(&[value], &[data.as_ref()])
+        dict(&[(k.value, data.as_ref())])
     };
     // SAFETY: valid attribute dictionary; a null `result` is allowed.
     let status = unsafe { SecItemAdd(add.as_opaque(), std::ptr::null_mut()) };
@@ -122,7 +106,7 @@ fn probe_one(keychain: Keychain, keep: bool) {
         return;
     }
 
-    let read = dict(&[return_data, limit], &[yes, limit_one.as_ref()]);
+    let read = dict(&[(k.return_data, yes), (k.limit, k.limit_one.as_ref())]);
     let mut result: *const CFType = std::ptr::null();
     // SAFETY: valid query; `result` is a valid out-pointer for a +1 CFTypeRef.
     let status = unsafe { SecItemCopyMatching(read.as_opaque(), &raw mut result) };
@@ -156,10 +140,29 @@ fn probe_one(keychain: Keychain, keep: bool) {
         );
         return;
     }
-    let query = dict(&[], &[]);
-    // SAFETY: as for the first delete.
+    delete(&dict(&[]), "SecItemDelete");
+}
+
+/// The Security framework constants the probe uses.
+struct Keys {
+    class: &'static CFString,
+    generic: &'static CFString,
+    service: &'static CFString,
+    account: &'static CFString,
+    sync: &'static CFString,
+    value: &'static CFString,
+    return_data: &'static CFString,
+    limit: &'static CFString,
+    limit_one: &'static CFString,
+    data_protection: &'static CFString,
+    accessible: &'static CFString,
+    after_first_unlock: &'static CFString,
+}
+
+fn delete(query: &CFDictionary<CFString, CFType>, what: &str) {
+    // SAFETY: `query` is a valid CFDictionary of CFString keys to CF values.
     let status = unsafe { SecItemDelete(query.as_opaque()) };
-    report("SecItemDelete", status);
+    report(what, status);
 }
 
 fn report(what: &str, status: i32) {

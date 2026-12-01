@@ -19,8 +19,8 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use crate::container::{self, FORMAT_VERSION, Manifest, SnapshotInfo, rfc3339_utc};
-use crate::error::{Result, SpikeError};
-use crate::output::CiphertextFile;
+use crate::error::{Result, SpikeError, stream_error};
+use crate::output::{BACKUP_PREFIX, TempOutput};
 use crate::recovery::hex;
 
 pub const STANZA_TAG: &str = "harvey-v1";
@@ -135,22 +135,42 @@ pub fn encrypt_with(
         StanzaOrder::X25519First => [&x25519, &tag],
         StanzaOrder::HarveyFirst => [&tag, &x25519],
     };
-    let encryptor = age::Encryptor::with_recipients(recipients.into_iter())
-        .map_err(|_| SpikeError::Encrypt("age rejected the recipient set"))?;
+    seal(&recipients, db, out, info)
+}
 
-    let tmp = CiphertextFile::next_to(out)?;
-    let stream = encryptor.wrap_output(BufWriter::with_capacity(IO_BUFFER, tmp.writer()?))?;
+pub fn decrypt(input: &Path, out: &Path, tmp_dir: &Path, key: &AgeKey) -> Result<Manifest> {
+    open(input, out, tmp_dir, key.identity())
+}
+
+/// Encrypts the archive of `db` to `recipients` into a temp file next to
+/// `out`, then `fsync` and rename.
+fn seal(
+    recipients: &[&dyn age::Recipient],
+    db: &Path,
+    out: &Path,
+    info: &SnapshotInfo,
+) -> Result<Manifest> {
+    let encryptor = age::Encryptor::with_recipients(recipients.iter().copied())
+        .map_err(|_| SpikeError::Encrypt("age rejected the recipient set"))?;
+    let tmp = TempOutput::next_to(out, BACKUP_PREFIX)?;
+    let stream = encryptor.wrap_output(BufWriter::with_capacity(IO_BUFFER, tmp.file()))?;
     let (stream, manifest) = container::write_archive(stream, db, info)?;
     stream.finish()?.flush()?;
     tmp.persist(out)?;
     Ok(manifest)
 }
 
-pub fn decrypt(input: &Path, out: &Path, tmp_dir: &Path, key: &AgeKey) -> Result<Manifest> {
+/// Decrypts `input` with `identity` and restores the database to `out`.
+fn open(
+    input: &Path,
+    out: &Path,
+    tmp_dir: &Path,
+    identity: &dyn age::Identity,
+) -> Result<Manifest> {
     let file = BufReader::with_capacity(IO_BUFFER, File::open(input)?);
     let decryptor = age::Decryptor::new_buffered(file).map_err(map_decrypt_error)?;
     let plain = decryptor
-        .decrypt(iter::once(key.identity() as &dyn age::Identity))
+        .decrypt(iter::once(identity))
         .map_err(map_decrypt_error)?;
     container::restore(plain, tmp_dir, out)
 }
@@ -168,14 +188,7 @@ pub fn encrypt_with_passphrase(
 ) -> Result<Manifest> {
     let mut recipient = age::scrypt::Recipient::new(passphrase.to_owned().into());
     recipient.set_work_factor(work_factor);
-    let encryptor = age::Encryptor::with_recipients(iter::once(&recipient as &dyn age::Recipient))
-        .map_err(|_| SpikeError::Encrypt("age rejected the passphrase recipient"))?;
-    let tmp = CiphertextFile::next_to(out)?;
-    let stream = encryptor.wrap_output(BufWriter::with_capacity(IO_BUFFER, tmp.writer()?))?;
-    let (stream, manifest) = container::write_archive(stream, db, info)?;
-    stream.finish()?.flush()?;
-    tmp.persist(out)?;
-    Ok(manifest)
+    seal(&[&recipient], db, out, info)
 }
 
 #[cfg(test)]
@@ -185,13 +198,12 @@ pub fn decrypt_with_passphrase(
     tmp_dir: &Path,
     passphrase: &str,
 ) -> Result<Manifest> {
-    let file = BufReader::with_capacity(IO_BUFFER, File::open(input)?);
-    let decryptor = age::Decryptor::new_buffered(file).map_err(map_decrypt_error)?;
-    let identity = age::scrypt::Identity::new(passphrase.to_owned().into());
-    let plain = decryptor
-        .decrypt(iter::once(&identity as &dyn age::Identity))
-        .map_err(map_decrypt_error)?;
-    container::restore(plain, tmp_dir, out)
+    open(
+        input,
+        out,
+        tmp_dir,
+        &age::scrypt::Identity::new(passphrase.to_owned().into()),
+    )
 }
 
 /// Tries to put a scrypt stanza next to an X25519 stanza. Returns age's error.
@@ -211,12 +223,7 @@ fn map_decrypt_error(error: age::DecryptError) -> SpikeError {
         // share or wrapped key): both are NoMatchingKeys, so a flipped byte
         // there reports WrongKey, not Authentication.
         E::NoMatchingKeys | E::DecryptionFailed => SpikeError::WrongKey,
-        E::Io(e) => match e.kind() {
-            std::io::ErrorKind::InvalidData | std::io::ErrorKind::UnexpectedEof => {
-                SpikeError::Authentication
-            }
-            kind => SpikeError::Io(kind),
-        },
+        E::Io(e) => stream_error(e.kind()),
         // Header MAC, header syntax, stanza decryption, unknown version.
         _ => SpikeError::Authentication,
     }

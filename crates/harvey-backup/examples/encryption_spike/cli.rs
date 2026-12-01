@@ -11,6 +11,7 @@ use zeroize::Zeroizing;
 use crate::container::{Manifest, SnapshotInfo};
 use crate::error::SpikeError;
 use crate::opt_a::AgeKey;
+use crate::output::parent_dir;
 use crate::recovery::RecoveryKey;
 use crate::{bench, interop, opt_a, opt_b};
 
@@ -210,13 +211,6 @@ fn print_manifest(manifest: &Manifest) {
     match serde_json::to_string_pretty(manifest) {
         Ok(json) => println!("{json}"),
         Err(_) => println!("{manifest:?}"),
-    }
-}
-
-fn parent_dir(path: &Path) -> PathBuf {
-    match path.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
-        _ => PathBuf::from("."),
     }
 }
 
