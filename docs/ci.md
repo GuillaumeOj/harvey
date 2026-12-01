@@ -129,8 +129,9 @@ bun brand/build-tokens.ts --check   # to regenerate: bun brand/build-tokens.ts
 
 ```sh
 MACOS_ONLY_CRATES=harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app   # as in ci.yml
-cargo llvm-cov --workspace --features fake-platform --locked --lcov --output-path lcov.info
-cargo llvm-cov report --workspace --locked --json --output-path coverage.json
+COV_IGNORE='crates/harvey-mcp/(src/spike/|src/lib\.rs$|src/bin/harvey-mcp-(spike|launcher)\.rs$)'   # as in ci.yml
+cargo llvm-cov --workspace --features fake-platform --locked --ignore-filename-regex "$COV_IGNORE" --lcov --output-path lcov.info
+cargo llvm-cov report --workspace --locked --ignore-filename-regex "$COV_IGNORE" --json --output-path coverage.json
 bun scripts/coverage-gate.ts coverage.json --skip "$MACOS_ONLY_CRATES"
 git diff --exit-code ui/src/bindings.ts
 ```
@@ -139,11 +140,12 @@ git diff --exit-code ui/src/bindings.ts
 
 ```bash
 MACOS_ONLY_CRATES=harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app   # as in ci.yml
+COV_IGNORE='crates/harvey-mcp/(src/spike/|src/lib\.rs$|src/bin/harvey-mcp-(spike|launcher)\.rs$)'   # as in ci.yml
 IFS=, read -ra crates <<< "$MACOS_ONLY_CRATES"
 packages=(); for c in "${crates[@]}"; do packages+=(-p "$c"); done
 cargo clippy "${packages[@]}" --all-targets --locked -- -D warnings
-cargo llvm-cov "${packages[@]}" --locked --lcov --output-path lcov.info
-cargo llvm-cov report "${packages[@]}" --locked --json --output-path coverage.json
+cargo llvm-cov "${packages[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --lcov --output-path lcov.info
+cargo llvm-cov report "${packages[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --json --output-path coverage.json
 bun scripts/coverage-gate.ts coverage.json --crates "$MACOS_ONLY_CRATES"
 git diff --exit-code ui/src/bindings.ts
 ```
@@ -211,6 +213,12 @@ The verdict uses the exact ratio; the percentage shown is rounded to 2 decimals,
 Failing and missing crates are repeated on stderr (`coverage-gate: <crate> <pct>% < <threshold>%`,
 `coverage-gate: <crate> missing from the report`). Exit codes: `0` pass, `1` a gated crate is below its threshold or
 missing, `2` usage or input error.
+
+**Spike exclusion.** Both `cargo llvm-cov` calls in `test-rust` pass `--ignore-filename-regex "$COV_IGNORE"` (set in
+`ci.yml`), which drops the throwaway `harvey-mcp` spike from the report: `crates/harvey-mcp/src/spike/`,
+`src/bin/harvey-mcp-spike.rs`, `src/bin/harvey-mcp-launcher.rs` and `src/lib.rs` (it only declares the spike module).
+It is excluded because it is a prototype for ADR-004 that never ships, not production code to test to 90 %. Remove
+`COV_IGNORE` when #111 deletes the spike. Other spikes (e.g. `harvey-ffi` `src/spike/`) are still gated.
 
 The reports are uploaded **before** the gate runs, as the artifact `coverage-ubuntu-24.04` or `coverage-macos-15`
 (`lcov.info` and `coverage.json`, kept 5 days) on the run's summary page, so they are there when the gate fails. Open `lcov.info` in

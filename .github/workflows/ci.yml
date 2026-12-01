@@ -267,6 +267,9 @@ jobs:
       # measures and gates exactly these; the ubuntu leg (fake-platform) gates
       # all the others.
       MACOS_ONLY_CRATES: harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app
+      # SPIKE(#27): throwaway harvey-mcp spike code (ADR-004), excluded from coverage until #111
+      # deletes it. Passed to both `cargo llvm-cov` calls. Matches spike paths only.
+      COV_IGNORE: 'crates/harvey-mcp/(src/spike/|src/lib\.rs$|src/bin/harvey-mcp-(spike|launcher)\.rs$)'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -334,8 +337,8 @@ jobs:
         run: |
           read -ra packages <<< "$PACKAGES"
           read -ra features <<< "$FEATURES"
-          cargo llvm-cov "${packages[@]}" "${features[@]}" --locked --lcov --output-path lcov.info
-          cargo llvm-cov report "${packages[@]}" --locked --json --output-path coverage.json
+          cargo llvm-cov "${packages[@]}" "${features[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --lcov --output-path lcov.info
+          cargo llvm-cov report "${packages[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --json --output-path coverage.json
 
       # Before the gate, so the reports are kept when the gate fails.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
