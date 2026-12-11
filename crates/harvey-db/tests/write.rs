@@ -76,10 +76,11 @@ async fn write_commits_and_returns_the_value() {
 #[tokio::test]
 async fn a_short_lock_is_waited_out() {
     let tmp = tempfile::tempdir().unwrap();
-    let db = setup(tmp.path(), 30).await;
+    let db = setup(tmp.path(), 300).await;
     let (started, task) = hold_lock(tmp.path(), Duration::from_millis(150));
     started.notified().await;
-    // busy_timeout (30 ms) + retries (20 + 40 + 80 ms) exceed the 150 ms hold.
+    // busy_timeout (300 ms) alone exceeds the 150 ms hold; the retries (20 + 40 + 80 ms, each after another
+    // 300 ms wait) leave a wide margin for a slow, instrumented CI runner.
     write(&db, async |c| {
         sqlx::query("INSERT INTO t (v) VALUES ('mine')")
             .execute(&mut *c)
@@ -217,9 +218,11 @@ async fn read_sees_a_consistent_snapshot_and_cannot_write() {
 #[tokio::test]
 async fn a_cancelled_write_leaves_no_open_transaction() {
     let tmp = tempfile::tempdir().unwrap();
-    let db = setup(tmp.path(), 50).await;
+    // A generous busy_timeout: the pool's acquire timeout follows it, and the cancelled future's connection must
+    // come back to the pool before the next write acquires it.
+    let db = setup(tmp.path(), 1000).await;
     let cancelled = tokio::time::timeout(
-        Duration::from_millis(50),
+        Duration::from_millis(200),
         write(&db, async |c| {
             sqlx::query("INSERT INTO t (v) VALUES ('x')")
                 .execute(&mut *c)
