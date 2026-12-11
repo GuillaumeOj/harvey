@@ -472,6 +472,21 @@ async fn hooks_refuse_a_run_while_another_holder_has_the_lock() {
 }
 
 #[tokio::test]
+async fn hooks_finish_a_guard_left_by_a_cancelled_run() {
+    let env = Env::new().await;
+    let hooks = MaintenanceHooks::new(&env.dir, &env.db, env.clock(), &NoopHooks);
+    // A run cancelled after `acquire_maintenance` never calls `release_maintenance`: the guard stays in the slot.
+    hooks.acquire_maintenance().await.unwrap();
+    assert!(lock_held(&env.dir));
+    // The next run with the same hooks is not refused by that stale guard: it is finished, then re-acquired.
+    hooks.acquire_maintenance().await.unwrap();
+    assert_eq!(row(env.root()).await.unwrap().2, 1);
+    hooks.release_maintenance().await.unwrap();
+    assert!(!lock_held(&env.dir));
+    assert_eq!(row(env.root()).await, idle_at(2, T0));
+}
+
+#[tokio::test]
 async fn hooks_on_a_fresh_database_bump_once_the_table_exists() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = data_dir(tmp.path());
