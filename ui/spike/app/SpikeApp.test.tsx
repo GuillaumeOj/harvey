@@ -60,12 +60,12 @@ describe("SpikeApp", () => {
   });
 
   it("shows the last paste: timing, sizes per type, a bounded preview with data: URIs elided, full copies", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<SpikeApp />);
     await waitFor(() => expect(editorText()).toContain("Note de dossier"));
     await user.click(screen.getByRole("button", { name: "Afficher le presse-papiers" }));
     const image = `data:image/png;base64,${"A".repeat(200_000)}`;
-    const html = `<p><img src="${image}"></p><p>Ligne <strong>fictive</strong></p>${"<p>suite</p>".repeat(3000)}`;
+    const html = `<p><img src="${image}"></p><p>Ligne <strong>fictive</strong></p>${`<p>${"suite ".repeat(20)}</p>`.repeat(200)}`;
     const editorDom = document.querySelector(".ProseMirror");
     if (!editorDom) throw new Error("editor not mounted");
     act(() => {
