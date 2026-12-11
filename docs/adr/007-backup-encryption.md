@@ -1,19 +1,15 @@
 # ADR-007: Backup encryption with `age`
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-01
 - Spec refs: FR-131, FR-132, FR-135, FR-136, FR-142, §6.2 (backup
   encryption row), §6.8 (ADR-001), NFR-02, §15 Q9
 - Related issues: #30, #62, #63, #65, #66, #116, ADR-001 (#24)
 
-> **Status: Proposed, for one reason.** The decision is made and the
-> evidence supports it. But `age` brings two RustSEC advisories that make
-> `cargo deny` (`lint-rust`) and `osv-scan` fail until the owner approves
-> the ignore entries proposed in
-> [`proposed-advisory-ignores.md`](evidence/007-backup/proposed-advisory-ignores.md).
-> Move this ADR to Accepted when those entries are applied, or replace it
-> if they are refused. The Keychain items marked **TO VERIFY** and the
-> `rage` check are not blockers: they move into #62's acceptance (see
+> **Status: Accepted.** The owner approved the two advisory ignores on
+> 2026-12-11 and they are applied (`deny.toml`, `osv-scanner.toml`), with
+> expiry 2027-02-28, tracked in #62. The Keychain items marked **TO VERIFY**
+> and the `rage` check stay deferred to #62's acceptance (see
 > [Open questions](#open-questions)).
 
 This ADR closes **SPEC §15 Q9** (backup encryption library).
@@ -72,7 +68,7 @@ MB/s are medians of 3 runs, whole process (hashing, archive, encryption,
 | --- | --- | --- |
 | Security and misuse resistance (nonces) | Nonces are internal to age: a fresh random file key per file, STREAM nonces derived from a chunk counter and a last-chunk flag. No caller-supplied nonce, so no nonce reuse is possible from Harvey's code. The header MAC covers every stanza, the custom one included. | Harvey generates the 7-byte nonce prefix, the 12-byte wrap nonce and the data key, and chooses the AAD. Correct in the spike, but each of these is Harvey's code to get right and keep right; a reused prefix under the same data key breaks GCM. |
 | Audit status and maintenance | The age v1 format has a public spec, two reference implementations (Go `age`, Rust `rage`/`age` crate) and a shared test-vector suite; the `age` crate is maintained by str4d with regular releases, on RustCrypto primitives (`chacha20poly1305`, `x25519-dalek`). The spike did not check audit reports for the crate. | RustCrypto `aes-gcm`, maintained, with an independent audit of the primitive. Whatever its audit covers, it cannot cover Harvey's own header, key wrapping and STREAM composition. |
-| Licence (`cargo deny`) | licences, bans, sources: **ok**. No allowlist change. New expressions all satisfied by allowed choices. **Advisories: 2 findings**, both analysed as not applicable, ignores pending the owner (see Consequences). | licences ok, all `MIT OR Apache-2.0` except `subtle` (`BSD-3-Clause`). No advisory. |
+| Licence (`cargo deny`) | licences, bans, sources: **ok**. No allowlist change. New expressions all satisfied by allowed choices. **Advisories: 2 findings**, both analysed as not applicable, ignored, owner-approved (see Consequences). | licences ok, all `MIT OR Apache-2.0` except `subtle` (`BSD-3-Clause`). No advisory. |
 | Pure-Rust Linux build | Yes: no C toolchain, no system package. | Yes. (`ring` / `aws-lc-rs` would need a C compiler and offer no streaming AEAD; rejected on paper.) |
 | Streaming | Yes: `Encryptor::wrap_output` / `Decryptor::decrypt` on `Write`/`Read`. Max RSS ~6 MiB at 200 MB and at 2 GB. | Yes, same flat ~6 MiB. |
 | Measured performance, default build | 268–299 MB/s (encrypt 272 / decrypt 299 at 200 MB; 268 / 244 at 2 GB) | 105–164 MB/s (software AES and GHASH) |
@@ -489,14 +485,12 @@ Negative:
 
 - +62 crates, mostly age's mandatory localisation stack, and a longer clean
   build (11.9 s against 4.5 s for B, scratch crates).
-- **Two advisories** come with age and need ignores, **pending the owner**:
+- **Two advisories** come with age and are ignored (owner-approved 2026-12-11, expiry 2027-02-28, tracked in #62):
   RUSTSEC-2026-0620 (`curve25519-dalek` 4.1.3, AVX-512 nightly-only backend,
   not reachable from a stable build on Apple Silicon, and x25519 is
   unaffected) and RUSTSEC-2026-0173 (`proc-macro-error2` unmaintained,
-  build-time only). The proposed entries are in
-  [`proposed-advisory-ignores.md`](evidence/007-backup/proposed-advisory-ignores.md);
-  this ADR does not change `deny.toml` or `osv-scanner.toml`. Until they are
-  applied, `cargo deny` and `osv-scan` fail on any branch that carries age.
+  build-time only). The entries and their analysis are in
+  [`proposed-advisory-ignores.md`](evidence/007-backup/proposed-advisory-ignores.md).
 - The login keychain prompts rather than refuses another binary (above).
 - A tampered X25519 stanza and a wrong key cannot be told apart.
 
@@ -610,9 +604,9 @@ Follow-ups:
 
 ## Open questions
 
-- **Advisory ignores** for RUSTSEC-2026-0620 and RUSTSEC-2026-0173: the
-  owner's decision. Approved → apply them (in #62 or a small PR) and mark
-  this ADR Accepted. Refused → age cannot ship; a superseding ADR picks B.
+- **Advisory ignores** for RUSTSEC-2026-0620 and RUSTSEC-2026-0173:
+  approved and applied (expiry 2027-02-28); #62 revisits them when age
+  moves to `curve25519-dalek` >= 5.1.
 - **Keychain behaviour** (login keychain store and read, prompt for another
   binary, prompt after an ad-hoc rebuild, no prompt after a same-identity
   update): TO VERIFY with the runbook, in #62's acceptance (the update check

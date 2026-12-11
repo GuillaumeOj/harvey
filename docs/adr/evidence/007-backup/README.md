@@ -12,7 +12,7 @@ STREAM ChaCha20-Poly1305, 64 KiB chunks). Option B = RustCrypto `aes-gcm` 0.10.3
 | `interop.txt` | `age` CLI decrypts an option A file (custom stanza in both orders), `tar t` / `tar x`, wrong key, scrypt rule |
 | `keychain.md` | Keychain probe result and the manual runbook (TO VERIFY items) |
 | `cargo-deny.txt` | `cargo deny --locked check` output (errors and summary) |
-| `proposed-advisory-ignores.md` | the two advisories the spike brings in, and the ignore entries proposed (not applied) |
+| `proposed-advisory-ignores.md` | the two advisories the spike brings in, and the ignore entries (owner-approved, applied) |
 
 ## Machine
 
@@ -99,7 +99,7 @@ the lock before the spike (crates already in Harvey's lock are not new):
 - `cargo deny --locked check`: **licenses ok, bans ok, sources ok**. **advisories FAILED** with one error,
   RUSTSEC-2026-0620 (`curve25519-dalek` 4.1.3, via age), see `cargo-deny.txt`. The `osv-scan` job would also
   report RUSTSEC-2026-0173 (`proc-macro-error2` unmaintained, via age's `i18n-embed-fl`). Both are analysed in
-  `proposed-advisory-ignores.md`. The ignores are **not applied**: that is the owner's decision.
+  `proposed-advisory-ignores.md`. The ignores were approved by the owner on 2026-12-11 and applied.
 - **No new licence and no allowlist change.** Licence expressions of the new crates: `MIT`, `MIT OR Apache-2.0`
   (all spellings), `BSD-3-Clause` (`subtle`, `curve25519-dalek`, `x25519-dalek`), and three expressions new to the
   lock that are satisfied by an already-allowed choice: `Apache-2.0 OR GPL-2.0-only` (`self_cell` 0.10.3),
