@@ -1,0 +1,79 @@
+//! Layering guard (SPEC §6.4): `harvey-core` must not reach Tauri, nor the Objective-C bindings except through the
+//! crates that own the platform traits (`harvey-calendar`, `harvey-backup`).
+
+use std::process::Command;
+
+const OBJC_OWNERS: [&str; 2] = ["harvey-calendar", "harvey-backup"];
+
+fn cargo_tree() -> Option<String> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let out = Command::new(cargo)
+        .args([
+            "tree",
+            "-p",
+            "harvey-core",
+            "-e",
+            "normal",
+            "--prefix",
+            "depth",
+            "--locked",
+        ])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .ok()?;
+    assert!(
+        out.status.success(),
+        "cargo tree failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    Some(String::from_utf8(out.stdout).unwrap())
+}
+
+/// `(depth, crate name)` of every line of `cargo tree --prefix depth`.
+fn parse(tree: &str) -> Vec<(usize, &str)> {
+    tree.lines()
+        .filter_map(|line| {
+            let digits = line.bytes().take_while(u8::is_ascii_digit).count();
+            let name = line[digits..].split_whitespace().next()?;
+            Some((line[..digits].parse().ok()?, name))
+        })
+        .collect()
+}
+
+/// The offending crates: `(name, ancestors)`.
+fn violations(tree: &str) -> Vec<String> {
+    let mut path: Vec<&str> = Vec::new();
+    let mut found = Vec::new();
+    for (depth, name) in parse(tree) {
+        path.truncate(depth);
+        let objc = name.starts_with("objc2") || name.starts_with("block2");
+        let owned = path.iter().any(|a| OBJC_OWNERS.contains(a));
+        if name.starts_with("tauri") || (objc && !owned) {
+            found.push(format!("{name} (via {})", path.join(" > ")));
+        }
+        path.push(name);
+    }
+    found
+}
+
+#[test]
+fn core_does_not_depend_on_tauri_or_unowned_objc() {
+    let Some(tree) = cargo_tree() else {
+        eprintln!("skipped: cargo is not on PATH");
+        return;
+    };
+    assert!(tree.starts_with("0harvey-core"), "unexpected tree: {tree}");
+    let found = violations(&tree);
+    assert!(found.is_empty(), "forbidden dependencies: {found:#?}");
+}
+
+#[test]
+fn guard_flags_what_it_should() {
+    let tree =
+        "0harvey-core v0.1.0\n1harvey-calendar v0.1.0\n2objc2 v0.6.5\n2block2 v0.6.2\n1serde v1\n";
+    assert!(violations(tree).is_empty());
+    let bad = "0harvey-core v0.1.0\n1serde v1\n1objc2 v0.6.5\n1harvey-db v1\n2tauri-utils v2\n";
+    assert_eq!(violations(bad).len(), 2);
+    let sibling = "0harvey-core v0.1.0\n1harvey-calendar v0.1.0\n1block2 v0.6.2\n";
+    assert_eq!(violations(sibling).len(), 1);
+}

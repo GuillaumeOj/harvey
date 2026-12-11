@@ -14,8 +14,24 @@ dev-ids = ["harvey-db/dev-ids"]
 # The migration runner, re-exported as `harvey_core::migrate`. Enabled by harvey-app only (tests/migrate_gate.rs in
 # harvey-db checks that harvey-mcp, harvey-ffi and harvey-bench never get it).
 migrate = ["harvey-db/migrate"]
+# `FakeClock`, for the tests of every crate. Never in a shipped build.
+test-util = ["harvey-db/test-util"]
 
 [dependencies]
 harvey-db = { workspace = true }
 harvey-calendar = { workspace = true }
 harvey-backup = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+specta = { workspace = true }
+sqlx = { workspace = true, features = ["macros"] }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+harvey-core = { path = ".", features = ["test-util", "migrate"] }
+proptest = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros"] }

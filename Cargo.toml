@@ -41,6 +41,10 @@ proptest = { version = "=1.12.0" }
 # MCP server SDK. Exact pin; no default features (they pull chrono, RUSTSEC-2026-0543).
 rmcp = { version = "=3.12.0", default-features = false, features = ["server", "macros", "transport-io"] }
 
+# Logging (harvey-core telemetry). Exact pins; the subscriber only gets what `telemetry::init` needs.
+tracing = { version = "=0.1.44", default-features = false, features = ["std", "attributes"] }
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["fmt", "std"] }
+
 # Async runtime. Exact pin; features are chosen per crate.
 tokio = { version = "=1.54.1", default-features = false }
 

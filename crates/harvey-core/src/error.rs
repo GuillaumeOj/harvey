@@ -1,0 +1,363 @@
+//! `CoreError`: the error type of every service. It holds keys and names only, never a value.
+
+use std::collections::HashSet;
+use std::sync::{Mutex, OnceLock};
+
+use harvey_db::DbError;
+
+const SQLITE_CHECK: i32 = 275;
+const SQLITE_NOTNULL: i32 = 1299;
+const SQLITE_FOREIGN_KEY: i32 = 787;
+const SQLITE_PRIMARY_KEY: i32 = 1555;
+const SQLITE_UNIQUE: i32 = 2067;
+
+/// What went wrong in a service call. `Display` and `Debug` carry entity names, field names and message keys only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum CoreError {
+    /// The entity does not exist (or is not visible).
+    #[error("not found: {entity}")]
+    NotFound {
+        /// Entity name, for example `"matter"`.
+        entity: &'static str,
+    },
+    /// The input is refused. `key` is an i18n key such as `validation.required`.
+    #[error("validation failed: {field}: {key}")]
+    Validation {
+        /// The offending field, for example `"matter.reference"`.
+        field: &'static str,
+        /// The message key.
+        key: &'static str,
+    },
+    /// The change conflicts with the stored state (duplicate, stale version).
+    #[error("conflict: {key}")]
+    Conflict {
+        /// The message key, for example `conflict.stale`.
+        key: &'static str,
+    },
+    /// The caller may not touch this resource (MCP exclusions).
+    #[error("permission denied: {resource}")]
+    PermissionDenied {
+        /// The resource kind.
+        resource: &'static str,
+    },
+    /// The calendar is not reachable (permission refused, no EventKit).
+    #[error("calendar unavailable")]
+    CalendarUnavailable,
+    /// A maintenance operation (backup restore, migration) holds the database.
+    #[error("database under maintenance")]
+    Maintenance,
+    /// The database schema is not the one this build expects.
+    #[error("schema mismatch")]
+    SchemaMismatch,
+    /// The database is busy or its file is unreachable.
+    #[error("storage error")]
+    Storage,
+    /// A bug or an unmapped failure; the cause is in the logs, by kind and code only.
+    #[error("internal error")]
+    Internal,
+}
+
+impl CoreError {
+    /// The error for an amount that does not fit, or an arithmetic overflow.
+    pub(crate) const fn amount_overflow() -> Self {
+        Self::Validation {
+            field: "amount",
+            key: "amount.overflow",
+        }
+    }
+}
+
+impl From<DbError> for CoreError {
+    fn from(e: DbError) -> Self {
+        if e.is_busy() {
+            return Self::Storage;
+        }
+        match e {
+            DbError::Busy | DbError::Io(_) => Self::Storage,
+            DbError::Maintenance => Self::Maintenance,
+            DbError::SchemaMismatch { .. } | DbError::NotInitialised => Self::SchemaMismatch,
+            DbError::Sqlite { code, constraint } => from_sqlite(code, constraint.as_deref()),
+            other => {
+                tracing::error!(kind = ?std::mem::discriminant(&other), "unmapped database error");
+                Self::Internal
+            }
+        }
+    }
+}
+
+fn from_sqlite(code: i32, constraint: Option<&str>) -> CoreError {
+    match code {
+        SQLITE_UNIQUE | SQLITE_PRIMARY_KEY => CoreError::Conflict {
+            key: constraint.map_or("conflict.unique", |c| {
+                intern(&format!("conflict.unique.{}", c.replace(", ", ",")))
+            }),
+        },
+        SQLITE_NOTNULL => CoreError::Validation {
+            field: constraint.map_or("unknown", intern),
+            key: "validation.required",
+        },
+        SQLITE_CHECK => CoreError::Validation {
+            field: constraint.map_or("unknown", intern),
+            key: "validation.check",
+        },
+        SQLITE_FOREIGN_KEY => CoreError::Validation {
+            field: "foreign_key",
+            key: "validation.reference_missing",
+        },
+        _ => {
+            tracing::error!(code, "unmapped sqlite error");
+            CoreError::Internal
+        }
+    }
+}
+
+/// Turns a runtime constraint name into a `&'static str`. The set is bounded by the schema's constraint names
+/// (`DbError` only carries identifier lists), never by values.
+fn intern(text: &str) -> &'static str {
+    static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let mut names = NAMES
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(known) = names.get(text) {
+        return known;
+    }
+    let leaked: &'static str = Box::leak(text.to_owned().into_boxed_str());
+    names.insert(leaked);
+    leaked
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::ErrorKind;
+
+    use sqlx::{Connection, Executor, SqliteConnection};
+
+    use super::*;
+
+    const NAME: &str = "Jeanne Dupont";
+
+    fn sqlite(code: i32, constraint: Option<&str>) -> CoreError {
+        DbError::Sqlite {
+            code,
+            constraint: constraint.map(str::to_owned),
+        }
+        .into()
+    }
+
+    #[test]
+    fn table_without_sqlite() {
+        let cases = [
+            (DbError::Busy, CoreError::Storage),
+            (DbError::Io(ErrorKind::NotFound), CoreError::Storage),
+            (DbError::Maintenance, CoreError::Maintenance),
+            (
+                DbError::SchemaMismatch {
+                    found: 1,
+                    expected: 2,
+                },
+                CoreError::SchemaMismatch,
+            ),
+            (DbError::NotInitialised, CoreError::SchemaMismatch),
+            (DbError::DataDirInICloud, CoreError::Internal),
+            (DbError::Other("db.x"), CoreError::Internal),
+            (DbError::MigrationFailed { version: 3 }, CoreError::Internal),
+        ];
+        for (db, want) in cases {
+            assert_eq!(CoreError::from(db.clone()), want, "{db:?}");
+        }
+    }
+
+    #[test]
+    fn sqlite_codes() {
+        assert_eq!(sqlite(5, None), CoreError::Storage);
+        assert_eq!(sqlite(517, None), CoreError::Storage);
+        assert_eq!(
+            sqlite(2067, Some("matter.reference")),
+            CoreError::Conflict {
+                key: "conflict.unique.matter.reference"
+            }
+        );
+        assert_eq!(
+            sqlite(1555, Some("t.id")),
+            CoreError::Conflict {
+                key: "conflict.unique.t.id"
+            }
+        );
+        assert_eq!(
+            sqlite(2067, Some("t.a, t.b")),
+            CoreError::Conflict {
+                key: "conflict.unique.t.a,t.b"
+            }
+        );
+        assert_eq!(
+            sqlite(2067, None),
+            CoreError::Conflict {
+                key: "conflict.unique"
+            }
+        );
+        assert_eq!(
+            sqlite(1299, Some("t.name")),
+            CoreError::Validation {
+                field: "t.name",
+                key: "validation.required"
+            }
+        );
+        assert_eq!(
+            sqlite(1299, None),
+            CoreError::Validation {
+                field: "unknown",
+                key: "validation.required"
+            }
+        );
+        assert_eq!(
+            sqlite(275, Some("t.n")),
+            CoreError::Validation {
+                field: "t.n",
+                key: "validation.check"
+            }
+        );
+        assert_eq!(
+            sqlite(275, None),
+            CoreError::Validation {
+                field: "unknown",
+                key: "validation.check"
+            }
+        );
+        assert_eq!(
+            sqlite(787, None),
+            CoreError::Validation {
+                field: "foreign_key",
+                key: "validation.reference_missing"
+            }
+        );
+        assert_eq!(sqlite(1, None), CoreError::Internal);
+    }
+
+    #[test]
+    fn interner_returns_one_allocation_per_name() {
+        let a = intern("t.same");
+        let b = intern("t.same");
+        assert!(std::ptr::eq(a, b));
+    }
+
+    #[test]
+    fn display_is_keys_only() {
+        for (e, text) in [
+            (
+                CoreError::NotFound { entity: "matter" },
+                "not found: matter",
+            ),
+            (
+                CoreError::Validation {
+                    field: "a.b",
+                    key: "k",
+                },
+                "validation failed: a.b: k",
+            ),
+            (
+                CoreError::Conflict {
+                    key: "conflict.stale",
+                },
+                "conflict: conflict.stale",
+            ),
+            (
+                CoreError::PermissionDenied { resource: "note" },
+                "permission denied: note",
+            ),
+            (CoreError::CalendarUnavailable, "calendar unavailable"),
+            (CoreError::Maintenance, "database under maintenance"),
+            (CoreError::SchemaMismatch, "schema mismatch"),
+            (CoreError::Storage, "storage error"),
+            (CoreError::Internal, "internal error"),
+        ] {
+            assert_eq!(e.to_string(), text);
+        }
+        assert_eq!(
+            CoreError::amount_overflow(),
+            CoreError::Validation {
+                field: "amount",
+                key: "amount.overflow"
+            }
+        );
+    }
+
+    /// Real SQLite violations carrying a personal value: mapped, and the value never shows.
+    #[tokio::test]
+    async fn real_violations_never_leak_the_value() {
+        let mut c = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+        c.execute("PRAGMA foreign_keys = ON").await.unwrap();
+        c.execute("CREATE TABLE parent (id TEXT PRIMARY KEY)")
+            .await
+            .unwrap();
+        c.execute(
+            "CREATE TABLE t (name TEXT NOT NULL UNIQUE, n INTEGER, \
+             parent_id TEXT REFERENCES parent(id), \
+             CONSTRAINT n_positive CHECK (n > 0))",
+        )
+        .await
+        .unwrap();
+        c.execute(sqlx::query("INSERT INTO t (name, n) VALUES (?, 1)").bind(NAME))
+            .await
+            .unwrap();
+
+        let dup = c
+            .execute(sqlx::query("INSERT INTO t (name, n) VALUES (?, 1)").bind(NAME))
+            .await
+            .unwrap_err();
+        let null = c
+            .execute("INSERT INTO t (name, n) VALUES (NULL, 1)")
+            .await
+            .unwrap_err();
+        let check = c
+            .execute(sqlx::query("INSERT INTO t (name, n) VALUES (?, 0)").bind(NAME))
+            .await
+            .unwrap_err();
+        let fk = c
+            .execute(
+                sqlx::query("INSERT INTO t (name, n, parent_id) VALUES ('x', 1, ?)").bind(NAME),
+            )
+            .await
+            .unwrap_err();
+
+        let mapped: Vec<CoreError> = [dup, null, check, fk]
+            .into_iter()
+            .map(|e| CoreError::from(DbError::from(e)))
+            .collect();
+        assert_eq!(
+            mapped[0],
+            CoreError::Conflict {
+                key: "conflict.unique.t.name"
+            }
+        );
+        assert_eq!(
+            mapped[1],
+            CoreError::Validation {
+                field: "t.name",
+                key: "validation.required"
+            }
+        );
+        assert!(matches!(
+            mapped[2],
+            CoreError::Validation {
+                key: "validation.check",
+                ..
+            }
+        ));
+        assert_eq!(
+            mapped[3],
+            CoreError::Validation {
+                field: "foreign_key",
+                key: "validation.reference_missing"
+            }
+        );
+        for e in mapped {
+            let shown = format!("{e} {e:?}");
+            assert!(
+                !shown.contains("Jeanne") && !shown.contains("Dupont"),
+                "{shown}"
+            );
+        }
+    }
+}

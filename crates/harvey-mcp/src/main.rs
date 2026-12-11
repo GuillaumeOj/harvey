@@ -4,7 +4,10 @@
 //!
 //! Allowed workspace dependencies: `harvey-core`.
 
-fn main() {}
+fn main() {
+    harvey_core::telemetry::install_panic_hook();
+    harvey_core::telemetry::init("harvey-mcp");
+}
 
 #[cfg(test)]
 mod tests {
