@@ -241,7 +241,8 @@ for `deps-exact` is deliberately written in forms swift-format rejects (e.g. a `
 
 sqlfluff's SQLite dialect cannot parse `CREATE VIRTUAL TABLE … USING fts5(…)` or `CREATE TRIGGER … BEGIN … END;`.
 Keep those statements in dedicated migration files whose description ends in `_fts5` or `_triggers`, for example
-`20261201000005_notes_fts5.sql` or `20261201000006_change_log_triggers.sql`. `.sqlfluffignore` excludes
+`0005_notes_fts5.sql` or `0006_change_log_triggers.sql` (naming and the other migration rules:
+[`schema.md`](schema.md)). `.sqlfluffignore` excludes
 `crates/harvey-db/migrations/*_fts5.sql` and `*_triggers.sql`; that file is the only place the patterns live.
 sqlfluff honours it for files passed explicitly too (the hook case), as long as it runs from the repo root, which
 `scripts/sqlfluff.sh` ensures. Every other migration must pass `scripts/sqlfluff.sh lint`.

@@ -92,7 +92,7 @@ capability file, regenerate the bindings.
 
 `src/error.rs`, one enum for every command, tagged on `kind` (snake_case): `not_found`, `validation { field, key }`,
 `conflict { key }`, `permission_denied { resource }`, `calendar_unavailable`, `maintenance`, `schema_mismatch`,
-`storage`, `internal`.
+`migration_failed`, `storage`, `internal`.
 
 - `field`, `key` and `resource` are identifiers (`"siren"`, `"validation.siren.invalid"`, `"calendar"`), never user
   values, personal-data ids, paths or SQL (NFR-02). The payload fields are an `Ident` newtype with a private field, so only the `&'static str` constructors can build one.

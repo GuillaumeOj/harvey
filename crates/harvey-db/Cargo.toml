@@ -14,6 +14,9 @@ fake-platform = []
 # Treats a release-mode build as the development channel (`com.harvey.dev` group, placeholder Team ID allowed).
 # Forwarded by every crate that reaches harvey-db, so a dev/e2e build selects it from the top crate.
 dev-ids = []
+# The migration runner (`harvey_db::migrate`). Harvey.app only, through `harvey-core/migrate`; never harvey-mcp,
+# harvey-ffi or harvey-bench (checked by tests/migrate_gate.rs).
+migrate = []
 
 [dependencies]
 libc = { workspace = true }
@@ -22,5 +25,8 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["time"] }
 
 [dev-dependencies]
+# Self dependency: `cargo test -p harvey-db` runs (and covers) the migration tests without `--features migrate`.
+harvey-db = { path = ".", features = ["migrate"] }
+sha2 = { workspace = true }
 tokio = { workspace = true, features = ["rt", "macros", "sync", "time"] }
 tempfile = { workspace = true }

@@ -11,6 +11,9 @@ workspace = true
 [features]
 fake-platform = ["harvey-calendar/fake-platform", "harvey-backup/fake-platform"]
 dev-ids = ["harvey-db/dev-ids"]
+# The migration runner, re-exported as `harvey_core::migrate`. Enabled by harvey-app only (tests/migrate_gate.rs in
+# harvey-db checks that harvey-mcp, harvey-ffi and harvey-bench never get it).
+migrate = ["harvey-db/migrate"]
 
 [dependencies]
 harvey-db = { workspace = true }
