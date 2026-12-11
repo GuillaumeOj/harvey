@@ -65,8 +65,9 @@ moved to `ready` only once the rebase is done.
   7. start the change feed;
   8. mark startup `Ready`.
 
-  Steps 1, 2 and 4 run synchronously in `run()`/`setup`, before the window exists. Steps 3 and 5–8 run in the
-  background task. Every failure maps to `AppError`, for example `SchemaMismatch` for a newer `user_version` and
+  Steps 1–4 run synchronously in `run()`/`setup`, before the window exists (step 4 needs the path from step 3). If
+  step 3 fails, the error is stored as the startup result, steps 4–8 are skipped and the window still opens, so the
+  blocking error screen can show it. Steps 5–8 run in the background task. Every failure maps to `AppError`, for example `SchemaMismatch` for a newer `user_version` and
   `MigrationFailed` for a failed run. A failure is logged by kind only and stored as the startup result.
 - **`AppState`**: `Arc<Db>` (`TODO(#35)`), `Arc<dyn Clock>` (`SystemClock`), the app-lock guard, the change-feed
   handle, and `fn ctx(&self) -> Ctx` with `Actor::app()`.
@@ -118,7 +119,7 @@ frame or frames exported under `.orchestrator/features/change-detection-change-l
   blocking error.
 - Rows inserted by a second `Db` produce `entity_changed` within ~1 s, grouped per `(entity, source)` with unique
   ids.
-- Old rows are not replayed. A burst of more than 1000 rows produces one wildcard. A lower `MAX(id)` or a changed
+- Old rows are not replayed. A burst of 1000 rows or more produces one wildcard. A lower `MAX(id)` or a changed
   generation produces a wildcard, and the poller recovers.
 - `EntityChanged` and `appReady` are in `ui/src/bindings.ts`, and listening is granted only by
   `capabilities/main.json`.

@@ -1,6 +1,6 @@
 # Startup states and copy (#36)
 
-Status: **final**. Confirms `ux-brief.md` with three copy adjustments (marked ✎). The screens are French only.
+Status: **final**. Confirms `ux-brief.md` with two copy adjustments (marked ✎). The screens are French only.
 
 ## States
 
@@ -21,8 +21,9 @@ A second instance shows nothing: it quits before opening a window (spec decision
   white flash in dark theme). Most launches end here and go straight to `ready`.
 - **300 ms**: the loading indicator appears. It fades in over 150 ms (opacity only, no movement). With
   `prefers-reduced-motion` it appears with no fade.
-- **Minimum display**: once the indicator is shown, it stays at least 400 ms, so a late answer does not make it
-  flicker. Below the 300 ms threshold it is never shown.
+- **Minimum display**: once the indicator is shown, an `Ok` answer waits until it has been visible for 400 ms before
+  rendering `<App />`, so a late answer does not make it flicker. An `Err` answer ignores this minimum (see Error).
+  Below the 300 ms threshold the indicator is never shown.
 - **No timeout**: a long migration waits as long as it needs. There is no « ça prend du temps » message and no
   progress, because v1 cannot tell the migration phase apart.
 - **Error**: shown at once when `app_ready` answers `Err`, with no transition. If the loading indicator was visible,
