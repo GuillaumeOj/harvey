@@ -145,7 +145,7 @@ impl WriteTx<'_> {
     /// it is built), or
     /// `change_log.before_json` / `change_log.after_json` when a side is not a JSON object; a database error.
     pub async fn record(&mut self, change: Change) -> Result<(), CoreError> {
-        check_name(change.entity, b"", "change_log.entity")?;
+        check_name(change.entity, false, "change_log.entity")?;
         let source = self.actor.source;
         let before = side(
             change.before,
@@ -218,7 +218,7 @@ pub async fn redact_change_log(
     entity: &'static str,
     entity_id: impl Into<EntityKey>,
 ) -> Result<u64, CoreError> {
-    check_name(entity, b"", "change_log.entity")?;
+    check_name(entity, false, "change_log.entity")?;
     let done = sqlx::query(
         "UPDATE change_log SET before_json = NULL, after_json = NULL \
          WHERE entity = ? AND entity_id = ? AND (before_json IS NOT NULL OR after_json IS NOT NULL)",
@@ -241,7 +241,7 @@ impl EntityKey {
     ///
     /// `Validation { field: "change_log.entity_id", key: "validation.name" }` for any other text.
     pub fn text(key: &str) -> Result<Self, CoreError> {
-        check_name(key, KEY_EXTRA, "change_log.entity_id").map(|()| Self(key.to_owned()))
+        check_name(key, true, "change_log.entity_id").map(|()| Self(key.to_owned()))
     }
 
     /// The stored text.
@@ -286,7 +286,7 @@ impl Action {
     /// When `name` is not `[a-z_]+` (a compile error in a constant).
     #[must_use]
     pub const fn custom(name: &'static str) -> Self {
-        assert!(is_name(name, b""), "an action is [a-z_]+");
+        assert!(is_name(name, false), "an action is [a-z_]+");
         Self(name)
     }
 
@@ -450,11 +450,8 @@ fn side(
     Ok(Some(Value::Object(map).to_string()))
 }
 
-/// What a text [`EntityKey`] allows besides `[a-z_]`.
-const KEY_EXTRA: &[u8] = b"0123456789.";
-
-/// `[a-z_]+`, plus the bytes of `extra`.
-const fn is_name(name: &str, extra: &[u8]) -> bool {
+/// `[a-z_]+`; with `key`, `[a-z0-9_.]+` (a text [`EntityKey`]).
+const fn is_name(name: &str, key: bool) -> bool {
     let bytes = name.as_bytes();
     if bytes.is_empty() {
         return false;
@@ -462,13 +459,7 @@ const fn is_name(name: &str, extra: &[u8]) -> bool {
     let mut i = 0;
     while i < bytes.len() {
         let b = bytes[i];
-        let mut ok = b.is_ascii_lowercase() || b == b'_';
-        let mut j = 0;
-        while !ok && j < extra.len() {
-            ok = b == extra[j];
-            j += 1;
-        }
-        if !ok {
+        if !(matches!(b, b'a'..=b'z' | b'_') || (key && matches!(b, b'0'..=b'9' | b'.'))) {
             return false;
         }
         i += 1;
@@ -476,8 +467,8 @@ const fn is_name(name: &str, extra: &[u8]) -> bool {
     true
 }
 
-fn check_name(name: &str, extra: &[u8], field: &'static str) -> Result<(), CoreError> {
-    if is_name(name, extra) {
+fn check_name(name: &str, key: bool, field: &'static str) -> Result<(), CoreError> {
+    if is_name(name, key) {
         Ok(())
     } else {
         Err(CoreError::Validation {
@@ -583,10 +574,10 @@ mod tests {
     #[test]
     fn names_are_lowercase_and_underscore() {
         for ok in ["a", "matter", "matter_party", "_"] {
-            assert!(is_name(ok, b""), "{ok}");
+            assert!(is_name(ok, false), "{ok}");
         }
         for bad in ["", "Matter", "matter.party", "a1", "é", "a b"] {
-            assert!(!is_name(bad, b""), "{bad}");
+            assert!(!is_name(bad, false), "{bad}");
         }
     }
 
