@@ -10,6 +10,7 @@ compile_error!(
 );
 
 pub mod capabilities;
+pub mod change_feed;
 pub mod commands;
 #[cfg(test)]
 mod e2e_config;
@@ -17,12 +18,20 @@ mod e2e_config;
 #[cfg(any(test, feature = "e2e"))]
 pub mod e2e_guard;
 pub mod error;
+pub mod events;
 pub mod navigation;
+pub mod startup;
 
 pub use commands::BuildChannel;
 pub use error::AppError;
+use harvey_core::telemetry;
+use harvey_db::DataDir;
+use startup::{LockError, Startup};
 use tauri::webview::NewWindowResponse;
-use tauri::{App, WebviewWindowBuilder};
+use tauri::{App, AppHandle, Manager, WebviewWindowBuilder};
+use tauri_specta::Event;
+
+use crate::events::EntityChanged;
 
 /// Label of the main window (`tauri.conf.json`, `capabilities/main.json`).
 pub const MAIN_WINDOW: &str = "main";
@@ -41,6 +50,8 @@ pub fn check_dev_identifier(identifier: &str, debug: bool) -> Result<(), String>
 }
 
 pub fn run() {
+    telemetry::install_panic_hook();
+    telemetry::init("harvey-app");
     let context = tauri::generate_context!();
     if let Err(message) = check_dev_identifier(
         &context.config().identifier,
@@ -55,6 +66,9 @@ pub fn run() {
         std::process::exit(1);
     }
 
+    // Before any window: a second instance quits here (exit 0) and never shows one.
+    let (startup, data_dir) = prepare_startup();
+
     let specta = commands::specta_builder();
     let builder = tauri::Builder::default();
     // Embedded W3C WebDriver server on 127.0.0.1 (`TAURI_WEBDRIVER_PORT`, default 4445), test build only.
@@ -62,13 +76,63 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
     builder
         .invoke_handler(specta.invoke_handler())
+        .manage(startup)
         .setup(move |app| {
             specta.mount_events(app);
+            if let Some(data_dir) = data_dir {
+                spawn_boot(app.handle().clone(), data_dir);
+            }
+            // At once: migrations may take a while, the UI shows a loading state until `app_ready` answers.
             create_main_window(app)?;
             Ok(())
         })
         .run(context)
         .expect("error while running Harvey");
+}
+
+/// Resolves the data directory and takes the app lock. Returns the directory only when [`startup::boot`] must run;
+/// otherwise the [`Startup`] already holds the error the window will show.
+fn prepare_startup() -> (Startup, Option<DataDir>) {
+    let data_dir = match DataDir::resolve() {
+        Ok(data_dir) => data_dir,
+        Err(e) => {
+            let error = AppError::from_startup(&e);
+            tracing::error!(kind = %error, "data directory unavailable");
+            return (Startup::failed(error), None);
+        }
+    };
+    match startup::take_app_lock(&data_dir) {
+        Ok(lock) => (Startup::pending(lock), Some(data_dir)),
+        Err(LockError::Held) => {
+            tracing::info!("another instance holds the app lock");
+            std::process::exit(0);
+        }
+        Err(LockError::Failed(e)) => {
+            let error = AppError::from_startup(&e);
+            tracing::error!(kind = %error, "app lock unavailable");
+            (Startup::failed(error), None)
+        }
+    }
+}
+
+/// Runs [`startup::boot`] on the Tauri async runtime and stores its result in the managed [`Startup`]. A panic in
+/// the sequence is stored as `Internal`, so `app_ready` never waits forever.
+fn spawn_boot(app: AppHandle, data_dir: DataDir) {
+    tauri::async_runtime::spawn(async move {
+        let emitter = app.clone();
+        let emit = move |event: EntityChanged| {
+            if event.emit(&emitter).is_err() {
+                tracing::warn!("entity_changed could not be emitted");
+            }
+        };
+        let booted =
+            tauri::async_runtime::spawn(startup::boot(data_dir, change_feed::PERIOD, emit)).await;
+        let result = booted.unwrap_or_else(|_| {
+            tracing::error!("startup task panicked");
+            Err(AppError::Internal)
+        });
+        app.state::<Startup>().finish(result);
+    });
 }
 
 /// Builds the main window from its config entry (`create: false`), so the config stays the single source of its

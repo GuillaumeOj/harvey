@@ -2012,16 +2012,21 @@ name = "harvey-app"
 version = "0.1.0"
 dependencies = [
  "harvey-core",
+ "harvey-db",
  "harvey-swift-bridge",
  "paste",
  "serde",
  "serde_json",
  "specta",
  "specta-typescript",
+ "sqlx",
  "tauri",
  "tauri-build",
  "tauri-plugin-wdio-webdriver",
  "tauri-specta",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

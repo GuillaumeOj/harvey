@@ -239,6 +239,45 @@ capability file, regenerate the bindings.
 - `Display` and `Debug` print the kind and the identifiers only. `Internal` details are logged Rust-side through
   the redacting logger (#34), never sent to the UI.
 
+### Startup
+
+`src/startup.rs`, called from `run()` (#36):
+
+1. `install_panic_hook()`, then `telemetry::init("harvey-app")`.
+2. `DataDir::resolve()`. A failure is stored as the startup result (`storage`) and the window shows it.
+3. The non-blocking exclusive `flock` on `harvey-app.lock` (`take_app_lock`). If another Harvey.app holds it, the
+   process logs `another instance holds the app lock` and exits with code 0 before any window exists. The lock is
+   held by the managed `Startup` for the life of the process, even when startup fails.
+4. `setup` manages `Startup`, spawns `boot` on the Tauri async runtime and creates the main window at once.
+5. `boot`: `Db::open` in the App role, `migrate::run` (`NoopHooks` until #35; no snapshot until #64), then the
+   change feed. The result is stored in `Startup`: `AppState` (the `Db`, the `SystemClock`, the feed; `ctx()` acts as
+   `Actor::app()`), or an `AppError` logged by kind only (`AppError::from_startup`: a newer `user_version` is
+   `schema_mismatch`, a failed run or snapshot `migration_failed`, an unusable directory `storage`). A panic is stored
+   as `internal`.
+
+Commands reach the services through `Startup::services().await?`, which waits for the result: no command reads a
+half-initialised state. `app_ready` returns the same result to the UI, which shows a loading state until then.
+
+### Change detection
+
+`src/change_feed.rs` (no Tauri) polls `change_log` every second (`PERIOD`) on its own read-only pool of one
+connection (`harvey_db::read_only_pool`, same options as the `Db` pools), so it never takes a reader from the
+services. It emits `entity_changed` (`EntityChanged { entity, ids, source }`, `src/events.rs`) for every change,
+whatever its source (app, MCP, widget).
+
+- Each poll probes `(MAX(change_log.id), maintenance.generation)`, then reads up to 1000 rows after the last id seen
+  (`BURST`). The pure `step` function turns them into one event per `(entity, source)` group, with unique ids in
+  first-seen order.
+- It starts at the current `MAX(id)`: history is never replayed.
+- Wildcard (`entity: "*"`, `ids: []`, "refetch everything"): on a burst of 1000 rows (source of the last row; the
+  next poll starts after the probe's `MAX(id)`), and on a reset, when the generation changed or `MAX(id)` went below
+  the last id seen (a restore or a migration; source `app`, the cursor moves to the probe).
+- A failed poll is logged by kind (once per failure streak) and retried on the next tick.
+- `ChangeFeed::pause()` waits for a poll in progress and returns a guard; polls are skipped until it is dropped or
+  `resume()`d (#65). Dropping the feed stops it.
+- Payloads carry ids only (NFR-02). Listening is granted by `core:event:allow-listen` in `capabilities/main.json`
+  only; Tauri has no per-event scope.
+
 ### Capabilities
 
 One file per window in `crates/harvey-app/capabilities/` (`main.json` today; `settings.json` with #42,

@@ -18,7 +18,7 @@ mod text_value;
 pub mod time;
 pub mod tx;
 
-pub use connect::{Db, DbConfig, OpenRole, OpenStatus};
+pub use connect::{Db, DbConfig, OpenRole, OpenStatus, read_only_pool};
 pub use error::DbError;
 pub use migration::{LATEST_SCHEMA_VERSION, MIGRATIONS, Migration};
 pub use paths::{Channel, DataDir, LocalDir};
