@@ -151,9 +151,16 @@ impl AppError {
             DbError::MigrationFailed { .. } | DbError::SnapshotFailed => Self::MigrationFailed,
             DbError::Maintenance => Self::Maintenance,
             DbError::Io(_) | DbError::DataDirInICloud | DbError::DataDirInvalid => Self::Storage,
+            DbError::Sqlite { code, .. } if is_storage_code(*code) => Self::Storage,
             _ => Self::Internal,
         }
     }
+}
+
+/// SQLite primary codes that mean the database file cannot be opened, read or written: PERM (3), READONLY (8),
+/// IOERR (10), CORRUPT (11), FULL (13), CANTOPEN (14), NOTADB (26). Extended codes included.
+fn is_storage_code(code: i32) -> bool {
+    matches!(code & 0xff, 3 | 8 | 10 | 11 | 13 | 14 | 26)
 }
 
 #[cfg(test)]
@@ -321,6 +328,43 @@ mod tests {
                     constraint: None,
                 },
                 AppError::Storage,
+            ),
+            // CANTOPEN, IOERR_READ (extended), FULL, NOTADB: the file cannot be used.
+            (
+                DbError::Sqlite {
+                    code: 14,
+                    constraint: None,
+                },
+                AppError::Storage,
+            ),
+            (
+                DbError::Sqlite {
+                    code: 266,
+                    constraint: None,
+                },
+                AppError::Storage,
+            ),
+            (
+                DbError::Sqlite {
+                    code: 13,
+                    constraint: None,
+                },
+                AppError::Storage,
+            ),
+            (
+                DbError::Sqlite {
+                    code: 26,
+                    constraint: None,
+                },
+                AppError::Storage,
+            ),
+            // A constraint or SQL error at startup is a bug, not storage.
+            (
+                DbError::Sqlite {
+                    code: 1,
+                    constraint: None,
+                },
+                AppError::Internal,
             ),
             (
                 DbError::Io(std::io::ErrorKind::PermissionDenied),
