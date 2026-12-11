@@ -30,7 +30,8 @@ pub trait MigrationHooks: Send + Sync {
     /// Copies the database before it changes (#64), named after `from` and `to`. Not called from version 0.
     /// Any error becomes `DbError::SnapshotFailed` and the schema is not touched.
     fn pre_migration_snapshot<'a>(&'a self, db: &'a Db, from: u32, to: u32) -> HookFuture<'a>;
-    /// Releases the maintenance lock. Always called once `acquire_maintenance` succeeded.
+    /// Releases the maintenance lock. Called once `acquire_maintenance` succeeded, on success and on every error; not
+    /// called when the run future is dropped (cancelled) half-way, so the lock must not outlive its holder.
     fn release_maintenance(&self) -> HookFuture<'_>;
 }
 
@@ -156,6 +157,10 @@ async fn snapshot_and_migrate(
         Err(e) => Err(e.into()),
     };
     conn.restore().await;
+    // Whatever the outcome, the connection does not go back to the pool: a migration may leave connection-scoped
+    // state on it (a pragma such as `locking_mode`, `synchronous` or `recursive_triggers`, a temp table or trigger).
+    // The pool opens a fresh one, with the standard options, for the next write.
+    conn.close_on_drop();
     result
 }
 
@@ -220,7 +225,7 @@ async fn user_version(conn: &mut SqliteConnection) -> Result<u32, DbError> {
 
 /// The writer connection while `foreign_keys` may be off. Unless [`FkGuard::restore`] turned them back on (and saw
 /// it), dropping the guard closes the connection instead of returning it to the pool, so a cancelled or failed run
-/// never leaves the pool with FKs off or inside a transaction.
+/// never leaves the pool with FKs off or inside a transaction. (A finished run closes it in any case.)
 struct FkGuard {
     conn: PoolConnection<Sqlite>,
     restored: bool,

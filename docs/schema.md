@@ -16,7 +16,7 @@ a new migration that alters the schema forward.
   of the last migration applied.
 - `build.rs` embeds every file (`MIGRATIONS`) and sets `LATEST_SCHEMA_VERSION` to the last number (0 when there are
   none). A bad name, a duplicate, a gap or a list that does not start at `0001` fails the build. Only `CHECKSUMS` and
-  `.gitkeep` may sit next to the migrations.
+  hidden files (`.gitkeep`, a Finder `.DS_Store`, editor swap files: all ignored) may sit next to the migrations.
 - `CREATE VIRTUAL TABLE … USING fts5` and `CREATE TRIGGER` statements go in their own files whose description ends in
   `_fts5` or `_triggers`: sqlfluff cannot parse them and skips those files (see [`dev-setup.md`](dev-setup.md)).
   Every other migration must pass `scripts/sqlfluff.sh lint`.

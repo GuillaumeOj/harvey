@@ -541,3 +541,31 @@ async fn a_cancelled_run_rolls_back_and_closes_the_connection() {
     db.close().await;
     assert_eq!(observe(tmp.path()).await, (0, vec![]));
 }
+
+/// Connection-scoped state a migration leaves behind (a temp table, a pragma) never reaches later writes: the writer
+/// connection of the run is closed, and the next write gets a fresh one.
+#[tokio::test]
+async fn connection_state_of_a_migration_does_not_leak_into_the_pool() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = open_app(tmp.path(), 1).await;
+    let m = [Migration {
+        version: 1,
+        name: "leak",
+        sql: "CREATE TABLE t (x INTEGER);\nCREATE TEMP TABLE leak (x INTEGER);\nPRAGMA recursive_triggers = ON;",
+    }];
+    run_with(&db, &NoopHooks, &m).await.unwrap();
+    let (temp, recursive): (i64, i64) = harvey_db::write(&db, async move |c| {
+        let temp = sqlx::query_scalar("SELECT count(*) FROM temp.sqlite_master")
+            .fetch_one(&mut *c)
+            .await?;
+        let recursive = sqlx::query_scalar("PRAGMA recursive_triggers")
+            .fetch_one(&mut *c)
+            .await?;
+        Ok((temp, recursive))
+    })
+    .await
+    .unwrap();
+    assert_eq!((temp, recursive), (0, 0));
+    assert_eq!(writer_foreign_keys(&db).await, 1);
+    db.close().await;
+}

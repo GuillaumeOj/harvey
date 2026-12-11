@@ -1,7 +1,8 @@
 //! Naming rules of the migration directory, shared by `build.rs` (through `#[path]`) and the tests.
 //!
 //! A migration is `NNNN_description.sql`: 4 digits, `_`, a description of `[a-z0-9_]+`. The list starts at `0001`
-//! and has no gap and no duplicate. `CHECKSUMS` and `.gitkeep` may sit next to them; any other file is an error.
+//! and has no gap and no duplicate. `CHECKSUMS` and hidden files (`.gitkeep`, the `.DS_Store` Finder drops, editor
+//! swap files) may sit next to them; any other file is an error.
 //! Pure functions only: no I/O, no crate imports.
 
 /// Files of the migration directory that are not migrations.
@@ -17,9 +18,10 @@ pub struct MigrationFile {
     pub file: String,
 }
 
-/// Parses one file name. `Ok(None)` for the allowed non-migration files.
+/// Parses one file name. `Ok(None)` for the allowed non-migration files and for hidden files: a `.DS_Store` that
+/// Finder creates (git-ignored, so only on disk) must not fail the build.
 pub fn parse(file: &str) -> Result<Option<MigrationFile>, String> {
-    if OTHER_FILES.contains(&file) {
+    if OTHER_FILES.contains(&file) || file.starts_with('.') {
         return Ok(None);
     }
     let bad = || {
@@ -99,6 +101,8 @@ mod tests {
         );
         assert_eq!(parse("CHECKSUMS"), Ok(None));
         assert_eq!(parse(".gitkeep"), Ok(None));
+        assert_eq!(parse(".DS_Store"), Ok(None));
+        assert_eq!(parse(".0001_init.sql.swp"), Ok(None));
         assert_eq!(parse("9999_a.sql").unwrap().unwrap().version, 9999);
     }
 
