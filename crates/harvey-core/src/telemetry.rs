@@ -34,7 +34,7 @@ pub fn init(target: &'static str) {
 }
 
 /// Replaces the default panic hook: logs `panicked at <file>:<line>` and the thread name, never the payload (it may
-/// hold a personal value). Does not abort: each binary keeps its own `panic` strategy.
+/// hold a personal value), so no backtrace is printed even with `RUST_BACKTRACE`. Does not abort: each binary keeps its own `panic` strategy.
 pub fn install_panic_hook() {
     std::panic::set_hook(Box::new(|info| {
         let (file, line) = info

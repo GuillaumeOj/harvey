@@ -1,12 +1,13 @@
 //! Money and duration units: plain integers with a name, so a rate cannot be added to an amount by accident.
 //!
-//! All are `serde` transparent, exported by specta as an integer, stored by sqlx as the inner integer. None
+//! All are `serde` transparent, exported by specta as a TypeScript `number` (the i64 ones through
+//! `specta_typescript::Number`, because specta refuses i64 by default), stored by sqlx as the inner integer. None
 //! implements `Display`: the UI formats money.
 
 use crate::CoreError;
 
 macro_rules! unit {
-    ($(#[$doc:meta])* $name:ident($inner:ty)) => {
+    ($(#[$doc:meta])* $name:ident($(#[$field:meta])* $inner:ty)) => {
         $(#[$doc])*
         #[derive(
             Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default,
@@ -14,7 +15,7 @@ macro_rules! unit {
         )]
         #[serde(transparent)]
         #[sqlx(transparent)]
-        pub struct $name(pub $inner);
+        pub struct $name($(#[$field])* pub $inner);
 
         impl $name {
             /// Sum, or `amount.overflow` when it does not fit.
@@ -38,19 +39,19 @@ macro_rules! unit {
 
 unit! {
     /// An amount of money in cents.
-    Cents(i64)
+    Cents(#[specta(type = specta_typescript::Number)] i64)
 }
 unit! {
     /// A duration in seconds.
-    Seconds(i64)
+    Seconds(#[specta(type = specta_typescript::Number)] i64)
 }
 unit! {
     /// An hourly rate in cents per hour.
-    RateCents(i64)
+    RateCents(#[specta(type = specta_typescript::Number)] i64)
 }
 unit! {
     /// A quantity in thousandths (quantities, VAT-free ratios).
-    Milli(i64)
+    Milli(#[specta(type = specta_typescript::Number)] i64)
 }
 unit! {
     /// A ratio in basis points (1 % = 100).
@@ -186,6 +187,26 @@ mod tests {
             serde_json::from_str::<BasisPoints>("2000").unwrap(),
             BasisPoints(2000)
         );
+    }
+
+    #[test]
+    fn specta_exports_a_number() {
+        let mut types = specta::Types::default();
+        for dt in [
+            <Cents as specta::Type>::definition(&mut types),
+            <Seconds as specta::Type>::definition(&mut types),
+            <RateCents as specta::Type>::definition(&mut types),
+            <Milli as specta::Type>::definition(&mut types),
+            <BasisPoints as specta::Type>::definition(&mut types),
+        ] {
+            let ts = specta_typescript::primitives::inline(
+                &specta_typescript::Typescript::default(),
+                &types,
+                &dt,
+            )
+            .unwrap();
+            assert_eq!(ts, "number");
+        }
     }
 
     #[tokio::test]
