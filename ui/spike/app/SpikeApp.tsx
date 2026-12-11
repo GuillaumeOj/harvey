@@ -63,6 +63,8 @@ export function SpikeApp() {
   const [panelOpen, setPanelOpen] = useState(true);
   const [status, setStatus] = useState("Prêt.");
   const [running, setRunning] = useState(false);
+  // Read by the paste callback (created once): the self-test's own pastes must not replace its progress line.
+  const selfTestRunning = useRef(false);
   const [report, setReport] = useState<SelfTestReport>();
 
   const onReady = useCallback((editor: Editor) => {
@@ -103,6 +105,7 @@ export function SpikeApp() {
         blocksAdded: capture.blocksAdded,
         timedOut,
       });
+      if (selfTestRunning.current) return;
       const time = timedOut ? "sans rendu" : `en ${Math.round(pasteMs)} ms`;
       setStatus(`Collage : ${capture.blocksAdded} blocs ${time} (filtre ${Math.round(capture.filterMs)} ms).`);
     });
@@ -157,6 +160,7 @@ export function SpikeApp() {
     if (!editor || running) return;
     setRunning(true);
     setPanelOpen(true);
+    selfTestRunning.current = true;
     try {
       const result = await runSelfTest(editor, autosave, setStatus);
       setReport(result);
@@ -168,6 +172,7 @@ export function SpikeApp() {
     } catch (error) {
       setStatus(`Les vérifications ont échoué : ${error instanceof Error ? error.message : String(error)}`);
     } finally {
+      selfTestRunning.current = false;
       setRunning(false);
     }
   };

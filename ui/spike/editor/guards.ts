@@ -26,7 +26,10 @@ export type ClipboardCapture = {
   types: ClipboardType[];
   html: string;
   text: string;
-  /** `performance.now()` when the handler started: the panel times the paste from here to the next paint. */
+  /**
+   * `performance.now()` when the handler started its paste work: the panel times the paste from here to the next
+   * paint. Moved forward by the time spent on the panel's own sizes and block counts, so they are not counted.
+   */
   startedAt: number;
   /** Time spent in `filterPastedHtml`, 0 when the HTML was not filtered (plain text, internal copy, code block). */
   filterMs: number;
@@ -78,15 +81,18 @@ export function createPasteHandler(onCapture: (capture: ClipboardCapture) => voi
     const { event, editor } = context;
     const data = event.clipboardData;
     if (!data) return false;
-    const startedAt = performance.now();
+    // The panel's own bookkeeping (sizes of every type, block counts over the whole document) is left out of the
+    // paste time: the counts and sizes before `startedAt`, the count after by moving `startedAt` forward.
     const blocks = () => editor.transact((tr) => countBlockNodes(tr.doc));
     const blocksBefore = blocks();
+    const types = clipboardTypes(data);
+    const startedAt = performance.now();
     // `text/html` is always filtered and pasted, whatever "Files" says: spreadsheets (Excel, Numbers) and sometimes
     // Word or Pages put an image next to it.
     const html = data.getData("text/html");
     const text = data.getData("text/plain");
     const capture: ClipboardCapture = {
-      types: clipboardTypes(data),
+      types,
       html,
       text,
       startedAt,
@@ -98,7 +104,9 @@ export function createPasteHandler(onCapture: (capture: ClipboardCapture) => voi
     try {
       return paste(context, data, html, text, capture);
     } finally {
+      const countStart = performance.now();
       capture.blocksAdded = blocks() - blocksBefore;
+      capture.startedAt += performance.now() - countStart;
       onCapture(capture);
     }
   };
@@ -134,9 +142,11 @@ function paste(
     if (internal) return defaultPasteHandler();
     const filterStart = performance.now();
     const filtered = filterPastedHtml(html);
-    capture.filterMs = performance.now() - filterStart;
+    const filterEnd = performance.now();
+    capture.filterMs = filterEnd - filterStart;
     capture.rawHtmlBytes = utf8Length(html);
     capture.filteredHtmlBytes = utf8Length(filtered);
+    capture.startedAt += performance.now() - filterEnd;
     // HTML that filters to nothing (only svg, canvas, meta, an image…) would paste nothing: keep the plain text. The
     // default handler is not used here: it prefers `text/html` over `text/plain`, so it would paste the raw HTML,
     // unfiltered (`pastingFiltered` switches the drop guard off), instead of the plain text.

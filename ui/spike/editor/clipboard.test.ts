@@ -3,7 +3,17 @@ import { clipboardPreview, copyText, elideDataUris, PREVIEW_MAX_CHARS, utf8Lengt
 
 describe("utf8Length", () => {
   it("counts UTF-8 bytes like TextEncoder", () => {
-    for (const text of ["", "abc", "Société — 1 000 €", "日本語", "emoji 😀 ok", "\u{1F600}"]) {
+    for (const text of [
+      "",
+      "abc",
+      "Société — 1 000 €",
+      "日本語",
+      "emoji 😀 ok",
+      "\u{1F600}",
+      "\uD800é",
+      "a\uDC00",
+      "\uD800",
+    ]) {
       expect(utf8Length(text), text).toBe(new TextEncoder().encode(text).byteLength);
     }
   });
@@ -18,6 +28,11 @@ describe("elideDataUris", () => {
       `<p><img src="data:… (${png.length} o)" width="10"></p><div style="background:url(data:… (26 o))">x</div>`,
     );
     expect(out).not.toContain("AAAA");
+  });
+
+  it("keeps the escaped quote that closes a CSS url() in a serialised style attribute", () => {
+    const html = '<div style="background-image: url(&quot;data:image/gif;base64,R0lG&quot;);">x</div>';
+    expect(elideDataUris(html)).toBe('<div style="background-image: url(&quot;data:… (26 o)&quot;);">x</div>');
   });
 
   it("leaves words ending in data alone", () => {

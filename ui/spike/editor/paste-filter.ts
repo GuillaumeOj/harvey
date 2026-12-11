@@ -5,9 +5,9 @@
  * Two passes:
  * 1. normalise — turn presentational markup into structure before attributes are dropped: `<style>` class rules and
  *    inline `style` → b/i/u/s tags (Google Docs, Apple HTML), Word `mso-list` paragraphs → nested ul/ol, Google Docs
- *    checklists and ul-inside-ul nesting, h4–h6 → h3, images → their alt text, runs of empty paragraphs → one;
+ *    checklists and ul-inside-ul nesting, h4–h6 → h3, images → their alt text;
  * 2. allowlist walk — only the tags and attributes below survive; links keep their `href` only when its scheme is in
- *    `ALLOWED_LINK_SCHEMES`.
+ *    `ALLOWED_LINK_SCHEMES`. Then runs of empty paragraphs → one.
  */
 
 /** Link schemes a document may hold (same constant shape as #48/#49). Compared case-insensitively, without `:`. */
@@ -364,7 +364,7 @@ function normaliseCellParagraphs(doc: Document): void {
 /** A paragraph that shows nothing: only spaces, `&nbsp;`, `<br>` and empty inline wrappers (Word's `_Hlk` anchors). */
 function isEmptyParagraph(node: Node | null): boolean {
   if (!(node instanceof Element) || node.tagName.toLowerCase() !== "p") return false;
-  if (node.querySelector("input, hr, table, ul, ol, pre")) return false;
+  if (node.querySelector("input[type=checkbox], hr, table, ul, ol, pre")) return false;
   return !(node.textContent ?? "").replace(/[\s\u00a0]/g, "");
 }
 
@@ -378,7 +378,7 @@ function nextSignificant(node: Node): Node | null {
  * Word for Mac (through WebKit) separates sections with empty `<p> </p>` spacers, and its leading image becomes an
  * empty paragraph once dropped: each would be an empty block. A run of empty paragraphs keeps one (a blank line the
  * author meant); empty paragraphs at the start or end of their container are dropped (they would only add a blank
- * block around the pasted content). Runs after the images are gone and the cells are flattened.
+ * block around the pasted content). Runs last, on the sanitised tree.
  */
 function collapseEmptyParagraphs(doc: Document): void {
   const empties = Array.from(doc.body.querySelectorAll("p")).filter(isEmptyParagraph);
@@ -452,7 +452,9 @@ export function filterPastedHtml(html: string): string {
   normaliseListShapes(doc);
   normaliseHeadingsAndMedia(doc);
   normaliseCellParagraphs(doc);
-  collapseEmptyParagraphs(doc);
   sanitiseNode(doc.body);
+  // After the allowlist walk: a paragraph whose only text sat in a dropped element (an svg <title>, a button, a
+  // text input) is empty only once it is gone, and unwrapped containers (section, span) put paragraphs side by side.
+  collapseEmptyParagraphs(doc);
   return doc.body.innerHTML.trim();
 }

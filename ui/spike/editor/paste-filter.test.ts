@@ -257,6 +257,18 @@ describe("filterPastedHtml — empty paragraphs", () => {
     expect(out.innerHTML).toBe('<p>a</p><p> </p><p><input type="checkbox"></p><p>b</p>');
   });
 
+  it("counts a paragraph as empty once the filter has dropped what it held (svg title, button, text input)", () => {
+    const out = parse(
+      '<p>a</p><p><svg><title>Icône</title></svg></p><p><button>OK</button></p><p>b</p><p><input type="text"></p>',
+    );
+    expect(out.innerHTML).toBe("<p>a</p><p></p><p>b</p>");
+  });
+
+  it("keeps one blank line between paragraphs of unwrapped containers", () => {
+    const out = parse("<section><p>a</p><p>&nbsp;</p></section><section><p>&nbsp;</p><p>b</p></section>");
+    expect(out.innerHTML).toBe("<p>a</p><p>&nbsp;</p><p>b</p>");
+  });
+
   it("keeps one blank line between two Word lists", () => {
     const out = parse(rawFixtures.wordMac);
     const ul = out.querySelector("ul");

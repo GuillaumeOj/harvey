@@ -139,6 +139,16 @@ async function programmaticLatency(editor: HarveyEditor, position: LatencyPositi
   return { position, processing: summarise(processing), paint: summarise(paint) };
 }
 
+/**
+ * Idle frame intervals. The autosave the last document change scheduled is run first (and its panel update painted):
+ * left pending, it would fire during the measure and serialise the document inside the "idle" frames.
+ */
+async function idleFrameIntervals(autosave: Autosave) {
+  autosave.flush();
+  await afterPaint();
+  return measureFrameIntervals();
+}
+
 export async function runSelfTest(
   editor: HarveyEditor,
   autosave: Autosave,
@@ -147,7 +157,7 @@ export async function runSelfTest(
   progress("Cadence d'affichage, document vide");
   editor.replaceBlocks(editor.document, [{ type: "paragraph" }]);
   await afterPaint();
-  const displayEmpty = await measureFrameIntervals();
+  const displayEmpty = await idleFrameIntervals(autosave);
   const paste: PasteResult[] = [];
   for (const fixture of pasteFixtures()) {
     progress(`Collage : ${fixture.source}`);
@@ -156,7 +166,7 @@ export async function runSelfTest(
   progress("Chargement du document de 50 pages");
   const fixture = await loadFixture(editor);
   progress("Cadence d'affichage, document de 50 pages");
-  const displayFixture = await measureFrameIntervals();
+  const displayFixture = await idleFrameIntervals(autosave);
   const latency: LatencyRow[] = [];
   for (const position of LATENCY_POSITIONS) {
     progress(`Latence (${position}) : ${LATENCY_SAMPLES} insertions`);
