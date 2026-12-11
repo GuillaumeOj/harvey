@@ -7,23 +7,36 @@ use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tracing::level_filters::LevelFilter;
+use tracing_subscriber::filter::Targets;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 
 /// Name of the environment variable that sets the log level (`error`, `warn`, `info`, `debug`, `trace`, `off`).
 pub const LOG_ENV: &str = "HARVEY_LOG";
 
+/// The most a crate outside Harvey may log. Dependencies log their own payloads at `info` and below (rmcp: whole
+/// JSON-RPC requests and results at `debug`), which would put personal values in the logs (NFR-02).
+const THIRD_PARTY_MAX: LevelFilter = LevelFilter::WARN;
+
 static LOGGING: AtomicBool = AtomicBool::new(false);
 
 /// Installs the stderr logger for the binary `target`. The level comes from `HARVEY_LOG` (default `info`; an
-/// unknown value falls back to `info`). Calling it again, or after another subscriber is set, does nothing.
+/// unknown value falls back to `info`) and applies to Harvey's crates; other crates log `warn` and above at most.
+/// Calling it again, or after another subscriber is set, does nothing.
 pub fn init(target: &'static str) {
     let level = std::env::var(LOG_ENV)
         .ok()
         .and_then(|v| LevelFilter::from_str(v.trim()).ok())
         .unwrap_or(LevelFilter::INFO);
+    let filter = Targets::new()
+        .with_target("harvey", level)
+        .with_default(level.min(THIRD_PARTY_MAX));
     let installed = tracing_subscriber::fmt()
         .with_max_level(level)
         .with_writer(std::io::stderr)
         .with_ansi(false)
+        .finish()
+        .with(filter)
         .try_init()
         .is_ok();
     if installed {

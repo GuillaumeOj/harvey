@@ -186,7 +186,7 @@ transparent in serde, sqlx and TypeScript (`number`), with `checked_add` / `chec
 - Logs carry entity names, ids, counts and error kinds or keys only: never field values, rich text, search queries,
   file names or paths.
 - `telemetry::init(target)` logs to stderr only (stdout is the MCP channel), level from `HARVEY_LOG` (default
-  `info`), no file sink. `telemetry::install_panic_hook()` logs where a panic happened and the thread name, never the
+  `info`) for Harvey's crates, `warn` at most for the others (rmcp logs whole requests at `debug`), no file sink. `telemetry::install_panic_hook()` logs where a panic happened and the thread name, never the
   payload. Both are the first lines of `main` in `harvey-mcp` and `harvey-bench`.
 
 ## IPC (`harvey-app`)
