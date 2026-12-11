@@ -17,7 +17,8 @@ export function slashMenuItems(editor: HarveyEditor, query: string): DefaultReac
   // those of the last basic block found; when none is, the callout ends the menu.
   const keyOf = (item: DefaultReactSuggestionItem) => (item as { key?: string }).key;
   const anchorKey = CALLOUT_AFTER_KEYS.find((key) => items.some((item) => keyOf(item) === key));
-  const anchor = items.findIndex((item) => keyOf(item) === anchorKey);
+  // No anchor key found: -1, not `findIndex(... === undefined)` (which would match an item that has no key).
+  const anchor = anchorKey === undefined ? -1 : items.findIndex((item) => keyOf(item) === anchorKey);
   const callout: DefaultReactSuggestionItem = {
     title: "Encadré",
     subtext: "Information, attention, succès ou erreur",

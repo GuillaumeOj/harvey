@@ -2,11 +2,12 @@ import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import type { AutosaveSnapshot } from "../editor/autosave";
 import { AUTOSAVE_DELAY_MS } from "../editor/autosave";
+import type { FileDropBlocked } from "../editor/guards";
 import type { LiveLatencySnapshot } from "../perf/live";
 import { type FrameIntervals, looksThrottled, THROTTLED_MEDIAN_MS } from "../perf/stats";
 import type { LatencyRow } from "../self-test/report";
 import { clipboardPreview, type PasteReport } from "./clipboard";
-import type { DragSnapshot, DropRecord } from "./drag-tracking";
+import type { DragSnapshot } from "./drag-tracking";
 
 export type ClipboardKind = "text/html" | "text/plain";
 
@@ -65,7 +66,7 @@ function DisplayRate({ display }: { display: FrameIntervals | undefined }) {
 }
 
 /** « Files, text/uri-list (2 fichiers) »: the types of a drop and its file count, never a name or a path. */
-function DropTypes({ drop }: { drop: DropRecord | undefined }) {
+function DropTypes({ drop }: { drop: FileDropBlocked | undefined }) {
   if (!drop) return <span className="text-muted-foreground">aucun</span>;
   const files = drop.files > 0 ? ` (${drop.files} fichier${drop.files > 1 ? "s" : ""})` : "";
   return (

@@ -4,7 +4,15 @@ import { formatDate } from "./serialise";
 
 describe("isIsoDate", () => {
   it("accepts calendar dates, leap days included", () => {
-    for (const value of ["2027-03-12", "2028-02-29", "2000-02-29", "1999-12-31", "0050-06-01"]) {
+    for (const value of [
+      "2027-03-12",
+      "2028-02-29",
+      "2000-02-29",
+      "1999-12-31",
+      "0050-06-01",
+      "0000-02-29",
+      "0004-02-29",
+    ]) {
       expect(isIsoDate(value), value).toBe(true);
     }
   });
@@ -17,6 +25,7 @@ describe("isIsoDate", () => {
       "2027-02-30",
       "2027-02-29",
       "1900-02-29",
+      "0100-02-29",
       "2027-13-01",
       "2027-00-10",
       "2027-04-31",

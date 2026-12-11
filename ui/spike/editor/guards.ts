@@ -186,14 +186,17 @@ function isInternalDrag(dom: HTMLElement): boolean {
  * Cancels a file drop: no default (WebKit would navigate the view to the file), no other handler, and tells the panel.
  * The event goes up from `dom` so a listener on the editor container or the document sees it.
  */
+/** Types and file count of a drag, never names or paths. */
+export function describeTransfer(transfer: DataTransfer | null | undefined): FileDropBlocked {
+  return { types: Array.from(transfer?.types ?? []), files: transfer?.files?.length ?? 0 };
+}
+
 function blockFileDrop(event: DragEvent, dom: HTMLElement): void {
   event.preventDefault();
   event.stopPropagation();
-  const detail: FileDropBlocked = {
-    types: Array.from(event.dataTransfer?.types ?? []),
-    files: event.dataTransfer?.files?.length ?? 0,
-  };
-  dom.dispatchEvent(new CustomEvent(FILE_DROP_BLOCKED_EVENT, { detail, bubbles: true }));
+  dom.dispatchEvent(
+    new CustomEvent(FILE_DROP_BLOCKED_EVENT, { detail: describeTransfer(event.dataTransfer), bubbles: true }),
+  );
 }
 
 export const pasteGuard = createExtension({

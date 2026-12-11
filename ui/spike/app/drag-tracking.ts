@@ -3,18 +3,17 @@
  * `DataTransfer` types of the last drop and of the last cancelled file drop (types and a file count, never a name or a
  * path), and says whether the last drag of a block changed the document order.
  */
-import { FILE_DROP_BLOCKED_EVENT, type FileDropBlocked } from "../editor/guards";
+import { describeTransfer, FILE_DROP_BLOCKED_EVENT, type FileDropBlocked } from "../editor/guards";
 
 /** What a drop carried: the `DataTransfer` types and how many files (names are never read). */
-export type DropRecord = FileDropBlocked;
 
 export type DragSnapshot = {
   dragStarts: number;
   /** Drops that reached the page, anywhere in the window (a cancelled file drop counts as well). */
   drops: number;
   fileDropsBlocked: number;
-  lastDrop: DropRecord | undefined;
-  lastBlockedDrop: DropRecord | undefined;
+  lastDrop: FileDropBlocked | undefined;
+  lastBlockedDrop: FileDropBlocked | undefined;
   /** Whether the last drag started from a block handle changed the order of the blocks; undefined before any. */
   blockMoved: boolean | undefined;
 };
@@ -36,10 +35,6 @@ export function blockOrder(blocks: readonly BlockLike[], parent = ""): string[] 
     `${parent}/${block.id}`,
     ...blockOrder(block.children ?? [], `${parent}/${block.id}`),
   ]);
-}
-
-function record(transfer: DataTransfer | null): DropRecord {
-  return { types: Array.from(transfer?.types ?? []), files: transfer?.files?.length ?? 0 };
 }
 
 /**
@@ -86,7 +81,7 @@ export function attachDragTracking(
   win.addEventListener(
     "drop",
     (event) => {
-      update({ drops: state.drops + 1, lastDrop: record(event.dataTransfer) });
+      update({ drops: state.drops + 1, lastDrop: describeTransfer(event.dataTransfer) });
       if (orderBefore) setTimeout(settleBlockDrag, 0);
     },
     { capture: true, signal },

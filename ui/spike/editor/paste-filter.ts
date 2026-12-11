@@ -127,8 +127,14 @@ function styleFlags(style: string): StyleFlags {
   const decoration = `${decls.get("text-decoration") ?? ""} ${decls.get("text-decoration-line") ?? ""}`;
   if (decoration.includes("underline")) flags.underline = true;
   if (decoration.includes("line-through")) flags.strike = true;
+  // The `font` shorthand carries weight and style too: `bold italic 12px Arial`.
+  const shorthand = decls.get("font") ?? "";
+  if (shorthand) {
+    if (/(^|\s)(bold|bolder|[6-9]00)(\s|$)/.test(shorthand)) flags.bold = true;
+    if (/(^|\s)(italic|oblique)(\s|$)/.test(shorthand)) flags.italic = true;
+  }
   // Cocoa (TextEdit, Notes, Pages) names the bold/italic face in the font family, e.g. 'Helvetica-Bold'.
-  const family = decls.get("font-family") ?? decls.get("font") ?? "";
+  const family = decls.get("font-family") ?? shorthand;
   if (/-(bold|black|heavy|semibold)/.test(family)) flags.bold = true;
   // The face may combine weight and slant: 'Helvetica-BoldOblique', 'Times-BoldItalic', 'Avenir-LightOblique'.
   if (/-\w*(italic|oblique)|bolditalic/.test(family)) flags.italic = true;
@@ -179,6 +185,17 @@ function wrapContent(el: Element, tag: string, skip?: string): void {
   const targets = name === "ul" || name === "ol" ? el.querySelectorAll(":scope > li") : el.querySelectorAll("td, th");
   for (const target of Array.from(targets)) {
     if (target.hasChildNodes() && !(skip && target.matches(skip))) wrapChildren(target, tag);
+  }
+}
+
+/** Content the source does not show (`hidden`, inline `display: none`) must not appear once the styles are dropped. */
+function dropHidden(doc: Document): void {
+  for (const el of Array.from(doc.body.querySelectorAll("[hidden], [style]"))) {
+    if (!el.isConnected) continue;
+    const style = el.getAttribute("style") ?? "";
+    if (el.hasAttribute("hidden") || (/display/i.test(style) && parseDeclarations(style).get("display") === "none")) {
+      el.remove();
+    }
   }
 }
 
@@ -448,6 +465,7 @@ function sanitiseNode(node: Node): void {
 /** Sanitises clipboard HTML for the editor. See the module comment for what is kept. */
 export function filterPastedHtml(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
+  dropHidden(doc);
   normaliseStyles(doc);
   normaliseWordLists(doc);
   normaliseListShapes(doc);
