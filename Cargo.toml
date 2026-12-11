@@ -33,6 +33,11 @@ thiserror = { version = "=2.0.21" }
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
 libc = { version = "=0.2.191" }
 tempfile = { version = "=3.27.0" }
+# Ids and time (harvey-db). Exact pins; no serde features: harvey-db writes its own impls.
+uuid = { version = "=1.29.3", default-features = false, features = ["std", "v7"] }
+jiff = { version = "=1.0.3" }
+# Property tests (harvey-db dev-dependency). Exact pin.
+proptest = { version = "=1.12.0" }
 # MCP server SDK. Exact pin; no default features (they pull chrono, RUSTSEC-2026-0543).
 rmcp = { version = "=3.12.0", default-features = false, features = ["server", "macros", "transport-io"] }
 
