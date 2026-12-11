@@ -79,7 +79,7 @@ impl From<DbError> for CoreError {
             DbError::SchemaMismatch { .. } | DbError::NotInitialised => Self::SchemaMismatch,
             DbError::Sqlite { code, constraint } => from_sqlite(code, constraint.as_deref()),
             other => {
-                tracing::error!(kind = ?std::mem::discriminant(&other), "unmapped database error");
+                tracing::error!(error = %other, "unmapped database error");
                 Self::Internal
             }
         }

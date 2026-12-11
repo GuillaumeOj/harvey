@@ -27,7 +27,8 @@ pub fn init(target: &'static str) {
         .try_init()
         .is_ok();
     if installed {
-        LOGGING.store(true, Ordering::Release);
+        // At `off` the tracing line is dropped, so the hook keeps its stderr fallback.
+        LOGGING.store(level != LevelFilter::OFF, Ordering::Release);
         tracing::debug!(binary = target, "logging started");
     }
 }

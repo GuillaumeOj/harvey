@@ -16,6 +16,7 @@ fn cargo_tree() -> Option<String> {
             "normal",
             "--prefix",
             "depth",
+            "--no-dedupe",
             "--locked",
         ])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
