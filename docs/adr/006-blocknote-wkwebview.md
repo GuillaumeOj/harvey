@@ -18,12 +18,13 @@ and to drops before the page sees them.
 Spike #29 built a dev-only screen (`ui/spike/`, outside `ui/src`, never in the production build) with the
 prototypes the spec asks for, an in-app self-test and a runbook for the checks that need a human at a keyboard.
 
-**Status of the evidence.** Everything that a program can check was checked: 129 Vitest tests in 17 files pass
+**Status of the evidence.** Everything that a program can check was checked: 152 Vitest tests in 18 files pass
 (jsdom), the spike and the production builds succeed, and `tauri.md` reads the pinned Tauri, wry and muda sources.
-The agent sandbox has no window server, so the in-app self-test (CSP violations in the real WKWebView, the
-fixture timings, the synthetic pastes) and every manual check are **not run yet**. They are marked
-**PENDING MANUAL RUN** below. This ADR is therefore **Proposed**, with a provisional recommendation
-(ADR-004 / ADR-005 precedent).
+The agent sandbox has no window server. The user ran the in-app self-test once (run 1, 2026-12-11, macOS 26.0, see
+Manual session runs): CSP, the paste fixtures and the render time are in; its latency numbers are discarded (a
+measurement artefact), and the manual pastes failed on the diagnostic panel, not on the editor. Both are fixed and
+need a second run. Every other manual check is **not run yet**. Those rows are marked **PENDING MANUAL RUN** below.
+This ADR is therefore **Proposed**, with a provisional recommendation (ADR-004 / ADR-005 precedent).
 
 ## Decision
 
@@ -48,7 +49,9 @@ The three conditions (each is a manual check that can flip the decision):
    to swallow in-page HTML5 drags (`tauri.md` §3). The workaround, `dragDropEnabled: false`, has a cost for Finder
    file drops (see Consequences, #79/#80).
 3. **p95 typing latency < 50 ms on the 50-page fixture** at the start, middle, end and in a table (runbook § 6), on
-   the reference Mac or a stated machine. A programmatic estimate comes from the self-test; the real figure from typing.
+   the reference Mac or a stated machine, plugged in, Low Power Mode off. The measure is keystroke → just after the
+   next paint (`paint.p95`, report schema 2). A programmatic estimate comes from the self-test; the real figure from
+   typing.
 
 ### Pinned versions
 
@@ -65,8 +68,8 @@ if any `@blocknote/xl-` name appears in `ui/package.json` or `bun.lock`.
 ## Results
 
 Source: **A** = self-test (in the app), **V** = Vitest (jsdom), **M** = manual runbook, **S** = Tauri source reading,
-**B** = build. macOS versions: the issue asks for 14 and 26. None has been run yet; the runbook is run on whatever the
-user has, and a version not run stays an open question. The drafting machine is macOS 27.0.1 (build 26A434), where no
+**B** = build. macOS versions: the issue asks for 14 and 26. The self-test ran once on macOS 26.0 (run 1); the runbook
+is run on whatever the user has, and a version not run stays an open question. The drafting machine is macOS 27.0.1 (build 26A434), where no
 window can be shown.
 
 | Check | Source | Result | macOS 14 | macOS 26 |
@@ -77,13 +80,13 @@ window can be shown.
 | Paste filter: remote, `data:`, `blob:`, `file:` images dropped, alt text kept | V | Pass | n/a | n/a |
 | Paste filter: `javascript:`, `file:`, `http:`, relative links lose the link, keep the text; `https`, `mailto`, `tel`, `harvey` kept | V | Pass | n/a | n/a |
 | Paste filter: script, style, iframe, object, embed, form, comments, event handlers removed | V | Pass | n/a | n/a |
-| 9 paste fixtures (the spec says 10 sources; the hostile one is the ninth) through the editor's paste path: no image block, no disallowed link, structure kept | V (jsdom) | Pass | n/a | n/a |
-| Same 9 fixtures in the real WKWebView | A | **PENDING MANUAL RUN** | pending | pending |
-| Zero CSP violations with the production CSP | A | **PENDING MANUAL RUN** | pending | pending |
+| 11 paste fixtures (the spec's 10 sources, Word twice: legacy `mso` HTML and the WebKit shape, plus the hostile one) through the editor's paste path: no image block, no disallowed link, no colour, no run of empty paragraphs, structure kept | V (jsdom) | Pass | n/a | n/a |
+| Same fixtures in the real WKWebView | A | Run 1: 10 / 10 pass (before `word-mac-webkit` existed); 11 **PENDING** run 2 | pending | Pass (10 / 10) |
+| Zero CSP violations with the production CSP | A | Pass (run 1: 0 violations) | pending | Pass |
 | `mention` and `date` render, insert from `@`, serialise to JSON and text | V | Pass | n/a | n/a |
-| 50-page fixture: size and render time | V (size), A (time) | Size known; render time **PENDING MANUAL RUN** | pending | pending |
-| Programmatic latency p50 / p95 (200 insertions at start, middle, end, table) | A | **PENDING MANUAL RUN** | pending | pending |
-| Real paste from Word, Pages, Safari, Chrome, Google Docs, Notes, TextEdit, plain text | M | **PENDING MANUAL RUN** | pending | pending |
+| 50-page fixture: size and render time | V (size), A (time) | 2 270 blocks, editor JSON 794 769 bytes (gzip 134 978), render 630 ms (run 1) | pending | 630 ms |
+| Programmatic latency, processing and paint p50 / p95 (200 insertions at start, middle, end, table), idle frame interval | A | Run 1 discarded (artefact, see Manual session runs); **PENDING** run 2 | pending | pending |
+| Real paste from Word, Pages, Safari, Chrome, Google Docs, Notes, TextEdit, plain text | M | Run 1: blocked by the clipboard panel (fixed); **PENDING** run 2 | pending | pending |
 | Dead keys, long-press accents, `Option` combinations | M | **PENDING MANUAL RUN** | pending | pending |
 | Japanese (Romaji, Kana) and Pinyin IME, also during autosave | M | **PENDING MANUAL RUN** | pending | pending |
 | Dictation, autocorrect, spell-check, emoji picker | M | **PENDING MANUAL RUN** | pending | pending |
@@ -93,9 +96,47 @@ window can be shown.
 | `⌘B` `⌘I` `⌘U` `⌘K`, `/` menu, Markdown shortcuts | M | **PENDING MANUAL RUN** | pending | pending |
 | Real typing latency at start, middle, end, table | M | **PENDING MANUAL RUN** | pending | pending |
 
-Self-test report: not committed. The report (`self-test-report-<macos>.json`, shape in `api-contract.md` §3) was not
-produced because the app could not be launched from the agent sandbox (no window server, see `tauri.md` §4). The user
-runs it at the start of the manual session (runbook § 1) and the file is committed with the results.
+Self-test reports: `evidence/006-blocknote/self-test-report-macos26.0.json` (run 1, schema 1). Its latency rows are
+invalid (`evidence/006-blocknote/self-test-runs.md`); the file is kept as produced. Run 2 adds
+`self-test-report-macos26.0-run2.json` (schema 2, shape in `api-contract.md` §3).
+
+## Manual session runs
+
+### Run 1: 2026-12-11, macOS 26.0, `spike:app`
+
+Self-test only (runbook § 1), then a first try at the manual pastes (§ 2). Machine, power source and display rate were
+not noted.
+
+- CSP: 0 violations. Paste fixtures: 10 / 10 pass. 50-page fixture: 2 270 blocks, render 630 ms. Autosave:
+  serialise p95 4 ms, but over 1 run only (not a percentile).
+- **Latency: discarded.** All four positions report p50 67 ms, p95 68 ms, max 68 to 73 ms, with 200 samples each.
+  That is exactly 2 frames at 30 fps (or 4 at 60 Hz). Schema 1 waited for a double `requestAnimationFrame` and every
+  sample started right after a frame (the previous sample's), so each one measured the frame clock, not the editor.
+  It cannot tell a 30 fps throttle (Low Power Mode, thermal) from a real 33 ms frame with the 50-page document
+  loaded. Fix (schema 2): each sample reports `processing` (start → editor work plus a forced layout) and `paint`
+  (one animation frame, then a task: just after the paint); programmatic samples start after a random 0 to 16 ms
+  wait; the report adds the idle frame interval on the empty and on the 50-page document (`display`), and the panel
+  flags a median above 20 ms. The runbook now asks for the Mac on mains power, Low Power Mode off, and the display rate.
+- **Manual pastes: blocked.** Pasting a real document (about 80 paragraphs, one image; about 73 KB of `text/html`)
+  slowed the app and the clipboard could not be displayed. In jsdom the filter takes about 18 ms on that size (73 KB in,
+  6 KB out) and the whole paste about 60 ms (79 blocks), so the editor is not the likely cause. The « Presse-papiers »
+  panel put the full raw HTML, one huge line with a base64 image, in a `<textarea>`, and the 50-page document was
+  still loaded. Fix: the panel shows each type with its size and a preview of at most 20 000 characters with every
+  `data:` URI replaced by `data:… (N o)`; « Copier text/html » and « Copier text/plain » copy the full elided text for
+  `pbpaste`; the last paste reports filter time, time to paint, raw and filtered HTML sizes and blocks added. The
+  runbook now asks for « Document vide » before § 2 and short fictional documents only. The capture held personal
+  data: nothing from it is in the repository.
+- **Finding: real Word for Mac HTML is not `mso` HTML.** WKWebView receives Word's clipboard converted by WebKit from
+  RTF / web archive: `<head><meta charset="UTF-8"></head>`, then `<p>` and `<span>` with full computed inline styles
+  (`caret-color`, `color: rgb(255, 255, 255)` from dark mode, `font-*`, `-webkit-text-stroke-width`…), `<strong>`,
+  `<u>`, `<span class="Apple-converted-space">`, tabs in spans, `<a id="_Hlk…"></a>` bookmark anchors, empty
+  `<p> </p>` spacers and a leading `<p><img src="data:image/png;base64,…"></p>`. The old fixture is kept as
+  `word-mso-legacy` (Word for Windows, older Word for Mac, Outlook); `word-mac-webkit` reproduces the new shape with
+  fictional content. The document had no list: how WebKit renders Word's RTF lists is not known (not checked in the
+  WebKit sources) and is a manual check of run 2 (runbook § 2, Word row).
+
+To re-run (run 2): the self-test (§ 1, schema 2, with machine, power and display noted), the manual pastes (§ 2), and
+the live latency with the display cadence (§ 6). Then the rest of the runbook.
 
 ## Block set
 
@@ -145,6 +186,11 @@ Hooks into BlockNote (`ui/spike/editor/guards.ts`):
   would strip the `data-*` attributes that mentions, dates and callouts need. It is still safe against media (the
   schema has none) and against bad links (the link guard), but another app could forge that clipboard type. #50 decides
   whether to keep this trust or to filter it with a variant of the allowlist that keeps those attributes.
+
+- **Empty paragraphs.** Word for Mac (through WebKit) separates sections with empty `<p> </p>` and its dropped
+  leading image leaves an empty paragraph. The filter keeps one empty paragraph per run (a blank line the author
+  meant) and drops empty paragraphs at the start or end of their container. A paragraph is empty when it holds only
+  spaces, `&nbsp;`, `<br>` and empty inline wrappers; one with a checkbox, a rule, a table or a list is not.
 
 - **Files on the clipboard.** Spreadsheets (Excel, Numbers) always put an image of the cells next to `text/html`
   (WebKit lists it as `Files`); Word and Pages may too. `text/html` is therefore filtered and pasted whatever `Files`
@@ -197,14 +243,16 @@ two spaces, prefixes `-`, `1.`, `[ ]`, `[x]` (each followed by a space), tab-sep
 
 - **50-page fixture** (seeded, in code: `ui/spike/fixtures/generate.ts`, seed 29): 25 540 words, 2 270 blocks (20 tables).
   Serialised from the generated blocks, **before** BlockNote adds ids and default props: JSON 508 996 bytes (gzip
-  64 389), plain text 200 748 bytes. The editor's own JSON, which the self-test reports, is larger; its figure is
-  **PENDING MANUAL RUN** along with the render time.
+  64 389), plain text 200 748 bytes. The editor's own JSON (run 1): 794 769 bytes (gzip 134 978); render 630 ms on
+  macOS 26.0 (machine not noted).
 - **Autosave** (simulated, 800 ms debounce, in memory, no IPC): serialising JSON and text of that document is measured
-  by the self-test (`autosave.p95SerializeMs`) and shown live in the diagnostic panel. **PENDING MANUAL RUN.**
+  by the self-test (`autosave.p95SerializeMs`) and shown live in the diagnostic panel. Run 1: 4 ms, from a single
+  save; a real p95 needs the live panel while typing (run 2).
   Consequence for #52: the cost grows with the document, so serialise off the typing path (after a debounce, never on
   each key) and consider `requestIdleCallback`.
-- **Typing and programmatic latency**: instrument and procedure ready (`ui/spike/perf/`), numbers **PENDING MANUAL RUN**.
-  Target: p95 < 50 ms. Machine to state: model, memory, macOS version.
+- **Typing and programmatic latency**: instrument and procedure ready (`ui/spike/perf/`). Run 1's numbers are discarded
+  (see Manual session runs); **PENDING** run 2. Target: `paint.p95` < 50 ms. Machine to state: model, memory, macOS
+  version, power source, display rate; the report's `display` block shows a throttled display.
 - **Bundle** (spike build, not shipped): the editor chunk is 1 290 kB (399 kB gzip) plus lazy Shiki grammars, each loaded
   on demand. The production bundle is unchanged (`check-no-spike`). #50 should measure the production cost and keep
   `@blocknote/code-block` lazy-loaded.
@@ -220,7 +268,8 @@ The production CSP is unchanged by the spike. `spike:app` selects exactly `app.s
   `style` attributes for positioning).
 - **`img-src 'self' data: asset:`** allows `data:` images; the schema has no image block and the paste filter drops
   them, so no `<img>` should ever be created. The self-test checks that no remote request is made.
-- The runtime check (a `securitypolicyviolation` listener installed before the editor mounts) is **PENDING MANUAL RUN**.
+- The runtime check (a `securitypolicyviolation` listener installed before the editor mounts): 0 violations in run 1
+  (macOS 26.0), including the paste fixtures and the 50-page document.
 
 ## Keyboard
 
@@ -321,7 +370,8 @@ By issue:
   check (runbook rows 4, 6, 7). Rule to adopt: never replace or re-set the editor content while a composition is in
   progress; save from `editor.document`, not by re-rendering; keep the `updated_at` handshake outside the typing path.
 - **#53 (fixture, latency)**: reuse `ui/spike/fixtures/generate.ts` (seeded, deterministic) and `ui/spike/perf/`; the live
-  panel reports p50/p95/max per position.
+  panel reports processing p95 and paint p50/p95/max per position, and measures the idle frame interval; keep both
+  ends (processing, paint) and the frame interval in #53's benchmark, never a double `requestAnimationFrame`.
 - **#79 / #80 (file drops)**: see Drag and drop. The choice of `dragDropEnabled` for the editor window decides how file links are dropped; **do
   not ship the editor window with the default before the manual result is in**.
 - **#40 (app menu)**: undo/redo items per Keyboard; accelerators for `⌘T`, `⌘N`, `⌘,`.
@@ -353,14 +403,15 @@ a different editing core, and the ADR would be reopened with a new spike.
 
 - Prototype: `ui/spike/` (screen `ui/spike/editor.html`, editor `ui/spike/editor/`, fixtures `ui/spike/fixtures/`,
   instrument `ui/spike/perf/`, self-test `ui/spike/self-test/`); guard `ui/scripts/check-no-spike.ts`.
-- Tests: `bun run --cwd ui test`: 17 files, 129 tests, all pass (paste filter 31, serialiser 11, guards 17, schema,
-  autosave, fixtures, self-test twin, xl guard, JSON sample, app smoke test, no-spike check).
+- Tests: `bun run --cwd ui test`: 18 files, 152 tests, all pass (spike: paste filter 36, guards 17, self-test twin 12,
+  serialiser 11, latency statistics 11, clipboard preview 8, app 4, schema, autosave, fixtures, xl guard, JSON sample,
+  no-spike check; the rest is `src`).
 - `docs/adr/evidence/006-blocknote/tauri.md`: how to run, the CSP the run uses, default menu, drop handler (back).
 - `docs/adr/evidence/006-blocknote/licences.md`: the 88 packages added with licence and size.
 - `docs/adr/evidence/006-blocknote/json-sample.json` and `json-sample.md`: the JSON shape and its stability notes.
 - `docs/adr/evidence/006-blocknote/manual-runbook.md`: the user's session (≤ 1 h) and the results table to fill.
-- Self-test report: **not produced** (no window server in the agent sandbox); `self-test-report-<macos>.json` is added
-  by the manual session.
+- Self-test reports: `docs/adr/evidence/006-blocknote/self-test-report-macos26.0.json` (run 1, latency invalid, see
+  `self-test-runs.md` next to it); run 2 adds `self-test-report-macos26.0-run2.json`.
 - Run it: `bun install --frozen-lockfile && bun run spike:app` from the repository root.
 
 ## Open questions
@@ -376,3 +427,5 @@ a different editing core, and the ADR would be reopened with a new spike.
 7. **`http:` links**: keep dropping them with a notice, or amend §6.10 (not proposed).
 8. **Theming**: done, the `ui` review is in Theming; its #50 points are in `theming-review.md`. A look in a window is still to do.
 9. **Collaboration peers** (`yjs` and friends are optional peer dependencies of `@blocknote/core`, not installed): not needed for v1.
+10. **Word for Mac lists through WebKit**: the shape of a Word list once WebKit has converted the RTF is unknown
+    (run 1's document had none). Run 2 checks it (runbook § 2); the filter has no rule for it yet.

@@ -36,8 +36,11 @@ Shown in the spike screen, copied by « Copier le rapport », committed as
 `docs/adr/evidence/006-blocknote/self-test-report.json` (one per machine/OS: `self-test-report-<macos>.json`).
 
 ```ts
+type Summary = { n: number; p50: number; p95: number; max: number }; // ms, rounded to 0.1
+type FrameIntervals = { n: number; medianMs: number; p95Ms: number }; // deltas between idle animation frames
+
 type SelfTestReport = {
-  schema: 1;
+  schema: 2;
   ranAt: string;                    // ISO 8601 UTC
   userAgent: string;
   blocknote: Record<string, string>; // package → exact version
@@ -53,9 +56,29 @@ type SelfTestReport = {
     notes: string[];
   }[];
   fixture: { words: number; blocks: number; jsonBytes: number; jsonGzipBytes: number; textBytes: number; renderMs: number };
-  latency: { position: "start" | "middle" | "end" | "table"; n: number; p50: number; p95: number; max: number }[];
+  latency: {
+    position: "start" | "middle" | "end" | "table";
+    processing: Summary;             // start → editor work done + forced layout read
+    paint: Summary;                  // start → just after the next frame is painted; pass: paint.p95 < 50
+  }[];
+  display: { empty: FrameIntervals; fixture: FrameIntervals }; // ~60 idle frames, empty doc and 50-page doc
   autosave: { runs: number; p95SerializeMs: number };
 };
 ```
 
-The live typing-latency panel shows the same `latency` shape for the manual measurement.
+Timing (schema 2):
+
+- **start**: the `keydown` of the keystroke (live panel; `beforeinput` when there is no keydown) or the
+  `insertInlineContent` call (self-test). Each programmatic sample starts after a random 0–16 ms wait, so samples are
+  not aligned on a frame.
+- **processing** ends after the editor's work and a forced layout (`view.dom.getBoundingClientRect()`). Live: in the
+  microtask after the `input` event (ProseMirror's MutationObserver flush has run), or at the next animation frame
+  when no `input` comes.
+- **paint** ends in the task queued (MessageChannel, else `setTimeout(0)`) from the next animation frame, i.e. just
+  after that frame is painted. Schema 1 used a double `requestAnimationFrame`, which rounded every sample up to whole
+  frames: its latency numbers are not comparable and are discarded.
+- **display**: a median idle interval above 20 ms means the display runs below 50 fps (Low Power Mode, thermal
+  throttling, or slow frames); paint latencies then follow that cadence. The panel flags it.
+
+The live typing-latency panel shows the same `latency` rows (processing p95, paint p50 / p95 / max) and measures
+`FrameIntervals` on demand (« Mesurer la cadence d'affichage »).

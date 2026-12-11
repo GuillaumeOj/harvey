@@ -16,9 +16,10 @@ déposer et raccourcis 10 min, latence 5 min.
 ### Applications à avoir sous la main
 
 Word pour Mac, Pages, Safari, Chrome, Google Docs (dans Chrome ou Safari), Notes, TextEdit. Pour chacune, préparez un
-document fictif de quelques lignes contenant : un titre, un paragraphe avec du **gras**, de l'*italique* et un lien
-`https://exemple.fr`, une liste à puces imbriquée sur deux niveaux, une liste numérotée, un tableau de 2 × 3, une
-image (n'importe quelle image libre de droits) et un lien `http://exemple.fr`. Dans Pages et Word, ajoutez aussi une
+**nouveau** document fictif **court** (une dizaine de lignes au plus) contenant : un titre, un paragraphe avec du **gras**, de l'*italique* et un lien
+`https://exemple.fr`, une liste à puces imbriquée sur deux niveaux, une liste numérotée, un tableau de 2 × 3, **une seule petite
+image** (une icône ou une capture de quelques centaines de pixels, libre de droits) et un lien `http://exemple.fr`.
+N'ouvrez pas un document existant pour le modifier : partez d'un document vide. Dans Pages et Word, ajoutez aussi une
 liste de cases à cocher si l'application le permet.
 
 Pour TextEdit, créez le document en texte enrichi (Format › Convertir au format texte enrichi, `⇧⌘T`). Pour
@@ -52,11 +53,19 @@ Laissez le terminal visible : un message d'erreur Rust s'y afficherait. Pour qui
 binaire de débogage, sans bundle `.app` (voir `tauri.md` §4) : si la dictée ou un IME se comporte bizarrement, notez-le
 dans le tableau, c'est une information.
 
-Notez avant de commencer :
+### Avant les mesures
 
-- la version de macOS (menu  › À propos de ce Mac) : _______________
-- le modèle du Mac et sa mémoire : _______________ (référence NFR-04 : MacBook Air M1, 8 Go)
-- le moniteur (fréquence) : _______________
+Les mesures de latence suivent la cadence de l'écran : un Mac bridé à 30 images par seconde double tous les chiffres.
+
+1. **Branchez le Mac sur le secteur.**
+2. **Désactivez le mode Économie d'énergie** : Réglages Système › Batterie › Mode Économie d'énergie : « Jamais » (ou
+   « Uniquement sur batterie », Mac branché). Vérifiez que l'icône de batterie n'est pas jaune.
+3. Fermez les applications lourdes inutiles (machines virtuelles, compilations, vidéo).
+4. Notez :
+   - la version de macOS (menu  › À propos de ce Mac) : _______________
+   - le modèle du Mac et sa mémoire : _______________ (référence NFR-04 : MacBook Air M1, 8 Go)
+   - l'écran utilisé et sa fréquence de rafraîchissement (Réglages Système › Moniteurs › Taux de rafraîchissement,
+     par exemple 60 Hz ou ProMotion 120 Hz) : _______________
 
 ## 1. Vérifications automatiques (5 min)
 
@@ -68,23 +77,37 @@ Notez avant de commencer :
    `26.0` par la vôtre) :
 
    ```sh
-   pbpaste > docs/adr/evidence/006-blocknote/self-test-report-macos26.0.json
+   pbpaste > docs/adr/evidence/006-blocknote/self-test-report-macos26.0-run2.json
    ```
+
+   Si ce fichier existe déjà, prenez le numéro suivant (`-run3`, …) : ne remplacez pas un rapport déjà envoyé.
 
 4. Renvoyez-moi ce fichier (ou collez son contenu dans la conversation). Il ne contient que des mesures et des
    résultats de collage sur des fixtures fictives.
 
-Attendu : `csp.violations` vide, tous les collages `pass: true`, `latency[].p95` < 50 ms.
-
-Ensuite, cliquez sur **Document vide** pour la suite.
+Attendu : `csp.violations` vide, tous les collages `pass: true`, `latency[].paint.p95` < 50 ms. Regardez aussi
+`display` : `empty.medianMs` et `fixture.medianMs` proches de 16,7 (60 Hz) ou de 8,3 (120 Hz). Une médiane au-dessus
+de 20 ms (par exemple 33,3) veut dire que l'affichage est bridé à 30 images par seconde ou que chaque image est lente :
+le panneau l'affiche en rouge sous le tableau de latence. Vérifiez alors le mode Économie d'énergie et relancez.
 
 ## 2. Collages depuis d'autres applications (15 min)
+
+**Avant de commencer, cliquez sur « Document vide ».** Le document de 50 pages chargé au § 1 ralentit chaque collage
+et fausse leur mesure.
+
+**N'utilisez que les documents de test fictifs et courts préparés au § 0.** Ne collez jamais un vrai document, un
+CV, un courrier ou un dossier, même « juste pour essayer » : le contenu du presse-papiers s'affiche dans le panneau et
+peut finir dans une fixture du dépôt.
 
 Pour chaque source du tableau ci-dessous :
 
 1. Dans la source, sélectionnez votre document de test entier et copiez-le (`⌘C`).
 2. Dans le spike, cliquez dans l'éditeur vide et collez avec `⌘V`. Faites aussi un collage via Édition › Coller.
-3. Vérifiez à l'œil, puis cliquez sur **Afficher le presse-papiers** pour voir les types reçus.
+3. Vérifiez à l'œil, puis cliquez sur **Afficher le presse-papiers** pour voir les types reçus et leur taille.
+4. Relevez la ligne d'état « Collage : N blocs en X ms (filtre Y ms) » : X va du début du collage à l'affichage, Y
+   est la part du filtre HTML. Pour un document de quelques lignes, X doit rester sous 100 ms ; s'il dépasse 500 ms,
+   notez-le avec les tailles « HTML brut → filtré » du panneau.
+5. Cliquez sur **Document vide** avant la source suivante.
 
 Attendu pour **chaque** source : la structure est gardée (titre, gras, italique, listes imbriquées, liste numérotée,
 tableau) ; **aucune image** n'apparaît ; le lien `https://exemple.fr` est gardé ; le lien `http://exemple.fr` perd son
@@ -93,7 +116,7 @@ colonne « Liens refusés » du diagnostic liste ce qui a été retiré).
 
 | Source | Particularité à regarder |
 | --- | --- |
-| Word pour Mac | listes imbriquées (Word les exporte comme des paragraphes `mso-list`), tableau, titres de styles |
+| Word pour Mac | listes imbriquées, tableau, titres de styles. WebKit convertit le presse-papiers de Word (RTF) en HTML à styles en ligne, sans `mso-list` : **regardez surtout si les listes arrivent en listes** (forme encore inconnue), et l'image, retirée |
 | Pages | gras et italique (Pages les exprime par la police `Helvetica-Bold`), listes |
 | Safari | une page web fictive ou un fichier HTML local avec titres, liens, tableau |
 | Chrome | idem, depuis un fichier HTML local |
@@ -107,13 +130,16 @@ colonne « Liens refusés » du diagnostic liste ce qui a été retiré).
 
 Si une source colle mal, remplacez la fixture du dépôt par une capture réelle :
 
-1. Collez dans le spike un document **fictif** de cette source, puis cliquez sur **Afficher le presse-papiers**.
-2. Dans la zone `text/html` : sélectionnez tout (`⌘A`), copiez (`⌘C`), puis dans un terminal :
+1. Collez dans le spike un document **fictif et court** de cette source (§ 0), puis cliquez sur **Afficher le
+   presse-papiers**. Le panneau n'affiche qu'un aperçu tronqué : ne copiez pas depuis l'aperçu.
+2. Cliquez sur **Copier text/html** (le texte complet, images `data:` remplacées par `data:… (N o)`), puis dans un
+   terminal :
 
    ```sh
-   pbpaste > ui/spike/fixtures/paste/word-mac.html   # ou pages, excel, safari, chrome, google-docs, notes, textedit
+   pbpaste > ui/spike/fixtures/paste/word-mac-webkit.html   # ou pages, excel, safari, chrome, google-docs, notes, textedit
    ```
 
+   Pour le texte brut, cliquez sur **Copier text/plain** et enregistrez-le de la même façon (`… .txt`).
 3. Relisez le fichier : il ne doit contenir **aucun** nom, chemin, adresse ou texte réel. Sinon, ne le gardez pas.
 4. Dites-moi que vous l'avez remplacé ; je relance les tests de collage dessus.
 
@@ -203,8 +229,12 @@ Cochez aussi : `@` ouvre la liste des mentions fictives ; `@date`, `@aujourd'hui
    - **Milieu** : dans le deuxième tiers (descendre avec la barre de défilement) ;
    - **Fin** : dans le dernier tiers (`⌘↓`) ;
    - **Tableau** : dans une cellule d'un des tableaux du document.
-4. Relevez n, p50, p95 et max de chaque ligne du tableau « Latence de frappe » (cible : p95 < 50 ms ; un p95 en rouge
-   dépasse la cible). Ne cliquez pas sur **Réinitialiser** entre deux positions : chaque ligne s'accumule séparément.
+4. Relevez n, « trait. p95 », « aff. p50 », « aff. p95 » et « aff. max » de chaque ligne du tableau « Latence de
+   frappe » (cible : aff. p95 < 50 ms ; un p95 en rouge dépasse la cible). « trait. » est le temps de l'éditeur seul,
+   « aff. » va jusqu'à l'affichage de l'image suivante. Ne cliquez pas sur **Réinitialiser** entre deux positions :
+   chaque ligne s'accumule séparément.
+5. Cliquez sur **Mesurer la cadence d'affichage** sans toucher au clavier ni à la souris, et relevez la ligne
+   « Cadence d'affichage au repos » (médiane et p95). En rouge : affichage bridé ou lent, à noter avec les latences.
 
 ## 7. Tableau des résultats
 
@@ -214,8 +244,10 @@ Une colonne par version de macOS testée (ajoutez-en une par version ; une versi
 | Vérification | macOS ______ | macOS ______ | Notes |
 | --- | --- | --- | --- |
 | Auto : violations CSP (0 attendu) | | | |
-| Auto : 9 collages de fixtures | | | |
-| Auto : p95 programmatique (début / milieu / fin / tableau, ms) | | | |
+| Mac (modèle, mémoire), écran (Hz), secteur, mode Économie d'énergie désactivé | | | |
+| Auto : 11 collages de fixtures | | | |
+| Auto : p95 programmatique « paint » (début / milieu / fin / tableau, ms) | | | |
+| Auto : cadence d'affichage au repos, `display.empty` / `display.fixture` (médiane, ms) | | | |
 | Collage Word pour Mac | | | |
 | Collage Pages | | | |
 | Collage Safari | | | |
@@ -247,10 +279,11 @@ Une colonne par version de macOS testée (ajoutez-en une par version ; une versi
 | 22 à 27 Raccourcis Markdown | | | |
 | 28 Collisions `⌘T` `⌘N` `⌘,` `⌘K` | | | |
 | Mentions et dates (`@`) | | | |
-| Latence : début (p95, ms) | | | |
-| Latence : milieu (p95, ms) | | | |
-| Latence : fin (p95, ms) | | | |
-| Latence : tableau (p95, ms) | | | |
+| Latence : début (aff. p95, ms) | | | |
+| Latence : milieu (aff. p95, ms) | | | |
+| Latence : fin (aff. p95, ms) | | | |
+| Latence : tableau (aff. p95, ms) | | | |
+| Cadence d'affichage au repos, document de 50 pages (médiane / p95, ms) | | | |
 
 Renvoyez-moi le tableau rempli, le rapport JSON du § 1 et toute remarque libre (un comportement étrange vaut
 autant qu'un échec). Je reporte tout dans l'ADR-006 et je le passe à **Accepted**.
