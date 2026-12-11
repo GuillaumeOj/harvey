@@ -104,6 +104,9 @@ fn run(args: &[String]) -> Result<(), String> {
                 r.parse::<usize>()
                     .map_err(|_| "--runs: not a number".to_owned())
             })?;
+            if runs == 0 {
+                return Err("--runs: must be at least 1".to_owned());
+            }
             let dir = parsed
                 .optional("--dir")
                 .map_or_else(std::env::temp_dir, PathBuf::from);
@@ -190,7 +193,10 @@ fn load_or_create_recovery_key(path: &Path) -> Result<RecoveryKey, SpikeError> {
         return RecoveryKey::decode(&read_key_file(path)?);
     }
     let key = RecoveryKey::generate()?;
-    write_key_file(path, &format!("{}\n", key.encode().as_str()))?;
+    write_key_file(
+        path,
+        &Zeroizing::new(format!("{}\n", key.encode().as_str())),
+    )?;
     eprintln!(
         "generated a new recovery key in {} ({key:?})",
         path.display()

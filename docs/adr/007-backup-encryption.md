@@ -68,7 +68,7 @@ MB/s are medians of 3 runs, whole process (hashing, archive, encryption,
 | --- | --- | --- |
 | Security and misuse resistance (nonces) | Nonces are internal to age: a fresh random file key per file, STREAM nonces derived from a chunk counter and a last-chunk flag. No caller-supplied nonce, so no nonce reuse is possible from Harvey's code. The header MAC covers every stanza, the custom one included. | Harvey generates the 7-byte nonce prefix, the 12-byte wrap nonce and the data key, and chooses the AAD. Correct in the spike, but each of these is Harvey's code to get right and keep right; a reused prefix under the same data key breaks GCM. |
 | Audit status and maintenance | The age v1 format has a public spec, two reference implementations (Go `age`, Rust `rage`/`age` crate) and a shared test-vector suite; the `age` crate is maintained by str4d with regular releases, on RustCrypto primitives (`chacha20poly1305`, `x25519-dalek`). The spike did not check audit reports for the crate. | RustCrypto `aes-gcm`, maintained, with an independent audit of the primitive. Whatever its audit covers, it cannot cover Harvey's own header, key wrapping and STREAM composition. |
-| Licence (`cargo deny`) | licences, bans, sources: **ok**. No allowlist change. New expressions all satisfied by allowed choices. **Advisories: 2 findings**, both analysed as not applicable, ignored, owner-approved (see Consequences). | licences ok, all `MIT OR Apache-2.0` except `subtle` (`BSD-3-Clause`). No advisory. |
+| Licence (`cargo deny`) | licences, bans, sources: **ok**. No allowlist change. New expressions all satisfied by allowed choices. **Advisories: 1 `cargo deny` error** (RUSTSEC-2026-0620) **and 1 more in osv-scanner only** (RUSTSEC-2026-0173, which `unmaintained = "workspace"` hides from `cargo deny`); both analysed as not applicable, ignored, owner-approved (see Consequences). | licences ok, all `MIT OR Apache-2.0` except `subtle` (`BSD-3-Clause`). No advisory. |
 | Pure-Rust Linux build | Yes: no C toolchain, no system package. | Yes. (`ring` / `aws-lc-rs` would need a C compiler and offer no streaming AEAD; rejected on paper.) |
 | Streaming | Yes: `Encryptor::wrap_output` / `Decryptor::decrypt` on `Write`/`Read`. Max RSS ~6 MiB at 200 MB and at 2 GB. | Yes, same flat ~6 MiB. |
 | Measured performance, default build | 268–299 MB/s (encrypt 272 / decrypt 299 at 200 MB; 268 / 244 at 2 GB) | 105–164 MB/s (software AES and GHASH) |
@@ -111,7 +111,7 @@ aarch64, so the flag is safe on every Apple Silicon Mac.
   use `created_at` from the backup log, never the name. If the name exists,
   #63 adds `-2`, `-3`, … before the extension, and never overwrites.
 - **Temp name** while writing: hidden, in the destination folder,
-  `.harvey-backup-<random>`; renamed after `fsync` (FR-132).
+  `.harvey-backup-<random>.tmp`; renamed after `fsync` (FR-132).
 - **Content**: a **plain age v1 file**, no outer Harvey header:
 
   ```text
@@ -476,7 +476,7 @@ Tests:
 Positive:
 
 - No Harvey-written cryptography: nonces, key wrapping and chunking are
-  age's, under an audited, frozen format.
+  age's, under a published, frozen format with several implementations.
 - A backup stays readable without Harvey, with `age` (or `rage`) and `tar`,
   using only the file and the recovery key.
 - Streaming with flat memory (~6 MiB) whatever the database size.
