@@ -7,7 +7,7 @@
  *    inline `style` → b/i/u/s tags (Google Docs, Apple HTML), Word `mso-list` paragraphs → nested ul/ol, Google Docs
  *    checklists and ul-inside-ul nesting, h4–h6 → h3, images → their alt text;
  * 2. allowlist walk — only the tags and attributes below survive; links keep their `href` only when its scheme is in
- *    `ALLOWED_LINK_SCHEMES`.
+ *    `ALLOWED_LINK_SCHEMES`. Then runs of empty paragraphs → one.
  */
 
 /** Link schemes a document may hold (same constant shape as #48/#49). Compared case-insensitively, without `:`. */
@@ -213,10 +213,15 @@ function isBlank(node: Node | null): boolean {
   return node.nodeType === 8 || (node.nodeType === 3 && !node.textContent?.trim());
 }
 
+/** The nearest sibling of `node` on one side that is not a comment or whitespace-only text. */
+function significantSibling(node: Node, side: "previousSibling" | "nextSibling"): Node | null {
+  let sibling = node[side];
+  while (sibling && isBlank(sibling)) sibling = sibling[side];
+  return sibling;
+}
+
 function previousSignificant(node: Node): Node | null {
-  let prev = node.previousSibling;
-  while (prev && isBlank(prev)) prev = prev.previousSibling;
-  return prev;
+  return significantSibling(node, "previousSibling");
 }
 
 function msoList(el: Element): string | undefined {
@@ -361,6 +366,32 @@ function normaliseCellParagraphs(doc: Document): void {
   }
 }
 
+/** A paragraph that shows nothing: only spaces, `&nbsp;`, `<br>` and empty inline wrappers (Word's `_Hlk` anchors). */
+function isEmptyParagraph(node: Node | null): boolean {
+  if (!(node instanceof Element) || node.tagName.toLowerCase() !== "p") return false;
+  if (node.querySelector("input[type=checkbox], hr, table, ul, ol, pre")) return false;
+  // `\s` covers `&nbsp;`.
+  return !/\S/.test(node.textContent ?? "");
+}
+
+/**
+ * Word for Mac (through WebKit) separates sections with empty `<p> </p>` spacers, and its leading image becomes an
+ * empty paragraph once dropped: each would be an empty block. A run of empty paragraphs keeps one (a blank line the
+ * author meant); empty paragraphs at the start or end of their container are dropped (they would only add a blank
+ * block around the pasted content). Runs last, on the sanitised tree.
+ */
+function collapseEmptyParagraphs(doc: Document): void {
+  const empties = Array.from(doc.body.querySelectorAll("p")).filter(isEmptyParagraph);
+  const isEmpty = new Set<Node>(empties);
+  for (const p of empties) {
+    const prev = previousSignificant(p);
+    if (prev === null || isEmpty.has(prev)) p.remove();
+  }
+  for (const p of empties.reverse()) {
+    if (p.isConnected && significantSibling(p, "nextSibling") === null) p.remove();
+  }
+}
+
 function isSignificant(node: Node | null): boolean {
   return node !== null && !isBlank(node);
 }
@@ -423,5 +454,8 @@ export function filterPastedHtml(html: string): string {
   normaliseHeadingsAndMedia(doc);
   normaliseCellParagraphs(doc);
   sanitiseNode(doc.body);
+  // After the allowlist walk: a paragraph whose only text sat in a dropped element (an svg <title>, a button, a
+  // text input) is empty only once it is gone, and unwrapped containers (section, span) put paragraphs side by side.
+  collapseEmptyParagraphs(doc);
   return doc.body.innerHTML.trim();
 }

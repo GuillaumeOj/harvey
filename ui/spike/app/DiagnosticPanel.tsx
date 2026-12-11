@@ -1,11 +1,15 @@
+import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import type { AutosaveSnapshot } from "../editor/autosave";
 import { AUTOSAVE_DELAY_MS } from "../editor/autosave";
-import type { ClipboardCapture } from "../editor/guards";
 import type { LiveLatencySnapshot } from "../perf/live";
+import { type FrameIntervals, looksThrottled, THROTTLED_MEDIAN_MS } from "../perf/stats";
 import type { LatencyRow } from "../self-test/report";
+import { clipboardPreview, type PasteReport } from "./clipboard";
 
 export type DragCounts = { dragStarts: number; drops: number; fileDropsBlocked: number };
+
+export type ClipboardKind = "text/html" | "text/plain";
 
 const POSITION_LABELS: Record<LatencyRow["position"], string> = {
   start: "Début",
@@ -20,9 +24,13 @@ type Props = {
   id: string;
   latency: LiveLatencySnapshot;
   onResetLatency: () => void;
+  display: FrameIntervals | undefined;
+  measuringDisplay: boolean;
+  onMeasureDisplay: () => void;
   autosave: AutosaveSnapshot | undefined;
-  clipboard: ClipboardCapture | undefined;
+  lastPaste: PasteReport | undefined;
   showClipboard: boolean;
+  onCopyClipboard: (kind: ClipboardKind) => void;
   rejectedLinks: string[];
   drags: DragCounts;
   report: string;
@@ -38,10 +46,44 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 const bytes = (n: number) => `${n.toLocaleString("fr-FR")} o`;
-const ms = (n: number) => `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ms`;
+const num = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+const ms = (n: number) => `${num(n)} ms`;
+
+function DisplayRate({ display }: { display: FrameIntervals | undefined }) {
+  if (!display) return <p className="legende text-muted-foreground">Cadence d'affichage au repos : non mesurée.</p>;
+  if (display.n === 0) {
+    return <p className="legende text-statut-erreur">Cadence d'affichage : aucune image (fenêtre masquée ?).</p>;
+  }
+  const throttled = looksThrottled(display);
+  return (
+    <p className={throttled ? "legende text-statut-erreur" : "legende text-muted-foreground"}>
+      Cadence d'affichage au repos : médiane {ms(display.medianMs)}, p95 {ms(display.p95Ms)} ({display.n} images).{" "}
+      {throttled
+        ? `Plus de ${THROTTLED_MEDIAN_MS} ms : affichage bridé (mode Économie d'énergie, chaleur) ou images lentes. Les mesures « affichage » suivent cette cadence.`
+        : "Pas de bridage visible."}
+    </p>
+  );
+}
+
+function ClipboardPreview({ label, value }: { label: string; value: string }) {
+  const preview = useMemo(() => clipboardPreview(value), [value]);
+  return (
+    <div className="legende flex flex-col gap-1">
+      {label}
+      <section
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the preview scrolls, so the keyboard must be able to reach it.
+        tabIndex={0}
+        aria-label={`Aperçu ${label}`}
+        className="max-h-40 overflow-auto rounded-moyen border border-border bg-background p-2"
+      >
+        <pre className="mono-petit whitespace-pre-wrap break-all">{preview || "(vide)"}</pre>
+      </section>
+    </div>
+  );
+}
 
 export function DiagnosticPanel(props: Props) {
-  const { latency, autosave, clipboard, drags } = props;
+  const { latency, autosave, lastPaste: paste, drags } = props;
   return (
     <aside
       id={props.id}
@@ -54,34 +96,45 @@ export function DiagnosticPanel(props: Props) {
             <tr className="text-left text-muted-foreground">
               <th scope="col">Position</th>
               <th scope="col">n</th>
-              <th scope="col">p50</th>
-              <th scope="col">p95</th>
-              <th scope="col">max</th>
+              <th scope="col" title="Traitement : touche → travail de l'éditeur et mise en page forcée">
+                trait. p95
+              </th>
+              <th scope="col">aff. p50</th>
+              <th scope="col">aff. p95</th>
+              <th scope="col">aff. max</th>
             </tr>
           </thead>
           <tbody className="mono-petit">
-            {latency.rows.map((row) => (
-              <tr key={row.position}>
+            {latency.rows.map(({ position, processing, paint }) => (
+              <tr key={position}>
                 <th scope="row" className="legende text-left">
-                  {POSITION_LABELS[row.position]}
+                  {POSITION_LABELS[position]}
                 </th>
-                <td>{row.n}</td>
-                <td>{row.n ? ms(row.p50) : "—"}</td>
-                <td className={row.n && row.p95 >= TARGET_MS ? "text-statut-erreur" : undefined}>
-                  {row.n ? ms(row.p95) : "—"}
+                <td>{paint.n}</td>
+                <td>{paint.n ? num(processing.p95) : "—"}</td>
+                <td>{paint.n ? num(paint.p50) : "—"}</td>
+                <td className={paint.n && paint.p95 >= TARGET_MS ? "text-statut-erreur" : undefined}>
+                  {paint.n ? num(paint.p95) : "—"}
                 </td>
-                <td>{row.n ? ms(row.max) : "—"}</td>
+                <td>{paint.n ? num(paint.max) : "—"}</td>
               </tr>
             ))}
           </tbody>
         </table>
         <p className="legende text-muted-foreground">
-          Cible : p95 &lt; {TARGET_MS} ms. Frappes ignorées pendant une composition (IME) : {latency.composing}. Sans
-          rendu (fenêtre masquée), exclues : {latency.timedOut}.
+          En ms. « trait. » : touche → fin du travail de l'éditeur (mise en page forcée). « aff. » : touche → juste
+          après l'affichage de l'image suivante. Cible : aff. p95 &lt; {TARGET_MS} ms. Frappes ignorées pendant une
+          composition (IME) : {latency.composing}. Sans rendu (fenêtre masquée), exclues : {latency.timedOut}.
         </p>
-        <Button variant="outline" size="sm" className="self-start" onClick={props.onResetLatency}>
-          Réinitialiser
-        </Button>
+        <DisplayRate display={props.display} />
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={props.onResetLatency}>
+            Réinitialiser
+          </Button>
+          <Button variant="outline" size="sm" onClick={props.onMeasureDisplay} disabled={props.measuringDisplay}>
+            {props.measuringDisplay ? "Mesure en cours…" : "Mesurer la cadence d'affichage"}
+          </Button>
+        </div>
       </Section>
 
       <Section title={`Sauvegarde automatique simulée (${AUTOSAVE_DELAY_MS} ms)`}>
@@ -129,27 +182,40 @@ export function DiagnosticPanel(props: Props) {
 
       {props.showClipboard && (
         <Section title="Presse-papiers (dernier collage)">
-          {clipboard ? (
+          {paste ? (
             <>
-              <p className="legende">
-                Types : <span className="mono-petit">{clipboard.types.join(", ") || "(aucun)"}</span>
+              <dl className="legende grid grid-cols-2 gap-1">
+                <dt className="text-muted-foreground">Collage (jusqu'à l'affichage)</dt>
+                <dd>{paste.timedOut ? "sans rendu" : ms(paste.pasteMs)}</dd>
+                <dt className="text-muted-foreground">Filtre HTML</dt>
+                <dd>{ms(paste.filterMs)}</dd>
+                <dt className="text-muted-foreground">HTML filtré</dt>
+                <dd>{paste.filteredHtmlBytes === undefined ? "non filtré" : bytes(paste.filteredHtmlBytes)}</dd>
+                <dt className="text-muted-foreground">Blocs ajoutés</dt>
+                <dd>{paste.blocksAdded}</dd>
+              </dl>
+              <ul className="legende" aria-label="Types du presse-papiers">
+                {paste.types.length === 0 && <li>(aucun type)</li>}
+                {paste.types.map(({ type, bytes: size }) => (
+                  <li key={type}>
+                    <span className="mono-petit">{type}</span> : {bytes(size)}
+                  </li>
+                ))}
+              </ul>
+              <ClipboardPreview label="text/html" value={paste.html} />
+              <ClipboardPreview label="text/plain" value={paste.text} />
+              <p className="legende text-muted-foreground">
+                Aperçu limité, images data: remplacées par leur taille. Les boutons copient le texte complet (sans les
+                data:), à enregistrer avec pbpaste.
               </p>
-              <label className="legende flex flex-col gap-1">
-                text/html
-                <textarea
-                  className="mono-petit h-40 rounded-moyen border border-border bg-background p-2"
-                  readOnly
-                  value={clipboard.html}
-                />
-              </label>
-              <label className="legende flex flex-col gap-1">
-                text/plain
-                <textarea
-                  className="mono-petit h-24 rounded-moyen border border-border bg-background p-2"
-                  readOnly
-                  value={clipboard.text}
-                />
-              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={() => props.onCopyClipboard("text/html")}>
+                  Copier text/html
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => props.onCopyClipboard("text/plain")}>
+                  Copier text/plain
+                </Button>
+              </div>
             </>
           ) : (
             <p className="legende text-muted-foreground">Collez quelque chose dans l'éditeur (⌘V).</p>

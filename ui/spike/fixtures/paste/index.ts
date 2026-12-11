@@ -9,7 +9,8 @@ import pages from "./pages.html?raw";
 import plain from "./plain.txt?raw";
 import safari from "./safari.html?raw";
 import textedit from "./textedit.html?raw";
-import wordMac from "./word-mac.html?raw";
+import wordMsoLegacy from "./word-mac.html?raw";
+import wordMacWebkit from "./word-mac-webkit.html?raw";
 
 export type PasteFixture = {
   source: string;
@@ -20,7 +21,14 @@ export type PasteFixture = {
   /** Extra types besides the payloads: a spreadsheet puts an image next to `text/html`, which shows up as "Files". */
   withFiles?: boolean;
   /** What the self-test expects to find after the paste. */
-  expect: { nestedList?: boolean; bold?: boolean; table?: boolean; checkList?: boolean; keptLinks: number };
+  expect: {
+    nestedList?: boolean;
+    bold?: boolean;
+    underline?: boolean;
+    table?: boolean;
+    checkList?: boolean;
+    keptLinks: number;
+  };
 };
 
 /** Rough text/plain companion of an HTML fixture, as the source would provide it. */
@@ -41,7 +49,12 @@ export function clipboardData(fixture: PasteFixture): Record<string, string> {
 
 export function pasteFixtures(): PasteFixture[] {
   return [
-    html("word-mac", wordMac, { nestedList: true, bold: true, table: true, keptLinks: 2 }),
+    // Word's own `mso-list` HTML: what Word for Windows, older Word for Mac and Outlook put on the clipboard. WKWebView
+    // does not receive this from Word for Mac (see word-mac-webkit).
+    html("word-mso-legacy", wordMsoLegacy, { nestedList: true, bold: true, table: true, keptLinks: 2 }),
+    // Word for Mac as WKWebView hands it over: WebKit converts Word's RTF / web archive to HTML with full computed
+    // inline styles (white text from dark mode), a leading data: image, `_Hlk` bookmark anchors and empty spacers.
+    html("word-mac-webkit", wordMacWebkit, { bold: true, underline: true, keptLinks: 0 }),
     html("pages", pages, { nestedList: true, bold: true, table: true, keptLinks: 1 }),
     html("safari", safari, { nestedList: true, bold: true, keptLinks: 1 }),
     html("chrome", chrome, { nestedList: true, bold: true, table: true, keptLinks: 1 }),
@@ -56,4 +69,16 @@ export function pasteFixtures(): PasteFixture[] {
   ];
 }
 
-export const rawFixtures = { chrome, excel, googleDocs, hostile, notes, pages, plain, safari, textedit, wordMac };
+export const rawFixtures = {
+  chrome,
+  excel,
+  googleDocs,
+  hostile,
+  notes,
+  pages,
+  plain,
+  safari,
+  textedit,
+  wordMsoLegacy,
+  wordMacWebkit,
+};

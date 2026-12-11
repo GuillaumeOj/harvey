@@ -185,8 +185,8 @@ describe("filterPastedHtml — Google Docs", () => {
   });
 });
 
-describe("filterPastedHtml — Word for Mac", () => {
-  const out = parse(rawFixtures.wordMac);
+describe("filterPastedHtml — Word mso HTML (Windows, legacy)", () => {
+  const out = parse(rawFixtures.wordMsoLegacy);
 
   it("turns mso-list paragraphs into nested lists without the bullet spans", () => {
     const top = out.querySelector("ul");
@@ -213,6 +213,67 @@ describe("filterPastedHtml — Word for Mac", () => {
     expect(out.innerHTML).not.toMatch(/o:p|v:shape|<!--|<img/);
     expect(hrefs(out)).toEqual(["mailto:greffe@exemple.test", "https://exemple.test/dossier"]);
     expect(out.textContent).toContain("Logo du cabinet");
+  });
+});
+
+describe("filterPastedHtml — Word for Mac through WebKit", () => {
+  const out = parse(rawFixtures.wordMacWebkit);
+  const paragraphs = () => Array.from(out.children);
+
+  it("drops the leading data: image, every style and colour, and the _Hlk anchors", () => {
+    expect(out.querySelector("img")).toBeNull();
+    expect(out.innerHTML).not.toMatch(/data:|style=|rgb\(|caret-color|Apple-converted-space|_Hlk|<a\b|<span/);
+  });
+
+  it("keeps strong and u, and the text around the converted spaces and the tab", () => {
+    expect(Array.from(out.querySelectorAll("strong")).map((b) => b.textContent)).toEqual([
+      "NOTE D’AUDIENCE — DOSSIER FICTIF N° 0000-EX",
+      "I. Rappel des faits",
+      "II. Demandes",
+    ]);
+    expect(out.querySelector("strong > u, u > strong")?.textContent).toBe("I. Rappel des faits");
+    expect(out.querySelector("p > u")?.textContent).toBe("jamais été exécutée");
+    expect(out.textContent).toContain("Juridiction\u00a0:\tTribunal judiciaire de Villefictive");
+  });
+
+  it("keeps at most one empty paragraph in a row, none at the start or the end", () => {
+    const empty = (el: Element | undefined) => Boolean(el && !/\S/.test(el.textContent ?? ""));
+    const list = paragraphs();
+    expect(empty(list[0])).toBe(false);
+    expect(empty(list.at(-1))).toBe(false);
+    expect(list.some((el, i) => empty(el) && empty(list[i + 1]))).toBe(false);
+    // Title, blank, 2 lines, blank, heading, 2 lines, blank, heading, 1 line, blank, last line.
+    expect(list.filter(empty)).toHaveLength(4);
+    expect(list).toHaveLength(13);
+  });
+});
+
+describe("filterPastedHtml — empty paragraphs", () => {
+  it("collapses runs, drops leading and trailing ones, keeps checkbox and rule paragraphs", () => {
+    const out = parse(
+      "<p>&nbsp;</p><p><br></p><p>a</p><p> </p><p><o:p>&nbsp;</o:p></p><p><span></span></p>" +
+        '<p><input type="checkbox"></p><p>b</p><p><a id="_Hlk1"></a></p>',
+    );
+    expect(out.innerHTML).toBe('<p>a</p><p> </p><p><input type="checkbox"></p><p>b</p>');
+  });
+
+  it("counts a paragraph as empty once the filter has dropped what it held (svg title, button, text input)", () => {
+    const out = parse(
+      '<p>a</p><p><svg><title>Icône</title></svg></p><p><button>OK</button></p><p>b</p><p><input type="text"></p>',
+    );
+    expect(out.innerHTML).toBe("<p>a</p><p></p><p>b</p>");
+  });
+
+  it("keeps one blank line between paragraphs of unwrapped containers", () => {
+    const out = parse("<section><p>a</p><p>&nbsp;</p></section><section><p>&nbsp;</p><p>b</p></section>");
+    expect(out.innerHTML).toBe("<p>a</p><p>&nbsp;</p><p>b</p>");
+  });
+
+  it("keeps one blank line between two Word lists", () => {
+    const out = parse(rawFixtures.wordMsoLegacy);
+    const ul = out.querySelector("ul");
+    expect(ul?.nextElementSibling?.tagName).toBe("P");
+    expect(ul?.nextElementSibling?.nextElementSibling?.tagName).toBe("OL");
   });
 });
 

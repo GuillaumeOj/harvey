@@ -1,7 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeAll, describe, expect, it } from "vitest";
-import "../test-utils";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { dispatchTransfer } from "../test-utils";
 import { SpikeApp } from "./SpikeApp";
 
 beforeAll(() => {
@@ -57,5 +57,38 @@ describe("SpikeApp", () => {
     render(<SpikeApp />);
     await user.click(screen.getByRole("button", { name: "Afficher le presse-papiers" }));
     expect(screen.getByText("Collez quelque chose dans l'éditeur (⌘V).")).toBeInTheDocument();
+  });
+
+  it("shows the last paste: timing, sizes per type, a bounded preview with data: URIs elided, full copies", async () => {
+    const user = userEvent.setup();
+    render(<SpikeApp />);
+    await waitFor(() => expect(editorText()).toContain("Note de dossier"));
+    await user.click(screen.getByRole("button", { name: "Afficher le presse-papiers" }));
+    const image = `data:image/png;base64,${"A".repeat(200_000)}`;
+    const html = `<p><img src="${image}"></p><p>Ligne <strong>fictive</strong></p>${"<p>suite</p>".repeat(3000)}`;
+    const editorDom = document.querySelector(".ProseMirror");
+    if (!editorDom) throw new Error("editor not mounted");
+    act(() => {
+      dispatchTransfer(editorDom, "paste", { "text/html": html, "text/plain": "Ligne fictive" });
+    });
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/^Collage : \d+ blocs en \d+ ms/));
+    const types = screen.getByRole("list", { name: "Types du presse-papiers" });
+    expect(types).toHaveTextContent(`text/html : ${html.length.toLocaleString("fr-FR").replace(/\s/g, " ")} o`);
+    expect(types).toHaveTextContent("text/plain : 13 o");
+    const preview = screen.getByLabelText("Aperçu text/html").textContent ?? "";
+    expect(preview).toContain(`data:… (${image.length} o)`);
+    expect(preview).toContain("tronqué");
+    expect(preview.length).toBeLessThan(21_000);
+    expect(document.querySelector("textarea")).toBeNull();
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await user.click(screen.getByRole("button", { name: "Copier text/html" }));
+    const copied = writeText.mock.calls[0]?.[0] as string;
+    expect(copied).not.toContain("AAAA");
+    expect(copied).toBe(html.replace(image, `data:… (${image.length} o)`));
+    await user.click(screen.getByRole("button", { name: "Copier text/plain" }));
+    expect(writeText).toHaveBeenLastCalledWith("Ligne fictive");
   });
 });

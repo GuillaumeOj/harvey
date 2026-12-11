@@ -1,7 +1,7 @@
 import { BlockNoteEditor } from "@blocknote/core";
 import { describe, expect, it, vi } from "vitest";
 import { dispatchTransfer, makeEditor, type TestEditor } from "../test-utils";
-import { isFileDrop } from "./guards";
+import { type ClipboardCapture, countBlockNodes, isFileDrop } from "./guards";
 import { schema } from "./schema";
 
 const links = (editor: TestEditor) => JSON.stringify(editor.document).match(/"href":"[^"]*"/g) ?? [];
@@ -106,7 +106,14 @@ describe("paste handler", () => {
     expect(json).toContain("alt");
     const list = editor.document.find((b) => b.type === "bulletListItem");
     expect(list?.children[0]?.type).toBe("bulletListItem");
-    expect(onCapture).toHaveBeenCalledWith(expect.objectContaining({ types: ["text/html", "text/plain"] }));
+    const capture: ClipboardCapture = onCapture.mock.calls[0]?.[0];
+    expect(capture.types).toEqual(["text/html", "text/plain"]);
+    expect(capture.payloads["text/plain"]).toBe("Titre");
+    expect(capture.filtered).toContain("<h3>Titre</h3>");
+    expect(capture.filtered?.length).toBeLessThan(capture.payloads["text/html"]?.length ?? 0);
+    expect(capture.docAfter).not.toBe(capture.docBefore);
+    // The heading, the paragraph and two list items, net of the empty paragraph the paste replaced.
+    expect(countBlockNodes(capture.docAfter) - countBlockNodes(capture.docBefore)).toBe(3);
   });
 
   it("keeps the plain text, not the raw HTML, when the HTML filters to nothing", () => {

@@ -7,10 +7,12 @@ import { HarveyEditor } from "../editor/HarveyEditor";
 import type { HarveyEditor as Editor } from "../editor/schema";
 import { SAMPLE_DOCUMENT } from "../fixtures/sample";
 import { attachLiveLatency, type LiveLatency, type LiveLatencySnapshot } from "../perf/live";
+import { afterPaint, type FrameIntervals, measureFrameIntervals } from "../perf/stats";
 import type { SelfTestReport } from "../self-test/report";
 import { loadFixture, runSelfTest } from "../self-test/run";
+import { copyText, elideDataUris, type PasteReport, pasteReport } from "./clipboard";
 import "../spike.css";
-import { DiagnosticPanel, type DragCounts } from "./DiagnosticPanel";
+import { type ClipboardKind, DiagnosticPanel, type DragCounts } from "./DiagnosticPanel";
 
 type ThemePreference = "system" | "light" | "dark";
 
@@ -51,13 +53,17 @@ export function SpikeApp() {
     [],
   );
   const [latency, setLatency] = useState<LiveLatencySnapshot>({ rows: [], composing: 0, timedOut: 0 });
-  const [clipboard, setClipboard] = useState<ClipboardCapture>();
+  const [lastPaste, setLastPaste] = useState<PasteReport>();
+  const [display, setDisplay] = useState<FrameIntervals>();
+  const [measuringDisplay, setMeasuringDisplay] = useState(false);
   const [showClipboard, setShowClipboard] = useState(false);
   const [rejectedLinks, setRejectedLinks] = useState<string[]>([]);
   const [drags, setDrags] = useState<DragCounts>(NO_DRAGS);
   const [panelOpen, setPanelOpen] = useState(true);
   const [status, setStatus] = useState("Prêt.");
   const [running, setRunning] = useState(false);
+  // Read by the paste callback (created once): the self-test's own pastes must not replace its progress line.
+  const selfTestRunning = useRef(false);
   const [report, setReport] = useState<SelfTestReport>();
 
   const onReady = useCallback((editor: Editor) => {
@@ -84,6 +90,38 @@ export function SpikeApp() {
     setRejectedLinks((links) => [href, ...links].slice(0, 5));
     setStatus(`Lien refusé : « ${href} » (seuls https, mailto, tel et harvey sont autorisés).`);
   }, []);
+
+  // The paste is timed to the next paint before anything is measured or set: sizes, block counts and re-rendering the
+  // panel stay out of the measure.
+  const onClipboard = useCallback((capture: ClipboardCapture) => {
+    void afterPaint().then(({ at, timedOut }) => {
+      const paste = pasteReport(capture, at, timedOut);
+      setLastPaste(paste);
+      if (selfTestRunning.current) return;
+      const time = timedOut ? "sans rendu" : `en ${Math.round(paste.pasteMs)} ms`;
+      setStatus(`Collage : ${paste.blocksAdded} blocs ${time} (filtre ${Math.round(paste.filterMs)} ms).`);
+    });
+  }, []);
+
+  const copyClipboard = async (kind: ClipboardKind) => {
+    if (!lastPaste) return;
+    const text = elideDataUris(kind === "text/html" ? lastPaste.html : lastPaste.text);
+    setStatus(
+      (await copyText(text))
+        ? `${kind} copié (${text.length} caractères, data: remplacés). Enregistrez-le avec pbpaste.`
+        : `Copie de ${kind} refusée par WebKit.`,
+    );
+  };
+
+  const measureDisplay = async () => {
+    if (measuringDisplay) return;
+    setMeasuringDisplay(true);
+    try {
+      setDisplay(await measureFrameIntervals());
+    } finally {
+      setMeasuringDisplay(false);
+    }
+  };
 
   const emptyDocument = () => {
     const editor = editorRef.current;
@@ -114,9 +152,11 @@ export function SpikeApp() {
     if (!editor || running) return;
     setRunning(true);
     setPanelOpen(true);
+    selfTestRunning.current = true;
     try {
       const result = await runSelfTest(editor, autosave, setStatus);
       setReport(result);
+      setDisplay(result.display.fixture);
       const failed = result.paste.filter((paste) => !paste.pass).map((paste) => paste.source);
       setStatus(
         `Vérifications terminées : ${result.csp.violations.length} violation(s) CSP, collages en échec : ${failed.length > 0 ? failed.join(", ") : "aucun"}.`,
@@ -124,6 +164,7 @@ export function SpikeApp() {
     } catch (error) {
       setStatus(`Les vérifications ont échoué : ${error instanceof Error ? error.message : String(error)}`);
     } finally {
+      selfTestRunning.current = false;
       setRunning(false);
     }
   };
@@ -132,12 +173,11 @@ export function SpikeApp() {
 
   const copyReport = async () => {
     if (!reportText) return;
-    try {
-      await navigator.clipboard.writeText(reportText);
-      setStatus("Rapport copié dans le presse-papiers.");
-    } catch {
-      setStatus("Copie refusée : sélectionnez le texte du rapport et copiez-le avec ⌘C.");
-    }
+    setStatus(
+      (await copyText(reportText))
+        ? "Rapport copié dans le presse-papiers."
+        : "Copie refusée : sélectionnez le texte du rapport et copiez-le avec ⌘C.",
+    );
   };
 
   return (
@@ -197,7 +237,7 @@ export function SpikeApp() {
             initialContent={SAMPLE_DOCUMENT}
             onReady={onReady}
             onChange={autosave.schedule}
-            onClipboard={setClipboard}
+            onClipboard={onClipboard}
             onLinkRejected={onLinkRejected}
           />
         </main>
@@ -206,8 +246,12 @@ export function SpikeApp() {
             id="spike-diagnostic"
             latency={latency}
             onResetLatency={() => liveRef.current?.reset()}
+            display={display}
+            measuringDisplay={measuringDisplay}
+            onMeasureDisplay={measureDisplay}
             autosave={autosaveSnapshot}
-            clipboard={clipboard}
+            lastPaste={lastPaste}
+            onCopyClipboard={copyClipboard}
             showClipboard={showClipboard}
             rejectedLinks={rejectedLinks}
             drags={drags}
