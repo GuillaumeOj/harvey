@@ -96,7 +96,8 @@ impl From<sqlx::Error> for CoreError {
 }
 
 impl harvey_db::TxError for CoreError {
-    /// [`CoreError::Storage`] re-runs the transaction: a busy database, from a statement or from `BEGIN` / `COMMIT`.
+    /// A [`CoreError::Storage`] returned by the closure re-runs the transaction. `BEGIN`, `COMMIT` and the pool are
+    /// judged by `harvey_db` on the `DbError` itself, so an I/O failure there is not retried.
     fn is_busy(&self) -> bool {
         *self == Self::Storage
     }

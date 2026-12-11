@@ -181,14 +181,40 @@ where
     let mut retries = 0;
     loop {
         match attempt(pool, begin, faults, &mut f).await {
-            Err(e) if e.is_busy() => {
-                if retries >= db.retry.max_retries {
-                    return Err(DbError::Busy.into());
-                }
+            Ok(value) => return Ok(value),
+            Err(Failed { retry: true, .. }) if retries < db.retry.max_retries => {
                 tokio::time::sleep(db.retry.delay(retries)).await;
                 retries += 1;
             }
-            other => return other,
+            Err(Failed { retry: true, .. }) => return Err(DbError::Busy.into()),
+            Err(Failed { error, .. }) => return Err(error),
+        }
+    }
+}
+
+/// A failed attempt, and whether it is worth re-running.
+struct Failed<E> {
+    error: E,
+    retry: bool,
+}
+
+impl<E: TxError> Failed<E> {
+    /// An error of the closure: [`TxError::is_busy`] decides.
+    fn closure(error: E) -> Self {
+        Self {
+            retry: error.is_busy(),
+            error,
+        }
+    }
+
+    /// An error of the transaction itself (acquire, `BEGIN`, `COMMIT`): [`DbError::is_busy`] decides, before the
+    /// conversion. `E` may be coarser (an I/O error and a busy database can both be `CoreError::Storage`), and an
+    /// I/O error is never retried.
+    fn own(error: impl Into<DbError>) -> Self {
+        let error = error.into();
+        Self {
+            retry: error.is_busy(),
+            error: error.into(),
         }
     }
 }
@@ -198,33 +224,32 @@ async fn attempt<'env, T, E, F>(
     begin: &'static str,
     faults: Option<&AtomicU32>,
     f: &mut F,
-) -> Result<T, E>
+) -> Result<T, Failed<E>>
 where
     F: for<'c> FnMut(&'c mut SqliteConnection) -> TxFuture<'env, 'c, Result<T, E>> + Send,
     T: Send,
     E: TxError,
 {
-    let mut conn = pool.acquire().await.map_err(DbError::from)?;
+    let mut conn = pool.acquire().await.map_err(Failed::own)?;
     // sqlx rolls back on drop, so a cancelled future never leaves a transaction open on the pooled connection.
-    let mut tx = conn.begin_with(begin).await.map_err(DbError::from)?;
+    let mut tx = conn.begin_with(begin).await.map_err(Failed::own)?;
     let value = match f(&mut tx).await {
         Ok(v) => v,
         Err(e) => {
             if tx.rollback().await.is_err() {
                 conn.close_on_drop();
             }
-            return Err(e);
+            return Err(Failed::closure(e));
         }
     };
     if faults.is_some_and(take_fault) {
         if tx.rollback().await.is_err() {
             conn.close_on_drop();
         }
-        return Err(DbError::Sqlite {
+        return Err(Failed::own(DbError::Sqlite {
             code: 5,
             constraint: None,
-        }
-        .into());
+        }));
     }
     if let Err(e) = tx.commit().await {
         // A failed COMMIT can leave the transaction open: roll back explicitly, and never return a connection
@@ -232,7 +257,7 @@ where
         if conn.is_in_transaction() && sqlx::query("ROLLBACK").execute(&mut *conn).await.is_err() {
             conn.close_on_drop();
         }
-        return Err(DbError::from(e).into());
+        return Err(Failed::own(e));
     }
     Ok(value)
 }
@@ -304,6 +329,32 @@ mod tests {
             d >= Duration::from_millis(25) && d <= Duration::from_millis(75),
             "{d:?}"
         );
+    }
+
+    /// An error type coarser than `DbError`: every database error is "busy" to it.
+    #[derive(Debug, PartialEq)]
+    struct Coarse;
+
+    impl From<DbError> for Coarse {
+        fn from(_: DbError) -> Self {
+            Self
+        }
+    }
+
+    impl TxError for Coarse {
+        fn is_busy(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn own_errors_retry_on_the_db_error_closure_errors_on_their_own() {
+        let io = Failed::<Coarse>::own(DbError::Io(std::io::ErrorKind::NotFound));
+        assert_eq!((io.error, io.retry), (Coarse, false));
+        let busy = Failed::<Coarse>::own(sqlx::Error::PoolTimedOut);
+        assert!(busy.retry);
+        assert!(Failed::closure(Coarse).retry);
+        assert!(!Failed::closure(DbError::Other("x")).retry);
     }
 
     #[test]
