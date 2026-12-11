@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use harvey_db::{DataDir, Db, DbConfig, DbError, Jitter, OpenRole, RetryPolicy};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
-use sqlx::{AssertSqlSafe, Connection, SqliteConnection};
+use sqlx::{AssertSqlSafe, Connection, Executor, SqliteConnection};
 
 pub fn data_dir(root: &Path) -> DataDir {
     DataDir::from_path(root.join("Harvey")).unwrap()
@@ -38,6 +38,15 @@ pub fn app_config(root: &Path, latest: u32) -> DbConfig {
         data_dir(root),
         OpenRole::App {
             latest_version: latest,
+        },
+    )
+}
+
+pub fn client_config(root: &Path, expected: u32) -> DbConfig {
+    DbConfig::new(
+        data_dir(root),
+        OpenRole::Client {
+            expected_version: expected,
         },
     )
 }
@@ -75,6 +84,25 @@ pub fn assert_no_leak(e: &DbError, forbidden: &[&str]) {
 pub async fn raw_conn(root: &Path) -> SqliteConnection {
     let opts = SqliteConnectOptions::new().filename(data_dir(root).database());
     SqliteConnection::connect_with(&opts).await.unwrap()
+}
+
+/// Runs `sql` (several statements allowed) on a plain connection, outside the `Db`.
+pub async fn exec(root: &Path, sql: &str) {
+    let mut c = raw_conn(root).await;
+    c.execute(AssertSqlSafe(sql.to_owned())).await.unwrap();
+    c.close().await.unwrap();
+}
+
+/// What a client sees: a shared probe through its own open file description, released when the file closes.
+pub fn lock_held(dir: &DataDir) -> bool {
+    let Ok(f) = std::fs::File::open(dir.maintenance_lock()) else {
+        return false;
+    };
+    match f.try_lock_shared() {
+        Ok(()) => false,
+        Err(std::fs::TryLockError::WouldBlock) => true,
+        Err(std::fs::TryLockError::Error(e)) => panic!("{e}"),
+    }
 }
 
 /// `(user_version, sorted names in sqlite_master)` read on a fresh connection, outside the `Db`.

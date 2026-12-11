@@ -105,6 +105,20 @@ columns.
 
 Seed: `(1, 'idle', NULL, 0, '2026-01-01T00:00:00.000Z')`.
 
+Semantics (see [`database.md`](database.md#maintenance-lock-and-generation)):
+
+- `state` is `idle` except while Harvey.app holds the maintenance lock for a migration (`migrating`) or a restore
+  (`restoring`). The holder writes it after taking the lock, and sets it back to `idle` before releasing the lock.
+  A non-idle row with the lock free is **stale** (the holder crashed): clients report maintenance until app startup
+  recovery resets it.
+- `started_at` is when the running operation began; `NULL` when idle.
+- `generation` goes up by one at the end of every migration and restore (`max(before, current) + 1`, so a restore that
+  brings back an older value still moves it forward). A process whose connections were opened at another generation
+  closes and reopens them. It is not `PRAGMA data_version`, which changes on every write.
+- `updated_at` is the time of the last change of state.
+- Only the holder (`MaintenanceGuard`, `recover`) writes the row, as an upsert, so a missing row is re-inserted.
+  Clients only read it; they treat a missing row as idle at generation 0.
+
 ## Writing a migration
 
 **Never edit a released migration; add a new one.**

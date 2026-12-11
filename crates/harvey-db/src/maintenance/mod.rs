@@ -12,8 +12,9 @@
 //! free only exists after a crash (or a guard dropped with no runtime): clients treat it as maintenance until
 //! [`recover`] (app startup) resets it.
 //!
-//! This module holds the shared types and helpers. The holder (`MaintenanceGuard`, `recover`) is behind the feature
-//! `maintenance-holder`; [`MaintenanceHooks`] (the migration runner's hooks) behind `migrate`.
+//! This module holds the shared types and helpers, and the client side ([`ManagedDb`], no feature gate). The holder
+//! (`MaintenanceGuard`, `recover`) is behind the feature `maintenance-holder`; [`MaintenanceHooks`] (the migration
+//! runner's hooks) behind `migrate`.
 
 use std::fs::{File, TryLockError};
 use std::io::ErrorKind;
@@ -23,11 +24,13 @@ use sqlx::{Row as _, SqliteExecutor};
 use crate::error::DbError;
 use crate::paths::DataDir;
 
+mod client;
 #[cfg(feature = "maintenance-holder")]
 mod holder;
 #[cfg(feature = "migrate")]
 mod hooks;
 
+pub use client::ManagedDb;
 #[cfg(feature = "maintenance-holder")]
 pub use holder::{MaintenanceGuard, Recovery, recover};
 #[cfg(feature = "migrate")]
@@ -68,7 +71,6 @@ pub enum MaintenanceStatus {
     Held(MaintenanceOp),
 }
 
-#[cfg_attr(not(feature = "maintenance-holder"), allow(dead_code))] // Client side: `ManagedDb` (task 2 of #35).
 impl MaintenanceStatus {
     fn from_state(state: &str) -> Result<Self, DbError> {
         match state {
@@ -85,7 +87,6 @@ impl MaintenanceStatus {
 pub struct Generation(pub i64);
 
 /// The `maintenance` row (`id = 1`).
-#[cfg_attr(not(feature = "maintenance-holder"), allow(dead_code))] // Client side: `ManagedDb` (task 2 of #35).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Row {
     pub status: MaintenanceStatus,
@@ -93,7 +94,6 @@ pub(crate) struct Row {
 }
 
 /// Reads the row in one query; `None` when it is missing.
-#[cfg_attr(not(feature = "maintenance-holder"), allow(dead_code))] // Client side: `ManagedDb` (task 2 of #35).
 pub(crate) async fn read_row<'e>(conn: impl SqliteExecutor<'e>) -> Result<Option<Row>, DbError> {
     let Some(row) = sqlx::query("SELECT state, generation FROM maintenance WHERE id = 1")
         .fetch_optional(conn)
@@ -125,7 +125,6 @@ pub(crate) fn open_for_holder(data_dir: &DataDir) -> Result<File, DbError> {
 }
 
 /// Opens the lock file read-only for a client; `None` when it does not exist (no maintenance has ever run).
-#[allow(dead_code)] // Used by `ManagedDb` (task 2 of #35).
 pub(crate) fn open_for_client(data_dir: &DataDir) -> Result<Option<File>, DbError> {
     match File::open(data_dir.maintenance_lock()) {
         Ok(f) => Ok(Some(f)),
@@ -137,7 +136,6 @@ pub(crate) fn open_for_client(data_dir: &DataDir) -> Result<Option<File>, DbErro
 /// True when another open file description holds the lock exclusively. Takes a shared lock and releases it at once:
 /// it never blocks. A holder that tries to lock during that instant sees `WouldBlock`; [`lock_exclusive`] retries for
 /// a few milliseconds so a probe is never mistaken for a holder.
-#[allow(dead_code)] // Used by `ManagedDb` (task 2 of #35).
 pub(crate) fn is_held(file: &File) -> Result<bool, DbError> {
     match file.try_lock_shared() {
         Ok(()) => {

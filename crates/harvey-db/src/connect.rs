@@ -140,7 +140,13 @@ impl Db {
         self.role
     }
 
-    /// Closes both pools (maintenance reconnect, #35). Later calls fail with `DbError::Other("db.pool_closed")`.
+    /// True once [`close`](Self::close) ran (on this `Db` or a clone of its pools).
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        self.writer.is_closed() || self.reader.is_closed()
+    }
+
+    /// Closes both pools. Later calls fail with `DbError::Other("db.pool_closed")`.
     pub async fn close(&self) {
         self.writer.close().await;
         self.reader.close().await;
