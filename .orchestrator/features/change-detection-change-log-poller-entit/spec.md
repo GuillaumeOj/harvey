@@ -23,8 +23,8 @@ moved to `ready` only once the rebase is done.
    `harvey_db::maintenance::MaintenanceHooks` if that type is on `main` when the backend task starts, and otherwise
    `NoopHooks` with a `TODO(#35)`. The pre-migration snapshot hook stays a no-op (#64).
 2. **Restore safety does not wait for #35.** Each tick, the poller reads `maintenance.generation` from the row that
-   #33 already created, next to `MAX(change_log.id)`. A changed generation, or `MAX(id) < last_seen`, resets
-   `last_seen` and emits a wildcard event. This meets the "do not merge without restore-safe handling" note.
+   #33 already created, next to `MAX(change_log.id)`. A changed generation, or `MAX(id) < last_seen`, is a
+   reset: `last_seen = max_id` and the stored generation becomes the current one (see decision 6). This meets the "do not merge without restore-safe handling" note.
 3. **Pause hook for #65.** The poller exposes `pause()`/`resume()` (or a guard) on its handle. The restore engine
    (#65) will call it while the app holds the maintenance lock. Nothing calls it in this feature: it is tested
    directly.
@@ -38,8 +38,11 @@ moved to `ready` only once the rebase is done.
    Harvey.app runs. The new process logs `another instance holds the app lock` and exits with code 0 before it
    creates a window. Focusing the other instance would need cross-process IPC or a single-instance plugin. macOS
    already refocuses a running bundle when it is launched normally, so v1 does not do it.
-6. **Wildcard `source`.** On a burst (1000 rows), the wildcard carries the `source` of the last row read. On a reset
-   (generation change, or ids going down), it carries `app`, because only Harvey.app migrates or restores.
+6. **Wildcard `source`.** The first probe sets the baseline `(max_id, generation)`.
+   A burst is 1000 rows or more in one tick: it emits one wildcard carrying the `source` of the last row read, and
+   `last_seen` jumps to that tick's probe `max_id`. A reset (generation change, or ids going down) sets
+   `last_seen = max_id` and `generation = current`, and emits one wildcard with source `app` (only Harvey.app
+   migrates or restores), with no row fetch that tick.
 7. **Event permission.** Tauri 2's `core:event:allow-listen` has no per-event scope. `capabilities/main.json` already
    grants it to `main` only, and that is the gate. No new permission entry is needed.
 8. **Startup copy is separate from `errorMessages`.** The blocking screen has its own title and body per error kind.
@@ -65,8 +68,9 @@ moved to `ready` only once the rebase is done.
   7. start the change feed;
   8. mark startup `Ready`.
 
-  Steps 1, 2 and 4 run synchronously in `run()`/`setup`, before the window exists. Steps 3 and 5–8 run in the
-  background task. Every failure maps to `AppError`, for example `SchemaMismatch` for a newer `user_version` and
+  Steps 1–4 run synchronously in `run()`/`setup`, before the window exists (step 4 needs the path from step 3). If
+  step 3 fails, the error is stored as the startup result, steps 4–8 are skipped and the window still opens, so the
+  blocking error screen can show it. Steps 5–8 run in the background task. Every failure maps to `AppError`, for example `SchemaMismatch` for a newer `user_version` and
   `MigrationFailed` for a failed run. A failure is logged by kind only and stored as the startup result.
 - **`AppState`**: `Arc<Db>` (`TODO(#35)`), `Arc<dyn Clock>` (`SystemClock`), the app-lock guard, the change-feed
   handle, and `fn ctx(&self) -> Ctx` with `Actor::app()`.
@@ -81,7 +85,8 @@ moved to `ready` only once the rebase is done.
   - The runner uses `tokio::time::interval(period)` with `MissedTickBehavior::Skip` and an injected
     `emit: Fn(EntityChanged)` callback. `period` is 1 s in the app, and tests pass a smaller one. It also provides
     `pause()`/`resume()` and stops when its handle is dropped or shut down.
-  - The start position is `last_seen = COALESCE(MAX(id), 0)`, so history is never replayed.
+  - The first probe sets the baseline: `last_seen = COALESCE(max_id, 0)` and the current generation, so history is
+    never replayed.
   - A failed query is logged by kind and retried on the next tick. The poller never stops on an error.
 - **Event**: `EntityChanged { entity: String, ids: Vec<String>, source: EntitySource }` with
   `#[derive(Serialize, Deserialize, Clone, specta::Type, tauri_specta::Event)]`, registered with
