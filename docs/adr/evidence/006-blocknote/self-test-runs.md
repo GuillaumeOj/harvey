@@ -6,7 +6,8 @@ app produced them; what is wrong with one is written here, never fixed in the fi
 | Run | Date | File | Schema | macOS | Valid | Invalid |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-12-11 | `self-test-report-macos26.0.json` | 1 | 26.0 | `csp`, `paste`, `fixture` | `latency`, `autosave` |
-| 2 | to do | `self-test-report-macos26.0-run2.json` | 2 | | | |
+| 2 | 2026-12-11 | `self-test-report-macos26.0-run2.json` | 2 | 26.0 | all (native drop handler on) | none |
+| 3 | 2026-12-11 | `self-test-report-macos26.0-run3.json` | 2 | 26.0 | all (native drop handler off) | none |
 
 ## Run 1: why `latency` is invalid
 
@@ -22,3 +23,7 @@ offset, and the idle frame interval (`display`) on the empty and on the 50-page 
 `autosave.p95SerializeMs` (4 ms) comes from a single save (`runs: 1`): a value, not a percentile.
 
 Machine, power source and display rate were not noted for run 1.
+
+Runs 2 and 3: frame interval 33 ms (median) idle and with the fixture, so the window ran at 30 fps; the machine is a
+MacBook Pro M3 8 GB, display rate, power source and Low Power Mode not noted. The cause of the 30 fps is not established
+(ADR-006 open question 4).

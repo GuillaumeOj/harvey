@@ -92,7 +92,11 @@ confirm in the spike*). The expected outcome is that ⌘Z does nothing, or does 
 state, whenever it is intercepted by the menu: this is the failure the spike's undo check (and #40 / #50) must
 look for first.
 
-### Proposed fix for #40 / #50 (not implemented)
+**Observed (run 3): this prediction was wrong.** With this default menu `⌘Z` / `⇧⌘Z` undo and redo correctly in the
+spike. The table above (which item gets the key) holds; the "expected outcome" above and the fix below are not needed for
+undo. Why undo works was not investigated.
+
+### Optional: a custom menu for #40 / #50 (not implemented, not needed for undo)
 
 Replace the default menu with an app menu built in Rust (`tauri::menu`, set with `Builder::menu`), keeping the
 predefined items that are right as they are (About, Hide, Quit, Cut, Copy, Paste, Select All, Close Window,
@@ -183,6 +187,9 @@ The two options are not combinable in one window on macOS. A window without an e
 **Production value.** `tauri.conf.json` does not set `dragDropEnabled`, so production uses the default **true**. It is
 unchanged by this spike; only `tauri.spike.conf.json` sets `false` on `main`. `capabilities.rs` tests pin this:
 `overlay_windows_match_the_base` accepts the key only as `false` in the spike overlay.
+
+**Observed (run 3, handler off): all three hold.** (a) block drag moves the block; (b) the Finder drop is counted and the
+view does not navigate; (c) the recorded `types` are `Files` only (no `text/uri-list`, no `text/plain`).
 
 **By hand (user).** Run `bun run spike:app` on the spike window and check: (a) dragging a block by its handle moves
 it (drop lands, document order changes); (b) dropping a Finder file shows « Dépôts de fichiers bloqués » +1 and the

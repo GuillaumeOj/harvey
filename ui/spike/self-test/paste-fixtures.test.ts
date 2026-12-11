@@ -19,6 +19,26 @@ describe("paste fixtures through the editor", () => {
   });
 });
 
+describe("WordCraft paste", () => {
+  it("arrives with its headings and its list items as plain paragraphs", () => {
+    const fixture = pasteFixtures().find((f) => f.source === "wordcraft");
+    if (!fixture) throw new Error("wordcraft fixture missing");
+    const editor = makeEditor();
+    try {
+      dispatchTransfer(editor, "paste", clipboardData(fixture));
+      const stats = analyse(editor.document);
+      expect(stats.blockTypes.heading).toBeGreaterThanOrEqual(4);
+      expect(stats.blockTypes.paragraph).toBeGreaterThan(10);
+      // The source carries no list markup: nothing to rebuild, so no list block (documented in ADR-006).
+      expect(stats.blockTypes.bulletListItem ?? 0).toBe(0);
+      expect(stats.blockTypes.numberedListItem ?? 0).toBe(0);
+      expect(JSON.stringify(editor.document)).toContain("Nested numbered list");
+    } finally {
+      editor.unmount();
+    }
+  });
+});
+
 describe("paste expectations", () => {
   it("fail on a kept colour and on empty paragraphs in a row", () => {
     const stats = analyse([
