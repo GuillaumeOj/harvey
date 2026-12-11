@@ -108,6 +108,7 @@ function parseDeclarations(style: string): Map<string, string> {
     const name = part.slice(0, colon).trim().toLowerCase();
     const value = part
       .slice(colon + 1)
+      .replace(/\s*!important\s*$/i, "")
       .trim()
       .toLowerCase();
     if (name) out.set(name, value);
@@ -188,14 +189,18 @@ function wrapContent(el: Element, tag: string, skip?: string): void {
   }
 }
 
+/** Inline style that hides an element: `display: none`, `visibility: hidden`, Word's `mso-hide: all`; `!important` ignored. */
+function isHiddenStyle(style: string): boolean {
+  if (!/display|visibility|mso-hide/i.test(style)) return false;
+  const decls = parseDeclarations(style);
+  return decls.get("display") === "none" || decls.get("visibility") === "hidden" || decls.get("mso-hide") === "all";
+}
+
 /** Content the source does not show (`hidden`, inline `display: none`) must not appear once the styles are dropped. */
 function dropHidden(doc: Document): void {
   for (const el of Array.from(doc.body.querySelectorAll("[hidden], [style]"))) {
     if (!el.isConnected) continue;
-    const style = el.getAttribute("style") ?? "";
-    if (el.hasAttribute("hidden") || (/display/i.test(style) && parseDeclarations(style).get("display") === "none")) {
-      el.remove();
-    }
+    if (el.hasAttribute("hidden") || isHiddenStyle(el.getAttribute("style") ?? "")) el.remove();
   }
 }
 
@@ -458,6 +463,8 @@ function sanitiseNode(node: Node): void {
     if (tag === "td" || tag === "th") {
       for (const name of ["colspan", "rowspan"]) clampSpan(el, name);
     }
+    // BlockNote reads `start` with parseInt: a non-numeric value would become a NaN start number.
+    if (tag === "ol" && !/^\s*-?\d{1,9}\s*$/.test(el.getAttribute("start") ?? "0")) el.removeAttribute("start");
     if (tag === "a") el.setAttribute("href", el.getAttribute("href")?.trim() ?? "");
   }
 }

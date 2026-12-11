@@ -5,8 +5,6 @@
  */
 import { describeTransfer, FILE_DROP_BLOCKED_EVENT, type FileDropBlocked } from "../editor/guards";
 
-/** What a drop carried: the `DataTransfer` types and how many files (names are never read). */
-
 export type DragSnapshot = {
   dragStarts: number;
   /** Drops that reached the page, anywhere in the window (a cancelled file drop counts as well). */

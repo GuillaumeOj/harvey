@@ -11,6 +11,7 @@ import safari from "./safari.html?raw";
 import textedit from "./textedit.html?raw";
 import wordMsoLegacy from "./word-mac.html?raw";
 import wordMacWebkit from "./word-mac-webkit.html?raw";
+import wordcraft from "./wordcraft.html?raw";
 
 export type PasteFixture = {
   source: string;
@@ -23,6 +24,7 @@ export type PasteFixture = {
   /** What the self-test expects to find after the paste. */
   expect: {
     nestedList?: boolean;
+    heading?: boolean;
     bold?: boolean;
     underline?: boolean;
     table?: boolean;
@@ -55,6 +57,10 @@ export function pasteFixtures(): PasteFixture[] {
     // Word for Mac as WKWebView hands it over: WebKit converts Word's RTF / web archive to HTML with full computed
     // inline styles (white text from dark mode), a leading data: image, `_Hlk` bookmark anchors and empty spacers.
     html("word-mac-webkit", wordMacWebkit, { bold: true, underline: true, keptLinks: 0 }),
+    // WordCraft (a Word-like app, run 3): its clipboard HTML has no list markup at all, every list item is a plain
+    // `<p>`. No filter can rebuild the lists, so they arrive as paragraphs: documented, not a failure. The two
+    // elided images are a 1×1 data: PNG here; headings are kept.
+    html("wordcraft", wordcraft, { heading: true, keptLinks: 0 }),
     html("pages", pages, { nestedList: true, bold: true, table: true, keptLinks: 1 }),
     html("safari", safari, { nestedList: true, bold: true, keptLinks: 1 }),
     html("chrome", chrome, { nestedList: true, bold: true, table: true, keptLinks: 1 }),
@@ -81,4 +87,5 @@ export const rawFixtures = {
   textedit,
   wordMsoLegacy,
   wordMacWebkit,
+  wordcraft,
 };

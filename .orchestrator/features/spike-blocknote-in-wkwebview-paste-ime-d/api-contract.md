@@ -11,7 +11,7 @@ before its task is done, and must then update this file in the same branch.
 | Spike HTML entry | `ui/spike/editor.html` (served at `/spike/editor.html`) |
 | Spike code | `ui/spike/**` (`main.tsx`, `editor/`, `fixtures/`, `self-test/`) |
 | Paste filter | `ui/spike/editor/paste-filter.ts` exporting `ALLOWED_LINK_SCHEMES` and `filterPastedHtml(html): string` |
-| Paste fixtures | `ui/spike/fixtures/paste/<source>.html` — `word-mac`, `pages`, `safari`, `chrome`, `google-docs`, `notes`, `textedit`, `plain` (`.txt`), `hostile` |
+| Paste fixtures | `ui/spike/fixtures/paste/<source>.html` — `word-mac`, `word-mac-webkit`, `wordcraft`, `pages`, `safari`, `chrome`, `google-docs`, `notes`, `textedit`, `plain` (`.txt`), `hostile` |
 | Spike build output | `ui/dist-spike/` (git-ignored); production build stays `ui/dist/` |
 | Prod-build guard | `ui/scripts/check-no-spike.ts`, run as `bun run --cwd ui check:no-spike` after `bun run --cwd ui build` |
 | Evidence | `docs/adr/evidence/006-blocknote/` (`tauri.md` by back; `licences.md`, `json-sample.json`, `self-test-report.json`, `manual-runbook.md` by front) |

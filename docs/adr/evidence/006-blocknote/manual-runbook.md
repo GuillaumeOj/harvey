@@ -254,53 +254,50 @@ Cochez aussi : `@` ouvre la liste des mentions fictives ; `@date`, `@aujourd'hui
 
 ## 7. Tableau des résultats
 
-Une colonne par version de macOS testée (ajoutez-en une par version ; une version non testée reste en « — »). Valeurs :
-**OK**, **KO** (avec une note), **contournement** (avec une note), **—** (non testé).
+Résultats de la session du 2026-12-11 (run 3, sauf mention), macOS 26.0, MacBook Pro M3, 8 Go. Une colonne par version
+de macOS testée ; macOS 14 n'a pas été testé (« — »). Valeurs : **OK**, **KO** (avec une note), **contournement**
+(avec une note), **—** (non testé).
 
-| Vérification | macOS ______ | macOS ______ | Notes |
+| Vérification | macOS 26.0 | macOS 14 | Notes |
 | --- | --- | --- | --- |
-| Auto : violations CSP (0 attendu) | | | |
-| Mac (modèle, mémoire), écran (Hz), secteur, mode Économie d'énergie désactivé | | | |
-| Auto : 11 collages de fixtures | | | |
-| Auto : p95 programmatique « paint » (début / milieu / fin / tableau, ms) | | | |
-| Auto : cadence d'affichage au repos, `display.empty` / `display.fixture` (médiane, ms) | | | |
-| Collage Word pour Mac | | | |
-| Collage Pages | | | |
-| Collage Safari | | | |
-| Collage Chrome | | | |
-| Collage Google Docs | | | |
-| Collage Notes | | | |
-| Collage TextEdit enrichi | | | |
-| Collage texte brut | | | |
-| 1 Touches mortes | | | |
-| 2 Accents par appui long | | | |
-| 3 Combinaisons `Option` | | | |
-| 4 Japonais Romaji (+ autosave) | | | |
-| 5 Japonais Kana | | | |
-| 6 Chinois Pinyin (+ autosave) | | | |
-| 7 IME en tableau, titre, code, mention | | | |
-| 8 Dictée | | | |
-| 9 Correction automatique | | | |
-| 10 Vérification orthographique | | | |
-| 11 Sélecteur d'emojis | | | |
-| 12 Glisser un bloc, natif activé (run 2, macOS 26.0) | **KO** | — | `dragstart` compté, le dépôt ne déplace jamais le bloc ; rien à refaire |
-| 12 Glisser un bloc, natif désactivé (a) | | | « Bloc déplacé » : oui / non |
-| 13 Glisser du texte dans l'éditeur, natif désactivé (b) | | | |
-| 14 Dépôt de fichier du Finder, natif désactivé (c) : éditeur, en-tête, panneau ; types notés | | | Types : |
-| 14b Glisser du texte depuis Safari, natif désactivé (d) | | | Types : |
-| 15 `⌘Z` | | | |
-| 16 `⇧⌘Z` | | | |
-| 17 à 19 `⌘B` `⌘I` `⌘U` | | | |
-| 20 `⌘K` (lien + refus de `javascript:`) | | | |
-| 21 Menu `/` | | | |
-| 22 à 27 Raccourcis Markdown | | | |
-| 28 Collisions `⌘T` `⌘N` `⌘,` `⌘K` | | | |
-| Mentions et dates (`@`) | | | |
-| Latence : début (aff. p95, ms) | | | |
-| Latence : milieu (aff. p95, ms) | | | |
-| Latence : fin (aff. p95, ms) | | | |
-| Latence : tableau (aff. p95, ms) | | | |
-| Cadence d'affichage au repos, document de 50 pages (médiane / p95, ms) | | | |
+| Auto : violations CSP (0 attendu) | OK | — | 0 |
+| Mac (modèle, mémoire), écran (Hz), secteur, mode Économie d'énergie désactivé | MacBook Pro M3, 8 Go | — | Écran, secteur et mode Économie d'énergie : non notés |
+| Auto : collages de fixtures | OK | — | 11 / 11 au run 3 (la fixture `wordcraft` est ajoutée après : 12 collages dans l'auto-test désormais) |
+| Auto : p95 programmatique « paint » (début / milieu / fin / tableau, ms) | OK | — | 33 / 33 / 33 / 33 ; traitement p95 9 à 10 ms ; max 42 ms |
+| Auto : cadence d'affichage au repos, `display.empty` / `display.fixture` (médiane, ms) | 33 / 33 | — | Fenêtre à 30 images/s aux trois runs ; cause non établie (ADR-006, question ouverte 4) |
+| Collage Word pour Mac | — | — | Pas de Microsoft Word : non testé. WordCraft : **contournement**, ses listes arrivent en paragraphes (le HTML n'a aucune balise de liste) |
+| Collage Pages | OK | — | |
+| Collage Safari | OK | — | |
+| Collage Chrome | OK | — | |
+| Collage Google Docs | OK | — | |
+| Collage Notes | OK | — | |
+| Collage TextEdit enrichi | OK | — | |
+| Collage texte brut | OK | — | |
+| 1 Touches mortes | OK | — | |
+| 2 Accents par appui long | OK | — | |
+| 3 Combinaisons `Option` | OK | — | |
+| 4 Japonais Romaji (+ autosave) | OK | — | |
+| 5 Japonais Kana | OK | — | |
+| 6 Chinois Pinyin (+ autosave) | OK | — | |
+| 7 IME en tableau, titre, code, mention | — | — | Non précisé dans le retour de la session (le retour dit : IME, japonais et pinyin, y compris pendant l'autosave, OK) |
+| 8 Dictée | OK | — | |
+| 9 Correction automatique | OK | — | |
+| 10 Vérification orthographique | OK | — | |
+| 11 Sélecteur d'emojis | OK | — | |
+| 12 Glisser un bloc, natif activé (run 2) | **KO** | — | `dragstart` compté, le dépôt ne déplace jamais le bloc ; rien à refaire |
+| 12 Glisser un bloc, natif désactivé (a) | OK | — | « Bloc déplacé : oui » |
+| 13 Glisser du texte dans l'éditeur, natif désactivé (b) | OK | — | |
+| 14 Dépôt de fichier du Finder, natif désactivé (c) | OK | — | Annulé et compté ; pas de navigation ; types : `Files` seul |
+| 14b Glisser du texte depuis Safari, natif désactivé (d) | OK | — | |
+| 15 `⌘Z` | OK | — | Contredit la prédiction de `tauri.md` § 2 : l'annulation fonctionne avec le menu par défaut |
+| 16 `⇧⌘Z` | OK | — | Idem |
+| 17 à 19 `⌘B` `⌘I` `⌘U` | OK | — | |
+| 20 `⌘K` (lien + refus de `javascript:`) | OK | — | |
+| 21 Menu `/` | OK | — | |
+| 22 à 27 Raccourcis Markdown | OK | — | |
+| 28 Collisions `⌘T` `⌘N` `⌘,` `⌘K` | — | — | Non précisé dans le retour de la session |
+| Mentions et dates (`@`) | — | — | Non précisé dans le retour de la session (couvert par Vitest) |
+| Latence réelle (frappe au clavier : début, milieu, fin, tableau) | OK | — | « Correcte » ; aucun chiffre relevé (le panneau donne le p95 programmatique ci-dessus) |
+| Cadence d'affichage au repos, document de 50 pages (médiane / p95, ms) | 33 / 35 | — | Voir plus haut |
 
-Renvoyez-moi le tableau rempli, le rapport JSON du § 1 et toute remarque libre (un comportement étrange vaut
-autant qu'un échec). Je reporte tout dans l'ADR-006 et je le passe à **Accepted**.
+Ces résultats sont reportés dans l'ADR-006, qui passe à **Accepted** (décision GO).

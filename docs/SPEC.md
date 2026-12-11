@@ -162,7 +162,7 @@ Priorities: **M** = must (v1), **S** = should (v1 if time allows), **C** = could
 
 | ID | Pri | Requirement |
 | --- | --- | --- |
-| FR-60 | M | Link one or many **existing** files or folders (native picker or drag & drop from Finder) to exactly one client or matter (or as the attachment of a fee agreement / invoice). **No copy** — reference only. |
+| FR-60 | M | Link one or many **existing** files or folders (native picker, or drag & drop from Finder onto a window without an editor) to exactly one client or matter (or as the attachment of a fee agreement / invoice). **No copy** — reference only. |
 | FR-61 | M | Store path, display name, size, type and a macOS **bookmark** so moved/renamed files are re-resolved when possible. Only Harvey.app resolves bookmarks (not MCP, not the widget). Bookmarks do not resolve after restoring on another Mac → relink. |
 | FR-62 | M | Actions: open (default app), reveal in Finder, Quick Look, unlink. **Open is refused** for executables, app bundles, installers, scripts and redirect files (`.app`, `.pkg`, `.command`, `.terminal`, `.sh`, `.webloc`, `.inetloc`, `.fileloc`…) and for quarantined files — only Reveal and Quick Look are offered. |
 | FR-63 | M | States: ok / **missing** ("Fichier introuvable", relink action) / **volume unavailable** (external or network volume not mounted). Checked asynchronously, at most every 5 min per link. |
@@ -461,7 +461,7 @@ Consequences: bookmarks are regular (app-scoped) bookmarks resolved by the app o
 
 - **Tauri capabilities**: one capability file per window (main, settings, tray popover) listing the minimum commands; no `shell`, `fs`, `http` or generic `opener` plugins; `withGlobalTauri: false`, `freezePrototype: true`, devtools disabled in release.
 - **CSP**: `default-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: asset:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'`.
-- **No paths from the webview**: file and folder selection happen in Rust (native picker / drop handler) and return opaque tokens; commands take entity ids or tokens, never raw paths.
+- **No paths from the webview**: file and folder selection happen in Rust (native picker; the native drop handler **on windows without an editor**) and return opaque tokens; commands take entity ids or tokens, never raw paths. Editor windows turn the native drop handler off (`dragDropEnabled: false`, so that block drag works, ADR-006): there, files come from the native picker, or from an HTML5 drop zone whose `File` content goes to Rust through IPC as bytes (no path, no scope grant).
 - **Links**: scheme allowlist `https`, `mailto`, `tel`, `harvey` enforced on paste, on Markdown conversion (Rust) and on open; external navigation only through a Rust-side opener.
 - **`harvey://` URL scheme**: navigation only; strict grammar `harvey://{entity}/{uuid}`; anything else rejected and logged without its contents; no query parameters; never starts timers, writes, exports or restores.
 

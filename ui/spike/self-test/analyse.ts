@@ -71,6 +71,7 @@ export function pasteFailures(stats: DocStats, expect: PasteFixture["expect"]): 
     expect.nestedList && !stats.nestedList && "liste imbriquée absente",
     stats.coloured > 0 && "couleur gardée",
     stats.repeatedEmptyParagraphs > 0 && "paragraphes vides à la suite",
+    expect.heading && !stats.blockTypes.heading && "titre absent",
     expect.bold && !stats.bold && "gras absent",
     expect.underline && !stats.underline && "souligné absent",
     expect.table && !stats.blockTypes.table && "tableau absent",
