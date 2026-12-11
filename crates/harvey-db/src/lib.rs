@@ -1,11 +1,12 @@
 //! Connection factory, migrations, SQL repositories, ids and clock primitives.
 //!
-//! Hosts `Id` and `Clock` (re-exported by `harvey-core`).
+//! Hosts `id::Id` and `time::Clock` (re-exported by `harvey-core`).
 //!
 //! Allowed workspace dependencies: none.
 
 pub mod connect;
 pub mod error;
+pub mod id;
 #[cfg(feature = "migrate")]
 pub mod migrate;
 mod migration;
@@ -13,6 +14,8 @@ mod migration;
 #[doc(hidden)]
 pub mod migration_files;
 pub mod paths;
+mod text_value;
+pub mod time;
 pub mod tx;
 
 pub use connect::{Db, DbConfig, OpenRole, OpenStatus};
