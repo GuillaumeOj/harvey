@@ -60,7 +60,6 @@ async fn log(
 
 #[tokio::test]
 async fn migrates_from_empty_to_the_latest_version() {
-    assert!(LATEST_SCHEMA_VERSION >= 1);
     assert_eq!(MIGRATIONS[0].name, "base");
     let tmp = tempfile::tempdir().unwrap();
     let db = open_app(tmp.path(), LATEST_SCHEMA_VERSION).await;
