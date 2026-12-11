@@ -78,13 +78,13 @@ impl ManagedDb {
     pub async fn status(&self) -> Result<MaintenanceStatus, DbError> {
         // Probe first, then read the row: the holder writes `idle` before it unlocks, so a free lock followed by a row
         // read never reports a finished operation as running.
-        let held = self.lock_held()?;
+        let locked = self.lock_held()?;
         let db = self.current().db;
         let row = match &db {
             Some(db) => current_row(db).await,
             None => Err(DbError::Other("db.pool_closed")),
         };
-        if held {
+        if locked {
             return Ok(match row {
                 Ok(Row {
                     status: held @ MaintenanceStatus::Held(_),
