@@ -1,0 +1,10 @@
+Ordre du jour — réunion d'équipe
+
+- Point sur le dossier Lambert
+- Facturation du trimestre
+1. Validation
+2. Envoi
+
+Lien : https://exemple.test/compte-rendu et http://exemple.test/ancien
+Code : `npm run test` et **pas de markdown interprété** ici.
+<img src="https://tracker.exemple.test/plain.png"> reste du texte.

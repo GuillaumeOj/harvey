@@ -141,6 +141,13 @@ jobs:
       - name: Typecheck
         run: bun run --cwd ui typecheck
 
+      # The production build must not ship the BlockNote spike screen (#29).
+      - name: Production build
+        run: bun run --cwd ui build
+
+      - name: No spike code in the production build
+        run: bun run --cwd ui check:no-spike
+
   lint-swift:
     name: lint-swift
     # tools/swift-format-pin needs Swift 6.4 (swift-format 604), which only
