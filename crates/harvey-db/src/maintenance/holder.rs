@@ -9,7 +9,7 @@ use std::sync::Arc;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use super::{
-    Generation, MaintenanceOp, MaintenanceStatus, lock_exclusive, open_for_holder, read_row,
+    Generation, MaintenanceOp, MaintenanceStatus, Row, lock_exclusive, open_for_holder, read_row,
 };
 use crate::connect::Db;
 use crate::error::DbError;
@@ -75,6 +75,7 @@ impl MaintenanceGuard {
     ) -> Result<Self, DbError> {
         let file = open_for_holder(data_dir)?;
         lock_exclusive(&file).await?;
+        let now = clock.now();
         // The guard owns the lock before the row write: if this future is cancelled from here on, its `Drop` writes
         // the row back to idle before releasing the lock.
         let mut guard = Self {
@@ -82,16 +83,15 @@ impl MaintenanceGuard {
                 file,
                 writer: db.writer.clone(),
                 retry: db.retry.clone(),
-                clock: Arc::clone(&clock),
+                clock,
             }),
             op,
             generation_before: Generation(0),
         };
-        let now = clock.now();
         guard.generation_before = crate::tx::write(db, async move |c| mark_held(c, op, now).await)
             .await
             // Rolled back: the row was not touched, so release without a write.
-            .inspect_err(|_| guard.held.take().into_iter().for_each(Held::unlock))?;
+            .inspect_err(|_| guard.unlock())?;
         Ok(guard)
     }
 
@@ -117,8 +117,15 @@ impl MaintenanceGuard {
     pub async fn finish(mut self) -> Result<Generation, DbError> {
         let held = self.held.as_ref().expect("held until finish or drop");
         let written = held.finish_write(self.generation_before).await;
-        self.held.take().into_iter().for_each(Held::unlock);
+        self.unlock();
         written
+    }
+
+    /// Releases the lock without a write, if still held.
+    fn unlock(&mut self) {
+        if let Some(held) = self.held.take() {
+            held.unlock();
+        }
     }
 }
 
@@ -184,18 +191,19 @@ pub async fn recover(
         if !has_table(c).await? {
             return Ok(Recovery::Clean);
         }
-        let Some(row) = read_row(&mut *c).await? else {
+        let Some(Row {
+            status: MaintenanceStatus::Held(op),
+            generation: before,
+        }) = read_row(&mut *c).await?
+        else {
             return Ok(Recovery::Clean);
         };
-        let MaintenanceStatus::Held(op) = row.status else {
-            return Ok(Recovery::Clean);
-        };
-        let generation = write_idle(c, row.generation, now).await?;
+        let after = write_idle(c, before, now).await?;
         log(&format!(
             "recovered a stale {} (generation {} to {})",
             op.name(),
-            row.generation.0,
-            generation.0
+            before.0,
+            after.0
         ));
         Ok(Recovery::Recovered(op))
     })

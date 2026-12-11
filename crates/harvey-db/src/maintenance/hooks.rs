@@ -56,10 +56,7 @@ impl MigrationHooks for MaintenanceHooks<'_> {
         Box::pin(async move {
             // A guard left in the slot by a run cancelled half-way (the runner never released it) still holds the
             // lock: finish it first, or this acquire would be refused by our own lock until the hooks are dropped.
-            let stale = self.slot().take();
-            if let Some(stale) = stale {
-                stale.finish().await?;
-            }
+            self.release_maintenance().await?;
             let guard = MaintenanceGuard::acquire(
                 self.data_dir,
                 self.db,
@@ -79,10 +76,10 @@ impl MigrationHooks for MaintenanceHooks<'_> {
     fn release_maintenance(&self) -> HookFuture<'_> {
         Box::pin(async move {
             let guard = self.slot().take();
-            match guard {
-                Some(guard) => guard.finish().await.map(drop),
-                None => Ok(()),
+            if let Some(guard) = guard {
+                guard.finish().await?;
             }
+            Ok(())
         })
     }
 }

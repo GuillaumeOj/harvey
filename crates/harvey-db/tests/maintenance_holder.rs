@@ -53,6 +53,10 @@ impl Env {
         self.tmp.path()
     }
 
+    async fn recover(&self) -> Result<Recovery, DbError> {
+        recover(&self.dir, &self.db, self.clock()).await
+    }
+
     async fn acquire(&self, op: MaintenanceOp) -> Result<MaintenanceGuard, DbError> {
         MaintenanceGuard::acquire(&self.dir, &self.db, op, self.clock()).await
     }
@@ -126,10 +130,7 @@ async fn a_second_acquire_fails_at_once() {
         env.acquire(MaintenanceOp::Restore).await.unwrap_err(),
         DbError::Maintenance
     );
-    assert_eq!(
-        recover(&env.dir, &env.db, env.clock()).await,
-        Err(DbError::Maintenance)
-    );
+    assert_eq!(env.recover().await, Err(DbError::Maintenance));
     // The refused attempt did not touch the row.
     assert_eq!(row(env.root()).await.unwrap().0, "migrating");
     guard.finish().await.unwrap();
@@ -274,7 +275,7 @@ async fn drop_without_a_runtime_only_unlocks() {
     assert!(!lock_held(&env.dir));
     assert_eq!(row(env.root()).await.unwrap().0, "migrating");
     assert_eq!(
-        recover(&env.dir, &env.db, env.clock()).await,
+        env.recover().await,
         Ok(Recovery::Recovered(MaintenanceOp::Migration))
     );
     assert_eq!(row(env.root()).await, idle_at(1, T0));
@@ -284,10 +285,7 @@ async fn drop_without_a_runtime_only_unlocks() {
 async fn recover_leaves_a_clean_row_alone() {
     let env = Env::new().await;
     let before = row(env.root()).await;
-    assert_eq!(
-        recover(&env.dir, &env.db, env.clock()).await,
-        Ok(Recovery::Clean)
-    );
+    assert_eq!(env.recover().await, Ok(Recovery::Clean));
     assert_eq!(row(env.root()).await, before);
     assert!(env.dir.maintenance_lock().exists());
     assert!(!lock_held(&env.dir));
@@ -304,26 +302,20 @@ async fn recover_resets_a_stale_row() {
     env.clock.advance(SignedDuration::from_secs(60));
     let now = env.clock.now();
     assert_eq!(
-        recover(&env.dir, &env.db, env.clock()).await,
+        env.recover().await,
         Ok(Recovery::Recovered(MaintenanceOp::Restore))
     );
     assert_eq!(row(env.root()).await, idle_at(4, now));
     assert!(!lock_held(&env.dir));
     // Once recovered, a second run is clean.
-    assert_eq!(
-        recover(&env.dir, &env.db, env.clock()).await,
-        Ok(Recovery::Clean)
-    );
+    assert_eq!(env.recover().await, Ok(Recovery::Clean));
 }
 
 #[tokio::test]
 async fn recover_without_a_row_or_a_table_is_clean() {
     let env = Env::new().await;
     exec(env.root(), "DELETE FROM maintenance").await;
-    assert_eq!(
-        recover(&env.dir, &env.db, env.clock()).await,
-        Ok(Recovery::Clean)
-    );
+    assert_eq!(env.recover().await, Ok(Recovery::Clean));
     assert_eq!(row(env.root()).await, None);
 
     // A fresh database (version 0): no table yet, the runner creates it.
@@ -339,10 +331,7 @@ async fn recover_without_a_row_or_a_table_is_clean() {
 async fn recover_reports_a_write_error_and_unlocks() {
     let env = Env::new().await;
     env.db.close().await;
-    assert_eq!(
-        recover(&env.dir, &env.db, env.clock()).await,
-        Err(DbError::Other("db.pool_closed"))
-    );
+    assert_eq!(env.recover().await, Err(DbError::Other("db.pool_closed")));
     assert!(!lock_held(&env.dir));
 }
 
