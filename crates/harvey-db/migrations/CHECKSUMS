@@ -1,2 +1,3 @@
 # SHA-256 of every migration, `sha256sum` format, in version order.
 # Append only: never edit a released migration, add a new one. scripts/migration-checksums.sh appends new lines.
+412e1c2421e8c890221c1f415abf122f36e8bf02acadeddc1b797371cdf1398d  0001_base.sql
