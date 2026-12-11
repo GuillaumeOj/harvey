@@ -137,18 +137,60 @@ The sources show what happens there.
   “block drag with `dragDropEnabled` on / off”). A long-standing Tauri issue ("HTML5 drag and drop not working in the
   webview", `fileDropEnabled` before 2.0) reports exactly this and is answered with disabling the option; its number
   was not verified offline here.
-- With `dragDropEnabled: false` the closure is not installed: WebKit's own implementation runs, the page gets
-  standard HTML5 events and `DataTransfer.files` (`File` objects with content, no absolute path), and Tauri emits
-  nothing.
+- With `dragDropEnabled: false` the closure is not installed. The config field reaches the runtime in
+  `tauri-runtime` 2.12.4 `src/webview.rs:483-485` (`if !config.drag_drop_enabled { builder.disable_drag_drop_handler() }`,
+  which sets `drag_drop_handler_enabled = false`, `tauri` 2.12.7 `src/webview/mod.rs:1052-1054`), and
+  `tauri-runtime-wry` 2.12.5 `src/lib.rs:4786` then skips `with_drag_drop_handler`. The spike's
+  `create_main_window` (`src/lib.rs:76-90`) uses `WebviewWindowBuilder::from_config`, so the overlay value is honoured
+  with no builder change.
+
+### 3.1 Result with `dragDropEnabled: false` (derived from the pinned sources; the user confirms by hand)
+
+Run 2 measured the "on" arm: `dragstart` counted, drop never moves the block. The "off" arm below is read from
+`wry` 0.57.4 and not yet observed (the sandbox cannot show the window).
+
+1. **WKWebView's own HTML5 drag and drop reaches the page.** wry still overrides the four `NSDraggingDestination`
+   methods (`src/wkwebview/class/wry_web_view.rs:78-107`), but with no handler the ivar is the fallback
+   `Box::new(|_| false)` (`src/wkwebview/mod.rs:347-351`). Every override then forwards to `super`:
+   `draggingEntered:` (`src/wkwebview/drag_drop.rs:79-81`), `draggingUpdated:` (`:96-108`), `performDragOperation:`
+   (`:124-126`), `draggingExited:` (`:134-136`). WebKit's implementation therefore runs for both sources, an in-page
+   drag started by BlockNote's handle (`dragstart`, `dragover`, `drop` on the page) and a drag from outside. The only
+   wry-side twist is `draggingUpdated:`: an operation of `None` from WebKit is rewritten to `Copy` (`:99-103`), so the
+   cursor shows "copy" over any part of the view. This is cosmetic, but it is why the page cannot refuse a drop by the
+   cursor alone: it has to cancel the `drop` in script.
+2. **A Finder file drop is a plain DOM drop.** The path is the same, `super` → WebKit, which dispatches
+   `dragenter` / `dragover` / `drop` with `DataTransfer.files` holding `File` objects (content readable, no absolute
+   path) and `types` containing `Files`. wry does not touch the pasteboard in that path (`collect_paths`, `:20-67`, only
+   runs inside `dragging_entered` / `perform_drag_operation` and its result goes to a handler that is absent). Whether
+   WebKit also fills `text/uri-list` / `text/plain` with a `file://` URL for a Finder drag is **WebKit behaviour, not in
+   wry: not derivable here**. The spike's `pasteGuard` cancels both shapes and counts them as « Dépôts de fichiers
+   bloqués »; the counter and the recorded `types` tell which shapes occur. If a drop is not cancelled, WebKit's default
+   would navigate the view to the file; `on_navigation` (`navigation::is_app_url`) is the second line of defence.
+3. **`tauri://drag-*` events are gone for that window.** They are emitted only from the `drag_drop_handler` closure
+   (`tauri-runtime-wry` `src/lib.rs:4789-4816`, via `WebviewEvent::DragDrop` / `SynthesizedWindowEvent::DragDrop`) into
+   `on_webview_event` (`tauri` 2.12.7 `src/manager/webview.rs:730-760`) and the window twin
+   (`src/manager/window.rs:205-264`); with no closure nothing emits `tauri://drag-enter`, `-over`, `-drop`, `-leave`,
+   and the drop is not added to the asset or fs scope either (that happens only in the `Drop` arm,
+   `src/manager/webview.rs:745-753`).
+
+**What this decides for #79 / #80 (windows that have an editor).** With the option off, a drop zone in the page
+works from `DataTransfer.files` (file content, no path, no scope grant, so the bytes must go to Rust through
+IPC); the path-based Tauri flow is not available in the same window. With the option on, block drag is broken (run 2).
+So an editor window gets either: a **drop zone fed by HTML5 `drop`**, or a **picker** (file dialog returns paths).
+The two options are not combinable in one window on macOS. A window without an editor can keep the option on and use
+`tauri://drag-drop` paths.
+
+**Production value.** `tauri.conf.json` does not set `dragDropEnabled`, so production uses the default **true**. It is
+unchanged by this spike; only `tauri.spike.conf.json` sets `false` on `main`. `capabilities.rs` tests pin this:
+`overlay_windows_match_the_base` accepts the key only as `false` in the spike overlay.
+
+**By hand (user).** Run `bun run spike:app` on the spike window and check: (a) dragging a block by its handle moves
+it (drop lands, document order changes); (b) dropping a Finder file shows « Dépôts de fichiers bloqués » +1 and the
+document does not navigate; (c) the recorded `types` of that drop (`Files` only, or also `text/uri-list`).
 
 **Recommendation.** Block drag is part of BlockNote's UX, so **`dragDropEnabled: false` for the editor window** is the
-expected production setting, with Finder file drops handled by the page (HTML5 `drop`, `DataTransfer.files`). If the
-manual session shows block drag working with the default on, keep the default and handle Finder drops through the
-Tauri events instead; the spec (§2.13) asks for this A/B. The spike keeps the default so that the result is measured
-on the unmodified setting; to run the same build with the option off, add `"dragDropEnabled": false` to the window in
-a copy of the overlay and run
-`tauri build --debug --no-bundle --config crates/harvey-app/tauri.spike.conf.json --config <copy>`
-(the `windows` array is replaced as a whole, so the copy repeats the full window).
+expected production setting, with Finder file drops handled by the page (HTML5 `drop`, `DataTransfer.files`), subject to
+check (a). The spike now runs this arm; the "on" arm was measured in run 2.
 
 ## 4. Limits of this run
 

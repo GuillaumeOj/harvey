@@ -26,7 +26,7 @@ before its task is done, and must then update this file in the same branch.
 | Dev run (HMR, dev CSP) | `bun run spike:dev` (root `package.json`) |
 | Recorded run (production CSP, debug build, embeds `ui/dist-spike`) | `bun run spike:app` (root `package.json`): `tauri build --debug --no-bundle --config crates/harvey-app/tauri.spike.conf.json`, then runs `target/debug/harvey-app`. The overlay's `beforeBuildCommand` is `bun run --cwd ui build --mode spike` and its `frontendDist` is `../../ui/dist-spike`; the front only has to make `vite build --mode spike` write `ui/dist-spike/spike/editor.html` |
 | CSP in `spike:app` | exactly the `app.security.csp` of `tauri.conf.json` (the overlay sets neither `csp` nor `devCsp`). `tauri build` passes `--features tauri/custom-protocol`, so `is_dev()` is false and `devCsp` is never selected: see `docs/adr/evidence/006-blocknote/tauri.md` §1 |
-| Native drop | `dragDropEnabled` left at its default (on); no `tauri://drag-drop` listener in the spike |
+| Native drop | `dragDropEnabled: false` on the spike `main` window (the spike's A/B arm; production `tauri.conf.json` keeps the default, on, and this spike does not change it). Block drag is then handled by WebKit, a Finder file drop arrives as a DOM `drop` that `pasteGuard` cancels and counts, and no `tauri://drag-*` event exists for the window: `docs/adr/evidence/006-blocknote/tauri.md` §3. `create_main_window` builds the window with `WebviewWindowBuilder::from_config`, which honours the field |
 
 `spike:app` is a single command. Both modes need a logged-in macOS GUI session; the agent sandbox can build and start them but not show the window.
 
