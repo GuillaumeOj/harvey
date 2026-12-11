@@ -21,7 +21,8 @@ code is #62, which deletes this spike.
 ## Commands
 
 ```sh
-cargo build -p harvey-backup --example encryption_spike --release --locked
+# `dev-ids`: a release build without HARVEY_TEAM_ID is refused by harvey-db (docs/dev-setup.md).
+cargo build -p harvey-backup --example encryption_spike --release --locked --features dev-ids
 S=target/release/examples/encryption_spike
 
 $S gen 200M "$TMPDIR/db.bin"                       # random bytes (decimal sizes)
