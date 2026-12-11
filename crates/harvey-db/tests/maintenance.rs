@@ -249,15 +249,9 @@ async fn a_holder_in_another_process_keeps_clients_out_then_they_reconnect() {
     assert!(!Arc::ptr_eq(&before, &after), "a new Db after the bump");
     assert_eq!(managed.generation(), Generation(1));
     works(&after).await;
-    // The old one is closed.
-    assert_eq!(
-        harvey_db::read(&before, async move |c| {
-            sqlx::query("SELECT 1").execute(&mut *c).await?;
-            Ok(())
-        })
-        .await,
-        Err(DbError::Other("db.pool_closed"))
-    );
+    // An operation still holding the old one runs to its end: a reconnect does not close it under it.
+    works(&before).await;
+    drop(before);
     // Same generation: the same Db.
     assert!(Arc::ptr_eq(&after, &managed.check().await.unwrap()));
     assert_eq!(managed.status().await, Ok(MaintenanceStatus::Idle));
@@ -479,5 +473,22 @@ async fn debug_names_no_path() {
     let managed = client(tmp.path()).await;
     let text = format!("{managed:?}");
     assert_eq!(text, "ManagedDb { generation: Generation(0), open: true }");
+    managed.close().await;
+}
+
+#[tokio::test]
+async fn a_reconnect_inside_a_write_on_the_old_db_does_not_wait_on_it() {
+    let tmp = migrated().await;
+    let root = tmp.path();
+    let managed = client(root).await;
+    let old = managed.check().await.unwrap();
+    exec(root, "UPDATE maintenance SET generation = 6").await;
+    // The write holds the old writer connection while a nested call reconnects.
+    let fresh = harvey_db::write(&old, async |_c| managed.check().await)
+        .await
+        .unwrap();
+    assert!(!Arc::ptr_eq(&old, &fresh));
+    assert_eq!(managed.generation(), Generation(6));
+    works(&fresh).await;
     managed.close().await;
 }

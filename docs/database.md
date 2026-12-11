@@ -237,18 +237,20 @@ It opens the `Db` and runs `check()` once (so it fails with `Maintenance` during
 1. probes the lock (shared, non-blocking, released at once): held → `Maintenance`;
 2. runs one query on the reader pool, `SELECT state, generation FROM maintenance WHERE id = 1`: not idle →
    `Maintenance`. A missing row counts as idle at generation 0;
-3. when the generation differs from the one its `Db` was opened at, closes that `Db` and opens a new one through
+3. when the generation differs from the one its `Db` was opened at, opens a new one through
    `Db::open` with the same config, so `user_version` is checked again. Client role: `SchemaMismatch` and
    `NotInitialised` come straight from the factory. App role: a database that needs a migration is refused with
    `SchemaMismatch { found: from, expected: latest_version }`; a `ManagedDb` never migrates.
 
 It returns the `Db` (`Arc<Db>`) to run the operation on. An async mutex makes concurrent callers reconnect once, and
-the generation is stored only after a successful reopen. If the reopen fails, no `Db` is kept: every later `check()`
-tries again and returns that error until the database is usable, so nothing runs on a closed pool.
+the generation is stored only after a successful reopen. A reconnect does not close the old `Db`: an operation that
+got it from an earlier `check()` runs to its end, and its pools close when the last `Arc` drops (closing it under
+the mutex could also wait forever on a connection the reconnecting task holds). If the reopen fails, no `Db` is kept:
+every later `check()` tries again and returns that error until the database is usable.
 
 `status()` is for the app UI: `Held(op)` when the lock is held (`Migration` if the row cannot be read) or the row is
 not idle, else `Idle`. It never reconnects. `generation()` is the last generation seen; `close()` closes the pools
-(a later `check()` opens them again).
+at once, for shutdown (a later `check()` opens them again).
 
 The app's own `ManagedDb` also sees `Maintenance` while the app holds the guard. The migration runner and the restore
 engine work on a plain `Db`.

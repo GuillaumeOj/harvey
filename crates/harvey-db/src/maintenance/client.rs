@@ -13,16 +13,17 @@ use crate::log;
 /// A [`Db`] that stands aside during maintenance and reopens itself after one.
 ///
 /// Call [`check`](Self::check) before each operation and run the operation on the `Db` it returns. It probes the
-/// maintenance lock, reads the `maintenance` row, and when the generation moved on, closes its pools and reopens them
-/// through [`Db::open`] (so the schema version is checked again).
+/// maintenance lock, reads the `maintenance` row, and when the generation moved on, opens a new `Db` through
+/// [`Db::open`] (so the schema version is checked again) and lets go of the old one.
 ///
-/// If a reopen fails (`SchemaMismatch`, `NotInitialised`, …), the old `Db` is already closed: no `Db` is kept, and
-/// every later `check` tries the reopen again and returns its result. Nothing ever runs on a closed `Db`.
+/// The old `Db` is not closed by a reconnect: an operation that got it from an earlier `check` runs to its end, and its
+/// pools close when the last `Arc` drops. If a reopen fails (`SchemaMismatch`, `NotInitialised`, …), no `Db` is kept:
+/// every later `check` tries the reopen again and returns its result.
 pub struct ManagedDb {
     config: DbConfig,
     /// The current `Db` (`None` after a failed reopen or `close`) and the generation it was opened at.
     current: Mutex<Current>,
-    /// Held while closing and reopening, so concurrent callers reconnect once.
+    /// Held while reopening, so concurrent callers reconnect once.
     reconnect: tokio::sync::Mutex<()>,
 }
 
@@ -98,10 +99,14 @@ impl ManagedDb {
         self.current().seen
     }
 
-    /// Closes the pools. A later [`check`](Self::check) opens them again.
+    /// Closes the pools now, even under an operation still running on them (shutdown). A later
+    /// [`check`](Self::check) opens them again.
     pub async fn close(&self) {
-        let _reconnecting = self.reconnect.lock().await;
-        if let Some(db) = self.take_db() {
+        let db = {
+            let _reconnecting = self.reconnect.lock().await;
+            self.take_db()
+        };
+        if let Some(db) = db {
             db.close().await;
         }
     }
@@ -129,8 +134,9 @@ impl ManagedDb {
         }
     }
 
-    /// Under the mutex: checks again (another caller may have reconnected meanwhile), then closes the old `Db` and
-    /// opens a new one. The generation is read on the new `Db`, so a bump between the close and the open is not
+    /// Under the mutex: checks again (another caller may have reconnected meanwhile), then drops the old `Db` and opens
+    /// a new one. The old one is not closed here: callers may still run on it, and awaiting its close could wait on a
+    /// connection this very task holds. The generation is read on the new `Db`, so a bump during the reopen is not
     /// missed; it is stored only once the open succeeded.
     async fn reconnect(&self) -> Result<Arc<Db>, DbError> {
         let _reconnecting = self.reconnect.lock().await;
@@ -140,7 +146,6 @@ impl ManagedDb {
                 return Ok(Arc::clone(old));
             }
             self.take_db();
-            old.close().await;
         }
         let db = Arc::new(self.open_db().await?);
         let row = match current_row(&db).await {
@@ -191,7 +196,7 @@ async fn current_row(db: &Db) -> Result<Row, DbError> {
 }
 
 /// True when `db` can serve the next operation: the row is idle at the generation it was opened at. False when the
-/// generation moved on or the pools are closed (another caller is reconnecting); `Maintenance` when the row is not
+/// generation moved on or the pools are closed (a concurrent [`ManagedDb::close`]); `Maintenance` when the row is not
 /// idle.
 async fn still_current(db: &Db, seen: Generation) -> Result<bool, DbError> {
     match current_row(db).await {
