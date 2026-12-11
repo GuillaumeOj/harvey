@@ -87,9 +87,13 @@ impl From<DbError> for CoreError {
 }
 
 impl From<sqlx::Error> for CoreError {
-    /// Through [`DbError`], so services can `?` a query: values never reach the error.
+    /// Through [`DbError`], so services can `?` a query: values never reach the error. `RowNotFound` (from
+    /// `fetch_one`) is `NotFound { entity: "row" }`; prefer `fetch_optional` and `ok_or(NotFound { entity })`.
     fn from(e: sqlx::Error) -> Self {
-        DbError::from(e).into()
+        match e {
+            sqlx::Error::RowNotFound => Self::NotFound { entity: "row" },
+            other => DbError::from(other).into(),
+        }
     }
 }
 
@@ -240,6 +244,18 @@ mod tests {
             }
         );
         assert_eq!(sqlite(1, None), CoreError::Internal);
+    }
+
+    #[test]
+    fn sqlx_errors_map_through_db_error() {
+        assert_eq!(
+            CoreError::from(sqlx::Error::RowNotFound),
+            CoreError::NotFound { entity: "row" }
+        );
+        assert_eq!(
+            CoreError::from(sqlx::Error::PoolTimedOut),
+            CoreError::Storage
+        );
     }
 
     #[test]

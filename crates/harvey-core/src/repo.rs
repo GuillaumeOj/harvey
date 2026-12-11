@@ -278,7 +278,9 @@ impl Action {
 
 /// One `change_log` row to write. Build it with [`create`](Self::create), [`update`](Self::update),
 /// [`delete`](Self::delete) or [`hard_delete`](Self::hard_delete), which apply the before/after policy.
-#[derive(Debug, Clone, PartialEq)]
+///
+/// `Debug` shows the entity, id and action only: the sides hold personal data (NFR-02).
+#[derive(Clone, PartialEq)]
 pub struct Change {
     /// The table, for example `"matter"`.
     pub entity: &'static str,
@@ -294,6 +296,16 @@ pub struct Change {
     /// widget, [`WriteTx::record`] logs `{"note_json": {"changed": true}}` and leaves `note_text` out; from MCP it
     /// logs both in full (FR-165 undo needs them).
     pub rich_text: &'static [&'static str],
+}
+
+impl std::fmt::Debug for Change {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Change")
+            .field("entity", &self.entity)
+            .field("entity_id", &self.entity_id)
+            .field("action", &self.action)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Change {
@@ -502,6 +514,16 @@ mod tests {
         assert_eq!(Action::custom("convert_to").as_str(), "convert_to");
         assert!(create.rich_text.is_empty());
         assert_eq!(create.rich_text(&["body"]).rich_text, ["body"]);
+    }
+
+    #[test]
+    fn debug_hides_the_sides() {
+        let c = Change::create("t", Id::new(), json!({ "name": "Jeanne Dupont" }));
+        let shown = format!("{c:?}");
+        assert!(
+            shown.starts_with("Change { entity: \"t\"") && !shown.contains("Jeanne"),
+            "{shown}"
+        );
     }
 
     #[test]

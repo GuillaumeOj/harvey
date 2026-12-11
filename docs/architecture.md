@@ -110,7 +110,8 @@ pub async fn rename(ctx: &Ctx, id: MatterId, title: &str, expected: UtcInstant) 
 
 `ctx.write` runs the closure inside `harvey_db::write`: `BEGIN IMMEDIATE`, commit, and the bounded retry on a busy
 database. `WriteTx` gives `conn()`, `now()` (read from the clock once per attempt), `actor()`, `touch(prev)` and
-`record(change)`. `CoreError` converts from `sqlx::Error` and `DbError`, so `?` works on queries.
+`record(change)`. `CoreError` converts from `sqlx::Error` and `DbError`, so `?` works on queries. Look rows up
+with `fetch_optional` and `ok_or(CoreError::NotFound { entity })`: a bare `fetch_one` miss is `NotFound { entity: "row" }`.
 
 ### Mutation rules
 
