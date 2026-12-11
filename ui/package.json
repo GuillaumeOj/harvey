@@ -6,8 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:spike": "bun run typecheck && vite build --mode spike",
+    "check:no-spike": "bun scripts/check-no-spike.ts",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p spike",
     "check": "biome check .",
     "check:fix": "biome check --write .",
     "ci": "biome ci .",
@@ -29,6 +31,10 @@
     "tailwind-merge": "3.7.1"
   },
   "devDependencies": {
+    "@blocknote/code-block": "0.57.0",
+    "@blocknote/core": "0.57.0",
+    "@blocknote/react": "0.57.0",
+    "@blocknote/shadcn": "0.57.0",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",
@@ -40,6 +46,10 @@
     "@vitejs/plugin-react": "6.3.0",
     "@vitest/coverage-v8": "5.1.2",
     "jsdom": "31.0.1",
+    "prosemirror-model": "1.25.13",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-transform": "1.12.7",
+    "prosemirror-view": "1.44.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "vite": "8.4.0",
