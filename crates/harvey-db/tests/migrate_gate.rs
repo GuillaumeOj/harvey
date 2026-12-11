@@ -4,9 +4,23 @@
 //!   `harvey-mcp`, `harvey-ffi` and `harvey-bench`;
 //! - `test-util` (`FakeClock`, fixtures): in none of the four.
 
+use std::collections::HashMap;
 use std::process::Command;
+use std::sync::{LazyLock, Mutex};
+
+/// The `cargo tree` text of each package, run once per package for all the gates of this file.
+static TREES: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
 
 fn enables(package: &str, feature: &str) -> bool {
+    let mut trees = TREES.lock().unwrap();
+    let text = trees
+        .entry(package.to_owned())
+        .or_insert_with(|| tree(package));
+    text.lines()
+        .any(|l| l.contains(&format!("harvey-db feature \"{feature}\"")))
+}
+
+fn tree(package: &str) -> String {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let out = Command::new(cargo)
         .current_dir(env!("CARGO_MANIFEST_DIR"))
@@ -34,8 +48,7 @@ fn enables(package: &str, feature: &str) -> bool {
         text.contains("harvey-db"),
         "{package}: harvey-db not in its graph:\n{text}"
     );
-    text.lines()
-        .any(|l| l.contains(&format!("harvey-db feature \"{feature}\"")))
+    text
 }
 
 #[test]

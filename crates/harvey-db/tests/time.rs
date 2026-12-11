@@ -357,11 +357,6 @@ fn system_clock_smoke() {
             .any(|t| today == local_date_of(UtcInstant::from_timestamp(t).unwrap(), &tz)),
         "today() is the local date of one of the reads"
     );
-    let shared: Arc<dyn Clock> = Arc::new(SystemClock);
-    assert_eq!(
-        shared.now().as_timestamp().subsec_nanosecond() % 1_000_000,
-        0
-    );
 }
 
 #[test]

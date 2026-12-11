@@ -10,6 +10,7 @@ use harvey_db::{LATEST_SCHEMA_VERSION, MIGRATIONS};
 use sqlx::{AssertSqlSafe, Row, SqliteConnection};
 
 const SEED_INSTANT: &str = "2026-01-01T00:00:00.000Z";
+const TABLES: [&str; 4] = ["change_log", "maintenance", "settings", "user"];
 
 /// A migrated database of a temp directory, and an observer connection to it.
 async fn migrated() -> (tempfile::TempDir, SqliteConnection) {
@@ -75,7 +76,7 @@ async fn migrates_from_empty_to_the_latest_version() {
 
     let (version, names) = observe(tmp.path()).await;
     assert_eq!(version, LATEST_SCHEMA_VERSION);
-    for table in ["change_log", "maintenance", "settings", "user"] {
+    for table in TABLES {
         assert!(names.iter().any(|n| n == table), "{table} in {names:?}");
     }
     for index in [
@@ -95,7 +96,7 @@ async fn every_table_is_strict() {
         .await
         .unwrap();
     let seen: Vec<String> = rows.iter().map(|r| r.get::<String, _>(0)).collect();
-    for table in ["change_log", "maintenance", "settings", "user"] {
+    for table in TABLES {
         assert!(seen.iter().any(|n| n == table), "{table} in {seen:?}");
     }
     for r in rows {
