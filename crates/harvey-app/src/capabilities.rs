@@ -349,8 +349,8 @@ mod tests {
     }
 
     /// The dev and spike overlays replace the whole `windows` array (JSON merge patch), so they repeat every base
-    /// window. Each must stay the base entry apart from the title (and the spike's `url`), and an overlay must not add
-    /// or drop a window.
+    /// window. Each must stay the base entry apart from the title (and the spike's `url` and `dragDropEnabled`), and
+    /// an overlay must not add or drop a window.
     #[test]
     fn overlay_windows_match_the_base() {
         // Only the spike overlay may set a `url`, and then only an app-relative one (never an external page).
@@ -365,6 +365,14 @@ mod tests {
             for mut window in list {
                 let object = window.as_object_mut().expect("window object");
                 object.remove("title");
+                // Spike only: native drop off, to measure BlockNote's block drag (ADR-006 option a). The base
+                // window keeps the default (on): it must not set the key, so production is unchanged.
+                if let Some(drop) = object.remove("dragDropEnabled") {
+                    assert!(
+                        file == "tauri.spike.conf.json" && drop == serde_json::json!(false),
+                        "{file}: `dragDropEnabled` is only allowed as `false` in the spike overlay"
+                    );
+                }
                 if let Some(url) = object.remove("url") {
                     let url = url.as_str().unwrap_or_default();
                     assert!(
