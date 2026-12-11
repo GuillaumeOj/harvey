@@ -29,3 +29,10 @@ pub use maintenance::{MaintenanceGuard, Recovery, recover};
 pub use migration::{LATEST_SCHEMA_VERSION, MIGRATIONS, Migration};
 pub use paths::{Channel, DataDir, LocalDir};
 pub use tx::{Jitter, RetryPolicy, ScopedFuture, TxError, TxFuture, read, write};
+
+/// The crate's stderr log (migration runner, maintenance holder), prefixed `harvey-db:`. Callers pass versions,
+/// operation names, generation numbers and error keys only: `DbError`'s `Display` holds no SQL, path or value.
+#[cfg(feature = "maintenance-holder")]
+pub(crate) fn log(message: &str) {
+    eprintln!("harvey-db: {message}");
+}

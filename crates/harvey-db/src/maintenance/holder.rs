@@ -9,10 +9,11 @@ use std::sync::Arc;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use super::{
-    Generation, MaintenanceOp, MaintenanceStatus, lock_exclusive, log, open_for_holder, read_row,
+    Generation, MaintenanceOp, MaintenanceStatus, lock_exclusive, open_for_holder, read_row,
 };
 use crate::connect::Db;
 use crate::error::DbError;
+use crate::log;
 use crate::paths::DataDir;
 use crate::time::{Clock, UtcInstant};
 use crate::tx::{RetryPolicy, write_on};
@@ -38,11 +39,16 @@ struct Held {
 }
 
 impl Held {
-    /// The upsert back to idle with the bump. The lock stays held: the caller closes the file afterwards.
-    async fn write_idle(&self, before: Generation) -> Result<Generation, DbError> {
+    /// The `finish` write: the row back to idle with the bump (nothing when there is no table: a failed first
+    /// migration). The lock stays held: the caller unlocks afterwards.
+    async fn finish_write(&self, before: Generation) -> Result<Generation, DbError> {
         let now = self.clock.now();
         write_on(&self.writer, &self.retry, async move |c| {
-            write_idle(c, before, now).await
+            if has_table(c).await? {
+                write_idle(c, before, now).await
+            } else {
+                Ok(before)
+            }
         })
         .await
     }
@@ -82,19 +88,11 @@ impl MaintenanceGuard {
             generation_before: Generation(0),
         };
         let now = clock.now();
-        match crate::tx::write(db, async move |c| mark_held(c, op, now).await).await {
-            Ok(before) => {
-                guard.generation_before = before;
-                Ok(guard)
-            }
-            Err(e) => {
-                // Rolled back: the row was not touched, so release without a write.
-                if let Some(held) = guard.held.take() {
-                    held.unlock();
-                }
-                Err(e)
-            }
-        }
+        guard.generation_before = crate::tx::write(db, async move |c| mark_held(c, op, now).await)
+            .await
+            // Rolled back: the row was not touched, so release without a write.
+            .inspect_err(|_| guard.held.take().into_iter().for_each(Held::unlock))?;
+        Ok(guard)
     }
 
     #[must_use]
@@ -117,13 +115,9 @@ impl MaintenanceGuard {
     /// Cancel-safe: `Held` stays in the guard until the write returns, so a `finish` future dropped half-way falls
     /// back to `Drop` (write, then unlock) instead of freeing the lock with the row still non-idle.
     pub async fn finish(mut self) -> Result<Generation, DbError> {
-        let Some(held) = &self.held else {
-            return Ok(self.generation_before);
-        };
-        let written = held.write_idle(self.generation_before).await;
-        if let Some(held) = self.held.take() {
-            held.unlock();
-        }
+        let held = self.held.as_ref().expect("held until finish or drop");
+        let written = held.finish_write(self.generation_before).await;
+        self.held.take().into_iter().for_each(Held::unlock);
         written
     }
 }
@@ -133,15 +127,16 @@ impl Drop for MaintenanceGuard {
         let Some(held) = self.held.take() else {
             return;
         };
-        let (op, before) = (self.op.name(), self.generation_before.0);
+        let (op, before) = (self.op.name(), self.generation_before);
         log(&format!(
-            "{op} guard dropped without finish (generation {before})"
+            "{op} guard dropped without finish (generation {})",
+            before.0
         ));
         match tokio::runtime::Handle::try_current() {
             // The file moves into the task and is closed only after the write: the ordering invariant holds.
             Ok(handle) => {
                 handle.spawn(async move {
-                    if let Err(e) = held.write_idle(Generation(before)).await {
+                    if let Err(e) = held.finish_write(before).await {
                         log(&format!("{op} release after drop failed: {e}"));
                     }
                     held.unlock();
@@ -217,7 +212,8 @@ async fn has_table(c: &mut SqliteConnection) -> Result<bool, DbError> {
     .await?)
 }
 
-/// Reads the generation (0 when the row is missing) and upserts the held state. Returns the generation read.
+/// Upserts the held state, keeping the generation (0 for a missing row), and returns it. Without a table, writes
+/// nothing and returns 0.
 async fn mark_held(
     c: &mut SqliteConnection,
     op: MaintenanceOp,
@@ -226,32 +222,26 @@ async fn mark_held(
     if !has_table(c).await? {
         return Ok(Generation(0));
     }
-    let before = read_row(&mut *c)
-        .await?
-        .map_or(Generation(0), |r| r.generation);
-    sqlx::query(
-        "INSERT INTO maintenance (id, state, started_at, generation, updated_at) VALUES (1, ?1, ?2, ?3, ?2) \
+    let before = sqlx::query_scalar(
+        "INSERT INTO maintenance (id, state, started_at, generation, updated_at) VALUES (1, ?1, ?2, 0, ?2) \
          ON CONFLICT (id) DO UPDATE SET state = excluded.state, started_at = excluded.started_at, \
-         updated_at = excluded.updated_at",
+         updated_at = excluded.updated_at \
+         RETURNING generation",
     )
     .bind(op.state())
     .bind(now)
-    .bind(before.0)
-    .execute(c)
+    .fetch_one(c)
     .await?;
-    Ok(before)
+    Ok(Generation(before))
 }
 
 /// The upsert back to idle: `generation = max(before, current) + 1` (or `before + 1` for a missing row). Returns the
-/// new generation; `before` when there is no table.
+/// new generation. The table must exist.
 async fn write_idle(
     c: &mut SqliteConnection,
     before: Generation,
     now: UtcInstant,
 ) -> Result<Generation, DbError> {
-    if !has_table(c).await? {
-        return Ok(before);
-    }
     let generation = sqlx::query_scalar(
         "INSERT INTO maintenance (id, state, started_at, generation, updated_at) VALUES (1, 'idle', NULL, ?1 + 1, ?2) \
          ON CONFLICT (id) DO UPDATE SET state = 'idle', started_at = NULL, \

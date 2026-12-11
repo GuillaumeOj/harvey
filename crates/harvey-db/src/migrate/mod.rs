@@ -11,6 +11,7 @@ use sqlx::{AssertSqlSafe, Connection, SqliteConnection};
 
 use crate::connect::{Db, OpenRole, OpenStatus, user_version, version_status};
 use crate::error::DbError;
+use crate::log;
 use crate::migration::{MIGRATIONS, Migration};
 
 pub mod testing;
@@ -123,11 +124,6 @@ pub async fn run_with(
             })
         }
     }
-}
-
-/// Versions and error keys only: `DbError`'s `Display` holds no SQL, path or value.
-fn log(message: &str) {
-    eprintln!("harvey-db: {message}");
 }
 
 async fn snapshot_and_migrate(

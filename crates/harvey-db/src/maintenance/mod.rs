@@ -172,12 +172,6 @@ pub(crate) async fn lock_exclusive(file: &File) -> Result<(), DbError> {
     }
 }
 
-/// Operation names and generation numbers only: never paths or values.
-#[cfg(feature = "maintenance-holder")]
-fn log(message: &str) {
-    eprintln!("harvey-db: {message}");
-}
-
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt;

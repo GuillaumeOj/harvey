@@ -33,11 +33,13 @@ impl Env {
     /// An app database migrated to the embedded schema, and a clock stopped at `T0`.
     async fn new() -> Self {
         let tmp = tempfile::tempdir().unwrap();
-        let db = open_app(tmp.path(), LATEST_SCHEMA_VERSION).await;
-        run(&db, &NoopHooks).await.unwrap();
+        let dir = data_dir(tmp.path());
+        let db = testing::migrated_to(dir.clone(), LATEST_SCHEMA_VERSION, MIGRATIONS)
+            .await
+            .unwrap();
         Self {
-            dir: data_dir(tmp.path()),
             tmp,
+            dir,
             db,
             clock: FakeClock::new(T0),
         }
@@ -412,24 +414,9 @@ impl MigrationHooks for ProbingSnapshot {
     }
 }
 
-/// A database at the embedded version, ready for `plus_one`.
-async fn env_at_latest() -> Env {
-    let tmp = tempfile::tempdir().unwrap();
-    let dir = data_dir(tmp.path());
-    let db = testing::migrated_to(dir.clone(), LATEST_SCHEMA_VERSION, MIGRATIONS)
-        .await
-        .unwrap();
-    Env {
-        tmp,
-        dir,
-        db,
-        clock: FakeClock::new(T0),
-    }
-}
-
 #[tokio::test]
 async fn hooks_hold_the_lock_during_the_run_and_bump_after() {
-    let env = env_at_latest().await;
+    let env = Env::new().await;
     let snapshot = ProbingSnapshot::new(&env, false);
     let hooks = MaintenanceHooks::new(&env.dir, &env.db, env.clock(), &snapshot);
     run_with(&env.db, &hooks, &plus_one(false)).await.unwrap();
@@ -443,7 +430,7 @@ async fn hooks_hold_the_lock_during_the_run_and_bump_after() {
 
 #[tokio::test]
 async fn hooks_release_and_bump_after_a_failed_migration() {
-    let env = env_at_latest().await;
+    let env = Env::new().await;
     let snapshot = ProbingSnapshot::new(&env, false);
     let hooks = MaintenanceHooks::new(&env.dir, &env.db, env.clock(), &snapshot);
     assert_eq!(
@@ -458,7 +445,7 @@ async fn hooks_release_and_bump_after_a_failed_migration() {
 
 #[tokio::test]
 async fn hooks_release_and_bump_after_a_failed_snapshot() {
-    let env = env_at_latest().await;
+    let env = Env::new().await;
     let snapshot = ProbingSnapshot::new(&env, true);
     let hooks = MaintenanceHooks::new(&env.dir, &env.db, env.clock(), &snapshot);
     assert_eq!(
@@ -471,7 +458,7 @@ async fn hooks_release_and_bump_after_a_failed_snapshot() {
 
 #[tokio::test]
 async fn hooks_refuse_a_run_while_another_holder_has_the_lock() {
-    let env = env_at_latest().await;
+    let env = Env::new().await;
     let other = env.acquire(MaintenanceOp::Restore).await.unwrap();
     let hooks = MaintenanceHooks::new(&env.dir, &env.db, env.clock(), &NoopHooks);
     assert_eq!(
