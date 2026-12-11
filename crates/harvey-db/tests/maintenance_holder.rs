@@ -249,6 +249,21 @@ async fn drop_inside_a_runtime_bumps_then_unlocks() {
 }
 
 #[tokio::test]
+async fn a_cancelled_finish_falls_back_to_drop() {
+    let env = Env::new().await;
+    let guard = env.acquire(MaintenanceOp::Migration).await.unwrap();
+    let mut blocker = raw_conn(env.root()).await;
+    blocker.execute("BEGIN IMMEDIATE").await.unwrap();
+    // The write waits on the blocker (5 s busy timeout): the timeout cancels `finish` half-way.
+    let cancelled = tokio::time::timeout(Duration::from_millis(50), guard.finish()).await;
+    assert!(cancelled.is_err());
+    assert!(lock_held(&env.dir));
+    blocker.execute("COMMIT").await.unwrap();
+    eventually(|| async { !lock_held(&env.dir) }).await;
+    assert_eq!(row(env.root()).await, idle_at(1, T0));
+}
+
+#[tokio::test]
 async fn drop_without_a_runtime_only_unlocks() {
     let env = Env::new().await;
     let guard = env.acquire(MaintenanceOp::Migration).await.unwrap();

@@ -135,7 +135,8 @@ pub(crate) fn open_for_client(data_dir: &DataDir) -> Result<Option<File>, DbErro
 }
 
 /// True when another open file description holds the lock exclusively. Takes a shared lock and releases it at once:
-/// it never blocks, and never keeps a holder out.
+/// it never blocks. A holder that tries to lock during that instant sees `WouldBlock`; [`lock_exclusive`] retries for
+/// a few milliseconds so a probe is never mistaken for a holder.
 #[allow(dead_code)] // Used by `ManagedDb` (task 2 of #35).
 pub(crate) fn is_held(file: &File) -> Result<bool, DbError> {
     match file.try_lock_shared() {
@@ -148,13 +149,26 @@ pub(crate) fn is_held(file: &File) -> Result<bool, DbError> {
     }
 }
 
-/// Takes the exclusive lock without blocking: held by another open file description → `Maintenance`.
+/// How long [`lock_exclusive`] keeps trying while the lock is taken: a client probe holds a shared lock for
+/// microseconds, a holder for the whole operation.
 #[cfg(feature = "maintenance-holder")]
-pub(crate) fn lock_exclusive(file: &File) -> Result<(), DbError> {
-    match file.try_lock() {
-        Ok(()) => Ok(()),
-        Err(TryLockError::WouldBlock) => Err(DbError::Maintenance),
-        Err(TryLockError::Error(e)) => Err(e.into()),
+const PROBE_GRACE: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// Takes the exclusive lock without waiting on a holder: still taken after [`PROBE_GRACE`] (another open file
+/// description holds it) → `Maintenance`. The short retry only rides out a client's shared probe.
+#[cfg(feature = "maintenance-holder")]
+pub(crate) async fn lock_exclusive(file: &File) -> Result<(), DbError> {
+    const STEP: std::time::Duration = std::time::Duration::from_millis(2);
+    let deadline = tokio::time::Instant::now() + PROBE_GRACE;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(()),
+            Err(TryLockError::WouldBlock) if tokio::time::Instant::now() < deadline => {
+                tokio::time::sleep(STEP).await;
+            }
+            Err(TryLockError::WouldBlock) => return Err(DbError::Maintenance),
+            Err(TryLockError::Error(e)) => return Err(e.into()),
+        }
     }
 }
 
@@ -200,21 +214,30 @@ mod tests {
     }
 
     #[cfg(feature = "maintenance-holder")]
-    #[test]
-    fn probe_sees_the_exclusive_lock_of_another_open() {
+    #[tokio::test]
+    async fn probe_sees_the_exclusive_lock_of_another_open() {
         let (_tmp, dir) = dir();
         let holder = open_for_holder(&dir).unwrap();
         let client = open_for_client(&dir).unwrap().unwrap();
         assert!(!is_held(&client).unwrap());
         // A probe never keeps the holder out.
-        lock_exclusive(&holder).unwrap();
+        lock_exclusive(&holder).await.unwrap();
         assert!(is_held(&client).unwrap());
         // flock is per open file description: a second holder open is refused too.
         let other = open_for_holder(&dir).unwrap();
-        assert_eq!(lock_exclusive(&other), Err(DbError::Maintenance));
+        assert_eq!(lock_exclusive(&other).await, Err(DbError::Maintenance));
         holder.unlock().unwrap();
         assert!(!is_held(&client).unwrap());
-        lock_exclusive(&other).unwrap();
+        lock_exclusive(&other).await.unwrap();
+        other.unlock().unwrap();
+
+        // A shared lock that goes away within the grace (a client probe) does not refuse the holder.
+        // Current-thread runtime: the task makes its first try at `yield_now`, while the probe holds the lock.
+        client.try_lock_shared().unwrap();
+        let task = tokio::spawn(async move { lock_exclusive(&holder).await });
+        tokio::task::yield_now().await;
+        client.unlock().unwrap();
+        task.await.unwrap().unwrap();
     }
 
     #[test]

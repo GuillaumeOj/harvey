@@ -38,17 +38,18 @@ struct Held {
 }
 
 impl Held {
-    /// Writes the row back to idle with the bump, then (success or error) releases the lock: in that order.
-    async fn release(self, before: Generation) -> Result<Generation, DbError> {
+    /// The upsert back to idle with the bump. The lock stays held: the caller closes the file afterwards.
+    async fn write_idle(&self, before: Generation) -> Result<Generation, DbError> {
         let now = self.clock.now();
-        let written = write_on(&self.writer, &self.retry, async move |c| {
+        write_on(&self.writer, &self.retry, async move |c| {
             write_idle(c, before, now).await
         })
-        .await;
-        // Closing the file releases the flock too; unlock first so the release does not wait on the close.
+        .await
+    }
+
+    /// Releases the flock (closing the file would too; unlocking first does not wait on the close).
+    fn unlock(self) {
         let _ = self.file.unlock();
-        drop(self.file);
-        written
     }
 }
 
@@ -67,26 +68,33 @@ impl MaintenanceGuard {
         clock: Arc<dyn Clock>,
     ) -> Result<Self, DbError> {
         let file = open_for_holder(data_dir)?;
-        lock_exclusive(&file)?;
-        let now = clock.now();
-        let marked = crate::tx::write(db, async move |c| mark_held(c, op, now).await).await;
-        let generation_before = match marked {
-            Ok(g) => g,
-            Err(e) => {
-                let _ = file.unlock();
-                return Err(e);
-            }
-        };
-        Ok(Self {
+        lock_exclusive(&file).await?;
+        // The guard owns the lock before the row write: if this future is cancelled from here on, its `Drop` writes
+        // the row back to idle before releasing the lock.
+        let mut guard = Self {
             held: Some(Held {
                 file,
                 writer: db.writer.clone(),
                 retry: db.retry.clone(),
-                clock,
+                clock: Arc::clone(&clock),
             }),
             op,
-            generation_before,
-        })
+            generation_before: Generation(0),
+        };
+        let now = clock.now();
+        match crate::tx::write(db, async move |c| mark_held(c, op, now).await).await {
+            Ok(before) => {
+                guard.generation_before = before;
+                Ok(guard)
+            }
+            Err(e) => {
+                // Rolled back: the row was not touched, so release without a write.
+                if let Some(held) = guard.held.take() {
+                    held.unlock();
+                }
+                Err(e)
+            }
+        }
     }
 
     #[must_use]
@@ -105,11 +113,18 @@ impl MaintenanceGuard {
     ///
     /// On a write error the lock is still released and the error returned; the row is left for [`recover`]. With no
     /// `maintenance` table (a failed first migration) nothing is written and `generation_before` is returned.
+    ///
+    /// Cancel-safe: `Held` stays in the guard until the write returns, so a `finish` future dropped half-way falls
+    /// back to `Drop` (write, then unlock) instead of freeing the lock with the row still non-idle.
     pub async fn finish(mut self) -> Result<Generation, DbError> {
-        match self.held.take() {
-            Some(held) => held.release(self.generation_before).await,
-            None => Ok(self.generation_before),
+        let Some(held) = &self.held else {
+            return Ok(self.generation_before);
+        };
+        let written = held.write_idle(self.generation_before).await;
+        if let Some(held) = self.held.take() {
+            held.unlock();
         }
+        written
     }
 }
 
@@ -126,9 +141,10 @@ impl Drop for MaintenanceGuard {
             // The file moves into the task and is closed only after the write: the ordering invariant holds.
             Ok(handle) => {
                 handle.spawn(async move {
-                    if let Err(e) = held.release(Generation(before)).await {
+                    if let Err(e) = held.write_idle(Generation(before)).await {
                         log(&format!("{op} release after drop failed: {e}"));
                     }
+                    held.unlock();
                 });
             }
             // No runtime: close the file only. The row stays non-idle until `recover`.
@@ -167,7 +183,7 @@ pub async fn recover(
     clock: Arc<dyn Clock>,
 ) -> Result<Recovery, DbError> {
     let file = open_for_holder(data_dir)?;
-    lock_exclusive(&file)?;
+    lock_exclusive(&file).await?;
     let now = clock.now();
     let result = crate::tx::write(db, async move |c| {
         if !has_table(c).await? {
