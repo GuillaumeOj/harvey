@@ -1,7 +1,7 @@
 //! The client side (no feature gate: `harvey-mcp`, the widget, the app's own service pools): [`ManagedDb`].
 
 use std::fmt;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::{
     Generation, MaintenanceOp, MaintenanceStatus, Row, is_held, open_for_client, read_row,
@@ -96,7 +96,7 @@ impl ManagedDb {
     /// The generation the current `Db` was opened at.
     #[must_use]
     pub fn generation(&self) -> Generation {
-        self.current().seen
+        self.state().seen
     }
 
     /// Closes the pools now, even under an operation still running on them (shutdown). A later
@@ -111,19 +111,17 @@ impl ManagedDb {
         }
     }
 
+    /// Never held across an `await`.
+    fn state(&self) -> MutexGuard<'_, Current> {
+        self.current.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn current(&self) -> Current {
-        self.current
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.state().clone()
     }
 
     fn take_db(&self) -> Option<Arc<Db>> {
-        self.current
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .db
-            .take()
+        self.state().db.take()
     }
 
     /// Shared probe, released at once. A missing file: no maintenance has ever run.
@@ -161,7 +159,7 @@ impl ManagedDb {
                 row.generation.0, seen.0
             ));
         }
-        *self.current.lock().unwrap_or_else(PoisonError::into_inner) = Current {
+        *self.state() = Current {
             db: Some(Arc::clone(&db)),
             seen: row.generation,
         };
@@ -199,24 +197,25 @@ async fn current_row(db: &Db) -> Result<Row, DbError> {
 /// generation moved on or the pools are closed (a concurrent [`ManagedDb::close`]); `Maintenance` when the row is not
 /// idle.
 async fn still_current(db: &Db, seen: Generation) -> Result<bool, DbError> {
-    match current_row(db).await {
-        Ok(Row {
+    if db.is_closed() {
+        return Ok(false);
+    }
+    match current_row(db).await? {
+        Row {
             status: MaintenanceStatus::Idle,
             generation,
-        }) => Ok(generation == seen),
-        Ok(_) => Err(DbError::Maintenance),
-        Err(DbError::Other("db.pool_closed")) => Ok(false),
-        Err(e) => Err(e),
+        } => Ok(generation == seen),
+        Row { .. } => Err(DbError::Maintenance),
     }
 }
 
 /// No path, pool or value: the generation and whether a `Db` is open.
 impl fmt::Debug for ManagedDb {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Current { db, seen } = self.current();
+        let state = self.state();
         f.debug_struct("ManagedDb")
-            .field("generation", &seen)
-            .field("open", &db.is_some())
+            .field("generation", &state.seen)
+            .field("open", &state.db.is_some())
             .finish()
     }
 }

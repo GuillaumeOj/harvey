@@ -14,10 +14,10 @@ use common::*;
 use harvey_db::migrate::testing;
 use harvey_db::time::{Clock, FakeClock, fixtures};
 use harvey_db::{
-    DataDir, Db, DbConfig, DbError, Generation, LATEST_SCHEMA_VERSION, MIGRATIONS,
-    MaintenanceGuard, MaintenanceOp, MaintenanceStatus, ManagedDb, OpenRole, Recovery, recover,
+    Db, DbError, Generation, LATEST_SCHEMA_VERSION, MIGRATIONS, MaintenanceGuard, MaintenanceOp,
+    MaintenanceStatus, ManagedDb, Recovery, recover,
 };
-use sqlx::{AssertSqlSafe, Connection, Executor};
+use sqlx::{AssertSqlSafe, Connection};
 
 const LATEST: u32 = LATEST_SCHEMA_VERSION;
 
@@ -41,23 +41,8 @@ async fn migrated() -> tempfile::TempDir {
     tmp
 }
 
-fn client_config(root: &Path) -> DbConfig {
-    DbConfig::new(
-        data_dir(root),
-        OpenRole::Client {
-            expected_version: LATEST,
-        },
-    )
-}
-
 async fn client(root: &Path) -> ManagedDb {
-    ManagedDb::open(client_config(root)).await.unwrap()
-}
-
-async fn exec(root: &Path, sql: &str) {
-    let mut c = raw_conn(root).await;
-    c.execute(AssertSqlSafe(sql.to_owned())).await.unwrap();
-    c.close().await.unwrap();
+    ManagedDb::open(client_config(root, LATEST)).await.unwrap()
 }
 
 async fn state(root: &Path) -> (String, i64) {
@@ -68,6 +53,10 @@ async fn state(root: &Path) -> (String, i64) {
         .unwrap();
     c.close().await.unwrap();
     row
+}
+
+async fn guard(root: &Path, app: &Db, op: MaintenanceOp) -> Result<MaintenanceGuard, DbError> {
+    MaintenanceGuard::acquire(&data_dir(root), app, op, clock()).await
 }
 
 /// The `Db` works: one read on its reader pool and one write.
@@ -130,40 +119,38 @@ impl Holder {
         });
         let holder = Self { child, lines };
         let deadline = Instant::now() + CHILD_DEADLINE;
-        loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            // libtest prints `test child_process_role ... ` without a newline first: the marker ends the line.
-            match holder.lines.recv_timeout(left) {
-                Ok(line) if line.ends_with(READY) => return holder,
-                Ok(_) => {}
-                Err(RecvTimeoutError::Timeout) => panic!("the child was not ready in time"),
-                Err(RecvTimeoutError::Disconnected) => {
-                    panic!("the child exited before it was ready")
-                }
+        // libtest prints `test child_process_role ... ` without a newline first: the marker ends the line.
+        while let Some(line) = holder.next_line(deadline, "get ready") {
+            if line.ends_with(READY) {
+                return holder;
             }
+        }
+        panic!("the child exited before it was ready");
+    }
+
+    /// The child's next stdout line; `None` once it closed its stdout (it exited). Panics at `deadline`.
+    fn next_line(&self, deadline: Instant, what: &str) -> Option<String> {
+        match self
+            .lines
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        {
+            Ok(line) => Some(line),
+            Err(RecvTimeoutError::Timeout) => panic!("the child did not {what} in time"),
+            Err(RecvTimeoutError::Disconnected) => None,
         }
     }
 
     /// Closes the child's stdin: it calls `finish()` and exits. Waits for it.
     fn finish(mut self) {
         drop(self.child.stdin.take());
-        // Its stdout closes when it exits.
         let deadline = Instant::now() + CHILD_DEADLINE;
-        loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            match self.lines.recv_timeout(left) {
-                Ok(_) => {}
-                Err(RecvTimeoutError::Timeout) => panic!("the child did not finish in time"),
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
-        }
+        while self.next_line(deadline, "finish").is_some() {}
         assert!(self.child.wait().unwrap().success(), "the child failed");
     }
 
-    /// SIGKILL: no `finish`, no `Drop`. Waits for it.
-    fn kill(mut self) {
-        self.child.kill().unwrap();
-        self.child.wait().unwrap();
+    /// SIGKILL: no `finish`, no `Drop` in the child. Waits for it.
+    fn kill(self) {
+        drop(self);
     }
 }
 
@@ -233,14 +220,12 @@ async fn a_holder_in_another_process_keeps_clients_out_then_they_reconnect() {
     // A second holder (this process) is refused at once.
     let app = open_app(root, LATEST).await;
     assert_eq!(
-        MaintenanceGuard::acquire(&data_dir(root), &app, MaintenanceOp::Migration, clock())
-            .await
-            .err(),
+        guard(root, &app, MaintenanceOp::Migration).await.err(),
         Some(DbError::Maintenance)
     );
     // A client that starts now stands aside too, and keeps nothing open.
     assert_eq!(
-        ManagedDb::open(client_config(root)).await.err(),
+        ManagedDb::open(client_config(root, LATEST)).await.err(),
         Some(DbError::Maintenance)
     );
 
@@ -298,9 +283,7 @@ async fn a_killed_holder_leaves_a_stale_row_until_recover() {
 
     Holder::start(root, "restore").kill();
     // The kernel released the lock; the row still says restoring.
-    let probe = std::fs::File::open(data_dir(root).maintenance_lock()).unwrap();
-    probe.try_lock().unwrap();
-    probe.unlock().unwrap();
+    assert!(!lock_held(&data_dir(root)));
     assert_eq!(state(root).await, ("restoring".into(), 0));
     assert_eq!(managed.check().await.err(), Some(DbError::Maintenance));
     assert_eq!(
@@ -327,7 +310,7 @@ async fn a_killed_holder_leaves_a_stale_row_until_recover() {
 #[tokio::test]
 async fn a_missing_lock_file_is_not_maintenance() {
     let tmp = migrated().await;
-    let dir: DataDir = data_dir(tmp.path());
+    let dir = data_dir(tmp.path());
     let managed = client(tmp.path()).await;
     assert!(!dir.maintenance_lock().exists());
     works(&managed.check().await.unwrap()).await;
@@ -345,9 +328,7 @@ async fn the_apps_own_guard_is_maintenance_for_its_managed_db() {
     let root = tmp.path();
     let app = open_app(root, LATEST).await;
     let managed = ManagedDb::open(app_config(root, LATEST)).await.unwrap();
-    let guard = MaintenanceGuard::acquire(&data_dir(root), &app, MaintenanceOp::Restore, clock())
-        .await
-        .unwrap();
+    let guard = guard(root, &app, MaintenanceOp::Restore).await.unwrap();
     assert_eq!(managed.check().await.err(), Some(DbError::Maintenance));
     assert_eq!(
         managed.status().await,
@@ -372,9 +353,7 @@ async fn lock_held_with_an_unreadable_row_is_a_migration() {
         Err(DbError::Other("db.pool_closed"))
     );
     let app = open_app(root, LATEST).await;
-    let guard = MaintenanceGuard::acquire(&data_dir(root), &app, MaintenanceOp::Restore, clock())
-        .await
-        .unwrap();
+    let guard = guard(root, &app, MaintenanceOp::Restore).await.unwrap();
     assert_eq!(
         managed.status().await,
         Ok(MaintenanceStatus::Held(MaintenanceOp::Migration))
@@ -462,7 +441,9 @@ async fn app_role_refuses_a_schema_that_needs_a_migration() {
 async fn open_errors_come_from_the_factory() {
     let tmp = tempfile::tempdir().unwrap();
     assert_eq!(
-        ManagedDb::open(client_config(tmp.path())).await.err(),
+        ManagedDb::open(client_config(tmp.path(), LATEST))
+            .await
+            .err(),
         Some(DbError::NotInitialised)
     );
 }

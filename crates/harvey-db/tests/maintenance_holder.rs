@@ -3,7 +3,6 @@
 
 mod common;
 
-use std::fs::{File, TryLockError};
 use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -18,7 +17,7 @@ use harvey_db::{
     Migration, Recovery, recover,
 };
 use jiff::SignedDuration;
-use sqlx::{AssertSqlSafe, Connection, Executor};
+use sqlx::{Connection, Executor};
 
 const T0: UtcInstant = fixtures::DST_START;
 
@@ -73,24 +72,6 @@ async fn row(root: &Path) -> Option<(String, Option<String>, i64, String)> {
     .unwrap();
     c.close().await.unwrap();
     row
-}
-
-async fn exec(root: &Path, sql: &str) {
-    let mut c = raw_conn(root).await;
-    c.execute(AssertSqlSafe(sql.to_owned())).await.unwrap();
-    c.close().await.unwrap();
-}
-
-/// What a client sees: a shared probe through its own open file description.
-fn lock_held(dir: &DataDir) -> bool {
-    let Ok(f) = File::open(dir.maintenance_lock()) else {
-        return false;
-    };
-    match f.try_lock_shared() {
-        Ok(()) => false,
-        Err(TryLockError::WouldBlock) => true,
-        Err(TryLockError::Error(e)) => panic!("{e}"),
-    }
 }
 
 /// Polls `check` (no fixed sleep for the result itself) until it holds, for at most 5 s.
