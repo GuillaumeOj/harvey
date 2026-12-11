@@ -77,10 +77,19 @@ scripts/fmt.sh --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo clippy --workspace --all-targets --features fake-platform --locked -- -D warnings
 cargo deny --locked check
+cargo install sqlx-cli --version =0.9.1 --locked --no-default-features --features sqlite   # once
+scripts/sqlx-prepare.sh --check
 ```
 
 `cargo-deny` is pinned to 0.22.1 in CI (`cargo install --locked cargo-deny@0.22.1`). It needs network for the advisory
 database (github.com). The policy and how to handle a hit are in [dependencies.md](dependencies.md).
+
+The last two steps install `sqlx-cli` (`scripts/sqlx-prepare.sh --install`, a `cargo install --locked` of the version
+pinned for `sqlx` in the root `Cargo.toml`) and run `scripts/sqlx-prepare.sh --check`: it builds a throwaway database
+at the latest schema (`harvey-db-dev`) and fails if `.sqlx/` no longer matches the `sqlx::query!` macros. With no
+`query!` macro yet it passes (sqlx-cli 0.9.1 compares two empty sets and prints nothing; only a plain `prepare` warns
+"no queries found"); `.sqlx/.gitkeep` keeps the directory in git. To fix
+a failure, run `scripts/sqlx-prepare.sh` and commit `.sqlx/` ([dev-setup.md](dev-setup.md#sqlx-offline-query-data)).
 
 `lint-ui`:
 
@@ -260,7 +269,7 @@ Later issues extend this workflow:
 | Issue | Change |
 | --- | --- |
 | #28 | `e2e` job |
-| #32 | `scripts/sqlx-prepare.sh --check` step at the end of `lint-rust` |
+| #32 | done: `sqlx-cli` install and `scripts/sqlx-prepare.sh --check` at the end of `lint-rust` |
 | #88 | `test-widget` job (Swift widget tests, macOS) |
 | #117 | `sign-notarize`, in a separate tag-only workflow, never in `ci.yml` |
 

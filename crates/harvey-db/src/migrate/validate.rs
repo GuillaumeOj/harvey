@@ -36,6 +36,8 @@ pub fn validate(migrations: &[Migration<'_>]) -> Result<(), DbError> {
 enum Tok {
     /// A keyword or identifier (quoted or not), upper-cased.
     Word(String),
+    /// A string literal, upper-cased: SQLite accepts one as a pragma name (`PRAGMA 'user_version' = 3`).
+    Str(String),
     Dot,
     Semi,
     Other,
@@ -68,6 +70,14 @@ fn word(t: Option<&Tok>) -> Option<&str> {
     }
 }
 
+/// A pragma name: an identifier, quoted or not, or a string literal.
+fn name(t: Option<&Tok>) -> Option<&str> {
+    match t {
+        Some(Tok::Word(w) | Tok::Str(w)) => Some(w),
+        _ => None,
+    }
+}
+
 fn is_create_trigger(stmt: &[Tok]) -> bool {
     let mut words = stmt.iter().map(|t| word(Some(t)));
     if words.next() != Some(Some("CREATE")) {
@@ -91,15 +101,15 @@ fn is_forbidden(stmt: &[Tok]) -> bool {
         return false;
     }
     // `PRAGMA name` or `PRAGMA schema.name`.
-    let name = if stmt.get(2) == Some(&Tok::Dot) {
-        word(stmt.get(3))
+    let pragma = if stmt.get(2) == Some(&Tok::Dot) {
+        name(stmt.get(3))
     } else {
-        word(stmt.get(1))
+        name(stmt.get(1))
     };
-    name.is_some_and(|n| FORBIDDEN_PRAGMAS.contains(&n))
+    pragma.is_some_and(|n| FORBIDDEN_PRAGMAS.contains(&n))
 }
 
-/// A small SQLite lexer: enough to find statement boundaries and heads. Comments vanish, string literals and
+/// A small SQLite lexer: enough to find statement boundaries and heads. Comments vanish, string literals are `Str`,
 /// numbers are `Other`, quoted identifiers (`"x"`, `` `x` ``, `[x]`) are words.
 fn lex(sql: &str) -> Vec<Tok> {
     let b = sql.as_bytes();
@@ -115,8 +125,10 @@ fn lex(sql: &str) -> Vec<Tok> {
                 i = find(b, i + 2, b"*/").map_or(b.len(), |e| e + 2);
             }
             b'\'' => {
-                i = closing_quote(b, i, b'\'').map_or(b.len(), |e| e + 1);
-                out.push(Tok::Other);
+                let close = closing_quote(b, i, b'\'');
+                let inner = &sql[i + 1..close.unwrap_or(b.len())];
+                out.push(Tok::Str(inner.to_ascii_uppercase()));
+                i = close.map_or(b.len(), |e| e + 1);
             }
             b'"' | b'`' => {
                 let close = closing_quote(b, i, c);
@@ -240,6 +252,8 @@ mod tests {
             "PRAGMA user_version = 3;",
             "PRAGMA main.user_version = 3;",
             "pragma \"user_version\" = 3;",
+            "PRAGMA 'user_version' = 3;",
+            "PRAGMA main.'foreign_keys' = OFF",
             "PRAGMA foreign_keys = ON;",
             "PRAGMA main . foreign_keys = OFF",
             "VACUUM;",
@@ -280,7 +294,7 @@ mod tests {
                 Tok::Dot,
                 Tok::Word("X".into()),
                 Tok::Semi,
-                Tok::Other
+                Tok::Str("S".into())
             ]
         );
         assert_eq!(find(b"abc", 5, b"c"), None);

@@ -18,6 +18,7 @@ const kinds: AppError[] = [
   { kind: "calendar_unavailable" },
   { kind: "maintenance" },
   { kind: "schema_mismatch" },
+  { kind: "migration_failed" },
   { kind: "storage" },
   { kind: "internal" },
 ];
