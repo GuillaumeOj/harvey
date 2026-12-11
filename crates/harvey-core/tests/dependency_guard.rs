@@ -14,6 +14,10 @@ fn cargo_tree() -> Option<String> {
             "harvey-core",
             "-e",
             "normal",
+            // Every platform: this test runs on the ubuntu CI leg, where the default (host) filter would hide the
+            // `cfg(target_os = "macos")` dependencies that carry the Objective-C bindings.
+            "--target",
+            "all",
             "--prefix",
             "depth",
             "--no-dedupe",
