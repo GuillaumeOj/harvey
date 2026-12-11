@@ -1,0 +1,4 @@
+CREATE TABLE matter (
+    id INTEGER PRIMARY KEY,
+    reference TEXT NOT NULL UNIQUE
+);

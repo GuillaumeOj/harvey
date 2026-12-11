@@ -6,10 +6,16 @@
 
 pub mod connect;
 pub mod error;
+#[cfg(feature = "migrate")]
+pub mod migrate;
+mod migration;
+#[cfg(test)]
+mod migration_files;
 pub mod paths;
 pub mod tx;
 
 pub use connect::{Db, DbConfig, OpenRole, OpenStatus};
 pub use error::DbError;
+pub use migration::{LATEST_SCHEMA_VERSION, MIGRATIONS, Migration};
 pub use paths::{Channel, DataDir, LocalDir};
 pub use tx::{Jitter, RetryPolicy, read, write};

@@ -25,7 +25,7 @@ The Team ID and `dev-ids` are explained in [`dev-setup.md`](dev-setup.md). Next 
 
 | Role | May create | Version rule |
 | --- | --- | --- |
-| `App { latest_version }` | the directory (0700) and the file (0600) | newer than `latest_version`: `SchemaMismatch`, nothing written. Older: `status()` is `NeedsMigration { from }` (the runner is #32). |
+| `App { latest_version }` | the directory (0700) and the file (0600) | newer than `latest_version`: `SchemaMismatch`, nothing written. Older: `status()` is `NeedsMigration { from }` until the [runner](#migrations) succeeds. |
 | `Client { expected_version }` | nothing: a missing file is `NotInitialised` | `0`: `NotInitialised`. Not `expected_version`: `SchemaMismatch`. |
 
 There is one writer connection and a pool of readers (default 4). Every connection gets `journal_mode=WAL`,
@@ -62,3 +62,70 @@ general enough".
 list (`matter.reference`) when it is made of identifiers only. It never holds a bound value, a row, SQL text or a path:
 the original `sqlx::Error` is dropped on conversion, and I/O errors keep their `ErrorKind` only. `Busy` maps to
 `AppError::Storage` in #34.
+
+## Migrations
+
+The files and their rules are in [`schema.md`](schema.md). `harvey_db::LATEST_SCHEMA_VERSION` and `Migration` are
+public in every build: `harvey-mcp` and the widget open the database with
+`OpenRole::Client { expected_version: LATEST_SCHEMA_VERSION }`.
+
+### Who may migrate
+
+The runner is the `harvey_db::migrate` module, behind the cargo feature `migrate`. Only Harvey.app has it:
+`harvey-core` forwards it (`migrate = ["harvey-db/migrate"]`, re-exported as `harvey_core::migrate`) and `harvey-app`
+enables it. `harvey-mcp`, `harvey-ffi` and `harvey-bench` never do; `crates/harvey-db/tests/migrate_gate.rs` checks
+each package's own feature graph with `cargo tree` (a workspace build unifies features, so a compile-time check
+could not). At run time, a `Db` opened with `OpenRole::Client` is refused with `DbError::Other("db.migrate_client_role")`.
+`harvey-db` has itself as a dev-dependency with `migrate`, so plain `cargo test -p harvey-db` runs the migration tests.
+
+### The runner
+
+```rust
+let outcome = harvey_core::migrate::run(&db, &hooks).await?;   // UpToDate { version } | Migrated { from, to, applied }
+```
+
+`run` applies the embedded migrations (`run_with` takes a list: tests pass fixture sets). In order:
+
+1. Refuses a client role, then a list that fails `validate`. Reads `PRAGMA user_version` (`from`). A database newer
+   than the last migration is `SchemaMismatch { found, expected }`: no hook runs, nothing is written (no downgrade).
+   Equal: `UpToDate`, no hook.
+2. `hooks.acquire_maintenance()`. On error the run stops there (release is not called).
+3. When `from > 0`, `hooks.pre_migration_snapshot(db, from, to)`. Any error becomes `SnapshotFailed`; the schema is
+   not touched. Skipped from 0: there is nothing to save.
+4. On the writer pool's only connection (in-process writes wait for it): `PRAGMA foreign_keys = OFF`,
+   `BEGIN EXCLUSIVE` (busy after the busy timeout: `Busy`, no retry), then `user_version` again (changed since step 1:
+   `Other("db.migration_raced")`). Each pending migration runs (`sqlx::raw_sql`, several statements) followed by
+   `PRAGMA foreign_key_check`; an SQL error or any violation is `MigrationFailed { version }`.
+   `PRAGMA user_version = <to>` is set **inside** the transaction, then `COMMIT`: a reader sees the old version with the
+   old schema or the new version with the new one, never a mix.
+5. Any error rolls the whole run back, earlier migrations of the run included. `foreign_keys` is set back to `ON` on
+   every path and read back; if that fails (or the run is cancelled half-way), the connection is closed instead of
+   going back to the pool.
+6. `hooks.release_maintenance()` runs whenever step 2 succeeded. A migration error wins over a release error (which
+   is only logged); after a successful migration a release error is returned, and the database stays migrated.
+7. On success `db.status()` becomes `Ready`. Logs hold versions and error keys only.
+
+The hooks are async (`HookFuture`, a boxed future, so `&dyn MigrationHooks` works). `NoopHooks` does nothing; it is
+used until the maintenance lock (#35) and the encrypted snapshot (#64) implement the trait.
+
+### Errors
+
+| Error | When | Shown as |
+| --- | --- | --- |
+| `SchemaMismatch { found, expected }` | the database is newer than this build | `AppError::SchemaMismatch` |
+| `MigrationFailed { version }` | migration `version` failed; everything rolled back | `AppError::MigrationFailed` |
+| `SnapshotFailed` | the pre-migration snapshot failed; nothing changed | `AppError::MigrationFailed` |
+| `Other("db.migration_raced")` | another writer changed `user_version` during the run | `AppError::MigrationFailed` |
+| `Other("db.migration_invalid")` | a migration breaks the content rules (a build defect) | — |
+| `Other("db.migrate_client_role")` | the runner was called on a client `Db` (a build defect) | — |
+
+`AppError::MigrationFailed` (`error.migration_failed`) reads « La mise à jour de la base de données a échoué. Vos
+données n’ont pas été modifiées. Harvey ne peut pas démarrer. ». The `DbError → AppError` mapping is #34; the start-up
+screen is #36.
+
+### Testing from each released schema
+
+`harvey_db::migrate::testing::migrated_to(data_dir, k, migrations)` opens the database as the app and applies
+migrations `1..=k` with `NoopHooks`. A schema test inserts rows written against version `k`, runs the runner to the
+latest version and checks the rows survive, for every `k`. Fixture sets for the runner's own tests live in
+`crates/harvey-db/tests/fixtures/migrations/<set>/`, named like real migrations.

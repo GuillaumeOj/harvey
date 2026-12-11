@@ -19,7 +19,8 @@ dev-ids = ["harvey-core/dev-ids"]
 e2e = ["fake-platform", "tauri/custom-protocol", "dep:tauri-plugin-wdio-webdriver"]
 
 [dependencies]
-harvey-core = { workspace = true }
+# `migrate`: only Harvey.app runs the migration runner (harvey-db tests/migrate_gate.rs).
+harvey-core = { workspace = true, features = ["migrate"] }
 harvey-swift-bridge = { workspace = true }
 paste = { workspace = true }
 serde = { workspace = true }

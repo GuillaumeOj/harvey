@@ -10,14 +10,21 @@ const kinds: AppError[] = [
   { kind: "calendar_unavailable" },
   { kind: "maintenance" },
   { kind: "schema_mismatch" },
+  { kind: "migration_failed" },
   { kind: "storage" },
   { kind: "internal" },
 ];
 
 describe("errors", () => {
-  it("has a French message for each of the 9 kinds", () => {
-    expect(Object.keys(errorMessages)).toHaveLength(9);
+  it("has a French message for each of the 10 kinds", () => {
+    expect(Object.keys(errorMessages)).toHaveLength(10);
     for (const error of kinds) expect(messageFor(error)).toBe(errorMessages[`error.${error.kind}`]);
+  });
+
+  it("says a failed migration left the data unchanged", () => {
+    expect(messageFor({ kind: "migration_failed" })).toBe(
+      "La mise à jour de la base de données a échoué. Vos données n’ont pas été modifiées. Harvey ne peut pas démarrer.",
+    );
   });
 
   it("never puts identifiers in the message", () => {

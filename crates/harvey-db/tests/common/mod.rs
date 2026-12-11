@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod migrations;
+
 use std::path::Path;
 use std::time::Duration;
 
@@ -67,4 +69,41 @@ pub fn assert_no_leak(e: &DbError, forbidden: &[&str]) {
     for f in forbidden {
         assert!(!text.contains(f), "{f:?} leaked in {text}");
     }
+}
+
+/// `(user_version, sorted names in sqlite_master)` read on a fresh connection, outside the `Db`.
+pub async fn observe(root: &Path) -> (u32, Vec<String>) {
+    let opts = SqliteConnectOptions::new().filename(data_dir(root).database());
+    let mut c = SqliteConnection::connect_with(&opts).await.unwrap();
+    let state = observe_on(&mut c).await;
+    c.close().await.unwrap();
+    state
+}
+
+/// Same as [`observe`], in one read transaction on `c`.
+pub async fn observe_on(c: &mut SqliteConnection) -> (u32, Vec<String>) {
+    let mut tx = c.begin().await.unwrap();
+    let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name",
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    (u32::try_from(version).unwrap(), names)
+}
+
+/// `PRAGMA foreign_keys` on the `Db`'s writer connection.
+pub async fn writer_foreign_keys(db: &Db) -> i64 {
+    harvey_db::write(db, async move |c| {
+        Ok(sqlx::query_scalar("PRAGMA foreign_keys")
+            .fetch_one(&mut *c)
+            .await?)
+    })
+    .await
+    .unwrap()
 }

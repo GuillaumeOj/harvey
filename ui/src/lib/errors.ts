@@ -9,6 +9,8 @@ export const errorMessages: Record<`error.${AppError["kind"]}`, string> = {
   "error.calendar_unavailable": "Le calendrier n’est pas accessible.",
   "error.maintenance": "Harvey est en maintenance. Réessayez dans un instant.",
   "error.schema_mismatch": "Ouvrez Harvey pour mettre à jour.",
+  "error.migration_failed":
+    "La mise à jour de la base de données a échoué. Vos données n’ont pas été modifiées. Harvey ne peut pas démarrer.",
   "error.storage": "L’enregistrement a échoué. Réessayez.",
   "error.internal": "Une erreur inattendue est survenue.",
 };

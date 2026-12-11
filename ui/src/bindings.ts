@@ -12,7 +12,9 @@ export const commands = {
 
 /* Types */
 /**  Every command error. Tagged on `kind`; `field`, `key` and `resource` are identifiers, never user values. */
-export type AppError = { kind: "not_found" } | { kind: "validation"; field: string; key: string } | { kind: "conflict"; key: string } | { kind: "permission_denied"; resource: string } | { kind: "calendar_unavailable" } | { kind: "maintenance" } | { kind: "schema_mismatch" } | { kind: "storage" } | { kind: "internal" };
+export type AppError = { kind: "not_found" } | { kind: "validation"; field: string; key: string } | { kind: "conflict"; key: string } | { kind: "permission_denied"; resource: string } | { kind: "calendar_unavailable" } | { kind: "maintenance" } | { kind: "schema_mismatch" } | 
+/**  A database migration failed and was rolled back (or its snapshot failed): the app cannot start. */
+{ kind: "migration_failed" } | { kind: "storage" } | { kind: "internal" };
 
 export type AppInfo = {
 	version: string,

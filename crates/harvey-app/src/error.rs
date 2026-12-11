@@ -33,12 +33,21 @@ impl fmt::Debug for Ident {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AppError {
     NotFound,
-    Validation { field: Ident, key: Ident },
-    Conflict { key: Ident },
-    PermissionDenied { resource: Ident },
+    Validation {
+        field: Ident,
+        key: Ident,
+    },
+    Conflict {
+        key: Ident,
+    },
+    PermissionDenied {
+        resource: Ident,
+    },
     CalendarUnavailable,
     Maintenance,
     SchemaMismatch,
+    /// A database migration failed and was rolled back (or its snapshot failed): the app cannot start.
+    MigrationFailed,
     Storage,
     Internal,
 }
@@ -74,6 +83,7 @@ impl AppError {
             Self::CalendarUnavailable => "error.calendar_unavailable",
             Self::Maintenance => "error.maintenance",
             Self::SchemaMismatch => "error.schema_mismatch",
+            Self::MigrationFailed => "error.migration_failed",
             Self::Storage => "error.storage",
             Self::Internal => "error.internal",
         }
@@ -92,6 +102,7 @@ impl fmt::Display for AppError {
             Self::CalendarUnavailable => f.write_str("CalendarUnavailable"),
             Self::Maintenance => f.write_str("Maintenance"),
             Self::SchemaMismatch => f.write_str("SchemaMismatch"),
+            Self::MigrationFailed => f.write_str("MigrationFailed"),
             Self::Storage => f.write_str("Storage"),
             Self::Internal => f.write_str("Internal"),
         }
@@ -160,6 +171,12 @@ mod tests {
                 "SchemaMismatch",
             ),
             (
+                AppError::MigrationFailed,
+                json!({ "kind": "migration_failed" }),
+                "error.migration_failed",
+                "MigrationFailed",
+            ),
+            (
                 AppError::Storage,
                 json!({ "kind": "storage" }),
                 "error.storage",
@@ -175,8 +192,8 @@ mod tests {
     }
 
     #[test]
-    fn covers_the_nine_variants() {
-        assert_eq!(cases().len(), 9);
+    fn covers_the_ten_variants() {
+        assert_eq!(cases().len(), 10);
     }
 
     #[test]

@@ -4,6 +4,7 @@ use std::fs::{DirBuilder, OpenOptions};
 use std::io::ErrorKind;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
+use std::sync::Mutex;
 use std::sync::atomic::AtomicU32;
 use std::time::Duration;
 
@@ -17,7 +18,7 @@ use crate::tx::RetryPolicy;
 /// Who is opening the database, and therefore what it may do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenRole {
-    /// Harvey.app: may create the directory (0700) and the file (0600), and later migrate (#32).
+    /// Harvey.app: may create the directory (0700) and the file (0600), and migrate (feature `migrate`).
     App { latest_version: u32 },
     /// `harvey-mcp`, the widget: never creates, never migrates.
     Client { expected_version: u32 },
@@ -49,7 +50,7 @@ impl DbConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenStatus {
     Ready,
-    /// App role only: the schema is older than `latest_version` (the migration runner, #32, acts on it).
+    /// App role only: the schema is older than `latest_version` (the migration runner acts on it).
     NeedsMigration {
         from: u32,
     },
@@ -63,7 +64,8 @@ pub struct Db {
     pub(crate) retry: RetryPolicy,
     /// Test seam: number of upcoming write commits to fail with `SQLITE_BUSY`.
     pub(crate) commit_faults: AtomicU32,
-    status: OpenStatus,
+    /// Interior: the migration runner turns `NeedsMigration` into `Ready`.
+    status: Mutex<OpenStatus>,
     role: OpenRole,
 }
 
@@ -106,7 +108,7 @@ impl Db {
                 reader,
                 retry: config.retry,
                 commit_faults: AtomicU32::new(0),
-                status,
+                status: Mutex::new(status),
                 role: config.role,
             }),
             Err(e) => {
@@ -119,7 +121,18 @@ impl Db {
 
     #[must_use]
     pub fn status(&self) -> OpenStatus {
-        self.status
+        *self
+            .status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    #[cfg_attr(not(feature = "migrate"), allow(dead_code))]
+    pub(crate) fn set_status(&self, status: OpenStatus) {
+        *self
+            .status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = status;
     }
 
     #[must_use]
