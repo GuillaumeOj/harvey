@@ -68,7 +68,15 @@ cut from an older `main`).
    `SchemaMismatch { found: from, expected: latest_version }` (the restore engine, #65, migrates under its own
    guard; a `ManagedDb` never migrates).
 9. **Generation type.** `Generation(i64)` newtype (SQLite `INTEGER`), `Copy + Ord + Debug`.
-10. **Logging.** Recovery and reconnects log to stderr with the `harvey-db:` prefix used by the migration runner:
+10. **Probe grace (added during task 1).** A client's shared probe holds the lock for microseconds, so the holder's
+    exclusive "non-blocking" attempt retries for up to 50 ms (`PROBE_GRACE`, 2 ms steps) before returning
+    `Maintenance`. A real holder keeps the lock for the whole operation, so a second instance still fails at once in
+    practice (within 50 ms).
+11. **Hooks keep the guard in a slot (decided during task 1).** `MaintenanceHooks` stores the guard between
+    `acquire_maintenance` and `release_maintenance`; #32's `MigrationHooks` trait is unchanged. If a run is cancelled,
+    the guard stays in the slot until the hooks are reused (a new acquire finishes the leftover guard first) or
+    dropped (the guard's `Drop` writes idle + bump, then unlocks).
+12. **Logging.** Recovery and reconnects log to stderr with the `harvey-db:` prefix used by the migration runner:
     operation names and generation numbers only, never paths or values.
 
 ## API contract (consumed by #36, #38, #65, #87, #111)
