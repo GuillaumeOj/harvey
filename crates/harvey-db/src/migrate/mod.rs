@@ -5,13 +5,11 @@
 //! pre-migration snapshot. A newer database is refused before anything runs. See `docs/database.md` § Migrations.
 
 use std::future::Future;
-use std::ops::{Deref, DerefMut};
 use std::pin::Pin;
 
-use sqlx::pool::PoolConnection;
-use sqlx::{AssertSqlSafe, Connection, Row, Sqlite, SqliteConnection};
+use sqlx::{AssertSqlSafe, Connection, SqliteConnection};
 
-use crate::connect::{Db, OpenRole, OpenStatus};
+use crate::connect::{Db, OpenRole, OpenStatus, user_version, version_status};
 use crate::error::DbError;
 use crate::migration::{MIGRATIONS, Migration};
 
@@ -89,13 +87,11 @@ pub async fn run_with(
         let mut conn = db.writer.acquire().await?;
         user_version(&mut conn).await?
     };
-    if from > latest {
-        return Err(DbError::SchemaMismatch {
-            found: from,
-            expected: latest,
-        });
-    }
-    if from == latest {
+    // Newer than `latest`: `SchemaMismatch` (no downgrade), the same rule as `Db::open`.
+    let app = OpenRole::App {
+        latest_version: latest,
+    };
+    if version_status(app, from)? == OpenStatus::Ready {
         db.set_status(OpenStatus::Ready);
         return Ok(MigrationOutcome::UpToDate { version: from });
     }
@@ -147,21 +143,16 @@ async fn snapshot_and_migrate(
             .await
             .map_err(|_| DbError::SnapshotFailed)?;
     }
-    // The writer pool has one connection: holding it also stops in-process writes for the duration.
-    let mut conn = FkGuard::new(db.writer.acquire().await?);
-    let result = match sqlx::query("PRAGMA foreign_keys = OFF")
-        .execute(&mut **conn)
-        .await
-    {
-        Ok(_) => apply(&mut conn, migrations, from, latest).await,
-        Err(e) => Err(e.into()),
-    };
-    conn.restore().await;
-    // Whatever the outcome, the connection does not go back to the pool: a migration may leave connection-scoped
-    // state on it (a pragma such as `locking_mode`, `synchronous` or `recursive_triggers`, a temp table or trigger).
-    // The pool opens a fresh one, with the standard options, for the next write.
+    // The writer pool has one connection: holding it also stops in-process writes for the duration. It never goes
+    // back to the pool, on success, error or cancellation: it may be left with `foreign_keys` off, inside a failed
+    // transaction, or with state a migration set (a pragma such as `locking_mode`, a temp table or trigger). The pool
+    // opens a fresh one, with the standard options (`foreign_keys` on), for the next write.
+    let mut conn = db.writer.acquire().await?;
     conn.close_on_drop();
-    result
+    sqlx::query("PRAGMA foreign_keys = OFF")
+        .execute(&mut *conn)
+        .await?;
+    apply(&mut conn, migrations, from, latest).await
 }
 
 /// `BEGIN EXCLUSIVE`, every pending migration with its foreign-key check, `user_version`, `COMMIT`. Any error rolls
@@ -208,79 +199,9 @@ async fn apply(
             Ok(applied)
         }
         Err(e) => {
-            // A failed rollback is handled by `FkGuard`: the connection is then closed, not reused.
+            // A failed rollback does not matter: the connection is closed, not reused.
             let _ = tx.rollback().await;
             Err(e)
-        }
-    }
-}
-
-async fn user_version(conn: &mut SqliteConnection) -> Result<u32, DbError> {
-    let raw: i64 = sqlx::query("PRAGMA user_version")
-        .fetch_one(conn)
-        .await?
-        .try_get(0)?;
-    u32::try_from(raw).map_err(|_| DbError::Other("db.user_version_range"))
-}
-
-/// The writer connection while `foreign_keys` may be off. Unless [`FkGuard::restore`] turned them back on (and saw
-/// it), dropping the guard closes the connection instead of returning it to the pool, so a cancelled or failed run
-/// never leaves the pool with FKs off or inside a transaction. (A finished run closes it in any case.)
-struct FkGuard {
-    conn: PoolConnection<Sqlite>,
-    restored: bool,
-}
-
-impl FkGuard {
-    fn new(conn: PoolConnection<Sqlite>) -> Self {
-        Self {
-            conn,
-            restored: false,
-        }
-    }
-
-    /// `PRAGMA foreign_keys = ON` then reads it back: the pragma is a silent no-op inside a transaction.
-    async fn restore(&mut self) {
-        let on = async {
-            if self.conn.is_in_transaction() {
-                return false;
-            }
-            sqlx::query("PRAGMA foreign_keys = ON")
-                .execute(&mut *self.conn)
-                .await
-                .is_ok()
-                && foreign_keys_on(&mut self.conn).await
-        }
-        .await;
-        self.restored = on;
-    }
-}
-
-async fn foreign_keys_on(conn: &mut SqliteConnection) -> bool {
-    match sqlx::query("PRAGMA foreign_keys").fetch_one(conn).await {
-        Ok(row) => row.try_get::<i64, _>(0).is_ok_and(|v| v == 1),
-        Err(_) => false,
-    }
-}
-
-impl Deref for FkGuard {
-    type Target = PoolConnection<Sqlite>;
-    fn deref(&self) -> &Self::Target {
-        &self.conn
-    }
-}
-
-impl DerefMut for FkGuard {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.conn
-    }
-}
-
-impl Drop for FkGuard {
-    fn drop(&mut self) {
-        if !self.restored {
-            log("writer connection closed: foreign_keys could not be restored");
-            self.conn.close_on_drop();
         }
     }
 }

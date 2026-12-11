@@ -1,12 +1,10 @@
 //! `migrations/CHECKSUMS` pins every released migration: editing one fails here unless `CHECKSUMS` changes too,
 //! which shows in review. New lines come from `scripts/migration-checksums.sh` (append only).
 
-#[path = "../src/migration_files.rs"]
-mod migration_files;
-
 use std::fmt::Write as _;
 use std::path::Path;
 
+use harvey_db::migration_files;
 use sha2::{Digest, Sha256};
 
 fn sha256_hex(bytes: &[u8]) -> String {

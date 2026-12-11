@@ -98,10 +98,10 @@ let outcome = harvey_core::migrate::run(&db, &hooks).await?;   // UpToDate { ver
    `PRAGMA foreign_key_check`; an SQL error or any violation is `MigrationFailed { version }`.
    `PRAGMA user_version = <to>` is set **inside** the transaction, then `COMMIT`: a reader sees the old version with the
    old schema or the new version with the new one, never a mix.
-5. Any error rolls the whole run back, earlier migrations of the run included. `foreign_keys` is set back to `ON` on
-   every path and read back. Then the connection is closed instead of going back to the pool, on every path
-   (cancellation included): a migration may leave connection-scoped state on it (a pragma such as `locking_mode` or
-   `synchronous`, a temp table or trigger), so the next write gets a fresh connection with the standard options.
+5. Any error rolls the whole run back, earlier migrations of the run included. The connection is then closed instead
+   of going back to the pool, on every path (cancellation included): it may have `foreign_keys` off or hold
+   connection-scoped state a migration set (a pragma such as `locking_mode` or `synchronous`, a temp table or
+   trigger), so the next write gets a fresh connection with the standard options, `foreign_keys` on.
 6. `hooks.release_maintenance()` runs whenever step 2 succeeded, on success and on every error. It does not run when
    the run future is dropped (cancelled) half-way, so the maintenance lock must not outlive its holder. A migration
    error wins over a release error (which is only logged); after a successful migration a release error is returned,

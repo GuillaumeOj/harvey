@@ -127,7 +127,7 @@ impl Db {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    #[cfg_attr(not(feature = "migrate"), allow(dead_code))]
+    #[cfg(feature = "migrate")]
     pub(crate) fn set_status(&self, status: OpenStatus) {
         *self
             .status
@@ -214,15 +214,19 @@ async fn check(writer: &SqlitePool, role: OpenRole) -> Result<OpenStatus, DbErro
     if json != 1 {
         return Err(DbError::Other("db.json1_unavailable"));
     }
-    let raw: i64 = sqlx::query("PRAGMA user_version")
-        .fetch_one(&mut *conn)
-        .await?
-        .try_get(0)?;
-    let found = u32::try_from(raw).map_err(|_| DbError::Other("db.user_version_range"))?;
+    let found = user_version(&mut conn).await?;
     version_status(role, found)
 }
 
-fn version_status(role: OpenRole, found: u32) -> Result<OpenStatus, DbError> {
+pub(crate) async fn user_version(conn: &mut sqlx::SqliteConnection) -> Result<u32, DbError> {
+    let raw: i64 = sqlx::query("PRAGMA user_version")
+        .fetch_one(conn)
+        .await?
+        .try_get(0)?;
+    u32::try_from(raw).map_err(|_| DbError::Other("db.user_version_range"))
+}
+
+pub(crate) fn version_status(role: OpenRole, found: u32) -> Result<OpenStatus, DbError> {
     match role {
         OpenRole::Client { expected_version } => match found {
             0 => Err(DbError::NotInitialised),

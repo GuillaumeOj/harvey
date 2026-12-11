@@ -1,12 +1,10 @@
-//! Naming rules of the migration directory, shared by `build.rs` (through `#[path]`) and the tests.
+//! Naming rules of the migration directory, shared by `build.rs` (through `#[path]`) and the tests (through the
+//! `migrate` feature, which they always have).
 //!
 //! A migration is `NNNN_description.sql`: 4 digits, `_`, a description of `[a-z0-9_]+`. The list starts at `0001`
 //! and has no gap and no duplicate. `CHECKSUMS` and hidden files (`.gitkeep`, the `.DS_Store` Finder drops, editor
 //! swap files) may sit next to them; any other file is an error.
 //! Pure functions only: no I/O, no crate imports.
-
-/// Files of the migration directory that are not migrations.
-pub const OTHER_FILES: [&str; 2] = ["CHECKSUMS", ".gitkeep"];
 
 /// One migration file, as named on disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,7 +19,7 @@ pub struct MigrationFile {
 /// Parses one file name. `Ok(None)` for the allowed non-migration files and for hidden files: a `.DS_Store` that
 /// Finder creates (git-ignored, so only on disk) must not fail the build.
 pub fn parse(file: &str) -> Result<Option<MigrationFile>, String> {
-    if OTHER_FILES.contains(&file) || file.starts_with('.') {
+    if file == "CHECKSUMS" || file.starts_with('.') {
         return Ok(None);
     }
     let bad = || {

@@ -39,17 +39,15 @@ fn embed_migrations() {
         .unwrap_or_else(|_| fail("CARGO_MANIFEST_DIR is not set"));
     let dir = Path::new(&manifest).join("migrations");
     let mut names = Vec::new();
-    if dir.exists() {
-        let entries = std::fs::read_dir(&dir)
-            .unwrap_or_else(|e| fail(&format!("cannot read migrations/: {e}")));
-        for entry in entries {
-            let entry = entry.unwrap_or_else(|e| fail(&format!("cannot read migrations/: {e}")));
-            match entry.file_name().into_string() {
-                Ok(name) => names.push(name),
-                Err(name) => fail(&format!(
-                    "migration file name {name:?} is not valid unicode"
-                )),
-            }
+    let entries =
+        std::fs::read_dir(&dir).unwrap_or_else(|e| fail(&format!("cannot read migrations/: {e}")));
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|e| fail(&format!("cannot read migrations/: {e}")));
+        match entry.file_name().into_string() {
+            Ok(name) => names.push(name),
+            Err(name) => fail(&format!(
+                "migration file name {name:?} is not valid unicode"
+            )),
         }
     }
     let list = migration_files::plan(names.iter().map(String::as_str)).unwrap_or_else(|e| fail(&e));

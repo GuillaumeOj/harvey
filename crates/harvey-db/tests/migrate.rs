@@ -13,18 +13,15 @@ fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_owned()).collect()
 }
 
-const BASIC: [&str; 6] = [
-    "matter",
-    "note",
-    "note_count_delete",
-    "note_count_insert",
-    "note_matter",
-    "sqlite_autoindex_matter_1",
-];
-
+/// The `basic` fixture's schema at version 4 (`observe` leaves out `sqlite_autoindex_*`).
 fn basic_names() -> Vec<String> {
-    // sqlite_autoindex_* is filtered by `observe`.
-    names(&BASIC[..5])
+    names(&[
+        "matter",
+        "note",
+        "note_count_delete",
+        "note_count_insert",
+        "note_matter",
+    ])
 }
 
 #[tokio::test]
@@ -469,11 +466,7 @@ async fn busy_begin_exclusive_surfaces_as_busy() {
     let mut config = app_config(tmp.path(), 4);
     config.busy_timeout = Duration::from_millis(100);
     let db = Db::open(config).await.unwrap();
-    let mut other = SqliteConnection::connect_with(
-        &SqliteConnectOptions::new().filename(data_dir(tmp.path()).database()),
-    )
-    .await
-    .unwrap();
+    let mut other = raw_conn(tmp.path()).await;
     sqlx::query("BEGIN IMMEDIATE")
         .execute(&mut other)
         .await
@@ -498,10 +491,7 @@ async fn user_version_is_set_inside_the_transaction() {
     let tmp = tempfile::tempdir().unwrap();
     let fx = Fixture::load("slow");
     let db = open_app(tmp.path(), 2).await;
-    let file = data_dir(tmp.path()).database();
-    let mut observer = SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&file))
-        .await
-        .unwrap();
+    let mut observer = raw_conn(tmp.path()).await;
     let (done_tx, mut done_rx) = tokio::sync::oneshot::channel::<()>();
     let poller = tokio::spawn(async move {
         let mut seen = Vec::new();

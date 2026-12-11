@@ -9,8 +9,9 @@ pub mod error;
 #[cfg(feature = "migrate")]
 pub mod migrate;
 mod migration;
-#[cfg(test)]
-mod migration_files;
+#[cfg(feature = "migrate")]
+#[doc(hidden)]
+pub mod migration_files;
 pub mod paths;
 pub mod tx;
 

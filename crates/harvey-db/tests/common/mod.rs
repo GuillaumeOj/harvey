@@ -71,10 +71,15 @@ pub fn assert_no_leak(e: &DbError, forbidden: &[&str]) {
     }
 }
 
+/// A plain connection to the database of `root`, outside the `Db` (another process, an observer).
+pub async fn raw_conn(root: &Path) -> SqliteConnection {
+    let opts = SqliteConnectOptions::new().filename(data_dir(root).database());
+    SqliteConnection::connect_with(&opts).await.unwrap()
+}
+
 /// `(user_version, sorted names in sqlite_master)` read on a fresh connection, outside the `Db`.
 pub async fn observe(root: &Path) -> (u32, Vec<String>) {
-    let opts = SqliteConnectOptions::new().filename(data_dir(root).database());
-    let mut c = SqliteConnection::connect_with(&opts).await.unwrap();
+    let mut c = raw_conn(root).await;
     let state = observe_on(&mut c).await;
     c.close().await.unwrap();
     state

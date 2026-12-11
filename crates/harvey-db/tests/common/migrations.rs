@@ -4,10 +4,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use harvey_db::migrate::{HookFuture, MigrationHooks};
-use harvey_db::{Db, DbError, Migration};
-
-#[path = "../../src/migration_files.rs"]
-mod migration_files;
+use harvey_db::{Db, DbError, Migration, migration_files};
 
 /// A fixture set read at runtime, named by the same rules as `migrations/`.
 pub struct Fixture(Vec<(u32, String, String)>);
