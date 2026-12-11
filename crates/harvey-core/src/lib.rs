@@ -5,6 +5,10 @@
 //!
 //! Allowed workspace dependencies: `harvey-db`, `harvey-calendar`, `harvey-backup`.
 
+/// The migration runner (feature `migrate`, Harvey.app only).
+#[cfg(feature = "migrate")]
+pub use harvey_db::migrate;
+
 #[cfg(test)]
 mod tests {
     #[test]

@@ -2039,7 +2039,9 @@ dependencies = [
 name = "harvey-db"
 version = "0.1.0"
 dependencies = [
+ "harvey-db",
  "libc",
+ "sha2 0.11.3",
  "sqlx",
  "tempfile",
  "thiserror 2.0.21",

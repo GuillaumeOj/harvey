@@ -1,0 +1,2 @@
+# SHA-256 of every migration, `sha256sum` format, in version order.
+# Append only: never edit a released migration, add a new one. scripts/migration-checksums.sh appends new lines.

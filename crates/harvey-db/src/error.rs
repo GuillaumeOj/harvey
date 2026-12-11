@@ -24,6 +24,12 @@ pub enum DbError {
     /// The data directory cannot be resolved (relative or empty override, unsupported OS, unknown home).
     #[error("data directory invalid")]
     DataDirInvalid,
+    /// Migration `version` failed (SQL error or foreign-key violation); the whole run was rolled back.
+    #[error("migration failed at version {version}")]
+    MigrationFailed { version: u32 },
+    /// The pre-migration snapshot hook failed; the schema was not touched.
+    #[error("pre-migration snapshot failed")]
+    SnapshotFailed,
     /// A maintenance operation holds the database (unused until #35).
     #[error("database under maintenance")]
     Maintenance,
@@ -254,6 +260,14 @@ mod tests {
             "schema version mismatch: found 3, expected 2"
         );
         assert_eq!(DbError::Other("db.x").to_string(), "database error: db.x");
+        assert_eq!(
+            DbError::MigrationFailed { version: 7 }.to_string(),
+            "migration failed at version 7"
+        );
+        assert_eq!(
+            DbError::SnapshotFailed.to_string(),
+            "pre-migration snapshot failed"
+        );
         assert_eq!(
             DbError::Sqlite {
                 code: 2067,
