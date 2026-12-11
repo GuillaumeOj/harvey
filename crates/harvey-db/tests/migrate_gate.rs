@@ -1,10 +1,12 @@
-//! Only Harvey.app may migrate: `harvey-db/migrate` is in the feature graph of `harvey-app` and absent from those of
-//! `harvey-mcp`, `harvey-ffi` and `harvey-bench`. A workspace build unifies features, so this reads each package's
-//! own graph (normal and build edges: what ships) with `cargo tree`.
+//! Feature gates of `harvey-db`, read from each package's own graph (normal and build edges: what ships) with
+//! `cargo tree`, because a workspace build unifies features:
+//! - `migrate`: only Harvey.app may migrate, so it is in the graph of `harvey-app` and absent from those of
+//!   `harvey-mcp`, `harvey-ffi` and `harvey-bench`;
+//! - `test-util` (`FakeClock`, fixtures): in none of the four.
 
 use std::process::Command;
 
-fn enables_migrate(package: &str) -> bool {
+fn enables(package: &str, feature: &str) -> bool {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let out = Command::new(cargo)
         .current_dir(env!("CARGO_MANIFEST_DIR"))
@@ -33,19 +35,29 @@ fn enables_migrate(package: &str) -> bool {
         "{package}: harvey-db not in its graph:\n{text}"
     );
     text.lines()
-        .any(|l| l.contains("harvey-db feature \"migrate\""))
+        .any(|l| l.contains(&format!("harvey-db feature \"{feature}\"")))
 }
 
 #[test]
 fn only_the_app_enables_migrate() {
     assert!(
-        enables_migrate("harvey-app"),
+        enables("harvey-app", "migrate"),
         "harvey-app must enable harvey-db/migrate"
     );
     for package in ["harvey-mcp", "harvey-ffi", "harvey-bench"] {
         assert!(
-            !enables_migrate(package),
+            !enables(package, "migrate"),
             "{package} must not enable harvey-db/migrate"
+        );
+    }
+}
+
+#[test]
+fn no_shipped_package_enables_test_util() {
+    for package in ["harvey-app", "harvey-mcp", "harvey-ffi", "harvey-bench"] {
+        assert!(
+            !enables(package, "test-util"),
+            "{package} must not enable harvey-db/test-util outside dev-dependencies"
         );
     }
 }
