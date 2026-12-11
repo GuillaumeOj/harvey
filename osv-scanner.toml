@@ -43,6 +43,16 @@ id = "RUSTSEC-2026-0543"
 ignoreUntil = 2027-02-28
 reason = "`chrono` unmaintained advisory (no vulnerability); only in Cargo.lock (not in any buildable target graph per `cargo tree`); waiting for upstream, tracked in #22"
 
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0620"
+ignoreUntil = 2027-02-28
+reason = "curve25519-dalek 4.1.3 AVX-512 backend bug, pulled by age (backup encryption, ADR-007): nightly-only backend in 4.x (we build on stable), no AVX-512 on Apple Silicon, x25519 x-only multiplication unaffected; waits for age to move to curve25519-dalek >=5.1, same as deny.toml, tracked in #62"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0173"
+ignoreUntil = 2027-02-28
+reason = "`proc-macro-error2` unmaintained (no vulnerability), build-time proc-macro of i18n-embed-fl 0.9 pulled by age 0.11 (backup encryption, ADR-007); cargo-deny does not flag it (unmaintained = workspace); waits for age to drop it, tracked in #62"
+
 # --- bun.lock ---
 
 [[IgnoredVulns]]
@@ -59,3 +69,28 @@ reason = "glob 13.0.7 ignore-pattern brace expansion DoS (fixed in 14.0.6): dev-
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2027-02-28
 reason = "minimatch 10.2.6 globparts amplification DoS (fixed in 11.0.1): dev-only, e2e harness (mocha and readdir-glob pin minimatch ^10); patterns are ours, never user input; no compatible fix and npm overrides are forbidden by deps-exact, tracked in #22"
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-02-28
+reason = "glob 13.0.7 absolute `ignore` pattern bypassed when root/cwd contains braces (fixed in 14.0.6): dev-only, e2e harness (mocha 12.0.3, latest, via @wdio/mocha-framework pins glob ^13; 13.0.7 is the last 13.x); spec patterns and paths are ours, never user input; no compatible fix and npm overrides are forbidden by deps-exact, tracked in #22"
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-02-28
+reason = "minimatch 10.2.6 escape() output mismatch (fixed in 11.0.8, no 10.x backport): dev-only, e2e harness (mocha 12.0.3 and readdir-glob 3 via archiver 8.0.0 / webdriverio, all latest, pin minimatch ^10.2.2); patterns are ours, never user input; no compatible fix and npm overrides are forbidden by deps-exact, tracked in #22"
+
+[[IgnoredVulns]]
+id = "GHSA-2xp8-p559-r942"
+ignoreUntil = 2027-02-28
+reason = "css-what 6.2.2 parser stack overflow on deeply nested selectors (fixed in 8.1.0): dev-only, e2e harness (webdriverio 10.2.0 -> cheerio 1.2.0 -> cheerio-select 2.1.0 / css-select 5, all latest on their line, pin css-what ^6.1.0); selectors come from our specs, never user input; no compatible fix and npm overrides are forbidden by deps-exact, tracked in #22"
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+ignoreUntil = 2027-02-28
+reason = "css-what 6.2.2 re-emits raw CSS delimiters in selectors (fixed in 8.1.0): same dev-only e2e path and no compatible fix as GHSA-2xp8-p559-r942; selectors are ours and never emitted into a stylesheet, tracked in #22"
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+ignoreUntil = 2027-02-28
+reason = "css-what 6.2.2 serializer stack exhaustion on deeply nested ASTs (fixed in 8.1.0): same dev-only e2e path and no compatible fix as GHSA-2xp8-p559-r942, tracked in #22"

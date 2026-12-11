@@ -13,3 +13,27 @@ fake-platform = []
 
 [dependencies]
 harvey-db = { workspace = true }
+
+# SPIKE(#30): only the encryption_spike example uses these; the library gains no dependency.
+[dev-dependencies]
+age = { workspace = true }
+age-core = { workspace = true }
+aes-gcm = { workspace = true, features = ["aes", "alloc", "stream", "zeroize"] }
+tar = { workspace = true }
+sha2 = { workspace = true }
+getrandom = { workspace = true }
+zeroize = { workspace = true, features = ["alloc"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+libc = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-core-foundation = { workspace = true, features = ["std", "CFBase", "CFData", "CFDictionary", "CFString", "CFNumber"] }
+objc2-security = { workspace = true, features = ["std", "SecItem", "SecBase"] }
+
+[[example]]
+name = "encryption_spike"
+# SPIKE(#30): runs the spike's round-trip, tamper, truncation and wrong-key tests under `cargo test --workspace`.
+test = true
