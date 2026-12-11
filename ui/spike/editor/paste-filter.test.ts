@@ -397,3 +397,21 @@ describe("review regressions", () => {
     expect(out.querySelector("strong em, em strong")).not.toBeNull();
   });
 });
+
+describe("hidden content and list starts (review fixes)", () => {
+  it("drops content hidden by `!important`, visibility or mso-hide", () => {
+    const html =
+      '<p>a<span style="display:none !important">X1</span><span style="visibility: hidden">X2</span>' +
+      '<span style="mso-hide:all">X3</span>b</p>';
+    expect(filterPastedHtml(html)).toBe("<p>ab</p>");
+  });
+
+  it("drops a non-numeric ol start", () => {
+    expect(filterPastedHtml('<ol start="abc"><li>a</li></ol>')).toBe("<ol><li>a</li></ol>");
+    expect(filterPastedHtml('<ol start="3"><li>a</li></ol>')).toBe('<ol start="3"><li>a</li></ol>');
+  });
+
+  it("reads bold declared with !important", () => {
+    expect(filterPastedHtml('<span style="font-weight: bold !important">x</span>')).toBe("<strong>x</strong>");
+  });
+});

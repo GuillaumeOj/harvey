@@ -50,6 +50,8 @@ export function SpikeApp() {
       ),
     [],
   );
+  // A save pending at unmount would set state on a gone component.
+  useEffect(() => () => autosave.cancel(), [autosave]);
   const [latency, setLatency] = useState<LiveLatencySnapshot>({ rows: [], composing: 0, timedOut: 0 });
   const [lastPaste, setLastPaste] = useState<PasteReport>();
   const [display, setDisplay] = useState<FrameIntervals>();

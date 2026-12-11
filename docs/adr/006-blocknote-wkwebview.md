@@ -18,7 +18,7 @@ and to drops before the page sees them.
 Spike #29 built a dev-only screen (`ui/spike/`, outside `ui/src`, never in the production build) with the
 prototypes the spec asks for, an in-app self-test and a runbook for the checks that need a human at a keyboard.
 
-**Status of the evidence.** Everything a program can check was checked: 178 Vitest tests in 22 files pass (jsdom),
+**Status of the evidence.** Everything a program can check was checked: 181 Vitest tests in 22 files pass (jsdom),
 the spike and the production builds succeed, and `tauri.md` reads the pinned Tauri, wry and muda sources. The agent
 sandbox has no window server, so the manual checks were run by the user on 2026-12-11 (macOS 26.0, MacBook Pro M3,
 8 GB), over three runs of the in-app self-test and the runbook (see Manual session runs). Run 1's latency numbers were
@@ -482,7 +482,7 @@ a different editing core, and the ADR would be reopened with a new spike.
 
 - Prototype: `ui/spike/` (screen `ui/spike/editor.html`, editor `ui/spike/editor/`, fixtures `ui/spike/fixtures/`,
   instrument `ui/spike/perf/`, self-test `ui/spike/self-test/`); guard `ui/scripts/check-no-spike.ts`.
-- Tests: `bun run --cwd ui test`: 22 files, 178 tests, all pass (spike: paste filter 40, guards and drops 22, self-test
+- Tests: `bun run --cwd ui test`: 22 files, 181 tests, all pass (spike: paste filter 43, guards and drops 22, self-test
   twin 12 fixtures + 1 WordCraft, serialiser 11, latency statistics 11, clipboard preview 9, drag tracking 7, app 5, dates 3, menus 2, live
   latency 1, schema, autosave, fixtures, xl guard, JSON sample, no-spike check; the rest is `src`).
 - `docs/adr/evidence/006-blocknote/tauri.md`: how to run, the CSP the run uses, default menu, drop handler (back).

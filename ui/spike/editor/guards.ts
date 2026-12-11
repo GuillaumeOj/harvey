@@ -182,15 +182,15 @@ function isInternalDrag(dom: HTMLElement): boolean {
   return false;
 }
 
-/**
- * Cancels a file drop: no default (WebKit would navigate the view to the file), no other handler, and tells the panel.
- * The event goes up from `dom` so a listener on the editor container or the document sees it.
- */
 /** Types and file count of a drag, never names or paths. */
 export function describeTransfer(transfer: DataTransfer | null | undefined): FileDropBlocked {
   return { types: Array.from(transfer?.types ?? []), files: transfer?.files?.length ?? 0 };
 }
 
+/**
+ * Cancels a file drop: no default (WebKit would navigate the view to the file), no other handler, and tells the panel.
+ * The event goes up from `dom` so a listener on the editor container or the document sees it.
+ */
 function blockFileDrop(event: DragEvent, dom: HTMLElement): void {
   event.preventDefault();
   event.stopPropagation();
