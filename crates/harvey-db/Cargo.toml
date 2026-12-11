@@ -16,7 +16,12 @@ fake-platform = []
 dev-ids = []
 # The migration runner (`harvey_db::migrate`). Harvey.app only, through `harvey-core/migrate`; never harvey-mcp,
 # harvey-ffi or harvey-bench (checked by tests/migrate_gate.rs).
-migrate = []
+migrate = ["tokio/rt", "tokio/macros"]
+
+[[bin]]
+name = "harvey-db-dev"
+path = "src/bin/harvey-db-dev.rs"
+required-features = ["migrate"]
 
 [dependencies]
 libc = { workspace = true }

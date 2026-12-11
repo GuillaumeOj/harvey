@@ -102,10 +102,17 @@ jobs:
         with:
           tool: cargo-deny@0.22.1
 
-      # Advisories, licences, bans and sources (deny.toml). #32 adds
-      # `scripts/sqlx-prepare.sh --check` after this step (end of the job).
+      # Advisories, licences, bans and sources (deny.toml).
       - name: cargo-deny
         run: cargo deny --locked check
+
+      # The sqlx-cli version is the pinned `sqlx` version (scripts/sqlx-prepare.sh reads it from Cargo.toml).
+      - name: Install sqlx-cli
+        run: scripts/sqlx-prepare.sh --install
+
+      # `.sqlx/` is up to date with the migrations and the query macros.
+      - name: sqlx offline data
+        run: scripts/sqlx-prepare.sh --check
 
   lint-ui:
     name: lint-ui

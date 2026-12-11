@@ -99,6 +99,21 @@ cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 scripts/fmt.sh --check
 ```
 
+### sqlx offline query data
+
+`sqlx::query!` macros check SQL against a database at compile time; builds read the committed `.sqlx/` instead
+(`SQLX_OFFLINE=true` in `.cargo/config.toml`). Install the matching CLI once (the version is the `sqlx` pin in the root
+`Cargo.toml`; the script fails with this command if yours differs):
+
+```sh
+cargo install sqlx-cli --version =0.9.1 --locked --no-default-features --features sqlite
+```
+
+Run `scripts/sqlx-prepare.sh` after adding or changing a `query!` macro or a migration, and commit `.sqlx/`. It
+creates `target/sqlx-dev/harvey.sqlite` with `harvey-db-dev` (latest schema, no hooks) and runs
+`cargo sqlx prepare --workspace`; `--check` only verifies (CI). There is no `query!` yet, so `.sqlx/` holds a
+`.gitkeep` and sqlx-cli prints "no queries found".
+
 ## Regenerate the IPC bindings
 
 `ui/src/bindings.ts` is generated from the Rust commands and committed. After changing a command or a type it uses:
@@ -153,6 +168,7 @@ CI (#21) runs the same commands as the hooks, never with extra flags.
 | sqlfluff | 4.5.0 | `requirements-dev.in` (locked with hashes in `requirements-dev.txt`) |
 | yamllint | 1.38.0 | `requirements-dev.in` (locked with hashes in `requirements-dev.txt`) |
 | swift-format | 604.0.0 | `tools/swift-format-pin/Package.swift` (`exact:`) + `Package.resolved` |
+| sqlx-cli | 0.9.1 | root `Cargo.toml` (`sqlx`; `scripts/sqlx-prepare.sh` reads it) |
 | Rust | 1.100.0 | `rust-toolchain.toml` |
 | rustfmt (nightly) | nightly-2026-11-01 | `rustfmt-nightly.toolchain` |
 
