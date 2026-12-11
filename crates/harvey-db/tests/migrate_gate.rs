@@ -2,6 +2,7 @@
 //! `cargo tree`, because a workspace build unifies features:
 //! - `migrate`: only Harvey.app may migrate, so it is in the graph of `harvey-app` and absent from those of
 //!   `harvey-mcp`, `harvey-ffi` and `harvey-bench`;
+//! - `maintenance-holder` (`MaintenanceGuard`, `recover`): only Harvey.app holds the maintenance lock, same graphs;
 //! - `test-util` (`FakeClock`, fixtures): in none of the four.
 
 use std::collections::HashMap;
@@ -61,6 +62,20 @@ fn only_the_app_enables_migrate() {
         assert!(
             !enables(package, "migrate"),
             "{package} must not enable harvey-db/migrate"
+        );
+    }
+}
+
+#[test]
+fn only_the_app_enables_maintenance_holder() {
+    assert!(
+        enables("harvey-app", "maintenance-holder"),
+        "harvey-app must enable harvey-db/maintenance-holder"
+    );
+    for package in ["harvey-mcp", "harvey-ffi", "harvey-bench"] {
+        assert!(
+            !enables(package, "maintenance-holder"),
+            "{package} must not enable harvey-db/maintenance-holder"
         );
     }
 }

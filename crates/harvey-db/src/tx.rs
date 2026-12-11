@@ -147,10 +147,22 @@ where
         &db.writer,
         "BEGIN IMMEDIATE",
         Some(&db.commit_faults),
-        db,
+        &db.retry,
         f,
     )
     .await
+}
+
+/// [`write`](fn@write) on a writer pool held without its `Db`: a maintenance guard's `finish` write, which may also run from a
+/// task spawned by its `Drop`, after the `Db` is gone. No commit-fault seam: that one belongs to the `Db`.
+#[cfg(feature = "maintenance-holder")]
+pub(crate) async fn write_on<'env, T, E, F>(pool: &SqlitePool, retry: &RetryPolicy, f: F) -> Result<T, E>
+where
+    F: for<'c> FnMut(&'c mut SqliteConnection) -> TxFuture<'env, 'c, Result<T, E>> + Send,
+    T: Send,
+    E: TxError,
+{
+    run(pool, "BEGIN IMMEDIATE", None, retry, f).await
 }
 
 /// Runs `f` in a deferred transaction on the reader pool (a consistent snapshot for several statements).
@@ -163,14 +175,14 @@ where
     T: Send,
     E: TxError,
 {
-    run(&db.reader, "BEGIN", None, db, f).await
+    run(&db.reader, "BEGIN", None, &db.retry, f).await
 }
 
 async fn run<'env, T, E, F>(
     pool: &SqlitePool,
     begin: &'static str,
     faults: Option<&AtomicU32>,
-    db: &Db,
+    retry: &RetryPolicy,
     mut f: F,
 ) -> Result<T, E>
 where
@@ -182,8 +194,8 @@ where
     loop {
         match attempt(pool, begin, faults, &mut f).await {
             Ok(value) => return Ok(value),
-            Err(Failed { retry: true, .. }) if retries < db.retry.max_retries => {
-                tokio::time::sleep(db.retry.delay(retries)).await;
+            Err(Failed { retry: true, .. }) if retries < retry.max_retries => {
+                tokio::time::sleep(retry.delay(retries)).await;
                 retries += 1;
             }
             Err(Failed { retry: true, .. }) => return Err(DbError::Busy.into()),
