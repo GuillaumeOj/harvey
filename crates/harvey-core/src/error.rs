@@ -86,6 +86,13 @@ impl From<DbError> for CoreError {
     }
 }
 
+impl From<sqlx::Error> for CoreError {
+    /// Through [`DbError`], so services can `?` a query: values never reach the error.
+    fn from(e: sqlx::Error) -> Self {
+        DbError::from(e).into()
+    }
+}
+
 fn from_sqlite(code: i32, constraint: Option<&str>) -> CoreError {
     match code {
         SQLITE_UNIQUE | SQLITE_PRIMARY_KEY => CoreError::Conflict {

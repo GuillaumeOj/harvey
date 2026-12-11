@@ -62,6 +62,132 @@ scripts/fmt.sh [--check] [files…]   # rustfmt from the nightly pinned in rustf
 
 The stable toolchain is pinned in `rust-toolchain.toml`; the nightly is used only by rustfmt.
 
+## `harvey-core`
+
+Spec refs: §6.4, §7.1, §10, §11, FR-08, FR-43, FR-165, NFR-02. Every service lives here; `harvey-app`, `harvey-mcp`
+and `harvey-ffi` are thin adapters over it.
+
+### Module map
+
+| Module | Holds | Owner |
+| --- | --- | --- |
+| `actor` | `Source` (`app`, `mcp`, `widget`), `Actor` (source + user) | #34 |
+| `ctx` | `Ctx`: database, clock, actor | #34 |
+| `repo` | `Repository`, `WriteTx`, `Change`, `Action`, `touch`, `ensure_version`, `redact_change_log` | #34 |
+| `error` | `CoreError`, `From<DbError>`, `From<sqlx::Error>` | #34 |
+| `units` | `Cents`, `Seconds`, `RateCents`, `Milli`, `BasisPoints`, `round_half_up` | #34 |
+| `privacy`, `telemetry` | `Redacted<T>`, `redacted_debug!`, `telemetry::init`, `install_panic_hook` | #34 |
+| `contacts`, `reference`, `matters`, `numbering`, `richtext`, `notes`, `files`, `time` | domain services | SPEC §3.1–§3.8 |
+| `billing`, `calendar`, `dashboard`, `search`, `backup`, `settings`, `mcp_policy` | domain services | SPEC §3.10–§3.15, §4 |
+
+The domain modules are empty until their feature issue. `time` is time tracking; the clock is `harvey_db::time`,
+re-exported at the crate root with `Id`, `EntityId`, `UserId`, `SEEDED_USER_ID`, `UtcInstant`, `LocalDate`, `Clock`,
+`SystemClock`, `FakeClock` (feature `test-util`) and `Db`.
+
+Per-entity SQL goes in `harvey_db::repos::<entity>`: functions taking `&mut SqliteConnection`, added by the feature
+issue that introduces the table. Services call them inside `ctx.read` / `ctx.write`.
+
+### `Ctx`, `Repository`, `WriteTx`
+
+A service holds a `Ctx` (`Arc<Db>`, `Arc<dyn Clock>`, `Actor`; cheap to clone; `ctx.with_actor(actor)` for another
+source) and runs every statement inside `ctx.read` or `ctx.write`:
+
+```rust
+pub async fn rename(ctx: &Ctx, id: MatterId, title: &str, expected: UtcInstant) -> Result<Matter, CoreError> {
+    ctx.write(async |tx| {
+        let before = repos::matter::get(tx.conn(), id).await?.ok_or(CoreError::NotFound { entity: "matter" })?;
+        ensure_version(before.updated_at, expected)?;
+        let updated_at = tx.touch(before.updated_at);
+        repos::matter::set_title(tx.conn(), id, title, updated_at, tx.actor().user_id).await?;
+        let after = repos::matter::get(tx.conn(), id).await?.ok_or(CoreError::Internal)?;
+        tx.record(Change::update("matter", id.id(), before.to_json(), after.to_json()).rich_text(&["summary"]))
+            .await?;
+        Ok(after)
+    })
+    .await
+}
+```
+
+`ctx.write` runs the closure inside `harvey_db::write`: `BEGIN IMMEDIATE`, commit, and the bounded retry on a busy
+database. `WriteTx` gives `conn()`, `now()` (read from the clock once per attempt), `actor()`, `touch(prev)` and
+`record(change)`. `CoreError` converts from `sqlx::Error` and `DbError`, so `?` works on queries.
+
+### Mutation rules
+
+- **One `write` = the data change + its `change_log` rows.** `record` inserts the row in the same transaction, with
+  `source` and `user_id` from the actor and `at = tx.now()`. Both commit or neither does.
+- A closure that returns `Ok` without calling `record` is a bug: it panics in debug builds and tests, and is logged
+  (without entity data) in release, where the transaction still commits.
+- **No external I/O inside the closure** (EventKit, files, network, channels, user prompts). It may run more than
+  once: on `BUSY` at `BEGIN`, at `COMMIT`, or a `CoreError::Storage` returned from inside, the whole closure re-runs
+  with a fresh `WriteTx`. Any other `CoreError` rolls back and comes back unchanged.
+- **`updated_at` comes from `tx.touch(prev)`** = `max(tx.now(), prev + 1 ms)`: strictly increasing even when two
+  updates land in the same millisecond. `change_log.at` stays `tx.now()`.
+- **Optimistic concurrency (FR-43)**: an update takes the `updated_at` the caller read and calls
+  `ensure_version(current, expected)` before writing; a mismatch is `Conflict { key: "conflict.stale" }`.
+- `entity` and `action` are `[a-z_]+` (`Action::CREATE`, `UPDATE`, `ARCHIVE`, `RESTORE`, `DELETE`, or
+  `Action::custom("convert")`); `before` / `after` are JSON objects or nothing. `record` refuses anything else.
+
+### Before/after policy
+
+| Change | `before` | `after` |
+| --- | --- | --- |
+| `Change::create` | `null` | every column |
+| `Change::update` | changed columns + `id` | changed columns + `id` |
+| `Change::delete` (soft) | every column | `null` |
+| `Change::hard_delete` (FR-08) | `null` | `null` |
+
+`Change::update` takes the whole rows and computes the diff. `with_action` reuses a shape for `archive`, `restore` or
+a custom action.
+
+Rich text (`<field>_json` + derived `<field>_text`): the change declares its stems with `.rich_text(&["note"])`, since
+other `*_json` columns (`value_json`, `snapshot_json`) are not rich text. `record` then applies the source policy:
+
+- `source = mcp`: both columns logged in full (FR-165 undo needs the document);
+- `source = app | widget`: `"<field>_json": {"changed": true}` (or `null` when there is no document) and no
+  `<field>_text`. The row is always written; only the body is left out. No coalescing of consecutive updates.
+
+Hard delete (FR-08): delete the row, `redact_change_log(tx, entity, id)` (nulls `before_json` / `after_json` of that
+`(entity, id)` only, keeps who, what and when, returns the row count), then `record(Change::hard_delete(entity, id))`.
+
+### Error model
+
+`CoreError` (`#[non_exhaustive]`) carries entity names, field names and message keys only: `NotFound { entity }`,
+`Validation { field, key }`, `Conflict { key }`, `PermissionDenied { resource }`, `CalendarUnavailable`,
+`Maintenance`, `SchemaMismatch`, `Storage`, `Internal`. From `DbError`:
+
+| `DbError` | `CoreError` |
+| --- | --- |
+| `Busy`, `Io`, SQLite `BUSY` / `LOCKED` | `Storage` |
+| `Maintenance` | `Maintenance` |
+| `SchemaMismatch`, `NotInitialised` | `SchemaMismatch` |
+| UNIQUE / PRIMARY KEY on `t.c` | `Conflict { key: "conflict.unique.t.c" }` |
+| NOT NULL on `t.c` | `Validation { field: "t.c", key: "validation.required" }` |
+| CHECK named `n` | `Validation { field: "n", key: "validation.check" }` |
+| FOREIGN KEY | `Validation { field: "foreign_key", key: "validation.reference_missing" }` |
+| anything else | `Internal`, logged by kind and code |
+
+A constraint without a usable name gives the generic key (`conflict.unique`, field `unknown`). The values that
+violated a constraint never reach the error. `CoreError → AppError` lives in `harvey-app` (#36).
+
+### Units
+
+Amounts and durations are integers: `Cents`, `Seconds`, `RateCents` (per hour), `Milli`, `BasisPoints`. They are
+transparent in serde, sqlx and TypeScript (`number`), with `checked_add` / `checked_sub` returning
+`Validation { field: "amount", key: "amount.overflow" }`. No money formatting in Rust: the UI does it.
+`round_half_up(numerator, denominator)` rounds half away from zero; it is the only division for money
+(`round_half_up(rounded_s × rate_cents, 3600)`, FR-73).
+
+### Privacy and logging (NFR-02)
+
+- A domain struct holding personal data never derives `Debug`: it uses `redacted_debug!(Type, id)` (prints
+  `Type { id: … }`) or wraps fields in `Redacted<T>` (prints `[redacted]`, stores the value unchanged).
+- Logs carry entity names, ids, counts and error kinds or keys only: never field values, rich text, search queries,
+  file names or paths.
+- `telemetry::init(target)` logs to stderr only (stdout is the MCP channel), level from `HARVEY_LOG` (default
+  `info`), no file sink. `telemetry::install_panic_hook()` logs where a panic happened and the thread name, never the
+  payload. Both are the first lines of `main` in `harvey-mcp` and `harvey-bench`.
+
 ## IPC (`harvey-app`)
 
 Spec refs: §6.10, §10, NFR-02. The source of truth for the shapes is the generated `ui/src/bindings.ts`.
