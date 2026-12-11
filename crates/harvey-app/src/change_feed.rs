@@ -7,8 +7,8 @@
 //!
 //! No Tauri here: the runner takes an `emit` callback, and [`ChangeLog`] has an in-memory fake in the tests.
 
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -156,7 +156,7 @@ pub fn step(cursor: Cursor, probe: Probe, rows: &[ChangeRow]) -> (Cursor, Vec<En
     };
     if rows.len() >= BURST as usize {
         let next = Cursor {
-            last_seen: probe.max_id.max(cursor.last_seen),
+            last_seen: probe.max_id,
             ..cursor
         };
         return (next, vec![EntityChanged::wildcard(last.source)]);
@@ -171,6 +171,7 @@ pub fn step(cursor: Cursor, probe: Probe, rows: &[ChangeRow]) -> (Cursor, Vec<En
 fn group(rows: &[ChangeRow]) -> Vec<EntityChanged> {
     let mut events: Vec<EntityChanged> = Vec::new();
     let mut index: HashMap<(&str, EntitySource), usize> = HashMap::new();
+    let mut seen: HashSet<(usize, &str)> = HashSet::new();
     for row in rows {
         let at = match index.entry((row.entity.as_str(), row.source)) {
             Entry::Occupied(entry) => *entry.get(),
@@ -183,9 +184,8 @@ fn group(rows: &[ChangeRow]) -> Vec<EntityChanged> {
                 *entry.insert(events.len() - 1)
             }
         };
-        let ids = &mut events[at].ids;
-        if !ids.contains(&row.entity_id) {
-            ids.push(row.entity_id.clone());
+        if seen.insert((at, row.entity_id.as_str())) {
+            events[at].ids.push(row.entity_id.clone());
         }
     }
     events

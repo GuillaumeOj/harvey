@@ -93,13 +93,14 @@ pub fn run() {
 /// Resolves the data directory and takes the app lock. Returns the directory only when [`startup::boot`] must run;
 /// otherwise the [`Startup`] already holds the error the window will show.
 fn prepare_startup() -> (Startup, Option<DataDir>) {
+    let failed = |e: &harvey_db::DbError, what: &str| {
+        let error = AppError::from_startup(e);
+        tracing::error!(kind = %error, "{what} unavailable");
+        (Startup::failed(error), None)
+    };
     let data_dir = match DataDir::resolve() {
         Ok(data_dir) => data_dir,
-        Err(e) => {
-            let error = AppError::from_startup(&e);
-            tracing::error!(kind = %error, "data directory unavailable");
-            return (Startup::failed(error), None);
-        }
+        Err(e) => return failed(&e, "data directory"),
     };
     match startup::take_app_lock(&data_dir) {
         Ok(lock) => (Startup::pending(lock), Some(data_dir)),
@@ -107,11 +108,7 @@ fn prepare_startup() -> (Startup, Option<DataDir>) {
             tracing::info!("another instance holds the app lock");
             std::process::exit(0);
         }
-        Err(LockError::Failed(e)) => {
-            let error = AppError::from_startup(&e);
-            tracing::error!(kind = %error, "app lock unavailable");
-            (Startup::failed(error), None)
-        }
+        Err(LockError::Failed(e)) => failed(&e, "app lock"),
     }
 }
 

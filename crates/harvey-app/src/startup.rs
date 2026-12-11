@@ -7,13 +7,13 @@
 
 use std::fs::{DirBuilder, File, OpenOptions, TryLockError};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 use harvey_core::migrate::{self, NoopHooks};
 use harvey_core::{Actor, Clock, Ctx, Db, SystemClock};
 use harvey_db::{DataDir, DbConfig, DbError, LATEST_SCHEMA_VERSION, OpenRole};
-use tokio::sync::watch;
+use tokio::sync::SetOnce;
 
 use crate::change_feed::{ChangeFeed, PoolChangeLog};
 use crate::error::AppError;
@@ -84,8 +84,7 @@ impl AppState {
 #[derive(Debug)]
 pub struct Startup {
     _lock: Option<AppLock>,
-    result: OnceLock<Result<AppState, AppError>>,
-    done: watch::Sender<bool>,
+    result: SetOnce<Result<AppState, AppError>>,
 }
 
 impl Startup {
@@ -93,20 +92,16 @@ impl Startup {
     pub fn pending(lock: AppLock) -> Self {
         Self {
             _lock: Some(lock),
-            result: OnceLock::new(),
-            done: watch::Sender::new(false),
+            result: SetOnce::new(),
         }
     }
 
     /// Startup that failed before [`boot`] could run (the data directory or the lock).
     pub fn failed(error: AppError) -> Self {
-        let startup = Self {
+        Self {
             _lock: None,
-            result: OnceLock::new(),
-            done: watch::Sender::new(false),
-        };
-        startup.finish(Err(error));
-        startup
+            result: SetOnce::new_with(Some(Err(error))),
+        }
     }
 
     /// Stores the result and wakes every waiter. Only the first result counts.
@@ -114,18 +109,12 @@ impl Startup {
         if self.result.set(result).is_err() {
             tracing::warn!("startup finished twice; the first result stands");
         }
-        self.done.send_replace(true);
     }
 
     /// Waits for startup to finish, then returns the services or the error that stopped it. Every call returns the
     /// same result.
     pub async fn services(&self) -> Result<&AppState, AppError> {
-        // The sender lives in `self`, so the channel cannot close while this waits.
-        let _ = self.done.subscribe().wait_for(|&done| done).await;
-        match self.result.get() {
-            Some(result) => result.as_ref().map_err(Clone::clone),
-            None => Err(AppError::Internal),
-        }
+        self.result.wait().await.as_ref().map_err(Clone::clone)
     }
 }
 

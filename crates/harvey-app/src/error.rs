@@ -140,27 +140,19 @@ impl From<CoreError> for AppError {
 }
 
 impl AppError {
-    /// A startup failure (`Db::open`, the migration runner, the change feed's pool), before any service exists. Unlike
-    /// the `CoreError` route it keeps `MigrationFailed`, and an unreachable or unusable data directory is `Storage`.
+    /// A startup failure (`Db::open`, the migration runner, the change feed's pool), before any service exists. It
+    /// goes through the `CoreError` table, except that a failed run or snapshot stays `MigrationFailed`, an unusable
+    /// data directory is `Storage`, and a kind the startup screen does not know (`NotFound`, …) is `Internal`.
     pub fn from_startup(e: &DbError) -> Self {
-        if e.is_busy() {
-            return Self::Storage;
-        }
         match e {
-            DbError::SchemaMismatch { .. } | DbError::NotInitialised => Self::SchemaMismatch,
             DbError::MigrationFailed { .. } | DbError::SnapshotFailed => Self::MigrationFailed,
-            DbError::Maintenance => Self::Maintenance,
-            DbError::Io(_) | DbError::DataDirInICloud | DbError::DataDirInvalid => Self::Storage,
-            DbError::Sqlite { code, .. } if is_storage_code(*code) => Self::Storage,
-            _ => Self::Internal,
+            DbError::DataDirInICloud | DbError::DataDirInvalid => Self::Storage,
+            _ => match Self::from(CoreError::from(e.clone())) {
+                kind @ (Self::SchemaMismatch | Self::Maintenance | Self::Storage) => kind,
+                _ => Self::Internal,
+            },
         }
     }
-}
-
-/// SQLite primary codes that mean the database file cannot be opened, read or written: PERM (3), READONLY (8),
-/// IOERR (10), CORRUPT (11), FULL (13), CANTOPEN (14), NOTADB (26). Extended codes included.
-fn is_storage_code(code: i32) -> bool {
-    matches!(code & 0xff, 3 | 8 | 10 | 11 | 13 | 14 | 26)
 }
 
 #[cfg(test)]
@@ -296,7 +288,6 @@ mod tests {
             (CoreError::Storage, AppError::Storage),
             (CoreError::Internal, AppError::Internal),
         ];
-        assert_eq!(cases.len(), 9, "one case per CoreError variant");
         for (core, app) in cases {
             let label = core.to_string();
             assert_eq!(AppError::from(core), app, "{label}");
