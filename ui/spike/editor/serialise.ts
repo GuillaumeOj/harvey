@@ -7,7 +7,7 @@
  * quotes, callouts and toggles are their text; divider `---`; table rows one per line, cells tab-separated; mention
  * `@label`; date `jj/mm/aaaa`; code verbatim (each line indented with its block).
  */
-import { ISO_DATE } from "./dates";
+import { ISO_DATE, isIsoDate } from "./dates";
 
 /** Inline content as BlockNote stores it: `text`, `link` (with styled text inside), or custom (`mention`, `date`). */
 export type SerialisableInline = {
@@ -35,7 +35,7 @@ export function toJson(blocks: readonly SerialisableBlock[]): string {
 /** `YYYY-MM-DD` → `jj/mm/aaaa`; anything else is returned unchanged. */
 export function formatDate(iso: string): string {
   const match = ISO_DATE.exec(iso);
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : iso;
+  return match && isIsoDate(iso) ? `${match[3]}/${match[2]}/${match[1]}` : iso;
 }
 
 export function inlineToText(content: readonly SerialisableInline[] | undefined): string {

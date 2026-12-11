@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type AutosaveSnapshot, createAutosave } from "../editor/autosave";
 import type { ClipboardCapture } from "../editor/guards";
-import { FILE_DROP_BLOCKED_EVENT } from "../editor/guards";
 import { HarveyEditor } from "../editor/HarveyEditor";
 import type { HarveyEditor as Editor } from "../editor/schema";
 import { SAMPLE_DOCUMENT } from "../fixtures/sample";
@@ -12,7 +11,8 @@ import type { SelfTestReport } from "../self-test/report";
 import { loadFixture, runSelfTest } from "../self-test/run";
 import { copyText, elideDataUris, type PasteReport, pasteReport } from "./clipboard";
 import "../spike.css";
-import { type ClipboardKind, DiagnosticPanel, type DragCounts } from "./DiagnosticPanel";
+import { type ClipboardKind, DiagnosticPanel } from "./DiagnosticPanel";
+import { attachDragTracking, blockOrder, type DragSnapshot, NO_DRAGS } from "./drag-tracking";
 
 type ThemePreference = "system" | "light" | "dark";
 
@@ -28,8 +28,6 @@ function useSystemDark(): boolean {
   }, [query]);
   return dark;
 }
-
-const NO_DRAGS: DragCounts = { dragStarts: 0, drops: 0, fileDropsBlocked: 0 };
 
 export function SpikeApp() {
   const [themePreference, setThemePreference] = useState<ThemePreference>("system");
@@ -58,7 +56,7 @@ export function SpikeApp() {
   const [measuringDisplay, setMeasuringDisplay] = useState(false);
   const [showClipboard, setShowClipboard] = useState(false);
   const [rejectedLinks, setRejectedLinks] = useState<string[]>([]);
-  const [drags, setDrags] = useState<DragCounts>(NO_DRAGS);
+  const [drags, setDrags] = useState<DragSnapshot>(NO_DRAGS);
   const [panelOpen, setPanelOpen] = useState(true);
   const [status, setStatus] = useState("Prêt.");
   const [running, setRunning] = useState(false);
@@ -72,15 +70,9 @@ export function SpikeApp() {
     if (!view) return undefined;
     const live = attachLiveLatency(view, setLatency);
     liveRef.current = live;
-    const controller = new AbortController();
-    const count = (key: keyof DragCounts) => () => setDrags((counts) => ({ ...counts, [key]: counts[key] + 1 }));
-    // Side-menu block drags start outside the contenteditable: listen on the whole editor container.
-    const container = view.dom.closest(".bn-container") ?? view.dom;
-    container.addEventListener("dragstart", count("dragStarts"), { signal: controller.signal });
-    container.addEventListener("drop", count("drops"), { capture: true, signal: controller.signal });
-    view.dom.addEventListener(FILE_DROP_BLOCKED_EVENT, count("fileDropsBlocked"), { signal: controller.signal });
+    const stopDrags = attachDragTracking(view, () => blockOrder(editor.document), setDrags);
     return () => {
-      controller.abort();
+      stopDrags();
       live.detach();
       liveRef.current = null;
     };

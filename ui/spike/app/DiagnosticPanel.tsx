@@ -6,8 +6,7 @@ import type { LiveLatencySnapshot } from "../perf/live";
 import { type FrameIntervals, looksThrottled, THROTTLED_MEDIAN_MS } from "../perf/stats";
 import type { LatencyRow } from "../self-test/report";
 import { clipboardPreview, type PasteReport } from "./clipboard";
-
-export type DragCounts = { dragStarts: number; drops: number; fileDropsBlocked: number };
+import type { DragSnapshot, DropRecord } from "./drag-tracking";
 
 export type ClipboardKind = "text/html" | "text/plain";
 
@@ -32,7 +31,7 @@ type Props = {
   showClipboard: boolean;
   onCopyClipboard: (kind: ClipboardKind) => void;
   rejectedLinks: string[];
-  drags: DragCounts;
+  drags: DragSnapshot;
   report: string;
 };
 
@@ -62,6 +61,18 @@ function DisplayRate({ display }: { display: FrameIntervals | undefined }) {
         ? `Plus de ${THROTTLED_MEDIAN_MS} ms : affichage bridé (mode Économie d'énergie, chaleur) ou images lentes. Les mesures « affichage » suivent cette cadence.`
         : "Pas de bridage visible."}
     </p>
+  );
+}
+
+/** « Files, text/uri-list (2 fichiers) »: the types of a drop and its file count, never a name or a path. */
+function DropTypes({ drop }: { drop: DropRecord | undefined }) {
+  if (!drop) return <span className="text-muted-foreground">aucun</span>;
+  const files = drop.files > 0 ? ` (${drop.files} fichier${drop.files > 1 ? "s" : ""})` : "";
+  return (
+    <span className="mono-petit break-all">
+      {drop.types.length > 0 ? drop.types.join(", ") : "(aucun type)"}
+      {files}
+    </span>
   );
 }
 
@@ -162,10 +173,23 @@ export function DiagnosticPanel(props: Props) {
           <dd>{drags.drops}</dd>
           <dt className="text-muted-foreground">Dépôts de fichiers bloqués</dt>
           <dd>{drags.fileDropsBlocked}</dd>
+          <dt className="text-muted-foreground">Bloc déplacé</dt>
+          <dd>{drags.blockMoved === undefined ? "—" : drags.blockMoved ? "oui" : "non"}</dd>
+          <dt className="text-muted-foreground">Types du dernier dépôt</dt>
+          <dd>
+            <DropTypes drop={drags.lastDrop} />
+          </dd>
+          <dt className="text-muted-foreground">Types du dernier fichier bloqué</dt>
+          <dd>
+            <DropTypes drop={drags.lastBlockedDrop} />
+          </dd>
         </dl>
         <p className="legende text-muted-foreground">
-          Faites glisser un bloc par sa poignée (⋮⋮), du texte sélectionné, puis un fichier depuis le Finder. Avec le
-          gestionnaire natif de Tauri actif, la page ne reçoit aucun dépôt.
+          Le gestionnaire natif de Tauri est désactivé dans le spike (
+          <span className="mono-petit">dragDropEnabled</span>: false) : la page reçoit les glissements de WebKit. Faites
+          glisser un bloc par sa poignée (⋮⋮), du texte sélectionné, puis un fichier depuis le Finder (même sur
+          l'en-tête ou ce panneau). « Dépôts reçus » à 0 après un glissement veut dire qu'il a échoué. Seuls les types
+          et le nombre de fichiers sont notés, jamais un nom ni un chemin.
         </p>
       </Section>
 

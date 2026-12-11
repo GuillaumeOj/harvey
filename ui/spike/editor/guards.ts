@@ -6,8 +6,10 @@
  *   pasted as is, see `createPasteHandler`.
  * - Drops of HTML from another app: `pasteGuard`'s `transformPastedHTML`. Skipped while our own paste handler pastes
  *   the already filtered HTML (BlockNote re-serialises it to its internal HTML first) and for drags inside the editor.
- * - Finder file drops (only reach the page when Tauri's `dragDropEnabled` is off): `pasteGuard` cancels, in the capture
- *   phase, any drop carrying `Files` or a `file:` URI, so no link, path or file block is inserted (#79/#80 own drops).
+ * - Finder file drops (they reach the page because the spike window sets `dragDropEnabled: false`): `pasteGuard`
+ *   cancels, in the capture phase, any drop carrying `Files` or a `file:` URI, so no link, path or file block is
+ *   inserted (#79/#80 own drops). Outside the editor (header, panel) a window-level guard does the same, since
+ *   WebKit would navigate the view to the file. A drag that started in the editor is not taken for one by its text.
  * - Links from the toolbar, ⌘K or the API: `linkGuard` removes any link mark whose href fails `isAllowedHref`.
  *   Parsing, autolink and paste rules use the same check through BlockNote's `links.isValidLink`.
  */
@@ -15,6 +17,7 @@ import { createExtension } from "@blocknote/core";
 import type { Mark, Node as PmNode } from "prosemirror-model";
 import { Plugin, PluginKey, type Transaction } from "prosemirror-state";
 import { AddMarkStep } from "prosemirror-transform";
+import type { EditorView } from "prosemirror-view";
 import { filterPastedHtml, isAllowedHref } from "./paste-filter";
 
 /**
@@ -145,20 +148,52 @@ function paste(
   }
 }
 
-type DropData = Pick<DataTransfer, "types" | "getData">;
+type DropData = Pick<DataTransfer, "types" | "getData"> & Partial<Pick<DataTransfer, "files">>;
 
-/** Dispatched on the editor DOM when a file drop is cancelled (shown in the spike's diagnostic panel). */
+/**
+ * Dispatched (bubbling) on the editor DOM when a file drop is cancelled, with a {@link FileDropBlocked} detail: the
+ * spike's diagnostic panel counts it and shows the types.
+ */
 export const FILE_DROP_BLOCKED_EVENT = "harvey:file-drop-blocked";
 
-/** True for a drop of files or `file:` URIs (Finder), which must insert nothing. */
-export function isFileDrop(data: DropData | null | undefined): boolean {
+/** What the panel may show of a cancelled file drop: the `DataTransfer` types and the file count, never a name. */
+export type FileDropBlocked = { types: string[]; files: number };
+
+/**
+ * True for a drop of files or `file:` URIs (Finder), which must insert nothing. `internalDrag` is true while a drag
+ * that started in the editor is dropped (`view.dragging`): its `text/plain` is the dragged text, which may start with
+ * `file://` without being a Finder drop.
+ */
+export function isFileDrop(data: DropData | null | undefined, internalDrag = false): boolean {
   if (!data) return false;
   const types = Array.from(data.types);
   if (types.includes("Files")) return true;
   const uris = types.includes("text/uri-list") ? data.getData("text/uri-list") : "";
-  const text = types.includes("text/plain") ? data.getData("text/plain") : "";
+  const text = !internalDrag && types.includes("text/plain") ? data.getData("text/plain") : "";
   // text/plain only counts as a file drop when it is a `file://` URI, not any text starting with "file:".
   return /^\s*file:/im.test(uris) || /^\s*file:\/\//i.test(text);
+}
+
+/** Live editor views, to reach `view.dragging` from the DOM listeners of `pasteGuard` (an extension has no view). */
+const liveViews = new Set<EditorView>();
+
+function isInternalDrag(dom: HTMLElement): boolean {
+  for (const view of liveViews) if (dom.contains(view.dom) && view.dragging) return true;
+  return false;
+}
+
+/**
+ * Cancels a file drop: no default (WebKit would navigate the view to the file), no other handler, and tells the panel.
+ * The event goes up from `dom` so a listener on the editor container or the document sees it.
+ */
+function blockFileDrop(event: DragEvent, dom: HTMLElement): void {
+  event.preventDefault();
+  event.stopPropagation();
+  const detail: FileDropBlocked = {
+    types: Array.from(event.dataTransfer?.types ?? []),
+    files: event.dataTransfer?.files?.length ?? 0,
+  };
+  dom.dispatchEvent(new CustomEvent(FILE_DROP_BLOCKED_EVENT, { detail, bubbles: true }));
 }
 
 export const pasteGuard = createExtension({
@@ -169,10 +204,29 @@ export const pasteGuard = createExtension({
     dom.addEventListener(
       "drop",
       (event) => {
-        if (!isFileDrop(event.dataTransfer)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        dom.dispatchEvent(new CustomEvent(FILE_DROP_BLOCKED_EVENT));
+        if (!isFileDrop(event.dataTransfer, isInternalDrag(dom))) return;
+        blockFileDrop(event, dom);
+      },
+      { capture: true, signal },
+    );
+    // With Tauri's native drop handler off (`dragDropEnabled: false`), a Finder file dropped on the header, the status
+    // line or the panel reaches WebKit, whose default navigates the view to the file. Same guard for the whole window.
+    const win = dom.ownerDocument.defaultView;
+    // `drop` only fires on a target whose `dragover` was cancelled.
+    win?.addEventListener(
+      "dragover",
+      (event) => {
+        if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+      },
+      { capture: true, signal },
+    );
+    win?.addEventListener(
+      "drop",
+      (event) => {
+        // In the editor, the listener above knows whether it is an internal drag; an earlier guard may have it already.
+        if (!dom.isConnected || event.defaultPrevented) return;
+        if (event.target instanceof Node && dom.contains(event.target)) return;
+        if (isFileDrop(event.dataTransfer)) blockFileDrop(event, dom);
       },
       { capture: true, signal },
     );
@@ -180,6 +234,10 @@ export const pasteGuard = createExtension({
   prosemirrorPlugins: [
     new Plugin({
       key: new PluginKey("harveyPasteGuard"),
+      view: (view) => {
+        liveViews.add(view);
+        return { destroy: () => liveViews.delete(view) };
+      },
       props: {
         transformPastedHTML: (html, view) => (pastingFiltered || view.dragging ? html : filterPastedHtml(html)),
       },
