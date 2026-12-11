@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use harvey_core::migrate::testing::migrated_to;
 use harvey_core::{
-    Action, Actor, Change, CoreError, Ctx, FakeClock, Id, SEEDED_USER_ID, Source, UtcInstant,
-    ensure_version, redact_change_log,
+    Action, Actor, Change, CoreError, Ctx, EntityKey, FakeClock, Id, SEEDED_USER_ID, Source,
+    UtcInstant, ensure_version, redact_change_log,
 };
 use harvey_db::{DataDir, MIGRATIONS, Migration};
 use serde_json::{Value, json};
@@ -93,27 +93,29 @@ struct WidgetCounterService {
 impl WidgetCounterService {
     async fn create(&self, label: Option<&str>, owner: Option<&str>) -> Result<Widget, CoreError> {
         self.ctx
-            .write(async |tx| {
-                let id = Id::new();
-                let (now, user) = (tx.now(), tx.actor().user_id);
-                sqlx::query(
-                    "INSERT INTO widget_counter \
+            .write(|tx| {
+                Box::pin(async move {
+                    let id = Id::new();
+                    let (now, user) = (tx.now(), tx.actor().user_id);
+                    sqlx::query(
+                        "INSERT INTO widget_counter \
                      (id, label, owner_id, value, created_at, updated_at, created_by, updated_by) \
                      VALUES (?, ?, ?, 0, ?, ?, ?, ?)",
-                )
-                .bind(id)
-                .bind(label)
-                .bind(owner)
-                .bind(now)
-                .bind(now)
-                .bind(user)
-                .bind(user)
-                .execute(tx.conn())
-                .await?;
-                let widget = load(tx.conn(), id).await?;
-                tx.record(Change::create(ENTITY, id, widget.to_json()).rich_text(RICH_TEXT))
+                    )
+                    .bind(id)
+                    .bind(label)
+                    .bind(owner)
+                    .bind(now)
+                    .bind(now)
+                    .bind(user)
+                    .bind(user)
+                    .execute(tx.conn())
                     .await?;
-                Ok(widget)
+                    let widget = load(tx.conn(), id).await?;
+                    tx.record(Change::create(ENTITY, id, widget.to_json()).rich_text(RICH_TEXT))
+                        .await?;
+                    Ok(widget)
+                })
             })
             .await
     }
@@ -124,7 +126,7 @@ impl WidgetCounterService {
         expected_updated_at: UtcInstant,
     ) -> Result<Widget, CoreError> {
         self.ctx
-            .write(async |tx| {
+            .write(|tx| Box::pin(async move {
                 let before = load(tx.conn(), id).await?;
                 ensure_version(before.updated_at, expected_updated_at)?;
                 let updated_at = tx.touch(before.updated_at);
@@ -143,13 +145,13 @@ impl WidgetCounterService {
                 )
                 .await?;
                 Ok(after)
-            })
+            }))
             .await
     }
 
     async fn set_note(&self, id: Id, doc: &Value, text: &str) -> Result<Widget, CoreError> {
         self.ctx
-            .write(async |tx| {
+            .write(|tx| Box::pin(async move {
                 let before = load(tx.conn(), id).await?;
                 let updated_at = tx.touch(before.updated_at);
                 sqlx::query(
@@ -167,22 +169,24 @@ impl WidgetCounterService {
                 )
                 .await?;
                 Ok(after)
-            })
+            }))
             .await
     }
 
     /// FR-08: the row goes, its history keeps who/what/when but loses the data. Returns the redacted row count.
     async fn hard_delete(&self, id: Id) -> Result<u64, CoreError> {
         self.ctx
-            .write(async |tx| {
-                load(tx.conn(), id).await?;
-                sqlx::query("DELETE FROM widget_counter WHERE id = ?")
-                    .bind(id)
-                    .execute(tx.conn())
-                    .await?;
-                let redacted = redact_change_log(tx, ENTITY, id).await?;
-                tx.record(Change::hard_delete(ENTITY, id)).await?;
-                Ok(redacted)
+            .write(|tx| {
+                Box::pin(async move {
+                    load(tx.conn(), id).await?;
+                    sqlx::query("DELETE FROM widget_counter WHERE id = ?")
+                        .bind(id)
+                        .execute(tx.conn())
+                        .await?;
+                    let redacted = redact_change_log(tx, ENTITY, id).await?;
+                    tx.record(Change::hard_delete(ENTITY, id)).await?;
+                    Ok(redacted)
+                })
             })
             .await
     }
@@ -240,7 +244,7 @@ impl Fixture {
 
     async fn log(&self) -> Vec<LogRow> {
         self.ctx()
-            .read(async |c| {
+            .read(|c| Box::pin(async move {
                 let rows = sqlx::query(
                     "SELECT entity, entity_id, action, source, user_id, at, before_json, after_json \
                      FROM change_log ORDER BY id",
@@ -266,25 +270,29 @@ impl Fixture {
                         }
                     })
                     .collect())
-            })
+            }))
             .await
             .unwrap()
     }
 
     async fn widgets(&self) -> i64 {
         self.ctx()
-            .read(async |c| {
-                Ok(sqlx::query("SELECT count(*) FROM widget_counter")
-                    .fetch_one(c)
-                    .await?
-                    .get(0))
+            .read(|c| {
+                Box::pin(async move {
+                    Ok(sqlx::query("SELECT count(*) FROM widget_counter")
+                        .fetch_one(c)
+                        .await?
+                        .get(0))
+                })
             })
             .await
             .unwrap()
     }
 
     async fn get(&self, id: Id) -> Result<Widget, CoreError> {
-        self.ctx().read(async |c| load(c, id).await).await
+        self.ctx()
+            .read(|c| Box::pin(async move { load(c, id).await }))
+            .await
     }
 }
 
@@ -312,26 +320,28 @@ async fn closure_error_rolls_back_data_and_log() {
     let f = Fixture::new().await;
     let err = f
         .ctx()
-        .write(async |tx| {
-            let now = tx.now();
-            let id = Id::new();
-            sqlx::query(
-                "INSERT INTO widget_counter \
+        .write(|tx| {
+            Box::pin(async move {
+                let now = tx.now();
+                let id = Id::new();
+                sqlx::query(
+                    "INSERT INTO widget_counter \
                  (id, label, value, created_at, updated_at, created_by, updated_by) \
                  VALUES (?, 'x', 0, ?, ?, ?, ?)",
-            )
-            .bind(id)
-            .bind(now)
-            .bind(now)
-            .bind(SEEDED_USER_ID)
-            .bind(SEEDED_USER_ID)
-            .execute(tx.conn())
-            .await?;
-            tx.record(Change::create(ENTITY, id, json!({ "id": id.to_string() })))
+                )
+                .bind(id)
+                .bind(now)
+                .bind(now)
+                .bind(SEEDED_USER_ID)
+                .bind(SEEDED_USER_ID)
+                .execute(tx.conn())
                 .await?;
-            Err::<(), _>(CoreError::Validation {
-                field: "widget_counter.value",
-                key: "validation.too_big",
+                tx.record(Change::create(ENTITY, id, json!({ "id": id.to_string() })))
+                    .await?;
+                Err::<(), _>(CoreError::Validation {
+                    field: "widget_counter.value",
+                    key: "validation.too_big",
+                })
             })
         })
         .await
@@ -379,7 +389,10 @@ async fn actor_and_clock_are_recorded() {
 #[should_panic(expected = "without recording a change")]
 async fn ok_without_record_panics() {
     let f = Fixture::new().await;
-    f.ctx().write(async |_tx| Ok(())).await.unwrap();
+    f.ctx()
+        .write(|_tx| Box::pin(async move { Ok(()) }))
+        .await
+        .unwrap();
 }
 
 /// Case 5: under a frozen clock, every update still moves `updated_at` forward.
@@ -428,12 +441,14 @@ async fn redaction_is_scoped_to_one_entity_and_id() {
     let b = f.svc.create(Some("b"), None).await.unwrap();
     // Another entity whose id has the same text as `a`.
     f.ctx()
-        .write(async |tx| {
-            tx.record(
-                Change::create("other_thing", a.id, json!({ "id": a.id.to_string() }))
-                    .with_action(Action::custom("convert")),
-            )
-            .await
+        .write(|tx| {
+            Box::pin(async move {
+                tx.record(
+                    Change::create("other_thing", a.id, json!({ "id": a.id.to_string() }))
+                        .with_action(Action::custom("convert")),
+                )
+                .await
+            })
         })
         .await
         .unwrap();
@@ -532,22 +547,24 @@ async fn rich_text_policy_depends_on_the_source() {
 #[tokio::test]
 async fn busy_retries_and_other_errors_pass_through() {
     let f = Fixture::new().await;
-    let runs = AtomicU32::new(0);
+    let runs = &AtomicU32::new(0);
     let id = f
         .ctx()
-        .write(async |tx| {
-            let id = Id::new();
-            tx.record(Change::create(ENTITY, id, json!({ "id": id.to_string() })))
-                .await?;
-            if runs.fetch_add(1, Ordering::SeqCst) == 0 {
-                // What `?` gives for SQLITE_BUSY raised by a statement.
-                return Err(harvey_db::DbError::Sqlite {
-                    code: 5,
-                    constraint: None,
+        .write(|tx| {
+            Box::pin(async move {
+                let id = Id::new();
+                tx.record(Change::create(ENTITY, id, json!({ "id": id.to_string() })))
+                    .await?;
+                if runs.fetch_add(1, Ordering::SeqCst) == 0 {
+                    // What `?` gives for SQLITE_BUSY raised by a statement.
+                    return Err(harvey_db::DbError::Sqlite {
+                        code: 5,
+                        constraint: None,
+                    }
+                    .into());
                 }
-                .into());
-            }
-            Ok(id)
+                Ok(id)
+            })
         })
         .await
         .unwrap();
@@ -563,12 +580,14 @@ async fn busy_retries_and_other_errors_pass_through() {
     assert_eq!(f.log().await.len(), 2);
 
     // Busy for good: `Storage`, after the retries.
-    let runs = AtomicU32::new(0);
+    let runs = &AtomicU32::new(0);
     let err = f
         .ctx()
-        .write(async |_tx| {
-            runs.fetch_add(1, Ordering::SeqCst);
-            Err::<(), _>(CoreError::Storage)
+        .write(|_tx| {
+            Box::pin(async move {
+                runs.fetch_add(1, Ordering::SeqCst);
+                Err::<(), _>(CoreError::Storage)
+            })
         })
         .await
         .unwrap_err();
@@ -584,19 +603,24 @@ async fn busy_retries_and_other_errors_pass_through() {
         CoreError::PermissionDenied { resource: ENTITY },
         CoreError::Internal,
     ] {
-        let runs = AtomicU32::new(0);
+        let runs = &AtomicU32::new(0);
         let got = f
             .ctx()
-            .write(async |_tx| {
-                runs.fetch_add(1, Ordering::SeqCst);
-                Err::<(), _>(e)
+            .write(|_tx| {
+                Box::pin(async move {
+                    runs.fetch_add(1, Ordering::SeqCst);
+                    Err::<(), _>(e)
+                })
             })
             .await
             .unwrap_err();
         assert_eq!(got, e);
         assert_eq!(runs.load(Ordering::SeqCst), 1);
         assert_eq!(
-            f.ctx().read(async |_c| Err::<(), _>(e)).await.unwrap_err(),
+            f.ctx()
+                .read(|_c| Box::pin(async move { Err::<(), _>(e) }))
+                .await
+                .unwrap_err(),
             e
         );
     }
@@ -677,18 +701,20 @@ async fn record_validates_its_input() {
             invalid("change_log.before_json"),
         ),
     ];
-    for (change, want) in cases {
+    for (change, want) in &cases {
         let got = f
             .ctx()
-            .write(async |tx| tx.record(change.clone()).await)
+            .write(|tx| Box::pin(async move { tx.record(change.clone()).await }))
             .await;
-        assert_eq!(got, want);
+        assert_eq!(&got, want);
     }
     let err = f
         .ctx()
-        .write(async |tx| {
-            redact_change_log(tx, "Bad-Name", id).await?;
-            tx.record(Change::hard_delete(ENTITY, id)).await
+        .write(|tx| {
+            Box::pin(async move {
+                redact_change_log(tx, "Bad-Name", id).await?;
+                tx.record(Change::hard_delete(ENTITY, id)).await
+            })
         })
         .await
         .unwrap_err();
@@ -700,4 +726,96 @@ async fn record_validates_its_input() {
         }
     );
     assert_eq!(f.log().await.len(), 1);
+}
+
+fn assert_send<T: Send>(_: &T) {}
+
+/// `Ctx::write` and `Ctx::read` futures are `Send` even when the closure borrows the caller's data, so a service
+/// call runs in `tokio::spawn` (a Tauri command, an rmcp handler). A compile-time proof; the asserts check the data.
+#[tokio::test]
+async fn ctx_futures_are_send_and_closures_may_borrow() {
+    let f = Fixture::new().await;
+    let ctx = f.ctx().clone();
+    let task = tokio::spawn(async move {
+        let label = String::from(SECRET);
+        let doc = json!({ "type": "doc", "content": [] });
+        let (label, doc) = (&label, &doc);
+        let fut = ctx.write(|tx| {
+            Box::pin(async move {
+                let (id, now, user) = (Id::new(), tx.now(), tx.actor().user_id);
+                sqlx::query(
+                    "INSERT INTO widget_counter \
+                     (id, label, value, note_json, created_at, updated_at, created_by, updated_by) \
+                     VALUES (?, ?, 0, ?, ?, ?, ?, ?)",
+                )
+                .bind(id)
+                .bind(label)
+                .bind(doc.to_string())
+                .bind(now)
+                .bind(now)
+                .bind(user)
+                .bind(user)
+                .execute(tx.conn())
+                .await?;
+                tx.record(Change::create(ENTITY, id, json!({ "id": id.to_string() })))
+                    .await?;
+                Ok(id)
+            })
+        });
+        assert_send(&fut);
+        let id = fut.await?;
+        let fut = ctx.read(|c| Box::pin(async move { load(c, id).await }));
+        assert_send(&fut);
+        let w = fut.await?;
+        Ok::<_, CoreError>((w.label == *label, w.note_json.as_ref() == Some(doc)))
+    });
+    assert_eq!(task.await.unwrap(), Ok((true, true)));
+    assert_eq!(f.log().await.len(), 1);
+}
+
+/// A change keyed by text (a setting) is logged and redacted like one keyed by an id.
+#[tokio::test]
+async fn text_entity_keys_are_logged_and_redacted() {
+    let f = Fixture::new().await;
+    let key = EntityKey::text("invoice.default_rate").unwrap();
+    let key = &key;
+    f.ctx()
+        .write(|tx| {
+            Box::pin(async move {
+                tx.record(Change::update(
+                    "setting",
+                    key.clone(),
+                    json!({ "value": 1 }),
+                    json!({ "value": 2 }),
+                ))
+                .await
+            })
+        })
+        .await
+        .unwrap();
+    let log = f.log().await;
+    assert_eq!(
+        (log[0].entity.as_str(), log[0].entity_id.as_str()),
+        ("setting", "invoice.default_rate")
+    );
+    assert_eq!(log[0].after, Some(json!({ "value": 2 })));
+    let redacted = f
+        .ctx()
+        .write(|tx| {
+            Box::pin(async move {
+                let n = redact_change_log(tx, "setting", key.clone()).await?;
+                tx.record(Change::hard_delete("setting", key.clone()))
+                    .await?;
+                Ok(n)
+            })
+        })
+        .await
+        .unwrap();
+    assert_eq!(redacted, 1);
+    assert!(
+        f.log()
+            .await
+            .iter()
+            .all(|r| r.before.is_none() && r.after.is_none())
+    );
 }

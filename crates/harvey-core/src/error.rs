@@ -78,6 +78,8 @@ impl From<DbError> for CoreError {
             DbError::Maintenance => Self::Maintenance,
             DbError::SchemaMismatch { .. } | DbError::NotInitialised => Self::SchemaMismatch,
             DbError::Sqlite { code, constraint } => from_sqlite(code, constraint.as_deref()),
+            // A fallback for `fetch_one`: prefer `fetch_optional` and `ok_or(NotFound { entity })`.
+            DbError::RowNotFound => Self::NotFound { entity: "row" },
             other => {
                 tracing::error!(error = %other, "unmapped database error");
                 Self::Internal
@@ -87,13 +89,16 @@ impl From<DbError> for CoreError {
 }
 
 impl From<sqlx::Error> for CoreError {
-    /// Through [`DbError`], so services can `?` a query: values never reach the error. `RowNotFound` (from
-    /// `fetch_one`) is `NotFound { entity: "row" }`; prefer `fetch_optional` and `ok_or(NotFound { entity })`.
+    /// Through [`DbError`], so services can `?` a query: values never reach the error.
     fn from(e: sqlx::Error) -> Self {
-        match e {
-            sqlx::Error::RowNotFound => Self::NotFound { entity: "row" },
-            other => DbError::from(other).into(),
-        }
+        DbError::from(e).into()
+    }
+}
+
+impl harvey_db::TxError for CoreError {
+    /// [`CoreError::Storage`] re-runs the transaction: a busy database, from a statement or from `BEGIN` / `COMMIT`.
+    fn is_busy(&self) -> bool {
+        *self == Self::Storage
     }
 }
 
@@ -173,6 +178,7 @@ mod tests {
             (DbError::NotInitialised, CoreError::SchemaMismatch),
             (DbError::DataDirInICloud, CoreError::Internal),
             (DbError::Other("db.x"), CoreError::Internal),
+            (DbError::RowNotFound, CoreError::NotFound { entity: "row" }),
             (DbError::MigrationFailed { version: 3 }, CoreError::Internal),
         ];
         for (db, want) in cases {

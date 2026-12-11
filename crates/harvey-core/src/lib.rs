@@ -34,7 +34,6 @@ pub mod time;
 pub use actor::{Actor, Source};
 pub use ctx::Ctx;
 pub use error::CoreError;
-pub use harvey_db::Db;
 pub use harvey_db::id::{Entity, EntityId, Id, SEEDED_USER_ID, UserId};
 /// The migration runner (feature `migrate`, Harvey.app only).
 #[cfg(feature = "migrate")]
@@ -42,4 +41,7 @@ pub use harvey_db::migrate;
 #[cfg(feature = "test-util")]
 pub use harvey_db::time::FakeClock;
 pub use harvey_db::time::{Clock, LocalDate, SystemClock, UtcInstant};
-pub use repo::{Action, Change, Repository, WriteTx, ensure_version, redact_change_log, touch};
+pub use harvey_db::{Db, TxFuture};
+pub use repo::{
+    Action, Change, EntityKey, Repository, WriteTx, ensure_version, redact_change_log, touch,
+};

@@ -94,23 +94,29 @@ source) and runs every statement inside `ctx.read` or `ctx.write`:
 
 ```rust
 pub async fn rename(ctx: &Ctx, id: MatterId, title: &str, expected: UtcInstant) -> Result<Matter, CoreError> {
-    ctx.write(async |tx| {
+    ctx.write(|tx| Box::pin(async move {
         let before = repos::matter::get(tx.conn(), id).await?.ok_or(CoreError::NotFound { entity: "matter" })?;
         ensure_version(before.updated_at, expected)?;
         let updated_at = tx.touch(before.updated_at);
         repos::matter::set_title(tx.conn(), id, title, updated_at, tx.actor().user_id).await?;
         let after = repos::matter::get(tx.conn(), id).await?.ok_or(CoreError::Internal)?;
-        tx.record(Change::update("matter", id.id(), before.to_json(), after.to_json()).rich_text(&["summary"]))
+        tx.record(Change::update("matter", id, before.to_json(), after.to_json()).rich_text(&["summary"]))
             .await?;
         Ok(after)
-    })
+    }))
     .await
 }
 ```
 
+The closure returns `Box::pin(async move { … })` (a `TxFuture`). It may borrow the caller's data (`title` above),
+and the futures of `ctx.read` / `ctx.write` are `Send`: a service call runs in a Tauri command, an rmcp handler or
+`tokio::spawn`. Because the closure can run more than once, `async move` must not move out of what it captures:
+capture references (`let key = &key;`) or `Copy` values, and clone inside the block.
+
 `ctx.write` runs the closure inside `harvey_db::write`: `BEGIN IMMEDIATE`, commit, and the bounded retry on a busy
 database. `WriteTx` gives `conn()`, `now()` (read from the clock once per attempt), `actor()`, `touch(prev)` and
-`record(change)`. `CoreError` converts from `sqlx::Error` and `DbError`, so `?` works on queries. Look rows up
+`record(change)`. `CoreError` converts from `sqlx::Error` and `DbError`, so `?` works on queries, and implements
+`harvey_db::TxError`, so `harvey_db` retries on `Storage` and returns any other error unchanged. Look rows up
 with `fetch_optional` and `ok_or(CoreError::NotFound { entity })`: a bare `fetch_one` miss is `NotFound { entity: "row" }`.
 
 ### Mutation rules
@@ -126,6 +132,8 @@ with `fetch_optional` and `ok_or(CoreError::NotFound { entity })`: a bare `fetch
   updates land in the same millisecond. `change_log.at` stays `tx.now()`.
 - **Optimistic concurrency (FR-43)**: an update takes the `updated_at` the caller read and calls
   `ensure_version(current, expected)` before writing; a mismatch is `Conflict { key: "conflict.stale" }`.
+- `entity_id` is an `EntityKey`: an `Id` or `EntityId<T>` (`Change::update("matter", id, …)`), or a text key
+  `[a-z0-9_.]+` for rows without an id, such as a setting (`EntityKey::text("invoice.default_rate")?`).
 - `entity` and `action` are `[a-z_]+` (`Action::CREATE`, `UPDATE`, `ARCHIVE`, `RESTORE`, `DELETE`, or
   `Action::custom("convert")`); `before` / `after` are JSON objects or nothing. `record` refuses anything else.
 
@@ -148,6 +156,9 @@ other `*_json` columns (`value_json`, `snapshot_json`) are not rich text. `recor
 - `source = app | widget`: `"<field>_json": {"changed": true}` (or `null` when there is no document) and no
   `<field>_text`. The row is always written; only the body is left out. No coalescing of consecutive updates.
 
+**Known risk**: the policy only applies to the stems a change declares. Services must call `.rich_text(..)` for every
+`<field>_json`; app/widget otherwise log full documents. Review every entity task for it.
+
 Hard delete (FR-08): delete the row, `redact_change_log(tx, entity, id)` (nulls `before_json` / `after_json` of that
 `(entity, id)` only, keeps who, what and when, returns the row count), then `record(Change::hard_delete(entity, id))`.
 
@@ -166,6 +177,7 @@ Hard delete (FR-08): delete the row, `redact_change_log(tx, entity, id)` (nulls 
 | NOT NULL on `t.c` | `Validation { field: "t.c", key: "validation.required" }` |
 | CHECK named `n` | `Validation { field: "n", key: "validation.check" }` |
 | FOREIGN KEY | `Validation { field: "foreign_key", key: "validation.reference_missing" }` |
+| `RowNotFound` (a `fetch_one` miss) | `NotFound { entity: "row" }`, a fallback: prefer `fetch_optional` |
 | anything else | `Internal`, logged by kind and code |
 
 A constraint without a usable name gives the generic key (`conflict.unique`, field `unknown`). The values that

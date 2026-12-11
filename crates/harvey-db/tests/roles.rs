@@ -124,7 +124,9 @@ async fn a_closed_db_reports_a_stable_error() {
     let tmp = tempfile::tempdir().unwrap();
     let db = open_app(tmp.path(), 1).await;
     db.close().await;
-    let err = harvey_db::write(&db, async |_| Ok(())).await.unwrap_err();
+    let err = harvey_db::write::<_, DbError, _>(&db, |_| Box::pin(async move { Ok(()) }))
+        .await
+        .unwrap_err();
     assert_eq!(err, DbError::Other("db.pool_closed"));
 }
 

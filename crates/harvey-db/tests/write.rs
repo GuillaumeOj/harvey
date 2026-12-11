@@ -10,11 +10,13 @@ use sqlx::Row;
 use tokio::sync::Notify;
 
 async fn count(db: &Db) -> i64 {
-    read(db, async |c| {
-        Ok(sqlx::query("SELECT count(*) FROM t")
-            .fetch_one(&mut *c)
-            .await?
-            .get(0))
+    read::<_, DbError, _>(db, |c| {
+        Box::pin(async move {
+            Ok(sqlx::query("SELECT count(*) FROM t")
+                .fetch_one(&mut *c)
+                .await?
+                .get(0))
+        })
     })
     .await
     .unwrap()
@@ -25,11 +27,13 @@ async fn setup(tmp: &std::path::Path, busy_ms: u64) -> Db {
     cfg.busy_timeout = Duration::from_millis(busy_ms);
     cfg.retry = fast_retry();
     let db = Db::open(cfg).await.unwrap();
-    write(&db, async |c| {
-        sqlx::query("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT NOT NULL)")
-            .execute(&mut *c)
-            .await?;
-        Ok(())
+    write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            sqlx::query("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT NOT NULL)")
+                .execute(&mut *c)
+                .await?;
+            Ok(())
+        })
     })
     .await
     .unwrap();
@@ -43,13 +47,16 @@ fn hold_lock(tmp: &std::path::Path, hold: Duration) -> (Arc<Notify>, tokio::task
     let root = tmp.to_path_buf();
     let task = tokio::spawn(async move {
         let other = open_app(&root, 1).await;
-        write(&other, async move |c| {
-            sqlx::query("INSERT INTO t (v) VALUES ('other')")
-                .execute(&mut *c)
-                .await?;
-            signal.notify_one();
-            tokio::time::sleep(hold).await;
-            Ok(())
+        let signal = &signal;
+        write::<_, DbError, _>(&other, |c| {
+            Box::pin(async move {
+                sqlx::query("INSERT INTO t (v) VALUES ('other')")
+                    .execute(&mut *c)
+                    .await?;
+                signal.notify_one();
+                tokio::time::sleep(hold).await;
+                Ok(())
+            })
         })
         .await
         .unwrap();
@@ -61,11 +68,13 @@ fn hold_lock(tmp: &std::path::Path, hold: Duration) -> (Arc<Notify>, tokio::task
 async fn write_commits_and_returns_the_value() {
     let tmp = tempfile::tempdir().unwrap();
     let db = setup(tmp.path(), 50).await;
-    let id = write(&db, async |c| {
-        Ok(sqlx::query("INSERT INTO t (v) VALUES ('a')")
-            .execute(&mut *c)
-            .await?
-            .last_insert_rowid())
+    let id = write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            Ok(sqlx::query("INSERT INTO t (v) VALUES ('a')")
+                .execute(&mut *c)
+                .await?
+                .last_insert_rowid())
+        })
     })
     .await
     .unwrap();
@@ -81,11 +90,13 @@ async fn a_short_lock_is_waited_out() {
     started.notified().await;
     // busy_timeout (300 ms) alone exceeds the 150 ms hold; the retries (20 + 40 + 80 ms, each after another
     // 300 ms wait) leave a wide margin for a slow, instrumented CI runner.
-    write(&db, async |c| {
-        sqlx::query("INSERT INTO t (v) VALUES ('mine')")
-            .execute(&mut *c)
-            .await?;
-        Ok(())
+    write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            sqlx::query("INSERT INTO t (v) VALUES ('mine')")
+                .execute(&mut *c)
+                .await?;
+            Ok(())
+        })
     })
     .await
     .unwrap();
@@ -99,13 +110,15 @@ async fn a_long_lock_ends_in_busy() {
     let db = setup(tmp.path(), 20).await;
     let (started, task) = hold_lock(tmp.path(), Duration::from_millis(1500));
     started.notified().await;
-    let runs = AtomicU32::new(0);
-    let err = write(&db, async |c| {
-        runs.fetch_add(1, Ordering::SeqCst);
-        sqlx::query("INSERT INTO t (v) VALUES ('mine')")
-            .execute(&mut *c)
-            .await?;
-        Ok(())
+    let runs = &AtomicU32::new(0);
+    let err = write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            runs.fetch_add(1, Ordering::SeqCst);
+            sqlx::query("INSERT INTO t (v) VALUES ('mine')")
+                .execute(&mut *c)
+                .await?;
+            Ok(())
+        })
     })
     .await
     .unwrap_err();
@@ -121,13 +134,15 @@ async fn busy_at_commit_reruns_the_whole_closure() {
     let tmp = tempfile::tempdir().unwrap();
     let db = setup(tmp.path(), 50).await;
     db.inject_commit_busy(2);
-    let runs = AtomicU32::new(0);
-    write(&db, async |c| {
-        runs.fetch_add(1, Ordering::SeqCst);
-        sqlx::query("INSERT INTO t (v) VALUES ('x')")
-            .execute(&mut *c)
-            .await?;
-        Ok(())
+    let runs = &AtomicU32::new(0);
+    write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            runs.fetch_add(1, Ordering::SeqCst);
+            sqlx::query("INSERT INTO t (v) VALUES ('x')")
+                .execute(&mut *c)
+                .await?;
+            Ok(())
+        })
     })
     .await
     .unwrap();
@@ -141,11 +156,13 @@ async fn commit_busy_beyond_the_budget_is_busy() {
     let tmp = tempfile::tempdir().unwrap();
     let db = setup(tmp.path(), 50).await;
     db.inject_commit_busy(100);
-    let err = write(&db, async |c| {
-        sqlx::query("INSERT INTO t (v) VALUES ('x')")
-            .execute(&mut *c)
-            .await?;
-        Ok(())
+    let err = write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            sqlx::query("INSERT INTO t (v) VALUES ('x')")
+                .execute(&mut *c)
+                .await?;
+            Ok(())
+        })
     })
     .await
     .unwrap_err();
@@ -153,20 +170,24 @@ async fn commit_busy_beyond_the_budget_is_busy() {
     db.inject_commit_busy(0);
     assert_eq!(count(&db).await, 0);
     // The writer connection was released cleanly.
-    write(&db, async |_| Ok(())).await.unwrap();
+    write::<_, DbError, _>(&db, |_| Box::pin(async move { Ok(()) }))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn a_closure_error_rolls_back_and_is_not_retried() {
     let tmp = tempfile::tempdir().unwrap();
     let db = setup(tmp.path(), 50).await;
-    let runs = AtomicU32::new(0);
-    let err = write(&db, async |c| {
-        runs.fetch_add(1, Ordering::SeqCst);
-        sqlx::query("INSERT INTO t (v) VALUES ('x')")
-            .execute(&mut *c)
-            .await?;
-        Err::<(), _>(DbError::Other("test.boom"))
+    let runs = &AtomicU32::new(0);
+    let err = write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            runs.fetch_add(1, Ordering::SeqCst);
+            sqlx::query("INSERT INTO t (v) VALUES ('x')")
+                .execute(&mut *c)
+                .await?;
+            Err::<(), _>(DbError::Other("test.boom"))
+        })
     })
     .await
     .unwrap_err();
@@ -179,13 +200,15 @@ async fn a_closure_error_rolls_back_and_is_not_retried() {
 async fn a_sql_error_is_not_retried() {
     let tmp = tempfile::tempdir().unwrap();
     let db = setup(tmp.path(), 50).await;
-    let runs = AtomicU32::new(0);
-    let err = write(&db, async |c| {
-        runs.fetch_add(1, Ordering::SeqCst);
-        sqlx::query("INSERT INTO t (v) VALUES (NULL)")
-            .execute(&mut *c)
-            .await?;
-        Ok(())
+    let runs = &AtomicU32::new(0);
+    let err = write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            runs.fetch_add(1, Ordering::SeqCst);
+            sqlx::query("INSERT INTO t (v) VALUES (NULL)")
+                .execute(&mut *c)
+                .await?;
+            Ok(())
+        })
     })
     .await
     .unwrap_err();
@@ -203,11 +226,13 @@ async fn a_sql_error_is_not_retried() {
 async fn read_sees_a_consistent_snapshot_and_cannot_write() {
     let tmp = tempfile::tempdir().unwrap();
     let db = setup(tmp.path(), 50).await;
-    let err = read(&db, async |c| {
-        sqlx::query("INSERT INTO t (v) VALUES ('x')")
-            .execute(&mut *c)
-            .await?;
-        Ok(())
+    let err = read::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            sqlx::query("INSERT INTO t (v) VALUES ('x')")
+                .execute(&mut *c)
+                .await?;
+            Ok(())
+        })
     })
     .await
     .unwrap_err();
@@ -223,24 +248,72 @@ async fn a_cancelled_write_leaves_no_open_transaction() {
     let db = setup(tmp.path(), 1000).await;
     let cancelled = tokio::time::timeout(
         Duration::from_millis(200),
-        write(&db, async |c| {
-            sqlx::query("INSERT INTO t (v) VALUES ('x')")
-                .execute(&mut *c)
-                .await?;
-            tokio::time::sleep(Duration::from_secs(30)).await;
-            Ok(())
+        write::<_, DbError, _>(&db, |c| {
+            Box::pin(async move {
+                sqlx::query("INSERT INTO t (v) VALUES ('x')")
+                    .execute(&mut *c)
+                    .await?;
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                Ok(())
+            })
         }),
     )
     .await;
     assert!(cancelled.is_err());
     // The same single writer connection is usable at once and nothing was committed.
-    write(&db, async |c| {
-        sqlx::query("INSERT INTO t (v) VALUES ('y')")
-            .execute(&mut *c)
-            .await?;
-        Ok(())
+    write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            sqlx::query("INSERT INTO t (v) VALUES ('y')")
+                .execute(&mut *c)
+                .await?;
+            Ok(())
+        })
     })
     .await
     .unwrap();
     assert_eq!(count(&db).await, 1);
+}
+
+fn assert_send<T: Send>(_: &T) {}
+
+/// `write` and `read` futures are `Send` even when the closure borrows the caller's data: they run in
+/// `tokio::spawn` (a Tauri command, an rmcp handler). A compile-time proof; the asserts check the data went through.
+#[tokio::test]
+async fn futures_are_send_and_closures_may_borrow() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Arc::new(setup(tmp.path(), 50).await);
+    let task = tokio::spawn({
+        let db = db.clone();
+        async move {
+            let name = String::from("Jeanne Dupont");
+            let doc = serde_json::json!({ "k": 1 });
+            let (name, doc) = (&name, &doc);
+            let fut = write::<_, DbError, _>(&db, |c| {
+                Box::pin(async move {
+                    sqlx::query("INSERT INTO t (v) VALUES (?), (?)")
+                        .bind(name)
+                        .bind(doc.to_string())
+                        .execute(&mut *c)
+                        .await?;
+                    Ok(())
+                })
+            });
+            assert_send(&fut);
+            fut.await?;
+            let fut = read::<_, DbError, _>(&db, |c| {
+                Box::pin(async move {
+                    Ok(
+                        sqlx::query_scalar::<_, String>("SELECT v FROM t WHERE v = ?")
+                            .bind(name)
+                            .fetch_one(&mut *c)
+                            .await?,
+                    )
+                })
+            });
+            assert_send(&fut);
+            fut.await
+        }
+    });
+    assert_eq!(task.await.unwrap().unwrap(), "Jeanne Dupont");
+    assert_eq!(count(&db).await, 2);
 }

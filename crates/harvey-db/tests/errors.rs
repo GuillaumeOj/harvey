@@ -7,22 +7,26 @@ use harvey_db::{Db, DbConfig, DbError, OpenRole, write};
 async fn a_unique_violation_carries_the_constraint_but_never_the_value() {
     let tmp = tempfile::tempdir().unwrap();
     let db = open_app(tmp.path(), 1).await;
-    write(&db, async |c| {
-        sqlx::query("CREATE TABLE t (name TEXT NOT NULL UNIQUE)")
-            .execute(&mut *c)
-            .await?;
-        sqlx::query("INSERT INTO t (name) VALUES ('Jeanne Dupont')")
-            .execute(&mut *c)
-            .await?;
-        Ok(())
+    write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            sqlx::query("CREATE TABLE t (name TEXT NOT NULL UNIQUE)")
+                .execute(&mut *c)
+                .await?;
+            sqlx::query("INSERT INTO t (name) VALUES ('Jeanne Dupont')")
+                .execute(&mut *c)
+                .await?;
+            Ok(())
+        })
     })
     .await
     .unwrap();
-    let err = write(&db, async |c| {
-        sqlx::query("INSERT INTO t (name) VALUES ('Jeanne Dupont')")
-            .execute(&mut *c)
-            .await?;
-        Ok(())
+    let err = write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            sqlx::query("INSERT INTO t (name) VALUES ('Jeanne Dupont')")
+                .execute(&mut *c)
+                .await?;
+            Ok(())
+        })
     })
     .await
     .unwrap_err();

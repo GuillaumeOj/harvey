@@ -6,20 +6,21 @@
 //! panics in debug builds and tests, and is logged in release.
 
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use harvey_db::DbError;
+use harvey_db::TxFuture;
 use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
 
-use crate::{Actor, Clock, CoreError, Db, Id, Source, UtcInstant};
-
-/// Carries a non-busy `CoreError` of the closure through `harvey_db`, which only knows `DbError`.
-const CLOSURE_ERROR: DbError = DbError::Other("core.closure_error");
+use crate::{Actor, Clock, CoreError, Db, Entity, EntityId, Id, Source, UtcInstant};
 
 /// The guard's message: debug builds panic with it, release builds log it.
 const NO_RECORD: &str = "a write transaction returned Ok without recording a change";
 
 /// Read and write transactions with `CoreError` closures. Implemented for [`Db`] over `harvey_db::{read, write}`.
+///
+/// A closure returns `Box::pin(async move { … })` (a [`TxFuture`]): the futures are `Send`, so a service call can
+/// run in a Tauri command, an rmcp handler or `tokio::spawn`, and the closure may borrow the caller's data.
 pub trait Repository: Send + Sync {
     /// Runs `f` in a read transaction on the reader pool.
     ///
@@ -29,9 +30,11 @@ pub trait Repository: Send + Sync {
     /// # Errors
     ///
     /// The error of `f`, unchanged, or the mapped database error.
-    fn read<T, F>(&self, f: F) -> impl Future<Output = Result<T, CoreError>>
+    fn read<'env, T, F>(&self, f: F) -> impl Future<Output = Result<T, CoreError>> + Send
     where
-        F: for<'c> AsyncFnMut(&'c mut SqliteConnection) -> Result<T, CoreError>;
+        F: for<'c> FnMut(&'c mut SqliteConnection) -> TxFuture<'env, 'c, Result<T, CoreError>>
+            + Send,
+        T: Send;
 
     /// Runs `f` in a `BEGIN IMMEDIATE` transaction, as `actor`, at `clock`'s instant, and commits.
     ///
@@ -47,78 +50,66 @@ pub trait Repository: Send + Sync {
     /// # Panics
     ///
     /// In debug builds, when `f` returns `Ok` without calling [`WriteTx::record`].
-    fn write<T, F>(
+    fn write<'env, T, F>(
         &self,
         actor: Actor,
         clock: &dyn Clock,
         f: F,
-    ) -> impl Future<Output = Result<T, CoreError>>
+    ) -> impl Future<Output = Result<T, CoreError>> + Send
     where
-        F: for<'t, 'c> AsyncFnMut(&'t mut WriteTx<'c>) -> Result<T, CoreError>;
+        F: for<'t> FnMut(&'t mut WriteTx<'t>) -> TxFuture<'env, 't, Result<T, CoreError>> + Send,
+        T: Send;
 }
 
 impl Repository for Db {
-    async fn read<T, F>(&self, mut f: F) -> Result<T, CoreError>
+    async fn read<'env, T, F>(&self, f: F) -> Result<T, CoreError>
     where
-        F: for<'c> AsyncFnMut(&'c mut SqliteConnection) -> Result<T, CoreError>,
+        F: for<'c> FnMut(&'c mut SqliteConnection) -> TxFuture<'env, 'c, Result<T, CoreError>>
+            + Send,
+        T: Send,
     {
-        let mut failure = None;
-        let result = harvey_db::read(self, async |conn| {
-            f(conn).await.map_err(|e| carry(&mut failure, e))
-        })
-        .await;
-        finish(result, failure)
+        harvey_db::read(self, f).await
     }
 
-    async fn write<T, F>(&self, actor: Actor, clock: &dyn Clock, mut f: F) -> Result<T, CoreError>
+    async fn write<'env, T, F>(&self, actor: Actor, clock: &dyn Clock, f: F) -> Result<T, CoreError>
     where
-        F: for<'t, 'c> AsyncFnMut(&'t mut WriteTx<'c>) -> Result<T, CoreError>,
+        F: for<'t> FnMut(&'t mut WriteTx<'t>) -> TxFuture<'env, 't, Result<T, CoreError>> + Send,
+        T: Send,
     {
-        let mut failure = None;
-        let result = harvey_db::write(self, async |conn| {
-            let mut tx = WriteTx {
-                conn,
-                now: clock.now(),
-                actor,
-                recorded: false,
-            };
-            let value = f(&mut tx).await.map_err(|e| carry(&mut failure, e))?;
-            debug_assert!(tx.recorded, "{NO_RECORD}");
-            if !tx.recorded {
-                tracing::error!("{NO_RECORD}");
-            }
-            Ok(value)
+        // Each attempt's future must call `f` after the closure that made it has returned, so it borrows `f` from
+        // a lock rather than from the closure. Attempts run one after another: the lock is never contended.
+        let f = &tokio::sync::Mutex::new(f);
+        harvey_db::write(self, |conn| {
+            Box::pin(async move {
+                // Outside the `WriteTx`: `f` borrows the `WriteTx` for its whole life (one higher-ranked lifetime
+                // is what lets `f` capture references), so the guard reads the flag here.
+                let recorded = AtomicBool::new(false);
+                let mut tx = WriteTx {
+                    conn,
+                    now: clock.now(),
+                    actor,
+                    recorded: &recorded,
+                };
+                let value = (f.lock().await)(&mut tx).await?;
+                let recorded = recorded.into_inner();
+                debug_assert!(recorded, "{NO_RECORD}");
+                if !recorded {
+                    tracing::error!("{NO_RECORD}");
+                }
+                Ok(value)
+            })
         })
-        .await;
-        finish(result, failure)
+        .await
     }
-}
-
-/// `Storage` goes back to `harvey_db` as busy, so the attempt is retried; anything else is kept aside and replaced
-/// by a non-busy marker, so `harvey_db` rolls back and returns at once.
-fn carry(slot: &mut Option<CoreError>, e: CoreError) -> DbError {
-    if e == CoreError::Storage {
-        DbError::Busy
-    } else {
-        *slot = Some(e);
-        CLOSURE_ERROR
-    }
-}
-
-fn finish<T>(result: Result<T, DbError>, slot: Option<CoreError>) -> Result<T, CoreError> {
-    result.map_err(|e| match slot {
-        Some(core) if e == CLOSURE_ERROR => core,
-        _ => e.into(),
-    })
 }
 
 /// One attempt of a write transaction. Built by [`Repository::write`]; a retry gets a new one.
 #[derive(Debug)]
-pub struct WriteTx<'c> {
-    conn: &'c mut SqliteConnection,
+pub struct WriteTx<'t> {
+    conn: &'t mut SqliteConnection,
     now: UtcInstant,
     actor: Actor,
-    recorded: bool,
+    recorded: &'t AtomicBool,
 }
 
 impl WriteTx<'_> {
@@ -175,7 +166,7 @@ impl WriteTx<'_> {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(change.entity)
-        .bind(change.entity_id)
+        .bind(change.entity_id.as_str())
         .bind(change.action.as_str())
         .bind(source.as_str())
         .bind(self.actor.user_id)
@@ -184,7 +175,7 @@ impl WriteTx<'_> {
         .bind(after)
         .execute(&mut *self.conn)
         .await?;
-        self.recorded = true;
+        self.recorded.store(true, Ordering::Relaxed);
         Ok(())
     }
 }
@@ -226,18 +217,63 @@ pub fn ensure_version(current: UtcInstant, expected: UtcInstant) -> Result<(), C
 pub async fn redact_change_log(
     tx: &mut WriteTx<'_>,
     entity: &'static str,
-    entity_id: Id,
+    entity_id: impl Into<EntityKey>,
 ) -> Result<u64, CoreError> {
+    let entity_id = entity_id.into();
     check_name(entity, "change_log.entity")?;
     let done = sqlx::query(
         "UPDATE change_log SET before_json = NULL, after_json = NULL \
          WHERE entity = ? AND entity_id = ? AND (before_json IS NOT NULL OR after_json IS NOT NULL)",
     )
     .bind(entity)
-    .bind(entity_id)
+    .bind(entity_id.as_str())
     .execute(tx.conn())
     .await?;
     Ok(done.rows_affected())
+}
+
+/// The `change_log.entity_id` of a change: a row's [`Id`] or [`EntityId`], or a text key such as a setting's name.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct EntityKey(String);
+
+impl EntityKey {
+    /// A text key, `[a-z0-9_.]+`: for example `"invoice.default_rate"`.
+    ///
+    /// # Errors
+    ///
+    /// `Validation { field: "change_log.entity_id", key: "validation.name" }` for any other text.
+    pub fn text(key: &str) -> Result<Self, CoreError> {
+        let valid = !key.is_empty()
+            && key
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'.');
+        if valid {
+            Ok(Self(key.to_owned()))
+        } else {
+            Err(CoreError::Validation {
+                field: "change_log.entity_id",
+                key: "validation.name",
+            })
+        }
+    }
+
+    /// The stored text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<Id> for EntityKey {
+    fn from(id: Id) -> Self {
+        Self(id.to_string())
+    }
+}
+
+impl<T: Entity> From<EntityId<T>> for EntityKey {
+    fn from(id: EntityId<T>) -> Self {
+        id.id().into()
+    }
 }
 
 /// What a `change_log` row says happened. An open set: the constants, or [`Action::custom`].
@@ -282,8 +318,8 @@ impl Action {
 pub struct Change {
     /// The table, for example `"matter"`.
     pub entity: &'static str,
-    /// The row's id.
-    pub entity_id: Id,
+    /// The row's id, or a text key.
+    pub entity_id: EntityKey,
     /// What happened.
     pub action: Action,
     /// The row before, as a JSON object keyed by column; `None` for a creation.
@@ -309,26 +345,31 @@ impl std::fmt::Debug for Change {
 impl Change {
     /// A creation: `before = null`, `after` = every column.
     #[must_use]
-    pub const fn create(entity: &'static str, entity_id: Id, after: Value) -> Self {
+    pub fn create(entity: &'static str, entity_id: impl Into<EntityKey>, after: Value) -> Self {
         Self::new(entity, entity_id, Action::CREATE, None, Some(after))
     }
 
     /// A change: only the columns that differ, plus `id`, on both sides. `before` and `after` are the whole rows.
     #[must_use]
-    pub fn update(entity: &'static str, entity_id: Id, before: Value, after: Value) -> Self {
+    pub fn update(
+        entity: &'static str,
+        entity_id: impl Into<EntityKey>,
+        before: Value,
+        after: Value,
+    ) -> Self {
         let (before, after) = diff(before, after);
         Self::new(entity, entity_id, Action::UPDATE, Some(before), Some(after))
     }
 
     /// A deletion that keeps its history: `before` = every column, `after = null`.
     #[must_use]
-    pub const fn delete(entity: &'static str, entity_id: Id, before: Value) -> Self {
+    pub fn delete(entity: &'static str, entity_id: impl Into<EntityKey>, before: Value) -> Self {
         Self::new(entity, entity_id, Action::DELETE, Some(before), None)
     }
 
     /// A hard delete (FR-08), recorded after [`redact_change_log`]: no data on either side.
     #[must_use]
-    pub const fn hard_delete(entity: &'static str, entity_id: Id) -> Self {
+    pub fn hard_delete(entity: &'static str, entity_id: impl Into<EntityKey>) -> Self {
         Self::new(entity, entity_id, Action::DELETE, None, None)
     }
 
@@ -346,16 +387,16 @@ impl Change {
         self
     }
 
-    const fn new(
+    fn new(
         entity: &'static str,
-        entity_id: Id,
+        entity_id: impl Into<EntityKey>,
         action: Action,
         before: Option<Value>,
         after: Option<Value>,
     ) -> Self {
         Self {
             entity,
-            entity_id,
+            entity_id: entity_id.into(),
             action,
             before,
             after,
@@ -576,19 +617,23 @@ mod tests {
     }
 
     #[test]
-    fn closure_errors_round_trip_through_db_error() {
-        let mut slot = None;
-        assert!(carry(&mut slot, CoreError::Storage).is_busy());
-        assert_eq!(slot, None);
-        let e = CoreError::NotFound { entity: "t" };
-        let db = carry(&mut slot, e);
-        assert!(!db.is_busy());
-        assert_eq!(finish::<()>(Err(db), slot), Err(e));
-        // A database error raised after the closure succeeded is mapped, not replaced.
-        assert_eq!(
-            finish::<()>(Err(DbError::Busy), Some(e)),
-            Err(CoreError::Storage)
-        );
-        assert_eq!(finish(Ok(1), None), Ok(1));
+    fn entity_keys() {
+        let id = Id::new();
+        assert_eq!(EntityKey::from(id).as_str(), id.to_string());
+        let user = crate::UserId::from_id(id);
+        assert_eq!(EntityKey::from(user), EntityKey::from(id));
+        for ok in ["invoice.default_rate", "a", "x9_y.z"] {
+            assert_eq!(EntityKey::text(ok).unwrap().as_str(), ok);
+        }
+        for bad in ["", "Rate", "a-b", "a b", "é", "Jeanne Dupont"] {
+            assert_eq!(
+                EntityKey::text(bad),
+                Err(CoreError::Validation {
+                    field: "change_log.entity_id",
+                    key: "validation.name"
+                }),
+                "{bad}"
+            );
+        }
     }
 }

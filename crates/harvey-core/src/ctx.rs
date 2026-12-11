@@ -5,20 +5,23 @@ use std::sync::Arc;
 use sqlx::SqliteConnection;
 
 use crate::repo::{Repository, WriteTx};
-use crate::{Actor, Clock, CoreError, Db};
+use crate::{Actor, Clock, CoreError, Db, TxFuture};
 
 /// The context of one service call. Cloning it copies two `Arc`s and an [`Actor`].
 ///
 /// Services take `&Ctx` and run their SQL through [`read`](Self::read) and [`write`](Self::write):
 ///
 /// ```ignore
-/// ctx.write(async |tx| {
+/// ctx.write(|tx| Box::pin(async move {
 ///     let now = tx.now();
-///     sqlx::query("UPDATE …").bind(now).execute(tx.conn()).await?;
-///     tx.record(Change::update("matter", id, before, after))
-/// })
+///     sqlx::query("UPDATE …").bind(title).bind(now).execute(tx.conn()).await?;
+///     tx.record(Change::update("matter", id, before, after)).await
+/// }))
 /// .await
 /// ```
+///
+/// The closure returns `Box::pin(async move { … })` and may borrow the caller's data (`title: &str` above); the
+/// futures are `Send`, so a call can run in a Tauri command, an rmcp handler or `tokio::spawn`.
 #[derive(Debug, Clone)]
 pub struct Ctx {
     db: Arc<Db>,
@@ -66,9 +69,11 @@ impl Ctx {
     /// # Errors
     ///
     /// The error of `f`, or the mapped database error.
-    pub async fn read<T, F>(&self, f: F) -> Result<T, CoreError>
+    pub async fn read<'env, T, F>(&self, f: F) -> Result<T, CoreError>
     where
-        F: for<'c> AsyncFnMut(&'c mut SqliteConnection) -> Result<T, CoreError>,
+        F: for<'c> FnMut(&'c mut SqliteConnection) -> TxFuture<'env, 'c, Result<T, CoreError>>
+            + Send,
+        T: Send,
     {
         self.db.read(f).await
     }
@@ -79,9 +84,10 @@ impl Ctx {
     /// # Errors
     ///
     /// The error of `f`, unchanged, or the mapped database error.
-    pub async fn write<T, F>(&self, f: F) -> Result<T, CoreError>
+    pub async fn write<'env, T, F>(&self, f: F) -> Result<T, CoreError>
     where
-        F: for<'t, 'c> AsyncFnMut(&'t mut WriteTx<'c>) -> Result<T, CoreError>,
+        F: for<'t> FnMut(&'t mut WriteTx<'t>) -> TxFuture<'env, 't, Result<T, CoreError>> + Send,
+        T: Send,
     {
         self.db.write(self.actor, self.clock.as_ref(), f).await
     }
@@ -109,7 +115,9 @@ mod tests {
         assert!(Arc::ptr_eq(ctx.clock(), mcp.clock()));
         assert_eq!(mcp.clock().now(), now);
         let n: i64 = ctx
-            .read(async |c| Ok(sqlx::query_scalar("SELECT 41 + 1").fetch_one(c).await?))
+            .read(|c| {
+                Box::pin(async move { Ok(sqlx::query_scalar("SELECT 41 + 1").fetch_one(c).await?) })
+            })
             .await
             .unwrap();
         assert_eq!(n, 42);
