@@ -104,10 +104,12 @@ pub async fn observe_on(c: &mut SqliteConnection) -> (u32, Vec<String>) {
 
 /// `PRAGMA foreign_keys` on the `Db`'s writer connection.
 pub async fn writer_foreign_keys(db: &Db) -> i64 {
-    harvey_db::write(db, async move |c| {
-        Ok(sqlx::query_scalar("PRAGMA foreign_keys")
-            .fetch_one(&mut *c)
-            .await?)
+    harvey_db::write::<_, DbError, _>(db, |c| {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar("PRAGMA foreign_keys")
+                .fetch_one(&mut *c)
+                .await?)
+        })
     })
     .await
     .unwrap()

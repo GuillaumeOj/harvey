@@ -1,6 +1,9 @@
 //! `write` and `read`: short transactions with a bounded retry on `BUSY`, so a user never sees "database locked".
 
 use std::cell::Cell;
+use std::future::Future;
+use std::marker::PhantomData;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -91,15 +94,54 @@ impl RetryPolicy {
     }
 }
 
+/// What a transaction closure returns: `Box::pin(async move { … })`, a boxed `Send` future that borrows the
+/// connection for `'c` and may borrow the caller's data for `'env`. So [`write`](fn@write) and [`read`] futures (and
+/// harvey-core's `Ctx` ones) are `Send`: they run in `tokio::spawn`, a Tauri command or an rmcp handler.
+///
+/// A plain `Pin<Box<dyn Future + Send + 'c>>` under `for<'c>` would force every captured reference to be
+/// `'static`; [`ScopedFuture`] adds the bound `'env: 'c`, so the closure can capture `&'env` data.
+pub type TxFuture<'env, 'c, T> = Pin<Box<dyn ScopedFuture<'env, 'c, Output = T> + Send + 'c>>;
+
+/// A future that lives for `'c` within `'env`. Implemented for every such future: never implement or name it.
+///
+/// The default parameter is the trick: it makes `'env: 'c` an implied bound of every [`TxFuture`].
+pub trait ScopedFuture<'env, 'c, Bound = PhantomData<&'c &'env ()>>: Future {}
+
+impl<'env: 'c, 'c, F: Future + 'c> ScopedFuture<'env, 'c> for F {}
+
+/// The error of a transaction closure: any type built from [`DbError`] that can say whether the database was busy.
+pub trait TxError: From<DbError> + Send {
+    /// True when the attempt should be rolled back and re-run after the next backoff step.
+    fn is_busy(&self) -> bool;
+}
+
+impl TxError for DbError {
+    fn is_busy(&self) -> bool {
+        Self::is_busy(self)
+    }
+}
+
 /// Runs `f` in a `BEGIN IMMEDIATE` transaction on the writer and commits.
 ///
+/// ```ignore
+/// let n: i64 = write(&db, |c| Box::pin(async move {
+///     Ok(sqlx::query_scalar("SELECT count(*) FROM t WHERE name = ?").bind(name).fetch_one(c).await?)
+/// }))
+/// .await?;
+/// ```
+///
+/// `f` may capture references (`name` above is a `&str`); see [`TxFuture`].
+///
 /// **`f` is pure database work: no external I/O (EventKit, filesystem, network), no user interaction, no channel
-/// awaits. It may run more than once**: on `BUSY` / `LOCKED` at `BEGIN`, inside `f` or at `COMMIT`, the transaction
-/// is rolled back and the whole closure is re-run after the next backoff step. After `max_retries` retries the
-/// result is `DbError::Busy`. Any other error rolls back and is returned at once.
-pub async fn write<T, F>(db: &Db, f: F) -> Result<T, DbError>
+/// awaits. It may run more than once**: on `BUSY` / `LOCKED` at `BEGIN`, at `COMMIT`, or an error of `f` for which
+/// [`TxError::is_busy`] holds, the transaction is rolled back and the whole closure is re-run after the next backoff
+/// step. After `max_retries` retries the result is `DbError::Busy` (converted to `E`). Any other error rolls back and
+/// is returned at once, unchanged.
+pub async fn write<'env, T, E, F>(db: &Db, f: F) -> Result<T, E>
 where
-    F: for<'c> AsyncFnMut(&'c mut SqliteConnection) -> Result<T, DbError>,
+    F: for<'c> FnMut(&'c mut SqliteConnection) -> TxFuture<'env, 'c, Result<T, E>> + Send,
+    T: Send,
+    E: TxError,
 {
     run(
         &db.writer,
@@ -113,69 +155,101 @@ where
 
 /// Runs `f` in a deferred transaction on the reader pool (a consistent snapshot for several statements).
 ///
-/// **`f` is pure database work and may run more than once**; see [`write`]. The reader connections are
+/// **`f` is pure database work and may run more than once**; see [`write`](fn@write). The reader connections are
 /// `query_only`: a write fails.
-pub async fn read<T, F>(db: &Db, f: F) -> Result<T, DbError>
+pub async fn read<'env, T, E, F>(db: &Db, f: F) -> Result<T, E>
 where
-    F: for<'c> AsyncFnMut(&'c mut SqliteConnection) -> Result<T, DbError>,
+    F: for<'c> FnMut(&'c mut SqliteConnection) -> TxFuture<'env, 'c, Result<T, E>> + Send,
+    T: Send,
+    E: TxError,
 {
     run(&db.reader, "BEGIN", None, db, f).await
 }
 
-async fn run<T, F>(
+async fn run<'env, T, E, F>(
     pool: &SqlitePool,
     begin: &'static str,
     faults: Option<&AtomicU32>,
     db: &Db,
     mut f: F,
-) -> Result<T, DbError>
+) -> Result<T, E>
 where
-    F: for<'c> AsyncFnMut(&'c mut SqliteConnection) -> Result<T, DbError>,
+    F: for<'c> FnMut(&'c mut SqliteConnection) -> TxFuture<'env, 'c, Result<T, E>> + Send,
+    T: Send,
+    E: TxError,
 {
     let mut retries = 0;
     loop {
         match attempt(pool, begin, faults, &mut f).await {
-            Err(e) if e.is_busy() => {
-                if retries >= db.retry.max_retries {
-                    return Err(DbError::Busy);
-                }
+            Ok(value) => return Ok(value),
+            Err(Failed { retry: true, .. }) if retries < db.retry.max_retries => {
                 tokio::time::sleep(db.retry.delay(retries)).await;
                 retries += 1;
             }
-            other => return other,
+            Err(Failed { retry: true, .. }) => return Err(DbError::Busy.into()),
+            Err(Failed { error, .. }) => return Err(error),
         }
     }
 }
 
-async fn attempt<T, F>(
+/// A failed attempt, and whether it is worth re-running.
+struct Failed<E> {
+    error: E,
+    retry: bool,
+}
+
+impl<E: TxError> Failed<E> {
+    /// An error of the closure: [`TxError::is_busy`] decides.
+    fn closure(error: E) -> Self {
+        Self {
+            retry: error.is_busy(),
+            error,
+        }
+    }
+
+    /// An error of the transaction itself (acquire, `BEGIN`, `COMMIT`): [`DbError::is_busy`] decides, before the
+    /// conversion. `E` may be coarser (an I/O error and a busy database can both be `CoreError::Storage`), and an
+    /// I/O error is never retried.
+    fn own(error: impl Into<DbError>) -> Self {
+        let error = error.into();
+        Self {
+            retry: error.is_busy(),
+            error: error.into(),
+        }
+    }
+}
+
+async fn attempt<'env, T, E, F>(
     pool: &SqlitePool,
     begin: &'static str,
     faults: Option<&AtomicU32>,
     f: &mut F,
-) -> Result<T, DbError>
+) -> Result<T, Failed<E>>
 where
-    F: for<'c> AsyncFnMut(&'c mut SqliteConnection) -> Result<T, DbError>,
+    F: for<'c> FnMut(&'c mut SqliteConnection) -> TxFuture<'env, 'c, Result<T, E>> + Send,
+    T: Send,
+    E: TxError,
 {
-    let mut conn = pool.acquire().await?;
+    let mut conn = pool.acquire().await.map_err(Failed::own)?;
     // sqlx rolls back on drop, so a cancelled future never leaves a transaction open on the pooled connection.
-    let mut tx = conn.begin_with(begin).await?;
+    let mut tx = conn.begin_with(begin).await.map_err(Failed::own)?;
     let value = match f(&mut tx).await {
         Ok(v) => v,
         Err(e) => {
             if tx.rollback().await.is_err() {
                 conn.close_on_drop();
             }
-            return Err(e);
+            return Err(Failed::closure(e));
         }
     };
     if faults.is_some_and(take_fault) {
         if tx.rollback().await.is_err() {
             conn.close_on_drop();
         }
-        return Err(DbError::Sqlite {
+        return Err(Failed::own(DbError::Sqlite {
             code: 5,
             constraint: None,
-        });
+        }));
     }
     if let Err(e) = tx.commit().await {
         // A failed COMMIT can leave the transaction open: roll back explicitly, and never return a connection
@@ -183,7 +257,7 @@ where
         if conn.is_in_transaction() && sqlx::query("ROLLBACK").execute(&mut *conn).await.is_err() {
             conn.close_on_drop();
         }
-        return Err(e.into());
+        return Err(Failed::own(e));
     }
     Ok(value)
 }
@@ -255,6 +329,32 @@ mod tests {
             d >= Duration::from_millis(25) && d <= Duration::from_millis(75),
             "{d:?}"
         );
+    }
+
+    /// An error type coarser than `DbError`: every database error is "busy" to it.
+    #[derive(Debug, PartialEq)]
+    struct Coarse;
+
+    impl From<DbError> for Coarse {
+        fn from(_: DbError) -> Self {
+            Self
+        }
+    }
+
+    impl TxError for Coarse {
+        fn is_busy(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn own_errors_retry_on_the_db_error_closure_errors_on_their_own() {
+        let io = Failed::<Coarse>::own(DbError::Io(std::io::ErrorKind::NotFound));
+        assert_eq!((io.error, io.retry), (Coarse, false));
+        let busy = Failed::<Coarse>::own(sqlx::Error::PoolTimedOut);
+        assert!(busy.retry);
+        assert!(Failed::closure(Coarse).retry);
+        assert!(!Failed::closure(DbError::Other("x")).retry);
     }
 
     #[test]

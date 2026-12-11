@@ -3,7 +3,7 @@ mod common;
 use std::sync::Arc;
 
 use common::*;
-use harvey_db::{read, write};
+use harvey_db::{DbError, read, write};
 use sqlx::{AssertSqlSafe, Row, SqliteConnection};
 use tokio::sync::Barrier;
 
@@ -27,12 +27,14 @@ async fn pragma(c: &mut SqliteConnection, name: &str) -> String {
 async fn writer_has_the_pragmas() {
     let tmp = tempfile::tempdir().unwrap();
     let db = open_app(tmp.path(), 1).await;
-    write(&db, async |c| {
-        for (name, want) in COMMON {
-            assert_eq!(pragma(c, name).await, want, "writer {name}");
-        }
-        assert_eq!(pragma(c, "query_only").await, "0");
-        Ok(())
+    write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            for (name, want) in COMMON {
+                assert_eq!(pragma(c, name).await, want, "writer {name}");
+            }
+            assert_eq!(pragma(c, "query_only").await, "0");
+            Ok(())
+        })
     })
     .await
     .unwrap();
@@ -48,15 +50,18 @@ async fn every_reader_connection_has_the_pragmas_and_cannot_write() {
     for _ in 0..4 {
         let (db, barrier) = (db.clone(), barrier.clone());
         tasks.push(tokio::spawn(async move {
-            read(&db, async move |c| {
-                barrier.wait().await;
-                for (name, want) in COMMON {
-                    assert_eq!(pragma(c, name).await, want, "reader {name}");
-                }
-                assert_eq!(pragma(c, "query_only").await, "1");
-                let w = sqlx::query("CREATE TABLE nope (x)").execute(&mut *c).await;
-                assert!(w.is_err(), "a write through the reader must fail");
-                Ok(())
+            let barrier = &barrier;
+            read::<_, DbError, _>(&db, |c| {
+                Box::pin(async move {
+                    barrier.wait().await;
+                    for (name, want) in COMMON {
+                        assert_eq!(pragma(c, name).await, want, "reader {name}");
+                    }
+                    assert_eq!(pragma(c, "query_only").await, "1");
+                    let w = sqlx::query("CREATE TABLE nope (x)").execute(&mut *c).await;
+                    assert!(w.is_err(), "a write through the reader must fail");
+                    Ok(())
+                })
             })
             .await
         }));
@@ -71,22 +76,24 @@ async fn startup_probes_pass() {
     let tmp = tempfile::tempdir().unwrap();
     let db = open_app(tmp.path(), 1).await;
     // The probe table is gone again and FTS5 / JSON1 work on the live writer.
-    write(&db, async |c| {
-        sqlx::query("CREATE VIRTUAL TABLE f USING fts5(x)")
-            .execute(&mut *c)
-            .await?;
-        let ok: i64 = sqlx::query("SELECT json_valid('{\"a\":1}')")
-            .fetch_one(&mut *c)
-            .await?
-            .get(0);
-        assert_eq!(ok, 1);
-        let n: i64 =
-            sqlx::query("SELECT count(*) FROM temp.sqlite_master WHERE name = 'fts_probe'")
+    write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            sqlx::query("CREATE VIRTUAL TABLE f USING fts5(x)")
+                .execute(&mut *c)
+                .await?;
+            let ok: i64 = sqlx::query("SELECT json_valid('{\"a\":1}')")
                 .fetch_one(&mut *c)
                 .await?
                 .get(0);
-        assert_eq!(n, 0);
-        Ok(())
+            assert_eq!(ok, 1);
+            let n: i64 =
+                sqlx::query("SELECT count(*) FROM temp.sqlite_master WHERE name = 'fts_probe'")
+                    .fetch_one(&mut *c)
+                    .await?
+                    .get(0);
+            assert_eq!(n, 0);
+            Ok(())
+        })
     })
     .await
     .unwrap();

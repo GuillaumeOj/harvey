@@ -41,6 +41,10 @@ pub enum DbError {
         code: i32,
         constraint: Option<String>,
     },
+    /// A query that must return a row (`fetch_one`) returned none. Prefer `fetch_optional` and a precise error;
+    /// harvey-core maps this one to `NotFound { entity: "row" }` as a fallback.
+    #[error("row not found")]
+    RowNotFound,
     /// A static context key, for example `"db.wal_unavailable"`.
     #[error("database error: {0}")]
     Other(&'static str),
@@ -80,6 +84,7 @@ impl From<sqlx::Error> for DbError {
             sqlx::Error::Io(io) => Self::Io(io.kind()),
             sqlx::Error::PoolTimedOut => Self::Busy,
             sqlx::Error::PoolClosed => Self::Other("db.pool_closed"),
+            sqlx::Error::RowNotFound => Self::RowNotFound,
             _ => Self::Other("db.sqlx"),
         }
     }
@@ -182,6 +187,10 @@ mod tests {
         );
         assert_eq!(
             DbError::from(sqlx::Error::RowNotFound),
+            DbError::RowNotFound
+        );
+        assert_eq!(
+            DbError::from(sqlx::Error::WorkerCrashed),
             DbError::Other("db.sqlx")
         );
         let io = sqlx::Error::Io(std::io::Error::new(

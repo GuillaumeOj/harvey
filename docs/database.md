@@ -39,10 +39,10 @@ The options are built in one function: it is where a future SQLCipher `PRAGMA ke
 All writes go through `tx::write`, never through a pool directly:
 
 ```rust
-write(&db, async move |conn| {
-    sqlx::query("INSERT INTO matter (reference) VALUES (?)").bind(reference.clone()).execute(&mut *conn).await?;
-    Ok(())
-})
+write(&db, |conn| Box::pin(async move {
+    sqlx::query("INSERT INTO matter (reference) VALUES (?)").bind(reference).execute(&mut *conn).await?;
+    Ok::<_, DbError>(())
+}))
 .await?;
 ```
 
@@ -51,17 +51,23 @@ appear halfway. On `BUSY` or `LOCKED` (at `BEGIN`, in the closure or at `COMMIT`
 whole closure** after 50 ms, 200 ms, 800 ms (±50 %), then gives up with `DbError::Busy`. Any other error rolls back and is
 returned at once. `read` does the same on the readers with a deferred `BEGIN` (a consistent snapshot).
 
+The error type is any `E: TxError` (`From<DbError>` plus `is_busy()`): `DbError` itself, or harvey-core's
+`CoreError`, whose `Storage` is the busy case. An error of the closure is returned unchanged.
+
 **The closure is pure database work**: no filesystem, EventKit or network calls, no user interaction, no channel
-awaits, and no side effect that cannot be repeated. Declare it `async move` and clone what it needs: a closure that
-borrows its environment makes the future not `Send`, and the compiler reports it as "implementation of `Send` is not
-general enough".
+awaits, and no side effect that cannot be repeated.
+
+The closure returns `Box::pin(async move { … })`, a `TxFuture<'env, 'c, _>`: a boxed `Send` future that borrows the
+connection for `'c` and may borrow the caller's data for `'env` (`reference: &str` above). So `write` and `read`
+futures are `Send` and run in `tokio::spawn`, a Tauri command or an rmcp handler. Since the closure may run more than
+once, the `async move` block must not move a captured value out: capture references or `Copy` values instead.
 
 ## Errors and privacy
 
 `DbError` keeps the SQLite extended code, and for `UNIQUE` / `NOT NULL` / `PRIMARY KEY` / `CHECK` failures the column
 list (`matter.reference`) when it is made of identifiers only. It never holds a bound value, a row, SQL text or a path:
 the original `sqlx::Error` is dropped on conversion, and I/O errors keep their `ErrorKind` only. `Busy` maps to
-`AppError::Storage` in #34.
+`AppError::Storage` in #34. `RowNotFound` is a `fetch_one` that found nothing; prefer `fetch_optional`.
 
 ## Ids and time
 

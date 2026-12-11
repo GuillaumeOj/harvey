@@ -83,29 +83,33 @@ async fn rows_survive_from_each_released_schema() {
         let db = testing::migrated_to(data_dir(tmp.path()), k, &fx.migrations())
             .await
             .unwrap();
-        harvey_db::write(&db, async move |c| {
-            sqlx::query("INSERT INTO matter (id, reference) VALUES (1, 'M-1'), (2, 'M-2')")
-                .execute(&mut *c)
-                .await?;
-            if k >= 2 {
-                sqlx::query("INSERT INTO note (matter_id, body) VALUES (1, 'a'), (1, 'b')")
+        harvey_db::write::<_, DbError, _>(&db, |c| {
+            Box::pin(async move {
+                sqlx::query("INSERT INTO matter (id, reference) VALUES (1, 'M-1'), (2, 'M-2')")
                     .execute(&mut *c)
                     .await?;
-            }
-            Ok(())
+                if k >= 2 {
+                    sqlx::query("INSERT INTO note (matter_id, body) VALUES (1, 'a'), (1, 'b')")
+                        .execute(&mut *c)
+                        .await?;
+                }
+                Ok(())
+            })
         })
         .await
         .unwrap();
 
         run_with(&db, &NoopHooks, &fx.migrations()).await.unwrap();
 
-        let rows: Vec<(i64, String, i64)> = harvey_db::read(&db, async move |c| {
-            Ok(sqlx::query_as(
-                "SELECT id, reference, (SELECT count(*) FROM note WHERE matter_id = matter.id) \
+        let rows: Vec<(i64, String, i64)> = harvey_db::read::<_, DbError, _>(&db, |c| {
+            Box::pin(async move {
+                Ok(sqlx::query_as(
+                    "SELECT id, reference, (SELECT count(*) FROM note WHERE matter_id = matter.id) \
                      FROM matter ORDER BY id",
-            )
-            .fetch_all(&mut *c)
-            .await?)
+                )
+                .fetch_all(&mut *c)
+                .await?)
+            })
         })
         .await
         .unwrap();
@@ -263,24 +267,26 @@ async fn table_rebuild_runs_with_foreign_keys_off() {
 
     let db = open_app(tmp.path(), 2).await;
     run_with(&db, &NoopHooks, &m).await.unwrap();
-    let rows: Vec<(i64, i64, String)> = harvey_db::read(&db, async move |c| {
+    let rows: Vec<(i64, i64, String)> = harvey_db::read::<_, DbError, _>(&db, |c| Box::pin(async move {
         Ok(sqlx::query_as(
             "SELECT child.id, parent.id, parent.label FROM child JOIN parent ON parent.id = child.parent_id \
              ORDER BY child.id",
         )
         .fetch_all(&mut *c)
         .await?)
-    })
+    }))
     .await
     .unwrap();
     assert_eq!(rows, vec![(10, 1, String::new()), (11, 2, String::new())]);
     assert_eq!(writer_foreign_keys(&db).await, 1);
     // FKs are enforced again on the rebuilt table.
-    let orphan = harvey_db::write(&db, async move |c| {
-        sqlx::query("INSERT INTO child (id, parent_id) VALUES (12, 99)")
-            .execute(&mut *c)
-            .await?;
-        Ok(())
+    let orphan = harvey_db::write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            sqlx::query("INSERT INTO child (id, parent_id) VALUES (12, 99)")
+                .execute(&mut *c)
+                .await?;
+            Ok(())
+        })
     })
     .await
     .unwrap_err();
@@ -424,11 +430,13 @@ async fn invalid_content_is_refused_before_any_hook() {
 /// while the snapshot hook runs).
 fn bump_user_version(db: &Db) -> HookFuture<'_> {
     Box::pin(async move {
-        harvey_db::write(db, async move |c| {
-            sqlx::query("PRAGMA user_version = 2")
-                .execute(&mut *c)
-                .await?;
-            Ok(())
+        harvey_db::write::<_, DbError, _>(db, |c| {
+            Box::pin(async move {
+                sqlx::query("PRAGMA user_version = 2")
+                    .execute(&mut *c)
+                    .await?;
+                Ok(())
+            })
         })
         .await
     })
@@ -543,14 +551,16 @@ async fn connection_state_of_a_migration_does_not_leak_into_the_pool() {
         sql: "CREATE TABLE t (x INTEGER);\nCREATE TEMP TABLE leak (x INTEGER);\nPRAGMA recursive_triggers = ON;",
     }];
     run_with(&db, &NoopHooks, &m).await.unwrap();
-    let (temp, recursive): (i64, i64) = harvey_db::write(&db, async move |c| {
-        let temp = sqlx::query_scalar("SELECT count(*) FROM temp.sqlite_master")
-            .fetch_one(&mut *c)
-            .await?;
-        let recursive = sqlx::query_scalar("PRAGMA recursive_triggers")
-            .fetch_one(&mut *c)
-            .await?;
-        Ok((temp, recursive))
+    let (temp, recursive): (i64, i64) = harvey_db::write::<_, DbError, _>(&db, |c| {
+        Box::pin(async move {
+            let temp = sqlx::query_scalar("SELECT count(*) FROM temp.sqlite_master")
+                .fetch_one(&mut *c)
+                .await?;
+            let recursive = sqlx::query_scalar("PRAGMA recursive_triggers")
+                .fetch_one(&mut *c)
+                .await?;
+            Ok((temp, recursive))
+        })
     })
     .await
     .unwrap();

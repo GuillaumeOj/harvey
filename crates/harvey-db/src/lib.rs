@@ -22,4 +22,4 @@ pub use connect::{Db, DbConfig, OpenRole, OpenStatus};
 pub use error::DbError;
 pub use migration::{LATEST_SCHEMA_VERSION, MIGRATIONS, Migration};
 pub use paths::{Channel, DataDir, LocalDir};
-pub use tx::{Jitter, RetryPolicy, read, write};
+pub use tx::{Jitter, RetryPolicy, ScopedFuture, TxError, TxFuture, read, write};
