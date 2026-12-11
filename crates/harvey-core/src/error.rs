@@ -74,7 +74,7 @@ impl From<DbError> for CoreError {
             return Self::Storage;
         }
         match e {
-            DbError::Busy | DbError::Io(_) => Self::Storage,
+            DbError::Io(_) => Self::Storage,
             DbError::Maintenance => Self::Maintenance,
             DbError::SchemaMismatch { .. } | DbError::NotInitialised => Self::SchemaMismatch,
             DbError::Sqlite { code, constraint } => from_sqlite(code, constraint.as_deref()),

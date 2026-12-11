@@ -20,8 +20,8 @@ use crate::{Actor, Clock, CoreError, Db, TxFuture};
 /// .await
 /// ```
 ///
-/// The closure returns `Box::pin(async move { … })` and may borrow the caller's data (`title: &str` above); the
-/// futures are `Send`, so a call can run in a Tauri command, an rmcp handler or `tokio::spawn`.
+/// The closure returns `Box::pin(async move { … })` and may borrow the caller's data (`title: &str` above): see
+/// [`TxFuture`].
 #[derive(Debug, Clone)]
 pub struct Ctx {
     db: Arc<Db>,

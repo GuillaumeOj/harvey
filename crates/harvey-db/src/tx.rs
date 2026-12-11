@@ -95,7 +95,8 @@ impl RetryPolicy {
 }
 
 /// What a transaction closure returns: `Box::pin(async move { … })`, a boxed `Send` future that borrows the
-/// connection for `'c` and may borrow the caller's data for `'env`.
+/// connection for `'c` and may borrow the caller's data for `'env`. So [`write`](fn@write) and [`read`] futures (and
+/// harvey-core's `Ctx` ones) are `Send`: they run in `tokio::spawn`, a Tauri command or an rmcp handler.
 ///
 /// A plain `Pin<Box<dyn Future + Send + 'c>>` under `for<'c>` would force every captured reference to be
 /// `'static`; [`ScopedFuture`] adds the bound `'env: 'c`, so the closure can capture `&'env` data.
@@ -129,8 +130,7 @@ impl TxError for DbError {
 /// .await?;
 /// ```
 ///
-/// The returned future is `Send` (it can run in `tokio::spawn`, a Tauri command or an rmcp handler), and `f` may
-/// capture references (`name` above is a `&str`).
+/// `f` may capture references (`name` above is a `&str`); see [`TxFuture`].
 ///
 /// **`f` is pure database work: no external I/O (EventKit, filesystem, network), no user interaction, no channel
 /// awaits. It may run more than once**: on `BUSY` / `LOCKED` at `BEGIN`, at `COMMIT`, or an error of `f` for which
@@ -155,7 +155,7 @@ where
 
 /// Runs `f` in a deferred transaction on the reader pool (a consistent snapshot for several statements).
 ///
-/// **`f` is pure database work and may run more than once**; see [`write`]. The reader connections are
+/// **`f` is pure database work and may run more than once**; see [`write`](fn@write). The reader connections are
 /// `query_only`: a write fails.
 pub async fn read<'env, T, E, F>(db: &Db, f: F) -> Result<T, E>
 where

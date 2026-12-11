@@ -19,8 +19,7 @@ const NO_RECORD: &str = "a write transaction returned Ok without recording a cha
 
 /// Read and write transactions with `CoreError` closures. Implemented for [`Db`] over `harvey_db::{read, write}`.
 ///
-/// A closure returns `Box::pin(async move { … })` (a [`TxFuture`]): the futures are `Send`, so a service call can
-/// run in a Tauri command, an rmcp handler or `tokio::spawn`, and the closure may borrow the caller's data.
+/// A closure returns `Box::pin(async move { … })`: see [`TxFuture`].
 pub trait Repository: Send + Sync {
     /// Runs `f` in a read transaction on the reader pool.
     ///
@@ -146,7 +145,7 @@ impl WriteTx<'_> {
     /// it is built), or
     /// `change_log.before_json` / `change_log.after_json` when a side is not a JSON object; a database error.
     pub async fn record(&mut self, change: Change) -> Result<(), CoreError> {
-        check_name(change.entity, "change_log.entity")?;
+        check_name(change.entity, b"", "change_log.entity")?;
         let source = self.actor.source;
         let before = side(
             change.before,
@@ -166,7 +165,7 @@ impl WriteTx<'_> {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(change.entity)
-        .bind(change.entity_id.as_str())
+        .bind(change.entity_id.0)
         .bind(change.action.as_str())
         .bind(source.as_str())
         .bind(self.actor.user_id)
@@ -219,14 +218,13 @@ pub async fn redact_change_log(
     entity: &'static str,
     entity_id: impl Into<EntityKey>,
 ) -> Result<u64, CoreError> {
-    let entity_id = entity_id.into();
-    check_name(entity, "change_log.entity")?;
+    check_name(entity, b"", "change_log.entity")?;
     let done = sqlx::query(
         "UPDATE change_log SET before_json = NULL, after_json = NULL \
          WHERE entity = ? AND entity_id = ? AND (before_json IS NOT NULL OR after_json IS NOT NULL)",
     )
     .bind(entity)
-    .bind(entity_id.as_str())
+    .bind(entity_id.into().0)
     .execute(tx.conn())
     .await?;
     Ok(done.rows_affected())
@@ -243,18 +241,7 @@ impl EntityKey {
     ///
     /// `Validation { field: "change_log.entity_id", key: "validation.name" }` for any other text.
     pub fn text(key: &str) -> Result<Self, CoreError> {
-        let valid = !key.is_empty()
-            && key
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'.');
-        if valid {
-            Ok(Self(key.to_owned()))
-        } else {
-            Err(CoreError::Validation {
-                field: "change_log.entity_id",
-                key: "validation.name",
-            })
-        }
+        check_name(key, KEY_EXTRA, "change_log.entity_id").map(|()| Self(key.to_owned()))
     }
 
     /// The stored text.
@@ -299,7 +286,7 @@ impl Action {
     /// When `name` is not `[a-z_]+` (a compile error in a constant).
     #[must_use]
     pub const fn custom(name: &'static str) -> Self {
-        assert!(is_name(name), "an action is [a-z_]+");
+        assert!(is_name(name, b""), "an action is [a-z_]+");
         Self(name)
     }
 
@@ -346,7 +333,7 @@ impl Change {
     /// A creation: `before = null`, `after` = every column.
     #[must_use]
     pub fn create(entity: &'static str, entity_id: impl Into<EntityKey>, after: Value) -> Self {
-        Self::new(entity, entity_id, Action::CREATE, None, Some(after))
+        Self::new(entity, entity_id.into(), Action::CREATE, None, Some(after))
     }
 
     /// A change: only the columns that differ, plus `id`, on both sides. `before` and `after` are the whole rows.
@@ -358,19 +345,25 @@ impl Change {
         after: Value,
     ) -> Self {
         let (before, after) = diff(before, after);
-        Self::new(entity, entity_id, Action::UPDATE, Some(before), Some(after))
+        Self::new(
+            entity,
+            entity_id.into(),
+            Action::UPDATE,
+            Some(before),
+            Some(after),
+        )
     }
 
     /// A deletion that keeps its history: `before` = every column, `after = null`.
     #[must_use]
     pub fn delete(entity: &'static str, entity_id: impl Into<EntityKey>, before: Value) -> Self {
-        Self::new(entity, entity_id, Action::DELETE, Some(before), None)
+        Self::new(entity, entity_id.into(), Action::DELETE, Some(before), None)
     }
 
     /// A hard delete (FR-08), recorded after [`redact_change_log`]: no data on either side.
     #[must_use]
     pub fn hard_delete(entity: &'static str, entity_id: impl Into<EntityKey>) -> Self {
-        Self::new(entity, entity_id, Action::DELETE, None, None)
+        Self::new(entity, entity_id.into(), Action::DELETE, None, None)
     }
 
     /// The same change with another action (`archive`, `restore`, a custom one); the sides are kept.
@@ -389,14 +382,14 @@ impl Change {
 
     fn new(
         entity: &'static str,
-        entity_id: impl Into<EntityKey>,
+        entity_id: EntityKey,
         action: Action,
         before: Option<Value>,
         after: Option<Value>,
     ) -> Self {
         Self {
             entity,
-            entity_id: entity_id.into(),
+            entity_id,
             action,
             before,
             after,
@@ -457,14 +450,25 @@ fn side(
     Ok(Some(Value::Object(map).to_string()))
 }
 
-const fn is_name(name: &str) -> bool {
+/// What a text [`EntityKey`] allows besides `[a-z_]`.
+const KEY_EXTRA: &[u8] = b"0123456789.";
+
+/// `[a-z_]+`, plus the bytes of `extra`.
+const fn is_name(name: &str, extra: &[u8]) -> bool {
     let bytes = name.as_bytes();
     if bytes.is_empty() {
         return false;
     }
     let mut i = 0;
     while i < bytes.len() {
-        if !(bytes[i].is_ascii_lowercase() || bytes[i] == b'_') {
+        let b = bytes[i];
+        let mut ok = b.is_ascii_lowercase() || b == b'_';
+        let mut j = 0;
+        while !ok && j < extra.len() {
+            ok = b == extra[j];
+            j += 1;
+        }
+        if !ok {
             return false;
         }
         i += 1;
@@ -472,8 +476,8 @@ const fn is_name(name: &str) -> bool {
     true
 }
 
-fn check_name(name: &str, field: &'static str) -> Result<(), CoreError> {
-    if is_name(name) {
+fn check_name(name: &str, extra: &[u8], field: &'static str) -> Result<(), CoreError> {
+    if is_name(name, extra) {
         Ok(())
     } else {
         Err(CoreError::Validation {
@@ -579,10 +583,10 @@ mod tests {
     #[test]
     fn names_are_lowercase_and_underscore() {
         for ok in ["a", "matter", "matter_party", "_"] {
-            assert!(is_name(ok), "{ok}");
+            assert!(is_name(ok, b""), "{ok}");
         }
         for bad in ["", "Matter", "matter.party", "a1", "é", "a b"] {
-            assert!(!is_name(bad), "{bad}");
+            assert!(!is_name(bad, b""), "{bad}");
         }
     }
 
