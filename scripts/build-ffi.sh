@@ -28,6 +28,16 @@ case "$variant" in
   *) echo "unknown variant: $variant" >&2; exit 2 ;;
 esac
 
+# harvey-db/build.rs refuses a release build without a Team ID (it names the App Group directory).
+# Inside the Xcode HarveyFFI build phase (widget/project.yml), take the team Xcode signs with.
+if [[ -z "${HARVEY_TEAM_ID:-}" && -n "${DEVELOPMENT_TEAM:-}" ]]; then
+  export HARVEY_TEAM_ID="$DEVELOPMENT_TEAM"
+fi
+if [[ -z "${HARVEY_TEAM_ID:-}" ]]; then
+  echo "error: HARVEY_TEAM_ID is required (10-character Apple Team ID); see docs/dev-setup.md" >&2
+  exit 2
+fi
+
 out="$root/widget/Generated"
 target_dir="$(cargo metadata --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')"
 lib="$target_dir/$target/release/libharvey_ffi.a"

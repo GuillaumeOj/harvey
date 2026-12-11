@@ -10,6 +10,7 @@ workspace = true
 
 [features]
 fake-platform = ["harvey-calendar/fake-platform", "harvey-backup/fake-platform"]
+dev-ids = ["harvey-db/dev-ids"]
 
 [dependencies]
 harvey-db = { workspace = true }

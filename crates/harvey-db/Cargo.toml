@@ -11,3 +11,16 @@ workspace = true
 [features]
 # No macOS code here; declared so `--workspace --features fake-platform` works uniformly.
 fake-platform = []
+# Treats a release-mode build as the development channel (`com.harvey.dev` group, placeholder Team ID allowed).
+# Forwarded by every crate that reaches harvey-db, so a dev/e2e build selects it from the top crate.
+dev-ids = []
+
+[dependencies]
+libc = { workspace = true }
+sqlx = { workspace = true, features = ["macros"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros", "sync", "time"] }
+tempfile = { workspace = true }

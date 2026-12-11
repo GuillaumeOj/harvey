@@ -10,6 +10,7 @@ workspace = true
 
 [features]
 fake-platform = ["harvey-core/fake-platform"]
+dev-ids = ["harvey-core/dev-ids"]
 
 [dependencies]
 harvey-core = { workspace = true }
