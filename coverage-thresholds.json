@@ -1,0 +1,10 @@
+{
+  "harvey-core": 90,
+  "harvey-db": 90,
+  "harvey-backup": 90,
+  "harvey-calendar": 90,
+  "harvey-mcp": 90,
+  "harvey-ffi": 90,
+  "harvey-app": 70,
+  "harvey-swift-bridge": 70
+}

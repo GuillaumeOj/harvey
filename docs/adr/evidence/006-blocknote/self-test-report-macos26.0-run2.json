@@ -1,0 +1,251 @@
+{
+  "schema": 2,
+  "ranAt": "2026-12-11T12:09:51.905Z",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+  "blocknote": {
+    "@blocknote/code-block": "0.57.0",
+    "@blocknote/core": "0.57.0",
+    "@blocknote/react": "0.57.0",
+    "@blocknote/shadcn": "0.57.0"
+  },
+  "mode": "spike:app",
+  "csp": {
+    "violations": []
+  },
+  "paste": [
+    {
+      "source": "word-mso-legacy",
+      "pass": true,
+      "imageBlocks": 0,
+      "disallowedLinks": 0,
+      "keptLinks": 2,
+      "blockTypes": {
+        "heading": 1,
+        "paragraph": 6,
+        "bulletListItem": 4,
+        "numberedListItem": 2,
+        "table": 1
+      },
+      "notes": []
+    },
+    {
+      "source": "word-mac-webkit",
+      "pass": true,
+      "imageBlocks": 0,
+      "disallowedLinks": 0,
+      "keptLinks": 0,
+      "blockTypes": {
+        "paragraph": 9
+      },
+      "notes": []
+    },
+    {
+      "source": "pages",
+      "pass": true,
+      "imageBlocks": 0,
+      "disallowedLinks": 0,
+      "keptLinks": 1,
+      "blockTypes": {
+        "heading": 3,
+        "paragraph": 3,
+        "numberedListItem": 4,
+        "quote": 1,
+        "table": 1
+      },
+      "notes": []
+    },
+    {
+      "source": "safari",
+      "pass": true,
+      "imageBlocks": 0,
+      "disallowedLinks": 0,
+      "keptLinks": 1,
+      "blockTypes": {
+        "heading": 1,
+        "paragraph": 5,
+        "bulletListItem": 3,
+        "codeBlock": 1,
+        "divider": 1
+      },
+      "notes": []
+    },
+    {
+      "source": "chrome",
+      "pass": true,
+      "imageBlocks": 0,
+      "disallowedLinks": 0,
+      "keptLinks": 1,
+      "blockTypes": {
+        "heading": 1,
+        "paragraph": 3,
+        "numberedListItem": 4,
+        "table": 1,
+        "quote": 1
+      },
+      "notes": []
+    },
+    {
+      "source": "google-docs",
+      "pass": true,
+      "imageBlocks": 0,
+      "disallowedLinks": 0,
+      "keptLinks": 2,
+      "blockTypes": {
+        "heading": 1,
+        "paragraph": 5,
+        "bulletListItem": 4,
+        "checkListItem": 2,
+        "table": 1
+      },
+      "notes": []
+    },
+    {
+      "source": "notes",
+      "pass": true,
+      "imageBlocks": 0,
+      "disallowedLinks": 0,
+      "keptLinks": 1,
+      "blockTypes": {
+        "heading": 1,
+        "paragraph": 6,
+        "bulletListItem": 4,
+        "numberedListItem": 2
+      },
+      "notes": []
+    },
+    {
+      "source": "textedit",
+      "pass": true,
+      "imageBlocks": 0,
+      "disallowedLinks": 0,
+      "keptLinks": 1,
+      "blockTypes": {
+        "paragraph": 4,
+        "bulletListItem": 4,
+        "numberedListItem": 2,
+        "table": 1
+      },
+      "notes": []
+    },
+    {
+      "source": "plain",
+      "pass": true,
+      "imageBlocks": 0,
+      "disallowedLinks": 0,
+      "keptLinks": 2,
+      "blockTypes": {
+        "paragraph": 8
+      },
+      "notes": []
+    },
+    {
+      "source": "excel",
+      "pass": true,
+      "imageBlocks": 0,
+      "disallowedLinks": 0,
+      "keptLinks": 1,
+      "blockTypes": {
+        "table": 1
+      },
+      "notes": []
+    },
+    {
+      "source": "hostile",
+      "pass": true,
+      "imageBlocks": 0,
+      "disallowedLinks": 0,
+      "keptLinks": 5,
+      "blockTypes": {
+        "heading": 2,
+        "paragraph": 6
+      },
+      "notes": []
+    }
+  ],
+  "fixture": {
+    "words": 25540,
+    "blocks": 2270,
+    "jsonBytes": 794769,
+    "jsonGzipBytes": 135019,
+    "textBytes": 200748,
+    "renderMs": 789
+  },
+  "latency": [
+    {
+      "position": "start",
+      "processing": {
+        "n": 200,
+        "p50": 8,
+        "p95": 9,
+        "max": 17
+      },
+      "paint": {
+        "n": 200,
+        "p50": 26,
+        "p95": 33,
+        "max": 35
+      }
+    },
+    {
+      "position": "middle",
+      "processing": {
+        "n": 200,
+        "p50": 9,
+        "p95": 10,
+        "max": 10
+      },
+      "paint": {
+        "n": 200,
+        "p50": 26,
+        "p95": 33,
+        "max": 60
+      }
+    },
+    {
+      "position": "end",
+      "processing": {
+        "n": 200,
+        "p50": 8,
+        "p95": 10,
+        "max": 11
+      },
+      "paint": {
+        "n": 200,
+        "p50": 26,
+        "p95": 33,
+        "max": 35
+      }
+    },
+    {
+      "position": "table",
+      "processing": {
+        "n": 200,
+        "p50": 8,
+        "p95": 9,
+        "max": 15
+      },
+      "paint": {
+        "n": 200,
+        "p50": 24,
+        "p95": 33,
+        "max": 69
+      }
+    }
+  ],
+  "display": {
+    "empty": {
+      "n": 60,
+      "medianMs": 33,
+      "p95Ms": 35
+    },
+    "fixture": {
+      "n": 60,
+      "medianMs": 33,
+      "p95Ms": 34
+    }
+  },
+  "autosave": {
+    "runs": 3,
+    "p95SerializeMs": 3
+  }
+}

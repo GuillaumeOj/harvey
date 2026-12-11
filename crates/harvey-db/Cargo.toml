@@ -1,0 +1,46 @@
+[package]
+name = "harvey-db"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# No macOS code here; declared so `--workspace --features fake-platform` works uniformly.
+fake-platform = []
+# Treats a release-mode build as the development channel (`com.harvey.dev` group, placeholder Team ID allowed).
+# Forwarded by every crate that reaches harvey-db, so a dev/e2e build selects it from the top crate.
+dev-ids = []
+# The migration runner (`harvey_db::migrate`). Harvey.app only, through `harvey-core/migrate`; never harvey-mcp,
+# harvey-ffi or harvey-bench (checked by tests/migrate_gate.rs).
+migrate = ["tokio/rt", "tokio/macros"]
+# `time::FakeClock` and `time::fixtures`, for the tests of every crate. Never in a shipped build.
+test-util = []
+
+[[bin]]
+name = "harvey-db-dev"
+path = "src/bin/harvey-db-dev.rs"
+required-features = ["migrate"]
+
+[dependencies]
+jiff = { workspace = true }
+libc = { workspace = true }
+serde = { workspace = true }
+specta = { workspace = true }
+sqlx = { workspace = true, features = ["macros"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+uuid = { workspace = true }
+
+[dev-dependencies]
+# Self dependency: `cargo test -p harvey-db` runs (and covers) the migration tests without `--features migrate`.
+harvey-db = { path = ".", features = ["migrate", "test-util"] }
+proptest = { workspace = true }
+serde_json = { workspace = true }
+specta-typescript = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros", "sync", "time"] }
+tempfile = { workspace = true }

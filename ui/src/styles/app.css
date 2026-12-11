@@ -1,0 +1,7 @@
+/*
+ * App stylesheet entry: the Harvey theme, without the dev-only BlockNote spike (#29), whose classes must not reach the
+ * shipped CSS. The spike has its own entry (spike/spike.css) that imports globals.css directly.
+ */
+@import "./globals.css";
+
+@source not "../../spike";

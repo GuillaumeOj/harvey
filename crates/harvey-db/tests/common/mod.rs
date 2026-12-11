@@ -1,0 +1,116 @@
+#![allow(dead_code)]
+
+pub mod migrations;
+
+use std::path::Path;
+use std::time::Duration;
+
+use harvey_db::{DataDir, Db, DbConfig, DbError, Jitter, OpenRole, RetryPolicy};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
+use sqlx::{AssertSqlSafe, Connection, SqliteConnection};
+
+pub fn data_dir(root: &Path) -> DataDir {
+    DataDir::from_path(root.join("Harvey")).unwrap()
+}
+
+fn middle() -> f64 {
+    0.5
+}
+
+/// Short timings so busy tests stay fast; no jitter so they are deterministic.
+pub fn fast_retry() -> RetryPolicy {
+    RetryPolicy {
+        max_retries: 3,
+        backoff: vec![
+            Duration::from_millis(20),
+            Duration::from_millis(40),
+            Duration::from_millis(80),
+        ],
+        jitter: Jitter {
+            ratio: 0.0,
+            source: middle,
+        },
+    }
+}
+
+pub fn app_config(root: &Path, latest: u32) -> DbConfig {
+    DbConfig::new(
+        data_dir(root),
+        OpenRole::App {
+            latest_version: latest,
+        },
+    )
+}
+
+pub async fn open_app(root: &Path, latest: u32) -> Db {
+    Db::open(app_config(root, latest)).await.unwrap()
+}
+
+/// Creates a WAL database file with the given `user_version` (and its directory).
+pub async fn seed(root: &Path, user_version: u32) {
+    let dir = data_dir(root);
+    std::fs::create_dir_all(dir.dir()).unwrap();
+    let opts = SqliteConnectOptions::new()
+        .filename(dir.database())
+        .create_if_missing(true)
+        .journal_mode(SqliteJournalMode::Wal);
+    let mut c = SqliteConnection::connect_with(&opts).await.unwrap();
+    sqlx::query(AssertSqlSafe(format!(
+        "PRAGMA user_version = {user_version}"
+    )))
+    .execute(&mut c)
+    .await
+    .unwrap();
+    c.close().await.unwrap();
+}
+
+pub fn assert_no_leak(e: &DbError, forbidden: &[&str]) {
+    let text = format!("{e} | {e:?}");
+    for f in forbidden {
+        assert!(!text.contains(f), "{f:?} leaked in {text}");
+    }
+}
+
+/// A plain connection to the database of `root`, outside the `Db` (another process, an observer).
+pub async fn raw_conn(root: &Path) -> SqliteConnection {
+    let opts = SqliteConnectOptions::new().filename(data_dir(root).database());
+    SqliteConnection::connect_with(&opts).await.unwrap()
+}
+
+/// `(user_version, sorted names in sqlite_master)` read on a fresh connection, outside the `Db`.
+pub async fn observe(root: &Path) -> (u32, Vec<String>) {
+    let mut c = raw_conn(root).await;
+    let state = observe_on(&mut c).await;
+    c.close().await.unwrap();
+    state
+}
+
+/// Same as [`observe`], in one read transaction on `c`.
+pub async fn observe_on(c: &mut SqliteConnection) -> (u32, Vec<String>) {
+    let mut tx = c.begin().await.unwrap();
+    let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name",
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    (u32::try_from(version).unwrap(), names)
+}
+
+/// `PRAGMA foreign_keys` on the `Db`'s writer connection.
+pub async fn writer_foreign_keys(db: &Db) -> i64 {
+    harvey_db::write::<_, DbError, _>(db, |c| {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar("PRAGMA foreign_keys")
+                .fetch_one(&mut *c)
+                .await?)
+        })
+    })
+    .await
+    .unwrap()
+}

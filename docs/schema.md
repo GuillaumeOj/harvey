@@ -1,0 +1,158 @@
+# Schema and migrations
+
+The schema of `harvey.sqlite` is the sum of the SQL files in `crates/harvey-db/migrations/`. How the runner applies
+them is in [`database.md`](database.md#migrations). This page has the conventions every table follows, then the
+tables, then the rules for writing migrations.
+
+## Conventions
+
+Every schema issue follows these and updates this page (NFR-09).
+
+- **Every table is `STRICT`** (SQLite ≥ 3.37, bundled by sqlx). Column types are only `INTEGER`, `TEXT`, `REAL`,
+  `BLOB` and `ANY`.
+- **Primary key**: `id TEXT NOT NULL PRIMARY KEY`, a UUIDv7 in its canonical form (lowercase, hyphenated, 36
+  characters; `harvey_db::id::Id`). Exceptions: singleton tables (`id INTEGER PRIMARY KEY` with a `CHECK (id = 1)`),
+  `settings` (the key is the primary key) and `change_log` (monotonic integer).
+- **Audit columns**: every table has `created_at`, `updated_at` (`TEXT NOT NULL`), `created_by` and `updated_by`
+  (`TEXT NOT NULL REFERENCES user (id)`). Archivable tables add `archived_at TEXT NULL`.
+- **Instants** (`*_at`) are UTC, `YYYY-MM-DDTHH:MM:SS.sssZ`, fixed width, so text order is chronological order.
+  **Calendar dates** (`*_date`) are local `YYYY-MM-DD`. A local date-time is never stored. Both are produced and parsed
+  only by `harvey_db::time` (`UtcInstant`, `LocalDate`).
+- **Units**: money in integer cents plus `currency TEXT NOT NULL DEFAULT 'EUR'` where it applies; durations in
+  integer seconds (`*_s`); rates in cents per hour; quantities in integer thousandths (`*_milli`); VAT rates in basis
+  points (`*_bp`).
+- **Rich text**: `<field>_json TEXT` (a BlockNote document, `CHECK (json_valid(<field>_json))`) and
+  `<field>_text TEXT` (the derived plain text).
+- **Polymorphic owners**: one nullable foreign key column per owner type and an exactly-one `CHECK`; never
+  `owner_type` / `owner_id`.
+- **Booleans** are `INTEGER NOT NULL CHECK (x IN (0, 1))`. **Enums** are `TEXT NOT NULL CHECK (x IN (…))` when the
+  spec closes the set.
+- **No timestamps from SQL**: no `DEFAULT CURRENT_TIMESTAMP`, no timestamp triggers. Services set them from the
+  `Clock`, so `FakeClock` controls them in tests.
+- **Constraint names are stable** (`DbError` and the constraint-to-error mapping rely on them):
+  `CONSTRAINT ck_<table>_<column>[_<rule>] CHECK (…)`; indexes `ix_<table>_<columns>`; unique indexes
+  `ux_<table>_<columns>`. A `UNIQUE` table constraint is written as a named unique index.
+- **Seeds are literals**: seed ids and instants are fixed, so every install gets the same rows. The seed instant is
+  `2026-01-01T00:00:00.000Z`; the seeded user id is `0190a5c0-0000-7000-8000-000000000001` (`SEEDED_USER_ID`).
+- **Documented exceptions** to the audit columns: `change_log` (`at` and `user_id` play that role), `maintenance`
+  (written by the lock code, not by a user; it has `updated_at` only).
+
+## Tables
+
+### `user`
+
+The people who can author changes. One row in v1, seeded by `0001_base.sql`; every `created_by` / `updated_by` that
+v1 code writes is `SEEDED_USER_ID` (multi-user later, §1.4).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key, UUIDv7. |
+| `display_name` | `TEXT NOT NULL` | |
+| `email` | `TEXT NULL` | |
+| `is_active` | `INTEGER NOT NULL` | Default `1`; `ck_user_is_active`: `0` or `1`. |
+| `created_at`, `updated_at` | `TEXT NOT NULL` | UTC instants. |
+| `created_by`, `updated_by` | `TEXT NOT NULL` | Foreign keys to `user (id)`. |
+
+Seed: `SEEDED_USER_ID`, `'Utilisateur'`, no email, active, both audit users the row itself (self-reference), both
+instants `2026-01-01T00:00:00.000Z`.
+
+### `settings`
+
+Key-value store for the settings that live in the database. Keys come from the settings registry (#37); there are no
+seed rows, defaults live in the registry.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `key` | `TEXT` | Primary key. |
+| `value_json` | `TEXT NOT NULL` | `ck_settings_value_json`: valid JSON. |
+| audit columns | | As above. |
+
+### `change_log`
+
+Append-only change feed. Rows are never updated, except for the redaction of a hard-deleted entity (FR-08).
+Exceptions to the conventions: the key is an integer, and `at` / `user_id` replace the audit columns.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `INTEGER` | `PRIMARY KEY AUTOINCREMENT`: monotonic, never reused while the database lives. |
+| `entity` | `TEXT NOT NULL` | Entity (table) name, e.g. `person`. |
+| `entity_id` | `TEXT NOT NULL` | No foreign key: entities are hard-deleted, their log rows stay (redacted). |
+| `action` | `TEXT NOT NULL` | Open set (`create`, `update`, `archive`, `restore`, `delete`, and feature actions such as `convert`, `issue`), validated in Rust. |
+| `source` | `TEXT NOT NULL` | `ck_change_log_source`: `app`, `mcp` or `widget`. |
+| `user_id` | `TEXT NOT NULL` | Foreign key to `user (id)`. |
+| `at` | `TEXT NOT NULL` | UTC instant. |
+| `before_json`, `after_json` | `TEXT NULL` | `ck_change_log_before_json`, `ck_change_log_after_json`: `NULL` or valid JSON. |
+
+Indexes: `ix_change_log_entity_entity_id_id (entity, entity_id, id)`, `ix_change_log_at (at)`,
+`ix_change_log_source_id (source, id)`.
+
+> **`id` can go down after a restore.** `AUTOINCREMENT` keeps its counter in `sqlite_sequence`, which a restore
+> brings back with the rest of the file. A consumer that remembers "the last id I saw" (#36, #65) must handle a
+> maximum that is lower than its own.
+
+### `maintenance`
+
+The singleton row the maintenance lock and the generation counter use (#35). Exception: no `created_*` / `*_by`
+columns.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `INTEGER` | Primary key; `ck_maintenance_id`: always `1`. |
+| `state` | `TEXT NOT NULL` | `ck_maintenance_state`: `idle`, `migrating` or `restoring`. |
+| `started_at` | `TEXT NULL` | UTC instant. |
+| `generation` | `INTEGER NOT NULL` | Default `0`. |
+| `updated_at` | `TEXT NOT NULL` | UTC instant. |
+
+Seed: `(1, 'idle', NULL, 0, '2026-01-01T00:00:00.000Z')`.
+
+## Writing a migration
+
+**Never edit a released migration; add a new one.**
+
+A migration that has been merged to `main` may already have run on a user's database. Changing it does not change
+that database, so two installs would end up with different schemas under the same version number. Fix a mistake with
+a new migration that alters the schema forward.
+
+## Files
+
+- One file is one schema version: `NNNN_description.sql`, 4 digits starting at `0001`, contiguous, no gap, no
+  duplicate; the description is `[a-z0-9_]+`. Example: `0005_notes_fts5.sql`. `PRAGMA user_version` holds the number
+  of the last migration applied.
+- `build.rs` embeds every file (`MIGRATIONS`) and sets `LATEST_SCHEMA_VERSION` to the last number (0 when there are
+  none). A bad name, a duplicate, a gap or a list that does not start at `0001` fails the build. Only `CHECKSUMS` and
+  hidden files (`.gitkeep`, a Finder `.DS_Store`, editor swap files: all ignored) may sit next to the migrations.
+- `CREATE VIRTUAL TABLE … USING fts5` and `CREATE TRIGGER` statements go in their own files whose description ends in
+  `_fts5` or `_triggers`: sqlfluff cannot parse them and skips those files (see [`dev-setup.md`](dev-setup.md)).
+  Every other migration must pass `scripts/sqlfluff.sh lint`.
+
+## Content rules
+
+The runner owns the transaction, the version and the foreign-key mode. `harvey_db::migrate::validate` refuses, before
+anything runs (`DbError::Other("db.migration_invalid")`), a statement that starts with:
+
+- `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `RELEASE` (any transaction statement);
+- `PRAGMA user_version`, `PRAGMA foreign_keys`;
+- `VACUUM`, `ATTACH`, `DETACH`.
+
+The `BEGIN … END` body of a `CREATE TRIGGER` is allowed. A migration may rebuild a table (create, copy, drop, rename):
+it runs with `foreign_keys = OFF`, and `PRAGMA foreign_key_check` must find no violation once it is done.
+
+Migrations are deterministic, so every install gets the same rows: rows they insert never use `random()`,
+`datetime('now')` or `CURRENT_TIMESTAMP`, and seed ids are fixed literals. This is a review rule, not a machine check;
+column `DEFAULT`s are not affected.
+
+## `CHECKSUMS`
+
+`migrations/CHECKSUMS` lists the SHA-256 of every migration in `sha256sum` format (`<64 hex>  NNNN_name.sql`), in
+version order, under a comment header. `crates/harvey-db/tests/checksums.rs` fails when a listed file is missing or
+no longer matches its line, when a migration is not listed, or when the lines are out of order. Editing a migration
+therefore also means editing `CHECKSUMS`, which shows in review.
+
+Adding a migration:
+
+1. Write `NNNN_description.sql` with the next number; run `scripts/sqlfluff.sh fix` on it (the pre-commit hook does
+   too) until it is final.
+2. Run `scripts/migration-checksums.sh`. It appends a line for each file not listed yet and never rewrites an
+   existing line; it refuses a new file that sorts before the last listed one.
+3. Add a test from each released schema (`harvey_db::migrate::testing::migrated_to`, see
+   [`database.md`](database.md#testing-from-each-released-schema)).

@@ -1,0 +1,72 @@
+# cargo deny --locked check -s (cargo-deny 0.20.2 locally; CI pins 0.22.1). Run with a copy of deny.toml whose only change is
+# [advisories].db-path pointing to a temp copy of the advisory DB (~/.cargo/advisory-dbs is read-only in the agent sandbox).
+# Advisory DB snapshot: 2026-11-17. Duplicate-version warnings and licence notes are pre-existing and trimmed below to the errors and the summary.
+
+error[vulnerability]: Scalar Multiplication Arithmetic Bug in AVX-512 Backend
+   ┌─ <repo>/Cargo.lock:85:1
+   │
+85 │ curve25519-dalek 4.1.3 registry+https://github.com/rust-lang/crates.io-index
+   │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ security vulnerability detected
+   │
+   ├ ID: RUSTSEC-2026-0620
+   ├ Advisory: https://rustsec.org/advisories/RUSTSEC-2026-0620
+   ├ ## Summary
+     
+     Any user using the AVX-512 backend of `curve25519-dalek` could have produced incorrect outputs on computations involving a scalar multiplication on an attacker-chosen Edwards or Ristretto point. This affects all versions of `curve25519-dalek` in the range `1.1.0–5.0.0`, inclusive. No other backends are affected: `serial`, `fiat`, and `simd` (AVX2) are all fine.
+     
+     ## Who Is Affected
+     
+     Anyone who used `curve25519-dalek` with the AVX-512 backend. Here is how that would happen, based on crate version:
+     
+     |Version|How AVX-512 backend is enabled|
+     |-------|----------------------|
+     |`5.0.0` | The crate must be compiled with `--cfg curve25519_dalek_backend="avx512"` or built with `target_feature=+avx512ifma,+avx512vl` (or `-C target-cpu=native` on an AVX-512 target) on `rustc` ≥ 1.89 or nightly. In addition, the CPU it's being run on must have those features (runtime selection) |
+     |`4.2.0–5.0.0-rc.1` | The crate must be compiled with `--cfg curve25519_dalek_backend="unstable_avx512"` on nightly. |
+     |`4.0.0–4.1.3` | The crate must be compiled with nightly and the CPU it's being run on must have `avx512ifma` and `avx512vl` (i.e., runtime backend selection). |
+     |`1.1.0–3.2.1` | The nightly-only `simd_backend` feature must be set and the build must have `target_feature=+avx512ifma` |
+     
+     ## Impact
+     
+     On the AVX-512 backend, Edwards or Ristretto computations including scalar multiplication with an attacker-chosen point could be made to be incorrect. No other backends are affected. x-only multiplication used in `x25519-dalek` is unaffected. `ed25519-dalek` _may_ be affected, though, in the worst case, a valid signature under an attacker-chosen public key would appear as invalid.
+     
+     ## Workaround
+     
+     The workaround depends on the version you're using:
+     
+     |Version|Workaround|
+     |-------|----------|
+     |`5.0.0` | Do not compile with `--cfg curve25519_dalek_backend="avx512"` and do not build with `target_feature=+avx512ifma,+avx512vl` or `-C target-cpu=native` on an AVX-512 target. You can set `--cfg curve25519_dalek_backend="simd"` instead. |
+     |`4.2.0–5.0.0-rc.1` | Do not set `--cfg curve25519_dalek_backend="unstable_avx512"`. Or compile on stable. |
+     |`4.0.0–4.1.3` | Override the backend to `--cfg curve25519_dalek_backend="serial"`, or compile on stable. |
+     |`1.1.0–3.2.1` | Do not set the `simd_backend` feature. Or do not set `target_feature=+avx512ifma` or `-C target-cpu=native` on an AVX-512 target in the build. |
+     
+     ## More Details
+     
+     A more complete writeup can be found at https://github.com/dalek-cryptography/curve25519-dalek/issues/934
+   ├ Announcement: https://github.com/dalek-cryptography/curve25519-dalek/issues/934
+   ├ Solution: Upgrade to >=5.1.0 (try `cargo update -p curve25519-dalek`)
+   ├ curve25519-dalek v4.1.3
+     └── x25519-dalek v2.0.1
+         └── age v0.11.5
+             └── (dev) harvey-backup v0.1.0
+                 └── harvey-core v0.1.0
+                     ├── harvey-app v0.1.0
+                     ├── harvey-bench v0.1.0
+                     ├── harvey-ffi v0.1.0
+                     └── harvey-mcp v0.1.0
+
+ advisories FAILED: 1 errors, 0 warnings, 4 notes
+           bans ok: 0 errors, 30 warnings, 0 notes
+       licenses ok: 0 errors, 1 warnings, 424 notes
+        sources ok: 0 errors, 0 warnings, 0 notes
+
+ advisories FAILED: 1 errors, 0 warnings, 4 notes
+           bans ok: 0 errors, 30 warnings, 0 notes
+       licenses ok: 0 errors, 1 warnings, 424 notes
+        sources ok: 0 errors, 0 warnings, 0 notes
+
+# licenses warning (pre-existing):
+warning[license-not-encountered]: license was not encountered
+   ┌─ <tmp>
+   │
+31 │   "ISC",

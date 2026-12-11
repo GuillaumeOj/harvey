@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>com.fusily.harvey.dev.eventkit-spike</string>
+	<key>CFBundleName</key>
+	<string>HarveyEventKitSpike</string>
+	<key>CFBundleDisplayName</key>
+	<string>Harvey EventKit Spike</string>
+	<key>CFBundleExecutable</key>
+	<string>HarveyEventKitSpike</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>fr</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<!-- CLI-style tool: no Dock icon, no menu bar. -->
+	<key>LSUIElement</key>
+	<true/>
+	<!-- macOS 14+ keys (requestFullAccessTo…). Wording from #100. -->
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Harvey ajoute vos audiences, rendez-vous et échéances dans les calendriers que vous choisissez. Les titres envoyés ne contiennent que la référence du dossier, sauf si vous en décidez autrement.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Harvey crée vos rappels dans les listes que vous choisissez.</string>
+	<!-- Pre-14 keys, same text; harmless on 14+. -->
+	<key>NSCalendarsUsageDescription</key>
+	<string>Harvey ajoute vos audiences, rendez-vous et échéances dans les calendriers que vous choisissez. Les titres envoyés ne contiennent que la référence du dossier, sauf si vous en décidez autrement.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Harvey crée vos rappels dans les listes que vous choisissez.</string>
+</dict>
+</plist>

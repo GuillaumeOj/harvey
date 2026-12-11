@@ -1,0 +1,3 @@
+// SPIKE(#26): copy to widget/Local.xcconfig (git-ignored) and set your Apple Team ID.
+// Only needed for `scripts/spike/widget-build.sh --signed`. Never commit the real value.
+DEVELOPMENT_TEAM = ABCDE12345

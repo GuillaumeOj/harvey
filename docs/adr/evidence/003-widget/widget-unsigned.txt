@@ -1,0 +1,75 @@
+# SPIKE(#26) evidence for ADR-003, produced in the agent sandbox (no signing).
+# Command: scripts/spike/widget-build.sh --unsigned --test --variant async|sync
+# Environment: macOS 27.0.1 (26A434), Xcode 27.2 (27B52), rustc 1.100.0, Apple silicon Mac (arm64).
+# Date: 2026-11-30
+# Release profile: lto=thin, opt-level=3, codegen-units=1, strip=symbols, panic=unwind.
+
+## Runtime A (--variant async)
+
+variant: async
+     28830  harvey_ffi.swift
+     21891  harvey_ffiFFI.h
+       136  harvey_ffiFFI.modulemap
+  35717216  lib/libharvey_ffi.a
+** BUILD SUCCEEDED **
+** TEST BUILD SUCCEEDED **
+Test Suite 'All tests' started at 2026-11-30 09:32:56.426.
+Test Suite 'HarveySpikeTests.xctest' started at 2026-11-30 09:32:56.440.
+Test Suite 'SpikeStoreTests' started at 2026-11-30 09:32:56.440.
+Test Case '-[HarveySpikeTests.SpikeStoreTests testAppGroupIDRejectsMissingTeam]' started.
+Test Case '-[HarveySpikeTests.SpikeStoreTests testAppGroupIDRejectsMissingTeam]' passed (0.004 seconds).
+Test Case '-[HarveySpikeTests.SpikeStoreTests testOpenIncrementAndErrors]' started.
+Test Case '-[HarveySpikeTests.SpikeStoreTests testOpenIncrementAndErrors]' passed (0.007 seconds).
+Test Suite 'SpikeStoreTests' passed at 2026-11-30 09:32:56.452.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.011 (0.011) seconds
+Test Suite 'HarveySpikeTests.xctest' passed at 2026-11-30 09:32:56.452.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.011 (0.011) seconds
+Test Suite 'All tests' passed at 2026-11-30 09:32:56.452.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.011 (0.026) seconds
+== widget-build: mode=unsigned variant=async xcode=27.2 macos=27.0.1
+appex du -sk: 3124 KiB
+host app du -sk: 6224 KiB
+extension binary bytes: 3182664
+size (segments) of the extension binary:
+Segment __PAGEZERO: 4294967296 (zero fill) 
+Segment __TEXT: 2457600
+	Section __text: 2162536
+Segment __DATA_CONST: 49152
+Segment __DATA: 32768
+Segment __LINKEDIT: 655360
+total 4298162176
+
+## Runtime B (--variant sync)
+
+variant: sync
+     28830  harvey_ffi.swift
+     21891  harvey_ffiFFI.h
+       136  harvey_ffiFFI.modulemap
+  23178320  lib/libharvey_ffi.a
+** BUILD SUCCEEDED **
+** TEST BUILD SUCCEEDED **
+Test Suite 'All tests' started at 2026-11-30 09:33:15.335.
+Test Suite 'HarveySpikeTests.xctest' started at 2026-11-30 09:33:15.351.
+Test Suite 'SpikeStoreTests' started at 2026-11-30 09:33:15.351.
+Test Case '-[HarveySpikeTests.SpikeStoreTests testAppGroupIDRejectsMissingTeam]' started.
+Test Case '-[HarveySpikeTests.SpikeStoreTests testAppGroupIDRejectsMissingTeam]' passed (0.008 seconds).
+Test Case '-[HarveySpikeTests.SpikeStoreTests testOpenIncrementAndErrors]' started.
+Test Case '-[HarveySpikeTests.SpikeStoreTests testOpenIncrementAndErrors]' passed (0.007 seconds).
+Test Suite 'SpikeStoreTests' passed at 2026-11-30 09:33:15.366.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.015 (0.016) seconds
+Test Suite 'HarveySpikeTests.xctest' passed at 2026-11-30 09:33:15.367.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.015 (0.016) seconds
+Test Suite 'All tests' passed at 2026-11-30 09:33:15.367.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.015 (0.032) seconds
+== widget-build: mode=unsigned variant=sync xcode=27.2 macos=27.0.1
+appex du -sk: 2468 KiB
+host app du -sk: 4928 KiB
+extension binary bytes: 2513480
+size (segments) of the extension binary:
+Segment __PAGEZERO: 4294967296 (zero fill) 
+Segment __TEXT: 2031616
+	Section __text: 1861352
+Segment __DATA_CONST: 32768
+Segment __DATA: 32768
+Segment __LINKEDIT: 425984
+total 4297490432

@@ -1,0 +1,45 @@
+# SPIKE(#26) evidence for ADR-003, produced in the agent sandbox (no signing).
+# Command: scripts/spike/ffi-size-matrix.sh (all cells; A = async = sqlx + tokio current_thread, B = sync = rusqlite)
+# Environment: macOS 27.0.1 (26A434), Xcode 27.2 (27B52), rustc 1.100.0, Apple silicon Mac (arm64).
+# Date: 2026-11-30
+# Columns: size of libharvey_ffi.a, and of a minimal dead-stripped, stripped executable that
+# references every exported UniFFI symbol (proxy for the library's share of the .appex binary).
+
+| variant | lto | opt-level | panic | libharvey_ffi.a (KiB) | stripped proxy exe (KiB) |
+|---|---|---|---|---:|---:|
+| async | off | 3 | unwind | 25245 | 2540 |
+| async | off | 3 | abort | 24434 | 2361 |
+| async | off | s | unwind | 26042 | 2024 |
+| async | off | s | abort | 25068 | 1826 |
+| async | off | z | unwind | 26317 | 1800 |
+| async | off | z | abort | 25325 | 1666 |
+| async | thin | 3 | unwind | 34881 | 2540 |
+| async | thin | 3 | abort | 33292 | 2361 |
+| async | thin | s | unwind | 39379 | 2024 |
+| async | thin | s | abort | 37878 | 1826 |
+| async | thin | z | unwind | 38734 | 1800 |
+| async | thin | z | abort | 37319 | 1666 |
+| async | fat | 3 | unwind | 34886 | 2540 |
+| async | fat | 3 | abort | 33280 | 2361 |
+| async | fat | s | unwind | 39381 | 2024 |
+| async | fat | s | abort | 37895 | 1826 |
+| async | fat | z | unwind | 38720 | 1800 |
+| async | fat | z | abort | 37330 | 1667 |
+| sync | off | 3 | unwind | 21427 | 2093 |
+| sync | off | 3 | abort | 21310 | 2060 |
+| sync | off | s | unwind | 20795 | 1486 |
+| sync | off | s | abort | 20645 | 1453 |
+| sync | off | z | unwind | 20890 | 1317 |
+| sync | off | z | abort | 20744 | 1284 |
+| sync | thin | 3 | unwind | 22636 | 2093 |
+| sync | thin | 3 | abort | 22397 | 2060 |
+| sync | thin | s | unwind | 22566 | 1486 |
+| sync | thin | s | abort | 22345 | 1453 |
+| sync | thin | z | unwind | 22575 | 1317 |
+| sync | thin | z | abort | 22352 | 1284 |
+| sync | fat | 3 | unwind | 22637 | 2093 |
+| sync | fat | 3 | abort | 22397 | 2060 |
+| sync | fat | s | unwind | 22567 | 1486 |
+| sync | fat | s | abort | 22343 | 1453 |
+| sync | fat | z | unwind | 22575 | 1317 |
+| sync | fat | z | abort | 22357 | 1284 |

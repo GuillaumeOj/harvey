@@ -1,0 +1,96 @@
+// `COMMANDS` is the single list of app commands (src/commands/names.rs). Declaring them in the app manifest makes
+// every command require a permission, so a command no capability grants is rejected at runtime (§6.10).
+include!("src/commands/names.rs");
+include!("src/e2e_guard.rs");
+include!("src/e2e_config.rs");
+
+use std::path::{Path, PathBuf};
+use std::{env, fs};
+
+/// Shown by an e2e build made before `bun run --cwd ui build`. No `<h1>Harvey</h1>`, so the smoke spec fails on it.
+const PLACEHOLDER_PAGE: &str = "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><title>UI not built\
+</title></head><body><p>UI not built: run <code>bun run --cwd ui build</code>, then rebuild the e2e app.</p></body>\
+</html>\n";
+
+fn main() {
+    if env::var_os("CARGO_FEATURE_E2E").is_some() {
+        configure_e2e();
+    }
+    tauri_build::try_build(
+        tauri_build::Attributes::new()
+            .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),
+    )
+    .expect("failed to run tauri-build");
+}
+
+/// The `e2e` test build: merges `tauri.e2e.conf.json` into the config tauri-build and `generate_context!` read (through
+/// `TAURI_CONFIG`), so the plain `cargo build --features e2e` makes the test app, then refuses a release profile or
+/// any identifier but the e2e one.
+fn configure_e2e() {
+    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    for file in [
+        "tauri.e2e.conf.json",
+        "src/e2e_guard.rs",
+        "src/e2e_config.rs",
+        "../../ui/dist/index.html",
+    ] {
+        println!(
+            "cargo:rerun-if-changed={}",
+            manifest_dir.join(file).display()
+        );
+    }
+
+    let overlay = read_json(&manifest_dir.join("tauri.e2e.conf.json"));
+    let external = env::var("TAURI_CONFIG").ok().map(|raw| {
+        serde_json::from_str::<serde_json::Value>(&raw).expect("TAURI_CONFIG is not valid JSON")
+    });
+    let placeholder =
+        (!manifest_dir.join("../../ui/dist/index.html").is_file()).then(write_placeholder);
+    let inline = e2e_inline_config(&overlay, external.as_ref(), placeholder.as_deref());
+
+    // Tauri's base config is `tauri.conf.json` with `tauri.<target_os>.conf.json` merged over it when that file exists.
+    let mut base = read_json(&manifest_dir.join("tauri.conf.json"));
+    let target_os = env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS");
+    let platform_config = manifest_dir.join(format!("tauri.{target_os}.conf.json"));
+    if platform_config.is_file() {
+        merge_patch(&mut base, &read_json(&platform_config));
+    }
+    let identifier = effective_identifier(&base, &inline).unwrap_or_default();
+    let profile = env::var("PROFILE").expect("PROFILE");
+    if let Err(message) = check_e2e_build(&identifier, &profile) {
+        panic!("harvey-app e2e build refused: {message}");
+    }
+
+    let inline = inline.to_string();
+    // generate_context! (a proc macro of this crate's compilation) reads TAURI_CONFIG from rustc's environment.
+    println!("cargo:rustc-env=TAURI_CONFIG={inline}");
+    // tauri-build reads it from this process's environment and has no other way to take an inline config.
+    #[allow(
+        unsafe_code,
+        reason = "single-threaded build script, before tauri_build runs"
+    )]
+    // SAFETY: the build script has a single thread and nothing reads the environment concurrently.
+    unsafe {
+        env::set_var("TAURI_CONFIG", inline);
+    }
+}
+
+fn read_json(path: &Path) -> serde_json::Value {
+    let raw = fs::read_to_string(path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+    serde_json::from_str(&raw)
+        .unwrap_or_else(|error| panic!("{} is not valid JSON: {error}", path.display()))
+}
+
+/// Writes the placeholder frontend under OUT_DIR and returns its absolute path (a `frontendDist` value).
+fn write_placeholder() -> String {
+    let dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR")).join("e2e-placeholder-dist");
+    fs::create_dir_all(&dir).expect("cannot create the placeholder frontend dir");
+    fs::write(dir.join("index.html"), PLACEHOLDER_PAGE)
+        .expect("cannot write the placeholder frontend");
+    println!(
+        "cargo:warning=ui/dist is not built: this e2e build embeds a placeholder page. Run `bun run --cwd ui build` \
+         first for a usable test app."
+    );
+    dir.to_str().expect("OUT_DIR is not UTF-8").to_owned()
+}

@@ -1,0 +1,82 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":dependencyDashboard"],
+  "schedule": ["before 6am on monday"],
+  "timezone": "Europe/Paris",
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "automerge": false,
+  "rangeStrategy": "pin",
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on monday"]
+  },
+  "ignorePaths": ["scripts/fixtures/**", "**/node_modules/**"],
+  "pip-compile": {
+    "managerFilePatterns": ["/(^|/)requirements-dev\\.txt$/"]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Rust toolchain channel in rust-toolchain.toml (rustfmt-nightly.toolchain stays manual)",
+      "managerFilePatterns": ["/(^|/)rust-toolchain\\.toml$/"],
+      "matchStrings": ["channel\\s*=\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""],
+      "depNameTemplate": "rust-lang/rust",
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "bun-version input in workflows, kept equal to packageManager in package.json",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": ["bun-version:\\s*(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "oven-sh/bun",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^bun-v(?<version>.+)$",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "groupName": "rust",
+      "matchManagers": ["cargo"]
+    },
+    {
+      "groupName": "rust",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["rust-lang/rust"]
+    },
+    {
+      "groupName": "ui",
+      "matchManagers": ["bun", "npm"]
+    },
+    {
+      "groupName": "ui",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["oven-sh/bun"]
+    },
+    {
+      "groupName": "github-actions",
+      "matchManagers": ["github-actions"],
+      "pinDigests": true
+    },
+    {
+      "groupName": "swift",
+      "matchManagers": ["swift"]
+    },
+    {
+      "groupName": "python-tools",
+      "matchManagers": ["pip-compile", "pip_requirements"],
+      "matchFileNames": ["requirements-dev.*"]
+    },
+    {
+      "groupName": "specta",
+      "matchPackageNames": ["specta", "specta-typescript", "tauri-specta"]
+    },
+    {
+      "groupName": "tauri",
+      "matchManagers": ["cargo", "bun", "npm"],
+      "matchPackageNames": ["tauri", "tauri-build", "@tauri-apps/**"]
+    }
+  ]
+}
