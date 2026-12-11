@@ -18,7 +18,7 @@ and to drops before the page sees them.
 Spike #29 built a dev-only screen (`ui/spike/`, outside `ui/src`, never in the production build) with the
 prototypes the spec asks for, an in-app self-test and a runbook for the checks that need a human at a keyboard.
 
-**Status of the evidence.** Everything that a program can check was checked: 155 Vitest tests in 18 files pass
+**Status of the evidence.** Everything that a program can check was checked: 174 Vitest tests in 22 files pass
 (jsdom), the spike and the production builds succeed, and `tauri.md` reads the pinned Tauri, wry and muda sources.
 The agent sandbox has no window server. The user ran the in-app self-test twice (2026-12-11, macOS 26.0, see Manual session
 runs). Run 1's latency numbers are discarded (a measurement artefact) and its manual pastes failed on the diagnostic
@@ -437,9 +437,9 @@ a different editing core, and the ADR would be reopened with a new spike.
 
 - Prototype: `ui/spike/` (screen `ui/spike/editor.html`, editor `ui/spike/editor/`, fixtures `ui/spike/fixtures/`,
   instrument `ui/spike/perf/`, self-test `ui/spike/self-test/`); guard `ui/scripts/check-no-spike.ts`.
-- Tests: `bun run --cwd ui test`: 18 files, 155 tests, all pass (spike: paste filter 38, guards 17, self-test twin 12,
-  serialiser 11, latency statistics 11, clipboard preview 9, app 4, schema, autosave, fixtures, xl guard, JSON sample,
-  no-spike check; the rest is `src`).
+- Tests: `bun run --cwd ui test`: 22 files, 174 tests, all pass (spike: paste filter 38, guards and drops 22, self-test
+  twin 12, serialiser 11, latency statistics 11, clipboard preview 9, drag tracking 7, app 5, dates 3, menus 2, live
+  latency 1, schema, autosave, fixtures, xl guard, JSON sample, no-spike check; the rest is `src`).
 - `docs/adr/evidence/006-blocknote/tauri.md`: how to run, the CSP the run uses, default menu, drop handler (back).
 - `docs/adr/evidence/006-blocknote/licences.md`: the 88 packages added with licence and size.
 - `docs/adr/evidence/006-blocknote/json-sample.json` and `json-sample.md`: the JSON shape and its stability notes.
