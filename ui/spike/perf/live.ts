@@ -16,7 +16,7 @@ export type LiveLatency = { reset(): void; detach(): void };
 /** The panel is refreshed at most this often, so re-rendering it stays out of the keystrokes being measured. */
 const REPORT_EVERY_MS = 250;
 
-type Pending = { start: number; position: LatencyPosition; processedAt?: number };
+type Pending = { start: number; position: LatencyPosition; processedAt?: number; frame?: number };
 
 /**
  * Typing latency (spec §2.9). `keydown` stamps the start, the `beforeinput` that follows confirms the keystroke edits
@@ -30,8 +30,9 @@ type Pending = { start: number; position: LatencyPosition; processedAt?: number 
 export function attachLiveLatency(view: EditorView, onReport: (snapshot: LiveLatencySnapshot) => void): LiveLatency {
   const root = view.dom;
   const samples = new Map(LATENCY_POSITIONS.map((p) => [p, { processing: [] as number[], paint: [] as number[] }]));
-  let pending: Pending | undefined;
-  let fallbackFrame = 0;
+  // Samples whose `input` has not fired yet, oldest first: under key repeat a second `beforeinput` can come before the
+  // first `input`, and each `input` belongs to the oldest one.
+  const awaitingInput: Pending[] = [];
   let keydownAt: number | undefined;
   let composingKeys = 0;
   let timedOutKeys = 0;
@@ -73,13 +74,18 @@ export function attachLiveLatency(view: EditorView, onReport: (snapshot: LiveLat
   const processed = (sample: Pending) => {
     sample.processedAt ??= afterLayout(root);
   };
+  // No `input` came for this sample (a cancelled `beforeinput`): its processing ends at its next frame, an upper bound.
+  const processedAtFrame = (sample: Pending) => {
+    const index = awaitingInput.indexOf(sample);
+    if (index >= 0) awaitingInput.splice(index, 1);
+    processed(sample);
+  };
   const onBeforeInput = (event: InputEvent) => {
     if (event.isComposing) return;
     const sample: Pending = { start: keydownAt ?? event.timeStamp, position: cursorPosition(view) };
     keydownAt = undefined;
-    // Ends the processing at the next frame when no `input` comes; cancelled by `onInput` otherwise.
-    pending = sample;
-    fallbackFrame = requestAnimationFrame(() => processed(sample));
+    awaitingInput.push(sample);
+    sample.frame = requestAnimationFrame(() => processedAtFrame(sample));
     void afterPaint().then(({ at, timedOut }) => {
       // Detached while waiting for the paint: the panel is gone, record and report nothing.
       if (detached) return;
@@ -93,10 +99,9 @@ export function attachLiveLatency(view: EditorView, onReport: (snapshot: LiveLat
     });
   };
   const onInput = () => {
-    if (!pending) return;
-    cancelAnimationFrame(fallbackFrame);
-    const sample = pending;
-    pending = undefined;
+    const sample = awaitingInput.shift();
+    if (!sample) return;
+    if (sample.frame !== undefined) cancelAnimationFrame(sample.frame);
     queueMicrotask(() => processed(sample));
   };
 

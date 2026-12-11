@@ -7,19 +7,27 @@ import type { HarveyEditor } from "./schema";
 
 const ENTITY_ICONS: Record<MentionEntity, typeof User> = { person: User, company: Building2, matter: Folder };
 
+/** BlockNote's built-in item keys (the type omits `key`, the items carry it). The callout goes after the last one. */
+const CALLOUT_AFTER_KEYS = ["divider", "code_block", "paragraph"];
+
 /** `/` menu: BlockNote's French items for the schema's blocks (no media), plus the custom callout. */
 export function slashMenuItems(editor: HarveyEditor, query: string): DefaultReactSuggestionItem[] {
+  const items = getDefaultReactSlashMenuItems(editor);
+  // Found by key, not by the group label (it comes from the dictionary and changes with it). Group and position are
+  // those of the last basic block found; when none is, the callout ends the menu.
+  const keyOf = (item: DefaultReactSuggestionItem) => (item as { key?: string }).key;
+  const anchorKey = CALLOUT_AFTER_KEYS.find((key) => items.some((item) => keyOf(item) === key));
+  // No anchor key found: -1, not `findIndex(... === undefined)` (which would match an item that has no key).
+  const anchor = anchorKey === undefined ? -1 : items.findIndex((item) => keyOf(item) === anchorKey);
   const callout: DefaultReactSuggestionItem = {
     title: "Encadré",
     subtext: "Information, attention, succès ou erreur",
     aliases: ["encadre", "callout", "info", "alerte", "note"],
-    group: "Blocs de base",
+    group: items[anchor]?.group ?? "Blocs de base",
     icon: <MessageSquareWarning size={18} />,
     onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "callout", props: { variant: "info" } }),
   };
-  const items = getDefaultReactSlashMenuItems(editor);
-  const lastBasic = items.findLastIndex((item) => item.group === callout.group);
-  items.splice(lastBasic + 1, 0, callout);
+  items.splice(anchor < 0 ? items.length : anchor + 1, 0, callout);
   return filterSuggestionItems(items, query);
 }
 

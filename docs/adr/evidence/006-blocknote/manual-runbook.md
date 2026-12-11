@@ -167,34 +167,50 @@ interrompue par la sauvegarde automatique.
 | 10 | Vérification orthographique | Taper `bonjoure` ; clic droit (ou `⌃`-clic) sur le mot | Le mot est souligné, le menu contextuel propose des corrections et applique l'une d'elles |
 | 11 | Sélecteur d'emojis | `⌃⌘Espace`, choisir un emoji | L'emoji s'insère une fois |
 
-## 4. Glisser-déposer (5 min)
+## 4. Glisser-déposer (10 min)
 
-Gardez la section « Glisser-déposer » du diagnostic visible : elle compte les glissements commencés, les dépôts reçus
-par la page et les dépôts de fichiers bloqués. Réglage testé : celui du dépôt (`dragDropEnabled` à sa valeur par défaut,
-`true`).
+**Réglage testé : gestionnaire natif de Tauri désactivé.** Le dépôt règle `dragDropEnabled` à `false` sur la fenêtre du
+spike (`crates/harvey-app/tauri.spike.conf.json`) : WebKit voit les glissements et la page les reçoit. Le run 2 a testé
+l'autre réglage (natif **activé**, la valeur par défaut de Tauri) : le glissement d'un bloc démarrait
+(« Glissements commencés » comptait) mais le dépôt ne déplaçait jamais le bloc. Ce résultat est dans le tableau du § 7
+(« natif activé (run 2) ») ; **il n'y a pas à le refaire**.
+
+Gardez la section « Glisser-déposer » du diagnostic visible. Elle compte les glissements commencés, les dépôts reçus
+par la page (partout dans la fenêtre) et les dépôts de fichiers bloqués ; elle montre les types du dernier dépôt
+(`Files`, `text/uri-list`, `text/html`…) et ceux du dernier fichier bloqué, avec le nombre de fichiers (jamais un nom ni
+un chemin) ; et elle dit « Bloc déplacé : oui / non » pour le dernier glissement lancé depuis une poignée `⋮⋮`.
+« Dépôts reçus » qui reste à 0 après un glissement veut dire que le glissement a échoué avant la page.
 
 | # | Vérification | Étapes | Attendu |
 | --- | --- | --- | --- |
-| 12 | Glisser un bloc | Passer la souris sur un paragraphe, attraper la poignée `⋮⋮` à gauche, déposer le bloc plus bas | Le bloc se déplace. Relever le compteur « Glissements commencés » et « Dépôts reçus par la page » |
-| 13 | Glisser du texte | Sélectionner un mot, le glisser dans un autre paragraphe | Le texte est déplacé (pas copié) |
-| 14 | Déposer un fichier du Finder | Glisser un fichier d'exemple (image, PDF) depuis le Finder sur l'éditeur | La fenêtre ne navigue pas, aucun lien `file://`, aucun chemin, aucun bloc n'est créé. Relever le compteur « Dépôts de fichiers bloqués » |
+| 12 | (a) Glisser un bloc | Passer la souris sur un paragraphe, attraper la poignée `⋮⋮` à gauche, déposer le bloc plus bas | Le bloc se déplace ; « Bloc déplacé » passe à **oui** ; « Glissements commencés » et « Dépôts reçus » ont chacun augmenté de 1 |
+| 13 | (b) Glisser du texte dans l'éditeur | Sélectionner un mot, le glisser dans un autre paragraphe | Le texte est déplacé (pas copié). Si le texte commence par `file://`, il est déplacé quand même (pas bloqué) |
+| 14 | (c) Déposer un fichier du Finder | Glisser un fichier d'exemple fictif (image, PDF) depuis le Finder, d'abord sur l'éditeur, puis sur l'en-tête, la ligne d'état et le panneau de diagnostic | La fenêtre ne navigue pas, aucun lien `file://`, aucun chemin, aucun bloc n'est créé. « Dépôts de fichiers bloqués » augmente de 1 à chaque dépôt. **Notez les types** de « Types du dernier fichier bloqué » : `Files` seul, ou aussi `text/uri-list` / `text/plain` |
+| 14b | (d) Glisser du texte depuis Safari | Sélectionner un paragraphe fictif d'une page ou d'un fichier HTML local ouvert dans Safari (avec un lien et une image), le glisser dans l'éditeur | Le texte arrive filtré : le lien `https` est gardé, **aucune image**. Notez les « Types du dernier dépôt » (`text/html`, `text/plain`, `text/uri-list`…) |
 
-**Si la ligne 12 ne marche pas** (la poignée ne déplace rien, « Glissements commencés » reste à 0 ou le dépôt n'est pas
-reçu) : c'est le résultat attendu à confirmer de `tauri.md` §3 (le gestionnaire natif de Tauri avale les glissements
-internes). Faites alors le même test avec `dragDropEnabled` à `false` :
+(La ligne 14b ne décale pas les numéros 15 à 28 du § 5.)
 
-1. Copiez `crates/harvey-app/tauri.spike.conf.json` vers `$TMPDIR/spike-nodrop.json` et ajoutez
-   `"dragDropEnabled": false` dans l'objet de la fenêtre `main` (le tableau `windows` est remplacé en entier : gardez
-   tous ses champs).
+**Si la ligne 12 échoue** (« Bloc déplacé : non », ou « Dépôts reçus » à 0) : notez les compteurs et les types du
+dernier dépôt. La cause probable n'est plus le gestionnaire natif.
+
+### Revoir l'autre réglage (facultatif)
+
+Le réglage natif **activé** n'a pas besoin d'être refait : le run 2 en est le résultat. Pour le revoir quand même, copiez
+le réglage du dépôt en le passant à `true` :
+
+1. Copiez `crates/harvey-app/tauri.spike.conf.json` vers `$TMPDIR/spike-drop-on.json` et mettez
+   `"dragDropEnabled": true` dans l'objet de la fenêtre `main` (le tableau `windows` est remplacé en entier : gardez tous
+   ses champs).
 2. Lancez, depuis la racine du dépôt :
 
    ```sh
    bun run --cwd ui build --mode spike
-   bunx tauri build --debug --no-bundle --config crates/harvey-app/tauri.spike.conf.json --config "$TMPDIR/spike-nodrop.json"
+   bunx tauri build --debug --no-bundle --config crates/harvey-app/tauri.spike.conf.json --config "$TMPDIR/spike-drop-on.json"
    target/debug/harvey-app
    ```
 
-3. Refaites les lignes 12 à 14 et notez le résultat dans la colonne « `dragDropEnabled` à `false` ».
+3. Refaites les lignes 12 à 14 : avec le natif activé, « Dépôts reçus » reste à 0, et un fichier déposé arrive à Rust
+   (`tauri://drag-drop`), pas à la page.
 
 ## 5. Raccourcis clavier (10 min)
 
@@ -267,10 +283,11 @@ Une colonne par version de macOS testée (ajoutez-en une par version ; une versi
 | 9 Correction automatique | | | |
 | 10 Vérification orthographique | | | |
 | 11 Sélecteur d'emojis | | | |
-| 12 Glisser un bloc (`dragDropEnabled` par défaut) | | | |
-| 12 Glisser un bloc (`dragDropEnabled` à `false`) | | | |
-| 13 Glisser du texte | | | |
-| 14 Dépôt de fichier du Finder | | | |
+| 12 Glisser un bloc, natif activé (run 2, macOS 26.0) | **KO** | — | `dragstart` compté, le dépôt ne déplace jamais le bloc ; rien à refaire |
+| 12 Glisser un bloc, natif désactivé (a) | | | « Bloc déplacé » : oui / non |
+| 13 Glisser du texte dans l'éditeur, natif désactivé (b) | | | |
+| 14 Dépôt de fichier du Finder, natif désactivé (c) : éditeur, en-tête, panneau ; types notés | | | Types : |
+| 14b Glisser du texte depuis Safari, natif désactivé (d) | | | Types : |
 | 15 `⌘Z` | | | |
 | 16 `⇧⌘Z` | | | |
 | 17 à 19 `⌘B` `⌘I` `⌘U` | | | |

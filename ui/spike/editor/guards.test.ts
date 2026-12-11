@@ -1,7 +1,8 @@
 import { BlockNoteEditor } from "@blocknote/core";
-import { describe, expect, it, vi } from "vitest";
+import { Slice } from "prosemirror-model";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { dispatchTransfer, makeEditor, type TestEditor } from "../test-utils";
-import { type ClipboardCapture, countBlockNodes, isFileDrop } from "./guards";
+import { type ClipboardCapture, countBlockNodes, FILE_DROP_BLOCKED_EVENT, isFileDrop } from "./guards";
 import { schema } from "./schema";
 
 const links = (editor: TestEditor) => JSON.stringify(editor.document).match(/"href":"[^"]*"/g) ?? [];
@@ -235,5 +236,102 @@ describe("file drops", () => {
     const event = dispatchTransfer(editor, "drop", { "text/uri-list": file, "text/plain": file }, ["Files"]);
     expect(event.defaultPrevented).toBe(true);
     expect(JSON.stringify(editor.document)).toBe(before);
+  });
+});
+
+describe("file drops outside the editor and inside it", () => {
+  /** An editor attached to the document (the window-level guard ignores a detached one). */
+  function attachedEditor() {
+    const editor = makeEditor();
+    const dom = editor.prosemirrorView?.dom;
+    if (!dom) throw new Error("no view");
+    let root: HTMLElement = dom;
+    while (root.parentElement) root = root.parentElement;
+    document.body.append(root);
+    return { editor, dom };
+  }
+
+  const blocked: CustomEvent[] = [];
+  const onBlocked = (event: Event) => blocked.push(event as CustomEvent);
+  const file = "file:///Users/exemple/x.png";
+
+  function drop(target: EventTarget, entries: Record<string, string>, types: string[] = []) {
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    const transfer = {
+      types: [...types, ...Object.keys(entries)],
+      getData: (t: string) => entries[t] ?? "",
+      files: [{}],
+    };
+    Object.defineProperty(event, "dataTransfer", { value: transfer });
+    target.dispatchEvent(event);
+    return event;
+  }
+
+  afterEach(() => {
+    document.removeEventListener(FILE_DROP_BLOCKED_EVENT, onBlocked);
+    blocked.length = 0;
+    document.body.replaceChildren();
+  });
+
+  it("cancels a Finder drop on the header or the panel, outside the editor, and reports its types and count", () => {
+    attachedEditor();
+    document.addEventListener(FILE_DROP_BLOCKED_EVENT, onBlocked);
+    const header = document.createElement("header");
+    document.body.append(header);
+    const event = drop(header, { "text/uri-list": file }, ["Files"]);
+    expect(event.defaultPrevented).toBe(true);
+    expect(blocked).toHaveLength(1);
+    expect(blocked[0]?.detail).toEqual({ types: ["Files", "text/uri-list"], files: 1 });
+  });
+
+  it("keeps the dragover of a file drag cancelable anywhere, so the drop is delivered instead of navigating", () => {
+    attachedEditor();
+    const target = document.createElement("div");
+    document.body.append(target);
+    const event = new Event("dragover", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], getData: () => "" } });
+    target.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    const text = new Event("dragover", { bubbles: true, cancelable: true });
+    Object.defineProperty(text, "dataTransfer", { value: { types: ["text/plain"], getData: () => "" } });
+    target.dispatchEvent(text);
+    expect(text.defaultPrevented).toBe(false);
+  });
+
+  it("lets text through outside the editor", () => {
+    attachedEditor();
+    document.addEventListener(FILE_DROP_BLOCKED_EVENT, onBlocked);
+    const header = document.createElement("header");
+    document.body.append(header);
+    expect(drop(header, { "text/plain": "du texte" }).defaultPrevented).toBe(false);
+    expect(blocked).toHaveLength(0);
+  });
+
+  it("does not take a drag that started in the editor for a Finder drop when its text starts with file://", () => {
+    const { editor, dom } = attachedEditor();
+    const view = editor.prosemirrorView;
+    if (!view) throw new Error("no view");
+    document.addEventListener(FILE_DROP_BLOCKED_EVENT, onBlocked);
+
+    drop(dom, { "text/plain": file });
+    expect(blocked).toHaveLength(1); // a drop from outside: cancelled
+
+    // The drop is let through to ProseMirror, which asks the document where it landed (jsdom has no layout).
+    Object.defineProperty(document, "elementFromPoint", { value: () => null, configurable: true });
+    view.dragging = { slice: Slice.empty, move: true };
+    drop(dom, { "text/plain": file });
+    view.dragging = null;
+    Reflect.deleteProperty(document, "elementFromPoint");
+    expect(blocked).toHaveLength(1); // started in the editor: not blocked
+
+    drop(dom, { "text/uri-list": file }, ["Files"]);
+    expect(blocked).toHaveLength(2); // still blocked: it carries files
+  });
+
+  it("isFileDrop skips the text/plain check for an internal drag only", () => {
+    const data = { types: ["text/plain"], getData: () => file };
+    expect(isFileDrop(data)).toBe(true);
+    expect(isFileDrop(data, true)).toBe(false);
+    expect(isFileDrop({ types: ["Files"], getData: () => "" }, true)).toBe(true);
   });
 });

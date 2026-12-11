@@ -91,4 +91,26 @@ describe("SpikeApp", () => {
     await user.click(screen.getByRole("button", { name: "Copier text/plain" }));
     expect(writeText).toHaveBeenLastCalledWith("Ligne fictive");
   });
+
+  it("counts a Finder file drop on the header, records its types and count (no name), and says the block did not move", async () => {
+    render(<SpikeApp />);
+    await waitFor(() => expect(editorText()).toContain("Note de dossier"));
+    const header = screen.getByRole("heading", { name: "Spike BlockNote" }).parentElement as HTMLElement;
+    const file = "file:///Users/exemple/dossier-secret.pdf";
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", {
+      value: { types: ["Files", "text/uri-list"], getData: () => file, files: [{ name: "dossier-secret.pdf" }] },
+    });
+    act(() => {
+      header.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    const panel = screen.getByRole("complementary", { name: "Diagnostic" });
+    expect(panel).toHaveTextContent("Dépôts de fichiers bloqués1");
+    expect(panel).toHaveTextContent("Types du dernier fichier bloquéFiles, text/uri-list (1 fichier)");
+    expect(panel).toHaveTextContent("Types du dernier dépôtFiles, text/uri-list (1 fichier)");
+    expect(panel).toHaveTextContent("Bloc déplacé—");
+    expect(panel).not.toHaveTextContent("dossier-secret");
+    expect(panel).toHaveTextContent("désactivé");
+  });
 });

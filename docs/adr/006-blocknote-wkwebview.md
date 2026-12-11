@@ -18,12 +18,14 @@ and to drops before the page sees them.
 Spike #29 built a dev-only screen (`ui/spike/`, outside `ui/src`, never in the production build) with the
 prototypes the spec asks for, an in-app self-test and a runbook for the checks that need a human at a keyboard.
 
-**Status of the evidence.** Everything that a program can check was checked: 155 Vitest tests in 18 files pass
+**Status of the evidence.** Everything that a program can check was checked: 174 Vitest tests in 22 files pass
 (jsdom), the spike and the production builds succeed, and `tauri.md` reads the pinned Tauri, wry and muda sources.
-The agent sandbox has no window server. The user ran the in-app self-test once (run 1, 2026-12-11, macOS 26.0, see
-Manual session runs): CSP, the paste fixtures and the render time are in; its latency numbers are discarded (a
-measurement artefact), and the manual pastes failed on the diagnostic panel, not on the editor. Both are fixed and
-need a second run. Every other manual check is **not run yet**. Those rows are marked **PENDING MANUAL RUN** below.
+The agent sandbox has no window server. The user ran the in-app self-test twice (2026-12-11, macOS 26.0, see Manual session
+runs). Run 1's latency numbers are discarded (a measurement artefact) and its manual pastes failed on the diagnostic
+panel, not on the editor; run 2 (after the fixes) gives CSP 0, 11 / 11 pastes, latency under target, and the first manual
+findings: block drag fails with Tauri's native drop handler on, and Word for Mac lists are not recreated. The other
+manual checks are **not run yet** (they are marked **PENDING MANUAL RUN** below), and block drag with the handler off
+is the next one.
 This ADR is therefore **Proposed**, with a provisional recommendation (ADR-004 / ADR-005 precedent).
 
 ## Decision
@@ -45,8 +47,9 @@ The three conditions (each is a manual check that can flip the decision):
 1. **IME and dictation work in WKWebView, including during the 800 ms autosave** (runbook rows 4 to 8). ProseMirror
    composition handling in WebKit is the main historical risk of any ProseMirror-based editor. If a Japanese or
    Pinyin composition is broken or lost, the answer is no-go (see Fallback).
-2. **Block drag works, or its workaround is acceptable** (runbook row 12): the Tauri native drop handler is expected
-   to swallow in-page HTML5 drags (`tauri.md` §3). The workaround, `dragDropEnabled: false`, has a cost for Finder
+2. **Block drag works, or its workaround is acceptable** (runbook row 12): with the Tauri native drop handler on, block
+   drag fails (run 2, see Manual session runs). The workaround, `dragDropEnabled: false`, set on the spike window and
+   expected to be the editor-window setting in production subject to the manual check (a), has a cost for Finder
    file drops (see Consequences, #79/#80).
 3. **p95 typing latency < 50 ms on the 50-page fixture** at the start, middle, end and in a table (runbook § 6), on
    the reference Mac or a stated machine, plugged in, Low Power Mode off. The measure is keystroke → just after the
@@ -81,16 +84,17 @@ window can be shown.
 | Paste filter: `javascript:`, `file:`, `http:`, relative links lose the link, keep the text; `https`, `mailto`, `tel`, `harvey` kept | V | Pass | n/a | n/a |
 | Paste filter: script, style, iframe, object, embed, form, comments, event handlers removed | V | Pass | n/a | n/a |
 | 11 paste fixtures (the spec's 10 sources, Word twice: legacy `mso` HTML and the WebKit shape, plus the hostile one) through the editor's paste path: no image block, no disallowed link, no colour, no run of empty paragraphs, structure kept | V (jsdom) | Pass | n/a | n/a |
-| Same fixtures in the real WKWebView | A | Run 1: 10 / 10 pass (before `word-mac-webkit` existed); 11 **PENDING** run 2 | pending | Pass (10 / 10) |
-| Zero CSP violations with the production CSP | A | Pass (run 1: 0 violations) | pending | Pass |
+| Same fixtures in the real WKWebView | A | Pass: run 2, 11 / 11 (run 1: 10 / 10, before `word-mac-webkit` existed) | pending | Pass |
+| Zero CSP violations with the production CSP | A | Pass (runs 1 and 2: 0 violations) | pending | Pass |
 | `mention` and `date` render, insert from `@`, serialise to JSON and text | V | Pass | n/a | n/a |
-| 50-page fixture: size and render time | V (size), A (time) | 2 270 blocks, editor JSON 794 769 bytes (gzip 134 978), render 630 ms (run 1) | pending | 630 ms |
-| Programmatic latency, processing and paint p50 / p95 (200 insertions at start, middle, end, table), idle frame interval | A | Run 1 discarded (artefact, see Manual session runs); **PENDING** run 2 | pending | pending |
-| Real paste from Word, Pages, Safari, Chrome, Google Docs, Notes, TextEdit, plain text | M | Run 1: blocked by the clipboard panel (fixed); **PENDING** run 2 | pending | pending |
+| 50-page fixture: size and render time | V (size), A (time) | 2 270 blocks, editor JSON 794 769 bytes (gzip 135 019), render 789 ms (run 2; 630 ms in run 1) | pending | 789 ms |
+| Programmatic latency, processing and paint p50 / p95 (200 insertions at start, middle, end, table), idle frame interval | A | Run 1 discarded (artefact, see Manual session runs). Run 2: processing p95 9 to 10 ms, paint p95 **33 ms** at the four positions, under 50 ms; frame interval 33 ms (30 fps display) | pending | Pass (30 fps machine) |
+| Real paste from Word, Pages, Safari, Chrome, Google Docs, Notes, TextEdit, plain text | M | Run 2: pastes work; **Word for Mac bullet and numbered lists are not recreated** (paragraphs). The other sources are **PENDING MANUAL RUN** | pending | partial |
 | Dead keys, long-press accents, `Option` combinations | M | **PENDING MANUAL RUN** | pending | pending |
 | Japanese (Romaji, Kana) and Pinyin IME, also during autosave | M | **PENDING MANUAL RUN** | pending | pending |
 | Dictation, autocorrect, spell-check, emoji picker | M | **PENDING MANUAL RUN** | pending | pending |
-| Block drag, text drag | M | **PENDING MANUAL RUN** (expected to fail with the native handler on) | pending | pending |
+| Block drag, native handler on (`dragDropEnabled` default) | M | **Fail** (run 2): `dragstart` fires, the drop never moves the block | pending | Fail |
+| Block drag, text drag, Finder drop, drag from Safari, native handler off (`dragDropEnabled: false`, the spike's setting) | M | **PENDING MANUAL RUN** (runbook § 4 (a) to (d), panel records drop types and « Bloc déplacé ») | pending | pending |
 | Finder file drop inserts nothing | V (guard logic), M | Guard logic Pass; real drop **PENDING MANUAL RUN** | pending | pending |
 | `⌘Z` / `⇧⌘Z` with Tauri's default Edit menu | M | **PENDING MANUAL RUN** (expected to fail, see Keyboard) | pending | pending |
 | `⌘B` `⌘I` `⌘U` `⌘K`, `/` menu, Markdown shortcuts | M | **PENDING MANUAL RUN** | pending | pending |
@@ -135,8 +139,30 @@ not noted.
   fictional content. The document had no list: how WebKit renders Word's RTF lists is not known (not checked in the
   WebKit sources) and is a manual check of run 2 (runbook § 2, Word row).
 
-To re-run (run 2): the self-test (§ 1, schema 2, with machine, power and display noted), the manual pastes (§ 2), and
-the live latency with the display cadence (§ 6). Then the rest of the runbook.
+### Run 2: 2026-12-11, macOS 26.0, `spike:app` (native drop handler on)
+
+Report: `evidence/006-blocknote/self-test-report-macos26.0-run2.json` (schema 2). Machine, Low Power Mode and display
+rate were still not noted.
+
+- CSP: 0 violations. Paste fixtures: 11 / 11 pass (the two Word shapes included).
+- 50-page fixture: 2 270 blocks, editor JSON 794 769 bytes (gzip 135 019), render 789 ms. Autosave: serialise p95 3 ms
+  over 3 runs.
+- **Latency passes.** Processing p95 is 9 to 10 ms at every position. Keystroke to paint p95 is **33 ms** at the start,
+  middle, end and in a table (p50 24 to 26 ms), under the 50 ms target; the worst sample is 69 ms (table), 60 ms
+  (middle). The frame interval is 33 ms (median) both idle on the empty document (p95 35 ms) and with the fixture
+  loaded (p95 34 ms): WKWebView ran at 30 fps on that machine, so a paint comes at the next 33 ms frame at the
+  earliest, and the 33 ms p95 matches that clock (the editor's own processing is 9 to 10 ms). Whether Low Power Mode or
+  the display caused the 30 fps is still to be noted by the user.
+- **Block drag fails with the native drop handler on:** `dragstart` fires and is counted, the drop never reaches the
+  page and the block does not move. This confirms the expectation of `tauri.md` §3. The spike window now sets
+  `dragDropEnabled: false`; the « off » arm is run 3's job (runbook § 4).
+- **Real Word for Mac lists are not recreated:** bullet and numbered lists pasted from Word for Mac do not arrive as
+  lists (the filter has no rule for the shape WebKit gives them, which is still unknown). A separate task fixes the
+  filter once the user's capture arrives (runbook § 2, « Copier text/html », fictional content only).
+
+Status stays Proposed: the manual table is not complete (IME, dictation, drag with the handler off, shortcuts).
+
+To re-run (run 3): the drag and drop checks of § 4 with the handler off, the machine notes, and the rest of the runbook.
 
 ## Block set
 
@@ -294,11 +320,19 @@ Derived from the Tauri sources (`tauri.md` §2); the runtime confirmation is **P
 ## Drag and drop
 
 - **Block drag and text drag** are HTML5 drags. Reading wry shows its WKWebView subclass answers every drag itself when
-  Tauri's handler is on (`dragDropEnabled` default `true`) and never lets WebKit see it: block drag is expected
-  **not to work** with the default (`tauri.md` §3). To confirm in the manual session, with the option on and off.
+  Tauri's handler is on (`dragDropEnabled` default `true`) and never lets WebKit see it (`tauri.md` §3). **Run 2
+  confirmed it for block drag:** with the handler on, the drag starts and the drop never moves the block. The spike
+  window now sets `dragDropEnabled: false` (`tauri.spike.conf.json`); the handler is expected to be **off on editor
+  windows**, subject to the manual check (a) of runbook § 4 (block drag moves the block with it off).
 - **Finder file drop**: with the default, the page receives no HTML5 drop; Tauri emits `tauri://drag-drop` with
   absolute paths (SPEC §6.10: paths stay in Rust). With `dragDropEnabled: false`, the page receives `File` objects with
-  content and no path; the spike's drop guard cancels them so nothing is inserted.
+  content and no path; the spike's drop guard cancels them so nothing is inserted. With the handler off a file dropped
+  **outside** the editor (header, status line, panel) would make WebKit navigate to it, so the guard also listens on
+  the window, in the capture phase, cancels every file drag and drop there, and counts it in the same counter. A drag
+  that started in the editor (`view.dragging`) is not taken for a Finder drop when its text starts with `file://`.
+  The panel records the `DataTransfer` types of the last drop and of the last cancelled file drop (types and a file
+  count, never a name or a path) and whether the last block drag changed the block order: that answers the open point of
+  `tauri.md` §3.1.2 (does WebKit add `text/uri-list` / `text/plain` to a Finder drop?) at the manual check (c).
 - **Conflict to resolve** (the main finding): FR-60 wants Finder drops of files and folders as links with no copy
   (Rust needs the path), and FR-41 wants block drag. If the manual session confirms the default breaks block drag,
   the options are: (a) `dragDropEnabled: false` on the editor window and a different route for file links (the
@@ -403,9 +437,9 @@ a different editing core, and the ADR would be reopened with a new spike.
 
 - Prototype: `ui/spike/` (screen `ui/spike/editor.html`, editor `ui/spike/editor/`, fixtures `ui/spike/fixtures/`,
   instrument `ui/spike/perf/`, self-test `ui/spike/self-test/`); guard `ui/scripts/check-no-spike.ts`.
-- Tests: `bun run --cwd ui test`: 18 files, 155 tests, all pass (spike: paste filter 38, guards 17, self-test twin 12,
-  serialiser 11, latency statistics 11, clipboard preview 9, app 4, schema, autosave, fixtures, xl guard, JSON sample,
-  no-spike check; the rest is `src`).
+- Tests: `bun run --cwd ui test`: 22 files, 174 tests, all pass (spike: paste filter 38, guards and drops 22, self-test
+  twin 12, serialiser 11, latency statistics 11, clipboard preview 9, drag tracking 7, app 5, dates 3, menus 2, live
+  latency 1, schema, autosave, fixtures, xl guard, JSON sample, no-spike check; the rest is `src`).
 - `docs/adr/evidence/006-blocknote/tauri.md`: how to run, the CSP the run uses, default menu, drop handler (back).
 - `docs/adr/evidence/006-blocknote/licences.md`: the 88 packages added with licence and size.
 - `docs/adr/evidence/006-blocknote/json-sample.json` and `json-sample.md`: the JSON shape and its stability notes.

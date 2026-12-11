@@ -386,4 +386,14 @@ describe("review regressions", () => {
     expect(second?.hasAttribute("rowspan")).toBe(false);
     expect(third?.getAttribute("colspan")).toBe("2");
   });
+
+  it("drops content the source hides (display: none, hidden)", () => {
+    const out = parse('<p style="display: none">secret</p><p hidden>autre</p><p>visible</p>');
+    expect(out.textContent).toBe("visible");
+  });
+
+  it("reads bold and italic from the font shorthand", () => {
+    const out = parse('<p><span style="font: bold italic 12px Arial">x</span></p>');
+    expect(out.querySelector("strong em, em strong")).not.toBeNull();
+  });
 });

@@ -112,10 +112,12 @@ runs once.
     `bun run --cwd ui test`, and are excluded from the coverage gate (not in `src/**`). CI `lint-ui` / `test-ui` stay
     green.
 13. **Drag and drop.** Block drag via the side menu and text drag inside the editor must work. A Finder file drop on
-    the editor must not navigate, not insert a `file://` link or path, not upload, not create a block. Keep Tauri's
-    native drag-drop handler on (`dragDropEnabled` default) so the webview never receives file paths; the spike adds no
-    listener for `tauri://drag-drop` (file links are #79/#80). If HTML5 block drag breaks with the native handler on,
-    that is a finding with a workaround, not a silent config change.
+    the editor must not navigate, not insert a `file://` link or path, not upload, not create a block. Tauri's
+    native drag-drop handler was first to stay on (`dragDropEnabled` default) so the webview never receives file paths;
+    run 2 showed block drag fails with it on (a finding, with the workaround recorded in ADR-006). The spike window now
+    sets `dragDropEnabled: false`: the handler is expected to be off on editor windows, subject to the manual check
+    (a) of the runbook (block drag moves the block), and the page cancels every file drop in the window. The spike adds
+    no listener for `tauri://drag-drop` (file links are #79/#80).
 14. **Keyboard.** Record what `⌘Z`/`⇧⌘Z` do with Tauri's default Edit menu (ProseMirror history vs WebKit native
     undo), `⌘B/I/U/K`, `/` menu, markdown shortcuts (`#`, `-`, `1.`, `[]`, `>`, ```` ``` ````), and collisions with
     the planned app shortcuts (`⌘K` palette, `⌘T` timer, `⌘N`, `⌘,`). The ADR proposes a resolution for each
