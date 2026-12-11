@@ -15,9 +15,48 @@ import { createExtension } from "@blocknote/core";
 import type { Mark, Node as PmNode } from "prosemirror-model";
 import { Plugin, PluginKey, type Transaction } from "prosemirror-state";
 import { AddMarkStep } from "prosemirror-transform";
+import { utf8Length } from "./clipboard";
 import { filterPastedHtml, isAllowedHref } from "./paste-filter";
 
-export type ClipboardCapture = { types: string[]; html: string; text: string; at: number };
+/** One clipboard type and the size of its payload (the files' total size for `Files`). */
+export type ClipboardType = { type: string; bytes: number };
+
+/** What a paste brought and what the handler did with it, for the « Presse-papiers » panel. */
+export type ClipboardCapture = {
+  types: ClipboardType[];
+  html: string;
+  text: string;
+  /** `performance.now()` when the handler started: the panel times the paste from here to the next paint. */
+  startedAt: number;
+  /** Time spent in `filterPastedHtml`, 0 when the HTML was not filtered (plain text, internal copy, code block). */
+  filterMs: number;
+  /** UTF-8 sizes of the raw and filtered `text/html` (0 when not filtered). */
+  rawHtmlBytes: number;
+  filteredHtmlBytes: number;
+  /** Top-level and nested blocks added by the paste (net: a paste over a selection replaces blocks). */
+  blocksAdded: number;
+};
+
+/** Number of blocks (BlockNote's `blockContainer` nodes, nested ones included) in a ProseMirror document. */
+export function countBlockNodes(doc: PmNode): number {
+  let count = 0;
+  doc.descendants((node) => {
+    if (node.type.name === "blockContainer") count++;
+    // Inline content holds no block: skip it, the 50-page document has thousands of text nodes.
+    return !node.isTextblock;
+  });
+  return count;
+}
+
+function clipboardTypes(data: DataTransfer): ClipboardType[] {
+  return Array.from(data.types, (type) => ({
+    type,
+    bytes:
+      type === "Files"
+        ? Array.from(data.files ?? []).reduce((sum, file) => sum + file.size, 0)
+        : utf8Length(data.getData(type)),
+  }));
+}
 
 let pastingFiltered = false;
 
@@ -35,49 +74,81 @@ type PasteContext = {
 };
 
 export function createPasteHandler(onCapture: (capture: ClipboardCapture) => void) {
-  return ({ event, editor, defaultPasteHandler }: PasteContext): boolean | undefined => {
+  return (context: PasteContext): boolean | undefined => {
+    const { event, editor } = context;
     const data = event.clipboardData;
     if (!data) return false;
+    const startedAt = performance.now();
+    const blocks = () => editor.transact((tr) => countBlockNodes(tr.doc));
+    const blocksBefore = blocks();
     // `text/html` is always filtered and pasted, whatever "Files" says: spreadsheets (Excel, Numbers) and sometimes
     // Word or Pages put an image next to it.
     const html = data.getData("text/html");
     const text = data.getData("text/plain");
-    onCapture({ types: Array.from(data.types), html, text, at: Date.now() });
-    const hasFiles = data.types.includes("Files");
-    const internal = data.types.includes("blocknote/html");
-    // Inside a code block BlockNote's default handler pastes the plain text verbatim, even when HTML is on the
-    // clipboard.
-    const inCodeBlock = editor.transact((tr) =>
-      Boolean(tr.selection.$from.parent.type.spec.code && tr.selection.$to.parent.type.spec.code),
-    );
-    if (inCodeBlock || (!html && !internal)) {
-      if (!hasFiles) return defaultPasteHandler({ prioritizeMarkdownOverHTML: false, plainTextAsMarkdown: false });
-      // "Files" without HTML: the default handler would send it to BlockNote's file handler (disabled) and insert
-      // nothing. Files never become blocks: keep the text if there is some (none for an image-only copy).
+    const capture: ClipboardCapture = {
+      types: clipboardTypes(data),
+      html,
+      text,
+      startedAt,
+      filterMs: 0,
+      rawHtmlBytes: 0,
+      filteredHtmlBytes: 0,
+      blocksAdded: 0,
+    };
+    try {
+      return paste(context, data, html, text, capture);
+    } finally {
+      capture.blocksAdded = blocks() - blocksBefore;
+      onCapture(capture);
+    }
+  };
+}
+
+function paste(
+  { editor, defaultPasteHandler }: PasteContext,
+  data: DataTransfer,
+  html: string,
+  text: string,
+  capture: ClipboardCapture,
+): boolean | undefined {
+  const hasFiles = data.types.includes("Files");
+  const internal = data.types.includes("blocknote/html");
+  // Inside a code block BlockNote's default handler pastes the plain text verbatim, even when HTML is on the
+  // clipboard.
+  const inCodeBlock = editor.transact((tr) =>
+    Boolean(tr.selection.$from.parent.type.spec.code && tr.selection.$to.parent.type.spec.code),
+  );
+  if (inCodeBlock || (!html && !internal)) {
+    if (!hasFiles) return defaultPasteHandler({ prioritizeMarkdownOverHTML: false, plainTextAsMarkdown: false });
+    // "Files" without HTML: the default handler would send it to BlockNote's file handler (disabled) and insert
+    // nothing. Files never become blocks: keep the text if there is some (none for an image-only copy).
+    if (text) editor.pasteText(text);
+    return true;
+  }
+  pastingFiltered = true;
+  try {
+    // Copy/paste inside BlockNote: its own `blocknote/html` carries the class/data-* attributes that mentions,
+    // dates, callouts and colours need, which the filter would strip. It is not filtered: the schema has no media
+    // node, links still go through `isValidLink` and the link guard, and ProseMirror parses it in a detached
+    // document. Another app could forge this type, so #50 decides whether to keep this trust (ADR-006).
+    if (internal) return defaultPasteHandler();
+    const filterStart = performance.now();
+    const filtered = filterPastedHtml(html);
+    capture.filterMs = performance.now() - filterStart;
+    capture.rawHtmlBytes = utf8Length(html);
+    capture.filteredHtmlBytes = utf8Length(filtered);
+    // HTML that filters to nothing (only svg, canvas, meta, an image…) would paste nothing: keep the plain text. The
+    // default handler is not used here: it prefers `text/html` over `text/plain`, so it would paste the raw HTML,
+    // unfiltered (`pastingFiltered` switches the drop guard off), instead of the plain text.
+    if (!filtered.trim()) {
       if (text) editor.pasteText(text);
       return true;
     }
-    pastingFiltered = true;
-    try {
-      // Copy/paste inside BlockNote: its own `blocknote/html` carries the class/data-* attributes that mentions,
-      // dates, callouts and colours need, which the filter would strip. It is not filtered: the schema has no media
-      // node, links still go through `isValidLink` and the link guard, and ProseMirror parses it in a detached
-      // document. Another app could forge this type, so #50 decides whether to keep this trust (ADR-006).
-      if (internal) return defaultPasteHandler();
-      const filtered = filterPastedHtml(html);
-      // HTML that filters to nothing (only svg, canvas, meta, an image…) would paste nothing: keep the plain text. The
-      // default handler is not used here: it prefers `text/html` over `text/plain`, so it would paste the raw HTML,
-      // unfiltered (`pastingFiltered` switches the drop guard off), instead of the plain text.
-      if (!filtered.trim()) {
-        if (text) editor.pasteText(text);
-        return true;
-      }
-      editor.pasteHTML(filtered);
-    } finally {
-      pastingFiltered = false;
-    }
-    return true;
-  };
+    editor.pasteHTML(filtered);
+  } finally {
+    pastingFiltered = false;
+  }
+  return true;
 }
 
 type DropData = Pick<DataTransfer, "types" | "getData">;

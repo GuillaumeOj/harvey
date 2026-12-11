@@ -10,7 +10,7 @@ import { toJson, toPlainText } from "../editor/serialise";
 import { countBlocks, generateFixture } from "../fixtures/generate";
 import { clipboardData, type PasteFixture, pasteFixtures } from "../fixtures/paste";
 import { placeCursor } from "../perf/positions";
-import { afterNextPaint, summarise } from "../perf/stats";
+import { afterLayout, afterPaint, measureFrameIntervals, randomDelay, summarise } from "../perf/stats";
 import { analyse, mediaBlocks, pasteFailures } from "./analyse";
 import { cspViolations } from "./csp";
 import {
@@ -61,7 +61,7 @@ async function pasteFixture(editor: HarveyEditor, fixture: PasteFixture): Promis
   if (synthetic) notes.push("clipboardData posé à la main sur l'événement (ClipboardEventInit ignoré)");
   view?.dom.dispatchEvent(event);
   if (!event.defaultPrevented) notes.push("le collage n'a pas été intercepté par l'éditeur");
-  await afterNextPaint();
+  await afterPaint();
 
   const stats = analyse(editor.document);
   const imageBlocks =
@@ -100,7 +100,7 @@ export async function loadFixture(editor: HarveyEditor): Promise<SelfTestReport[
   const { blocks, words } = generateFixture();
   const start = performance.now();
   editor.replaceBlocks(editor.document, toEditorBlocks(blocks));
-  const renderMs = (await afterNextPaint()).at - start;
+  const renderMs = (await afterPaint()).at - start;
   const document = editor.document;
   const json = toJson(document);
   return {
@@ -113,19 +113,30 @@ export async function loadFixture(editor: HarveyEditor): Promise<SelfTestReport[
   };
 }
 
-/** N single-character insertions through the editor API at a position, each timed from the call to the next paint. */
+const EMPTY_ROW = { n: 0, p50: 0, p95: 0, max: 0 };
+
+/**
+ * N single-character insertions through the editor API at a position. Each starts after a random 0–16 ms wait, so the
+ * samples are spread over the frame instead of all starting just after one; each is timed from the call to the end
+ * of a forced layout (`processing`) and to just after the next paint (`paint`).
+ */
 async function programmaticLatency(editor: HarveyEditor, position: LatencyPosition): Promise<LatencyRow> {
   const view = editor.prosemirrorView;
-  if (!view || !placeCursor(view, position)) return { position, n: 0, p50: 0, p95: 0, max: 0 };
-  const samples: number[] = [];
+  if (!view || !placeCursor(view, position)) return { position, processing: EMPTY_ROW, paint: EMPTY_ROW };
+  const processing: number[] = [];
+  const paint: number[] = [];
   for (let i = 0; i < LATENCY_SAMPLES; i++) {
+    await randomDelay();
     const start = performance.now();
     editor.insertInlineContent("x");
+    const laidOut = afterLayout(view.dom);
     // A timed-out sample (hidden window) measures nothing: it is left out, so `n` falls below LATENCY_SAMPLES.
-    const painted = await afterNextPaint();
-    if (!painted.timedOut) samples.push(painted.at - start);
+    const painted = await afterPaint();
+    if (painted.timedOut) continue;
+    processing.push(laidOut - start);
+    paint.push(painted.at - start);
   }
-  return { position, ...summarise(samples) };
+  return { position, processing: summarise(processing), paint: summarise(paint) };
 }
 
 export async function runSelfTest(
@@ -133,6 +144,10 @@ export async function runSelfTest(
   autosave: Autosave,
   progress: Progress = () => {},
 ): Promise<SelfTestReport> {
+  progress("Cadence d'affichage, document vide");
+  editor.replaceBlocks(editor.document, [{ type: "paragraph" }]);
+  await afterPaint();
+  const displayEmpty = await measureFrameIntervals();
   const paste: PasteResult[] = [];
   for (const fixture of pasteFixtures()) {
     progress(`Collage : ${fixture.source}`);
@@ -140,6 +155,8 @@ export async function runSelfTest(
   }
   progress("Chargement du document de 50 pages");
   const fixture = await loadFixture(editor);
+  progress("Cadence d'affichage, document de 50 pages");
+  const displayFixture = await measureFrameIntervals();
   const latency: LatencyRow[] = [];
   for (const position of LATENCY_POSITIONS) {
     progress(`Latence (${position}) : ${LATENCY_SAMPLES} insertions`);
@@ -147,7 +164,7 @@ export async function runSelfTest(
   }
   autosave.flush();
   return {
-    schema: 1,
+    schema: 2,
     ranAt: new Date().toISOString(),
     userAgent: navigator.userAgent,
     blocknote: __BLOCKNOTE_VERSIONS__,
@@ -156,6 +173,7 @@ export async function runSelfTest(
     paste,
     fixture,
     latency,
+    display: { empty: displayEmpty, fixture: displayFixture },
     autosave: { runs: autosave.runs, p95SerializeMs: summarise(autosave.durations).p95 },
   };
 }

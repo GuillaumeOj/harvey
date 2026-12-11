@@ -106,7 +106,12 @@ describe("paste handler", () => {
     expect(json).toContain("alt");
     const list = editor.document.find((b) => b.type === "bulletListItem");
     expect(list?.children[0]?.type).toBe("bulletListItem");
-    expect(onCapture).toHaveBeenCalledWith(expect.objectContaining({ types: ["text/html", "text/plain"] }));
+    const capture = onCapture.mock.calls[0]?.[0];
+    expect(capture?.types.map((t: { type: string }) => t.type)).toEqual(["text/html", "text/plain"]);
+    expect(capture?.rawHtmlBytes).toBeGreaterThan(capture?.filteredHtmlBytes ?? 0);
+    expect(capture?.filteredHtmlBytes).toBeGreaterThan(0);
+    // The heading, the paragraph and two list items, net of the empty paragraph the paste replaced.
+    expect(capture?.blocksAdded).toBeGreaterThan(0);
   });
 
   it("keeps the plain text, not the raw HTML, when the HTML filters to nothing", () => {
@@ -139,7 +144,9 @@ describe("paste handler", () => {
       const onCapture = vi.fn();
       const editor = makeEditor({ onClipboard: onCapture });
       dispatchTransfer(editor, "paste", { "text/html": table, "text/plain": "x" }, ["text/plain", "Files"]);
-      expect(onCapture).toHaveBeenCalledWith(expect.objectContaining({ types: expect.arrayContaining(["Files"]) }));
+      expect(onCapture).toHaveBeenCalledWith(
+        expect.objectContaining({ types: expect.arrayContaining([{ type: "Files", bytes: 0 }]) }),
+      );
       expect(JSON.stringify(editor.document)).toContain("Honoraires");
     });
 

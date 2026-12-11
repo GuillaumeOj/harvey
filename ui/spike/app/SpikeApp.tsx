@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type AutosaveSnapshot, createAutosave } from "../editor/autosave";
+import { copyText, elideDataUris } from "../editor/clipboard";
 import type { ClipboardCapture } from "../editor/guards";
 import { FILE_DROP_BLOCKED_EVENT } from "../editor/guards";
 import { HarveyEditor } from "../editor/HarveyEditor";
 import type { HarveyEditor as Editor } from "../editor/schema";
 import { SAMPLE_DOCUMENT } from "../fixtures/sample";
 import { attachLiveLatency, type LiveLatency, type LiveLatencySnapshot } from "../perf/live";
+import { afterPaint, type FrameIntervals, measureFrameIntervals } from "../perf/stats";
 import type { SelfTestReport } from "../self-test/report";
 import { loadFixture, runSelfTest } from "../self-test/run";
 import "../spike.css";
-import { DiagnosticPanel, type DragCounts } from "./DiagnosticPanel";
+import { type ClipboardKind, DiagnosticPanel, type DragCounts, type PasteTiming } from "./DiagnosticPanel";
 
 type ThemePreference = "system" | "light" | "dark";
 
@@ -52,6 +54,9 @@ export function SpikeApp() {
   );
   const [latency, setLatency] = useState<LiveLatencySnapshot>({ rows: [], composing: 0, timedOut: 0 });
   const [clipboard, setClipboard] = useState<ClipboardCapture>();
+  const [lastPaste, setLastPaste] = useState<PasteTiming>();
+  const [display, setDisplay] = useState<FrameIntervals>();
+  const [measuringDisplay, setMeasuringDisplay] = useState(false);
   const [showClipboard, setShowClipboard] = useState(false);
   const [rejectedLinks, setRejectedLinks] = useState<string[]>([]);
   const [drags, setDrags] = useState<DragCounts>(NO_DRAGS);
@@ -85,6 +90,44 @@ export function SpikeApp() {
     setStatus(`Lien refusé : « ${href} » (seuls https, mailto, tel et harvey sont autorisés).`);
   }, []);
 
+  // The paste is timed to the next paint before any state is set: re-rendering the panel stays out of the measure.
+  const onClipboard = useCallback((capture: ClipboardCapture) => {
+    void afterPaint().then(({ at, timedOut }) => {
+      const pasteMs = at - capture.startedAt;
+      setClipboard(capture);
+      setLastPaste({
+        filterMs: capture.filterMs,
+        pasteMs,
+        rawHtmlBytes: capture.rawHtmlBytes,
+        filteredHtmlBytes: capture.filteredHtmlBytes,
+        blocksAdded: capture.blocksAdded,
+        timedOut,
+      });
+      const time = timedOut ? "sans rendu" : `en ${Math.round(pasteMs)} ms`;
+      setStatus(`Collage : ${capture.blocksAdded} blocs ${time} (filtre ${Math.round(capture.filterMs)} ms).`);
+    });
+  }, []);
+
+  const copyClipboard = async (kind: ClipboardKind) => {
+    if (!clipboard) return;
+    const text = elideDataUris(kind === "text/html" ? clipboard.html : clipboard.text);
+    setStatus(
+      (await copyText(text))
+        ? `${kind} copié (${text.length} caractères, data: remplacés). Enregistrez-le avec pbpaste.`
+        : `Copie de ${kind} refusée par WebKit.`,
+    );
+  };
+
+  const measureDisplay = async () => {
+    if (measuringDisplay) return;
+    setMeasuringDisplay(true);
+    try {
+      setDisplay(await measureFrameIntervals());
+    } finally {
+      setMeasuringDisplay(false);
+    }
+  };
+
   const emptyDocument = () => {
     const editor = editorRef.current;
     if (!editor) return;
@@ -117,6 +160,7 @@ export function SpikeApp() {
     try {
       const result = await runSelfTest(editor, autosave, setStatus);
       setReport(result);
+      setDisplay(result.display.fixture);
       const failed = result.paste.filter((paste) => !paste.pass).map((paste) => paste.source);
       setStatus(
         `Vérifications terminées : ${result.csp.violations.length} violation(s) CSP, collages en échec : ${failed.length > 0 ? failed.join(", ") : "aucun"}.`,
@@ -132,12 +176,11 @@ export function SpikeApp() {
 
   const copyReport = async () => {
     if (!reportText) return;
-    try {
-      await navigator.clipboard.writeText(reportText);
-      setStatus("Rapport copié dans le presse-papiers.");
-    } catch {
-      setStatus("Copie refusée : sélectionnez le texte du rapport et copiez-le avec ⌘C.");
-    }
+    setStatus(
+      (await copyText(reportText))
+        ? "Rapport copié dans le presse-papiers."
+        : "Copie refusée : sélectionnez le texte du rapport et copiez-le avec ⌘C.",
+    );
   };
 
   return (
@@ -197,7 +240,7 @@ export function SpikeApp() {
             initialContent={SAMPLE_DOCUMENT}
             onReady={onReady}
             onChange={autosave.schedule}
-            onClipboard={setClipboard}
+            onClipboard={onClipboard}
             onLinkRejected={onLinkRejected}
           />
         </main>
@@ -206,8 +249,13 @@ export function SpikeApp() {
             id="spike-diagnostic"
             latency={latency}
             onResetLatency={() => liveRef.current?.reset()}
+            display={display}
+            measuringDisplay={measuringDisplay}
+            onMeasureDisplay={measureDisplay}
             autosave={autosaveSnapshot}
             clipboard={clipboard}
+            lastPaste={lastPaste}
+            onCopyClipboard={copyClipboard}
             showClipboard={showClipboard}
             rejectedLinks={rejectedLinks}
             drags={drags}

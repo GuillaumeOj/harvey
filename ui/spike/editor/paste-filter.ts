@@ -5,7 +5,7 @@
  * Two passes:
  * 1. normalise — turn presentational markup into structure before attributes are dropped: `<style>` class rules and
  *    inline `style` → b/i/u/s tags (Google Docs, Apple HTML), Word `mso-list` paragraphs → nested ul/ol, Google Docs
- *    checklists and ul-inside-ul nesting, h4–h6 → h3, images → their alt text;
+ *    checklists and ul-inside-ul nesting, h4–h6 → h3, images → their alt text, runs of empty paragraphs → one;
  * 2. allowlist walk — only the tags and attributes below survive; links keep their `href` only when its scheme is in
  *    `ALLOWED_LINK_SCHEMES`.
  */
@@ -361,6 +361,36 @@ function normaliseCellParagraphs(doc: Document): void {
   }
 }
 
+/** A paragraph that shows nothing: only spaces, `&nbsp;`, `<br>` and empty inline wrappers (Word's `_Hlk` anchors). */
+function isEmptyParagraph(node: Node | null): boolean {
+  if (!(node instanceof Element) || node.tagName.toLowerCase() !== "p") return false;
+  if (node.querySelector("input, hr, table, ul, ol, pre")) return false;
+  return !(node.textContent ?? "").replace(/[\s\u00a0]/g, "");
+}
+
+function nextSignificant(node: Node): Node | null {
+  let next = node.nextSibling;
+  while (next && isBlank(next)) next = next.nextSibling;
+  return next;
+}
+
+/**
+ * Word for Mac (through WebKit) separates sections with empty `<p> </p>` spacers, and its leading image becomes an
+ * empty paragraph once dropped: each would be an empty block. A run of empty paragraphs keeps one (a blank line the
+ * author meant); empty paragraphs at the start or end of their container are dropped (they would only add a blank
+ * block around the pasted content). Runs after the images are gone and the cells are flattened.
+ */
+function collapseEmptyParagraphs(doc: Document): void {
+  const empties = Array.from(doc.body.querySelectorAll("p")).filter(isEmptyParagraph);
+  for (const p of empties) {
+    const prev = previousSignificant(p);
+    if (prev === null || isEmptyParagraph(prev)) p.remove();
+  }
+  for (const p of empties.reverse()) {
+    if (p.isConnected && nextSignificant(p) === null) p.remove();
+  }
+}
+
 function isSignificant(node: Node | null): boolean {
   return node !== null && !isBlank(node);
 }
@@ -422,6 +452,7 @@ export function filterPastedHtml(html: string): string {
   normaliseListShapes(doc);
   normaliseHeadingsAndMedia(doc);
   normaliseCellParagraphs(doc);
+  collapseEmptyParagraphs(doc);
   sanitiseNode(doc.body);
   return doc.body.innerHTML.trim();
 }
