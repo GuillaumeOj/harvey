@@ -12,8 +12,9 @@
 //! free only exists after a crash (or a guard dropped with no runtime): clients treat it as maintenance until
 //! [`recover`] (app startup) resets it.
 //!
-//! This module holds the shared types and helpers, and the client side ([`ManagedDb`], no feature gate). The holder (`MaintenanceGuard`, `recover`) is behind the feature
-//! `maintenance-holder`; [`MaintenanceHooks`] (the migration runner's hooks) behind `migrate`.
+//! This module holds the shared types and helpers, and the client side ([`ManagedDb`], no feature gate). The holder
+//! (`MaintenanceGuard`, `recover`) is behind the feature `maintenance-holder`; [`MaintenanceHooks`] (the migration
+//! runner's hooks) behind `migrate`.
 
 use std::fs::{File, TryLockError};
 use std::io::ErrorKind;
