@@ -59,8 +59,8 @@ async fn log(
 }
 
 #[tokio::test]
-async fn migrates_from_empty_to_version_1() {
-    assert_eq!(LATEST_SCHEMA_VERSION, 1);
+async fn migrates_from_empty_to_the_latest_version() {
+    assert!(LATEST_SCHEMA_VERSION >= 1);
     assert_eq!(MIGRATIONS[0].name, "base");
     let tmp = tempfile::tempdir().unwrap();
     let db = open_app(tmp.path(), LATEST_SCHEMA_VERSION).await;
@@ -68,14 +68,14 @@ async fn migrates_from_empty_to_version_1() {
         run(&db, &NoopHooks).await.unwrap(),
         MigrationOutcome::Migrated {
             from: 0,
-            to: 1,
-            applied: vec![1]
+            to: LATEST_SCHEMA_VERSION,
+            applied: (1..=LATEST_SCHEMA_VERSION).collect()
         }
     );
     db.close().await;
 
     let (version, names) = observe(tmp.path()).await;
-    assert_eq!(version, 1);
+    assert_eq!(version, LATEST_SCHEMA_VERSION);
     for table in ["change_log", "maintenance", "settings", "user"] {
         assert!(names.iter().any(|n| n == table), "{table} in {names:?}");
     }
@@ -95,9 +95,10 @@ async fn every_table_is_strict() {
         .fetch_all(&mut c)
         .await
         .unwrap();
-    let mut seen: Vec<String> = rows.iter().map(|r| r.get::<String, _>(0)).collect();
-    seen.sort();
-    assert_eq!(seen, ["change_log", "maintenance", "settings", "user"]);
+    let seen: Vec<String> = rows.iter().map(|r| r.get::<String, _>(0)).collect();
+    for table in ["change_log", "maintenance", "settings", "user"] {
+        assert!(seen.iter().any(|n| n == table), "{table} in {seen:?}");
+    }
     for r in rows {
         assert_eq!(
             r.get::<i64, _>(1),
