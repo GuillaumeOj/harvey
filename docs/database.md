@@ -63,6 +63,52 @@ list (`matter.reference`) when it is made of identifiers only. It never holds a 
 the original `sqlx::Error` is dropped on conversion, and I/O errors keep their `ErrorKind` only. `Busy` maps to
 `AppError::Storage` in #34.
 
+## Ids and time
+
+### Ids
+
+Every row id is an `id::Id`: a UUIDv7 (`Id::new()`, from the system time, monotonic within a process). Typed code
+uses `EntityId<T>`, the same id tagged with its entity, so a `UserId` (`EntityId<User>`) cannot be passed where
+another entity's id is expected. Each entity has a marker type in `harvey_db::id` implementing `Entity`
+(`NAME` = table name); `Debug` prints `user:0190a5c0-…`.
+
+There is **one text form**, everywhere (SQLite `TEXT`, serde, `Display`, TypeScript `string`): lowercase, hyphenated,
+36 characters. Parsing (`FromStr`, SQLite decode, serde) is strict: only that form of a version 7 UUID with the RFC
+4122 variant. Uppercase, braces, URN, unhyphenated, nil, max and other versions are refused with `IdError`, which never
+holds the input text (it may come from a URL). `SEEDED_USER_ID` (`0190a5c0-0000-7000-8000-000000000001`) is v1's
+only user: every `created_by` / `updated_by` written by v1 code.
+
+### Instants and dates
+
+| Type | Columns | Text form | Range |
+| --- | --- | --- | --- |
+| `time::UtcInstant` | `*_at` | `2026-03-29T01:00:00.000Z` (24 characters, `Z` only) | `0001-01-01T00:00:00.000Z` to `9999-12-30T22:00:00.999Z` |
+| `time::LocalDate` | `*_date` | `2026-03-29` | years 0001–9999 |
+
+`UtcInstant` is always truncated to the millisecond, toward the past (`from_timestamp`), so a value compares the same
+in memory and as stored text. Both forms are fixed width: comparing the texts, in SQL or in Rust, gives the
+chronological order. Parsing is strict (exact shape, real date and time, no leap second); `TimeError` holds no input.
+`local_date_of(instant, &tz)` is the calendar date of an instant in a zone: a time entry belongs to the local date of
+its start.
+
+**One implementation**: these types are the only place where instants and dates are formatted or parsed. No crate
+writes them with `format!` or `strftime`. They store as `TEXT`, serialize as JSON strings and export as `string`.
+
+### The clock
+
+Code that needs "now" or "today" takes a `time::Clock` (`Arc<dyn Clock>`), never `Timestamp::now()`:
+
+- `now()` is a `UtcInstant` (already truncated), `time_zone()` the user's zone, `today()` = `local_date_of(now, zone)`.
+- `SystemClock`: system time, and `TimeZone::system()` read on each call (jiff notices a changed system zone; an unknown
+  zone gives UTC).
+- `FakeClock`, behind the feature `test-util` (dev-dependencies only, checked by `tests/migrate_gate.rs`: no shipped package's feature graph has it): clones share their state, so a test keeps a
+  handle while the code under test holds `Arc<dyn Clock>`. Zone `Europe/Paris` by default. `set`, `advance` (negative
+  allowed), `set_time_zone`, and `at_local` / `set_local("2026-10-25T02:30:00")`, which resolve a local time with jiff's
+  `compatible` rule: in a DST gap the later reading, in a fold the earlier instant.
+- `time::fixtures` (same feature): `paris()`, the 2026 DST start (`DST_START`, `DST_START_GAP_0230`) and end
+  (`DST_END`, `DST_END_FOLD_0230_FIRST` / `_SECOND`), and `MIDNIGHT_CROSSINGS` (local midnights in winter, summer and
+  on both DST nights). Their tests check each constant against the time zone database.
+
 ## Migrations
 
 The files and their rules are in [`schema.md`](schema.md). `harvey_db::LATEST_SCHEMA_VERSION` and `Migration` are
