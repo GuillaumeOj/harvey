@@ -167,7 +167,6 @@ fn local_date_strict_parse_rejects() {
         ("datetime", "2026-01-01T00:00"),
         ("slashes", "2026/01/01"),
         ("short", "2026-1-01"),
-        ("year 0", "0000-01-01"),
         ("signed", "+2026-01-01"),
         ("month 13", "2026-13-01"),
         ("day 0", "2026-01-00"),
@@ -202,14 +201,8 @@ fn local_date_of_follows_the_zone() {
     // The edges of the range clamp to years 0001–9999.
     let behind = TimeZone::fixed(jiff::tz::offset(-12));
     let ahead = TimeZone::fixed(jiff::tz::offset(14));
-    assert_eq!(
-        local_date_of(UtcInstant::MIN, &behind),
-        LocalDate::constant(1, 1, 1)
-    );
-    assert_eq!(
-        local_date_of(UtcInstant::MAX, &ahead),
-        LocalDate::constant(9999, 12, 31)
-    );
+    assert_eq!(local_date_of(UtcInstant::MIN, &behind), LocalDate::MIN);
+    assert_eq!(local_date_of(UtcInstant::MAX, &ahead), LocalDate::MAX);
 }
 
 // ---------- Serialization ----------

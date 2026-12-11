@@ -82,9 +82,7 @@ impl UtcInstant {
         if !(MIN_MS..=MAX_MS).contains(&ms) {
             return Err(TimeError::OutOfRange);
         }
-        Timestamp::from_millisecond(ms)
-            .map(Self)
-            .map_err(|_| TimeError::OutOfRange)
+        Ok(Self::from_millisecond_unchecked(ms))
     }
 
     /// The jiff timestamp, for arithmetic.
@@ -112,18 +110,8 @@ impl UtcInstant {
 impl fmt::Display for UtcInstant {
     /// The canonical form, `YYYY-MM-DDTHH:MM:SS.sssZ`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let dt = TimeZone::UTC.to_datetime(self.0);
-        write!(
-            f,
-            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-            dt.year(),
-            dt.month(),
-            dt.day(),
-            dt.hour(),
-            dt.minute(),
-            dt.second(),
-            dt.millisecond()
-        )
+        // jiff writes a 4-digit year in years 0001–9999 and exactly the requested 3 fraction digits.
+        write!(f, "{:.3}", self.0)
     }
 }
 
@@ -160,10 +148,11 @@ impl FromStr for UtcInstant {
             i32::from(ms) * NANOS_PER_MS,
         )
         .map_err(|_| TimeError::Format)?;
-        TimeZone::UTC
+        // A real date-time jiff cannot place (after `MAX`) is out of range, like one before year 0001.
+        let ts = TimeZone::UTC
             .to_timestamp(dt)
-            .map(Self)
-            .map_err(|_| TimeError::Format)
+            .map_err(|_| TimeError::OutOfRange)?;
+        Self::from_timestamp(ts)
     }
 }
 
@@ -174,6 +163,11 @@ text_value!(UtcInstant, "an instant as YYYY-MM-DDTHH:MM:SS.sssZ");
 pub struct LocalDate(Date);
 
 impl LocalDate {
+    /// The earliest date: `0001-01-01`.
+    pub const MIN: Self = Self::constant(MIN_YEAR, 1, 1);
+    /// The latest date: `9999-12-31`.
+    pub const MAX: Self = Self::constant(MAX_YEAR, 12, 31);
+
     /// A const date, for constants. Const evaluation fails on an invalid date or a year outside 0001–9999.
     #[must_use]
     pub const fn constant(year: i16, month: i8, day: i8) -> Self {
@@ -204,13 +198,7 @@ impl LocalDate {
 impl fmt::Display for LocalDate {
     /// The canonical form, `YYYY-MM-DD`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{:04}-{:02}-{:02}",
-            self.0.year(),
-            self.0.month(),
-            self.0.day()
-        )
+        fmt::Display::fmt(&self.0, f)
     }
 }
 
@@ -219,7 +207,7 @@ impl FromStr for LocalDate {
 
     /// Strict: exactly `YYYY-MM-DD`, a real date, years 0001–9999.
     fn from_str(s: &str) -> Result<Self, TimeError> {
-        parse_date(s.as_bytes()).map(Self)
+        parse_date(s.as_bytes()).and_then(Self::from_date)
     }
 }
 
@@ -227,14 +215,12 @@ text_value!(LocalDate, "a date as YYYY-MM-DD");
 
 /// The calendar date of `instant` in `tz`: a time entry belongs to the local date of its start.
 ///
-/// The result is clamped to years 0001–9999: only the first and last hours of the range can fall outside it.
+/// [`UtcInstant::MAX`] reads year 9999 or earlier in every zone, but [`UtcInstant::MIN`] reads year 0000 in a zone
+/// behind UTC: that first day is clamped to [`LocalDate::MIN`].
 #[must_use]
 pub fn local_date_of(instant: UtcInstant, tz: &TimeZone) -> LocalDate {
     let date = tz.to_datetime(instant.0).date();
-    LocalDate(date.clamp(
-        LocalDate::constant(MIN_YEAR, 1, 1).0,
-        LocalDate::constant(MAX_YEAR, 12, 31).0,
-    ))
+    LocalDate(date.max(LocalDate::MIN.0))
 }
 
 /// The source of "now" and of the user's time zone.
@@ -276,7 +262,7 @@ impl Clock for SystemClock {
     }
 }
 
-/// `YYYY-MM-DD` (exactly 10 bytes) as a date in years 0001–9999.
+/// `YYYY-MM-DD` (exactly 10 bytes) as a date; the range check is the caller's.
 fn parse_date(b: &[u8]) -> Result<Date, TimeError> {
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
         return Err(TimeError::Format);
@@ -284,9 +270,6 @@ fn parse_date(b: &[u8]) -> Result<Date, TimeError> {
     let field = |range| digits(b, range).ok_or(TimeError::Format);
     let (year, month, day) = (field(0..4)?, field(5..7)?, field(8..10)?);
     let year = i16::try_from(year).map_err(|_| TimeError::Format)?;
-    if year < MIN_YEAR {
-        return Err(TimeError::Format);
-    }
     Date::new(year, narrow(month)?, narrow(day)?).map_err(|_| TimeError::Format)
 }
 

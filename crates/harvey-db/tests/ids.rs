@@ -34,7 +34,6 @@ fn seeded_user_id_is_a_v7() {
     assert!(SEEDED_USER_ID.id().is_v7());
     assert_eq!(SEEDED_USER_ID.to_string(), SEEDED);
     assert_eq!(SEEDED.parse::<UserId>().unwrap(), SEEDED_USER_ID);
-    assert_eq!(SEEDED_USER_ID.id().as_uuid().get_version_num(), 7);
 }
 
 #[test]

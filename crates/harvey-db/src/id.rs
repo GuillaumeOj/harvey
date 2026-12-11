@@ -19,15 +19,6 @@ use uuid::Uuid;
 
 use crate::text_value::text_value;
 
-/// Length of the canonical text form.
-const TEXT_LEN: usize = 36;
-/// Byte offsets of the hyphens in the canonical text form.
-const HYPHENS: [usize; 4] = [8, 13, 18, 23];
-/// Byte offset of the version digit.
-const VERSION_AT: usize = 14;
-/// Byte offset of the digit that carries the variant bits.
-const VARIANT_AT: usize = 19;
-
 /// Why a text is not a canonical UUIDv7. Holds no part of the input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum IdError {
@@ -65,12 +56,6 @@ impl Id {
         Self(Uuid::from_u128(value))
     }
 
-    /// The underlying UUID.
-    #[must_use]
-    pub const fn as_uuid(&self) -> &Uuid {
-        &self.0
-    }
-
     /// Whether this id is a UUIDv7 with the RFC 4122 variant (what parsing accepts).
     #[must_use]
     pub fn is_v7(&self) -> bool {
@@ -97,26 +82,17 @@ impl FromStr for Id {
 
     /// Strict: only the canonical form of a UUIDv7 with the RFC 4122 variant.
     fn from_str(s: &str) -> Result<Self, IdError> {
-        let bytes = s.as_bytes();
-        if bytes.len() != TEXT_LEN {
+        // uuid accepts every text form; only the one it would write itself (lowercase, hyphenated) is canonical.
+        let uuid = Uuid::try_parse_ascii(s.as_bytes()).map_err(|_| IdError::Format)?;
+        if uuid.hyphenated().encode_lower(&mut Uuid::encode_buffer()) != s {
             return Err(IdError::Format);
         }
-        for (i, &b) in bytes.iter().enumerate() {
-            let ok = if HYPHENS.contains(&i) {
-                b == b'-'
-            } else {
-                matches!(b, b'0'..=b'9' | b'a'..=b'f')
-            };
-            if !ok {
-                return Err(IdError::Format);
-            }
+        let id = Self(uuid);
+        if id.is_v7() {
+            Ok(id)
+        } else {
+            Err(IdError::Version)
         }
-        if bytes[VERSION_AT] != b'7' || !matches!(bytes[VARIANT_AT], b'8' | b'9' | b'a' | b'b') {
-            return Err(IdError::Version);
-        }
-        Uuid::try_parse_ascii(bytes)
-            .map(Self)
-            .map_err(|_| IdError::Format)
     }
 }
 
