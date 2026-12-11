@@ -63,7 +63,8 @@ impl UtcInstant {
 
     /// A const instant from milliseconds since the Unix epoch, for constants.
     ///
-    /// Nothing is checked at run time: the value must lie in `MIN..=MAX`; const evaluation fails otherwise.
+    /// The value must lie in `MIN..=MAX`: a value outside it fails const evaluation (a compile error in a constant)
+    /// and panics when the function is called at run time.
     #[must_use]
     #[allow(clippy::cast_possible_truncation)] // `rem_euclid(1000)` is in 0..1000
     pub const fn from_millisecond_unchecked(ms: i64) -> Self {

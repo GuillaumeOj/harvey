@@ -352,10 +352,7 @@ fn system_clock_smoke() {
     );
     assert_eq!(clock.time_zone(), TimeZone::system());
     let today = clock.today();
-    assert!(
-        today == local_date_of(now, &TimeZone::system())
-            || today > local_date_of(now, &TimeZone::system())
-    );
+    assert!(today >= local_date_of(now, &TimeZone::system()));
     let shared: Arc<dyn Clock> = Arc::new(SystemClock);
     assert!(shared.now() >= now);
 }
