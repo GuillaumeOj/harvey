@@ -156,15 +156,14 @@ async fn up_to_date_calls_no_hook() {
 async fn embedded_set_runs() {
     let tmp = tempfile::tempdir().unwrap();
     let db = open_app(tmp.path(), harvey_db::LATEST_SCHEMA_VERSION).await;
-    let outcome = run(&db, &NoopHooks).await.unwrap();
-    if harvey_db::LATEST_SCHEMA_VERSION == 0 {
-        assert_eq!(outcome, MigrationOutcome::UpToDate { version: 0 });
-    } else {
-        assert!(matches!(
-            outcome,
-            MigrationOutcome::Migrated { from: 0, .. }
-        ));
-    }
+    assert_eq!(
+        run(&db, &NoopHooks).await.unwrap(),
+        MigrationOutcome::Migrated {
+            from: 0,
+            to: harvey_db::LATEST_SCHEMA_VERSION,
+            applied: (1..=harvey_db::LATEST_SCHEMA_VERSION).collect(),
+        }
+    );
     assert_eq!(db.status(), OpenStatus::Ready);
     db.close().await;
 }

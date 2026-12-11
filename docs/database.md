@@ -101,7 +101,7 @@ Code that needs "now" or "today" takes a `time::Clock` (`Arc<dyn Clock>`), never
 - `now()` is a `UtcInstant` (already truncated), `time_zone()` the user's zone, `today()` = `local_date_of(now, zone)`.
 - `SystemClock`: system time, and `TimeZone::system()` read on each call (jiff notices a changed system zone; an unknown
   zone gives UTC).
-- `FakeClock`, behind the feature `test-util` (dev-dependencies only): clones share their state, so a test keeps a
+- `FakeClock`, behind the feature `test-util` (dev-dependencies only, checked by `tests/migrate_gate.rs`: no shipped package's feature graph has it): clones share their state, so a test keeps a
   handle while the code under test holds `Arc<dyn Clock>`. Zone `Europe/Paris` by default. `set`, `advance` (negative
   allowed), `set_time_zone`, and `at_local` / `set_local("2026-10-25T02:30:00")`, which resolve a local time with jiff's
   `compatible` rule: in a DST gap the later reading, in a fold the earlier instant.

@@ -336,7 +336,9 @@ proptest! {
 
 #[test]
 fn system_clock_smoke() {
+    // No ordering between reads: the wall clock may step (NTP) or the system zone change between them.
     let clock = SystemClock;
+    let tz = TimeZone::system();
     let before = Timestamp::now();
     let now = clock.now();
     let after = Timestamp::now();
@@ -345,19 +347,16 @@ fn system_clock_smoke() {
         0,
         "ms-truncated"
     );
-    assert!(now.as_timestamp() <= after);
-    assert!(
-        before.duration_since(now.as_timestamp()) < MS,
-        "truncation loses less than 1 ms"
-    );
-    assert_eq!(clock.time_zone(), TimeZone::system());
+    let window = SignedDuration::from_secs(5);
+    assert!(now.as_timestamp().duration_since(before).abs() < window);
+    assert!(now.as_timestamp().duration_since(after).abs() < window);
     let today = clock.today();
     assert!(
-        today == local_date_of(now, &TimeZone::system())
-            || today > local_date_of(now, &TimeZone::system())
+        [before, after]
+            .into_iter()
+            .any(|t| today == local_date_of(UtcInstant::from_timestamp(t).unwrap(), &tz)),
+        "today() is the local date of one of the reads"
     );
-    let shared: Arc<dyn Clock> = Arc::new(SystemClock);
-    assert!(shared.now() >= now);
 }
 
 #[test]
