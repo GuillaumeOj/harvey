@@ -21,6 +21,8 @@ e2e = ["fake-platform", "tauri/custom-protocol", "dep:tauri-plugin-wdio-webdrive
 [dependencies]
 # `migrate`: only Harvey.app runs the migration runner (harvey-db tests/migrate_gate.rs).
 harvey-core = { workspace = true, features = ["migrate"] }
+# `read_only_pool`, `DataDir` and `DbError` for the change feed and the startup sequence.
+harvey-db = { workspace = true }
 harvey-swift-bridge = { workspace = true }
 paste = { workspace = true }
 serde = { workspace = true }
@@ -29,8 +31,13 @@ specta = { workspace = true }
 tauri = { workspace = true }
 tauri-plugin-wdio-webdriver = { workspace = true, optional = true }
 tauri-specta = { workspace = true }
+# Change feed (interval, pause gate) and the startup result.
+tokio = { workspace = true, features = ["time", "sync", "rt", "macros"] }
+sqlx = { workspace = true }
+tracing = { workspace = true }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 # Bindings are exported by a test only, never at app start-up.
 serde_json = { workspace = true }
 specta-typescript = { workspace = true }
