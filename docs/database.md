@@ -16,7 +16,8 @@ The home directory comes from the password database, never `$HOME`. A directory 
 (`~/Library/Mobile Documents`, also through a symlink) is refused with `DbError::DataDirInICloud` (FR-129).
 `DataDir::from_path` applies the same checks to an explicit path (the widget's App Group URL, tests).
 The Team ID and `dev-ids` are explained in [`dev-setup.md`](dev-setup.md). Next to `harvey.sqlite` the type gives the paths of
-`maintenance.lock`, `harvey-app.lock`, `snapshots/` and `high-water-mark.json`; nothing creates them yet.
+`maintenance.lock`, `harvey-app.lock`, `snapshots/` and `high-water-mark.json`. Only `maintenance.lock` is created
+so far, by the [maintenance holder](#maintenance-lock-and-generation); nothing creates the others yet.
 `LocalDir` (`HARVEY_LOCAL_DIR`, else `~/Library/Application Support/com.harvey[.dev]/`) holds device-local settings.
 
 ## Opening it
@@ -161,7 +162,8 @@ let outcome = harvey_core::migrate::run(&db, &hooks).await?;   // UpToDate { ver
 7. On success `db.status()` becomes `Ready`. Logs hold versions and error keys only.
 
 The hooks are async (`HookFuture`, a boxed future, so `&dyn MigrationHooks` works). `NoopHooks` does nothing; it is
-used until the maintenance lock (#35) and the encrypted snapshot (#64) implement the trait.
+used in tests. `MaintenanceHooks` (#35) takes the [maintenance lock](#maintenance-lock-and-generation) for the run; the
+encrypted snapshot (#64) will plug into it.
 
 ### Errors
 
@@ -184,3 +186,87 @@ screen is #36.
 migrations `1..=k` with `NoopHooks`. A schema test inserts rows written against version `k`, runs the runner to the
 latest version and checks the rows survive, for every `k`. Fixture sets for the runner's own tests live in
 `crates/harvey-db/tests/fixtures/migrations/<set>/`, named like real migrations.
+
+## Maintenance lock and generation
+
+Migrations and restores rewrite the shared file while `harvey-mcp` and the widget may be using it. Module
+`harvey_db::maintenance` (#35) keeps them apart with two signals:
+
+- **The lock.** An advisory `flock(2)` on `<data dir>/maintenance.lock` (std `File::try_lock`). Harvey.app holds it
+  exclusively for the whole operation; everyone else only probes it with a shared lock released at once. The kernel
+  releases it when its holder dies, even on `SIGKILL`. It is per open file description, so a second open in the same
+  process is refused too. The file's existence means nothing: the holder creates it (`0600`) when missing; a client
+  opens it read-only, and a missing file means "not in maintenance".
+- **The row.** `maintenance.state` says which operation runs (`migrating`, `restoring`), and
+  `maintenance.generation` goes up by one at the end of every migration and restore. See
+  [`schema.md`](schema.md#maintenance).
+
+**Ordering invariant.** The holder takes the lock *before* it writes the non-idle state, and writes `state = 'idle'`
+with the bump *before* it releases the lock. So a non-idle row with the lock free (a **stale row**) only exists after
+a crash, or a guard dropped with no Tokio runtime. Clients treat a stale row as maintenance too, until the app
+recovers it.
+
+### Holder (feature `maintenance-holder`, Harvey.app only)
+
+`migrate` enables `maintenance-holder`; `tests/migrate_gate.rs` checks that `harvey-mcp`, `harvey-ffi` and
+`harvey-bench` never get it.
+
+- `MaintenanceGuard::acquire(data_dir, db, op, clock)` takes the exclusive lock without blocking (held → `Maintenance`).
+  A client's probe holds the lock for microseconds, so the attempt is retried for up to 50 ms before giving up. Then,
+  in one `BEGIN IMMEDIATE` transaction, it reads `generation_before` and sets `state = op`, `started_at` and
+  `updated_at` from the clock. If that write fails, the lock is released.
+- `finish()` writes `generation = max(generation_before, current) + 1`, `state = 'idle'`, `started_at = NULL` as an
+  upsert (a restored row with an older generation or a non-idle state, or a missing row, is re-asserted), then
+  releases the lock, and returns the new generation. On a write error the lock is still released; the row is left
+  for recovery.
+- **`Drop` without `finish`** is a safety net. Inside a Tokio runtime, a spawned task does the `finish` write and only
+  then closes the file. With no runtime only the file is closed, and the row stays non-idle until recovery. Call
+  `finish()` on success and on error.
+- `recover(data_dir, db, clock)` runs at app startup, before migrating (#36). It takes the lock without blocking. If
+  the row says `migrating` or `restoring`, it logs it, resets the row to idle and bumps the generation
+  (`Recovered(op)`); otherwise it returns `Clean`.
+- `MaintenanceHooks` (feature `migrate`) holds a guard between the runner's `acquire_maintenance` and
+  `release_maintenance`; release calls `finish()`.
+
+### Client (`ManagedDb`, no feature gate)
+
+`harvey-mcp`, the widget and the app's own service pools open the database through `ManagedDb::open(config)`.
+It opens the `Db` and runs `check()` once (so it fails with `Maintenance` during maintenance). Before each operation,
+`check()`:
+
+1. probes the lock (shared, non-blocking, released at once): held → `Maintenance`;
+2. runs one query on the reader pool, `SELECT state, generation FROM maintenance WHERE id = 1`: not idle →
+   `Maintenance`. A missing row counts as idle at generation 0;
+3. when the generation differs from the one its `Db` was opened at, closes that `Db` and opens a new one through
+   `Db::open` with the same config, so `user_version` is checked again. Client role: `SchemaMismatch` and
+   `NotInitialised` come straight from the factory. App role: a database that needs a migration is refused with
+   `SchemaMismatch { found: from, expected: latest_version }`; a `ManagedDb` never migrates.
+
+It returns the `Db` (`Arc<Db>`) to run the operation on. An async mutex makes concurrent callers reconnect once, and
+the generation is stored only after a successful reopen. If the reopen fails, no `Db` is kept: every later `check()`
+tries again and returns that error until the database is usable, so nothing runs on a closed pool.
+
+`status()` is for the app UI: `Held(op)` when the lock is held (`Migration` if the row cannot be read) or the row is
+not idle, else `Idle`. It never reconnects. `generation()` is the last generation seen; `close()` closes the pools
+(a later `check()` opens them again).
+
+The app's own `ManagedDb` also sees `Maintenance` while the app holds the guard. The migration runner and the restore
+engine work on a plain `Db`.
+
+Between the probe and the operation a holder may take the lock. The operation then meets SQLite's own locking
+(`BEGIN EXCLUSIVE` for migrations, the backup API's lock for restores), and the next `check()` reports maintenance.
+
+**Why not `PRAGMA data_version`.** It changes on every commit by another connection, so it cannot tell "someone
+wrote a row" from "the file was replaced or the schema changed". The generation changes only when a migration or a
+restore ends.
+
+Logs go to stderr with the `harvey-db:` prefix: operation names and generation numbers only, never paths or values.
+`Display` and `Debug` of every type here hold no path or value.
+
+### Testing
+
+`crates/harvey-db/tests/maintenance_holder.rs` covers the holder in process. `tests/maintenance.rs` covers the
+client against a holder in a real child process. The test binary re-runs itself on one hidden test
+(`--exact child_process_role --ignored`), with an env var choosing the role. The child prints a ready line once it
+holds the guard; the parent waits on that line (with a deadline, never a fixed sleep), then either closes the
+child's stdin to make it call `finish()`, or kills it with `SIGKILL`.
