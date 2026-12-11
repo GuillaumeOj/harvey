@@ -1,0 +1,250 @@
+//! The holder side (feature `maintenance-holder`, Harvey.app only): [`MaintenanceGuard`] and [`recover`].
+//!
+//! Both keep the ordering invariant of the module: lock, then row; row back to idle with the bump, then unlock.
+
+use std::fmt;
+use std::fs::File;
+use std::sync::Arc;
+
+use sqlx::{SqliteConnection, SqlitePool};
+
+use super::{
+    Generation, MaintenanceOp, MaintenanceStatus, lock_exclusive, log, open_for_holder, read_row,
+};
+use crate::connect::Db;
+use crate::error::DbError;
+use crate::paths::DataDir;
+use crate::time::{Clock, UtcInstant};
+use crate::tx::{RetryPolicy, write_on};
+
+/// Holds the maintenance lock and the row's non-idle state for one migration or restore.
+///
+/// Call [`finish`](Self::finish) when the operation ends, on success and on error. Dropping the guard without it is a
+/// best-effort safety net: inside a Tokio runtime, a spawned task does the `finish` write and only then releases the
+/// lock; with no runtime the lock is released and the row stays non-idle until [`recover`].
+pub struct MaintenanceGuard {
+    /// `None` once `finish` or `Drop` took it.
+    held: Option<Held>,
+    op: MaintenanceOp,
+    generation_before: Generation,
+}
+
+/// What the guard owns while it holds the lock. The lock is the `File`: closing it releases the `flock`.
+struct Held {
+    file: File,
+    writer: SqlitePool,
+    retry: RetryPolicy,
+    clock: Arc<dyn Clock>,
+}
+
+impl Held {
+    /// Writes the row back to idle with the bump, then (success or error) releases the lock: in that order.
+    async fn release(self, before: Generation) -> Result<Generation, DbError> {
+        let now = self.clock.now();
+        let written = write_on(&self.writer, &self.retry, async move |c| {
+            write_idle(c, before, now).await
+        })
+        .await;
+        // Closing the file releases the flock too; unlock first so the release does not wait on the close.
+        let _ = self.file.unlock();
+        drop(self.file);
+        written
+    }
+}
+
+impl MaintenanceGuard {
+    /// Creates the lock file (`0600`) if missing and takes the exclusive lock without blocking (held by another
+    /// process or another open of the file → `Maintenance`). Then, in one `BEGIN IMMEDIATE` transaction, reads
+    /// `generation_before` and sets `state = op`, `started_at = now`, `updated_at = now`. If that write fails, the
+    /// lock is released and the error returned.
+    ///
+    /// On a database that has no `maintenance` table yet (version 0, before the first migration), only the lock is
+    /// taken: `generation_before` is 0, and no client can open such a database anyway (`NotInitialised`).
+    pub async fn acquire(
+        data_dir: &DataDir,
+        db: &Db,
+        op: MaintenanceOp,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self, DbError> {
+        let file = open_for_holder(data_dir)?;
+        lock_exclusive(&file)?;
+        let now = clock.now();
+        let marked = crate::tx::write(db, async move |c| mark_held(c, op, now).await).await;
+        let generation_before = match marked {
+            Ok(g) => g,
+            Err(e) => {
+                let _ = file.unlock();
+                return Err(e);
+            }
+        };
+        Ok(Self {
+            held: Some(Held {
+                file,
+                writer: db.writer.clone(),
+                retry: db.retry.clone(),
+                clock,
+            }),
+            op,
+            generation_before,
+        })
+    }
+
+    #[must_use]
+    pub fn op(&self) -> MaintenanceOp {
+        self.op
+    }
+
+    #[must_use]
+    pub fn generation_before(&self) -> Generation {
+        self.generation_before
+    }
+
+    /// Writes `generation = max(before, current) + 1`, `state = 'idle'`, `started_at = NULL`, `updated_at = now` as an
+    /// upsert (a restored row with an older generation or a non-idle state, or a missing row, is re-asserted), then
+    /// releases the lock. Returns the new generation.
+    ///
+    /// On a write error the lock is still released and the error returned; the row is left for [`recover`]. With no
+    /// `maintenance` table (a failed first migration) nothing is written and `generation_before` is returned.
+    pub async fn finish(mut self) -> Result<Generation, DbError> {
+        match self.held.take() {
+            Some(held) => held.release(self.generation_before).await,
+            None => Ok(self.generation_before),
+        }
+    }
+}
+
+impl Drop for MaintenanceGuard {
+    fn drop(&mut self) {
+        let Some(held) = self.held.take() else {
+            return;
+        };
+        let (op, before) = (self.op.name(), self.generation_before.0);
+        log(&format!(
+            "{op} guard dropped without finish (generation {before})"
+        ));
+        match tokio::runtime::Handle::try_current() {
+            // The file moves into the task and is closed only after the write: the ordering invariant holds.
+            Ok(handle) => {
+                handle.spawn(async move {
+                    if let Err(e) = held.release(Generation(before)).await {
+                        log(&format!("{op} release after drop failed: {e}"));
+                    }
+                });
+            }
+            // No runtime: close the file only. The row stays non-idle until `recover`.
+            Err(_) => drop(held),
+        }
+    }
+}
+
+/// No file, pool or path: the op, the generation and whether the lock is still held.
+impl fmt::Debug for MaintenanceGuard {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MaintenanceGuard")
+            .field("op", &self.op)
+            .field("generation_before", &self.generation_before)
+            .field("held", &self.held.is_some())
+            .finish()
+    }
+}
+
+/// What [`recover`] found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recovery {
+    /// The row was idle, or there is no row (or table) yet: a database that was never migrated, where the runner
+    /// creates it.
+    Clean,
+    /// The row said this operation was running with the lock free (a crash): it was reset to idle and bumped.
+    Recovered(MaintenanceOp),
+}
+
+/// App startup, before migrating (#36): takes the exclusive lock without blocking (held → `Maintenance`); if the row
+/// says `migrating` / `restoring`, logs it, resets it to idle and bumps the generation; then releases the lock.
+/// Creates the lock file if missing.
+pub async fn recover(
+    data_dir: &DataDir,
+    db: &Db,
+    clock: Arc<dyn Clock>,
+) -> Result<Recovery, DbError> {
+    let file = open_for_holder(data_dir)?;
+    lock_exclusive(&file)?;
+    let now = clock.now();
+    let result = crate::tx::write(db, async move |c| {
+        if !has_table(c).await? {
+            return Ok(Recovery::Clean);
+        }
+        let Some(row) = read_row(&mut *c).await? else {
+            return Ok(Recovery::Clean);
+        };
+        let MaintenanceStatus::Held(op) = row.status else {
+            return Ok(Recovery::Clean);
+        };
+        let generation = write_idle(c, row.generation, now).await?;
+        log(&format!(
+            "recovered a stale {} (generation {} to {})",
+            op.name(),
+            row.generation.0,
+            generation.0
+        ));
+        Ok(Recovery::Recovered(op))
+    })
+    .await;
+    let _ = file.unlock();
+    result
+}
+
+async fn has_table(c: &mut SqliteConnection) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'maintenance')",
+    )
+    .fetch_one(c)
+    .await?)
+}
+
+/// Reads the generation (0 when the row is missing) and upserts the held state. Returns the generation read.
+async fn mark_held(
+    c: &mut SqliteConnection,
+    op: MaintenanceOp,
+    now: UtcInstant,
+) -> Result<Generation, DbError> {
+    if !has_table(c).await? {
+        return Ok(Generation(0));
+    }
+    let before = read_row(&mut *c)
+        .await?
+        .map_or(Generation(0), |r| r.generation);
+    sqlx::query(
+        "INSERT INTO maintenance (id, state, started_at, generation, updated_at) VALUES (1, ?1, ?2, ?3, ?2) \
+         ON CONFLICT (id) DO UPDATE SET state = excluded.state, started_at = excluded.started_at, \
+         updated_at = excluded.updated_at",
+    )
+    .bind(op.state())
+    .bind(now)
+    .bind(before.0)
+    .execute(c)
+    .await?;
+    Ok(before)
+}
+
+/// The upsert back to idle: `generation = max(before, current) + 1` (or `before + 1` for a missing row). Returns the
+/// new generation; `before` when there is no table.
+async fn write_idle(
+    c: &mut SqliteConnection,
+    before: Generation,
+    now: UtcInstant,
+) -> Result<Generation, DbError> {
+    if !has_table(c).await? {
+        return Ok(before);
+    }
+    let generation = sqlx::query_scalar(
+        "INSERT INTO maintenance (id, state, started_at, generation, updated_at) VALUES (1, 'idle', NULL, ?1 + 1, ?2) \
+         ON CONFLICT (id) DO UPDATE SET state = 'idle', started_at = NULL, \
+         generation = max(?1, maintenance.generation) + 1, updated_at = excluded.updated_at \
+         RETURNING generation",
+    )
+    .bind(before.0)
+    .bind(now)
+    .fetch_one(c)
+    .await?;
+    Ok(Generation(generation))
+}

@@ -30,7 +30,8 @@ pub enum DbError {
     /// The pre-migration snapshot hook failed; the schema was not touched.
     #[error("pre-migration snapshot failed")]
     SnapshotFailed,
-    /// A maintenance operation holds the database (unused until #35).
+    /// A maintenance operation (migration, restore) holds the database: another holder has the maintenance lock,
+    /// or the `maintenance` row is not `idle` (a stale row after a crash, until startup recovery). Retry later.
     #[error("database under maintenance")]
     Maintenance,
     #[error("i/o error: {0:?}")]
