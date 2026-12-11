@@ -35,7 +35,7 @@ serde = { workspace = true }
 specta = { workspace = true }
 sqlx = { workspace = true, features = ["macros"] }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["sync", "time"] }
 uuid = { workspace = true }
 
 [dev-dependencies]
