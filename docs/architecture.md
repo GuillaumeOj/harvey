@@ -16,6 +16,8 @@ See `SPEC.md` §6.3, §6.4, §12.1 and §12.2 for the rationale.
 | `harvey-bench` | bin | Dataset seeder and performance harness. |
 | `harvey-app` | bin + lib | Tauri 2 shell: windows, typed commands, capabilities, §6.10 hardening. Thin adapters over `harvey-core`. |
 
+The database (location, connection factory, write rule) is described in [`database.md`](database.md).
+
 ## Dependency direction
 
 ```text
