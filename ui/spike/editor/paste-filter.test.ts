@@ -414,4 +414,17 @@ describe("hidden content and list starts (review fixes)", () => {
   it("reads bold declared with !important", () => {
     expect(filterPastedHtml('<span style="font-weight: bold !important">x</span>')).toBe("<strong>x</strong>");
   });
+  it("stays linear on a brace-less <style> and on a long run of spaces in a style attribute", () => {
+    const start = performance.now();
+    expect(filterPastedHtml(`<style>${"x".repeat(200_000)}</style><p>a</p>`)).toBe("<p>a</p>");
+    expect(filterPastedHtml(`<p style="font-weight:bold${" ".repeat(100_000)}x">a</p>`)).toBe("<p>a</p>");
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  it("still applies class rules from a <style> block", () => {
+    const html = "<style>p.b, .c {font-weight:bold} @media print { p.d {font-weight:bold} }</style>";
+    expect(filterPastedHtml(`${html}<p class="b">B</p><p class="c">C</p><p class="d">D</p>`)).toBe(
+      "<p><strong>B</strong></p><p><strong>C</strong></p><p>D</p>",
+    );
+  });
 });

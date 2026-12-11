@@ -2,7 +2,6 @@ target/
 node_modules/
 .DS_Store
 dist/
-ui/dist-spike/
 coverage/
 lcov.info
 coverage.json

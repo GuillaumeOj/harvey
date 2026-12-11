@@ -106,11 +106,12 @@ function parseDeclarations(style: string): Map<string, string> {
     const colon = part.indexOf(":");
     if (colon < 0) continue;
     const name = part.slice(0, colon).trim().toLowerCase();
-    const value = part
+    // No `\s*!important\s*$` regex: it backtracks quadratically on a long run of spaces.
+    const raw = part
       .slice(colon + 1)
-      .replace(/\s*!important\s*$/i, "")
       .trim()
       .toLowerCase();
+    const value = raw.endsWith("!important") ? raw.slice(0, -"!important".length).trim() : raw;
     if (name) out.set(name, value);
   }
   return out;
@@ -147,9 +148,15 @@ function classRules(doc: Document): Map<string, string[]> {
   const rules = new Map<string, string[]>();
   for (const style of Array.from(doc.querySelectorAll("style"))) {
     const css = (style.textContent ?? "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/<!--|-->/g, "");
-    for (const match of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
-      const selectors = match[1] ?? "";
-      const body = match[2] ?? "";
+    // Split on `}` instead of a `([^{}]+)\{([^}]*)\}` regex: that one backtracks quadratically on a big `<style>` with
+    // no braces (200 KB froze the paste for 20 s). The last chunk has no closing brace: not a rule.
+    const chunks = css.split("}");
+    chunks.pop();
+    for (const chunk of chunks) {
+      const open = chunk.indexOf("{");
+      if (open < 1) continue;
+      const selectors = chunk.slice(0, open);
+      const body = chunk.slice(open + 1);
       for (const selector of selectors.split(",")) {
         const cls = /^\s*[a-z0-9]*\.([\w-]+)\s*$/i.exec(selector)?.[1];
         if (!cls) continue;
