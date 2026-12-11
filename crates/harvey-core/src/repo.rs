@@ -5,7 +5,6 @@
 //! `change_log` row in the same transaction. A closure that returns `Ok` without recording anything is a bug: it
 //! panics in debug builds and tests, and is logged in release.
 
-use std::collections::BTreeSet;
 use std::future::Future;
 
 use harvey_db::DbError;
@@ -16,6 +15,9 @@ use crate::{Actor, Clock, CoreError, Db, Id, Source, UtcInstant};
 
 /// Carries a non-busy `CoreError` of the closure through `harvey_db`, which only knows `DbError`.
 const CLOSURE_ERROR: DbError = DbError::Other("core.closure_error");
+
+/// The guard's message: debug builds panic with it, release builds log it.
+const NO_RECORD: &str = "a write transaction returned Ok without recording a change";
 
 /// Read and write transactions with `CoreError` closures. Implemented for [`Db`] over `harvey_db::{read, write}`.
 pub trait Repository: Send + Sync {
@@ -78,15 +80,12 @@ impl Repository for Db {
                 conn,
                 now: clock.now(),
                 actor,
-                records: 0,
+                recorded: false,
             };
             let value = f(&mut tx).await.map_err(|e| carry(&mut failure, e))?;
-            debug_assert!(
-                tx.records > 0,
-                "a write transaction returned Ok without recording a change"
-            );
-            if tx.records == 0 {
-                tracing::error!("a write transaction returned Ok without recording a change");
+            debug_assert!(tx.recorded, "{NO_RECORD}");
+            if !tx.recorded {
+                tracing::error!("{NO_RECORD}");
             }
             Ok(value)
         })
@@ -99,7 +98,6 @@ impl Repository for Db {
 /// by a non-busy marker, so `harvey_db` rolls back and returns at once.
 fn carry(slot: &mut Option<CoreError>, e: CoreError) -> DbError {
     if e == CoreError::Storage {
-        *slot = None;
         DbError::Busy
     } else {
         *slot = Some(e);
@@ -120,7 +118,7 @@ pub struct WriteTx<'c> {
     conn: &'c mut SqliteConnection,
     now: UtcInstant,
     actor: Actor,
-    records: u32,
+    recorded: bool,
 }
 
 impl WriteTx<'_> {
@@ -153,11 +151,11 @@ impl WriteTx<'_> {
     ///
     /// # Errors
     ///
-    /// `Validation` with field `change_log.entity` / `change_log.action` when a name is not `[a-z_]+`, or
+    /// `Validation` with field `change_log.entity` when the entity is not `[a-z_]+` (an [`Action`] is checked when
+    /// it is built), or
     /// `change_log.before_json` / `change_log.after_json` when a side is not a JSON object; a database error.
     pub async fn record(&mut self, change: Change) -> Result<(), CoreError> {
         check_name(change.entity, "change_log.entity")?;
-        check_name(change.action.as_str(), "change_log.action")?;
         let source = self.actor.source;
         let before = side(
             change.before,
@@ -186,7 +184,7 @@ impl WriteTx<'_> {
         .bind(after)
         .execute(&mut *self.conn)
         .await?;
-        self.records += 1;
+        self.recorded = true;
         Ok(())
     }
 }
@@ -369,18 +367,22 @@ impl Change {
 /// The columns that differ between two rows, plus `id`. Non-objects are returned unchanged (and refused by
 /// `record`).
 fn diff(before: Value, after: Value) -> (Value, Value) {
-    let (mut old, mut new) = match (before, after) {
+    let (old, mut new) = match (before, after) {
         (Value::Object(old), Value::Object(new)) => (old, new),
         pair => return pair,
     };
-    let keys: BTreeSet<String> = old.keys().chain(new.keys()).cloned().collect();
     let (mut b, mut a) = (Map::new(), Map::new());
-    for key in keys {
-        let (ov, nv) = (old.remove(&key), new.remove(&key));
+    for (key, ov) in old {
+        let nv = new.remove(&key).unwrap_or(Value::Null);
         if key == "id" || ov != nv {
-            b.insert(key.clone(), ov.unwrap_or(Value::Null));
-            a.insert(key, nv.unwrap_or(Value::Null));
+            a.insert(key.clone(), nv);
+            b.insert(key, ov);
         }
+    }
+    // Columns only in `after` were added: `null` before.
+    for (key, nv) in new {
+        b.insert(key.clone(), Value::Null);
+        a.insert(key, nv);
     }
     (Value::Object(b), Value::Object(a))
 }
@@ -403,9 +405,10 @@ fn side(
     };
     if source != Source::Mcp {
         for stem in rich_text {
-            let json = format!("{stem}_json");
-            if map.get(&json).is_some_and(|v| !v.is_null()) {
-                map.insert(json, serde_json::json!({ "changed": true }));
+            if let Some(doc) = map.get_mut(&format!("{stem}_json"))
+                && !doc.is_null()
+            {
+                *doc = serde_json::json!({ "changed": true });
             }
             map.remove(&format!("{stem}_text"));
         }

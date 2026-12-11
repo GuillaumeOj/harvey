@@ -89,20 +89,17 @@ impl Ctx {
 
 #[cfg(test)]
 mod tests {
-    use harvey_db::{DataDir, DbConfig, OpenRole};
+    use harvey_db::DataDir;
 
     use super::*;
+    use crate::migrate::testing::migrated_to;
     use crate::{FakeClock, Source, UtcInstant};
 
     #[tokio::test]
     async fn with_actor_keeps_db_and_clock() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
-        let db = Arc::new(
-            Db::open(DbConfig::new(dir, OpenRole::App { latest_version: 0 }))
-                .await
-                .unwrap(),
-        );
+        let db = Arc::new(migrated_to(dir, 0, &[]).await.unwrap());
         let now = UtcInstant::from_millisecond_unchecked(42);
         let ctx = Ctx::new(db.clone(), Arc::new(FakeClock::new(now)), Actor::app());
         let mcp = ctx.with_actor(Actor::mcp());

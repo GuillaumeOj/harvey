@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use harvey_core::migrate::testing::migrated_to;
 use harvey_core::{
-    Action, Actor, Change, CoreError, Ctx, Db, FakeClock, Id, SEEDED_USER_ID, Source, UtcInstant,
+    Action, Actor, Change, CoreError, Ctx, FakeClock, Id, SEEDED_USER_ID, Source, UtcInstant,
     ensure_version, redact_change_log,
 };
 use harvey_db::{DataDir, MIGRATIONS, Migration};
@@ -203,7 +203,6 @@ struct LogRow {
 
 struct Fixture {
     _tmp: tempfile::TempDir,
-    db: Arc<Db>,
     clock: FakeClock,
     svc: WidgetCounterService,
 }
@@ -221,10 +220,9 @@ impl Fixture {
         let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
         let db = Arc::new(migrated_to(dir, version, &migrations).await.unwrap());
         let clock = FakeClock::new(T0);
-        let ctx = Ctx::new(db.clone(), Arc::new(clock.clone()), Actor::app());
+        let ctx = Ctx::new(db, Arc::new(clock.clone()), Actor::app());
         Self {
             _tmp: tmp,
-            db,
             clock,
             svc: WidgetCounterService { ctx },
         }
@@ -559,7 +557,7 @@ async fn busy_retries_and_other_errors_pass_through() {
     assert_eq!(log[0].entity_id, id.to_string());
 
     // A busy COMMIT re-runs the closure too.
-    f.db.inject_commit_busy(1);
+    f.ctx().db().inject_commit_busy(1);
     let w = f.svc.create(Some("w"), None).await.unwrap();
     assert_eq!(f.get(w.id).await.unwrap(), w);
     assert_eq!(f.log().await.len(), 2);
@@ -648,45 +646,43 @@ async fn constraint_violations_map_without_values() {
 async fn record_validates_its_input() {
     let f = Fixture::new().await;
     let id = Id::new();
-    let bad = [
-        (Change::create("Widget", id, json!({})), "change_log.entity"),
+    let invalid = |field| {
+        Err(CoreError::Validation {
+            field,
+            key: "validation.json_object",
+        })
+    };
+    let cases = [
+        (
+            Change::create("Widget", id, json!({})),
+            Err(CoreError::Validation {
+                field: "change_log.entity",
+                key: "validation.name",
+            }),
+        ),
         (
             Change::create(ENTITY, id, json!({})).with_action(Action::custom("x")),
-            "",
+            Ok(()),
         ),
         (
             Change::create(ENTITY, id, json!([1])),
-            "change_log.after_json",
+            invalid("change_log.after_json"),
         ),
         (
             Change::delete(ENTITY, id, json!("x")),
-            "change_log.before_json",
+            invalid("change_log.before_json"),
         ),
         (
             Change::update(ENTITY, id, json!(1), json!({})),
-            "change_log.before_json",
+            invalid("change_log.before_json"),
         ),
     ];
-    for (change, field) in bad {
+    for (change, want) in cases {
         let got = f
             .ctx()
             .write(async |tx| tx.record(change.clone()).await)
             .await;
-        if field.is_empty() {
-            got.unwrap();
-        } else {
-            assert_eq!(
-                got.unwrap_err(),
-                CoreError::Validation {
-                    field,
-                    key: if field == "change_log.entity" {
-                        "validation.name"
-                    } else {
-                        "validation.json_object"
-                    },
-                }
-            );
-        }
+        assert_eq!(got, want);
     }
     let err = f
         .ctx()
