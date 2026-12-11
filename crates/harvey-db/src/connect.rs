@@ -73,6 +73,9 @@ impl Db {
         match config.role {
             OpenRole::App { .. } => create_app_files(config.data_dir.dir(), &path)?,
             OpenRole::Client { .. } => match std::fs::metadata(&path) {
+                // An empty file is "not initialised" too: a client opening it would make SQLite write a header and
+                // switch it to WAL, which a client must never do.
+                Ok(m) if m.len() == 0 => return Err(DbError::NotInitialised),
                 Ok(_) => {}
                 Err(e) if e.kind() == ErrorKind::NotFound => return Err(DbError::NotInitialised),
                 Err(e) => return Err(e.into()),
@@ -81,10 +84,12 @@ impl Db {
 
         let writer = SqlitePoolOptions::new()
             .max_connections(1)
+            .acquire_timeout(config.busy_timeout)
             .connect_with(connect_options(&path, config.busy_timeout))
             .await?;
         let reader = SqlitePoolOptions::new()
             .max_connections(config.reader_connections.max(1))
+            .acquire_timeout(config.busy_timeout)
             .connect_with(connect_options(&path, config.busy_timeout).pragma("query_only", "ON"))
             .await;
         let reader = match reader {
@@ -168,7 +173,7 @@ async fn check(writer: &SqlitePool, role: OpenRole) -> Result<OpenStatus, DbErro
     let mode: String = sqlx::query("PRAGMA journal_mode")
         .fetch_one(writer)
         .await?
-        .get(0);
+        .try_get(0)?;
     if !mode.eq_ignore_ascii_case("wal") {
         return Err(DbError::Other("db.wal_unavailable"));
     }
@@ -176,8 +181,14 @@ async fn check(writer: &SqlitePool, role: OpenRole) -> Result<OpenStatus, DbErro
     let fts = sqlx::query("CREATE VIRTUAL TABLE temp.fts_probe USING fts5(x)")
         .execute(&mut *conn)
         .await;
-    if fts.is_err() {
-        return Err(DbError::Other("db.fts5_unavailable"));
+    if let Err(e) = fts {
+        // A busy or I/O failure is not proof that FTS5 is missing: keep its real cause.
+        let e = DbError::from(e);
+        return Err(if e.is_busy() {
+            e
+        } else {
+            DbError::Other("db.fts5_unavailable")
+        });
     }
     sqlx::query("DROP TABLE temp.fts_probe")
         .execute(&mut *conn)
@@ -186,14 +197,14 @@ async fn check(writer: &SqlitePool, role: OpenRole) -> Result<OpenStatus, DbErro
         .fetch_one(&mut *conn)
         .await
         .map_err(|_| DbError::Other("db.json1_unavailable"))?
-        .get(0);
+        .try_get(0)?;
     if json != 1 {
         return Err(DbError::Other("db.json1_unavailable"));
     }
     let raw: i64 = sqlx::query("PRAGMA user_version")
         .fetch_one(&mut *conn)
         .await?
-        .get(0);
+        .try_get(0)?;
     let found = u32::try_from(raw).map_err(|_| DbError::Other("db.user_version_range"))?;
     version_status(role, found)
 }

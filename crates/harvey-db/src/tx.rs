@@ -86,7 +86,8 @@ impl RetryPolicy {
             .unwrap_or_default();
         let unit = (self.jitter.source)().clamp(0.0, 1.0);
         let factor = 1.0 + self.jitter.ratio * (2.0 * unit - 1.0);
-        base.mul_f64(factor.max(0.0))
+        // `Duration::mul_f64` panics on overflow or NaN; the fields are public, so degrade to the base delay instead.
+        Duration::try_from_secs_f64(base.as_secs_f64() * factor.max(0.0)).unwrap_or(base)
     }
 }
 

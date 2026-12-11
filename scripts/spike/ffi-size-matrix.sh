@@ -31,6 +31,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Size measurement only, never shipped: harvey-db/build.rs needs a Team ID for a release-like profile.
+export HARVEY_TEAM_ID="${HARVEY_TEAM_ID:-0000000000}"
 target=aarch64-apple-darwin
 work="$(mktemp -d "${TMPDIR:-/tmp}/ffi-size.XXXXXX")"
 trap 'rm -rf "$work"' EXIT

@@ -54,6 +54,8 @@ build="$widget/build"
 derived="$build/DerivedData"
 mkdir -p "$build"
 
+# The spike never ships: fall back to the placeholder Team ID that build-ffi.sh / harvey-db/build.rs require.
+export HARVEY_TEAM_ID="${HARVEY_TEAM_ID:-0000000000}"
 scripts/build-ffi.sh --variant "$variant"
 # --use-cache: regenerate only when project.yml (or the file list) changed.
 xcodegen generate --spec "$widget/project.yml" --project "$widget" --quiet \

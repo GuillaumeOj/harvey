@@ -138,3 +138,15 @@ async fn open_failure_reports_io_kind_only() {
     assert!(matches!(err, DbError::Io(_)), "{err:?}");
     assert_no_leak(&err, &["jeanne", tmp.path().to_str().unwrap()]);
 }
+
+#[tokio::test]
+async fn client_leaves_an_empty_file_untouched() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = data_dir(tmp.path());
+    std::fs::create_dir_all(dir.dir()).unwrap();
+    std::fs::write(dir.database(), b"").unwrap();
+    let err = Db::open(client(tmp.path(), 1)).await.unwrap_err();
+    assert_eq!(err, DbError::NotInitialised);
+    assert_eq!(std::fs::metadata(dir.database()).unwrap().len(), 0);
+    assert_eq!(std::fs::read_dir(dir.dir()).unwrap().count(), 1);
+}
