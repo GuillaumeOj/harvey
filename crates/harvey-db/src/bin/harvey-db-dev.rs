@@ -20,7 +20,10 @@ async fn create(dir: PathBuf) -> Result<u32, String> {
     let db = Db::open(DbConfig::new(data_dir, role))
         .await
         .map_err(|e| e.to_string())?;
-    match run(&db, &NoopHooks).await.map_err(|e| e.to_string())? {
+    let outcome = run(&db, &NoopHooks).await.map_err(|e| e.to_string());
+    // Close the pools so SQLite checkpoints the WAL before `cargo sqlx prepare` opens the file.
+    db.close().await;
+    match outcome? {
         MigrationOutcome::UpToDate { version } => Ok(version),
         MigrationOutcome::Migrated { to, .. } => Ok(to),
     }

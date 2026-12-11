@@ -87,7 +87,8 @@ database (github.com). The policy and how to handle a hit are in [dependencies.m
 The last two steps install `sqlx-cli` (`scripts/sqlx-prepare.sh --install`, a `cargo install --locked` of the version
 pinned for `sqlx` in the root `Cargo.toml`) and run `scripts/sqlx-prepare.sh --check`: it builds a throwaway database
 at the latest schema (`harvey-db-dev`) and fails if `.sqlx/` no longer matches the `sqlx::query!` macros. With no
-`query!` macro yet it passes with sqlx's "no queries found" warning; `.sqlx/.gitkeep` keeps the directory in git. To fix
+`query!` macro yet it passes (sqlx-cli 0.9.1 compares two empty sets and prints nothing; only a plain `prepare` warns
+"no queries found"); `.sqlx/.gitkeep` keeps the directory in git. To fix
 a failure, run `scripts/sqlx-prepare.sh` and commit `.sqlx/` ([dev-setup.md](dev-setup.md#sqlx-offline-query-data)).
 
 `lint-ui`:
