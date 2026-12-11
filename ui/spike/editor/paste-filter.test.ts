@@ -185,8 +185,8 @@ describe("filterPastedHtml — Google Docs", () => {
   });
 });
 
-describe("filterPastedHtml — Word for Mac", () => {
-  const out = parse(rawFixtures.wordMac);
+describe("filterPastedHtml — Word mso HTML (Windows, legacy)", () => {
+  const out = parse(rawFixtures.wordMsoLegacy);
 
   it("turns mso-list paragraphs into nested lists without the bullet spans", () => {
     const top = out.querySelector("ul");
@@ -237,7 +237,7 @@ describe("filterPastedHtml — Word for Mac through WebKit", () => {
   });
 
   it("keeps at most one empty paragraph in a row, none at the start or the end", () => {
-    const empty = (el: Element | undefined) => Boolean(el && !el.textContent?.replace(/[\s\u00a0]/g, ""));
+    const empty = (el: Element | undefined) => Boolean(el && !/\S/.test(el.textContent ?? ""));
     const list = paragraphs();
     expect(empty(list[0])).toBe(false);
     expect(empty(list.at(-1))).toBe(false);
@@ -270,7 +270,7 @@ describe("filterPastedHtml — empty paragraphs", () => {
   });
 
   it("keeps one blank line between two Word lists", () => {
-    const out = parse(rawFixtures.wordMac);
+    const out = parse(rawFixtures.wordMsoLegacy);
     const ul = out.querySelector("ul");
     expect(ul?.nextElementSibling?.tagName).toBe("P");
     expect(ul?.nextElementSibling?.nextElementSibling?.tagName).toBe("OL");

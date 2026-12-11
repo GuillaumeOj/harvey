@@ -3,6 +3,7 @@
  * inlined as a `data:` URI, a full inline `style` on every element): the panel never renders it whole. It shows a
  * bounded preview with every `data:` URI elided, and copies the elided text in full.
  */
+import { type ClipboardCapture, countBlockNodes } from "../editor/guards";
 
 /** Longest preview shown, in characters, after `data:` URIs are elided. */
 export const PREVIEW_MAX_CHARS = 20_000;
@@ -65,4 +66,40 @@ export async function copyText(text: string): Promise<boolean> {
       area.remove();
     }
   }
+}
+
+/** One clipboard type and the size of its payload (the files' total size for `Files`). */
+export type ClipboardType = { type: string; bytes: number };
+
+/** The last paste as the panel shows it. Holds no editor document: only the payloads and the numbers. */
+export type PasteReport = {
+  types: ClipboardType[];
+  html: string;
+  text: string;
+  /** Start of the paste handler → just after the next paint; meaningless when `timedOut`. */
+  pasteMs: number;
+  timedOut: boolean;
+  filterMs: number;
+  /** UTF-8 size of the filtered `text/html`, undefined when the HTML was not filtered. */
+  filteredHtmlBytes: number | undefined;
+  /** Blocks added, nested ones included (net: a paste over a selection replaces blocks). */
+  blocksAdded: number;
+};
+
+/** Measures a capture once the paste is painted, so sizes and block counts stay out of the paste time. */
+export function pasteReport(capture: ClipboardCapture, paintedAt: number, timedOut: boolean): PasteReport {
+  const { payloads } = capture;
+  return {
+    types: capture.types.map((type) => ({
+      type,
+      bytes: type === "Files" ? capture.fileBytes : utf8Length(payloads[type] ?? ""),
+    })),
+    html: payloads["text/html"] ?? "",
+    text: payloads["text/plain"] ?? "",
+    pasteMs: paintedAt - capture.startedAt,
+    timedOut,
+    filterMs: capture.filterMs,
+    filteredHtmlBytes: capture.filtered === undefined ? undefined : utf8Length(capture.filtered),
+    blocksAdded: countBlockNodes(capture.docAfter) - countBlockNodes(capture.docBefore),
+  };
 }

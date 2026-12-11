@@ -2,23 +2,12 @@ import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import type { AutosaveSnapshot } from "../editor/autosave";
 import { AUTOSAVE_DELAY_MS } from "../editor/autosave";
-import { clipboardPreview } from "../editor/clipboard";
-import type { ClipboardCapture } from "../editor/guards";
 import type { LiveLatencySnapshot } from "../perf/live";
 import { type FrameIntervals, looksThrottled, THROTTLED_MEDIAN_MS } from "../perf/stats";
 import type { LatencyRow } from "../self-test/report";
+import { clipboardPreview, type PasteReport } from "./clipboard";
 
 export type DragCounts = { dragStarts: number; drops: number; fileDropsBlocked: number };
-
-/** The last paste, timed from the start of the paste handler to just after the next paint. */
-export type PasteTiming = {
-  filterMs: number;
-  pasteMs: number;
-  rawHtmlBytes: number;
-  filteredHtmlBytes: number;
-  blocksAdded: number;
-  timedOut: boolean;
-};
 
 export type ClipboardKind = "text/html" | "text/plain";
 
@@ -39,8 +28,7 @@ type Props = {
   measuringDisplay: boolean;
   onMeasureDisplay: () => void;
   autosave: AutosaveSnapshot | undefined;
-  clipboard: ClipboardCapture | undefined;
-  lastPaste: PasteTiming | undefined;
+  lastPaste: PasteReport | undefined;
   showClipboard: boolean;
   onCopyClipboard: (kind: ClipboardKind) => void;
   rejectedLinks: string[];
@@ -66,10 +54,11 @@ function DisplayRate({ display }: { display: FrameIntervals | undefined }) {
   if (display.n === 0) {
     return <p className="legende text-statut-erreur">Cadence d'affichage : aucune image (fenêtre masquée ?).</p>;
   }
+  const throttled = looksThrottled(display);
   return (
-    <p className={looksThrottled(display) ? "legende text-statut-erreur" : "legende text-muted-foreground"}>
+    <p className={throttled ? "legende text-statut-erreur" : "legende text-muted-foreground"}>
       Cadence d'affichage au repos : médiane {ms(display.medianMs)}, p95 {ms(display.p95Ms)} ({display.n} images).{" "}
-      {looksThrottled(display)
+      {throttled
         ? `Plus de ${THROTTLED_MEDIAN_MS} ms : affichage bridé (mode Économie d'énergie, chaleur) ou images lentes. Les mesures « affichage » suivent cette cadence.`
         : "Pas de bridage visible."}
     </p>
@@ -94,7 +83,7 @@ function ClipboardPreview({ label, value }: { label: string; value: string }) {
 }
 
 export function DiagnosticPanel(props: Props) {
-  const { latency, autosave, clipboard, drags } = props;
+  const { latency, autosave, lastPaste: paste, drags } = props;
   return (
     <aside
       id={props.id}
@@ -193,32 +182,28 @@ export function DiagnosticPanel(props: Props) {
 
       {props.showClipboard && (
         <Section title="Presse-papiers (dernier collage)">
-          {clipboard ? (
+          {paste ? (
             <>
-              {props.lastPaste && (
-                <dl className="legende grid grid-cols-2 gap-1">
-                  <dt className="text-muted-foreground">Collage (jusqu'à l'affichage)</dt>
-                  <dd>{props.lastPaste.timedOut ? "sans rendu" : ms(props.lastPaste.pasteMs)}</dd>
-                  <dt className="text-muted-foreground">Filtre HTML</dt>
-                  <dd>{ms(props.lastPaste.filterMs)}</dd>
-                  <dt className="text-muted-foreground">HTML brut → filtré</dt>
-                  <dd>
-                    {bytes(props.lastPaste.rawHtmlBytes)} → {bytes(props.lastPaste.filteredHtmlBytes)}
-                  </dd>
-                  <dt className="text-muted-foreground">Blocs ajoutés</dt>
-                  <dd>{props.lastPaste.blocksAdded}</dd>
-                </dl>
-              )}
+              <dl className="legende grid grid-cols-2 gap-1">
+                <dt className="text-muted-foreground">Collage (jusqu'à l'affichage)</dt>
+                <dd>{paste.timedOut ? "sans rendu" : ms(paste.pasteMs)}</dd>
+                <dt className="text-muted-foreground">Filtre HTML</dt>
+                <dd>{ms(paste.filterMs)}</dd>
+                <dt className="text-muted-foreground">HTML filtré</dt>
+                <dd>{paste.filteredHtmlBytes === undefined ? "non filtré" : bytes(paste.filteredHtmlBytes)}</dd>
+                <dt className="text-muted-foreground">Blocs ajoutés</dt>
+                <dd>{paste.blocksAdded}</dd>
+              </dl>
               <ul className="legende" aria-label="Types du presse-papiers">
-                {clipboard.types.length === 0 && <li>(aucun type)</li>}
-                {clipboard.types.map(({ type, bytes: size }) => (
+                {paste.types.length === 0 && <li>(aucun type)</li>}
+                {paste.types.map(({ type, bytes: size }) => (
                   <li key={type}>
                     <span className="mono-petit">{type}</span> : {bytes(size)}
                   </li>
                 ))}
               </ul>
-              <ClipboardPreview label="text/html" value={clipboard.html} />
-              <ClipboardPreview label="text/plain" value={clipboard.text} />
+              <ClipboardPreview label="text/html" value={paste.html} />
+              <ClipboardPreview label="text/plain" value={paste.text} />
               <p className="legende text-muted-foreground">
                 Aperçu limité, images data: remplacées par leur taille. Les boutons copient le texte complet (sans les
                 data:), à enregistrer avec pbpaste.

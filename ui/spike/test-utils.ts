@@ -24,16 +24,19 @@ export function makeEditor(handlers: Partial<EditorHandlers> = {}) {
 
 export type TestEditor = ReturnType<typeof makeEditor>;
 
-/** Fires `type` (paste or drop) on the editor with a `DataTransfer`-like payload; returns the event. */
+/**
+ * Fires `type` (paste or drop) with a `DataTransfer`-like payload (no files) on the editor, or on any element such as
+ * the editor DOM of a mounted screen; returns the event.
+ */
 export function dispatchTransfer(
-  editor: TestEditor,
+  target: TestEditor | Element,
   type: "paste" | "drop",
   data: Record<string, string>,
   extraTypes: string[] = [],
 ): Event {
-  const transfer = { types: [...extraTypes, ...Object.keys(data)], getData: (t: string) => data[t] ?? "" };
+  const transfer = { types: [...extraTypes, ...Object.keys(data)], getData: (t: string) => data[t] ?? "", files: [] };
   const event = new Event(type, { bubbles: true, cancelable: true });
   Object.defineProperty(event, type === "paste" ? "clipboardData" : "dataTransfer", { value: transfer });
-  editor.prosemirrorView?.dom.dispatchEvent(event);
+  (target instanceof Element ? target : target.prosemirrorView?.dom)?.dispatchEvent(event);
   return event;
 }

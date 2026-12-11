@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import "../test-utils";
+import { dispatchTransfer } from "../test-utils";
 import { SpikeApp } from "./SpikeApp";
 
 beforeAll(() => {
@@ -66,13 +66,10 @@ describe("SpikeApp", () => {
     await user.click(screen.getByRole("button", { name: "Afficher le presse-papiers" }));
     const image = `data:image/png;base64,${"A".repeat(200_000)}`;
     const html = `<p><img src="${image}"></p><p>Ligne <strong>fictive</strong></p>${"<p>suite</p>".repeat(3000)}`;
-    const data: Record<string, string> = { "text/html": html, "text/plain": "Ligne fictive" };
-    const event = new Event("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(event, "clipboardData", {
-      value: { types: Object.keys(data), getData: (type: string) => data[type] ?? "", files: [] },
-    });
+    const editorDom = document.querySelector(".ProseMirror");
+    if (!editorDom) throw new Error("editor not mounted");
     act(() => {
-      document.querySelector(".ProseMirror")?.dispatchEvent(event);
+      dispatchTransfer(editorDom, "paste", { "text/html": html, "text/plain": "Ligne fictive" });
     });
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/^Collage : \d+ blocs en \d+ ms/));

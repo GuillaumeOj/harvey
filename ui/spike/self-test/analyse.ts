@@ -32,11 +32,12 @@ export function analyse(blocks: readonly SerialisableBlock[], stats?: DocStats):
   };
   let previousEmpty = false;
   for (const block of blocks) {
-    const empty = block.type === "paragraph" && blockInlines(block).length === 0;
+    const inlines = blockInlines(block);
+    const empty = block.type === "paragraph" && inlines.length === 0;
     if (empty && previousEmpty) out.repeatedEmptyParagraphs++;
     previousEmpty = empty;
     out.blockTypes[block.type] = (out.blockTypes[block.type] ?? 0) + 1;
-    for (const item of blockInlines(block)) {
+    for (const item of inlines) {
       const runs = item.type === "link" ? (item.content ?? []) : [item];
       if (item.type === "link") {
         if (isAllowedHref(item.href)) out.keptLinks++;

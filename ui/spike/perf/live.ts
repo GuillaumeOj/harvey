@@ -29,9 +29,9 @@ type Pending = { start: number; position: LatencyPosition; processedAt?: number 
  */
 export function attachLiveLatency(view: EditorView, onReport: (snapshot: LiveLatencySnapshot) => void): LiveLatency {
   const root = view.dom;
-  const processing = new Map<LatencyPosition, number[]>(LATENCY_POSITIONS.map((p) => [p, []]));
-  const paint = new Map<LatencyPosition, number[]>(LATENCY_POSITIONS.map((p) => [p, []]));
+  const samples = new Map(LATENCY_POSITIONS.map((p) => [p, { processing: [] as number[], paint: [] as number[] }]));
   let pending: Pending | undefined;
+  let fallbackFrame = 0;
   let keydownAt: number | undefined;
   let composingKeys = 0;
   let timedOutKeys = 0;
@@ -45,8 +45,8 @@ export function attachLiveLatency(view: EditorView, onReport: (snapshot: LiveLat
     onReport({
       rows: LATENCY_POSITIONS.map((position) => ({
         position,
-        processing: summarise(processing.get(position) ?? []),
-        paint: summarise(paint.get(position) ?? []),
+        processing: summarise(samples.get(position)?.processing ?? []),
+        paint: summarise(samples.get(position)?.paint ?? []),
       })),
       composing: composingKeys,
       timedOut: timedOutKeys,
@@ -77,23 +77,27 @@ export function attachLiveLatency(view: EditorView, onReport: (snapshot: LiveLat
     if (event.isComposing) return;
     const sample: Pending = { start: keydownAt ?? event.timeStamp, position: cursorPosition(view) };
     keydownAt = undefined;
+    // Ends the processing at the next frame when no `input` comes; cancelled by `onInput` otherwise.
     pending = sample;
-    requestAnimationFrame(() => processed(sample));
+    fallbackFrame = requestAnimationFrame(() => processed(sample));
     void afterPaint().then(({ at, timedOut }) => {
       // Detached while waiting for the paint: the panel is gone, record and report nothing.
       if (detached) return;
       if (timedOut) timedOutKeys++;
       else {
-        processing.get(sample.position)?.push((sample.processedAt ?? at) - sample.start);
-        paint.get(sample.position)?.push(at - sample.start);
+        const list = samples.get(sample.position);
+        list?.processing.push((sample.processedAt ?? at) - sample.start);
+        list?.paint.push(at - sample.start);
       }
       scheduleReport();
     });
   };
   const onInput = () => {
+    if (!pending) return;
+    cancelAnimationFrame(fallbackFrame);
     const sample = pending;
     pending = undefined;
-    if (sample) queueMicrotask(() => processed(sample));
+    queueMicrotask(() => processed(sample));
   };
 
   root.addEventListener("keydown", onKeyDown, true);
@@ -102,7 +106,10 @@ export function attachLiveLatency(view: EditorView, onReport: (snapshot: LiveLat
   root.addEventListener("input", onInput, true);
   return {
     reset() {
-      for (const list of [...processing.values(), ...paint.values()]) list.length = 0;
+      for (const list of samples.values()) {
+        list.processing.length = 0;
+        list.paint.length = 0;
+      }
       composingKeys = 0;
       timedOutKeys = 0;
       report();

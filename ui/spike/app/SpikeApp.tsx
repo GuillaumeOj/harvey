@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type AutosaveSnapshot, createAutosave } from "../editor/autosave";
-import { copyText, elideDataUris } from "../editor/clipboard";
 import type { ClipboardCapture } from "../editor/guards";
 import { FILE_DROP_BLOCKED_EVENT } from "../editor/guards";
 import { HarveyEditor } from "../editor/HarveyEditor";
@@ -11,8 +10,9 @@ import { attachLiveLatency, type LiveLatency, type LiveLatencySnapshot } from ".
 import { afterPaint, type FrameIntervals, measureFrameIntervals } from "../perf/stats";
 import type { SelfTestReport } from "../self-test/report";
 import { loadFixture, runSelfTest } from "../self-test/run";
+import { copyText, elideDataUris, type PasteReport, pasteReport } from "./clipboard";
 import "../spike.css";
-import { type ClipboardKind, DiagnosticPanel, type DragCounts, type PasteTiming } from "./DiagnosticPanel";
+import { type ClipboardKind, DiagnosticPanel, type DragCounts } from "./DiagnosticPanel";
 
 type ThemePreference = "system" | "light" | "dark";
 
@@ -53,8 +53,7 @@ export function SpikeApp() {
     [],
   );
   const [latency, setLatency] = useState<LiveLatencySnapshot>({ rows: [], composing: 0, timedOut: 0 });
-  const [clipboard, setClipboard] = useState<ClipboardCapture>();
-  const [lastPaste, setLastPaste] = useState<PasteTiming>();
+  const [lastPaste, setLastPaste] = useState<PasteReport>();
   const [display, setDisplay] = useState<FrameIntervals>();
   const [measuringDisplay, setMeasuringDisplay] = useState(false);
   const [showClipboard, setShowClipboard] = useState(false);
@@ -92,28 +91,21 @@ export function SpikeApp() {
     setStatus(`Lien refusé : « ${href} » (seuls https, mailto, tel et harvey sont autorisés).`);
   }, []);
 
-  // The paste is timed to the next paint before any state is set: re-rendering the panel stays out of the measure.
+  // The paste is timed to the next paint before anything is measured or set: sizes, block counts and re-rendering the
+  // panel stay out of the measure.
   const onClipboard = useCallback((capture: ClipboardCapture) => {
     void afterPaint().then(({ at, timedOut }) => {
-      const pasteMs = at - capture.startedAt;
-      setClipboard(capture);
-      setLastPaste({
-        filterMs: capture.filterMs,
-        pasteMs,
-        rawHtmlBytes: capture.rawHtmlBytes,
-        filteredHtmlBytes: capture.filteredHtmlBytes,
-        blocksAdded: capture.blocksAdded,
-        timedOut,
-      });
+      const paste = pasteReport(capture, at, timedOut);
+      setLastPaste(paste);
       if (selfTestRunning.current) return;
-      const time = timedOut ? "sans rendu" : `en ${Math.round(pasteMs)} ms`;
-      setStatus(`Collage : ${capture.blocksAdded} blocs ${time} (filtre ${Math.round(capture.filterMs)} ms).`);
+      const time = timedOut ? "sans rendu" : `en ${Math.round(paste.pasteMs)} ms`;
+      setStatus(`Collage : ${paste.blocksAdded} blocs ${time} (filtre ${Math.round(paste.filterMs)} ms).`);
     });
   }, []);
 
   const copyClipboard = async (kind: ClipboardKind) => {
-    if (!clipboard) return;
-    const text = elideDataUris(kind === "text/html" ? clipboard.html : clipboard.text);
+    if (!lastPaste) return;
+    const text = elideDataUris(kind === "text/html" ? lastPaste.html : lastPaste.text);
     setStatus(
       (await copyText(text))
         ? `${kind} copié (${text.length} caractères, data: remplacés). Enregistrez-le avec pbpaste.`
@@ -258,7 +250,6 @@ export function SpikeApp() {
             measuringDisplay={measuringDisplay}
             onMeasureDisplay={measureDisplay}
             autosave={autosaveSnapshot}
-            clipboard={clipboard}
             lastPaste={lastPaste}
             onCopyClipboard={copyClipboard}
             showClipboard={showClipboard}

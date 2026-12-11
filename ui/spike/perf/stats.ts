@@ -82,9 +82,8 @@ export function looksThrottled(intervals: FrameIntervals | undefined): boolean {
 
 /** Median and p95 of the deltas between consecutive frame timestamps (ascending). */
 export function frameIntervalStats(timestamps: readonly number[]): FrameIntervals {
-  const deltas = timestamps.slice(1).map((at, i) => at - (timestamps[i] ?? at));
-  const sorted = deltas.sort((a, b) => a - b);
-  return { n: sorted.length, medianMs: round(percentile(sorted, 50)), p95Ms: round(percentile(sorted, 95)) };
+  const { n, p50, p95 } = summarise(timestamps.slice(1).map((at, i) => at - (timestamps[i] ?? at)));
+  return { n, medianMs: p50, p95Ms: p95 };
 }
 
 /**

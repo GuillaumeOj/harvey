@@ -113,8 +113,6 @@ export async function loadFixture(editor: HarveyEditor): Promise<SelfTestReport[
   };
 }
 
-const EMPTY_ROW = { n: 0, p50: 0, p95: 0, max: 0 };
-
 /**
  * N single-character insertions through the editor API at a position. Each starts after a random 0–16 ms wait, so the
  * samples are spread over the frame instead of all starting just after one; each is timed from the call to the end
@@ -122,7 +120,7 @@ const EMPTY_ROW = { n: 0, p50: 0, p95: 0, max: 0 };
  */
 async function programmaticLatency(editor: HarveyEditor, position: LatencyPosition): Promise<LatencyRow> {
   const view = editor.prosemirrorView;
-  if (!view || !placeCursor(view, position)) return { position, processing: EMPTY_ROW, paint: EMPTY_ROW };
+  if (!view || !placeCursor(view, position)) return { position, processing: summarise([]), paint: summarise([]) };
   const processing: number[] = [];
   const paint: number[] = [];
   for (let i = 0; i < LATENCY_SAMPLES; i++) {
@@ -156,7 +154,6 @@ export async function runSelfTest(
 ): Promise<SelfTestReport> {
   progress("Cadence d'affichage, document vide");
   editor.replaceBlocks(editor.document, [{ type: "paragraph" }]);
-  await afterPaint();
   const displayEmpty = await idleFrameIntervals(autosave);
   const paste: PasteResult[] = [];
   for (const fixture of pasteFixtures()) {

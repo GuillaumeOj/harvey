@@ -213,10 +213,15 @@ function isBlank(node: Node | null): boolean {
   return node.nodeType === 8 || (node.nodeType === 3 && !node.textContent?.trim());
 }
 
+/** The nearest sibling of `node` on one side that is not a comment or whitespace-only text. */
+function significantSibling(node: Node, side: "previousSibling" | "nextSibling"): Node | null {
+  let sibling = node[side];
+  while (sibling && isBlank(sibling)) sibling = sibling[side];
+  return sibling;
+}
+
 function previousSignificant(node: Node): Node | null {
-  let prev = node.previousSibling;
-  while (prev && isBlank(prev)) prev = prev.previousSibling;
-  return prev;
+  return significantSibling(node, "previousSibling");
 }
 
 function msoList(el: Element): string | undefined {
@@ -365,13 +370,8 @@ function normaliseCellParagraphs(doc: Document): void {
 function isEmptyParagraph(node: Node | null): boolean {
   if (!(node instanceof Element) || node.tagName.toLowerCase() !== "p") return false;
   if (node.querySelector("input[type=checkbox], hr, table, ul, ol, pre")) return false;
-  return !(node.textContent ?? "").replace(/[\s\u00a0]/g, "");
-}
-
-function nextSignificant(node: Node): Node | null {
-  let next = node.nextSibling;
-  while (next && isBlank(next)) next = next.nextSibling;
-  return next;
+  // `\s` covers `&nbsp;`.
+  return !/\S/.test(node.textContent ?? "");
 }
 
 /**
@@ -382,12 +382,13 @@ function nextSignificant(node: Node): Node | null {
  */
 function collapseEmptyParagraphs(doc: Document): void {
   const empties = Array.from(doc.body.querySelectorAll("p")).filter(isEmptyParagraph);
+  const isEmpty = new Set<Node>(empties);
   for (const p of empties) {
     const prev = previousSignificant(p);
-    if (prev === null || isEmptyParagraph(prev)) p.remove();
+    if (prev === null || isEmpty.has(prev)) p.remove();
   }
   for (const p of empties.reverse()) {
-    if (p.isConnected && nextSignificant(p) === null) p.remove();
+    if (p.isConnected && significantSibling(p, "nextSibling") === null) p.remove();
   }
 }
 
