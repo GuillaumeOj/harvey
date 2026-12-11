@@ -218,10 +218,10 @@ missing, `2` usage or input error.
 `ci.yml`), which drops the throwaway `harvey-mcp` spike from the report: `crates/harvey-mcp/src/spike/`,
 `src/bin/harvey-mcp-spike.rs`, `src/bin/harvey-mcp-launcher.rs` and `src/lib.rs` (it only declares the spike module).
 It is excluded because it is a prototype for ADR-004 that never ships, not production code to test to 90 %. Remove
-`COV_IGNORE` when #111 deletes the spike. It also drops the backup encryption spike (ADR-007, #30),
+the `harvey-mcp` part of `COV_IGNORE` when #111 deletes the spike. It also drops the backup encryption spike (ADR-007, #30),
 `crates/harvey-backup/examples/encryption_spike*`: an example with `test = true`, so `cargo test` runs its tests, but
-the gate never counts files outside `src/`; the entry makes the exclusion explicit. Remove it when #62 deletes the
-spike. Other spikes (e.g. `harvey-ffi` `src/spike/`) are still gated.
+the gate never counts files outside `src/`; the entry makes the exclusion explicit. Remove that part (and `COV_IGNORE` itself once both are gone) when #62 deletes
+the spike. Other spikes (e.g. `harvey-ffi` `src/spike/`) are still gated.
 
 The reports are uploaded **before** the gate runs, as the artifact `coverage-ubuntu-24.04` or `coverage-macos-15`
 (`lcov.info` and `coverage.json`, kept 5 days) on the run's summary page, so they are there when the gate fails. Open `lcov.info` in

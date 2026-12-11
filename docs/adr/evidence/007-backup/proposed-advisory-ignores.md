@@ -1,9 +1,8 @@
-# ADR-007 evidence: proposed advisory ignores (NOT applied)
+# ADR-007 evidence: advisory ignores (applied)
 
-Status: **proposal, pending the owner's decision**. These entries are not in `deny.toml` or `osv-scanner.toml`.
-Ignoring an advisory is a security decision that needs the owner's review (CODEOWNERS). Until it is applied,
-`cargo deny --locked check` (advisories) and the `osv-scan` job fail on this branch, and only for the reasons
-below.
+Status: **applied**. The owner approved these entries on 2026-12-11; they are in `deny.toml` and
+`osv-scanner.toml`, with expiry 2027-02-28, tracked in #62. This file keeps the analysis behind them
+(it was written as a proposal, hence the file name).
 
 ## Why they appear
 
@@ -30,7 +29,7 @@ constant-time operations: a real vulnerability class for crypto code, not ignora
 has the same file format (age v1, X25519, STREAM) and the same `Recipient` labels API. Its one extra finding is the
 build-time `proc-macro-error2` notice above.
 
-## `deny.toml`, `[advisories].ignore`
+## `deny.toml`, `[advisories].ignore` (applied)
 
 ```toml
   { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 AVX-512 backend scalar-multiplication bug, pulled by age (x25519-dalek 2; every age release needs curve25519-dalek ^4): in 4.0–4.1.3 that backend needs a nightly compiler (we build on stable) and an AVX-512 CPU (Apple Silicon has none), and the advisory states x25519's x-only multiplication is unaffected; waits for age to move to x25519-dalek 3 / curve25519-dalek >=5.1 — expires 2027-02-28, tracked in #62" },

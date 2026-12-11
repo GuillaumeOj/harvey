@@ -43,6 +43,16 @@ id = "RUSTSEC-2026-0543"
 ignoreUntil = 2027-02-28
 reason = "`chrono` unmaintained advisory (no vulnerability); only in Cargo.lock (not in any buildable target graph per `cargo tree`); waiting for upstream, tracked in #22"
 
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0620"
+ignoreUntil = 2027-02-28
+reason = "curve25519-dalek 4.1.3 AVX-512 backend bug, pulled by age (backup encryption, ADR-007): nightly-only backend in 4.x (we build on stable), no AVX-512 on Apple Silicon, x25519 x-only multiplication unaffected; waits for age to move to curve25519-dalek >=5.1, same as deny.toml, tracked in #62"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0173"
+ignoreUntil = 2027-02-28
+reason = "`proc-macro-error2` unmaintained (no vulnerability), build-time proc-macro of i18n-embed-fl 0.9 pulled by age 0.11 (backup encryption, ADR-007); cargo-deny does not flag it (unmaintained = workspace); waits for age to drop it, tracked in #62"
+
 # --- bun.lock ---
 
 [[IgnoredVulns]]

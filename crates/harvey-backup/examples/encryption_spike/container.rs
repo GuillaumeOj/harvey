@@ -145,9 +145,12 @@ struct StreamGuard<R> {
 
 impl<R: Read> Read for StreamGuard<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.inner
-            .read(buf)
-            .inspect_err(|e| self.failed = Some(e.kind()))
+        // `Interrupted` is retried by the callers: it is not a failure of the stream.
+        self.inner.read(buf).inspect_err(|e| {
+            if e.kind() != io::ErrorKind::Interrupted {
+                self.failed = Some(e.kind());
+            }
+        })
     }
 }
 
@@ -197,7 +200,8 @@ fn read_archive<R: Read>(plain: R, db_out: &File) -> Result<Manifest> {
             .read_to_end(&mut json)?;
         let manifest: Manifest = serde_json::from_slice(&json)
             .map_err(|_| SpikeError::Format("manifest is not valid JSON"))?;
-        if manifest.format_version > FORMAT_VERSION {
+        // ADR-007 schema: `format_version` is at least 1.
+        if manifest.format_version == 0 || manifest.format_version > FORMAT_VERSION {
             return Err(SpikeError::UnsupportedVersion(manifest.format_version));
         }
 
