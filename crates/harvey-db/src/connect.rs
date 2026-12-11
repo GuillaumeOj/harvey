@@ -1,0 +1,276 @@
+//! The connection factory: the one way Harvey.app, `harvey-mcp` and the widget open the live database.
+
+use std::fs::{DirBuilder, OpenOptions};
+use std::io::ErrorKind;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::Path;
+use std::sync::atomic::AtomicU32;
+use std::time::Duration;
+
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
+use sqlx::{Row, SqlitePool};
+
+use crate::error::DbError;
+use crate::paths::DataDir;
+use crate::tx::RetryPolicy;
+
+/// Who is opening the database, and therefore what it may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenRole {
+    /// Harvey.app: may create the directory (0700) and the file (0600), and later migrate (#32).
+    App { latest_version: u32 },
+    /// `harvey-mcp`, the widget: never creates, never migrates.
+    Client { expected_version: u32 },
+}
+
+#[derive(Debug, Clone)]
+pub struct DbConfig {
+    pub data_dir: DataDir,
+    pub role: OpenRole,
+    pub busy_timeout: Duration,
+    pub reader_connections: u32,
+    pub retry: RetryPolicy,
+}
+
+impl DbConfig {
+    /// Defaults: 5 s busy timeout, 4 reader connections, the default retry policy.
+    #[must_use]
+    pub fn new(data_dir: DataDir, role: OpenRole) -> Self {
+        Self {
+            data_dir,
+            role,
+            busy_timeout: Duration::from_secs(5),
+            reader_connections: 4,
+            retry: RetryPolicy::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenStatus {
+    Ready,
+    /// App role only: the schema is older than `latest_version` (the migration runner, #32, acts on it).
+    NeedsMigration {
+        from: u32,
+    },
+}
+
+/// One writer connection and a small pool of read-only connections on the same file.
+#[derive(Debug)]
+pub struct Db {
+    pub(crate) writer: SqlitePool,
+    pub(crate) reader: SqlitePool,
+    pub(crate) retry: RetryPolicy,
+    /// Test seam: number of upcoming write commits to fail with `SQLITE_BUSY`.
+    pub(crate) commit_faults: AtomicU32,
+    status: OpenStatus,
+    role: OpenRole,
+}
+
+impl Db {
+    pub async fn open(config: DbConfig) -> Result<Self, DbError> {
+        let path = config.data_dir.database();
+        match config.role {
+            OpenRole::App { .. } => create_app_files(config.data_dir.dir(), &path)?,
+            OpenRole::Client { .. } => match std::fs::metadata(&path) {
+                // An empty file is "not initialised" too: a client opening it would make SQLite write a header and
+                // switch it to WAL, which a client must never do.
+                Ok(m) if m.len() == 0 => return Err(DbError::NotInitialised),
+                Ok(_) => {}
+                Err(e) if e.kind() == ErrorKind::NotFound => return Err(DbError::NotInitialised),
+                Err(e) => return Err(e.into()),
+            },
+        }
+
+        let writer = SqlitePoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(config.busy_timeout)
+            .connect_with(connect_options(&path, config.busy_timeout))
+            .await?;
+        let reader = SqlitePoolOptions::new()
+            .max_connections(config.reader_connections.max(1))
+            .acquire_timeout(config.busy_timeout)
+            .connect_with(connect_options(&path, config.busy_timeout).pragma("query_only", "ON"))
+            .await;
+        let reader = match reader {
+            Ok(r) => r,
+            Err(e) => {
+                writer.close().await;
+                return Err(e.into());
+            }
+        };
+
+        match check(&writer, config.role).await {
+            Ok(status) => Ok(Self {
+                writer,
+                reader,
+                retry: config.retry,
+                commit_faults: AtomicU32::new(0),
+                status,
+                role: config.role,
+            }),
+            Err(e) => {
+                writer.close().await;
+                reader.close().await;
+                Err(e)
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn status(&self) -> OpenStatus {
+        self.status
+    }
+
+    #[must_use]
+    pub fn role(&self) -> OpenRole {
+        self.role
+    }
+
+    /// Closes both pools (maintenance reconnect, #35). Later calls fail with `DbError::Other("db.pool_closed")`.
+    pub async fn close(&self) {
+        self.writer.close().await;
+        self.reader.close().await;
+    }
+
+    /// Test seam: the next `n` write commits fail with `SQLITE_BUSY` (the closure must then be re-run).
+    #[doc(hidden)]
+    pub fn inject_commit_busy(&self, n: u32) {
+        self.commit_faults
+            .store(n, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// The single place that builds connection options. A future SQLCipher `PRAGMA key` (§1.4) goes here, as the
+/// first pragma, so every connection of both pools gets it.
+fn connect_options(path: &Path, busy_timeout: Duration) -> SqliteConnectOptions {
+    SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(false)
+        .journal_mode(SqliteJournalMode::Wal)
+        .foreign_keys(true)
+        .synchronous(SqliteSynchronous::Normal)
+        .busy_timeout(busy_timeout)
+}
+
+/// App role: directory 0700 and an empty file 0600 so the WAL and SHM files inherit owner-only access.
+fn create_app_files(dir: &Path, db: &Path) -> Result<(), DbError> {
+    DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    match OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(db)
+    {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Startup probes on the writer, then the schema version rules.
+async fn check(writer: &SqlitePool, role: OpenRole) -> Result<OpenStatus, DbError> {
+    let mode: String = sqlx::query("PRAGMA journal_mode")
+        .fetch_one(writer)
+        .await?
+        .try_get(0)?;
+    if !mode.eq_ignore_ascii_case("wal") {
+        return Err(DbError::Other("db.wal_unavailable"));
+    }
+    let mut conn = writer.acquire().await?;
+    let fts = sqlx::query("CREATE VIRTUAL TABLE temp.fts_probe USING fts5(x)")
+        .execute(&mut *conn)
+        .await;
+    if let Err(e) = fts {
+        // A busy or I/O failure is not proof that FTS5 is missing: keep its real cause.
+        let e = DbError::from(e);
+        return Err(if e.is_busy() {
+            e
+        } else {
+            DbError::Other("db.fts5_unavailable")
+        });
+    }
+    sqlx::query("DROP TABLE temp.fts_probe")
+        .execute(&mut *conn)
+        .await?;
+    let json: i64 = sqlx::query("SELECT json_valid('{}')")
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(|_| DbError::Other("db.json1_unavailable"))?
+        .try_get(0)?;
+    if json != 1 {
+        return Err(DbError::Other("db.json1_unavailable"));
+    }
+    let raw: i64 = sqlx::query("PRAGMA user_version")
+        .fetch_one(&mut *conn)
+        .await?
+        .try_get(0)?;
+    let found = u32::try_from(raw).map_err(|_| DbError::Other("db.user_version_range"))?;
+    version_status(role, found)
+}
+
+fn version_status(role: OpenRole, found: u32) -> Result<OpenStatus, DbError> {
+    match role {
+        OpenRole::Client { expected_version } => match found {
+            0 => Err(DbError::NotInitialised),
+            v if v != expected_version => Err(DbError::SchemaMismatch {
+                found: v,
+                expected: expected_version,
+            }),
+            _ => Ok(OpenStatus::Ready),
+        },
+        OpenRole::App { latest_version } => match found {
+            v if v > latest_version => Err(DbError::SchemaMismatch {
+                found: v,
+                expected: latest_version,
+            }),
+            v if v < latest_version => Ok(OpenStatus::NeedsMigration { from: v }),
+            _ => Ok(OpenStatus::Ready),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_matrix() {
+        let client = OpenRole::Client {
+            expected_version: 3,
+        };
+        assert_eq!(version_status(client, 0), Err(DbError::NotInitialised));
+        assert_eq!(
+            version_status(client, 2),
+            Err(DbError::SchemaMismatch {
+                found: 2,
+                expected: 3
+            })
+        );
+        assert_eq!(
+            version_status(client, 4),
+            Err(DbError::SchemaMismatch {
+                found: 4,
+                expected: 3
+            })
+        );
+        assert_eq!(version_status(client, 3), Ok(OpenStatus::Ready));
+        let app = OpenRole::App { latest_version: 3 };
+        assert_eq!(
+            version_status(app, 0),
+            Ok(OpenStatus::NeedsMigration { from: 0 })
+        );
+        assert_eq!(
+            version_status(app, 2),
+            Ok(OpenStatus::NeedsMigration { from: 2 })
+        );
+        assert_eq!(version_status(app, 3), Ok(OpenStatus::Ready));
+        assert_eq!(
+            version_status(app, 4),
+            Err(DbError::SchemaMismatch {
+                found: 4,
+                expected: 3
+            })
+        );
+    }
+}
