@@ -7,6 +7,8 @@
 
 use std::fmt;
 
+use harvey_core::CoreError;
+use harvey_db::DbError;
 use serde::Serialize;
 
 /// A payload identifier. The field is private and there is no public constructor, so only the `&'static str`
@@ -119,6 +121,40 @@ impl fmt::Debug for AppError {
 
 impl std::error::Error for AppError {}
 
+/// 1:1: every service error reaches the UI as the same kind. Its `&'static str` fields become [`Ident`]s.
+impl From<CoreError> for AppError {
+    fn from(e: CoreError) -> Self {
+        match e {
+            CoreError::NotFound { .. } => Self::NotFound,
+            CoreError::Validation { field, key } => Self::validation(field, key),
+            CoreError::Conflict { key } => Self::conflict(key),
+            CoreError::PermissionDenied { resource } => Self::permission_denied(resource),
+            CoreError::CalendarUnavailable => Self::CalendarUnavailable,
+            CoreError::Maintenance => Self::Maintenance,
+            CoreError::SchemaMismatch => Self::SchemaMismatch,
+            CoreError::Storage => Self::Storage,
+            // `CoreError` is `#[non_exhaustive]`: a new variant is internal until it is mapped here.
+            _ => Self::Internal,
+        }
+    }
+}
+
+impl AppError {
+    /// A startup failure (`Db::open`, the migration runner, the change feed's pool), before any service exists. It
+    /// goes through the `CoreError` table, except that a failed run or snapshot stays `MigrationFailed`, an unusable
+    /// data directory is `Storage`, and a kind the startup screen does not know (`NotFound`, …) is `Internal`.
+    pub fn from_startup(e: &DbError) -> Self {
+        match e {
+            DbError::MigrationFailed { .. } | DbError::SnapshotFailed => Self::MigrationFailed,
+            DbError::DataDirInICloud | DbError::DataDirInvalid => Self::Storage,
+            _ => match Self::from(CoreError::from(e.clone())) {
+                kind @ (Self::SchemaMismatch | Self::Maintenance | Self::Storage) => kind,
+                _ => Self::Internal,
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
@@ -216,6 +252,122 @@ mod tests {
         for (error, _, _, display) in cases() {
             assert_eq!(error.to_string(), display);
             assert_eq!(format!("{error:?}"), display);
+        }
+    }
+
+    #[test]
+    fn from_core_error_is_one_to_one() {
+        use harvey_core::CoreError;
+        let cases = [
+            (CoreError::NotFound { entity: "matter" }, AppError::NotFound),
+            (
+                CoreError::Validation {
+                    field: "matter.reference",
+                    key: "validation.required",
+                },
+                AppError::validation("matter.reference", "validation.required"),
+            ),
+            (
+                CoreError::Conflict {
+                    key: "conflict.stale",
+                },
+                AppError::conflict("conflict.stale"),
+            ),
+            (
+                CoreError::PermissionDenied {
+                    resource: "calendar",
+                },
+                AppError::permission_denied("calendar"),
+            ),
+            (
+                CoreError::CalendarUnavailable,
+                AppError::CalendarUnavailable,
+            ),
+            (CoreError::Maintenance, AppError::Maintenance),
+            (CoreError::SchemaMismatch, AppError::SchemaMismatch),
+            (CoreError::Storage, AppError::Storage),
+            (CoreError::Internal, AppError::Internal),
+        ];
+        for (core, app) in cases {
+            let label = core.to_string();
+            assert_eq!(AppError::from(core), app, "{label}");
+        }
+    }
+
+    #[test]
+    fn startup_errors_keep_their_kind() {
+        use harvey_db::DbError;
+        let cases = [
+            (
+                DbError::SchemaMismatch {
+                    found: 9,
+                    expected: 1,
+                },
+                AppError::SchemaMismatch,
+            ),
+            (DbError::NotInitialised, AppError::SchemaMismatch),
+            (
+                DbError::MigrationFailed { version: 2 },
+                AppError::MigrationFailed,
+            ),
+            (DbError::SnapshotFailed, AppError::MigrationFailed),
+            (DbError::Maintenance, AppError::Maintenance),
+            (DbError::Busy, AppError::Storage),
+            (
+                DbError::Sqlite {
+                    code: 5,
+                    constraint: None,
+                },
+                AppError::Storage,
+            ),
+            // CANTOPEN, IOERR_READ (extended), FULL, NOTADB: the file cannot be used.
+            (
+                DbError::Sqlite {
+                    code: 14,
+                    constraint: None,
+                },
+                AppError::Storage,
+            ),
+            (
+                DbError::Sqlite {
+                    code: 266,
+                    constraint: None,
+                },
+                AppError::Storage,
+            ),
+            (
+                DbError::Sqlite {
+                    code: 13,
+                    constraint: None,
+                },
+                AppError::Storage,
+            ),
+            (
+                DbError::Sqlite {
+                    code: 26,
+                    constraint: None,
+                },
+                AppError::Storage,
+            ),
+            // A constraint or SQL error at startup is a bug, not storage.
+            (
+                DbError::Sqlite {
+                    code: 1,
+                    constraint: None,
+                },
+                AppError::Internal,
+            ),
+            (
+                DbError::Io(std::io::ErrorKind::PermissionDenied),
+                AppError::Storage,
+            ),
+            (DbError::DataDirInICloud, AppError::Storage),
+            (DbError::DataDirInvalid, AppError::Storage),
+            (DbError::RowNotFound, AppError::Internal),
+            (DbError::Other("db.wal_unavailable"), AppError::Internal),
+        ];
+        for (db, app) in cases {
+            assert_eq!(AppError::from_startup(&db), app, "{db}");
         }
     }
 

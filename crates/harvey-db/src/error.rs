@@ -5,6 +5,13 @@ use std::io::ErrorKind;
 /// SQLite primary result codes (the low byte of an extended code).
 const SQLITE_BUSY: i32 = 5;
 const SQLITE_LOCKED: i32 = 6;
+const SQLITE_PERM: i32 = 3;
+const SQLITE_READONLY: i32 = 8;
+const SQLITE_IOERR: i32 = 10;
+const SQLITE_CORRUPT: i32 = 11;
+const SQLITE_FULL: i32 = 13;
+const SQLITE_CANTOPEN: i32 = 14;
+const SQLITE_NOTADB: i32 = 26;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -57,6 +64,26 @@ impl DbError {
         match self {
             Self::Busy => true,
             Self::Sqlite { code, .. } => matches!(code & 0xff, SQLITE_BUSY | SQLITE_LOCKED),
+            _ => false,
+        }
+    }
+
+    /// True for `Io` and for SQLite codes that mean the file cannot be opened, read or written: `PERM`, `READONLY`,
+    /// `IOERR`, `CORRUPT`, `FULL`, `CANTOPEN`, `NOTADB` (extended codes included).
+    #[must_use]
+    pub fn is_storage_unavailable(&self) -> bool {
+        match self {
+            Self::Io(_) => true,
+            Self::Sqlite { code, .. } => matches!(
+                code & 0xff,
+                SQLITE_PERM
+                    | SQLITE_READONLY
+                    | SQLITE_IOERR
+                    | SQLITE_CORRUPT
+                    | SQLITE_FULL
+                    | SQLITE_CANTOPEN
+                    | SQLITE_NOTADB
+            ),
             _ => false,
         }
     }
@@ -168,6 +195,24 @@ mod tests {
         assert!(DbError::Busy.is_busy());
         assert!(!DbError::Maintenance.is_busy());
         assert!(!DbError::Io(ErrorKind::NotFound).is_busy());
+    }
+
+    #[test]
+    fn storage_unavailable_detection() {
+        let sqlite = |code| DbError::Sqlite {
+            code,
+            constraint: None,
+        };
+        // PERM, READONLY, IOERR, IOERR_READ, CORRUPT, FULL, CANTOPEN, NOTADB.
+        for code in [3, 8, 10, 266, 11, 13, 14, 26] {
+            assert!(sqlite(code).is_storage_unavailable(), "{code}");
+        }
+        for code in [1, 5, 19, 2067, 0] {
+            assert!(!sqlite(code).is_storage_unavailable(), "{code}");
+        }
+        assert!(DbError::Io(ErrorKind::NotFound).is_storage_unavailable());
+        assert!(!DbError::Busy.is_storage_unavailable());
+        assert!(!DbError::DataDirInvalid.is_storage_unavailable());
     }
 
     #[test]
