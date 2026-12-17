@@ -59,7 +59,8 @@ caret, never on other empty blocks. Colour: a secondary text token with AA contr
 ## 5. Link popover
 
 - Create (`⌘K` or the Lien button): a field « Coller ou saisir un lien… », `↩` applies. Empty selection → the link text is
-  the URL. No scheme (`exemple.fr`) → `https://` is added on validation.
+  the URL. No scheme: a value with `@` and no `/` (`a@exemple.fr`) becomes `mailto:`; any other host-like value
+  (`exemple.fr`) gets `https://` on validation. Never `https://` + an address with `@` (that is a login in the URL, not a mailto).
 - Edit (caret in a link, plain click): shows the URL (editable), **Ouvrir ↗** (`openLink`), edit (focuses the field),
   **Retirer le lien** (keeps the text). Icons all have French tooltips.
 - Error: a non-allowed value (`http:`, `javascript:`, …) keeps the field value, border `--destructive`,
@@ -94,7 +95,7 @@ border (never colour alone). Read-only: inert icon. Announces « Encadré : Atte
 | --- | --- | --- |
 | Focus | 2 px `--ring` on the frame, on keyboard **and** mouse focus | No ring (caret, side menu, placeholder show the focus) |
 | Error (form) | Border `--destructive`, message under the field from the form (`aria-invalid`, `aria-describedby`); with focus the ring turns `--destructive` | 2 px `--destructive` rule under the column + message |
-| Disabled | 60 % opacity, `not-allowed`, out of the tab order, `aria-disabled`; no menus, links not clickable | Same on the column |
+| Disabled | 60 % opacity, `not-allowed`, out of the tab order, `aria-disabled`; no menus, links not clickable (unlike read-only; spec §3.16 says so too) | Same on the column |
 | Read-only | No fill or border, selectable, links clickable (`openLink`), no menu / toolbar / side menu / placeholder, focusable (Tab) so links are reachable; `aria-readonly` | Same, no chrome |
 
 ## 9. Paste notice
@@ -116,7 +117,7 @@ appliqué » / « Lien retiré »; the link error (its own live region). Not ann
 
 ## For ui (hi-fi)
 
-Brand tokens only. The low-fi frames use placeholder colours; the intended mapping is: field `--surface-carte` (or the
+Brand tokens only. The low-fi frames use placeholder colours; the intended mapping is: field `--card` (or the
 form's), border `--surface-bordure`, selected menu row `--marque-accent-teinte`, error `--destructive`, focus `--ring`,
 notice `--texte-secondaire`. Colour names → list palette stays your call (spec §3.4). Please show the callout variants
 with icon + tint + border, the dropdown « Type d'encadré », and the three paste-notice texts.
