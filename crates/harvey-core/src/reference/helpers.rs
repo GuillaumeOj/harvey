@@ -1,0 +1,198 @@
+//! Read helpers for the services that reference a list (matters, invoices, …).
+
+use harvey_db::repos::ref_value as repo;
+use harvey_db::repos::ref_value::RefValueRow;
+use sqlx::SqliteConnection;
+
+use super::{NOT_FOUND, RefColor, RefList, RefSemantic, RefValue};
+use crate::{CoreError, Ctx, Id};
+
+/// The helpers on an open transaction, for a service that reads a list in the middle of its own write.
+pub mod in_tx {
+    use super::*;
+
+    /// The id of `list`'s default value.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound { entity: "ref_value" }` when the list has no default (it is not seeded yet); a database error.
+    pub async fn default_for(conn: &mut SqliteConnection, list: RefList) -> Result<Id, CoreError> {
+        repo::default_of(conn, list.as_str())
+            .await?
+            .map(|row| row.id)
+            .ok_or(NOT_FOUND)
+    }
+
+    /// The ids of `list`'s values that carry `semantic`, by position, inactive ones included.
+    ///
+    /// # Errors
+    ///
+    /// `Validation { field: "semantic", key: "ref.semantic_invalid" }` when `semantic` is not one of `list`'s; a
+    /// database error.
+    pub async fn values_with_semantic(
+        conn: &mut SqliteConnection,
+        list: RefList,
+        semantic: impl Into<RefSemantic>,
+    ) -> Result<Vec<Id>, CoreError> {
+        let semantic = semantic.into();
+        if !list.semantics().contains(&semantic) {
+            return Err(semantic_invalid());
+        }
+        Ok(repo::ids_with_semantic(conn, list.as_str(), semantic.as_str()).await?)
+    }
+
+    /// The semantic of value `id` (`None` on a non-status list).
+    ///
+    /// # Errors
+    ///
+    /// `NotFound { entity: "ref_value" }` for an unknown id; a database error.
+    pub async fn semantic_of(
+        conn: &mut SqliteConnection,
+        id: Id,
+    ) -> Result<Option<RefSemantic>, CoreError> {
+        let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
+        Ok(to_value(row, false)?.semantic)
+    }
+
+    /// Checks that value `id` belongs to `list`, as the referencing-column triggers do.
+    ///
+    /// # Errors
+    ///
+    /// `Validation { field: "ref_value", key: "ref.wrong_list" }` when it belongs to another list;
+    /// `NotFound { entity: "ref_value" }` for an unknown id; a database error.
+    pub async fn ensure_in_list(
+        conn: &mut SqliteConnection,
+        id: Id,
+        list: RefList,
+    ) -> Result<(), CoreError> {
+        let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
+        if row.list == list.as_str() {
+            Ok(())
+        } else {
+            Err(CoreError::Validation {
+                field: "ref_value",
+                key: "ref.wrong_list",
+            })
+        }
+    }
+}
+
+/// [`in_tx::default_for`] in its own read transaction.
+///
+/// # Errors
+///
+/// As [`in_tx::default_for`].
+pub async fn default_for(ctx: &Ctx, list: RefList) -> Result<Id, CoreError> {
+    ctx.read(|c| Box::pin(in_tx::default_for(c, list))).await
+}
+
+/// [`in_tx::values_with_semantic`] in its own read transaction.
+///
+/// # Errors
+///
+/// As [`in_tx::values_with_semantic`].
+pub async fn values_with_semantic(
+    ctx: &Ctx,
+    list: RefList,
+    semantic: impl Into<RefSemantic>,
+) -> Result<Vec<Id>, CoreError> {
+    let semantic = semantic.into();
+    ctx.read(|c| Box::pin(in_tx::values_with_semantic(c, list, semantic)))
+        .await
+}
+
+/// [`in_tx::semantic_of`] in its own read transaction.
+///
+/// # Errors
+///
+/// As [`in_tx::semantic_of`].
+pub async fn semantic_of(ctx: &Ctx, id: Id) -> Result<Option<RefSemantic>, CoreError> {
+    ctx.read(|c| Box::pin(in_tx::semantic_of(c, id))).await
+}
+
+/// [`in_tx::ensure_in_list`] in its own read transaction.
+///
+/// # Errors
+///
+/// As [`in_tx::ensure_in_list`].
+pub async fn ensure_in_list(ctx: &Ctx, id: Id, list: RefList) -> Result<(), CoreError> {
+    ctx.read(|c| Box::pin(in_tx::ensure_in_list(c, id, list)))
+        .await
+}
+
+pub(super) const fn semantic_invalid() -> CoreError {
+    CoreError::Validation {
+        field: "semantic",
+        key: "ref.semantic_invalid",
+    }
+}
+
+/// The DTO of a row. The texts were checked by the table's `CHECK`s, so a parse failure is a bug: logged by id,
+/// `Internal`.
+pub(super) fn to_value(row: RefValueRow, in_use: bool) -> Result<RefValue, CoreError> {
+    let bad = |column: &'static str| {
+        tracing::error!(id = %row.id, column, "ref_value row out of the schema's sets");
+        CoreError::Internal
+    };
+    let list = RefList::parse(&row.list).ok_or_else(|| bad("list"))?;
+    let color = RefColor::parse(&row.color).ok_or_else(|| bad("color"))?;
+    let semantic = match row.semantic.as_deref() {
+        Some(text) => Some(RefSemantic::parse(text).ok_or_else(|| bad("semantic"))?),
+        None => None,
+    };
+    let position = u32::try_from(row.position).map_err(|_| bad("position"))?;
+    Ok(RefValue {
+        id: row.id,
+        list,
+        label: row.label,
+        code: row.code,
+        color,
+        position,
+        semantic,
+        is_default: row.is_default,
+        active: row.active,
+        in_use,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{SEEDED_USER_ID, UtcInstant};
+
+    fn row() -> RefValueRow {
+        let t = UtcInstant::from_millisecond_unchecked(0);
+        RefValueRow {
+            id: Id::new(),
+            list: "matter_status".into(),
+            label: "Ouvert".into(),
+            code: None,
+            color: "indigo".into(),
+            position: 0,
+            semantic: Some("open".into()),
+            is_default: true,
+            active: true,
+            created_at: t,
+            updated_at: t,
+            created_by: SEEDED_USER_ID,
+            updated_by: SEEDED_USER_ID,
+        }
+    }
+
+    #[test]
+    fn rows_out_of_the_sets_are_internal() {
+        assert!(to_value(row(), true).unwrap().in_use);
+        let mut r = row();
+        r.list = "x".into();
+        assert_eq!(to_value(r, false), Err(CoreError::Internal));
+        let mut r = row();
+        r.color = "rouge".into();
+        assert_eq!(to_value(r, false), Err(CoreError::Internal));
+        let mut r = row();
+        r.semantic = Some("x".into());
+        assert_eq!(to_value(r, false), Err(CoreError::Internal));
+        let mut r = row();
+        r.position = -1;
+        assert_eq!(to_value(r, false), Err(CoreError::Internal));
+    }
+}

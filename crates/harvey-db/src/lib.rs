@@ -16,6 +16,7 @@ mod migration;
 #[doc(hidden)]
 pub mod migration_files;
 pub mod paths;
+pub mod repos;
 mod text_value;
 pub mod time;
 pub mod tx;
