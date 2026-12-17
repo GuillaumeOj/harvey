@@ -141,7 +141,14 @@ const ALLOWED_TAGS: Record<string, readonly string[]> = {
 /** Extra elements of the internal variant: styled runs (`<span data-style-type>`) and table column groups. */
 const INTERNAL_EXTRA_TAGS: Record<string, readonly string[]> = { span: [], colgroup: [], col: [] };
 
+/** Cells of the internal variant also keep `colwidth` (the editor's resized column widths, e.g. `colwidth="200,150"`). */
+const INTERNAL_CELL_ATTRIBUTES: readonly string[] = [...(ALLOWED_TAGS.td ?? []), "colwidth"];
+
+/** One to `MAX_SPAN` widths of one to four digits, comma separated; anything else is dropped. */
+const COLWIDTH = /^\d{1,4}(,\d{1,4}){0,99}$/;
+
 function allowedAttributes(tag: string, internal: boolean): readonly string[] | undefined {
+  if (internal && (tag === "td" || tag === "th")) return INTERNAL_CELL_ATTRIBUTES;
   // Own keys only: `<constructor>` must not resolve to `Object.prototype.constructor`.
   if (Object.hasOwn(ALLOWED_TAGS, tag)) return ALLOWED_TAGS[tag];
   if (internal && Object.hasOwn(INTERNAL_EXTRA_TAGS, tag)) return INTERNAL_EXTRA_TAGS[tag];
@@ -710,6 +717,9 @@ function sanitiseNode(node: Node, ctx: WalkContext): void {
     }
     if (tag === "td" || tag === "th") {
       for (const name of ["colspan", "rowspan"]) clampSpan(el, name);
+      // BlockNote reads `colwidth` with parseInt: a forged value must not become NaN or a huge width.
+      if (el.hasAttribute("colwidth") && !COLWIDTH.test(el.getAttribute("colwidth") ?? ""))
+        el.removeAttribute("colwidth");
     }
     // BlockNote reads `start` with parseInt: a non-numeric value would become a NaN start number.
     if (tag === "ol" && !/^\s*-?\d{1,9}\s*$/.test(el.getAttribute("start") ?? "0")) el.removeAttribute("start");

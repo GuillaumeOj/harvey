@@ -20,7 +20,16 @@ export function createEditorOptions(handlers: EditorOptionsHandlers = {}) {
     schema: harveySchema,
     dictionary: blockNoteFr,
     // ⌘K, the toolbar, autolink and parse rules refuse any other scheme (bare `www.…` / `nom@…` autolink as https / mailto).
-    links: { isValidLink: isValidLinkValue },
+    links: {
+      isValidLink: isValidLinkValue,
+      // BlockNote's default click handler calls `window.open`, which the webview must never do (spec §3.10: links open
+      // through `openLink` only). Cancel the anchor's navigation and let ProseMirror place the caret; the component
+      // overrides this to open links through `openLink`.
+      onClick: (event: MouseEvent) => {
+        event.preventDefault();
+        return false;
+      },
+    },
     tables: { headers: true },
     pasteHandler: createPasteHandler(handlers.onSanitised),
     extensions: [

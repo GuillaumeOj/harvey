@@ -541,6 +541,19 @@ describe("sanitisePastedHtml — internal variant (blocknote/html)", () => {
     );
   });
 
+  it("keeps the resized column widths of a table (colwidth), only as comma-separated integers", () => {
+    const cell = (colwidth: string) =>
+      internal(`<table><tbody><tr><td colwidth="${colwidth}">a</td></tr></tbody></table>`).html;
+    expect(cell("200")).toContain('<td colwidth="200">');
+    expect(cell("200,150")).toContain('<td colwidth="200,150">');
+    for (const bad of ["NaN", "1e9", "-5", "99999", "10,", "a,b"])
+      expect(cell(bad), bad).toBe("<table><tbody><tr><td>a</td></tr></tbody></table>");
+    // The external variant never keeps it.
+    expect(sanitisePastedHtml('<table><tbody><tr><td colwidth="200">a</td></tr></tbody></table>').html).not.toContain(
+      "colwidth",
+    );
+  });
+
   it("still refuses forged links, media, scripts and unregistered attributes", () => {
     const { html, removed } = internal(
       '<div data-content-type="paragraph" data-evil="1" data-url="https://x.test/a.png"><p>' +
