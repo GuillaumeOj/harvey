@@ -3,7 +3,7 @@
  * `editor.document` for the spike's seeded 50-page document (seed 29, ~25 000 words), with the spike schema.
  * The Rust tests (`harvey-core`) validate and benchmark that file; #53 reuses it.
  *
- * Run: `bun run --cwd ui gen:long-note` (paths are relative to `ui/`). A Vitest check (`tests/long-note.test.ts`) fails when the committed file
+ * Run: `bun run --cwd ui gen:long-note` (the path is resolved from this file, so any working directory works). A Vitest check (`tests/long-note.test.ts`) fails when the committed file
  * is stale. Excluded from coverage like the spike folder (dev tooling, never shipped).
  *
  * Block ids are random v4 UUIDs in BlockNote: they are replaced by ids drawn from a seeded random, so two runs give
@@ -15,7 +15,7 @@ import { BlockNoteEditor } from "@blocknote/core";
 import { schema } from "../spike/editor/schema";
 import { FIXTURE_SEED, generateFixture, seededRandom } from "../spike/fixtures/generate";
 
-export const LONG_NOTE_PATH = resolve(process.cwd(), "tests/fixtures/long-note-50p.json");
+export const LONG_NOTE_PATH = resolve(import.meta.dirname, "../tests/fixtures/long-note-50p.json");
 
 type Node = { id?: string; children?: Node[] };
 

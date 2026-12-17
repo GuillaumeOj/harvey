@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildLongNoteJson, LONG_NOTE_PATH } from "../scripts/gen-long-note";
 
@@ -18,7 +18,7 @@ describe("long-note-50p.json", () => {
   const json = buildLongNoteJson();
 
   it("is what the generator writes, byte for byte", () => {
-    if (process.env.UPDATE_LONG_NOTE || !existsSync(LONG_NOTE_PATH)) writeFileSync(LONG_NOTE_PATH, json);
+    if (process.env.UPDATE_LONG_NOTE) writeFileSync(LONG_NOTE_PATH, json);
     expect(readFileSync(LONG_NOTE_PATH, "utf8")).toBe(json);
   });
 
