@@ -58,11 +58,60 @@ impl tauri_specta::Event for EntityChanged {
     const NAME: &'static str = "entity-changed";
 }
 
+/// What a custom item of the native menu asks the webview to do (`menu.rs` maps each item id to one).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum MenuActionKind {
+    /// ⌘K
+    Search,
+    /// ⌘N
+    New,
+    /// ⌘T
+    TimerToggle,
+    /// ⌘,
+    Settings,
+    /// ⌘F
+    Filter,
+    /// ⌃⌘S
+    ToggleSidebar,
+    /// ⌘/
+    ShortcutsHelp,
+}
+
+/// A custom native menu item was chosen (click or accelerator). Emitted to the `main` window only.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+pub struct MenuAction {
+    pub action: MenuActionKind,
+}
+
+/// Written by hand, like [`EntityChanged`]'s.
+impl tauri_specta::Event for MenuAction {
+    const NAME: &'static str = "menu-action";
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
-    use super::{EntityChanged, EntitySource};
+    use super::{EntityChanged, EntitySource, MenuAction, MenuActionKind};
+
+    #[test]
+    fn menu_action_serializes_the_snake_case_kind() {
+        for (action, text) in [
+            (MenuActionKind::Search, "search"),
+            (MenuActionKind::New, "new"),
+            (MenuActionKind::TimerToggle, "timer_toggle"),
+            (MenuActionKind::Settings, "settings"),
+            (MenuActionKind::Filter, "filter"),
+            (MenuActionKind::ToggleSidebar, "toggle_sidebar"),
+            (MenuActionKind::ShortcutsHelp, "shortcuts_help"),
+        ] {
+            assert_eq!(
+                serde_json::to_value(MenuAction { action }).unwrap(),
+                json!({ "action": text })
+            );
+        }
+    }
 
     #[test]
     fn serializes_ids_only() {
