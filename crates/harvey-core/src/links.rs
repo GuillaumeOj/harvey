@@ -43,9 +43,7 @@ pub fn is_allowed_href(href: &str) -> bool {
         return false;
     };
     match *allowed {
-        "https" => rest
-            .strip_prefix("//")
-            .is_some_and(has_host),
+        "https" => rest.strip_prefix("//").is_some_and(has_host),
         _ => !rest.is_empty(),
     }
 }

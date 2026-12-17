@@ -70,6 +70,20 @@ list (`matter.reference`) when it is made of identifiers only. It never holds a 
 the original `sqlx::Error` is dropped on conversion, and I/O errors keep their `ErrorKind` only. `Busy` maps to
 `AppError::Storage` in #34. `RowNotFound` is a `fetch_one` that found nothing; prefer `fetch_optional`.
 
+## Rich-text columns
+
+A rich-text field `<field>` (a note body, a description) is stored in two columns (§7.1):
+
+| Column | Type | Content |
+| --- | --- | --- |
+| `<field>_json` | `TEXT NULL` | The canonical BlockNote JSON of `harvey_core::richtext::RichText::to_json` |
+| `<field>_text` | `TEXT NULL` | Its plain text, derived by Rust (search, FTS, export, previews) |
+
+Both are `NULL` when the document is empty (no block, or only empty paragraphs): write them with
+`RichText::to_columns`, read `<field>_json` back with `RichText::from_column`, which re-validates the stored JSON and
+re-derives the text. `<field>_text` is never written from client input. A BlockNote upgrade that changes the JSON shape
+ships a migration that rewrites every `_json` column through Rust (`richtext::BLOCKNOTE_VERSION`).
+
 ## Ids and time
 
 ### Ids

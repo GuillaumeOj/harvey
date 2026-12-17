@@ -50,7 +50,8 @@ fn nested(depth: usize) -> Value {
 
 #[test]
 fn every_block_type_accepts_its_props() {
-    let colours = json!({ "backgroundColor": "red", "textColor": "blue", "textAlignment": "justify" });
+    let colours =
+        json!({ "backgroundColor": "red", "textColor": "blue", "textAlignment": "justify" });
     for (ty, props) in [
         ("paragraph", colours.clone()),
         ("bulletListItem", colours.clone()),
@@ -59,7 +60,10 @@ fn every_block_type_accepts_its_props() {
             "heading",
             json!({ "level": 3, "isToggleable": true, "textAlignment": "center" }),
         ),
-        ("numberedListItem", json!({ "start": 4, "textColor": "gray" })),
+        (
+            "numberedListItem",
+            json!({ "start": 4, "textColor": "gray" }),
+        ),
         ("checkListItem", json!({ "checked": true })),
         (
             "quote",
@@ -183,7 +187,15 @@ fn shape_errors_are_invalid_json() {
 
 #[test]
 fn unsupported_blocks_and_inlines() {
-    for ty in ["image", "video", "audio", "file", "pageBreak", "Paragraph", ""] {
+    for ty in [
+        "image",
+        "video",
+        "audio",
+        "file",
+        "pageBreak",
+        "Paragraph",
+        "",
+    ] {
         assert_eq!(
             key(&json!([{ "type": ty }])),
             "rich_text.unsupported_block",
@@ -298,13 +310,23 @@ fn dates_are_checked() {
         json!({ "date": "2027-01-01", "x": 1 }),
         json!({}),
     ] {
-        assert_eq!(key(&date(props.clone())), "rich_text.invalid_date", "{props}");
+        assert_eq!(
+            key(&date(props.clone())),
+            "rich_text.invalid_date",
+            "{props}"
+        );
     }
 }
 
 #[test]
 fn block_ids_are_checked_assigned_and_deduplicated() {
-    for id in [json!(""), json!("a b"), json!("é"), json!("a".repeat(65)), json!(3)] {
+    for id in [
+        json!(""),
+        json!("a b"),
+        json!("é"),
+        json!("a".repeat(65)),
+        json!(3),
+    ] {
         assert_eq!(
             key(&json!([{ "id": id, "type": "paragraph" }])),
             "rich_text.invalid_block_id",
@@ -394,7 +416,10 @@ fn depth_limit() {
 
 #[test]
 fn size_and_block_limits() {
-    let big = format!("[{{\"type\":\"paragraph\",\"content\":[{{\"type\":\"text\",\"text\":\"{}\"}}]}}]", "a".repeat(9 * 1024 * 1024));
+    let big = format!(
+        "[{{\"type\":\"paragraph\",\"content\":[{{\"type\":\"text\",\"text\":\"{}\"}}]}}]",
+        "a".repeat(9 * 1024 * 1024)
+    );
     assert_eq!(
         RichText::from_json(&big).unwrap_err().key(),
         "rich_text.too_large"
@@ -405,7 +430,10 @@ fn size_and_block_limits() {
             .key(),
         "rich_text.too_large"
     );
-    let many = format!("[{}]", vec![r#"{"type":"divider"}"#; MAX_BLOCKS + 1].join(","));
+    let many = format!(
+        "[{}]",
+        vec![r#"{"type":"divider"}"#; MAX_BLOCKS + 1].join(",")
+    );
     assert_eq!(
         RichText::from_json(&many).unwrap_err().key(),
         "rich_text.too_large"
@@ -434,7 +462,11 @@ fn tables_are_checked() {
         { "cells": [c("a"), c("b")] }
     ])));
     let widths = json!([{ "type": "table", "content": { "columnWidths": [120, null, 80.5], "rows": [{ "cells": [c("a"), c("b"), c("c")] }] } }]);
-    assert!(ok(&widths).to_json().contains(r#""columnWidths":[120,null,80.5]"#));
+    assert!(
+        ok(&widths)
+            .to_json()
+            .contains(r#""columnWidths":[120,null,80.5]"#)
+    );
 
     for rows in [
         json!([{ "cells": [c("a"), c("b")] }, { "cells": [c("c")] }]),
@@ -461,9 +493,14 @@ fn tables_are_checked() {
         let doc = json!([{ "type": "table", "content": content }]);
         assert_eq!(key(&doc), "rich_text.invalid_table", "{content}");
     }
-    assert_eq!(key(&json!([{ "type": "table" }])), "rich_text.invalid_table");
     assert_eq!(
-        key(&table(&json!([{ "cells": [cell(&json!([]), &json!({ "colspan": "2" }))] }]))),
+        key(&json!([{ "type": "table" }])),
+        "rich_text.invalid_table"
+    );
+    assert_eq!(
+        key(&table(
+            &json!([{ "cells": [cell(&json!([]), &json!({ "colspan": "2" }))] }])
+        )),
         "rich_text.invalid_props"
     );
 
@@ -540,7 +577,9 @@ fn empty_documents_and_columns() {
     assert_eq!((cols.json, cols.text), (None, None));
     assert_eq!(RichText::from_column(None).unwrap(), RichText::empty());
     assert!(!ok(&json!([{ "type": "divider" }])).is_empty());
-    assert!(!ok(&json!([{ "type": "paragraph", "children": [{ "type": "paragraph" }] }])).is_empty());
+    assert!(
+        !ok(&json!([{ "type": "paragraph", "children": [{ "type": "paragraph" }] }])).is_empty()
+    );
 
     let doc = ok(&para(&json!([text("x")])));
     let cols = doc.to_columns();
@@ -580,23 +619,38 @@ fn append_drops_trailing_blanks_and_reassigns_colliding_ids() {
 
     let appended = RichText::is_append_of(&original, &base).expect("an append");
     assert_eq!(appended.len(), 1);
-    assert!(matches!(&appended[0].kind, BlockKind::Paragraph { content, .. }
-        if matches!(&content[0], InlineContent::Text(t) if t.text == "deux")));
+    assert!(
+        matches!(&appended[0].kind, BlockKind::Paragraph { content, .. }
+        if matches!(&content[0], InlineContent::Text(t) if t.text == "deux"))
+    );
 
     // Equal (ids ignored, trailing blanks ignored): nothing appended.
     let same = ok(&json!([{ "id": "z", "type": "paragraph", "content": [text("un")] }]));
     assert_eq!(RichText::is_append_of(&original, &same), Some(Vec::new()));
     // A change or a removal is not an append.
-    let edited = ok(&json!([{ "type": "paragraph", "content": [text("UN")] }, { "type": "paragraph", "content": [text("deux")] }]));
+    let edited = ok(
+        &json!([{ "type": "paragraph", "content": [text("UN")] }, { "type": "paragraph", "content": [text("deux")] }]),
+    );
     assert_eq!(RichText::is_append_of(&original, &edited), None);
     assert_eq!(RichText::is_append_of(&base, &original), None);
     // Trailing blank paragraphs of the candidate are not part of the append.
     let mut with_blank = original.clone();
-    with_blank.append(&ok(&json!([{ "type": "paragraph", "content": [text("x")] }, { "type": "paragraph" }])));
-    assert_eq!(RichText::is_append_of(&original, &with_blank).unwrap().len(), 1);
+    with_blank.append(&ok(
+        &json!([{ "type": "paragraph", "content": [text("x")] }, { "type": "paragraph" }]),
+    ));
+    assert_eq!(
+        RichText::is_append_of(&original, &with_blank)
+            .unwrap()
+            .len(),
+        1
+    );
     // Children are compared too.
-    let parent = ok(&json!([{ "type": "bulletListItem", "content": [text("p")], "children": [{ "type": "paragraph", "content": [text("c")] }] }]));
-    let changed = ok(&json!([{ "type": "bulletListItem", "content": [text("p")], "children": [{ "type": "paragraph", "content": [text("C")] }] }]));
+    let parent = ok(
+        &json!([{ "type": "bulletListItem", "content": [text("p")], "children": [{ "type": "paragraph", "content": [text("c")] }] }]),
+    );
+    let changed = ok(
+        &json!([{ "type": "bulletListItem", "content": [text("p")], "children": [{ "type": "paragraph", "content": [text("C")] }] }]),
+    );
     assert_eq!(RichText::is_append_of(&parent, &changed), None);
 }
 
@@ -639,7 +693,13 @@ fn markdown_in() {
     assert_eq!(v[3]["children"][0]["type"], "bulletListItem");
     assert_eq!(v[3]["children"][1]["type"], "paragraph");
     let content = &v[2]["content"];
-    assert!(content.as_array().unwrap().iter().any(|i| i["type"] == "mention"));
+    assert!(
+        content
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["type"] == "mention")
+    );
     assert!(!doc.to_json().contains("javascript"));
     assert!(!doc.to_json().contains("<b>"));
     assert!(!doc.to_json().contains("bloc html"));
@@ -698,12 +758,18 @@ fn markdown_out_round_trips() {
 /// The expected Markdown of `markdown_out_round_trips`, kept inline.
 fn insta_like(md: &str) {
     assert!(md.contains("## Titre \\*étoile\\*\n"), "{md}");
-    assert!(md.contains("1\\. pas une liste **gras** ``a`b`` et\\\nretour"), "{md}");
+    assert!(
+        md.contains("1\\. pas une liste **gras** ``a`b`` et\\\nretour"),
+        "{md}"
+    );
     assert!(md.contains("- \\- tiret\n  - [x] fait\n"), "{md}");
     assert!(md.contains("5. cinq\n"), "{md}");
     assert!(md.contains("> [!TIP]\n> astuce\n"), "{md}");
     assert!(md.contains("````md\n```\nx\n````\n"), "{md}");
-    assert!(md.contains("| a\\|b | c |\n| --- | --- |\n| d | e |\n"), "{md}");
+    assert!(
+        md.contains("| a\\|b | c |\n| --- | --- |\n| d | e |\n"),
+        "{md}"
+    );
 }
 
 fn strip_ids(v: &mut Value) {
@@ -759,7 +825,10 @@ fn debug_prints_counts_only() {
     for b in doc.blocks() {
         outputs.push(format!("{b:?} {:?}", b.kind));
         if let BlockKind::Table { content, .. } = &b.kind {
-            outputs.push(format!("{content:?} {:?} {:?}", content.rows, content.rows[0].cells));
+            outputs.push(format!(
+                "{content:?} {:?} {:?}",
+                content.rows, content.rows[0].cells
+            ));
         }
         if let BlockKind::CodeBlock { props, .. } = &b.kind {
             outputs.push(format!("{props:?}"));

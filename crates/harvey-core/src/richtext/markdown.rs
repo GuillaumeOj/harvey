@@ -1,12 +1,14 @@
 //! Markdown in (`pulldown-cmark`, CommonMark + GFM) and out (hand-written writer). Rules in `spec.md` ("Markdown").
 
-use pulldown_cmark::{BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{
+    BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
+};
 
 use super::model::{
-    Block, BlockKind, CalloutProps, CalloutVariant, CheckListItemProps, CodeBlockProps, DividerProps,
-    HeadingProps, InlineContent, Link, LinkText, MentionEntity, MentionProps, NumberedListItemProps,
-    QuoteProps, StyledText, Styles, TableCell, TableCellProps, TableCellType, TableContent,
-    TableContentType, TableProps, TableRow, TextBlockProps,
+    Block, BlockKind, CalloutProps, CalloutVariant, CheckListItemProps, CodeBlockProps,
+    DividerProps, HeadingProps, InlineContent, Link, LinkText, MentionEntity, MentionProps,
+    NumberedListItemProps, QuoteProps, StyledText, Styles, TableCell, TableCellProps,
+    TableCellType, TableContent, TableContentType, TableProps, TableRow, TextBlockProps,
 };
 use super::parse::{is_uuid, is_valid_label, is_valid_language};
 use super::text::format_date;
@@ -448,7 +450,10 @@ impl Reader {
                     if code.ends_with('\n') {
                         code.pop();
                     }
-                    let content = vec![InlineContent::Text(StyledText::new(code, Styles::default()))];
+                    let content = vec![InlineContent::Text(StyledText::new(
+                        code,
+                        Styles::default(),
+                    ))];
                     self.push_block(block(BlockKind::CodeBlock {
                         props: CodeBlockProps { language },
                         content,
@@ -632,7 +637,8 @@ fn write_blocks(blocks: &[Block], indent: &str, out: &mut String) {
         } else {
             number = 0;
         }
-        let skip = matches!(&block.kind, BlockKind::Paragraph { content, .. } if content.is_empty());
+        let skip =
+            matches!(&block.kind, BlockKind::Paragraph { content, .. } if content.is_empty());
         if !skip {
             if !first && !(marker.is_some() && marker == prev) {
                 out.push('\n');
@@ -668,7 +674,13 @@ fn write_block(block: &Block, number: u64, indent: &str, out: &mut String) {
             item(out, indent, "- ", content, &block.children);
         }
         BlockKind::NumberedListItem { content, .. } => {
-            item(out, indent, &format!("{number}. "), content, &block.children);
+            item(
+                out,
+                indent,
+                &format!("{number}. "),
+                content,
+                &block.children,
+            );
         }
         BlockKind::CheckListItem { props, content } => {
             let marker = if props.checked { "- [x] " } else { "- [ ] " };
@@ -715,14 +727,22 @@ fn line(out: &mut String, prefix: &str, text: &str) {
     out.push('\n');
 }
 
-fn item(out: &mut String, indent: &str, marker: &str, content: &[InlineContent], children: &[Block]) {
+fn item(
+    out: &mut String,
+    indent: &str,
+    marker: &str,
+    content: &[InlineContent],
+    children: &[Block],
+) {
     // The item's content starts after the list marker (`- ` or `N. `): a task box `[ ] ` is part of the content.
     let width = marker.find(' ').map_or(marker.len(), |i| i + 1);
     let child_indent = format!("{indent}{}", " ".repeat(width));
     let text = inline_md(content, &child_indent);
     line(out, indent, format!("{marker}{text}").trim_end());
     if !children.is_empty() {
-        let starts_with_list = children.first().is_some_and(|c| list_marker(&c.kind).is_some());
+        let starts_with_list = children
+            .first()
+            .is_some_and(|c| list_marker(&c.kind).is_some());
         if !starts_with_list {
             out.push('\n');
         }
@@ -739,7 +759,11 @@ fn write_table(content: &TableContent, indent: &str, out: &mut String) {
         let mut cells: Vec<String> = row
             .cells
             .iter()
-            .map(|c| inline_md(&c.content, "").replace("\\\n", " ").replace('\n', " "))
+            .map(|c| {
+                inline_md(&c.content, "")
+                    .replace("\\\n", " ")
+                    .replace('\n', " ")
+            })
             .collect();
         cells.resize(width, String::new());
         format!("| {} |", cells.join(" | "))
@@ -805,7 +829,9 @@ fn wrap(text: &str, open: &str, close: &str) -> String {
 
 fn code_span(code: &str) -> String {
     let fence = "`".repeat(longest_run(code, '`') + 1);
-    let pad = code.starts_with('`') || code.ends_with('`') || (code.starts_with(' ') && code.ends_with(' '));
+    let pad = code.starts_with('`')
+        || code.ends_with('`')
+        || (code.starts_with(' ') && code.ends_with(' '));
     if pad {
         format!("{fence} {code} {fence}")
     } else {

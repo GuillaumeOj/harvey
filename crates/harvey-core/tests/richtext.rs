@@ -44,12 +44,16 @@ fn golden(name: &str, actual: &str) {
     }
     let expected = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("read {name}: {e} (UPDATE_GOLDEN=1 to create it)"));
-    assert_eq!(actual, expected, "{name} differs (UPDATE_GOLDEN=1 to update)");
+    assert_eq!(
+        actual, expected,
+        "{name} differs (UPDATE_GOLDEN=1 to update)"
+    );
 }
 
 #[test]
 fn golden_outputs_of_the_adr_sample() {
-    let doc = RichText::from_json(&read("docs/adr/evidence/006-blocknote/json-sample.json")).unwrap();
+    let doc =
+        RichText::from_json(&read("docs/adr/evidence/006-blocknote/json-sample.json")).unwrap();
     golden("json-sample.txt", doc.text());
     golden("json-sample.md", &doc.to_markdown());
 }
@@ -78,7 +82,7 @@ fn blank_ids(blocks: &mut [Block]) {
 
 /// Validate + derive text of the 50-page fixture (about 0.8 MB, 2 275 blocks) in under 50 ms in release.
 ///
-/// Release run: `cargo test -p harvey-core --release --test richtext fixture_validates_within_budget -- --nocapture`.
+/// Release run: `cargo test -p harvey-core --release --features dev-ids --test richtext fixture_validates_within_budget -- --nocapture`.
 /// Debug builds (and the coverage run) only check a loose bound.
 #[test]
 fn fixture_validates_within_budget() {
@@ -92,7 +96,10 @@ fn fixture_validates_within_budget() {
         assert!(!doc.text().is_empty());
         best = best.min(start.elapsed());
     }
-    println!("50-page fixture ({} bytes): best of {runs} {best:?}", raw.len());
+    println!(
+        "50-page fixture ({} bytes): best of {runs} {best:?}",
+        raw.len()
+    );
     let budget = if cfg!(debug_assertions) {
         std::time::Duration::from_secs(5)
     } else {
@@ -108,7 +115,18 @@ fn malicious_markdown_is_neutralised() {
               [d](file:///etc/passwd) [e](http://a.test) [f](/relatif) ![g](javascript:alert(1))\n";
     let doc = RichText::from_markdown(md).unwrap();
     let json = doc.to_json();
-    for bad in ["<img", "onerror", "<script", "<iframe", "javascript", "JaVaScRiPt", "data:", "file:", "http:", "/relatif"] {
+    for bad in [
+        "<img",
+        "onerror",
+        "<script",
+        "<iframe",
+        "javascript",
+        "JaVaScRiPt",
+        "data:",
+        "file:",
+        "http:",
+        "/relatif",
+    ] {
         assert!(!json.contains(bad), "{bad} in {json}");
         assert!(!doc.to_markdown().contains(bad), "{bad} in markdown");
     }

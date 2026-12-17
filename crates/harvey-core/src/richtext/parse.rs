@@ -8,9 +8,9 @@ use serde_json::{Map, Value};
 use super::model::{
     Block, BlockKind, CalloutProps, CalloutVariant, CheckListItemProps, CodeBlockProps, Colour,
     DateProps, DividerProps, HeadingProps, InlineContent, Link, LinkText, MentionEntity,
-    MentionProps, NumberedListItemProps, QuoteProps, StyledText, Styles, TableCell,
-    TableCellProps, TableCellType, TableContent, TableContentType, TableProps, TableRow,
-    TextAlignment, TextBlockProps,
+    MentionProps, NumberedListItemProps, QuoteProps, StyledText, Styles, TableCell, TableCellProps,
+    TableCellType, TableContent, TableContentType, TableProps, TableRow, TextAlignment,
+    TextBlockProps,
 };
 use super::normalise::clean_label;
 use super::{
@@ -301,7 +301,9 @@ pub(super) fn is_valid_block_id(id: &str) -> bool {
 pub(super) fn is_valid_language(language: &str) -> bool {
     (1..=32).contains(&language.len())
         && language.bytes().all(|b| {
-            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'+' | b'#' | b'.' | b'_' | b'-')
+            b.is_ascii_lowercase()
+                || b.is_ascii_digit()
+                || matches!(b, b'+' | b'#' | b'.' | b'_' | b'-')
         })
 }
 
@@ -334,12 +336,11 @@ fn colour(p: &Map<String, Value>, key: &str) -> Result<Colour, E> {
 }
 
 fn alignment(p: &Map<String, Value>) -> Result<TextAlignment, E> {
-    p.get("textAlignment")
-        .map_or(Ok(TextAlignment::Left), |v| {
-            v.as_str()
-                .and_then(TextAlignment::parse)
-                .ok_or(E::INVALID_PROPS)
-        })
+    p.get("textAlignment").map_or(Ok(TextAlignment::Left), |v| {
+        v.as_str()
+            .and_then(TextAlignment::parse)
+            .ok_or(E::INVALID_PROPS)
+    })
 }
 
 fn boolean(p: &Map<String, Value>, key: &str) -> Result<bool, E> {
@@ -378,11 +379,9 @@ fn inline(v: &Value) -> Result<InlineContent, E> {
                 .get("href")
                 .and_then(Value::as_str)
                 .ok_or(E::INVALID_JSON)?;
-            let runs = map
-                .get("content")
-                .map_or(Ok(&[][..]), |c| {
-                    c.as_array().map(Vec::as_slice).ok_or(E::INVALID_JSON)
-                })?;
+            let runs = map.get("content").map_or(Ok(&[][..]), |c| {
+                c.as_array().map(Vec::as_slice).ok_or(E::INVALID_JSON)
+            })?;
             let content = runs
                 .iter()
                 .map(|run| {

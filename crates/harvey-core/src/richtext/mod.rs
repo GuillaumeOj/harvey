@@ -21,10 +21,10 @@ use std::fmt;
 
 pub use model::{
     Block, BlockKind, CalloutProps, CalloutVariant, CheckListItemProps, CodeBlockProps, Colour,
-    DateProps, DividerProps, Document, HeadingProps, InlineContent, Link, LinkText,
-    MentionEntity, MentionProps, NumberedListItemProps, QuoteProps, StyledText, Styles,
-    TableCell, TableCellProps, TableCellType, TableContent, TableContentType, TableProps,
-    TableRow, TextAlignment, TextBlockProps,
+    DateProps, DividerProps, Document, HeadingProps, InlineContent, Link, LinkText, MentionEntity,
+    MentionProps, NumberedListItemProps, QuoteProps, StyledText, Styles, TableCell, TableCellProps,
+    TableCellType, TableContent, TableContentType, TableProps, TableRow, TextAlignment,
+    TextBlockProps,
 };
 
 use crate::CoreError;
@@ -220,10 +220,7 @@ impl RichText {
         let base = &base.document.0[..content_len(&base.document.0)];
         let candidate = &candidate.document.0;
         if candidate.len() < base.len()
-            || !base
-                .iter()
-                .zip(candidate)
-                .all(|(a, b)| same_content(a, b))
+            || !base.iter().zip(candidate).all(|(a, b)| same_content(a, b))
         {
             return None;
         }

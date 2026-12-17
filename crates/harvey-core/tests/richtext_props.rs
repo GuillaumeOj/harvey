@@ -107,23 +107,38 @@ fn inline() -> impl Strategy<Value = Value> {
 fn leaf_block() -> impl Strategy<Value = Value> {
     prop_oneof![
         inline().prop_map(|c| json!({ "type": "paragraph", "content": c })),
-        (1u8..=3, inline()).prop_map(|(l, c)| json!({ "type": "heading", "props": { "level": l }, "content": c })),
+        (1u8..=3, inline())
+            .prop_map(|(l, c)| json!({ "type": "heading", "props": { "level": l }, "content": c })),
         inline().prop_map(|c| json!({ "type": "quote", "content": c })),
         (
-            prop_oneof![Just("info"), Just("warning"), Just("success"), Just("error")],
+            prop_oneof![
+                Just("info"),
+                Just("warning"),
+                Just("success"),
+                Just("error")
+            ],
             inline()
         )
-            .prop_map(|(v, c)| json!({ "type": "callout", "props": { "variant": v }, "content": c })),
-        (prop_oneof![Just("text"), Just("rust"), Just("c++")], "[a-z`{} ]{1,12}(\n[a-z`{} ]{1,12}){0,2}")
-            .prop_map(|(l, t)| json!({ "type": "codeBlock", "props": { "language": l },
-                "content": [{ "type": "text", "text": t, "styles": {} }] })),
+            .prop_map(
+                |(v, c)| json!({ "type": "callout", "props": { "variant": v }, "content": c })
+            ),
+        (
+            prop_oneof![Just("text"), Just("rust"), Just("c++")],
+            "[a-z`{} ]{1,12}(\n[a-z`{} ]{1,12}){0,2}"
+        )
+            .prop_map(
+                |(l, t)| json!({ "type": "codeBlock", "props": { "language": l },
+                "content": [{ "type": "text", "text": t, "styles": {} }] })
+            ),
         (1usize..4, 1usize..4).prop_flat_map(|(w, h)| {
             prop::collection::vec(prop::collection::vec(word(), w), h).prop_map(|rows| {
                 let rows: Vec<Value> = rows
                     .into_iter()
-                    .map(|cells| json!({ "cells": cells.into_iter()
+                    .map(|cells| {
+                        json!({ "cells": cells.into_iter()
                         .map(|t| json!([{ "type": "text", "text": t, "styles": {} }]))
-                        .collect::<Vec<_>>() }))
+                        .collect::<Vec<_>>() })
+                    })
                     .collect();
                 json!({ "type": "table", "content": { "rows": rows } })
             })
@@ -148,7 +163,8 @@ fn list_item() -> impl Strategy<Value = Value> {
 }
 
 fn subset_document() -> impl Strategy<Value = Value> {
-    prop::collection::vec(prop_oneof![2 => leaf_block(), 1 => list_item()], 0..8).prop_map(Value::Array)
+    prop::collection::vec(prop_oneof![2 => leaf_block(), 1 => list_item()], 0..8)
+        .prop_map(Value::Array)
 }
 
 /// A document with links of every kind, refused ones included.
