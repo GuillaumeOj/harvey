@@ -16,7 +16,10 @@ fake-platform = []
 dev-ids = []
 # The migration runner (`harvey_db::migrate`). Harvey.app only, through `harvey-core/migrate`; never harvey-mcp,
 # harvey-ffi or harvey-bench (checked by tests/migrate_gate.rs).
-migrate = ["tokio/rt", "tokio/macros"]
+migrate = ["maintenance-holder", "tokio/rt", "tokio/macros"]
+# The maintenance lock holder (`MaintenanceGuard`, `recover`): Harvey.app only, enabled by `migrate`. Never
+# harvey-mcp, harvey-ffi or harvey-bench (checked by tests/migrate_gate.rs); they use the client side.
+maintenance-holder = ["tokio/rt"]
 # `time::FakeClock` and `time::fixtures`, for the tests of every crate. Never in a shipped build.
 test-util = []
 
@@ -32,12 +35,12 @@ serde = { workspace = true }
 specta = { workspace = true }
 sqlx = { workspace = true, features = ["macros"] }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["sync", "time"] }
 uuid = { workspace = true }
 
 [dev-dependencies]
 # Self dependency: `cargo test -p harvey-db` runs (and covers) the migration tests without `--features migrate`.
-harvey-db = { path = ".", features = ["migrate", "test-util"] }
+harvey-db = { path = ".", features = ["migrate", "maintenance-holder", "test-util"] }
 proptest = { workspace = true }
 serde_json = { workspace = true }
 specta-typescript = { workspace = true }
