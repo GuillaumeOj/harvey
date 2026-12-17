@@ -46,8 +46,11 @@ same at any width of 800 px or more. Dark uses the same classes: only the token 
 | Icon | none | No warning sign and no Harvey mark: the app icon's colours are gradients outside the tokens, and the screen reads calmer with text only |
 
 The frames show the button focused, as it is on mount (focus moves there and stays). Check that WebKit shows
-`:focus-visible` for that programmatic focus before any key press; if it does not, the ring must still show, so use
-`focus:` in place of `focus-visible:` on this one button.
+`:focus-visible` for that programmatic focus before any key press. If it does not, the ring must still show, so add
+`focus:ring-[3px] focus:ring-ring` and keep `focus-visible:ring-ring` on this one button (`className` is
+`focus-visible:ring-ring focus:ring-[3px] focus:ring-ring`). The width has to come too: the variant sets
+`ring-[3px]` under `focus-visible:` only, so `focus:ring-ring` alone draws no ring. The `focus-visible:` colour stays
+because Tailwind emits `focus-visible:` after `focus:`, so its `ring-ring/50` would otherwise win.
 
 The other kinds change only the strings of the title and the body (copy table in `startup-states.md`). The kind is
 never displayed.
