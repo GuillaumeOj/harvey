@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use harvey_core::migrate::{self, NoopHooks};
+use harvey_core::reference::ReferenceService;
 use harvey_core::settings::{REGISTRY, SettingsService};
 use harvey_core::{Actor, Clock, Ctx, Db, SystemClock};
 use harvey_db::{DataDir, DbConfig, DbError, LATEST_SCHEMA_VERSION, LocalSettingsFile, OpenRole};
@@ -140,10 +141,8 @@ where
 {
     boot_db(data_dir, local_settings, period, emit)
         .await
-        .map_err(|e| {
-            let error = AppError::from_startup(&e);
+        .inspect_err(|error| {
             tracing::error!(kind = %error, "startup failed");
-            error
         })
 }
 
@@ -152,7 +151,7 @@ async fn boot_db<E>(
     local_settings: PathBuf,
     period: Duration,
     emit: E,
-) -> Result<AppState, DbError>
+) -> Result<AppState, AppError>
 where
     E: Fn(EntityChanged) + Send + 'static,
 {
@@ -163,14 +162,30 @@ where
         },
     );
     let busy_timeout = config.busy_timeout;
-    let db = Db::open(config).await?;
+    let startup = |e: DbError| AppError::from_startup(&e);
+    let db = Db::open(config).await.map_err(startup)?;
     // TODO(#35): `harvey_db::maintenance::MaintenanceHooks` once it exists. The snapshot hook stays a no-op (#64).
-    migrate::run(&db, &NoopHooks).await?;
-    let log = PoolChangeLog::open(&data_dir, busy_timeout).await?;
-    let feed = ChangeFeed::start(log, period, emit).await?;
+    migrate::run(&db, &NoopHooks).await.map_err(startup)?;
+    let db = Arc::new(db);
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    // Before the change feed starts, so the seed emits no event.
+    ReferenceService::new(Ctx::new(Arc::clone(&db), Arc::clone(&clock), Actor::app()))
+        .seed_defaults_if_empty()
+        .await
+        .map_err(|e| match AppError::from(e) {
+            // The startup screen knows these kinds only; a rule error (`Validation`, `Conflict`, …) is a bug here.
+            kind @ (AppError::SchemaMismatch | AppError::Maintenance | AppError::Storage) => kind,
+            _ => AppError::Internal,
+        })?;
+    let log = PoolChangeLog::open(&data_dir, busy_timeout)
+        .await
+        .map_err(startup)?;
+    let feed = ChangeFeed::start(log, period, emit)
+        .await
+        .map_err(startup)?;
     Ok(AppState {
-        db: Arc::new(db),
-        clock: Arc::new(SystemClock),
+        db,
+        clock,
         feed,
         settings: SettingsService::new(&REGISTRY, Arc::new(LocalSettingsFile::new(local_settings))),
     })
@@ -240,6 +255,47 @@ mod tests {
         assert_eq!(ctx.db().status(), OpenStatus::Ready);
         let paused = state.change_feed().pause().await;
         paused.resume();
+    }
+
+    #[tokio::test]
+    async fn boot_seeds_the_lists_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let settings = local_settings(tmp.path());
+        let count = |dir: DataDir| {
+            let settings = settings.clone();
+            async move {
+                let state = boot(dir, settings, PERIOD, |_| {}).await.unwrap();
+                let n: i64 = state
+                    .ctx()
+                    .read(|c| {
+                        Box::pin(async move {
+                            Ok(
+                                sqlx::query_scalar("SELECT count(DISTINCT list) FROM ref_value")
+                                    .fetch_one(c)
+                                    .await?,
+                            )
+                        })
+                    })
+                    .await
+                    .unwrap();
+                let rows: i64 = state
+                    .ctx()
+                    .read(|c| {
+                        Box::pin(async move {
+                            Ok(sqlx::query_scalar("SELECT count(*) FROM ref_value")
+                                .fetch_one(c)
+                                .await?)
+                        })
+                    })
+                    .await
+                    .unwrap();
+                (n, rows)
+            }
+        };
+        let (lists, rows) = count(data_dir(tmp.path())).await;
+        assert_eq!(lists, 13);
+        // A second boot on the same data directory adds nothing.
+        assert_eq!(count(data_dir(tmp.path())).await, (13, rows));
     }
 
     #[tokio::test]

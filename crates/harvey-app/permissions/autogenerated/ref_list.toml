@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ref-list"
+description = "Enables the ref_list command without any pre-configured scope."
+commands.allow = ["ref_list"]
+
+[[permission]]
+identifier = "deny-ref-list"
+description = "Denies the ref_list command without any pre-configured scope."
+commands.deny = ["ref_list"]

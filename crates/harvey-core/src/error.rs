@@ -10,6 +10,7 @@ const SQLITE_NOTNULL: i32 = 1299;
 const SQLITE_FOREIGN_KEY: i32 = 787;
 const SQLITE_PRIMARY_KEY: i32 = 1555;
 const SQLITE_UNIQUE: i32 = 2067;
+const SQLITE_CONSTRAINT_TRIGGER: i32 = 1811;
 
 /// What went wrong in a service call. `Display` and `Debug` carry entity names, field names and message keys only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -124,6 +125,11 @@ fn from_sqlite(code: i32, constraint: Option<&str>) -> CoreError {
         SQLITE_FOREIGN_KEY => CoreError::Validation {
             field: "foreign_key",
             key: "validation.reference_missing",
+        },
+        // A trigger's `RAISE(ABORT, '<key>')`: `DbError` kept the message only when it is a dotted lowercase key.
+        SQLITE_CONSTRAINT_TRIGGER if let Some(key) = constraint => CoreError::Validation {
+            field: "trigger",
+            key: intern(key),
         },
         _ => {
             tracing::error!(code, "unmapped sqlite error");
@@ -256,7 +262,27 @@ mod tests {
                 key: "validation.reference_missing"
             }
         );
+        assert_eq!(
+            sqlite(1811, Some("ref.wrong_list")),
+            CoreError::Validation {
+                field: "trigger",
+                key: "ref.wrong_list"
+            }
+        );
+        // A trigger that raised free text: `DbError` dropped it, so there is no key to give.
+        assert_eq!(sqlite(1811, None), CoreError::Internal);
         assert_eq!(sqlite(1, None), CoreError::Internal);
+    }
+
+    #[test]
+    fn trigger_keys_are_interned() {
+        let (CoreError::Validation { key: a, .. }, CoreError::Validation { key: b, .. }) = (
+            sqlite(1811, Some("t.same_key")),
+            sqlite(1811, Some("t.same_key")),
+        ) else {
+            panic!("not a validation error");
+        };
+        assert!(std::ptr::eq(a, b));
     }
 
     #[test]

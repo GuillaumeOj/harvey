@@ -55,6 +55,19 @@ export const config: Options.Testrunner & { capabilities: WebdriverIO.Capabiliti
     }
   },
 
+  // `startApp` returns once the webview window exists, which can be before the app document has loaded: a spec
+  // that edits the DOM at once (the driver spec's probe input) would see its change wiped by that load. Wait until
+  // the page is loaded and React has mounted into #root (StartupGate draws a node at once, in every state).
+  async before() {
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () => document.readyState === "complete" && (document.getElementById("root")?.childElementCount ?? 0) > 0,
+        ),
+      { timeout: 30_000, interval: 100, timeoutMsg: "the app document did not load and mount #root within 30 s" },
+    );
+  },
+
   async afterTest(test, _context, { passed }) {
     if (passed) return;
     failed = true;

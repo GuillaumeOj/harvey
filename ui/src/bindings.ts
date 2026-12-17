@@ -26,6 +26,18 @@ export const commands = {
 	 *  `entity_changed` here so every window refreshes.
 	 */
 	settingsUpdate: (key: string, value: JsonValue, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings_update", { key, value }, options)),
+	/**  The values of `list` by position, inactive ones included. */
+	refList: (list: RefList, options?: InvokeOptions) => typedError<RefValue_Serialize[], AppError>(__TAURI_INVOKE("ref_list", { list }, options)),
+	/**  Adds a value at the end of its list. */
+	refCreate: (input: RefCreate_Deserialize, options?: InvokeOptions) => typedError<RefValue_Serialize, AppError>(__TAURI_INVOKE("ref_create", { input }, options)),
+	/**  Edits a value's label, colour, code or default flag. */
+	refUpdate: (id: string, patch: RefPatch_Deserialize, options?: InvokeOptions) => typedError<RefValue_Serialize, AppError>(__TAURI_INVOKE("ref_update", { id, patch }, options)),
+	/**  Reorders `list` to `ids`, which must hold exactly its values. */
+	refReorder: (list: RefList, ids: string[], options?: InvokeOptions) => typedError<RefValue_Serialize[], AppError>(__TAURI_INVOKE("ref_reorder", { list, ids }, options)),
+	/**  Activates or deactivates a value. */
+	refDeactivate: (id: string, active: boolean, options?: InvokeOptions) => typedError<RefValue_Serialize, AppError>(__TAURI_INVOKE("ref_deactivate", { id, active }, options)),
+	/**  Deletes a value that nothing references. */
+	refDelete: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("ref_delete", { id }, options)),
 };
 
 /** Events */
@@ -70,6 +82,215 @@ export type EntitySource = "app" | "mcp" | "widget";
  *  service checks the type of each key anyway, so TypeScript sees `unknown`.
  */
 export type JsonValue = unknown;
+
+/**  The colour of a value: one of the 10 `liste` tokens of the design system, in palette order. */
+export type RefColor = 
+/**  `liste-bordeaux`. */
+"bordeaux" | 
+/**  `liste-rouille`. */
+"rouille" | 
+/**  `liste-ocre`. */
+"ocre" | 
+/**  `liste-olive`. */
+"olive" | 
+/**  `liste-sauge`. */
+"sauge" | 
+/**  `liste-pin`. */
+"pin" | 
+/**  `liste-ardoise`. */
+"ardoise" | 
+/**  `liste-indigo`. */
+"indigo" | 
+/**  `liste-prune`. */
+"prune" | 
+/**  `liste-taupe`. */
+"taupe";
+
+/**  The input of `ReferenceService::create`. `Debug` hides the label and the code. */
+export type RefCreate = RefCreate_Serialize | RefCreate_Deserialize;
+
+/**  The input of `ReferenceService::create`. `Debug` hides the label and the code. */
+export type RefCreate_Deserialize = {
+	/**  The list to add to. */
+	list: RefList,
+	/**  The label; trimmed by the service. */
+	label: string,
+	/**  The colour. */
+	color: RefColor,
+	/**  Required on a status list, refused elsewhere. */
+	semantic?: RefSemantic | null,
+	/**  `practice_area` only: `^[A-Z0-9]{1,10}$`; empty means none. */
+	code?: string | null,
+};
+
+/**  The input of `ReferenceService::create`. `Debug` hides the label and the code. */
+export type RefCreate_Serialize = {
+	/**  The list to add to. */
+	list: RefList,
+	/**  The label; trimmed by the service. */
+	label: string,
+	/**  The colour. */
+	color: RefColor,
+	/**  Required on a status list, refused elsewhere. */
+	semantic: RefSemantic | null,
+	/**  `practice_area` only: `^[A-Z0-9]{1,10}$`; empty means none. */
+	code: string | null,
+};
+
+/**
+ *  A configurable reference list (SPEC §3.2). The first five are status lists: each value carries a
+ *  [`RefSemantic`] from [`RefList::semantics`].
+ */
+export type RefList = 
+/**  Prospect pipeline status. */
+"prospect_status" | 
+/**  Client status. */
+"client_status" | 
+/**  Matter status. */
+"matter_status" | 
+/**  Invoice status. */
+"invoice_status" | 
+/**  Retainer (provision) status. */
+"provision_status" | 
+/**  Practice area; the only list whose codes can be edited. */
+"practice_area" | 
+/**  Note type. */
+"note_type" | 
+/**  Role of a party in a matter. */
+"party_role" | 
+/**  Role of a person in an organisation. */
+"affiliation_role" | 
+/**  Calendar event type. */
+"event_type" | 
+/**  Where a prospect came from. */
+"prospect_source" | 
+/**  Time-entry activity. */
+"activity" | 
+/**  Payment method; its codes are fixed. */
+"payment_method";
+
+/**
+ *  The input of `ReferenceService::update`: `None` leaves a field unchanged. The semantic is immutable, so it has
+ *  no field. `Debug` hides the label and the code.
+ */
+export type RefPatch = RefPatch_Serialize | RefPatch_Deserialize;
+
+/**
+ *  The input of `ReferenceService::update`: `None` leaves a field unchanged. The semantic is immutable, so it has
+ *  no field. `Debug` hides the label and the code.
+ */
+export type RefPatch_Deserialize = {
+	/**  A new label; trimmed by the service. */
+	label?: string | null,
+	/**  A new colour. */
+	color?: RefColor | null,
+	/**  `practice_area` only: a new code, or `""` to clear it. */
+	code?: string | null,
+	/**  `true` makes the value the list's default (clearing the previous one); `false` is refused on the default. */
+	is_default?: boolean | null,
+};
+
+/**
+ *  The input of `ReferenceService::update`: `None` leaves a field unchanged. The semantic is immutable, so it has
+ *  no field. `Debug` hides the label and the code.
+ */
+export type RefPatch_Serialize = {
+	/**  A new label; trimmed by the service. */
+	label: string | null,
+	/**  A new colour. */
+	color: RefColor | null,
+	/**  `practice_area` only: a new code, or `""` to clear it. */
+	code: string | null,
+	/**  `true` makes the value the list's default (clearing the previous one); `false` is refused on the default. */
+	is_default: boolean | null,
+};
+
+/**
+ *  What a status value means to the business rules, whatever its label. One flat set for every status list; the
+ *  typed per-list enums ([`ProspectSemantic`], …) convert into it.
+ */
+export type RefSemantic = 
+/**  Open (prospect, matter). */
+"open" | 
+/**  Converted into a client (prospect). */
+"converted" | 
+/**  Lost (prospect). */
+"lost" | 
+/**  Active (client). */
+"active" | 
+/**  Inactive (client). */
+"inactive" | 
+/**  Former client. */
+"former" | 
+/**  Closed (matter). */
+"closed" | 
+/**  Draft (invoice). */
+"draft" | 
+/**  Issued (invoice). */
+"issued" | 
+/**  Partially paid (invoice). */
+"partially_paid" | 
+/**  Paid (invoice). */
+"paid" | 
+/**  Cancelled (invoice by credit note, provision). */
+"cancelled" | 
+/**  Requested (provision). */
+"requested" | 
+/**  Partially received (provision). */
+"partial" | 
+/**  Received (provision). */
+"received";
+
+/**  One value of a reference list, as the app shows it. `Debug` names the id only: the label is user content. */
+export type RefValue = RefValue_Serialize | RefValue_Deserialize;
+
+/**  One value of a reference list, as the app shows it. `Debug` names the id only: the label is user content. */
+export type RefValue_Deserialize = {
+	/**  UUIDv7. */
+	id: string,
+	/**  The list it belongs to. */
+	list: RefList,
+	/**  The label shown to the user, trimmed, 1 to 100 characters. */
+	label: string,
+	/**  `practice_area` (editable) and `payment_method` (fixed) only. */
+	code?: string | null,
+	/**  The colour of its badge. */
+	color: RefColor,
+	/**  0-based rank in the list. */
+	position: number,
+	/**  Set exactly on the values of a status list. */
+	semantic?: RefSemantic | null,
+	/**  The list's default value (exactly one per list). */
+	is_default: boolean,
+	/**  Inactive values stay on the records that use them but are not offered for new ones. */
+	active: boolean,
+	/**  Whether a record references it (computed from the usage registry); an in-use value cannot be deleted. */
+	in_use: boolean,
+};
+
+/**  One value of a reference list, as the app shows it. `Debug` names the id only: the label is user content. */
+export type RefValue_Serialize = {
+	/**  UUIDv7. */
+	id: string,
+	/**  The list it belongs to. */
+	list: RefList,
+	/**  The label shown to the user, trimmed, 1 to 100 characters. */
+	label: string,
+	/**  `practice_area` (editable) and `payment_method` (fixed) only. */
+	code: string | null,
+	/**  The colour of its badge. */
+	color: RefColor,
+	/**  0-based rank in the list. */
+	position: number,
+	/**  Set exactly on the values of a status list. */
+	semantic: RefSemantic | null,
+	/**  The list's default value (exactly one per list). */
+	is_default: boolean,
+	/**  Inactive values stay on the records that use them but are not offered for new ones. */
+	active: boolean,
+	/**  Whether a record references it (computed from the usage registry); an in-use value cannot be deleted. */
+	in_use: boolean,
+};
 
 /**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
 export type SettingsValues = SettingsValues_Serialize | SettingsValues_Deserialize;

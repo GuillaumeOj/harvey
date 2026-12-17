@@ -12,6 +12,10 @@ const SQLITE_CORRUPT: i32 = 11;
 const SQLITE_FULL: i32 = 13;
 const SQLITE_CANTOPEN: i32 = 14;
 const SQLITE_NOTADB: i32 = 26;
+/// `SQLITE_CONSTRAINT_TRIGGER`: a trigger's `RAISE(ABORT, '<message>')`.
+const SQLITE_CONSTRAINT_TRIGGER: i32 = 1811;
+/// `SQLITE_CONSTRAINT_FOREIGNKEY`.
+const SQLITE_CONSTRAINT_FOREIGNKEY: i32 = 787;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -43,7 +47,10 @@ pub enum DbError {
     Maintenance,
     #[error("i/o error: {0:?}")]
     Io(ErrorKind),
-    /// `code` is the SQLite extended result code. `constraint` is a column list such as `matter.reference`.
+    /// `code` is the SQLite extended result code. `constraint` is a column list such as `matter.reference`, or, for
+    /// a trigger's `RAISE` (`SQLITE_CONSTRAINT_TRIGGER`, 1811), its message when that is a dotted lowercase key such
+    /// as `ref.wrong_list`. An `ON DELETE RESTRICT` violation, which SQLite reports as 1811, has code 787
+    /// (`SQLITE_CONSTRAINT_FOREIGNKEY`).
     #[error("sqlite error {code}")]
     Sqlite {
         code: i32,
@@ -102,6 +109,20 @@ impl From<sqlx::Error> for DbError {
             sqlx::Error::Database(db) => {
                 let code = db.code().and_then(|c| c.parse::<i32>().ok());
                 match code {
+                    // `ON DELETE RESTRICT` is enforced by an internal trigger, so SQLite reports it as a trigger
+                    // failure: it is a foreign-key violation.
+                    Some(SQLITE_CONSTRAINT_TRIGGER)
+                        if db.message() == "FOREIGN KEY constraint failed" =>
+                    {
+                        Self::Sqlite {
+                            code: SQLITE_CONSTRAINT_FOREIGNKEY,
+                            constraint: None,
+                        }
+                    }
+                    Some(SQLITE_CONSTRAINT_TRIGGER) => Self::Sqlite {
+                        code: SQLITE_CONSTRAINT_TRIGGER,
+                        constraint: parse_trigger_key(db.message()),
+                    },
                     Some(code) => Self::Sqlite {
                         code,
                         constraint: parse_constraint(db.message()),
@@ -137,6 +158,17 @@ fn parse_constraint(message: &str) -> Option<String> {
     valid.then(|| rest.to_owned())
 }
 
+/// Keeps a trigger's `RAISE` message only when it is a dotted lowercase key (`^[a-z_]+(\.[a-z_]+)+$`), so a
+/// trigger that raises free text (or a value) leaks nothing.
+fn parse_trigger_key(message: &str) -> Option<String> {
+    let mut parts = message.split('.');
+    let valid = message.contains('.')
+        && parts.all(|part| {
+            !part.is_empty() && part.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+        });
+    valid.then(|| message.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,6 +201,79 @@ mod tests {
         for msg in bad {
             assert_eq!(parse_constraint(msg), None, "{msg}");
         }
+    }
+
+    #[test]
+    fn trigger_key_parsing() {
+        for ok in ["ref.wrong_list", "a.b", "a_b.c_d.e", "_._"] {
+            assert_eq!(parse_trigger_key(ok).as_deref(), Some(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "ref",
+            "ref.",
+            ".ref",
+            "ref..x",
+            "Ref.wrong_list",
+            "ref.wrong-list",
+            "ref.list1",
+            "ref.wrong list",
+            "Jeanne Dupont",
+            "constraint failed",
+        ] {
+            assert_eq!(parse_trigger_key(bad), None, "{bad}");
+        }
+    }
+
+    #[tokio::test]
+    async fn trigger_raise_keeps_the_key_only() {
+        use sqlx::{Connection, Executor};
+        let mut c = sqlx::SqliteConnection::connect("sqlite::memory:")
+            .await
+            .unwrap();
+        c.execute(
+            "CREATE TABLE t (v TEXT); \
+             CREATE TRIGGER t_key BEFORE INSERT ON t WHEN NEW.v = 'key' \
+             BEGIN SELECT RAISE(ABORT, 'ref.wrong_list'); END; \
+             CREATE TRIGGER t_text BEFORE INSERT ON t WHEN NEW.v <> 'key' \
+             BEGIN SELECT RAISE(ABORT, 'Jeanne Dupont'); END;",
+        )
+        .await
+        .unwrap();
+        let key = c.execute("INSERT INTO t VALUES ('key')").await.unwrap_err();
+        assert_eq!(
+            DbError::from(key),
+            DbError::Sqlite {
+                code: 1811,
+                constraint: Some("ref.wrong_list".into())
+            }
+        );
+        let text = c.execute("INSERT INTO t VALUES ('x')").await.unwrap_err();
+        let e = DbError::from(text);
+        assert_eq!(
+            e,
+            DbError::Sqlite {
+                code: 1811,
+                constraint: None
+            }
+        );
+        assert!(!format!("{e} {e:?}").contains("Jeanne"));
+        // A RESTRICT foreign key is reported by SQLite as a trigger failure: mapped back to a foreign-key one.
+        c.execute(
+            "PRAGMA foreign_keys = ON; CREATE TABLE p (id TEXT PRIMARY KEY); \
+             CREATE TABLE ch (p TEXT REFERENCES p (id) ON DELETE RESTRICT); \
+             INSERT INTO p VALUES ('a'); INSERT INTO ch VALUES ('a');",
+        )
+        .await
+        .unwrap();
+        let restrict = c.execute("DELETE FROM p").await.unwrap_err();
+        assert_eq!(
+            DbError::from(restrict),
+            DbError::Sqlite {
+                code: 787,
+                constraint: None
+            }
+        );
     }
 
     #[test]
