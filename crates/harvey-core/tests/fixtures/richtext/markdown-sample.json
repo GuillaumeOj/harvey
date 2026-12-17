@@ -1,0 +1,437 @@
+[
+  {
+    "id": "",
+    "type": "heading",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left",
+      "level": 1,
+      "isToggleable": false
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Note d'audience",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "heading",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left",
+      "level": 2,
+      "isToggleable": false
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Contexte",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "paragraph",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Le client ",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "Société Alpha Fictive",
+        "styles": {
+          "bold": true
+        }
+      },
+      {
+        "type": "text",
+        "text": " a reçu une ",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "mise en demeure",
+        "styles": {
+          "italic": true
+        }
+      },
+      {
+        "type": "text",
+        "text": " le 3 mars. Voir ",
+        "styles": {}
+      },
+      {
+        "type": "link",
+        "href": "https://exemple.test/dossier",
+        "content": [
+          {
+            "type": "text",
+            "text": "le dossier",
+            "styles": {}
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "text": " et ",
+        "styles": {}
+      },
+      {
+        "type": "mention",
+        "props": {
+          "entity": "person",
+          "id": "0b7e5c1a-0000-4000-8000-000000000001",
+          "label": "Camille Fictive"
+        }
+      },
+      {
+        "type": "text",
+        "text": ". Un lien refusé ici et du ",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "code",
+        "styles": {
+          "code": true
+        }
+      },
+      {
+        "type": "text",
+        "text": " ",
+        "styles": {}
+      },
+      {
+        "type": "text",
+        "text": "barré",
+        "styles": {
+          "strike": true
+        }
+      },
+      {
+        "type": "text",
+        "text": ".",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "heading",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left",
+      "level": 3,
+      "isToggleable": false
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Sous-titre trop profond",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "bulletListItem",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Premier point",
+        "styles": {}
+      }
+    ],
+    "children": [
+      {
+        "id": "",
+        "type": "bulletListItem",
+        "props": {
+          "backgroundColor": "default",
+          "textColor": "default",
+          "textAlignment": "left"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Point imbriqué",
+            "styles": {}
+          }
+        ],
+        "children": []
+      }
+    ]
+  },
+  {
+    "id": "",
+    "type": "checkListItem",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left",
+      "checked": true
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Pièce reçue",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "checkListItem",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left",
+      "checked": false
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Pièce à demander",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "numberedListItem",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left",
+      "start": 3
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Troisième",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "numberedListItem",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Quatrième",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "quote",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Citation d'une pièce.",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "quote",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Deuxième paragraphe.",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "callout",
+    "props": {
+      "variant": "error"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Délai de prescription.",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "codeBlock",
+    "props": {
+      "language": "typescript"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "const delai = \"un mois\";",
+        "styles": {}
+      }
+    ],
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "table",
+    "props": {
+      "textColor": "default"
+    },
+    "content": {
+      "type": "tableContent",
+      "columnWidths": [
+        null,
+        null
+      ],
+      "rows": [
+        {
+          "cells": [
+            {
+              "type": "tableCell",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Échéance",
+                  "styles": {}
+                }
+              ],
+              "props": {
+                "colspan": 1,
+                "rowspan": 1,
+                "backgroundColor": "default",
+                "textColor": "default",
+                "textAlignment": "left"
+              }
+            },
+            {
+              "type": "tableCell",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Action",
+                  "styles": {}
+                }
+              ],
+              "props": {
+                "colspan": 1,
+                "rowspan": 1,
+                "backgroundColor": "default",
+                "textColor": "default",
+                "textAlignment": "left"
+              }
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "type": "tableCell",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "12/03/2027",
+                  "styles": {}
+                }
+              ],
+              "props": {
+                "colspan": 1,
+                "rowspan": 1,
+                "backgroundColor": "default",
+                "textColor": "default",
+                "textAlignment": "left"
+              }
+            },
+            {
+              "type": "tableCell",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Dépôt",
+                  "styles": {}
+                }
+              ],
+              "props": {
+                "colspan": 1,
+                "rowspan": 1,
+                "backgroundColor": "default",
+                "textColor": "default",
+                "textAlignment": "left"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "divider",
+    "props": {},
+    "children": []
+  },
+  {
+    "id": "",
+    "type": "paragraph",
+    "props": {
+      "backgroundColor": "default",
+      "textColor": "default",
+      "textAlignment": "left"
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "Schéma",
+        "styles": {}
+      }
+    ],
+    "children": []
+  }
+]
