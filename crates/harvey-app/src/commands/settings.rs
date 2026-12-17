@@ -62,8 +62,9 @@ async fn get(
     keys: Option<&[String]>,
 ) -> Result<SettingsValues, CoreError> {
     let map = service.get_exposed(ctx, keys).await?;
-    // The registry and `SettingsValues` come from one macro call: a mismatch is a registry test failure.
-    serde_json::from_value(Value::Object(map)).map_err(|_| CoreError::Storage)
+    // The registry and `SettingsValues` come from one macro call: a mismatch is a registry test failure, so this is
+    // a bug in the app, not a storage problem (`Storage` reads as "try again" to the UI).
+    serde_json::from_value(Value::Object(map)).map_err(|_| CoreError::Internal)
 }
 
 /// The command body, with the event behind `emit` so tests need no Tauri runtime.
