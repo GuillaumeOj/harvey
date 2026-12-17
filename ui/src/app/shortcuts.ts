@@ -85,7 +85,7 @@ function parseChord(chord: string): ParsedChord {
   };
 }
 
-const PARSED = new Map(SHORTCUTS.map((def) => [def.id, parseChord(def.chord)]));
+const PARSED = SHORTCUTS.map((def) => ({ def, chord: parseChord(def.chord) }));
 
 const IS_LETTER = /^\p{L}$/u;
 const IS_DIGIT = /^\d$/;
@@ -104,10 +104,7 @@ function matches(chord: ParsedChord, event: KeyboardEvent): boolean {
 
 /** The shortcut a keydown stands for, if any. */
 export function shortcutFor(event: KeyboardEvent): ShortcutDef | undefined {
-  return SHORTCUTS.find((def) => {
-    const chord = PARSED.get(def.id);
-    return chord !== undefined && matches(chord, event);
-  });
+  return PARSED.find(({ chord }) => matches(chord, event))?.def;
 }
 
 /** macOS notation, modifiers in system order: `Ctrl+Mod+S` → « ⌃⌘S », `Mod+K` → « ⌘K ». */
