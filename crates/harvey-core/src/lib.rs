@@ -10,6 +10,7 @@
 pub mod actor;
 pub mod ctx;
 pub mod error;
+pub mod links;
 pub mod privacy;
 pub mod repo;
 pub mod telemetry;
