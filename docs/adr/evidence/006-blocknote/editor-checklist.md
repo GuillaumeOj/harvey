@@ -66,8 +66,8 @@ La fenêtre a `dragDropEnabled: false` (test `tests/window_config.rs`) : WebKit 
 | 16 | `⌘K` | Sélectionner un mot dans l'éditeur, `⌘K` | Le popover de lien s'ouvre, **pas** la recherche de l'application | |
 | 17 | `⌘K` hors éditeur | Cliquer hors de l'éditeur, `⌘K` | La recherche de l'application s'ouvre | |
 | 18 | Annuler / rétablir | Taper deux phrases, `⌘Z` puis `⇧⌘Z` | Annule puis rétablit par blocs de saisie ; pas d'annulation hors de l'éditeur | |
-| 19 | Clic sur un lien | Cliquer sur un lien `https://exemple.fr` dans l'éditeur | Le navigateur par défaut s'ouvre (via `openLink`) ; **la fenêtre de l'app ne navigue pas** et le document reste affiché | |
-| 20 | Lien en lecture seule | Même clic avec l'éditeur en lecture seule | Même résultat | |
+| 19 | Clic sur un lien | Clic simple sur un lien `https://exemple.fr` dans l'éditeur, puis `⌘`-clic | Le clic simple place le curseur et affiche le popover de lien (« Ouvrir ») ; le `⌘`-clic (ou « Ouvrir ») ouvre le navigateur par défaut (via `openLink`) ; **la fenêtre de l'app ne navigue pas** et le document reste affiché | |
+| 20 | Lien en lecture seule | Clic simple sur le même lien avec l'éditeur en lecture seule | Le navigateur par défaut s'ouvre ; même résultat pour la fenêtre | |
 
 ## 5. Fin
 

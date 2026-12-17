@@ -13,6 +13,10 @@ use serde_json::Value;
 /// Labels of the windows that host the editor. Add a label when a new window gets an editor.
 const EDITOR_WINDOWS: &[&str] = &["main"];
 
+/// Labels of the windows declared in `tauri.conf.json` that never host an editor (they keep the native drop handler).
+/// A new window must be listed here or in `EDITOR_WINDOWS`, so the choice is made on purpose.
+const NON_EDITOR_WINDOWS: &[&str] = &[];
+
 const CONFIGS: &[(&str, &str)] = &[
     ("tauri.conf.json", include_str!("../tauri.conf.json")),
     (
@@ -46,6 +50,13 @@ fn editor_windows_disable_the_native_drag_drop_handler() {
                 assert!(
                     windows.iter().any(|w| w["label"] == *label),
                     "{name}: no window `{label}`"
+                );
+            }
+            for window in windows {
+                let label = window["label"].as_str().unwrap_or_default();
+                assert!(
+                    EDITOR_WINDOWS.contains(&label) || NON_EDITOR_WINDOWS.contains(&label),
+                    "{name}: window `{label}` is in neither EDITOR_WINDOWS nor NON_EDITOR_WINDOWS"
                 );
             }
         }
