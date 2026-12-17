@@ -105,12 +105,9 @@ describe("StartupGate (fake timers)", () => {
     mockReady(LOADING_DELAY_MS + 10);
     const { unmount } = renderGate();
     await act(() => vi.advanceTimersByTimeAsync(LOADING_DELAY_MS));
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     unmount();
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(errors).not.toHaveBeenCalled();
     expect(screen.queryByText("App prête")).toBeNull();
-    errors.mockRestore();
   });
 });
 

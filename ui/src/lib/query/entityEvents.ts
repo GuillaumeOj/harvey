@@ -17,12 +17,15 @@ export function onEntityChanged(listener: (e: EntityChanged) => void, onListenin
   let off: (() => void) | null = null;
   events.entityChanged
     .listen((event) => listener(event.payload))
-    .then((unlisten) => {
-      if (!active) return unlisten();
-      off = unlisten;
-      onListening?.();
-    })
-    .catch(() => console.error("entity_changed: listen failed"));
+    .then(
+      (unlisten) => {
+        if (!active) return unlisten();
+        off = unlisten;
+        onListening?.();
+      },
+      // Only the registration failing is a listen failure: an error thrown by `onListening` is not swallowed here.
+      () => console.error("entity_changed: listen failed"),
+    );
   return () => {
     active = false;
     off?.();
