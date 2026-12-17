@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:spike": "bun run typecheck && vite build --mode spike",
+    "gen:long-note": "bun scripts/gen-long-note.ts",
     "check:no-spike": "bun scripts/check-no-spike.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p spike",

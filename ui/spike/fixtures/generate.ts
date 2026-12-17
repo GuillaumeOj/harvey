@@ -101,7 +101,8 @@ export function generateFixture(seed = FIXTURE_SEED, pages = FIXTURE_PAGES): Gen
   const tableEvery = pages / FIXTURE_TABLES;
   for (let page = 0; page < pages; page++) {
     const pageStart = words;
-    if (page % 10 === 0) blocks.push(simple("heading", { level: 1 }));
+    // A divider every 10 pages; it draws nothing from the random stream, so the rest of the fixture is unchanged.
+    if (page % 10 === 0) blocks.push(simple("heading", { level: 1 }), { type: "divider" });
     blocks.push(simple("heading", { level: 2 }));
     if (page % tableEvery < 1) blocks.push(table());
     let step = 0;
