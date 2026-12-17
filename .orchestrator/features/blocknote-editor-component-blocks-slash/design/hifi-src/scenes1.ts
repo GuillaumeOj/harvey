@@ -1,4 +1,4 @@
-import { E, F, Icon, R, Rect, T, ts, type N } from "./lib.ts";
+import { E, F, Icon, R, Rect, T, type N } from "./lib.ts";
 import * as K from "./kit.ts";
 
 // ---------- compact field ----------
@@ -37,8 +37,7 @@ const codeLines: { t: string; c?: string }[][] = [
   [{ t: "  \"pieces\"", c: "liste/indigo" }, { t: ": ", c: "texte/secondaire" }, { t: "18", c: "liste/rouille" }],
   [{ t: "}", c: "texte/secondaire" }],
 ];
-export const docBlocks = (o: { sideMenuAt?: number } = {}): N[] => {
-  const b: N[] = [
+export const docBlocks = (): N[] => [
     K.heading(1, "Audience du 12 mars — Cour d'appel de Lyon"),
     K.para([{ t: "Audience de mise en état devant la " }, { t: "3e chambre civile", b: true }, { t: ". Le conseiller rappelle que les " }, { t: "conclusions récapitulatives", i: true }, { t: " doivent être signifiées avant le 2 avril ; voir le " }, { t: "calendrier de procédure", link: true }, { t: " et la référence " }, { t: "RG 24/01173", code: true }, { t: "." }]),
     K.heading(2, "Points abordés"),
@@ -62,12 +61,9 @@ export const docBlocks = (o: { sideMenuAt?: number } = {}): N[] => {
     K.para(["Couleurs du texte : ", ...Object.keys(K.NOTE_COLORS).flatMap((c) => [{ t: K.NOTE_COLORS[c].label, fg: c }, { t: " " }])], "doc", "Paragraphe · couleurs du texte"),
     K.para(["Couleurs de fond : ", ...Object.keys(K.NOTE_COLORS).flatMap((c) => [{ t: K.NOTE_COLORS[c].label, bg: c }, { t: " " }])], "doc", "Paragraphe · couleurs de fond"),
     K.placeholderLine("doc"),
-  ];
-  return b;
-};
-// a document column with the gutter for the side menu
-export const docColumn = (blocks: N[], o: { w?: number; gutterAt?: number; gutter?: N } = {}) => F({ name: "colonne (--texte-note-corps-largeur-max)", dir: "v", w: K.MEASURE }, blocks);
-export const page = (blocks: N[], o: { h?: number; w?: number; overlays?: N[] } = {}) => F({ name: "page document", dir: "v", w: o.w ?? 1152, h: o.h, fill: "surface/surface", stroke: "surface/bordure", radius: R.grand, pad: [E[8] + E[8], 0], cross: "center", clip: true }, [docColumn(blocks), ...(o.overlays ?? [])]);
+];
+export const page = (blocks: N[]) => F({ name: "page document", dir: "v", w: 1152, fill: "surface/surface", stroke: "surface/bordure", radius: R.grand, pad: [E[8] + E[8], 0], cross: "center", clip: true }, [
+  F({ name: "colonne (--texte-note-corps-largeur-max)", dir: "v", w: K.MEASURE }, blocks)]);
 export const documentBoard = (dark: boolean) => K.board("editor-document", "Éditeur document", "Notes longues. Newsreader `note-corps` 18/27, colonne de 680 (`--texte-note-corps-largeur-max`) centrée, pas de cadre ni d'anneau : la page est le champ. Titres `note-titre`, `note-titre-2`, `note-titre-3`.", dark, [
   page(docBlocks()),
 ], { w: 1280 });

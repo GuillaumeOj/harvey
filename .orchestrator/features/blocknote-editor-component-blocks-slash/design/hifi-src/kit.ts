@@ -1,4 +1,4 @@
-import { E, F, Icon, R, Rect, T, ts, type N } from "./lib.ts";
+import { BOLD, E, F, Icon, R, Rect, T, tok, ts, type N } from "./lib.ts";
 
 // BlockNote colour name → Harvey tokens (text, background)
 export const NOTE_COLORS: Record<string, { label: string; fg: string; bg: string }> = {
@@ -15,8 +15,7 @@ export const NOTE_COLORS: Record<string, { label: string; fg: string; bg: string
 
 export type Variant = "doc" | "compact";
 export const body = (v: Variant) => (v === "doc" ? ts("note-corps") : ts("corps"));
-const bold = (_v: Variant) => ({ fontWeight: 600 });
-const MEASURE = 680; // --texte-note-corps-largeur-max
+const MEASURE = tok.text["note-corps"].maxWidth as number; // --texte-note-corps-largeur-max
 
 // ---------- rich text ----------
 export type Seg = { t: string; b?: boolean; i?: boolean; u?: boolean; s?: boolean; code?: boolean; link?: boolean; fg?: string; bg?: string; sel?: boolean; caret?: boolean };
@@ -28,7 +27,7 @@ export const rich = (segs: (Seg | string)[], base: ReturnType<typeof ts>, o: { w
     const words = s.code ? [s.t] : (s.t.match(/\S+\s*|\s+/g) ?? []);
     for (const w of words) {
       let style = s.code ? ts("mono", { lineHeightPx: base.lineHeightPx, fontSize: base.fontSize > 13 ? Math.round(base.fontSize * 0.85) : ts("mono").fontSize }) : { ...base }; // inline code: 0.85em in the document, the mono token in compact
-      if (s.b) style = { ...style, ...bold("doc") };
+      if (s.b) style = { ...style, fontWeight: BOLD };
       const color = s.link ? "marque/primaire" : s.fg ? NOTE_COLORS[s.fg].fg : (o.color ?? "texte/principal");
       const t = T((s.code ? w.replace(/ /g, "\u00a0") : w).replace(/\s+$/, "\u00a0"), style, color, { deco: s.link || s.u ? "UNDERLINE" : s.s ? "STRIKETHROUGH" : undefined, italic: s.i });
       const bg = s.sel ? "marque/primaire-teinte" : s.code ? "surface/separateur" : s.bg ? NOTE_COLORS[s.bg].bg : undefined;
@@ -58,7 +57,6 @@ export const listItem = (kind: "bullet" | "num" | "check" | "toggle", segs: (Seg
   const row = F({ name: "ligne", dir: "h", sh: "fill", gap: E[1] }, [marker(kind, v, depth, o.n, o.checked, o.open), rich(segs, body(v), { color: o.checked ? "texte/secondaire" : undefined })]);
   return F({ name: { bullet: "Liste à puces", num: "Liste numérotée", check: "Liste de tâches", toggle: "Liste dépliable" }[kind], dir: "v", sh: "fill", pad: [E[1], 0, 0, depth * E[6]] }, [row, ...(o.kids ?? [])]);
 };
-export const toggleEmpty = (v: Variant = "doc") => F({ name: "dépliable vide", dir: "h", sh: "fill", pad: [E[1], 0, E[1], E[6] + E[1]] }, [T("Rien à afficher.", body(v), "texte/secondaire")]);
 export const quote = (segs: (Seg | string)[], v: Variant = "doc") => F({ name: "Citation", dir: "h", sh: "fill", gap: 0, pad: [E[2], 0] }, [F({ name: "filet gauche 2 px", dir: "v", sh: "fill", pad: [0, 0, 0, E[4]], stroke: "surface/bordure", sw: 2, strokes: { sides: [0, 0, 0, 2] } }, [rich(segs, body(v), { color: "texte/secondaire" })])]);
 export const CALLOUTS = {
   info: { label: "Information", icon: "info", tone: "statut/info" },
@@ -86,7 +84,7 @@ export const divider = () => F({ name: "Séparateur", dir: "v", sh: "fill", pad:
 export const placeholderLine = (v: Variant) => F({ name: "Paragraphe vide (placeholder)", dir: "h", sh: "fill", pad: [E[1], 0], cross: "center" }, [Rect({ name: "curseur", w: 1, h: body(v).lineHeightPx - 4, fill: "texte/principal" }), T("Saisissez « / » pour les commandes…", body(v), "texte/secondaire")]);
 
 // ---------- chrome ----------
-export const ui = ts("corps"), uiStrong = ts("corps-fort"), legend = ts("legende"), caption = ts("corps");
+export const ui = ts("corps"), uiStrong = ts("corps-fort"), legend = ts("legende");
 export const kbd = (k: string) => T(k, ts("mono-petit"), "texte/secondaire");
 export const menuBox = (name: string, w: number, kids: N[], o: { h?: number } = {}) => F({ name, dir: "v", w, h: o.h, fill: "surface/surface", stroke: "surface/bordure", radius: R.moyen, shadow: true, pad: E[1], clip: true }, kids);
 export const groupHeader = (t: string) => F({ name: "en-tête de groupe", dir: "h", sh: "fill", pad: [E[2], E[2], E[1], E[2]] }, [T(t, legend, "texte/secondaire")]);
@@ -105,7 +103,7 @@ export const toolbar = (o: { pressed?: string[]; focus?: string; open?: string }
   tbtn("baseline", { chevron: true, pressed: o.open === "color", focus: o.focus === "color" }), tbtn("link", { pressed: o.pressed?.includes("link"), focus: o.focus === "link" }),
 ]);
 export const tooltip = (label: string, keys: string) => F({ name: "infobulle", dir: "h", gap: E[2], pad: [E[1], E[2]], radius: R.petit, fill: "texte/principal", cross: "center" }, [T(label, ui, "surface/surface"), T(keys, ts("mono-petit"), "surface/surface", { opacity: 0.7 })]);
-export const swatch = (fg: string | null, bg: string | null, active = false) => F({ name: "pastille", dir: "h", w: E[6], h: E[6], main: "center", cross: "center", radius: R.petit, fill: bg ?? "surface/surface", stroke: active ? "marque/accent" : "surface/bordure", sw: active ? 2 : 1 }, fg ? [T("A", { ...ui, fontWeight: 600 }, fg)] : []);
+export const swatch = (fg: string | null, bg: string | null, active = false) => F({ name: "pastille", dir: "h", w: E[6], h: E[6], main: "center", cross: "center", radius: R.petit, fill: bg ?? "surface/surface", stroke: active ? "marque/accent" : "surface/bordure", sw: active ? 2 : 1 }, fg ? [T("A", { ...ui, fontWeight: BOLD }, fg)] : []);
 export const field = (o: { value?: string; placeholder?: string; error?: boolean; focus?: boolean; w?: number; sh?: "fill" }) => F({ name: "champ", dir: "h", w: o.w, sh: o.sh, h: 32, pad: [0, E[2]], cross: "center", radius: R.petit, fill: "surface/surface", stroke: o.error ? "statut/erreur" : o.focus ? "marque/accent" : "surface/bordure", sw: o.focus ? 2 : 1 },
   [o.value ? T(o.value, ui, "texte/principal", { sh: "fill" }) : T(o.placeholder ?? "", ui, "texte/secondaire", { sh: "fill" })]);
 export const iconBtn = (icon: string, o: { label?: string; danger?: boolean } = {}) => F({ name: `bouton ${o.label ?? icon}`, dir: "h", h: 28, w: o.label ? undefined : 28, pad: o.label ? [0, E[2]] : 0, gap: E[1], main: "center", cross: "center", radius: R.petit }, [
@@ -116,9 +114,7 @@ export const sideMenu = (o: { hoverHandle?: boolean } = {}) => F({ name: "menu l
   F({ name: "poignée ⠿", dir: "h", w: E[6], h: E[6], main: "center", cross: "center", radius: R.petit, fill: o.hoverHandle ? "surface/separateur" : undefined }, [Icon("grip-vertical", E[4], o.hoverHandle ? "texte/principal" : "texte/secondaire")])]);
 
 // ---------- layout ----------
-export const label = (t: string) => T(t, legend, "texte/secondaire");
-export const note = (t: string, w = 320) => T(t, caption, "texte/secondaire", { w });
-export const cell = (title: string, kids: N[], o: { w?: number; gap?: number } = {}) => F({ name: title, dir: "v", gap: o.gap ?? E[3], w: o.w }, [label(title), ...kids]);
+export const cell = (title: string, kids: N[], o: { w?: number; gap?: number } = {}) => F({ name: title, dir: "v", gap: o.gap ?? E[3], w: o.w }, [T(title, legend, "texte/secondaire"), ...kids]);
 export const board = (name: string, title: string, sub: string, dark: boolean, kids: N[], o: { w?: number; gap?: number } = {}) => F({ name: `${name}-${dark ? "dark" : "light"}`, dark, dir: "v", w: o.w ?? 1280, fill: "surface/fond", pad: E[8] + E[8], gap: E[8] }, [
   F({ name: "titre", dir: "v", gap: E[1], sh: "fill" }, [T(`${title} · ${dark ? "Sombre" : "Clair"}`, ts("titre-page"), "texte/principal"), T(sub, ui, "texte/secondaire", { sh: "fill" })]),
   F({ name: "contenu", dir: "h", wrap: true, sh: "fill", gap: o.gap ?? E[8] + E[8], crossGap: E[8] + E[6] }, kids),

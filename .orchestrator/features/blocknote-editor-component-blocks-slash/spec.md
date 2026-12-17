@@ -36,9 +36,9 @@ review findings listed in ADR-006 (Consequences, #50), and covered by tests.
    (`language`, default `text`), table (headers on), divider. Image, video, audio, file and page break are removed.
    Inline: text with styles (bold, italic, underline, strike, code, text and background colour) and link.
    `mention` / `date` are **not** in this schema: `createHarveySchema()` takes extra inline specs so #51 adds them.
-4. **Colours.** The JSON keeps BlockNote's colour names (what #49 validates); `theme.css` maps each to a brand list
-   palette token (`--liste-*` for text, `--liste-*-fond` for backgrounds). The mapping is ui's call, recorded in the
-   design notes.
+4. **Colours.** The JSON keeps BlockNote's colour names (what #49 validates); `theme.css` maps each to the list palette
+   tokens (`--liste-*` for text, `--liste-*-fond` for backgrounds), except gray → neutral pair (`--texte-secondaire` /
+   `--surface-separateur`, see design/ui-notes.md). The mapping is ui's call, recorded there.
 5. **Slash menu.** Exactly these items, in this order, French labels and aliases: Texte, Titre 1, Titre 2, Titre 3,
    Liste à puces, Liste numérotée, Liste de tâches, Liste dépliable, Citation, Encadré, Code, Tableau, Séparateur.
    Grouped as the design says. Filtering matches label and aliases, accent- and case-insensitive (`liste a puce`

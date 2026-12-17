@@ -1,4 +1,4 @@
-import { file, F } from "./lib.ts";
+import { file } from "./lib.ts";
 import { compactBoard, documentBoard } from "./scenes1.ts";
 import { boards } from "./scenes2.ts";
 const only = process.argv[3]?.split(",");

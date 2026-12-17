@@ -1,10 +1,10 @@
-import { E, F, Icon, R, Rect, T, ts, type N } from "./lib.ts";
+import { E, F, Icon, R, Rect, T, type N } from "./lib.ts";
 import * as K from "./kit.ts";
 import { compact } from "./scenes1.ts";
 
 const doc = K.body("doc");
 const line = (segs: (K.Seg | string)[], w = 520) => F({ name: "bloc", dir: "v", w, pad: [E[1], 0] }, [K.rich(segs, doc)]);
-const scene = (kids: N[], o: { w?: number; gap?: number; pad?: number | number[] } = {}) => F({ name: "scène", dir: "v", w: o.w ?? 560, gap: o.gap ?? E[1], pad: o.pad ?? [E[6], E[6]], fill: "surface/surface", stroke: "surface/bordure", radius: R.grand }, kids);
+const scene = (kids: N[], o: { w?: number; gap?: number } = {}) => F({ name: "scène", dir: "v", w: o.w ?? 560, gap: o.gap ?? E[1], pad: [E[6], E[6]], fill: "surface/surface", stroke: "surface/bordure", radius: R.grand }, kids);
 const hint = (t: string) => T(t, K.ui, "texte/secondaire");
 
 // ---------- slash menu ----------
@@ -20,10 +20,9 @@ const slashMenu = (o: { filter?: (l: string) => boolean; active?: string; skip?:
   for (const [g, items] of SLASH) { const hit = items.filter(([, l]) => !o.filter || o.filter(l)); if (!hit.length) continue;
     rows.push(K.groupHeader(g)); for (const [i, l, h] of hit) rows.push(K.menuRow(i, l, { hint: h, active: l === o.active })); }
   const shown = rows.slice(o.skip ?? 0);
-  const total = rows.length; const scroll = !o.filter;
+  const scroll = !o.filter;
   const kids = [F({ name: "options", dir: "v", sh: "fill" }, shown)];
-  const box = K.menuBox("menu / (listbox)", MENU_W, scroll ? [...kids, Rect({ name: "barre de défilement", w: E[1], h: E[8] + E[8] + E[8], radius: E[1], fill: "surface/bordure", abs: true, x: MENU_W - E[2], y: o.skip ? E[8] + E[8] + E[6] : E[2] })] : kids, { h: scroll ? MENU_H : undefined });
-  void total; return box;
+  return K.menuBox("menu / (listbox)", MENU_W, scroll ? [...kids, Rect({ name: "barre de défilement", w: E[1], h: E[8] + E[8] + E[8], radius: E[1], fill: "surface/bordure", abs: true, x: MENU_W - E[2], y: o.skip ? E[8] + E[8] + E[6] : E[2] })] : kids, { h: scroll ? MENU_H : undefined });
 };
 const slashScene = (typed: string, menu: N, foot: string) => scene([line([{ t: "Ordonnance du juge de la mise en état." }]), line([{ t: typed }, { t: "", caret: true }]), F({ name: "décalage du menu", dir: "v", pad: [0, 0, 0, 0] }, [menu]), F({ dir: "v", pad: [E[3], 0, 0, 0] }, [hint(foot)])], { w: 420 });
 const slashBoard = (dark: boolean) => K.board("slash-menu", "Menu « / »", "13 entrées en 3 groupes, largeur 288, ligne 36, hauteur maxi 340 puis défilement. Option active `--marque-accent-teinte`. Indication Markdown en `mono-petit` à droite.", dark, [

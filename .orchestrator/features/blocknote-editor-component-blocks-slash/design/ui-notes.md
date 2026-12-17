@@ -98,13 +98,13 @@ All from `--espace-*` (4, 8, 12, 16, 24, 32), sizes as sums of them:
 - Link popover: width 360, padding and gap `--espace-2`, field height 32 (`--espace-8`).
 - Paste notice: `--espace-2` under the editor, icon `--espace-4`, gap `--espace-2`.
 
-Line widths are not tokens: 1 px borders (the `thin` keyword) and 2 px for the focus ring, the quote rule and the
-drop indicator. If the brand wants them as tokens, add them (for example `--trait-fin` / `--trait-anneau`): **lead**,
-your call.
+Line widths and fixed component sizes are not brand tokens (lead's decision, no new tokens). front declares them once,
+as editor-local custom properties at the top of `theme.css` with a comment, and uses only those names:
 
-Fixed component sizes are not tokens either, and are not sums of `--espace-*` steps: slash menu width 288 and max height
-340 (ux), link popover width 360, block type and callout type menus 220, block menu 200. Keep each in one named constant
-in the component, or add size tokens: **lead**, your call.
+- `--editor-trait-fin`: 1 px, every border and the divider.
+- `--editor-trait-anneau`: 2 px, the focus ring, the quote rule and the drop indicator.
+- Fixed sizes, as named custom properties or constants in the same place: slash menu width 288 and max height 340
+  (ux), link popover width 360, block type and callout type menus 220, block menu 200.
 
 ## Text styles
 
@@ -167,10 +167,10 @@ animates: use `--duree` everywhere instead of a duration of your own. The paste 
 
 - Spec item 4 says every BlockNote colour maps to a list palette token (`--liste-*` / `--liste-*-fond`). `gray` maps to
   the neutral pair `--texte-secondaire` / `--surface-separateur` instead: the list palette has no grey, and taking
-  `ardoise` for it would leave `blue` without its own colour. The other eight names follow the spec. **lead**: confirm,
-  so front's mapping test checks this table and not « `--liste-*` only ».
+  `ardoise` for it would leave `blue` without its own colour. The other eight names follow the spec. Confirmed by lead;
+  spec item 4 now says so, and front's mapping test checks this table.
 
-## Departures from ux-notes.md
+## Departures from ux-notes.md (accepted by lead)
 
 - Paste notice in `corps` (13/18) with a 16 px icon, not 12 px with a 14 px icon: those sizes are not tokens.
 - Compact field radius `--rayon-moyen` (10), not 8: 8 is not a brand radius.

@@ -15,7 +15,6 @@ export const tok = JSON.parse(await Bun.file(`${ROOT}/brand/tokens.json`).text()
 // ---------- variables ----------
 const C = "VariableCollectionId:hc", D = "VariableCollectionId:hd";
 export const LIGHT = `${C}/clair`, DARK = `${C}/sombre`;
-export const COL = C;
 const hexRgb = (h: string) => { const n = parseInt(h.slice(1), 16); return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, a: 1 }; };
 const vars: Record<string, any> = {}; const cids: string[] = []; const dids: string[] = [];
 export const colors: Record<string, { id: string; light: string; dark: string }> = {};
@@ -34,7 +33,8 @@ export const meta = { variableCollections: {
   [D]: { id: D, key: D, name: "Harvey · Dimensions", defaultModeId: `${D}/valeur`, modes: [{ modeId: `${D}/valeur`, name: "Valeur" }], variableIds: dids, hiddenFromPublishing: false, remote: false } }, variables: vars };
 
 // ---------- tokens ----------
-export const E = { 1: tok.space["1"], 2: tok.space["2"], 3: tok.space["3"], 4: tok.space["4"], 6: tok.space["6"], 8: tok.space["8"] } as Record<number, number>;
+export const E = tok.space as Record<number, number>;
+export const BOLD = Math.max(...tok.font.lecture.weights) as number; // bold in notes and the UI
 export const R = tok.radius as { petit: number; moyen: number; grand: number };
 const FAM: Record<string, string> = { ui: tok.font.ui.family, lecture: tok.font.lecture.family, mono: tok.font.mono.family };
 export type TS = { fontFamily: string; fontWeight: number; fontSize: number; lineHeightPx: number; letterSpacing?: number; textCase?: string };
@@ -94,14 +94,14 @@ const loadIcon = async (name: string) => {
 export const ICONS = ["type", "heading-1", "heading-2", "heading-3", "list", "list-ordered", "list-checks", "list-collapse", "text-quote", "info", "code-xml", "table", "minus",
   "bold", "italic", "underline", "strikethrough", "code", "baseline", "link", "chevron-down", "chevron-right", "triangle-alert", "circle-check", "circle-x", "plus", "grip-vertical",
   "external-link", "pencil", "unlink", "check", "trash-2", "circle-alert", "message-square-warning", "indent-increase", "indent-decrease"];
-for (const i of ICONS) await loadIcon(i);
+await Promise.all(ICONS.map(loadIcon));
 export const Icon = (name: string, size: number, color: string, o: { x?: number; y?: number; abs?: boolean } = {}): N => ({ _k: "icon", name, size, color, o });
 
 // ---------- finalize to REST ----------
 const rt = (x = 0, y = 0) => [[1, 0, x], [0, 1, y]];
 const bb = (w = 1, h = 1) => ({ x: 0, y: 0, width: w, height: h });
 const ALIGN: any = { min: "MIN", center: "CENTER", max: "MAX", between: "SPACE_BETWEEN", baseline: "BASELINE" };
-const sizing = (r: any, o: { sh?: Sz; sv?: Sz; w?: number; h?: number }, pdir: string | undefined, isText = false) => {
+const sizing = (r: any, o: { sh?: Sz; sv?: Sz; w?: number; h?: number }, pdir: string | undefined) => {
   const sh = o.sh ?? (o.w !== undefined ? "fixed" : "hug"); const sv = o.sv ?? (o.h !== undefined ? "fixed" : "hug");
   r.layoutSizingHorizontal = sh.toUpperCase(); r.layoutSizingVertical = sv.toUpperCase();
   if (pdir === "h") { if (sh === "fill") r.layoutGrow = 1; if (sv === "fill") r.layoutAlign = "STRETCH"; }
@@ -115,7 +115,7 @@ export const emit = (n: N, pdir?: string): any => {
     const st: any = { ...n.style, textAutoResize: "WIDTH_AND_HEIGHT", textAlignHorizontal: o.align ?? "LEFT" };
     if (o.italic) st.italic = true;
     if (o.deco) st.textDecoration = o.deco;
-    const { sh } = sizing(r, { sh: o.sh, w: o.w }, pdir, true);
+    const { sh } = sizing(r, { sh: o.sh, w: o.w }, pdir);
     if (sh !== "hug") st.textAutoResize = "HEIGHT";
     r.style = st; if (o.opacity !== undefined) r.opacity = o.opacity; place(r, o); return r; }
   if (n._k === "icon") {
