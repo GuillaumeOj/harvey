@@ -20,8 +20,15 @@ const timeFormat = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "
 
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 
+/** `Date.UTC` maps years 0-99 to 1900-1999; this keeps the year as written. */
+function utcDate(year: number, monthIndex: number, day: number): Date {
+  const date = new Date(0);
+  date.setUTCFullYear(year, monthIndex, day);
+  return date;
+}
+
 function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return utcDate(year, month, 0).getUTCDate();
 }
 
 /** Brands a `YYYY-MM-DD` string; throws on a malformed or impossible date (`2026-02-30`). */
@@ -105,7 +112,7 @@ export const WEEK_STARTS_ON = 1;
 /** The Monday on or before `d`. Pure calendar arithmetic on the date's own digits. */
 export function startOfWeek(d: LocalDate): LocalDate {
   const [year = 0, month = 1, day = 1] = d.split("-").map(Number);
-  const midnight = new Date(Date.UTC(year, month - 1, day));
+  const midnight = utcDate(year, month - 1, day);
   midnight.setUTCDate(midnight.getUTCDate() - ((midnight.getUTCDay() - WEEK_STARTS_ON + 7) % 7));
   return `${pad(midnight.getUTCFullYear(), 4)}-${pad(midnight.getUTCMonth() + 1)}-${pad(midnight.getUTCDate())}` as LocalDate;
 }

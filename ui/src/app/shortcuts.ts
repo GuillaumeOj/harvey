@@ -87,14 +87,19 @@ function parseChord(chord: string): ParsedChord {
 
 const PARSED = new Map(SHORTCUTS.map((def) => [def.id, parseChord(def.chord)]));
 
+const IS_LETTER = /^\p{L}$/u;
+const IS_DIGIT = /^\d$/;
+
+/**
+ * Modifiers match exactly, except `Shift` on a chord whose key is not a letter: on AZERTY (the cabinet's layout) `/`
+ * is typed with Shift and the digits of `⌘1…⌘9` come out as `&é"'(-è_ç` unshifted, so a strict check would never fire.
+ * A digit chord also matches the physical key (`event.code`) when Shift is not held.
+ */
 function matches(chord: ParsedChord, event: KeyboardEvent): boolean {
-  return (
-    chord.meta === event.metaKey &&
-    chord.ctrl === event.ctrlKey &&
-    chord.shift === event.shiftKey &&
-    chord.alt === event.altKey &&
-    chord.key === event.key.toLowerCase()
-  );
+  if (chord.meta !== event.metaKey || chord.ctrl !== event.ctrlKey || chord.alt !== event.altKey) return false;
+  if (chord.shift ? !event.shiftKey : event.shiftKey && IS_LETTER.test(chord.key)) return false;
+  if (chord.key === event.key.toLowerCase()) return true;
+  return IS_DIGIT.test(chord.key) && !event.shiftKey && event.code === `Digit${chord.key}`;
 }
 
 /** The shortcut a keydown stands for, if any. */

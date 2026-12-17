@@ -1,7 +1,21 @@
 import type { AppError } from "@/bindings";
-import { catalogs, type MessageKey, t } from "@/i18n";
+import { type MessageKey, t } from "@/i18n";
 
 const errorKey = (kind: string): MessageKey => `error.${kind}` as MessageKey;
+
+/** Every `AppError` kind; the compiler rejects a missing or extra one. */
+const KINDS: Record<AppError["kind"], true> = {
+  not_found: true,
+  validation: true,
+  conflict: true,
+  permission_denied: true,
+  calendar_unavailable: true,
+  maintenance: true,
+  schema_mismatch: true,
+  migration_failed: true,
+  storage: true,
+  internal: true,
+};
 
 /** True when `value` is a well-formed `AppError` (an object whose `kind` is a known variant). */
 export function isAppError(value: unknown): value is AppError {
@@ -10,7 +24,7 @@ export function isAppError(value: unknown): value is AppError {
     value !== null &&
     "kind" in value &&
     typeof value.kind === "string" &&
-    Object.hasOwn(catalogs.fr, `error.${value.kind}`)
+    Object.hasOwn(KINDS, value.kind)
   );
 }
 

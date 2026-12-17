@@ -155,6 +155,7 @@ describe("weeks", () => {
   it("returns the Monday on or before a date, across month and year boundaries", () => {
     expect(startOfWeek(asLocalDate("2026-11-27"))).toBe("2026-11-23"); // Friday
     expect(startOfWeek(asLocalDate("2026-11-23"))).toBe("2026-11-23"); // Monday
+    expect(startOfWeek(asLocalDate("0050-03-01"))).toBe("0050-02-28"); // years below 100 keep their century
     expect(startOfWeek(asLocalDate("2026-11-29"))).toBe("2026-11-23"); // Sunday
     expect(startOfWeek(asLocalDate("2026-01-01"))).toBe("2025-12-29");
     expect(startOfWeek(asLocalDate("2024-03-01"))).toBe("2024-02-26");

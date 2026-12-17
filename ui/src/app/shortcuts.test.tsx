@@ -93,6 +93,14 @@ describe("registry", () => {
     expect(key({ key: "s", metaKey: true })).toBeUndefined();
     expect(key({ key: "9", metaKey: true })).toBe("go.agenda");
   });
+
+  it("matches AZERTY: digits by physical key, and `/` typed with Shift", () => {
+    const key = (init: KeyboardEventInit) => shortcutFor(new KeyboardEvent("keydown", init))?.id;
+    expect(key({ key: "&", code: "Digit1", metaKey: true })).toBe("go.dashboard");
+    expect(key({ key: "1", code: "Digit1", metaKey: true, shiftKey: true })).toBe("go.dashboard");
+    expect(key({ key: "!", code: "Digit1", metaKey: true, shiftKey: true })).toBeUndefined();
+    expect(key({ key: "/", code: "Slash", metaKey: true, shiftKey: true })).toBe("shortcuts_help");
+  });
 });
 
 describe("keyboard dispatch", () => {
