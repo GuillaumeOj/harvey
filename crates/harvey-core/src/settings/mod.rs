@@ -1,3 +1,23 @@
-//! Owned by SPEC §3.15 Settings window: will hold user settings.
+//! Typed settings (#37, FR-142, §6.10): one registry, two scopes.
 //!
-//! Empty on purpose until that epic lands.
+//! - [`registry`]: the [`settings!`](registry) table, the typed [`Setting`] handles, [`REGISTRY`] and
+//!   [`SettingsValues`] (the `Ui` keys, exported to TypeScript).
+//! - [`device`]: where `Device` settings live (`local.json`, [`DeviceStore`]).
+//! - [`SettingsService`]: reads and writes them. `Shared` writes go to the `settings` table with a `change_log` row;
+//!   `Device` writes go to `local.json` and are not in `change_log` (see `docs/database.md`, Settings).
+
+pub mod device;
+pub mod registry;
+mod service;
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(any(test, feature = "test-util"))]
+pub use device::MemoryDeviceStore;
+pub use device::{DeviceStore, LocalSettingsFile};
+pub use registry::{
+    ErasedSetting, Exposure, REGISTRY, Registry, Scope, Setting, SettingValue, SettingsValues,
+    UI_WINDOW_STATE, Validator, WIDGET_REFERENCE_ONLY, WindowFrame, WindowState,
+};
+pub use service::SettingsService;

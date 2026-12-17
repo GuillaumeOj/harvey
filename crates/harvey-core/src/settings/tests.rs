@@ -1,0 +1,778 @@
+//! `SettingsService` and the registry (#37), on a test registry built with the macro.
+
+use std::sync::Arc;
+
+use harvey_db::{DataDir, LATEST_SCHEMA_VERSION, MIGRATIONS};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use sqlx::{Connection, Row, SqliteConnection};
+use tempfile::TempDir;
+
+use super::registry::settings;
+use super::*;
+use crate::migrate::testing::migrated_to;
+use crate::{Actor, CoreError, Ctx, Db, EntityKey, FakeClock, UtcInstant};
+
+const T0: UtcInstant = UtcInstant::from_millisecond_unchecked(1_780_000_000_000);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct Size {
+    pub width: u32,
+    pub height: u32,
+}
+
+fn in_range(n: &i32) -> Result<(), CoreError> {
+    if (0..=10).contains(n) {
+        Ok(())
+    } else {
+        Err(CoreError::Validation {
+            field: "test.count",
+            key: "validation.range",
+        })
+    }
+}
+
+settings! {
+    registry: TEST_REGISTRY, values: TestValues;
+    ui {
+        COUNT / count: i32 = "test.count" { scope: Shared, default: 3, validate: in_range },
+        MODE / mode: Mode = "test.mode" { scope: Shared, default: Mode::Light },
+        SIZE / size: Size = "test.size" { scope: Shared, default: Size { width: 1, height: 2 } },
+        DEVICE_FLAG / device_flag: bool = "test.device_flag" { scope: Device, default: false },
+    }
+    internal {
+        SECRET: String = "test.secret" { scope: Shared, default: String::new() },
+        DEVICE_COUNT: i32 = "test.device_count" { scope: Device, default: 7, validate: in_range },
+    }
+}
+
+struct Env {
+    _tmp: TempDir,
+    dir: DataDir,
+    db: Arc<Db>,
+    clock: Arc<FakeClock>,
+    store: Arc<MemoryDeviceStore>,
+    svc: SettingsService,
+}
+
+async fn migrated(dir: &DataDir) -> Arc<Db> {
+    Arc::new(
+        migrated_to(dir.clone(), LATEST_SCHEMA_VERSION, MIGRATIONS)
+            .await
+            .unwrap(),
+    )
+}
+
+async fn env() -> Env {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
+    let db = migrated(&dir).await;
+    let store = Arc::new(MemoryDeviceStore::new());
+    Env {
+        _tmp: tmp,
+        dir,
+        db,
+        clock: Arc::new(FakeClock::new(T0)),
+        svc: SettingsService::new(&TEST_REGISTRY, store.clone()),
+        store,
+    }
+}
+
+impl Env {
+    /// A plain connection to the database file, outside the write pipeline (to plant rows, and to look).
+    async fn raw(&self) -> SqliteConnection {
+        SqliteConnection::connect(&format!("sqlite://{}", self.dir.database().display()))
+            .await
+            .unwrap()
+    }
+
+    fn ctx(&self) -> Ctx {
+        Ctx::new(self.db.clone(), self.clock.clone(), Actor::app())
+    }
+
+    /// `(entity, entity_id, action, source, before_json, after_json)` of every `change_log` row, in order.
+    async fn log(&self) -> Vec<(String, String, String, String, Option<Value>, Option<Value>)> {
+        let rows = sqlx::query(
+            "SELECT entity, entity_id, action, source, before_json, after_json FROM change_log ORDER BY id",
+        )
+        .fetch_all(&mut self.raw().await)
+        .await
+        .unwrap();
+        let side = |s: Option<String>| s.map(|s| serde_json::from_str(&s).unwrap());
+        rows.into_iter()
+            .map(|r| {
+                (
+                    r.get("entity"),
+                    r.get("entity_id"),
+                    r.get("action"),
+                    r.get("source"),
+                    side(r.get("before_json")),
+                    side(r.get("after_json")),
+                )
+            })
+            .collect()
+    }
+
+    async fn rows(&self) -> Vec<(String, String)> {
+        sqlx::query_as("SELECT key, value_json FROM settings ORDER BY key")
+            .fetch_all(&mut self.raw().await)
+            .await
+            .unwrap()
+    }
+
+    async fn store_raw(&self, key: &str, value_json: &str) {
+        sqlx::query(
+            "INSERT INTO settings (key, value_json, created_at, updated_at, created_by, updated_by) \
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(key)
+        .bind(value_json)
+        .bind(T0)
+        .bind(T0)
+        .bind(crate::SEEDED_USER_ID)
+        .bind(crate::SEEDED_USER_ID)
+        .execute(&mut self.raw().await)
+        .await
+        .unwrap();
+    }
+}
+
+fn unknown() -> CoreError {
+    CoreError::Validation {
+        field: "key",
+        key: "settings.unknown_key",
+    }
+}
+
+fn invalid_type(field: &'static str) -> CoreError {
+    CoreError::Validation {
+        field,
+        key: "settings.invalid_type",
+    }
+}
+
+const DENIED: CoreError = CoreError::PermissionDenied {
+    resource: "settings",
+};
+
+fn map(v: Value) -> Map<String, Value> {
+    let Value::Object(m) = v else {
+        panic!("not an object")
+    };
+    m
+}
+
+fn keys(keys: &[&str]) -> Vec<String> {
+    keys.iter().map(|k| (*k).to_owned()).collect()
+}
+
+// ---------- reads ----------
+
+#[tokio::test]
+async fn get_returns_the_default_until_a_value_is_stored() {
+    let e = env().await;
+    let ctx = e.ctx();
+    assert_eq!(e.svc.get(&ctx, COUNT).await.unwrap(), 3);
+    assert_eq!(e.svc.get(&ctx, MODE).await.unwrap(), Mode::Light);
+    assert_eq!(e.svc.get(&ctx, SECRET).await.unwrap(), "");
+    assert_eq!(e.svc.get(&ctx, DEVICE_COUNT).await.unwrap(), 7);
+    e.svc.update(&ctx, "test.count", json!(5)).await.unwrap();
+    e.svc
+        .update(&ctx, "test.mode", json!("dark"))
+        .await
+        .unwrap();
+    assert_eq!(e.svc.get(&ctx, COUNT).await.unwrap(), 5);
+    assert_eq!(e.svc.get(&ctx, MODE).await.unwrap(), Mode::Dark);
+}
+
+#[tokio::test]
+async fn get_exposed_fills_defaults_and_returns_only_ui_keys() {
+    let e = env().await;
+    let ctx = e.ctx();
+    e.svc
+        .update(&ctx, "test.size", json!({ "width": 3, "height": 4 }))
+        .await
+        .unwrap();
+    let all = e.svc.get_exposed(&ctx, None).await.unwrap();
+    assert_eq!(
+        Value::Object(all.clone()),
+        json!({
+            "test.count": 3,
+            "test.mode": "light",
+            "test.size": { "width": 3, "height": 4 },
+            "test.device_flag": false,
+        })
+    );
+    // The command turns it into the values struct: a mismatch would fail here.
+    let values: TestValues = serde_json::from_value(Value::Object(all)).unwrap();
+    assert_eq!(values.count, Some(3));
+    assert_eq!(
+        values.size,
+        Some(Size {
+            width: 3,
+            height: 4
+        })
+    );
+    assert_eq!(values.device_flag, Some(false));
+
+    let some = e
+        .svc
+        .get_exposed(&ctx, Some(&keys(&["test.mode"])))
+        .await
+        .unwrap();
+    assert_eq!(Value::Object(some.clone()), json!({ "test.mode": "light" }));
+    let subset: TestValues = serde_json::from_value(Value::Object(some)).unwrap();
+    assert_eq!(
+        serde_json::to_value(subset).unwrap(),
+        json!({ "test.mode": "light" }),
+        "fields not asked for are left out"
+    );
+    // A device-only subset does not need the database, a shared-only one does not load the device store.
+    let device = e
+        .svc
+        .get_exposed(&ctx, Some(&keys(&["test.device_flag"])))
+        .await
+        .unwrap();
+    assert_eq!(Value::Object(device), json!({ "test.device_flag": false }));
+    assert!(e.svc.get_exposed(&ctx, Some(&[])).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn get_exposed_refuses_unknown_and_internal_keys() {
+    let e = env().await;
+    let ctx = e.ctx();
+    let got = e
+        .svc
+        .get_exposed(&ctx, Some(&keys(&["test.count", "nope.key"])))
+        .await;
+    assert_eq!(got, Err(unknown()));
+    for internal in ["test.secret", "test.device_count"] {
+        let got = e.svc.get_exposed(&ctx, Some(&keys(&[internal]))).await;
+        assert_eq!(got, Err(DENIED));
+    }
+}
+
+#[tokio::test]
+async fn a_stored_invalid_value_reads_as_the_default_and_unknown_rows_are_left_alone() {
+    let e = env().await;
+    let ctx = e.ctx();
+    e.store_raw("test.count", "\"five\"").await; // wrong type
+    e.store_raw("test.mode", "\"sepia\"").await; // not a variant
+    e.store_raw("test.size", "{\"width\": 1}").await; // missing field
+    e.store_raw("old.removed", "42").await; // no longer declared
+    assert_eq!(e.svc.get(&ctx, COUNT).await.unwrap(), 3);
+    assert_eq!(e.svc.get(&ctx, MODE).await.unwrap(), Mode::Light);
+    let all = e.svc.get_exposed(&ctx, None).await.unwrap();
+    assert_eq!(all["test.count"], json!(3));
+    assert_eq!(all["test.size"], json!({ "width": 1, "height": 2 }));
+    assert!(!all.contains_key("old.removed"));
+    assert_eq!(e.rows().await.len(), 4, "nothing rewritten or deleted");
+
+    // Out of range for the validator: also the default.
+    sqlx::query("UPDATE settings SET value_json = '99' WHERE key = 'test.count'")
+        .execute(&mut e.raw().await)
+        .await
+        .unwrap();
+    assert_eq!(e.svc.get(&ctx, COUNT).await.unwrap(), 3);
+    // A device value that does not decode: the default too.
+    let store = Arc::new(MemoryDeviceStore::with(map(
+        json!({ "test.device_flag": "yes" }),
+    )));
+    let svc = SettingsService::new(&TEST_REGISTRY, store);
+    assert!(!svc.get(&ctx, DEVICE_FLAG).await.unwrap());
+}
+
+#[tokio::test]
+async fn an_invalid_stored_value_is_replaced_by_an_update_with_its_old_text_in_the_log() {
+    let e = env().await;
+    let ctx = e.ctx();
+    e.store_raw("test.count", "\"five\"").await;
+    // The default is in effect: writing it is a no-op.
+    e.svc.update(&ctx, "test.count", json!(3)).await.unwrap();
+    assert!(e.log().await.is_empty());
+    e.svc.update(&ctx, "test.count", json!(4)).await.unwrap();
+    let log = e.log().await;
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].2, "update");
+    assert_eq!(log[0].4, Some(json!({ "value": "five" })));
+    assert_eq!(log[0].5, Some(json!({ "value": 4 })));
+}
+
+// ---------- shared writes ----------
+
+#[tokio::test]
+async fn update_creates_then_updates_with_a_change_log_row_each_time() {
+    let e = env().await;
+    let ctx = e.ctx();
+    assert_eq!(
+        e.svc.update(&ctx, "test.count", json!(5)).await,
+        Ok(Scope::Shared)
+    );
+    e.clock
+        .set(UtcInstant::from_millisecond_unchecked(1_780_000_000_500));
+    e.svc.update(&ctx, "test.count", json!(6)).await.unwrap();
+    assert_eq!(e.rows().await, [("test.count".to_owned(), "6".to_owned())]);
+    let log = e.log().await;
+    assert_eq!(
+        log,
+        [
+            (
+                "settings".to_owned(),
+                "test.count".to_owned(),
+                "create".to_owned(),
+                "app".to_owned(),
+                None,
+                Some(json!({ "value": 5 })),
+            ),
+            (
+                "settings".to_owned(),
+                "test.count".to_owned(),
+                "update".to_owned(),
+                "app".to_owned(),
+                Some(json!({ "value": 5 })),
+                Some(json!({ "value": 6 })),
+            ),
+        ]
+    );
+    let (created_at, updated_at): (UtcInstant, UtcInstant) =
+        sqlx::query_as("SELECT created_at, updated_at FROM settings WHERE key = 'test.count'")
+            .fetch_one(&mut e.raw().await)
+            .await
+            .unwrap();
+    assert_eq!(created_at, T0);
+    assert_eq!(
+        updated_at,
+        UtcInstant::from_millisecond_unchecked(1_780_000_000_500)
+    );
+    assert_eq!(EntityKey::text("test.count").unwrap().as_str(), log[0].1);
+}
+
+#[tokio::test]
+async fn a_struct_value_is_logged_whole_on_both_sides() {
+    let e = env().await;
+    let ctx = e.ctx();
+    e.svc
+        .update(&ctx, "test.size", json!({ "width": 3, "height": 4 }))
+        .await
+        .unwrap();
+    e.svc
+        .update(&ctx, "test.size", json!({ "width": 3, "height": 5 }))
+        .await
+        .unwrap();
+    let log = e.log().await;
+    assert_eq!(
+        log[1].4,
+        Some(json!({ "value": { "width": 3, "height": 4 } }))
+    );
+    assert_eq!(
+        log[1].5,
+        Some(json!({ "value": { "width": 3, "height": 5 } }))
+    );
+}
+
+#[tokio::test]
+async fn writing_the_value_in_effect_is_a_no_op() {
+    let e = env().await;
+    let ctx = e.ctx();
+    // The default, with no row.
+    e.svc.update(&ctx, "test.count", json!(3)).await.unwrap();
+    e.svc
+        .update_internal(&ctx, SECRET, String::new())
+        .await
+        .unwrap();
+    assert!(e.rows().await.is_empty());
+    assert!(e.log().await.is_empty());
+    // The stored value.
+    e.svc
+        .update(&ctx, "test.mode", json!("dark"))
+        .await
+        .unwrap();
+    e.svc
+        .update(&ctx, "test.mode", json!("dark"))
+        .await
+        .unwrap();
+    e.svc.update_internal(&ctx, MODE, Mode::Dark).await.unwrap();
+    assert_eq!(e.log().await.len(), 1);
+    // Device: no save.
+    e.svc
+        .update(&ctx, "test.device_flag", json!(false))
+        .await
+        .unwrap();
+    assert_eq!(e.store.saves(), 0);
+    e.svc
+        .update(&ctx, "test.device_flag", json!(true))
+        .await
+        .unwrap();
+    e.svc
+        .update(&ctx, "test.device_flag", json!(true))
+        .await
+        .unwrap();
+    assert_eq!(e.store.saves(), 1);
+}
+
+#[tokio::test]
+async fn update_refuses_unknown_keys_wrong_types_and_validator_failures() {
+    let e = env().await;
+    let ctx = e.ctx();
+    assert_eq!(
+        e.svc.update(&ctx, "nope.key", json!(1)).await,
+        Err(unknown())
+    );
+    assert_eq!(
+        e.svc.update(&ctx, "test.count", json!("5")).await,
+        Err(invalid_type("test.count"))
+    );
+    assert_eq!(
+        e.svc.update(&ctx, "test.mode", json!("sepia")).await,
+        Err(invalid_type("test.mode"))
+    );
+    assert_eq!(
+        e.svc.update(&ctx, "test.device_flag", json!(1)).await,
+        Err(invalid_type("test.device_flag"))
+    );
+    let range = CoreError::Validation {
+        field: "test.count",
+        key: "validation.range",
+    };
+    assert_eq!(
+        e.svc.update(&ctx, "test.count", json!(11)).await,
+        Err(range)
+    );
+    assert_eq!(e.svc.update_internal(&ctx, COUNT, -1).await, Err(range));
+    assert_eq!(
+        e.svc.update_internal(&ctx, DEVICE_COUNT, 11).await,
+        Err(range)
+    );
+    assert!(e.rows().await.is_empty());
+    assert!(e.log().await.is_empty());
+    assert_eq!(e.store.saves(), 0);
+}
+
+#[tokio::test]
+async fn internal_keys_are_refused_to_the_webview_and_open_to_rust() {
+    let e = env().await;
+    let ctx = e.ctx();
+    assert_eq!(
+        e.svc.update(&ctx, "test.secret", json!("x")).await,
+        Err(DENIED)
+    );
+    assert_eq!(
+        e.svc.update(&ctx, "test.device_count", json!(1)).await,
+        Err(DENIED)
+    );
+    e.svc
+        .update_internal(&ctx, SECRET, "x".to_owned())
+        .await
+        .unwrap();
+    e.svc.update_internal(&ctx, DEVICE_COUNT, 9).await.unwrap();
+    assert_eq!(e.svc.get(&ctx, SECRET).await.unwrap(), "x");
+    assert_eq!(e.svc.get(&ctx, DEVICE_COUNT).await.unwrap(), 9);
+    // Internal keys stay out of the webview's view.
+    let all = e.svc.get_exposed(&ctx, None).await.unwrap();
+    assert!(!all.contains_key("test.secret") && !all.contains_key("test.device_count"));
+}
+
+#[tokio::test]
+async fn only_the_app_may_write() {
+    let e = env().await;
+    for actor in [Actor::mcp(), Actor::widget()] {
+        let ctx = e.ctx().with_actor(actor);
+        assert_eq!(
+            e.svc.update(&ctx, "test.count", json!(5)).await,
+            Err(DENIED)
+        );
+        assert_eq!(e.svc.update(&ctx, "nope.key", json!(5)).await, Err(DENIED));
+        assert_eq!(
+            e.svc.update_internal(&ctx, SECRET, "x".into()).await,
+            Err(DENIED)
+        );
+        assert_eq!(
+            e.svc.update_internal(&ctx, DEVICE_FLAG, true).await,
+            Err(DENIED)
+        );
+        // Reads stay open.
+        assert_eq!(e.svc.get(&ctx, COUNT).await.unwrap(), 3);
+    }
+    assert!(e.rows().await.is_empty());
+    assert_eq!(e.store.saves(), 0);
+}
+
+// ---------- device ----------
+
+#[tokio::test]
+async fn device_values_round_trip_without_change_log_and_load_once() {
+    let e = env().await;
+    let ctx = e.ctx();
+    assert_eq!(
+        e.svc.update(&ctx, "test.device_flag", json!(true)).await,
+        Ok(Scope::Device)
+    );
+    e.svc.update_internal(&ctx, DEVICE_COUNT, 2).await.unwrap();
+    assert!(e.svc.get(&ctx, DEVICE_FLAG).await.unwrap());
+    assert_eq!(
+        e.svc.get_exposed(&ctx, None).await.unwrap()["test.device_flag"],
+        json!(true)
+    );
+    assert_eq!(e.store.loads(), 1, "loaded lazily, once");
+    assert_eq!(
+        Value::Object(e.store.values()),
+        json!({ "test.device_flag": true, "test.device_count": 2 })
+    );
+    assert!(e.log().await.is_empty());
+    assert!(e.rows().await.is_empty());
+
+    // A new service over the same store reads them back.
+    let svc = SettingsService::new(&TEST_REGISTRY, e.store.clone());
+    assert!(svc.get(&ctx, DEVICE_FLAG).await.unwrap());
+    assert_eq!(svc.get(&ctx, DEVICE_COUNT).await.unwrap(), 2);
+}
+
+#[tokio::test]
+async fn device_unknown_keys_are_kept_on_save() {
+    let e = env().await;
+    let store = Arc::new(MemoryDeviceStore::with(map(json!({ "future.key": [1] }))));
+    let svc = SettingsService::new(&TEST_REGISTRY, store.clone());
+    svc.update(&e.ctx(), "test.device_flag", json!(true))
+        .await
+        .unwrap();
+    assert_eq!(
+        Value::Object(store.values()),
+        json!({ "future.key": [1], "test.device_flag": true })
+    );
+}
+
+#[tokio::test]
+async fn a_failed_device_save_is_storage_and_leaves_the_cache_unchanged() {
+    let e = env().await;
+    let ctx = e.ctx();
+    e.svc
+        .update(&ctx, "test.device_flag", json!(true))
+        .await
+        .unwrap();
+    e.store.set_failing(true);
+    assert_eq!(
+        e.svc.update_internal(&ctx, DEVICE_FLAG, false).await,
+        Err(CoreError::Storage)
+    );
+    // Cached: no new load, the old value is still the one in effect.
+    assert!(e.svc.get(&ctx, DEVICE_FLAG).await.unwrap());
+    e.store.set_failing(false);
+    assert_eq!(
+        Value::Object(e.store.values()),
+        json!({ "test.device_flag": true })
+    );
+
+    // A store that cannot even load: Storage on read and write.
+    let failing = Arc::new(MemoryDeviceStore::new());
+    failing.set_failing(true);
+    let svc = SettingsService::new(&TEST_REGISTRY, failing);
+    assert_eq!(svc.get(&ctx, DEVICE_FLAG).await, Err(CoreError::Storage));
+    assert_eq!(
+        svc.update(&ctx, "test.device_flag", json!(true)).await,
+        Err(CoreError::Storage)
+    );
+    // Shared keys do not touch the device store.
+    assert_eq!(svc.get(&ctx, COUNT).await.unwrap(), 3);
+    assert!(
+        svc.get_exposed(&ctx, Some(&keys(&["test.count"])))
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn the_local_settings_file_is_a_device_store() {
+    let e = env().await;
+    let ctx = e.ctx();
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("local").join("local.json");
+    let svc = SettingsService::new(&TEST_REGISTRY, Arc::new(LocalSettingsFile::new(&path)));
+    svc.update(&ctx, "test.device_flag", json!(true))
+        .await
+        .unwrap();
+    let doc: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(
+        doc,
+        json!({ "version": 1, "values": { "test.device_flag": true } })
+    );
+    let again = SettingsService::new(&TEST_REGISTRY, Arc::new(LocalSettingsFile::new(&path)));
+    assert!(again.get(&ctx, DEVICE_FLAG).await.unwrap());
+
+    // An unwritable directory: Storage.
+    let ro = tmp.path().join("ro");
+    std::fs::create_dir(&ro).unwrap();
+    set_mode(&ro, 0o500);
+    let store = LocalSettingsFile::new(ro.join("local.json"));
+    let saved = DeviceStore::save(&store, &Map::new());
+    set_mode(&ro, 0o700);
+    assert_eq!(saved, Err(CoreError::Storage));
+}
+
+fn set_mode(path: &std::path::Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+// ---------- restore ----------
+
+#[tokio::test]
+async fn a_restore_resets_shared_values_and_keeps_device_ones() {
+    let e = env().await;
+    let ctx = e.ctx();
+    e.svc.update(&ctx, "test.count", json!(9)).await.unwrap();
+    e.svc
+        .update(&ctx, "test.device_flag", json!(true))
+        .await
+        .unwrap();
+
+    // The restored database predates both writes: a freshly migrated one in place of the current one.
+    e.db.close().await;
+    std::fs::remove_file(e.dir.database()).unwrap();
+    let restored = migrated(&e.dir).await;
+    let ctx = Ctx::new(restored, e.clock.clone(), Actor::app());
+    let svc = SettingsService::new(&TEST_REGISTRY, e.store.clone());
+    assert_eq!(
+        svc.get(&ctx, COUNT).await.unwrap(),
+        3,
+        "shared back to default"
+    );
+    assert!(
+        svc.get(&ctx, DEVICE_FLAG).await.unwrap(),
+        "device untouched"
+    );
+    assert_eq!(
+        Value::Object(svc.get_exposed(&ctx, None).await.unwrap()),
+        json!({
+            "test.count": 3,
+            "test.mode": "light",
+            "test.size": { "width": 1, "height": 2 },
+            "test.device_flag": true,
+        })
+    );
+}
+
+// ---------- registries ----------
+
+/// `[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*`.
+fn well_formed(key: &str) -> bool {
+    let part = |p: &str| {
+        let mut chars = p.chars();
+        chars.next().is_some_and(|c| c.is_ascii_lowercase())
+            && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    };
+    key.split_once('.').is_some_and(|(a, b)| part(a) && part(b))
+}
+
+fn check_registry(registry: &Registry, values_keys: &[&str]) {
+    let mut seen = std::collections::HashSet::new();
+    for s in registry.iter() {
+        assert!(seen.insert(s.key()), "duplicate key {}", s.key());
+        assert!(well_formed(s.key()), "malformed key {}", s.key());
+        EntityKey::text(s.key()).unwrap();
+        let default = s.default_json().unwrap();
+        assert_eq!(
+            s.decode_json(&default).unwrap(),
+            default,
+            "{} default",
+            s.key()
+        );
+        assert_eq!(
+            values_keys.contains(&s.key()),
+            s.exposure() == Exposure::Ui,
+            "{} in the values struct iff Ui",
+            s.key()
+        );
+        assert!(std::ptr::eq(registry.get(s.key()).unwrap(), s));
+    }
+    assert_eq!(
+        values_keys.len(),
+        registry
+            .iter()
+            .filter(|s| s.exposure() == Exposure::Ui)
+            .count()
+    );
+    assert!(registry.get("nope.key").is_none());
+}
+
+#[test]
+fn the_production_registry_is_sound() {
+    check_registry(&REGISTRY, SettingsValues::KEYS);
+    assert_eq!(SettingsValues::KEYS, ["widget.reference_only"]);
+    // Every Ui key of the values struct, filled from the defaults, round-trips through the struct.
+    let defaults: Map<String, Value> = REGISTRY
+        .iter()
+        .filter(|s| s.exposure() == Exposure::Ui)
+        .map(|s| (s.key().to_owned(), s.default_json().unwrap()))
+        .collect();
+    let values: SettingsValues = serde_json::from_value(Value::Object(defaults.clone())).unwrap();
+    assert_eq!(
+        serde_json::to_value(&values).unwrap(),
+        Value::Object(defaults)
+    );
+    assert_eq!(values.widget_reference_only, Some(true));
+
+    assert_eq!(WIDGET_REFERENCE_ONLY.scope, Scope::Shared);
+    assert_eq!(UI_WINDOW_STATE.scope, Scope::Device);
+    assert_eq!(UI_WINDOW_STATE.exposure, Exposure::Internal);
+    assert_eq!(
+        UI_WINDOW_STATE.default_value(),
+        WindowState {
+            frame: None,
+            sidebar_collapsed: false
+        }
+    );
+    let state = WindowState {
+        frame: Some(WindowFrame {
+            x: -10,
+            y: 20,
+            width: 800,
+            height: 600,
+        }),
+        sidebar_collapsed: true,
+    };
+    assert_eq!(
+        UI_WINDOW_STATE
+            .decode(&UI_WINDOW_STATE.encode(&state).unwrap())
+            .unwrap(),
+        state
+    );
+    assert_eq!(
+        format!("{REGISTRY:?}"),
+        r#"["widget.reference_only", "ui.window_state"]"#
+    );
+    assert!(format!("{WIDGET_REFERENCE_ONLY:?}").contains("widget.reference_only"));
+}
+
+#[test]
+fn the_test_registry_is_sound() {
+    check_registry(&TEST_REGISTRY, TestValues::KEYS);
+}
+
+#[test]
+fn settings_values_export_optional_dotted_fields() {
+    let mut types = specta::Types::default();
+    let dt = <SettingsValues as specta::Type>::definition(&mut types);
+    let ts = specta_typescript::Typescript::default();
+    let out = specta_typescript::primitives::inline(&ts, &types, &dt).unwrap();
+    // Optional in TypeScript. The serde rename to the dotted key (and dropping `| null` for a field skipped when
+    // `None`) is applied by `specta_serde` when tauri-specta exports `bindings.ts`: checked there (harvey-app).
+    assert!(out.contains("widget_reference_only?: boolean"), "{out}");
+    // Unset fields are left out of the JSON, not `null`.
+    assert_eq!(
+        serde_json::to_value(SettingsValues::default()).unwrap(),
+        json!({})
+    );
+}
+
+#[test]
+fn the_service_debug_names_the_registry_only() {
+    let svc = SettingsService::new(&TEST_REGISTRY, Arc::new(MemoryDeviceStore::new()));
+    assert!(format!("{svc:?}").contains("test.count"));
+}

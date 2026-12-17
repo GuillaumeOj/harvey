@@ -1,0 +1,314 @@
+//! [`SettingsService`]: reads and writes the settings declared in a [`Registry`].
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use serde_json::{Map, Value, json};
+use tokio::sync::Mutex;
+
+use super::device::DeviceStore;
+use super::registry::{ErasedSetting, Exposure, Registry, Scope, Setting, SettingValue};
+use crate::{Change, CoreError, Ctx, EntityKey, Source, UtcInstant};
+
+/// The `change_log` entity of a shared setting; its id is the key.
+const ENTITY: &str = "settings";
+
+const DENIED: CoreError = CoreError::PermissionDenied {
+    resource: "settings",
+};
+
+/// Reads and writes settings: `Shared` ones in the `settings` table (with `change_log`), `Device` ones in a
+/// [`DeviceStore`] (`local.json`, no `change_log`). Only Harvey.app builds one with the file store.
+pub struct SettingsService {
+    registry: &'static Registry,
+    device: Arc<dyn DeviceStore>,
+    /// The device values, loaded on first use. A tokio mutex held across the store's synchronous `save`: the file is
+    /// tiny, and holding it serialises read-modify-save.
+    cache: Mutex<Option<Map<String, Value>>>,
+}
+
+impl std::fmt::Debug for SettingsService {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SettingsService")
+            .field("registry", &self.registry)
+            .finish_non_exhaustive()
+    }
+}
+
+impl SettingsService {
+    /// A service over `registry` (the production one is [`super::REGISTRY`]) and the device store.
+    #[must_use]
+    pub fn new(registry: &'static Registry, device: Arc<dyn DeviceStore>) -> Self {
+        Self {
+            registry,
+            device,
+            cache: Mutex::new(None),
+        }
+    }
+
+    /// The setting's stored value, or its default when nothing (valid) is stored. Any key, any exposure.
+    ///
+    /// # Errors
+    ///
+    /// A database or device store read error.
+    pub async fn get<T: SettingValue>(
+        &self,
+        ctx: &Ctx,
+        setting: Setting<T>,
+    ) -> Result<T, CoreError> {
+        let stored = match setting.scope {
+            Scope::Shared => shared_value(ctx, setting.key).await?,
+            Scope::Device => self.device_value(ctx, setting.key).await?,
+        };
+        // `effective` already decoded and validated it (the registry test checks every default does too).
+        setting.decode(&effective(&setting, stored)?)
+    }
+
+    /// The `Ui` settings named in `keys` (every one when `None`), by key, defaults filled.
+    ///
+    /// # Errors
+    ///
+    /// `Validation { field: "key", key: "settings.unknown_key" }`, `PermissionDenied` for an `Internal` key, a read
+    /// error.
+    pub async fn get_exposed(
+        &self,
+        ctx: &Ctx,
+        keys: Option<&[String]>,
+    ) -> Result<Map<String, Value>, CoreError> {
+        let entries = match keys {
+            None => self
+                .registry
+                .iter()
+                .filter(|s| s.exposure() == Exposure::Ui)
+                .collect(),
+            Some(keys) => keys
+                .iter()
+                .map(|key| self.exposed(key))
+                .collect::<Result<Vec<_>, _>>()?,
+        };
+        let shared = if entries.iter().any(|s| s.scope() == Scope::Shared) {
+            shared_values(ctx).await?
+        } else {
+            HashMap::new()
+        };
+        let device = if entries.iter().any(|s| s.scope() == Scope::Device) {
+            self.device_values(ctx).await?
+        } else {
+            Map::new()
+        };
+        let mut out = Map::new();
+        for entry in entries {
+            let stored = match entry.scope() {
+                Scope::Shared => shared.get(entry.key()).cloned(),
+                Scope::Device => device.get(entry.key()).cloned(),
+            };
+            out.insert(entry.key().to_owned(), effective(entry, stored)?);
+        }
+        Ok(out)
+    }
+
+    /// Writes a `Ui` setting from the webview. Returns its scope: the caller emits `entity_changed` for a `Device`
+    /// one (the change poller only sees `change_log`).
+    ///
+    /// # Errors
+    ///
+    /// `PermissionDenied` for an actor other than the app or an `Internal` key; `Validation` for an unknown key
+    /// (`settings.unknown_key`), a value of the wrong type (`settings.invalid_type`) or the validator's refusal;
+    /// `Storage` when the device file cannot be written; a database error.
+    pub async fn update(&self, ctx: &Ctx, key: &str, value: Value) -> Result<Scope, CoreError> {
+        ensure_app(ctx)?;
+        let entry = self.exposed(key)?;
+        let new = entry.decode_json(&value)?;
+        self.write(ctx, entry, new).await?;
+        Ok(entry.scope())
+    }
+
+    /// Writes any setting from Rust.
+    ///
+    /// # Errors
+    ///
+    /// As [`update`](Self::update), without the exposure and type checks.
+    pub async fn update_internal<T: SettingValue>(
+        &self,
+        ctx: &Ctx,
+        setting: Setting<T>,
+        value: T,
+    ) -> Result<(), CoreError> {
+        ensure_app(ctx)?;
+        setting.check(&value)?;
+        let new = setting.encode(&value)?;
+        self.write(ctx, &setting, new).await
+    }
+
+    /// The `Ui` setting `key`.
+    fn exposed(&self, key: &str) -> Result<&'static dyn ErasedSetting, CoreError> {
+        let entry = self.registry.lookup(key)?;
+        match entry.exposure() {
+            Exposure::Ui => Ok(entry),
+            Exposure::Internal => Err(DENIED),
+        }
+    }
+
+    /// Stores `new` (already decoded and validated) unless it is the value already in effect.
+    async fn write(
+        &self,
+        ctx: &Ctx,
+        entry: &dyn ErasedSetting,
+        new: Value,
+    ) -> Result<(), CoreError> {
+        match entry.scope() {
+            Scope::Shared => {
+                // Before the transaction: a write transaction must record a change (#34).
+                let stored = shared_value(ctx, entry.key()).await?;
+                if effective(entry, stored)? == new {
+                    return Ok(());
+                }
+                write_shared(ctx, entry.key(), &new).await
+            }
+            Scope::Device => {
+                let mut cache = self.cache.lock().await;
+                let values = load_cached(&mut cache, self.device.as_ref(), ctx.clock().now())?;
+                if effective(entry, values.get(entry.key()).cloned())? == new {
+                    return Ok(());
+                }
+                let mut next = values.clone();
+                next.insert(entry.key().to_owned(), new);
+                self.device.save(&next)?;
+                *cache = Some(next);
+                Ok(())
+            }
+        }
+    }
+
+    /// The device value of `key`, loading the values on first use.
+    async fn device_value(&self, ctx: &Ctx, key: &str) -> Result<Option<Value>, CoreError> {
+        let mut cache = self.cache.lock().await;
+        Ok(
+            load_cached(&mut cache, self.device.as_ref(), ctx.clock().now())?
+                .get(key)
+                .cloned(),
+        )
+    }
+
+    /// A copy of the device values, loading them on first use.
+    async fn device_values(&self, ctx: &Ctx) -> Result<Map<String, Value>, CoreError> {
+        let mut cache = self.cache.lock().await;
+        load_cached(&mut cache, self.device.as_ref(), ctx.clock().now()).cloned()
+    }
+}
+
+fn load_cached<'c>(
+    cache: &'c mut Option<Map<String, Value>>,
+    device: &dyn DeviceStore,
+    now: UtcInstant,
+) -> Result<&'c Map<String, Value>, CoreError> {
+    if cache.is_none() {
+        *cache = Some(device.load(now)?);
+    }
+    Ok(cache.get_or_insert_default())
+}
+
+fn ensure_app(ctx: &Ctx) -> Result<(), CoreError> {
+    if ctx.actor().source == Source::App {
+        Ok(())
+    } else {
+        Err(DENIED)
+    }
+}
+
+/// The value in effect: the stored one when it decodes and validates, else the default.
+fn effective(entry: &dyn ErasedSetting, stored: Option<Value>) -> Result<Value, CoreError> {
+    if let Some(value) = stored {
+        match entry.decode_json(&value) {
+            Ok(value) => return Ok(value),
+            Err(_) => warn_invalid(entry.key()),
+        }
+    }
+    entry.default_json()
+}
+
+/// The key only, never the value (NFR-02).
+fn warn_invalid(key: &str) {
+    tracing::warn!(key, "stored setting invalid; using default");
+}
+
+/// `value_json` parsed; a row whose text is not JSON (the `CHECK` forbids it) reads as `null`, then as invalid.
+fn parse_stored(text: &str) -> Value {
+    serde_json::from_str(text).unwrap_or(Value::Null)
+}
+
+async fn shared_value(ctx: &Ctx, key: &'static str) -> Result<Option<Value>, CoreError> {
+    let text: Option<String> = ctx
+        .read(|c| {
+            Box::pin(async move {
+                Ok(
+                    sqlx::query_scalar("SELECT value_json FROM settings WHERE key = ?")
+                        .bind(key)
+                        .fetch_optional(c)
+                        .await?,
+                )
+            })
+        })
+        .await?;
+    Ok(text.as_deref().map(parse_stored))
+}
+
+async fn shared_values(ctx: &Ctx) -> Result<HashMap<String, Value>, CoreError> {
+    let rows: Vec<(String, String)> = ctx
+        .read(|c| {
+            Box::pin(async move {
+                Ok(sqlx::query_as("SELECT key, value_json FROM settings")
+                    .fetch_all(c)
+                    .await?)
+            })
+        })
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(key, text)| (key, parse_stored(&text)))
+        .collect())
+}
+
+/// Upserts the row and records the change, sides `{"value": …}`.
+async fn write_shared(ctx: &Ctx, key: &'static str, new: &Value) -> Result<(), CoreError> {
+    let entity_id = EntityKey::text(key)?;
+    let text = new.to_string();
+    ctx.write(|tx| {
+        let (entity_id, text) = (entity_id.clone(), text.as_str());
+        Box::pin(async move {
+            let row: Option<(String, UtcInstant)> =
+                sqlx::query_as("SELECT value_json, updated_at FROM settings WHERE key = ?")
+                    .bind(key)
+                    .fetch_optional(tx.conn())
+                    .await?;
+            let (now, user) = (tx.now(), tx.actor().user_id);
+            let updated_at = row.as_ref().map_or(now, |(_, prev)| tx.touch(*prev));
+            sqlx::query(
+                "INSERT INTO settings (key, value_json, created_at, updated_at, created_by, updated_by) \
+                 VALUES (?, ?, ?, ?, ?, ?) \
+                 ON CONFLICT(key) DO UPDATE SET \
+                 value_json = excluded.value_json, updated_at = excluded.updated_at, \
+                 updated_by = excluded.updated_by",
+            )
+            .bind(key)
+            .bind(text)
+            .bind(now)
+            .bind(updated_at)
+            .bind(user)
+            .bind(user)
+            .execute(tx.conn())
+            .await?;
+            let change = match row {
+                None => Change::create(ENTITY, entity_id, json!({ "value": new })),
+                Some((old, _)) => Change::update(
+                    ENTITY,
+                    entity_id,
+                    json!({ "value": parse_stored(&old) }),
+                    json!({ "value": new }),
+                ),
+            };
+            tx.record(change).await
+        })
+    })
+    .await
+}

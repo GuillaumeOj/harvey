@@ -7,6 +7,7 @@
 pub mod connect;
 pub mod error;
 pub mod id;
+pub mod local_settings;
 pub mod maintenance;
 #[cfg(feature = "migrate")]
 pub mod migrate;
@@ -21,6 +22,7 @@ pub mod tx;
 
 pub use connect::{Db, DbConfig, OpenRole, OpenStatus, read_only_pool};
 pub use error::DbError;
+pub use local_settings::LocalSettingsFile;
 #[cfg(feature = "migrate")]
 pub use maintenance::MaintenanceHooks;
 pub use maintenance::{Generation, MaintenanceOp, MaintenanceStatus, ManagedDb};
