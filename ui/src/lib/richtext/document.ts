@@ -242,6 +242,10 @@ export type TableContent = {
 	type: TableContentType,
 	/**  One entry per column: `null` until the column is resized. */
 	columnWidths: (number | null)[],
+	/**  How many leading rows are header rows; written only when set (BlockNote's `headerRows`). */
+	headerRows?: number | null,
+	/**  How many leading columns are header columns; written only when set (BlockNote's `headerCols`). */
+	headerCols?: number | null,
 	/**  The rows. */
 	rows: TableRow[],
 };
