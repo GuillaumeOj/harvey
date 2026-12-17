@@ -47,12 +47,17 @@ export function createInvalidator(client: QueryClient, delay = COALESCE_MS) {
   let all = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
-  const flush = () => {
+  const reset = () => {
+    if (timer) clearTimeout(timer);
     timer = null;
-    const wholeCache = all;
-    const keys = roots;
     all = false;
     roots = new Set();
+  };
+
+  const flush = () => {
+    const wholeCache = all;
+    const keys = roots;
+    reset();
     if (wholeCache) void client.invalidateQueries();
     else for (const root of keys) void client.invalidateQueries({ queryKey: [root] });
   };
@@ -64,12 +69,7 @@ export function createInvalidator(client: QueryClient, delay = COALESCE_MS) {
       else for (const k of r) roots.add(k);
       timer ??= setTimeout(flush, delay);
     },
-    cancel() {
-      if (timer) clearTimeout(timer);
-      timer = null;
-      all = false;
-      roots = new Set();
-    },
+    cancel: reset,
   };
 }
 
