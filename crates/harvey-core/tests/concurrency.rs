@@ -20,20 +20,29 @@ mod spawn;
 mod verify;
 
 /// One `#[test]` per scenario, all through the shared runner; `registry_has_a_test_per_scenario` checks this list
-/// against `SCENARIOS`.
+/// against `SCENARIOS`. The tests are `concurrency_harness::<name>`: CI's coverage run skips that prefix (it runs in
+/// its own step, see `docs/ci.md`).
 macro_rules! scenarios {
     ($($name:ident),* $(,)?) => {
         const TESTED: &[&str] = &[$(stringify!($name)),*];
-        $(
-            #[test]
-            fn $name() {
-                scenarios::run(stringify!($name));
-            }
-        )*
+        mod concurrency_harness {
+            $(
+                #[test]
+                fn $name() {
+                    super::scenarios::run(stringify!($name));
+                }
+            )*
+        }
     };
 }
 
-scenarios!(three_writers, long_reader, crash);
+scenarios!(
+    three_writers,
+    long_reader,
+    migration_while_mcp_connected,
+    maintenance_generation,
+    crash,
+);
 
 #[test]
 fn registry_has_a_test_per_scenario() {
