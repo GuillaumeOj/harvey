@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
-  ALLOWED_LINK_SCHEMES as GENERATED_SCHEMES,
   type Colour,
   type Document,
+  ALLOWED_LINK_SCHEMES as GENERATED_SCHEMES,
   type TableCell,
   type TableContent,
 } from "@/lib/richtext/document";
@@ -23,13 +23,15 @@ import type { HarveyEditor } from "./schema";
  *  - colour props and styles (`backgroundColor`, `textColor`) are typed `string`; the editor only emits palette names
  *    (the model validates them at runtime);
  *  - `columnWidths` is typed `(number | undefined)[]`; the editor emits `null` for an unresized column;
- *  - a row's `cells` is typed as bare inline content or table cells; the editor always emits table cells.
+ *  - a row's `cells` is typed as bare inline content or table cells; the editor always emits table cells;
+ *  - the props `isToggleable` (heading), `colspan` and `rowspan` (table cell) are typed optional; the editor always fills them in.
  */
+type AlwaysEmitted = "isToggleable" | "colspan" | "rowspan";
 type AsEmitted<T> = T extends readonly (infer U)[]
   ? AsEmitted<U>[]
   : T extends object
     ? {
-        [K in keyof T]: K extends "backgroundColor" | "textColor"
+        [K in keyof T as K extends AlwaysEmitted ? never : K]: K extends "backgroundColor" | "textColor"
           ? undefined extends T[K]
             ? Colour | undefined
             : Colour
@@ -38,7 +40,7 @@ type AsEmitted<T> = T extends readonly (infer U)[]
             : K extends "cells"
               ? AsEmitted<Extract<T[K], readonly { type: "tableCell" }[]>>
               : AsEmitted<T[K]>;
-      }
+      } & { [K in keyof T as K extends AlwaysEmitted ? K : never]-?: Exclude<T[K], undefined> }
     : T;
 
 type EditorDocument = HarveyEditor["document"];
