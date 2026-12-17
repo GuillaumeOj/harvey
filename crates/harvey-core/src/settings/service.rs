@@ -173,6 +173,8 @@ impl SettingsService {
                 }
                 let mut next = values.clone();
                 next.insert(entry.key().to_owned(), new);
+                // TODO(window-frame saving): a synchronous write under the lock is fine for rare settings; saving the
+                // window frame on every move needs `spawn_blocking` and a debounce.
                 self.device.save(&next)?;
                 *cache = Some(next);
                 Ok(())
