@@ -45,12 +45,9 @@ same at any width of 800 px or more. Dark uses the same classes: only the token 
 | Focus ring | add `focus-visible:ring-ring` to the button's `className` | The default variant draws `ring-ring/50` (3 px): at 50 % the sage ring is about 2:1 on the light background, below the 3:1 the spec asks. Full `--ring` (`--marque-accent`: #4F6B55 / #9DB8A2) is about 5:1 in light and 8:1 in dark. Keep the 3 px width and no offset, as in the frames |
 | Icon | none | No warning sign and no Harvey mark: the app icon's colours are gradients outside the tokens, and the screen reads calmer with text only |
 
-The frames show the button focused, as it is on mount (focus moves there and stays). Check that WebKit shows
-`:focus-visible` for that programmatic focus before any key press. If it does not, the ring must still show, so add
-`focus:ring-[3px] focus:ring-ring` and keep `focus-visible:ring-ring` on this one button (`className` is
-`focus-visible:ring-ring focus:ring-[3px] focus:ring-ring`). The width has to come too: the variant sets
-`ring-[3px]` under `focus-visible:` only, so `focus:ring-ring` alone draws no ring. The `focus-visible:` colour stays
-because Tailwind emits `focus-visible:` after `focus:`, so its `ring-ring/50` would otherwise win.
+The frames show the button focused, as it is on mount. If WebKit does not match `:focus-visible` for that
+programmatic focus, use `className="focus-visible:ring-ring focus:ring-[3px] focus:ring-ring"`: the variant sets the
+3 px width under `focus-visible:` only, and its `focus-visible:` colour would otherwise win over a `focus:` one.
 
 The other kinds change only the strings of the title and the body (copy table in `startup-states.md`). The kind is
 never displayed.
