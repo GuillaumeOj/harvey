@@ -24,7 +24,7 @@ step on both `test-rust` legs (see [ci.md](ci.md)).
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `HARVEY_CONCURRENCY_SEED` | the current time | Base seed. Writer `i` gets `base + i` (`setup` is writer 0). Set it to replay a run. |
-| `HARVEY_CONCURRENCY_SCALE` | `1.0` | Multiplies every scenario duration and op count. `0.2` gives a quick local run (a few seconds). Maintenance holds never go below 1 s, whatever the scale. |
+| `HARVEY_CONCURRENCY_SCALE` | `1.0` | Multiplies every scenario duration and op count. `0.2` gives a quick local run (a few seconds). Maintenance holds never go below 1 s, and the windows before and after them never below 300 ms, whatever the scale. |
 
 One scenario: `cargo test -p harvey-core --test concurrency --features test-util -- crash`. Add `--nocapture` to print
 every summary of a passing run.
@@ -184,7 +184,8 @@ checks.
 | 4 | `maintenance_generation` | mcp + widget for 5 s; `maintain-rewrite` with a 2 s hold after 1 s | Both writers: `maintenance_rejections > 0`, `generations_seen = [g, g+1]`, rows created after the release. The row is `idle` at `g + 1`. `assert_all`: nothing lost by the rewrite. |
 | 5 | `crash` | app + widget for 4 s; a `crash` writer killed after 20 commits | The others: `assert_all`. The killed writer: the in-flight `seq` is absent, and exactly `seq = 1..in-flight-1` are there with their `change_log` rows. |
 
-The maintenance holds (scenarios 3 and 4) are at least 1 s at any scale. A client checks every 25–50 ms and backs off
+The maintenance holds (scenarios 3 and 4) are at least 1 s at any scale, and the windows before and after them at
+least 300 ms, so writes commit before the hold and land after the release. A client checks every 25–50 ms and backs off
 20 ms after a refusal, so it is refused dozens of times during a hold (about 80 at scale 1). `maintenance_rejections >
 0` does not depend on timing.
 

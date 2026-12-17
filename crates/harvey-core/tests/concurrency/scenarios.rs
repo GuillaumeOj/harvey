@@ -47,6 +47,9 @@ pub const SCENARIOS: &[Scenario] = &[
 /// The shortest maintenance hold, whatever the scale: a client checks every 25 to 50 ms (`mcp` and `widget`
 /// presets), so it is refused many times over and `maintenance_rejections > 0` never depends on timing luck.
 const MIN_HOLD_MS: u64 = 1_000;
+/// The shortest window before and after a maintenance hold, whatever the scale: room for writes to commit before the
+/// hold, and for the clients to reconnect and write again after the release.
+const MIN_WINDOW_MS: u64 = 300;
 
 /// The shared runner of every `#[test]`: a fresh [`Env`], the scenario, and on failure a message with the base
 /// seed, every summary and every writer's stderr tail.
@@ -225,12 +228,17 @@ fn hold_ms(env: &Env) -> u64 {
     env.ms(2_000).max(MIN_HOLD_MS)
 }
 
+/// A window before or after the maintenance hold of scenarios 3 and 4: `ms` scaled, at least [`MIN_WINDOW_MS`].
+fn window_ms(env: &Env, ms: u64) -> u64 {
+    env.ms(ms).max(MIN_WINDOW_MS)
+}
+
 /// Scenario 3: an MCP writer built for N runs while the app migrates to N+1 with a hold. MCP is refused while the
 /// lock is held, then ends with `SchemaMismatch` once the migration is done; its rows from before are all there. The
 /// schema is N+1 with T2 in full, and an MCP writer built for N+1 then commits.
 fn migration_while_mcp_connected(env: &Env) -> Report {
     env.setup(VERSION_N);
-    let (delay, hold) = (env.ms(1_000), hold_ms(env));
+    let (delay, hold) = (window_ms(env, 1_000), hold_ms(env));
     // Ends on `SchemaMismatch` right after the migration: the duration is only an upper bound.
     let old = env.spawn(mcp("mcp-n", delay + hold + 10_000));
     let migrator = env.spawn(
@@ -287,6 +295,11 @@ fn migration_while_mcp_connected(env: &Env) -> Report {
     env.go();
     let new = new.wait();
     assert_eq!(
+        (new.committed, new.schema_mismatch),
+        (env.n(20), 0),
+        "mcp-n1 (committed, schema_mismatch) at N+1"
+    );
+    assert_eq!(
         new.generations_seen,
         [after],
         "mcp-n1 opened at the new generation"
@@ -312,8 +325,8 @@ fn migration_while_mcp_connected(env: &Env) -> Report {
 /// generation went up by exactly one and the row is idle.
 fn maintenance_generation(env: &Env) -> Report {
     env.setup(VERSION_N);
-    let (delay, hold) = (env.ms(1_000), hold_ms(env));
-    let d = delay + hold + env.ms(2_000);
+    let (delay, hold) = (window_ms(env, 1_000), hold_ms(env));
+    let d = delay + hold + window_ms(env, 2_000);
     let running = [env.spawn(mcp("mcp-0", d)), env.spawn(widget("widget-0", d))];
     let rewriter = env.spawn(
         Writer::new("maintain-rewrite", Source::App, "rewrite-0")
