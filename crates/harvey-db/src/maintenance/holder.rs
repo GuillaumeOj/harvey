@@ -43,12 +43,14 @@ impl Held {
     /// migration). The lock stays held: the caller unlocks afterwards.
     async fn finish_write(&self, before: Generation) -> Result<Generation, DbError> {
         let now = self.clock.now();
-        write_on(&self.writer, &self.retry, async move |c| {
-            if has_table(c).await? {
-                write_idle(c, before, now).await
-            } else {
-                Ok(before)
-            }
+        write_on(&self.writer, &self.retry, |c| {
+            Box::pin(async move {
+                if has_table(c).await? {
+                    write_idle(c, before, now).await
+                } else {
+                    Ok(before)
+                }
+            })
         })
         .await
     }
@@ -88,10 +90,11 @@ impl MaintenanceGuard {
             op,
             generation_before: Generation(0),
         };
-        guard.generation_before = crate::tx::write(db, async move |c| mark_held(c, op, now).await)
-            .await
-            // Rolled back: the row was not touched, so release without a write.
-            .inspect_err(|_| guard.unlock())?;
+        guard.generation_before =
+            crate::tx::write(db, |c| Box::pin(async move { mark_held(c, op, now).await }))
+                .await
+                // Rolled back: the row was not touched, so release without a write.
+                .inspect_err(|_| guard.unlock())?;
         Ok(guard)
     }
 
@@ -187,25 +190,27 @@ pub async fn recover(
     let file = open_for_holder(data_dir)?;
     lock_exclusive(&file).await?;
     let now = clock.now();
-    let result = crate::tx::write(db, async move |c| {
-        if !has_table(c).await? {
-            return Ok(Recovery::Clean);
-        }
-        let Some(Row {
-            status: MaintenanceStatus::Held(op),
-            generation: before,
-        }) = read_row(&mut *c).await?
-        else {
-            return Ok(Recovery::Clean);
-        };
-        let after = write_idle(c, before, now).await?;
-        log(&format!(
-            "recovered a stale {} (generation {} to {})",
-            op.name(),
-            before.0,
-            after.0
-        ));
-        Ok(Recovery::Recovered(op))
+    let result = crate::tx::write(db, |c| {
+        Box::pin(async move {
+            if !has_table(c).await? {
+                return Ok(Recovery::Clean);
+            }
+            let Some(Row {
+                status: MaintenanceStatus::Held(op),
+                generation: before,
+            }) = read_row(&mut *c).await?
+            else {
+                return Ok(Recovery::Clean);
+            };
+            let after = write_idle(c, before, now).await?;
+            log(&format!(
+                "recovered a stale {} (generation {} to {})",
+                op.name(),
+                before.0,
+                after.0
+            ));
+            Ok(Recovery::Recovered(op))
+        })
     })
     .await;
     let _ = file.unlock();

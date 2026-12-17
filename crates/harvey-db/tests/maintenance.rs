@@ -61,17 +61,21 @@ async fn guard(root: &Path, app: &Db, op: MaintenanceOp) -> Result<MaintenanceGu
 
 /// The `Db` works: one read on its reader pool and one write.
 async fn works(db: &Db) {
-    let n: i64 = harvey_db::read(db, async move |c| {
-        Ok(sqlx::query_scalar("SELECT count(*) FROM maintenance")
-            .fetch_one(&mut *c)
-            .await?)
+    let n: i64 = harvey_db::read::<_, DbError, _>(db, |c| {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar("SELECT count(*) FROM maintenance")
+                .fetch_one(&mut *c)
+                .await?)
+        })
     })
     .await
     .unwrap();
     assert_eq!(n, 1);
-    harvey_db::write(db, async move |c| {
-        sqlx::query("PRAGMA user_version").execute(&mut *c).await?;
-        Ok(())
+    harvey_db::write::<_, DbError, _>(db, |c| {
+        Box::pin(async move {
+            sqlx::query("PRAGMA user_version").execute(&mut *c).await?;
+            Ok(())
+        })
     })
     .await
     .unwrap();
@@ -182,14 +186,16 @@ async fn child_process_role() {
         .await
         .unwrap();
     if role == "migration-new-schema" {
-        harvey_db::write(&db, async move |c| {
-            sqlx::query(AssertSqlSafe(format!(
-                "PRAGMA user_version = {}",
-                LATEST + 1
-            )))
-            .execute(&mut *c)
-            .await?;
-            Ok(())
+        harvey_db::write::<_, DbError, _>(&db, |c| {
+            Box::pin(async move {
+                sqlx::query(AssertSqlSafe(format!(
+                    "PRAGMA user_version = {}",
+                    LATEST + 1
+                )))
+                .execute(&mut *c)
+                .await?;
+                Ok(())
+            })
         })
         .await
         .unwrap();
@@ -465,7 +471,8 @@ async fn a_reconnect_inside_a_write_on_the_old_db_does_not_wait_on_it() {
     let old = managed.check().await.unwrap();
     exec(root, "UPDATE maintenance SET generation = 6").await;
     // The write holds the old writer connection while a nested call reconnects.
-    let fresh = harvey_db::write(&old, async |_c| managed.check().await)
+    let m = &managed;
+    let fresh = harvey_db::write(&old, |_c| Box::pin(async move { m.check().await }))
         .await
         .unwrap();
     assert!(!Arc::ptr_eq(&old, &fresh));

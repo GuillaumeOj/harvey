@@ -153,10 +153,14 @@ where
     .await
 }
 
-/// [`write`](fn@write) on a writer pool held without its `Db`: a maintenance guard's `finish` write, which may also run from a
-/// task spawned by its `Drop`, after the `Db` is gone. No commit-fault seam: that one belongs to the `Db`.
+/// [`write`](fn@write) on a writer pool held without its `Db`: a maintenance guard's `finish` write, which may also
+/// run from a task spawned by its `Drop`, after the `Db` is gone. No commit-fault seam: that one belongs to the `Db`.
 #[cfg(feature = "maintenance-holder")]
-pub(crate) async fn write_on<'env, T, E, F>(pool: &SqlitePool, retry: &RetryPolicy, f: F) -> Result<T, E>
+pub(crate) async fn write_on<'env, T, E, F>(
+    pool: &SqlitePool,
+    retry: &RetryPolicy,
+    f: F,
+) -> Result<T, E>
 where
     F: for<'c> FnMut(&'c mut SqliteConnection) -> TxFuture<'env, 'c, Result<T, E>> + Send,
     T: Send,
