@@ -232,6 +232,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             }
         }
         menu.append(&submenu)?;
+        // The labels are French, so macOS cannot recognise these two menus by title: tell it which they are
+        // (window-switching items in Fenêtre, the search field in Aide), as Tauri's default menu does.
+        #[cfg(target_os = "macos")]
+        match spec.label {
+            "Fenêtre" => submenu.set_as_windows_menu_for_nsapp()?,
+            "Aide" => submenu.set_as_help_menu_for_nsapp()?,
+            _ => {}
+        }
     }
     Ok(menu)
 }
@@ -245,7 +253,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         };
         let event = MenuAction { action };
         if event.emit_to(app, MAIN_WINDOW).is_err() {
-            tracing::warn!("menu_action could not be emitted");
+            tracing::warn!(?action, "menu_action could not be emitted");
         }
     });
     Ok(())
