@@ -272,3 +272,7 @@ client against a holder in a real child process. The test binary re-runs itself 
 (`--exact child_process_role --ignored`), with an env var choosing the role. The child prints a ready line once it
 holds the guard; the parent waits on that line (with a deadline, never a fixed sleep), then either closes the
 child's stdin to make it call `finish()`, or kills it with `SIGKILL`.
+
+The multi-process concurrency harness (#38) checks the whole picture with real writer processes on one file: three
+writers at once, a long reader, a migration and a restore stand-in under the lock with clients connected, and a writer
+killed inside its transaction. See [testing-concurrency.md](testing-concurrency.md).

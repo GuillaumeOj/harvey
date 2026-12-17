@@ -16,6 +16,9 @@ dev-ids = ["harvey-db/dev-ids"]
 migrate = ["harvey-db/migrate"]
 # `FakeClock`, for the tests of every crate. Never in a shipped build.
 test-util = ["harvey-db/test-util"]
+# The multi-process concurrency harness (#38): the `concurrency` test target and the `harvey-writer` bin. Off unless
+# asked for, so plain `cargo test` and the coverage run never build or run it; CI runs it in its own step.
+concurrency-harness = ["test-util", "migrate"]
 
 [dependencies]
 harvey-db = { workspace = true }
@@ -37,3 +40,17 @@ harvey-core = { path = ".", features = ["test-util", "migrate"] }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt", "macros"] }
+
+# The multi-process concurrency harness (#38, docs/testing-concurrency.md): the test target and its writer process.
+# Test code under tests/, built only with `--features concurrency-harness`.
+[[test]]
+name = "concurrency"
+path = "tests/concurrency.rs"
+required-features = ["concurrency-harness"]
+
+[[bin]]
+name = "harvey-writer"
+path = "tests/bin/harvey-writer.rs"
+required-features = ["concurrency-harness"]
+test = false
+doctest = false

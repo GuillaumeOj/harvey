@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Formats or lints SQL migrations with the pinned sqlfluff from .venv/ (see requirements-dev.txt).
 # Usage: scripts/sqlfluff.sh {fix|lint} [files…]   (file paths relative to the repo root)
-#   No files: the whole crates/harvey-db/migrations/ directory (exit 0 when it is missing or empty).
+#   No files: every migration directory below (exit 0 when none holds an SQL file): the production
+#   migrations and the concurrency harness's test migrations (#38).
 #   FTS5 / trigger migrations are skipped through .sqlfluffignore (see docs/dev-setup.md); sqlfluff
 #   honours it for explicit paths too because this script runs from the repo root.
 set -euo pipefail
@@ -26,12 +27,15 @@ if [[ ! -x "$sqlfluff" ]]; then
 fi
 
 if [[ $# -eq 0 ]]; then
-  migrations="crates/harvey-db/migrations"
-  if ! compgen -G "$migrations/*.sql" >/dev/null; then
-    echo "sqlfluff: no SQL files in $migrations/, nothing to do"
+  for dir in crates/harvey-db/migrations crates/harvey-core/tests/concurrency/migrations; do
+    if compgen -G "$dir/*.sql" >/dev/null; then
+      set -- "$@" "$dir"
+    fi
+  done
+  if [[ $# -eq 0 ]]; then
+    echo "sqlfluff: no SQL files in the migration directories, nothing to do"
     exit 0
   fi
-  set -- "$migrations"
 fi
 
 exec "$sqlfluff" "$mode" "$@"
