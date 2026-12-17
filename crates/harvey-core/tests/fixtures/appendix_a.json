@@ -1,0 +1,980 @@
+{
+  "prospect_status": [
+    {
+      "position": 0,
+      "label": "Nouveau",
+      "code": null,
+      "color": "indigo",
+      "semantic": "open",
+      "is_default": true
+    },
+    {
+      "position": 1,
+      "label": "Contacté",
+      "code": null,
+      "color": "ardoise",
+      "semantic": "open",
+      "is_default": false
+    },
+    {
+      "position": 2,
+      "label": "Rendez-vous fixé",
+      "code": null,
+      "color": "pin",
+      "semantic": "open",
+      "is_default": false
+    },
+    {
+      "position": 3,
+      "label": "Proposition envoyée",
+      "code": null,
+      "color": "ocre",
+      "semantic": "open",
+      "is_default": false
+    },
+    {
+      "position": 4,
+      "label": "Converti",
+      "code": null,
+      "color": "sauge",
+      "semantic": "converted",
+      "is_default": false
+    },
+    {
+      "position": 5,
+      "label": "Perdu",
+      "code": null,
+      "color": "taupe",
+      "semantic": "lost",
+      "is_default": false
+    }
+  ],
+  "client_status": [
+    {
+      "position": 0,
+      "label": "Actif",
+      "code": null,
+      "color": "sauge",
+      "semantic": "active",
+      "is_default": true
+    },
+    {
+      "position": 1,
+      "label": "Inactif",
+      "code": null,
+      "color": "ocre",
+      "semantic": "inactive",
+      "is_default": false
+    },
+    {
+      "position": 2,
+      "label": "Ancien client",
+      "code": null,
+      "color": "ardoise",
+      "semantic": "former",
+      "is_default": false
+    }
+  ],
+  "matter_status": [
+    {
+      "position": 0,
+      "label": "Ouvert",
+      "code": null,
+      "color": "indigo",
+      "semantic": "open",
+      "is_default": true
+    },
+    {
+      "position": 1,
+      "label": "En attente",
+      "code": null,
+      "color": "ocre",
+      "semantic": "open",
+      "is_default": false
+    },
+    {
+      "position": 2,
+      "label": "Médiation / négociation",
+      "code": null,
+      "color": "prune",
+      "semantic": "open",
+      "is_default": false
+    },
+    {
+      "position": 3,
+      "label": "Audience fixée",
+      "code": null,
+      "color": "bordeaux",
+      "semantic": "open",
+      "is_default": false
+    },
+    {
+      "position": 4,
+      "label": "En délibéré",
+      "code": null,
+      "color": "rouille",
+      "semantic": "open",
+      "is_default": false
+    },
+    {
+      "position": 5,
+      "label": "En appel",
+      "code": null,
+      "color": "olive",
+      "semantic": "open",
+      "is_default": false
+    },
+    {
+      "position": 6,
+      "label": "Exécution",
+      "code": null,
+      "color": "pin",
+      "semantic": "open",
+      "is_default": false
+    },
+    {
+      "position": 7,
+      "label": "Clos",
+      "code": null,
+      "color": "ardoise",
+      "semantic": "closed",
+      "is_default": false
+    }
+  ],
+  "invoice_status": [
+    {
+      "position": 0,
+      "label": "Brouillon",
+      "code": null,
+      "color": "ardoise",
+      "semantic": "draft",
+      "is_default": true
+    },
+    {
+      "position": 1,
+      "label": "Émise",
+      "code": null,
+      "color": "indigo",
+      "semantic": "issued",
+      "is_default": false
+    },
+    {
+      "position": 2,
+      "label": "Partiellement payée",
+      "code": null,
+      "color": "ocre",
+      "semantic": "partially_paid",
+      "is_default": false
+    },
+    {
+      "position": 3,
+      "label": "Payée",
+      "code": null,
+      "color": "sauge",
+      "semantic": "paid",
+      "is_default": false
+    },
+    {
+      "position": 4,
+      "label": "Annulée par avoir",
+      "code": null,
+      "color": "taupe",
+      "semantic": "cancelled",
+      "is_default": false
+    },
+    {
+      "position": 5,
+      "label": "Contestée",
+      "code": null,
+      "color": "bordeaux",
+      "semantic": "issued",
+      "is_default": false
+    },
+    {
+      "position": 6,
+      "label": "Irrécouvrable",
+      "code": null,
+      "color": "rouille",
+      "semantic": "issued",
+      "is_default": false
+    }
+  ],
+  "provision_status": [
+    {
+      "position": 0,
+      "label": "Demandée",
+      "code": null,
+      "color": "indigo",
+      "semantic": "requested",
+      "is_default": true
+    },
+    {
+      "position": 1,
+      "label": "Partiellement reçue",
+      "code": null,
+      "color": "ocre",
+      "semantic": "partial",
+      "is_default": false
+    },
+    {
+      "position": 2,
+      "label": "Reçue",
+      "code": null,
+      "color": "sauge",
+      "semantic": "received",
+      "is_default": false
+    },
+    {
+      "position": 3,
+      "label": "Annulée",
+      "code": null,
+      "color": "taupe",
+      "semantic": "cancelled",
+      "is_default": false
+    }
+  ],
+  "practice_area": [
+    {
+      "position": 0,
+      "label": "Droit de la famille",
+      "code": "FAM",
+      "color": "bordeaux",
+      "semantic": null,
+      "is_default": true
+    },
+    {
+      "position": 1,
+      "label": "Droit du travail",
+      "code": "TRA",
+      "color": "rouille",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 2,
+      "label": "Droit des affaires",
+      "code": "AFF",
+      "color": "ocre",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 3,
+      "label": "Droit des sociétés",
+      "code": "SOC",
+      "color": "olive",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 4,
+      "label": "Droit commercial",
+      "code": "COM",
+      "color": "sauge",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 5,
+      "label": "Procédures collectives",
+      "code": "PCO",
+      "color": "pin",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 6,
+      "label": "Droit fiscal",
+      "code": "FIS",
+      "color": "ardoise",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 7,
+      "label": "Droit pénal",
+      "code": "PEN",
+      "color": "indigo",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 8,
+      "label": "Droit immobilier",
+      "code": "IMM",
+      "color": "prune",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 9,
+      "label": "Droit civil",
+      "code": "CIV",
+      "color": "taupe",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 10,
+      "label": "Droit administratif",
+      "code": "ADM",
+      "color": "bordeaux",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 11,
+      "label": "Droit de la consommation",
+      "code": "CON",
+      "color": "rouille",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 12,
+      "label": "Droit des étrangers",
+      "code": "ETR",
+      "color": "ocre",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 13,
+      "label": "Dommage corporel",
+      "code": "DOM",
+      "color": "olive",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 14,
+      "label": "Droit de la sécurité sociale",
+      "code": "SSO",
+      "color": "sauge",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 15,
+      "label": "Propriété intellectuelle",
+      "code": "PI",
+      "color": "pin",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 16,
+      "label": "Droit routier",
+      "code": "ROU",
+      "color": "ardoise",
+      "semantic": null,
+      "is_default": false
+    }
+  ],
+  "note_type": [
+    {
+      "position": 0,
+      "label": "Note",
+      "code": null,
+      "color": "bordeaux",
+      "semantic": null,
+      "is_default": true
+    },
+    {
+      "position": 1,
+      "label": "Appel",
+      "code": null,
+      "color": "rouille",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 2,
+      "label": "Rendez-vous",
+      "code": null,
+      "color": "ocre",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 3,
+      "label": "Visioconférence",
+      "code": null,
+      "color": "olive",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 4,
+      "label": "Courriel",
+      "code": null,
+      "color": "sauge",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 5,
+      "label": "Courrier",
+      "code": null,
+      "color": "pin",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 6,
+      "label": "Message RPVA / e-Barreau",
+      "code": null,
+      "color": "ardoise",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 7,
+      "label": "Audience",
+      "code": null,
+      "color": "indigo",
+      "semantic": null,
+      "is_default": false
+    }
+  ],
+  "party_role": [
+    {
+      "position": 0,
+      "label": "Demandeur",
+      "code": null,
+      "color": "bordeaux",
+      "semantic": null,
+      "is_default": true
+    },
+    {
+      "position": 1,
+      "label": "Défendeur",
+      "code": null,
+      "color": "rouille",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 2,
+      "label": "Partie adverse",
+      "code": null,
+      "color": "ocre",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 3,
+      "label": "Partie civile / victime",
+      "code": null,
+      "color": "olive",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 4,
+      "label": "Prévenu / mis en cause",
+      "code": null,
+      "color": "sauge",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 5,
+      "label": "Intervenant",
+      "code": null,
+      "color": "pin",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 6,
+      "label": "Avocat adverse",
+      "code": null,
+      "color": "ardoise",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 7,
+      "label": "Avocat postulant / correspondant",
+      "code": null,
+      "color": "indigo",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 8,
+      "label": "Juridiction",
+      "code": null,
+      "color": "prune",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 9,
+      "label": "Juge / greffe",
+      "code": null,
+      "color": "taupe",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 10,
+      "label": "Ministère public",
+      "code": null,
+      "color": "bordeaux",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 11,
+      "label": "Expert",
+      "code": null,
+      "color": "rouille",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 12,
+      "label": "Commissaire de justice",
+      "code": null,
+      "color": "ocre",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 13,
+      "label": "Notaire",
+      "code": null,
+      "color": "olive",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 14,
+      "label": "Mandataire / administrateur judiciaire",
+      "code": null,
+      "color": "sauge",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 15,
+      "label": "Médiateur / conciliateur",
+      "code": null,
+      "color": "pin",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 16,
+      "label": "Assureur",
+      "code": null,
+      "color": "ardoise",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 17,
+      "label": "Témoin",
+      "code": null,
+      "color": "indigo",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 18,
+      "label": "Autre",
+      "code": null,
+      "color": "prune",
+      "semantic": null,
+      "is_default": false
+    }
+  ],
+  "affiliation_role": [
+    {
+      "position": 0,
+      "label": "Gérant",
+      "code": null,
+      "color": "bordeaux",
+      "semantic": null,
+      "is_default": true
+    },
+    {
+      "position": 1,
+      "label": "Président",
+      "code": null,
+      "color": "rouille",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 2,
+      "label": "Directeur général",
+      "code": null,
+      "color": "ocre",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 3,
+      "label": "Administrateur",
+      "code": null,
+      "color": "olive",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 4,
+      "label": "Représentant légal",
+      "code": null,
+      "color": "sauge",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 5,
+      "label": "Associé",
+      "code": null,
+      "color": "pin",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 6,
+      "label": "Bénéficiaire effectif",
+      "code": null,
+      "color": "ardoise",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 7,
+      "label": "Salarié",
+      "code": null,
+      "color": "indigo",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 8,
+      "label": "Expert-comptable",
+      "code": null,
+      "color": "prune",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 9,
+      "label": "Autre",
+      "code": null,
+      "color": "taupe",
+      "semantic": null,
+      "is_default": false
+    }
+  ],
+  "event_type": [
+    {
+      "position": 0,
+      "label": "Audience de plaidoirie",
+      "code": null,
+      "color": "bordeaux",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 1,
+      "label": "Audience de procédure / mise en état",
+      "code": null,
+      "color": "rouille",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 2,
+      "label": "Rendez-vous",
+      "code": null,
+      "color": "ocre",
+      "semantic": null,
+      "is_default": true
+    },
+    {
+      "position": 3,
+      "label": "Délai de procédure",
+      "code": null,
+      "color": "olive",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 4,
+      "label": "Échéance",
+      "code": null,
+      "color": "sauge",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 5,
+      "label": "Expertise",
+      "code": null,
+      "color": "pin",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 6,
+      "label": "Médiation",
+      "code": null,
+      "color": "ardoise",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 7,
+      "label": "Délibéré",
+      "code": null,
+      "color": "indigo",
+      "semantic": null,
+      "is_default": false
+    }
+  ],
+  "prospect_source": [
+    {
+      "position": 0,
+      "label": "Bouche-à-oreille",
+      "code": null,
+      "color": "bordeaux",
+      "semantic": null,
+      "is_default": true
+    },
+    {
+      "position": 1,
+      "label": "Site web",
+      "code": null,
+      "color": "rouille",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 2,
+      "label": "Confrère",
+      "code": null,
+      "color": "ocre",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 3,
+      "label": "Ancien client",
+      "code": null,
+      "color": "olive",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 4,
+      "label": "Annuaire",
+      "code": null,
+      "color": "sauge",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 5,
+      "label": "Protection juridique (assureur)",
+      "code": null,
+      "color": "pin",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 6,
+      "label": "Désignation / commission d'office",
+      "code": null,
+      "color": "ardoise",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 7,
+      "label": "Permanence",
+      "code": null,
+      "color": "indigo",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 8,
+      "label": "Autre",
+      "code": null,
+      "color": "prune",
+      "semantic": null,
+      "is_default": false
+    }
+  ],
+  "activity": [
+    {
+      "position": 0,
+      "label": "Rédaction",
+      "code": null,
+      "color": "bordeaux",
+      "semantic": null,
+      "is_default": true
+    },
+    {
+      "position": 1,
+      "label": "Recherche",
+      "code": null,
+      "color": "rouille",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 2,
+      "label": "Étude du dossier",
+      "code": null,
+      "color": "ocre",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 3,
+      "label": "Consultation",
+      "code": null,
+      "color": "olive",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 4,
+      "label": "Rendez-vous client",
+      "code": null,
+      "color": "sauge",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 5,
+      "label": "Audience",
+      "code": null,
+      "color": "pin",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 6,
+      "label": "Plaidoirie",
+      "code": null,
+      "color": "ardoise",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 7,
+      "label": "Procédure / postulation",
+      "code": null,
+      "color": "indigo",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 8,
+      "label": "Attente audience",
+      "code": null,
+      "color": "prune",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 9,
+      "label": "Correspondance",
+      "code": null,
+      "color": "taupe",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 10,
+      "label": "Déplacement",
+      "code": null,
+      "color": "bordeaux",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 11,
+      "label": "Négociation",
+      "code": null,
+      "color": "rouille",
+      "semantic": null,
+      "is_default": false
+    }
+  ],
+  "payment_method": [
+    {
+      "position": 0,
+      "label": "Virement",
+      "code": "VIR",
+      "color": "bordeaux",
+      "semantic": null,
+      "is_default": true
+    },
+    {
+      "position": 1,
+      "label": "Chèque",
+      "code": "CHQ",
+      "color": "rouille",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 2,
+      "label": "Carte bancaire",
+      "code": "CB",
+      "color": "ocre",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 3,
+      "label": "Prélèvement",
+      "code": "PRL",
+      "color": "olive",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 4,
+      "label": "Espèces",
+      "code": "ESP",
+      "color": "sauge",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 5,
+      "label": "Assureur (protection juridique)",
+      "code": "PJ",
+      "color": "pin",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 6,
+      "label": "Prélèvement autorisé sur fonds CARPA",
+      "code": "CARPA",
+      "color": "ardoise",
+      "semantic": null,
+      "is_default": false
+    },
+    {
+      "position": 7,
+      "label": "Rétribution AJ (CARPA)",
+      "code": "AJ",
+      "color": "indigo",
+      "semantic": null,
+      "is_default": false
+    }
+  ]
+}

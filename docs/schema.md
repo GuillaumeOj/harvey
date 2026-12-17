@@ -119,6 +119,83 @@ Semantics (see [`database.md`](database.md#maintenance-lock-and-generation)):
 - Only the holder (`MaintenanceGuard`, `recover`) writes the row, as an upsert, so a missing row is re-inserted.
   Clients only read it; they treat a missing row as idle at generation 0.
 
+### `ref_value`
+
+The values of the 13 configurable reference lists (SPEC §3.2, #39), from `0002_ref_value.sql`. The rules (labels,
+defaults, semantics, deletion) live in `harvey_core::reference::ReferenceService`; the SQL in
+`harvey_db::repos::ref_value`. The French defaults (Appendix A) are seeded by the service at first start, not by the
+migration: their ids are runtime UUIDv7s and each value gets a `change_log` `create`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key, UUIDv7. |
+| `list` | `TEXT NOT NULL` | `ck_ref_value_list`: one of the 13 lists (`prospect_status`, `client_status`, `matter_status`, `invoice_status`, `provision_status`, `practice_area`, `note_type`, `party_role`, `affiliation_role`, `event_type`, `prospect_source`, `activity`, `payment_method`). |
+| `label` | `TEXT NOT NULL` | `ck_ref_value_label`: 1 to 100 characters (the service trims). Unique per list, ASCII case folded (`ux_ref_value_list_label`); the service also folds the rest of Unicode. |
+| `code` | `TEXT NULL` | `ck_ref_value_code`: `NULL` or 1 to 10 of `[A-Z0-9]`. Unique per list (`ux_ref_value_list_code`). Editable on `practice_area` only; fixed on `payment_method`; `NULL` elsewhere. |
+| `color` | `TEXT NOT NULL` | `ck_ref_value_color`: one of the 10 `liste` tokens (`bordeaux`, `rouille`, `ocre`, `olive`, `sauge`, `pin`, `ardoise`, `indigo`, `prune`, `taupe`). |
+| `position` | `INTEGER NOT NULL` | `ck_ref_value_position`: `>= 0`. 0-based; contiguous after a reorder; a new value goes at `max + 1`. |
+| `semantic` | `TEXT NULL` | `ck_ref_value_semantic`: required on the 5 status lists, from that list's set; `NULL` on the others. Immutable. |
+| `is_default` | `INTEGER NOT NULL` | `ck_ref_value_is_default`: `0` or `1`. At most one per list (`ux_ref_value_list_default`); the service keeps exactly one, and it is active. |
+| `active` | `INTEGER NOT NULL` | Default `1`; `ck_ref_value_active`: `0` or `1`. |
+| audit columns | | As above. |
+
+Indexes: `ux_ref_value_list_label (list, label COLLATE NOCASE)`, `ux_ref_value_list_code (list, code) WHERE code IS NOT
+NULL`, `ux_ref_value_list_default (list) WHERE is_default = 1`, `ix_ref_value_list_position (list, position)`.
+
+Semantics per status list:
+
+| List | Semantics |
+| --- | --- |
+| `prospect_status` | `open`, `converted`, `lost` |
+| `client_status` | `active`, `inactive`, `former` |
+| `matter_status` | `open`, `closed` |
+| `invoice_status` | `draft`, `issued`, `partially_paid`, `paid`, `cancelled` |
+| `provision_status` | `requested`, `partial`, `received`, `cancelled` |
+
+`ck_ref_value_semantic` tests `semantic IS NOT NULL` before the per-list `IN`: `NULL IN (…)` is `NULL`, and a `CHECK`
+that evaluates to `NULL` passes, so without it a status value could have no semantic.
+
+`ux_ref_value_list_label` carries `-- noqa: PRS`: sqlfluff cannot parse `COLLATE` in an index column.
+
+**FR-14.** `ReferenceService` has no "set status" operation. A record's status is a column that references
+`ref_value` (template below); its service moves it through computed transitions on the semantics (#94/#95), with
+`reference::values_with_semantic` and `reference::default_for`.
+
+#### Referencing-column template
+
+A column `<table>.<col>` whose values must come from list `<list>` (for example `matter.status_id` from
+`matter_status`) gets a foreign key and two triggers. The triggers go in a `_triggers` migration (sqlfluff cannot
+parse them):
+
+```sql
+-- In the table:
+<col> TEXT NULL REFERENCES ref_value (id) ON DELETE RESTRICT,
+
+-- In NNNN_<table>_triggers.sql:
+CREATE TRIGGER trg_<table>_<col>_list_insert BEFORE INSERT ON <table>
+WHEN NEW.<col> IS NOT NULL AND (SELECT list FROM ref_value WHERE id = NEW.<col>) IS NOT '<list>'
+BEGIN
+    SELECT RAISE(ABORT, 'ref.wrong_list');
+END;
+
+CREATE TRIGGER trg_<table>_<col>_list_update BEFORE UPDATE OF <col> ON <table>
+WHEN NEW.<col> IS NOT NULL AND (SELECT list FROM ref_value WHERE id = NEW.<col>) IS NOT '<list>'
+BEGIN
+    SELECT RAISE(ABORT, 'ref.wrong_list');
+END;
+```
+
+- A value of another list (or an id that is no value) is refused with `RAISE(ABORT, 'ref.wrong_list')`. `DbError`
+  keeps a trigger's message only when it is a dotted lowercase key (`^[a-z_]+(\.[a-z_]+)+$`); `CoreError` maps it to
+  `Validation { field: "trigger", key: "ref.wrong_list" }`. A service that checks first uses
+  `reference::ensure_in_list`, which gives `Validation { field: "ref_value", key: "ref.wrong_list" }`.
+- `ON DELETE RESTRICT` keeps a referenced value. SQLite reports that violation as a trigger failure (1811);
+  `DbError` maps it back to the foreign-key code (787), so it reaches the services as
+  `Validation { field: "foreign_key", key: "validation.reference_missing" }`.
+- Register the column in `harvey_core::reference::REF_USAGES` (`RefUsage { table, column, list }`): `in_use` and the
+  delete rule (`Conflict { key: "ref.in_use" }`) only see registered columns.
+- Tested on the test-only `ref_holder` table (`crates/harvey-core/tests/common/mod.rs`).
+
 ## Writing a migration
 
 **Never edit a released migration; add a new one.**
