@@ -6,4 +6,10 @@ pub const COMMANDS: &[&str] = &[
     "app_ready",
     "settings_get",
     "settings_update",
+    "ref_list",
+    "ref_create",
+    "ref_update",
+    "ref_reorder",
+    "ref_deactivate",
+    "ref_delete",
 ];

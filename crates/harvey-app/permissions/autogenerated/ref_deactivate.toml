@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ref-deactivate"
+description = "Enables the ref_deactivate command without any pre-configured scope."
+commands.allow = ["ref_deactivate"]
+
+[[permission]]
+identifier = "deny-ref-deactivate"
+description = "Denies the ref_deactivate command without any pre-configured scope."
+commands.deny = ["ref_deactivate"]

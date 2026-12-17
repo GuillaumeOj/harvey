@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ref-delete"
+description = "Enables the ref_delete command without any pre-configured scope."
+commands.allow = ["ref_delete"]
+
+[[permission]]
+identifier = "deny-ref-delete"
+description = "Denies the ref_delete command without any pre-configured scope."
+commands.deny = ["ref_delete"]
