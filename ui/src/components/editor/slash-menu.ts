@@ -4,13 +4,12 @@
  * toggle headings are left out (the schema has most of them removed anyway), the callout is added. Icons and the row
  * rendering belong to the component.
  */
-import {
-  type DefaultSuggestionItem,
-  getDefaultSlashMenuItems,
-  insertOrUpdateBlockForSlashMenu,
-} from "@blocknote/core";
+import { getDefaultSlashMenuItems, insertOrUpdateBlockForSlashMenu } from "@blocknote/core";
 import { harveyFr } from "./locale/fr";
 import type { HarveyEditor } from "./schema";
+
+/** BlockNote's item type (not exported from the package root in 0.57). */
+type DefaultSuggestionItem = ReturnType<typeof getDefaultSlashMenuItems>[number];
 
 /** Item keys, in menu order. All but `callout` are BlockNote's own keys. */
 export const SLASH_MENU_KEYS = [

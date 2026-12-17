@@ -78,6 +78,28 @@ function pasteSanitised(editor: PasteContext["editor"], html: string, internal: 
   }
 }
 
+/**
+ * Sanitises and pastes `html`; returns false when nothing was pasted. HTML that sanitises to nothing (only svg,
+ * canvas, an image…) pastes the plain text instead (not the default handler: it would paste the raw `text/html`).
+ */
+function pasteHtml(
+  editor: PasteContext["editor"],
+  html: string,
+  internal: boolean,
+  onSanitised: OnSanitised,
+  text: string,
+): boolean {
+  const result = sanitisePastedHtml(html, { internal });
+  if (!result.html.trim()) {
+    onSanitised(result.removed);
+    if (text) editor.pasteText(text);
+    return true;
+  }
+  pasteSanitised(editor, result.html, internal);
+  onSanitised(result.removed);
+  return true;
+}
+
 /** BlockNote `pasteHandler`: see the module comment for each case. */
 export function createPasteHandler(onSanitised: OnSanitised = () => {}) {
   return ({ event, editor, defaultPasteHandler }: PasteContext): boolean | undefined => {
@@ -103,24 +125,22 @@ export function createPasteHandler(onSanitised: OnSanitised = () => {}) {
       return true;
     }
 
-    const internal = types.includes("blocknote/html");
-    const html = internal ? get("blocknote/html") : get("text/html");
+    const internalHtml = get("blocknote/html");
+    if (internalHtml) {
+      try {
+        if (pasteHtml(editor, internalHtml, true, onSanitised, text)) return true;
+      } catch {
+        // A malformed (forged) editor payload that ProseMirror cannot parse: paste the other types instead.
+      }
+    }
+    const html = get("text/html");
     if (!html) {
       if (!types.includes("Files")) return plainText();
       // "Files" without HTML: files never become blocks. Keep the text if there is some (none for an image copy).
       if (text) editor.pasteText(text);
       return true;
     }
-
-    const result = sanitisePastedHtml(html, { internal });
-    onSanitised(result.removed);
-    // HTML that sanitises to nothing (only svg, canvas, an image…) would paste nothing: keep the plain text. Not the
-    // default handler: it prefers `text/html` and would paste the raw HTML.
-    if (!result.html.trim()) {
-      if (text) editor.pasteText(text);
-    } else {
-      pasteSanitised(editor, result.html, internal);
-    }
+    pasteHtml(editor, html, false, onSanitised, text);
     return true;
   };
 }
@@ -180,7 +200,9 @@ function describeTransfer(transfer: DataTransfer | null | undefined): DropBlocke
 function blockDrop(event: DragEvent, dom: HTMLElement): void {
   event.preventDefault();
   event.stopPropagation();
-  dom.dispatchEvent(new CustomEvent(DROP_BLOCKED_EVENT, { detail: describeTransfer(event.dataTransfer), bubbles: true }));
+  dom.dispatchEvent(
+    new CustomEvent(DROP_BLOCKED_EVENT, { detail: describeTransfer(event.dataTransfer), bubbles: true }),
+  );
 }
 
 /**

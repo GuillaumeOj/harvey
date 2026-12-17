@@ -660,6 +660,19 @@ function keepsAttribute(name: string, allowed: readonly string[], ctx: WalkConte
   return allowed.includes(name) || (ctx.internal && internalAttributes.has(name));
 }
 
+/**
+ * BlockNote's own class names (`bn-inline-content` tells its parser where a block's content is) and Harvey's
+ * (`harvey-callout`): the only classes the internal variant keeps. A class cannot run code; this only keeps the paste
+ * from borrowing the app's other styles.
+ */
+const EDITOR_CLASS = /^(bn|harvey)-[a-z0-9-]+$/;
+
+function keepEditorClasses(el: Element): void {
+  const kept = Array.from(el.classList).filter((name) => EDITOR_CLASS.test(name));
+  if (kept.length > 0) el.setAttribute("class", kept.join(" "));
+  else el.removeAttribute("class");
+}
+
 function sanitiseNode(node: Node, ctx: WalkContext): void {
   for (const child of Array.from(node.childNodes)) {
     if (child.nodeType === 3) continue;
@@ -691,7 +704,9 @@ function sanitiseNode(node: Node, ctx: WalkContext): void {
       continue;
     }
     for (const attr of Array.from(el.attributes)) {
-      if (!keepsAttribute(attr.name.toLowerCase(), allowed, ctx)) el.removeAttribute(attr.name);
+      const name = attr.name.toLowerCase();
+      if (ctx.internal && name === "class") keepEditorClasses(el);
+      else if (!keepsAttribute(name, allowed, ctx)) el.removeAttribute(attr.name);
     }
     if (tag === "td" || tag === "th") {
       for (const name of ["colspan", "rowspan"]) clampSpan(el, name);

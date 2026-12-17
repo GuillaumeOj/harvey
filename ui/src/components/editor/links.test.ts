@@ -1,0 +1,134 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { makeEditor, unmountEditors } from "@/test/editor";
+import { ALLOWED_LINK_SCHEMES, isAllowedHref, sanitizeDocumentLinks } from "./links";
+
+afterEach(unmountEditors);
+
+describe("ALLOWED_LINK_SCHEMES", () => {
+  it("is exactly https, mailto, tel and harvey (mirror of harvey-core)", () => {
+    expect(ALLOWED_LINK_SCHEMES).toEqual(["https", "mailto", "tel", "harvey"]);
+  });
+
+  it("isAllowedHref refuses everything else, relative and empty URLs", () => {
+    expect(isAllowedHref("HARVEY://contact/1")).toBe(true);
+    for (const href of ["http://x.test", "javascript:alert(1)", "data:text/html,x", "/rel", "", null, undefined]) {
+      expect(isAllowedHref(href), String(href)).toBe(false);
+    }
+  });
+});
+
+describe("sanitizeDocumentLinks (load time)", () => {
+  const text = (value: string) => ({ type: "text", text: value, styles: {} });
+
+  it("turns refused links into their text, in content, table cells (both shapes) and children", () => {
+    const doc = [
+      {
+        type: "paragraph",
+        content: [
+          text("a "),
+          { type: "link", href: "javascript:alert(1)", content: [{ type: "text", text: "b", styles: { bold: true } }] },
+          { type: "link", href: "https://ok.test", content: [text("c")] },
+          { type: "link", href: "http://x.test", content: "d" },
+          { type: "link", href: 42, content: "" },
+        ],
+        children: [{ type: "bulletListItem", content: [{ type: "link", href: "file:///x", content: [text("e")] }] }],
+      },
+      {
+        type: "table",
+        content: {
+          type: "tableContent",
+          rows: [
+            {
+              cells: [
+                [{ type: "link", href: "vbscript:x", content: [text("f")] }],
+                { type: "tableCell", content: [{ type: "link", href: "ftp://x", content: [text("g")] }] },
+                { type: "tableCell", content: [text("h")] },
+                "brut",
+              ],
+            },
+            "pas une ligne",
+          ],
+        },
+        children: [],
+      },
+      { type: "divider", children: [] },
+    ];
+    const out = sanitizeDocumentLinks(doc);
+    expect(out).not.toBe(doc);
+    expect(out[0]).toMatchObject({
+      content: [
+        text("a "),
+        { type: "text", text: "b", styles: { bold: true } },
+        { type: "link", href: "https://ok.test" },
+        text("d"),
+      ],
+      children: [{ content: [text("e")] }],
+    });
+    expect((out[1] as { content: unknown }).content).toEqual({
+      type: "tableContent",
+      rows: [
+        {
+          cells: [
+            [text("f")],
+            { type: "tableCell", content: [text("g")] },
+            { type: "tableCell", content: [text("h")] },
+            "brut",
+          ],
+        },
+        "pas une ligne",
+      ],
+    });
+    expect(out[2]).toBe(doc[2]);
+    // The input is never mutated.
+    expect(JSON.stringify(doc)).toContain("javascript:alert(1)");
+  });
+
+  it("returns the same array (and blocks) when nothing had to change", () => {
+    const doc = [
+      { type: "paragraph", content: [{ type: "link", href: "mailto:a@x.test", content: [text("m")] }], children: [] },
+      { type: "table", content: { type: "tableContent", rows: [{ cells: [[text("x")]] }] }, children: [] },
+      "pas un bloc",
+    ];
+    expect(sanitizeDocumentLinks(doc)).toBe(doc);
+    expect(sanitizeDocumentLinks([])).toEqual([]);
+  });
+});
+
+describe("link guard (transactions)", () => {
+  it("removes a refused link inserted through the API, keeps its text, and reports the count only", () => {
+    const counts: number[] = [];
+    const editor = makeEditor({ onLinkRejected: (count) => counts.push(count) });
+    editor.insertInlineContent([
+      { type: "link", href: "javascript:alert(1)", content: "un" },
+      " ",
+      { type: "link", href: "https://ok.test", content: "deux" },
+    ]);
+    const json = JSON.stringify(editor.document);
+    expect(json).not.toContain("javascript:");
+    expect(json).toContain("un");
+    expect(json).toContain("https://ok.test");
+    expect(counts).toEqual([1]);
+  });
+
+  it("removes a refused link set by updateBlock, and ignores transactions without links", () => {
+    const counts: number[] = [];
+    const editor = makeEditor({ onLinkRejected: (count) => counts.push(count) }, [
+      { type: "paragraph", content: "texte" },
+    ]);
+    const first = editor.document[0];
+    if (!first) throw new Error("no block");
+    editor.updateBlock(first, { content: [{ type: "link", href: "http://x.test", content: "clair" }] });
+    expect(JSON.stringify(editor.document)).not.toContain("http://x.test");
+    editor.insertInlineContent(["plus"]);
+    expect(counts).toEqual([1]);
+  });
+
+  it("refuses a disallowed link from the link command (isValidLink)", () => {
+    const editor = makeEditor({}, [{ type: "paragraph", content: "mot" }]);
+    const first = editor.document[0];
+    if (!first) throw new Error("no block");
+    editor.setTextCursorPosition(first, "end");
+    editor.createLink("javascript:alert(1)", "lien");
+    expect(JSON.stringify(editor.document)).not.toContain("javascript:");
+  });
+});

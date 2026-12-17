@@ -9,13 +9,13 @@
  */
 import {
   BlockNoteSchema,
+  type BlockSpec,
   camelToDataKebab,
   createCodeBlockSpec,
   createHeadingBlockSpec,
   defaultBlockSpecs,
   defaultInlineContentSpecs,
   defaultStyleSpecs,
-  type BlockSpec,
   type InlineContentConfig,
   type InlineContentSpec,
   type StyleSpec,
@@ -78,16 +78,8 @@ export const CODE_LANGUAGES: Record<string, { name: string; aliases: string[] }>
   yaml: { name: "YAML", aliases: ["yaml", "yml"] },
 };
 
-const {
-  paragraph,
-  bulletListItem,
-  numberedListItem,
-  checkListItem,
-  toggleListItem,
-  quote,
-  table,
-  divider,
-} = defaultBlockSpecs;
+const { paragraph, bulletListItem, numberedListItem, checkListItem, toggleListItem, quote, table, divider } =
+  defaultBlockSpecs;
 
 /*
  * BlockNote 0.57's types are not compatible with `exactOptionalPropertyTypes` (ADR-006): the heading spec declares an

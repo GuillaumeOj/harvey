@@ -474,8 +474,12 @@ describe("sanitisePastedHtml — review fixes", () => {
   });
 
   it("does not wrap block children of a styled element (div with paragraphs, list item with a quote)", () => {
-    const out = parse('<div style="font-style:italic">x<p>y</p></div><ol><li style="text-decoration:underline">a<blockquote>q</blockquote></li></ol>');
-    expect(out.innerHTML).toBe("<div><em>x</em><p><em>y</em></p></div><ol><li><u>a</u><blockquote><u>q</u></blockquote></li></ol>");
+    const out = parse(
+      '<div style="font-style:italic">x<p>y</p></div><ol><li style="text-decoration:underline">a<blockquote>q</blockquote></li></ol>',
+    );
+    expect(out.innerHTML).toBe(
+      "<div><em>x</em><p><em>y</em></p></div><ol><li><u>a</u><blockquote><u>q</u></blockquote></li></ol>",
+    );
   });
 
   it("splits adjacent Word lists whose lfo ids differ, and restarts the numbering", () => {
@@ -523,16 +527,16 @@ describe("sanitisePastedHtml — review fixes", () => {
 describe("sanitisePastedHtml — internal variant (blocknote/html)", () => {
   const internal = (html: string) => sanitisePastedHtml(html, { internal: true });
 
-  it("keeps the registered data-* attributes and styled spans, drops classes, styles and handlers", () => {
+  it("keeps the registered data-* attributes, styled spans and editor classes, drops other classes, styles and handlers", () => {
     const { html } = internal(
-      '<div class="bn-block-group" data-node-type="blockGroup"><div class="bn-block-outer" data-node-type="blockOuter" data-id="1">' +
+      '<div class="bn-block-group" data-node-type="blockGroup"><div class="bn-block-outer app-danger" data-node-type="blockOuter" data-id="1">' +
         '<div class="bn-block-content" data-content-type="heading" data-level="2" onclick="x()">' +
-        '<h2 class="bn-inline-content"><span data-style-type="textColor" data-value="red" data-editable="" style="color:red">T</span></h2>' +
+        '<h2 class="bn-inline-content app-wide"><span class="evil"  data-style-type="textColor" data-value="red" data-editable="" style="color:red">T</span></h2>' +
         "</div></div></div>",
     );
     expect(html).toBe(
-      '<div data-node-type="blockGroup"><div data-node-type="blockOuter" data-id="1">' +
-        '<div data-content-type="heading" data-level="2"><h2><span data-style-type="textColor" data-value="red" data-editable="">T</span></h2>' +
+      '<div class="bn-block-group" data-node-type="blockGroup"><div class="bn-block-outer" data-node-type="blockOuter" data-id="1">' +
+        '<div class="bn-block-content" data-content-type="heading" data-level="2"><h2 class="bn-inline-content"><span data-style-type="textColor" data-value="red" data-editable="">T</span></h2>' +
         "</div></div></div>",
     );
   });
@@ -556,9 +560,9 @@ describe("sanitisePastedHtml — internal variant (blocknote/html)", () => {
   });
 
   it("the external variant never keeps data-* attributes or spans", () => {
-    expect(filterPastedHtml('<div data-content-type="callout" data-variant="error"><span data-value="red">x</span></div>')).toBe(
-      "<div>x</div>",
-    );
+    expect(
+      filterPastedHtml('<div data-content-type="callout" data-variant="error"><span data-value="red">x</span></div>'),
+    ).toBe("<div>x</div>");
   });
 });
 

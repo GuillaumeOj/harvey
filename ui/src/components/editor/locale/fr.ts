@@ -148,6 +148,7 @@ export const SAME_AS_ENGLISH: Record<string, string> = {
   "formatting_toolbar.italic.secondary_tooltip": "shortcut notation",
   "formatting_toolbar.underline.secondary_tooltip": "shortcut notation",
   "formatting_toolbar.link.secondary_tooltip": "shortcut notation",
+  "formatting_toolbar.strike.secondary_tooltip": "shortcut notation (BlockNote's fr had the wrong one)",
   "formatting_toolbar.nest.secondary_tooltip": "key name, macOS shows ⇥",
   "formatting_toolbar.unnest.secondary_tooltip": "key names, macOS shows ⇧⇥",
   "generic.ctrl_shortcut": "key name, as printed on French Mac keyboards",

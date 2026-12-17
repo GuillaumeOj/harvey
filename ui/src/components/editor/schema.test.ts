@@ -2,6 +2,7 @@ import { codeBlockOptions } from "@blocknote/code-block";
 import { createInlineContentSpec } from "@blocknote/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeEditor, unmountEditors } from "@/test/editor";
+import { isCalloutVariant } from "./blocks/callout";
 import { registeredInternalAttributes } from "./paste/sanitise";
 import { CODE_LANGUAGES, createHarveySchema, HARVEY_BLOCK_TYPES, harveySchema, loadCodeHighlighting } from "./schema";
 
@@ -73,6 +74,20 @@ describe("harveySchema", () => {
       "w",
     );
     expect(editor.document[7]?.props).toMatchObject({ language: "rust" });
+  });
+
+  it("parses a callout from its own HTML", () => {
+    const editor = makeEditor();
+    const parse = (html: string) => editor.tryParseHTMLToBlocks(html);
+    expect(parse('<div class="harvey-callout" data-variant="error">x</div>')[0]).toMatchObject({
+      type: "callout",
+      props: { variant: "error" },
+    });
+    // A variant outside the list is the callout's own parse's job here; in the editor, the prop guard resets it.
+    expect(parse('<div class="harvey-callout">x</div>')[0]?.props).toMatchObject({ variant: "info" });
+    expect(parse("<div>x</div>")[0]?.type).toBe("paragraph");
+    expect(isCalloutVariant("success")).toBe(true);
+    expect(isCalloutVariant(3)).toBe(false);
   });
 
   it("a callout defaults to info", () => {
