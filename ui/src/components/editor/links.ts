@@ -14,6 +14,7 @@ import { createExtension } from "@blocknote/core";
 import type { Mark, Node as PmNode } from "prosemirror-model";
 import { Plugin, PluginKey, type Transaction } from "prosemirror-state";
 import { AddMarkStep } from "prosemirror-transform";
+import { changedRanges } from "./transaction-ranges";
 
 /**
  * Link schemes a document may hold, compared case-insensitively and without the `:`.
@@ -132,35 +133,15 @@ function badLink(mark: Mark): boolean {
   return mark.type.name === "link" && !isAllowedHref(mark.attrs.href as string | null);
 }
 
-/** Sorted union of overlapping or touching ranges, so each text node is scanned once. */
-function mergeRanges(ranges: [number, number][]): [number, number][] {
-  const merged: [number, number][] = [];
-  for (const [from, to] of [...ranges].sort((a, b) => a[0] - b[0])) {
-    const last = merged.at(-1);
-    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
-    else merged.push([from, to]);
-  }
-  return merged;
-}
-
 /** Removes refused link marks from the ranges the transactions touched; returns the number of distinct hrefs. */
 function stripBadLinks(transactions: readonly Transaction[], tr: Transaction): number {
-  // Ranges touched so far, carried through each later step's map, so they end up in final positions.
-  let ranges: [number, number][] = [];
-  for (const step of transactions.flatMap((t) => t.steps)) {
-    const map = step.getMap();
-    ranges = ranges.map(([from, to]) => [map.map(from, -1), map.map(to, 1)]);
-    if (step instanceof AddMarkStep && badLink(step.mark)) ranges.push([step.from, step.to]);
-    map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
-      ranges.push([newStart, newEnd]);
-    });
-  }
+  const ranges = changedRanges(transactions, tr.doc.content.size, (step) =>
+    step instanceof AddMarkStep && badLink(step.mark) ? [step.from, step.to] : undefined,
+  );
   // One count per refused href, however many text nodes (styled runs) the link spans.
   const rejected = new Set<string>();
-  for (const [from, to] of mergeRanges(ranges)) {
-    const end = Math.min(to, tr.doc.content.size);
-    if (from >= end) continue;
-    tr.doc.nodesBetween(from, end, (node: PmNode, pos: number) => {
+  for (const [from, to] of ranges) {
+    tr.doc.nodesBetween(from, to, (node: PmNode, pos: number) => {
       if (!node.isText) return;
       for (const mark of node.marks) {
         if (!badLink(mark)) continue;

@@ -8,25 +8,12 @@ import { createExtension } from "@blocknote/core";
 import type { Node as PmNode } from "prosemirror-model";
 import { Plugin, PluginKey, type Transaction } from "prosemirror-state";
 import { AttrStep } from "prosemirror-transform";
+import { changedRanges } from "./transaction-ranges";
 
 type PropSpec = { default?: unknown; values?: readonly unknown[] };
 type BlockSchemaLike = Record<string, { propSchema: Record<string, PropSpec> }>;
 /** Allowed values for props whose spec has none: `{ codeBlock: { language: [...] } }`. */
 export type ExtraPropValues = Record<string, Record<string, readonly unknown[]>>;
-
-/** Positions (in the final document) of everything the transactions changed, attribute-only steps included. */
-function changedRanges(transactions: readonly Transaction[]): [number, number][] {
-  let ranges: [number, number][] = [];
-  for (const step of transactions.flatMap((t) => t.steps)) {
-    const map = step.getMap();
-    ranges = ranges.map(([from, to]) => [map.map(from, -1), map.map(to, 1)]);
-    if (step instanceof AttrStep) ranges.push([step.pos, step.pos + 1]);
-    map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
-      ranges.push([newStart, newEnd]);
-    });
-  }
-  return ranges;
-}
 
 /** The props of `node` whose value is not one of its spec's `values`, with the default to put back. */
 function invalidProps(node: PmNode, blockSchema: BlockSchemaLike, extra: ExtraPropValues): [string, unknown][] {
@@ -51,12 +38,11 @@ function resetInvalidProps(
   extra: ExtraPropValues,
 ) {
   let count = 0;
-  const size = tr.doc.content.size;
-  for (const [from, to] of changedRanges(transactions)) {
-    const start = Math.max(0, Math.min(from, size));
-    const end = Math.min(Math.max(to, start + 1), size);
-    if (start >= end) continue;
-    tr.doc.nodesBetween(start, end, (node, pos) => {
+  const ranges = changedRanges(transactions, tr.doc.content.size, (step) =>
+    step instanceof AttrStep ? [step.pos, step.pos + 1] : undefined,
+  );
+  for (const [from, to] of ranges) {
+    tr.doc.nodesBetween(from, to, (node, pos) => {
       if (node.isInline) return false;
       for (const [name, value] of invalidProps(node, blockSchema, extra)) {
         tr.setNodeAttribute(pos, name, value);

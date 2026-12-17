@@ -13,7 +13,6 @@ import { fileURLToPath } from "node:url";
 const TEXT_EXTENSIONS = /\.(html|js|mjs|cjs|css|map|json|txt|svg|webmanifest)$/i;
 /** Strings found only in `ui/spike/` (a test checks that `ui/src` has none of them). */
 export const SPIKE_MARKERS = ["spike-editor", "spike-diagnostic", "harvey:file-drop-blocked", "Presse-papiers"];
-const FORBIDDEN = new RegExp(SPIKE_MARKERS.map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"));
 
 function* walk(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {
@@ -29,8 +28,9 @@ export function findSpikeLeaks(dist: string): string[] {
     const rel = relative(dist, path);
     if (/spike/i.test(rel)) problems.push(`${rel}: spike asset`);
     if (!TEXT_EXTENSIONS.test(path)) continue;
-    const match = FORBIDDEN.exec(readFileSync(path, "utf8"));
-    if (match) problems.push(`${rel}: contains "${match[0]}"`);
+    const text = readFileSync(path, "utf8");
+    const marker = SPIKE_MARKERS.find((m) => text.includes(m));
+    if (marker) problems.push(`${rel}: contains "${marker}"`);
   }
   return problems;
 }

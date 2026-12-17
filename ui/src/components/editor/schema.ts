@@ -78,6 +78,9 @@ export const CODE_LANGUAGES: Record<string, { name: string; aliases: string[] }>
   yaml: { name: "YAML", aliases: ["yaml", "yml"] },
 };
 
+/** Keys of `CODE_LANGUAGES`: the only values a code block's `language` may take. */
+export const CODE_LANGUAGE_KEYS: readonly string[] = Object.keys(CODE_LANGUAGES);
+
 const { paragraph, bulletListItem, numberedListItem, checkListItem, toggleListItem, quote, table, divider } =
   defaultBlockSpecs;
 
@@ -100,25 +103,23 @@ const styleSpecs = defaultStyleSpecs as unknown as {
   [K in keyof DefaultStyleSpecs]: StyleSpec<DefaultStyleSpecs[K]["config"]>;
 };
 
-/** The block specs of the schema, in the order of spec §3.3. */
-function harveyBlockSpecs() {
-  return {
-    paragraph,
-    heading: headingSpec,
-    bulletListItem,
-    numberedListItem,
-    checkListItem,
-    toggleListItem,
-    quote,
-    callout: createCalloutBlock(),
-    codeBlock: createCodeBlockSpec({ defaultLanguage: "text", supportedLanguages: CODE_LANGUAGES }),
-    table,
-    divider,
-  };
-}
+/** The block specs of the schema, in the order of spec §3.3; built once and shared by every schema. */
+const BLOCK_SPECS = {
+  paragraph,
+  heading: headingSpec,
+  bulletListItem,
+  numberedListItem,
+  checkListItem,
+  toggleListItem,
+  quote,
+  callout: createCalloutBlock(),
+  codeBlock: createCodeBlockSpec({ defaultLanguage: "text", supportedLanguages: CODE_LANGUAGES }),
+  table,
+  divider,
+};
 
 /** The block types of the schema; anything else (media, page break) cannot exist in a Harvey document. */
-export const HARVEY_BLOCK_TYPES = Object.keys(harveyBlockSpecs()) as (keyof ReturnType<typeof harveyBlockSpecs>)[];
+export const HARVEY_BLOCK_TYPES = Object.keys(BLOCK_SPECS) as (keyof typeof BLOCK_SPECS)[];
 
 type PropSchemaHolder = { config: { propSchema: Record<string, unknown> } };
 
@@ -145,7 +146,7 @@ export type HarveySchemaOptions<I extends ExtraInlineContentSpecs> = {
 export function createHarveySchema<I extends ExtraInlineContentSpecs = Record<never, never>>(
   options: HarveySchemaOptions<I> = {},
 ) {
-  const blockSpecs = harveyBlockSpecs();
+  const blockSpecs = BLOCK_SPECS;
   const inlineContentSpecs = { ...defaultInlineContentSpecs, ...(options.inlineContentSpecs ?? ({} as I)) };
   registerInternalAttributes([
     ...propAttributes(blockSpecs),

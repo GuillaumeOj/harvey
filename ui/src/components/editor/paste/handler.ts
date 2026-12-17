@@ -79,8 +79,8 @@ function pasteSanitised(editor: PasteContext["editor"], html: string, internal: 
 }
 
 /**
- * Sanitises and pastes `html`; returns false when nothing was pasted. HTML that sanitises to nothing (only svg,
- * canvas, an image…) pastes the plain text instead (not the default handler: it would paste the raw `text/html`).
+ * Sanitises and pastes `html`. HTML that sanitises to nothing (only svg, canvas, an image…) pastes the plain text
+ * instead (not the default handler: it would paste the raw `text/html`).
  */
 function pasteHtml(
   editor: PasteContext["editor"],
@@ -88,16 +88,11 @@ function pasteHtml(
   internal: boolean,
   onSanitised: OnSanitised,
   text: string,
-): boolean {
+): void {
   const result = sanitisePastedHtml(html, { internal });
-  if (!result.html.trim()) {
-    onSanitised(result.removed);
-    if (text) editor.pasteText(text);
-    return true;
-  }
-  pasteSanitised(editor, result.html, internal);
+  if (result.html.trim()) pasteSanitised(editor, result.html, internal);
+  else if (text) editor.pasteText(text);
   onSanitised(result.removed);
-  return true;
 }
 
 /** BlockNote `pasteHandler`: see the module comment for each case. */
@@ -128,7 +123,8 @@ export function createPasteHandler(onSanitised: OnSanitised = () => {}) {
     const internalHtml = get("blocknote/html");
     if (internalHtml) {
       try {
-        if (pasteHtml(editor, internalHtml, true, onSanitised, text)) return true;
+        pasteHtml(editor, internalHtml, true, onSanitised, text);
+        return true;
       } catch {
         // A malformed (forged) editor payload that ProseMirror cannot parse: paste the other types instead.
       }
