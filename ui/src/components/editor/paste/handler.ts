@@ -161,7 +161,9 @@ export function isFileDrop(data: DropData | null | undefined, internalDrag = fal
   const uris = types.includes("text/uri-list") ? data.getData("text/uri-list") : "";
   const text = !internalDrag && types.includes("text/plain") ? data.getData("text/plain") : "";
   // text/plain only counts as a file drop when it is a `file://` URI, not any text starting with "file:".
-  return /^\s*file:/im.test(uris) || /^\s*file:\/\//i.test(text);
+  // Line by line, not `/^\s*file:/im`: `\s*` also eats newlines, which makes that regex quadratic on a forged list.
+  const fileUri = uris.split(/\r?\n/).some((line) => line.trimStart().toLowerCase().startsWith("file:"));
+  return fileUri || /^\s*file:\/\//i.test(text);
 }
 
 /** Live editor views, to reach `view.dragging` from DOM listeners (an extension's `mount` has no view). */
@@ -206,6 +208,10 @@ function describeTransfer(transfer: DataTransfer | null | undefined): DropBlocke
 function blockDrop(event: DragEvent, dom: HTMLElement): void {
   event.preventDefault();
   event.stopPropagation();
+  announceBlockedDrop(event, dom);
+}
+
+function announceBlockedDrop(event: DragEvent, dom: HTMLElement): void {
   dom.dispatchEvent(
     new CustomEvent(DROP_BLOCKED_EVENT, { detail: describeTransfer(event.dataTransfer), bubbles: true }),
   );
@@ -252,10 +258,22 @@ export function createPasteGuard(onSanitised: OnSanitised = () => {}) {
           if (!inEditor && target !== null && isInAnyEditor(target)) return;
           // BlockNote's side menu listens on the document: a foreign editor payload is stopped before it, here.
           if (inEditor && isForeignEditorDrop(event.dataTransfer)) blockDrop(event, dom);
-          // In the editor, the editor's own listener knows whether it is an internal drag.
-          else if (!inEditor && isFileDrop(event.dataTransfer)) blockDrop(event, dom);
         },
         { capture: true, signal },
+      );
+      // A file dropped outside every editor: bubble phase, after the page's own drop zones (#79/#80) had their turn,
+      // and only the default action is cancelled (WebKit would navigate to the file), never the other handlers.
+      win?.addEventListener(
+        "drop",
+        (event) => {
+          if (!dom.isConnected || event.defaultPrevented) return;
+          const target = event.target instanceof Node ? event.target : null;
+          if (target !== null && isInAnyEditor(target)) return;
+          if (!isFileDrop(event.dataTransfer)) return;
+          event.preventDefault();
+          announceBlockedDrop(event, dom);
+        },
+        { signal },
       );
     },
     prosemirrorPlugins: [

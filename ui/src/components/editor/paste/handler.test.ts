@@ -237,6 +237,11 @@ describe("drops", () => {
     });
     expect(isFileDrop(data({}, ["Files"]))).toBe(true);
     expect(isFileDrop(data({ "text/uri-list": "# c\nfile:///Users/x/a.pdf" }))).toBe(true);
+    expect(isFileDrop(data({ "text/uri-list": "https://x.test\r\n  FILE:///a" }))).toBe(true);
+    // A forged list of newlines is checked in linear time.
+    const started = performance.now();
+    expect(isFileDrop(data({ "text/uri-list": `${"\n".repeat(200_000)}x` }))).toBe(false);
+    expect(performance.now() - started).toBeLessThan(500);
     expect(isFileDrop(data({ "text/plain": "file:///Users/x/a.pdf" }))).toBe(true);
     expect(isFileDrop(data({ "text/plain": "file:///Users/x/a.pdf" }), true)).toBe(false);
     expect(isFileDrop(data({ "text/plain": "file: dossier 12" }))).toBe(false);
@@ -300,6 +305,28 @@ describe("drops", () => {
     expect(dispatchTransfer(outside, "dragover", { "text/plain": "x" }).defaultPrevented).toBe(false);
     expect(dispatchTransfer(outside, "drop", { "text/plain": "x" }).defaultPrevented).toBe(false);
     outside.remove();
+  });
+
+  it("lets a page drop zone outside the editor receive the file first, and then stays out of the way", () => {
+    makeEditor();
+    const zone = document.createElement("section");
+    document.body.append(zone);
+    const received: number[] = [];
+    zone.addEventListener("drop", (event) => {
+      received.push(1);
+      event.preventDefault();
+    });
+    const blocked: unknown[] = [];
+    const onBlocked = (event: Event) => blocked.push(event);
+    document.addEventListener(DROP_BLOCKED_EVENT, onBlocked);
+    try {
+      expect(dispatchTransfer(zone, "drop", {}, ["Files"]).defaultPrevented).toBe(true);
+      expect(received).toEqual([1]);
+      expect(blocked).toEqual([]);
+    } finally {
+      document.removeEventListener(DROP_BLOCKED_EVENT, onBlocked);
+      zone.remove();
+    }
   });
 
   it("cancels a blocknote/html drop that no editor of the window started", () => {

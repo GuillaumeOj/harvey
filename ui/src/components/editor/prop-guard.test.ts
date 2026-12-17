@@ -55,4 +55,31 @@ describe("prop guard", () => {
     view.dispatch(view.state.tr.setNodeAttribute(pos, "variant", "pirate"));
     expect(editor.document[0]?.props).toMatchObject({ variant: "info" });
   });
+
+  it("resets an unknown code-block language to the default instead of letting the node view throw", () => {
+    const editor = makeEditor({}, [{ type: "codeBlock", props: { language: "typescript" }, content: "x" }]);
+    const first = editor.document[0];
+    if (!first) throw new Error("no block");
+    expect(() => editor.updateBlock(first, { props: { language: "pirate" } })).not.toThrow();
+    expect(editor.document[0]?.props).toMatchObject({ language: "text" });
+    editor.updateBlock(first, { props: { language: "python" } });
+    expect(editor.document[0]?.props).toMatchObject({ language: "python" });
+  });
+
+  it("an unknown language typed after ``` becomes text", () => {
+    const editor = makeEditor();
+    caretInFirstBlock(editor);
+    const view = editor.prosemirrorView;
+    if (!view) throw new Error("no view");
+    expect(() => {
+      for (const char of "```pirate ") {
+        const { from, to } = view.state.selection;
+        const handled = view.someProp("handleTextInput", (f) =>
+          f(view, from, to, char, () => view.state.tr.insertText(char, from, to)),
+        );
+        if (!handled) view.dispatch(view.state.tr.insertText(char, from, to));
+      }
+    }).not.toThrow();
+    expect(editor.document[0]).toMatchObject({ type: "codeBlock", props: { language: "text" } });
+  });
 });
