@@ -172,7 +172,11 @@ where
     ReferenceService::new(Ctx::new(Arc::clone(&db), Arc::clone(&clock), Actor::app()))
         .seed_defaults_if_empty()
         .await
-        .map_err(AppError::from)?;
+        .map_err(|e| match AppError::from(e) {
+            // The startup screen knows these kinds only; a rule error (`Validation`, `Conflict`, …) is a bug here.
+            kind @ (AppError::SchemaMismatch | AppError::Maintenance | AppError::Storage) => kind,
+            _ => AppError::Internal,
+        })?;
     let log = PoolChangeLog::open(&data_dir, busy_timeout)
         .await
         .map_err(startup)?;
