@@ -24,8 +24,8 @@ These are the only two screens this feature adds. Entity-change refreshes are in
    Note: `app_ready` returns the stored startup result, so a « Réessayer » button would need a backend command that
    restarts startup. That is out of scope, so v1 offers « Quitter » for every kind.
 
-   « Quitter » closes the app. The frontend uses `getCurrentWindow().close()` (closing the only window quits) or
-   an `app_quit` command if needed; this is the frontend's call. The error kind is never shown raw, and no technical
+   « Quitter » closes the app through the `app_quit` command. The window close API is not granted to `main`. The
+   error kind is never shown raw, and no technical
    detail appears (NFR-02).
 3. **Second instance**: nothing is shown. The second process quits before it opens a window (spec decision 5).
 
