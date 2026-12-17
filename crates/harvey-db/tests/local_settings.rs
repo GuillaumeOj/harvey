@@ -49,7 +49,7 @@ fn save_then_load_round_trips_with_the_documented_format() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("local.json");
     let file = LocalSettingsFile::new(&path);
-    let values = map(json!({ "ui.window_state": { "sidebar_collapsed": true }, "a.b": 3 }));
+    let values = map(json!({ "ui.window_state": { "frame": null }, "a.b": 3 }));
     file.save(&values).unwrap();
     assert_eq!(read_json(&path), json!({ "version": 1, "values": values }));
     assert_eq!(file.load(NOW).unwrap(), values);

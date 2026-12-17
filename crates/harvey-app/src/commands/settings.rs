@@ -178,7 +178,7 @@ mod tests {
         let values = get(&production(), &env.ctx, None).await.unwrap();
         assert_eq!(
             serde_json::to_value(values).unwrap(),
-            json!({ "widget.reference_only": true })
+            json!({ "widget.reference_only": true, "ui.sidebar_collapsed": false })
         );
     }
 

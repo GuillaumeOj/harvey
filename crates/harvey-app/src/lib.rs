@@ -19,6 +19,7 @@ mod e2e_config;
 pub mod e2e_guard;
 pub mod error;
 pub mod events;
+pub mod menu;
 pub mod navigation;
 pub mod startup;
 
@@ -79,6 +80,7 @@ pub fn run() {
         .manage(startup)
         .setup(move |app| {
             specta.mount_events(app);
+            menu::install(app.handle())?;
             if let Some((data_dir, local_dir)) = data_dir {
                 spawn_boot(app.handle().clone(), data_dir, local_dir);
             }
