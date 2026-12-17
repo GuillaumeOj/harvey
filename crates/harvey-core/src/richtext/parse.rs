@@ -502,7 +502,11 @@ fn styles(map: &Map<String, Value>) -> Result<Styles, E> {
 
 fn table(v: &Value) -> Result<TableContent, E> {
     let map = v.as_object().ok_or(E::INVALID_TABLE)?;
-    only_keys(map, &["type", "columnWidths", "rows"], E::INVALID_TABLE)?;
+    only_keys(
+        map,
+        &["type", "columnWidths", "headerRows", "headerCols", "rows"],
+        E::INVALID_TABLE,
+    )?;
     if map
         .get("type")
         .is_some_and(|t| t.as_str() != Some("tableContent"))
@@ -556,8 +560,22 @@ fn table(v: &Value) -> Result<TableContent, E> {
                 .collect::<Result<_, _>>()?
         }
     };
+    // BlockNote writes these only when a header row or column is toggled; `null` reads as unset.
+    let header = |key: &str, max: usize| -> Result<Option<u32>, E> {
+        match map.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(v) => v
+                .as_u64()
+                .filter(|n| usize::try_from(*n).is_ok_and(|n| n <= max))
+                .and_then(|n| u32::try_from(n).ok())
+                .map(Some)
+                .ok_or(E::INVALID_TABLE),
+        }
+    };
     Ok(TableContent {
         kind: TableContentType::TableContent,
+        header_rows: header("headerRows", rows.len())?,
+        header_cols: header("headerCols", width)?,
         column_widths,
         rows,
     })

@@ -627,6 +627,8 @@ fn table_block(t: Table) -> Result<Block, E> {
         content: TableContent {
             kind: TableContentType::TableContent,
             column_widths: vec![None; width],
+            header_rows: None,
+            header_cols: None,
             rows,
         },
     }))

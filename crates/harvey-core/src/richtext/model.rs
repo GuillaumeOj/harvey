@@ -390,6 +390,12 @@ pub struct TableContent {
     #[serde(serialize_with = "serialize_widths")]
     #[specta(type = Vec<Option<f64>>)]
     pub column_widths: Vec<Option<f64>>,
+    /// How many leading rows are header rows; written only when set (BlockNote's `headerRows`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub header_rows: Option<u32>,
+    /// How many leading columns are header columns; written only when set (BlockNote's `headerCols`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub header_cols: Option<u32>,
     /// The rows.
     pub rows: Vec<TableRow>,
 }

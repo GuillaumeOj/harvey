@@ -1083,3 +1083,42 @@ fn pipes_in_table_cells_keep_the_table() {
     assert_eq!(back.text(), doc.text());
     assert!(back.to_json().contains("https://a.test/x|y"));
 }
+
+#[test]
+fn table_header_rows_and_cols_round_trip_in_editor_order() {
+    let c = |t: &str| cell(&json!([text(t)]), &json!({}));
+    let content = |extra: Value| {
+        let mut m = json!({ "type": "tableContent", "columnWidths": [null, null], "rows": [
+            { "cells": [c("a"), c("b")] }, { "cells": [c("c"), c("d")] }
+        ] });
+        m.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        json!([{ "type": "table", "content": m }])
+    };
+    let doc = ok(&content(json!({ "headerRows": 1, "headerCols": 2 })));
+    let json = doc.to_json();
+    // BlockNote's order: type, columnWidths, headerRows, headerCols, rows.
+    let at = |k: &str| json.find(&format!("\"{k}\":")).unwrap();
+    assert!(at("type") < at("columnWidths") && at("columnWidths") < at("headerRows"));
+    assert!(at("headerRows") < at("headerCols") && at("headerCols") < at("rows"));
+    assert_eq!(RichText::from_json(&json).unwrap(), doc);
+    // Only when set: absent and `null` write nothing.
+    for extra in [json!({}), json!({ "headerRows": null, "headerCols": null })] {
+        let json = ok(&content(extra)).to_json();
+        assert!(!json.contains("headerRows") && !json.contains("headerCols"));
+    }
+    for extra in [
+        json!({ "headerRows": 3 }),
+        json!({ "headerCols": 3 }),
+        json!({ "headerRows": -1 }),
+        json!({ "headerRows": "1" }),
+        json!({ "headerCols": 1.5 }),
+    ] {
+        assert_eq!(
+            key(&content(extra.clone())),
+            "rich_text.invalid_table",
+            "{extra}"
+        );
+    }
+}
