@@ -29,7 +29,7 @@ const copies: Record<string, Copy> = {
 };
 
 export function copyFor(kind: string): Copy {
-  return (Object.hasOwn(copies, kind) ? copies[kind] : undefined) ?? fallback;
+  return Object.hasOwn(copies, kind) ? (copies[kind] ?? fallback) : fallback;
 }
 
 /** Blocking startup error. The kind only selects the copy; it is never shown. `onQuit` closes the app. */

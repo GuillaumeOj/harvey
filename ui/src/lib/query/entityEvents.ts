@@ -12,16 +12,17 @@ const COALESCE_MS = 100;
 const WILDCARD = "*";
 
 /** Subscribes to `entity_changed`; returns the unsubscribe. Safe to call before the listener is registered. */
-export function onEntityChanged(listener: (e: EntityChanged) => void): () => void {
+export function onEntityChanged(listener: (e: EntityChanged) => void, onListening?: () => void): () => void {
   let active = true;
   let off: (() => void) | null = null;
   events.entityChanged
     .listen((event) => listener(event.payload))
     .then((unlisten) => {
-      if (active) off = unlisten;
-      else unlisten();
+      if (!active) return unlisten();
+      off = unlisten;
+      onListening?.();
     })
-    .catch(() => {});
+    .catch(() => console.error("entity_changed: listen failed"));
   return () => {
     active = false;
     off?.();
@@ -74,7 +75,8 @@ export function useEntityChangedInvalidation(): void {
   const client = useQueryClient();
   useEffect(() => {
     const invalidator = createInvalidator(client);
-    const off = onEntityChanged(invalidator.push);
+    // Events emitted before the listener is registered are lost: refetch everything once it is.
+    const off = onEntityChanged(invalidator.push, () => invalidator.push({ entity: WILDCARD, ids: [], source: "app" }));
     return () => {
       off();
       invalidator.cancel();

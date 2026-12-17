@@ -93,12 +93,15 @@ describe("onEntityChanged and the hook", () => {
     expect(got).toEqual([]);
   });
 
-  it("swallows a failing listen", async () => {
+  it("logs a failing listen without throwing", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     clearMocks();
     mockIPC(() => Promise.reject("denied"));
     const off = onEntityChanged(() => {});
     await tick();
+    expect(errors).toHaveBeenCalledWith("entity_changed: listen failed");
     expect(() => off()).not.toThrow();
+    errors.mockRestore();
   });
 
   it("the hook invalidates the entity and derived queries after 100 ms, and stops on unmount", async () => {
@@ -110,6 +113,9 @@ describe("onEntityChanged and the hook", () => {
       </QueryClientProvider>,
     );
     await tick();
+    // Once registered, the hook refetches everything to cover events emitted before.
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledWith());
+    spy.mockClear();
     await emit(ev("person"));
     await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
     expect(spy.mock.calls.map((c) => c[0]?.queryKey?.[0]).sort()).toEqual(["dashboard", "person", "search"]);
