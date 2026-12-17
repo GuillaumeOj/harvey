@@ -86,6 +86,8 @@ running app.
 export type MessageKey = keyof typeof fr;
 export type Locale = "fr";
 export function t(key: MessageKey, params?: Record<string, string | number>): string;         // "{name}" placeholders
+// PluralBase: every key K such that `${K}.one` and `${K}.other` are both MessageKeys (derived type).
+export type PluralBase = /* derived from fr.json */ string;
 export function tn(key: PluralBase, count: number, params?: Record<string, string | number>): string; // "<key>.one" / "<key>.other"
 ```
 
@@ -130,6 +132,7 @@ export type ShortcutId = "search" | "new" | "timer_toggle" | "settings" | "filte
 export interface ShortcutDef {
   id: ShortcutId; chord: string;            // "Mod+K", "Ctrl+Mod+S", "Mod+1"
   labelKey: MessageKey; allowInEditable?: boolean;
+  group: "general" | "create_time" | "page" | "navigation"; // help-sheet group, title `shortcuts.group.<group>` (design/shell-ux.md §4)
 }
 export const SHORTCUTS: readonly ShortcutDef[];  // the defaults; the help sheet lists these
 export function useShortcutHandler(id: ShortcutId, handler: () => void, scope?: ShortcutScope): void;
