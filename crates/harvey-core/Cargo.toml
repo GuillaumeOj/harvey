@@ -37,3 +37,12 @@ harvey-core = { path = ".", features = ["test-util", "migrate"] }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt", "macros"] }
+
+# The stand-in writer process of the multi-process concurrency harness (tests/concurrency.rs, #38). Test code: it
+# lives under tests/ and needs `test-util` and `migrate` (the dev self-dependency enables both for `cargo test`).
+[[bin]]
+name = "harvey-writer"
+path = "tests/bin/harvey-writer.rs"
+required-features = ["test-util", "migrate"]
+test = false
+doctest = false
