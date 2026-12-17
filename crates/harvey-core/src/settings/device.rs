@@ -23,21 +23,15 @@ pub trait DeviceStore: Send + Sync {
     fn save(&self, values: &Map<String, Value>) -> Result<(), CoreError>;
 }
 
+/// `LocalSettingsFile` only fails with `DbError::Io`, which is `CoreError::Storage`.
 impl DeviceStore for LocalSettingsFile {
     fn load(&self, now: UtcInstant) -> Result<Map<String, Value>, CoreError> {
-        Self::load(self, now).map_err(storage)
+        Ok(Self::load(self, now)?)
     }
 
     fn save(&self, values: &Map<String, Value>) -> Result<(), CoreError> {
-        Self::save(self, values).map_err(storage)
+        Ok(Self::save(self, values)?)
     }
-}
-
-/// Every `local.json` failure is `Storage` (`DbError` holds no path or value).
-#[allow(clippy::needless_pass_by_value)] // `map_err` passes the error by value.
-fn storage(e: harvey_db::DbError) -> CoreError {
-    tracing::warn!(error = %e, "local settings file not usable");
-    CoreError::Storage
 }
 
 #[cfg(any(test, feature = "test-util"))]

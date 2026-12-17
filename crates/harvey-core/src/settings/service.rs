@@ -58,16 +58,10 @@ impl SettingsService {
     ) -> Result<T, CoreError> {
         let stored = match setting.scope {
             Scope::Shared => shared_value(ctx, setting.key).await?,
-            Scope::Device => self.device_values(ctx).await?.remove(setting.key),
+            Scope::Device => self.device_value(ctx, setting.key).await?,
         };
-        Ok(stored
-            .and_then(|v| {
-                setting
-                    .decode(&v)
-                    .inspect_err(|_| warn_invalid(setting.key))
-                    .ok()
-            })
-            .unwrap_or_else(|| setting.default_value()))
+        // `effective` already decoded and validated it (the registry test checks every default does too).
+        setting.decode(&effective(&setting, stored)?)
     }
 
     /// The `Ui` settings named in `keys` (every one when `None`), by key, defaults filled.
@@ -184,6 +178,16 @@ impl SettingsService {
                 Ok(())
             }
         }
+    }
+
+    /// The device value of `key`, loading the values on first use.
+    async fn device_value(&self, ctx: &Ctx, key: &str) -> Result<Option<Value>, CoreError> {
+        let mut cache = self.cache.lock().await;
+        Ok(
+            load_cached(&mut cache, self.device.as_ref(), ctx.clock().now())?
+                .get(key)
+                .cloned(),
+        )
     }
 
     /// A copy of the device values, loading them on first use.

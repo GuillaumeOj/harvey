@@ -248,34 +248,10 @@ macro_rules! settings {
         }
     ) => {
         $(
-            $(#[$umeta])*
-            pub const $uconst: $crate::settings::Setting<$uty> = $crate::settings::Setting {
-                key: $ukey,
-                scope: $crate::settings::Scope::$uscope,
-                exposure: $crate::settings::Exposure::Ui,
-                default: {
-                    fn default() -> $uty {
-                        $udefault
-                    }
-                    default
-                },
-                validate: settings!(@validate $uty $(, $uvalidate)?),
-            };
+            settings!(@setting $(#[$umeta])* $uconst: $uty = $ukey, $uscope, Ui, $udefault $(, $uvalidate)?);
         )*
         $(
-            $(#[$imeta])*
-            pub const $iconst: $crate::settings::Setting<$ity> = $crate::settings::Setting {
-                key: $ikey,
-                scope: $crate::settings::Scope::$iscope,
-                exposure: $crate::settings::Exposure::Internal,
-                default: {
-                    fn default() -> $ity {
-                        $idefault
-                    }
-                    default
-                },
-                validate: settings!(@validate $ity $(, $ivalidate)?),
-            };
+            settings!(@setting $(#[$imeta])* $iconst: $ity = $ikey, $iscope, Internal, $idefault $(, $ivalidate)?);
         )*
 
         /// Every declared setting, type erased.
@@ -299,6 +275,19 @@ macro_rules! settings {
             /// The dotted keys of the fields, in declaration order.
             pub const KEYS: &'static [&'static str] = &[$($ukey),*];
         }
+    };
+    (
+        @setting $(#[$meta:meta])* $const:ident : $ty:ty = $key:literal, $scope:ident, $exposure:ident,
+        $default:expr $(, $validate:path)?
+    ) => {
+        $(#[$meta])*
+        pub const $const: $crate::settings::Setting<$ty> = $crate::settings::Setting {
+            key: $key,
+            scope: $crate::settings::Scope::$scope,
+            exposure: $crate::settings::Exposure::$exposure,
+            default: || $default,
+            validate: settings!(@validate $ty $(, $validate)?),
+        };
     };
     (@validate $ty:ty) => {
         None

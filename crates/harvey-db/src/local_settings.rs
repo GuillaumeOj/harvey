@@ -21,7 +21,7 @@ use crate::error::DbError;
 use crate::time::UtcInstant;
 
 /// The `version` this build writes into a new file.
-pub const LOCAL_SETTINGS_VERSION: u64 = 1;
+const LOCAL_SETTINGS_VERSION: u64 = 1;
 
 /// Counter of temp file names within this process (with the pid, unique across concurrent saves).
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -78,7 +78,7 @@ impl LocalSettingsFile {
     }
 
     /// Replaces the stored `values` with `values`, keeping the file's other top-level fields and its `version`
-    /// (or writing [`LOCAL_SETTINGS_VERSION`] when it has none). Creates the directory (`0700`) when missing; the
+    /// (or writing 1 when it has none). Creates the directory (`0700`) when missing; the
     /// file is `0600`.
     ///
     /// # Errors
@@ -88,16 +88,15 @@ impl LocalSettingsFile {
         let mut doc = self.read_document().unwrap_or_default();
         if !doc
             .get("version")
-            .is_some_and(|v| v.as_u64().is_some_and(|n| n >= 1))
+            .and_then(Value::as_u64)
+            .is_some_and(|n| n >= 1)
         {
             doc.insert("version".to_owned(), LOCAL_SETTINGS_VERSION.into());
         }
         doc.insert("values".to_owned(), Value::Object(values.clone()));
-        let mut bytes = serde_json::to_vec_pretty(&Value::Object(doc))
-            .map_err(|_| DbError::Other("local_settings.serialize"))?;
-        bytes.push(b'\n');
-        self.write_atomic(&bytes)?;
-        Ok(())
+        // A `Value` always serializes: `{:#}` is the pretty form.
+        let text = format!("{:#}\n", Value::Object(doc));
+        Ok(self.write_atomic(text.as_bytes())?)
     }
 
     /// The whole top-level object, checked: an object whose `values`, when present, is an object.
@@ -115,11 +114,7 @@ impl LocalSettingsFile {
 
     /// `local.json.corrupt-YYYYMMDDTHHMMSS.sssZ` next to the file (no `:` in the name).
     fn corrupt_path(&self, now: UtcInstant) -> PathBuf {
-        let stamp: String = now
-            .to_string()
-            .chars()
-            .filter(|c| !matches!(c, '-' | ':'))
-            .collect();
+        let stamp = now.as_timestamp().strftime("%Y%m%dT%H%M%S%.3fZ");
         self.sibling(&format!("corrupt-{stamp}"))
     }
 

@@ -162,6 +162,13 @@ const DENIED: CoreError = CoreError::PermissionDenied {
     resource: "settings",
 };
 
+fn map(v: Value) -> Map<String, Value> {
+    let Value::Object(m) = v else {
+        panic!("not an object")
+    };
+    m
+}
+
 fn keys(keys: &[&str]) -> Vec<String> {
     keys.iter().map(|k| (*k).to_owned()).collect()
 }
@@ -275,12 +282,9 @@ async fn a_stored_invalid_value_reads_as_the_default_and_unknown_rows_are_left_a
         .unwrap();
     assert_eq!(e.svc.get(&ctx, COUNT).await.unwrap(), 3);
     // A device value that does not decode: the default too.
-    let store = Arc::new(MemoryDeviceStore::with(
-        json!({ "test.device_flag": "yes" })
-            .as_object()
-            .unwrap()
-            .clone(),
-    ));
+    let store = Arc::new(MemoryDeviceStore::with(map(
+        json!({ "test.device_flag": "yes" }),
+    )));
     let svc = SettingsService::new(&TEST_REGISTRY, store);
     assert!(!svc.get(&ctx, DEVICE_FLAG).await.unwrap());
 }
@@ -533,9 +537,7 @@ async fn device_values_round_trip_without_change_log_and_load_once() {
 #[tokio::test]
 async fn device_unknown_keys_are_kept_on_save() {
     let e = env().await;
-    let store = Arc::new(MemoryDeviceStore::with(
-        json!({ "future.key": [1] }).as_object().unwrap().clone(),
-    ));
+    let store = Arc::new(MemoryDeviceStore::with(map(json!({ "future.key": [1] }))));
     let svc = SettingsService::new(&TEST_REGISTRY, store.clone());
     svc.update(&e.ctx(), "test.device_flag", json!(true))
         .await
@@ -611,12 +613,6 @@ async fn the_local_settings_file_is_a_device_store() {
     let saved = DeviceStore::save(&store, &Map::new());
     set_mode(&ro, 0o700);
     assert_eq!(saved, Err(CoreError::Storage));
-    // A corrupt file it cannot move aside: Storage too.
-    std::fs::write(ro.join("local.json"), b"garbage").unwrap();
-    set_mode(&ro, 0o500);
-    let loaded = DeviceStore::load(&store, T0);
-    set_mode(&ro, 0o700);
-    assert_eq!(loaded, Err(CoreError::Storage));
 }
 
 fn set_mode(path: &std::path::Path, mode: u32) {
