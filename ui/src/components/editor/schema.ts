@@ -15,7 +15,10 @@ import {
   defaultBlockSpecs,
   defaultInlineContentSpecs,
   defaultStyleSpecs,
-  type InlineContentSpecs,
+  type BlockSpec,
+  type InlineContentConfig,
+  type InlineContentSpec,
+  type StyleSpec,
 } from "@blocknote/core";
 import { createCalloutBlock } from "./blocks/callout";
 import { registerInternalAttributes } from "./paste/sanitise";
@@ -86,11 +89,30 @@ const {
   divider,
 } = defaultBlockSpecs;
 
+/*
+ * BlockNote 0.57's types are not compatible with `exactOptionalPropertyTypes` (ADR-006): the heading spec declares an
+ * optional `isToggleable` prop as `… | undefined`, and the default style specs an `extensions: … | undefined`, which
+ * the schema's constraints refuse. The two casts below restate those types without the `undefined`; the values are
+ * unchanged (`allowToggleHeadings: false` means a heading has no `isToggleable` prop at all, a test checks it).
+ */
+type HeadingSpec = ReturnType<typeof createHeadingBlockSpec>;
+type HeadingProps = Omit<HeadingSpec["config"]["propSchema"], "isToggleable">;
+const headingSpec = createHeadingBlockSpec({ levels: [1, 2, 3], allowToggleHeadings: false }) as unknown as BlockSpec<
+  "heading",
+  HeadingProps,
+  "inline"
+>;
+
+type DefaultStyleSpecs = typeof defaultStyleSpecs;
+const styleSpecs = defaultStyleSpecs as unknown as {
+  [K in keyof DefaultStyleSpecs]: StyleSpec<DefaultStyleSpecs[K]["config"]>;
+};
+
 /** The block specs of the schema, in the order of spec §3.3. */
 function harveyBlockSpecs() {
   return {
     paragraph,
-    heading: createHeadingBlockSpec({ levels: [1, 2, 3], allowToggleHeadings: false }),
+    heading: headingSpec,
     bulletListItem,
     numberedListItem,
     checkListItem,
@@ -115,7 +137,9 @@ function propAttributes(specs: Record<string, unknown>): string[] {
   );
 }
 
-export type HarveySchemaOptions<I extends InlineContentSpecs> = {
+type ExtraInlineContentSpecs = Record<string, InlineContentSpec<InlineContentConfig>>;
+
+export type HarveySchemaOptions<I extends ExtraInlineContentSpecs> = {
   /** Extra inline content (#51: `mention`, `date`), added to text and link. */
   inlineContentSpecs?: I;
   /**
@@ -126,7 +150,7 @@ export type HarveySchemaOptions<I extends InlineContentSpecs> = {
 };
 
 /** Builds the schema; registers the `data-*` attributes its specs need with the internal paste variant. */
-export function createHarveySchema<I extends InlineContentSpecs = Record<never, never>>(
+export function createHarveySchema<I extends ExtraInlineContentSpecs = Record<never, never>>(
   options: HarveySchemaOptions<I> = {},
 ) {
   const blockSpecs = harveyBlockSpecs();
@@ -136,7 +160,7 @@ export function createHarveySchema<I extends InlineContentSpecs = Record<never, 
     ...propAttributes(inlineContentSpecs),
     ...(options.internalAttributes ?? []),
   ]);
-  return BlockNoteSchema.create({ blockSpecs, inlineContentSpecs, styleSpecs: defaultStyleSpecs });
+  return BlockNoteSchema.create({ blockSpecs, inlineContentSpecs, styleSpecs });
 }
 
 /** The schema of this feature: no extra inline content. */
@@ -153,7 +177,11 @@ export type EditorDocument = HarveyBlock[];
  * Registers `@blocknote/code-block`'s syntax highlighter on `editor`, loading Shiki on first use (its grammars load
  * per language after that). Resolves once registered; safe to call more than once.
  */
-export async function loadCodeHighlighting(editor: Pick<HarveyEditor, "registerExtension" | "getExtension">) {
+export async function loadCodeHighlighting(editor: Pick<HarveyEditor, "registerExtension">): Promise<void> {
   const { syntaxHighlighter } = await import("@blocknote/code-block");
-  if (!editor.getExtension(syntaxHighlighter)) editor.registerExtension(syntaxHighlighter);
+  if (highlighted.has(editor)) return;
+  highlighted.add(editor);
+  editor.registerExtension(syntaxHighlighter);
 }
+
+const highlighted = new WeakSet<object>();

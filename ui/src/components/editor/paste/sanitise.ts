@@ -287,7 +287,7 @@ const BLOCK_TAGS = new Set([
   "ul",
 ]);
 
-function isBlockElement(node: Node): node is Element {
+function isBlockElement(node: Node): boolean {
   return node instanceof Element && BLOCK_TAGS.has(tagOf(node));
 }
 
@@ -301,7 +301,7 @@ const TABLE_CONTAINERS = new Set(["table", "thead", "tbody", "tfoot", "tr"]);
  * (ADR-006 review finding). Whitespace-only runs are left alone.
  */
 function wrapInlineRuns(el: Element, tag: string, skip: string | undefined): void {
-  let run: Node[] = [];
+  let run: ChildNode[] = [];
   const flush = () => {
     const first = run[0];
     if (first && run.some((node) => !isBlank(node))) {
@@ -312,7 +312,7 @@ function wrapInlineRuns(el: Element, tag: string, skip: string | undefined): voi
     run = [];
   };
   for (const child of Array.from(el.childNodes)) {
-    if (isBlockElement(child)) {
+    if (child instanceof Element && isBlockElement(child)) {
       flush();
       wrapContent(child, tag, skip);
     } else {
@@ -354,6 +354,19 @@ function isBoldTag(el: Element): boolean {
   return tag === "b" || tag === "strong";
 }
 
+function showsSomething(el: Element): boolean {
+  return /\S/.test(el.textContent ?? "") || el.querySelector("br, img, input, hr") !== null;
+}
+
+/** The nearest `b` / `strong` ancestor of `el` reached through inline elements only, or null. */
+function nearestBoldAncestor(el: Element, root: Element): Element | null {
+  for (let parent = el.parentElement; parent && parent !== root; parent = parent.parentElement) {
+    if (isBoldTag(parent)) return parent;
+    if (isBlockElement(parent)) return null;
+  }
+  return null;
+}
+
 /**
  * `<b>a<span style="font-weight:normal">b</span>c</b>`: the inline style wins over the ancestor tag (ADR-006 open
  * question 8), one level of inheritance: the nearest `b`/`strong` ancestor is split around the span, so `a` and `c`
@@ -368,14 +381,7 @@ function resolveNotBoldInsideBold(doc: Document, rules: Map<string, string[]>): 
   });
   for (const el of candidates) {
     if (!el.isConnected) continue;
-    let bold: Element | null = null;
-    for (let parent = el.parentElement; parent && parent !== doc.body; parent = parent.parentElement) {
-      if (isBoldTag(parent)) {
-        bold = parent;
-        break;
-      }
-      if (isBlockElement(parent)) break;
-    }
+    const bold = nearestBoldAncestor(el, doc.body);
     if (!bold || styleFlags(effectiveStyle(bold, rules)).notBold) continue;
     const before = doc.createRange();
     before.setStart(bold, 0);
@@ -387,8 +393,9 @@ function resolveNotBoldInsideBold(doc: Document, rules: Map<string, string[]>): 
     head.append(before.extractContents());
     const tail = bold.cloneNode(false) as Element;
     tail.append(after.extractContents());
-    if (head.hasChildNodes()) bold.before(head);
-    if (tail.hasChildNodes()) bold.after(tail);
+    // The range extraction leaves empty clones of the wrappers it cut through: keep a side only if it shows something.
+    if (showsSomething(head)) bold.before(head);
+    if (showsSomething(tail)) bold.after(tail);
     // What is left of `bold` is the path down to `el`: no longer bold.
     unwrap(bold);
   }

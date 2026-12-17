@@ -1,13 +1,19 @@
 /**
- * Production-build guard for the BlockNote spike (#29): `ui/dist` must not contain the spike screen nor any
- * BlockNote / ProseMirror code. Run after `bun run --cwd ui build`: `bun run --cwd ui check:no-spike [dir]`.
+ * Production-build guard for the BlockNote spike (#29): `ui/dist` must not contain the spike screen nor any code of
+ * `ui/spike/`. Run after `bun run --cwd ui build`: `bun run --cwd ui check:no-spike [dir]`.
+ *
+ * Since #50 the production editor ships BlockNote and ProseMirror, so their names are allowed: the guard looks for
+ * spike assets (any path naming the spike) and for strings that only the spike's code contains (its screen, its
+ * diagnostic panel and its drop event). A spike module bundled by mistake carries at least one of them.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const TEXT_EXTENSIONS = /\.(html|js|mjs|cjs|css|map|json|txt|svg|webmanifest)$/i;
-const FORBIDDEN = /blocknote|prosemirror/i;
+/** Strings found only in `ui/spike/` (a test checks that `ui/src` has none of them). */
+export const SPIKE_MARKERS = ["spike-editor", "spike-diagnostic", "harvey:file-drop-blocked", "Presse-papiers"];
+const FORBIDDEN = new RegExp(SPIKE_MARKERS.map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"));
 
 function* walk(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {
@@ -42,5 +48,5 @@ if (process.argv[1] && resolve(process.argv[1]) === self) {
     console.error(`check-no-spike: the production build contains spike code:\n  ${problems.join("\n  ")}`);
     process.exit(1);
   }
-  console.log(`check-no-spike: ${dist} has no spike asset and no BlockNote/ProseMirror code.`);
+  console.log(`check-no-spike: ${dist} has no spike asset and no spike code.`);
 }
