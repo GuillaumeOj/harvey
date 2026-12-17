@@ -10,6 +10,11 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	appInfo: (options?: InvokeOptions) => typedError<AppInfo, AppError>(__TAURI_INVOKE("app_info", undefined, options)),
 	/**
+	 *  Quits the app. The startup error screen's « Quitter »: the `main` window has no `core:window:allow-close`, so the
+	 *  UI asks the backend instead of widening the core permissions.
+	 */
+	appQuit: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("app_quit", undefined, options)),
+	/**
 	 *  Waits for startup to finish. `Ok` once the database is open, migrated and the change feed runs; otherwise the
 	 *  error that stopped startup. Idempotent: every call returns the same result.
 	 */

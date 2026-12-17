@@ -52,6 +52,19 @@ pub fn app_info(app: AppHandle) -> Result<AppInfo, AppError> {
     ))
 }
 
+/// Quits the app. The startup error screen's « Quitter »: the `main` window has no `core:window:allow-close`, so the
+/// UI asks the backend instead of widening the core permissions.
+#[tauri::command]
+#[specta::specta]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri passes injected arguments by value"
+)]
+pub fn app_quit(app: AppHandle) -> Result<(), AppError> {
+    app.exit(0);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{AppInfo, BuildChannel};
