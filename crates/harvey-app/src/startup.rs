@@ -126,9 +126,9 @@ impl Startup {
     }
 }
 
-/// Opens the database in the App role, migrates it, builds the settings service over the `local_settings` file and starts the change
-/// feed, which polls every `period` and passes
-/// its events to `emit`. A failure is logged by kind only.
+/// Opens the database in the App role, migrates it, builds the settings service over the `local_settings` file and
+/// starts the change feed, which polls every `period` and passes its events to `emit`. A failure is logged by kind
+/// only.
 pub async fn boot<E>(
     data_dir: DataDir,
     local_settings: PathBuf,
