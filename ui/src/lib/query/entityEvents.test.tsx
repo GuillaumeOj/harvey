@@ -1,0 +1,126 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type EntityChanged, events } from "@/lib/ipc";
+import {
+  createInvalidator,
+  DEFAULT_DERIVED,
+  DERIVED,
+  onEntityChanged,
+  rootsFor,
+  useEntityChangedInvalidation,
+} from "@/lib/query/entityEvents";
+
+const ev = (entity: string, ids: string[] = ["1"]): EntityChanged => ({ entity, ids, source: "mcp" });
+
+describe("rootsFor", () => {
+  it("adds the derived roots to the entity", () => {
+    expect(rootsFor(ev("person"))).toEqual(["person", ...DEFAULT_DERIVED]);
+  });
+  it("returns null for a wildcard", () => {
+    expect(rootsFor(ev("*", []))).toBeNull();
+  });
+  it("includes per-entity extras once", () => {
+    DERIVED.matter = ["stats", "search"];
+    expect(rootsFor(ev("matter"))).toEqual(["matter", "dashboard", "search", "stats"]);
+    delete DERIVED.matter;
+  });
+});
+
+describe("createInvalidator", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("coalesces a burst over 100 ms into one invalidation per root", () => {
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const inv = createInvalidator(client);
+    inv.push(ev("person"));
+    inv.push(ev("person", ["2"]));
+    inv.push(ev("matter"));
+    expect(spy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(100);
+    expect(spy.mock.calls.map((c) => c[0]?.queryKey?.[0]).sort()).toEqual(["dashboard", "matter", "person", "search"]);
+  });
+
+  it("a wildcard invalidates everything, once", () => {
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const inv = createInvalidator(client);
+    inv.push(ev("person"));
+    inv.push(ev("*", []));
+    vi.advanceTimersByTime(100);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith();
+  });
+
+  it("cancel drops pending work", () => {
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const inv = createInvalidator(client);
+    inv.push(ev("person"));
+    inv.cancel();
+    vi.advanceTimersByTime(500);
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("onEntityChanged and the hook", () => {
+  beforeEach(() => mockIPC(() => undefined, { shouldMockEvents: true }));
+  afterEach(() => clearMocks());
+
+  // `events.entityChanged.emit` goes through the same mocked event bus the listener subscribed to.
+  const emit = (e: EntityChanged) => events.entityChanged.emit(e);
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  it("delivers payloads until unsubscribed", async () => {
+    const got: EntityChanged[] = [];
+    const off = onEntityChanged((e) => got.push(e));
+    await tick();
+    await emit(ev("person"));
+    expect(got).toEqual([ev("person")]);
+    off();
+    await emit(ev("matter"));
+    expect(got).toHaveLength(1);
+  });
+
+  it("unsubscribing before the listener is registered still releases it", async () => {
+    const got: EntityChanged[] = [];
+    onEntityChanged((e) => got.push(e))();
+    await tick();
+    await emit(ev("person"));
+    expect(got).toEqual([]);
+  });
+
+  it("swallows a failing listen", async () => {
+    clearMocks();
+    mockIPC(() => Promise.reject("denied"));
+    const off = onEntityChanged(() => {});
+    await tick();
+    expect(() => off()).not.toThrow();
+  });
+
+  it("the hook invalidates the entity and derived queries after 100 ms, and stops on unmount", async () => {
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const view = render(
+      <QueryClientProvider client={client}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+    await tick();
+    await emit(ev("person"));
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
+    expect(spy.mock.calls.map((c) => c[0]?.queryKey?.[0]).sort()).toEqual(["dashboard", "person", "search"]);
+    view.unmount();
+    await emit(ev("matter"));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(spy).toHaveBeenCalledTimes(3);
+  });
+});
+
+function Probe() {
+  useEntityChangedInvalidation();
+  return null;
+}
