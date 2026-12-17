@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { makeEditor, unmountEditors } from "@/test/editor";
+import { createEditorOptions } from "./editor-options";
 import { ALLOWED_LINK_SCHEMES, isAllowedHref, isValidLinkValue, sanitizeDocumentLinks } from "./links";
 
 afterEach(unmountEditors);
@@ -153,5 +154,14 @@ describe("link guard (transactions)", () => {
     editor.setTextCursorPosition(first, "end");
     editor.createLink("javascript:alert(1)", "lien");
     expect(JSON.stringify(editor.document)).not.toContain("javascript:");
+  });
+
+  it("never lets BlockNote's click handler open a link in the webview (window.open)", () => {
+    // BlockNote calls `window.open` only when the `links.onClick` option is unset; ours cancels the navigation and
+    // reports the click as not handled, so ProseMirror still places the caret.
+    const { onClick } = createEditorOptions().links;
+    const event = new MouseEvent("click", { cancelable: true });
+    expect(onClick(event)).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
   });
 });
