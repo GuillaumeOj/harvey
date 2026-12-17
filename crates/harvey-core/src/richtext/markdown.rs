@@ -2,7 +2,8 @@
 //!
 //! What `to_markdown` → `from_markdown` loses (everything else of a document comes back):
 //! - toggle items (→ bullet items), dates (→ `jj/mm/aaaa` text), underline, colours, alignment, `isToggleable`,
-//!   column widths and cell spans (each cell keeps its column; spanned positions become empty cells);
+//!   column widths, table `headerRows` / `headerCols` and cell spans (each cell keeps its column; spanned positions
+//!   become empty cells; the writer always makes the first row the GFM header and the reader sets no header fields);
 //! - the children of a non-list block (paragraph, heading, quote…): Markdown cannot nest under them, so they follow
 //!   it at its level;
 //! - an empty list item's non-list child (an item that starts with a blank line ends there): it moves to the top
