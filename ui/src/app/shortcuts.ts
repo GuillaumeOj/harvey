@@ -1,0 +1,248 @@
+import { type RefObject, useEffect, useRef } from "react";
+import type { MessageKey } from "@/i18n";
+import { NAV_IDS, type NavId } from "./nav";
+
+/**
+ * Keyboard shortcuts of the shell (spec decisions 6-8, `design/shell-ux.md` §4). One registry of chords; components
+ * register handlers by id and scope; keystrokes and native-menu events land in the same `dispatchShortcut`.
+ *
+ * - `global`: always on. `page`: registered by the mounted route, wins over `global` for the same id, gone when the
+ *   route unmounts. `modal`: wins while a modal is open, and registering one counts as a modal being open.
+ * - While a modal is open, page and global handlers are suspended: the chord is swallowed. Only `settings` stays on.
+ * - In an editable target only chords with `allowInEditable` fire; the keystroke is still `preventDefault`ed so
+ *   WebKit does not hand it to the native menu.
+ */
+
+export type ShortcutScope = "global" | "page" | "modal";
+export type ShortcutId =
+  | "search"
+  | "new"
+  | "timer_toggle"
+  | "settings"
+  | "filter"
+  | "toggle_sidebar"
+  | "shortcuts_help"
+  | `go.${NavId}`;
+export type ShortcutGroup = "general" | "create_time" | "page" | "navigation";
+
+export interface ShortcutDef {
+  id: ShortcutId;
+  /** `Mod` is ⌘; `Ctrl`, `Shift`, `Alt` are literal. The last part is the key: `Mod+K`, `Ctrl+Mod+S`, `Mod+1`. */
+  chord: string;
+  labelKey: MessageKey;
+  allowInEditable?: boolean;
+  /** Help-sheet group, titled `shortcuts.group.<group>`. */
+  group: ShortcutGroup;
+}
+
+const go = (id: NavId, index: number): ShortcutDef => ({
+  id: `go.${id}`,
+  chord: `Mod+${index + 1}`,
+  labelKey: "shortcuts.go",
+  group: "navigation",
+});
+
+/** The defaults, in help-sheet order. */
+export const SHORTCUTS: readonly ShortcutDef[] = [
+  { id: "search", chord: "Mod+K", labelKey: "shortcuts.search", allowInEditable: true, group: "general" },
+  { id: "settings", chord: "Mod+,", labelKey: "shortcuts.settings", allowInEditable: true, group: "general" },
+  { id: "shortcuts_help", chord: "Mod+/", labelKey: "shortcuts.shortcuts_help", group: "general" },
+  { id: "new", chord: "Mod+N", labelKey: "shortcuts.new", group: "create_time" },
+  { id: "timer_toggle", chord: "Mod+T", labelKey: "shortcuts.timer_toggle", group: "create_time" },
+  { id: "filter", chord: "Mod+F", labelKey: "shortcuts.filter", group: "page" },
+  { id: "toggle_sidebar", chord: "Ctrl+Mod+S", labelKey: "shortcuts.toggle_sidebar", group: "navigation" },
+  ...NAV_IDS.map(go),
+];
+
+const BY_ID = new Map(SHORTCUTS.map((def) => [def.id, def]));
+
+/** Ids whose global handler still runs while a modal is open. */
+const OPEN_IN_MODAL: ReadonlySet<ShortcutId> = new Set<ShortcutId>(["settings"]);
+
+/** A menu event this soon after the keyboard dispatch of the same id is the same keystroke twice. */
+const DOUBLE_FIRE_MS = 100;
+
+// ---- Chords ---------------------------------------------------------------------------------------------------
+
+interface ParsedChord {
+  meta: boolean;
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  key: string;
+}
+
+function parseChord(chord: string): ParsedChord {
+  const parts = chord.split("+");
+  // A chord whose key is "+" would split into an empty last part; none exists, so the last part is the key.
+  const key = (parts.pop() ?? "").toLowerCase();
+  return {
+    meta: parts.includes("Mod"),
+    ctrl: parts.includes("Ctrl"),
+    shift: parts.includes("Shift"),
+    alt: parts.includes("Alt"),
+    key,
+  };
+}
+
+const PARSED = SHORTCUTS.map((def) => ({ def, chord: parseChord(def.chord) }));
+
+const IS_LETTER = /^\p{L}$/u;
+const IS_DIGIT = /^\d$/;
+
+/**
+ * Modifiers match exactly, except `Shift` on a chord whose key is not a letter: on AZERTY (the cabinet's layout) `/`
+ * is typed with Shift and the digits of `⌘1…⌘9` come out as `&é"'(-è_ç` unshifted, so a strict check would never fire.
+ * A digit chord also matches the physical key (`event.code`) when Shift is not held.
+ */
+function matches(chord: ParsedChord, event: KeyboardEvent): boolean {
+  if (chord.meta !== event.metaKey || chord.ctrl !== event.ctrlKey || chord.alt !== event.altKey) return false;
+  if (chord.shift ? !event.shiftKey : event.shiftKey && IS_LETTER.test(chord.key)) return false;
+  if (chord.key === event.key.toLowerCase()) return true;
+  return IS_DIGIT.test(chord.key) && !event.shiftKey && event.code === `Digit${chord.key}`;
+}
+
+/** The shortcut a keydown stands for, if any. */
+export function shortcutFor(event: KeyboardEvent): ShortcutDef | undefined {
+  return PARSED.find(({ chord }) => matches(chord, event))?.def;
+}
+
+/** macOS notation, modifiers in system order: `Ctrl+Mod+S` → « ⌃⌘S », `Mod+K` → « ⌘K ». */
+export function formatChord(chord: string): string {
+  const { meta, ctrl, shift, alt, key } = parseChord(chord);
+  return `${ctrl ? "⌃" : ""}${alt ? "⌥" : ""}${shift ? "⇧" : ""}${meta ? "⌘" : ""}${key.toUpperCase()}`;
+}
+
+/** The chord of a shortcut in macOS notation, for tooltips and accessible names. */
+export function chordOf(id: ShortcutId): string {
+  const def = BY_ID.get(id);
+  return def ? formatChord(def.chord) : "";
+}
+
+// ---- Registrations --------------------------------------------------------------------------------------------
+
+interface Registration {
+  id: ShortcutId;
+  scope: ShortcutScope;
+  run: () => void;
+}
+
+const registrations: Registration[] = [];
+let modalDepth = 0;
+const lastKeyboardDispatch = new Map<ShortcutId, number>();
+
+function register(entry: Registration): () => void {
+  registrations.push(entry);
+  if (entry.scope === "modal") modalDepth += 1;
+  return () => {
+    const at = registrations.indexOf(entry);
+    if (at >= 0) registrations.splice(at, 1);
+    if (entry.scope === "modal") modalDepth -= 1;
+  };
+}
+
+/** The most recently registered handler of `id` in `scope`. */
+function find(id: ShortcutId, scope: ShortcutScope): Registration | undefined {
+  return registrations.findLast((entry) => entry.id === id && entry.scope === scope);
+}
+
+function resolve(id: ShortcutId): Registration | undefined {
+  if (modalDepth > 0) return find(id, "modal") ?? (OPEN_IN_MODAL.has(id) ? find(id, "global") : undefined);
+  return find(id, "page") ?? find(id, "global");
+}
+
+/**
+ * Runs the handler of `id` as the keyboard or the native menu would. Returns whether one ran. A menu event is
+ * dropped when the keyboard just ran the same shortcut (double-fire guard); a menu dispatch never checks for an
+ * editable target.
+ */
+export function dispatchShortcut(id: ShortcutId, origin: "keyboard" | "menu"): boolean {
+  const now = Date.now();
+  if (origin === "menu") {
+    const last = lastKeyboardDispatch.get(id);
+    if (last !== undefined && now - last < DOUBLE_FIRE_MS) return false;
+  }
+  const handler = resolve(id);
+  if (origin === "keyboard") lastKeyboardDispatch.set(id, now);
+  if (!handler) return false;
+  handler.run();
+  return true;
+}
+
+// ---- Hooks ----------------------------------------------------------------------------------------------------
+
+/** Runs `handler` for shortcut `id` while the component is mounted. The latest `handler` is always the one called. */
+export function useShortcutHandler(id: ShortcutId, handler: () => void, scope: ShortcutScope = "global"): void {
+  const latest = useRef(handler);
+  useEffect(() => {
+    latest.current = handler;
+  });
+  useEffect(() => register({ id, scope, run: () => latest.current() }), [id, scope]);
+}
+
+/** Marks a modal as open while `open` is true, for modals that register no `modal` handler of their own. */
+export function useModalOpen(open: boolean): void {
+  useEffect(() => {
+    if (!open) return;
+    modalDepth += 1;
+    return () => {
+      modalDepth -= 1;
+    };
+  }, [open]);
+}
+
+/** `⌘F` target of the mounted page: focuses and selects the field. */
+export function usePageFilter(ref: RefObject<HTMLInputElement | null>): void {
+  useShortcutHandler(
+    "filter",
+    () => {
+      ref.current?.focus();
+      ref.current?.select();
+    },
+    "page",
+  );
+}
+
+/** `⌘N` of the mounted page; without one, the shell opens the « + » menu. */
+export function usePageNew(handler: () => void): void {
+  useShortcutHandler("new", handler, "page");
+}
+
+const EDITABLE_INPUT_TYPES = new Set([
+  "checkbox",
+  "radio",
+  "button",
+  "submit",
+  "reset",
+  "range",
+  "color",
+  "file",
+  "image",
+]);
+
+/** `input` (text-like), `textarea`, `select` or anything inside a `[contenteditable]` (the editor). */
+export function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest('[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]')) return true;
+  if (target instanceof HTMLInputElement) return !EDITABLE_INPUT_TYPES.has(target.type);
+  return target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+}
+
+function onKeyDown(event: KeyboardEvent): void {
+  if (event.defaultPrevented || event.isComposing) return;
+  const def = shortcutFor(event);
+  if (!def) return;
+  // Every chord the registry owns is ours: WebKit must not pass it on to the native menu.
+  event.preventDefault();
+  if (event.repeat) return;
+  if (isEditableTarget(event.target) && !def.allowInEditable) return;
+  dispatchShortcut(def.id, "keyboard");
+}
+
+/** Listens to keydown on `window` while mounted. The app shell calls it once. */
+export function useShortcutListener(): void {
+  useEffect(() => {
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+}
