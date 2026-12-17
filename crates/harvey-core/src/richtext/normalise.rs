@@ -42,8 +42,12 @@ pub(super) fn fresh_id(seen: &mut HashSet<String>) -> String {
 }
 
 /// `\r\n` and `\r` → `\n`; C0 controls other than `\n` and `\t` removed (U+0000 included).
+fn has_stray_controls(text: &str) -> bool {
+    text.bytes().any(|b| b < 0x20 && b != b'\n' && b != b'\t')
+}
+
 pub(super) fn clean_text(text: &str) -> String {
-    if !text.bytes().any(|b| b < 0x20 && b != b'\n' && b != b'\t') {
+    if !has_stray_controls(text) {
         return text.to_owned();
     }
     let mut out = String::with_capacity(text.len());
@@ -99,10 +103,13 @@ fn push_run(runs: &mut Vec<StyledText>, run: StyledText) {
     }
 }
 
-#[allow(clippy::needless_pass_by_value)]
 fn clean_run(run: StyledText, code: bool) -> StyledText {
     StyledText {
-        text: clean_text(&run.text),
+        text: if has_stray_controls(&run.text) {
+            clean_text(&run.text)
+        } else {
+            run.text
+        },
         styles: clean_styles(run.styles, code),
     }
 }

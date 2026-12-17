@@ -798,6 +798,8 @@ fn longest_run(s: &str, c: char) -> usize {
 fn escape(text: &str, at_line_start: bool) -> String {
     let mut out = String::with_capacity(text.len() + 8);
     let mut line_start = at_line_start;
+    // Everything written so far is digits: a `.` or `)` now would make an ordered-list marker.
+    let mut digits_only = false;
     for c in text.chars() {
         if line_start && matches!(c, ' ' | '\t') {
             continue;
@@ -806,14 +808,13 @@ fn escape(text: &str, at_line_start: bool) -> String {
             '\\' | '`' | '*' | '_' | '~' | '[' | ']' | '<' | '>' | '|' | '#' | '&' | '!' => true,
             '-' | '+' | '=' => line_start,
             // `1.` / `1)` at a line start would start an ordered list.
-            '.' | ')' => {
-                at_line_start && !out.is_empty() && out.bytes().all(|b| b.is_ascii_digit())
-            }
+            '.' | ')' => at_line_start && digits_only,
             _ => false,
         };
         if needs {
             out.push('\\');
         }
+        digits_only = c.is_ascii_digit() && (out.is_empty() || digits_only);
         out.push(c);
         line_start = false;
     }
