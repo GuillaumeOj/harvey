@@ -11,7 +11,8 @@ pub fn is_allowed_href(href: &str) -> bool;
 
 // harvey_core::richtext
 pub const BLOCKNOTE_VERSION: &str = "0.57.0";
-pub const MAX_JSON_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_JSON_BYTES: usize = 8 * 1024 * 1024;       // raw input and canonical JSON
+pub const MAX_STORED_JSON_BYTES: usize = 2 * MAX_JSON_BYTES; // from_column only (#644)
 pub const MAX_DEPTH: usize = 16;
 pub const MAX_BLOCKS: usize = 100_000;
 pub const MAX_TABLE_COLUMNS: usize = 64;
@@ -33,7 +34,7 @@ impl RichText {
     pub fn document(&self) -> &Document;
     pub fn blocks(&self) -> &[Block];
     pub fn is_empty(&self) -> bool;
-    pub fn append(&mut self, other: &RichText);
+    pub fn append(&mut self, other: &RichText) -> Result<(), RichTextError>; // too_large: self unchanged (#644)
     pub fn is_append_of(base: &RichText, candidate: &RichText) -> Option<Vec<Block>>;
 }
 
