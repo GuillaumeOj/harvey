@@ -156,7 +156,7 @@ mention → `[@label](harvey://{entity}/{id})`; date → `jj/mm/aaaa`; underline
 table → GFM table (first row as header); code → fenced block with a fence longer than any backtick run inside.
 
 **Round-trip subset** (`to_markdown` → `from_markdown` keeps block types, nesting, text and marks): everything except
-toggle (→ bullet), date (→ text), underline, colours, alignment, `isToggleable`, column widths and cell spans (each
+toggle (→ bullet), date (→ text), underline, colours, alignment, `isToggleable`, column widths, `headerRows` / `headerCols` and cell spans (each
 cell keeps its column, spanned positions are empty). The property test runs on generated documents restricted to
 that subset.
 

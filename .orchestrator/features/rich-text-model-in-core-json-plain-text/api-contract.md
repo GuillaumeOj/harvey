@@ -64,7 +64,9 @@ Exactly the shape of `docs/adr/evidence/006-blocknote/json-sample.json`: an arra
 `{ id, type, props, content?, children }`, props per block type in full, `content` an inline array, a
 `tableContent` object (table) or absent (divider). Inline: `{ type: "text", text, styles }`,
 `{ type: "link", href, content }`, `{ type: "mention", props: { entity, id, label } }`,
-`{ type: "date", props: { date } }`. The model must accept that sample unchanged and re-emit it byte for byte apart
+`{ type: "date", props: { date } }`. A table's `content` is `{ type: "tableContent", columnWidths, headerRows?, headerCols?, rows }`: `headerRows` /
+`headerCols` are optional non-negative integers (at most the row / column count), written only when set, in that key
+order, and `null` reads as unset (#645). The model must accept that sample unchanged and re-emit it byte for byte apart
 from key order, which is the canonical order listed in `spec.md` decision 2 (expected identical to BlockNote's).
 
 ## 3. Generated TypeScript (`ui/src/lib/richtext/document.ts`)
