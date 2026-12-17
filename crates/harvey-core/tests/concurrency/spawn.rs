@@ -132,6 +132,8 @@ pub struct Env {
     pub seed: u64,
     pub scale: f64,
     next_index: Cell<u64>,
+    /// `(writer id, ready file)` of every writer spawned since the last [`go`](Self::go) that waits for it.
+    pending_ready: RefCell<Vec<(String, PathBuf)>>,
     log: RefCell<Vec<Finished>>,
     rt: tokio::runtime::Runtime,
 }
@@ -165,6 +167,7 @@ impl Env {
             seed,
             scale,
             next_index: Cell::new(0),
+            pending_ready: RefCell::new(Vec::new()),
             log: RefCell::new(Vec::new()),
             rt: tokio::runtime::Builder::new_current_thread()
                 .enable_time()
@@ -230,6 +233,14 @@ impl Env {
         if let Some(ms) = w.duration_ms {
             cmd.args(["--duration-ms", &ms.to_string()]);
         }
+        if w.mode != "setup" {
+            // `setup` never waits for the go file; every other mode writes its ready file once connected.
+            let mut ready = self.go_file.as_os_str().to_owned();
+            ready.push(format!(".{}.ready", w.id));
+            self.pending_ready
+                .borrow_mut()
+                .push((w.id.clone(), PathBuf::from(ready)));
+        }
         let mut child = cmd
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -266,8 +277,26 @@ impl Env {
         }
     }
 
-    /// Releases every spawned writer at once.
+    /// Waits until every writer spawned since the last call is connected (its ready file exists; panics after
+    /// [`TIMEOUT_MARGIN`]), then releases them all at once.
     pub fn go(&self) {
+        let pending = std::mem::take(&mut *self.pending_ready.borrow_mut());
+        let deadline = Instant::now() + TIMEOUT_MARGIN;
+        loop {
+            let missing: Vec<&str> = pending
+                .iter()
+                .filter(|(_, path)| !path.exists())
+                .map(|(id, _)| id.as_str())
+                .collect();
+            if missing.is_empty() {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "writers never became ready: {missing:?}"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
         std::fs::write(&self.go_file, b"go").expect("go file");
     }
 

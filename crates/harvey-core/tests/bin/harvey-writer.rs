@@ -189,7 +189,11 @@ fn main() -> ExitCode {
         .enable_time()
         .build()
         .expect("tokio runtime");
-    match rt.block_on(run(&args)) {
+    let result = rt.block_on(run(&args));
+    // Also on an early return or an error before the barrier: the harness is waiting for this file to write the go
+    // file.
+    signal_ready(&args);
+    match result {
         Ok(summary) => {
             println!("{summary}");
             ExitCode::SUCCESS
@@ -313,9 +317,27 @@ async fn open_managed(
     }
 }
 
-/// Polls for the go file (no-op without `--go-file`), then sleeps `--delay-ms`.
+/// `<go file>.<writer id>.ready`: written once the writer is ready (connected) and waiting for the go file. The
+/// harness writes the go file only when every spawned writer's ready file exists.
+fn ready_file(go: &Path, writer_id: &str) -> PathBuf {
+    let mut path = go.as_os_str().to_owned();
+    path.push(format!(".{writer_id}.ready"));
+    PathBuf::from(path)
+}
+
+/// Writes the ready file (no-op without `--go-file`). Idempotent.
+fn signal_ready(args: &Args) {
+    if let Some(go) = &args.go_file
+        && let Err(e) = std::fs::write(ready_file(go, &args.writer_id), b"ready")
+    {
+        eprintln!("harvey-writer[{}]: ready file: {e}", args.writer_id);
+    }
+}
+
+/// Signals ready, polls for the go file (no-op without `--go-file`), then sleeps `--delay-ms`.
 async fn wait_for_go(args: &Args) {
     if let Some(go) = &args.go_file {
+        signal_ready(args);
         while !go.exists() {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
