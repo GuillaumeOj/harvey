@@ -17,6 +17,8 @@ type RichTextEditorProps = {
   disabled?: boolean;
   autoFocus?: boolean;
   ariaLabel: string;
+  id?: string;                                  // id of the editable region (RichTextField's label points at it)
+  ariaLabelledBy?: string;                      // wins over ariaLabel when set (RichTextField passes the label's id)
   ariaDescribedBy?: string;                     // used by RichTextField for help / error text
   ariaInvalid?: boolean;
   onMentionSearch?: MentionSearch;              // #51 slot, unused here
@@ -26,8 +28,8 @@ type MentionSearch = (query: string, types: ("person" | "company" | "matter")[])
 ```
 
 Rules: `value` is sanitised (links outside the allowlist → text) before it becomes content, without an `onChange`;
-a `value` equal to the last emitted JSON is a no-op; a `value` change during an IME composition is applied at
-`compositionend`; `onChange` is never called mid-composition. The component never derives plain text.
+a `value` equal to the last JSON the editor emitted or applied is a no-op (a `reset()` to an older value re-applies); a `value` change during an IME composition is applied at
+`compositionend` only if the composition left the document unchanged (otherwise the user's text wins); `onChange` is never called mid-composition. The component never derives plain text.
 
 ## 2. `RichTextField` (`ui/src/components/editor/RichTextField.tsx`)
 
@@ -44,14 +46,17 @@ type RichTextFieldProps<T extends FieldValues> = {
 };
 ```
 
-Built on `useController`; field value = `EditorDocument | null`; `onBlur` marks touched; label `htmlFor`/`aria-labelledby`,
+Built on `useController`; field value = `EditorDocument | null`; `onBlur` marks touched; the label's id is passed as
+`ariaLabelledBy` (a contenteditable is not labelable, so no `htmlFor`), `label` is also the `ariaLabel` fallback,
 help and error ids wired to `ariaDescribedBy`, `ariaInvalid` on error. `mapAppErrorToForm` (#41) will set errors on
 it like any field. #41's `Field` may wrap it later without changing its props.
 
 ## 3. `⌘K` and the global shortcut layer (#40)
 
-- Every editor root carries `data-harvey-editor=""`. `ui/src/components/editor/shortcut-scope.ts` exports
-  `isInsideEditor(target: EventTarget | null): boolean`.
+- Every editor root carries `data-harvey-editor=""`, and so does every portal-rendered piece of editor UI (link
+  popover, formatting toolbar, slash menu, colour and block menus), which live outside the root in the DOM.
+  `ui/src/components/editor/shortcut-scope.ts` exports `isInsideEditor(target: EventTarget | null): boolean`
+  (`closest("[data-harvey-editor]")`), so `⌘K` typed in the link popover's field does not open the palette either.
 - Inside an editor with focus, `⌘K` opens the link popover; the editor's handler calls `preventDefault()` and
   `stopPropagation()`.
 - **Contract for #40**: the global `⌘K` (search) handler must skip an event when `isInsideEditor(event.target)` is
@@ -77,7 +82,8 @@ function sanitisePastedHtml(html: string, opts?: { internal?: boolean }): Saniti
 ```
 
 Pure, `DOMParser` only. `internal: true` = the `blocknote/html` variant keeping the schema's `data-*` attributes
-(registered through `registerInternalAttributes(names)` so #51 can add `data-mention-*`).
+(registered through `registerInternalAttributes(names)` so #51 can add `data-mention-*`; this is what
+`createHarveySchema({ internalAttributes })` calls, there is no second mechanism).
 
 ## 6. Schema extension (#51)
 
@@ -86,9 +92,10 @@ Pure, `DOMParser` only. `internal: true` = the `blocknote/html` variant keeping 
 
 ## 7. Tauri config (back)
 
-`crates/harvey-app/tauri.conf.json`: the `main` window gets `"dragDropEnabled": false` (ADR-006 Decision). A Rust
-test in `harvey-app` parses the config and fails if a window listed as editor-hosting (today: `main`) lacks it.
-Nothing else in the config changes (CSP unchanged).
+`crates/harvey-app/tauri.conf.json`, `tauri.dev.conf.json` and `tauri.e2e.conf.json`: the `main` window gets
+`"dragDropEnabled": false` (ADR-006 Decision). The dev and e2e files redefine `windows`, and Tauri's config merge
+replaces arrays whole, so each of the three needs the flag. A Rust test in `harvey-app` parses all three and fails if
+a window listed as editor-hosting (today: `main`) lacks it. Nothing else in the configs changes (CSP unchanged).
 
 ## 8. Autosave (#52)
 
