@@ -144,7 +144,7 @@ const INTERNAL_EXTRA_TAGS: Record<string, readonly string[]> = { span: [], colgr
 /** Cells of the internal variant also keep `colwidth` (the editor's resized column widths, e.g. `colwidth="200,150"`). */
 const INTERNAL_CELL_ATTRIBUTES: readonly string[] = [...(ALLOWED_TAGS.td ?? []), "colwidth"];
 
-/** One to `MAX_SPAN` widths of one to four digits, comma separated; anything else is dropped. */
+/** One to 100 widths of one to four digits, comma separated; anything else is dropped. */
 const COLWIDTH = /^\d{1,4}(,\d{1,4}){0,99}$/;
 
 function allowedAttributes(tag: string, internal: boolean): readonly string[] | undefined {
