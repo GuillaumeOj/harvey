@@ -9,11 +9,13 @@
   --surface-barre-laterale: #EBE6DD;
   --surface-bordure: #D8D1C4;
   --surface-separateur: #EBE6DD;
+  --surface-survol: #E0D9CD;
   --texte-principal: #221D1A;
   --texte-secondaire: #645B53;
   --marque-primaire: #7A1F2B;
   --marque-sur-primaire: #FFFFFF;
   --marque-primaire-teinte: #EBD5D8;
+  --marque-primaire-teinte-appuye: #E2C5CA;
   --marque-primaire-teinte-texte: #5E1520;
   --marque-accent: #4F6B55;
   --marque-accent-teinte: #E3EBE4;
@@ -25,6 +27,8 @@
   --statut-erreur-fond: #F6E4DA;
   --statut-info: #2D5F8B;
   --statut-info-fond: #E2EBF3;
+  --translucide-barre-laterale: #EBE6DDC7;
+  --translucide-voile: #221D1A3D;
   --liste-bordeaux: #9E2E3D;
   --liste-bordeaux-fond: #F6DFE2;
   --liste-rouille: #9A4E2D;
@@ -71,6 +75,17 @@
   --ombre-flottant: 0 6px 16px rgba(0, 0, 0, 0.18);
   --duree: 150ms;
   --courbe: ease-out;
+
+  /* App shell sizes: rem so they follow the text size; the breakpoint stays in px */
+  --coque-barre-laterale-largeur: 15rem;
+  --coque-barre-laterale-largeur-repliee: 3.5rem;
+  --coque-barre-outils-hauteur: 3.25rem;
+  --coque-ligne-navigation: 2rem;
+  --coque-controle: 2rem;
+  --coque-recherche-largeur-max: 30rem;
+  --coque-minuteur-largeur: 12.5rem;
+  --coque-dialogue-largeur: 35rem;
+  --coque-point-de-rupture: 1100px;
 
   /* Text styles */
   --texte-titre-page-police: var(--font-ui);
@@ -155,11 +170,13 @@
     --surface-barre-laterale: #1A1614;
     --surface-bordure: #362F2B;
     --surface-separateur: #2D2724;
+    --surface-survol: #2A2421;
     --texte-principal: #EEE8E1;
     --texte-secondaire: #ABA197;
     --marque-primaire: #E39AA3;
     --marque-sur-primaire: #2A0C11;
     --marque-primaire-teinte: #3D2126;
+    --marque-primaire-teinte-appuye: #4A2A30;
     --marque-primaire-teinte-texte: #F2C4C9;
     --marque-accent: #9DB8A2;
     --marque-accent-teinte: #25302A;
@@ -171,6 +188,8 @@
     --statut-erreur-fond: #35221A;
     --statut-info: #8DB6DE;
     --statut-info-fond: #1C2733;
+    --translucide-barre-laterale: #1A1614CC;
+    --translucide-voile: #00000080;
     --liste-bordeaux: #D77582;
     --liste-bordeaux-fond: #372023;
     --liste-rouille: #D38969;
@@ -200,11 +219,13 @@
   --surface-barre-laterale: #1A1614;
   --surface-bordure: #362F2B;
   --surface-separateur: #2D2724;
+  --surface-survol: #2A2421;
   --texte-principal: #EEE8E1;
   --texte-secondaire: #ABA197;
   --marque-primaire: #E39AA3;
   --marque-sur-primaire: #2A0C11;
   --marque-primaire-teinte: #3D2126;
+  --marque-primaire-teinte-appuye: #4A2A30;
   --marque-primaire-teinte-texte: #F2C4C9;
   --marque-accent: #9DB8A2;
   --marque-accent-teinte: #25302A;
@@ -216,6 +237,8 @@
   --statut-erreur-fond: #35221A;
   --statut-info: #8DB6DE;
   --statut-info-fond: #1C2733;
+  --translucide-barre-laterale: #1A1614CC;
+  --translucide-voile: #00000080;
   --liste-bordeaux: #D77582;
   --liste-bordeaux-fond: #372023;
   --liste-rouille: #D38969;
