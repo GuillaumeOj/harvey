@@ -22,7 +22,8 @@ import type { HarveyEditor } from "./schema";
  * to the emitted values so that every other difference still fails the check:
  *  - colour props and styles (`backgroundColor`, `textColor`) are typed `string`; the editor only emits palette names
  *    (the model validates them at runtime);
- *  - `columnWidths` is typed `(number | undefined)[]`; the editor emits `null` for an unresized column.
+ *  - `columnWidths` is typed `(number | undefined)[]`; the editor emits `null` for an unresized column;
+ *  - a row's `cells` is typed as bare inline content or table cells; the editor always emits table cells.
  */
 type AsEmitted<T> = T extends readonly (infer U)[]
   ? AsEmitted<U>[]
@@ -34,7 +35,9 @@ type AsEmitted<T> = T extends readonly (infer U)[]
             : Colour
           : K extends "columnWidths"
             ? (number | null)[]
-            : AsEmitted<T[K]>;
+            : K extends "cells"
+              ? AsEmitted<Extract<T[K], readonly { type: "tableCell" }[]>>
+              : AsEmitted<T[K]>;
       }
     : T;
 
