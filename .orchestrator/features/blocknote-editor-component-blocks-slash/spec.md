@@ -67,18 +67,22 @@ review findings listed in ADR-006 (Consequences, #50), and covered by tests.
     introduced for the palette inside the editor.
 12. **Undo / redo.** BlockNote's history with `⌘Z` / `⇧⌘Z`; Tauri's default Edit menu is kept (ADR-006 run 3 pass).
 13. **Drag and drop.** Side-menu block drag in the document variant; compact keeps the side menu if the design says
-    so (ux decides, schema unchanged). Production `tauri.conf.json` sets `dragDropEnabled: false` on the main window
-    (it hosts editors, ADR-006). The capture-phase file-drop guard (window and editor) is lifted, so a Finder drop
+    so (ux decides, schema unchanged). `tauri.conf.json` **and** `tauri.dev.conf.json` / `tauri.e2e.conf.json` set
+    `dragDropEnabled: false` on the main window (it hosts editors, ADR-006): the dev and e2e files redefine `windows`,
+    and Tauri's config merge replaces arrays whole, so a flag set only in the base file is lost there. The capture-phase file-drop guard (window and editor) is lifted, so a Finder drop
     never inserts, navigates or uploads.
 14. **IME.** Never replace or re-set the editor content while a composition is in progress: a `value` prop change
     that arrives during composition is deferred until `compositionend`; `onChange` is not emitted mid-composition
-    (emitted once at the end). Covered by tests that simulate composition events.
+    (emitted once at the end, before anything deferred is looked at). The deferred value is then applied only if the
+    composition left the document unchanged; if the user typed, their text wins (no characters lost) and the deferred
+    value is dropped. Covered by tests that simulate composition events.
 15. **`value` / `onChange` model.** `value` is read as initial content and re-applied only when it differs from the
-    last JSON the editor emitted (so a parent echoing `onChange` back is a no-op, no cursor jump). `onChange` emits
+    last JSON the editor knows about, i.e. the last one it emitted **or applied** (so a parent echoing `onChange` back is a
+    no-op, no cursor jump, while a form `reset()` back to a value equal to an older emission still re-applies). `onChange` emits
     the editor document JSON (block array), `null` when the document is empty (one empty paragraph). The component
     never computes the plain text (Rust does, #49).
 16. **Modes.** `readOnly` (content selectable, links clickable, no menus, no side menu, no placeholder), `disabled`
-    (added prop: like read-only plus dimmed, not focusable, `aria-disabled`; used by the form adapter), focus ring
+    (added prop: like read-only plus dimmed, not focusable, links not clickable, `aria-disabled`; used by the form adapter), focus ring
     on the editor frame using `--ring`.
 17. **Theming.** `theme.css` maps BlockNote's `--bn-*` and the shadcn variables to brand tokens only (no literal);
     compact = `--font-ui`, document = `--font-lecture` with a comfortable measure (`--texte-note-corps-largeur-max`),
@@ -109,8 +113,8 @@ Rust validation and Markdown (#49), the real link opener and `<ExternalLink>` (#
 | --- | --- | --- | --- |
 | 1 | ux | Interaction design: states, flows, keyboard, compact vs document chrome, notice and link popover behaviour; low-fi frames in figcraft; hand off to ui | — |
 | 2 | ui | Hi-fi figcraft frames (light + dark, both variants, every block, menus, popover, drag, modes, notice) with `Harvey · Couleurs` / `Harvey · Dimensions`; colour mapping and token notes; PNG exports under the feature's `design/` | 1 |
-| 3 | back | `dragDropEnabled: false` on the main window + a Rust test that every window in `tauri.conf.json` that can host an editor has it; e2e manual checklist entries for paste and IME (no screen hosts the editor in the e2e build yet) | — |
-| 4 | front | Editor core, no visual: package moves, schema + callout, paste sanitiser (+ fixes, `blocknote/html` variant), links (allowlist, guard, load-time sanitiser), `openLink` stub, French dictionary + completeness test, slash-menu item list + filter, IME deferral helper, shortcut-scope helper; Vitest | — |
+| 3 | back | `dragDropEnabled: false` on the main window of `tauri.conf.json`, `tauri.dev.conf.json` and `tauri.e2e.conf.json` + a Rust test that every window in those three files that can host an editor has it; e2e manual checklist entries for paste and IME (no screen hosts the editor in the e2e build yet) | — |
+| 4 | front | Editor core, no visual: package moves, schema + callout, paste sanitiser (+ fixes, `blocknote/html` variant), links (allowlist, guard, load-time sanitiser), `openLink` stub, French dictionary + completeness test, slash-menu item list + filter, IME deferral helper, shortcut-scope helper; update `ui/scripts/check-no-spike.ts` and its test (it fails the build on any `blocknote` / `prosemirror` text in `ui/dist`, which a shipped editor, even the `blocknote/html` MIME string, will contain: narrow it to spike assets, keep the xl guard); Vitest | — |
 | 5 | front | `RichTextEditor` + `RichTextField` + `theme.css` + notice + announcer, to the validated design; Vitest + Testing Library; ui review | 2, 4 |
 
 Merge order: 3 and 4 when ready; 1 → 2 merged before 5 starts.
@@ -133,7 +137,7 @@ Merge order: 3 and 4 when ready; 1 → 2 merged before 5 starts.
 - Sanitiser unit tests with the spike's fixtures (Word mso and WebKit, Google Docs, Pages, Safari, Chrome, Notes,
   TextEdit, Excel, WordCraft, hostile) plus `<img src="https://…">`, `javascript:` links, nested tables, nested
   lists, VS Code, `blocknote/html` forged payload.
-- Frontend coverage ≥ 90 % (`src/**`), `bun run --cwd ui test`, `typecheck`, `biome ci`, `check:no-spike` green;
+- Frontend coverage ≥ 90 % (`src/**`), `bun run --cwd ui test`, `typecheck`, `biome ci`, `check:no-spike` green (as updated by task 4: spike assets only);
   `cargo test -p harvey-app` for the config test.
 - Manual checklist (ADR-006 runbook style) for the WKWebView paste / IME / drag checks on the production build, for the
   user to run once a screen hosts the editor.
