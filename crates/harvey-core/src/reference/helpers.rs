@@ -19,7 +19,6 @@ pub mod in_tx {
     pub async fn default_for(conn: &mut SqliteConnection, list: RefList) -> Result<Id, CoreError> {
         repo::default_of(conn, list.as_str())
             .await?
-            .map(|row| row.id)
             .ok_or(NOT_FOUND)
     }
 
@@ -51,7 +50,10 @@ pub mod in_tx {
         id: Id,
     ) -> Result<Option<RefSemantic>, CoreError> {
         let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
-        Ok(to_value(row, false)?.semantic)
+        row.semantic
+            .as_deref()
+            .map(|text| RefSemantic::parse(text).ok_or_else(|| out_of_schema(&row, "semantic")))
+            .transpose()
     }
 
     /// Checks that value `id` belongs to `list`, as the referencing-column triggers do.
@@ -120,7 +122,8 @@ pub async fn ensure_in_list(ctx: &Ctx, id: Id, list: RefList) -> Result<(), Core
         .await
 }
 
-pub(super) const fn semantic_invalid() -> CoreError {
+/// `Validation { field: "semantic", key: "ref.semantic_invalid" }`.
+pub(crate) const fn semantic_invalid() -> CoreError {
     CoreError::Validation {
         field: "semantic",
         key: "ref.semantic_invalid",
@@ -130,11 +133,8 @@ pub(super) const fn semantic_invalid() -> CoreError {
 /// The DTO of a row. The texts were checked by the table's `CHECK`s, so a parse failure is a bug: logged by id,
 /// `Internal`.
 pub(super) fn to_value(row: RefValueRow, in_use: bool) -> Result<RefValue, CoreError> {
-    let bad = |column: &'static str| {
-        tracing::error!(id = %row.id, column, "ref_value row out of the schema's sets");
-        CoreError::Internal
-    };
-    let list = RefList::parse(&row.list).ok_or_else(|| bad("list"))?;
+    let bad = |column: &'static str| out_of_schema(&row, column);
+    let list = list_of(&row)?;
     let color = RefColor::parse(&row.color).ok_or_else(|| bad("color"))?;
     let semantic = match row.semantic.as_deref() {
         Some(text) => Some(RefSemantic::parse(text).ok_or_else(|| bad("semantic"))?),
@@ -153,6 +153,17 @@ pub(super) fn to_value(row: RefValueRow, in_use: bool) -> Result<RefValue, CoreE
         active: row.active,
         in_use,
     })
+}
+
+/// The list of a row (see [`to_value`] for a parse failure).
+pub(super) fn list_of(row: &RefValueRow) -> Result<RefList, CoreError> {
+    RefList::parse(&row.list).ok_or_else(|| out_of_schema(row, "list"))
+}
+
+/// A column holds text outside the schema's `CHECK` set: a bug, logged by id and column.
+fn out_of_schema(row: &RefValueRow, column: &'static str) -> CoreError {
+    tracing::error!(id = %row.id, column, "ref_value row out of the schema's sets");
+    CoreError::Internal
 }
 
 #[cfg(test)]

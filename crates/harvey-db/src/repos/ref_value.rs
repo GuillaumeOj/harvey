@@ -95,23 +95,18 @@ pub async fn get(conn: &mut SqliteConnection, id: Id) -> Result<Option<RefValueR
         .transpose()
 }
 
-/// The default value of `list`, if it has one.
+/// The id of `list`'s default value, if it has one.
 ///
 /// # Errors
 ///
 /// A database error.
-pub async fn default_of(
-    conn: &mut SqliteConnection,
-    list: &str,
-) -> Result<Option<RefValueRow>, DbError> {
-    let sql = format!("SELECT {COLUMNS} FROM ref_value WHERE list = ? AND is_default = 1");
-    sqlx::query(AssertSqlSafe(sql))
-        .bind(list)
-        .fetch_optional(conn)
-        .await?
-        .as_ref()
-        .map(RefValueRow::from_row)
-        .transpose()
+pub async fn default_of(conn: &mut SqliteConnection, list: &str) -> Result<Option<Id>, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM ref_value WHERE list = ? AND is_default = 1")
+            .bind(list)
+            .fetch_optional(conn)
+            .await?,
+    )
 }
 
 /// The ids of the values of `list` that carry `semantic`, by position; inactive ones included.
@@ -145,6 +140,18 @@ pub async fn count(conn: &mut SqliteConnection, list: &str) -> Result<i64, DbErr
             .fetch_one(conn)
             .await?,
     )
+}
+
+/// The lists that have at least one row.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn lists_with_rows(conn: &mut SqliteConnection) -> Result<HashSet<String>, DbError> {
+    let lists: Vec<String> = sqlx::query_scalar("SELECT DISTINCT list FROM ref_value")
+        .fetch_all(conn)
+        .await?;
+    Ok(lists.into_iter().collect())
 }
 
 /// Inserts `row` as is (the caller sets every column).
@@ -245,19 +252,15 @@ pub async fn is_referenced(
     id: Id,
     columns: &[(&str, &str)],
 ) -> Result<bool, DbError> {
-    for &(table, column) in columns {
-        check_identifier(table)?;
-        check_identifier(column)?;
-        let sql = format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE {column} = ?)");
-        let found: bool = sqlx::query_scalar(AssertSqlSafe(sql))
+    let Some(sql) = union_sql(columns)? else {
+        return Ok(false);
+    };
+    Ok(
+        sqlx::query_scalar(AssertSqlSafe(format!("SELECT ? IN ({sql})")))
             .bind(id)
-            .fetch_one(&mut *conn)
-            .await?;
-        if found {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+            .fetch_one(conn)
+            .await?,
+    )
 }
 
 fn union_sql(columns: &[(&str, &str)]) -> Result<Option<String>, DbError> {

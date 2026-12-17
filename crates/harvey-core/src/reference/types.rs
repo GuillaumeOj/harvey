@@ -5,6 +5,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::Id;
+use crate::privacy::Redacted;
 
 /// Implements `as_str`, `ALL` and `parse` for a fieldless enum, from one `Variant => "text"` table. The texts are
 /// the serde `snake_case` names (a test checks it), the stored values and the `CHECK` sets of `0002_ref_value.sql`.
@@ -213,7 +214,7 @@ macro_rules! status_semantic {
             fn try_from(value: RefSemantic) -> Result<Self, Self::Error> {
                 match value {
                     $(RefSemantic::$variant => Ok(Self::$variant),)+
-                    _ => Err(crate::CoreError::Validation { field: "semantic", key: "ref.semantic_invalid" }),
+                    _ => Err(super::helpers::semantic_invalid()),
                 }
             }
         }
@@ -404,9 +405,9 @@ pub struct RefPatch {
 impl fmt::Debug for RefPatch {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RefPatch")
-            .field("label", &self.label.as_ref().map(|_| "[redacted]"))
+            .field("label", &self.label.as_ref().map(Redacted))
             .field("color", &self.color)
-            .field("code", &self.code.as_ref().map(|_| "[redacted]"))
+            .field("code", &self.code.as_ref().map(Redacted))
             .field("is_default", &self.is_default)
             .finish()
     }

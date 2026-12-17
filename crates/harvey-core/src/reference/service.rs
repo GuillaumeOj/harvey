@@ -7,11 +7,12 @@ use harvey_db::repos::ref_value::RefValueRow;
 use serde_json::{Value, json};
 use sqlx::SqliteConnection;
 
-use super::helpers::{semantic_invalid, to_value};
+use super::helpers::{list_of, semantic_invalid, to_value};
 use super::seed::SEED;
 use super::usage::columns_of;
 use super::{
-    ENTITY, NOT_FOUND, REF_USAGES, RefColor, RefCreate, RefList, RefPatch, RefUsage, RefValue,
+    ENTITY, NOT_FOUND, REF_USAGES, RefColor, RefCreate, RefList, RefPatch, RefSemantic, RefUsage,
+    RefValue,
 };
 use crate::repo::WriteTx;
 use crate::{Change, CoreError, Ctx, Id};
@@ -67,10 +68,9 @@ impl ReferenceService {
     ///
     /// A database error.
     pub async fn list(&self, list: RefList) -> Result<Vec<RefValue>, CoreError> {
-        let columns = columns_of(self.usages, list);
-        let columns = &columns;
+        let usages = self.usages;
         self.ctx
-            .read(|c| Box::pin(async move { list_values(c, list, columns).await }))
+            .read(|c| Box::pin(list_values(c, list, usages)))
             .await
     }
 
@@ -101,25 +101,19 @@ impl ReferenceService {
                     let rows = repo::list(tx.conn(), list.as_str()).await?;
                     ensure_free(&rows, None, Some(label.as_str()), code.as_deref())?;
                     let position = rows.iter().map(|r| r.position + 1).max().unwrap_or(0);
-                    let (now, user) = (tx.now(), tx.actor().user_id);
-                    let row = RefValueRow {
-                        id: Id::new(),
-                        list: list.as_str().to_owned(),
-                        label: label.clone(),
-                        code: code.clone(),
-                        color: input.color.as_str().to_owned(),
-                        position,
-                        semantic: semantic.map(|s| s.as_str().to_owned()),
-                        is_default: false,
-                        active: true,
-                        created_at: now,
-                        updated_at: now,
-                        created_by: user,
-                        updated_by: user,
-                    };
-                    repo::insert(tx.conn(), &row).await?;
-                    tx.record(Change::create(ENTITY, row.id, row_json(&row)))
-                        .await?;
+                    let row = insert_new(
+                        tx,
+                        NewValue {
+                            list,
+                            label,
+                            code: code.as_deref(),
+                            color: input.color,
+                            position,
+                            semantic,
+                            is_default: false,
+                        },
+                    )
+                    .await?;
                     to_value(row, false)
                 })
             })
@@ -154,15 +148,24 @@ impl ReferenceService {
     /// `Validation { field: "ids", key: "ref.reorder_mismatch" }` unless `ids` holds every id of the list exactly
     /// once and nothing else. A database error.
     pub async fn reorder(&self, list: RefList, ids: &[Id]) -> Result<Vec<RefValue>, CoreError> {
-        let rows = self
+        let usages = self.usages;
+        // A reorder into the current order answers from the read: no write transaction.
+        let unchanged = self
             .ctx
-            .read(|c| Box::pin(async move { Ok(repo::list(c, list.as_str()).await?) }))
+            .read(|c| {
+                Box::pin(async move {
+                    let rows = repo::list(&mut *c, list.as_str()).await?;
+                    if plan_reorder(&rows, ids)?.is_empty() {
+                        Ok(Some(list_values(c, list, usages).await?))
+                    } else {
+                        Ok(None)
+                    }
+                })
+            })
             .await?;
-        if plan_reorder(&rows, ids)?.is_empty() {
-            return self.list(list).await;
+        if let Some(values) = unchanged {
+            return Ok(values);
         }
-        let columns = columns_of(self.usages, list);
-        let columns = &columns;
         let done = self
             .ctx
             .write(|tx| {
@@ -177,11 +180,12 @@ impl ReferenceService {
                         after.position = position;
                         save(tx, &before, after).await?;
                     }
-                    list_values(tx.conn(), list, columns).await
+                    list_values(tx.conn(), list, usages).await
                 })
             })
             .await;
         match done {
+            // Someone reordered the same way between the read and the write.
             Err(e) if e == NOTHING_TO_DO => self.list(list).await,
             done => done,
         }
@@ -217,7 +221,7 @@ impl ReferenceService {
                     if before.is_default {
                         return Err(validation("is_default", "ref.default_not_deletable"));
                     }
-                    let list = to_value(before.clone(), false)?.list;
+                    let list = list_of(&before)?;
                     if repo::is_referenced(tx.conn(), id, &columns_of(usages, list)).await? {
                         return Err(CoreError::Conflict { key: "ref.in_use" });
                     }
@@ -238,47 +242,37 @@ impl ReferenceService {
     ///
     /// A database error; the lists seeded before it stay seeded.
     pub async fn seed_defaults_if_empty(&self) -> Result<Vec<RefList>, CoreError> {
+        let filled = self
+            .ctx
+            .read(|c| Box::pin(async move { Ok(repo::lists_with_rows(c).await?) }))
+            .await?;
         let mut seeded = Vec::new();
         for &(list, values) in SEED {
-            let count = self
-                .ctx
-                .read(|c| Box::pin(async move { Ok(repo::count(c, list.as_str()).await?) }))
-                .await?;
-            if count > 0 {
+            if filled.contains(list.as_str()) {
                 continue;
             }
             let done = self
                 .ctx
                 .write(|tx| {
                     Box::pin(async move {
+                        // Checked again under the write lock: another process may have seeded it meanwhile.
                         if repo::count(tx.conn(), list.as_str()).await? > 0 {
                             return Err(NOTHING_TO_DO);
                         }
-                        let (now, user) = (tx.now(), tx.actor().user_id);
-                        for (position, value) in values.iter().enumerate() {
-                            let row = RefValueRow {
-                                id: Id::new(),
-                                list: list.as_str().to_owned(),
-                                label: value.label.to_owned(),
-                                code: value.code.map(str::to_owned),
-                                color: value
-                                    .color
-                                    .unwrap_or_else(|| RefColor::rotation(position))
-                                    .as_str()
-                                    .to_owned(),
-                                position: i64::try_from(position)
-                                    .map_err(|_| CoreError::Internal)?,
-                                semantic: value.semantic.map(|s| s.as_str().to_owned()),
-                                is_default: value.is_default,
-                                active: true,
-                                created_at: now,
-                                updated_at: now,
-                                created_by: user,
-                                updated_by: user,
-                            };
-                            repo::insert(tx.conn(), &row).await?;
-                            tx.record(Change::create(ENTITY, row.id, row_json(&row)))
-                                .await?;
+                        for ((index, value), position) in values.iter().enumerate().zip(0_i64..) {
+                            insert_new(
+                                tx,
+                                NewValue {
+                                    list,
+                                    label: value.label,
+                                    code: value.code,
+                                    color: value.color.unwrap_or_else(|| RefColor::rotation(index)),
+                                    position,
+                                    semantic: value.semantic,
+                                    is_default: value.is_default,
+                                },
+                            )
+                            .await?;
                         }
                         Ok(())
                     })
@@ -300,21 +294,25 @@ impl ReferenceService {
         Ok(seeded)
     }
 
-    /// Value `id` with its `in_use`.
-    async fn get(&self, id: Id) -> Result<RefValue, CoreError> {
-        let usages = self.usages;
-        self.ctx
-            .read(|c| Box::pin(async move { value_of(c, id, usages).await }))
-            .await
-    }
-
     /// Plans `op` on value `id` in a read transaction, then writes the plan: nothing at all (no transaction, no
-    /// `change_log` row) when it is empty. The plan is made again on fresh data inside the write transaction.
+    /// `change_log` row) when it is empty, the value is then read in that same transaction. The plan is made again
+    /// on fresh data inside the write transaction.
     async fn mutate(&self, id: Id, op: Op<'_>) -> Result<RefValue, CoreError> {
         let usages = self.usages;
-        let writes = self.ctx.read(|c| Box::pin(plan(c, id, op))).await?;
-        if writes.is_empty() {
-            return self.get(id).await;
+        let unchanged = self
+            .ctx
+            .read(|c| {
+                Box::pin(async move {
+                    if plan(&mut *c, id, op).await?.is_empty() {
+                        Ok(Some(value_of(c, id, usages).await?))
+                    } else {
+                        Ok(None)
+                    }
+                })
+            })
+            .await?;
+        if let Some(value) = unchanged {
+            return Ok(value);
         }
         let done = self
             .ctx
@@ -332,7 +330,10 @@ impl ReferenceService {
             })
             .await;
         match done {
-            Err(e) if e == NOTHING_TO_DO => self.get(id).await,
+            // Someone made the same change between the read and the write: nothing left to write.
+            Err(e) if e == NOTHING_TO_DO => {
+                self.ctx.read(|c| Box::pin(value_of(c, id, usages))).await
+            }
             done => done,
         }
     }
@@ -357,7 +358,7 @@ async fn plan(
     op: Op<'_>,
 ) -> Result<Vec<(RefValueRow, RefValueRow)>, CoreError> {
     let before = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
-    let list = to_value(before.clone(), false)?.list;
+    let list = list_of(&before)?;
     let rows = repo::list(conn, list.as_str()).await?;
     let mut after = before.clone();
     let mut writes = Vec::new();
@@ -427,18 +428,18 @@ async fn value_of(
     usages: &[RefUsage],
 ) -> Result<RefValue, CoreError> {
     let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
-    let list = to_value(row.clone(), false)?.list;
-    let in_use = repo::is_referenced(conn, id, &columns_of(usages, list)).await?;
-    to_value(row, in_use)
+    let mut value = to_value(row, false)?;
+    value.in_use = repo::is_referenced(conn, id, &columns_of(usages, value.list)).await?;
+    Ok(value)
 }
 
 /// Every value of `list` with its `in_use`.
 async fn list_values(
     conn: &mut SqliteConnection,
     list: RefList,
-    columns: &[(&str, &str)],
+    usages: &[RefUsage],
 ) -> Result<Vec<RefValue>, CoreError> {
-    let used = repo::referenced_ids(conn, columns).await?;
+    let used = repo::referenced_ids(conn, &columns_of(usages, list)).await?;
     repo::list(conn, list.as_str())
         .await?
         .into_iter()
@@ -454,7 +455,7 @@ async fn save(
     tx: &mut WriteTx<'_>,
     before: &RefValueRow,
     mut after: RefValueRow,
-) -> Result<RefValueRow, CoreError> {
+) -> Result<(), CoreError> {
     after.updated_at = tx.touch(before.updated_at);
     after.updated_by = tx.actor().user_id;
     repo::update(tx.conn(), &after).await?;
@@ -464,8 +465,43 @@ async fn save(
         row_json(before),
         row_json(&after),
     ))
-    .await?;
-    Ok(after)
+    .await
+}
+
+/// A value to insert: what `create` and the seed decide; the rest of the row is stamped by [`insert_new`].
+struct NewValue<'a> {
+    list: RefList,
+    label: &'a str,
+    code: Option<&'a str>,
+    color: RefColor,
+    position: i64,
+    semantic: Option<RefSemantic>,
+    is_default: bool,
+}
+
+/// Inserts a new, active value (new id, stamped with the transaction's instant and actor) and records its
+/// creation.
+async fn insert_new(tx: &mut WriteTx<'_>, value: NewValue<'_>) -> Result<RefValueRow, CoreError> {
+    let (now, user) = (tx.now(), tx.actor().user_id);
+    let row = RefValueRow {
+        id: Id::new(),
+        list: value.list.as_str().to_owned(),
+        label: value.label.to_owned(),
+        code: value.code.map(str::to_owned),
+        color: value.color.as_str().to_owned(),
+        position: value.position,
+        semantic: value.semantic.map(|s| s.as_str().to_owned()),
+        is_default: value.is_default,
+        active: true,
+        created_at: now,
+        updated_at: now,
+        created_by: user,
+        updated_by: user,
+    };
+    repo::insert(tx.conn(), &row).await?;
+    tx.record(Change::create(ENTITY, row.id, row_json(&row)))
+        .await?;
+    Ok(row)
 }
 
 /// The moves of a reorder: each row whose position changes, with its new position. Empty when nothing moves.

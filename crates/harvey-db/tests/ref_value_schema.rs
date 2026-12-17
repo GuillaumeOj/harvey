@@ -204,9 +204,9 @@ async fn unique_indexes() {
     assert!(refused(&mut c, &b).await.starts_with("2067"));
     b.code = None;
     repo::insert(&mut c, &b).await.unwrap();
-    let mut d = row("practice_area", "Droit maritime");
-    d.code = None;
-    repo::insert(&mut c, &d).await.unwrap();
+    repo::insert(&mut c, &row("practice_area", "Droit maritime"))
+        .await
+        .unwrap();
     // Default: one per list.
     let mut e2 = row("practice_area", "Droit pénal");
     e2.is_default = true;
@@ -234,6 +234,10 @@ async fn repo_functions() {
     assert_eq!(repo::count(&mut c, "matter_status").await, Ok(3));
     assert_eq!(repo::count(&mut c, "note_type").await, Ok(0));
     assert_eq!(
+        repo::lists_with_rows(&mut c).await.unwrap(),
+        ["matter_status".to_owned()].into_iter().collect()
+    );
+    assert_eq!(
         repo::list(&mut c, "matter_status").await.unwrap(),
         [a.clone(), b.clone(), x.clone()]
     );
@@ -241,7 +245,7 @@ async fn repo_functions() {
     assert_eq!(repo::get(&mut c, Id::new()).await, Ok(None));
     assert_eq!(
         repo::default_of(&mut c, "matter_status").await,
-        Ok(Some(a.clone()))
+        Ok(Some(a.id))
     );
     assert_eq!(repo::default_of(&mut c, "note_type").await, Ok(None));
     assert_eq!(

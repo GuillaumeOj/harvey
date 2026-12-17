@@ -249,6 +249,15 @@ mod tests {
             }
         );
         let text = c.execute("INSERT INTO t VALUES ('x')").await.unwrap_err();
+        let e = DbError::from(text);
+        assert_eq!(
+            e,
+            DbError::Sqlite {
+                code: 1811,
+                constraint: None
+            }
+        );
+        assert!(!format!("{e} {e:?}").contains("Jeanne"));
         // A RESTRICT foreign key is reported by SQLite as a trigger failure: mapped back to a foreign-key one.
         c.execute(
             "PRAGMA foreign_keys = ON; CREATE TABLE p (id TEXT PRIMARY KEY); \
@@ -265,15 +274,6 @@ mod tests {
                 constraint: None
             }
         );
-        let e = DbError::from(text);
-        assert_eq!(
-            e,
-            DbError::Sqlite {
-                code: 1811,
-                constraint: None
-            }
-        );
-        assert!(!format!("{e} {e:?}").contains("Jeanne"));
     }
 
     #[test]

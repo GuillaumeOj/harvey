@@ -564,7 +564,6 @@ async fn no_op_calls_write_nothing() {
 #[tokio::test]
 async fn a_new_default_clears_the_previous_one() {
     let f = Fixture::seeded().await;
-    let old = f.id(RefList::EventType, "Rendez-vous").await;
     let new = f.id(RefList::EventType, "Expertise").await;
     let logs = f.log_count().await;
     let p = RefPatch {
@@ -579,7 +578,6 @@ async fn a_new_default_clears_the_previous_one() {
         reference::default_for(&f.ctx, RefList::EventType).await,
         Ok(new)
     );
-    assert_ne!(old, new);
     check_invariant(&f.svc).await;
 }
 
@@ -763,12 +761,12 @@ async fn helpers_read_inside_and_outside_a_transaction() {
             Box::pin(async move {
                 let d = in_tx::default_for(c, RefList::ClientStatus).await?;
                 in_tx::ensure_in_list(c, d, RefList::ClientStatus).await?;
-                Ok((d, in_tx::semantic_of(c, d).await?))
+                in_tx::semantic_of(c, d).await
             })
         })
         .await
         .unwrap();
-    assert_eq!(got.1, Some(RefSemantic::Active));
+    assert_eq!(got, Some(RefSemantic::Active));
 
     // Before seeding, a list has no default.
     let empty = Fixture::empty().await;
