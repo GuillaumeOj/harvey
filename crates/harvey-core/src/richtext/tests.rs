@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 
 use super::{
-    Block, BlockKind, InlineContent, MAX_BLOCKS, MAX_DEPTH, MAX_JSON_BYTES, MAX_TABLE_COLUMNS,
-    MAX_TABLE_ROWS, RichText, RichTextError,
+    Block, BlockKind, InlineContent, MAX_BLOCKS, MAX_DEPTH, MAX_JSON_BYTES, MAX_STORED_JSON_BYTES,
+    MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, RichText, RichTextError,
 };
 use crate::CoreError;
 
@@ -608,7 +608,7 @@ fn append_drops_trailing_blanks_and_reassigns_colliding_ids() {
         { "id": "a", "type": "paragraph", "content": [text("deux")], "children": [{ "id": "c", "type": "paragraph", "content": [text("trois")] }] }
     ]));
     let original = base.clone();
-    base.append(&other);
+    base.append(&other).unwrap();
     assert_eq!(base.blocks().len(), 2);
     assert_eq!(base.text(), "un\ndeux\n  trois");
     let mut all = Vec::new();
@@ -635,9 +635,11 @@ fn append_drops_trailing_blanks_and_reassigns_colliding_ids() {
     assert_eq!(RichText::is_append_of(&base, &original), None);
     // Trailing blank paragraphs of the candidate are not part of the append.
     let mut with_blank = original.clone();
-    with_blank.append(&ok(
-        &json!([{ "type": "paragraph", "content": [text("x")] }, { "type": "paragraph" }]),
-    ));
+    with_blank
+        .append(&ok(
+            &json!([{ "type": "paragraph", "content": [text("x")] }, { "type": "paragraph" }]),
+        ))
+        .unwrap();
     assert_eq!(
         RichText::is_append_of(&original, &with_blank)
             .unwrap()
@@ -829,7 +831,7 @@ fn insta_like(md: &str) {
     assert!(md.contains("> [!TIP]\n> astuce\n"), "{md}");
     assert!(md.contains("````md\n```\nx\n````\n"), "{md}");
     assert!(
-        md.contains("| a\\|b | c |\n| --- | --- |\n| d | e |\n"),
+        md.contains("| a\\\\|b | c |\n| --- | --- |\n| d | e |\n"),
         "{md}"
     );
 }
@@ -906,4 +908,178 @@ fn debug_prints_counts_only() {
         assert!(!out.to_ascii_lowercase().contains("secret-marker"), "{out}");
         assert!(!out.contains("2027"), "{out}");
     }
+}
+
+#[test]
+fn canonical_json_stays_readable() {
+    // Small input, large canonical JSON (ids, default props, `styles`): refused, so `to_json` always reads back.
+    let n = 70_000;
+    let raw = format!(
+        "[{}]",
+        vec![r#"{"type":"paragraph","content":[{"type":"text","text":"a"}]}"#; n].join(",")
+    );
+    assert!(raw.len() < MAX_JSON_BYTES);
+    assert_eq!(
+        RichText::from_json(&raw).unwrap_err(),
+        RichTextError::TOO_LARGE
+    );
+    let md = "- a\n".repeat(n);
+    assert_eq!(
+        RichText::from_markdown(&md).unwrap_err(),
+        RichTextError::TOO_LARGE
+    );
+
+    // `append` keeps the same limits and leaves the document unchanged when refused.
+    let half = format!(
+        "[{}]",
+        vec![r#"{"type":"paragraph","content":[{"type":"text","text":"a"}]}"#; 20_000].join(",")
+    );
+    let mut doc = RichText::from_json(&half).unwrap();
+    let before = doc.clone();
+    assert_eq!(
+        doc.append(&before.clone()).unwrap_err(),
+        RichTextError::TOO_LARGE
+    );
+    assert_eq!(doc, before);
+}
+
+#[test]
+fn stored_columns_get_headroom() {
+    // A canonical document between the input limit and the stored limit: refused as input, read from a column.
+    let block = |i: usize| {
+        format!(
+            r#"{{"id":"b{i}","type":"paragraph","props":{{"backgroundColor":"default","textColor":"default","textAlignment":"left"}},"content":[{{"type":"text","text":"a","styles":{{}}}}],"children":[]}}"#
+        )
+    };
+    let stored = format!("[{}]", (0..70_000).map(block).collect::<Vec<_>>().join(","));
+    assert!(stored.len() > MAX_JSON_BYTES && stored.len() < MAX_STORED_JSON_BYTES);
+    assert_eq!(
+        RichText::from_json(&stored).unwrap_err(),
+        RichTextError::TOO_LARGE
+    );
+    let doc = RichText::from_column(Some(&stored)).expect("stored JSON reads back");
+    assert_eq!(doc.blocks().len(), 70_000);
+    assert_eq!(doc.to_json(), stored);
+    // Past the stored limit it is still refused, before parsing.
+    let huge = format!("[{}]", " ".repeat(MAX_STORED_JSON_BYTES));
+    assert_eq!(
+        RichText::from_column(Some(&huge)).unwrap_err(),
+        RichTextError::TOO_LARGE
+    );
+}
+
+#[test]
+fn null_optional_props_read_as_unset() {
+    let doc = ok(&json!([
+        { "type": "numberedListItem", "props": { "start": null }, "content": [
+            { "type": "text", "text": "x", "styles": { "textColor": null, "backgroundColor": null } }
+        ] }
+    ]));
+    assert!(!doc.to_json().contains("null"), "{}", doc.to_json());
+}
+
+#[test]
+fn markdown_keeps_quoted_code_lines_entity_hrefs_and_blank_code_spans() {
+    let quoted = RichText::from_markdown("> ```\n> a\n> b\n> ```\n").unwrap();
+    assert_eq!(quoted.text(), "a\nb");
+
+    let doc = ok(&para(&json!([
+        { "type": "link", "href": "https://a.test/?x&amp;y", "content": [text("l")] },
+        text(" "),
+        { "type": "text", "text": "   ", "styles": { "code": true } }
+    ])));
+    let back = RichText::from_markdown(&doc.to_markdown()).unwrap();
+    let mut want: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    let got: Value = serde_json::from_str(&back.to_json()).unwrap();
+    want[0]["id"] = got[0]["id"].clone();
+    assert_eq!(got, want);
+}
+
+#[test]
+fn markdown_item_content_is_its_first_block_only() {
+    // A paragraph after a code block, quote or heading of the same item is a child: it never jumps ahead.
+    for (md, want) in [
+        (
+            "- ```sh\n  cmd\n  ```\n\n  Then run.\n",
+            "-\n  cmd\n  Then run.",
+        ),
+        ("- # H\n\n  text\n", "-\n  H\n  text"),
+        ("- > q\n\n  text\n", "-\n  q\n  text"),
+    ] {
+        assert_eq!(RichText::from_markdown(md).unwrap().text(), want, "{md:?}");
+    }
+}
+
+#[test]
+fn spanned_cells_keep_their_column_in_markdown_and_text() {
+    let doc = ok(&table(&json!([
+        { "cells": [cell(&json!([text("A")]), &json!({ "rowspan": 2 })), cell(&json!([text("B")]), &json!({}))] },
+        { "cells": [cell(&json!([text("C")]), &json!({}))] },
+        { "cells": [cell(&json!([text("D")]), &json!({ "colspan": 2 }))] }
+    ])));
+    assert_eq!(doc.text(), "A\tB\n\tC\nD\t");
+    assert_eq!(
+        doc.to_markdown(),
+        "| A | B |\n| --- | --- |\n|  | C |\n| D |  |\n"
+    );
+}
+
+#[test]
+fn marks_next_to_punctuation_never_leak_as_text() {
+    let s = |t: &str, styles: Value| json!({ "type": "text", "text": t, "styles": styles });
+    let b = json!({ "bold": true });
+    let i = json!({ "italic": true });
+    let st = json!({ "strike": true });
+    let cases = [
+        vec![s("x", json!({})), s("(y)", i.clone())],
+        vec![s("x", json!({})), s("\"q\"", b.clone()), s("y", json!({}))],
+        vec![s("a", json!({})), s("-b-", st.clone()), s("c", json!({}))],
+        vec![s("(", json!({})), s("a", b.clone()), s(")", json!({}))],
+        vec![s("a", b.clone()), s(".", i.clone()), s("b", b.clone())],
+        vec![
+            s("a", json!({ "bold": true, "italic": true })),
+            s("b", b.clone()),
+        ],
+        vec![
+            s("foo", json!({})),
+            s("bar", i.clone()),
+            s("baz", json!({})),
+        ],
+        vec![s("«", json!({})), s("cité", i), s("»", json!({}))],
+    ];
+    for content in cases {
+        let doc = ok(&para(&json!(content)));
+        let md = doc.to_markdown();
+        let back = RichText::from_markdown(&md).unwrap();
+        assert_eq!(back.text(), doc.text(), "{md}");
+        assert!(
+            !back.text().contains('*') && !back.text().contains('~'),
+            "{md}"
+        );
+    }
+    // Marks that do parse are kept.
+    let kept = ok(&para(&json!([
+        s("foo", json!({})),
+        s("bar", json!({ "italic": true })),
+        s("baz", json!({}))
+    ])));
+    assert_eq!(kept.to_markdown(), "foo*bar*baz\n");
+}
+
+#[test]
+fn pipes_in_table_cells_keep_the_table() {
+    let link = json!({ "type": "link", "href": "https://a.test/x|y", "content": [text("l")] });
+    let doc = ok(&json!([{ "type": "table", "content": { "rows": [
+        { "cells": [[link], [text("a|b")]] },
+        { "cells": [[text("c")], [{ "type": "text", "text": "d|e", "styles": { "code": true } }]] }
+    ] } }]));
+    let back = RichText::from_markdown(&doc.to_markdown()).unwrap();
+    assert_eq!(
+        back.blocks()[0].kind.type_name(),
+        "table",
+        "{}",
+        doc.to_markdown()
+    );
+    assert_eq!(back.text(), doc.text());
+    assert!(back.to_json().contains("https://a.test/x|y"));
 }

@@ -28,7 +28,8 @@ no DB, no I/O.
    MCP) is assigned at normalisation (UUIDv7 text from `Id::new()`); a duplicate id is reassigned on the later block.
    Ids are identity, never content: document equality used by `is_append_of` **ignores ids**.
 5. **Props**: missing props are filled with their defaults (so MCP may send minimal JSON); unknown props or wrong
-   types are refused (`rich_text.invalid_props`). Colours are limited to BlockNote's palette: `default`, `gray`,
+   types are refused (`rich_text.invalid_props`). `null` reads as unset for the optional `numberedListItem.start`
+   and the style colours (the generated TypeScript types them `| null`). Colours are limited to BlockNote's palette: `default`, `gray`,
    `brown`, `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink`. `textAlignment`: `left`, `center`, `right`,
    `justify`. Callout `variant`: `info`, `warning`, `success`, `error`. `codeBlock.language`: `[a-z0-9+#._-]{1,32}`,
    default `text`.
@@ -52,7 +53,8 @@ no DB, no I/O.
     paragraph without children (BlockNote's blank editor). The storage helper writes `NULL`/`NULL` for an empty
     document and reads `NULL` back as `empty()`.
 12. **Append semantics (FR-43, #52)**: `append` drops `self`'s trailing empty paragraphs, then appends `other`'s
-    blocks (ids reassigned on collision). `is_append_of(base, candidate)` compares with ids ignored and `base`'s
+    blocks (ids reassigned on collision). It is fallible: `Err(rich_text.too_large)` when the result would exceed
+    `MAX_BLOCKS` or its canonical JSON `MAX_JSON_BYTES`, and `self` is then unchanged (#644). `is_append_of(base, candidate)` compares with ids ignored and `base`'s
     trailing empty paragraphs dropped, and returns `Some(appended)` (possibly empty when equal) or `None`.
 
 ## Scope
@@ -93,6 +95,8 @@ vs bad props), then the typed model, then normalisation, then plain text. Never 
 | Limit / rule | Value | Key |
 | --- | --- | --- |
 | Raw size | ≤ 8 MiB (`MAX_JSON_BYTES`) | `rich_text.too_large` |
+| Canonical size (`to_json` of the normalised document: ids, default props and `styles` added) | ≤ 8 MiB (`MAX_JSON_BYTES`), so `to_json` always reads back | `rich_text.too_large` |
+| Stored column (`from_column`, raw and canonical) | ≤ 16 MiB (`MAX_STORED_JSON_BYTES = 2 * MAX_JSON_BYTES`): headroom so a note stored under the input limit stays readable when a later release grows its canonical form | `rich_text.too_large` |
 | Not JSON / not an array / wrong shape | — | `rich_text.invalid_json` |
 | Block nesting depth | ≤ 16 levels of `children` (`MAX_DEPTH`) | `rich_text.too_deep` |
 | Block count | ≤ 100 000 | `rich_text.too_large` |
@@ -122,7 +126,9 @@ Mirrors `ui/spike/editor/serialise.ts` (ADR-006):
   under its text (hanging indent for list markers).
 - Prefixes: `- ` bullet, `N. ` numbered (counted over consecutive siblings, from `start` when set), `[ ] ` / `[x] `
   check. Toggles, headings, quotes, callouts and paragraphs: their text. Divider: `---`.
-- Table: one line per row, cells tab-separated; `\n` or `\t` inside a cell becomes a space.
+- Table: one line per row, cells tab-separated; `\n` or `\t` inside a cell becomes a space. Cells are laid out on the
+  span grid: each cell stays in its column and a position covered by a colspan or rowspan is an empty cell (row 1
+  `[A rowspan=2, B]`, row 2 `[C]` → `A\tB` / `\tC`).
 - Mention: `@{label}`. Date: `jj/mm/aaaa`. Link: its text.
 - Code: verbatim (each line gets its block's indent; no whitespace changes inside).
 - Whitespace (outside code): non-breaking spaces become spaces; runs of spaces/tabs collapse to one; trailing spaces
@@ -150,12 +156,20 @@ mention → `[@label](harvey://{entity}/{id})`; date → `jj/mm/aaaa`; underline
 table → GFM table (first row as header); code → fenced block with a fence longer than any backtick run inside.
 
 **Round-trip subset** (`to_markdown` → `from_markdown` keeps block types, nesting, text and marks): everything except
-toggle (→ bullet), date (→ text), underline, colours, alignment, `isToggleable`, column widths and cell spans. The
-property test runs on generated documents restricted to that subset.
+toggle (→ bullet), date (→ text), underline, colours, alignment, `isToggleable`, column widths and cell spans (each
+cell keeps its column, spanned positions are empty). The property test runs on generated documents restricted to
+that subset.
+
+Accepted losses outside it (listed in the `richtext::markdown` module doc): children of a non-list block follow it
+at its level; an empty list item's non-list child moves to the top level; an empty paragraph is not written, so two
+numbered lists separated only by it become one. A bold, italic or strike mark that CommonMark cannot read as a
+delimiter where it stands (next to punctuation, `x*(y)*`) is dropped and its text kept: a round trip never shows a
+literal `*` or `~` (#644).
 
 ### Operations
 
-`RichText::empty()`, `is_empty()`, `append(&mut self, other: &RichText)`, `RichText::is_append_of(base, candidate)
+`RichText::empty()`, `is_empty()`, `append(&mut self, other: &RichText) -> Result<(), RichTextError>`,
+`RichText::is_append_of(base, candidate)
 -> Option<Vec<Block>>` (decision 12), `blocks()`, `text()`. `text` is always recomputed by `harvey-core`; nothing
 accepts a client plain text.
 
@@ -163,7 +177,7 @@ accepts a client plain text.
 
 `RichText::to_columns(&self) -> RichTextColumns { json: Option<String>, text: Option<String> }` (both `None` when
 empty) and `RichText::from_column(json: Option<&str>) -> Result<RichText, RichTextError>` (`None` → empty; stored
-JSON is re-validated, which also re-derives the text). Columns are named `<field>_json` and `<field>_text`; documented
+JSON is re-validated, which also re-derives the text, with `MAX_STORED_JSON_BYTES` as its size limit). Columns are named `<field>_json` and `<field>_text`; documented
 in `docs/database.md`.
 
 ### Errors
