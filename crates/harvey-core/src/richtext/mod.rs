@@ -126,10 +126,14 @@ impl RichText {
         Self::default()
     }
 
-    fn from_document(mut document: Document) -> Self {
+    /// Normalises `document` and derives its text. Refused when its canonical JSON would be over
+    /// [`MAX_JSON_BYTES`]: ids, default props and `styles` make it larger than the input, and `from_json` must read
+    /// back whatever `to_json` writes.
+    fn from_document(mut document: Document) -> Result<Self, RichTextError> {
         normalise::normalise_blocks(&mut document.0, &mut HashSet::new());
+        check_canonical_size(&document)?;
         let text = text::plain_text(&document.0);
-        Self { document, text }
+        Ok(Self { document, text })
     }
 
     /// Validates and normalises BlockNote JSON (the bare block array).
@@ -137,16 +141,16 @@ impl RichText {
     /// # Errors
     /// A [`RichTextError`] with one of the `rich_text.*` keys of `spec.md`.
     pub fn from_json(raw: &str) -> Result<Self, RichTextError> {
-        parse::parse(raw).map(Self::from_document)
+        parse::parse(raw).and_then(Self::from_document)
     }
 
     /// Converts Markdown (CommonMark + GFM): see `spec.md` ("Markdown") for what is kept, dropped and flattened.
     ///
     /// # Errors
-    /// `rich_text.too_large` over [`MAX_JSON_BYTES`] or over the block and table limits; `rich_text.too_deep` past
-    /// [`MAX_DEPTH`].
+    /// `rich_text.too_large` over [`MAX_JSON_BYTES`] (the Markdown or the JSON it becomes) or over the block and
+    /// table limits; `rich_text.too_deep` past [`MAX_DEPTH`].
     pub fn from_markdown(md: &str) -> Result<Self, RichTextError> {
-        markdown::parse(md).map(Self::from_document)
+        markdown::parse(md).and_then(Self::from_document)
     }
 
     /// Reads a stored `<field>_json` column: `None` is the empty document, anything else is re-validated.
@@ -201,16 +205,25 @@ impl RichText {
 
     /// Appends `other` after this document's content: trailing empty paragraphs are dropped first, and ids of
     /// `other` that collide with this document's are reassigned (FR-43).
-    pub fn append(&mut self, other: &Self) {
-        let blocks = &mut self.document.0;
-        let keep = content_len(blocks);
-        blocks.truncate(keep);
+    ///
+    /// # Errors
+    /// `rich_text.too_large` when the result would be over [`MAX_BLOCKS`] or its JSON over [`MAX_JSON_BYTES`]; `self`
+    /// is then unchanged.
+    pub fn append(&mut self, other: &Self) -> Result<(), RichTextError> {
+        let mut blocks = self.document.0[..content_len(&self.document.0)].to_vec();
+        if count_blocks(&blocks) + count_blocks(&other.document.0) > MAX_BLOCKS {
+            return Err(RichTextError::TOO_LARGE);
+        }
         let mut seen = HashSet::new();
-        collect_ids(blocks, &mut seen);
+        collect_ids(&blocks, &mut seen);
         let mut added = other.document.0.clone();
         normalise::normalise_blocks(&mut added, &mut seen);
         blocks.extend(added);
-        self.text = text::plain_text(blocks);
+        let document = Document(blocks);
+        check_canonical_size(&document)?;
+        self.text = text::plain_text(&document.0);
+        self.document = document;
+        Ok(())
     }
 
     /// Whether `candidate` is `base` with blocks appended (ids ignored, `base`'s trailing empty paragraphs
@@ -241,6 +254,35 @@ fn content_len(blocks: &[Block]) -> usize {
         .iter()
         .rposition(|b| !is_empty_paragraph(b))
         .map_or(0, |i| i + 1)
+}
+
+/// The number of blocks, nested ones included.
+fn count_blocks(blocks: &[Block]) -> usize {
+    blocks.iter().map(|b| 1 + count_blocks(&b.children)).sum()
+}
+
+/// Counts the bytes written to it.
+struct ByteCount(usize);
+
+impl std::io::Write for ByteCount {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0 += buf.len();
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// `rich_text.too_large` when the canonical JSON of `document` is over [`MAX_JSON_BYTES`].
+fn check_canonical_size(document: &Document) -> Result<(), RichTextError> {
+    let mut count = ByteCount(0);
+    serde_json::to_writer(&mut count, document).map_err(|_| RichTextError::TOO_LARGE)?;
+    if count.0 > MAX_JSON_BYTES {
+        return Err(RichTextError::TOO_LARGE);
+    }
+    Ok(())
 }
 
 fn collect_ids(blocks: &[Block], seen: &mut HashSet<String>) {

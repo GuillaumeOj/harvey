@@ -188,8 +188,9 @@ impl Walker {
                     &["backgroundColor", "textColor", "textAlignment", "start"],
                     E::INVALID_PROPS,
                 )?;
+                // `null` reads as unset: `document.ts` types the optional props as `T | null`.
                 let start = match p.get("start") {
-                    None => None,
+                    None | Some(Value::Null) => None,
                     Some(v) => Some(
                         v.as_u64()
                             .filter(|n| *n >= 1)
@@ -473,10 +474,15 @@ fn styles(map: &Map<String, Value>) -> Result<Styles, E> {
     let mut styles = Styles::default();
     for (key, value) in map {
         let flag = || value.as_bool().ok_or(E::INVALID_PROPS);
+        // `null` reads as unset, as `document.ts` allows.
         let colour = || {
+            if value.is_null() {
+                return Ok(None);
+            }
             value
                 .as_str()
                 .and_then(Colour::parse)
+                .map(Some)
                 .ok_or(E::INVALID_PROPS)
         };
         match key.as_str() {
@@ -485,8 +491,8 @@ fn styles(map: &Map<String, Value>) -> Result<Styles, E> {
             "underline" => styles.underline = flag()?,
             "strike" => styles.strike = flag()?,
             "code" => styles.code = flag()?,
-            "textColor" => styles.text_color = Some(colour()?),
-            "backgroundColor" => styles.background_color = Some(colour()?),
+            "textColor" => styles.text_color = colour()?,
+            "backgroundColor" => styles.background_color = colour()?,
             _ => return Err(E::INVALID_PROPS),
         }
     }

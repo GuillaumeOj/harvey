@@ -60,6 +60,8 @@ struct Quote {
     kind: Option<BlockQuoteKind>,
     /// Nested quotes inside it (flattened).
     nested: usize,
+    /// Inside a code block of the quote: its lines keep their line breaks.
+    code: bool,
     parts: Vec<Vec<InlineContent>>,
 }
 
@@ -270,10 +272,32 @@ impl Reader {
             | Event::TaskListMarker(_) => {}
             Event::Start(Tag::TableCell) => {}
             Event::End(TagEnd::TableCell) => self.text(" ", false),
+            Event::Start(Tag::CodeBlock(_)) => {
+                self.flush()?;
+                if let Some(q) = &mut self.quote {
+                    q.code = true;
+                }
+            }
+            Event::End(TagEnd::CodeBlock) => {
+                // Each code line is a text event ending in `\n`: only the last line break goes.
+                if let Some(InlineContent::Text(run)) =
+                    self.inline.as_mut().and_then(|i| i.last_mut())
+                    && run.text.ends_with('\n')
+                {
+                    run.text.pop();
+                }
+                if let Some(q) = &mut self.quote {
+                    q.code = false;
+                }
+                self.flush()?;
+            }
             Event::Start(_) | Event::End(_) | Event::Rule => self.flush()?,
             Event::Text(t) => {
-                let t = t.strip_suffix('\n').unwrap_or(&t).to_owned();
-                self.text(&t, false);
+                if self.quote.as_ref().is_some_and(|q| q.code) {
+                    self.text(&t, false);
+                } else {
+                    self.text(t.strip_suffix('\n').unwrap_or(&t), false);
+                }
             }
             Event::Code(t) => self.text(&t, true),
             Event::InlineMath(t) | Event::DisplayMath(t) | Event::FootnoteReference(t) => {
@@ -352,6 +376,7 @@ impl Reader {
                 self.quote = Some(Quote {
                     kind,
                     nested: 0,
+                    code: false,
                     parts: Vec::new(),
                 });
             }
@@ -755,18 +780,21 @@ fn item(
 }
 
 fn write_table(content: &TableContent, indent: &str, out: &mut String) {
-    let Some(header) = content.rows.first() else {
+    // Spans are dropped: each cell stays in its own column, the positions it spanned are left empty.
+    let grid = super::text::table_grid(content);
+    let Some(header) = grid.first() else {
         return;
     };
-    let width = content.column_widths.len().max(header.cells.len()).max(1);
-    let row_line = |row: &TableRow| -> String {
+    let width = content.column_widths.len().max(header.len()).max(1);
+    let row_line = |row: &[Option<&TableCell>]| -> String {
         let mut cells: Vec<String> = row
-            .cells
             .iter()
             .map(|c| {
-                inline_md_in(&c.content, "", true)
-                    .replace("\\\n", " ")
-                    .replace('\n', " ")
+                c.map_or_else(String::new, |c| {
+                    inline_md_in(&c.content, "", true)
+                        .replace("\\\n", " ")
+                        .replace('\n', " ")
+                })
             })
             .collect();
         cells.resize(width, String::new());
@@ -774,7 +802,7 @@ fn write_table(content: &TableContent, indent: &str, out: &mut String) {
     };
     line(out, indent, &row_line(header));
     line(out, indent, &format!("|{}", " --- |".repeat(width)));
-    for row in &content.rows[1..] {
+    for row in &grid[1..] {
         line(out, indent, &row_line(row));
     }
 }
@@ -845,9 +873,10 @@ fn code_span(code: &str, table: bool) -> String {
         code
     };
     let fence = "`".repeat(longest_run(code, '`') + 1);
+    // CommonMark strips one space from each side unless the span is only spaces: pad then would add two.
     let pad = code.starts_with('`')
         || code.ends_with('`')
-        || (code.starts_with(' ') && code.ends_with(' '));
+        || (code.starts_with(' ') && code.ends_with(' ') && code.bytes().any(|b| b != b' '));
     if pad {
         format!("{fence} {code} {fence}")
     } else {
@@ -934,10 +963,11 @@ fn inline_md_in(items: &[InlineContent], cont: &str, table: bool) -> String {
     out
 }
 
+/// Escapes a link destination. `&` too: CommonMark decodes entity references (`&amp;`) in destinations.
 fn escape_href(href: &str) -> String {
     let mut out = String::with_capacity(href.len());
     for c in href.chars() {
-        if matches!(c, '(' | ')' | '\\' | '<' | '>') {
+        if matches!(c, '(' | ')' | '\\' | '<' | '>' | '&') {
             out.push('\\');
         }
         out.push(c);

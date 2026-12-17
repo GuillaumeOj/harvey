@@ -608,7 +608,7 @@ fn append_drops_trailing_blanks_and_reassigns_colliding_ids() {
         { "id": "a", "type": "paragraph", "content": [text("deux")], "children": [{ "id": "c", "type": "paragraph", "content": [text("trois")] }] }
     ]));
     let original = base.clone();
-    base.append(&other);
+    base.append(&other).unwrap();
     assert_eq!(base.blocks().len(), 2);
     assert_eq!(base.text(), "un\ndeux\n  trois");
     let mut all = Vec::new();
@@ -635,9 +635,11 @@ fn append_drops_trailing_blanks_and_reassigns_colliding_ids() {
     assert_eq!(RichText::is_append_of(&base, &original), None);
     // Trailing blank paragraphs of the candidate are not part of the append.
     let mut with_blank = original.clone();
-    with_blank.append(&ok(
-        &json!([{ "type": "paragraph", "content": [text("x")] }, { "type": "paragraph" }]),
-    ));
+    with_blank
+        .append(&ok(
+            &json!([{ "type": "paragraph", "content": [text("x")] }, { "type": "paragraph" }]),
+        ))
+        .unwrap();
     assert_eq!(
         RichText::is_append_of(&original, &with_blank)
             .unwrap()
@@ -906,4 +908,78 @@ fn debug_prints_counts_only() {
         assert!(!out.to_ascii_lowercase().contains("secret-marker"), "{out}");
         assert!(!out.contains("2027"), "{out}");
     }
+}
+
+#[test]
+fn canonical_json_stays_readable() {
+    // Small input, large canonical JSON (ids, default props, `styles`): refused, so `to_json` always reads back.
+    let n = 70_000;
+    let raw = format!(
+        "[{}]",
+        vec![r#"{"type":"paragraph","content":[{"type":"text","text":"a"}]}"#; n].join(",")
+    );
+    assert!(raw.len() < MAX_JSON_BYTES);
+    assert_eq!(
+        RichText::from_json(&raw).unwrap_err(),
+        RichTextError::TOO_LARGE
+    );
+    let md = "- a\n".repeat(n);
+    assert_eq!(
+        RichText::from_markdown(&md).unwrap_err(),
+        RichTextError::TOO_LARGE
+    );
+
+    // `append` keeps the same limits and leaves the document unchanged when refused.
+    let half = format!(
+        "[{}]",
+        vec![r#"{"type":"paragraph","content":[{"type":"text","text":"a"}]}"#; 20_000].join(",")
+    );
+    let mut doc = RichText::from_json(&half).unwrap();
+    let before = doc.clone();
+    assert_eq!(
+        doc.append(&before.clone()).unwrap_err(),
+        RichTextError::TOO_LARGE
+    );
+    assert_eq!(doc, before);
+}
+
+#[test]
+fn null_optional_props_read_as_unset() {
+    let doc = ok(&json!([
+        { "type": "numberedListItem", "props": { "start": null }, "content": [
+            { "type": "text", "text": "x", "styles": { "textColor": null, "backgroundColor": null } }
+        ] }
+    ]));
+    assert!(!doc.to_json().contains("null"), "{}", doc.to_json());
+}
+
+#[test]
+fn markdown_keeps_quoted_code_lines_entity_hrefs_and_blank_code_spans() {
+    let quoted = RichText::from_markdown("> ```\n> a\n> b\n> ```\n").unwrap();
+    assert_eq!(quoted.text(), "a\nb");
+
+    let doc = ok(&para(&json!([
+        { "type": "link", "href": "https://a.test/?x&amp;y", "content": [text("l")] },
+        text(" "),
+        { "type": "text", "text": "   ", "styles": { "code": true } }
+    ])));
+    let back = RichText::from_markdown(&doc.to_markdown()).unwrap();
+    let mut want: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    let got: Value = serde_json::from_str(&back.to_json()).unwrap();
+    want[0]["id"] = got[0]["id"].clone();
+    assert_eq!(got, want);
+}
+
+#[test]
+fn spanned_cells_keep_their_column_in_markdown_and_text() {
+    let doc = ok(&table(&json!([
+        { "cells": [cell(&json!([text("A")]), &json!({ "rowspan": 2 })), cell(&json!([text("B")]), &json!({}))] },
+        { "cells": [cell(&json!([text("C")]), &json!({}))] },
+        { "cells": [cell(&json!([text("D")]), &json!({ "colspan": 2 }))] }
+    ])));
+    assert_eq!(doc.text(), "A\tB\n\tC\nD\t");
+    assert_eq!(
+        doc.to_markdown(),
+        "| A | B |\n| --- | --- |\n|  | C |\n| D |  |\n"
+    );
 }

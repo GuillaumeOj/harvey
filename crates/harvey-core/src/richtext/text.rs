@@ -1,7 +1,7 @@
 //! The plain text of a document, for search, export and previews. Mirrors `ui/spike/editor/serialise.ts` (ADR-006)
 //! plus the whitespace rules of `spec.md` ("Plain text").
 
-use super::model::{Block, BlockKind, InlineContent};
+use super::model::{Block, BlockKind, InlineContent, TableCell, TableContent};
 
 /// One output line and whether it is code (kept verbatim).
 struct Line {
@@ -94,11 +94,14 @@ fn push_item(lines: &mut Vec<Line>, indent: &str, marker: &str, text: &str) {
 fn block_lines(block: &Block, number: u64, indent: &str, lines: &mut Vec<Line>) {
     match &block.kind {
         BlockKind::Table { content, .. } => {
-            for row in &content.rows {
+            for row in table_grid(content) {
                 let cells: Vec<String> = row
-                    .cells
                     .iter()
-                    .map(|cell| collapse(&inline_text(&cell.content).replace(['\n', '\t'], " ")))
+                    .map(|cell| {
+                        cell.map_or_else(String::new, |cell| {
+                            collapse(&inline_text(&cell.content).replace(['\n', '\t'], " "))
+                        })
+                    })
                     .collect();
                 lines.push(Line {
                     text: format!("{indent}{}", cells.join("\t")),
@@ -131,6 +134,43 @@ fn block_lines(block: &Block, number: u64, indent: &str, lines: &mut Vec<Line>) 
             push_item(lines, indent, &marker, &text);
         }
     }
+}
+
+/// The rows of a validated table laid out on its grid: `None` where a cell above or to the left spans over the
+/// position, so every cell stays in its own column once spans are dropped.
+pub(super) fn table_grid(content: &TableContent) -> Vec<Vec<Option<&TableCell>>> {
+    // Per column: how many more rows (this one included) a cell placed above still covers.
+    let mut covered: Vec<u32> = Vec::new();
+    let mut grid = Vec::with_capacity(content.rows.len());
+    for row in &content.rows {
+        let mut out = Vec::new();
+        let mut col = 0usize;
+        let skip_covered = |col: &mut usize, out: &mut Vec<Option<&TableCell>>, covered: &[u32]| {
+            while covered.get(*col).is_some_and(|c| *c > 0) {
+                out.push(None);
+                *col += 1;
+            }
+        };
+        for cell in &row.cells {
+            skip_covered(&mut col, &mut out, &covered);
+            let span = (cell.props.colspan as usize).max(1);
+            out.push(Some(cell));
+            out.extend(std::iter::repeat_n(None, span - 1));
+            if covered.len() < col + span {
+                covered.resize(col + span, 0);
+            }
+            for slot in &mut covered[col..col + span] {
+                *slot = cell.props.rowspan;
+            }
+            col += span;
+        }
+        skip_covered(&mut col, &mut out, &covered);
+        for slot in &mut covered {
+            *slot = slot.saturating_sub(1);
+        }
+        grid.push(out);
+    }
+    grid
 }
 
 /// Trailing spaces trimmed (outside code), runs of blank lines collapsed to one, leading and trailing blank lines
