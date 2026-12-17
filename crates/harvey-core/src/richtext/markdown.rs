@@ -169,6 +169,10 @@ impl Reader {
         if self.count > MAX_BLOCKS {
             return Err(E::TOO_LARGE);
         }
+        // A paragraph, code block, quote or table inside an item at `MAX_DEPTH` would be one level deeper.
+        if self.depth() > MAX_DEPTH {
+            return Err(E::TOO_DEEP);
+        }
         for container in self.stack.iter_mut().rev() {
             if let Container::Item(item) = container {
                 item.children.push(block);
@@ -760,7 +764,7 @@ fn write_table(content: &TableContent, indent: &str, out: &mut String) {
             .cells
             .iter()
             .map(|c| {
-                inline_md(&c.content, "")
+                inline_md_in(&c.content, "", true)
                     .replace("\\\n", " ")
                     .replace('\n', " ")
             })
@@ -789,26 +793,29 @@ fn longest_run(s: &str, c: char) -> usize {
     best
 }
 
-/// Escapes text so it re-parses as the same text.
+/// Escapes text so it re-parses as the same text. Spaces and tabs at a line start are dropped: CommonMark strips them
+/// from a paragraph line anyway, and four of them would start an indented code block.
 fn escape(text: &str, at_line_start: bool) -> String {
     let mut out = String::with_capacity(text.len() + 8);
     let mut line_start = at_line_start;
-    let chars: Vec<char> = text.chars().collect();
-    for (i, &c) in chars.iter().enumerate() {
+    for c in text.chars() {
+        if line_start && matches!(c, ' ' | '\t') {
+            continue;
+        }
         let needs = match c {
             '\\' | '`' | '*' | '_' | '~' | '[' | ']' | '<' | '>' | '|' | '#' | '&' | '!' => true,
             '-' | '+' | '=' => line_start,
             // `1.` / `1)` at a line start would start an ordered list.
-            '.' | ')' => at_line_start && i > 0 && chars[..i].iter().all(char::is_ascii_digit),
+            '.' | ')' => {
+                at_line_start && !out.is_empty() && out.bytes().all(|b| b.is_ascii_digit())
+            }
             _ => false,
         };
         if needs {
             out.push('\\');
         }
         out.push(c);
-        if c != ' ' {
-            line_start = false;
-        }
+        line_start = false;
     }
     out
 }
@@ -827,7 +834,15 @@ fn wrap(text: &str, open: &str, close: &str) -> String {
     format!("{lead}{open}{trimmed}{close}{trail}")
 }
 
-fn code_span(code: &str) -> String {
+/// A code span. In a table cell its pipes are escaped: GFM splits cells before reading code spans.
+fn code_span(code: &str, table: bool) -> String {
+    let escaped;
+    let code = if table && code.contains('|') {
+        escaped = code.replace('|', "\\|");
+        escaped.as_str()
+    } else {
+        code
+    };
     let fence = "`".repeat(longest_run(code, '`') + 1);
     let pad = code.starts_with('`')
         || code.ends_with('`')
@@ -839,16 +854,16 @@ fn code_span(code: &str) -> String {
     }
 }
 
-fn run_md(run: &StyledText, at_line_start: bool) -> String {
+fn run_md(run: &StyledText, at_line_start: bool, table: bool) -> String {
     let s = run.styles;
     let body = if s.code {
-        code_span(&run.text)
+        code_span(&run.text, table)
     } else {
         escape(&run.text, at_line_start)
     };
     let mut open = String::new();
     let mut close = String::new();
-    for (on, mark) in [(s.bold, "**"), (s.italic, "_"), (s.strike, "~~")] {
+    for (on, mark) in [(s.bold, "**"), (s.italic, "*"), (s.strike, "~~")] {
         if on {
             open.push_str(mark);
             close.insert_str(0, mark);
@@ -857,8 +872,14 @@ fn run_md(run: &StyledText, at_line_start: bool) -> String {
     wrap(&body, &open, &close)
 }
 
-/// Inline content as Markdown. A line break inside becomes a hard break (`\` + newline) followed by `cont`.
+/// Inline content as Markdown. A line break inside becomes a hard break (`\` + newline) followed by `cont`; a
+/// trailing one is dropped (a hard break cannot end a block: it would re-parse as a literal `\`).
 fn inline_md(items: &[InlineContent], cont: &str) -> String {
+    inline_md_in(items, cont, false)
+}
+
+/// [`inline_md`], escaping code-span pipes when `table`.
+fn inline_md_in(items: &[InlineContent], cont: &str, table: bool) -> String {
     let mut out = String::new();
     let mut at_line_start = true;
     let push_runs = |out: &mut String, run: &StyledText, at_line_start: &mut bool| {
@@ -871,8 +892,11 @@ fn inline_md(items: &[InlineContent], cont: &str) -> String {
             if piece.is_empty() {
                 continue;
             }
-            out.push_str(&run_md(&StyledText::new(piece, run.styles), *at_line_start));
-            *at_line_start = false;
+            let md = run_md(&StyledText::new(piece, run.styles), *at_line_start, table);
+            if !md.is_empty() {
+                out.push_str(&md);
+                *at_line_start = false;
+            }
         }
     };
     for item in items {
@@ -901,6 +925,10 @@ fn inline_md(items: &[InlineContent], cont: &str) -> String {
                 at_line_start = false;
             }
         }
+    }
+    let hard_break = format!("\\\n{cont}");
+    while out.ends_with(&hard_break) {
+        out.truncate(out.len() - hard_break.len());
     }
     out
 }

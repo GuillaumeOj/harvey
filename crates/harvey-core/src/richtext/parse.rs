@@ -19,10 +19,10 @@ use super::{
 };
 use crate::LocalDate;
 
-/// The deepest JSON nesting a valid document reaches: a link run inside a table cell of a block at `MAX_DEPTH` is at
-/// `2 * MAX_DEPTH + 9`. Anything deeper is refused before serde builds a `Value` (serde's own limit is 128, and the
-/// walk below recurses once per block level).
-const MAX_JSON_NESTING: usize = 2 * MAX_DEPTH + 9;
+/// The deepest JSON nesting a valid document reaches: the `styles` of a link run inside a table cell of a block at
+/// `MAX_DEPTH` is at `2 * MAX_DEPTH + 10`. Anything deeper is refused before serde builds a `Value` (serde's own limit
+/// is 128, and the walk below recurses once per block level).
+const MAX_JSON_NESTING: usize = 2 * MAX_DEPTH + 10;
 
 /// The longest mention label, in chars.
 pub(super) const MAX_LABEL_CHARS: usize = 200;

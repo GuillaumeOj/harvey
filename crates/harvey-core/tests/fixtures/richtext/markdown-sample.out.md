@@ -2,7 +2,7 @@
 
 ## Contexte
 
-Le client **Société Alpha Fictive** a reçu une _mise en demeure_ le 3 mars. Voir [le dossier](https://exemple.test/dossier) et [@Camille Fictive](harvey://person/0b7e5c1a-0000-4000-8000-000000000001). Un lien refusé ici et du `code` ~~barré~~.
+Le client **Société Alpha Fictive** a reçu une *mise en demeure* le 3 mars. Voir [le dossier](https://exemple.test/dossier) et [@Camille Fictive](harvey://person/0b7e5c1a-0000-4000-8000-000000000001). Un lien refusé ici et du `code` ~~barré~~.
 
 ### Sous-titre trop profond
 

@@ -721,6 +721,68 @@ fn markdown_list_depth_is_limited() {
     );
     let quotes = format!("{} x\n", ">".repeat(10_000));
     assert_eq!(RichText::from_markdown(&quotes).unwrap().text(), "x");
+    // A second paragraph in an item at `MAX_DEPTH` would be a child one level deeper.
+    let mut loose: String = (0..MAX_DEPTH)
+        .map(|i| format!("{}- x\n", "  ".repeat(i)))
+        .collect();
+    loose.push_str(&format!("\n{}para\n", "  ".repeat(MAX_DEPTH)));
+    assert_eq!(
+        RichText::from_markdown(&loose).unwrap_err(),
+        RichTextError::TOO_DEEP
+    );
+}
+
+#[test]
+fn json_nesting_limit_admits_a_styled_link_in_a_table_at_max_depth() {
+    let link = json!({ "type": "link", "href": "https://a.test", "content": [
+        { "type": "text", "text": "x", "styles": { "bold": true } }
+    ] });
+    let mut v = table(&json!([{ "cells": [cell(&json!([link]), &json!({}))] }]));
+    for _ in 1..MAX_DEPTH {
+        v = json!([{ "type": "bulletListItem", "content": [], "children": v }]);
+    }
+    let doc = ok(&v);
+    assert_eq!(RichText::from_json(&doc.to_json()).unwrap(), doc);
+}
+
+#[test]
+fn markdown_round_trips_marks_breaks_and_lists() {
+    let styled = |t: &str, s: &Value| json!({ "type": "text", "text": t, "styles": s });
+    let doc = ok(&json!([
+        { "type": "paragraph", "content": [
+            text("foo"), styled("bar", &json!({ "italic": true })), text("baz")
+        ] },
+        { "type": "paragraph", "content": [
+            styled("a", &json!({ "bold": true, "italic": true })), styled("b", &json!({ "bold": true }))
+        ] },
+        { "type": "table", "content": { "rows": [{ "cells": [[styled("a|b", &json!({ "code": true }))]] }] } }
+    ]));
+    let md = doc.to_markdown();
+    let back = RichText::from_markdown(&md).unwrap();
+    let strip = |d: &RichText| -> Value {
+        let mut v: Value = serde_json::from_str(&d.to_json()).unwrap();
+        strip_ids(&mut v);
+        v
+    };
+    assert_eq!(strip(&back), strip(&doc), "{md}");
+    assert_eq!(back.text(), doc.text());
+
+    // A trailing line break is dropped, not turned into a literal backslash; leading spaces do not make code.
+    let doc = ok(&json!([
+        { "type": "paragraph", "content": [text("a\n")] },
+        { "type": "bulletListItem", "content": [text("b\n")] },
+        { "type": "paragraph", "content": [text("    pas du code")] },
+        { "type": "paragraph", "content": [text("  1. pas une liste")] }
+    ]));
+    let back = RichText::from_markdown(&doc.to_markdown()).unwrap();
+    assert_eq!(back.text(), "a\n- b\npas du code\n1. pas une liste");
+    assert!(
+        back.blocks()
+            .iter()
+            .all(|b| !matches!(b.kind, BlockKind::CodeBlock { .. })),
+        "{}",
+        doc.to_markdown()
+    );
 }
 
 #[test]
