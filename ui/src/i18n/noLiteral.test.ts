@@ -14,9 +14,7 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
 const ATTRIBUTES = new Set(["aria-label", "title", "placeholder", "alt", "aria-description"]);
 const HAS_LETTER = /\p{L}/u;
 
-/**
- * Files still on the pre-shell scaffold; the shell task (#40, task 5) replaces `App.tsx` and deletes this entry.
- */
+/** TODO(#40 shell task): `App.tsx` is the pre-shell scaffold; the shell task replaces it and deletes this entry. */
 const LEGACY = new Set(["App.tsx"]);
 
 function sourceFiles(dir: string): string[] {

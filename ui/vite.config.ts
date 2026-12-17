@@ -4,6 +4,9 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+// Date formatting tests assume the cabinet's zone (DST included); fixed before vitest forks its workers.
+process.env.TZ = "Europe/Paris";
+
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 /** Exact BlockNote versions pinned in package.json, shown in the spike's self-test report (#29). */

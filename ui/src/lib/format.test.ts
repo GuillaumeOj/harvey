@@ -166,3 +166,39 @@ describe("weeks", () => {
     expect(todayLocalDate()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
+
+describe("Europe/Paris (fixed by the vitest config)", () => {
+  it("shows winter and summer offsets", () => {
+    expect(formatDateTime(asUtcInstant("2026-01-15T13:05:00Z"))).toBe("15/01/2026 14:05");
+    expect(formatDateTime(asUtcInstant("2026-07-15T13:05:00Z"))).toBe("15/07/2026 15:05");
+  });
+
+  it("jumps over the spring-forward gap (last Sunday of March, 2026-03-29)", () => {
+    expect(formatTime(asUtcInstant("2026-03-29T00:59:00Z"))).toBe("01:59");
+    expect(formatTime(asUtcInstant("2026-03-29T01:00:00Z"))).toBe("03:00");
+  });
+
+  it("repeats the hour on fall-back (last Sunday of October, 2026-10-25)", () => {
+    expect(formatTime(asUtcInstant("2026-10-25T00:30:00Z"))).toBe("02:30");
+    expect(formatTime(asUtcInstant("2026-10-25T01:30:00Z"))).toBe("02:30");
+    expect(formatTime(asUtcInstant("2026-10-25T02:00:00Z"))).toBe("03:00");
+  });
+
+  it("moves the date across local midnight (23:59 / 00:00)", () => {
+    expect(formatDateTime(asUtcInstant("2026-11-27T22:59:00Z"))).toBe("27/11/2026 23:59");
+    expect(formatDateTime(asUtcInstant("2026-11-27T23:00:00Z"))).toBe("28/11/2026 00:00");
+    expect(formatDateTime(asUtcInstant("2026-06-30T22:00:00Z"))).toBe("01/07/2026 00:00");
+  });
+
+  it("reads today's date from the local clock around midnight and DST days", () => {
+    expect(todayLocalDate(new Date("2026-11-27T22:59:00Z"))).toBe("2026-11-27");
+    expect(todayLocalDate(new Date("2026-11-27T23:00:00Z"))).toBe("2026-11-28");
+    expect(todayLocalDate(new Date("2026-03-28T23:30:00Z"))).toBe("2026-03-29");
+  });
+
+  it("keeps a LocalDate untouched by the zone", () => {
+    expect(formatDate(asLocalDate("2026-03-29"))).toBe("29/03/2026");
+    expect(startOfWeek(asLocalDate("2026-03-30"))).toBe("2026-03-30");
+    expect(startOfWeek(asLocalDate("2026-10-26"))).toBe("2026-10-26");
+  });
+});
