@@ -59,7 +59,14 @@ export default defineConfig(({ mode }) => ({
       // `spike/` (the BlockNote spike, #29) is outside the coverage scope on purpose: it is a dev-only test bench
       // that is never shipped. Its paste filter and serialiser still have Vitest tests (`spike/**/*.test.ts`).
       include: ["src/**"],
-      exclude: ["src/bindings.ts", "src/components/ui/**", "src/main.tsx", "src/test/**", "src/**/*.css"],
+      exclude: [
+        "src/bindings.ts",
+        "src/components/ui/**",
+        "src/main.tsx",
+        "src/test/**",
+        "src/**/*.css",
+        "src/**/*.md",
+      ],
       thresholds: { lines: 90, statements: 90, functions: 90, branches: 90 },
     },
   },

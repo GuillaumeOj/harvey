@@ -3,5 +3,11 @@
   "identifier": "main",
   "description": "Main window: the app commands it owns, plus event listening.",
   "windows": ["main"],
-  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "allow-app-info"]
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-app-info",
+    "allow-app-quit",
+    "allow-app-ready"
+  ]
 }

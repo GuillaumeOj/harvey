@@ -92,7 +92,7 @@ impl Db {
         let reader = SqlitePoolOptions::new()
             .max_connections(config.reader_connections.max(1))
             .acquire_timeout(config.busy_timeout)
-            .connect_with(connect_options(&path, config.busy_timeout).pragma("query_only", "ON"))
+            .connect_with(read_only_options(&path, config.busy_timeout))
             .await;
         let reader = match reader {
             Ok(r) => r,
@@ -160,6 +160,20 @@ impl Db {
     }
 }
 
+/// A dedicated read-only pool of one connection on the database of `data_dir`, with the same options as the [`Db`]
+/// pools (pragmas, busy timeout) plus `query_only`. It is separate from every `Db`'s reader pool, so a long-lived
+/// consumer (the change feed of Harvey.app) never takes a reader away from the services. It never creates the file.
+pub async fn read_only_pool(
+    data_dir: &DataDir,
+    busy_timeout: Duration,
+) -> Result<SqlitePool, DbError> {
+    Ok(SqlitePoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(busy_timeout)
+        .connect_with(read_only_options(&data_dir.database(), busy_timeout))
+        .await?)
+}
+
 /// The single place that builds connection options. A future SQLCipher `PRAGMA key` (§1.4) goes here, as the
 /// first pragma, so every connection of both pools gets it.
 fn connect_options(path: &Path, busy_timeout: Duration) -> SqliteConnectOptions {
@@ -170,6 +184,11 @@ fn connect_options(path: &Path, busy_timeout: Duration) -> SqliteConnectOptions 
         .foreign_keys(true)
         .synchronous(SqliteSynchronous::Normal)
         .busy_timeout(busy_timeout)
+}
+
+/// The reader options: [`connect_options`] with `query_only`, so a write through them fails.
+fn read_only_options(path: &Path, busy_timeout: Duration) -> SqliteConnectOptions {
+    connect_options(path, busy_timeout).pragma("query_only", "ON")
 }
 
 /// App role: directory 0700 and an empty file 0600 so the WAL and SHM files inherit owner-only access.

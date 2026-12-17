@@ -4,10 +4,26 @@
 
 import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 import type { InvokeOptions } from "@tauri-apps/api/core";
+import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
 	appInfo: (options?: InvokeOptions) => typedError<AppInfo, AppError>(__TAURI_INVOKE("app_info", undefined, options)),
+	/**
+	 *  Quits the app. The startup error screen's « Quitter »: the `main` window has no `core:window:allow-close`, so the
+	 *  UI asks the backend instead of widening the core permissions.
+	 */
+	appQuit: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("app_quit", undefined, options)),
+	/**
+	 *  Waits for startup to finish. `Ok` once the database is open, migrated and the change feed runs; otherwise the
+	 *  error that stopped startup. Idempotent: every call returns the same result.
+	 */
+	appReady: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("app_ready", undefined, options)),
+};
+
+/** Events */
+export const events = {
+	entityChanged: makeEvent<EntityChanged, EntityChanged>("entity-changed"),
 };
 
 /* Types */
@@ -27,6 +43,21 @@ export type AppInfo = {
  */
 export type BuildChannel = "dev" | "release";
 
+/**
+ *  Rows of `change_log` were written. One event per `(entity, source)` group of a poll, or one wildcard
+ *  (`entity` `"*"`, `ids` empty) meaning "anything may have changed: refetch everything".
+ */
+export type EntityChanged = {
+	/**  The `change_log.entity` name (`"person"`, `"matter"`, …), or `"*"` for a wildcard. */
+	entity: string,
+	/**  The unique `change_log.entity_id` values of the group, in first-seen order. Empty for a wildcard. */
+	ids: string[],
+	source: EntitySource,
+};
+
+/**  The `change_log.source` of a change: who made it. */
+export type EntitySource = "app" | "mcp" | "widget";
+
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {
     try {
@@ -35,4 +66,29 @@ async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; dat
         if (e instanceof Error) throw e;
         return { status: "error", error: e as any };
     }
+}
+
+type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
+
+type EventEmitTo<T> = [T] extends [null] ? (target: __TAURI_EVENT.EventTarget | string) => Promise<void> : (target: __TAURI_EVENT.EventTarget | string, payload: T) => Promise<void>;
+
+function makeEvent<TListen, TEmit = TListen>(name: string, serialize?: (payload: TEmit) => unknown, deserialize?: (payload: any) => TListen) {
+    const mapEvent = (cb: __TAURI_EVENT.EventCallback<TListen>) => (event: __TAURI_EVENT.Event<any>) => cb({ ...event, payload: deserialize ? deserialize(event.payload) : event.payload });
+    const mapPayload = (payload: TEmit) => serialize ? serialize(payload) : payload;
+
+    const base = {
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => __TAURI_EVENT.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => __TAURI_EVENT.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    };
+
+    const fn = (target: import("@tauri-apps/api/webview").Webview | import("@tauri-apps/api/window").Window) => ({
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => target.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => target.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    });
+
+    return Object.assign(fn, base);
 }

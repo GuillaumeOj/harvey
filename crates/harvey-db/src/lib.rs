@@ -19,7 +19,7 @@ mod text_value;
 pub mod time;
 pub mod tx;
 
-pub use connect::{Db, DbConfig, OpenRole, OpenStatus};
+pub use connect::{Db, DbConfig, OpenRole, OpenStatus, read_only_pool};
 pub use error::DbError;
 #[cfg(feature = "migrate")]
 pub use maintenance::MaintenanceHooks;
