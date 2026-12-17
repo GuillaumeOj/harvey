@@ -38,6 +38,22 @@ export function isAllowedHref(href: string | null | undefined): boolean {
   return (ALLOWED_LINK_SCHEMES as readonly string[]).includes(scheme);
 }
 
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+/**
+ * BlockNote's `links.isValidLink`. Its autolink, Markdown-like paste rule and link-on-paste call it with the text they
+ * matched (`www.exemple.fr`, `nom@exemple.fr`), not with the href they then store (linkify adds `https:` or
+ * `mailto:`), so a value without a scheme is judged as the `https:` URL it becomes. A value with a scheme, or a path,
+ * goes through `isAllowedHref` alone. Whatever this accepts, the link guard still removes a stored href that
+ * `isAllowedHref` refuses.
+ */
+export function isValidLinkValue(value: string): boolean {
+  if (isAllowedHref(value)) return true;
+  const text = value.trim();
+  if (!text || HAS_SCHEME.test(text) || text.startsWith("/")) return false;
+  return isAllowedHref(`https://${text}`);
+}
+
 // --- Load time: the document JSON -------------------------------------------------------------------------------
 
 type JsonObject = Record<string, unknown>;

@@ -255,6 +255,42 @@ describe("drops", () => {
     expect(editor.document).toHaveLength(1);
   });
 
+  it("with two editors, a drop on one is judged and announced by that editor, not the other", () => {
+    const first = makeEditor();
+    const second = makeEditor();
+    const firstDom = first.prosemirrorView?.dom;
+    const secondDom = second.prosemirrorView?.dom;
+    if (!firstDom || !secondDom) throw new Error("no view");
+    const onFirst = vi.fn();
+    const onSecond = vi.fn();
+    firstDom.addEventListener(DROP_BLOCKED_EVENT, onFirst);
+    secondDom.addEventListener(DROP_BLOCKED_EVENT, onSecond);
+    const view = first.prosemirrorView;
+    if (!view) throw new Error("no view");
+
+    // A Finder drop on the first editor: blocked, announced on the first editor only.
+    expect(dispatchTransfer(first, "drop", {}, ["Files"]).defaultPrevented).toBe(true);
+    expect(onFirst).toHaveBeenCalledTimes(1);
+    expect(onSecond).not.toHaveBeenCalled();
+
+    // Text that starts with file:// dragged inside the first editor is not a Finder drop for the second one either.
+    // The drop then reaches ProseMirror, whose drop position needs layout (none in jsdom): no position, no insertion.
+    const elementFromPoint = vi.fn(() => null);
+    Object.defineProperty(document, "elementFromPoint", { value: elementFromPoint, configurable: true });
+    view.dragging = { slice: view.state.doc.slice(0, 0), move: true };
+    try {
+      const event = dispatchTransfer(first, "drop", { "text/plain": "file:///Users/x/a.pdf" });
+      expect(onFirst).toHaveBeenCalledTimes(1);
+      expect(onSecond).not.toHaveBeenCalled();
+      // Nobody cancelled it: ProseMirror got the drop.
+      expect(event.defaultPrevented).toBe(false);
+      expect(elementFromPoint).toHaveBeenCalled();
+    } finally {
+      view.dragging = null;
+      Reflect.deleteProperty(document, "elementFromPoint");
+    }
+  });
+
   it("cancels a file drop outside the editor (WebKit would navigate) and its dragover, not other drops", () => {
     makeEditor();
     const outside = document.createElement("header");

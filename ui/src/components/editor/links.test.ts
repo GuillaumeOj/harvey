@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { makeEditor, unmountEditors } from "@/test/editor";
-import { ALLOWED_LINK_SCHEMES, isAllowedHref, sanitizeDocumentLinks } from "./links";
+import { ALLOWED_LINK_SCHEMES, isAllowedHref, isValidLinkValue, sanitizeDocumentLinks } from "./links";
 
 afterEach(unmountEditors);
 
@@ -14,6 +14,29 @@ describe("ALLOWED_LINK_SCHEMES", () => {
     for (const href of ["http://x.test", "javascript:alert(1)", "data:text/html,x", "/rel", "", null, undefined]) {
       expect(isAllowedHref(href), String(href)).toBe(false);
     }
+  });
+});
+
+describe("isValidLinkValue (BlockNote's isValidLink)", () => {
+  it("accepts allowed hrefs and the scheme-less text autolink turns into https or mailto", () => {
+    for (const value of ["https://ok.test", "mailto:a@b.test", "www.exemple.fr", "exemple.fr/page", "nom@exemple.fr"]) {
+      expect(isValidLinkValue(value), value).toBe(true);
+    }
+  });
+
+  it("refuses other schemes, paths and empty values", () => {
+    for (const value of ["http://x.test", "javascript:alert(1)", "file:///x", "/rel", "//x.test", "", "  "]) {
+      expect(isValidLinkValue(value), value).toBe(false);
+    }
+  });
+
+  it("pasting a bare domain as text links it as https", () => {
+    const editor = makeEditor({}, [{ type: "paragraph", content: "" }]);
+    const first = editor.document[0];
+    if (!first) throw new Error("no block");
+    editor.setTextCursorPosition(first, "end");
+    editor.pasteText("voir www.exemple.fr");
+    expect(JSON.stringify(editor.document)).toContain('"href":"https://www.exemple.fr"');
   });
 });
 

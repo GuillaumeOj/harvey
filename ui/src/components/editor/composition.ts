@@ -40,7 +40,10 @@ export type CompositionGate<T> = {
   start: () => void;
   /** Ends a composition (what `compositionend` does). */
   end: () => void;
-  /** Cancels a pending settle and forgets the deferred value. */
+  /**
+   * Cancels a pending settle and forgets the deferred value. A change the composition made is emitted now (once), so
+   * unmounting right after `compositionend` loses no text; the gate is then idle (not composing).
+   */
   dispose: () => void;
 };
 
@@ -121,6 +124,13 @@ export function createCompositionGate<T, S>(options: CompositionGateOptions<T, S
     dispose() {
       cancelSettle();
       deferred = NOTHING;
+      composing = false;
+      start = undefined;
+      // The text a composition typed must not be lost when the editor goes away before it settled.
+      if (changed) {
+        changed = false;
+        options.emit();
+      }
     },
   };
   return gate;

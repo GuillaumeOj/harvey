@@ -122,6 +122,20 @@ describe("composition gate", () => {
     expect(apply).toHaveBeenCalledTimes(1);
   });
 
+  it("dispose before the composition settled emits its text once and leaves the gate idle", () => {
+    const { events, gate, type } = setup();
+    gate.start();
+    type("か");
+    gate.applyOrDefer("remote");
+    gate.end();
+    gate.dispose();
+    expect(events).toEqual(["emit:abcか"]);
+    expect(gate.composing).toBe(false);
+    vi.runAllTimers();
+    expect(events).toEqual(["emit:abcか"]);
+    expect(gate.applyOrDefer("next")).toBe("applied");
+  });
+
   it("attach listens to compositionstart / compositionend and the cleanup stops it", () => {
     const { events, gate, type } = setup();
     const target = document.createElement("div");

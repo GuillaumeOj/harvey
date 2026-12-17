@@ -178,6 +178,12 @@ function isInternalDrag(dom: HTMLElement): boolean {
   return false;
 }
 
+/** True when `node` is inside one of this window's editors. */
+function isInAnyEditor(node: Node): boolean {
+  for (const view of liveViews) if (view.dom.contains(node)) return true;
+  return false;
+}
+
 /** A `blocknote/html` drop no editor of this window started: another app put that type on the drag. */
 export function isForeignEditorDrop(data: DropData | null | undefined): boolean {
   return Boolean(data && Array.from(data.types).includes("blocknote/html") && !editorDragInProgress());
@@ -239,7 +245,11 @@ export function createPasteGuard(onSanitised: OnSanitised = () => {}) {
         "drop",
         (event) => {
           if (!dom.isConnected || event.defaultPrevented) return;
-          const inEditor = event.target instanceof Node && dom.contains(event.target);
+          const target = event.target instanceof Node ? event.target : null;
+          const inEditor = target !== null && dom.contains(target);
+          // A drop on another editor of the window is that editor's to judge (its own listeners know whether it is
+          // an internal drag, and the blocked-drop event must reach its DOM): stopping it here would hide it.
+          if (!inEditor && target !== null && isInAnyEditor(target)) return;
           // BlockNote's side menu listens on the document: a foreign editor payload is stopped before it, here.
           if (inEditor && isForeignEditorDrop(event.dataTransfer)) blockDrop(event, dom);
           // In the editor, the editor's own listener knows whether it is an internal drag.

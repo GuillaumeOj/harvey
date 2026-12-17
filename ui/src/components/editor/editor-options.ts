@@ -2,7 +2,7 @@
  * The options every Harvey editor is created with: the schema, the French dictionary, the link policy, the paste
  * sanitiser and its guards. `RichTextEditor` and the tests build their editors from here, so both run the same editor.
  */
-import { createLinkGuard, isAllowedHref } from "./links";
+import { createLinkGuard, isValidLinkValue } from "./links";
 import { blockNoteFr } from "./locale/fr";
 import { createPasteGuard, createPasteHandler, type OnSanitised } from "./paste/handler";
 import { createPropGuard } from "./prop-guard";
@@ -19,8 +19,8 @@ export function createEditorOptions(handlers: EditorOptionsHandlers = {}) {
   return {
     schema: harveySchema,
     dictionary: blockNoteFr,
-    // ⌘K, the toolbar, autolink and parse rules refuse any other scheme.
-    links: { isValidLink: (href: string) => isAllowedHref(href) },
+    // ⌘K, the toolbar, autolink and parse rules refuse any other scheme (bare `www.…` / `nom@…` autolink as https / mailto).
+    links: { isValidLink: isValidLinkValue },
     tables: { headers: true },
     pasteHandler: createPasteHandler(handlers.onSanitised),
     extensions: [
