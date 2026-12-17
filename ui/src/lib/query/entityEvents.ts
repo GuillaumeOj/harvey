@@ -32,7 +32,9 @@ export function onEntityChanged(listener: (e: EntityChanged) => void): () => voi
 /** The root keys to invalidate for an event; `null` means everything. */
 export function rootsFor(e: EntityChanged): string[] | null {
   if (e.entity === WILDCARD) return null;
-  return [...new Set([e.entity, ...DEFAULT_DERIVED, ...(Object.hasOwn(DERIVED, e.entity) ? DERIVED[e.entity] : [])])];
+  return [
+    ...new Set([e.entity, ...DEFAULT_DERIVED, ...(Object.hasOwn(DERIVED, e.entity) ? (DERIVED[e.entity] ?? []) : [])]),
+  ];
 }
 
 /** Collects events for 100 ms, then invalidates once. Returns `{ push, cancel }`. */
