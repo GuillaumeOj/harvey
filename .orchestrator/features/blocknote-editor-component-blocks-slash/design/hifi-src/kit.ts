@@ -15,7 +15,7 @@ export const NOTE_COLORS: Record<string, { label: string; fg: string; bg: string
 
 export type Variant = "doc" | "compact";
 export const body = (v: Variant) => (v === "doc" ? ts("note-corps") : ts("corps"));
-const bold = (v: Variant) => (v === "doc" ? { fontWeight: 600 } : { fontWeight: 600 });
+const bold = (_v: Variant) => ({ fontWeight: 600 });
 const MEASURE = 680; // --texte-note-corps-largeur-max
 
 // ---------- rich text ----------
@@ -27,7 +27,7 @@ export const rich = (segs: (Seg | string)[], base: ReturnType<typeof ts>, o: { w
     if (s.caret) { out.push(Rect({ name: "curseur", w: 1, h: base.lineHeightPx - 4, fill: "texte/principal" })); continue; }
     const words = s.code ? [s.t] : (s.t.match(/\S+\s*|\s+/g) ?? []);
     for (const w of words) {
-      let style = s.code ? ts("mono", { lineHeightPx: base.lineHeightPx, fontSize: base.fontSize > 13 ? 15 : 12 }) : { ...base };
+      let style = s.code ? ts("mono", { lineHeightPx: base.lineHeightPx, fontSize: base.fontSize > 13 ? Math.round(base.fontSize * 0.85) : ts("mono").fontSize }) : { ...base }; // inline code: 0.85em in the document, the mono token in compact
       if (s.b) style = { ...style, ...bold("doc") };
       const color = s.link ? "marque/primaire" : s.fg ? NOTE_COLORS[s.fg].fg : (o.color ?? "texte/principal");
       const t = T((s.code ? w.replace(/ /g, "\u00a0") : w).replace(/\s+$/, "\u00a0"), style, color, { deco: s.link || s.u ? "UNDERLINE" : s.s ? "STRIKETHROUGH" : undefined, italic: s.i });
