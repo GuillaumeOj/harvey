@@ -26,7 +26,10 @@ harvey-db = { workspace = true }
 harvey-swift-bridge = { workspace = true }
 paste = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 specta = { workspace = true }
+# `Unknown`: the TypeScript type of `settings_update`'s JSON value.
+specta-typescript = { workspace = true }
 # Default features only: never `devtools`, and no `tauri-plugin-*` crate (§6.10) except the e2e-only one below.
 tauri = { workspace = true }
 tauri-plugin-wdio-webdriver = { workspace = true, optional = true }
@@ -37,10 +40,10 @@ sqlx = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+# `MemoryDeviceStore` for the settings command tests.
+harvey-core = { workspace = true, features = ["migrate", "test-util"] }
 tempfile = { workspace = true }
 # Bindings are exported by a test only, never at app start-up.
-serde_json = { workspace = true }
-specta-typescript = { workspace = true }
 tauri-specta = { workspace = true, features = ["typescript"] }
 
 [build-dependencies]

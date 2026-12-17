@@ -25,7 +25,7 @@ pub mod startup;
 pub use commands::BuildChannel;
 pub use error::AppError;
 use harvey_core::telemetry;
-use harvey_db::DataDir;
+use harvey_db::{DataDir, LocalDir};
 use startup::{LockError, Startup};
 use tauri::webview::NewWindowResponse;
 use tauri::{App, AppHandle, Manager, WebviewWindowBuilder};
@@ -79,8 +79,8 @@ pub fn run() {
         .manage(startup)
         .setup(move |app| {
             specta.mount_events(app);
-            if let Some(data_dir) = data_dir {
-                spawn_boot(app.handle().clone(), data_dir);
+            if let Some((data_dir, local_dir)) = data_dir {
+                spawn_boot(app.handle().clone(), data_dir, local_dir);
             }
             // At once: migrations may take a while, the UI shows a loading state until `app_ready` answers.
             create_main_window(app)?;
@@ -90,9 +90,9 @@ pub fn run() {
         .expect("error while running Harvey");
 }
 
-/// Resolves the data directory and takes the app lock. Returns the directory only when [`startup::boot`] must run;
-/// otherwise the [`Startup`] already holds the error the window will show.
-fn prepare_startup() -> (Startup, Option<DataDir>) {
+/// Resolves the data and device-local directories and takes the app lock. Returns them only when [`startup::boot`]
+/// must run; otherwise the [`Startup`] already holds the error the window will show.
+fn prepare_startup() -> (Startup, Option<(DataDir, LocalDir)>) {
     let failed = |e: &harvey_db::DbError, what: &str| {
         let error = AppError::from_startup(e);
         tracing::error!(kind = %error, "{what} unavailable");
@@ -102,8 +102,12 @@ fn prepare_startup() -> (Startup, Option<DataDir>) {
         Ok(data_dir) => data_dir,
         Err(e) => return failed(&e, "data directory"),
     };
+    let local_dir = match LocalDir::resolve() {
+        Ok(local_dir) => local_dir,
+        Err(e) => return failed(&e, "local directory"),
+    };
     match startup::take_app_lock(&data_dir) {
-        Ok(lock) => (Startup::pending(lock), Some(data_dir)),
+        Ok(lock) => (Startup::pending(lock), Some((data_dir, local_dir))),
         Err(LockError::Held) => {
             tracing::info!("another instance holds the app lock");
             std::process::exit(0);
@@ -114,7 +118,7 @@ fn prepare_startup() -> (Startup, Option<DataDir>) {
 
 /// Runs [`startup::boot`] on the Tauri async runtime and stores its result in the managed [`Startup`]. A panic in
 /// the sequence is stored as `Internal`, so `app_ready` never waits forever.
-fn spawn_boot(app: AppHandle, data_dir: DataDir) {
+fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
     tauri::async_runtime::spawn(async move {
         let emitter = app.clone();
         let emit = move |event: EntityChanged| {
@@ -122,8 +126,13 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir) {
                 tracing::warn!("entity_changed could not be emitted");
             }
         };
-        let booted =
-            tauri::async_runtime::spawn(startup::boot(data_dir, change_feed::PERIOD, emit)).await;
+        let booted = tauri::async_runtime::spawn(startup::boot(
+            data_dir,
+            local_dir.local_settings(),
+            change_feed::PERIOD,
+            emit,
+        ))
+        .await;
         let result = booted.unwrap_or_else(|_| {
             tracing::error!("startup task panicked");
             Err(AppError::Internal)

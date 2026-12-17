@@ -19,6 +19,13 @@ export const commands = {
 	 *  error that stopped startup. Idempotent: every call returns the same result.
 	 */
 	appReady: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("app_ready", undefined, options)),
+	/**  The exposed settings named in `keys` (all of them when `None`), defaults filled. */
+	settingsGet: (keys: string[] | null, options?: InvokeOptions) => typedError<SettingsValues_Serialize, AppError>(__TAURI_INVOKE("settings_get", { keys }, options)),
+	/**
+	 *  Writes an exposed setting. A device-scoped one is not in `change_log`, so the poller cannot see it: emit
+	 *  `entity_changed` here so every window refreshes.
+	 */
+	settingsUpdate: (key: string, value: JsonValue, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings_update", { key, value }, options)),
 };
 
 /** Events */
@@ -57,6 +64,27 @@ export type EntityChanged = {
 
 /**  The `change_log.source` of a change: who made it. */
 export type EntitySource = "app" | "mcp" | "widget";
+
+/**
+ *  A JSON value from the webview. `serde_json::Value` cannot be exported (its numbers include `i64`), and the
+ *  service checks the type of each key anyway, so TypeScript sees `unknown`.
+ */
+export type JsonValue = unknown;
+
+/**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
+export type SettingsValues = SettingsValues_Serialize | SettingsValues_Deserialize;
+
+/**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
+export type SettingsValues_Deserialize = {
+	/**  The widget shows only matter references, never client names (FR-84). Behaviour lands with #86. */
+	"widget.reference_only"?: boolean | null,
+};
+
+/**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
+export type SettingsValues_Serialize = {
+	/**  The widget shows only matter references, never client names (FR-84). Behaviour lands with #86. */
+	"widget.reference_only"?: boolean,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

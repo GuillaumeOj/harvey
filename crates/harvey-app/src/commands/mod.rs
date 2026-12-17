@@ -4,6 +4,7 @@
 mod alias;
 mod app;
 mod names;
+mod settings;
 mod startup;
 
 pub use app::{AppInfo, BuildChannel};
@@ -25,7 +26,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             .commands(collect_commands![
                 app::app_info,
                 app::app_quit,
-                startup::app_ready
+                startup::app_ready,
+                settings::settings_get,
+                settings::settings_update
             ])
             .events(collect_events![crate::events::EntityChanged]),
     )
@@ -128,6 +131,10 @@ mod tests {
         let ts = render_bindings(&specta_builder());
         for needle in [
             "appReady: ",
+            "settingsGet: ",
+            "settingsUpdate: ",
+            "export type SettingsValues = ",
+            "\"widget.reference_only\"?: boolean",
             "export type EntityChanged = ",
             "export type EntitySource = \"app\" | \"mcp\" | \"widget\"",
             "entityChanged: makeEvent<EntityChanged, EntityChanged>(\"entity-changed\")",

@@ -18,7 +18,7 @@ The home directory comes from the password database, never `$HOME`. A directory 
 The Team ID and `dev-ids` are explained in [`dev-setup.md`](dev-setup.md). Next to `harvey.sqlite` the type gives the paths of
 `maintenance.lock`, `harvey-app.lock`, `snapshots/` and `high-water-mark.json`. Only `maintenance.lock` is created
 so far, by the [maintenance holder](#maintenance-lock-and-generation); nothing creates the others yet.
-`LocalDir` (`HARVEY_LOCAL_DIR`, else `~/Library/Application Support/com.harvey[.dev]/`) holds device-local settings.
+`LocalDir` (`HARVEY_LOCAL_DIR`, else `~/Library/Application Support/com.harvey[.dev]/`) holds device-local settings: `local.json` ([Settings](#settings)).
 
 ## Opening it
 
@@ -276,3 +276,51 @@ child's stdin to make it call `finish()`, or kills it with `SIGKILL`.
 The multi-process concurrency harness (#38) checks the whole picture with real writer processes on one file: three
 writers at once, a long reader, a migration and a restore stand-in under the lock with clients connected, and a writer
 killed inside its transaction. See [testing-concurrency.md](testing-concurrency.md).
+
+## Settings
+
+Every setting is declared once in `crates/harvey-core/src/settings/registry.rs`, with the `settings!` macro: a key
+(`domain.name`, `[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*`), a Rust type, a default, a scope, an exposure and an optional
+validator. The macro generates a typed handle per key (`WIDGET_REFERENCE_ONLY: Setting<bool>`), the type-erased
+`REGISTRY` and `SettingsValues`: one optional field per `Ui` key, serde-renamed to the dotted key, exported to
+TypeScript. Features add their keys to that table.
+
+| Scope | Stored in | `change_log` | Restored with a backup |
+| --- | --- | --- | --- |
+| `Shared` | the `settings` table (`key`, `value_json`, audit columns) | yes | yes |
+| `Device` | `local.json` in `LocalDir` | no | no |
+
+`Ui` settings are readable and writable by the webview (`settings_get` / `settings_update`); `Internal` ones by Rust
+only. `harvey-core::settings::SettingsService` does both scopes. Only Harvey.app may write (another actor source is
+`PermissionDenied`), and only Harvey.app builds the service with the file store: `harvey-mcp` and the widget never
+read `local.json`.
+
+**Reads.** No row (or no key in `local.json`) gives the default. A stored value that no longer decodes into the
+type or fails its validator also gives the default, with a warning that names the key only, never the value. Rows
+whose key is not declared are ignored and left in place.
+
+**Shared writes.** One `ctx.write` transaction: read the row, upsert it (`updated_at` via `tx.touch`,
+`created_by` / `updated_by` = the actor), then `tx.record` with entity `settings`, `entity_id` = the key, sides
+`{"value": …}`: `Change::create` for the first write, `Change::update` after. Writing the value already in effect
+(the stored one, or the default when there is no row) is a no-op: no row, no `change_log`, no event. The comparison
+runs before the transaction, because a write transaction must record a change. Defaults are never written.
+
+**`local.json`.** `harvey_db::LocalSettingsFile` does the I/O, `harvey-core` implements `DeviceStore` on it.
+
+- Format: `{ "version": 1, "values": { "<key>": <value> } }`. A rewrite keeps unknown keys in `values`, unknown
+  top-level fields and a higher `version` (a newer Harvey's file is read key by key).
+- Missing file: every value is its default. The directory is created `0700`, the file is written `0600`.
+- Atomic write: a temp file `local.json.tmp-<pid>-<n>` (`0600`) in the same directory, `fsync`, `rename`, then
+  `fsync` of the directory. A crash leaves the old file whole; a leftover temp file is never read.
+- A file that cannot be read or parsed (not JSON, not an object, `values` not an object) is renamed to
+  `local.json.corrupt-<UTC timestamp>`, logged without its contents, and read as empty. Write failures are
+  `CoreError::Storage`.
+- `SettingsService` loads the file once, lazily, and keeps it in memory. Writes are read-modify-save under a mutex;
+  the cache changes only after a successful save.
+
+**Why device writes are not in `change_log`.** `change_log` describes the shared data: the change poller turns it into
+`entity_changed` events, MCP undo reads it, and it is restored with the database. Device settings are none of these.
+They belong to one Mac (window frame, local preferences), must survive a restore of the database unchanged, and are
+not data an MCP client may undo. Logging them would make a restore bring back another Mac's values, or an undo
+change this Mac's window. Harvey.app emits `entity_changed { entity: "settings" }` itself after a device write, so
+every window still refreshes.

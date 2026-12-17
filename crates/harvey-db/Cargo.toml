@@ -32,6 +32,7 @@ required-features = ["migrate"]
 jiff = { workspace = true }
 libc = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 specta = { workspace = true }
 sqlx = { workspace = true, features = ["macros"] }
 thiserror = { workspace = true }
@@ -42,7 +43,6 @@ uuid = { workspace = true }
 # Self dependency: `cargo test -p harvey-db` runs (and covers) the migration tests without `--features migrate`.
 harvey-db = { path = ".", features = ["migrate", "maintenance-holder", "test-util"] }
 proptest = { workspace = true }
-serde_json = { workspace = true }
 specta-typescript = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true, features = ["rt", "macros", "sync", "time"] }
