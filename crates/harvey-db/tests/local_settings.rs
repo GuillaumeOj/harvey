@@ -176,6 +176,24 @@ fn a_leftover_temp_file_never_breaks_load() {
 }
 
 #[test]
+fn a_leftover_temp_file_with_this_pid_never_breaks_save() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("local.json");
+    let file = LocalSettingsFile::new(&path);
+    // A crashed run that had this pid (pid reuse) left temp files with every low counter.
+    for n in 0..64 {
+        fs::write(
+            tmp.path()
+                .join(format!("local.json.tmp-{}-{n}", std::process::id())),
+            b"{ \"vers",
+        )
+        .unwrap();
+    }
+    file.save(&map(json!({ "a.b": 1 }))).unwrap();
+    assert_eq!(file.load(NOW).unwrap(), map(json!({ "a.b": 1 })));
+}
+
+#[test]
 fn save_into_a_read_only_dir_fails_and_keeps_the_previous_file() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("local.json");

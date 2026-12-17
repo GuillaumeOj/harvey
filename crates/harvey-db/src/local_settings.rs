@@ -138,11 +138,16 @@ impl LocalSettingsFile {
     }
 
     /// Temp file (`0600`) → write → `fsync` → `rename` → `fsync` the directory. The temp file is removed on failure.
+    /// The `rename` is the commit point: once it succeeds the new file is in place, so a failing directory `fsync` is
+    /// logged, not returned (an error would tell the caller the previous file is intact when it is not).
     fn write_atomic(&self, bytes: &[u8]) -> io::Result<()> {
         let dir = self.dir();
         DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
         let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
         let tmp = self.sibling(&format!("tmp-{}-{n}", std::process::id()));
+        // No live process shares this pid and counter: a file already there is a crashed run's leftover (pid reuse),
+        // which would make `create_new` fail.
+        let _ = fs::remove_file(&tmp);
         let result = (|| {
             let mut file = OpenOptions::new()
                 .write(true)
@@ -151,13 +156,15 @@ impl LocalSettingsFile {
                 .open(&tmp)?;
             file.write_all(bytes)?;
             file.sync_all()?;
-            fs::rename(&tmp, &self.path)?;
-            File::open(dir)?.sync_all()
+            fs::rename(&tmp, &self.path)
         })();
         if result.is_err() {
-            // Already renamed (only the directory fsync failed) or never created: nothing to clean up then.
             let _ = fs::remove_file(&tmp);
+            return result;
         }
-        result
+        if File::open(dir).and_then(|d| d.sync_all()).is_err() {
+            crate::log("local settings directory fsync failed after the rename");
+        }
+        Ok(())
     }
 }
