@@ -30,13 +30,14 @@ async fn app_ready(startup: tauri::State<'_, Startup>) -> Result<(), AppError>
 
 ```rust
 #[tauri::command] #[specta::specta]
-fn app_quit(app: tauri::AppHandle) -> Result<(), AppError>   // app.exit(0)
+fn app_quit(app: tauri::AppHandle) -> Result<(), AppError>
 ```
 
-- The startup error screen's « Quitter » calls it. It is granted by `allow-app-quit` in `capabilities/main.json`
-  only.
-- TS: `commands.appQuit()`. `main` has no `core:window:allow-close`, so the frontend never calls
-  `getCurrentWindow().close()`.
+- It calls `app.exit(0)`: the process exits and the call usually never resolves. It exists for the startup error
+  screen's « Quitter »: `main` has no `core:window:allow-close`, and the core permissions are not widened.
+- It never returns an error in practice (`Result` is the command envelope).
+- TS: `commands.appQuit(): Promise<{ status: "ok"; data: null } | { status: "error"; error: AppError }>`.
+- Capability: `allow-app-quit` in `capabilities/main.json` only.
 
 ## Event `entity_changed`
 

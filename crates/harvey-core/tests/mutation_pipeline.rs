@@ -626,6 +626,34 @@ async fn busy_retries_and_other_errors_pass_through() {
     }
 }
 
+/// A SQLite error that means "the file cannot be used" (FULL, IOERR, CORRUPT, CANTOPEN) is not busy: the closure
+/// runs once, whatever the mapped error is.
+#[tokio::test]
+async fn unusable_file_codes_are_not_retried() {
+    let f = Fixture::new().await;
+    for code in [13, 10, 11, 14, 778] {
+        let runs = &AtomicU32::new(0);
+        let err = f
+            .ctx()
+            .write(|_tx| {
+                Box::pin(async move {
+                    runs.fetch_add(1, Ordering::SeqCst);
+                    Err::<(), _>(
+                        harvey_db::DbError::Sqlite {
+                            code,
+                            constraint: None,
+                        }
+                        .into(),
+                    )
+                })
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(err, CoreError::Internal, "code {code}");
+        assert_eq!(runs.load(Ordering::SeqCst), 1, "code {code}");
+    }
+}
+
 /// Case 10: real UNIQUE / NOT NULL / FK violations map through `From<DbError>`, never showing the value.
 #[tokio::test]
 async fn constraint_violations_map_without_values() {

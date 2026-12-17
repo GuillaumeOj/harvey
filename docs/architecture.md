@@ -262,8 +262,8 @@ half-initialised state. `app_ready` returns the same result to the UI, which sho
 
 `src/change_feed.rs` (no Tauri) polls `change_log` every second (`PERIOD`) on its own read-only pool of one
 connection (`harvey_db::read_only_pool`, same options as the `Db` pools), so it never takes a reader from the
-services. It emits `entity_changed` (`EntityChanged { entity, ids, source }`, `src/events.rs`) for every change,
-whatever its source (app, MCP, widget).
+services. It emits the `entity-changed` event (wire name; `events.entityChanged` in the bindings;
+`EntityChanged { entity, ids, source }`, `src/events.rs`) for every change, whatever its source (app, MCP, widget).
 
 - Each poll probes `(MAX(change_log.id), maintenance.generation)`, then reads up to 1000 rows after the last id seen
   (`BURST`). The pure `step` function turns them into one event per `(entity, source)` group, with unique ids in

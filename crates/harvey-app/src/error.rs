@@ -147,6 +147,8 @@ impl AppError {
         match e {
             DbError::MigrationFailed { .. } | DbError::SnapshotFailed => Self::MigrationFailed,
             DbError::DataDirInICloud | DbError::DataDirInvalid => Self::Storage,
+            // A file that cannot be used is what the user should see; at runtime it stays `Internal` (not retried).
+            _ if e.is_storage_unavailable() => Self::Storage,
             _ => match Self::from(CoreError::from(e.clone())) {
                 kind @ (Self::SchemaMismatch | Self::Maintenance | Self::Storage) => kind,
                 _ => Self::Internal,

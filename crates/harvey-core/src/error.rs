@@ -70,10 +70,14 @@ impl CoreError {
 
 impl From<DbError> for CoreError {
     fn from(e: DbError) -> Self {
-        if e.is_busy() || e.is_storage_unavailable() {
+        // Only busy/locked is `Storage` among the SQLite codes: `TxError::is_busy` retries `Storage`, and a full disk
+        // or a corrupt file must run once. Those codes fall to `from_sqlite` (logged, `Internal`); startup maps them
+        // to `Storage` itself (`AppError::from_startup`).
+        if e.is_busy() {
             return Self::Storage;
         }
         match e {
+            DbError::Io(_) => Self::Storage,
             DbError::Maintenance => Self::Maintenance,
             DbError::SchemaMismatch { .. } | DbError::NotInitialised => Self::SchemaMismatch,
             DbError::Sqlite { code, constraint } => from_sqlite(code, constraint.as_deref()),
@@ -190,9 +194,9 @@ mod tests {
     fn sqlite_codes() {
         assert_eq!(sqlite(5, None), CoreError::Storage);
         assert_eq!(sqlite(517, None), CoreError::Storage);
-        // The file cannot be used (FULL, CANTOPEN): storage, not internal.
-        assert_eq!(sqlite(13, None), CoreError::Storage);
-        assert_eq!(sqlite(14, None), CoreError::Storage);
+        // The file cannot be used (FULL, CANTOPEN): logged, `Internal`, and never retried as busy.
+        assert_eq!(sqlite(13, None), CoreError::Internal);
+        assert_eq!(sqlite(14, None), CoreError::Internal);
         assert_eq!(
             sqlite(2067, Some("matter.reference")),
             CoreError::Conflict {
