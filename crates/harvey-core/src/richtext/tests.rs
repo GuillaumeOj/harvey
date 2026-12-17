@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 
 use super::{
-    Block, BlockKind, InlineContent, MAX_BLOCKS, MAX_DEPTH, MAX_JSON_BYTES, MAX_TABLE_COLUMNS,
-    MAX_TABLE_ROWS, RichText, RichTextError,
+    Block, BlockKind, InlineContent, MAX_BLOCKS, MAX_DEPTH, MAX_JSON_BYTES, MAX_STORED_JSON_BYTES,
+    MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, RichText, RichTextError,
 };
 use crate::CoreError;
 
@@ -941,6 +941,31 @@ fn canonical_json_stays_readable() {
         RichTextError::TOO_LARGE
     );
     assert_eq!(doc, before);
+}
+
+#[test]
+fn stored_columns_get_headroom() {
+    // A canonical document between the input limit and the stored limit: refused as input, read from a column.
+    let block = |i: usize| {
+        format!(
+            r#"{{"id":"b{i}","type":"paragraph","props":{{"backgroundColor":"default","textColor":"default","textAlignment":"left"}},"content":[{{"type":"text","text":"a","styles":{{}}}}],"children":[]}}"#
+        )
+    };
+    let stored = format!("[{}]", (0..70_000).map(block).collect::<Vec<_>>().join(","));
+    assert!(stored.len() > MAX_JSON_BYTES && stored.len() < MAX_STORED_JSON_BYTES);
+    assert_eq!(
+        RichText::from_json(&stored).unwrap_err(),
+        RichTextError::TOO_LARGE
+    );
+    let doc = RichText::from_column(Some(&stored)).expect("stored JSON reads back");
+    assert_eq!(doc.blocks().len(), 70_000);
+    assert_eq!(doc.to_json(), stored);
+    // Past the stored limit it is still refused, before parsing.
+    let huge = format!("[{}]", " ".repeat(MAX_STORED_JSON_BYTES));
+    assert_eq!(
+        RichText::from_column(Some(&huge)).unwrap_err(),
+        RichTextError::TOO_LARGE
+    );
 }
 
 #[test]

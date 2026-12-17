@@ -33,6 +33,10 @@ use crate::CoreError;
 pub const BLOCKNOTE_VERSION: &str = "0.57.0";
 /// The largest JSON (or Markdown) input, in bytes.
 pub const MAX_JSON_BYTES: usize = 8 * 1024 * 1024;
+/// The largest stored `<field>_json` that [`RichText::from_column`] reads back: twice [`MAX_JSON_BYTES`], so a
+/// document written under the input limit stays readable when a later release (a BlockNote upgrade, a new default
+/// prop) makes its canonical JSON grow.
+pub const MAX_STORED_JSON_BYTES: usize = 2 * MAX_JSON_BYTES;
 /// The deepest block nesting (levels of `children`, top level included).
 pub const MAX_DEPTH: usize = 16;
 /// The most blocks in one document, nested ones included.
@@ -129,9 +133,9 @@ impl RichText {
     /// Normalises `document` and derives its text. Refused when its canonical JSON would be over
     /// [`MAX_JSON_BYTES`]: ids, default props and `styles` make it larger than the input, and `from_json` must read
     /// back whatever `to_json` writes.
-    fn from_document(mut document: Document) -> Result<Self, RichTextError> {
+    fn from_document(mut document: Document, max_bytes: usize) -> Result<Self, RichTextError> {
         normalise::normalise_blocks(&mut document.0, &mut HashSet::new());
-        check_canonical_size(&document)?;
+        check_canonical_size(&document, max_bytes)?;
         let text = text::plain_text(&document.0);
         Ok(Self { document, text })
     }
@@ -141,7 +145,7 @@ impl RichText {
     /// # Errors
     /// A [`RichTextError`] with one of the `rich_text.*` keys of `spec.md`.
     pub fn from_json(raw: &str) -> Result<Self, RichTextError> {
-        parse::parse(raw).and_then(Self::from_document)
+        parse::parse(raw, MAX_JSON_BYTES).and_then(|d| Self::from_document(d, MAX_JSON_BYTES))
     }
 
     /// Converts Markdown (CommonMark + GFM): see `spec.md` ("Markdown") for what is kept, dropped and flattened.
@@ -150,15 +154,22 @@ impl RichText {
     /// `rich_text.too_large` over [`MAX_JSON_BYTES`] (the Markdown or the JSON it becomes) or over the block and
     /// table limits; `rich_text.too_deep` past [`MAX_DEPTH`].
     pub fn from_markdown(md: &str) -> Result<Self, RichTextError> {
-        markdown::parse(md).and_then(Self::from_document)
+        markdown::parse(md).and_then(|d| Self::from_document(d, MAX_JSON_BYTES))
     }
 
-    /// Reads a stored `<field>_json` column: `None` is the empty document, anything else is re-validated.
+    /// Reads a stored `<field>_json` column: `None` is the empty document, anything else is re-validated, with
+    /// [`MAX_STORED_JSON_BYTES`] in place of [`MAX_JSON_BYTES`] so a note stored under the input limit is not refused when its canonical form grows.
     ///
     /// # Errors
     /// As [`RichText::from_json`].
     pub fn from_column(json: Option<&str>) -> Result<Self, RichTextError> {
-        json.map_or_else(|| Ok(Self::empty()), Self::from_json)
+        json.map_or_else(
+            || Ok(Self::empty()),
+            |raw| {
+                parse::parse(raw, MAX_STORED_JSON_BYTES)
+                    .and_then(|d| Self::from_document(d, MAX_STORED_JSON_BYTES))
+            },
+        )
     }
 
     /// The canonical JSON: compact, keys in BlockNote's order, byte-stable (`from_json(to_json(x)) == x`).
@@ -220,7 +231,7 @@ impl RichText {
         normalise::normalise_blocks(&mut added, &mut seen);
         blocks.extend(added);
         let document = Document(blocks);
-        check_canonical_size(&document)?;
+        check_canonical_size(&document, MAX_JSON_BYTES)?;
         self.text = text::plain_text(&document.0);
         self.document = document;
         Ok(())
@@ -275,11 +286,11 @@ impl std::io::Write for ByteCount {
     }
 }
 
-/// `rich_text.too_large` when the canonical JSON of `document` is over [`MAX_JSON_BYTES`].
-fn check_canonical_size(document: &Document) -> Result<(), RichTextError> {
+/// `rich_text.too_large` when the canonical JSON of `document` is over `max_bytes`.
+fn check_canonical_size(document: &Document, max_bytes: usize) -> Result<(), RichTextError> {
     let mut count = ByteCount(0);
     serde_json::to_writer(&mut count, document).map_err(|_| RichTextError::TOO_LARGE)?;
-    if count.0 > MAX_JSON_BYTES {
+    if count.0 > max_bytes {
         return Err(RichTextError::TOO_LARGE);
     }
     Ok(())

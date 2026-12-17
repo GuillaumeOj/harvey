@@ -14,8 +14,8 @@ use super::model::{
 };
 use super::normalise::clean_label;
 use super::{
-    Document, MAX_BLOCKS, MAX_DEPTH, MAX_JSON_BYTES, MAX_TABLE_CELLS, MAX_TABLE_COLUMNS,
-    MAX_TABLE_ROWS, RichTextError as E,
+    Document, MAX_BLOCKS, MAX_DEPTH, MAX_TABLE_CELLS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS,
+    RichTextError as E,
 };
 use crate::LocalDate;
 
@@ -28,8 +28,9 @@ const MAX_JSON_NESTING: usize = 2 * MAX_DEPTH + 10;
 pub(super) const MAX_LABEL_CHARS: usize = 200;
 
 /// Parses and validates `raw`. Ids may be missing (empty) or duplicated: normalisation assigns them.
-pub(super) fn parse(raw: &str) -> Result<Document, E> {
-    if raw.len() > MAX_JSON_BYTES {
+/// `max_bytes` is [`super::MAX_JSON_BYTES`] for input, [`super::MAX_STORED_JSON_BYTES`] for a stored column.
+pub(super) fn parse(raw: &str, max_bytes: usize) -> Result<Document, E> {
+    if raw.len() > max_bytes {
         return Err(E::TOO_LARGE);
     }
     if nesting_exceeds(raw.as_bytes(), MAX_JSON_NESTING) {
