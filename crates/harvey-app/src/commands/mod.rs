@@ -4,6 +4,7 @@
 mod alias;
 mod app;
 mod names;
+mod reference;
 mod settings;
 mod startup;
 
@@ -28,7 +29,13 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 app::app_quit,
                 startup::app_ready,
                 settings::settings_get,
-                settings::settings_update
+                settings::settings_update,
+                reference::ref_list,
+                reference::ref_create,
+                reference::ref_update,
+                reference::ref_reorder,
+                reference::ref_deactivate,
+                reference::ref_delete
             ])
             .events(collect_events![crate::events::EntityChanged]),
     )
@@ -138,6 +145,27 @@ mod tests {
             "export type EntityChanged = ",
             "export type EntitySource = \"app\" | \"mcp\" | \"widget\"",
             "entityChanged: makeEvent<EntityChanged, EntityChanged>(\"entity-changed\")",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_reference_commands_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "refList: ",
+            "refCreate: ",
+            "refUpdate: ",
+            "refReorder: ",
+            "refDeactivate: ",
+            "refDelete: ",
+            "export type RefList = ",
+            "export type RefSemantic = ",
+            "export type RefColor = ",
+            "export type RefValue = ",
+            "export type RefCreate = ",
+            "export type RefPatch = ",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

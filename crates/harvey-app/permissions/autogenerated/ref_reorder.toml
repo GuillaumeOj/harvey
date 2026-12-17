@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ref-reorder"
+description = "Enables the ref_reorder command without any pre-configured scope."
+commands.allow = ["ref_reorder"]
+
+[[permission]]
+identifier = "deny-ref-reorder"
+description = "Denies the ref_reorder command without any pre-configured scope."
+commands.deny = ["ref_reorder"]
