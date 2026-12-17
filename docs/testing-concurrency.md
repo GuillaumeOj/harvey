@@ -14,19 +14,22 @@ It is test code only. Production code and migrations are not touched.
 ## Running it
 
 ```sh
-cargo test -p harvey-core --test concurrency --features test-util
+cargo test -p harvey-core --test concurrency --features concurrency-harness
 ```
 
 Once built, the whole target takes about 11 s locally (5 scenarios run in parallel; the longest, `three_writers`, is
 10 s), and under 3 s at `HARVEY_CONCURRENCY_SCALE=0.2`. CI runs exactly this command in its own
 step on both `test-rust` legs (see [ci.md](ci.md)).
 
+Both the target and `harvey-writer` need the `concurrency-harness` feature (`test-util` + `migrate`). Without it they
+are not built, so a plain `cargo test` and the CI coverage run leave the harness out.
+
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `HARVEY_CONCURRENCY_SEED` | the current time | Base seed. Writer `i` gets `base + i` (`setup` is writer 0). Set it to replay a run. |
 | `HARVEY_CONCURRENCY_SCALE` | `1.0` | Multiplies every scenario duration and op count. `0.2` gives a quick local run (a few seconds). Maintenance holds never go below 1 s, and the windows before and after them never below 300 ms, whatever the scale. |
 
-One scenario: `cargo test -p harvey-core --test concurrency --features test-util -- crash`. Add `--nocapture` to print
+One scenario: `cargo test -p harvey-core --test concurrency --features concurrency-harness -- crash`. Add `--nocapture` to print
 every summary of a passing run.
 
 ### Reading a failure
@@ -46,8 +49,8 @@ that never connects: `go()` names the missing writers after 30 s.
 
 | Path | What |
 | --- | --- |
-| `crates/harvey-core/tests/bin/harvey-writer.rs` | The writer process (`[[bin]] harvey-writer`, features `test-util` + `migrate`). |
-| `crates/harvey-core/tests/concurrency.rs` | The test target: one `#[test]` per scenario (`concurrency_harness::<name>`). |
+| `crates/harvey-core/tests/bin/harvey-writer.rs` | The writer process (`[[bin]] harvey-writer`). |
+| `crates/harvey-core/tests/concurrency.rs` | The test target (`[[test]] concurrency`): one `#[test]` per scenario. |
 | `crates/harvey-core/tests/concurrency/protocol.rs` | The contract shared by both: test migrations, `Summary`, marker files. |
 | `crates/harvey-core/tests/concurrency/spawn.rs` | `Env` (temp data dir, barrier, seeds, scale, failure log) and `Running` (one process). |
 | `crates/harvey-core/tests/concurrency/verify.rs` | The reusable verifiers. |
@@ -184,10 +187,9 @@ checks.
 | 4 | `maintenance_generation` | mcp + widget for 5 s; `maintain-rewrite` with a 2 s hold after 1 s | Both writers: `maintenance_rejections > 0`, `generations_seen = [g, g+1]`, rows created after the release. The row is `idle` at `g + 1`. `assert_all`: nothing lost by the rewrite. |
 | 5 | `crash` | app + widget for 4 s; a `crash` writer killed after 20 commits | The others: `assert_all`. The killed writer: the in-flight `seq` is absent, and exactly `seq = 1..in-flight-1` are there with their `change_log` rows. |
 
-The maintenance holds (scenarios 3 and 4) are at least 1 s at any scale, and the windows before and after them at
-least 300 ms, so writes commit before the hold and land after the release. A client checks every 25–50 ms and backs off
-20 ms after a refusal, so it is refused dozens of times during a hold (about 80 at scale 1). `maintenance_rejections >
-0` does not depend on timing.
+Thanks to the floors on the holds and windows (see the variables table), `maintenance_rejections > 0` does not depend
+on timing: a client checks every 25–50 ms and backs off 20 ms after a refusal, so a 1 s hold refuses it dozens of
+times.
 
 **Platforms.** CI runs the target on both `test-rust` legs (`macos-15`, `ubuntu-24.04`). The maintenance lock is
 `std` `File::try_lock`, which is `flock(2)` on both. No difference between BSD and Linux `flock` has shown up so far;

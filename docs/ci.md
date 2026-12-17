@@ -20,7 +20,7 @@ Job names are the required status checks of `main`. Renaming a job means updatin
 | `deps-exact` | `ubuntu-24.04` | `bun scripts/deps-exact.ts`: every dependency, toolchain and action pinned exactly; `bun test scripts/` (tests of `deps-exact` and the coverage gate) |
 | `osv-scan` | `ubuntu-24.04` | `osv-scanner scan source` on `bun.lock` and `Cargo.lock`: fails on any known vulnerability not ignored in `osv-scanner.toml` |
 | `brand` | `ubuntu-24.04` | `bun brand/build-tokens.ts --check`: `brand/generated/` is up to date |
-| `test-rust (ubuntu-24.04)` | `ubuntu-24.04` | The concurrency harness ([testing-concurrency.md](testing-concurrency.md)); workspace tests with `fake-platform` under `cargo llvm-cov` (harness scenarios skipped there); per-crate coverage gate; `ui/src/bindings.ts` fresh |
+| `test-rust (ubuntu-24.04)` | `ubuntu-24.04` | The concurrency harness ([testing-concurrency.md](testing-concurrency.md)); workspace tests with `fake-platform` under `cargo llvm-cov` (the harness is not built there); per-crate coverage gate; `ui/src/bindings.ts` fresh |
 | `test-rust (macos-15)` | `macos-15` | The concurrency harness; clippy with `-D warnings` on the macOS-only crates (real platform code); their tests under `cargo llvm-cov`; their coverage gate; `ui/src/bindings.ts` fresh |
 | `test-ui` | `ubuntu-24.04` | `bun run --cwd ui test:coverage` (Vitest, 90 % thresholds in `ui/vite.config.ts`) |
 | `build-macos` | `macos-15` | Unsigned release build, `scripts/release/build.sh` (#23, see [dev-setup.md](dev-setup.md#release-build)) |
@@ -139,8 +139,8 @@ bun brand/build-tokens.ts --check   # to regenerate: bun brand/build-tokens.ts
 ```sh
 MACOS_ONLY_CRATES=harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app   # as in ci.yml
 COV_IGNORE='crates/harvey-mcp/(src/spike/|src/lib\.rs$|src/bin/harvey-mcp-(spike|launcher)\.rs$)|crates/harvey-backup/examples/encryption_spike'   # as in ci.yml
-cargo test -p harvey-core --test concurrency --features test-util --locked
-cargo llvm-cov --workspace --features fake-platform --locked --ignore-filename-regex "$COV_IGNORE" --lcov --output-path lcov.info -- --skip concurrency_harness::
+cargo test -p harvey-core --test concurrency --features concurrency-harness --locked
+cargo llvm-cov --workspace --features fake-platform --locked --ignore-filename-regex "$COV_IGNORE" --lcov --output-path lcov.info
 cargo llvm-cov report --workspace --locked --ignore-filename-regex "$COV_IGNORE" --json --output-path coverage.json
 bun scripts/coverage-gate.ts coverage.json --skip "$MACOS_ONLY_CRATES"
 git diff --exit-code ui/src/bindings.ts
@@ -153,7 +153,7 @@ MACOS_ONLY_CRATES=harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app  
 COV_IGNORE='crates/harvey-mcp/(src/spike/|src/lib\.rs$|src/bin/harvey-mcp-(spike|launcher)\.rs$)|crates/harvey-backup/examples/encryption_spike'   # as in ci.yml
 IFS=, read -ra crates <<< "$MACOS_ONLY_CRATES"
 packages=(); for c in "${crates[@]}"; do packages+=(-p "$c"); done
-cargo test -p harvey-core --test concurrency --features test-util --locked
+cargo test -p harvey-core --test concurrency --features concurrency-harness --locked
 cargo clippy "${packages[@]}" --all-targets --locked -- -D warnings
 cargo llvm-cov "${packages[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --lcov --output-path lcov.info
 cargo llvm-cov report "${packages[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --json --output-path coverage.json
@@ -161,9 +161,10 @@ bun scripts/coverage-gate.ts coverage.json --crates "$MACOS_ONLY_CRATES"
 git diff --exit-code ui/src/bindings.ts
 ```
 
-The concurrency harness runs in its own step on both legs (the macOS leg's coverage run does not build `harvey-core`).
-The ubuntu coverage run skips its scenario tests (`-- --skip concurrency_harness::`) so they do not run twice: they
-are test code, outside the gate anyway. See [testing-concurrency.md](testing-concurrency.md).
+The concurrency harness runs in its own step on both legs. Its target and `harvey-writer` need the
+`concurrency-harness` feature, which the coverage runs never enable, so it runs once per leg and stays out of coverage.
+On ubuntu, `harvey-core` is compiled one more time for it, without instrumentation. See
+[testing-concurrency.md](testing-concurrency.md).
 
 `cargo-llvm-cov` is pinned to 0.9.2 in CI: `cargo install --locked cargo-llvm-cov@0.9.2`. `cargo llvm-cov report`
 takes the run's package flags but not `--features`. The bindings check alone, without coverage:

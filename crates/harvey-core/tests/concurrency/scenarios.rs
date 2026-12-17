@@ -44,13 +44,6 @@ pub const SCENARIOS: &[Scenario] = &[
     },
 ];
 
-/// The shortest maintenance hold, whatever the scale: a client checks every 25 to 50 ms (`mcp` and `widget`
-/// presets), so it is refused many times over and `maintenance_rejections > 0` never depends on timing luck.
-const MIN_HOLD_MS: u64 = 1_000;
-/// The shortest window before and after a maintenance hold, whatever the scale: room for writes to commit before the
-/// hold, and for the clients to reconnect and write again after the release.
-const MIN_WINDOW_MS: u64 = 300;
-
 /// The shared runner of every `#[test]`: a fresh [`Env`], the scenario, and on failure a message with the base
 /// seed, every summary and every writer's stderr tail.
 pub fn run(name: &str) {
@@ -223,14 +216,24 @@ fn crash(env: &Env) -> Report {
     Report { summaries: writers }
 }
 
-/// The maintenance hold of scenarios 3 and 4: 2 s scaled, at least [`MIN_HOLD_MS`].
-fn hold_ms(env: &Env) -> u64 {
-    env.ms(2_000).max(MIN_HOLD_MS)
+/// Scenarios 3 and 4: `(delay, hold)` of the maintenance process. The hold is at least 1 s at any scale: a client
+/// checks every 25 to 50 ms (`mcp` and `widget` presets), so `maintenance_rejections > 0` never depends on timing
+/// luck. The delay is at least 300 ms, like scenario 4's window after the release: room to commit before the hold,
+/// and to reconnect and write again after it.
+fn maintenance_timing(env: &Env) -> (u64, u64) {
+    (env.ms_at_least(1_000, 300), env.ms_at_least(2_000, 1_000))
 }
 
-/// A window before or after the maintenance hold of scenarios 3 and 4: `ms` scaled, at least [`MIN_WINDOW_MS`].
-fn window_ms(env: &Env, ms: u64) -> u64 {
-    env.ms(ms).max(MIN_WINDOW_MS)
+/// The holder's `generations_seen` is exactly `[before, before + 1]`: one bump. Returns `(before, after)`.
+fn bumped_once(holder: &Summary) -> (i64, i64) {
+    let [before, after] = holder.generations_seen[..] else {
+        panic!(
+            "{} generations {:?}",
+            holder.writer, holder.generations_seen
+        );
+    };
+    assert_eq!(after, before + 1, "{}: one generation bump", holder.writer);
+    (before, after)
 }
 
 /// Scenario 3: an MCP writer built for N runs while the app migrates to N+1 with a hold. MCP is refused while the
@@ -238,7 +241,7 @@ fn window_ms(env: &Env, ms: u64) -> u64 {
 /// schema is N+1 with T2 in full, and an MCP writer built for N+1 then commits.
 fn migration_while_mcp_connected(env: &Env) -> Report {
     env.setup(VERSION_N);
-    let (delay, hold) = (window_ms(env, 1_000), hold_ms(env));
+    let (delay, hold) = maintenance_timing(env);
     // Ends on `SchemaMismatch` right after the migration: the duration is only an upper bound.
     let old = env.spawn(mcp("mcp-n", delay + hold + 10_000));
     let migrator = env.spawn(
@@ -267,10 +270,7 @@ fn migration_while_mcp_connected(env: &Env) -> Report {
         migrator.outcome.map(|o| (o.from, o.to)),
         Some((VERSION_N, VERSION_N1))
     );
-    let [before, after] = migrator.generations_seen[..] else {
-        panic!("migrate-0 generations {:?}", migrator.generations_seen);
-    };
-    assert_eq!(after, before + 1, "the migration bumps the generation once");
+    let (_, after) = bumped_once(&migrator);
 
     let db = env.db(VERSION_N1);
     // T2 in full: the version, the column and the index. A partial migration cannot exist (one transaction).
@@ -305,16 +305,7 @@ fn migration_while_mcp_connected(env: &Env) -> Report {
         "mcp-n1 opened at the new generation"
     );
     let writers = vec![old, new];
-    verify::assert_no_busy(&writers);
-    for s in &writers {
-        assert!(s.errors.is_empty(), "{}: errors {:?}", s.writer, s.errors);
-    }
-    env.block_on(async {
-        verify::assert_commits_present(&db, &writers).await;
-        verify::assert_change_log_matches(&db, &writers).await;
-        verify::assert_change_log_monotonic(&db).await;
-        verify::assert_integrity(&db).await;
-    });
+    env.block_on(verify::assert_all(&db, &writers));
     let mut summaries = writers;
     summaries.push(migrator);
     Report { summaries }
@@ -325,8 +316,8 @@ fn migration_while_mcp_connected(env: &Env) -> Report {
 /// generation went up by exactly one and the row is idle.
 fn maintenance_generation(env: &Env) -> Report {
     env.setup(VERSION_N);
-    let (delay, hold) = (window_ms(env, 1_000), hold_ms(env));
-    let d = delay + hold + window_ms(env, 2_000);
+    let (delay, hold) = maintenance_timing(env);
+    let d = delay + hold + env.ms_at_least(2_000, 300);
     let running = [env.spawn(mcp("mcp-0", d)), env.spawn(widget("widget-0", d))];
     let rewriter = env.spawn(
         Writer::new("maintain-rewrite", Source::App, "rewrite-0")
@@ -337,10 +328,7 @@ fn maintenance_generation(env: &Env) -> Report {
     let rewriter = rewriter.wait();
     let writers: Vec<Summary> = running.into_iter().map(Running::wait).collect();
 
-    let [before, after] = rewriter.generations_seen[..] else {
-        panic!("rewrite-0 generations {:?}", rewriter.generations_seen);
-    };
-    assert_eq!(after, before + 1, "the rewrite bumps the generation once");
+    let (before, after) = bumped_once(&rewriter);
     assert!(rewriter.committed > 0, "the rewrite found no rows");
     for s in &writers {
         assert!(

@@ -341,11 +341,11 @@ jobs:
           fi
 
       # The multi-process concurrency harness (#38, docs/testing-concurrency.md): real
-      # writer processes on one SQLite file. Its own step on both legs (the macOS
-      # leg's coverage run does not build harvey-core), outside coverage: it is test
-      # code, and the coverage run below skips it.
+      # writer processes on one SQLite file. Its own step on both legs, outside
+      # coverage: the target needs `concurrency-harness`, which the coverage run never
+      # enables. Cost on ubuntu: harvey-core is compiled once more, uninstrumented.
       - name: concurrency harness
-        run: cargo test -p harvey-core --test concurrency --features test-util --locked
+        run: cargo test -p harvey-core --test concurrency --features concurrency-harness --locked
 
       # lint-rust (ubuntu) only sees the fake-platform code: the real macOS code
       # is linted here.
@@ -358,15 +358,13 @@ jobs:
       # The report takes the same package flags as the run, so it never covers a
       # different set (`report` rejects `--features`). The run also executes
       # harvey-app's `export_bindings` test, which rewrites ui/src/bindings.ts
-      # (checked below). `--skip concurrency_harness::`: the harness scenarios ran in
-      # their own step above.
+      # (checked below).
       - name: cargo llvm-cov
         id: cov
         run: |
           read -ra packages <<< "$PACKAGES"
           read -ra features <<< "$FEATURES"
-          cargo llvm-cov "${packages[@]}" "${features[@]}" --locked --ignore-filename-regex "$COV_IGNORE" \
-            --lcov --output-path lcov.info -- --skip concurrency_harness::
+          cargo llvm-cov "${packages[@]}" "${features[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --lcov --output-path lcov.info
           cargo llvm-cov report "${packages[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --json --output-path coverage.json
 
       # Before the gate, so the reports are kept when the gate fails.
