@@ -7,12 +7,14 @@
 
 use std::fs::{DirBuilder, File, OpenOptions, TryLockError};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use harvey_core::migrate::{self, NoopHooks};
+use harvey_core::settings::{REGISTRY, SettingsService};
 use harvey_core::{Actor, Clock, Ctx, Db, SystemClock};
-use harvey_db::{DataDir, DbConfig, DbError, LATEST_SCHEMA_VERSION, OpenRole};
+use harvey_db::{DataDir, DbConfig, DbError, LATEST_SCHEMA_VERSION, LocalSettingsFile, OpenRole};
 use tokio::sync::SetOnce;
 
 use crate::change_feed::{ChangeFeed, PoolChangeLog};
@@ -65,6 +67,7 @@ pub struct AppState {
     db: Arc<Db>,
     clock: Arc<dyn Clock>,
     feed: ChangeFeed,
+    settings: SettingsService,
 }
 
 impl AppState {
@@ -76,6 +79,11 @@ impl AppState {
     /// The change feed, to pause it during maintenance (#65).
     pub fn change_feed(&self) -> &ChangeFeed {
         &self.feed
+    }
+
+    /// The typed settings: `Shared` ones in the database, `Device` ones in `local.json`.
+    pub fn settings(&self) -> &SettingsService {
+        &self.settings
     }
 }
 
@@ -118,20 +126,33 @@ impl Startup {
     }
 }
 
-/// Opens the database in the App role, migrates it and starts the change feed, which polls every `period` and passes
+/// Opens the database in the App role, migrates it, builds the settings service over the `local_settings` file and starts the change
+/// feed, which polls every `period` and passes
 /// its events to `emit`. A failure is logged by kind only.
-pub async fn boot<E>(data_dir: DataDir, period: Duration, emit: E) -> Result<AppState, AppError>
+pub async fn boot<E>(
+    data_dir: DataDir,
+    local_settings: PathBuf,
+    period: Duration,
+    emit: E,
+) -> Result<AppState, AppError>
 where
     E: Fn(EntityChanged) + Send + 'static,
 {
-    boot_db(data_dir, period, emit).await.map_err(|e| {
-        let error = AppError::from_startup(&e);
-        tracing::error!(kind = %error, "startup failed");
-        error
-    })
+    boot_db(data_dir, local_settings, period, emit)
+        .await
+        .map_err(|e| {
+            let error = AppError::from_startup(&e);
+            tracing::error!(kind = %error, "startup failed");
+            error
+        })
 }
 
-async fn boot_db<E>(data_dir: DataDir, period: Duration, emit: E) -> Result<AppState, DbError>
+async fn boot_db<E>(
+    data_dir: DataDir,
+    local_settings: PathBuf,
+    period: Duration,
+    emit: E,
+) -> Result<AppState, DbError>
 where
     E: Fn(EntityChanged) + Send + 'static,
 {
@@ -151,6 +172,7 @@ where
         db: Arc::new(db),
         clock: Arc::new(SystemClock),
         feed,
+        settings: SettingsService::new(&REGISTRY, Arc::new(LocalSettingsFile::new(local_settings))),
     })
 }
 
@@ -168,6 +190,10 @@ mod tests {
 
     fn data_dir(root: &std::path::Path) -> DataDir {
         DataDir::from_path(root.join("Harvey")).unwrap()
+    }
+
+    fn local_settings(root: &std::path::Path) -> std::path::PathBuf {
+        root.join("Local").join("local.json")
     }
 
     const PERIOD: Duration = Duration::from_millis(10);
@@ -206,7 +232,7 @@ mod tests {
             let startup = Arc::clone(&startup);
             tokio::spawn(async move { startup.services().await.map(|_| ()) })
         };
-        startup.finish(boot(dir, PERIOD, |_| {}).await);
+        startup.finish(boot(dir, local_settings(tmp.path()), PERIOD, |_| {}).await);
         assert_eq!(waiter.await.unwrap(), Ok(()));
 
         let state = startup.services().await.unwrap();
@@ -237,7 +263,7 @@ mod tests {
         .unwrap();
         drop(conn);
 
-        let result = boot(dir, PERIOD, |_| {}).await;
+        let result = boot(dir, local_settings(tmp.path()), PERIOD, |_| {}).await;
         assert_eq!(result.unwrap_err(), AppError::SchemaMismatch);
     }
 
@@ -245,7 +271,13 @@ mod tests {
     async fn an_unusable_directory_is_a_storage_error() {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::write(tmp.path().join("Harvey"), b"").unwrap();
-        let result = boot(data_dir(tmp.path()), PERIOD, |_| {}).await;
+        let result = boot(
+            data_dir(tmp.path()),
+            local_settings(tmp.path()),
+            PERIOD,
+            |_| {},
+        )
+        .await;
         assert_eq!(result.unwrap_err(), AppError::Storage);
     }
 

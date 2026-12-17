@@ -8,6 +8,8 @@
     "core:event:allow-unlisten",
     "allow-app-info",
     "allow-app-quit",
-    "allow-app-ready"
+    "allow-app-ready",
+    "allow-settings-get",
+    "allow-settings-update"
   ]
 }
