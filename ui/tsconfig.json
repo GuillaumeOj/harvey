@@ -22,5 +22,7 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "scripts", "vite.config.ts"]
+  // The long-note generator imports the spike schema (not strict-optional clean): it is type-checked by `spike/tsconfig.json`.
+  "include": ["src", "scripts", "vite.config.ts"],
+  "exclude": ["scripts/gen-long-note.ts"]
 }
