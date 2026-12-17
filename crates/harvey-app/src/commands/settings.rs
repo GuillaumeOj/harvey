@@ -117,7 +117,8 @@ mod tests {
     static DEVICE_UI: Setting<bool> = setting("test.device_flag", Scope::Device, Exposure::Ui);
     static DEVICE_INTERNAL: Setting<bool> =
         setting("test.device_secret", Scope::Device, Exposure::Internal);
-    /// Device and Shared `Ui` keys (the production one is in `REGISTRY`), to exercise both scopes.
+    /// Device-scoped `Ui` and `Internal` keys: the production `REGISTRY` has no device `Ui` key yet, so the event a
+    /// device update emits needs its own registry.
     static DEVICE_REGISTRY: Registry =
         Registry::new(&[&DEVICE_UI as &dyn ErasedSetting, &DEVICE_INTERNAL]);
 
