@@ -58,6 +58,7 @@ export default defineConfig(({ mode }) => ({
       reporter: ["text", "lcov"],
       // `spike/` (the BlockNote spike, #29) is outside the coverage scope on purpose: it is a dev-only test bench
       // that is never shipped. Its paste filter and serialiser still have Vitest tests (`spike/**/*.test.ts`).
+      // `scripts/` and `tests/` (fixture generators, committed fixtures) are dev tooling, never shipped: not counted.
       include: ["src/**"],
       exclude: [
         "src/bindings.ts",

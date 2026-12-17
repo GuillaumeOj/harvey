@@ -19,7 +19,8 @@
       "!e2e/artifacts",
       "!ui/spike/fixtures/paste/*.html",
       "!ui/spike/fixtures/paste/*.txt",
-      "!docs/adr/evidence/006-blocknote/json-sample.json"
+      "!docs/adr/evidence/006-blocknote/json-sample.json",
+      "!ui/tests/fixtures/long-note-50p.json"
     ]
   },
   "formatter": {

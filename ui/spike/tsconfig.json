@@ -9,5 +9,5 @@
       "@/*": ["../src/*"]
     }
   },
-  "include": [".", "../scripts", "../src/test/setup.ts"]
+  "include": [".", "../scripts", "../tests", "../src/test/setup.ts"]
 }
