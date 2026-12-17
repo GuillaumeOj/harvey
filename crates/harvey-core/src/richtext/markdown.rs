@@ -110,10 +110,6 @@ struct Reader {
     count: usize,
 }
 
-fn text_props() -> TextBlockProps {
-    TextBlockProps::default()
-}
-
 fn block(kind: BlockKind) -> Block {
     Block {
         id: String::new(),
@@ -160,9 +156,7 @@ impl Reader {
         if let Some(link) = &mut self.link {
             link.runs.push(run);
         } else {
-            self.inline
-                .get_or_insert_with(Vec::new)
-                .push(InlineContent::Text(run));
+            self.push_inline(InlineContent::Text(run));
         }
     }
 
@@ -215,7 +209,7 @@ impl Reader {
             return Ok(());
         }
         self.push_block(block(BlockKind::Paragraph {
-            props: text_props(),
+            props: TextBlockProps::default(),
             content,
         }))
     }
@@ -261,13 +255,13 @@ impl Reader {
             }
             Event::End(TagEnd::BlockQuote(_)) => {
                 self.flush()?;
-                let nested = self.quote.as_ref().map_or(0, |q| q.nested);
-                if nested > 0 {
-                    if let Some(q) = &mut self.quote {
-                        q.nested -= 1;
+                match &mut self.quote {
+                    Some(q) if q.nested > 0 => q.nested -= 1,
+                    _ => {
+                        if let Some(quote) = self.quote.take() {
+                            self.finish_quote(quote)?;
+                        }
                     }
-                } else if let Some(quote) = self.quote.take() {
-                    self.finish_quote(quote)?;
                 }
             }
             Event::Start(Tag::Link { dest_url, .. }) => self.start_link(&dest_url),
@@ -382,8 +376,7 @@ impl Reader {
 
     fn start(&mut self, tag: Tag<'_>) -> Result<(), E> {
         match tag {
-            Tag::Paragraph | Tag::HtmlBlock => self.flush()?,
-            Tag::Heading { .. } => self.flush()?,
+            Tag::Paragraph | Tag::HtmlBlock | Tag::Heading { .. } => self.flush()?,
             Tag::BlockQuote(kind) => {
                 self.flush()?;
                 self.quote = Some(Quote {
@@ -512,7 +505,7 @@ impl Reader {
                     let content = item.content.unwrap_or_default();
                     let kind = match item.kind {
                         ItemKind::Bullet => BlockKind::BulletListItem {
-                            props: text_props(),
+                            props: TextBlockProps::default(),
                             content,
                         },
                         ItemKind::Numbered(start) => BlockKind::NumberedListItem {
@@ -704,8 +697,7 @@ fn write_blocks(blocks: &[Block], indent: &str, out: &mut String) {
 fn write_block(block: &Block, number: u64, indent: &str, out: &mut String) {
     match &block.kind {
         BlockKind::Paragraph { content, .. } => {
-            let cont = indent.to_owned();
-            line(out, indent, &inline_md(content, &cont));
+            line(out, indent, &inline_md(content, indent));
         }
         BlockKind::Heading { props, content } => {
             let text = inline_md(content, indent).replace(&format!("\\\n{indent}"), " ");
