@@ -2,7 +2,7 @@
 //! app, `harvey-mcp` and the widget can write together with no "database locked", nothing committed lost, and
 //! `change_log` one row per mutation, in order.
 //!
-//! Run alone: `cargo test -p harvey-core --test concurrency --features test-util`. Env: `HARVEY_CONCURRENCY_SEED`
+//! Run: `cargo test -p harvey-core --test concurrency --features concurrency-harness` (the target needs the feature). Env: `HARVEY_CONCURRENCY_SEED`
 //! (replay a run), `HARVEY_CONCURRENCY_SCALE` (e.g. `0.2` for a quick local run). See
 //! `docs/testing-concurrency.md`.
 
@@ -33,7 +33,13 @@ macro_rules! scenarios {
     };
 }
 
-scenarios!(three_writers, long_reader, crash);
+scenarios!(
+    three_writers,
+    long_reader,
+    migration_while_mcp_connected,
+    maintenance_generation,
+    crash,
+);
 
 #[test]
 fn registry_has_a_test_per_scenario() {

@@ -340,6 +340,13 @@ jobs:
             } >> "$GITHUB_ENV"
           fi
 
+      # The multi-process concurrency harness (#38, docs/testing-concurrency.md): real
+      # writer processes on one SQLite file. Its own step on both legs, outside
+      # coverage: the target needs `concurrency-harness`, which the coverage run never
+      # enables. Cost on ubuntu: harvey-core is compiled once more, uninstrumented.
+      - name: concurrency harness
+        run: cargo test -p harvey-core --test concurrency --features concurrency-harness --locked
+
       # lint-rust (ubuntu) only sees the fake-platform code: the real macOS code
       # is linted here.
       - name: clippy (macOS platform code)

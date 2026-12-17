@@ -5,7 +5,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use harvey_core::Source;
 
-use super::protocol::{IN_TX_FILE, VERSION_N};
+use super::protocol::{IN_TX_FILE, VERSION_N, VERSION_N1};
 use super::spawn::{Env, Running, Summary, Writer};
 use super::verify;
 
@@ -29,6 +29,14 @@ pub const SCENARIOS: &[Scenario] = &[
     Scenario {
         name: "long_reader",
         run: long_reader,
+    },
+    Scenario {
+        name: "migration_while_mcp_connected",
+        run: migration_while_mcp_connected,
+    },
+    Scenario {
+        name: "maintenance_generation",
+        run: maintenance_generation,
     },
     Scenario {
         name: "crash",
@@ -206,4 +214,163 @@ fn crash(env: &Env) -> Report {
     );
     env.block_on(verify::assert_all(&db, &writers));
     Report { summaries: writers }
+}
+
+/// Scenarios 3 and 4: `(delay, hold)` of the maintenance process. The hold is at least 1 s at any scale: a client
+/// checks every 25 to 50 ms (`mcp` and `widget` presets), so `maintenance_rejections > 0` never depends on timing
+/// luck. The delay is at least 300 ms, like scenario 4's window after the release: room to commit before the hold,
+/// and to reconnect and write again after it.
+fn maintenance_timing(env: &Env) -> (u64, u64) {
+    (env.ms_at_least(1_000, 300), env.ms_at_least(2_000, 1_000))
+}
+
+/// The holder's `generations_seen` is exactly `[before, before + 1]`: one bump. Returns `(before, after)`.
+fn bumped_once(holder: &Summary) -> (i64, i64) {
+    let [before, after] = holder.generations_seen[..] else {
+        panic!(
+            "{} generations {:?}",
+            holder.writer, holder.generations_seen
+        );
+    };
+    assert_eq!(after, before + 1, "{}: one generation bump", holder.writer);
+    (before, after)
+}
+
+/// Scenario 3: an MCP writer built for N runs while the app migrates to N+1 with a hold. MCP is refused while the
+/// lock is held, then ends with `SchemaMismatch` once the migration is done; its rows from before are all there. The
+/// schema is N+1 with T2 in full, and an MCP writer built for N+1 then commits.
+fn migration_while_mcp_connected(env: &Env) -> Report {
+    env.setup(VERSION_N);
+    let (delay, hold) = maintenance_timing(env);
+    // Ends on `SchemaMismatch` right after the migration: the duration is only an upper bound.
+    let old = env.spawn(mcp("mcp-n", delay + hold + 10_000));
+    let migrator = env.spawn(
+        Writer::new("maintain-migrate", Source::App, "migrate-0")
+            .version(VERSION_N1)
+            .hold_ms(hold)
+            .delay_ms(delay),
+    );
+    env.go();
+    let migrator = migrator.wait();
+    let old = old.wait();
+
+    assert!(
+        old.maintenance_rejections > 0,
+        "mcp-n was never refused during the {hold} ms hold"
+    );
+    assert_eq!(
+        old.schema_mismatch, 1,
+        "mcp-n did not stop on SchemaMismatch"
+    );
+    assert!(
+        old.committed > 0,
+        "mcp-n committed nothing before the migration"
+    );
+    assert_eq!(
+        migrator.outcome.map(|o| (o.from, o.to)),
+        Some((VERSION_N, VERSION_N1))
+    );
+    let (_, after) = bumped_once(&migrator);
+
+    let db = env.db(VERSION_N1);
+    // T2 in full: the version, the column and the index. A partial migration cannot exist (one transaction).
+    let [version, column, index] = env.block_on(verify::ints(
+        &db,
+        "SELECT (SELECT user_version FROM pragma_user_version), \
+           (SELECT count(*) FROM pragma_table_info('concurrency_item') WHERE name = 'note'), \
+           (SELECT count(*) FROM sqlite_schema WHERE type = 'index' AND name = 'ix_concurrency_item_created_at')",
+        &[],
+    ));
+    assert_eq!(
+        (version, column, index),
+        (i64::from(VERSION_N1), 1, 1),
+        "(user_version, note column, index) after the migration"
+    );
+
+    let new = env.spawn(
+        Writer::write(Source::Mcp, "mcp-n1")
+            .version(VERSION_N1)
+            .ops(env.n(20)),
+    );
+    env.go();
+    let new = new.wait();
+    assert_eq!(
+        (new.committed, new.schema_mismatch),
+        (env.n(20), 0),
+        "mcp-n1 (committed, schema_mismatch) at N+1"
+    );
+    assert_eq!(
+        new.generations_seen,
+        [after],
+        "mcp-n1 opened at the new generation"
+    );
+    let writers = vec![old, new];
+    env.block_on(verify::assert_all(&db, &writers));
+    let mut summaries = writers;
+    summaries.push(migrator);
+    Report { summaries }
+}
+
+/// Scenario 4: MCP and the widget write while a `maintain-rewrite` (the restore stand-in) holds the database. Both
+/// are refused during the hold, see the new generation afterwards and keep writing; nothing is lost; the
+/// generation went up by exactly one and the row is idle.
+fn maintenance_generation(env: &Env) -> Report {
+    env.setup(VERSION_N);
+    let (delay, hold) = maintenance_timing(env);
+    let d = delay + hold + env.ms_at_least(2_000, 300);
+    let running = [env.spawn(mcp("mcp-0", d)), env.spawn(widget("widget-0", d))];
+    let rewriter = env.spawn(
+        Writer::new("maintain-rewrite", Source::App, "rewrite-0")
+            .hold_ms(hold)
+            .delay_ms(delay),
+    );
+    env.go();
+    let rewriter = rewriter.wait();
+    let writers: Vec<Summary> = running.into_iter().map(Running::wait).collect();
+
+    let (before, after) = bumped_once(&rewriter);
+    assert!(rewriter.committed > 0, "the rewrite found no rows");
+    for s in &writers {
+        assert!(
+            s.maintenance_rejections > 0,
+            "{} was never refused during the {hold} ms hold",
+            s.writer
+        );
+        assert_eq!(
+            s.generations_seen,
+            [before, after],
+            "{}: generations seen",
+            s.writer
+        );
+    }
+
+    let db = env.db(VERSION_N);
+    let [generation, idle] = env.block_on(verify::ints(
+        &db,
+        "SELECT generation, state = 'idle' FROM maintenance WHERE id = 1",
+        &[],
+    ));
+    assert_eq!(
+        (generation, idle),
+        (after, 1),
+        "maintenance row (generation, idle)"
+    );
+    for s in &writers {
+        // `finish` stamps `updated_at` when it releases: rows created after it landed after the release.
+        let [landed] = env.block_on(verify::ints(
+            &db,
+            "SELECT count(*) FROM concurrency_item \
+             WHERE writer = ? AND created_at > (SELECT updated_at FROM maintenance WHERE id = 1)",
+            &[&s.writer],
+        ));
+        assert!(
+            landed > 0,
+            "{}: no write landed after the release",
+            s.writer
+        );
+    }
+    env.block_on(verify::assert_all(&db, &writers));
+    let mut summaries = writers;
+    summaries.push(rewriter);
+    Report { summaries }
 }

@@ -178,6 +178,11 @@ impl Env {
         self.n(ms)
     }
 
+    /// `ms` scaled, but never below `floor`: for waits that must outlast unscaled intervals (a client's check period).
+    pub fn ms_at_least(&self, ms: u64, floor: u64) -> u64 {
+        self.ms(ms).max(floor)
+    }
+
     /// A count scaled by `HARVEY_CONCURRENCY_SCALE` (at least 1).
     pub fn n(&self, n: u64) -> u64 {
         #[allow(

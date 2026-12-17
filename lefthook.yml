@@ -29,7 +29,7 @@ pre-commit:
       stage_fixed: true
 
     sql:
-      glob: "crates/harvey-db/migrations/*.sql"
+      glob: "{crates/harvey-db/migrations,crates/harvey-core/tests/concurrency/migrations}/*.sql"
       exclude: *generated
       run: scripts/sqlfluff.sh fix {staged_files} && scripts/sqlfluff.sh lint {staged_files}
       stage_fixed: true
