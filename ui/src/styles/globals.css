@@ -237,6 +237,26 @@
   max-width: var(--texte-note-titre-largeur-max, none);
 }
 
+@utility note-titre-2 {
+  font-family: var(--texte-note-titre-2-police);
+  font-size: var(--texte-note-titre-2-taille);
+  line-height: var(--texte-note-titre-2-interligne);
+  font-weight: var(--texte-note-titre-2-graisse);
+  letter-spacing: var(--texte-note-titre-2-approche, normal);
+  text-transform: var(--texte-note-titre-2-casse, none);
+  max-width: var(--texte-note-titre-2-largeur-max, none);
+}
+
+@utility note-titre-3 {
+  font-family: var(--texte-note-titre-3-police);
+  font-size: var(--texte-note-titre-3-taille);
+  line-height: var(--texte-note-titre-3-interligne);
+  font-weight: var(--texte-note-titre-3-graisse);
+  letter-spacing: var(--texte-note-titre-3-approche, normal);
+  text-transform: var(--texte-note-titre-3-casse, none);
+  max-width: var(--texte-note-titre-3-largeur-max, none);
+}
+
 @utility note-corps {
   font-family: var(--texte-note-corps-police);
   font-size: var(--texte-note-corps-taille);

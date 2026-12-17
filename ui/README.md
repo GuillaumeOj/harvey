@@ -37,7 +37,7 @@ under `ui/`. Adding or renaming a token also needs its mapping in `globals.css`;
   The spacing steps drive every utility on those steps, sizes included (`h-8`, `size-4` …): changing a spacing token
   also resizes those elements.
 - text styles as utilities: `titre-page`, `titre-section`, `titre-carte`, `corps`, `corps-fort`, `legende`, `note-titre`,
-  `note-corps`, `mono`, `mono-petit`.
+  `note-titre-2`, `note-titre-3`, `note-corps`, `mono`, `mono-petit`.
 - dark mode: OS appearance, or `data-theme="dark"` / `"light"` on `<html>`; the `dark:` variant uses the same selectors.
 - `prefers-reduced-motion: reduce` turns transitions and animations off.
 
@@ -45,7 +45,7 @@ Never write a hex colour, px size or font weight for a brand value in `ui/src`: 
 
 ## Fonts
 
-Inter (400/500/600), Newsreader (400/500 + italic) and JetBrains Mono (400/500), SIL OFL 1.1, come from the static
+Inter (400/500/600), Newsreader (400/500/600 + italic) and JetBrains Mono (400/500), SIL OFL 1.1, come from the static
 `@fontsource/*` packages (imported in `src/styles/fonts.css`). Vite bundles the `woff2` files into `dist/`; nothing is
 loaded from the network. Do not switch to the `@fontsource-variable/*` packages: they register different family names
 ("Inter Variable" …) and the tokens would silently fall back to system fonts.

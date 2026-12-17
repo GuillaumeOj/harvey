@@ -1,7 +1,15 @@
 // Builder for the hi-fi editor frames: emits a FigCraft-importable REST file JSON
 // with every colour bound to the Harvey · Couleurs variables (modes Clair / Sombre).
 const ROOT = `${import.meta.dir}/../../../../..`;
-const LUCIDE = `${process.env.HOME}/.bun/install/cache/lucide-react@1.82.0@@@1/dist/esm/icons`;
+// lucide icons: the version ui/ pins, from ui/node_modules, else from bun's install cache.
+const LUCIDE = await (async () => {
+  const version = JSON.parse(await Bun.file(`${ROOT}/ui/package.json`).text()).dependencies["lucide-react"];
+  for (const dir of [`${ROOT}/ui/node_modules/lucide-react`, `${process.env.HOME}/.bun/install/cache/lucide-react@${version}@@@1`]) {
+    const pkg = Bun.file(`${dir}/package.json`);
+    if ((await pkg.exists()) && JSON.parse(await pkg.text()).version === version) return `${dir}/dist/esm/icons`;
+  }
+  throw new Error(`lucide-react ${version} not found: run \`bun install\` in ui/`);
+})();
 export const tok = JSON.parse(await Bun.file(`${ROOT}/brand/tokens.json`).text());
 
 // ---------- variables ----------

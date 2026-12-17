@@ -15,7 +15,8 @@ dark frames only switch the mode. The PNGs next to this file are 1× exports:
 | Paste notice: media only, links only, both, one link (document) | `paste-notice-light.png` | `paste-notice-dark.png` |
 
 `hifi-src/` holds the generator that wrote the page (`bun hifi-src/build.ts out.json`, then import `out.json` in
-figcraft). Change the frames there, not by hand, or the two drift apart.
+figcraft). Change the frames there, not by hand, or the two drift apart. It reads the lucide icons of the
+`lucide-react` version `ui/package.json` pins, from `ui/node_modules` (run `bun install` in `ui/` first).
 
 ## Brand changes made for this feature
 
@@ -23,8 +24,9 @@ Asked for by the ADR-006 theming review (heading scale and bold in notes). In `b
 
 - `note-titre-2`: Newsreader 22/28, weight 500 → `--texte-note-titre-2-*` (H2 in the document).
 - `note-titre-3`: Newsreader 18/27, weight 600 → `--texte-note-titre-3-*` (H3 in the document).
-- Newsreader weight 600 added to the reading font. **front**: add `@fontsource/newsreader/latin-600.css` and
-  `latin-ext-600.css` to `ui/src/styles/fonts.css`, or bold and H3 are synthesised.
+- Newsreader weight 600 added to the reading font, bundled in `ui/src/styles/fonts.css` (`latin` and `latin-ext`,
+  upright and italic), so bold, bold italic and H3 are never synthesised. `globals.css` has the `note-titre-2` and
+  `note-titre-3` utilities.
 
 ## Colours: BlockNote names → tokens
 
@@ -96,9 +98,13 @@ All from `--espace-*` (4, 8, 12, 16, 24, 32), sizes as sums of them:
 - Link popover: width 360, padding and gap `--espace-2`, field height 32 (`--espace-8`).
 - Paste notice: `--espace-2` under the editor, icon `--espace-4`, gap `--espace-2`.
 
-Only line widths are not tokens: 1 px borders (the `thin` keyword) and 2 px for the focus ring, the quote rule and the
+Line widths are not tokens: 1 px borders (the `thin` keyword) and 2 px for the focus ring, the quote rule and the
 drop indicator. If the brand wants them as tokens, add them (for example `--trait-fin` / `--trait-anneau`): **lead**,
 your call.
+
+Fixed component sizes are not tokens either, and are not sums of `--espace-*` steps: slash menu width 288 and max height
+340 (ux), link popover width 360, block type and callout type menus 220, block menu 200. Keep each in one named constant
+in the component, or add size tokens: **lead**, your call.
 
 ## Text styles
 
@@ -121,8 +127,19 @@ Placeholder « Saisissez « / » pour les commandes… »: body style in `--text
 Links: `--marque-primaire`, underlined (10.2:1 / 7.4:1). Quote text `--texte-secondaire`. Checked task text
 `--texte-secondaire`, not struck.
 
-Code syntax (Shiki `css-variables` theme): keys `--liste-indigo`, strings `--liste-sauge`, numbers `--liste-rouille`,
-punctuation `--texte-secondaire`, the rest `--texte-principal`.
+Code syntax (Shiki `css-variables` theme), set on the code block, by Shiki variable:
+
+| Shiki variable | Token | In JSON |
+| --- | --- | --- |
+| `--shiki-token-keyword` | `--liste-indigo` | keys, with their quotes |
+| `--shiki-token-string`, `--shiki-token-string-expression` | `--liste-sauge` | string values (Shiki scopes them `string.quoted`, so `-expression`) |
+| `--shiki-token-constant` | `--liste-rouille` | numbers, `true`, `false`, `null` |
+| `--shiki-token-punctuation`, `--shiki-token-comment` | `--texte-secondaire` | `:` and `,` |
+| `--shiki-foreground`, `--shiki-token-function`, `--shiki-token-parameter`, `--shiki-token-link` | `--texte-principal` | braces, brackets |
+
+Set every variable in the table: the theme writes `var(--shiki-…)` with no fallback, so an unset one drops to the
+inherited colour. The frames draw `{ } [ ]` in `--texte-secondaire`, but Shiki gives them `--shiki-foreground` (no
+theme rule matches `punctuation.definition.dictionary`): follow this table, not the frame, for the brackets.
 
 ## Focus, selection, states
 
@@ -145,6 +162,13 @@ Menus, popover, toolbar and the notice fade in and out over `--duree` with `--co
 follow the pointer with no transition. Under `prefers-reduced-motion` `--duree` is `0ms` (`tokens.css`), so nothing
 animates: use `--duree` everywhere instead of a duration of your own. The paste notice stays 6 s, then fades over
 `--duree`.
+
+## Departure from spec.md
+
+- Spec item 4 says every BlockNote colour maps to a list palette token (`--liste-*` / `--liste-*-fond`). `gray` maps to
+  the neutral pair `--texte-secondaire` / `--surface-separateur` instead: the list palette has no grey, and taking
+  `ardoise` for it would leave `blue` without its own colour. The other eight names follow the spec. **lead**: confirm,
+  so front's mapping test checks this table and not « `--liste-*` only ».
 
 ## Departures from ux-notes.md
 
