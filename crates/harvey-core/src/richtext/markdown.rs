@@ -202,8 +202,11 @@ impl Reader {
             quote.parts.push(content);
             return Ok(());
         }
+        // Only the first block of an item is its content: after a code block, quote, table or heading, a paragraph
+        // is a child (it must not jump ahead of the block that precedes it).
         if let Some(Container::Item(item)) = self.stack.last_mut()
             && item.content.is_none()
+            && item.children.is_empty()
         {
             item.content = Some(content);
             return Ok(());

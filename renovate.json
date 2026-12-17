@@ -71,7 +71,7 @@
     },
     {
       "groupName": "specta",
-      "matchPackageNames": ["specta", "specta-typescript", "tauri-specta"]
+      "matchPackageNames": ["specta", "specta-typescript", "specta-serde", "tauri-specta"]
     },
     {
       "groupName": "tauri",

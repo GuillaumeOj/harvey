@@ -996,6 +996,21 @@ fn markdown_keeps_quoted_code_lines_entity_hrefs_and_blank_code_spans() {
 }
 
 #[test]
+fn markdown_item_content_is_its_first_block_only() {
+    // A paragraph after a code block, quote or heading of the same item is a child: it never jumps ahead.
+    for (md, want) in [
+        (
+            "- ```sh\n  cmd\n  ```\n\n  Then run.\n",
+            "-\n  cmd\n  Then run.",
+        ),
+        ("- # H\n\n  text\n", "-\n  H\n  text"),
+        ("- > q\n\n  text\n", "-\n  q\n  text"),
+    ] {
+        assert_eq!(RichText::from_markdown(md).unwrap().text(), want, "{md:?}");
+    }
+}
+
+#[test]
 fn spanned_cells_keep_their_column_in_markdown_and_text() {
     let doc = ok(&table(&json!([
         { "cells": [cell(&json!([text("A")]), &json!({ "rowspan": 2 })), cell(&json!([text("B")]), &json!({}))] },

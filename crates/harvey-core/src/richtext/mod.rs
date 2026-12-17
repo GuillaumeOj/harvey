@@ -158,7 +158,8 @@ impl RichText {
     }
 
     /// Reads a stored `<field>_json` column: `None` is the empty document, anything else is re-validated, with
-    /// [`MAX_STORED_JSON_BYTES`] in place of [`MAX_JSON_BYTES`] so a note stored under the input limit is not refused when its canonical form grows.
+    /// [`MAX_STORED_JSON_BYTES`] in place of [`MAX_JSON_BYTES`] so a note stored under the input limit is not refused
+    /// when its canonical form grows.
     ///
     /// # Errors
     /// As [`RichText::from_json`].

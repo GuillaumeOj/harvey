@@ -82,8 +82,8 @@ A rich-text field `<field>` (a note body, a description) is stored in two column
 Both are `NULL` when the document is empty (no block, or only empty paragraphs): write them with
 `RichText::to_columns`, read `<field>_json` back with `RichText::from_column`, which re-validates the stored JSON and
 re-derives the text. Reading allows twice the input size limit (`MAX_STORED_JSON_BYTES`, 16 MiB), so a note stored
-under the 8 MiB input limit stays readable when a later release grows its canonical form. `<field>_text` is never written from client input. A BlockNote upgrade that changes the JSON shape
-ships a migration that rewrites every `_json` column through Rust (`richtext::BLOCKNOTE_VERSION`).
+under the 8 MiB input limit stays readable when a later release grows its canonical form. `<field>_text` is never written from client input. A BlockNote upgrade that changes the JSON
+shape ships a migration that rewrites every `_json` column through Rust (`richtext::BLOCKNOTE_VERSION`).
 
 ## Ids and time
 

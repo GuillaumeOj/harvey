@@ -12,7 +12,7 @@ pub const MAX_HREF_BYTES: usize = 2048;
 
 /// Whether `href` may be stored and opened.
 ///
-/// Rules: at most [`MAX_HREF_BYTES`] bytes; no ASCII control character or whitespace anywhere (so ` javascript:` and
+/// Rules: at most [`MAX_HREF_BYTES`] bytes; no control character, whitespace or backslash anywhere (so ` javascript:` and
 /// `java\tscript:` are refused, not trimmed); an RFC 3986 scheme (`ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )`)
 /// followed by `:`, compared case-insensitively with [`ALLOWED_LINK_SCHEMES`]; `https` must be followed by `//` and a
 /// non-empty host.
@@ -20,10 +20,11 @@ pub fn is_allowed_href(href: &str) -> bool {
     if href.is_empty() || href.len() > MAX_HREF_BYTES {
         return false;
     }
+    // A backslash is not a URL character, and browsers read it as `/` in an `https` URL: `https://evil.test\@good.test`
+    // has the host `good.test` for RFC 3986 and `evil.test` for a browser.
     if href
-        .bytes()
-        .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
-        || href.chars().any(char::is_whitespace)
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
     {
         return false;
     }
@@ -95,6 +96,8 @@ mod tests {
             "https://exemple.test/\n",
             "https://exemple.test/ a",
             "https://exemple.test/\u{a0}",
+            "https://exemple.test/\u{85}",
+            "https://exemple.test\\@evil.test/",
             "data:text/html,x",
             "file:///etc/passwd",
             "http://exemple.test",
