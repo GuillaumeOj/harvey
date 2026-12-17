@@ -75,7 +75,7 @@ no DB, no I/O.
 | `quote` | backgroundColor, textColor | inline |
 | `callout` | variant | inline |
 | `codeBlock` | language | inline (text only, no styles, `\n` kept) |
-| `table` | textColor | `tableContent { columnWidths: (number\|null)[], rows: [{ cells: [tableCell { props: colspan, rowspan, backgroundColor, textColor, textAlignment; content: inline }] }] }` |
+| `table` | textColor | `tableContent { columnWidths: (number\|null)[], headerRows?: number, headerCols?: number, rows: [{ cells: [tableCell { props: colspan, rowspan, backgroundColor, textColor, textAlignment; content: inline }] }] }` |
 | `divider` | none (`{}`) | absent |
 
 `children` is always serialised (`[]` when empty). Nesting is allowed on every block type BlockNote allows it on
