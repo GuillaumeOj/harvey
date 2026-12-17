@@ -83,8 +83,8 @@ Adjustments:
 
 - Closes the app, for every kind. There is no « Réessayer » in v1: `app_ready` returns the stored startup result, so
   retrying would need a command that restarts startup (out of scope).
-- Implementation is the frontend's call: `getCurrentWindow().close()` (closing the only window quits Harvey), or an
-  `app_quit` command if the close is intercepted.
+- Implementation: the `app_quit` command (`commands.appQuit()`, task 608). `getCurrentWindow().close()` is not an
+  option: `main` is not granted `core:window:allow-close`, and the capability guard refuses core window permissions.
 - No confirmation dialog: nothing can be lost, since the app never became usable.
 - If the close call fails, the screen stays as it is. Do not show a second error.
 - Closing the window with the system control (⌘W, ⌘Q, the red traffic light) quits the same way.
