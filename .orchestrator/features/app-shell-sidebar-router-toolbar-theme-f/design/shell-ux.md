@@ -11,7 +11,7 @@ token `ui` may adjust once drawn). Vocabulary: **sidebar** = barre latérale, **
 | Window | Min 960 × 640, default 1200 × 800. Overlay title bar, no visible title. |
 | Sidebar expanded | 240 px wide *(proposal for ui)*. Vibrancy (`sidebar` effect) unless reduced transparency. |
 | Sidebar collapsed | 56 px wide *(proposal)*, icons only, centred, same row height and order. |
-| Sidebar header | Same height as the toolbar (52 px *(proposal)*): holds the traffic lights (`trafficLightPosition` x 16, y 18 to be confirmed by ui), a drag region. The toggle button sits at the header's trailing edge when expanded; **collapsed**, the header is too narrow for traffic lights plus a toggle, so the toggle moves to the toolbar's leading edge (see below). |
+| Sidebar header | Same height as the toolbar (52 px *(proposal)*): holds the traffic lights (`trafficLightPosition` x 16, y 18 to be confirmed by ui), a drag region. It holds no toggle in either state: the toggle lives in the toolbar (see below). |
 | Toolbar | Opaque `bg-background`, bottom hairline (`--border`). Drag region everywhere except controls. |
 | Content | Opaque `bg-background`, scrolls on its own. |
 
@@ -20,6 +20,12 @@ token `ui` may adjust once drawn). Vocabulary: **sidebar** = barre latérale, **
 The toggle button (icon `panel-left`, 32 × 32 hit area, 28 px glyph box) lives **at the leading edge of the toolbar**,
 always, in both states, so it never moves when the sidebar changes width and is reachable collapsed. The sidebar
 header contains only the traffic lights (and a wordmark « Harvey » when expanded, hidden when collapsed).
+
+**Traffic lights overhang the collapsed sidebar.** The three buttons span x 16 → 68 (16 + 3 × 12 + 2 × 8), wider than
+the 56 px collapsed sidebar, so they sit partly over the toolbar's leading edge. The toolbar therefore starts its
+content at a leading inset that keeps the toggle clear of them in the collapsed state: toggle at x ≥ 72 (56 px sidebar
++ 16 px inset *(proposal for ui, to be verified in the frames)*); the traffic-light zone stays a drag region, never a
+control. Expanded (240 px), the inset is the normal toolbar padding.
 
 Toolbar order, left to right: toggle · search trigger (flexible, max 480 px) · [spacer, drag] · timer slot ·
 quick-create « + » · approvals badge slot. Slots keep their place when empty (see 3.2).
@@ -67,7 +73,7 @@ States listed once per component; every one exists in light and dark. Focus-visi
 |---------|--------|
 | Sidebar | expanded · collapsed · overlay (narrow) · reduced-transparency (opaque `--surface-barre-laterale`) |
 | Item (link, row 32 px *(proposal)*, 16 px lucide icon, label `text-sm`) | **rest**: icon and label `--texte-secondaire`-level foreground, transparent · **hover**: `--sidebar-accent` at reduced strength *(ui picks the token)* · **active** (current route, detail pages included): `--sidebar-accent` + `--sidebar-accent-foreground`, label medium weight, `aria-current="page"` · **focus-visible**: `--ring` · **pressed**: active-looking fill one step deeper, no movement. Active + hover keeps the active look. |
-| Item, collapsed | Same states on a 40 × 32 icon pill, centred. Tooltip with the label on hover (after 400 ms) and on keyboard focus (immediately), placed to the right, `side="right"`. No tooltip while the sidebar is expanded. |
+| Item, collapsed | Same states on a 40 × 32 icon pill, centred. Tooltip with the label on hover (after 400 ms) and on keyboard focus (immediately), placed to the right, `side="right"`. No tooltip while the sidebar is expanded, except on a label that truncates at a larger text size (§6), which shows its full text. |
 | Separator | One hairline `--sidebar-border`, above Réglages, between the nine and the pinned item. |
 | Réglages | Pinned at the bottom with 12 px bottom margin, same item component and states. It is an **action, not a route**: it never gets the active state (the settings window is separate, #42). Pressing it calls `openSettings()` (no-op until #42; the pressed state still shows briefly). Label « Réglages », icon `settings`. |
 | Item order and icons | Tableau de bord `layout-dashboard` · Clients `users` · Prospects `user-plus` · Dossiers `folder-open` · Personnes `user` · Sociétés `building-2` · Temps `clock` · Facturation `receipt` · Agenda `calendar` · Réglages `settings`. *(ui may swap an icon for a Harvey glyph; same name set on both sides.)* |
@@ -80,7 +86,7 @@ centred in 56 px), only the labels fade and the width changes (`--duree` 150 ms 
 | Element | States |
 |---------|--------|
 | Toggle button | rest · hover · focus-visible · pressed. Ghost icon button, 32 × 32. |
-| Search trigger | A **button** that looks like a field (`<button>`, not an input): leading `search` icon, placeholder text « Rechercher… », trailing `⌘K` keycap. **idle**: `--input` border, muted text · **hover**: border darker · **focus-visible**: `--ring` · **pressed** (and while the palette is open): slightly deeper fill. Click, `Enter` or `Space` opens the palette. Below 1 100 px the keycap is hidden; below ~560 px of available width it shrinks to the icon button (`search` icon only, same accessible name). |
+| Search trigger | A **button** that looks like a field (`<button>`, not an input): leading `search` icon, placeholder text « Rechercher… », trailing keycap (the chord from `formatChord`, « ⌘K »). **idle**: `--input` border, muted text · **hover**: border darker · **focus-visible**: `--ring` · **pressed** (and while the palette is open): slightly deeper fill. Click, `Enter` or `Space` opens the palette. Below 1 100 px the keycap is hidden; below ~560 px of available width it shrinks to the icon button (`search` icon only, same accessible name). |
 | Timer slot | A fixed 200 px *(proposal)* wide, 32 px high slot, right-aligned before « + ». **Empty**: renders nothing and takes **no width** (the « + » and badge slide right); the slot is a flex item with `min-width: 0`. **Running / paused**: #85's chip fills the 200 px slot; ui draws a stand-in: running = accent dot + reference in `JetBrains Mono` + `00:42:07` + stop icon; paused = muted dot + same with `pause`. The chip is truncated (reference ellipsis) before the time, never the reverse. |
 | Quick-create « + » | Icon button `plus`, 32 × 32, with a menu. **closed**: rest/hover/focus-visible/pressed · **open**: pressed look held, menu below, trailing-aligned. Menu with entries (later issues): rows of icon + label, `⌘N` hint on the first row only if it is the page default (not now). **Empty registry (today)**: the menu opens and shows a single disabled row, a short line « Aucune création disponible pour le moment. » (no icon, muted, not focusable beyond the menu container). It does not show a fake item. |
 | Approvals badge slot | **None (0 pending)**: renders nothing, no width. **3 pending** (drawn for #127): a pill button `shield-check` + count « 3 », accent-tinted (`--primaire-teinte`), `aria-label` « 3 validations en attente ». Count capped visually at « 99+ ». Click → `/validations`. |
@@ -139,6 +145,13 @@ own dialogs; `⌘,` still works; `⌘N`, `⌘T`, `⌘F`, `⌘1…⌘9`, `⌃⌘S
 
 (`ShortcutDef` needs a `group` key in the registry; `shortcuts.group.*` strings below.)
 
+**Known limit (menu accelerators, back to verify).** Spec decision 6 assumes a keystroke reaches the webview before
+the menu. If WKWebView lets the native menu take a custom item's accelerator first, `⌘N`, `⌘F`, `⌘T`, `⌃⌘S` and `⌘/`
+arrive as `menu_action` even from an editable target, and the webview cannot tell them from a menu click. Rule if
+that is what back observes: a menu-origin dispatch skips the editable check (a field keeps its text, the action just
+runs), still obeys the modal rules above, and the 100 ms double-fire guard still applies. The keyboard-origin rules in
+the table are unchanged.
+
 ## 5. Focus, keyboard and landmarks
 
 ### 5.1 Focus order
@@ -179,8 +192,8 @@ route title also goes to `document.title` as « {page} · Harvey ». When the na
 |---------|------|
 | Light / dark | Everything above, with both token values; the OS appearance decides, `[data-theme]` forces. Vibrancy: dark sidebar must still keep label contrast ≥ 4.5 : 1 over the worst-case desktop (check against the opaque fallback value). |
 | Reduced motion (`prefers-reduced-motion`) | `--duree` 150 ms → 0: sidebar width, overlay slide, label fade, menu and dialog entrances are instant. Tooltip delay unchanged. No other effect is lost: state changes still show. |
-| Larger text | Root font size up to 200 % (type scale in rem). **Sidebar**: width grows with the root size (width in rem: 15 rem expanded, 3.5 rem collapsed), so labels stay whole; a label that still exceeds the width truncates with an ellipsis (`truncate`, single line) and shows its full text in the tooltip/`title`-less tooltip, icons never shrink or overlap. Row height grows (min 2 rem, `min-height`, not fixed). **Toolbar**: height grows with text; the search trigger shrinks first (it is flexible), then its keycap disappears, then it collapses to the icon; the timer chip's reference ellipsizes before its time. **Content**: the placeholder wraps; nothing is cut. The breakpoint stays in px of the window (not rem), so at big text the narrow rule still holds at 1 100 px. |
-| Reduced transparency (`prefers-reduced-transparency`) | The sidebar paints the opaque `--surface-barre-laterale` (ui adds a translucent token for the normal case); no other element changes. The overlay's scrim stays. |
+| Larger text | Root font size up to 200 % (type scale in rem). **Sidebar**: width grows with the root size (width in rem: 15 rem expanded, 3.5 rem collapsed), so labels stay whole; a label that still exceeds the width truncates with an ellipsis (`truncate`, single line) and shows its full text in the same tooltip (so the expanded sidebar has a tooltip only on a truncated label), icons never shrink or overlap. Row height grows (min 2 rem, `min-height`, not fixed). **Toolbar**: height grows with text; the search trigger shrinks first (it is flexible), then its keycap disappears, then it collapses to the icon; the timer chip's reference ellipsizes before its time. **Content**: the placeholder wraps; nothing is cut. The breakpoint stays in px of the window (not rem), so at big text the narrow rule still holds at 1 100 px. |
+| Reduced transparency (`prefers-reduced-transparency`) | *(Verify WKWebView supports this media query; if it does not, front reads the OS setting through Rust and sets a root attribute that drives the same rule.)* The sidebar paints the opaque `--surface-barre-laterale` (ui adds a translucent token for the normal case); no other element changes. The overlay's scrim stays. |
 | Increased contrast | Not specified (out of scope); borders already use `--border`. |
 | Inactive window | Vibrancy follows `state: followsWindowActiveState`; the active item keeps its fill but its foreground goes to the muted level, as in Finder. |
 
@@ -245,7 +258,6 @@ in the file.
 | Key | French |
 |-----|--------|
 | `toolbar.search.placeholder` | Rechercher… |
-| `toolbar.search.shortcut_hint` | ⌘K |
 | `toolbar.timer.running` | Chrono en cours : {label}, {time} |
 | `toolbar.timer.paused` | Chrono en pause : {label}, {time} |
 | `toolbar.approvals.pending.one` | {count} validation en attente |
@@ -303,12 +315,15 @@ in the file.
 | `a11y.nav_main` | Navigation principale |
 | `a11y.main` | Contenu |
 | `a11y.toolbar` | Barre d’outils |
-| `a11y.search_trigger` | Rechercher (⌘K) |
-| `a11y.quick_create` | Nouveau (⌘N) |
+| `a11y.search_trigger` | Rechercher ({chord}) |
+| `a11y.quick_create` | Nouveau ({chord}) |
 | `a11y.sidebar_toggle` | (uses `nav.sidebar.expand` / `nav.sidebar.collapse`) |
-| `a11y.settings` | Réglages (⌘,) |
+| `a11y.settings` | Réglages ({chord}) |
 | `a11y.close` | Fermer |
 | `a11y.scrim` | (decorative, `aria-hidden`, no string) |
+
+`{chord}` is filled from the shortcut registry with `formatChord` (« ⌘K », « ⌘N », « ⌘, »), so a chord is never typed in
+a catalog string and cannot drift from `SHORTCUTS`.
 
 Tooltips in the collapsed sidebar are the `nav.*` label, followed by the chord hint for the nine (« Clients  ⌘2 ») and
 for Réglages (« Réglages  ⌘, »); the chord is appended by `formatChord`, not part of the catalog string.
