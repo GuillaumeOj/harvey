@@ -14,8 +14,8 @@ use super::model::{
 };
 use super::normalise::clean_label;
 use super::{
-    Document, MAX_BLOCKS, MAX_DEPTH, MAX_JSON_BYTES, MAX_TABLE_CELLS, MAX_TABLE_COLUMNS,
-    MAX_TABLE_ROWS, RichTextError as E,
+    Document, MAX_BLOCKS, MAX_DEPTH, MAX_TABLE_CELLS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS,
+    RichTextError as E,
 };
 use crate::LocalDate;
 
@@ -28,8 +28,9 @@ const MAX_JSON_NESTING: usize = 2 * MAX_DEPTH + 10;
 pub(super) const MAX_LABEL_CHARS: usize = 200;
 
 /// Parses and validates `raw`. Ids may be missing (empty) or duplicated: normalisation assigns them.
-pub(super) fn parse(raw: &str) -> Result<Document, E> {
-    if raw.len() > MAX_JSON_BYTES {
+/// `max_bytes` is [`super::MAX_JSON_BYTES`] for input, [`super::MAX_STORED_JSON_BYTES`] for a stored column.
+pub(super) fn parse(raw: &str, max_bytes: usize) -> Result<Document, E> {
+    if raw.len() > max_bytes {
         return Err(E::TOO_LARGE);
     }
     if nesting_exceeds(raw.as_bytes(), MAX_JSON_NESTING) {
@@ -188,8 +189,9 @@ impl Walker {
                     &["backgroundColor", "textColor", "textAlignment", "start"],
                     E::INVALID_PROPS,
                 )?;
+                // `null` reads as unset: `document.ts` types the optional props as `T | null`.
                 let start = match p.get("start") {
-                    None => None,
+                    None | Some(Value::Null) => None,
                     Some(v) => Some(
                         v.as_u64()
                             .filter(|n| *n >= 1)
@@ -473,10 +475,15 @@ fn styles(map: &Map<String, Value>) -> Result<Styles, E> {
     let mut styles = Styles::default();
     for (key, value) in map {
         let flag = || value.as_bool().ok_or(E::INVALID_PROPS);
+        // `null` reads as unset, as `document.ts` allows.
         let colour = || {
+            if value.is_null() {
+                return Ok(None);
+            }
             value
                 .as_str()
                 .and_then(Colour::parse)
+                .map(Some)
                 .ok_or(E::INVALID_PROPS)
         };
         match key.as_str() {
@@ -485,8 +492,8 @@ fn styles(map: &Map<String, Value>) -> Result<Styles, E> {
             "underline" => styles.underline = flag()?,
             "strike" => styles.strike = flag()?,
             "code" => styles.code = flag()?,
-            "textColor" => styles.text_color = Some(colour()?),
-            "backgroundColor" => styles.background_color = Some(colour()?),
+            "textColor" => styles.text_color = colour()?,
+            "backgroundColor" => styles.background_color = colour()?,
             _ => return Err(E::INVALID_PROPS),
         }
     }

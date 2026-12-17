@@ -1,4 +1,17 @@
 //! Markdown in (`pulldown-cmark`, CommonMark + GFM) and out (hand-written writer). Rules in `spec.md` ("Markdown").
+//!
+//! What `to_markdown` → `from_markdown` loses (everything else of a document comes back):
+//! - toggle items (→ bullet items), dates (→ `jj/mm/aaaa` text), underline, colours, alignment, `isToggleable`,
+//!   column widths and cell spans (each cell keeps its column; spanned positions become empty cells);
+//! - the children of a non-list block (paragraph, heading, quote…): Markdown cannot nest under them, so they follow
+//!   it at its level;
+//! - an empty list item's non-list child (an item that starts with a blank line ends there): it moves to the top
+//!   level;
+//! - an empty paragraph (Markdown cannot write one), so two numbered lists separated only by it become one list;
+//! - a bold, italic or strike mark that CommonMark cannot read as a delimiter where it stands (next to punctuation,
+//!   `x*(y)*`): the mark is dropped and its text kept, never shown as a literal `*` or `~`; adjacent code runs whose
+//!   marks are dropped become one code span;
+//! - leading spaces at the start of a line, and a line break at the end of a block.
 
 use pulldown_cmark::{
     BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
@@ -60,6 +73,8 @@ struct Quote {
     kind: Option<BlockQuoteKind>,
     /// Nested quotes inside it (flattened).
     nested: usize,
+    /// Inside a code block of the quote: its lines keep their line breaks.
+    code: bool,
     parts: Vec<Vec<InlineContent>>,
 }
 
@@ -93,10 +108,6 @@ struct Reader {
     italic: usize,
     strike: usize,
     count: usize,
-}
-
-fn text_props() -> TextBlockProps {
-    TextBlockProps::default()
 }
 
 fn block(kind: BlockKind) -> Block {
@@ -145,9 +156,7 @@ impl Reader {
         if let Some(link) = &mut self.link {
             link.runs.push(run);
         } else {
-            self.inline
-                .get_or_insert_with(Vec::new)
-                .push(InlineContent::Text(run));
+            self.push_inline(InlineContent::Text(run));
         }
     }
 
@@ -193,14 +202,17 @@ impl Reader {
             quote.parts.push(content);
             return Ok(());
         }
+        // Only the first block of an item is its content: after a code block, quote, table or heading, a paragraph
+        // is a child (it must not jump ahead of the block that precedes it).
         if let Some(Container::Item(item)) = self.stack.last_mut()
             && item.content.is_none()
+            && item.children.is_empty()
         {
             item.content = Some(content);
             return Ok(());
         }
         self.push_block(block(BlockKind::Paragraph {
-            props: text_props(),
+            props: TextBlockProps::default(),
             content,
         }))
     }
@@ -246,13 +258,13 @@ impl Reader {
             }
             Event::End(TagEnd::BlockQuote(_)) => {
                 self.flush()?;
-                let nested = self.quote.as_ref().map_or(0, |q| q.nested);
-                if nested > 0 {
-                    if let Some(q) = &mut self.quote {
-                        q.nested -= 1;
+                match &mut self.quote {
+                    Some(q) if q.nested > 0 => q.nested -= 1,
+                    _ => {
+                        if let Some(quote) = self.quote.take() {
+                            self.finish_quote(quote)?;
+                        }
                     }
-                } else if let Some(quote) = self.quote.take() {
-                    self.finish_quote(quote)?;
                 }
             }
             Event::Start(Tag::Link { dest_url, .. }) => self.start_link(&dest_url),
@@ -270,10 +282,32 @@ impl Reader {
             | Event::TaskListMarker(_) => {}
             Event::Start(Tag::TableCell) => {}
             Event::End(TagEnd::TableCell) => self.text(" ", false),
+            Event::Start(Tag::CodeBlock(_)) => {
+                self.flush()?;
+                if let Some(q) = &mut self.quote {
+                    q.code = true;
+                }
+            }
+            Event::End(TagEnd::CodeBlock) => {
+                // Each code line is a text event ending in `\n`: only the last line break goes.
+                if let Some(InlineContent::Text(run)) =
+                    self.inline.as_mut().and_then(|i| i.last_mut())
+                    && run.text.ends_with('\n')
+                {
+                    run.text.pop();
+                }
+                if let Some(q) = &mut self.quote {
+                    q.code = false;
+                }
+                self.flush()?;
+            }
             Event::Start(_) | Event::End(_) | Event::Rule => self.flush()?,
             Event::Text(t) => {
-                let t = t.strip_suffix('\n').unwrap_or(&t).to_owned();
-                self.text(&t, false);
+                if self.quote.as_ref().is_some_and(|q| q.code) {
+                    self.text(&t, false);
+                } else {
+                    self.text(t.strip_suffix('\n').unwrap_or(&t), false);
+                }
             }
             Event::Code(t) => self.text(&t, true),
             Event::InlineMath(t) | Event::DisplayMath(t) | Event::FootnoteReference(t) => {
@@ -345,13 +379,13 @@ impl Reader {
 
     fn start(&mut self, tag: Tag<'_>) -> Result<(), E> {
         match tag {
-            Tag::Paragraph | Tag::HtmlBlock => self.flush()?,
-            Tag::Heading { .. } => self.flush()?,
+            Tag::Paragraph | Tag::HtmlBlock | Tag::Heading { .. } => self.flush()?,
             Tag::BlockQuote(kind) => {
                 self.flush()?;
                 self.quote = Some(Quote {
                     kind,
                     nested: 0,
+                    code: false,
                     parts: Vec::new(),
                 });
             }
@@ -474,7 +508,7 @@ impl Reader {
                     let content = item.content.unwrap_or_default();
                     let kind = match item.kind {
                         ItemKind::Bullet => BlockKind::BulletListItem {
-                            props: text_props(),
+                            props: TextBlockProps::default(),
                             content,
                         },
                         ItemKind::Numbered(start) => BlockKind::NumberedListItem {
@@ -666,8 +700,7 @@ fn write_blocks(blocks: &[Block], indent: &str, out: &mut String) {
 fn write_block(block: &Block, number: u64, indent: &str, out: &mut String) {
     match &block.kind {
         BlockKind::Paragraph { content, .. } => {
-            let cont = indent.to_owned();
-            line(out, indent, &inline_md(content, &cont));
+            line(out, indent, &inline_md(content, indent));
         }
         BlockKind::Heading { props, content } => {
             let text = inline_md(content, indent).replace(&format!("\\\n{indent}"), " ");
@@ -755,18 +788,24 @@ fn item(
 }
 
 fn write_table(content: &TableContent, indent: &str, out: &mut String) {
-    let Some(header) = content.rows.first() else {
+    // Spans are dropped: each cell stays in its own column, the positions it spanned are left empty.
+    let grid = super::text::table_grid(content);
+    let Some(header) = grid.first() else {
         return;
     };
-    let width = content.column_widths.len().max(header.cells.len()).max(1);
-    let row_line = |row: &TableRow| -> String {
+    let width = content.column_widths.len().max(header.len()).max(1);
+    let row_line = |row: &[Option<&TableCell>]| -> String {
         let mut cells: Vec<String> = row
-            .cells
             .iter()
             .map(|c| {
-                inline_md_in(&c.content, "", true)
-                    .replace("\\\n", " ")
-                    .replace('\n', " ")
+                c.map_or_else(String::new, |c| {
+                    // GFM splits cells on `|` before any inline parsing (code spans and hrefs included) and
+                    // removes the `\` of `\|` first, so one escape over the finished cell is right everywhere.
+                    inline_md(&c.content, "")
+                        .replace("\\\n", " ")
+                        .replace('\n', " ")
+                        .replace('|', "\\|")
+                })
             })
             .collect();
         cells.resize(width, String::new());
@@ -774,7 +813,7 @@ fn write_table(content: &TableContent, indent: &str, out: &mut String) {
     };
     line(out, indent, &row_line(header));
     line(out, indent, &format!("|{}", " --- |".repeat(width)));
-    for row in &content.rows[1..] {
+    for row in &grid[1..] {
         line(out, indent, &row_line(row));
     }
 }
@@ -821,33 +860,13 @@ fn escape(text: &str, at_line_start: bool) -> String {
     out
 }
 
-/// Wraps `text` in `marks`, with leading and trailing spaces outside them (emphasis next to a space would not parse).
-fn wrap(text: &str, open: &str, close: &str) -> String {
-    if open.is_empty() {
-        return text.to_owned();
-    }
-    let trimmed = text.trim_matches(' ');
-    if trimmed.is_empty() {
-        return text.to_owned();
-    }
-    let lead = &text[..text.len() - text.trim_start_matches(' ').len()];
-    let trail = &text[text.trim_end_matches(' ').len()..];
-    format!("{lead}{open}{trimmed}{close}{trail}")
-}
-
-/// A code span. In a table cell its pipes are escaped: GFM splits cells before reading code spans.
-fn code_span(code: &str, table: bool) -> String {
-    let escaped;
-    let code = if table && code.contains('|') {
-        escaped = code.replace('|', "\\|");
-        escaped.as_str()
-    } else {
-        code
-    };
+/// A code span (its fence longer than any backtick run inside).
+fn code_span(code: &str) -> String {
     let fence = "`".repeat(longest_run(code, '`') + 1);
+    // CommonMark strips one space from each side unless the span is only spaces: pad then would add two.
     let pad = code.starts_with('`')
         || code.ends_with('`')
-        || (code.starts_with(' ') && code.ends_with(' '));
+        || (code.starts_with(' ') && code.ends_with(' ') && code.bytes().any(|b| b != b' '));
     if pad {
         format!("{fence} {code} {fence}")
     } else {
@@ -855,78 +874,301 @@ fn code_span(code: &str, table: bool) -> String {
     }
 }
 
-fn run_md(run: &StyledText, at_line_start: bool, table: bool) -> String {
-    let s = run.styles;
-    let body = if s.code {
-        code_span(&run.text, table)
-    } else {
-        escape(&run.text, at_line_start)
-    };
+/// One unit of inline Markdown, before the emphasis marks are placed.
+enum Piece {
+    /// A text run: its escaped body (or code span) with its leading and trailing spaces split off, so marks go
+    /// around the non-space part only.
+    Run {
+        lead: String,
+        body: String,
+        trail: String,
+        open: String,
+        close: String,
+        keep: bool,
+        /// The raw text of a code run: adjacent code runs written without marks are merged into one span
+        /// (`` `a``b` `` would read as one span holding a backtick).
+        code: Option<String>,
+    },
+    /// Markdown written as is (a link, a mention, a date, a hard break).
+    Raw(String),
+}
+
+/// Emphasis marks of `styles`, outermost first: `**`, `*`, `~~` (`*` for italic: `_` fails inside words). None
+/// when `with_marks` is off.
+fn marks(styles: Styles, with_marks: bool) -> (String, String) {
     let mut open = String::new();
     let mut close = String::new();
-    for (on, mark) in [(s.bold, "**"), (s.italic, "*"), (s.strike, "~~")] {
+    if !with_marks {
+        return (open, close);
+    }
+    for (on, mark) in [
+        (styles.bold, "**"),
+        (styles.italic, "*"),
+        (styles.strike, "~~"),
+    ] {
         if on {
             open.push_str(mark);
             close.insert_str(0, mark);
         }
     }
-    wrap(&body, &open, &close)
+    (open, close)
+}
+
+/// CommonMark's punctuation (Unicode P and S) and whitespace classes; `None` is a line edge (whitespace).
+fn is_space(c: Option<char>) -> bool {
+    c.is_none_or(char::is_whitespace)
+}
+
+fn is_punct(c: Option<char>) -> bool {
+    c.is_some_and(|c| {
+        c.is_ascii_punctuation() || (!c.is_alphanumeric() && !c.is_whitespace() && !c.is_control())
+    })
+}
+
+/// Whether a delimiter run between `before` and `after` is left-flanking (can open) or right-flanking (can close).
+fn flanking(before: Option<char>, after: Option<char>, opening: bool) -> bool {
+    let (inner, outer) = if opening {
+        (after, before)
+    } else {
+        (before, after)
+    };
+    !is_space(inner) && (!is_punct(inner) || is_space(outer) || is_punct(outer))
+}
+
+/// Whether every delimiter run in `out[range]` is flanking the right way (an opener or a closer) where it stands.
+fn delimiters_hold(out: &str, range: std::ops::Range<usize>, opening: bool) -> bool {
+    let before_all = out[..range.start].chars().next_back();
+    let after_all = out[range.end..].chars().next();
+    let chars: Vec<char> = out[range].chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let mut j = i;
+        while j < chars.len() && chars[j] == chars[i] {
+            j += 1;
+        }
+        let before = if i == 0 {
+            before_all
+        } else {
+            Some(chars[i - 1])
+        };
+        let after = if j == chars.len() {
+            after_all
+        } else {
+            Some(chars[j])
+        };
+        if !flanking(before, after, opening) {
+            return false;
+        }
+        i = j;
+    }
+    true
+}
+
+/// A kept run (its index in the pieces) and the byte ranges of its opening and closing marks.
+type MarkRanges = (usize, std::ops::Range<usize>, std::ops::Range<usize>);
+
+/// Renders `pieces`, and the byte ranges of every kept run's opening and closing marks.
+fn render(pieces: &[Piece]) -> (String, Vec<MarkRanges>) {
+    let mut out = String::new();
+    let mut ranges = Vec::new();
+    // The last markless code span written: where it starts and ends in `out`, and its text.
+    let mut last_code: Option<(usize, usize, String)> = None;
+    for (i, piece) in pieces.iter().enumerate() {
+        match piece {
+            Piece::Raw(md) => out.push_str(md),
+            Piece::Run {
+                lead,
+                body,
+                trail,
+                open,
+                close,
+                keep,
+                code,
+            } => {
+                out.push_str(lead);
+                let marked = *keep && !open.is_empty();
+                if let (false, Some(code)) = (marked, code) {
+                    let (start, text) = match last_code.take() {
+                        Some((start, end, prev)) if end == out.len() => (start, prev + code),
+                        _ => (out.len(), code.clone()),
+                    };
+                    out.truncate(start);
+                    out.push_str(&code_span(&text));
+                    last_code = Some((start, out.len(), text));
+                } else if marked {
+                    let o = out.len();
+                    out.push_str(open);
+                    let o_end = out.len();
+                    out.push_str(body);
+                    let c = out.len();
+                    out.push_str(close);
+                    ranges.push((i, o..o_end, c..out.len()));
+                } else {
+                    out.push_str(body);
+                }
+                out.push_str(trail);
+            }
+        }
+    }
+    (out, ranges)
+}
+
+/// Places the marks: a run whose marks would not parse as delimiters where they stand (CommonMark flanking, or a
+/// merge with a neighbour's marks) loses them and keeps its text, so a round trip never shows literal `*` or `~`.
+fn place_marks(mut pieces: Vec<Piece>) -> String {
+    loop {
+        let (out, ranges) = render(&pieces);
+        let bad: Vec<usize> = ranges
+            .into_iter()
+            .filter(|(_, open, close)| {
+                !delimiters_hold(&out, open.clone(), true)
+                    || !delimiters_hold(&out, close.clone(), false)
+            })
+            .map(|(i, _, _)| i)
+            .collect();
+        if bad.is_empty() {
+            return out;
+        }
+        for i in bad {
+            if let Piece::Run { keep, .. } = &mut pieces[i] {
+                *keep = false;
+            }
+        }
+    }
+}
+
+/// The pieces of `runs`: a line break becomes a hard break (`\` + newline) followed by `cont`.
+fn run_pieces(
+    runs: &[&StyledText],
+    cont: &str,
+    with_marks: bool,
+    pieces: &mut Vec<Piece>,
+    at_line_start: &mut bool,
+) {
+    for run in runs {
+        for (i, line) in run.text.split('\n').enumerate() {
+            if i > 0 {
+                pieces.push(Piece::Raw(format!("\\\n{cont}")));
+                *at_line_start = true;
+            }
+            if line.is_empty() {
+                continue;
+            }
+            let body = if run.styles.code {
+                code_span(line)
+            } else {
+                escape(line, *at_line_start)
+            };
+            if body.is_empty() {
+                continue;
+            }
+            *at_line_start = false;
+            let (open, close) = marks(run.styles, with_marks);
+            if run.styles.code {
+                pieces.push(Piece::Run {
+                    lead: String::new(),
+                    body,
+                    trail: String::new(),
+                    open,
+                    close,
+                    keep: true,
+                    code: Some(line.to_owned()),
+                });
+                continue;
+            }
+            let trimmed = body.trim_matches(' ');
+            if trimmed.is_empty() || open.is_empty() {
+                pieces.push(Piece::Raw(body));
+                continue;
+            }
+            let lead = body[..body.len() - body.trim_start_matches(' ').len()].to_owned();
+            let trail = body[body.trim_end_matches(' ').len()..].to_owned();
+            pieces.push(Piece::Run {
+                lead,
+                body: trimmed.to_owned(),
+                trail,
+                open,
+                close,
+                keep: true,
+                code: None,
+            });
+        }
+    }
 }
 
 /// Inline content as Markdown. A line break inside becomes a hard break (`\` + newline) followed by `cont`; a
 /// trailing one is dropped (a hard break cannot end a block: it would re-parse as a literal `\`).
+///
+/// Marks are placed by CommonMark's flanking rules, then checked with the parser itself: if the result would show a
+/// `*` or `~` the text does not have, the block is written without marks (its text is kept).
 fn inline_md(items: &[InlineContent], cont: &str) -> String {
-    inline_md_in(items, cont, false)
+    let out = inline_md_with(items, cont, true);
+    if literal_marks(&out) == source_marks(items) {
+        out
+    } else {
+        inline_md_with(items, cont, false)
+    }
 }
 
-/// [`inline_md`], escaping code-span pipes when `table`.
-fn inline_md_in(items: &[InlineContent], cont: &str, table: bool) -> String {
-    let mut out = String::new();
+/// `*` and `~` in the text of `items` (runs, link text, mention labels).
+fn source_marks(items: &[InlineContent]) -> usize {
+    let count = |s: &str| s.chars().filter(|c| matches!(c, '*' | '~')).count();
+    items
+        .iter()
+        .map(|item| match item {
+            InlineContent::Text(run) => count(&run.text),
+            InlineContent::Link(link) => link.content.iter().map(|r| count(&r.run().text)).sum(),
+            InlineContent::Mention { props } => count(&props.label),
+            InlineContent::Date { .. } => 0,
+        })
+        .sum()
+}
+
+/// `*` and `~` that `md` reads back as text (not as emphasis).
+fn literal_marks(md: &str) -> usize {
+    let options = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_GFM;
+    Parser::new_ext(md, options)
+        .map(|event| match event {
+            Event::Text(t) | Event::Code(t) => t.chars().filter(|c| matches!(c, '*' | '~')).count(),
+            _ => 0,
+        })
+        .sum()
+}
+
+fn inline_md_with(items: &[InlineContent], cont: &str, with_marks: bool) -> String {
+    let mut pieces = Vec::new();
     let mut at_line_start = true;
-    let push_runs = |out: &mut String, run: &StyledText, at_line_start: &mut bool| {
-        for (i, piece) in run.text.split('\n').enumerate() {
-            if i > 0 {
-                out.push_str("\\\n");
-                out.push_str(cont);
-                *at_line_start = true;
-            }
-            if piece.is_empty() {
-                continue;
-            }
-            let md = run_md(&StyledText::new(piece, run.styles), *at_line_start, table);
-            if !md.is_empty() {
-                out.push_str(&md);
-                *at_line_start = false;
-            }
-        }
-    };
     for item in items {
         match item {
-            InlineContent::Text(run) => push_runs(&mut out, run, &mut at_line_start),
+            InlineContent::Text(run) => {
+                run_pieces(&[run], cont, with_marks, &mut pieces, &mut at_line_start);
+            }
             InlineContent::Link(link) => {
-                let mut text = String::new();
+                let mut inner = Vec::new();
                 let mut start = false;
-                for run in &link.content {
-                    push_runs(&mut text, run.run(), &mut start);
-                }
-                out.push_str(&format!("[{text}]({})", escape_href(&link.href)));
+                let runs: Vec<&StyledText> = link.content.iter().map(LinkText::run).collect();
+                run_pieces(&runs, cont, with_marks, &mut inner, &mut start);
+                // Marks inside the link text are placed against `[` and `]`.
+                let text = place_marks(inner);
+                pieces.push(Piece::Raw(format!("[{text}]({})", escape_href(&link.href))));
                 at_line_start = false;
             }
             InlineContent::Mention { props } => {
-                out.push_str(&format!(
+                pieces.push(Piece::Raw(format!(
                     "[@{}](harvey://{}/{})",
                     escape(&props.label, false),
                     props.entity.name(),
                     props.id
-                ));
+                )));
                 at_line_start = false;
             }
             InlineContent::Date { props } => {
-                out.push_str(&format_date(&props.date));
+                pieces.push(Piece::Raw(format_date(&props.date)));
                 at_line_start = false;
             }
         }
     }
+    let mut out = place_marks(pieces);
     let hard_break = format!("\\\n{cont}");
     while out.ends_with(&hard_break) {
         out.truncate(out.len() - hard_break.len());
@@ -934,10 +1176,11 @@ fn inline_md_in(items: &[InlineContent], cont: &str, table: bool) -> String {
     out
 }
 
+/// Escapes a link destination. `&` too: CommonMark decodes entity references (`&amp;`) in destinations.
 fn escape_href(href: &str) -> String {
     let mut out = String::with_capacity(href.len());
     for c in href.chars() {
-        if matches!(c, '(' | ')' | '\\' | '<' | '>') {
+        if matches!(c, '(' | ')' | '\\' | '<' | '>' | '&') {
             out.push('\\');
         }
         out.push(c);
