@@ -831,7 +831,7 @@ fn insta_like(md: &str) {
     assert!(md.contains("> [!TIP]\n> astuce\n"), "{md}");
     assert!(md.contains("````md\n```\nx\n````\n"), "{md}");
     assert!(
-        md.contains("| a\\|b | c |\n| --- | --- |\n| d | e |\n"),
+        md.contains("| a\\\\|b | c |\n| --- | --- |\n| d | e |\n"),
         "{md}"
     );
 }
@@ -1007,4 +1007,64 @@ fn spanned_cells_keep_their_column_in_markdown_and_text() {
         doc.to_markdown(),
         "| A | B |\n| --- | --- |\n|  | C |\n| D |  |\n"
     );
+}
+
+#[test]
+fn marks_next_to_punctuation_never_leak_as_text() {
+    let s = |t: &str, styles: Value| json!({ "type": "text", "text": t, "styles": styles });
+    let b = json!({ "bold": true });
+    let i = json!({ "italic": true });
+    let st = json!({ "strike": true });
+    let cases = [
+        vec![s("x", json!({})), s("(y)", i.clone())],
+        vec![s("x", json!({})), s("\"q\"", b.clone()), s("y", json!({}))],
+        vec![s("a", json!({})), s("-b-", st.clone()), s("c", json!({}))],
+        vec![s("(", json!({})), s("a", b.clone()), s(")", json!({}))],
+        vec![s("a", b.clone()), s(".", i.clone()), s("b", b.clone())],
+        vec![
+            s("a", json!({ "bold": true, "italic": true })),
+            s("b", b.clone()),
+        ],
+        vec![
+            s("foo", json!({})),
+            s("bar", i.clone()),
+            s("baz", json!({})),
+        ],
+        vec![s("«", json!({})), s("cité", i), s("»", json!({}))],
+    ];
+    for content in cases {
+        let doc = ok(&para(&json!(content)));
+        let md = doc.to_markdown();
+        let back = RichText::from_markdown(&md).unwrap();
+        assert_eq!(back.text(), doc.text(), "{md}");
+        assert!(
+            !back.text().contains('*') && !back.text().contains('~'),
+            "{md}"
+        );
+    }
+    // Marks that do parse are kept.
+    let kept = ok(&para(&json!([
+        s("foo", json!({})),
+        s("bar", json!({ "italic": true })),
+        s("baz", json!({}))
+    ])));
+    assert_eq!(kept.to_markdown(), "foo*bar*baz\n");
+}
+
+#[test]
+fn pipes_in_table_cells_keep_the_table() {
+    let link = json!({ "type": "link", "href": "https://a.test/x|y", "content": [text("l")] });
+    let doc = ok(&json!([{ "type": "table", "content": { "rows": [
+        { "cells": [[link], [text("a|b")]] },
+        { "cells": [[text("c")], [{ "type": "text", "text": "d|e", "styles": { "code": true } }]] }
+    ] } }]));
+    let back = RichText::from_markdown(&doc.to_markdown()).unwrap();
+    assert_eq!(
+        back.blocks()[0].kind.type_name(),
+        "table",
+        "{}",
+        doc.to_markdown()
+    );
+    assert_eq!(back.text(), doc.text());
+    assert!(back.to_json().contains("https://a.test/x|y"));
 }

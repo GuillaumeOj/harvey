@@ -52,7 +52,7 @@ fn any_json() -> impl Strategy<Value = Value> {
 
 /// A word that exercises Markdown escaping.
 fn word() -> impl Strategy<Value = String> {
-    "[a-zA-Zé0-9*_#<>`|\\[\\]!&-]{1,8}"
+    "[a-zA-Zé0-9*_#<>`|\\[\\]!&().,:;'\"«»~-]{1,8}"
 }
 
 fn styles() -> impl Strategy<Value = Value> {
@@ -250,6 +250,19 @@ proptest! {
         let back = RichText::from_markdown(&md).unwrap();
         prop_assert_eq!(without_ids(&back), without_ids(&doc), "markdown:\n{}", md);
         prop_assert_eq!(back.text(), doc.text());
+    }
+
+    #[test]
+    fn markdown_never_shows_marks_as_text(content in prop::collection::vec((word(), styles()), 1..6)) {
+        // Styled runs touching each other and punctuation: marks that cannot be delimiters are dropped.
+        let content: Vec<Value> = content
+            .into_iter()
+            .map(|(w, s)| json!({ "type": "text", "text": w, "styles": s }))
+            .collect();
+        let doc = RichText::from_json(&json!([{ "type": "paragraph", "content": content }]).to_string()).unwrap();
+        let md = doc.to_markdown();
+        let back = RichText::from_markdown(&md).unwrap();
+        prop_assert_eq!(back.text(), doc.text(), "markdown:\n{}", md);
     }
 
     #[test]
