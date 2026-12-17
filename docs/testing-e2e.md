@@ -35,7 +35,9 @@ For each spec file the harness (`e2e/support/app.ts`, driven from `e2e/wdio.conf
    (`TAURI_WEBDRIVER_PORT`);
 2. waits up to 60 s (`HARVEY_E2E_READY_TIMEOUT_MS` to change) for `GET /status` to report `ready: true`; on timeout the
    error carries the tail of the app's stderr;
-3. opens a session on the `main` window and runs the spec;
+3. opens a session on the `main` window, waits until the app document has loaded and React has mounted `#root`
+   (the plugin reports ready as soon as the window exists, and a page that loads later wipes any DOM change a spec
+   made before it), then runs the spec;
 4. stops the app (SIGTERM, SIGKILL after 5 s) and deletes the temp dirs.
 
 `harvey-db` resolves `HARVEY_DATA_DIR` and `HARVEY_LOCAL_DIR` (`paths::DataDir::resolve`, `paths::LocalDir::resolve`,
