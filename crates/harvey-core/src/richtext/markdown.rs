@@ -604,22 +604,25 @@ pub(super) fn write(blocks: &[Block]) -> String {
     out
 }
 
-fn is_list_item(kind: &BlockKind) -> bool {
-    matches!(
-        kind,
+/// The list a list item belongs to in Markdown: `-` items (bullet, check, toggle) or numbered items.
+fn list_marker(kind: &BlockKind) -> Option<bool> {
+    match kind {
         BlockKind::BulletListItem { .. }
-            | BlockKind::NumberedListItem { .. }
-            | BlockKind::CheckListItem { .. }
-            | BlockKind::ToggleListItem { .. }
-    )
+        | BlockKind::CheckListItem { .. }
+        | BlockKind::ToggleListItem { .. } => Some(false),
+        BlockKind::NumberedListItem { .. } => Some(true),
+        _ => None,
+    }
 }
 
 fn write_blocks(blocks: &[Block], indent: &str, out: &mut String) {
-    let mut prev_list = false;
+    // The marker of the previous block when it was a list item: items of the same list are written tight; any
+    // other boundary gets a blank line (an ordered list not starting at 1 cannot interrupt a paragraph).
+    let mut prev: Option<bool> = None;
     let mut number: u64 = 0;
     let mut first = true;
     for block in blocks {
-        let list = is_list_item(&block.kind);
+        let marker = list_marker(&block.kind);
         if let BlockKind::NumberedListItem { props, .. } = &block.kind {
             number = match (number, props.start) {
                 (0, Some(start)) => u64::from(start),
@@ -631,21 +634,21 @@ fn write_blocks(blocks: &[Block], indent: &str, out: &mut String) {
         }
         let skip = matches!(&block.kind, BlockKind::Paragraph { content, .. } if content.is_empty());
         if !skip {
-            if !first && !(list && prev_list) {
+            if !first && !(marker.is_some() && marker == prev) {
                 out.push('\n');
             }
             write_block(block, number, indent, out);
             first = false;
-            prev_list = list;
+            prev = marker;
         }
-        if !list && !block.children.is_empty() {
+        if marker.is_none() && !block.children.is_empty() {
             // Markdown cannot nest under a non-list block: its children follow it.
             if !first {
                 out.push('\n');
             }
             write_blocks(&block.children, indent, out);
             first = false;
-            prev_list = false;
+            prev = None;
         }
     }
 }
@@ -717,7 +720,7 @@ fn item(out: &mut String, indent: &str, marker: &str, content: &[InlineContent],
     let text = inline_md(content, &child_indent);
     line(out, indent, format!("{marker}{text}").trim_end());
     if !children.is_empty() {
-        let starts_with_list = children.first().is_some_and(|c| is_list_item(&c.kind));
+        let starts_with_list = children.first().is_some_and(|c| list_marker(&c.kind).is_some());
         if !starts_with_list {
             out.push('\n');
         }
