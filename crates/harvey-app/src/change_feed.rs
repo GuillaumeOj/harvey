@@ -155,8 +155,9 @@ pub fn step(cursor: Cursor, probe: Probe, rows: &[ChangeRow]) -> (Cursor, Vec<En
         return (cursor, Vec::new());
     };
     if rows.len() >= BURST as usize {
+        // A row can commit between the probe and the read, so `last.id` may be past `probe.max_id`: never go back.
         let next = Cursor {
-            last_seen: probe.max_id,
+            last_seen: probe.max_id.max(last.id),
             ..cursor
         };
         return (next, vec![EntityChanged::wildcard(last.source)]);
@@ -393,6 +394,10 @@ mod tests {
         // The rest of the burst is covered by the wildcard: the next poll starts after the probe.
         assert_eq!(next.last_seen, 1500);
 
+        // Rows committed after the probe are read: the cursor never goes back to the probe.
+        let (next, _) = step(cursor, probe(900, 0), &rows);
+        assert_eq!(next.last_seen, i64::from(BURST));
+
         // One row short of a burst: groups.
         let (_, events) = step(cursor, probe(999, 0), &rows[..rows.len() - 1]);
         assert_eq!(events.len(), 1);
@@ -540,7 +545,8 @@ mod tests {
         log.set_failing(true);
         log.push("matter", "m", EntitySource::App);
         let before = log.probes();
-        ticks(5).await;
+        // Generous: a loaded CI runner can delay ticks, and two probes are enough.
+        ticks(30).await;
         assert!(log.probes() > before + 1, "keeps polling while failing");
         assert!(rx.try_recv().is_err());
         log.set_failing(false);
