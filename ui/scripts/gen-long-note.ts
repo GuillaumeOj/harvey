@@ -3,8 +3,8 @@
  * `editor.document` for the spike's seeded 50-page document (seed 29, ~25 000 words), with the spike schema.
  * The Rust tests (`harvey-core`) validate and benchmark that file; #53 reuses it.
  *
- * Run: `bun run --cwd ui gen:long-note` (the path is resolved from this file, so any working directory works). A Vitest check (`tests/long-note.test.ts`) fails when the committed file
- * is stale. Excluded from coverage like the spike folder (dev tooling, never shipped).
+ * Run: `bun run --cwd ui gen:long-note`. A Vitest check (`tests/long-note.test.ts`) fails when the committed file
+ * is stale. Outside the coverage scope like the spike folder (dev tooling, never shipped).
  *
  * Block ids are random v4 UUIDs in BlockNote: they are replaced by ids drawn from a seeded random, so two runs give
  * identical bytes. Every other field stays exactly as the editor writes it.
@@ -19,7 +19,7 @@ export const LONG_NOTE_PATH = resolve(import.meta.dirname, "../tests/fixtures/lo
 
 type Node = { id?: string; children?: Node[] };
 
-/** UUID v4 text form from three draws of the seeded random. */
+/** UUID v4 text form from the seeded random (version and variant bits set). */
 function uuidV4(random: () => number): string {
   const hex = Array.from({ length: 32 }, () => Math.floor(random() * 16).toString(16));
   hex[12] = "4";
