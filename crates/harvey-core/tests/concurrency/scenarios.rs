@@ -2,10 +2,11 @@
 //! `scenarios!` list of `tests/concurrency.rs` (and a `harvey-writer` mode if it needs one).
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::time::Duration;
 
+use harvey_core::Source;
+
+use super::protocol::{IN_TX_FILE, VERSION_N};
 use super::spawn::{Env, Running, Summary, Writer};
-use super::test_set::VERSION_N;
 use super::verify;
 
 /// What a passing scenario hands back: every summary, printed with `--nocapture`.
@@ -69,7 +70,7 @@ pub fn run(name: &str) {
 
 /// The app's write loop: fast bursts of `burst` rows.
 fn app(id: &str, duration_ms: u64) -> Writer {
-    Writer::write("app", id)
+    Writer::write(Source::App, id)
         .duration_ms(duration_ms)
         .rate(100)
         .burst(5)
@@ -77,12 +78,14 @@ fn app(id: &str, duration_ms: u64) -> Writer {
 
 /// MCP: a steady rate, one row per transaction.
 fn mcp(id: &str, duration_ms: u64) -> Writer {
-    Writer::write("mcp", id).duration_ms(duration_ms).rate(40)
+    Writer::write(Source::Mcp, id)
+        .duration_ms(duration_ms)
+        .rate(40)
 }
 
 /// The widget: single rows, slower.
 fn widget(id: &str, duration_ms: u64) -> Writer {
-    Writer::write("widget", id)
+    Writer::write(Source::Widget, id)
         .duration_ms(duration_ms)
         .rate(20)
 }
@@ -121,7 +124,7 @@ fn long_reader(env: &Env) -> Report {
     let mcp_w = mcp("mcp-0", d);
     let running = [env.spawn(app_w), env.spawn(mcp_w)];
     let reader = env.spawn(
-        Writer::new("read-hold", "widget", "reader-0")
+        Writer::new("read-hold", Source::Widget, "reader-0")
             .hold_ms(hold)
             .delay_ms(delay),
     );
@@ -129,42 +132,27 @@ fn long_reader(env: &Env) -> Report {
     let reader = reader.wait();
     let writers: Vec<Summary> = running.into_iter().map(Running::wait).collect();
 
-    let (first, second) = (&reader.extra["first"], &reader.extra["second"]);
+    let read = reader
+        .read_hold
+        .as_ref()
+        .expect("read-hold reports its reads");
     assert_eq!(
-        first, second,
+        read.first, read.second,
         "the reader's snapshot moved during its transaction"
     );
-    assert!(
-        first["count"].as_i64() > Some(0),
-        "the reader started before any write"
-    );
-    let from = reader.extra["hold_from"].as_str().expect("hold_from");
-    let to = reader.extra["hold_to"].as_str().expect("hold_to");
+    assert!(read.first.count > 0, "the reader started before any write");
 
     let db = env.db(VERSION_N);
     // Nominal rows per second: app 100 tx/s × 5 rows, mcp 40.
-    for (s, rows_per_s) in writers.iter().zip([500.0, 40.0]) {
-        let during: i64 = env.block_on(harvey_db::read(&db, |c| {
-            Box::pin(async move {
-                Ok::<_, harvey_db::DbError>(
-                    sqlx::query_scalar(
-                        "SELECT count(*) FROM concurrency_item WHERE writer = ? AND created_at > ? AND created_at < ?",
-                    )
-                    .bind(&s.writer)
-                    .bind(from)
-                    .bind(to)
-                    .fetch_one(c)
-                    .await?,
-                )
-            })
-        }))
-        .expect("rows during the hold");
-        #[allow(clippy::cast_precision_loss)]
-        let floor = rows_per_s * Duration::from_millis(hold).as_secs_f64() / 4.0;
-        #[allow(clippy::cast_precision_loss)]
-        let during_f = during as f64;
+    for (s, rows_per_s) in writers.iter().zip([500, 40]) {
+        let [during] = env.block_on(verify::ints(
+            &db,
+            "SELECT count(*) FROM concurrency_item WHERE writer = ? AND created_at > ? AND created_at < ?",
+            &[&s.writer, &read.hold_from, &read.hold_to],
+        ));
+        let floor = rows_per_s * i64::try_from(hold).expect("hold fits i64") / 4_000;
         assert!(
-            during_f >= floor,
+            during >= floor,
             "{}: {during} rows during the {hold} ms hold, expected at least {floor}",
             s.writer
         );
@@ -183,15 +171,15 @@ fn crash(env: &Env) -> Report {
     let d = env.ms(4_000);
     let running = [env.spawn(app("app-0", d)), env.spawn(widget("widget-0", d))];
     let crasher = env.spawn(
-        Writer::new("crash", "mcp", "crash-0")
+        Writer::new("crash", Source::Mcp, "crash-0")
             .ops(env.n(20))
             .rate(20)
             .delay_ms(env.ms(500)),
     );
     env.go();
-    let marker = env.data_dir().join("in-tx");
+    let marker = env.data_dir().join(IN_TX_FILE);
     let in_flight: i64 = env
-        .wait_for_file(&marker, Duration::from_millis(d) + Duration::from_secs(30))
+        .wait_for_file(&marker, crasher.timeout())
         .trim()
         .parse()
         .expect("in-tx holds a seq");
@@ -199,23 +187,14 @@ fn crash(env: &Env) -> Report {
     let writers: Vec<Summary> = running.into_iter().map(Running::wait).collect();
 
     let db = env.db(VERSION_N);
-    let (count, max, at_in_flight, logged): (i64, i64, i64, i64) = env
-        .block_on(harvey_db::read(&db, |c| {
-            Box::pin(async move {
-                Ok::<_, harvey_db::DbError>(
-                    sqlx::query_as(
-                        "SELECT count(*), coalesce(max(seq), 0), count(*) FILTER (WHERE seq = ?), \
-                         (SELECT count(*) FROM change_log AS c INNER JOIN concurrency_item AS i \
-                            ON i.id = c.entity_id WHERE i.writer = 'crash-0' AND c.source = 'mcp') \
-                         FROM concurrency_item WHERE writer = 'crash-0'",
-                    )
-                    .bind(in_flight)
-                    .fetch_one(c)
-                    .await?,
-                )
-            })
-        }))
-        .expect("the killed writer's rows");
+    let [count, max, at_in_flight, logged] = env.block_on(verify::ints(
+        &db,
+        "SELECT count(*), coalesce(max(seq), 0), count(*) FILTER (WHERE seq = ?), \
+         (SELECT count(*) FROM change_log AS c INNER JOIN concurrency_item AS i \
+            ON i.id = c.entity_id WHERE i.writer = 'crash-0' AND c.source = 'mcp') \
+         FROM concurrency_item WHERE writer = 'crash-0'",
+        &[&in_flight.to_string()],
+    ));
     assert_eq!(
         at_in_flight, 0,
         "the in-flight seq {in_flight} was committed"

@@ -7,8 +7,8 @@ use sqlx::Row as _;
 
 use super::spawn::Summary;
 
-/// Runs `sql` with `binds` on a read snapshot and returns the first row's integer columns.
-async fn ints(db: &Db, sql: &'static str, binds: &[&str]) -> Vec<i64> {
+/// Runs `sql` with `binds` on a read snapshot and returns the first row's `N` integer columns.
+pub async fn ints<const N: usize>(db: &Db, sql: &'static str, binds: &[&str]) -> [i64; N] {
     harvey_db::read(db, |c| {
         Box::pin(async move {
             let mut q = sqlx::query(sql);
@@ -23,6 +23,8 @@ async fn ints(db: &Db, sql: &'static str, binds: &[&str]) -> Vec<i64> {
     })
     .await
     .unwrap_or_else(|e| panic!("verifier query failed: {e}"))
+    .try_into()
+    .unwrap_or_else(|v: Vec<i64>| panic!("expected {N} columns, got {}", v.len()))
 }
 
 /// Per writer: `count(*)` = `committed` and `seq` spans `1..=committed` (with `UNIQUE (writer, seq)`, exactly those).
@@ -57,20 +59,18 @@ pub async fn assert_change_log_matches(db: &Db, summaries: &[Summary]) {
             "SELECT count(*) FROM concurrency_item AS i \
              INNER JOIN change_log AS c ON c.entity = 'concurrency_item' AND c.entity_id = i.id \
              WHERE i.writer = ? AND c.source = ? AND c.action = 'create'",
-            &[&s.writer, &s.role],
+            &[&s.writer, s.role.as_str()],
         )
-        .await[..] else {
-            unreachable!()
-        };
+        .await;
         assert_eq!(
             u64::try_from(logged).ok(),
             Some(s.committed),
             "{}: change_log rows with source {} differ from committed",
             s.writer,
-            s.role
+            s.role.as_str()
         );
     }
-    let totals = ints(
+    let [items, logged, twice, orphans] = ints(
         db,
         "SELECT \
            (SELECT count(*) FROM concurrency_item), \
@@ -82,9 +82,6 @@ pub async fn assert_change_log_matches(db: &Db, summaries: &[Summary]) {
         &[],
     )
     .await;
-    let [items, logged, twice, orphans] = totals[..] else {
-        unreachable!()
-    };
     assert_eq!(
         (logged, twice, orphans),
         (items, 0, 0),
@@ -96,15 +93,15 @@ pub async fn assert_change_log_matches(db: &Db, summaries: &[Summary]) {
 /// an `AUTOINCREMENT` value), and each writer's rows appear in `seq` order: one writer's commits are ordered.
 /// `at` is not compared: separate processes, separate clocks.
 pub async fn assert_change_log_monotonic(db: &Db) {
-    let span = ints(
+    let [rows, distinct, span] = ints(
         db,
         "SELECT count(*), count(DISTINCT id), coalesce(max(id) - min(id) + 1, 0) FROM change_log",
         &[],
     )
     .await;
-    assert_eq!(span[0], span[1], "change_log: duplicate ids");
-    assert_eq!(span[0], span[2], "change_log: ids have gaps");
-    let rows: Vec<(String, i64)> = harvey_db::read(db, |c| {
+    assert_eq!(rows, distinct, "change_log: duplicate ids");
+    assert_eq!(rows, span, "change_log: ids have gaps");
+    let order: Vec<(String, i64)> = harvey_db::read(db, |c| {
         Box::pin(async move {
             Ok::<_, DbError>(
                 sqlx::query_as(
@@ -120,8 +117,14 @@ pub async fn assert_change_log_monotonic(db: &Db) {
     .await
     .expect("change_log order");
     let mut last = std::collections::HashMap::new();
-    for (writer, seq) in rows {
-        let prev = last.insert(writer.clone(), seq).unwrap_or(0);
+    for (writer, seq) in order {
+        let prev = match last.get_mut(&writer) {
+            Some(prev) => std::mem::replace(prev, seq),
+            None => {
+                last.insert(writer.clone(), seq);
+                0
+            }
+        };
         assert!(
             seq > prev,
             "{writer}: change_log order has seq {seq} after {prev}"
@@ -149,16 +152,11 @@ pub async fn assert_integrity(db: &Db) {
     assert_eq!(fk, 0, "foreign_key_check found violations");
 }
 
-/// No writer saw a write stay busy after the pipeline's retries (`busy_retries`), or any busy-like error.
+/// No writer saw an operation stay busy after the pipeline's retries (`busy_retries`: the writer classifies every
+/// busy or locked error there, never in `errors`).
 pub fn assert_no_busy(summaries: &[Summary]) {
     for s in summaries {
         assert_eq!(s.busy_retries, 0, "{}: busy after retries", s.writer);
-        let busy: Vec<_> = s
-            .errors
-            .keys()
-            .filter(|k| k.contains("busy") || k.contains("locked") || k.contains("storage"))
-            .collect();
-        assert!(busy.is_empty(), "{}: busy errors {busy:?}", s.writer);
     }
 }
 

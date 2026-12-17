@@ -6,16 +6,16 @@
 //! (replay a run), `HARVEY_CONCURRENCY_SCALE` (e.g. `0.2` for a quick local run). See
 //! `docs/testing-concurrency.md`.
 
+#[path = "concurrency/protocol.rs"]
+#[allow(
+    dead_code,
+    reason = "shared with harvey-writer, which uses the migration set and the summary builders"
+)]
+mod protocol;
 #[path = "concurrency/scenarios.rs"]
 mod scenarios;
 #[path = "concurrency/spawn.rs"]
 mod spawn;
-#[path = "concurrency/test_set.rs"]
-#[allow(
-    dead_code,
-    reason = "shared with harvey-writer, which uses the migration set"
-)]
-mod test_set;
 #[path = "concurrency/verify.rs"]
 mod verify;
 

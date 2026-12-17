@@ -2,44 +2,23 @@
 //! barrier, per-process timeouts, seeds and scale.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
-use std::io::Read as _;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use harvey_core::Source;
 use harvey_db::{DataDir, Db, DbConfig, OpenRole};
-use serde::Deserialize;
-use serde_json::{Map, Value};
 
-/// Every process gets this long on top of its own run time (`--duration-ms` + `--delay-ms` + `--hold-ms`) before it
-/// is killed and the test fails.
-const TIMEOUT_MARGIN: Duration = Duration::from_secs(30);
+pub use crate::protocol::Summary;
+use crate::protocol::{VERSION_N, ready_file};
+
+/// Every process gets this long on top of its own expected run time ([`Writer::expected_run`]) before it is killed
+/// and the test fails; also the longest [`Env::go`] waits for writers to connect.
+pub const TIMEOUT_MARGIN: Duration = Duration::from_secs(30);
 /// Lines of a writer's stderr kept in a failure message.
 const STDERR_TAIL: usize = 20;
-
-/// One writer's summary line (spec #38 §1). Mode-specific fields (`first`, `hold_from`, `outcome`, …) are in `extra`.
-#[derive(Debug, Clone, Deserialize)]
-#[allow(
-    dead_code,
-    reason = "every field is printed (Debug) in reports; scenarios read the ones they assert on"
-)]
-pub struct Summary {
-    pub writer: String,
-    pub role: String,
-    pub seed: u64,
-    pub committed: u64,
-    pub busy_retries: u64,
-    pub maintenance_rejections: u64,
-    pub schema_mismatch: u64,
-    pub generations_seen: Vec<i64>,
-    pub errors: BTreeMap<String, u64>,
-    pub elapsed_ms: u64,
-    #[serde(flatten)]
-    pub extra: Map<String, Value>,
-}
 
 /// A `harvey-writer` invocation. Durations and counts are passed as given: scale them with [`Env::ms`] and
 /// [`Env::n`].
@@ -47,8 +26,10 @@ pub struct Summary {
 pub struct Writer {
     pub id: String,
     mode: &'static str,
-    role: &'static str,
+    role: Source,
     version: u32,
+    /// Takes part in the start barrier (`--go-file`): every mode but `setup`.
+    barrier: bool,
     ops: Option<u64>,
     duration_ms: Option<u64>,
     rate: u32,
@@ -59,12 +40,13 @@ pub struct Writer {
 
 impl Writer {
     /// `--scenario mode --role role --writer-id id`, at schema version N.
-    pub fn new(mode: &'static str, role: &'static str, id: &str) -> Self {
+    pub fn new(mode: &'static str, role: Source, id: &str) -> Self {
         Self {
             id: id.to_owned(),
             mode,
             role,
-            version: crate::test_set::VERSION_N,
+            version: VERSION_N,
+            barrier: true,
             ops: None,
             duration_ms: None,
             rate: 0,
@@ -75,7 +57,7 @@ impl Writer {
     }
 
     /// A `write` loop.
-    pub fn write(role: &'static str, id: &str) -> Self {
+    pub fn write(role: Source, id: &str) -> Self {
         Self::new("write", role, id)
     }
 
@@ -108,9 +90,20 @@ impl Writer {
         self
     }
 
-    fn timeout(&self) -> Duration {
-        Duration::from_millis(self.duration_ms.unwrap_or(0) + self.hold_ms + self.delay_ms)
-            + TIMEOUT_MARGIN
+    /// How long the process should run after the go file: `--duration-ms` (or `--ops` at `--rate`), plus
+    /// `--delay-ms` and `--hold-ms`.
+    fn expected_run(&self) -> Duration {
+        let paced = match (self.ops, self.rate) {
+            (Some(n), r) if r > 0 => n * 1000 / u64::from(r),
+            _ => 0,
+        };
+        // The loop stops at whichever of `--duration-ms` and `--ops` comes first.
+        let run = match (self.duration_ms, paced) {
+            (Some(d), p) if p > 0 => d.min(p),
+            (Some(d), _) => d,
+            (None, p) => p,
+        };
+        Duration::from_millis(run + self.hold_ms + self.delay_ms)
     }
 }
 
@@ -132,7 +125,7 @@ pub struct Env {
     pub seed: u64,
     pub scale: f64,
     next_index: Cell<u64>,
-    /// `(writer id, ready file)` of every writer spawned since the last [`go`](Self::go) that waits for it.
+    /// `(writer id, ready file)` of every barrier writer spawned since the last [`go`](Self::go).
     pending_ready: RefCell<Vec<(String, PathBuf)>>,
     log: RefCell<Vec<Finished>>,
     rt: tokio::runtime::Runtime,
@@ -198,8 +191,9 @@ impl Env {
 
     /// Runs `setup` (the app migrates to `version`) and waits for it.
     pub fn setup(&self, version: u32) -> Summary {
-        self.spawn(Writer::new("setup", "app", "setup").version(version))
-            .wait()
+        let mut w = Writer::new("setup", Source::App, "setup").version(version);
+        w.barrier = false;
+        self.spawn(w).wait()
     }
 
     /// Spawns a writer with seed `base + index`. It connects, then waits for [`go`](Self::go).
@@ -210,9 +204,14 @@ impl Env {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_harvey-writer"));
         cmd.arg("--data-dir")
             .arg(&self.data_dir)
-            .arg("--go-file")
-            .arg(&self.go_file)
-            .args(["--scenario", w.mode, "--role", w.role, "--writer-id", &w.id])
+            .args([
+                "--scenario",
+                w.mode,
+                "--role",
+                w.role.as_str(),
+                "--writer-id",
+                &w.id,
+            ])
             .args(["--schema-version", &w.version.to_string()])
             .args(["--seed", &seed.to_string()])
             .args([
@@ -233,13 +232,11 @@ impl Env {
         if let Some(ms) = w.duration_ms {
             cmd.args(["--duration-ms", &ms.to_string()]);
         }
-        if w.mode != "setup" {
-            // `setup` never waits for the go file; every other mode writes its ready file once connected.
-            let mut ready = self.go_file.as_os_str().to_owned();
-            ready.push(format!(".{}.ready", w.id));
+        if w.barrier {
+            cmd.arg("--go-file").arg(&self.go_file);
             self.pending_ready
                 .borrow_mut()
-                .push((w.id.clone(), PathBuf::from(ready)));
+                .push((w.id.clone(), ready_file(&self.go_file, &w.id)));
         }
         let mut child = cmd
             .stdin(Stdio::null())
@@ -247,33 +244,17 @@ impl Env {
             .stderr(Stdio::piped())
             .spawn()
             .expect("spawn harvey-writer");
-        let mut out = child.stdout.take().expect("stdout");
-        let stdout = std::thread::spawn(move || {
-            let mut s = String::new();
-            let _ = out.read_to_string(&mut s);
-            s
-        });
-        let stderr = Arc::new(Mutex::new(Vec::new()));
-        let mut err = child.stderr.take().expect("stderr");
-        let sink = Arc::clone(&stderr);
-        let stderr_reader = std::thread::spawn(move || {
-            let mut buf = [0u8; 4096];
-            while let Ok(n) = err.read(&mut buf) {
-                if n == 0 {
-                    break;
-                }
-                sink.lock().unwrap().extend_from_slice(&buf[..n]);
-            }
-        });
+        // Drained on threads so a full pipe never blocks the writer.
+        let stdout = read_all(child.stdout.take().expect("stdout"));
+        let stderr = read_all(child.stderr.take().expect("stderr"));
         Running {
             env: self,
-            timeout: w.timeout(),
+            timeout: w.expected_run() + TIMEOUT_MARGIN,
             id: w.id,
             started: Instant::now(),
             child: Some(child),
             stdout: Some(stdout),
-            stderr,
-            stderr_reader: Some(stderr_reader),
+            stderr: Some(stderr),
         }
     }
 
@@ -281,41 +262,26 @@ impl Env {
     /// [`TIMEOUT_MARGIN`]), then releases them all at once.
     pub fn go(&self) {
         let pending = std::mem::take(&mut *self.pending_ready.borrow_mut());
-        let deadline = Instant::now() + TIMEOUT_MARGIN;
-        loop {
+        if !poll(TIMEOUT_MARGIN, || pending.iter().all(|(_, p)| p.exists())) {
             let missing: Vec<&str> = pending
                 .iter()
-                .filter(|(_, path)| !path.exists())
+                .filter(|(_, p)| !p.exists())
                 .map(|(id, _)| id.as_str())
                 .collect();
-            if missing.is_empty() {
-                break;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "writers never became ready: {missing:?}"
-            );
-            std::thread::sleep(Duration::from_millis(1));
+            panic!("writers never became ready: {missing:?}");
         }
         std::fs::write(&self.go_file, b"go").expect("go file");
     }
 
     /// Waits (polling) until `path` exists; panics after `timeout`.
     pub fn wait_for_file(&self, path: &Path, timeout: Duration) -> String {
-        let deadline = Instant::now() + timeout;
-        loop {
-            if let Ok(text) = std::fs::read_to_string(path)
-                && !text.is_empty()
-            {
-                return text;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "{} never appeared",
-                path.display()
-            );
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        let mut text = String::new();
+        let found = poll(timeout, || {
+            text = std::fs::read_to_string(path).unwrap_or_default();
+            !text.is_empty()
+        });
+        assert!(found, "{} never appeared", path.display());
+        text
     }
 
     /// Opens the database as a client built for `version`, for the verifiers.
@@ -371,12 +337,16 @@ pub struct Running<'e> {
     timeout: Duration,
     started: Instant,
     child: Option<Child>,
-    stdout: Option<JoinHandle<String>>,
-    stderr: Arc<Mutex<Vec<u8>>>,
-    stderr_reader: Option<JoinHandle<()>>,
+    stdout: Option<JoinHandle<Vec<u8>>>,
+    stderr: Option<JoinHandle<Vec<u8>>>,
 }
 
 impl Running<'_> {
+    /// The process's own deadline: its expected run time plus [`TIMEOUT_MARGIN`].
+    pub fn timeout(&self) -> Duration {
+        self.timeout
+    }
+
     /// Waits for the process (killed + test failure past its timeout), checks exit 0 and parses its summary.
     pub fn wait(mut self) -> Summary {
         let mut child = self.child.take().expect("not waited yet");
@@ -409,20 +379,15 @@ impl Running<'_> {
 
     /// Joins the readers and logs the outcome (the summary line when there is one). Returns stdout.
     fn finish(&mut self, status: String) -> String {
-        let stdout = self
-            .stdout
-            .take()
-            .map(|h| h.join().unwrap_or_default())
-            .unwrap_or_default();
-        if let Some(h) = self.stderr_reader.take() {
-            let _ = h.join();
-        }
+        let join =
+            |h: Option<JoinHandle<Vec<u8>>>| h.and_then(|h| h.join().ok()).unwrap_or_default();
+        let stdout = String::from_utf8_lossy(&join(self.stdout.take())).into_owned();
+        let stderr = join(self.stderr.take());
         let outcome = match stdout.lines().last() {
             Some(line) => format!("{status}, summary {line}"),
             None => status,
         };
-        self.env
-            .record(&self.id, outcome, &self.stderr.lock().unwrap());
+        self.env.record(&self.id, outcome, &stderr);
         stdout
     }
 }
@@ -443,5 +408,28 @@ fn describe(status: ExitStatus) -> String {
         (Some(code), _) => format!("exit {code}"),
         (None, Some(sig)) => format!("signal {sig}"),
         _ => status.to_string(),
+    }
+}
+
+/// Reads `pipe` to its end on a thread.
+fn read_all(mut pipe: impl Read + Send + 'static) -> JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = pipe.read_to_end(&mut buf);
+        buf
+    })
+}
+
+/// Polls `done` every millisecond until it holds (`true`) or `timeout` passes (`false`).
+fn poll(timeout: Duration, mut done: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if done() {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(1));
     }
 }

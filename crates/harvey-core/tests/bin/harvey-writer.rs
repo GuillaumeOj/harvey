@@ -3,25 +3,31 @@
 //!
 //! It opens the live database through the real factory (`ManagedDb::open`, `check()` before each operation) and
 //! writes through the real mutation pipeline (`Ctx::write` + `WriteTx::record`). One mode per `--scenario`; a
-//! summary JSON object on stdout, logs on stderr. Test code only: built with `test-util` and `migrate`.
+//! summary JSON line on stdout ([`protocol::Summary`]), logs on stderr. Test code only: built with `test-util` and
+//! `migrate`.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use harvey_core::migrate::{HookFuture, MigrationHooks, MigrationOutcome, NoopHooks, run_with};
-use harvey_core::{Actor, Change, Clock, CoreError, Ctx, Id, SystemClock, UtcInstant};
+use harvey_core::{
+    Actor, Change, Clock, CoreError, Ctx, Id, SEEDED_USER_ID, Source, SystemClock, UtcInstant,
+};
 use harvey_db::{
     DataDir, Db, DbConfig, DbError, Generation, MaintenanceGuard, MaintenanceHooks, MaintenanceOp,
     ManagedDb, OpenRole,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::Row as _;
 
-#[path = "../concurrency/test_set.rs"]
-mod test_set;
+#[path = "../concurrency/protocol.rs"]
+mod protocol;
+
+use protocol::{IN_TX_FILE, Outcome, ReadHold, Snapshot, Summary};
 
 const USAGE: &str = "usage: harvey-writer --data-dir <dir> --scenario <mode> [--role app|mcp|widget] \
 [--schema-version <n>] [--ops <n>] [--duration-ms <ms>] [--rate <ops/s>] [--burst <k>] [--seed <u64>] \
@@ -31,54 +37,6 @@ const USAGE: &str = "usage: harvey-writer --data-dir <dir> --scenario <mode> [--
 const MAINTENANCE_BACKOFF: Duration = Duration::from_millis(20);
 /// Sleep after any other failed operation.
 const ERROR_BACKOFF: Duration = Duration::from_millis(10);
-/// The file a `crash` writer creates inside its open transaction, holding the uncommitted `seq`.
-const IN_TX_FILE: &str = "in-tx";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Role {
-    App,
-    Mcp,
-    Widget,
-}
-
-impl Role {
-    fn parse(s: &str) -> Option<Self> {
-        match s {
-            "app" => Some(Self::App),
-            "mcp" => Some(Self::Mcp),
-            "widget" => Some(Self::Widget),
-            _ => None,
-        }
-    }
-
-    const fn name(self) -> &'static str {
-        match self {
-            Self::App => "app",
-            Self::Mcp => "mcp",
-            Self::Widget => "widget",
-        }
-    }
-
-    const fn actor(self) -> Actor {
-        match self {
-            Self::App => Actor::app(),
-            Self::Mcp => Actor::mcp(),
-            Self::Widget => Actor::widget(),
-        }
-    }
-
-    /// `App { latest_version }` for the app, `Client { expected_version }` for mcp and the widget.
-    const fn open_role(self, version: u32) -> OpenRole {
-        match self {
-            Self::App => OpenRole::App {
-                latest_version: version,
-            },
-            Self::Mcp | Self::Widget => OpenRole::Client {
-                expected_version: version,
-            },
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -102,13 +60,18 @@ impl Mode {
             _ => None,
         }
     }
+
+    /// The client-side modes, which run on a `ManagedDb` opened before the barrier.
+    const fn is_client(self) -> bool {
+        matches!(self, Self::Write | Self::ReadHold | Self::Crash)
+    }
 }
 
 #[derive(Debug)]
 struct Args {
     data_dir: PathBuf,
     mode: Mode,
-    role: Role,
+    role: Source,
     schema_version: u32,
     ops: Option<u64>,
     duration: Option<Duration>,
@@ -121,57 +84,86 @@ struct Args {
     delay: Duration,
 }
 
+impl Args {
+    /// The seeded user acting through this process's channel.
+    const fn actor(&self) -> Actor {
+        Actor {
+            source: self.role,
+            user_id: SEEDED_USER_ID,
+        }
+    }
+
+    /// `App { latest_version }` for the app, `Client { expected_version }` for mcp and the widget.
+    const fn open_role(&self) -> OpenRole {
+        match self.role {
+            Source::App => OpenRole::App {
+                latest_version: self.schema_version,
+            },
+            Source::Mcp | Source::Widget => OpenRole::Client {
+                expected_version: self.schema_version,
+            },
+        }
+    }
+}
+
 /// Hand-rolled: every flag takes one value; an unknown flag, a missing value or a bad number is a usage error.
-fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
+fn parse_args(mut raw: impl Iterator<Item = String>) -> Result<Args, String> {
+    const FLAGS: [&str; 13] = [
+        "--data-dir",
+        "--scenario",
+        "--role",
+        "--schema-version",
+        "--ops",
+        "--duration-ms",
+        "--rate",
+        "--burst",
+        "--seed",
+        "--writer-id",
+        "--go-file",
+        "--hold-ms",
+        "--delay-ms",
+    ];
     let mut map = BTreeMap::new();
-    let mut raw = raw;
     while let Some(flag) = raw.next() {
-        const FLAGS: [&str; 13] = [
-            "--data-dir",
-            "--scenario",
-            "--role",
-            "--schema-version",
-            "--ops",
-            "--duration-ms",
-            "--rate",
-            "--burst",
-            "--seed",
-            "--writer-id",
-            "--go-file",
-            "--hold-ms",
-            "--delay-ms",
-        ];
         if !FLAGS.contains(&flag.as_str()) {
             return Err(format!("unknown argument {flag}"));
         }
         let value = raw.next().ok_or_else(|| format!("{flag} needs a value"))?;
         map.insert(flag, value);
     }
-    let take = |k: &str| map.get(k).cloned();
-    fn num<T: std::str::FromStr>(k: &str, v: Option<String>) -> Result<Option<T>, String> {
-        v.map(|v| v.parse().map_err(|_| format!("{k}: not a number")))
+    let text = |k: &str| map.get(k).cloned();
+    let num = |k: &str| -> Result<Option<u64>, String> {
+        text(k)
+            .map(|v| v.parse().map_err(|_| format!("{k}: not a number")))
             .transpose()
-    }
-    let mode_text = take("--scenario").ok_or("--scenario is required")?;
-    let mode = Mode::parse(&mode_text).ok_or_else(|| format!("unknown scenario {mode_text}"))?;
-    let role = match take("--role") {
-        Some(r) => Role::parse(&r).ok_or_else(|| format!("unknown role {r}"))?,
-        None => Role::App,
     };
-    let ms = |k: &str| num::<u64>(k, take(k)).map(|v| v.map(Duration::from_millis));
+    let small = |k: &str| -> Result<Option<u32>, String> {
+        num(k)?
+            .map(|v| u32::try_from(v).map_err(|_| format!("{k}: too large")))
+            .transpose()
+    };
+    let ms = |k: &str| num(k).map(|v| v.map(Duration::from_millis));
+    let mode = text("--scenario").ok_or("--scenario is required")?;
+    let mode = Mode::parse(&mode).ok_or_else(|| format!("unknown scenario {mode}"))?;
+    // `Source` deserialises from its stored text: `app`, `mcp`, `widget`.
+    let role: Source = match text("--role") {
+        Some(r) => {
+            serde_json::from_value(r.clone().into()).map_err(|_| format!("unknown role {r}"))?
+        }
+        None => Source::App,
+    };
     Ok(Args {
-        data_dir: take("--data-dir").ok_or("--data-dir is required")?.into(),
+        data_dir: text("--data-dir").ok_or("--data-dir is required")?.into(),
         mode,
         role,
-        schema_version: num("--schema-version", take("--schema-version"))?
-            .unwrap_or(test_set::VERSION_N),
-        ops: num("--ops", take("--ops"))?,
+        schema_version: small("--schema-version")?.unwrap_or(protocol::VERSION_N),
+        ops: num("--ops")?,
         duration: ms("--duration-ms")?,
-        rate: num("--rate", take("--rate"))?.unwrap_or(0),
-        burst: num("--burst", take("--burst"))?.unwrap_or(1).max(1),
-        seed: num("--seed", take("--seed"))?.unwrap_or(1),
-        writer_id: take("--writer-id").unwrap_or_else(|| role.name().to_owned()),
-        go_file: take("--go-file").map(PathBuf::from),
+        rate: small("--rate")?.unwrap_or(0),
+        burst: small("--burst")?.unwrap_or(1).max(1),
+        seed: num("--seed")?.unwrap_or(1),
+        writer_id: text("--writer-id").unwrap_or_else(|| role.as_str().to_owned()),
+        go_file: text("--go-file").map(PathBuf::from),
         hold: ms("--hold-ms")?.unwrap_or_default(),
         delay: ms("--delay-ms")?.unwrap_or_default(),
     })
@@ -189,13 +181,17 @@ fn main() -> ExitCode {
         .enable_time()
         .build()
         .expect("tokio runtime");
-    let result = rt.block_on(run(&args));
-    // Also on an early return or an error before the barrier: the harness is waiting for this file to write the go
-    // file.
+    let mut summary = Summary::new(&args.writer_id, args.role, args.seed);
+    let result = rt.block_on(run(&args, &mut summary));
+    // Also when the process ends before the barrier (an open error, a schema mismatch): the harness never waits on
+    // a writer that is gone.
     signal_ready(&args);
     match result {
-        Ok(summary) => {
-            println!("{summary}");
+        Ok(()) => {
+            println!(
+                "{}",
+                serde_json::to_string(&summary).expect("summary serialises")
+            );
             ExitCode::SUCCESS
         }
         Err(e) => {
@@ -205,94 +201,44 @@ fn main() -> ExitCode {
     }
 }
 
-/// What every mode reports; mode-specific fields go in `extra`.
-#[derive(Debug, Default)]
-struct Summary {
-    committed: u64,
-    busy_retries: u64,
-    maintenance_rejections: u64,
-    schema_mismatch: u64,
-    generations_seen: Vec<i64>,
-    errors: BTreeMap<String, u64>,
-    extra: serde_json::Map<String, Value>,
-}
-
-impl Summary {
-    fn error(&mut self, kind: String) {
-        *self.errors.entry(kind).or_default() += 1;
-    }
-
-    fn saw(&mut self, generation: Generation) {
-        if self.generations_seen.last() != Some(&generation.0) {
-            self.generations_seen.push(generation.0);
-        }
-    }
-
-    fn to_json(&self, args: &Args, elapsed: Duration) -> Value {
-        let mut v = json!({
-            "writer": args.writer_id,
-            "role": args.role.name(),
-            "seed": args.seed,
-            "committed": self.committed,
-            "busy_retries": self.busy_retries,
-            "maintenance_rejections": self.maintenance_rejections,
-            "schema_mismatch": self.schema_mismatch,
-            "generations_seen": self.generations_seen,
-            "errors": self.errors,
-            "elapsed_ms": u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
-        });
-        v.as_object_mut()
-            .expect("object")
-            .extend(self.extra.clone());
-        v
-    }
-}
-
-async fn run(args: &Args) -> Result<Value, String> {
+/// Connect (client modes), wait for the go file, run the mode; `elapsed_ms` counts from the go file.
+async fn run(args: &Args, summary: &mut Summary) -> Result<(), String> {
     let data_dir = DataDir::from_path(&args.data_dir).map_err(|e| format!("data dir: {e}"))?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-    let mut summary = Summary::default();
-    let started = match args.mode {
-        Mode::Setup => {
-            let started = Instant::now();
-            setup(args, &data_dir, &clock, &mut summary).await?;
-            started
+    let managed = if args.mode.is_client() {
+        let config = DbConfig::new(data_dir.clone(), args.open_role());
+        let Some(managed) = open_managed(config, summary).await? else {
+            // Built for another schema version: reported, nothing to do.
+            return Ok(());
+        };
+        summary.saw(managed.generation());
+        Some(managed)
+    } else {
+        None
+    };
+    wait_for_go(args).await;
+    let started = Instant::now();
+    let result = match (args.mode, &managed) {
+        (Mode::Setup | Mode::MaintainMigrate, _) => migrate(args, &data_dir, &clock, summary).await,
+        (Mode::MaintainRewrite, _) => maintain_rewrite(args, &data_dir, &clock, summary).await,
+        (Mode::Write, Some(m)) => {
+            write_loop(args, m, &clock, summary).await;
+            Ok(())
         }
-        Mode::MaintainMigrate => {
-            wait_for_go(args).await;
-            let started = Instant::now();
-            maintain_migrate(args, &data_dir, &clock, &mut summary).await?;
-            started
+        (Mode::Crash, Some(m)) => {
+            write_loop(args, m, &clock, summary).await;
+            crash(args, m, &clock, summary.committed + 1).await
         }
-        Mode::MaintainRewrite => {
-            wait_for_go(args).await;
-            let started = Instant::now();
-            maintain_rewrite(args, &data_dir, &clock, &mut summary).await?;
-            started
-        }
-        Mode::Write | Mode::Crash | Mode::ReadHold => {
-            let config = DbConfig::new(data_dir, args.role.open_role(args.schema_version));
-            let Some(managed) = open_managed(config, &mut summary).await? else {
-                // Opened against another schema version: reported, nothing to do.
-                return Ok(summary.to_json(args, Duration::ZERO));
-            };
-            summary.saw(managed.generation());
-            // Connected before the barrier: every writer is ready when the go file appears.
-            wait_for_go(args).await;
-            let started = Instant::now();
-            match args.mode {
-                Mode::ReadHold => read_hold(args, &managed, &clock, &mut summary).await?,
-                Mode::Crash => {
-                    write_loop(args, &managed, &clock, &mut summary).await;
-                    crash(args, &managed, &clock, summary.committed + 1).await?;
-                }
-                _ => write_loop(args, &managed, &clock, &mut summary).await,
-            }
-            managed.close().await;
-            started
+        (Mode::ReadHold, Some(m)) => read_hold(args, m, &clock, summary).await,
+        (Mode::Write | Mode::Crash | Mode::ReadHold, None) => {
+            unreachable!("client modes open first")
         }
     };
-    Ok(summary.to_json(args, started.elapsed()))
+    if let Some(m) = managed {
+        m.close().await;
+    }
+    summary.elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    result
 }
 
 /// `ManagedDb::open` with the loop's rules: `Maintenance` is counted and retried, `SchemaMismatch` is counted and
@@ -317,24 +263,16 @@ async fn open_managed(
     }
 }
 
-/// `<go file>.<writer id>.ready`: written once the writer is ready (connected) and waiting for the go file. The
-/// harness writes the go file only when every spawned writer's ready file exists.
-fn ready_file(go: &Path, writer_id: &str) -> PathBuf {
-    let mut path = go.as_os_str().to_owned();
-    path.push(format!(".{writer_id}.ready"));
-    PathBuf::from(path)
-}
-
-/// Writes the ready file (no-op without `--go-file`). Idempotent.
+/// Writes the ready file ([`protocol::ready_file`]; no-op without `--go-file`). Idempotent.
 fn signal_ready(args: &Args) {
     if let Some(go) = &args.go_file
-        && let Err(e) = std::fs::write(ready_file(go, &args.writer_id), b"ready")
+        && let Err(e) = std::fs::write(protocol::ready_file(go, &args.writer_id), b"ready")
     {
         eprintln!("harvey-writer[{}]: ready file: {e}", args.writer_id);
     }
 }
 
-/// Signals ready, polls for the go file (no-op without `--go-file`), then sleeps `--delay-ms`.
+/// With `--go-file`: signals ready, then polls for the go file. Then sleeps `--delay-ms`.
 async fn wait_for_go(args: &Args) {
     if let Some(go) = &args.go_file {
         signal_ready(args);
@@ -345,44 +283,36 @@ async fn wait_for_go(args: &Args) {
     tokio::time::sleep(args.delay).await;
 }
 
-/// `setup`: the app migrates to `--schema-version` under the real maintenance hooks.
-async fn setup(
+/// `setup` and `maintain-migrate`: the app migrates to `--schema-version` under the real maintenance hooks, holding
+/// the lock at least `--hold-ms` before the migration transaction.
+async fn migrate(
     args: &Args,
     data_dir: &DataDir,
     clock: &Arc<dyn Clock>,
     summary: &mut Summary,
 ) -> Result<(), String> {
     let db = open_app(data_dir, args.schema_version).await?;
-    let hooks = MaintenanceHooks::new(data_dir, &db, Arc::clone(clock), &NoopHooks);
-    let outcome = run_with(&db, &hooks, &test_set::up_to(args.schema_version)).await;
-    db.close().await;
-    summary.extra.insert(
-        "outcome".into(),
-        outcome_json(&outcome.map_err(|e| e.to_string())?),
-    );
-    Ok(())
-}
-
-/// `maintain-migrate`: like `setup`, with the lock held at least `--hold-ms` before the migration transaction.
-async fn maintain_migrate(
-    args: &Args,
-    data_dir: &DataDir,
-    clock: &Arc<dyn Clock>,
-    summary: &mut Summary,
-) -> Result<(), String> {
-    let db = open_app(data_dir, args.schema_version).await?;
-    summary.saw(generation(&db).await?);
+    // Not on a new database: no `maintenance` row before the first migration.
+    if let Some(g) = generation(&db).await {
+        summary.saw(g);
+    }
     let hooks = HoldHooks {
         inner: MaintenanceHooks::new(data_dir, &db, Arc::clone(clock), &NoopHooks),
         hold: args.hold,
     };
-    let outcome = run_with(&db, &hooks, &test_set::up_to(args.schema_version)).await;
-    let outcome = outcome.map_err(|e| format!("migrate: {e}"))?;
-    summary.saw(generation(&db).await?);
+    let outcome = run_with(&db, &hooks, &protocol::up_to(args.schema_version)).await;
+    let generation_after = generation(&db).await;
     db.close().await;
-    summary
-        .extra
-        .insert("outcome".into(), outcome_json(&outcome));
+    summary.outcome = Some(match outcome.map_err(|e| format!("migrate: {e}"))? {
+        MigrationOutcome::UpToDate { version } => Outcome {
+            from: version,
+            to: version,
+        },
+        MigrationOutcome::Migrated { from, to, .. } => Outcome { from, to },
+    });
+    if let Some(g) = generation_after {
+        summary.saw(g);
+    }
     Ok(())
 }
 
@@ -465,30 +395,24 @@ async fn open_app(data_dir: &DataDir, version: u32) -> Result<Db, String> {
     .map_err(|e| format!("open: {e}"))
 }
 
-async fn generation(db: &Db) -> Result<Generation, String> {
-    let g: i64 = harvey_db::read(db, |c| {
+/// The `maintenance` row's generation; `None` when there is no table or row yet.
+async fn generation(db: &Db) -> Option<Generation> {
+    harvey_db::read(db, |c| {
         Box::pin(async move {
-            Ok::<_, DbError>(
-                sqlx::query_scalar("SELECT generation FROM maintenance WHERE id = 1")
-                    .fetch_one(c)
-                    .await?,
-            )
+            sqlx::query_scalar::<_, i64>("SELECT generation FROM maintenance WHERE id = 1")
+                .fetch_optional(c)
+                .await
+                .map_err(DbError::from)
         })
     })
     .await
-    .map_err(|e| format!("generation: {e}"))?;
-    Ok(Generation(g))
-}
-
-fn outcome_json(outcome: &MigrationOutcome) -> Value {
-    match *outcome {
-        MigrationOutcome::UpToDate { version } => json!({ "up_to_date": version }),
-        MigrationOutcome::Migrated { from, to, .. } => json!({ "from": from, "to": to }),
-    }
+    .ok()
+    .flatten()
+    .map(Generation)
 }
 
 /// The writer loop: until `--ops` transactions committed or `--duration-ms` elapsed (whichever comes first; neither
-/// given = one transaction). `seq` advances only on a commit.
+/// given = one transaction) of `--burst` rows each. `seq` advances only on a commit.
 async fn write_loop(
     args: &Args,
     managed: &ManagedDb,
@@ -496,7 +420,7 @@ async fn write_loop(
     summary: &mut Summary,
 ) {
     let started = Instant::now();
-    let mut payloads = Filler(args.seed | 1);
+    let mut payloads = Filler(args.seed);
     let ops = match (args.ops, args.duration) {
         (None, None) => Some(1),
         (ops, _) => ops,
@@ -507,6 +431,7 @@ async fn write_loop(
             return;
         }
         if args.rate > 0 {
+            #[allow(clippy::cast_precision_loss)] // An op count: far below 2^53.
             let due = started + Duration::from_secs_f64(done as f64 / f64::from(args.rate));
             tokio::time::sleep_until(due.into()).await;
         }
@@ -522,25 +447,24 @@ async fn write_loop(
                 return;
             }
             Err(e) => {
-                summary.error(format!("check: {e}"));
+                if e.is_busy() {
+                    summary.busy_retries += 1;
+                } else {
+                    summary.error(format!("check: {e}"));
+                }
                 tokio::time::sleep(ERROR_BACKOFF).await;
                 continue;
             }
         };
         summary.saw(managed.generation());
-        let rows = if args.role == Role::App {
-            args.burst
-        } else {
-            1
-        };
-        let rows: Vec<Item> = (0..u64::from(rows))
+        let rows: Vec<Item> = (0..u64::from(args.burst))
             .map(|i| Item {
                 id: Id::new(),
                 seq: summary.committed + 1 + i,
                 payload: payloads.text(),
             })
             .collect();
-        let ctx = Ctx::new(db, Arc::clone(clock), args.role.actor());
+        let ctx = Ctx::new(db, Arc::clone(clock), args.actor());
         match insert(&ctx, &args.writer_id, &rows, None).await {
             Ok(()) => {
                 summary.committed += rows.len() as u64;
@@ -554,8 +478,7 @@ async fn write_loop(
                 summary.schema_mismatch += 1;
                 return;
             }
-            // The pipeline exposes no retry counter: a `Storage` error is a write that stayed busy after all of
-            // `RetryPolicy`'s retries.
+            // A write that stayed busy after all of `RetryPolicy`'s retries.
             Err(CoreError::Storage) => {
                 summary.busy_retries += 1;
                 tokio::time::sleep(ERROR_BACKOFF).await;
@@ -577,7 +500,7 @@ async fn crash(
     seq: u64,
 ) -> Result<(), String> {
     let db = managed.check().await.map_err(|e| format!("check: {e}"))?;
-    let ctx = Ctx::new(db, Arc::clone(clock), args.role.actor());
+    let ctx = Ctx::new(db, Arc::clone(clock), args.actor());
     let item = Item {
         id: Id::new(),
         seq,
@@ -645,8 +568,8 @@ async fn insert(
     .await
 }
 
-/// `read-hold`: one read transaction; count and checksum, sleep `--hold-ms`, read again. Both reads and the hold
-/// window (wall clock) go in the summary.
+/// `read-hold`: one read transaction; a snapshot, sleep `--hold-ms`, a snapshot again. Both and the hold window
+/// (wall clock) go in the summary.
 async fn read_hold(
     args: &Args,
     managed: &ManagedDb,
@@ -654,43 +577,43 @@ async fn read_hold(
     summary: &mut Summary,
 ) -> Result<(), String> {
     let db = managed.check().await.map_err(|e| format!("check: {e}"))?;
-    let ctx = Ctx::new(db, Arc::clone(clock), args.role.actor());
+    let ctx = Ctx::new(db, Arc::clone(clock), args.actor());
     let hold = args.hold;
-    let (first, second, from, to) = ctx
+    let read = ctx
         .read(|c| {
             Box::pin(async move {
                 let first = snapshot(&mut *c).await?;
-                let from = clock.now();
+                let hold_from = clock.now().to_string();
                 tokio::time::sleep(hold).await;
-                let to = clock.now();
+                let hold_to = clock.now().to_string();
                 let second = snapshot(&mut *c).await?;
-                Ok((first, second, from, to))
+                Ok(ReadHold {
+                    first,
+                    second,
+                    hold_from,
+                    hold_to,
+                })
             })
         })
         .await
         .map_err(|e| format!("read: {e}"))?;
-    let extra = &mut summary.extra;
-    extra.insert("first".into(), first);
-    extra.insert("second".into(), second);
-    extra.insert("hold_from".into(), from.to_string().into());
-    extra.insert("hold_to".into(), to.to_string().into());
+    summary.read_hold = Some(read);
     Ok(())
 }
 
-/// `{count, seq_sum, max_id, change_log}` of the current snapshot.
-async fn snapshot(c: &mut sqlx::SqliteConnection) -> Result<Value, CoreError> {
+async fn snapshot(c: &mut sqlx::SqliteConnection) -> Result<Snapshot, CoreError> {
     let row = sqlx::query(
         "SELECT count(*), coalesce(sum(seq), 0), coalesce(max(id), ''), \
          (SELECT count(*) FROM change_log) FROM concurrency_item",
     )
     .fetch_one(c)
     .await?;
-    Ok(json!({
-        "count": row.get::<i64, _>(0),
-        "seq_sum": row.get::<i64, _>(1),
-        "max_id": row.get::<String, _>(2),
-        "change_log": row.get::<i64, _>(3),
-    }))
+    Ok(Snapshot {
+        count: row.get(0),
+        seq_sum: row.get(1),
+        max_id: row.get(2),
+        change_log: row.get(3),
+    })
 }
 
 /// Seeded filler text for `payload` (xorshift64): no personal data, reproducible from `--seed`.
@@ -709,10 +632,11 @@ impl Filler {
 
     /// 16 to 79 hex characters.
     fn text(&mut self) -> String {
+        #[allow(clippy::cast_possible_truncation)] // `% 64`.
         let len = 16 + (self.next() % 64) as usize;
         let mut s = String::with_capacity(len + 16);
         while s.len() < len {
-            s.push_str(&format!("{:016x}", self.next()));
+            let _ = write!(s, "{:016x}", self.next());
         }
         s.truncate(len);
         s
