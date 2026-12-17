@@ -100,3 +100,17 @@ fn fixture_validates_within_budget() {
     };
     assert!(best < budget, "{best:?} over {budget:?}");
 }
+
+#[test]
+fn malicious_markdown_is_neutralised() {
+    let md = "<img src=x onerror=alert(1)>\n\nTexte <img src=\"x\" onerror=\"alert(1)\"> et <script>alert(1)</script> fin\n\n\
+              <iframe src=\"https://a.test\"></iframe>\n\n[a](javascript:alert(1)) [b](JaVaScRiPt:alert(1)) [c](data:text/html,x) \
+              [d](file:///etc/passwd) [e](http://a.test) [f](/relatif) ![g](javascript:alert(1))\n";
+    let doc = RichText::from_markdown(md).unwrap();
+    let json = doc.to_json();
+    for bad in ["<img", "onerror", "<script", "<iframe", "javascript", "JaVaScRiPt", "data:", "file:", "http:", "/relatif"] {
+        assert!(!json.contains(bad), "{bad} in {json}");
+        assert!(!doc.to_markdown().contains(bad), "{bad} in markdown");
+    }
+    assert_eq!(doc.text(), "Texte et alert(1) fin\na b c d e f g");
+}

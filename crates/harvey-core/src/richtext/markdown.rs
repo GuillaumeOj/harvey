@@ -716,7 +716,9 @@ fn line(out: &mut String, prefix: &str, text: &str) {
 }
 
 fn item(out: &mut String, indent: &str, marker: &str, content: &[InlineContent], children: &[Block]) {
-    let child_indent = format!("{indent}{}", " ".repeat(marker.len()));
+    // The item's content starts after the list marker (`- ` or `N. `): a task box `[ ] ` is part of the content.
+    let width = marker.find(' ').map_or(marker.len(), |i| i + 1);
+    let child_indent = format!("{indent}{}", " ".repeat(width));
     let text = inline_md(content, &child_indent);
     line(out, indent, format!("{marker}{text}").trim_end());
     if !children.is_empty() {
