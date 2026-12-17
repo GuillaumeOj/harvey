@@ -66,7 +66,8 @@ mock it by that wire name, read from `bindings.ts`.
 export function createQueryClient(): QueryClient;               // client.ts
 export function useEntityChangedInvalidation(): void;            // entityEvents.ts, mounted once
 export function onEntityChanged(listener: (e: EntityChanged) => void): () => void; // entityEvents.ts
-export const DERIVED_QUERIES: readonly string[];                 // ["dashboard", "search"]
+export const DEFAULT_DERIVED: readonly string[];                  // ["dashboard", "search"], for every entity
+export const DERIVED: Record<string, readonly string[]>;          // per-entity extras, features extend it
 ```
 
 Query keys follow `[entity, ...rest]`, where `entity` is the `change_log.entity` name. Derived views use their own
