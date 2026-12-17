@@ -22,7 +22,9 @@
       "!ui/spike/fixtures/paste/*.txt",
       "!docs/adr/evidence/006-blocknote/json-sample.json",
       "!ui/tests/fixtures/long-note-50p.json",
-      "!crates/harvey-core/tests/fixtures/richtext"
+      "!crates/harvey-core/tests/fixtures/richtext",
+      "!ui/src/components/editor/paste/fixtures/*.html",
+      "!ui/src/components/editor/paste/fixtures/*.txt"
     ]
   },
   "formatter": {
