@@ -1,0 +1,96 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { IpcError } from "@/lib/ipc";
+import { type SettingUpdate, useSetting, useUpdateSetting } from "@/lib/settings";
+
+afterEach(() => clearMocks());
+
+function setup() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  return { client, wrapper };
+}
+
+describe("useSetting", () => {
+  it("returns the stored value and asks only for its key", async () => {
+    let args: unknown;
+    mockIPC((cmd, a) => {
+      if (cmd === "settings_get") {
+        args = a;
+        return { "widget.reference_only": true };
+      }
+    });
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useSetting("widget.reference_only"), { wrapper });
+    await waitFor(() => expect(result.current.data).toBe(true));
+    expect(args).toEqual({ keys: ["widget.reference_only"] });
+  });
+
+  it("returns the default (false) as given by the backend", async () => {
+    mockIPC((cmd) => (cmd === "settings_get" ? { "widget.reference_only": false } : undefined));
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useSetting("widget.reference_only"), { wrapper });
+    await waitFor(() => expect(result.current.data).toBe(false));
+  });
+
+  it("surfaces an IpcError", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "settings_get") throw { kind: "validation", field: "key", key: "settings.unknown_key" };
+    });
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useSetting("widget.reference_only"), { wrapper });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toBeInstanceOf(IpcError);
+    expect(result.current.error?.error.kind).toBe("validation");
+  });
+});
+
+describe("useUpdateSetting", () => {
+  it("calls settings_update and invalidates the key's query", async () => {
+    let stored = false;
+    const calls: unknown[] = [];
+    mockIPC((cmd, a) => {
+      if (cmd === "settings_update") {
+        calls.push(a);
+        stored = (a as { value: boolean }).value;
+        return null;
+      }
+      if (cmd === "settings_get") return { "widget.reference_only": stored };
+    });
+    const { wrapper } = setup();
+    const { result } = renderHook(() => ({ get: useSetting("widget.reference_only"), set: useUpdateSetting() }), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.get.data).toBe(false));
+    await act(() => result.current.set.mutateAsync({ key: "widget.reference_only", value: true }));
+    expect(calls).toEqual([{ key: "widget.reference_only", value: true }]);
+    await waitFor(() => expect(result.current.get.data).toBe(true));
+  });
+
+  it("surfaces an IpcError and does not invalidate", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "settings_update")
+        throw { kind: "validation", field: "widget.reference_only", key: "settings.invalid_type" };
+    });
+    const { client, wrapper } = setup();
+    const { result } = renderHook(() => useUpdateSetting(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ key: "widget.reference_only", value: true }).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(IpcError));
+    expect(client.isFetching()).toBe(0);
+  });
+
+  it("rejects a wrong value type at compile time", () => {
+    // @ts-expect-error a boolean setting does not take a string
+    const bad: SettingUpdate = { key: "widget.reference_only", value: "yes" };
+    // @ts-expect-error an unknown key does not compile
+    const unknownKey: SettingUpdate = { key: "nope", value: true };
+    expect([bad, unknownKey]).toHaveLength(2);
+  });
+});
