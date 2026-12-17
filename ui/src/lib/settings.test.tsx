@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { IpcError } from "@/lib/ipc";
 import { type SettingUpdate, useSetting, useUpdateSetting } from "@/lib/settings";
 
@@ -78,12 +78,13 @@ describe("useUpdateSetting", () => {
         throw { kind: "validation", field: "widget.reference_only", key: "settings.invalid_type" };
     });
     const { client, wrapper } = setup();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
     const { result } = renderHook(() => useUpdateSetting(), { wrapper });
     await act(async () => {
       await result.current.mutateAsync({ key: "widget.reference_only", value: true }).catch(() => undefined);
     });
     await waitFor(() => expect(result.current.error).toBeInstanceOf(IpcError));
-    expect(client.isFetching()).toBe(0);
+    expect(invalidate).not.toHaveBeenCalled();
   });
 
   it("rejects a wrong value type at compile time", () => {
