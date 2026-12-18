@@ -136,7 +136,9 @@ function register(entry: Registration): () => void {
   if (entry.scope === "modal") modalDepth += 1;
   return () => {
     const at = registrations.indexOf(entry);
-    if (at >= 0) registrations.splice(at, 1);
+    // Already removed: the modal count must not drop twice.
+    if (at < 0) return;
+    registrations.splice(at, 1);
     if (entry.scope === "modal") modalDepth -= 1;
   };
 }

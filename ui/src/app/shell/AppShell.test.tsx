@@ -186,6 +186,22 @@ describe("sidebar collapse", () => {
     await screen.findByRole("button", { name: "Masquer la barre latérale" });
   });
 
+  it("collapsed: the toolbar spans the window, drag-region and traffic-light zone, and the rail has no header", async () => {
+    stored = true;
+    await renderApp();
+    await screen.findByRole("button", { name: "Afficher la barre latérale" });
+    expect(toolbar()).toHaveClass("col-span-2", "pl-[80px]");
+    expect(toolbar()).toHaveAttribute("data-tauri-drag-region");
+    expect(screen.getByTestId("sidebar").querySelector("[data-tauri-drag-region]")).toBeNull();
+  });
+
+  it("expanded: the toolbar sits right of the sidebar, whose header holds the traffic lights", async () => {
+    await renderApp();
+    expect(toolbar()).not.toHaveClass("col-span-2");
+    expect(toolbar()).toHaveClass("col-start-2");
+    expect(screen.getByTestId("sidebar").querySelector("[data-tauri-drag-region]")).not.toBeNull();
+  });
+
   it("starts collapsed from the stored setting, with a tooltip on a focused item", async () => {
     stored = true;
     const { user } = await renderApp();
@@ -247,6 +263,8 @@ describe("sidebar collapse", () => {
       await user.click(toggle);
       expect(screen.getByTestId("sidebar")).toHaveAttribute("data-overlay");
       expect(within(nav()).getByRole("link", { name: "Clients" })).toHaveFocus();
+      // The overlay is an expanded sidebar: its header holds the traffic lights, without the wordmark.
+      expect(screen.getByTestId("sidebar").querySelector("[data-tauri-drag-region]")).not.toBeNull();
       expect(toggle).toHaveAccessibleName("Masquer la barre latérale");
       expect(updates).toEqual([]);
       await user.keyboard("{Escape}");

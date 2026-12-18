@@ -1,4 +1,5 @@
 import { PanelLeft, Plus, Search } from "lucide-react";
+import { useRef } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,12 +43,16 @@ function SearchTrigger({ open, onOpen }: { open: boolean; onOpen: (trigger: HTML
 function QuickCreateMenu() {
   const entries = useQuickCreateEntries();
   const menu = useShellDialog();
+  const trigger = useRef<HTMLButtonElement>(null);
   useModalOpen(menu.open);
   useShortcutHandler("new", () => menu.setOpen(true));
   return (
-    <DropdownMenu open={menu.open} onOpenChange={menu.setOpen}>
+    // A Radix-driven open comes from the trigger: WebKit does not focus a button on a mouse click, so name it as the
+    // element to return to (⌘N has no trigger and keeps the focused element).
+    <DropdownMenu open={menu.open} onOpenChange={(next) => menu.setOpen(next, trigger.current ?? undefined)}>
       <DropdownMenuTrigger asChild>
         <button
+          ref={trigger}
           type="button"
           aria-label={t("a11y.quick_create", { chord: chordOf("new") })}
           className={cn(ICON_BUTTON, menu.open && ICON_BUTTON_HELD)}
@@ -83,9 +88,10 @@ export function Toolbar({ sidebar, search }: { sidebar: SidebarState; search: Sh
       aria-label={t("a11y.toolbar")}
       data-tauri-drag-region
       className={cn(
-        "flex h-(--coque-barre-outils-hauteur) shrink-0 items-center gap-2 border-b border-border bg-background pr-3",
-        // Icons-only sidebar: the wider inset keeps the toggle clear of the traffic lights.
-        sidebar.collapsed ? "pl-6" : "pl-3",
+        "row-start-1 flex min-w-0 items-center gap-2 border-b border-border bg-background pr-3",
+        // Icons-only sidebar: the bar spans the window, so the traffic lights (x 16 → 68, not scaled by the text
+        // size, hence px) sit in its leading padding and the toggle starts at x 80.
+        sidebar.collapsed ? "col-span-2 col-start-1 pl-[80px]" : "col-start-2 pl-3",
       )}
     >
       {/* Above the narrow overlay (z-30), so it stays the visible way to close it. */}
