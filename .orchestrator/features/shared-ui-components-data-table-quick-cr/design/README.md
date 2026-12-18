@@ -70,6 +70,16 @@ Three kinds of buttons are detached instances, named so in the layer list: the s
 (or use `border-input`, which now resolves to it). Size the kit with these variables (`h-(--kit-tableau-ligne)`), never
 `h-11`: the spacing steps are px in `globals.css` and would not follow the text size.
 
+Two text styles were added for the kit, each with its `@utility` in `globals.css` and its Figma style:
+
+| Style | Value | Figma | Use |
+|-------|-------|-------|-----|
+| `libelle` | 0.875rem / 1.25rem, 500 (14 / 20) | Harvey/Libellé | Form labels, detail-size badge, typed-confirm label |
+| `etiquette` | 0.75rem / 1rem, 500 (12 / 16) | Harvey/Étiquette | Table-size badge, « Archivé » pill, filter count pill |
+
+Type is set only with the brand text styles (`corps`, `corps-fort`, `libelle`, `etiquette`, `titre-*`, `legende`).
+`globals.css` removes Tailwind's type scale, so `text-xs`, `text-sm` or `font-medium` produce no CSS.
+
 ## Files (PNG @2x)
 
 | File | Frame |
@@ -114,8 +124,8 @@ Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200
 |---------|---------------|-------|
 | Stack | `flex flex-col gap-4` (16) | Toolbar row (or bulk bar) → chips row (only with active filters) → grid |
 | Toolbar row | `flex items-center gap-2` (8), controls `h-(--coque-controle)` (32) | Right group wraps under the search field below 960 px |
-| Search field | `w-(--kit-recherche-largeur) h-(--coque-controle) rounded-(--rayon-petit) border border-input bg-card pl-2.5 pr-1.5 gap-2` | `search` 16 `text-muted-foreground`; placeholder `corps text-muted-foreground`; keycap as #40 (`bg-surface-separateur`, 12 px medium, `h-5 px-1.5`). Focused: `outline-2 outline-ring` (drawn as a 2 px `marque/accent` border). With text: value `corps text-foreground`, clear button 20 px ghost with `x` 14 |
-| Filtrer | secondary button: `h-(--coque-controle) px-3 gap-2 rounded-(--rayon-petit) border border-input bg-card corps-fort` + `list-filter` 16 | Open: `bg-surface-separateur`. Count pill `min-w-4.5 h-4.5 px-1.25 rounded-full bg-primary text-primary-foreground` 11 px semibold, tabular |
+| Search field | `w-(--kit-recherche-largeur) h-(--coque-controle) rounded-(--rayon-petit) border border-input bg-card pl-2.5 pr-1.5 gap-2` | `search` 16 `text-muted-foreground`; placeholder `corps text-muted-foreground`; the shell's `Keycap` (#40). Focused: `outline-2 outline-ring` (drawn as a 2 px `marque/accent` border). With text: value `corps text-foreground`, clear button 20 px ghost with `x` 14 |
+| Filtrer | secondary button: `h-(--coque-controle) px-3 gap-2 rounded-(--rayon-petit) border border-input bg-card corps-fort` + `list-filter` 16 | Open: `bg-surface-separateur`. Count pill `min-w-4.5 h-4.5 px-1.25 rounded-full bg-primary text-primary-foreground etiquette tabular-nums` |
 | Archived switch | `Switch` 32 × 18 (track `bg-input` off, `bg-primary` on; knob 14 `bg-card` + small shadow) + label `corps` | |
 | Result count | `corps text-muted-foreground tabular-nums`, right end (`ml-auto`) | |
 | Grid container | `rounded-(--rayon-moyen) border border-border bg-card overflow-hidden` | Fills the remaining height; rows scroll inside |
@@ -125,7 +135,7 @@ Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200
 | hover | `bg-surface-separateur` | Checkbox appears (`off`) |
 | selected | `bg-accent` (`marque/primaire-teinte`), checkbox `on` | Text stays `text-foreground` (≥ 13:1) |
 | focused (roving) | `outline-2 -outline-offset-2 outline-ring` on the row | Also selected + focused: tint + ring |
-| archived | cells `text-muted-foreground`, Statut badge in its inactive form, pill « Archivé » after the name: `h-5 px-1.5 rounded-full border border-input` + 12 px medium `text-muted-foreground` | |
+| archived | cells `text-muted-foreground`, Statut badge in its inactive form, pill « Archivé » after the name: `h-5 px-1.5 rounded-full border border-input etiquette text-muted-foreground` | |
 | Checkbox column | `w-(--kit-tableau-colonne-case)`, checkbox centred | Hidden at rest (`opacity-0`, still in the a11y tree), shown on hover, focus, and on every row once a selection exists; header checkbox `mixed` when some are selected |
 | Checkbox | `size-(--kit-case) rounded-(--kit-case-rayon) border border-input bg-card`; on / mixed `bg-primary border-primary` + `check` / `minus` 12, stroke 2 `text-primary-foreground` | |
 | Bulk bar | same row box as the toolbar: « 3 sélectionnés » `corps-fort`, 8 px, secondary buttons, `ml-auto` ghost « Désélectionner » | Cross-fade 150 ms (`--duree`) |
@@ -167,7 +177,7 @@ Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200
 | Element | Class / token | Notes |
 |---------|---------------|-------|
 | Dialog | `w-(--kit-confirmation-largeur)`, same box as the modal, no close button, no footer hairline | `role="alertdialog"` |
-| Body | consequences `corps text-foreground`; typed label `14 px medium` + 36 px field (focus ring shown since it has initial focus) | 16 px gaps |
+| Body | consequences `corps text-foreground`; typed label `libelle` + 36 px field (focus ring shown since it has initial focus) | 16 px gaps |
 | Inline error | `circle-alert` 16 + `corps text-destructive`, `gap-2` | Under the consequences |
 | Buttons | « Annuler » secondary then destructive `bg-destructive text-primary-foreground` (« Supprimer définitivement »); neutral tone uses primary | Disabled (typed, no match): `opacity-50`; busy: spinner before the label, « Annuler » `opacity-50` |
 
@@ -176,7 +186,7 @@ Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200
 | Element | Class / token | Notes |
 |---------|---------------|-------|
 | Field | `flex flex-col gap-1` | Label → control → help row → error row |
-| Label | 14 px / 20 medium (`text-sm font-medium`) `text-foreground`; « (facultatif) » 14 px regular `text-muted-foreground`, 4 px after | |
+| Label | `libelle text-foreground`; « (facultatif) » `corps text-muted-foreground`, 4 px after | |
 | Control | `h-(--kit-champ-hauteur) rounded-(--rayon-petit) border border-input bg-card px-3 gap-2 corps` | Value `text-foreground`, one line, ellipsis; placeholder `text-muted-foreground` |
 | Focus | `border-ring` 2 px (drawn); in code `outline-2 outline-ring outline-offset-0` | |
 | Error | `border-destructive`; error row `circle-alert` 14 + `corps text-destructive`, `gap-1` | Focused + error: ring outside the red border (frame 14) |
@@ -187,7 +197,7 @@ Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200
 | Select / ref trigger | control + `chevron-down` 16 `text-muted-foreground` at the end; ref adds the 8 px dot `bg-(--liste-<c>)` before the label; inactive current value: « désactivé » `corps italic text-muted-foreground` after the label | |
 | Popover list | `rounded-(--rayon-moyen) border border-border bg-popover p-1 shadow-(--ombre-flottant)`, options `h-8 px-2 rounded-(--rayon-petit) gap-2`, highlighted `bg-accent text-accent-foreground`, current `check` 16 `text-primary` at the end | |
 | RichTextSlot | bordered like a control, `min-h-30` (drawn 96 in the modal, 120 alone), `px-3 py-2`, stand-in « Éditeur de texte » muted | |
-| ToggleField | Switch 32 × 18 then label 14 px medium, help below it, `gap-2` | |
+| ToggleField | Switch 32 × 18 then label `libelle`, help below it, `gap-2` | |
 | RadioGroupField | legend like a label; options 28 px, radio 16 + `corps`, `gap-2`; vertical `gap-1`, horizontal `gap-4` | |
 | Radio | `size-(--kit-case) rounded-full border border-input bg-card`; on: `border-primary bg-primary` + 6 px dot `bg-primary-foreground` | |
 | Switch | track 32 × 18 `rounded-full`, off `bg-input`, on `bg-primary`; knob 14 `bg-card` + small shadow | |
@@ -215,9 +225,9 @@ Inside a `DataTable`, the compact block of frame 08 stays, with no illustration.
 
 | Element | Class / token | Notes |
 |---------|---------------|-------|
-| Table size | `h-(--kit-pastille-hauteur) px-2 rounded-full border border-(--liste-<c>) bg-(--liste-<c>-fond) text-(--liste-<c>) text-xs font-medium max-w-56 truncate` | 12 px / 16 |
-| Detail size | `h-(--kit-pastille-hauteur-detail) px-3 …` 14 px medium | |
-| Inactive | `border-dashed bg-muted`; detail adds « · désactivé » `italic text-muted-foreground`; table: `sr-only` « désactivé » | |
+| Table size | `h-(--kit-pastille-hauteur) px-2 rounded-full border border-(--liste-<c>) bg-(--liste-<c>-fond) text-(--liste-<c>) etiquette max-w-56 truncate` | |
+| Detail size | `h-(--kit-pastille-hauteur-detail) px-3 libelle …` | |
+| Inactive | `border-dashed bg-muted`; detail adds « · désactivé » `corps italic text-muted-foreground`; table: `sr-only` « désactivé » | |
 | Picker chip | 8 px dot `rounded-full bg-(--liste-<c>)` + label `corps` | |
 
 ## Contrast (WCAG 2.1 AA), computed from `brand/tokens.json`
