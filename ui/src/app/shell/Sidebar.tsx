@@ -18,6 +18,9 @@ const ROW_ACTIVE =
 
 const ROW_ICON = `${ICON} text-muted-foreground group-active:text-sidebar-accent-foreground group-data-[status=active]:text-sidebar-accent-foreground in-data-[window-inactive]:group-data-[status=active]:text-muted-foreground`;
 
+/** Collapsed: a 40 px pill with the icon centred at any text size (same x 20 icon at 100 %). */
+const PILL = "w-10 justify-center px-0";
+
 /** The label plus its chord, as the collapsed sidebar's tooltip shows it. */
 function WithTooltip({
   show,
@@ -52,7 +55,7 @@ function NavLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: bo
           to={item.to}
           activeOptions={{ exact: item.to === "/" }}
           onClick={onNavigate}
-          className={cn(ROW, ROW_ACTIVE, collapsed && "w-10")}
+          className={cn(ROW, ROW_ACTIVE, collapsed && PILL)}
         >
           <Icon className={ROW_ICON} strokeWidth={1.5} aria-hidden="true" />
           <span className={cn("truncate", collapsed && "sr-only")}>{label}</span>
@@ -102,19 +105,20 @@ export function Sidebar({ collapsed, overlay, onNavigate, ref }: SidebarProps) {
           )}
         </div>
         <nav aria-label={t("a11y.nav_main")} className="flex min-h-0 flex-1 flex-col">
-          <ul className="mx-2 mt-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+          {/* The inset is padding inside the scroll box, so the focus ring is not clipped by overflow. */}
+          <ul className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-2 pb-1">
             {NAV_ITEMS.map((item) => (
               <NavLink key={item.id} item={item} collapsed={iconsOnly} onNavigate={onNavigate} />
             ))}
           </ul>
-          <div aria-hidden="true" className="mx-3 mt-2 h-px shrink-0 bg-sidebar-border" />
+          <div aria-hidden="true" className="mx-3 mt-1 h-px shrink-0 bg-sidebar-border" />
           <div className="mx-2 mt-2 mb-3 shrink-0">
             <WithTooltip show={iconsOnly} label={t("nav.settings")} chord={chordOf("settings")}>
               <button
                 type="button"
                 aria-label={t("a11y.settings", { chord: chordOf("settings") })}
                 onClick={openSettings}
-                className={cn(ROW, "w-full", iconsOnly && "w-10")}
+                className={cn(ROW, "w-full", iconsOnly && PILL)}
               >
                 <Settings className={ROW_ICON} strokeWidth={1.5} aria-hidden="true" />
                 <span className={cn("truncate", iconsOnly && "sr-only")}>{t("nav.settings")}</span>
