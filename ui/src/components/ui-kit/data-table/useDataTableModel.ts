@@ -53,11 +53,14 @@ export function useDataTableModel<T>(props: ModelProps<T>) {
   const { onQueryChange } = props;
   // Two updates in one tick each build on the previous one, not on the render-time query.
   const latestQuery = useRef(query);
+  const sortTouched = useRef(false);
+  const restored = useRef(false);
   latestQuery.current = query;
   const controlled = props.query !== undefined;
   const setQuery = useCallback(
     (next: TableQuery) => {
       const sortChanged = !sameSort(latestQuery.current.sort, next.sort);
+      if (sortChanged) sortTouched.current = true;
       latestQuery.current = next;
       if (!controlled) setLocal({ filters: next.filters, search: next.search, showArchived: next.showArchived });
       if (sortChanged && (!controlled || viewId !== undefined)) setStoredSort(next.sort);
@@ -65,6 +68,15 @@ export function useDataTableModel<T>(props: ModelProps<T>) {
     },
     [controlled, viewId, onQueryChange, setStoredSort],
   );
+  // A controlled table cannot read the saved sort itself: hand it back once, if the user has not sorted yet.
+  useEffect(() => {
+    if (!controlled || viewId === undefined || !sortReady || restored.current) return;
+    restored.current = true;
+    const current = latestQuery.current;
+    if (sortTouched.current || sameSort(storedSort, defaultSort) || sameSort(storedSort, current.sort)) return;
+    onQueryChange?.({ ...current, sort: storedSort });
+  }, [controlled, viewId, sortReady, storedSort, defaultSort, onQueryChange]);
+
   const patch = (change: Partial<TableQuery>) => setQuery({ ...latestQuery.current, ...change });
   const setSort = (sort: TableSortState) => patch({ sort });
   const toggleSort = (columnId: string) => setSort(nextSort(latestQuery.current.sort, columnId, defaultSort));
