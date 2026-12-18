@@ -7,5 +7,8 @@ Object.assign(mods, boards);
 const frames: any[] = []; let y = 0;
 for (const [k, fn] of Object.entries(mods)) { if (only && !only.includes(k)) continue;
   const l = fn(false), d = fn(true); l.o.x = 0; l.o.y = y; d.o.x = 1400; d.o.y = y; frames.push(l, d); y += ({ compact: 1100, document: 2000, slash: 1500, toolbar: 1500, link: 900, side: 1500, notice: 700 } as any)[k] ?? 3000; }
-await Bun.write(process.argv[2], JSON.stringify(file("Éditeur (#50) · hi-fi", frames)));
+const { _bind, ...out } = file("Editor (#50) · hi-fi", frames);
+await Bun.write(process.argv[2], JSON.stringify(out));
+// after importing out.json: bind each listed text range with selection.bindColorVariable, ids = first frame's id + index
+await Bun.write(process.argv[2].replace(/\.json$/, ".bind.json"), JSON.stringify({ first: frames[0].o.name, bind: _bind }));
 console.log("frames", frames.length);

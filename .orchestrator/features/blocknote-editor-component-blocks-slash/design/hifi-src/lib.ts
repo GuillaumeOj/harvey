@@ -58,12 +58,19 @@ let nid = 1; const id = () => `9:${nid++}`;
 export type N = any;
 type Sz = "hug" | "fill" | "fixed";
 export type FO = { name?: string; dir?: "h" | "v"; gap?: number; pad?: number | number[]; fill?: string; fillOp?: number; stroke?: string; sw?: number; sa?: "INSIDE" | "OUTSIDE" | "CENTER"; dash?: number[];
-  radius?: number | number[]; w?: number; h?: number; sh?: Sz; sv?: Sz; main?: "min" | "center" | "max" | "between"; cross?: "min" | "center" | "max" | "baseline"; wrap?: boolean; crossGap?: number;
+  strokeOp?: number; radius?: number | number[]; w?: number; h?: number; sh?: Sz; sv?: Sz; main?: "min" | "center" | "max" | "between"; cross?: "min" | "center" | "max" | "baseline"; wrap?: boolean; crossGap?: number;
   shadow?: boolean; opacity?: number; x?: number; y?: number; abs?: boolean; clip?: boolean; dark?: boolean; strokes?: { sides: number[] } };
 export const F = (o: FO, kids: N[] = []): N => ({ _k: "frame", o, kids: kids.filter(Boolean) });
 export type TO = { w?: number; sh?: Sz; deco?: "UNDERLINE" | "STRIKETHROUGH"; italic?: boolean; align?: string; name?: string; x?: number; y?: number; abs?: boolean; opacity?: number };
 export const T = (text: string, style: TS, color: string, o: TO = {}): N => ({ _k: "text", text, style, color, o });
 export const Rect = (o: FO): N => ({ _k: "rect", o });
+// Rich text: one text node that wraps; inline styles are character ranges of it. Inline backgrounds (code, colour
+// highlight, selection) can't be a text property, so they are drawn by a copy of the node right behind it, with
+// the same characters and fonts (so the same line breaks), transparent except on those ranges, where a thick underline
+// in the range's colour paints the background box.
+export type Run = { s: number; e: number; weight?: number; italic?: boolean; deco?: "UNDERLINE" | "STRIKETHROUGH"; font?: Partial<TS>; color?: string };
+export type Bg = { s: number; e: number; color: string };
+export const RT = (text: string, style: TS, color: string, runs: Run[], bgs: Bg[], o: TO = {}): N => ({ _k: "rtext", text, style, color, runs, bgs, o });
 
 // icons: lucide nodes → one path in a size×size box
 const scalePath = (d: string, s: number) => {
@@ -111,25 +118,52 @@ const sizing = (r: any, o: { sh?: Sz; sv?: Sz; w?: number; h?: number }, pdir: s
   if (pdir === "v") { if (sv === "fill") r.layoutGrow = 1; if (sh === "fill") r.layoutAlign = "STRETCH"; }
   return { sh, sv }; };
 const place = (r: any, o: any) => { r.relativeTransform = rt(o.x ?? 0, o.y ?? 0); if (o.abs) r.layoutPositioning = "ABSOLUTE"; };
-export const emit = (n: N, pdir?: string): any => {
+const textNode = (n: N, pdir: string | undefined, o: TO) => {
+  const r: any = { id: id(), type: "TEXT", name: o.name ?? n.text.slice(0, 40), characters: n.text, fills: [paint(n.color)], absoluteBoundingBox: bb(o.w ?? 1, n.style.lineHeightPx) };
+  const { _style, ...font } = n.style;
+  const st: any = { ...font, textAutoResize: "WIDTH_AND_HEIGHT", textAlignHorizontal: o.align ?? "LEFT" };
+  if (_style && JSON.stringify(ts(_style)) === JSON.stringify(n.style) && !o.italic && !o.deco) { const hit = styleIds[_style]; if (!hit) throw new Error(`no Harvey.figcraft style for ${_style}`); r.styles = { text: hit[0] }; usedStyles.set(hit[0], hit[1]); }
+  if (o.italic) st.italic = true;
+  if (o.deco) st.textDecoration = o.deco;
+  const { sh } = sizing(r, { sh: o.sh, w: o.w }, pdir);
+  if (sh !== "hug") st.textAutoResize = "HEIGHT";
+  r.style = st; if (o.opacity !== undefined) r.opacity = o.opacity; place(r, o); return r; };
+// character ranges → characterStyleOverrides + styleOverrideTable. A colour range keeps its hex here: the import
+// drops variable bindings on ranges, so `r._bind` records them and `file` lists them for binding after the import.
+const ranges = (r: any, len: number, spans: { s: number; e: number; ov: any; color?: string }[]) => {
+  const per: any[] = Array.from({ length: len }, () => ({}));
+  for (const sp of spans) { const ov = sp.color ? { ...sp.ov, fills: [paint(sp.color)] } : sp.ov; for (let i = sp.s; i < sp.e; i++) Object.assign(per[i], ov);
+    if (sp.color) (r._bind ??= []).push([sp.s, sp.e, colors[sp.color].id]); }
+  const keys = new Map<string, number>(); const table: any = {};
+  r.characterStyleOverrides = per.map((ov) => { if (!Object.keys(ov).length) return 0; const k = JSON.stringify(ov); if (!keys.has(k)) { keys.set(k, keys.size + 1); table[keys.size] = ov; } return keys.get(k)!; });
+  r.styleOverrideTable = table; };
+const runOv = (ru: Run) => { const ov: any = {}; if (ru.font) Object.assign(ov, ru.font); if (ru.weight) ov.fontWeight = ru.weight; if (ru.italic) ov.italic = true; if (ru.deco) ov.textDecoration = ru.deco; return ov; };
+const emitRich = (n: N, pdir: string | undefined): any => {
+  const o: TO = n.o ?? {};
+  const fore = textNode(n, n.bgs.length ? "v" : pdir, n.bgs.length ? { ...o, x: 0, y: 0, abs: false, w: undefined, sh: "fill" } : o);
+  ranges(fore, n.text.length, n.runs.map((ru: Run) => ({ s: ru.s, e: ru.e, ov: runOv(ru), color: ru.color })));
+  if (!n.bgs.length) return fore;
+  const fs = n.style.fontSize;
+  const back = textNode({ ...n, style: { ...n.style, _style: undefined } }, "v", { name: "inline backgrounds (behind the text)", sh: "fixed", w: 10 });
+  back.fills = [{ ...paint(n.color), opacity: 0 }];
+  back.layoutPositioning = "ABSOLUTE"; back.constraints = { horizontal: "LEFT_RIGHT", vertical: "TOP" }; // run text.refit after the import: its height is measured at the first width
+  ranges(back, n.text.length, [...n.runs.map((ru: Run) => ({ s: ru.s, e: ru.e, ov: { ...runOv(ru), textDecoration: undefined } })),
+    ...n.bgs.map((b: Bg) => ({ s: b.s, e: b.e, color: b.color, ov: { textDecoration: "UNDERLINE", textDecorationSkipInk: false,
+      textDecorationThickness: { unit: "PIXELS", value: Math.round(fs * 1.22) }, textDecorationOffset: { unit: "PIXELS", value: -Math.round(fs * 0.94) } } }))]);
+  for (const v of Object.values<any>(back.styleOverrideTable)) if (v.textDecoration === undefined) delete v.textDecoration;
+  return emit(F({ name: o.name ?? "rich text", dir: "v", w: o.w, sh: o.sh ?? (o.w ? "fixed" : "fill") }, []), pdir, [back, fore]); };
+
+export const emit = (n: N, pdir?: string, rawKids?: any[]): any => {
   const o = n.o ?? {};
-  if (n._k === "text") {
-    const r: any = { id: id(), type: "TEXT", name: o.name ?? n.text.slice(0, 40), characters: n.text, fills: [paint(n.color)], absoluteBoundingBox: bb(o.w ?? 1, n.style.lineHeightPx) };
-    const { _style, ...font } = n.style;
-    const st: any = { ...font, textAutoResize: "WIDTH_AND_HEIGHT", textAlignHorizontal: o.align ?? "LEFT" };
-    if (_style && JSON.stringify(ts(_style)) === JSON.stringify(n.style) && !o.italic && !o.deco) { const hit = styleIds[_style]; if (!hit) throw new Error(`no Harvey.figcraft style for ${_style}`); r.styles = { text: hit[0] }; usedStyles.set(hit[0], hit[1]); }
-    if (o.italic) st.italic = true;
-    if (o.deco) st.textDecoration = o.deco;
-    const { sh } = sizing(r, { sh: o.sh, w: o.w }, pdir);
-    if (sh !== "hug") st.textAutoResize = "HEIGHT";
-    r.style = st; if (o.opacity !== undefined) r.opacity = o.opacity; place(r, o); return r; }
+  if (n._k === "rtext") return emitRich(n, pdir);
+  if (n._k === "text") return textNode(n, pdir, o);
   if (n._k === "icon") {
-    const s = n.size / 24; const r: any = { id: id(), type: "VECTOR", name: `icône ${n.name}`, absoluteBoundingBox: bb(n.size, n.size), fills: [],
+    const s = n.size / 24; const r: any = { id: id(), type: "VECTOR", name: `icon ${n.name}`, absoluteBoundingBox: bb(n.size, n.size), fills: [],
       fillGeometry: iconCache[n.name].map((d) => ({ path: scalePath(d, s), windingRule: "NONZERO" })), strokes: [paint(n.color)], strokeWeight: +(2 * s).toFixed(2), strokeCap: "ROUND", strokeJoin: "ROUND", strokeAlign: "CENTER" };
     r.layoutSizingHorizontal = "FIXED"; r.layoutSizingVertical = "FIXED"; place(r, o); return r; }
-  const r: any = { id: id(), type: n._k === "rect" ? "RECTANGLE" : "FRAME", name: o.name ?? (n._k === "rect" ? "forme" : "cadre"), absoluteBoundingBox: bb(o.w ?? 10, o.h ?? 10) };
+  const r: any = { id: id(), type: n._k === "rect" ? "RECTANGLE" : "FRAME", name: o.name ?? (n._k === "rect" ? "shape" : "frame"), absoluteBoundingBox: bb(o.w ?? 10, o.h ?? 10) };
   r.fills = o.fill ? [paint(o.fill, o.fillOp)] : [];
-  if (o.stroke) { r.strokes = [paint(o.stroke)]; r.strokeWeight = o.sw ?? 1; r.strokeAlign = o.sa ?? "INSIDE"; if (o.dash) r.strokeDashes = o.dash;
+  if (o.stroke) { r.strokes = [paint(o.stroke, o.strokeOp)]; r.strokeWeight = o.sw ?? 1; r.strokeAlign = o.sa ?? "INSIDE"; if (o.dash) r.strokeDashes = o.dash;
     if (o.strokes) { const [t, rr, b, l] = o.strokes.sides; r.individualStrokeWeights = { top: t, right: rr, bottom: b, left: l }; } } else r.strokes = [];
   if (o.radius !== undefined) { if (Array.isArray(o.radius)) r.rectangleCornerRadii = o.radius; else r.cornerRadius = o.radius; }
   if (o.opacity !== undefined) r.opacity = o.opacity;
@@ -147,13 +181,18 @@ export const emit = (n: N, pdir?: string): any => {
       const sh = r.layoutSizingHorizontal, sv = r.layoutSizingVertical;
       r.primaryAxisSizingMode = (o.dir === "h" ? sh : sv) === "HUG" ? "AUTO" : "FIXED"; r.counterAxisSizingMode = (o.dir === "h" ? sv : sh) === "HUG" ? "AUTO" : "FIXED";
     } else r.layoutMode = "NONE";
-    r.children = n.kids.map((k: N) => emit(k, o.dir));
+    r.children = rawKids ?? n.kids.map((k: N) => emit(k, o.dir));
   }
   return r; };
 
 const usedStyles = new Map<string, string>();
 export const file = (pageName: string, frames: N[]) => {
   const children = frames.map((f) => emit(f));
-  return { name: "editor-hifi", meta, styles: Object.fromEntries([...usedStyles].map(([key, name]) => [key, { key, name, styleType: "TEXT", description: "" }])),
+  // range bindings: variable id → [depth-first index from the first frame, start, end]; imported layer ids are the
+  // first frame's id plus that index
+  const bind: Record<string, number[][]> = {}; let i = 0;
+  const walk = (r: any) => { for (const [s, e, v] of r._bind ?? []) (bind[v] ??= []).push([i, s, e]); delete r._bind; i++; (r.children ?? []).forEach(walk); };
+  children.forEach(walk);
+  return { _bind: bind, name: "editor-hifi", meta, styles: Object.fromEntries([...usedStyles].map(([key, name]) => [key, { key, name, styleType: "TEXT", description: "" }])),
     document: { id: "0:0", type: "DOCUMENT", children: [{ id: "0:1", type: "CANVAS", name: pageName, backgroundColor: hexRgb(tok.palette.neutre["100"]), children }] } };
 };

@@ -1,6 +1,6 @@
 # UX notes — BlockNote editor (#50)
 
-Decisions for the 10 points of `ux-brief.md`. Source: Harvey.figcraft (Google Drive), page « Éditeur (#50) », frames A–F (low-fi,
+Decisions for the 10 points of `ux-brief.md`. Source: Harvey.figcraft (Google Drive), page « Editor (#50) · low-fi », frames A–F (low-fi,
 PNG exports `ux-a-…` to `ux-f-…` next to this file). Nothing here contradicts `spec.md` §3. Strings are French and go
 into `locale/fr.ts`. Items marked **(front verifies)** depend on a BlockNote 0.57 behaviour I could not check without
 running it.
@@ -62,7 +62,7 @@ caret, never on other empty blocks. Colour: a secondary text token with AA contr
   the URL. No scheme: a value with `@` and no `/` (`a@exemple.fr`) becomes `mailto:`; any other host-like value
   (`exemple.fr`) gets `https://` on validation. Never `https://` + an address with `@` (that is a login in the URL, not a mailto).
 - Edit (caret in a link, plain click): shows the URL (editable), **Ouvrir ↗** (`openLink`), edit (focuses the field),
-  **Retirer le lien** (keeps the text). Icons all have French tooltips.
+  **Supprimer le lien** (keeps the text). Icons all have French tooltips.
 - Error: a non-allowed value (`http:`, `javascript:`, …) keeps the field value, border `--destructive`,
   « **Lien non autorisé** » and the hint « Liens acceptés : https, mailto, tel et liens Harvey. »; not applied, `↩` does
   nothing; `aria-invalid` + `aria-describedby`, message in a polite live region; cleared on the next keystroke.
@@ -111,7 +111,7 @@ when nothing was removed; never any document content.
 One visually hidden polite live region per editor (`announcer.ts`); no document content ever. Announced: block type on
 insertion from `/`, Markdown shortcut or toolbar (« Titre 1 », « Liste à puces », « Encadré », « Bloc de code »…); « Encadré :
 Attention » on variant change; « Bloc déplacé, position N sur M »; « Aucun résultat »; the paste notice text; « Lien
-appliqué » / « Lien retiré »; the link error (its own live region). Not announced: typing, inline formatting, opening `/`
+appliqué » / « Lien supprimé »; the link error (its own live region). Not announced: typing, inline formatting, opening `/`
 (the listbox with `aria-activedescendant` is enough), checkbox (native). Editable: `role="textbox"`, `aria-multiline`,
 `aria-label` = the required `ariaLabel` prop. Toolbar: `role="toolbar"`, `aria-pressed`. Handles: `aria-hidden`.
 

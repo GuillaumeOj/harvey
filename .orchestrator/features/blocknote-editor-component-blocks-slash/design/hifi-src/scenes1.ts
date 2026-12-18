@@ -10,23 +10,23 @@ export const compact = (state: CState, w = 480, inner?: N[]) => {
     : [K.rich(state === "focus" || state === "error-focus" ? [...FILLED, { t: "", caret: true }] : FILLED, K.body(v))]);
   const ro = state === "readonly";
   const err = state.startsWith("error"); const foc = state === "focus" || state === "error-focus";
-  const box = F({ name: `éditeur compact (${state})`, dir: "v", sh: "fill", h: state === "empty" ? 2 * LH + 2 * E[2] : undefined, pad: ro ? 0 : [E[2], E[3]],
-    fill: ro ? undefined : "surface/surface", stroke: ro ? undefined : err ? "statut/erreur" : foc ? "marque/accent" : "surface/bordure", sw: foc ? 2 : 1, sa: foc ? "OUTSIDE" : "INSIDE", radius: R.moyen, opacity: state === "disabled" ? 0.6 : undefined }, content);
-  return F({ name: "champ de formulaire", dir: "v", w, gap: E[2] }, [
+  const box = F({ name: `compact editor (${state})`, dir: "v", sh: "fill", h: state === "empty" ? 2 * LH + 2 * E[2] : undefined, pad: ro ? 0 : [E[2], E[3]],
+    fill: ro ? undefined : "surface/surface", ...(ro ? {} : err ? { stroke: "statut/erreur" } : foc ? { stroke: "marque/accent" } : K.CONTROL), sw: foc ? 2 : 1, sa: foc ? "OUTSIDE" : "INSIDE", radius: R.moyen, opacity: state === "disabled" ? 0.6 : undefined }, content);
+  return F({ name: "form field", dir: "v", w, gap: E[2] }, [
     T("Description", K.uiStrong, "texte/principal"), box,
-    err ? F({ name: "message d'erreur (aria-describedby)", dir: "h", gap: E[1], cross: "center" }, [Icon("circle-alert", E[4], "statut/erreur"), T("Saisissez une description de la prestation.", K.ui, "statut/erreur")]) : null,
+    err ? F({ name: "error message (aria-describedby)", dir: "h", gap: K.ICON_GAP, cross: "center" }, [Icon("circle-alert", E[4], "statut/erreur"), T("Saisissez une description de la prestation.", K.ui, "statut/erreur")]) : null,
   ]);
 };
-export const compactBoard = (dark: boolean) => K.board("editor-compact", "Éditeur compact", "Champ de formulaire (saisie de temps). Inter `corps`, cadre `--surface-bordure`, rayon `--rayon-moyen`, hauteur mini 2 lignes, maxi 8 lignes puis défilement interne.", dark, [
-  K.cell("Vide · placeholder", [compact("empty")]),
-  K.cell("Rempli · gras et lien", [compact("filled")]),
-  K.cell("Focus · anneau 2 px --ring", [compact("focus")]),
-  K.cell("Lecture seule · sans cadre, lien cliquable", [compact("readonly")]),
-  K.cell("Désactivé · opacité 60 %, hors tabulation", [compact("disabled")]),
-  K.cell("Erreur dans un formulaire", [compact("error")]),
-  K.cell("Erreur + focus · anneau --destructive", [compact("error-focus")]),
-  K.cell("Contenu long · défilement interne après 8 lignes", [compact("filled", 480, [K.rich([...FILLED, { t: " " }, ...FILLED, { t: " Appel avec le client pour valider la stratégie, puis mise à jour du dossier et du calendrier partagé avec le cabinet adverse." }], K.body("compact")),
-    Rect({ name: "barre de défilement", w: E[1], h: E[8], fill: "surface/bordure", radius: E[1], abs: true, x: 480 - E[2] - E[1], y: E[2] })])]),
+export const compactBoard = (dark: boolean) => K.board("editor-compact", "Compact editor", "Form field (time entry). Inter `corps`, border `--texte-secondaire` at 75 % (3:1, see the contrast table in ui-notes.md), radius `--rayon-moyen`, min 2 lines, max 8 lines then inner scroll.", dark, [
+  K.cell("Empty · placeholder", [compact("empty")]),
+  K.cell("Filled · bold and link", [compact("filled")]),
+  K.cell("Focus · 2 px ring --ring", [compact("focus")]),
+  K.cell("Read-only · no border, link clickable", [compact("readonly")]),
+  K.cell("Disabled · 60 % opacity, out of the tab order", [compact("disabled")]),
+  K.cell("Error in a form", [compact("error")]),
+  K.cell("Error + focus · ring --destructive", [compact("error-focus")]),
+  K.cell("Long content · inner scroll after 8 lines", [compact("filled", 480, [K.rich([...FILLED, { t: " " }, ...FILLED, { t: " Appel avec le client pour valider la stratégie, puis mise à jour du dossier et du calendrier partagé avec le cabinet adverse." }], K.body("compact")),
+    Rect({ name: "scrollbar", w: E[1], h: E[8], fill: "surface/bordure", radius: E[1], abs: true, x: 480 - E[2] - E[1], y: E[2] })])]),
 ], { w: 1280 });
 
 // ---------- document ----------
@@ -48,7 +48,7 @@ export const docBlocks = (): N[] => [
     K.heading(3, "À faire"),
     K.listItem("check", ["Envoyer le bordereau de pièces"], { checked: true }),
     K.listItem("check", ["Relancer le greffe"], { kids: [K.listItem("check", ["Confirmer la date du délibéré"], { depth: 1 })] }),
-    K.listItem("toggle", ["Détail des pièces (dépliée)"], { open: true, kids: [F({ name: "contenu dépliable", dir: "v", sh: "fill", pad: [0, 0, 0, E[6]] }, [K.para(["Pièce 12 : attestation de l'expert. Pièce 13 : courrier du 4 janvier."])])] }),
+    K.listItem("toggle", ["Détail des pièces (dépliée)"], { open: true, kids: [F({ name: "toggle content", dir: "v", sh: "fill", pad: [0, 0, 0, E[6]] }, [K.para(["Pièce 12 : attestation de l'expert. Pièce 13 : courrier du 4 janvier."])])] }),
     K.listItem("toggle", ["Notes internes (repliée)"], { open: false }),
     K.quote([{ t: "« La cour statuera sur pièces si les parties n'ont pas conclu au fond avant la clôture. »" }]),
     K.callout("info", ["Information : la clôture est prévue le 15 mai."]),
@@ -58,12 +58,12 @@ export const docBlocks = (): N[] => [
     K.code(codeLines, "JSON"),
     K.table([["Pièce", "Date", "Statut"], ["12 · Attestation", "04/01/2025", "Communiquée"], ["13 · Courrier", "04/01/2025", "Communiquée"], ["15 · Facture", "18/02/2025", "À redemander"]], K.MEASURE),
     K.divider(),
-    K.para(["Couleurs du texte : ", ...Object.keys(K.NOTE_COLORS).flatMap((c) => [{ t: K.NOTE_COLORS[c].label, fg: c }, { t: " " }])], "doc", "Paragraphe · couleurs du texte"),
-    K.para(["Couleurs de fond : ", ...Object.keys(K.NOTE_COLORS).flatMap((c) => [{ t: K.NOTE_COLORS[c].label, bg: c }, { t: " " }])], "doc", "Paragraphe · couleurs de fond"),
+    K.para(["Couleurs du texte : ", ...Object.keys(K.NOTE_COLORS).flatMap((c) => [{ t: K.NOTE_COLORS[c].label, fg: c }, { t: " " }])], "doc", "Paragraph · text colours"),
+    K.para(["Couleurs de fond : ", ...Object.keys(K.NOTE_COLORS).flatMap((c) => [{ t: K.NOTE_COLORS[c].label, bg: c }, { t: " " }])], "doc", "Paragraph · background colours"),
     K.placeholderLine("doc"),
 ];
-export const page = (blocks: N[]) => F({ name: "page document", dir: "v", w: 1152, fill: "surface/surface", stroke: "surface/bordure", radius: R.grand, pad: [E[8] + E[8], 0], cross: "center", clip: true }, [
-  F({ name: "colonne (--texte-note-corps-largeur-max)", dir: "v", w: K.MEASURE }, blocks)]);
-export const documentBoard = (dark: boolean) => K.board("editor-document", "Éditeur document", "Notes longues. Newsreader `note-corps` 18/27, colonne de 680 (`--texte-note-corps-largeur-max`) centrée, pas de cadre ni d'anneau : la page est le champ. Titres `note-titre`, `note-titre-2`, `note-titre-3`.", dark, [
+export const page = (blocks: N[]) => F({ name: "document page", dir: "v", w: 1152, fill: "surface/surface", stroke: "surface/bordure", radius: R.grand, pad: [E[8] + E[8], 0], cross: "center", clip: true }, [
+  F({ name: "column (--texte-note-corps-largeur-max)", dir: "v", w: K.MEASURE }, blocks)]);
+export const documentBoard = (dark: boolean) => K.board("editor-document", "Document editor", "Long notes. Newsreader `note-corps` 18/27, 680 column (`--texte-note-corps-largeur-max`) centred, no border or ring: the page is the field. Headings `note-titre`, `note-titre-2`, `note-titre-3`. Every text pair passes AA, body text AAA (16.7:1 light, 13.6:1 dark).", dark, [
   page(docBlocks()),
 ], { w: 1280 });

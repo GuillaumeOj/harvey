@@ -1,7 +1,8 @@
 # UI notes — BlockNote editor (#50)
 
 Hi-fi frames for task 2 of `ux-brief.md`, on top of ux's decisions in `ux-notes.md`. Source: Harvey.figcraft (Google Drive), page
-« Éditeur (#50) · hi-fi ». Every colour there is bound to the `Harvey · Couleurs` variables (modes Clair / Sombre) and
+« Editor (#50) · hi-fi » (ux's frames are on « Editor (#50) · low-fi »). Annotations are in English; the UI strings
+in the frames stay French. Every colour there is bound to the `Harvey · Couleurs` variables (modes Clair / Sombre) and
 dark frames only switch the mode. The PNGs next to this file are 1× exports:
 
 | Frame | Light | Dark |
@@ -17,8 +18,16 @@ dark frames only switch the mode. The PNGs next to this file are 1× exports:
 `hifi-src/` holds the generator that wrote the page. It targets Harvey.figcraft: set `HARVEY_VARS` to that file's
 `variable.export` JSON (colours bind to its `Harvey · Couleurs` variables by name, so no copy is created) and
 `HARVEY_STYLES` to `hifi-src/harvey-styles.json` (token text style → the file's `Harvey/…` text style; a layer is linked
-only when it uses the token style unchanged). Then `bun hifi-src/build.ts out.json`, delete the old page in
-Harvey.figcraft and import `out.json` there. Change the frames there, not by hand, or the two drift apart. It reads the lucide icons of the
+only when it uses the token style unchanged). Then `bun hifi-src/build.ts out.json` (it also writes `out.bind.json`), delete the old page in
+Harvey.figcraft and import `out.json` there. Two steps after the import: an imported colour range inside a text loses its
+variable, so run `selection.bindColorVariable` for each entry of `out.bind.json` (variable → text id = first frame id + its
+index, character range); then `text.refit` the 14 frames. The headless engine has no Inter: load the Inter TTFs
+(`text.loadFont`, family « Inter », styles Light, Regular, Medium, Semi Bold) before importing or exporting, or every UI
+text renders in a fallback font.
+
+Each paragraph is one text node that wraps at a fixed width with auto height; bold, italic, code, links and colours are
+style ranges inside it. Inline backgrounds (code, selection, highlight colours) are drawn by a copy of the node behind
+it, transparent except for those ranges. Change the frames there, not by hand, or the two drift apart. It reads the lucide icons of the
 `lucide-react` version `ui/package.json` pins, from `ui/node_modules` (run `bun install` in `ui/` first).
 
 ## Brand changes made for this feature
@@ -62,18 +71,21 @@ menu never shows two identical swatches (the spike reused `prune` for purple and
 
 | Element | Fill | Border | Radius |
 | --- | --- | --- | --- |
-| Compact field | `--card` (`--surface-surface`) | 1 px `--surface-bordure` (`--input`) | `--rayon-moyen` |
+| Compact field | `--card` (`--surface-surface`) | 1 px `--texte-secondaire` at 75 % (see Contrast) | `--rayon-moyen` |
 | Compact, read-only | none | none, no padding | n/a |
 | Document page | `--surface-surface` (the page is the field, no frame) | n/a | n/a |
 | Menus (slash, block type, block, callout type), colour picker, link popover, toolbar | `--popover` | 1 px `--surface-bordure` | `--rayon-moyen` |
-| Menu row, toolbar button, field in the popover, language pill | hover/active `--marque-accent-teinte` (`--bn-colors-hovered` and `-selected`) | n/a | `--rayon-petit` |
+| Menu row, toolbar button, language pill | hover `--marque-accent-teinte`; keyboard-active option adds a 2 px inside `--marque-accent` ring | n/a | `--rayon-petit` |
+| Pressed toolbar button (`aria-pressed`) | `--marque-accent`, icon and label `--surface-surface` | n/a | `--rayon-petit` |
+| Field in the link popover | `--surface-surface` | 1 px `--texte-secondaire` at 75 %; focus 2 px `--ring` | `--rayon-petit` |
 | Slash row icon tile | none | 1 px `--surface-bordure` | `--rayon-petit` |
 | Tooltip | `--texte-principal` | none | `--rayon-petit` |
 | Code block | `--surface-fond` | 1 px `--surface-bordure` | `--rayon-moyen` |
 | Inline code | `--surface-separateur` | none | `--rayon-petit` |
 | Table | header row `--surface-fond` | 1 px `--surface-bordure` around and between cells | `--rayon-petit` |
-| Quote | none | left 2 px `--surface-bordure` | n/a |
-| Divider | 1 px `--surface-bordure` | n/a | n/a |
+| Quote | none | left 2 px `--texte-secondaire` at 75 % | n/a |
+| Divider | 1 px `--texte-secondaire` at 75 % | n/a | n/a |
+| Colour swatch | the colour | 1 px `--texte-secondaire` at 75 %; current one 2 px `--ring` | `--rayon-petit` |
 | Callout | `--statut-<variant>-fond` | 1 px `--statut-<variant>` | `--rayon-moyen` |
 | Checkbox | unchecked `--surface-surface`, checked `--marque-accent` (tick `--surface-surface`) | `--texte-secondaire` / `--marque-accent` | `--rayon-petit` |
 | Drag ghost | `--surface-surface` at 60 % | 1 px `--surface-bordure` | `--rayon-petit` |
@@ -155,9 +167,13 @@ theme rule matches `punctuation.definition.dictionary`): follow this table, not 
   `--destructive`. One rule for every interactive element inside the note.
 - **Text selection**: `::selection` on the editor = `--marque-primaire-teinte` background, `--marque-primaire-teinte-texte`
   text (12.0:1 in both themes). Do not leave the macOS accent.
-- **Selected and hovered menu row**: `--marque-accent-teinte` with `--texte-principal` (13.7:1 / 11.2:1). Not the solid
-  `primary` bar of the spike.
-- **Pressed toolbar button** (`aria-pressed`): `--marque-accent-teinte` fill, icon `--marque-accent`.
+- **Hovered menu row**: `--marque-accent-teinte` with `--texte-principal` (13.7:1 / 11.2:1). **Keyboard-active option**
+  (slash menu, block type menu, callout type menu): the same fill plus a 2 px `--marque-accent` ring inside (5.9:1 /
+  7.7:1), because the tint alone is 1.2:1 against the menu. Not the solid `primary` bar of the spike.
+- **Pressed toolbar button** (`aria-pressed`): solid `--marque-accent` fill, icon and label `--surface-surface` (5.9:1 /
+  7.7:1). The tint fill was 1.2:1, too faint to show the state.
+- **Icon + label**: `--espace-2` between an icon and its text in every button, menu row and notice (« Ouvrir »,
+  « Supprimer le lien », toolbar labels, slash rows, paste notice, error message).
 - **Error** (compact): border `--destructive`, message with `circle-alert` under the field.
 - **Disabled**: the whole field at 60 % opacity. **Read-only**: no fill, border or padding.
 - **Drag**: source block at 40 % opacity, ghost at 60 % with `--ombre-flottant`, drop indicator 2 px `--ring` with a
@@ -182,3 +198,109 @@ animates: use `--duree` everywhere instead of a duration of your own. The paste 
 - Paste notice in `corps` (13/18) with a 16 px icon, not 12 px with a 14 px icon: those sizes are not tokens.
 - Compact field radius `--rayon-moyen` (10), not 8: 8 is not a brand radius.
 - Compact min height 2 lines + padding = 52, not 64 (`corps` lines are 18).
+- Compact field border `--texte-secondaire` at 75 %, not `--surface-bordure`: the contrast review (below) found 1.5:1.
+  The low-fi frame A note now says the same.
+
+## Contrast (WCAG 2.2 AA)
+
+Every text / background pair and every non-text element of the frames, measured from `brand/tokens.json` in both themes.
+Targets: 4.5:1 for text (3:1 for large text, not needed: all text passes 4.5), 3:1 for non-text UI and focus
+indicators (1.4.11), AAA 7:1 for the document body. A colour given « at 75 % » is blended over `--surface-surface`.
+
+| Pair | Tokens | Target | Light | Dark | Result |
+| --- | --- | --- | --- | --- | --- |
+| Body text, document and compact | `texte/principal` on `surface/surface` | 4.5:1 | 16.68 | 13.56 | pass |
+| Headings | `texte/principal` on `surface/surface` | 4.5:1 | 16.68 | 13.56 | pass |
+| Secondary text: placeholder, quote, list markers, done task, notice, hints | `texte/secondaire` on `surface/surface` | 4.5:1 | 6.64 | 6.50 | pass |
+| Secondary text on the board / code block | `texte/secondaire` on `surface/fond` | 4.5:1 | 5.94 | 7.08 | pass |
+| Group header (legende 11 px) | `texte/secondaire` on `surface/surface` | 4.5:1 | 6.64 | 6.50 | pass |
+| Markdown hint in the active menu row | `texte/secondaire` on `marque/accent-teinte` | 4.5:1 | 5.46 | 5.39 | pass |
+| Menu row label, active | `texte/principal` on `marque/accent-teinte` | 4.5:1 | 13.72 | 11.25 | pass |
+| Link | `marque/primaire` on `surface/surface` | 4.5:1 | 10.20 | 7.40 | pass |
+| Link inside selection | `marque/primaire` on `marque/primaire-teinte` | 4.5:1 | 7.31 | 6.52 | pass |
+| Text in selection | `texte/principal` on `marque/primaire-teinte` | 4.5:1 | 11.95 | 11.96 | pass |
+| Inline code | `texte/principal` on `surface/separateur` | 4.5:1 | 13.42 | 12.10 | pass |
+| Code block text | `texte/principal` on `surface/fond` | 4.5:1 | 14.93 | 14.77 | pass |
+| Code: keys (indigo) | `liste/indigo` on `surface/fond` | 4.5:1 | 8.25 | 5.73 | pass |
+| Code: strings (sauge) | `liste/sauge` on `surface/fond` | 4.5:1 | 5.20 | 8.68 | pass |
+| Code: numbers (rouille) | `liste/rouille` on `surface/fond` | 4.5:1 | 5.37 | 6.46 | pass |
+| Code: punctuation | `texte/secondaire` on `surface/fond` | 4.5:1 | 5.94 | 7.08 | pass |
+| Table header text | `texte/principal` on `surface/fond` | 4.5:1 | 14.93 | 14.77 | pass |
+| Callout text, info | `texte/principal` on `statut/info-fond` | 4.5:1 | 13.83 | 12.44 | pass |
+| Callout text, warning | `texte/principal` on `statut/attention-fond` | 4.5:1 | 13.96 | 12.18 | pass |
+| Callout text, success | `texte/principal` on `statut/succes-fond` | 4.5:1 | 14.15 | 12.02 | pass |
+| Callout text, error | `texte/principal` on `statut/erreur-fond` | 4.5:1 | 13.53 | 12.38 | pass |
+| Text colour gray | `texte/secondaire` on `surface/surface` | 4.5:1 | 6.64 | 6.50 | pass |
+| Text colour brown | `liste/taupe` on `surface/surface` | 4.5:1 | 5.86 | 6.40 | pass |
+| Text colour red | `liste/bordeaux` on `surface/surface` | 4.5:1 | 7.21 | 5.31 | pass |
+| Text colour orange | `liste/rouille` on `surface/surface` | 4.5:1 | 6.00 | 5.93 | pass |
+| Text colour yellow | `liste/ocre` on `surface/surface` | 4.5:1 | 5.75 | 7.76 | pass |
+| Text colour green | `liste/sauge` on `surface/surface` | 4.5:1 | 5.81 | 7.97 | pass |
+| Text colour blue | `liste/ardoise` on `surface/surface` | 4.5:1 | 5.79 | 6.26 | pass |
+| Text colour purple | `liste/indigo` on `surface/surface` | 4.5:1 | 9.22 | 5.26 | pass |
+| Text colour pink | `liste/prune` on `surface/surface` | 4.5:1 | 6.29 | 5.48 | pass |
+| Background gray | `texte/principal` on `surface/separateur` | 4.5:1 | 13.42 | 12.10 | pass |
+| Background brown | `texte/principal` on `liste/taupe-fond` | 4.5:1 | 13.98 | 11.51 | pass |
+| Background red | `texte/principal` on `liste/bordeaux-fond` | 4.5:1 | 13.17 | 12.39 | pass |
+| Background orange | `texte/principal` on `liste/rouille-fond` | 4.5:1 | 13.75 | 11.72 | pass |
+| Background yellow | `texte/principal` on `liste/ocre-fond` | 4.5:1 | 14.47 | 10.97 | pass |
+| Background green | `texte/principal` on `liste/sauge-fond` | 4.5:1 | 14.47 | 10.94 | pass |
+| Background blue | `texte/principal` on `liste/ardoise-fond` | 4.5:1 | 13.92 | 11.52 | pass |
+| Background purple | `texte/principal` on `liste/indigo-fond` | 4.5:1 | 12.99 | 12.72 | pass |
+| Background pink | `texte/principal` on `liste/prune-fond` | 4.5:1 | 13.35 | 12.12 | pass |
+| Error message, danger menu item | `statut/erreur` on `surface/surface` | 4.5:1 | 6.25 | 7.35 | pass |
+| Tooltip label | `surface/surface` on `texte/principal` | 4.5:1 | 16.68 | 13.56 | pass |
+| Tooltip shortcut at 70 % | `surface/surface@0.7@texte/principal` on `texte/principal` | 4.5:1 | 8.72 | 5.52 | pass |
+| Focus ring | `marque/accent` on `surface/surface` | 3:1 | 5.89 | 7.71 | pass |
+| Focus ring on the board | `marque/accent` on `surface/fond` | 3:1 | 5.27 | 8.39 | pass |
+| Error border | `statut/erreur` on `surface/surface` | 3:1 | 6.25 | 7.35 | pass |
+| Popover / menu border | `surface/bordure` on `surface/surface` | 3:1 | 1.52 ✗ | 1.26 ✗ | fail, exempt (below) |
+| Table and code block borders | `surface/bordure` on `surface/surface` | 3:1 | 1.52 ✗ | 1.26 ✗ | fail, exempt (below) |
+| Checkbox, unchecked border | `texte/secondaire` on `surface/surface` | 3:1 | 6.64 | 6.50 | pass |
+| Checkbox, checked fill | `marque/accent` on `surface/surface` | 3:1 | 5.89 | 7.71 | pass |
+| Checkbox tick | `surface/surface` on `marque/accent` | 3:1 | 5.89 | 7.71 | pass |
+| Side menu + and handle icons | `texte/secondaire` on `surface/surface` | 3:1 | 6.64 | 6.50 | pass |
+| Handle on hover | `texte/principal` on `surface/separateur` | 3:1 | 13.42 | 12.10 | pass |
+| Drop indicator | `marque/accent` on `surface/surface` | 3:1 | 5.89 | 7.71 | pass |
+| Toolbar icon | `texte/principal` on `surface/surface` | 3:1 | 16.68 | 13.56 | pass |
+| Selection (fill) | `marque/primaire-teinte` on `surface/surface` | 3:1 | 1.40 ✗ | 1.13 ✗ | fail, exempt (below) |
+| Callout border, info | `statut/info` on `statut/info-fond` | 3:1 | 5.58 | 7.12 | pass |
+| Callout border, warning | `statut/attention` on `statut/attention-fond` | 3:1 | 4.66 | 7.38 | pass |
+| Callout border, success | `statut/succes` on `statut/succes-fond` | 3:1 | 4.72 | 7.00 | pass |
+| Callout border, error | `statut/erreur` on `statut/erreur-fond` | 3:1 | 5.07 | 6.71 | pass |
+| Callout icon, info | `statut/info` on `statut/info-fond` | 3:1 | 5.58 | 7.12 | pass |
+| Callout icon, warning | `statut/attention` on `statut/attention-fond` | 3:1 | 4.66 | 7.38 | pass |
+| Selected swatch ring | `marque/accent` on `surface/surface` | 3:1 | 5.89 | 7.71 | pass |
+| Scrollbar | `surface/bordure` on `surface/surface` | 3:1 | 1.52 ✗ | 1.26 ✗ | fail, exempt (below) |
+| Compact field border, rest (75 % secondaire) | `texte/secondaire@0.75@surface/surface` on `surface/surface` | 3:1 | 3.68 | 4.26 | pass |
+| Compact field border, on the board | `texte/secondaire@0.75@surface/surface` on `surface/fond` | 3:1 | 3.30 | 4.64 | pass |
+| Link popover field border, rest | `texte/secondaire@0.75@surface/surface` on `surface/surface` | 3:1 | 3.68 | 4.26 | pass |
+| Quote rule (75 % secondaire) | `texte/secondaire@0.75@surface/surface` on `surface/surface` | 3:1 | 3.68 | 4.26 | pass |
+| Divider (75 % secondaire) | `texte/secondaire@0.75@surface/surface` on `surface/surface` | 3:1 | 3.68 | 4.26 | pass |
+| Swatch border (75 % secondaire) | `texte/secondaire@0.75@surface/surface` on `surface/surface` | 3:1 | 3.68 | 4.26 | pass |
+| Pressed toolbar button, fill | `marque/accent` on `surface/surface` | 3:1 | 5.89 | 7.71 | pass |
+| Pressed toolbar button, icon and label | `surface/surface` on `marque/accent` | 4.5:1 | 5.89 | 7.71 | pass |
+| Active menu option, 2 px ring | `marque/accent` on `surface/surface` | 3:1 | 5.89 | 7.71 | pass |
+| Active menu option, ring on its tint | `marque/accent` on `marque/accent-teinte` | 3:1 | 4.84 | 6.39 | pass |
+
+What failed before this review and what changed:
+
+- `--surface-bordure` on the surface is 1.52:1 light and 1.26:1 dark (1.36 / 1.37 on `--surface-fond`). It was the
+  compact field border, the link field border, the quote rule, the divider and the swatch borders: those identify a
+  control or carry meaning, so they now use `--texte-secondaire` at 75 % (3.7:1 / 4.3:1). front sets it as one
+  editor-local custom property, `--editor-bordure-controle: color-mix(in srgb, var(--texte-secondaire) 75%,
+  transparent)`, next to `--editor-trait-fin`.
+- `--marque-accent-teinte` as the only marker of a state was 1.22:1 / 1.21:1: the pressed toolbar button is now a solid
+  `--marque-accent` fill, and the keyboard-active option of a menu gets a 2 px `--marque-accent` ring.
+- Kept on `--surface-bordure`, marked « exempt »: popover, menu and toolbar outlines, table and code block borders and
+  the scrollbar. They are decorative boundaries; the content inside them (text, icons) identifies the element, and
+  1.4.11 does not require a boundary there.
+- Selection fill `--marque-primaire-teinte`: text in it passes (12.0:1), and 1.4.11 does not cover the selection
+  highlight. It stays, but at 1.13:1 in dark it is hard to see: reported to lead with the brand item below.
+- Exempt by rule: disabled field (60 %), drag ghost (60 %) and the dimmed source block (40 %).
+- Text: nothing failed. Body text is AAA in both themes (16.7:1 / 13.6:1); the lowest text pair is the Markdown hint
+  on the active menu row, 5.4:1.
+
+Reported to lead, not changed here (brand tokens): `--surface-bordure` is also shadcn's `--input` in the app, so every
+text field in Harvey has a 1.5:1 / 1.3:1 border. A control border token at about `#8B847E` light / `#898078` dark (3.7:1
+/ 4.3:1 on the surface, 3.3:1 / 4.6:1 on the window background) would fix it app-wide.
