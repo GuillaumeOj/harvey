@@ -14,6 +14,8 @@ public enum HarveyTokens {
         public static let surfaceBarreLaterale = dynamic(light: 0xEBE6DD, dark: 0x1A1614)
         /// Card and field borders
         public static let surfaceBordure = dynamic(light: 0xD8D1C4, dark: 0x362F2B)
+        /// Borders that identify a control (field, select, toggle track off): at least 3:1 on surface and fond (WCAG 1.4.11)
+        public static let surfaceBordureControle = dynamic(light: 0x87807A, dark: 0x898078)
         /// Dividers, neutral pills, disabled fills
         public static let surfaceSeparateur = dynamic(light: 0xEBE6DD, dark: 0x2D2724)
         /// Hover on sidebar items, over barre-laterale

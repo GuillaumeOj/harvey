@@ -8,6 +8,7 @@
   --surface-surface: #FFFFFF;
   --surface-barre-laterale: #EBE6DD;
   --surface-bordure: #D8D1C4;
+  --surface-bordure-controle: #87807A;
   --surface-separateur: #EBE6DD;
   --surface-survol: #E0D9CD;
   --texte-principal: #221D1A;
@@ -87,6 +88,15 @@
   --coque-dialogue-largeur: 35rem;
   --coque-point-de-rupture: 1100px;
 
+  /* Settings window sizes (#42): rem, like the shell */
+  --reglages-barre-laterale-largeur: 14rem;
+  --reglages-colonne-largeur-max: 37.5rem;
+  --reglages-ligne-hauteur-min: 2.75rem;
+  --reglages-controle-colonne-min: 8rem;
+  --reglages-controle-colonne-max: 17.5rem;
+  --reglages-champ-largeur: 12.5rem;
+  --reglages-message-largeur-max: 17.5rem;
+
   /* Text styles */
   --texte-titre-page-police: var(--font-ui);
   --texte-titre-page-taille: 1.75rem;
@@ -150,7 +160,7 @@
   --accent-foreground: var(--marque-primaire-teinte-texte);
   --destructive: var(--statut-erreur);
   --border: var(--surface-bordure);
-  --input: var(--surface-bordure);
+  --input: var(--surface-bordure-controle);
   --ring: var(--marque-accent);
   --sidebar: var(--surface-barre-laterale);
   --sidebar-foreground: var(--texte-principal);
@@ -169,6 +179,7 @@
     --surface-surface: #231E1B;
     --surface-barre-laterale: #1A1614;
     --surface-bordure: #362F2B;
+    --surface-bordure-controle: #898078;
     --surface-separateur: #2D2724;
     --surface-survol: #2A2421;
     --texte-principal: #EEE8E1;
@@ -218,6 +229,7 @@
   --surface-surface: #231E1B;
   --surface-barre-laterale: #1A1614;
   --surface-bordure: #362F2B;
+  --surface-bordure-controle: #898078;
   --surface-separateur: #2D2724;
   --surface-survol: #2A2421;
   --texte-principal: #EEE8E1;
