@@ -138,7 +138,7 @@ export function LinkPopover() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
-      event.stopPropagation();
+      event.stopImmediatePropagation();
       setState((current) => {
         if (current?.mode === "edit") dismissed.current = current.range.from;
         return null;
@@ -159,11 +159,12 @@ export function LinkPopover() {
       if (popover.current?.contains(target) || element?.closest("a")) return;
       setState(null);
     };
-    view.dom.addEventListener("keydown", onKeyDown);
+    // Capture phase: BlockNote's own Échap handler blurs the editor, and the caret must stay at the link.
+    view.dom.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("scroll", onScroll, true);
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => {
-      view.dom.removeEventListener("keydown", onKeyDown);
+      view.dom.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("pointerdown", onPointerDown, true);
     };
