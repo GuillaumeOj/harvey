@@ -256,7 +256,7 @@ export function Toaster() {
   }, [restoreFocus]);
 
   useShortcutHandler("toasts", () => {
-    const newest = viewportRef.current?.querySelector<HTMLElement>("li");
+    const newest = viewportRef.current?.querySelector<HTMLElement>("li:not([inert])");
     const first =
       newest?.querySelector<HTMLElement>("[data-toast-action]") ??
       newest?.querySelector<HTMLElement>("[data-toast-close]");

@@ -43,7 +43,7 @@ function ParsedControl<T extends string | number>({
   parse,
   format,
 }: ControlProps<T>) {
-  const { control, setError, clearErrors } = useFormContext<FieldValues>();
+  const { control, setError, clearErrors, getFieldState } = useFormContext<FieldValues>();
   const { field, fieldState } = useController({ control, name });
   const attrs = useFieldControl();
   const drafts = useDraftRegistry();
@@ -97,9 +97,15 @@ function ParsedControl<T extends string | number>({
         onFocus={() => setFocused(true)}
         onBlur={() => {
           setFocused(false);
-          if (draft?.error) setError(name, { type: "parse", message: draft.error });
-          // What parsed is reformatted (the draft gives way to the formatted value); what did not keeps its text.
-          else setDraft(null);
+          if (draft?.error) {
+            setError(name, { type: "parse", message: draft.error });
+            // A form in `onBlur` / `onTouched` mode validates in `field.onBlur()` and, finding the (old) value fine, clears
+            // the error just set: put it back once that validation has settled, if the draft is still unparsable.
+            setTimeout(() => {
+              const bad = checkRef.current();
+              if (bad && !getFieldState(name).error) setError(name, { type: "parse", message: bad.error });
+            }, 0);
+          } else setDraft(null); // What parsed is reformatted (the draft gives way to the formatted value).
           field.onBlur();
         }}
       />

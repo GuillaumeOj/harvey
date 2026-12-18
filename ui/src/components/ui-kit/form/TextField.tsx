@@ -22,7 +22,7 @@ interface ControlProps {
 }
 
 function TextControl({ name, maxLength, autoFocus, type, placeholder }: ControlProps) {
-  const { control, setError } = useFormContext<FieldValues>();
+  const { control, setError, getValues, getFieldState } = useFormContext<FieldValues>();
   const { field } = useController({ control, name });
   const attrs = useFieldControl();
   const value = typeof field.value === "string" ? field.value : "";
@@ -46,8 +46,17 @@ function TextControl({ name, maxLength, autoFocus, type, placeholder }: ControlP
       onBlur={() => {
         const trimmed = value.trim();
         if (trimmed !== value) field.onChange(trimmed);
-        if (maxLength !== undefined && trimmed.length > maxLength)
-          setError(name, { type: "maxLength", message: t("form.too_long", { max: maxLength }) });
+        if (maxLength !== undefined && trimmed.length > maxLength) {
+          const message = t("form.too_long", { max: maxLength });
+          setError(name, { type: "maxLength", message });
+          // `field.onChange` / `field.onBlur` may validate (modes `onChange`, `onBlur`, `onTouched`) and clear the error
+          // just set: put it back once that has settled, if the text is still too long.
+          setTimeout(() => {
+            const current = getValues(name);
+            if (typeof current === "string" && current.length > maxLength && !getFieldState(name).error)
+              setError(name, { type: "maxLength", message });
+          }, 0);
+        }
         field.onBlur();
       }}
     />

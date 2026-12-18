@@ -603,3 +603,34 @@ describe("accessibility (axe)", () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 });
+
+function ModeHarness({ mode }: { mode: "onBlur" | "onTouched" | "onChange" }) {
+  const form = useForm<Values>({
+    defaultValues: { when: null, name: "" },
+    mode,
+    resolver: zodResolver(z.object({ when: localDateSchema.nullable(), name: z.string() })) as never,
+  });
+  return (
+    <Form form={form} onSubmit={() => {}}>
+      <DateField name="when" label="Date" />
+      <TextField name="name" label="Nom" maxLength={5} />
+    </Form>
+  );
+}
+
+describe("validation modes that run on blur", () => {
+  it.each(["onBlur", "onTouched", "onChange"] as const)(
+    "the parse error of a typed draft and a pasted overlong text survive the blur in mode %s",
+    async (mode) => {
+      const user = userEvent.setup();
+      render(<ModeHarness mode={mode} />);
+      await user.type(screen.getByLabelText(/Date/), "31/02/2026");
+      await user.click(screen.getByLabelText(/Nom/));
+      await waitFor(() => expect(screen.getByText(/n’existe pas/)).toBeInTheDocument());
+      await user.click(screen.getByLabelText(/Nom/));
+      await user.paste("trop long");
+      await user.click(screen.getByLabelText(/Date/));
+      await waitFor(() => expect(screen.getByText(/ne peut pas dépasser 5/)).toBeInTheDocument());
+    },
+  );
+});

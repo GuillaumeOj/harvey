@@ -28,6 +28,7 @@ export function useDraftRegistry(): FormDrafts | null {
 
 export interface FormProps<V extends FieldValues> {
   form: UseFormReturn<V>;
+  /** A rejection is rethrown by react-hook-form (an unhandled rejection): catch it here, e.g. with `mapAppErrorToForm`. */
   onSubmit: (values: V) => void | Promise<void>;
   children: ReactNode;
   id?: string;
