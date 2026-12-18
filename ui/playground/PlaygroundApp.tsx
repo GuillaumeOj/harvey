@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RichTextEditor } from "@/components/editor/RichTextEditor";
 import type { EditorDocument } from "@/components/editor/schema";
 import { SAMPLE_DOCUMENT } from "./sample-document";
@@ -54,10 +54,34 @@ function Case({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
+/**
+ * A static drop line, to check its look without a live drag: the element the dropcursor plugin adds (same class and
+ * inline styles) between the document's second and third blocks.
+ */
+function useDropLinePreview(on: boolean, enabled: boolean) {
+  useEffect(() => {
+    if (!on || !enabled) return;
+    const container = document.querySelector<HTMLElement>('.harvey-editor[data-variant="document"] .bn-container');
+    const next = container?.querySelectorAll<HTMLElement>(".bn-block-outer")[2];
+    if (!container || !next) return;
+    const containerBox = container.getBoundingClientRect();
+    const box = next.getBoundingClientRect();
+    const line = document.createElement("div");
+    line.className = "prosemirror-dropcursor-block";
+    line.dataset.preview = "";
+    line.style.cssText = `position: absolute; pointer-events: none; background-color: red; left: ${box.left - containerBox.left}px; top: ${box.top - containerBox.top}px; width: ${box.width}px; height: 2px;`;
+    if (getComputedStyle(container).position === "static") container.style.position = "relative";
+    container.append(line);
+    return () => line.remove();
+  }, [on, enabled]);
+}
+
 export function PlaygroundApp() {
   const [theme, setTheme] = useState<ThemeChoice>("system");
   const [tab, setTab] = useState<"compact" | "document">("compact");
   const [doc, setDoc] = useState<EditorDocument | null>(SAMPLE_DOCUMENT);
+  const [dropLine, setDropLine] = useState(false);
+  useDropLinePreview(dropLine, tab === "document");
 
   const choose = (next: ThemeChoice) => {
     setTheme(next);
@@ -70,6 +94,16 @@ export function PlaygroundApp() {
         <h1 className="titre-section">Éditeur — playground</h1>
         <Toggles label="Thème" options={THEMES} value={theme} onChange={choose} />
         <Toggles label="Variante" options={VARIANTS} value={tab} onChange={setTab} />
+        {tab === "document" && (
+          <button
+            type="button"
+            aria-pressed={dropLine}
+            onClick={() => setDropLine((on) => !on)}
+            className="rounded-petit border border-surface-bordure-controle px-3 py-1 corps aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          >
+            Ligne de dépôt (aperçu)
+          </button>
+        )}
       </header>
 
       {tab === "compact" ? (
