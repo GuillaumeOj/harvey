@@ -1,4 +1,4 @@
-// Builder for the hi-fi editor frames: emits a FigCraft-importable REST file JSON
+// Builder for the hi-fi editor frames in Harvey.figcraft: emits a FigCraft-importable REST file JSON
 // with every colour bound to the Harvey · Couleurs variables (modes Clair / Sombre).
 const ROOT = `${import.meta.dir}/../../../../..`;
 // lucide icons: the version ui/ pins, from ui/node_modules, else from bun's install cache.
@@ -13,36 +13,39 @@ const LUCIDE = await (async () => {
 export const tok = JSON.parse(await Bun.file(`${ROOT}/brand/tokens.json`).text());
 
 // ---------- variables ----------
-const C = "VariableCollectionId:hc", D = "VariableCollectionId:hd";
-export const LIGHT = `${C}/clair`, DARK = `${C}/sombre`;
+// Bindings target the variables of Harvey.figcraft (Google Drive): HARVEY_VARS is that file's `variable.export`
+// (collection « Harvey · Couleurs », modes Clair / Sombre). Its meta is embedded unchanged, so importing the
+// page binds to those variables instead of creating copies.
+const exported = JSON.parse(await Bun.file(process.env.HARVEY_VARS ?? "").text().catch(() => { throw new Error("set HARVEY_VARS to Harvey.figcraft's variable.export JSON"); }));
+const all = exported.meta ?? exported;
+const coll: any = Object.values(all.variableCollections).find((c: any) => c.name === "Harvey · Couleurs");
+if (!coll) throw new Error("no « Harvey · Couleurs » collection in HARVEY_VARS");
+const C: string = coll.id;
+const mode = (n: string) => coll.modes.find((m: any) => m.name === n).modeId as string;
+export const LIGHT = mode("Clair"), DARK = mode("Sombre");
 const hexRgb = (h: string) => { const n = parseInt(h.slice(1), 16); return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, a: 1 }; };
-const vars: Record<string, any> = {}; const cids: string[] = []; const dids: string[] = [];
+const byName = new Map<string, any>(Object.values(all.variables).filter((v: any) => v.variableCollectionId === C).map((v: any) => [v.name, v]));
 export const colors: Record<string, { id: string; light: string; dark: string }> = {};
-const addColor = (name: string, l: string, d: string) => {
-  const id = `VariableID:${name.replace("/", ".")}`; cids.push(id); colors[name] = { id, light: l, dark: d };
-  vars[id] = { id, key: id, name, resolvedType: "COLOR", scopes: ["ALL_SCOPES"], codeSyntax: { WEB: `var(--${name.replace("/", "-")})` }, description: "", hiddenFromPublishing: false, remote: false, variableCollectionId: C, valuesByMode: { [LIGHT]: hexRgb(l), [DARK]: hexRgb(d) } };
-};
+const addColor = (name: string, l: string, d: string) => { const v = byName.get(name); if (!v) throw new Error(`Harvey.figcraft has no variable ${name}`); colors[name] = { id: v.id, light: l, dark: d }; };
 for (const [g, grp] of Object.entries<any>(tok.color)) for (const [n, v] of Object.entries<any>(grp)) addColor(`${g}/${n}`, v.light, v.dark);
 for (const [n, v] of Object.entries<any>(tok.palette.liste)) { if (n.startsWith("$")) continue; addColor(`liste/${n}`, v.light.fg, v.dark.fg); addColor(`liste/${n}-fond`, v.light.bg, v.dark.bg); }
-const addNum = (name: string, v: number) => { const id = `VariableID:${name.replace("/", ".")}`; dids.push(id);
-  vars[id] = { id, key: id, name, resolvedType: "FLOAT", scopes: ["ALL_SCOPES"], codeSyntax: { WEB: `var(--${name.replace("/", "-")})` }, description: "", hiddenFromPublishing: false, remote: false, variableCollectionId: D, valuesByMode: { [`${D}/valeur`]: v } }; };
-for (const [n, v] of Object.entries<any>(tok.radius)) addNum(`rayon/${n}`, v);
-for (const [n, v] of Object.entries<any>(tok.space)) addNum(`espace/${n}`, v);
-export const meta = { variableCollections: {
-  [C]: { id: C, key: C, name: "Harvey · Couleurs", defaultModeId: LIGHT, modes: [{ modeId: LIGHT, name: "Clair" }, { modeId: DARK, name: "Sombre" }], variableIds: cids, hiddenFromPublishing: false, remote: false },
-  [D]: { id: D, key: D, name: "Harvey · Dimensions", defaultModeId: `${D}/valeur`, modes: [{ modeId: `${D}/valeur`, name: "Valeur" }], variableIds: dids, hiddenFromPublishing: false, remote: false } }, variables: vars };
+export const meta = { variableCollections: { [C]: coll }, variables: Object.fromEntries([...byName.values()].map((v) => [v.id, v])) };
+
+// Text styles of Harvey.figcraft: HARVEY_STYLES maps a token text style (corps, note-titre…) to the file's [style id, style name].
+// A text layer is linked to its style only when it uses that token style unchanged (no bold or size override).
+const styleIds: Record<string, [string, string]> = JSON.parse(await Bun.file(process.env.HARVEY_STYLES ?? "").text().catch(() => { throw new Error("set HARVEY_STYLES to the token → style id map"); }));
 
 // ---------- tokens ----------
 export const E = tok.space as Record<number, number>;
 export const BOLD = Math.max(...tok.font.lecture.weights) as number; // bold in notes and the UI
 export const R = tok.radius as { petit: number; moyen: number; grand: number };
 const FAM: Record<string, string> = { ui: tok.font.ui.family, lecture: tok.font.lecture.family, mono: tok.font.mono.family };
-export type TS = { fontFamily: string; fontWeight: number; fontSize: number; lineHeightPx: number; letterSpacing?: number; textCase?: string };
+export type TS = { _style?: string; fontFamily: string; fontWeight: number; fontSize: number; lineHeightPx: number; letterSpacing?: number; textCase?: string };
 export const ts = (name: string, over: Partial<TS> = {}): TS => { const t = tok.text[name]; if (!t) throw new Error(name);
   const s: TS = { fontFamily: FAM[t.font], fontWeight: t.weight, fontSize: t.size, lineHeightPx: t.lineHeight };
   if (t.letterSpacing) s.letterSpacing = parseFloat(t.letterSpacing) * t.size;
   if (t.transform === "uppercase") s.textCase = "UPPER";
-  return { ...s, ...over }; };
+  return Object.keys(over).length ? { ...s, ...over } : { ...s, _style: name }; };
 export const SHADOW = (() => { const m = /0 (\d+)px (\d+)px rgba\(0, 0, 0, ([\d.]+)\)/.exec(tok.shadow.flottant)!; return { y: +m[1], r: +m[2], a: +m[3] }; })();
 
 // ---------- paints ----------
@@ -112,7 +115,9 @@ export const emit = (n: N, pdir?: string): any => {
   const o = n.o ?? {};
   if (n._k === "text") {
     const r: any = { id: id(), type: "TEXT", name: o.name ?? n.text.slice(0, 40), characters: n.text, fills: [paint(n.color)], absoluteBoundingBox: bb(o.w ?? 1, n.style.lineHeightPx) };
-    const st: any = { ...n.style, textAutoResize: "WIDTH_AND_HEIGHT", textAlignHorizontal: o.align ?? "LEFT" };
+    const { _style, ...font } = n.style;
+    const st: any = { ...font, textAutoResize: "WIDTH_AND_HEIGHT", textAlignHorizontal: o.align ?? "LEFT" };
+    if (_style && JSON.stringify(ts(_style)) === JSON.stringify(n.style) && !o.italic && !o.deco) { const hit = styleIds[_style]; if (!hit) throw new Error(`no Harvey.figcraft style for ${_style}`); r.styles = { text: hit[0] }; usedStyles.set(hit[0], hit[1]); }
     if (o.italic) st.italic = true;
     if (o.deco) st.textDecoration = o.deco;
     const { sh } = sizing(r, { sh: o.sh, w: o.w }, pdir);
@@ -146,5 +151,9 @@ export const emit = (n: N, pdir?: string): any => {
   }
   return r; };
 
-export const file = (pageName: string, frames: N[]) => ({ name: "editor-hifi", meta,
-  document: { id: "0:0", type: "DOCUMENT", children: [{ id: "0:1", type: "CANVAS", name: pageName, backgroundColor: hexRgb(tok.palette.neutre["100"]), children: frames.map((f) => emit(f)) }] } });
+const usedStyles = new Map<string, string>();
+export const file = (pageName: string, frames: N[]) => {
+  const children = frames.map((f) => emit(f));
+  return { name: "editor-hifi", meta, styles: Object.fromEntries([...usedStyles].map(([key, name]) => [key, { key, name, styleType: "TEXT", description: "" }])),
+    document: { id: "0:0", type: "DOCUMENT", children: [{ id: "0:1", type: "CANVAS", name: pageName, backgroundColor: hexRgb(tok.palette.neutre["100"]), children }] } };
+};

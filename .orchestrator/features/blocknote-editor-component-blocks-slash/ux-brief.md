@@ -1,7 +1,7 @@
 # UX brief — BlockNote editor component (#50)
 
 Read first: `spec.md` (decisions §3), ADR-006 (`docs/adr/006-blocknote-wkwebview.md`, Block set, Keyboard, Paste filter).
-Design in the project's figcraft file, hi-fi, light and dark, using the `Harvey · Couleurs` / `Harvey · Dimensions`
+Design in Harvey.figcraft (Google Drive), hi-fi, light and dark, using the `Harvey · Couleurs` / `Harvey · Dimensions`
 variables and the components on the Brand guide page. Put the frames on a page named « Éditeur (#50) ». Export every
 frame as PNG (1×, light and dark) under `.orchestrator/features/blocknote-editor-component-blocks-slash/design/`
 with stable names (`editor-document-light.png`, `slash-menu-filtered-dark.png`…). Any new asset (icon) goes under

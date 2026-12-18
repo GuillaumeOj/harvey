@@ -1,6 +1,6 @@
 # UI notes — BlockNote editor (#50)
 
-Hi-fi frames for task 2 of `ux-brief.md`, on top of ux's decisions in `ux-notes.md`. Source: `editor.figcraft`, page
+Hi-fi frames for task 2 of `ux-brief.md`, on top of ux's decisions in `ux-notes.md`. Source: Harvey.figcraft (Google Drive), page
 « Éditeur (#50) · hi-fi ». Every colour there is bound to the `Harvey · Couleurs` variables (modes Clair / Sombre) and
 dark frames only switch the mode. The PNGs next to this file are 1× exports:
 
@@ -14,8 +14,11 @@ dark frames only switch the mode. The PNGs next to this file are 1× exports:
 | Side menu: hover, block menu, drag between blocks, drag as child, callout type menu, the 4 callouts | `side-menu-light.png` | `side-menu-dark.png` |
 | Paste notice: media only, links only, both, one link (document) | `paste-notice-light.png` | `paste-notice-dark.png` |
 
-`hifi-src/` holds the generator that wrote the page (`bun hifi-src/build.ts out.json`, then import `out.json` in
-figcraft). Change the frames there, not by hand, or the two drift apart. It reads the lucide icons of the
+`hifi-src/` holds the generator that wrote the page. It targets Harvey.figcraft: set `HARVEY_VARS` to that file's
+`variable.export` JSON (colours bind to its `Harvey · Couleurs` variables by name, so no copy is created) and
+`HARVEY_STYLES` to `hifi-src/harvey-styles.json` (token text style → the file's `Harvey/…` text style; a layer is linked
+only when it uses the token style unchanged). Then `bun hifi-src/build.ts out.json`, delete the old page in
+Harvey.figcraft and import `out.json` there. Change the frames there, not by hand, or the two drift apart. It reads the lucide icons of the
 `lucide-react` version `ui/package.json` pins, from `ui/node_modules` (run `bun install` in `ui/` first).
 
 ## Brand changes made for this feature
@@ -27,6 +30,10 @@ Asked for by the ADR-006 theming review (heading scale and bold in notes). In `b
 - Newsreader weight 600 added to the reading font, bundled in `ui/src/styles/fonts.css` (`latin` and `latin-ext`,
   upright and italic), so bold, bold italic and H3 are never synthesised. `globals.css` has the `note-titre-2` and
   `note-titre-3` utilities.
+
+Added to Harvey.figcraft, nothing existing changed: text styles `Harvey/Note/Titre 2` and `Harvey/Note/Titre 3` (next
+to `Harvey/Note/Titre`), and the 20 `liste/*` and `liste/*-fond` colours in `Harvey · Couleurs`, which the brand guide
+did not carry yet.
 
 ## Colours: BlockNote names → tokens
 

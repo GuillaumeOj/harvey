@@ -1,6 +1,6 @@
 # UX notes — BlockNote editor (#50)
 
-Decisions for the 10 points of `ux-brief.md`. Source: `editor.figcraft`, page « Éditeur (#50) », frames A–F (low-fi,
+Decisions for the 10 points of `ux-brief.md`. Source: Harvey.figcraft (Google Drive), page « Éditeur (#50) », frames A–F (low-fi,
 PNG exports `ux-a-…` to `ux-f-…` next to this file). Nothing here contradicts `spec.md` §3. Strings are French and go
 into `locale/fr.ts`. Items marked **(front verifies)** depend on a BlockNote 0.57 behaviour I could not check without
 running it.
