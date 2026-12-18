@@ -271,7 +271,7 @@ describe("sidebar collapse", () => {
       expect(screen.getByTestId("sidebar")).toHaveAttribute("data-overlay");
       expect(within(nav()).getByRole("link", { name: "Clients" })).toHaveFocus();
       // The overlay is an expanded sidebar: its header holds the traffic lights, with nothing else in it.
-      expect(screen.getByTestId("sidebar").querySelector("[data-tauri-drag-region]")).not.toBeNull();
+      expect(screen.getByTestId("sidebar").querySelector("[data-tauri-drag-region]")).toBeEmptyDOMElement();
       expect(toggle).toHaveAccessibleName("Masquer la barre latérale");
       expect(updates).toEqual([]);
       await user.keyboard("{Escape}");
