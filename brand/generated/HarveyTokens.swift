@@ -104,6 +104,8 @@ public enum HarveyTokens {
         public static let corpsFort = Font.custom(FontFamily.ui, fixedSize: 13).weight(.medium)
         public static let legende = Font.custom(FontFamily.ui, fixedSize: 11).weight(.semibold)
         public static let noteTitre = Font.custom(FontFamily.lecture, fixedSize: 26).weight(.medium)
+        public static let noteTitre2 = Font.custom(FontFamily.lecture, fixedSize: 22).weight(.medium)
+        public static let noteTitre3 = Font.custom(FontFamily.lecture, fixedSize: 18).weight(.semibold)
         public static let noteCorps = Font.custom(FontFamily.lecture, fixedSize: 18).weight(.regular)
         public static let mono = Font.custom(FontFamily.mono, fixedSize: 13).weight(.regular)
         public static let monoPetit = Font.custom(FontFamily.mono, fixedSize: 11).weight(.regular)

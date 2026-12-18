@@ -36,9 +36,9 @@ review findings listed in ADR-006 (Consequences, #50), and covered by tests.
    (`language`, default `text`), table (headers on), divider. Image, video, audio, file and page break are removed.
    Inline: text with styles (bold, italic, underline, strike, code, text and background colour) and link.
    `mention` / `date` are **not** in this schema: `createHarveySchema()` takes extra inline specs so #51 adds them.
-4. **Colours.** The JSON keeps BlockNote's colour names (what #49 validates); `theme.css` maps each to a brand list
-   palette token (`--liste-*` for text, `--liste-*-fond` for backgrounds). The mapping is ui's call, recorded in the
-   design notes.
+4. **Colours.** The JSON keeps BlockNote's colour names (what #49 validates); `theme.css` maps each to the list palette
+   tokens (`--liste-*` for text, `--liste-*-fond` for backgrounds), except gray → neutral pair (`--texte-secondaire` /
+   `--surface-separateur`, see design/ui-notes.md). The mapping is ui's call, recorded there.
 5. **Slash menu.** Exactly these items, in this order, French labels and aliases: Texte, Titre 1, Titre 2, Titre 3,
    Liste à puces, Liste numérotée, Liste de tâches, Liste dépliable, Citation, Encadré, Code, Tableau, Séparateur.
    Grouped as the design says. Filtering matches label and aliases, accent- and case-insensitive (`liste a puce`
@@ -111,8 +111,8 @@ Rust validation and Markdown (#49), the real link opener and `<ExternalLink>` (#
 
 | # | Node | Task | Depends on |
 | --- | --- | --- | --- |
-| 1 | ux | Interaction design: states, flows, keyboard, compact vs document chrome, notice and link popover behaviour; low-fi frames in figcraft; hand off to ui | — |
-| 2 | ui | Hi-fi figcraft frames (light + dark, both variants, every block, menus, popover, drag, modes, notice) with `Harvey · Couleurs` / `Harvey · Dimensions`; colour mapping and token notes; PNG exports under the feature's `design/` | 1 |
+| 1 | ux | Interaction design: states, flows, keyboard, compact vs document chrome, notice and link popover behaviour; low-fi frames in Harvey.figcraft (Google Drive), page « Editor (#50) · low-fi »; hand off to ui | — |
+| 2 | ui | Hi-fi frames in Harvey.figcraft (Google Drive), page « Editor (#50) · hi-fi » (light + dark, both variants, every block, menus, popover, drag, modes, notice) with `Harvey · Couleurs` / `Harvey · Dimensions`; colour mapping and token notes; PNG exports under the feature's `design/` | 1 |
 | 3 | back | `dragDropEnabled: false` on the main window of `tauri.conf.json`, `tauri.dev.conf.json` and `tauri.e2e.conf.json` + a Rust test that every window in those three files that can host an editor has it; e2e manual checklist entries for paste and IME (no screen hosts the editor in the e2e build yet) | — |
 | 4 | front | Editor core, no visual: package moves, schema + callout, paste sanitiser (+ fixes, `blocknote/html` variant), links (allowlist, guard, load-time sanitiser), `openLink` stub, French dictionary + completeness test, slash-menu item list + filter, IME deferral helper, shortcut-scope helper; update `ui/scripts/check-no-spike.ts` and its test (it fails the build on any `blocknote` / `prosemirror` text in `ui/dist`, which a shipped editor, even the `blocknote/html` MIME string, will contain: narrow it to spike assets, keep the xl guard); Vitest | — |
 | 5 | front | `RichTextEditor` + `RichTextField` + `theme.css` + notice + announcer, to the validated design; Vitest + Testing Library; ui review | 2, 4 |

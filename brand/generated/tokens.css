@@ -130,6 +130,14 @@
   --texte-note-titre-taille: 1.625rem;
   --texte-note-titre-interligne: 2rem;
   --texte-note-titre-graisse: 500;
+  --texte-note-titre-2-police: var(--font-lecture);
+  --texte-note-titre-2-taille: 22px;
+  --texte-note-titre-2-interligne: 28px;
+  --texte-note-titre-2-graisse: 500;
+  --texte-note-titre-3-police: var(--font-lecture);
+  --texte-note-titre-3-taille: 18px;
+  --texte-note-titre-3-interligne: 27px;
+  --texte-note-titre-3-graisse: 600;
   --texte-note-corps-police: var(--font-lecture);
   --texte-note-corps-taille: 1.125rem;
   --texte-note-corps-interligne: 1.6875rem;
