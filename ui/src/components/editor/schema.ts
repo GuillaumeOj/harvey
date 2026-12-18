@@ -4,8 +4,9 @@
  * break: no menu, paste or drop can create one. Inline: styled text and link; `mention` / `date` come with #51
  * through `createHarveySchema({ inlineContentSpecs })`.
  *
- * The code block's syntax highlighting (`@blocknote/code-block`, Shiki) is not imported here: `loadCodeHighlighting`
- * registers it on an editor on demand, so it stays out of the main chunk (ADR-006 Performance).
+ * The code block's syntax highlighting (Shiki, `code-highlighter.ts`) is not imported here: `editor-options.ts` registers
+ * BlockNote's highlighting extension with a highlighter that loads on demand, the first time the editor shows a code
+ * block, so Shiki stays out of the main chunk (ADR-006 Performance).
  */
 import {
   BlockNoteSchema,
@@ -176,16 +177,3 @@ export type HarveyBlock = typeof harveySchema.Block;
 export type HarveyPartialBlock = typeof harveySchema.PartialBlock;
 /** The document JSON `RichTextEditor` takes and emits (api-contract §1). */
 export type EditorDocument = HarveyBlock[];
-
-/**
- * Registers `@blocknote/code-block`'s syntax highlighter on `editor`, loading Shiki on first use (its grammars load
- * per language after that). Resolves once registered; safe to call more than once.
- */
-export async function loadCodeHighlighting(editor: Pick<HarveyEditor, "registerExtension">): Promise<void> {
-  const { syntaxHighlighter } = await import("@blocknote/code-block");
-  if (highlighted.has(editor)) return;
-  highlighted.add(editor);
-  editor.registerExtension(syntaxHighlighter);
-}
-
-const highlighted = new WeakSet<object>();

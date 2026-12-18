@@ -1,10 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Selection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatchTransfer } from "@/test/editor";
 import { blockTypeLabel, isEmptyDocument, RichTextEditor, type RichTextEditorProps } from "./RichTextEditor";
-import type { EditorDocument, HarveyBlock } from "./schema";
+import type { EditorDocument, HarveyBlock, HarveyEditor } from "./schema";
 
 const openLink = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/open-link", () => ({ openLink }));
@@ -128,6 +128,23 @@ describe("RichTextEditor: rendering", () => {
     expect(box.textContent).toContain("x");
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("highlights a code block with the --shiki-* variables, without an edit and without onChange", async () => {
+    const value = [
+      {
+        id: "c",
+        type: "codeBlock",
+        props: { language: "json" },
+        content: [{ type: "text", text: '{ "a": 1 }', styles: {} }],
+        children: [],
+      },
+    ] as unknown as EditorDocument;
+    const { onChange } = setup({ value });
+    const box = await screen.findByRole("textbox");
+    await waitFor(() => expect(box.querySelector("span.shiki")).not.toBeNull(), { timeout: 5000 });
+    expect(box.querySelector("span.shiki")?.getAttribute("style")).toMatch(/var\(--shiki-/);
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });
 
 describe("RichTextEditor: value and onChange", () => {
@@ -237,25 +254,32 @@ describe("RichTextEditor: modes", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(box));
   });
 
-  it("calls onBlur when the focus leaves the editor, not when it moves inside it", async () => {
+  it("calls onBlur when the focus leaves the editor, not when it moves inside it or into its own portals", async () => {
     const onBlur = vi.fn();
     const { container } = setup({ onBlur });
     const root = container.querySelector(".harvey-editor") as HTMLElement;
+    const box = await screen.findByRole("textbox");
     const inside = document.createElement("button");
     root.append(inside);
+    // A portal of this editor, registered as BlockNote's view layer does; another editor's UI is marked but not ours.
     const portal = document.createElement("div");
     portal.setAttribute("data-harvey-editor", "");
     document.body.append(portal);
+    const blockNote = (viewOf(box).state.schema.cached as { blockNoteEditor: HarveyEditor }).blockNoteEditor;
+    blockNote.registerPortalElement(portal);
+    const otherEditorUi = document.createElement("div");
+    otherEditorUi.setAttribute("data-harvey-editor", "");
+    document.body.append(otherEditorUi);
     const outside = document.createElement("button");
     document.body.append(outside);
     fireEvent.focusOut(root, { relatedTarget: inside });
     fireEvent.focusOut(root, { relatedTarget: portal });
     expect(onBlur).not.toHaveBeenCalled();
+    fireEvent.focusOut(root, { relatedTarget: otherEditorUi });
     fireEvent.focusOut(root, { relatedTarget: outside });
     fireEvent.focusOut(root, { relatedTarget: null });
-    expect(onBlur).toHaveBeenCalledTimes(2);
-    portal.remove();
-    outside.remove();
+    expect(onBlur).toHaveBeenCalledTimes(3);
+    for (const element of [portal, otherEditorUi, outside]) element.remove();
   });
 });
 

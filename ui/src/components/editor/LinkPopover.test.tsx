@@ -72,6 +72,19 @@ describe("LinkPopover", () => {
     cleanup();
   });
 
+  it("keeps the selected text marked while it is open, and only then", async () => {
+    const { cmdK, select, box, cleanup } = await setup(plain);
+    select(4, 7);
+    expect(box.querySelector("[data-show-selection]")).toBeNull();
+    cmdK();
+    await act(async () => {});
+    expect(box.querySelector("[data-show-selection]")?.textContent).toBe("onj");
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Lien" }), { key: "Escape" });
+    await act(async () => {});
+    expect(box.querySelector("[data-show-selection]")).toBeNull();
+    cleanup();
+  });
+
   it("applies an allowed URL to the selection with ↩, announces it and returns the focus to the editor", async () => {
     const { cmdK, select, onChange, pm } = await setup(plain);
     select(4, 7);
@@ -131,6 +144,17 @@ describe("LinkPopover", () => {
     expect(screen.getByRole("button", { name: "Modifier le lien" })).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Ouvrir" }));
     expect(openLink).toHaveBeenCalledWith("https://a.test");
+  });
+
+  it("⌘K in a link opens edit mode with the focus in its field, so the keyboard reaches the actions", async () => {
+    const { select, cmdK, pm } = await setup(linked);
+    select(11);
+    expect(pm.hasFocus()).toBe(true);
+    cmdK();
+    await act(async () => {});
+    const field = screen.getByRole("textbox", { name: "Lien" }) as HTMLInputElement;
+    expect(field.value).toBe("https://a.test");
+    expect(document.activeElement).toBe(field);
   });
 
   it("changes the URL of an existing link", async () => {

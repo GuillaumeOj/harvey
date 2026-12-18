@@ -116,6 +116,26 @@ describe("callout block", () => {
     expect(callout().querySelector("[role=menu]")).toBeNull();
   });
 
+  it("follows editability changes without a re-render", () => {
+    const { editor, button } = calloutEditor();
+    editor.isEditable = false;
+    expect(button().disabled).toBe(true);
+    editor.isEditable = true;
+    expect(button().disabled).toBe(false);
+  });
+
+  it("keeps the menu open once ProseMirror has seen the DOM change, and leaves its keys to it", async () => {
+    const { editor, callout, button } = calloutEditor();
+    button().click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const menu = callout().querySelector("[role=menu]") as HTMLElement;
+    expect(menu).not.toBeNull();
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    menu.querySelector("[role=menuitemradio]")?.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(false);
+    expect(editor.document).toHaveLength(1);
+  });
+
   it("isCalloutVariant", () => {
     expect(CALLOUT_VARIANTS.every(isCalloutVariant)).toBe(true);
     expect(isCalloutVariant("pirate")).toBe(false);

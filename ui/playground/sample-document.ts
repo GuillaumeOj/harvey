@@ -73,8 +73,9 @@ export const SAMPLE_DOCUMENT = [
     type: "table",
     content: {
       type: "tableContent",
+      headerRows: 1,
       rows: [
-        { cells: [[t("Pièce", { bold: true })], [t("Date", { bold: true })], [t("Statut", { bold: true })]] },
+        { cells: [[t("Pièce")], [t("Date")], [t("Statut")]] },
         { cells: [[t("Contrat")], [t("2 janvier")], [t("Signé")]] },
         { cells: [[t("Avenant")], [t("15 février")], [t("En attente")]] },
       ],

@@ -28,7 +28,7 @@ import { PasteNotice } from "./PasteNotice";
 import { HarveySideMenu } from "./SideMenu";
 import { SlashMenu, type SlashMenuItem, withCalloutIcon } from "./SlashMenu";
 import type { EditorDocument, HarveyBlock, HarveyEditor, HarveyPartialBlock } from "./schema";
-import { editorScopeProps, isInsideEditor, isKey, markEditorPortal } from "./shortcut-scope";
+import { editorScopeProps, isKey, markEditorPortal } from "./shortcut-scope";
 import { filterSlashMenuItems, getSlashMenuItems } from "./slash-menu";
 
 export type MentionSearch = (query: string, types: ("person" | "company" | "matter")[]) => Promise<unknown[]>;
@@ -131,8 +131,12 @@ export function RichTextEditor(props: RichTextEditorProps) {
       ...createEditorOptions({
         onSanitised: (removed) => {
           const text = pasteNoticeText(removed);
-          setNotice(text ? { text } : null);
-          if (text) announce.current(text);
+          // After the transaction that inserts the paste or drop: a drop's HTML is sanitised before ProseMirror
+          // dispatches it, and that change's `onChange` clears the notice.
+          queueMicrotask(() => {
+            setNotice(text ? { text } : null);
+            if (text) announce.current(text);
+          });
         },
         onLinkRejected: () => announce.current(harveyFr.link.notAllowed),
         onLinkClick: (event, href) => {
@@ -267,9 +271,15 @@ export function RichTextEditor(props: RichTextEditorProps) {
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+    // This editor's: inside its root, or in one of its own portals (BlockNote registers them per editor), never another
+    // editor's UI.
+    const isOwn = (target: EventTarget | null) => {
+      if (!(target instanceof Node)) return false;
+      const element = target instanceof Element ? target : target.parentElement;
+      return root.contains(target) || (element !== null && editor.isWithinEditor(element));
+    };
     const onFocusOut = (event: FocusEvent) => {
-      const next = event.relatedTarget;
-      if (isInsideEditor(next) || (next instanceof Node && root.contains(next))) return;
+      if (isOwn(event.relatedTarget)) return;
       latest.current.onBlur?.();
     };
     // Blocks (the callout) announce through a bubbling event, since they know nothing of the live region.
@@ -292,7 +302,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
     // `data-dragging` while a drag that started in the editor is going on: the source block is dimmed only then.
     const doc = root.ownerDocument;
     const onDragStart = (event: DragEvent) => {
-      if (isInsideEditor(event.target)) root.setAttribute("data-dragging", "");
+      if (isOwn(event.target)) root.setAttribute("data-dragging", "");
     };
     const onDragEnd = () => root.removeAttribute("data-dragging");
     doc.addEventListener("dragstart", onDragStart);

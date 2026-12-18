@@ -1,10 +1,10 @@
 import { codeBlockOptions } from "@blocknote/code-block";
 import { createInlineContentSpec } from "@blocknote/core";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { makeEditor, unmountEditors } from "@/test/editor";
 import { isCalloutVariant } from "./blocks/callout";
 import { registeredInternalAttributes } from "./paste/sanitise";
-import { CODE_LANGUAGES, createHarveySchema, HARVEY_BLOCK_TYPES, harveySchema, loadCodeHighlighting } from "./schema";
+import { CODE_LANGUAGES, createHarveySchema, HARVEY_BLOCK_TYPES, harveySchema } from "./schema";
 
 afterEach(unmountEditors);
 
@@ -143,15 +143,5 @@ describe("createHarveySchema", () => {
     const registered = registeredInternalAttributes();
     expect(registered).toContain("data-entity-kind");
     expect(registered).toContain("data-mention-extra");
-  });
-});
-
-describe("loadCodeHighlighting", () => {
-  it("registers the syntax highlighter once per editor", async () => {
-    const editor = makeEditor();
-    const spy = vi.spyOn(editor, "registerExtension");
-    await loadCodeHighlighting(editor);
-    await loadCodeHighlighting(editor);
-    expect(spy).toHaveBeenCalledTimes(1);
   });
 });

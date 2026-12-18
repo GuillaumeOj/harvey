@@ -1,6 +1,6 @@
 /**
  * The selection toolbar (ux-notes §4, ui-notes « Formatting toolbar »): block type, bold, italic, underline,
- * strikethrough, colour, indent / outdent (list items only), link. BlockNote's own buttons, minus alignment, files,
+ * strikethrough, code, colour, link (no indent / outdent: Tab and ⇧Tab do it). BlockNote's own buttons, minus alignment, files,
  * comments and the table-cell merge, which the editor does not offer. `role="toolbar"` with the label « Mise en
  * forme »; the buttons carry their `aria-pressed`. `⌥F10` moves the focus into it from the editor; `Échap` brings it back.
  */
@@ -9,8 +9,6 @@ import {
   BlockTypeSelect,
   ColorStyleButton,
   FormattingToolbar,
-  NestBlockButton,
-  UnnestBlockButton,
   useBlockNoteEditor,
   useComponentsContext,
 } from "@blocknote/react";
@@ -18,6 +16,7 @@ import { Link } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { LINK_CREATE_EVENT } from "./LinkPopover";
 import { harveyFr } from "./locale/fr";
+import { markEditorPortal } from "./shortcut-scope";
 
 const TOOLBAR_SELECTOR = "[role=toolbar][data-harvey-toolbar]";
 const ROOT_SELECTOR = "[role=toolbar]";
@@ -78,7 +77,7 @@ export function HarveyFormattingToolbar() {
     if (!toolbar) return;
     toolbar.setAttribute("aria-label", harveyFr.toolbar.label);
     toolbar.setAttribute("data-harvey-toolbar", "");
-    toolbar.setAttribute("data-harvey-editor", "");
+    markEditorPortal(toolbar);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -101,8 +100,6 @@ export function HarveyFormattingToolbar() {
       <BasicTextStyleButton key="code" basicTextStyle="code" />
       <Separator key="sep-style" />
       <ColorStyleButton key="color" />
-      <NestBlockButton key="nest" />
-      <UnnestBlockButton key="unnest" />
       <LinkButton key="link" />
       <span ref={ref} hidden />
     </FormattingToolbar>

@@ -4,6 +4,7 @@
  * « Lien », anchored under the link (above when there is no room). It replaces BlockNote's own link UI, which cannot
  * show the error nor the Harvey rules (`link-edit.ts`).
  */
+import { ShowSelectionExtension } from "@blocknote/core/extensions";
 import { useBlockNoteEditor } from "@blocknote/react";
 import { AlertCircle, ExternalLink, Link as LinkIcon, Pencil, Unlink } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -21,6 +22,7 @@ type State = { mode: "create" } | { mode: "edit"; range: LinkAt };
 type Position = { top: number; left: number; above: boolean };
 
 const POPOVER_HEIGHT = 96;
+const SHOW_SELECTION_KEY = "harvey-link-popover";
 const GAP = 8;
 
 export function LinkPopover() {
@@ -72,8 +74,9 @@ export function LinkPopover() {
     setError(false);
     setValue(at?.href ?? "");
     setState(at ? { mode: "edit", range: at } : { mode: "create" });
-    // The field takes the focus once rendered (create); in edit mode the caret stays in the text.
-    if (!at) queueMicrotask(() => input.current?.focus());
+    // Asked for (⌘K, the Lien button): the field takes the focus once rendered, in edit mode too, so the keyboard
+    // reaches the URL, Ouvrir and Supprimer (ux-notes §5). Only the caret entering a link leaves it in the text.
+    queueMicrotask(() => input.current?.focus());
   }, [editor, place]);
 
   // ⌘K / the Lien button open it; the caret entering a link opens it in edit mode.
@@ -114,6 +117,15 @@ export function LinkPopover() {
       unsubscribe?.();
     };
   }, [editor, openCreate, place]);
+
+  // The selected text stays marked while the field has the focus (ui « Link popover »): BlockNote's selection decoration.
+  const open = state !== null;
+  useEffect(() => {
+    if (!open) return;
+    const show = editor.getExtension(ShowSelectionExtension);
+    show?.showSelection(true, SHOW_SELECTION_KEY);
+    return () => show?.showSelection(false, SHOW_SELECTION_KEY);
+  }, [editor, open]);
 
   if (!state) return null;
 

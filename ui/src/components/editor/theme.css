@@ -1,7 +1,8 @@
 /*
  * The editor's theme (spec §3.17, design/ui-notes.md): BlockNote's shadcn variant mapped to Harvey's brand tokens.
  * Only token variables: the few fixed widths and sizes below are declared once as editor-local properties. Light and
- * dark come from tokens.css (data-theme on <html>, else the OS), nothing here switches mode.
+ * dark come from tokens.css (data-theme on <html>, else the OS); the one editor value that differs uses the `dark`
+ * variant of globals.css, never its own selectors.
  *
  * Imported by `styles/app.css` (a Tailwind root), so `@apply` and `@source` work here.
  */
@@ -30,6 +31,14 @@
   /* Control borders and the selection fill: brand tokens (task 649). */
   --editor-bordure-controle: var(--surface-bordure-controle);
   --editor-selection: var(--marque-selection);
+  /* Lucide chevrons for CSS masks (the toggle, the code language chip, the colour button). */
+  --editor-icone-chevron-droite: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+  --editor-icone-chevron-bas: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  /* « Gris » background: the separator, which is 1.1:1 on the dark surface (invisible); the border tone there. */
+  --editor-gris-fond: var(--surface-separateur);
+  @variant dark {
+    --editor-gris-fond: var(--surface-bordure);
+  }
 }
 
 /* BlockNote's variables, from the tokens. `:root` beats `.bn-root[data-color-scheme=dark]` from BlockNote. */
@@ -60,7 +69,7 @@
 
   /* Colour names → tokens (ui-notes « Colours »). Gray is the neutral pair; every name has its own colours. */
   --bn-colors-highlights-gray-text: var(--texte-secondaire);
-  --bn-colors-highlights-gray-background: var(--surface-separateur);
+  --bn-colors-highlights-gray-background: var(--editor-gris-fond);
   --bn-colors-highlights-brown-text: var(--liste-taupe);
   --bn-colors-highlights-brown-background: var(--liste-taupe-fond);
   --bn-colors-highlights-red-text: var(--liste-bordeaux);
@@ -173,30 +182,41 @@
 
 /* ---- Blocks ---------------------------------------------------------------------------------------------- */
 
-.harvey-editor .bn-block-outer {
-  padding-block: var(--espace-1);
+/* Rhythm: one line per block, `--espace-1` between blocks (also before a block's first child), none before the first. */
+.harvey-editor .bn-block-content {
+  padding-block: 0;
+}
+.harvey-editor .bn-block-outer + .bn-block-outer,
+.harvey-editor .bn-block-group .bn-block-group > .bn-block-outer:first-child {
+  margin-top: var(--espace-1);
 }
 
-/* Compact headings: titre-carte / corps-fort; document: note-titre, -2, -3. */
+/* Headings. BlockNote writes no `data-level` for level 1 (the default), so H1 is also the heading without one. Its
+   18 px top padding is gone (above); the space above a heading adds to the `--espace-1` between blocks. */
 .harvey-editor[data-variant="compact"] .bn-block-content[data-content-type="heading"] {
   @apply corps-fort;
-  &[data-level="1"] {
+  &:is([data-level="1"], :not([data-level])) {
     @apply titre-carte;
   }
 }
 .harvey-editor[data-variant="document"] .bn-block-content[data-content-type="heading"] {
-  &[data-level="1"] {
+  &:is([data-level="1"], :not([data-level])) {
     @apply note-titre;
-    margin-top: var(--espace-6);
+    margin-top: calc(var(--espace-6) - var(--espace-1));
+  }
+  &:is([data-level="2"], [data-level="3"]) {
+    margin-top: calc(var(--espace-4) - var(--espace-1));
   }
   &[data-level="2"] {
     @apply note-titre-2;
-    margin-top: var(--espace-4);
   }
   &[data-level="3"] {
     @apply note-titre-3;
-    margin-top: var(--espace-4);
   }
+}
+/* Nothing above the document's first block. */
+.harvey-editor .bn-editor > .bn-block-group > .bn-block-outer:first-child > .bn-block > .bn-block-content {
+  margin-top: 0;
 }
 
 .harvey-editor .bn-editor strong,
@@ -205,14 +225,52 @@
   font-weight: var(--texte-titre-carte-graisse);
 }
 
-/* Lists: marker column and indent per level. */
+/* Lists: a 28 px marker column (the marker centred in 24, then `--espace-1`), `--espace-6` more per level, no guide
+   line (BlockNote draws one with a border on the nested blocks' `::before`). */
 .harvey-editor .bn-block-group .bn-block-group {
   margin-inline-start: var(--espace-6);
+}
+.harvey-editor .bn-block-group .bn-block-group .bn-block-outer::before {
+  display: none;
 }
 .harvey-editor .bn-block-content[data-content-type="bulletListItem"]::before,
 .harvey-editor .bn-block-content[data-content-type="numberedListItem"]::before {
   color: var(--texte-secondaire);
-  min-width: var(--espace-6);
+  box-sizing: border-box;
+  min-width: calc(var(--espace-6) + var(--espace-1));
+  padding-inline-end: var(--espace-1);
+}
+
+/* Toggle: lucide `chevron-right` (16 px, `--texte-secondaire`) in a 24 px target, in place of BlockNote's filled
+   triangle; BlockNote turns it 90° when open. */
+.harvey-editor .bn-toggle-button {
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--espace-6);
+  height: var(--espace-6);
+  margin-inline-end: var(--espace-1);
+  padding: 0;
+  color: var(--texte-secondaire);
+  border-radius: var(--rayon-petit);
+
+  & > svg {
+    display: none;
+  }
+  &::before {
+    content: "";
+    width: var(--espace-4);
+    height: var(--espace-4);
+    background: currentColor;
+    mask: var(--editor-icone-chevron-droite) center / contain no-repeat;
+  }
+  &:hover {
+    background: var(--surface-separateur);
+    color: var(--texte-principal);
+  }
+  &:focus-visible {
+    outline: var(--editor-trait-anneau) solid var(--ring);
+  }
 }
 
 /* Checklists. */
@@ -255,11 +313,11 @@
   }
 }
 
-/* Quote, divider. */
-.harvey-editor .bn-block-content[data-content-type="quote"] {
+/* Quote: one 2 px rule (BlockNote's, on the blockquote), the text `--espace-4` after it. Divider. */
+.harvey-editor .bn-block-content[data-content-type="quote"] blockquote {
   color: var(--texte-secondaire);
-  border-inline-start: var(--editor-trait-anneau) solid var(--editor-bordure-controle);
-  padding-inline-start: var(--espace-3);
+  border-left: var(--editor-trait-anneau) solid var(--editor-bordure-controle);
+  padding-left: var(--espace-4);
 }
 .harvey-editor .bn-block-content[data-content-type="divider"] hr {
   border: none;
@@ -276,13 +334,38 @@
   border-radius: var(--rayon-petit);
   padding-inline: var(--espace-1);
 }
+/* Code block: the language chip always shown at the top (« JSON ⌄ »), the code `--espace-3` under it, `--espace-4`
+   left and right. */
 .harvey-editor .bn-block-content[data-content-type="codeBlock"] {
   @apply mono;
+  flex-direction: column;
   background: var(--surface-fond);
   color: var(--texte-principal);
   border: var(--editor-trait-fin) solid var(--surface-bordure);
   border-radius: var(--rayon-moyen);
   padding: var(--espace-2) var(--espace-4);
+  & > pre {
+    padding: 0;
+  }
+  & > div:has(> select) {
+    position: relative;
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    margin-block-end: var(--espace-3);
+    color: var(--texte-secondaire);
+  }
+  /* The select draws no arrow (appearance: none): lucide `chevron-down`, 12 px, after the name. */
+  & > div:has(> select)::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: var(--espace-1);
+    width: var(--espace-3);
+    height: var(--espace-3);
+    background: currentColor;
+    pointer-events: none;
+    mask: var(--editor-icone-chevron-bas) center / contain no-repeat;
+  }
   --shiki-foreground: var(--texte-principal);
   --shiki-token-keyword: var(--liste-indigo);
   --shiki-token-string: var(--liste-sauge);
@@ -293,17 +376,39 @@
   --shiki-token-function: var(--texte-principal);
   --shiki-token-parameter: var(--texte-principal);
   --shiki-token-link: var(--texte-principal);
-  & select {
+  & > div > select {
     @apply mono-petit;
+    position: static;
+    field-sizing: content;
+    opacity: 1;
+    transition: none;
+    padding: var(--espace-1) calc(var(--espace-3) + var(--espace-2)) var(--espace-1) var(--espace-2);
+    margin-inline-start: calc(-1 * var(--espace-2));
     background: none;
     color: var(--texte-secondaire);
     border-radius: var(--rayon-petit);
+    &:hover {
+      background: var(--marque-accent-teinte);
+    }
+    &:focus-visible {
+      /* biome-ignore lint/complexity/noImportantStyles: BlockNote sets `outline: none !important` on the select */
+      outline: var(--editor-trait-anneau) solid var(--ring) !important;
+    }
   }
 }
 
-/* Tables: 1 px everywhere (the outer border on the table, the right and bottom edges on the cells). */
+/* Tables: flush with the text, at least the column's width; 1 px everywhere (the outer border on the table, the right
+   and bottom edges on the cells). BlockNote's wrapper pads the table for its handles: only the bottom (the add-row
+   button) stays. */
 .harvey-editor .bn-block-content[data-content-type="table"] {
+  & .tableWrapper {
+    padding: 0 0 var(--bn-table-widget-size);
+  }
+  /* At least the column's width (BlockNote keeps `width: auto`): a resized column keeps its width, the others share
+     the rest, so the table never snaps narrower when a drag ends. */
   & table {
+    /* biome-ignore lint/complexity/noImportantStyles: prosemirror-tables writes the columns' sum as an inline min-width */
+    min-width: 100% !important;
     border-collapse: separate;
     border-spacing: 0;
     border: var(--editor-trait-fin) solid var(--surface-bordure);
@@ -326,6 +431,7 @@
   }
   & th {
     @apply corps-fort;
+    text-align: start;
     background: var(--surface-fond);
   }
 }
@@ -372,11 +478,9 @@
   border-radius: var(--rayon-petit);
   color: var(--callout-trait);
   cursor: pointer;
+  /* Centred on the first line of the text (`1lh`: the button inherits the callout's line height). */
+  margin-block-start: calc((1lh - var(--espace-6)) / 2);
 
-  & svg {
-    width: var(--espace-4);
-    height: var(--espace-4);
-  }
   &:hover {
     background: var(--marque-accent-teinte);
   }
@@ -387,6 +491,13 @@
     cursor: default;
     background: none;
   }
+}
+
+/* 16 px icons: `.harvey-callout` in front, to beat shadcn's `.bn-shadcn svg:not([class*=size-])` (width: revert). */
+.harvey-callout .harvey-callout-icon svg,
+.harvey-callout .harvey-callout-menu-item svg {
+  width: var(--espace-4);
+  height: var(--espace-4);
 }
 
 .harvey-callout-content {
@@ -427,8 +538,6 @@
   cursor: pointer;
 
   & svg {
-    width: var(--espace-4);
-    height: var(--espace-4);
     flex: none;
   }
   &[data-variant="info"] svg {
@@ -552,13 +661,14 @@
   border-radius: var(--rayon-petit);
   cursor: pointer;
 
-  &:hover,
-  &[data-active] {
-    background: var(--marque-accent-teinte);
-    color: var(--texte-principal);
+  /* Pointer hover: the separator fill, never the accent, so only the active option ever looks selected. */
+  &:hover:not([data-active]) {
+    background: var(--surface-separateur);
   }
   /* The keyboard-active option: the tint plus a 2 px ring inside (the tint alone is 1.2:1 against the menu). */
   &[data-active] {
+    background: var(--marque-accent-teinte);
+    color: var(--texte-principal);
     box-shadow: inset 0 0 0 var(--editor-trait-anneau) var(--marque-accent);
   }
 }
@@ -605,10 +715,38 @@
   border-radius: var(--rayon-moyen);
   box-shadow: var(--ombre-flottant);
 
+  /* 28 px buttons, 16 px icons: the bar is 36 high (padding `--espace-1`). */
   & button {
-    gap: var(--espace-2);
+    gap: var(--espace-1);
+    box-sizing: border-box;
+    height: calc(var(--espace-6) + var(--espace-1));
+    min-width: calc(var(--espace-6) + var(--espace-1));
+    padding: 0 var(--espace-1);
     border-radius: var(--rayon-petit);
     color: var(--texte-principal);
+  }
+  /* `[role]` beats shadcn's `.bn-shadcn svg:not([class*=size-])`. */
+  &[role="toolbar"] button svg {
+    width: var(--espace-4);
+    height: var(--espace-4);
+  }
+  /* The block type select keeps room for its label. */
+  & button:has(> svg + span, > span + svg) {
+    padding-inline: var(--espace-2);
+  }
+  /* Colour: « A » over a 2 px underline in the current text colour, then a chevron (it opens a menu). */
+  & .bn-color-icon {
+    border: none;
+    background: none;
+    font-weight: var(--texte-titre-carte-graisse);
+    box-shadow: inset 0 calc(-1 * var(--editor-trait-anneau)) currentColor;
+  }
+  & button:has(> .bn-color-icon)::after {
+    content: "";
+    width: var(--espace-3);
+    height: var(--espace-3);
+    background: var(--texte-secondaire);
+    mask: var(--editor-icone-chevron-bas) center / contain no-repeat;
   }
   & button:hover {
     background: var(--marque-accent-teinte);
@@ -702,14 +840,28 @@
 }
 
 .harvey-link-error {
+  @apply corps-fort;
   display: flex;
   align-items: center;
   gap: var(--espace-2);
   color: var(--destructive);
 }
 
+/* Under the field, not under the link icon: icon 16 + `--espace-2`. */
 .harvey-link-hint {
   color: var(--texte-secondaire);
+  padding-inline-start: calc(var(--espace-4) + var(--espace-2));
+}
+
+/* The selection stays marked while the popover has the focus (BlockNote's `data-show-selection` decoration). */
+.harvey-editor [data-show-selection] {
+  background-color: var(--editor-selection);
+  color: var(--marque-primaire-teinte-texte);
+}
+
+/* One floating element at a time: the formatting toolbar hides while the link popover is open. */
+body:has(.harvey-link-popover) [data-harvey-toolbar] {
+  display: none;
 }
 
 /* ---- Side menu and drag (document variant) ------------------------------------------------------------------ */
@@ -815,4 +967,12 @@
     [aria-invalid="true"]
   ) {
   border-color: var(--editor-bordure-controle);
+}
+
+/* ---- Placeholder ----------------------------------------------------------------------------------------------- */
+
+/* Upright, in the body style of the variant, `--texte-secondaire` (BlockNote sets it in italics). */
+.harvey-editor .bn-block-content:has(.ProseMirror-trailingBreak:only-child)::after {
+  font-style: normal;
+  color: var(--texte-secondaire);
 }
