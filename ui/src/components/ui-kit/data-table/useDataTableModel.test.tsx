@@ -99,3 +99,21 @@ describe("useDataTableModel batching", () => {
     expect(result.current.query).toMatchObject({ search: "a", showArchived: true });
   });
 });
+
+describe("useDataTableModel sort persistence", () => {
+  it("writes the setting only when the sort changes, not on every search keystroke", async () => {
+    let updates = 0;
+    mockIPC((cmd) => {
+      if (cmd === "settings_update") updates += 1;
+      return cmd === "settings_get" ? { "ui.table_sorts": {} } : null;
+    });
+    const { result } = renderHook(() => useDataTableModel({ rows, getRowId, columns, viewId: "clients" }), { wrapper });
+    await waitFor(() => expect(result.current.sortReady).toBe(true));
+    act(() => result.current.patch({ search: "a" }));
+    act(() => result.current.patch({ search: "al" }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(updates).toBe(0);
+    act(() => result.current.toggleSort("name"));
+    await waitFor(() => expect(updates).toBe(1));
+  });
+});

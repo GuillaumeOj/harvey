@@ -128,3 +128,8 @@ export function selectRange(orderedIds: readonly string[], anchorId: string, tar
   if (a === -1 || b === -1) return targetId ? [targetId] : [];
   return orderedIds.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
+
+/** Same column and direction (both unsorted counts as the same). */
+export function sameSort(a: TableSortState, b: TableSortState): boolean {
+  return a?.column === b?.column && a?.direction === b?.direction;
+}
