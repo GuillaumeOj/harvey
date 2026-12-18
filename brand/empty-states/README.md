@@ -31,7 +31,7 @@ decorative box and shows the file through it as a mask:
 ```tsx
 <span aria-hidden="true"
   className="size-(--kit-illustration) bg-muted-foreground mask-(--illustration) mask-center mask-contain mask-no-repeat"
-  style={{ "--illustration": `url(${src})` } as CSSProperties} />
+  style={{ "--illustration": `url("${src}")` } as CSSProperties} />
 ```
 
 - **Colour:** the colour comes from `bg-muted-foreground`, so the drawing follows light and dark mode. The black
