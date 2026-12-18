@@ -158,6 +158,7 @@ export const SAME_AS_ENGLISH: Record<string, string> = {
 export const harveyFr = {
   placeholder: PLACEHOLDER,
   slashMenu: {
+    label: "Commandes",
     callout: {
       title: "Encadré",
       subtext: "Information, attention, succès ou erreur",

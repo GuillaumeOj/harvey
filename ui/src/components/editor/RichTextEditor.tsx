@@ -3,7 +3,13 @@
  * schema, French dictionary, paste sanitiser and link policy. `value` / `onChange` follow spec §3.15 and the IME rules
  * of §3.14 (`composition.ts`); the component never derives plain text.
  */
-import { SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
+import type { DefaultSuggestionItem } from "@blocknote/core/extensions";
+import {
+  type DefaultReactSuggestionItem,
+  getDefaultReactSlashMenuItems,
+  SuggestionMenuController,
+  useCreateBlockNote,
+} from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openLink } from "@/lib/open-link";
@@ -14,6 +20,7 @@ import { createEditorOptions } from "./editor-options";
 import { sanitizeLoadedDocument } from "./load";
 import { blockNoteFr, harveyFr, pasteNoticeText } from "./locale/fr";
 import { PasteNotice } from "./PasteNotice";
+import { SlashMenu, type SlashMenuItem, withCalloutIcon } from "./SlashMenu";
 import type { EditorDocument, HarveyBlock, HarveyEditor, HarveyPartialBlock } from "./schema";
 import { editorScopeProps, isInsideEditor } from "./shortcut-scope";
 import { filterSlashMenuItems, getSlashMenuItems } from "./slash-menu";
@@ -288,7 +295,18 @@ export function RichTextEditor(props: RichTextEditorProps) {
         {editable && (
           <SuggestionMenuController
             triggerCharacter="/"
-            getItems={async (query) => filterSlashMenuItems(getSlashMenuItems(editor), query)}
+            // Not in a code block: a `/` there is code.
+            shouldOpen={(state) => state.selection.$from.parent.type.name !== "codeBlock"}
+            getItems={async (query): Promise<DefaultReactSuggestionItem[]> =>
+              withCalloutIcon(
+                filterSlashMenuItems(
+                  getSlashMenuItems(editor, getDefaultReactSlashMenuItems(editor) as DefaultSuggestionItem[]),
+                  query,
+                ),
+              ) as unknown as DefaultReactSuggestionItem[]
+            }
+            suggestionMenuComponent={SlashMenu}
+            onItemClick={(item) => (item as unknown as SlashMenuItem).onItemClick()}
           />
         )}
       </BlockNoteView>

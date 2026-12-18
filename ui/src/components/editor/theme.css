@@ -486,3 +486,78 @@
   gap: var(--espace-2);
   color: var(--statut-erreur);
 }
+
+/* ---- Menus (slash menu) ------------------------------------------------------------------------------------ */
+
+.harvey-menu {
+  width: var(--editor-menu-largeur);
+  padding: var(--espace-1);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: var(--editor-trait-fin) solid var(--surface-bordure);
+  border-radius: var(--rayon-moyen);
+  box-shadow: var(--ombre-flottant);
+  @apply corps;
+}
+
+.harvey-menu-list {
+  max-height: var(--editor-menu-hauteur-max);
+  overflow-y: auto;
+}
+
+.harvey-menu-group {
+  @apply legende;
+  padding: var(--espace-2);
+  color: var(--texte-secondaire);
+}
+
+.harvey-menu-row {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+  min-height: calc(var(--espace-8) + var(--espace-1));
+  padding: var(--espace-1) var(--espace-2);
+  border-radius: var(--rayon-petit);
+  cursor: pointer;
+
+  &:hover,
+  &[data-active] {
+    background: var(--marque-accent-teinte);
+    color: var(--texte-principal);
+  }
+  /* The keyboard-active option: the tint plus a 2 px ring inside (the tint alone is 1.2:1 against the menu). */
+  &[data-active] {
+    box-shadow: inset 0 0 0 var(--editor-trait-anneau) var(--marque-accent);
+  }
+}
+
+.harvey-menu-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--espace-6);
+  height: var(--espace-6);
+  border: var(--editor-trait-fin) solid var(--surface-bordure);
+  border-radius: var(--rayon-petit);
+
+  & svg {
+    width: var(--espace-4);
+    height: var(--espace-4);
+  }
+}
+
+.harvey-menu-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.harvey-menu-hint {
+  @apply mono-petit;
+  color: var(--texte-secondaire);
+}
+
+.harvey-menu-empty {
+  padding: var(--espace-2);
+  color: var(--texte-secondaire);
+}
