@@ -1,0 +1,101 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ColumnDef, TableQuery } from "./types";
+import { useDataTableModel } from "./useDataTableModel";
+
+interface Row {
+  id: string;
+  name: string;
+  archived?: boolean;
+}
+const rows: Row[] = [
+  { id: "1", name: "Bravo" },
+  { id: "2", name: "Alpha" },
+  { id: "3", name: "Charlie", archived: true },
+];
+const columns: ColumnDef<Row>[] = [
+  { id: "name", header: "nav.clients", cell: (r) => r.name, sortValue: (r) => r.name, searchValue: (r) => r.name },
+];
+const getRowId = (r: Row) => r.id;
+const isArchived = (r: Row) => !!r.archived;
+
+beforeEach(() => {
+  mockIPC((cmd) => (cmd === "settings_get" ? { "ui.table_sorts": {} } : null));
+});
+afterEach(() => clearMocks());
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    {children}
+  </QueryClientProvider>
+);
+const ids = (r: { current: { visibleRows: Row[] } }) => r.current.visibleRows.map((x) => x.id);
+
+describe("useDataTableModel (client mode)", () => {
+  it("filters, searches and sorts the rows from its own state", async () => {
+    const { result } = renderHook(() => useDataTableModel({ rows, getRowId, columns, isArchived }), { wrapper });
+    expect(ids(result)).toEqual(["1", "2"]);
+    act(() => result.current.toggleSort("name"));
+    expect(ids(result)).toEqual(["2", "1"]);
+    act(() => result.current.patch({ showArchived: true }));
+    expect(ids(result)).toEqual(["2", "1", "3"]);
+    act(() => result.current.patch({ search: "char" }));
+    expect(ids(result)).toEqual(["3"]);
+  });
+
+  it("drops hidden rows from the selection and reports it", () => {
+    const onSelectionChange = vi.fn();
+    const { result } = renderHook(() => useDataTableModel({ rows, getRowId, columns, isArchived, onSelectionChange }), {
+      wrapper,
+    });
+    act(() => result.current.setSelection(new Set(["1", "2"])));
+    onSelectionChange.mockClear();
+    act(() => result.current.patch({ search: "alp" }));
+    expect([...result.current.selection]).toEqual(["2"]);
+    expect(onSelectionChange).toHaveBeenLastCalledWith(new Set(["2"]));
+  });
+
+  it("uses a controlled selection as is", () => {
+    const onSelectionChange = vi.fn();
+    const { result } = renderHook(
+      () => useDataTableModel({ rows, getRowId, columns, selection: new Set(["1", "9"]), onSelectionChange }),
+      { wrapper },
+    );
+    expect(onSelectionChange).toHaveBeenCalledWith(new Set(["1"]));
+    expect([...result.current.selection]).toEqual(["1", "9"]);
+  });
+});
+
+describe("useDataTableModel (controlled / server)", () => {
+  it("gives the rows through unprocessed and reports every change", () => {
+    const onQueryChange = vi.fn();
+    const query: TableQuery = { sort: null, filters: {}, search: "zzz", showArchived: false };
+    const { result } = renderHook(
+      () => useDataTableModel({ rows, getRowId, columns, mode: "server", query, onQueryChange, isArchived }),
+      { wrapper },
+    );
+    expect(ids(result)).toEqual(["1", "2", "3"]);
+    act(() => result.current.toggleSort("name"));
+    expect(onQueryChange).toHaveBeenCalledWith({ ...query, sort: { column: "name", direction: "asc" } });
+    expect(result.current.query).toBe(query);
+  });
+
+  it("persists the sort of a view and reports ready once the setting is read", async () => {
+    const { result } = renderHook(() => useDataTableModel({ rows, getRowId, columns, viewId: "clients" }), { wrapper });
+    await waitFor(() => expect(result.current.sortReady).toBe(true));
+  });
+});
+
+describe("useDataTableModel batching", () => {
+  it("keeps both of two query updates made in the same tick", () => {
+    const { result } = renderHook(() => useDataTableModel({ rows, getRowId, columns, isArchived }), { wrapper });
+    act(() => {
+      result.current.patch({ search: "a" });
+      result.current.patch({ showArchived: true });
+    });
+    expect(result.current.query).toMatchObject({ search: "a", showArchived: true });
+  });
+});
