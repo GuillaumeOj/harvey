@@ -237,8 +237,8 @@
     &:checked::after {
       content: "";
       display: block;
-      width: 12px;
-      height: 12px;
+      width: var(--espace-3);
+      height: var(--espace-3);
       background: var(--surface-surface);
       mask:
         url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
@@ -304,19 +304,28 @@
   }
 }
 
-/* Tables. */
+/* Tables: 1 px everywhere (the outer border on the table, the right and bottom edges on the cells). */
 .harvey-editor .bn-block-content[data-content-type="table"] {
   & table {
     border-collapse: separate;
     border-spacing: 0;
+    border: var(--editor-trait-fin) solid var(--surface-bordure);
     border-radius: var(--rayon-petit);
     overflow: clip;
   }
   & th,
   & td {
     @apply corps;
-    border: var(--editor-trait-fin) solid var(--surface-bordure);
+    border: 0;
+    border-inline-end: var(--editor-trait-fin) solid var(--surface-bordure);
+    border-block-end: var(--editor-trait-fin) solid var(--surface-bordure);
     padding: var(--espace-2) var(--espace-3);
+  }
+  & tr > :last-child {
+    border-inline-end: 0;
+  }
+  & tr:last-child > * {
+    border-block-end: 0;
   }
   & th {
     @apply corps-fort;
@@ -759,6 +768,20 @@
 .harvey-editor .prosemirror-dropcursor-vertical {
   /* biome-ignore lint/complexity/noImportantStyles: the dropcursor plugin sets these as inline styles */
   width: var(--editor-trait-anneau) !important;
+}
+/* The drop line starts with a ring dot, outside it on the left. */
+.harvey-editor .prosemirror-dropcursor-block::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--espace-2));
+  top: 50%;
+  width: var(--espace-2);
+  height: var(--espace-2);
+  translate: 0 -50%;
+  box-sizing: border-box;
+  border: var(--editor-trait-anneau) solid var(--ring);
+  border-radius: 50%;
+  background: var(--surface-surface);
 }
 .bn-drag-preview {
   opacity: 0.6;
