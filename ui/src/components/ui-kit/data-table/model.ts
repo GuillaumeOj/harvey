@@ -103,8 +103,9 @@ export function applyQuery<T>(
 export function nextSort(current: TableSortState, columnId: string, defaultSort: TableSortState): TableSortState {
   const flip = (d: SortDirection): SortDirection => (d === "asc" ? "desc" : "asc");
   if (defaultSort?.column === columnId) {
-    const shown = current?.column === columnId ? current.direction : defaultSort.direction;
-    return { column: columnId, direction: flip(shown) };
+    if (current?.column === columnId) return { column: columnId, direction: flip(current.direction) };
+    // Default state flips the default direction; another column sorted means this one is unsorted: asc first.
+    return { column: columnId, direction: current === null ? flip(defaultSort.direction) : "asc" };
   }
   if (current?.column !== columnId) return { column: columnId, direction: "asc" };
   return current.direction === "asc" ? { column: columnId, direction: "desc" } : defaultSort;
@@ -127,4 +128,9 @@ export function selectRange(orderedIds: readonly string[], anchorId: string, tar
   const b = orderedIds.indexOf(targetId);
   if (a === -1 || b === -1) return targetId ? [targetId] : [];
   return orderedIds.slice(Math.min(a, b), Math.max(a, b) + 1);
+}
+
+/** Same column and direction (both unsorted counts as the same). */
+export function sameSort(a: TableSortState, b: TableSortState): boolean {
+  return a?.column === b?.column && a?.direction === b?.direction;
 }

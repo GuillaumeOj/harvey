@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { LocalDate } from "@/lib/format";
-import { applyQuery, fold, isFilterActive, matchesSearch, nextSort, pruneSelection, selectRange } from "./model";
+import {
+  applyQuery,
+  fold,
+  isFilterActive,
+  matchesSearch,
+  nextSort,
+  pruneSelection,
+  sameSort,
+  selectRange,
+} from "./model";
 import { type ColumnDef, EMPTY_QUERY, type FilterDef, type TableQuery } from "./types";
 
 interface Row {
@@ -139,6 +148,11 @@ describe("nextSort", () => {
     expect(nextSort(def, "name", def)).toEqual({ column: "name", direction: "asc" });
     expect(nextSort({ column: "name", direction: "desc" }, "name", def)).toEqual(def);
   });
+  it("an unsorted default column, while another column is sorted, starts at asc", () => {
+    const def = { column: "name", direction: "asc" as const };
+    expect(nextSort({ column: "city", direction: "desc" }, "name", def)).toEqual({ column: "name", direction: "asc" });
+    expect(nextSort(null, "name", def)).toEqual({ column: "name", direction: "desc" });
+  });
   it("flips asc/desc only on the default sort's own column", () => {
     const def = { column: "created", direction: "desc" as const };
     const asc = nextSort(def, "created", def);
@@ -162,5 +176,14 @@ describe("selection helpers", () => {
     expect(selectRange(ids, "b", "d")).toEqual(["b", "c", "d"]);
     expect(selectRange(ids, "c", "a")).toEqual(["a", "b", "c"]);
     expect(selectRange(ids, "x", "c")).toEqual(["c"]);
+  });
+});
+
+describe("sameSort", () => {
+  it("compares column and direction; two nulls are the same", () => {
+    expect(sameSort(null, null)).toBe(true);
+    expect(sameSort({ column: "a", direction: "asc" }, { column: "a", direction: "asc" })).toBe(true);
+    expect(sameSort({ column: "a", direction: "asc" }, { column: "a", direction: "desc" })).toBe(false);
+    expect(sameSort({ column: "a", direction: "asc" }, null)).toBe(false);
   });
 });

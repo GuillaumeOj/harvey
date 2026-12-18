@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TableSort } from "@/bindings";
 import { useTableSort } from "./useTableSort";
 
@@ -88,5 +88,28 @@ describe("useTableSort", () => {
     await waitFor(() => expect(state.writes).toHaveLength(2));
     expect(state.map).toEqual({ clients: NAME_ASC, matters: DATE_DESC });
     expect(state.writes[0]).toEqual({ clients: NAME_ASC });
+  });
+
+  it("throws for a view or column id the backend would refuse", () => {
+    backend();
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(() => renderHook(() => useTableSort("dueDate", null), { wrapper: setup() })).toThrow(/dueDate/);
+    expect(() => renderHook(() => useTableSort("clients", null, ["name", "Due Date"]), { wrapper: setup() })).toThrow(
+      /Due Date/,
+    );
+    quiet.mockRestore();
+  });
+
+  it("shows the chosen sort even when the write is refused", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "settings_get") return { "ui.table_sorts": {} };
+      if (cmd === "settings_update")
+        throw { kind: "validation", field: "ui.table_sorts", key: "settings.invalid_value" };
+    });
+    const { result } = renderHook(() => useTableSort("clients", null), { wrapper: setup() });
+    await waitFor(() => expect(result.current[2]).toBe(true));
+    act(() => result.current[1](NAME_ASC));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(result.current[0]).toEqual(NAME_ASC);
   });
 });

@@ -99,3 +99,71 @@ describe("useDataTableModel batching", () => {
     expect(result.current.query).toMatchObject({ search: "a", showArchived: true });
   });
 });
+
+describe("useDataTableModel sort persistence", () => {
+  it("writes the setting only when the sort changes, not on every search keystroke", async () => {
+    let updates = 0;
+    mockIPC((cmd) => {
+      if (cmd === "settings_update") updates += 1;
+      return cmd === "settings_get" ? { "ui.table_sorts": {} } : null;
+    });
+    const { result } = renderHook(() => useDataTableModel({ rows, getRowId, columns, viewId: "clients" }), { wrapper });
+    await waitFor(() => expect(result.current.sortReady).toBe(true));
+    act(() => result.current.patch({ search: "a" }));
+    act(() => result.current.patch({ search: "al" }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(updates).toBe(0);
+    act(() => result.current.toggleSort("name"));
+    await waitFor(() => expect(updates).toBe(1));
+  });
+});
+
+describe("useDataTableModel toggleSort then search", () => {
+  it("one settings_update and the sort stays", async () => {
+    const writes: unknown[] = [];
+    mockIPC((cmd, args) => {
+      if (cmd === "settings_update") writes.push((args as { value: unknown }).value);
+      return cmd === "settings_get" ? { "ui.table_sorts": {} } : null;
+    });
+    const { result } = renderHook(() => useDataTableModel({ rows, getRowId, columns, viewId: "clients" }), { wrapper });
+    await waitFor(() => expect(result.current.sortReady).toBe(true));
+    act(() => {
+      result.current.toggleSort("name");
+      result.current.patch({ search: "a" });
+      result.current.patch({ search: "al" });
+    });
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toEqual({ clients: { column: "name", direction: "asc" } });
+    expect(result.current.query.sort).toEqual({ column: "name", direction: "asc" });
+  });
+});
+
+describe("useDataTableModel restores a saved sort in controlled mode", () => {
+  const query: TableQuery = { sort: null, filters: {}, search: "", showArchived: false };
+  const mount = (stored: unknown, onQueryChange: (q: TableQuery) => void) => {
+    mockIPC((cmd) => (cmd === "settings_get" ? { "ui.table_sorts": stored } : null));
+    return renderHook(
+      () => useDataTableModel({ rows, getRowId, columns, mode: "server", query, onQueryChange, viewId: "clients" }),
+      { wrapper },
+    );
+  };
+
+  it("calls onQueryChange once with the saved sort", async () => {
+    const onQueryChange = vi.fn();
+    const { result } = mount({ clients: { column: "name", direction: "desc" } }, onQueryChange);
+    await waitFor(() => expect(onQueryChange).toHaveBeenCalledTimes(1));
+    expect(onQueryChange).toHaveBeenCalledWith({ ...query, sort: { column: "name", direction: "desc" } });
+    expect(result.current.sortReady).toBe(true);
+  });
+
+  it("does nothing when nothing is stored or the stored column is unknown", async () => {
+    for (const stored of [{}, { clients: { column: "gone", direction: "asc" } }]) {
+      const onQueryChange = vi.fn();
+      const { result, unmount } = mount(stored, onQueryChange);
+      await waitFor(() => expect(result.current.sortReady).toBe(true));
+      await new Promise((r) => setTimeout(r, 10));
+      expect(onQueryChange).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+});

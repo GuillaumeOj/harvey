@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { applyQuery, nextSort, pruneSelection } from "./model";
+import { applyQuery, nextSort, pruneSelection, sameSort } from "./model";
 import { type DataTableProps, EMPTY_QUERY, type TableQuery, type TableSortState } from "./types";
 import { useTableSort } from "./useTableSort";
 
@@ -53,20 +53,38 @@ export function useDataTableModel<T>(props: ModelProps<T>) {
   const { onQueryChange } = props;
   // Two updates in one tick each build on the previous one, not on the render-time query.
   const latestQuery = useRef(query);
+  const sortTouched = useRef(false);
+  const restored = useRef(false);
   latestQuery.current = query;
   const controlled = props.query !== undefined;
   const setQuery = useCallback(
     (next: TableQuery) => {
+      const sortChanged = !sameSort(latestQuery.current.sort, next.sort);
+      if (sortChanged) sortTouched.current = true;
       latestQuery.current = next;
       if (!controlled) setLocal({ filters: next.filters, search: next.search, showArchived: next.showArchived });
-      if (!controlled || viewId !== undefined) setStoredSort(next.sort);
+      if (sortChanged && (!controlled || viewId !== undefined)) setStoredSort(next.sort);
       onQueryChange?.(next);
     },
     [controlled, viewId, onQueryChange, setStoredSort],
   );
+  // A controlled table cannot read the saved sort itself: hand it back once, if the user has not sorted yet.
+  useEffect(() => {
+    if (!controlled || viewId === undefined || !sortReady || restored.current) return;
+    restored.current = true;
+    const current = latestQuery.current;
+    if (sortTouched.current || sameSort(storedSort, defaultSort) || sameSort(storedSort, current.sort)) return;
+    onQueryChange?.({ ...current, sort: storedSort });
+  }, [controlled, viewId, sortReady, storedSort, defaultSort, onQueryChange]);
+
   const patch = (change: Partial<TableQuery>) => setQuery({ ...latestQuery.current, ...change });
   const setSort = (sort: TableSortState) => patch({ sort });
-  const toggleSort = (columnId: string) => setSort(nextSort(query.sort, columnId, defaultSort));
+  /** Applies the click on a column header and returns the sort it led to. */
+  const toggleSort = (columnId: string) => {
+    const next = nextSort(latestQuery.current.sort, columnId, defaultSort);
+    setSort(next);
+    return next;
+  };
 
   const visibleRows = useMemo(
     () => (mode === "server" ? [...rows] : applyQuery(rows, columns, filters, query, isArchived)),

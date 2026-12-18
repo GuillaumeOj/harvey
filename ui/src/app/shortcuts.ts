@@ -195,13 +195,14 @@ export function useModalOpen(open: boolean): void {
   }, [open]);
 }
 
-/** `⌘F` target of the mounted page: focuses and selects the field. */
-export function usePageFilter(ref: RefObject<HTMLInputElement | null>): void {
+/** `⌘F` target of the mounted page: focuses and selects the field, or runs the page's own handler. */
+export function usePageFilter(target: RefObject<HTMLInputElement | null> | (() => void)): void {
   useShortcutHandler(
     "filter",
     () => {
-      ref.current?.focus();
-      ref.current?.select();
+      if (typeof target === "function") return target();
+      target.current?.focus();
+      target.current?.select();
     },
     "page",
   );

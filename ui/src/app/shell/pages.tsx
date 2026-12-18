@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { FileQuestion, Hourglass, type LucideIcon } from "lucide-react";
+import { FileQuestion, type LucideIcon } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { buttonVariants } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui-kit";
 import { type MessageKey, t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
@@ -32,11 +33,18 @@ function PageBlock({ icon: Icon, title, children }: { icon: LucideIcon; title: s
 
 /** « Bientôt disponible »: every section and detail route until its feature lands. */
 export function PlaceholderPage({ titleKey }: { titleKey: MessageKey }) {
+  const title = t(titleKey);
+  useDocumentTitle(title);
   return (
-    <PageBlock icon={Hourglass} title={t(titleKey)}>
-      <p className="titre-section mt-1 text-muted-foreground">{t("page.placeholder.title")}</p>
-      <p className="corps mt-3 text-muted-foreground">{t("page.placeholder.body")}</p>
-    </PageBlock>
+    <div className="flex min-h-full flex-col p-6">
+      {/* Focused after a navigation (shell-ux.md §5.2): tabIndex -1, no outline on programmatic focus. */}
+      <h1 tabIndex={-1} className="titre-page text-foreground outline-none">
+        {title}
+      </h1>
+      <div className="flex flex-1 items-center justify-center">
+        <EmptyState title={t("page.placeholder.title")} text={t("page.placeholder.body")} />
+      </div>
+    </div>
   );
 }
 
