@@ -72,8 +72,8 @@ Field name = `DashboardSection` variant (snake_case) = UI card `id` = key of `DA
    `Some` with an empty list when the card shows its empty state). Test it with a fake repo and `FakeClock`.
 2. Regenerate `bindings.ts`.
 3. UI: in your feature, `registerDashboardCard({ id: "<name>", order: DASHBOARD_ORDER.<name>, size, titleKey,
-   select: (d) => d.cards.<name>, component, … })` in `ui/src/features/<feature>/dashboard.ts`, and import that file
-   from the dashboard cards index. Invalidation: `["dashboard"]` already refetches on every `entity_changed`; add
+   select: (d) => d.cards.<name>, component, … })` in `ui/src/features/<feature>/dashboard.ts`, and add one import of
+   that file to `ui/src/features/dashboard/cards/index.ts`. Invalidation: `["dashboard"]` already refetches on every `entity_changed`; add
    your own events (e.g. `timer_changed`) next to your card.
 
 ## UI module (`ui/src/features/dashboard/`)
@@ -82,7 +82,7 @@ Field name = `DashboardSection` variant (snake_case) = UI card `id` = key of `DA
 |---|---|
 | `registerDashboardCard(card): () => void` | adds a card; returns its remover (tests) |
 | `DASHBOARD_ORDER` | the order constants above |
-| `DashboardCardDef<S>` | `{ id, order, size: "compact" \| "wide", titleKey, seeAll?, select, isEmpty?, emptyKey?, accent?, component }` |
+| `DashboardCardDef<S>` | `{ id, order, size: "compact" \| "wide" \| "full", titleKey, seeAll?, select, isEmpty?, emptyKey?, accent?, component }` |
 | `dashboardQuery` | `queryOptions({ queryKey: ["dashboard"], queryFn: commands.dashboardGet → unwrap })` |
 | `DashboardPage` | the `/` route component |
 | `DashboardCard` | the chrome, for cards that need it directly |

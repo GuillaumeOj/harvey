@@ -67,7 +67,7 @@ work. `back` does not depend on the design and starts at once.
    registerDashboardCard({
      id: "welcome",                 // a DashboardSection: ties the card to `failed`
      order: DASHBOARD_ORDER.welcome,
-     size: "wide",                  // "compact" | "wide"
+     size: "full",                  // "compact" | "wide" | "full" (full = every column; welcome only)
      titleKey: "dashboard.welcome.title",
      seeAll?: { to: "/clients", labelKey?: … },   // « Voir tout » link, optional
      select: (d) => d.cards.welcome,              // undefined / null → card not rendered
@@ -80,7 +80,9 @@ work. `back` does not depend on the design and starts at once.
    `DASHBOARD_ORDER` fixes the FR-120 order for later issues: welcome, agenda, reminders, running_timer,
    time_totals, unbilled_time, unpaid_invoices, prospects_by_status, recent_matters, backup, mcp_approvals,
    calendar_sync (gaps of 10, ties broken by `id`). The reserved section names are listed in `api-contract.md`. Cards
-   register at import time from their feature's `cards/index.ts`, imported once by the dashboard page.
+   register at import time: a feature's card lives in `ui/src/features/<feature>/dashboard.ts` (the welcome card in
+   `ui/src/features/dashboard/cards/welcome.tsx`), and `ui/src/features/dashboard/cards/index.ts` imports each of
+   them once; the dashboard page imports that index.
 7. **Page, grid and chrome.**
    - Route `/` renders `DashboardPage` instead of the placeholder (`routes.tsx`: only that line changes).
    - Grid: CSS grid with container queries on the content area (the sidebar collapses, so the window width is the
