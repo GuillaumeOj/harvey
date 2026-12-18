@@ -26,8 +26,12 @@ function blocknoteVersions(): Record<string, string> {
 // `--mode spike` (spike #29) also builds the dev-only BlockNote screen `spike/editor.html` into `dist-spike/`;
 // the default build inputs are `index.html` and `settings.html`.
 export default defineConfig(({ mode }) => ({
-  // The production bundle must not contain a module of `ui/spike/` (the `spike` mode builds it on purpose).
-  plugins: [react(), tailwindcss(), ...(mode === "spike" ? [] : [forbidSpikeModules(here("./spike"))])],
+  // The production bundle must not contain a module of `ui/spike/` or of the dev-only `ui/playground/` (served by `vite dev` at /playground/editor.html, never an input of the build) (the `spike` mode builds it on purpose).
+  plugins: [
+    react(),
+    tailwindcss(),
+    ...(mode === "spike" ? [] : [forbidSpikeModules([here("./spike"), here("./playground")])]),
+  ],
   resolve: {
     alias: { "@": here("./src") },
   },

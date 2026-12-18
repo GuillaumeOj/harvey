@@ -27,12 +27,9 @@
   --editor-popover-largeur: 360px;
   --editor-menu-type-largeur: 220px;
   --editor-menu-bloc-largeur: 200px;
-  /* Control borders and the selection fill: brand tokens (task 649), with the local stand-in until they land. */
-  --editor-bordure-controle: var(
-    --surface-bordure-controle,
-    color-mix(in srgb, var(--texte-secondaire) 75%, transparent)
-  );
-  --editor-selection: var(--marque-selection, color-mix(in srgb, var(--marque-primaire) 24%, transparent));
+  /* Control borders and the selection fill: brand tokens (task 649). */
+  --editor-bordure-controle: var(--surface-bordure-controle);
+  --editor-selection: var(--marque-selection);
 }
 
 /* BlockNote's variables, from the tokens. `:root` beats `.bn-root[data-color-scheme=dark]` from BlockNote. */
