@@ -76,7 +76,7 @@ export function settingQuery<K extends SettingKey>(key: K, source: SettingsComma
 /** Reads one setting (stored value, or its default). Refreshed by `entity_changed` on `settings` (#36). */
 export function useSetting<K extends SettingKey>(
   key: K,
-  options: { throwOnError?: (error: IpcError) => boolean } = {},
+  options: { enabled?: boolean; throwOnError?: (error: IpcError) => boolean } = {},
 ): UseQueryResult<SettingValue<K>, IpcError> {
   return useQuery({ ...settingQuery(key, useSettingsCommands()), ...options });
 }
