@@ -113,8 +113,8 @@ as before. Collapsed, the 56 px rail used to run from y 0 and the buttons stradd
 For front, in CSS terms: make the shell a two-row grid when collapsed, `grid-template-rows: var(--coque-barre-outils-hauteur) 1fr`
 and `grid-template-columns: var(--coque-barre-laterale-largeur-repliee) 1fr`, with the toolbar on row 1 spanning both
 columns (`col-span-2`) and the rail and `<main>` on row 2. Expanded, keep today's layout: the sidebar spans both rows
-in column 1 and the toolbar sits in row 1, column 2. The toolbar's `pl` switches from 12 px to 80 px (`pl-20` only if
-the spacing scale maps 20 to 80 px; otherwise `pl-[5rem]`; 80 px is the traffic-light reserve, not a token). No z-index is needed: the toolbar and the rail do not
+in column 1 and the toolbar sits in row 1, column 2. The toolbar's `pl` switches from 12 px to `pl-[80px]`: it reserves room for the
+native traffic lights, which do not scale with text size, so it stays in px (not rem, not a token). No z-index is needed: the toolbar and the rail do not
 overlap. The width animation (`--duree`) runs on the column; the toolbar's leading padding switches with it.
 
 **Narrow overlay (960, toggled open).** The overlay is an expanded sidebar, so it keeps the sidebar background at the
