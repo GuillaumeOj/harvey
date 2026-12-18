@@ -26,7 +26,7 @@ Every text/background pair in `tokens.json` passes WCAG 2.1 AA (≥ 4.5:1) in bo
 Borders and fills that carry meaning have their own tokens:
 
 - `surface/bordure` is decorative (cards, popovers, menus, tables): 1.5:1 / 1.3:1, which WCAG 1.4.11 allows there.
-- `surface/bordure-controle` marks a control (text fields, checkboxes, swatches; shadcn `--input`). It is ≥ 3:1 on `surface`, `fond` and `barre-laterale` in both themes.
+- `surface/bordure-controle` marks a control (text fields, checkboxes, swatches). It is ≥ 3:1 on `surface`, `fond` and `barre-laterale` in both themes. Field and control borders use `border-surface-bordure-controle`, never `border-input`: shadcn's `--input` stays on `surface/bordure` because shadcn also uses it for fills (`dark:bg-input/30`, `dark:hover:bg-input/50`).
 - `marque/primaire-teinte` fills hover and active rows (shadcn `--accent`, `--sidebar-accent`). Every text token passes 4.5:1 on it, `texte/secondaire` included. It is too faint for a text selection (1.40:1 / 1.13:1 on `surface`).
 - `marque/selection` is the text selection fill: ≥ 1.5:1 on `surface`. Text on it is `primaire-teinte-texte` or `principal`, and links stay `primaire`. `texte/secondaire` falls below 4.5:1 on it, so selected text takes `primaire-teinte-texte`. No single colour can be both ≥ 1.5:1 on the surface and keep `texte/secondaire` at 4.5:1, which is why the selection and the row tint are two tokens.
 

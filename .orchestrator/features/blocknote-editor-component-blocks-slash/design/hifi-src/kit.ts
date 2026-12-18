@@ -31,8 +31,8 @@ export const rich = (segs: (Seg | string)[], base: ReturnType<typeof ts>, o: { w
     const color = s.link ? "marque/primaire" : s.fg ? NOTE_COLORS[s.fg].fg : undefined;
     const run: Run = { s: s0, e: e0, weight: s.b ? BOLD : undefined, italic: s.i, deco: s.link || s.u ? "UNDERLINE" : s.s ? "STRIKETHROUGH" : undefined, font: s.code ? code : undefined, color };
     if (run.weight || run.italic || run.deco || run.font || run.color) runs.push(run);
-    const bg = s.sel ? SELECTION.color : s.code ? "surface/separateur" : s.bg ? NOTE_COLORS[s.bg].bg : undefined;
-    if (bg) bgs.push({ s: start, e: text.length, color: bg, op: s.sel ? SELECTION.op : undefined });
+    const bg = s.sel ? SELECTION : s.code ? "surface/separateur" : s.bg ? NOTE_COLORS[s.bg].bg : undefined;
+    if (bg) bgs.push({ s: start, e: text.length, color: bg });
   }
   return RT(text, base, o.color ?? "texte/principal", runs, bgs, { name: o.name ?? text.slice(0, 40), w: o.w, sh: o.sh ?? (o.w ? "fixed" : "fill") });
 };
@@ -82,17 +82,17 @@ export const table = (rows: string[][], w: number) => {
     F({ name: i === 0 ? "header row" : "row", dir: "h", sh: "fill", fill: i === 0 ? "surface/fond" : undefined, stroke: i < rows.length - 1 ? "surface/bordure" : undefined, strokes: { sides: [0, 0, 1, 0] } },
       r.map((c, j) => F({ name: "cell", dir: "h", w: cw, pad: [E[2], E[3]], stroke: j < r.length - 1 ? "surface/bordure" : undefined, strokes: { sides: [0, 1, 0, 0] } }, [T(c, i === 0 ? ts("corps-fort") : ts("corps"), "texte/principal", { sh: "fill" })])))))]);
 };
-export const divider = () => F({ name: "Divider", dir: "v", sh: "fill", pad: [E[4], 0] }, [Rect({ name: "rule", sh: "fill", h: 1, fill: CONTROL.stroke, fillOp: CONTROL.strokeOp })]);
+export const divider = () => F({ name: "Divider", dir: "v", sh: "fill", pad: [E[4], 0] }, [Rect({ name: "rule", sh: "fill", h: 1, fill: CONTROL.stroke })]);
 export const placeholderLine = (v: Variant) => F({ name: "Empty paragraph (placeholder)", dir: "h", sh: "fill", pad: [E[1], 0], cross: "center" }, [Rect({ name: "caret", w: 1, h: body(v).lineHeightPx - 4, fill: "texte/principal" }), T("Saisissez « / » pour les commandes…", body(v), "texte/secondaire")]);
 
 // ---------- chrome ----------
 // Text selection: the brand `--marque-selection` (1.57:1 / 1.62:1 on the surface; text on it ≥ 6.6:1, links ≥ 4.57:1).
 // `--marque-primaire-teinte` (1.40:1 / 1.13:1) is too faint for it.
-export const SELECTION: { color: string; op?: number } = { color: "marque/selection" };
+export const SELECTION = "marque/selection";
 export const ICON_GAP = E[2]; // between an icon and its label, everywhere
 // Boundary of a control (field, swatch, quote rule, divider): the brand `--surface-bordure-controle`, ≥ 3:1 on --surface
 // and --fond in both modes; --surface-bordure (1.3–1.5:1) stays for decorative edges (cards, menus, tables).
-export const CONTROL: { stroke: string; strokeOp?: number } = { stroke: "surface/bordure-controle" };
+export const CONTROL = { stroke: "surface/bordure-controle" };
 export const ui = ts("corps"), uiStrong = ts("corps-fort"), legend = ts("legende");
 export const kbd = (k: string) => T(k, ts("mono-petit"), "texte/secondaire");
 export const menuBox = (name: string, w: number, kids: N[], o: { h?: number } = {}) => F({ name, dir: "v", w, h: o.h, fill: "surface/surface", stroke: "surface/bordure", radius: R.moyen, shadow: true, pad: E[1], clip: true }, kids);
