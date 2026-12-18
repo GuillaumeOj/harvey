@@ -16,11 +16,11 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
       )}
       {...props}
     >
-      <CheckboxPrimitive.Indicator data-slot="checkbox-indicator" className="flex items-center justify-center">
+      <CheckboxPrimitive.Indicator data-slot="checkbox-indicator" className="grid size-full place-items-center">
         {props.checked === "indeterminate" ? (
-          <MinusIcon className="size-3" strokeWidth={2} aria-hidden="true" />
+          <MinusIcon className="block size-3" strokeWidth={2} aria-hidden="true" />
         ) : (
-          <CheckIcon className="size-3" strokeWidth={2} aria-hidden="true" />
+          <CheckIcon className="block size-3" strokeWidth={2} aria-hidden="true" />
         )}
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
