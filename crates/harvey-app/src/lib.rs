@@ -99,13 +99,12 @@ pub fn run() {
 /// Closing the settings window never quits (spec decision 13), and a Dock click brings `main` back.
 fn on_run_event(app: &AppHandle, event: RunEvent) {
     match event {
-        RunEvent::ExitRequested { code, api, .. } => {
+        RunEvent::ExitRequested { code, api, .. }
             if app
                 .state::<settings_window::ExitGuard>()
-                .prevents_exit(code)
-            {
-                api.prevent_exit();
-            }
+                .prevents_exit(code) =>
+        {
+            api.prevent_exit();
         }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => {
