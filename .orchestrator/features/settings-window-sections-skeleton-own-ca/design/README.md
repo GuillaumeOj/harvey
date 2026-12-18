@@ -4,8 +4,7 @@
 
 Shared Drive file `Harvey.figcraft` (« My Drive » of the team account), page **Settings window**.
 Each frame comes twice, light then dark (dark on the right, through the `Harvey · Couleurs` dark mode,
-not copied colours). Every reusable piece is a master on the file's **Components** page (below), and the
-frames use instances of them only.
+not copied colours). Their masters are on the file's **Components** page (below).
 
 All fills, strokes and text colours are bound to the `Harvey · Couleurs` variables, radii to
 `Harvey · Dimensions`. The PNGs here are 2x exports of those frames.
@@ -26,13 +25,13 @@ without a help line has its help layer hidden. Layer and variant names are in En
 
 | Section | Master | Variants |
 |---|---|---|
-| Icons · Lucide | `Icon / <lucide name>`, one master per icon: `building-2`, `calendar`, `calendar-clock`, `check`, `chevron-down`, `circle-alert`, `clock`, `external-link`, `file-question`, `folder-open`, `hard-drive`, `hash`, `hourglass`, `info`, `layout-dashboard`, `list`, `panel-left`, `panel-top`, `play`, `plug`, `plus`, `power`, `receipt`, `receipt-euro`, `search`, `settings`, `shield-check`, `sliders-horizontal`, `square`, `user`, `user-plus`, `users`, `wrench`, `x` | none: size and colour are instance overrides |
+| Icons · Lucide | `Icon / <lucide name>`, one master per icon the #40 and #42 frames use (the #40 ones are listed in [its README](../../app-shell-sidebar-router-toolbar-theme-f/design/README.md)) | none: size and colour are instance overrides |
 | Controls | `Control / Toggle` | `Value` on · off × `State` rest · focus · disabled · error; `Text size` 150 % and 200 % (off, rest) |
 | | `Control / Select` | `State` rest · hover · focus · disabled · error; `Text size` 150 % and 200 % (rest) |
 | | `Control / Text field` | `State` rest · hover · focus · disabled · error |
 | | `Button / Secondary` | `State` rest · hover · focus · disabled |
 | Settings window (#42) | `Settings / Sidebar item` | `State` rest · hover · selected · focus · selected+focus · pressed · inactive; `Text size` 150 % and 200 % (rest, selected) |
-| | `Settings / Row` | `Control` toggle · select · text field · value · any × `Layout` inline · stacked × `State` rest · focus · saved · disabled · error · loading × `Text size` 100 · 150 · 200 %: only the 20 combinations the frames use |
+| | `Settings / Row` | 20 variants, one per combination the frames use, over `Control`, `Layout` (inline · stacked), `State` and `Text size` |
 | | `Settings / Row group` | `State` rest · loading. The card is a slot (« Rows ») that takes `Settings / Row` instances and the 1 px row separators |
 | | `Settings / Banner` | `Tone` attention (wrench) · success (check) |
 | | `Settings / Placeholder` | `State` placeholder · error (adds « Réessayer », a `Button / Secondary`) |
@@ -46,12 +45,10 @@ without a help line has its help layer hidden. Layer and variant names are in En
   `brand/icon/` art with `alt=""`, since the name « Harvey » sits right under it.
 - **Controls are stand-ins**: the Brand guide draws buttons and fields but has no toggle and no select. They follow
   the Brand guide style, and #41's kit replaces them when it lands: use the shadcn `Switch`, `Select`, `Input` and
-  `Button variant="outline"` with the classes below. The focus, disabled, hover and error variants are the states
-  in the tables below, drawn on the control itself. At 150 % and 200 % text, the `Text size` variants are the
-  rem-scaled sizes.
+  `Button variant="outline"` with the classes below. States are drawn on the control itself; `Text size` variants
+  are the rem-scaled sizes.
 - **#41**: the "UI kit (#41)" masters move to Components when #41 lands. The nine icons duplicated there (search,
-  x, plus, users, calendar, check, chevron-down, circle-alert, info) are merged then. Until then, the Settings and
-  #40 frames use only the Components page, and #41's frames use only their own page.
+  x, plus, users, calendar, check, chevron-down, circle-alert, info) are merged then.
 
 ## Files
 
@@ -80,7 +77,7 @@ without a help line has its help layer hidden. Layer and variant names are in En
 | Token | Light | Dark | Why |
 |---|---|---|---|
 | `color.surface.bordure-controle` → `--surface-bordure-controle` | `#87807A` | `#898078` | Border of a field, a select, the off toggle track. `surface.bordure` is only 1.5:1, under the 3:1 WCAG 1.4.11 asks of a control's edge. Same values as the Drive variable `surface/bordure-controle` (#50). |
-| shadcn `--input` now maps to `surface.bordure-controle` | | | So `border-input` (shadcn `Input`, `Select`, `Switch` off) meets 3:1 everywhere, not only in settings. `--input` is now a border colour, plus the off toggle track: shadcn's dark fills (`dark:bg-input/30`, `/50`) must use `surface-bordure` instead, as `Button variant="outline"` does. The one exception is the `Switch` off track: replace `dark:data-[state=unchecked]:bg-input/80` with plain `bg-input` in both modes, since a `surface-bordure` track is 1.2:1 in dark (the frames and `contrast.md` use `bordure-controle`, 4.26:1). Check this after every `shadcn add`. |
+| shadcn `--input` now maps to `surface.bordure-controle` | | | So `border-input` (shadcn `Input`, `Select`, `Switch` off) meets 3:1 everywhere, not only in settings. `--input` is a border and off-track colour only: shadcn's dark fills (`dark:bg-input/30`, `/50`) become `surface-bordure`, as in `Button variant="outline"`, and the `Switch`'s `dark:data-[state=unchecked]:bg-input/80` becomes plain `bg-input` (Toggle row below). Check after every `shadcn add`. |
 | `settings.*` → `--reglages-*` (rem) | | | Settings window sizes, below. `brand/build-tokens.ts` emits them like the `shell` group. |
 
 No new tint: the banners reuse `statut.attention-fond` and `statut.succes-fond`, as the spec says
@@ -225,7 +222,7 @@ dark. All pass AA.
 ## Open points
 
 - Controls are stand-ins until #41: the kit's `Switch`, `Select`, `Input` and outline `Button`
-  replace them; sizes and tokens above stay. When #41 lands, its masters join the Components page (see above).
+  replace them; sizes and tokens above stay.
 - Help and error text use 12/16, which has no brand text style. If the brand adds a
   `texte.legende-courante` style, swap it in.
 - The text styles are in px in `tokens.json` and the rem conversion is done by the generator, as noted in #40.
