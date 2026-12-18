@@ -33,7 +33,7 @@ function daysInMonth(year: number, month: number): number {
 }
 
 /** Month 1-12 and a day that exists in that month (`2026-02-30` does not). */
-function isRealDate(year: number, month: number, day: number): boolean {
+export function isRealDate(year: number, month: number, day: number): boolean {
   return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month);
 }
 
@@ -94,6 +94,11 @@ export function formatMoney(cents: number): string {
   const abs = Math.abs(cents);
   const sign = cents < 0 ? MINUS : "";
   return `${sign}${grouped.format(Math.trunc(abs / 100))},${pad(abs % 100)}${NBSP}€`;
+}
+
+/** `formatMoney` without the trailing « € »: what a money field shows while it is edited, re-parsable. */
+export function formatMoneyInput(cents: number): string {
+  return formatMoney(cents).replace(`${NBSP}€`, "");
 }
 
 function requireDuration(seconds: number): void {

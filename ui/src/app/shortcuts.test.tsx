@@ -51,6 +51,7 @@ describe("registry", () => {
     expect(SHORTCUTS.map((s) => s.id)).toEqual([
       "search",
       "settings",
+      "toasts",
       "shortcuts_help",
       "new",
       "timer_toggle",
@@ -64,12 +65,12 @@ describe("registry", () => {
     }
   });
 
-  it("has unique chords, ⌘1…⌘9 in sidebar order, and only ⌘K and ⌘, allowed in editable targets", () => {
+  it("has unique chords, ⌘1…⌘9 in sidebar order, and only ⌘K, ⌘, and ⌥⌘T allowed in editable targets", () => {
     expect(new Set(SHORTCUTS.map((s) => s.chord)).size).toBe(SHORTCUTS.length);
     expect(SHORTCUTS.filter((s) => s.id.startsWith("go.")).map((s) => s.chord)).toEqual(
       NAV_IDS.map((_, i) => `Mod+${i + 1}`),
     );
-    expect(SHORTCUTS.filter((s) => s.allowInEditable).map((s) => s.id)).toEqual(["search", "settings"]);
+    expect(SHORTCUTS.filter((s) => s.allowInEditable).map((s) => s.id)).toEqual(["search", "settings", "toasts"]);
   });
 
   it("formats chords in macOS notation", () => {
@@ -92,6 +93,15 @@ describe("registry", () => {
     expect(key({ key: "s", metaKey: true, ctrlKey: true })).toBe("toggle_sidebar");
     expect(key({ key: "s", metaKey: true })).toBeUndefined();
     expect(key({ key: "9", metaKey: true })).toBe("go.agenda");
+  });
+
+  it('matches ⌥⌘T by physical key (⌥T types "†" on a Mac) and keeps ⌘T for the timer', () => {
+    const key = (init: KeyboardEventInit) => shortcutFor(new KeyboardEvent("keydown", init))?.id;
+    expect(key({ key: "†", code: "KeyT", metaKey: true, altKey: true })).toBe("toasts");
+    expect(key({ key: "t", metaKey: true, altKey: true })).toBe("toasts");
+    expect(key({ key: "t", metaKey: true })).toBe("timer_toggle");
+    expect(key({ key: "†", code: "KeyT", altKey: true })).toBeUndefined();
+    expect(formatChord("Alt+Mod+T")).toBe("⌥⌘T");
   });
 
   it("matches AZERTY: digits by physical key, and `/` typed with Shift", () => {
