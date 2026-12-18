@@ -213,6 +213,74 @@ function announceBlockedDrop(event: DragEvent, dom: HTMLElement): void {
   );
 }
 
+/** The live editor view whose DOM contains `node`. */
+function viewContaining(node: Node): EditorView | undefined {
+  for (const view of liveViews) if (view.dom.contains(node)) return view;
+  return undefined;
+}
+
+const windowGuards = new WeakMap<Window, { refs: number; stop: AbortController }>();
+
+/**
+ * One set of window listeners per window, shared by every mounted editor (reference counted; the last editor to go
+ * removes them). With Tauri's native drop handler off, a Finder file dropped outside an editor reaches WebKit, whose
+ * default navigates the view to the file; and BlockNote's side menu listens on the document, so a foreign
+ * `blocknote/html` payload has to be stopped before it.
+ */
+function guardWindow(win: Window, editorGone: AbortSignal): void {
+  let guard = windowGuards.get(win);
+  if (guard) {
+    guard.refs++;
+  } else {
+    const stop = new AbortController();
+    guard = { refs: 1, stop };
+    windowGuards.set(win, guard);
+    const { signal } = stop;
+    // `drop` only fires on a target whose `dragover` was cancelled.
+    win.addEventListener(
+      "dragover",
+      (event) => {
+        if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+      },
+      { capture: true, signal },
+    );
+    // A foreign editor payload dropped on an editor: stopped first, announced on the editor it was dropped on. A file
+    // dropped on an editor is that editor's own listener's (it knows whether the drag is internal).
+    win.addEventListener(
+      "drop",
+      (event) => {
+        if (event.defaultPrevented || !(event.target instanceof Node)) return;
+        const view = viewContaining(event.target);
+        if (view && isForeignEditorDrop(event.dataTransfer)) blockDrop(event, view.dom);
+      },
+      { capture: true, signal },
+    );
+    // A file dropped outside every editor: bubble phase, after the page's own drop zones (#79/#80) had their turn, and
+    // only the default action is cancelled (never the other handlers). Announced on the first editor of the window.
+    win.addEventListener(
+      "drop",
+      (event) => {
+        if (event.defaultPrevented || !isFileDrop(event.dataTransfer)) return;
+        if (event.target instanceof Node && isInAnyEditor(event.target)) return;
+        event.preventDefault();
+        const first = liveViews.values().next().value;
+        if (first) announceBlockedDrop(event, first.dom);
+      },
+      { signal },
+    );
+  }
+  editorGone.addEventListener(
+    "abort",
+    () => {
+      const current = windowGuards.get(win);
+      if (!current || --current.refs > 0) return;
+      current.stop.abort();
+      windowGuards.delete(win);
+    },
+    { once: true },
+  );
+}
+
 /**
  * Editor extension: sanitises HTML drops from other apps and cancels file drops and foreign `blocknote/html` drops.
  * `onSanitised` gets what a sanitised drop removed.
@@ -232,45 +300,8 @@ export function createPasteGuard(onSanitised: OnSanitised = () => {}) {
         },
         { capture: true, signal },
       );
-      // With Tauri's native drop handler off, a Finder file dropped outside the editor (header, status line) reaches
-      // WebKit, whose default navigates the view to the file. Same guard for the whole window.
       const win = dom.ownerDocument.defaultView;
-      // `drop` only fires on a target whose `dragover` was cancelled.
-      win?.addEventListener(
-        "dragover",
-        (event) => {
-          if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
-        },
-        { capture: true, signal },
-      );
-      win?.addEventListener(
-        "drop",
-        (event) => {
-          if (!dom.isConnected || event.defaultPrevented) return;
-          const target = event.target instanceof Node ? event.target : null;
-          const inEditor = target !== null && dom.contains(target);
-          // A drop on another editor of the window is that editor's to judge (its own listeners know whether it is
-          // an internal drag, and the blocked-drop event must reach its DOM): stopping it here would hide it.
-          if (!inEditor && target !== null && isInAnyEditor(target)) return;
-          // BlockNote's side menu listens on the document: a foreign editor payload is stopped before it, here.
-          if (inEditor && isForeignEditorDrop(event.dataTransfer)) blockDrop(event, dom);
-        },
-        { capture: true, signal },
-      );
-      // A file dropped outside every editor: bubble phase, after the page's own drop zones (#79/#80) had their turn,
-      // and only the default action is cancelled (WebKit would navigate to the file), never the other handlers.
-      win?.addEventListener(
-        "drop",
-        (event) => {
-          if (!dom.isConnected || event.defaultPrevented) return;
-          const target = event.target instanceof Node ? event.target : null;
-          if (target !== null && isInAnyEditor(target)) return;
-          if (!isFileDrop(event.dataTransfer)) return;
-          event.preventDefault();
-          announceBlockedDrop(event, dom);
-        },
-        { signal },
-      );
+      if (win) guardWindow(win, signal);
     },
     prosemirrorPlugins: [
       new Plugin({
