@@ -163,7 +163,7 @@ export function EmptyState(props: {
   action?: { label: string; onClick: () => void };
 }): JSX.Element;
 
-export function StatusBadge(props: { color: RefColor; label: string; inactive?: boolean }): JSX.Element;
+export function StatusBadge(props: { color: RefColor; label: string; inactive?: boolean; size?: "table" | "detail" }): JSX.Element;
 ```
 
 ## Form kit
