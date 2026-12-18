@@ -19,6 +19,7 @@ import { createAnnouncer } from "./announcer";
 import { blockPosition, isMoveBlockKey } from "./block-position";
 import { ANNOUNCE_EVENT } from "./blocks/callout";
 import { createCompositionGate } from "./composition";
+import { EditorBoundary } from "./EditorBoundary";
 import { createEditorOptions } from "./editor-options";
 import { focusToolbar, HarveyFormattingToolbar } from "./FormattingToolbar";
 import { LinkPopover } from "./LinkPopover";
@@ -98,7 +99,7 @@ export function blockTypeLabel(block: HarveyBlock): string | null {
   return Object.hasOwn(types, block.type) ? types[block.type as keyof typeof types] : null;
 }
 
-export function RichTextEditor(props: RichTextEditorProps) {
+function RichTextEditorInner(props: RichTextEditorProps) {
   const { value, variant, readOnly = false, disabled = false, autoFocus = false, ref } = props;
   const editable = !readOnly && !disabled;
 
@@ -376,5 +377,13 @@ export function RichTextEditor(props: RichTextEditorProps) {
       <PasteNotice notice={notice} onDone={() => setNotice(null)} />
       <div ref={regionRef} className="harvey-announcer" role="status" aria-live="polite" aria-atomic="true" />
     </div>
+  );
+}
+
+export function RichTextEditor(props: RichTextEditorProps) {
+  return (
+    <EditorBoundary value={props.value} ariaLabel={props.ariaLabel}>
+      <RichTextEditorInner {...props} />
+    </EditorBoundary>
   );
 }

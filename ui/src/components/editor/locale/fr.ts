@@ -192,6 +192,8 @@ export const harveyFr = {
     applied: "Lien appliqué",
     removed: "Lien supprimé",
   },
+  /** Shown instead of the editor when BlockNote throws on a document (EditorBoundary). */
+  fallback: "Impossible d'afficher la mise en forme de cette note.",
   sideMenu: { remove: "Supprimer" },
   toolbar: { label: "Mise en forme", keyboardHint: "⌥F10 pour atteindre la barre de mise en forme" },
   /** Announced when a block takes this type (slash menu, Markdown shortcut, toolbar). */
