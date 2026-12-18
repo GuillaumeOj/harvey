@@ -127,6 +127,48 @@ export function LinkPopover() {
     return () => show?.showSelection(false, SHOW_SELECTION_KEY);
   }, [editor, open]);
 
+  // The edit popover opens with the focus in the text, so it must also be reachable from there: Échap closes it and
+  // the caret stays at the link; it follows its link on scroll (or closes when the link has left the viewport); and it
+  // closes when the user reaches for anything else (another editor menu, a click elsewhere).
+  const editing = state?.mode === "edit";
+  const popover = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const view = editor.prosemirrorView;
+    if (!editing || !view) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setState((current) => {
+        if (current?.mode === "edit") dismissed.current = current.range.from;
+        return null;
+      });
+    };
+    const onScroll = () => {
+      try {
+        const { from, to } = view.state.selection;
+        if (view.coordsAtPos(to).bottom < 0 || view.coordsAtPos(from).top > window.innerHeight) setState(null);
+        else place();
+      } catch {
+        // No layout (tests): nothing to follow.
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target instanceof Node ? event.target : null;
+      const element = target instanceof Element ? target : (target?.parentElement ?? null);
+      if (popover.current?.contains(target) || element?.closest("a")) return;
+      setState(null);
+    };
+    view.dom.addEventListener("keydown", onKeyDown);
+    document.addEventListener("scroll", onScroll, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      view.dom.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("scroll", onScroll, true);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+    };
+  }, [editor, editing, place]);
+
   if (!state) return null;
 
   const apply = () => {
@@ -155,6 +197,7 @@ export function LinkPopover() {
 
   return (
     <div
+      ref={popover}
       role="dialog"
       aria-label={harveyFr.link.dialogLabel}
       className="harvey-link-popover"

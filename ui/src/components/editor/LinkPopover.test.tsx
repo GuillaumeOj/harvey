@@ -192,6 +192,58 @@ describe("LinkPopover", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  describe("edit popover opened by the caret (the focus stays in the text)", () => {
+    it("Échap in the text closes it, keeps the caret at the link and does not reopen it", async () => {
+      const { select, box, pm } = await setup(linked);
+      select(11);
+      expect(screen.queryByRole("dialog")).not.toBeNull();
+      const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      act(() => {
+        box.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(true);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(pm.state.selection.from).toBe(11);
+      select(12);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("closes when the selection moves out of the link", async () => {
+      const { select } = await setup(linked);
+      select(11);
+      expect(screen.queryByRole("dialog")).not.toBeNull();
+      select(2);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("follows its link on scroll, and closes when the link has left the viewport", async () => {
+      const { select, pm } = await setup(linked);
+      select(11);
+      const dialog = screen.getByRole("dialog") as HTMLElement;
+      const at = (top: number, bottom: number) =>
+        vi.spyOn(pm, "coordsAtPos").mockReturnValue({ top, bottom, left: 40, right: 60 });
+      at(100, 120);
+      fireEvent.scroll(document);
+      expect(dialog.style.top).toBe("128px");
+      at(-60, -40);
+      fireEvent.scroll(document);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("closes on a press anywhere else (another menu), but not on the popover or on a link", async () => {
+      const { select, box } = await setup(linked);
+      select(11);
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Ouvrir" }));
+      fireEvent.pointerDown(box.querySelector("a") as HTMLElement);
+      expect(screen.queryByRole("dialog")).not.toBeNull();
+      const elsewhere = document.createElement("button");
+      document.body.append(elsewhere);
+      fireEvent.pointerDown(elsewhere);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      elsewhere.remove();
+    });
+  });
+
   it("is not there in read-only mode", async () => {
     render(<RichTextEditor value={linked} variant="compact" ariaLabel="d" readOnly />);
     await screen.findByRole("textbox");
