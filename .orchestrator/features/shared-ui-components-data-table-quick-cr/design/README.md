@@ -193,7 +193,7 @@ the component.
 | Block | `max-w-112 mx-auto flex flex-col items-center gap-2 text-center`, centred a little above the middle of a page body (`pb-15`) | Frame 07 shows it in a page. In frame 60 each state sits in a 480 × 376 specimen cell with an 11 px annotation; the cells are not part of the component |
 | Illustration | `size-(--kit-illustration)` (8 rem), `bg-muted-foreground` through the SVG mask, `aria-hidden`; an 8 px spacer under it | Decorative, so no contrast minimum applies; `texte/secondaire` still reaches 5.9 / 7.1 on `surface/fond`. Absent, with its spacer, when `illustration` is not given (« Bientôt disponible ») |
 | Title | `titre-section text-foreground`, `h2` | |
-| Text | `corps text-muted-foreground`, `max-w-112` (28 rem), centred, two lines at most | `dossiers` and `societes` wrap at 448 px |
+| Text | `corps text-muted-foreground`, `max-w-112` (28 rem), centred, two lines at most | `clients`, `societes` and `dossiers` wrap at 448 px |
 | Action | primary `Button` with an 8 px spacer above it. Creation actions (« Nouveau client » …) carry `plus` 16; clearing actions (« Effacer la recherche », « Effacer les filtres ») have no icon | Absent when `action` is not given (« Bientôt disponible », read-only pages) |
 
 The page-level « Aucun résultat » with filters uses the `recherche` illustration with the table's `table.empty.filtered.*`
