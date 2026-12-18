@@ -59,12 +59,14 @@ export function pauseToasts(): void {
   if (paused) return;
   paused = true;
   for (const id of timers.keys()) stopTimer(id);
+  for (const listener of listeners) listener();
 }
 
 export function resumeToasts(): void {
   if (!paused) return;
   paused = false;
   for (const id of timers.keys()) startTimer(id);
+  for (const listener of listeners) listener();
 }
 
 /** Replaces the visible toasts, showing queued ones while there is room; a toast's countdown starts when shown. */
@@ -85,6 +87,18 @@ function publish(next: Entry[]): void {
   entries = shown;
   snapshot = [...shown].reverse().map(({ createdAt: _c, undoneMessage: _u, ...item }) => item);
   for (const listener of listeners) listener();
+}
+
+/** Whether the countdowns are frozen (hover, focus or a background window). */
+export function areToastsPaused(): boolean {
+  return paused;
+}
+
+/** Time left of the toast `id` in ms (frozen while paused); 0 for an unknown or finished one. */
+export function getRemainingMs(id: string): number {
+  const timer = timers.get(id);
+  if (!timer) return 0;
+  return timer.startedAt === null ? timer.remaining : Math.max(0, timer.remaining - (Date.now() - timer.startedAt));
 }
 
 export function subscribe(listener: () => void): () => void {

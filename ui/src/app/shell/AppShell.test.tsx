@@ -6,6 +6,8 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { Rocket } from "lucide-react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "@/components/ui-kit";
+import { resetToasts } from "@/components/ui-kit/toast/store";
 import { events } from "@/lib/ipc";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { registerQuickCreate } from "../quickCreate";
@@ -168,6 +170,15 @@ describe("AppShell", () => {
     expect(skip).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(heading()).toHaveFocus();
+  });
+
+  it("mounts the toaster once: a toast from anywhere shows in the shell, ⌥⌘T reaches it", async () => {
+    await renderApp();
+    act(() => void toast.success("Client créé"));
+    expect(screen.getByRole("region", { name: /Notifications/ })).toHaveTextContent("Client créé");
+    fireEvent.keyDown(window, { key: "†", code: "KeyT", altKey: true, metaKey: true });
+    expect(screen.getByRole("button", { name: "Fermer la notification" })).toHaveFocus();
+    resetToasts();
   });
 
   it("Réglages is an action, never active", async () => {

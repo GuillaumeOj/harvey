@@ -318,3 +318,17 @@
     /* biome-ignore-end lint/complexity/noImportantStyles: end of the reduced-motion overrides. */
   }
 }
+
+/* Toasts (kit-ux.md §3): the entrance, and the undo countdown that shrinks from the right. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@keyframes toast-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
