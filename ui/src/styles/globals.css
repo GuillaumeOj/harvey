@@ -25,6 +25,9 @@
  * No colour, font, size, weight, line height or letter spacing outside the brand can be used by accident:
  * type is set with the text-style utilities below.
  */
+/* macOS "Reduce transparency": the sidebar paints its opaque surface instead of the vibrancy one. */
+@custom-variant reduced-transparency (@media (prefers-reduced-transparency: reduce));
+
 @theme {
   --color-*: initial;
   --font-*: initial;
@@ -270,6 +273,11 @@
 
   body {
     @apply bg-background text-foreground corps antialiased;
+  }
+
+  /* The shell lets the window's sidebar vibrancy through: its content and toolbar paint their own background. */
+  body:has([data-app-shell]) {
+    @apply bg-transparent;
   }
 }
 

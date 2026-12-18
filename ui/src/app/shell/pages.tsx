@@ -1,0 +1,53 @@
+import { Link } from "@tanstack/react-router";
+import { FileQuestion, Hourglass, type LucideIcon } from "lucide-react";
+import { type ReactNode, useEffect } from "react";
+import { buttonVariants } from "@/components/ui/button";
+import { type MessageKey, t } from "@/i18n";
+import { cn } from "@/lib/utils";
+import { FOCUS_RING } from "./classes";
+
+/** « {page} · Harvey » as the document title while the page is mounted. */
+function useDocumentTitle(page: string): void {
+  useEffect(() => {
+    document.title = t("page.title_suffix", { page });
+  }, [page]);
+}
+
+/** The centred block of the placeholder and not-found pages: illustration, `h1`, then the rest. */
+function PageBlock({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
+  useDocumentTitle(title);
+  return (
+    <div className="flex min-h-full flex-col items-center justify-center px-6 pt-8 pb-[16vh]">
+      <div className="mx-auto flex max-w-90 flex-col items-center text-center">
+        <Icon className="size-24 text-muted-foreground" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+        {/* Focused after a navigation (shell-ux.md §5.2): tabIndex -1, no outline on programmatic focus. */}
+        <h1 tabIndex={-1} className="titre-page mt-5 text-foreground outline-none">
+          {title}
+        </h1>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** « Bientôt disponible »: every section and detail route until its feature lands. */
+export function PlaceholderPage({ titleKey }: { titleKey: MessageKey }) {
+  return (
+    <PageBlock icon={Hourglass} title={t(titleKey)}>
+      <p className="titre-section mt-1 text-muted-foreground">{t("page.placeholder.title")}</p>
+      <p className="corps mt-3 text-muted-foreground">{t("page.placeholder.body")}</p>
+    </PageBlock>
+  );
+}
+
+/** « Page introuvable », with a link back to Tableau de bord. */
+export function NotFoundPage() {
+  return (
+    <PageBlock icon={FileQuestion} title={t("page.not_found.title")}>
+      <p className="corps mt-3 text-muted-foreground">{t("page.not_found.body")}</p>
+      <Link to="/" className={cn(buttonVariants(), "mt-6 focus-visible:ring-0", FOCUS_RING)}>
+        {t("page.not_found.back")}
+      </Link>
+    </PageBlock>
+  );
+}

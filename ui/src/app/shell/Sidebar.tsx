@@ -1,0 +1,124 @@
+import { Link } from "@tanstack/react-router";
+import { Settings } from "lucide-react";
+import type { ReactElement, Ref } from "react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { t } from "@/i18n";
+import { cn } from "@/lib/utils";
+import { NAV_ITEMS, type NavItem } from "../nav";
+import { openSettings } from "../settingsWindow";
+import { chordOf } from "../shortcuts";
+import { FOCUS_RING, ICON } from "./classes";
+
+/** Row of the nav list and Réglages: 16 px icon at x 20 from the sidebar edge in both states (mx-2 + px-3). */
+const ROW = `group flex min-h-(--coque-ligne-navigation) items-center gap-2.5 rounded-(--rayon-petit) px-3 corps text-foreground hover:bg-surface-survol active:bg-marque-primaire-teinte-appuye active:text-sidebar-accent-foreground ${FOCUS_RING}`;
+
+/** `aria-current="page"` (TanStack sets `data-status="active"`): the fill wins over hover and is kept, muted, when the window is inactive. */
+const ROW_ACTIVE =
+  "data-[status=active]:bg-sidebar-accent data-[status=active]:corps-fort data-[status=active]:text-sidebar-accent-foreground data-[status=active]:hover:bg-sidebar-accent data-[status=active]:active:bg-marque-primaire-teinte-appuye in-data-[window-inactive]:data-[status=active]:text-muted-foreground";
+
+const ROW_ICON = `${ICON} text-muted-foreground group-active:text-sidebar-accent-foreground group-data-[status=active]:text-sidebar-accent-foreground in-data-[window-inactive]:group-data-[status=active]:text-muted-foreground`;
+
+/** The label plus its chord, as the collapsed sidebar's tooltip shows it. */
+function WithTooltip({
+  show,
+  label,
+  chord,
+  children,
+}: {
+  show: boolean;
+  label: string;
+  chord: string;
+  children: ReactElement;
+}) {
+  if (!show) return children;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="right" sideOffset={14}>
+        {label}
+        <span className="text-border">{chord}</span>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function NavLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate: () => void }) {
+  const label = t(item.labelKey);
+  const Icon = item.icon;
+  return (
+    <li>
+      <WithTooltip show={collapsed} label={label} chord={chordOf(`go.${item.id}`)}>
+        <Link
+          to={item.to}
+          activeOptions={{ exact: item.to === "/" }}
+          onClick={onNavigate}
+          className={cn(ROW, ROW_ACTIVE, collapsed && "w-10")}
+        >
+          <Icon className={ROW_ICON} strokeWidth={1.5} aria-hidden="true" />
+          <span className={cn("truncate", collapsed && "sr-only")}>{label}</span>
+        </Link>
+      </WithTooltip>
+    </li>
+  );
+}
+
+export interface SidebarProps {
+  /** Icons only (by the setting or because the window is narrow). */
+  collapsed: boolean;
+  /** Narrow window, toggled open: the expanded sidebar over the content. */
+  overlay: boolean;
+  /** A nav link was followed (closes the overlay). */
+  onNavigate: () => void;
+  ref?: Ref<HTMLDivElement>;
+}
+
+/** The section list, Réglages pinned at the bottom, and a header that holds the traffic lights (design/README.md). */
+export function Sidebar({ collapsed, overlay, onNavigate, ref }: SidebarProps) {
+  const iconsOnly = collapsed && !overlay;
+  return (
+    <div
+      className={cn(
+        "relative h-full shrink-0 transition-[width] duration-(--duree) ease-out",
+        collapsed ? "w-(--coque-barre-laterale-largeur-repliee)" : "w-(--coque-barre-laterale-largeur)",
+      )}
+    >
+      <div
+        ref={ref}
+        data-testid="sidebar"
+        data-overlay={overlay || undefined}
+        className={cn(
+          "flex h-full flex-col border-r border-sidebar-border",
+          overlay
+            ? "fixed inset-y-0 left-0 z-30 w-(--coque-barre-laterale-largeur) bg-sidebar shadow-flottant"
+            : "w-full bg-translucide-barre-laterale reduced-transparency:bg-sidebar",
+        )}
+      >
+        {/* Traffic lights sit here (native, x 16 → 68); the wordmark only when expanded in place. */}
+        <div data-tauri-drag-region className="flex h-(--coque-barre-outils-hauteur) shrink-0 items-center pl-[84px]">
+          {!collapsed && <span className="titre-carte truncate text-marque-primaire">{t("nav.brand")}</span>}
+        </div>
+        <nav aria-label={t("a11y.nav_main")} className="flex min-h-0 flex-1 flex-col">
+          <ul className="mx-2 mt-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+            {NAV_ITEMS.map((item) => (
+              <NavLink key={item.id} item={item} collapsed={iconsOnly} onNavigate={onNavigate} />
+            ))}
+          </ul>
+          <div aria-hidden="true" className="mx-3 mt-2 h-px shrink-0 bg-sidebar-border" />
+          <div className="mx-2 mt-2 mb-3 shrink-0">
+            <WithTooltip show={iconsOnly} label={t("nav.settings")} chord={chordOf("settings")}>
+              <button
+                type="button"
+                aria-label={t("a11y.settings", { chord: chordOf("settings") })}
+                onClick={openSettings}
+                className={cn(ROW, "w-full", iconsOnly && "w-10")}
+              >
+                <Settings className={ROW_ICON} strokeWidth={1.5} aria-hidden="true" />
+                <span className={cn("truncate", iconsOnly && "sr-only")}>{t("nav.settings")}</span>
+              </button>
+            </WithTooltip>
+          </div>
+        </nav>
+      </div>
+    </div>
+  );
+}
