@@ -12,6 +12,7 @@ import { ANNOUNCE_EVENT } from "./blocks/callout";
 import { changeLink, createLink, type LinkAt, linkAt, normaliseLinkInput, removeLink } from "./link-edit";
 import { harveyFr } from "./locale/fr";
 import type { HarveyEditor } from "./schema";
+import { isKey } from "./shortcut-scope";
 
 /** Dispatched on the editor DOM by the toolbar's Lien button. */
 export const LINK_CREATE_EVENT = "harvey:link-create";
@@ -81,7 +82,7 @@ export function LinkPopover() {
     const root = dom?.closest<HTMLElement>("[data-harvey-editor]");
     if (!dom || !root) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (!isKey(event, "k") || !(event.metaKey || event.ctrlKey) || event.altKey) return;
       if (!(event.target instanceof Node) || !dom.contains(event.target)) return;
       // BlockNote's own ⌘K UI is off: this one is the link UI. The global ⌘K (#40) never sees it (isInsideEditor).
       event.preventDefault();

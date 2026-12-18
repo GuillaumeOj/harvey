@@ -50,6 +50,17 @@ describe("RichTextField", () => {
     expect(form.getValues("notes")).toEqual(next);
   });
 
+  it("focuses the editor when a submit fails validation (field.ref)", async () => {
+    render(<Harness required />);
+    const box = await screen.findByRole("textbox", { name: "Notes" });
+    act(() => form.setValue("notes", null));
+    await act(async () => {
+      await form.handleSubmit(() => {})();
+    });
+    await screen.findByRole("alert");
+    expect(document.activeElement).toBe(box);
+  });
+
   it("shows an error from the form with aria-invalid and aria-describedby", async () => {
     render(<Harness help="Aide" required />);
     const box = await screen.findByRole("textbox", { name: "Notes" });

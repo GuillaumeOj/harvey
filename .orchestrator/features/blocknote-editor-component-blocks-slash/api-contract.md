@@ -10,7 +10,7 @@ type EditorDocument = HarveyBlock[];            // BlockNote document JSON (ADR-
 
 type RichTextEditorProps = {
   value: EditorDocument | null;                 // null = empty
-  onChange?: (json: EditorDocument | null) => void; // null when the document is one empty paragraph
+  onChange?: (json: EditorDocument | null) => void; // null when the editor has no content: one empty paragraph, whatever its block props (alignment, background)
   variant: "compact" | "document";
   placeholder?: string;                         // default: dictionary « Saisissez « / » pour les commandes… ». Read at mount; remount the editor to change it
   readOnly?: boolean;
@@ -23,6 +23,7 @@ type RichTextEditorProps = {
   ariaInvalid?: boolean;
   onMentionSearch?: MentionSearch;              // #51 slot, unused here
   onBlur?: () => void;                          // used by RichTextField and #52 (flush on blur)
+  ref?: Ref<RichTextEditorHandle>;              // React 19 ref-as-prop; RichTextEditorHandle = { focus(): void }
 };
 type MentionSearch = (query: string, types: ("person" | "company" | "matter")[]) => Promise<unknown[]>;
 ```
@@ -46,7 +47,7 @@ type RichTextFieldProps<T extends FieldValues> = {
 };
 ```
 
-Built on `useController`; field value = `EditorDocument | null`; `onBlur` marks touched; the label's id is passed as
+Built on `useController`; `field.ref` is passed as the editor's `ref`, so react-hook-form's `shouldFocusError` focuses the editor on a failed submit; field value = `EditorDocument | null`; `onBlur` marks touched; the label's id is passed as
 `ariaLabelledBy` (a contenteditable is not labelable, so no `htmlFor`), `label` is also the `ariaLabel` fallback,
 help and error ids wired to `ariaDescribedBy`, `ariaInvalid` on error. `mapAppErrorToForm` (#41) will set errors on
 it like any field. #41's `Field` may wrap it later without changing its props.

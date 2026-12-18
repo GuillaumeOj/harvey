@@ -29,6 +29,11 @@ describe("normaliseLinkInput", () => {
     expect(normaliseLinkInput("tel:+33123456789")).toEqual({ href: "tel:+33123456789" });
     expect(normaliseLinkInput("harvey://note/1")).toEqual({ href: "harvey://note/1" });
   });
+  it("reads host:port as a host: https is added", () => {
+    expect(normaliseLinkInput("exemple.fr:8080/x")).toEqual({ href: "https://exemple.fr:8080/x" });
+    expect(normaliseLinkInput("localhost:3000")).toEqual({ href: "https://localhost:3000" });
+    expect(normaliseLinkInput("mailto:")).toEqual({ error: "notAllowed" });
+  });
   it("refuses other schemes and empty values", () => {
     for (const bad of ["javascript:alert(1)", "http://x.test", "data:text/html,x", "file:///etc/passwd"])
       expect(normaliseLinkInput(bad)).toEqual({ error: "notAllowed" });

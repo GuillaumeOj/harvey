@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { makeEditor, unmountEditors } from "@/test/editor";
 import { createEditorOptions } from "./editor-options";
-import { ALLOWED_LINK_SCHEMES, isAllowedHref, isValidLinkValue, sanitizeDocumentLinks } from "./links";
+import { ALLOWED_LINK_SCHEMES, hasScheme, isAllowedHref, isValidLinkValue, sanitizeDocumentLinks } from "./links";
 
 afterEach(unmountEditors);
 
@@ -23,6 +23,24 @@ describe("isValidLinkValue (BlockNote's isValidLink)", () => {
     for (const value of ["https://ok.test", "mailto:a@b.test", "www.exemple.fr", "exemple.fr/page", "nom@exemple.fr"]) {
       expect(isValidLinkValue(value), value).toBe(true);
     }
+  });
+
+  it("reads host:port as a bare host that gets https, and still refuses a real scheme", () => {
+    for (const value of ["exemple.fr:8080", "exemple.fr:8080/x", "localhost:3000", "localhost:3000/a?b#c"]) {
+      expect(hasScheme(value), value).toBe(false);
+      expect(isValidLinkValue(value), value).toBe(true);
+    }
+    for (const value of ["javascript:alert(1)", "data:text/html,x", "tel:0612345678", "mailto:a@b.test"]) {
+      expect(hasScheme(value), value).toBe(true);
+    }
+    expect(isValidLinkValue("javascript:alert(1)")).toBe(false);
+  });
+
+  it("needs an address or a number after mailto: and tel:", () => {
+    for (const href of ["mailto:", "tel:", "mailto:?subject=x", "tel:  "])
+      expect(isAllowedHref(href), href).toBe(false);
+    for (const href of ["mailto:a@b.test", "tel:+33123456789"]) expect(isAllowedHref(href), href).toBe(true);
+    expect(isValidLinkValue("mailto:")).toBe(false);
   });
 
   it("refuses other schemes, paths and empty values", () => {

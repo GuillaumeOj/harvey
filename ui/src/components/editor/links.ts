@@ -36,10 +36,25 @@ export function isAllowedHref(href: string | null | undefined): boolean {
     return false;
   }
   const scheme = url.protocol.slice(0, -1).toLowerCase();
-  return (ALLOWED_LINK_SCHEMES as readonly string[]).includes(scheme);
+  if (!(ALLOWED_LINK_SCHEMES as readonly string[]).includes(scheme)) return false;
+  // A mailto: or tel: link needs an address or a number (`mailto:?subject=x` has none).
+  return (scheme !== "mailto" && scheme !== "tel") || url.pathname.trim() !== "";
 }
 
-const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
+
+/**
+ * True when `text` starts with a real scheme (`javascript:`, `data:`, `https:`…). `exemple.fr:8080/x` and `localhost:3000`
+ * match the scheme syntax but are a host and a port: a bare host, which gets `https://`. An allowed scheme always wins
+ * (`tel:0612345678` is not a port).
+ */
+export function hasScheme(text: string): boolean {
+  const match = SCHEME.exec(text);
+  if (!match) return false;
+  const name = (match[1] ?? "").toLowerCase();
+  if ((ALLOWED_LINK_SCHEMES as readonly string[]).includes(name)) return true;
+  return !(name.includes(".") || /^\d{1,5}(?:[/?#]|$)/.test(text.slice(match[0].length)));
+}
 
 /**
  * BlockNote's `links.isValidLink`. Its autolink, Markdown-like paste rule and link-on-paste call it with the text they
@@ -51,7 +66,7 @@ const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 export function isValidLinkValue(value: string): boolean {
   if (isAllowedHref(value)) return true;
   const text = value.trim();
-  if (!text || HAS_SCHEME.test(text) || text.startsWith("/")) return false;
+  if (!text || hasScheme(text) || text.startsWith("/")) return false;
   return isAllowedHref(`https://${text}`);
 }
 

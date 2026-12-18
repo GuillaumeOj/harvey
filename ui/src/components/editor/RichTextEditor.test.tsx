@@ -340,6 +340,18 @@ describe("RichTextEditor: ⌘K", () => {
   });
 });
 
+describe("RichTextEditor: key-less keydown", () => {
+  it("is ignored by the editor's own shortcut handlers", async () => {
+    setup();
+    const textbox = await screen.findByRole("textbox");
+    const root = textbox.closest<HTMLElement>("[data-harvey-editor]");
+    // Chrome autofill sends keydown events with no `key`.
+    const keyless = new KeyboardEvent("keydown", { bubbles: true, metaKey: true });
+    Object.defineProperty(keyless, "key", { value: undefined });
+    expect(() => root?.dispatchEvent(keyless)).not.toThrow();
+  });
+});
+
 describe("RichTextEditor: callout", () => {
   it("announces a variant change in the live region", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

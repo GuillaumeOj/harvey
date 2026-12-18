@@ -110,16 +110,7 @@ export function filterSlashMenuItems<T extends { title: string; aliases?: readon
 ): T[] {
   const wanted = normaliseSearch(query);
   if (!wanted) return [...items];
-  return items.filter((item) => searchTexts(item).some((text) => text.includes(wanted)));
-}
-
-/** Normalised label and aliases, computed once per item (the filter runs on every keystroke). */
-const searchTextCache = new WeakMap<object, string[]>();
-function searchTexts(item: { title: string; aliases?: readonly string[] }): string[] {
-  let texts = searchTextCache.get(item);
-  if (!texts) {
-    texts = [item.title, ...(item.aliases ?? [])].map(normaliseSearch);
-    searchTextCache.set(item, texts);
-  }
-  return texts;
+  return items.filter((item) =>
+    [item.title, ...(item.aliases ?? [])].some((text) => normaliseSearch(text).includes(wanted)),
+  );
 }
