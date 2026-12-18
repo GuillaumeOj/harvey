@@ -38,7 +38,8 @@ function findLiterals(fileName: string, text: string): string[] {
     if (ts.isJsxAttribute(node) && ATTRIBUTES.has(node.name.getText(file))) {
       const init = node.initializer;
       const value = stringOf(init) ?? (init && ts.isJsxExpression(init) ? stringOf(init.expression) : undefined);
-      if (value !== undefined) report(node, `${node.name.getText(file)}="${value}"`);
+      // An empty `alt=""` marks a decorative image: nothing is shown or read.
+      if (value !== undefined && value !== "") report(node, `${node.name.getText(file)}="${value}"`);
     }
     // A string literal inside JSX braces is visible text too: {"Bonjour"}.
     if (ts.isJsxExpression(node) && !ts.isJsxAttribute(node.parent)) {

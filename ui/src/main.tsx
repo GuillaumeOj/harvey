@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createAppRouter } from "@/app/routes";
 import { createQueryClient } from "@/lib/query/client";
+import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { StartupGate } from "@/startup/StartupGate";
 import "@/styles/app.css";
 
@@ -15,9 +16,11 @@ if (!root) throw new Error("Élément #root introuvable");
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <StartupGate>
-        <RouterProvider router={router} />
-      </StartupGate>
+      <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
+        <StartupGate>
+          <RouterProvider router={router} />
+        </StartupGate>
+      </SettingsCommandsProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

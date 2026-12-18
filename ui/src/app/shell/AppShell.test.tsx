@@ -7,6 +7,7 @@ import axe from "axe-core";
 import { Rocket } from "lucide-react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/lib/ipc";
+import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { registerQuickCreate } from "../quickCreate";
 import { createAppRouter } from "../routes";
 import { usePageNew } from "../shortcuts";
@@ -31,8 +32,8 @@ let updates: unknown[] = [];
 function mockBackend() {
   mockIPC(
     (cmd, args) => {
-      if (cmd === "settings_get") return { "ui.sidebar_collapsed": stored };
-      if (cmd === "settings_update") {
+      if (cmd === "main__settings_get") return { "ui.sidebar_collapsed": stored };
+      if (cmd === "main__settings_update") {
         updates.push(args);
         stored = (args as { value: boolean }).value;
         return null;
@@ -54,7 +55,9 @@ async function renderApp(path = "/") {
   const router = createAppRouter(client, createMemoryHistory({ initialEntries: [path] }));
   render(
     <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
+      <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
+        <RouterProvider router={router} />
+      </SettingsCommandsProvider>
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { level: 1 });

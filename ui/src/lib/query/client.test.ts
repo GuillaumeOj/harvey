@@ -26,3 +26,11 @@ describe("shouldRetry", () => {
     expect(shouldRetry(0, new Error("x"))).toBe(false);
   });
 });
+
+describe("createQueryClient network mode", () => {
+  it("never pauses queries or writes on the webview's offline flag", () => {
+    const defaults = createQueryClient().getDefaultOptions();
+    expect(defaults.queries?.networkMode).toBe("always");
+    expect(defaults.mutations?.networkMode).toBe("always");
+  });
+});

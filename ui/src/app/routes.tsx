@@ -7,7 +7,7 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import type { MessageKey } from "@/i18n";
-import { settingQuery } from "@/lib/settings";
+import { MAIN_SETTINGS_COMMANDS, settingQuery } from "@/lib/settings";
 import { NAV_ITEMS } from "./nav";
 import { AppShell } from "./shell/AppShell";
 import { NotFoundPage, PlaceholderPage } from "./shell/pages";
@@ -19,7 +19,8 @@ import { NotFoundPage, PlaceholderPage } from "./shell/pages";
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   // The sidebar's stored state before the first paint, so a collapsed sidebar does not open then close at launch.
   // A failed read is not fatal: the shell then shows the default.
-  loader: ({ context }) => context.queryClient.ensureQueryData(settingQuery("ui.sidebar_collapsed")).catch(() => {}),
+  loader: ({ context }) =>
+    context.queryClient.ensureQueryData(settingQuery("ui.sidebar_collapsed", MAIN_SETTINGS_COMMANDS)).catch(() => {}),
   component: AppShell,
   notFoundComponent: NotFoundPage,
 });
