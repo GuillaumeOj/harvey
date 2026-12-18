@@ -164,4 +164,21 @@ describe("link guard (transactions)", () => {
     expect(onClick(event)).toBe(false);
     expect(event.defaultPrevented).toBe(true);
   });
+
+  it("tells the component which link was clicked", () => {
+    const clicks: (string | null)[] = [];
+    const { onClick } = createEditorOptions({ onLinkClick: (_event, href) => clicks.push(href) }).links;
+    const anchor = document.createElement("a");
+    anchor.setAttribute("href", "https://exemple.test/x");
+    const inner = document.createElement("span");
+    anchor.append(inner);
+    const click = (target: Element) => {
+      const event = new MouseEvent("click", { cancelable: true });
+      Object.defineProperty(event, "target", { value: target });
+      onClick(event);
+    };
+    click(inner);
+    click(document.createElement("p"));
+    expect(clicks).toEqual(["https://exemple.test/x", null]);
+  });
 });

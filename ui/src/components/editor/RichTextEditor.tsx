@@ -1,0 +1,289 @@
+/**
+ * The one rich-text editor every Harvey screen embeds (spec §3, api-contract §1): BlockNote 0.57 with the Harvey
+ * schema, French dictionary, paste sanitiser and link policy. `value` / `onChange` follow spec §3.15 and the IME rules
+ * of §3.14 (`composition.ts`); the component never derives plain text.
+ */
+import { SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
+import { BlockNoteView } from "@blocknote/shadcn";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { openLink } from "@/lib/open-link";
+import { createAnnouncer } from "./announcer";
+import { createCompositionGate } from "./composition";
+import { createEditorOptions } from "./editor-options";
+import { sanitizeLoadedDocument } from "./load";
+import { blockNoteFr, harveyFr, pasteNoticeText } from "./locale/fr";
+import { PasteNotice } from "./PasteNotice";
+import type { EditorDocument, HarveyBlock, HarveyEditor, HarveyPartialBlock } from "./schema";
+import { editorScopeProps, isInsideEditor } from "./shortcut-scope";
+import { filterSlashMenuItems, getSlashMenuItems } from "./slash-menu";
+
+export type MentionSearch = (query: string, types: ("person" | "company" | "matter")[]) => Promise<unknown[]>;
+
+export type RichTextEditorProps = {
+  /** BlockNote document JSON; `null` = empty. */
+  value: EditorDocument | null;
+  /** `null` when the document is one empty paragraph. Never called mid-composition. */
+  onChange?: (json: EditorDocument | null) => void;
+  variant: "compact" | "document";
+  placeholder?: string;
+  readOnly?: boolean;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  ariaLabel: string;
+  /** Id of the editable region (a form label points at it). */
+  id?: string;
+  /** Wins over `ariaLabel` when set. */
+  ariaLabelledBy?: string;
+  ariaDescribedBy?: string;
+  ariaInvalid?: boolean;
+  /** The #51 slot: accepted, unused here. */
+  onMentionSearch?: MentionSearch;
+  onBlur?: () => void;
+};
+
+type BlockChange = { type: string; block: HarveyBlock; prevBlock?: HarveyBlock };
+
+const EMPTY_PARAGRAPH: HarveyPartialBlock[] = [{ type: "paragraph" }];
+
+/** True for the empty document: one empty paragraph, no children, nothing but default props. */
+export function isEmptyDocument(doc: readonly HarveyBlock[]): boolean {
+  if (doc.length === 0) return true;
+  const [only] = doc;
+  if (doc.length > 1 || !only || only.type !== "paragraph") return false;
+  const content = only.content as unknown[];
+  return content.length === 0 && only.children.length === 0;
+}
+
+/** The JSON a document is compared by: `null` for the empty document. */
+function documentKey(doc: readonly HarveyBlock[] | null): string {
+  return doc === null || isEmptyDocument(doc) ? "null" : JSON.stringify(doc);
+}
+
+/** What the editor shows for a `value`: sanitised blocks, one empty paragraph for none. */
+function blocksFor(value: EditorDocument | null): HarveyPartialBlock[] {
+  const blocks = sanitizeLoadedDocument(value ?? []) as HarveyPartialBlock[];
+  return blocks.length > 0 ? blocks : EMPTY_PARAGRAPH;
+}
+
+/** Label announced when `block` takes its type (spec §3.18), `null` for a block that is not announced. */
+export function blockTypeLabel(block: HarveyBlock): string | null {
+  const types = harveyFr.blockTypes;
+  if (block.type === "heading") {
+    const level = (block.props as { level?: number }).level;
+    return level === 2 ? types.heading2 : level === 3 ? types.heading3 : types.heading1;
+  }
+  return Object.hasOwn(types, block.type) ? types[block.type as keyof typeof types] : null;
+}
+
+export function RichTextEditor(props: RichTextEditorProps) {
+  const { value, variant, readOnly = false, disabled = false, autoFocus = false } = props;
+  const editable = !readOnly && !disabled;
+
+  // The editor is created once: its callbacks read the latest props through this ref.
+  const latest = useRef(props);
+  useEffect(() => {
+    latest.current = props;
+  });
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const regionRef = useRef<HTMLDivElement>(null);
+  const announce = useRef<(message: string) => void>(() => {});
+  const applying = useRef(false);
+  const lastKey = useRef(documentKey(value));
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const dictionary = useMemo(
+    () => ({
+      ...blockNoteFr,
+      placeholders: {
+        ...blockNoteFr.placeholders,
+        ...(props.placeholder ? { default: props.placeholder, emptyDocument: props.placeholder } : {}),
+      },
+    }),
+    [props.placeholder],
+  );
+
+  const editor = useCreateBlockNote(
+    {
+      ...createEditorOptions({
+        onSanitised: (removed) => {
+          const text = pasteNoticeText(removed);
+          setNotice(text);
+          if (text) announce.current(text);
+        },
+        onLinkRejected: () => announce.current(harveyFr.link.notAllowed),
+        onLinkClick: (event, href) => {
+          // Edit mode (BlockNote only calls this when editable): a plain click places the caret, ⌘-click opens.
+          if (href && (event.metaKey || event.ctrlKey)) void openLink(href);
+        },
+      }),
+      dictionary,
+      initialContent: blocksFor(value),
+    },
+    [],
+  ) as unknown as HarveyEditor;
+
+  // IME gate: no `onChange` mid-composition, `value` deferred until the composition settles.
+  const gate = useMemo(
+    () =>
+      createCompositionGate<EditorDocument | null, unknown>({
+        apply: (next) => {
+          applying.current = true;
+          try {
+            editor.transact((tr) => {
+              tr.setMeta("addToHistory", false);
+              editor.replaceBlocks(editor.document, blocksFor(next));
+            });
+          } finally {
+            applying.current = false;
+          }
+        },
+        emit: () => {
+          const doc = editor.document;
+          const out = isEmptyDocument(doc) ? null : doc;
+          lastKey.current = documentKey(out);
+          latest.current.onChange?.(out);
+        },
+        snapshot: () => editor.prosemirrorState.doc,
+        same: (a, b) => (a as { eq: (o: unknown) => boolean }).eq(b),
+      }),
+    [editor],
+  );
+
+  // `value` changes: a no-op when it equals the last JSON emitted or applied, applied (or deferred) otherwise.
+  useEffect(() => {
+    const key = documentKey(value);
+    if (key === lastKey.current) return;
+    lastKey.current = key;
+    gate.applyOrDefer(value);
+  }, [value, gate]);
+
+  useEffect(() => {
+    const region = regionRef.current;
+    if (!region) return;
+    const announcer = createAnnouncer(region);
+    announce.current = announcer.announce;
+    return () => {
+      announcer.dispose();
+      announce.current = () => {};
+    };
+  }, []);
+
+  // Composition listeners and attributes of the editable region, once the editor is mounted.
+  useEffect(() => {
+    let detach: (() => void) | undefined;
+    const ready = () => {
+      const dom = editor.prosemirrorView?.dom;
+      if (dom) detach = gate.attach(dom);
+    };
+    const unsubscribe = editor.prosemirrorView?.dom ? undefined : editor.onMount(ready);
+    if (editor.prosemirrorView?.dom) ready();
+    return () => {
+      unsubscribe?.();
+      detach?.();
+      gate.dispose();
+    };
+  }, [editor, gate]);
+
+  useEffect(() => {
+    const dom = editor.prosemirrorView?.dom;
+    if (!dom) return;
+    const set = (name: string, attr: string | undefined) => {
+      if (attr === undefined) dom.removeAttribute(name);
+      else dom.setAttribute(name, attr);
+    };
+    dom.setAttribute("role", "textbox");
+    dom.setAttribute("aria-multiline", "true");
+    set("id", props.id);
+    set("aria-label", props.ariaLabelledBy ? undefined : props.ariaLabel);
+    set("aria-labelledby", props.ariaLabelledBy);
+    set("aria-describedby", props.ariaDescribedBy);
+    set("aria-invalid", props.ariaInvalid ? "true" : undefined);
+    set("aria-readonly", readOnly ? "true" : undefined);
+    set("aria-disabled", disabled ? "true" : undefined);
+    // A read-only region is not contenteditable, so it would leave the tab order: keep it reachable (links).
+    set("tabindex", readOnly ? "0" : undefined);
+  });
+
+  useEffect(() => {
+    if (autoFocus && editable) editor.focus();
+  }, [autoFocus, editable, editor]);
+
+  const handleChange = useCallback(
+    (_editor: unknown, context: { getChanges: () => readonly unknown[] }) => {
+      if (applying.current) return;
+      setNotice(null);
+      // Announce a block that took another type (slash menu, Markdown shortcut, toolbar), never the typing itself.
+      for (const change of context.getChanges() as BlockChange[]) {
+        if (change.type !== "update" || !change.prevBlock || change.prevBlock.type === change.block.type) continue;
+        const label = blockTypeLabel(change.block);
+        if (label) announce.current(label);
+      }
+      gate.notifyChange();
+    },
+    [gate],
+  );
+
+  // Read-only: BlockNote's own link handler is off, so a plain click (or ↩ on a focused link) opens the link here.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !readOnly) return;
+    const onClick = (event: MouseEvent) => {
+      const href = event.target instanceof Element ? event.target.closest("a")?.getAttribute("href") : null;
+      if (!href) return;
+      event.preventDefault();
+      void openLink(href);
+    };
+    root.addEventListener("click", onClick);
+    return () => root.removeEventListener("click", onClick);
+  }, [readOnly]);
+
+  // `focusout` bubbles from the editable region and the toolbar; moving into the editor's own portals is not leaving.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const onFocusOut = (event: FocusEvent) => {
+      const next = event.relatedTarget;
+      if (isInsideEditor(next) || (next instanceof Node && root.contains(next))) return;
+      latest.current.onBlur?.();
+    };
+    root.addEventListener("focusout", onFocusOut);
+    return () => root.removeEventListener("focusout", onFocusOut);
+  }, []);
+
+  return (
+    <div
+      ref={rootRef}
+      className="harvey-editor"
+      data-variant={variant}
+      data-readonly={readOnly || undefined}
+      data-disabled={disabled || undefined}
+      data-invalid={props.ariaInvalid || undefined}
+      aria-disabled={disabled || undefined}
+      inert={disabled || undefined}
+      {...editorScopeProps}
+    >
+      <BlockNoteView
+        editor={editor}
+        editable={editable}
+        slashMenu={false}
+        sideMenu={editable && variant === "document"}
+        formattingToolbar={editable}
+        linkToolbar={editable}
+        tableHandles={editable}
+        emojiPicker={false}
+        filePanel={false}
+        onChange={handleChange}
+      >
+        {editable && (
+          <SuggestionMenuController
+            triggerCharacter="/"
+            getItems={async (query) => filterSlashMenuItems(getSlashMenuItems(editor), query)}
+          />
+        )}
+      </BlockNoteView>
+      <PasteNotice text={notice} onDone={() => setNotice(null)} />
+      <div ref={regionRef} className="harvey-announcer" role="status" aria-live="polite" aria-atomic="true" />
+    </div>
+  );
+}

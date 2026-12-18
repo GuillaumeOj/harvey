@@ -13,6 +13,8 @@ export type EditorOptionsHandlers = {
   onSanitised?: OnSanitised;
   /** When the transaction guard removed refused links, with their number. */
   onLinkRejected?: (count: number) => void;
+  /** A click on a link: `href` is the anchor's. Default navigation is always cancelled, `window.open` never used. */
+  onLinkClick?: (event: MouseEvent, href: string | null) => void;
 };
 
 export function createEditorOptions(handlers: EditorOptionsHandlers = {}) {
@@ -23,10 +25,12 @@ export function createEditorOptions(handlers: EditorOptionsHandlers = {}) {
     links: {
       isValidLink: isValidLinkValue,
       // BlockNote's default click handler calls `window.open`, which the webview must never do (spec §3.10: links open
-      // through `openLink` only). Cancel the anchor's navigation and let ProseMirror place the caret; the component
-      // overrides this to open links through `openLink`.
+      // through `openLink` only). Cancel the anchor's navigation and let ProseMirror place the caret; the component's
+      // `onLinkClick` decides whether the click opens the link.
       onClick: (event: MouseEvent) => {
         event.preventDefault();
+        const anchor = event.target instanceof Element ? event.target.closest("a") : null;
+        handlers.onLinkClick?.(event, anchor?.getAttribute("href") ?? null);
         return false;
       },
     },

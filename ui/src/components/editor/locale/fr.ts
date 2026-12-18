@@ -127,7 +127,7 @@ export const blockNoteFr: Dictionary = {
   },
   link_toolbar: {
     ...fr.link_toolbar,
-    delete: { tooltip: "Retirer le lien" },
+    delete: { tooltip: "Supprimer le lien" },
     open: { tooltip: "Ouvrir" },
     form: { ...fr.link_toolbar.form, url_placeholder: "Coller ou saisir un lien…" },
   },
@@ -184,9 +184,9 @@ export const harveyFr = {
     allowedHint: "Liens acceptés : https, mailto, tel et liens Harvey.",
     open: "Ouvrir",
     edit: "Modifier le lien",
-    remove: "Retirer le lien",
+    remove: "Supprimer le lien",
     applied: "Lien appliqué",
-    removed: "Lien retiré",
+    removed: "Lien supprimé",
   },
   toolbar: { label: "Mise en forme", keyboardHint: "⌥F10 pour atteindre la barre de mise en forme" },
   /** Announced when a block takes this type (slash menu, Markdown shortcut, toolbar). */
