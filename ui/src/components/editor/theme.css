@@ -408,9 +408,12 @@
   & .tableWrapper {
     padding: 0 0 var(--bn-table-widget-size);
   }
-  & table {
+  /* The column's width until a column is resized: then the widths the user dragged (`colwidth`) hold. */
+  & table:not(:has([colwidth])) {
     /* biome-ignore lint/complexity/noImportantStyles: BlockNote sets `width: auto !important` on the table */
     width: 100% !important;
+  }
+  & table {
     border-collapse: separate;
     border-spacing: 0;
     border: var(--editor-trait-fin) solid var(--surface-bordure);
