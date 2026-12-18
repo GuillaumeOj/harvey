@@ -8,6 +8,9 @@ export const FOCUS_RING =
 /** Ghost icon button, 32 × 32 at 100 % (`--coque-controle`), as the toolbar toggle and « + ». */
 export const ICON_BUTTON = `inline-flex size-(--coque-controle) shrink-0 items-center justify-center rounded-(--rayon-petit) text-muted-foreground hover:bg-surface-separateur hover:text-foreground active:bg-surface-bordure active:text-foreground ${FOCUS_RING}`;
 
+/** 20 px « × » inside a field or a chip (search clear, chip remove); the caller adds its radius. */
+export const SMALL_ICON_BUTTON = `inline-flex size-5 shrink-0 items-center justify-center text-muted-foreground hover:bg-surface-separateur hover:text-foreground ${FOCUS_RING}`;
+
 /** The look an icon button keeps while what it opens is open. */
 export const ICON_BUTTON_HELD = "bg-surface-bordure text-foreground hover:bg-surface-bordure";
 

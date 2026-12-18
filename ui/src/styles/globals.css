@@ -332,3 +332,18 @@
     transform: scaleX(0);
   }
 }
+
+/* Data table (kit-ux.md §1.5): the bulk bar cross-fades in place of the toolbar. */
+@keyframes kit-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Quick-create modal (kit-ux.md §2.1): fade and a 4 px rise. */
+@keyframes kit-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}

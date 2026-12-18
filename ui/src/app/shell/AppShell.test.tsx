@@ -5,8 +5,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { Rocket } from "lucide-react";
+import { useForm } from "react-hook-form";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { toast } from "@/components/ui-kit";
+import { QuickCreateModal, registerQuickCreateModal, TextField, toast } from "@/components/ui-kit";
 import { resetToasts } from "@/components/ui-kit/toast/store";
 import { events } from "@/lib/ipc";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
@@ -380,6 +381,22 @@ describe("search palette and help sheet", () => {
   });
 });
 
+/** A quick-create modal as a page registers it. */
+function TestModal({ close }: { close: () => void }) {
+  const form = useForm<{ name: string }>({ defaultValues: { name: "" } });
+  return (
+    <QuickCreateModal
+      open
+      title="nav.dossiers"
+      form={form}
+      onSubmit={async () => {}}
+      onOpenChange={(o) => !o && close()}
+    >
+      <TextField name="name" label="Nom" required />
+    </QuickCreateModal>
+  );
+}
+
 /** A mounted page that registers its own ⌘N. */
 function PageWithNew({ handler }: { handler: () => void }) {
   usePageNew(handler);
@@ -420,6 +437,26 @@ describe("quick create", () => {
       const menu = await screen.findByRole("menu");
       await user.click(within(menu).getByRole("menuitem", { name: "Dossiers" }));
       expect(run).toHaveBeenCalledOnce();
+    } finally {
+      off();
+    }
+  });
+
+  it("a registered quick-create modal opens from the « + » menu, focus on its first field", async () => {
+    const off = registerQuickCreateModal({
+      id: "note",
+      labelKey: "nav.dossiers",
+      render: (close) => <TestModal close={close} />,
+    });
+    try {
+      const { user } = await renderApp();
+      press("n");
+      await user.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Dossiers" }));
+      const dialog = await screen.findByRole("dialog", { name: "Dossiers" });
+      await waitFor(() => expect(within(dialog).getByRole("textbox", { name: "Nom" })).toHaveFocus());
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Dossiers" })).toBeNull());
+      await waitFor(() => expect(screen.getByRole("button", { name: "Nouveau (⌘N)" })).toHaveFocus());
     } finally {
       off();
     }
