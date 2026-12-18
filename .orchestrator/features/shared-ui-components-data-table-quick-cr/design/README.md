@@ -137,7 +137,7 @@ Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200
 | focused (roving) | `outline-2 -outline-offset-2 outline-ring` on the row | Also selected + focused: tint + ring |
 | archived | cells `text-muted-foreground`, Statut badge in its inactive form, pill « Archivé » after the name: `h-5 px-1.5 rounded-full border border-input etiquette text-muted-foreground` | |
 | Checkbox column | `w-(--kit-tableau-colonne-case)`, checkbox centred | Hidden at rest (`opacity-0`, still in the a11y tree), shown on hover, focus, and on every row once a selection exists; header checkbox `mixed` when some are selected |
-| Checkbox | `size-(--kit-case) rounded-(--kit-case-rayon) border border-input bg-card`; on / mixed `bg-primary border-primary` + `check` / `minus` 12, stroke 2 `text-primary-foreground` | |
+| Checkbox | `size-(--kit-case) rounded-(--kit-case-rayon) border border-input bg-card`; on / mixed `bg-primary border-primary` + `check` / `minus` 12 × 12, centred on both axes (`flex items-center justify-center`), drawn stroke 2 px (`absoluteStrokeWidth strokeWidth={2}`) `text-primary-foreground` | Icon box at 2, 2 inside the 16 px box, no nudge: Lucide's `check` bounding box is centred horizontally and 0.25 px high at 12 px, the same in Figma and in code. In the file the variants are auto layout, centred on both axes |
 | Bulk bar | same row box as the toolbar: « 3 sélectionnés » `corps-fort`, 8 px, secondary buttons, `ml-auto` ghost « Désélectionner » | Cross-fade 150 ms (`--duree`) |
 | Chips row | `flex flex-wrap gap-2` | Chip `h-7 rounded-full border border-input bg-card pl-2.5 pr-1 gap-1`, label `corps`, remove button 20 px round with `x` 14. Focused chip body: `outline-ring` 2 px |
 | « Tout effacer » | text button `text-primary corps-fort px-1 h-6` | Same component in the popover header and per section (« Effacer ») |
@@ -199,7 +199,7 @@ Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200
 | RichTextSlot | bordered like a control, `min-h-30` (drawn 96 in the modal, 120 alone), `px-3 py-2`, stand-in « Éditeur de texte » muted | |
 | ToggleField | Switch 32 × 18 then label `libelle`, help below it, `gap-2` | |
 | RadioGroupField | legend like a label; options 28 px, radio 16 + `corps`, `gap-2`; vertical `gap-1`, horizontal `gap-4` | |
-| Radio | `size-(--kit-case) rounded-full border border-input bg-card`; on: `border-primary bg-primary` + 6 px dot `bg-primary-foreground` | |
+| Radio | `size-(--kit-case) rounded-full border border-input bg-card`; on: `border-primary bg-primary` + 6 px dot `bg-primary-foreground`, centred (at 5, 5) | Auto layout, centred on both axes |
 | Switch | track 32 × 18 `rounded-full`, off `bg-input`, on `bg-primary`; knob 14 `bg-card` + small shadow | |
 
 ## EmptyState and illustrations
