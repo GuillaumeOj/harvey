@@ -40,7 +40,7 @@ function TextControl({ name, maxLength, autoFocus, type, placeholder }: ControlP
         const next = event.target.value;
         // Typing past the limit is blocked; a paste goes through and is flagged on blur (kit-ux.md §6.2).
         const pasted = (event.nativeEvent as InputEvent).inputType === "insertFromPaste";
-        if (maxLength !== undefined && next.length > maxLength && !pasted) return;
+        if (maxLength !== undefined && next.length > maxLength && next.length > value.length && !pasted) return;
         field.onChange(next);
       }}
       onBlur={() => {

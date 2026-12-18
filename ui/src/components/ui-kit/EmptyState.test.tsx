@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ILLUSTRATIONS } from "./EmptyState";
+import { ILLUSTRATIONS, maskUrl } from "./EmptyState";
 
 const DIR = fileURLToPath(new URL("../../../../brand/empty-states/", import.meta.url));
 const files = readdirSync(DIR).filter((name) => name.endsWith(".svg"));
@@ -14,6 +14,11 @@ describe("brand/empty-states and the EmptyIllustration union", () => {
 
   it("every name resolves to a file URL (or data URI) for the mask", () => {
     for (const url of Object.values(ILLUSTRATIONS)) expect(url).toMatch(/\.svg|^data:image\/svg\+xml/);
+  });
+
+  it("the mask url() is quoted, so an inlined data URI with single quotes survives", () => {
+    expect(maskUrl("clients")).toBe(`url("${ILLUSTRATIONS.clients}")`);
+    expect(maskUrl("clients")).toMatch(/^url\(".*"\)$/);
   });
 
   it.each(files)("%s follows the README format", (name) => {

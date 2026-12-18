@@ -73,7 +73,7 @@ describe("Toaster", () => {
     render(<Shell />);
     act(() => void toast.success("Fait"));
     await user.click(screen.getByRole("button", { name: "Fermer la notification" }));
-    expect(screen.queryByRole("region")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
   });
 
   it("an undo toast announces how to undo it; Annuler runs onUndo once, closes, confirms with an info toast", async () => {
@@ -86,7 +86,7 @@ describe("Toaster", () => {
     await user.dblClick(undo);
     expect(onUndo).toHaveBeenCalledOnce();
     expect(await within(screen.getByRole("region")).findByText("Archivage annulé")).toBeInTheDocument();
-    expect(within(screen.getByRole("region")).queryByText("Client archivé")).toBeNull();
+    await waitFor(() => expect(within(screen.getByRole("region")).queryByText("Client archivé")).toBeNull());
   });
 
   it("a failed undo says so, with the error's text on the next line", async () => {
@@ -153,7 +153,7 @@ describe("Toaster", () => {
     await user.keyboard("{Tab}");
     expect(screen.getAllByRole("button", { name: "Fermer la notification" })[0]).toHaveFocus();
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("region", { name: /Notifications/ })?.textContent).not.toContain("Client archivé");
+    await waitFor(() => expect(screen.queryByText("Client archivé", { selector: "p" })).toBeNull());
     expect(opener).toHaveFocus();
     chord();
     expect(screen.getByRole("button", { name: "Fermer la notification" })).toHaveFocus();
@@ -185,9 +185,41 @@ describe("Toaster", () => {
     expect(undo).toHaveFocus();
     // Échap on the toast dismisses it, not the dialog; focus goes back into the dialog.
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("region")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(screen.getByRole("alertdialog")).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it("a click on a toast is not an outside click for the dialog under it", () => {
+    render(<Shell />);
+    act(() => void toast.success("Fait"));
+    const outside = vi.fn();
+    document.addEventListener("pointerdown", outside);
+    fireEvent.pointerDown(screen.getByText("Fait", { selector: "p" }));
+    document.removeEventListener("pointerdown", outside);
+    expect(outside).not.toHaveBeenCalled();
+  });
+
+  it("a toast fades out in its place before it goes; the region is a live region the modal lock keeps", async () => {
+    render(<Shell />);
+    let id = "";
+    act(() => {
+      id = toast.success("Fait");
+    });
+    expect(screen.getByRole("region")).toHaveAttribute("aria-live", "off");
+    act(() => toast.dismiss(id));
+    expect(screen.getByText("Fait", { selector: "p" }).closest("li")).toHaveAttribute("inert");
+    await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
+  });
+
+  it("closing with the keyboard hands focus back and resumes the countdown", async () => {
+    const user = userEvent.setup();
+    render(<Shell />);
+    act(() => void toast.success("Un"));
+    act(() => void toast.success("Deux"));
+    chord();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(areToastsPaused()).toBe(false));
   });
 
   it("Échap elsewhere does not touch the toasts", async () => {

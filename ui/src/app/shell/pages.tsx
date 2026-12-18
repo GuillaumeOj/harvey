@@ -36,7 +36,7 @@ export function PlaceholderPage({ titleKey }: { titleKey: MessageKey }) {
   const title = t(titleKey);
   useDocumentTitle(title);
   return (
-    <div className="flex min-h-full flex-col px-6 pt-8">
+    <div className="flex min-h-full flex-col p-6">
       {/* Focused after a navigation (shell-ux.md §5.2): tabIndex -1, no outline on programmatic focus. */}
       <h1 tabIndex={-1} className="titre-page text-foreground outline-none">
         {title}

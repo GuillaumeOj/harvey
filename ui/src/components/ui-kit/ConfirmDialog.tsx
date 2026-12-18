@@ -1,5 +1,6 @@
 import { CircleAlert, LoaderCircle } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useModalOpen } from "@/app/shortcuts";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -48,6 +49,7 @@ export function ConfirmDialog({
   tone = "destructive",
   onConfirm,
 }: ConfirmDialogProps) {
+  useModalOpen(open);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
@@ -133,7 +135,7 @@ export function ConfirmDialog({
             <Button
               ref={cancelRef}
               variant="outline"
-              className={SECONDARY_BUTTON}
+              className={`${SECONDARY_BUTTON} aria-disabled:opacity-50`}
               aria-disabled={busy || undefined}
               onClick={(event) => busy && event.preventDefault()}
             >

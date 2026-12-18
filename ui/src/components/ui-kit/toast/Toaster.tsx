@@ -44,7 +44,18 @@ function Seconds({ id }: { id: string }) {
   );
 }
 
-function ToastView({ item, paused }: { item: ToastItem; paused: boolean }) {
+function ToastView({
+  item,
+  paused,
+  leaving,
+  onRemove,
+}: {
+  item: ToastItem;
+  paused: boolean;
+  leaving: boolean;
+  /** Called before a button removes its toast: focus must leave first or it drops on the body. */
+  onRemove: () => void;
+}) {
   const { Icon, className: iconClass } = ICONS[item.kind];
   const [message, ...detail] = item.message.split("\n");
   const isUndo = item.kind === "undo";
@@ -52,7 +63,11 @@ function ToastView({ item, paused }: { item: ToastItem; paused: boolean }) {
     <li
       data-toast-kind={item.kind}
       data-toast-id={item.id}
-      className="group relative flex items-start gap-3 overflow-hidden rounded-(--rayon-moyen) border border-border bg-card py-3 pr-3 pl-4 shadow-flottant motion-safe:animate-[toast-in_var(--duree)_ease-out]"
+      {...(leaving && { inert: true, "aria-hidden": true })}
+      className={cn(
+        "group relative flex items-start gap-3 overflow-hidden rounded-(--rayon-moyen) border border-border bg-card py-3 pr-3 pl-4 shadow-flottant motion-safe:animate-[toast-in_var(--duree)_ease-out]",
+        leaving && "pointer-events-none opacity-0 transition-opacity duration-100",
+      )}
     >
       <span className="flex h-5 shrink-0 items-center">
         <Icon className={cn("size-[1rem]", iconClass)} aria-hidden="true" />
@@ -66,7 +81,10 @@ function ToastView({ item, paused }: { item: ToastItem; paused: boolean }) {
         <button
           type="button"
           data-toast-action=""
-          onClick={() => void runUndo(item.id)}
+          onClick={() => {
+            onRemove();
+            void runUndo(item.id);
+          }}
           className={cn(TEXT_BUTTON, "h-5 shrink-0")}
         >
           {t("toast.undo")}
@@ -76,7 +94,10 @@ function ToastView({ item, paused }: { item: ToastItem; paused: boolean }) {
         type="button"
         data-toast-close=""
         aria-label={t("toast.close")}
-        onClick={() => toast.dismiss(item.id)}
+        onClick={() => {
+          onRemove();
+          toast.dismiss(item.id);
+        }}
         className={cn(
           "flex size-5 shrink-0 items-center justify-center rounded-(--rayon-petit) text-muted-foreground hover:text-foreground",
           item.kind !== "error" &&
@@ -121,7 +142,7 @@ export function Toaster() {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [backgrounded, setBackgrounded] = useState(() => !document.hasFocus());
-  const [announced, setAnnounced] = useState("");
+  const [announced, setAnnounced] = useState({ text: "", n: 0 });
   const seen = useRef(new Set<string>());
   const paused = hovered || focused || backgrounded;
 
@@ -156,7 +177,7 @@ export function Toaster() {
   useEffect(() => {
     const fresh = toasts.filter((item) => !seen.current.has(item.id));
     for (const item of toasts) seen.current.add(item.id);
-    if (fresh.length > 0) setAnnounced(fresh.map(announcement).join(" "));
+    if (fresh.length > 0) setAnnounced((prev) => ({ text: fresh.map(announcement).join(" "), n: prev.n + 1 }));
   }, [toasts]);
 
   // A modal's focus trap pulls focus back to the dialog; focus moving into the viewport is not its business. These
@@ -170,19 +191,52 @@ export function Toaster() {
     const onFocusOut = (event: FocusEvent) => {
       if (inViewport(event.relatedTarget)) event.stopImmediatePropagation();
     };
+    // A click on a toast is not an outside click for the dialog under it.
+    const onPointerDown = (event: PointerEvent) => {
+      if (inViewport(event.target)) event.stopImmediatePropagation();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);
     return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("focusout", onFocusOut);
     };
   }, []);
+
+  // A removed toast fades out for 100 ms (kit-ux.md §3.1) in the place it had, then goes.
+  const [displayed, setDisplayed] = useState(() => toasts.map((item) => ({ item, leaving: false })));
+  const displayedRef = useRef(displayed);
+  displayedRef.current = displayed;
+  useEffect(() => {
+    const prev = displayedRef.current;
+    const live = (id: string) => toasts.some((toastItem) => toastItem.id === id);
+    const next = toasts.map((item) => ({ item, leaving: false }));
+    // What just left, and what is still leaving, stay where they were.
+    const gone = prev.filter((entry) => !live(entry.item.id));
+    for (const entry of gone) {
+      next.splice(Math.min(prev.indexOf(entry), next.length), 0, { item: entry.item, leaving: true });
+    }
+    setDisplayed(next);
+    const fresh = gone.filter((entry) => !entry.leaving).map((entry) => entry.item.id);
+    if (fresh.length === 0) return;
+    // Not cleared on the next change: each leaving toast has its own timer to finish.
+    setTimeout(
+      () => setDisplayed((now) => now.filter((entry) => !(entry.leaving && fresh.includes(entry.item.id)))),
+      100,
+    );
+  }, [toasts]);
 
   const restoreFocus = useCallback(() => {
     const target = returnTo.current?.isConnected ? returnTo.current : fallbackFocus();
     returnTo.current = null;
     target?.focus();
   }, []);
+
+  const focusOutOfToast = useCallback(() => {
+    if (viewportRef.current?.contains(document.activeElement)) restoreFocus();
+  }, [restoreFocus]);
 
   // Échap on a focused toast dismisses it and nothing else. A modal's own Échap listens on `document` in the capture
   // phase, so this one sits on `window` and ends the event before it gets there.
@@ -216,11 +270,15 @@ export function Toaster() {
   return (
     <>
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-        {announced}
+        {/* The same text twice in a row is only spoken again if the node changes. */}
+        {announced.text}
+        {announced.n % 2 === 0 ? "" : "\u00a0"}
       </div>
-      {toasts.length > 0 && (
+      {displayed.length > 0 && (
         <section
           aria-label={t("toast.region", { chord: chordOf("toasts") })}
+          // A live region (off: the announcer speaks) is kept out of a modal's aria-hidden lock.
+          aria-live="off"
           className="pointer-events-auto fixed top-[calc(var(--coque-barre-outils-hauteur)+16px)] right-4 z-[60] w-(--kit-toast-largeur) max-w-[90vw]"
           onPointerEnter={() => setHovered(true)}
           onPointerLeave={() => setHovered(false)}
@@ -230,8 +288,8 @@ export function Toaster() {
           }}
         >
           <ol ref={viewportRef} className="flex list-none flex-col gap-2 p-0">
-            {toasts.map((item) => (
-              <ToastView key={item.id} item={item} paused={paused} />
+            {displayed.map(({ item, leaving }) => (
+              <ToastView key={item.id} item={item} paused={paused} leaving={leaving} onRemove={focusOutOfToast} />
             ))}
           </ol>
         </section>

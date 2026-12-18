@@ -36,6 +36,11 @@ export const ILLUSTRATIONS: Record<EmptyIllustration, string> = {
   recherche,
 };
 
+/** Quoted: a production build inlines the SVG as a data URI that holds single quotes, which unquoted ends the `url()`. */
+export function maskUrl(illustration: EmptyIllustration): string {
+  return `url("${ILLUSTRATIONS[illustration]}")`;
+}
+
 export interface EmptyStateProps {
   /** Absent: no drawing and no spacer (« Bientôt disponible »). */
   illustration?: EmptyIllustration;
@@ -57,7 +62,7 @@ export function EmptyState({ illustration, title, text, action }: EmptyStateProp
             aria-hidden="true"
             data-illustration={illustration}
             className="size-(--kit-illustration) bg-muted-foreground mask-(--illustration) mask-contain mask-center mask-no-repeat"
-            style={{ "--illustration": `url(${ILLUSTRATIONS[illustration]})` } as CSSProperties}
+            style={{ "--illustration": maskUrl(illustration) } as CSSProperties}
           />
           <div aria-hidden="true" className="h-2" />
         </>
