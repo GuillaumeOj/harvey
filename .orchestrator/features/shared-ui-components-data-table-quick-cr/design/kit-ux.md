@@ -2,9 +2,9 @@
 
 Input to `ui` (frames) and `front` (behaviour). Sources: `ux-brief.md`, `spec.md` (decisions 3, 6, 7, 8, 9, 10, 12, 14),
 `api-contract.md`, `shell-ux.md` (#40, same conventions), SPEC §8.1, §9.2, §9.3, NFR-05, NFR-07. Everything is a decision
-unless marked *proposal for ui* (a size or token `ui` may adjust once drawn). No spec decision is changed, except one
-refinement of decision 6: `Échap` in the search field first clears its text and only then leaves the field (§1.9); the
-only choice the spec left to `ux` and that moves is the toast hotkey (§3.4). A few **optional props** are added to the
+unless marked *proposal for ui* (a size or token `ui` may adjust once drawn). No spec decision is changed, with two
+exceptions: the toast hotkey, which the spec left to `ux` (§3.4), and a refinement of decision 6, `Échap` in the search
+field first clears its text and only then leaves the field (§1.9). A few **optional props** are added to the
 contract (§9), all backward compatible.
 
 ## 0. Answers to the brief's open questions
