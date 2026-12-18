@@ -404,12 +404,11 @@
   & .tableWrapper {
     padding: 0 0 var(--bn-table-widget-size);
   }
-  /* The column's width until a column is resized: then the widths the user dragged (`colwidth`) hold. */
-  & table:not(:has([colwidth])) {
-    /* biome-ignore lint/complexity/noImportantStyles: BlockNote sets `width: auto !important` on the table */
-    width: 100% !important;
-  }
+  /* At least the column's width (BlockNote keeps `width: auto`): a resized column keeps its width, the others share
+     the rest, so the table never snaps narrower when a drag ends. */
   & table {
+    /* biome-ignore lint/complexity/noImportantStyles: prosemirror-tables writes the columns' sum as an inline min-width */
+    min-width: 100% !important;
     border-collapse: separate;
     border-spacing: 0;
     border: var(--editor-trait-fin) solid var(--surface-bordure);

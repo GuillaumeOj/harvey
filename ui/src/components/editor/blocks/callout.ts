@@ -8,6 +8,7 @@
  * bubbling `harvey:announce` event that `RichTextEditor` turns into a live-region message.
  */
 import { createBlockSpec } from "@blocknote/core";
+import { ReadOnlyExtension } from "@blocknote/core/extensions";
 import { harveyFr } from "../locale/fr";
 
 export const CALLOUT_VARIANTS = ["info", "warning", "success", "error"] as const;
@@ -197,12 +198,25 @@ export const createCalloutBlock = createBlockSpec(
         if (!editor.isEditable) close(false);
       };
       syncEditable();
+      // An editability change does not re-render the block: follow it, so the button is never left (dis)abled.
+      const stopSyncing = editor.getExtension(ReadOnlyExtension)?.store.subscribe(syncEditable);
 
-      return {
+      // The icon button and its menu are UI, not content. ProseMirror must not handle their events (↩ on a menu item
+      // would split the block instead of choosing), nor redraw the block when they change (the open menu would go).
+      const isControl = (target: EventTarget | null) =>
+        target instanceof Node && (button.contains(target) || menu?.contains(target) === true);
+      const view = {
         dom,
         contentDOM,
-        destroy: () => close(false),
+        stopEvent: (event: Event) => isControl(event.target),
+        ignoreMutation: (mutation: { type: string; target: Node }) =>
+          mutation.type !== "selection" && !contentDOM.contains(mutation.target),
+        destroy: () => {
+          stopSyncing?.();
+          close(false);
+        },
       };
+      return view;
     },
     parse: (element) => {
       if (!element.classList.contains(CALLOUT_CLASS)) return undefined;

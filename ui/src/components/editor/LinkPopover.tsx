@@ -74,8 +74,9 @@ export function LinkPopover() {
     setError(false);
     setValue(at?.href ?? "");
     setState(at ? { mode: "edit", range: at } : { mode: "create" });
-    // The field takes the focus once rendered (create); in edit mode the caret stays in the text.
-    if (!at) queueMicrotask(() => input.current?.focus());
+    // Asked for (⌘K, the Lien button): the field takes the focus once rendered, in edit mode too, so the keyboard
+    // reaches the URL, Ouvrir and Supprimer (ux-notes §5). Only the caret entering a link leaves it in the text.
+    queueMicrotask(() => input.current?.focus());
   }, [editor, place]);
 
   // ⌘K / the Lien button open it; the caret entering a link opens it in edit mode.

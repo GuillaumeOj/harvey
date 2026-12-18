@@ -130,9 +130,13 @@ export function RichTextEditor(props: RichTextEditorProps) {
     {
       ...createEditorOptions({
         onSanitised: (removed) => {
-          const text = pasteNoticeText(removed);
-          setNotice(text ? { text } : null);
-          if (text) announce.current(text);
+          // After the transaction that inserts the paste or drop: a drop's HTML is sanitised before ProseMirror
+          // dispatches it, and that change's `onChange` clears the notice.
+          queueMicrotask(() => {
+            const text = pasteNoticeText(removed);
+            setNotice(text ? { text } : null);
+            if (text) announce.current(text);
+          });
         },
         onLinkRejected: () => announce.current(harveyFr.link.notAllowed),
         onLinkClick: (event, href) => {
@@ -267,9 +271,15 @@ export function RichTextEditor(props: RichTextEditorProps) {
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+    // This editor's: inside its root, or in an editor portal (outside every root). Another editor is not this one.
+    const isOwn = (target: EventTarget | null) => {
+      if (!(target instanceof Node)) return false;
+      if (root.contains(target)) return true;
+      const element = target instanceof Element ? target : target.parentElement;
+      return isInsideEditor(target) && !element?.closest(".harvey-editor");
+    };
     const onFocusOut = (event: FocusEvent) => {
-      const next = event.relatedTarget;
-      if (isInsideEditor(next) || (next instanceof Node && root.contains(next))) return;
+      if (isOwn(event.relatedTarget)) return;
       latest.current.onBlur?.();
     };
     // Blocks (the callout) announce through a bubbling event, since they know nothing of the live region.
@@ -292,7 +302,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
     // `data-dragging` while a drag that started in the editor is going on: the source block is dimmed only then.
     const doc = root.ownerDocument;
     const onDragStart = (event: DragEvent) => {
-      if (isInsideEditor(event.target)) root.setAttribute("data-dragging", "");
+      if (isOwn(event.target)) root.setAttribute("data-dragging", "");
     };
     const onDragEnd = () => root.removeAttribute("data-dragging");
     doc.addEventListener("dragstart", onDragStart);

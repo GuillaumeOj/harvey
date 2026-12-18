@@ -146,6 +146,17 @@ describe("LinkPopover", () => {
     expect(openLink).toHaveBeenCalledWith("https://a.test");
   });
 
+  it("⌘K in a link opens edit mode with the focus in its field, so the keyboard reaches the actions", async () => {
+    const { select, cmdK, pm } = await setup(linked);
+    select(11);
+    expect(pm.hasFocus()).toBe(true);
+    cmdK();
+    await act(async () => {});
+    const field = screen.getByRole("textbox", { name: "Lien" }) as HTMLInputElement;
+    expect(field.value).toBe("https://a.test");
+    expect(document.activeElement).toBe(field);
+  });
+
   it("changes the URL of an existing link", async () => {
     const { select, onChange } = await setup(linked);
     select(11);
