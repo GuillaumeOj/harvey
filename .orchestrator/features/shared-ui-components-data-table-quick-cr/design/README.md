@@ -32,7 +32,9 @@ page does not depend on another feature's page.
 Kit components on the page (variants in brackets): `Checkbox` [off, on, mixed], `Switch` [off, on], `Radio` [off, on],
 `Button` [primary, secondary, ghost, destructive, text; primary/secondary with icon], `Icon button`, `Keycap`,
 `Status badge` [10 colours × tableau/detail × actif/inactif], `Table row` [rest, hover, focused, selected,
-selected+focused, archived, archived+selected]. Frames use instances of them.
+selected+focused, archived, archived+selected]. Frames use instances of them. Three kinds of buttons are detached instances,
+named so in the layer list: the spinner buttons (« Création… », busy « Supprimer définitivement »), which add a child, and the
+20 px-tall « Annuler » text button in toasts.
 
 ## New tokens (`brand/tokens.json`, regenerated; `bun brand/build-tokens.ts --check` passes)
 
@@ -73,9 +75,26 @@ selected+focused, archived, archived+selected]. Frames use instances of them.
 | `kit-09-table-all-archived-{light,dark}.png` | Everything archived and the switch off: « Aucun élément actif » + « Afficher les archivés » |
 | `kit-10-table-error-{light,dark}.png` | Load error: toolbar dimmed, alert icon, « Impossible de charger la liste », detail, « Réessayer » |
 | `kit-11-table-long-content-scrolled-{light,dark}.png` | Long list scrolled 22 px (header shadow, overlay scrollbar), truncated Nom and Domaine cells, tooltip under the hovered Nom cell |
+| `kit-12-modal-empty-{light,dark}.png` | « Nouveau client » quick-create, empty, focus on Nom, Statut preselected (« Actif ») |
+| `kit-13-modal-filled-{light,dark}.png` | Filled, focus in the Note slot so the first hint reads `⌘↩` Créer |
+| `kit-14-modal-errors-{light,dark}.png` | After a failed submit: Nom required + invalid e-mail, focus (ring) on Nom |
+| `kit-15-modal-submitting-{light,dark}.png` | Locked: fields dimmed, « Annuler » and × dimmed (aria-disabled), « Création… » with spinner |
+| `kit-16-modal-server-error-{light,dark}.png` | Server error banner at the top of the body, values kept, focus on « Créer » |
+| `kit-17-modal-discard-confirm-{light,dark}.png` | Dirty form closed: neutral confirm « Abandonner la saisie ? » above the modal, focus on « Continuer la saisie » |
+| `kit-20-toasts-types-{light,dark}.png` | Success, info, error (× always), undo with countdown (hovered, × shown), undo focused via ⌥⌘T, reduced-motion « 5 s », « Archivage annulé », undo failed with detail, long wrapping message |
+| `kit-21-toasts-stacked-{light,dark}.png` | Three toasts top-right of the content, newest (undo) on top |
+| `kit-30-confirm-default-{light,dark}.png` | « Supprimer ce client ? » over the page, focus on « Annuler » |
+| `kit-31-confirm-states-{light,dark}.png` | Busy, error, typed (empty → button disabled; matched « société durand » → enabled), neutral tone |
+| `kit-40-form-fields-{light,dark}.png` | Text, date, time, money, duration, select, ref picker × rest, focus, filled, error, disabled, read-only |
+| `kit-41-form-misc-{light,dark}.png` | Counter from 80 %, too-long paste, RichTextSlot rest/focus/error, toggles, radio groups (vertical, horizontal + error), select with no options, select popover open, ref picker with its current value deactivated, future calendar popover sketch on DateField |
+| `kit-50-status-badges-{light,dark}.png` | 10 list colours × table / detail × active / inactive, plus the picker's dot + label |
 
 The frames show the content area (1000 px wide, the window minus the expanded sidebar at a 1240 px window), 24 px
-padding (`p-6`), page header « Clients » + « Nouveau client »; the shell itself is #40's.
+padding (`p-6`), page header « Clients » + « Nouveau client »; the shell itself is #40's. Specimen sheets (20, 31, 40, 41, 50) are
+not screens: they lay states side by side on `bg-background`.
+
+Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200 % it is the same frame scaled; the modal stays
+30 rem wide (proportionally larger, capped at 90 % of the window) and its body scrolls under a fixed header and footer.
 
 ## Data table
 
@@ -105,6 +124,70 @@ padding (`p-6`), page header « Clients » + « Nouveau client »; the shell its
 | Compact empty block | centred in the grid body: `titre-carte`, `corps text-muted-foreground`, 4 px, secondary button | Error variant adds `circle-alert` 24 `text-destructive` above |
 | EmptyState (no data) | `max-w-112 mx-auto flex flex-col items-center gap-2 text-center`, centre a little above the middle (`pb-15`) | Illustration box `size-(--kit-illustration)` (#265 fills it), 8 px, `titre-section`, text `corps text-muted-foreground` max 28 rem, 8 px, primary button with `plus` |
 | Tooltip (truncated cell) | as #40: `bg-foreground text-background corps-fort h-7 px-2 rounded-(--rayon-petit) shadow-(--ombre-flottant)` | 600 ms on hover, anchored under the cell, 4 px off |
+
+## Quick-create modal
+
+| Element | Class / token | Notes |
+|---------|---------------|-------|
+| Scrim | `bg-(--translucide-voile)` over the whole window | Toasts stay above it |
+| Dialog | `w-(--kit-modale-largeur) max-w-[90vw] max-h-[85vh] rounded-(--rayon-grand) border border-border bg-card shadow-(--ombre-flottant)`, centred | Entrance fade + 4 px rise, `--duree` |
+| Header | `pt-4 pr-4 pb-2 pl-6 flex items-center`; title `titre-section` (`h2`); close = #40 icon button 32 px with `x` 16 | × last in DOM |
+| Body | `px-6 pt-2 pb-6 flex flex-col gap-4`, scrolls | Single column of form-kit fields, full width (432) |
+| Server banner | `rounded-(--rayon-petit) bg-(--statut-erreur-fond) p-3 gap-2`, `circle-alert` 16 `text-destructive`, text `corps text-foreground` | `role="alert"`, first child of the body |
+| Footer | `px-6 py-4 border-t border-surface-separateur flex items-center gap-2` | Leading hints: keycap (as the search ⌘F keycap) + `corps text-muted-foreground`, 4 px inside, 16 px between hints; trailing « Annuler » secondary, « Créer » primary |
+| Submitting | inputs `opacity-60` (read-only), « Annuler » and × `opacity-50` (aria-disabled), « Créer » → `loader-circle` 16 spinning + « Création… » | Same button width is not required |
+| Focus on a button | `outline-2 outline-offset-2 outline-ring` (drawn as a 2 px outside stroke) | As every focus ring in #40 |
+
+## Toasts
+
+| Element | Class / token | Notes |
+|---------|---------------|-------|
+| Viewport | `fixed top-[calc(var(--coque-barre-outils-hauteur)+16px)] right-4 flex flex-col gap-2 w-(--kit-toast-largeur) max-w-[90vw]` | Newest first; max 3 |
+| Toast | `rounded-(--rayon-moyen) border border-border bg-card shadow-(--ombre-flottant) py-3 pr-3 pl-4 flex gap-3 items-start overflow-hidden relative` | Min height 44 |
+| Icon | 16 in a 20 px tall box (aligned to the first line): success `circle-check text-(--statut-succes)`, error `circle-alert text-destructive`, info `info text-(--statut-info)` | Shape differs per type |
+| Message | `corps text-foreground flex-1`, wraps, max 4 lines; detail line `corps text-muted-foreground` | Never truncated |
+| Annuler | text button `text-primary corps-fort h-5 px-1` | |
+| Close | 20 px, `rounded-(--rayon-petit)`, `x` 14 `text-muted-foreground` | Hover / focus only, always on error |
+| Countdown | track `absolute inset-x-0 bottom-0 h-0.5 bg-surface-separateur`, bar `bg-primary` scaling from the left (`origin-left`, `scale-x` → 0) | Reduced motion: no bar, « 5 s » `corps text-muted-foreground tabular-nums` before Annuler |
+
+## Confirm dialog
+
+| Element | Class / token | Notes |
+|---------|---------------|-------|
+| Dialog | `w-(--kit-confirmation-largeur)`, same box as the modal, no close button, no footer hairline | `role="alertdialog"` |
+| Body | consequences `corps text-foreground`; typed label `14 px medium` + 36 px field (focus ring shown since it has initial focus) | 16 px gaps |
+| Inline error | `circle-alert` 16 + `corps text-destructive`, `gap-2` | Under the consequences |
+| Buttons | « Annuler » secondary then destructive `bg-destructive text-primary-foreground` (« Supprimer définitivement »); neutral tone uses primary | Disabled (typed, no match): `opacity-50`; busy: spinner before the label, « Annuler » `opacity-50` |
+
+## Form kit
+
+| Element | Class / token | Notes |
+|---------|---------------|-------|
+| Field | `flex flex-col gap-1` | Label → control → help row → error row |
+| Label | 14 px / 20 medium (`text-sm font-medium`) `text-foreground`; « (facultatif) » 14 px regular `text-muted-foreground`, 4 px after | |
+| Control | `h-(--kit-champ-hauteur) rounded-(--rayon-petit) border border-input bg-card px-3 gap-2 corps` | Value `text-foreground`, one line, ellipsis; placeholder `text-muted-foreground` |
+| Focus | `border-ring` 2 px (drawn); in code `outline-2 outline-ring outline-offset-0` | |
+| Error | `border-destructive`; error row `circle-alert` 14 + `corps text-destructive`, `gap-1` | Focused + error: ring outside the red border (frame 14) |
+| Disabled | whole field `opacity-50` | |
+| Read-only | `border-transparent bg-muted` (`surface/barre-laterale`), text `text-foreground`; selects lose the chevron | |
+| Help row | `corps text-muted-foreground`; counter `tabular-nums` at the trailing edge | |
+| Money / duration | `text-right tabular-nums`; `€` suffix `text-muted-foreground` inside the trailing padding | |
+| Select / ref trigger | control + `chevron-down` 16 `text-muted-foreground` at the end; ref adds the 8 px dot `bg-(--liste-<c>)` before the label; inactive current value: « désactivé » `corps italic text-muted-foreground` after the label | |
+| Popover list | `rounded-(--rayon-moyen) border border-border bg-popover p-1 shadow-(--ombre-flottant)`, options `h-8 px-2 rounded-(--rayon-petit) gap-2`, highlighted `bg-accent text-accent-foreground`, current `check` 16 `text-primary` at the end | |
+| RichTextSlot | bordered like a control, `min-h-30` (drawn 96 in the modal, 120 alone), `px-3 py-2`, stand-in « Éditeur de texte » muted | |
+| ToggleField | Switch 32 × 18 then label 14 px medium, help below it, `gap-2` | |
+| RadioGroupField | legend like a label; options 28 px, radio 16 + `corps`, `gap-2`; vertical `gap-1`, horizontal `gap-4` | |
+| Radio | `size-(--kit-case) rounded-full border border-input bg-card`; on: `border-primary bg-primary` + 6 px dot `bg-primary-foreground` | |
+| Switch | track 32 × 18 `rounded-full`, off `bg-input`, on `bg-primary`; knob 14 `bg-card` + small shadow | |
+
+## Status badge
+
+| Element | Class / token | Notes |
+|---------|---------------|-------|
+| Table size | `h-(--kit-pastille-hauteur) px-2 rounded-full border border-(--liste-<c>) bg-(--liste-<c>-fond) text-(--liste-<c>) text-xs font-medium max-w-56 truncate` | 12 px / 16 |
+| Detail size | `h-(--kit-pastille-hauteur-detail) px-3 …` 14 px medium | |
+| Inactive | `border-dashed bg-muted`; detail adds « · désactivé » `italic text-muted-foreground`; table: `sr-only` « désactivé » | |
+| Picker chip | 8 px dot `rounded-full bg-(--liste-<c>)` + label `corps` | |
 
 ## Contrast (WCAG 2.1 AA), computed from `brand/tokens.json`
 
