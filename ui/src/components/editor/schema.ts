@@ -103,6 +103,17 @@ const styleSpecs = defaultStyleSpecs as unknown as {
   [K in keyof DefaultStyleSpecs]: StyleSpec<DefaultStyleSpecs[K]["config"]>;
 };
 
+const codeBlockSpec = createCodeBlockSpec({ defaultLanguage: "text", supportedLanguages: CODE_LANGUAGES });
+
+/**
+ * The code block with its allowed languages in its `propSchema`: BlockNote's node view throws on an unknown one, and
+ * the prop guard and the load-time sanitiser read `values` like for every other enum prop.
+ */
+const codeBlock = {
+  ...codeBlockSpec,
+  config: { ...codeBlockSpec.config, propSchema: { language: { default: "text", values: CODE_LANGUAGE_KEYS } } },
+} as unknown as typeof codeBlockSpec;
+
 /** The block specs of the schema, in the order of spec §3.3; built once and shared by every schema. */
 const BLOCK_SPECS = {
   paragraph,
@@ -113,7 +124,7 @@ const BLOCK_SPECS = {
   toggleListItem,
   quote,
   callout: createCalloutBlock(),
-  codeBlock: createCodeBlockSpec({ defaultLanguage: "text", supportedLanguages: CODE_LANGUAGES }),
+  codeBlock,
   table,
   divider,
 };

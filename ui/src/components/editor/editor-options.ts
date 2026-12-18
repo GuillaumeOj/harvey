@@ -6,7 +6,7 @@ import { createLinkGuard, isValidLinkValue } from "./links";
 import { blockNoteFr } from "./locale/fr";
 import { createPasteGuard, createPasteHandler, type OnSanitised } from "./paste/handler";
 import { createPropGuard } from "./prop-guard";
-import { CODE_LANGUAGE_KEYS, harveySchema } from "./schema";
+import { harveySchema } from "./schema";
 
 export type EditorOptionsHandlers = {
   /** After every sanitised paste or HTML drop, with what was removed (for the paste notice). */
@@ -36,8 +36,7 @@ export function createEditorOptions(handlers: EditorOptionsHandlers = {}) {
       createPasteGuard(handlers.onSanitised),
       createLinkGuard(handlers.onLinkRejected),
       // Props outside their values (a forged `data-variant`, `data-level`) go back to their default.
-      // An unknown code language (forged `data-language`, "```pirate ", the API) would make the node view throw.
-      createPropGuard(harveySchema.blockSchema, { codeBlock: { language: CODE_LANGUAGE_KEYS } }),
+      createPropGuard(harveySchema.blockSchema),
     ],
   };
 }
