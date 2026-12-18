@@ -3,6 +3,7 @@ import { fileURLToPath, URL } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { forbidSpikeModules } from "./scripts/forbid-spike-modules";
 
 // Date formatting tests assume the cabinet's zone (DST included); fixed before vitest forks its workers.
 process.env.TZ = "Europe/Paris";
@@ -25,7 +26,8 @@ function blocknoteVersions(): Record<string, string> {
 // `--mode spike` (spike #29) also builds the dev-only BlockNote screen `spike/editor.html` into `dist-spike/`;
 // the default build inputs are `index.html` and `settings.html`.
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss()],
+  // The production bundle must not contain a module of `ui/spike/` (the `spike` mode builds it on purpose).
+  plugins: [react(), tailwindcss(), ...(mode === "spike" ? [] : [forbidSpikeModules(here("./spike"))])],
   resolve: {
     alias: { "@": here("./src") },
   },
