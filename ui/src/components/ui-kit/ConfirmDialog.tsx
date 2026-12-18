@@ -1,0 +1,157 @@
+import { CircleAlert, LoaderCircle } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { t } from "@/i18n";
+import { formatAppError } from "@/lib/errors";
+import { DESTRUCTIVE_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON } from "./buttons";
+
+/** Trimmed, spaces collapsed, accents and case ignored: « societe  durand » confirms « Société Durand » (kit-ux.md §4.3). */
+export function normalizeConfirmText(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim().toLocaleLowerCase("fr");
+}
+
+export interface ConfirmDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  /** What is lost and that it cannot be undone. */
+  consequences: ReactNode;
+  confirmLabel: string;
+  /** The typed-confirmation variant: the button stays disabled until this text is typed. */
+  confirmText?: string;
+  /** Default « Annuler ». */
+  cancelLabel?: string;
+  /** `neutral` for a confirmation that destroys nothing (« Abandonner la saisie ? »). Default `destructive`. */
+  tone?: "destructive" | "neutral";
+  /** Busy while pending; a rejection keeps the dialog open with the error under the consequences. */
+  onConfirm: () => void | Promise<void>;
+}
+
+/** The confirmation of a destructive action (`role="alertdialog"`, kit-ux.md §4). Initial focus is « Annuler ». */
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  consequences,
+  confirmLabel,
+  confirmText,
+  cancelLabel,
+  tone = "destructive",
+  onConfirm,
+}: ConfirmDialogProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const fieldRef = useRef<HTMLInputElement>(null);
+  const typedRequired = confirmText !== undefined;
+  const matched = !typedRequired || normalizeConfirmText(typed) === normalizeConfirmText(confirmText);
+
+  // Cleared on each opening.
+  useEffect(() => {
+    if (open) {
+      setTyped("");
+      setError(null);
+    }
+  }, [open]);
+
+  const confirm = async () => {
+    if (busy || !matched) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onConfirm();
+      onOpenChange(false);
+    } catch (reason) {
+      setError(formatAppError(reason));
+      cancelRef.current?.focus();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const close = (next: boolean) => {
+    if (!next && busy) return;
+    onOpenChange(next);
+  };
+
+  return (
+    <AlertDialog open={open} onOpenChange={close}>
+      <AlertDialogContent
+        onOverlayClick={() => close(false)}
+        onEscapeKeyDown={(event) => busy && event.preventDefault()}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (typedRequired ? fieldRef : cancelRef).current?.focus();
+        }}
+      >
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription asChild>
+          <div className="flex flex-col gap-4">
+            {consequences}
+            {error && (
+              <p role="alert" className="flex items-start gap-2 corps text-destructive">
+                <CircleAlert className="mt-0.5 size-[1rem] shrink-0" aria-hidden="true" />
+                {error}
+              </p>
+            )}
+          </div>
+        </AlertDialogDescription>
+        {typedRequired && (
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="confirm-typed">{t("confirm.typed.label", { text: confirmText })}</Label>
+            <Input
+              id="confirm-typed"
+              ref={fieldRef}
+              value={typed}
+              autoComplete="off"
+              spellCheck={false}
+              readOnly={busy}
+              onChange={(event) => setTyped(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                void confirm();
+              }}
+            />
+            <span role="status" className="sr-only">
+              {matched ? t("confirm.typed.ready", { label: confirmLabel }) : ""}
+            </span>
+          </div>
+        )}
+        <div className="flex justify-end gap-2">
+          <AlertDialogCancel asChild>
+            <Button
+              ref={cancelRef}
+              variant="outline"
+              className={SECONDARY_BUTTON}
+              aria-disabled={busy || undefined}
+              onClick={(event) => busy && event.preventDefault()}
+            >
+              {cancelLabel ?? t("confirm.cancel")}
+            </Button>
+          </AlertDialogCancel>
+          <Button
+            className={tone === "neutral" ? PRIMARY_BUTTON : DESTRUCTIVE_BUTTON}
+            disabled={!matched}
+            aria-busy={busy || undefined}
+            aria-disabled={busy || undefined}
+            onClick={() => void confirm()}
+          >
+            {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+            {confirmLabel}
+          </Button>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
