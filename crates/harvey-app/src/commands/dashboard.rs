@@ -15,11 +15,13 @@ use crate::startup::Startup;
 pub async fn dashboard_get(startup: State<'_, Startup>) -> Result<Dashboard, AppError> {
     let service = DashboardService::new(startup.services().await?.ctx());
     let started = Instant::now();
-    let dashboard = service.get(service.today()).await?;
+    let result = service.get(service.today()).await;
+    // Logged on failure too, so a slow `Storage` error can be measured.
     tracing::debug!(
         elapsed_ms = started.elapsed().as_millis(),
-        failed = dashboard.failed.len(),
+        ok = result.is_ok(),
+        failed = result.as_ref().map_or(0, |d| d.failed.len()),
         "dashboard_get"
     );
-    Ok(dashboard)
+    Ok(result?)
 }

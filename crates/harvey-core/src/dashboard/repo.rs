@@ -7,7 +7,8 @@ use sqlx::SqliteConnection;
 use super::Welcome;
 use crate::{CoreError, LocalDate, UtcInstant};
 
-/// What every section query may need: the day and the instant of the request, from the same clock reading.
+/// What every section query may need: the day the caller asked for and the instant `get` started. The two are not
+/// one clock reading (`today` comes from the caller), so near local midnight they can name different days.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DashboardQuery {
     /// Today in the system time zone.
