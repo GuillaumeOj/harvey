@@ -148,10 +148,11 @@ export function AppShell() {
   return (
     <TooltipProvider>
       <div ref={shellRef} data-app-shell className="flex h-screen overflow-hidden text-foreground">
+        {/* Shown at x 84, right of the native traffic lights (x 16 → 68) that would otherwise cover its label. */}
         <button
           type="button"
           onClick={focusHeading}
-          className={`corps-fort sr-only rounded-(--rayon-petit) bg-background px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 ${FOCUS_RING}`}
+          className={`corps-fort sr-only rounded-(--rayon-petit) bg-background px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-[84px] focus:z-50 ${FOCUS_RING}`}
         >
           {t("a11y.skip_to_content")}
         </button>
