@@ -28,11 +28,13 @@ function currentFocus(): HTMLElement | null {
 export function useShellDialog() {
   const [open, setOpenState] = useState(false);
   const returnTo = useRef<HTMLElement | null>(null);
+  // Mirrors `open` for the opening check: a state updater must stay pure (React may run it twice, or during render,
+  // when the focused element is no longer the one that asked to open).
+  const isOpen = useRef(false);
   const setOpen = useCallback((next: boolean, opener?: HTMLElement) => {
-    setOpenState((was) => {
-      if (next && !was) returnTo.current = opener ?? currentFocus();
-      return next;
-    });
+    if (next && !isOpen.current) returnTo.current = opener ?? currentFocus();
+    isOpen.current = next;
+    setOpenState(next);
   }, []);
   // Nothing saved (focus was on the body): Radix's own default, its trigger if it has one.
   const onCloseAutoFocus = useCallback((event: Event) => {
