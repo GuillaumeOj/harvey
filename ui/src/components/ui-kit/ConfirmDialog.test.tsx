@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { t } from "@/i18n";
 import { IpcError } from "@/lib/ipc";
 import { ConfirmDialog, type ConfirmDialogProps, normalizeConfirmText } from "./ConfirmDialog";
 
@@ -83,6 +84,8 @@ describe("ConfirmDialog", () => {
     const confirm = await screen.findByRole("button", { name: "Supprimer définitivement" });
     await user.click(confirm);
     expect(confirm).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("alertdialog")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("En cours…");
     await user.click(confirm);
     expect(onConfirm).toHaveBeenCalledOnce();
     await user.keyboard("{Escape}");
@@ -91,6 +94,14 @@ describe("ConfirmDialog", () => {
     expect(onClosed).not.toHaveBeenCalled();
     finish();
     await waitFor(() => expect(onClosed).toHaveBeenCalledOnce());
+  });
+
+  it("the busy status is empty when idle; « Supprimer définitivement » stays in the catalog for the pages", async () => {
+    render(<Host onConfirm={() => {}} onClosed={() => {}} />);
+    await screen.findByRole("alertdialog");
+    expect(screen.getByRole("alertdialog")).not.toHaveAttribute("aria-busy");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(t("confirm.delete_forever")).toBe("Supprimer définitivement");
   });
 
   it("error: stays open with a role=alert message, buttons active, focus back on « Annuler »", async () => {

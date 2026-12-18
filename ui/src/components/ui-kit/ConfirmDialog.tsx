@@ -89,6 +89,7 @@ export function ConfirmDialog({
   return (
     <AlertDialog open={open} onOpenChange={close}>
       <AlertDialogContent
+        aria-busy={busy || undefined}
         onOverlayClick={() => close(false)}
         onEscapeKeyDown={(event) => busy && event.preventDefault()}
         onOpenAutoFocus={(event) => {
@@ -97,6 +98,11 @@ export function ConfirmDialog({
         }}
       >
         <AlertDialogTitle>{title}</AlertDialogTitle>
+        {/* One polite region: « En cours… » once while onConfirm is pending (the spinner alone is silent), else, in the
+            typed variant, that the button is now available. */}
+        <span role="status" className="sr-only">
+          {busy ? t("confirm.busy") : typedRequired && matched ? t("confirm.typed.ready", { label: confirmLabel }) : ""}
+        </span>
         <AlertDialogDescription asChild>
           <div className="flex flex-col gap-4">
             {consequences}
@@ -125,9 +131,6 @@ export function ConfirmDialog({
                 void confirm();
               }}
             />
-            <span role="status" className="sr-only">
-              {matched ? t("confirm.typed.ready", { label: confirmLabel }) : ""}
-            </span>
           </div>
         )}
         <div className="flex justify-end gap-2">
