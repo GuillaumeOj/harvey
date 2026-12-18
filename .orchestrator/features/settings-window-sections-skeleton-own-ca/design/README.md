@@ -61,7 +61,7 @@ resets Tailwind's `text-*` sizes, `font-*` weights and families, so `text-xs`, `
 | Token | Light | Dark | Why |
 |---|---|---|---|
 | `color.surface.bordure-controle` → `--surface-bordure-controle` | `#87807A` | `#898078` | Border of a field, a select, the off toggle track. `surface.bordure` is only 1.5:1, under the 3:1 WCAG 1.4.11 asks of a control's edge. Same values as the Drive variable `surface/bordure-controle` (#50). |
-| shadcn `--input` now maps to `surface.bordure-controle` | | | So `border-input` (shadcn `Input`, `Select`, `Switch` off) meets 3:1 everywhere, not only in settings. |
+| shadcn `--input` now maps to `surface.bordure-controle` | | | So `border-input` (shadcn `Input`, `Select`, `Switch` off) meets 3:1 everywhere, not only in settings. `--input` is now a border colour only: shadcn's dark fills (`dark:bg-input/30`, `/50`, `/80`) must use `surface-bordure` instead, as `Button variant="outline"` does. Check this after every `shadcn add`. |
 | `settings.*` → `--reglages-*` (rem) | | | Settings window sizes, below. `brand/build-tokens.ts` emits them like the `shell` group. |
 
 No new tint: the banners reuse `statut.attention-fond` and `statut.succes-fond`, as the spec says
@@ -138,18 +138,14 @@ sits at the 12 padding, and the other is centred on it:
 | Select, text field | 28 (`h-7`) | 12 | 17 | 37 |
 | None (À propos value) | 18 (text) | 12 | 12 | — (18 + 24 = 42, so the 44 min height leaves 14 under it) |
 
-The control never moves into the padding, which is why the select and the field sat 7 from the
-top before: they were centred on the label line, which put them 5 above it. Classes:
+Classes (row and control column as in the table above; the control has no top margin):
 
-- Row: `flex items-start gap-4 min-h-(--reglages-ligne-hauteur-min) px-4 py-[0.75rem]`, control column `shrink-0 self-start` (no top margin).
-- Text column: set `--h-controle` on the row (`[--h-controle:1.25rem]` for a toggle,
-  `[--h-controle:1.75rem]` for a select or a field), then offset the label by half the difference:
-  `mt-[max(0rem,calc((var(--h-controle)-1.125rem)/2))]`. Help keeps `mt-0.5` under the label.
+- Label offset = (control height − 1.125rem label line) / 2: `mt-[0.0625rem]` beside a toggle,
+  `mt-[0.3125rem]` beside a select or a field, none otherwise. Help keeps `mt-0.5` under the label.
 - All rem, so the rule holds at 150 % and 200 % text (frames 10a and 10b: toggle 30/40, label
   offset 1.5/2).
 - A stacked row (control under the help text, frames 02a, 10a, 10b) has no first-line control:
-  the label sits at the 12 padding and the control 8 under the help. The stacked layout sets
-  `[--h-controle:0rem]` so the label offset above drops to 0.
+  no label offset, the label sits at the 12 padding and the control 8 under the help.
 - « Enregistré », the focus ring and the inline error follow the control: « Enregistré » centred on
   it, the ring 4 outside it, the error 6 under it. The row's bottom padding is 12 under the lowest
   of help, control and error.
