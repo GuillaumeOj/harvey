@@ -23,27 +23,21 @@ variable in either collection).
 
 ### Icons and components
 
-All the kit's main components are on the shared « Components » page, next to those of App shell (#40) and the Settings
-window (#42); the kit page has no main of its own.
-
 Icons are **Lucide** (lucide.dev, ISC licence), converted from the `lucide-static` SVGs to vector networks, not redrawn;
 the code uses the same set through `lucide-react`. One main component per icon, `Icon / <lucide name>`, 16 × 16,
 stroke 1.5, round caps and joins, stroke bound to `texte/secondaire`, in the section « Icons · Lucide »; every icon in
 the frames is an instance that overrides only its size (12, 14, 16, 24) and stroke colour. The kit uses `search`, `x`,
 `plus`, `chevron-down`, `check`, `circle-alert`, `info`, `users`, `calendar` (the mains #40 and #42 already shared) and
 adds `archive`, `chevron-up`, `circle-check`, `list-filter`, `loader-circle`, `minus` (Lucide 0.468) at the end of that
-section. The shared mains' paths differ from the kit's former copies by under 0.001 px
-(`circle-alert`, `info` and `users` also draw their circles with fewer nodes), so 44 of the PNGs were exported again
-when the kit moved to them: the change is anti-aliasing only, on icon edges (at most 61/255 on one channel).
+section.
 
 Controls, in the section « Controls » (variants in brackets):
 
 - `Control / Toggle` [Value × State × Text size × **Size**]: the kit switch is `Size=32 × 18` (Value on/off, State
-  rest). #42's variants are unchanged apart from `, Size=36 × 20` added to their names (a variant property is part of
-  the name), so their instances still point at them.
+  rest). #42's variants gain `Size=36 × 20`; their instances are unaffected.
 - `Button / Secondary` [State × **Variant** × **Icon** × **Width**]: the kit buttons are `Width=hug`, State rest,
   Variant primary, secondary, ghost, destructive or text, Icon no (and yes for primary and secondary). #42's four
-  variants keep their states and gain `Variant=secondary, Icon=no, Width=fixed`. The set keeps its name.
+  variants gain `Variant=secondary, Icon=no, Width=fixed`.
 - `Checkbox` [off, on, mixed], `Radio` [off, on], `Icon button`, `Keycap`.
 
 Kit composites, in the section « UI kit (#41) »: `Status badge` [10 colours × tableau/detail × actif/inactif],
@@ -201,8 +195,7 @@ Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200
 ## EmptyState and illustrations
 
 The nine illustrations were drawn for Harvey; they are not Lucide icons. Each one is a component,
-`Illustration / <name>`, in the « UI kit (#41) » section of the « Components » page, and the frames use instances of it. The files, their names and
-their format (viewBox, stroke, markup) are in `brand/empty-states/README.md`. This section covers only how they sit in
+`Illustration / <name>` (see « Icons and components »). The files, their names and their format (viewBox, stroke, markup) are in `brand/empty-states/README.md`. This section covers only how they sit in
 the component.
 
 | Element | Class / token | Notes |
