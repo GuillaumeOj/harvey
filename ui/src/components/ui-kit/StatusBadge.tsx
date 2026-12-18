@@ -18,8 +18,8 @@ export function StatusBadge({ color, label, inactive = false, size = "table" }: 
     <span
       data-slot="status-badge"
       className={cn(
-        "inline-flex max-w-56 items-center rounded-full border font-medium",
-        detail ? "h-(--kit-pastille-hauteur-detail) gap-1 px-3 text-sm" : "h-(--kit-pastille-hauteur) px-2 text-xs",
+        "inline-flex max-w-56 items-center rounded-full border",
+        detail ? "libelle h-(--kit-pastille-hauteur-detail) gap-1 px-3" : "etiquette h-(--kit-pastille-hauteur) px-2",
         LIST_PALETTE[color].badge,
         inactive && "border-dashed bg-muted",
       )}
@@ -27,7 +27,7 @@ export function StatusBadge({ color, label, inactive = false, size = "table" }: 
       <span className="truncate">{label}</span>
       {inactive &&
         (detail ? (
-          <span className="shrink-0 font-normal text-muted-foreground italic">· {t("form.inactive")}</span>
+          <span className="corps shrink-0 text-muted-foreground italic">· {t("form.inactive")}</span>
         ) : (
           <span className="sr-only">, {t("form.inactive")}</span>
         ))}

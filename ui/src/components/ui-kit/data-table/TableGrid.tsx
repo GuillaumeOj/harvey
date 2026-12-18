@@ -566,7 +566,8 @@ export function TableGrid<T>({
                       className={cn(
                         "flex min-w-0 items-center gap-2 px-3",
                         col === 0 ? "corps-fort" : "corps",
-                        column.align === "end" && "justify-end text-right tabular-nums",
+                        column.align === "end" && "justify-end text-right",
+                        (column.align === "end" || column.tabular) && "tabular-nums",
                       )}
                     >
                       {col === 0 && archived && <span className="sr-only">{`${t("table.archived.sr_prefix")} `}</span>}
@@ -581,7 +582,7 @@ export function TableGrid<T>({
                       {col === 0 && archived && (
                         <span
                           aria-hidden="true"
-                          className="inline-flex h-5 shrink-0 items-center rounded-full border border-input px-1.5 font-medium text-muted-foreground text-xs"
+                          className="inline-flex h-5 shrink-0 items-center rounded-full border border-input etiquette px-1.5 text-muted-foreground"
                         >
                           {t("table.archived.badge")}
                         </span>

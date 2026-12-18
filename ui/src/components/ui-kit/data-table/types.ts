@@ -20,6 +20,8 @@ export interface ColumnDef<T> {
   /** CSS grid track, e.g. `minmax(12rem, 2fr)`; default `minmax(8rem, 1fr)`. */
   width?: string;
   align?: "start" | "end";
+  /** Digits line up (dates, amounts, counts). Always on for `align: "end"`. */
+  tabular?: boolean;
 }
 
 export type FilterOption = { value: string; label: string; color?: RefColor };
