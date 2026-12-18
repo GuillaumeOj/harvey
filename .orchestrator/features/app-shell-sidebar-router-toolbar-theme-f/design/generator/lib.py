@@ -33,6 +33,7 @@ class Doc:
         self.text_ids = {"widthAndHeight": [], "height": [], "truncate": []}
         self.shadow_ids = []
         self.desktop_ids = []
+        self.layout_ids = []
         self.mode = "light"
         tokens = json.load(open(TOKENS))
         self._make_vars(tokens)
@@ -155,7 +156,10 @@ class Doc:
             n["opacity"] = opacity
         if b:
             n["bound"] = b
-        return self._add(parent, n)
+        nid = self._add(parent, n)
+        if layout:
+            self.layout_ids.append(nid)
+        return nid
 
     def text(self, parent, name, chars, x=0, y=0, style="corps", color="texte/principal", w=None, align="left",
              auto=None, sizing=None, size_scale=1.0, font=None, absolute=False):
