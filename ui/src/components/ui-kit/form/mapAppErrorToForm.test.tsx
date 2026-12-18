@@ -44,6 +44,18 @@ describe("mapAppErrorToForm", () => {
     expect(errors(form).name?.message).toBe("Certaines informations ne sont pas valides.");
   });
 
+  it("does not treat the prefix of a nested field as a field", () => {
+    const { result } = renderHook(() =>
+      useForm<{ client: { name: string } }>({ defaultValues: { client: { name: "" } } }),
+    );
+    const form = result.current;
+    form.register("client.name");
+    expect(mapAppErrorToForm({ kind: "validation", field: "client", key: "validation.required" }, form)).toBe(false);
+    expect(mapAppErrorToForm({ kind: "validation", field: "client.name", key: "validation.required" }, form)).toBe(
+      true,
+    );
+  });
+
   it("returns false and touches nothing for other kinds, unknown fields and non-errors", () => {
     const form = setup();
     expect(mapAppErrorToForm({ kind: "conflict", key: "conflict.stale" }, form)).toBe(false);

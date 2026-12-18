@@ -23,7 +23,8 @@ export function validationMessageKey(key: string): MessageKey {
 export function mapAppErrorToForm<V extends FieldValues>(err: unknown, form: UseFormReturn<V>): boolean {
   const error = appErrorOf(err);
   if (error?.kind !== "validation") return false;
-  if (!get(form.control._fields, error.field)) return false;
+  // `_f` marks a registered field; a bare prefix such as `client` (of `client.name`) is only a container.
+  if (!get(form.control._fields, `${error.field}._f`)) return false;
   const name = error.field as Path<V>;
   form.setError(name, { type: "server", message: t(validationMessageKey(error.key)) });
   form.setFocus(name);

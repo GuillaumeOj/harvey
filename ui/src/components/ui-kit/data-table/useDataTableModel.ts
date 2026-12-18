@@ -51,18 +51,20 @@ export function useDataTableModel<T>(props: ModelProps<T>) {
   );
 
   const { onQueryChange } = props;
+  // Two updates in one tick each build on the previous one, not on the render-time query.
+  const latestQuery = useRef(query);
+  latestQuery.current = query;
   const controlled = props.query !== undefined;
   const setQuery = useCallback(
     (next: TableQuery) => {
-      if (!controlled) {
-        setLocal({ filters: next.filters, search: next.search, showArchived: next.showArchived });
-        setStoredSort(next.sort);
-      }
+      latestQuery.current = next;
+      if (!controlled) setLocal({ filters: next.filters, search: next.search, showArchived: next.showArchived });
+      if (!controlled || viewId !== undefined) setStoredSort(next.sort);
       onQueryChange?.(next);
     },
-    [controlled, onQueryChange, setStoredSort],
+    [controlled, viewId, onQueryChange, setStoredSort],
   );
-  const patch = (change: Partial<TableQuery>) => setQuery({ ...query, ...change });
+  const patch = (change: Partial<TableQuery>) => setQuery({ ...latestQuery.current, ...change });
   const setSort = (sort: TableSortState) => patch({ sort });
   const toggleSort = (columnId: string) => setSort(nextSort(query.sort, columnId, defaultSort));
 

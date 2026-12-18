@@ -88,3 +88,14 @@ describe("useDataTableModel (controlled / server)", () => {
     await waitFor(() => expect(result.current.sortReady).toBe(true));
   });
 });
+
+describe("useDataTableModel batching", () => {
+  it("keeps both of two query updates made in the same tick", () => {
+    const { result } = renderHook(() => useDataTableModel({ rows, getRowId, columns, isArchived }), { wrapper });
+    act(() => {
+      result.current.patch({ search: "a" });
+      result.current.patch({ showArchived: true });
+    });
+    expect(result.current.query).toMatchObject({ search: "a", showArchived: true });
+  });
+});

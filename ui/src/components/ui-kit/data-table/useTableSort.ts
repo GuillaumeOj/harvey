@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { TableSort } from "@/bindings";
-import { settingQueryKey, useSetting, useUpdateSetting } from "@/lib/settings";
+import { settingQuery, settingQueryKey, useSetting, useUpdateSetting } from "@/lib/settings";
 import type { TableSortState } from "./types";
 
 type SortMap = { [key in string]: TableSort };
@@ -19,7 +19,8 @@ const same = (a: TableSortState, b: TableSortState) => a?.column === b?.column &
  * - No `viewId`: plain local state, nothing persisted.
  * - A stored column the table no longer has (`columnIds`) is ignored: the fallback applies.
  * - Setting the fallback sort, or `null`, deletes the view's entry.
- * - Every write rebuilds the map from the latest cached value, changing only its own `viewId`.
+ * - Every write rebuilds the map from the latest cached value (read first if not cached yet), changing only its own
+ *   `viewId`.
  *
  * Returns `[sort, setSort, ready]`; `ready` is false until the stored map is read, so a table can hold back its rows
  * instead of flashing the default order.
@@ -42,8 +43,10 @@ export function useTableSort(
         return;
       }
       writes = writes
-        .then(() => {
-          const latest = client.getQueryData<SortMap>(settingQueryKey(KEY)) ?? {};
+        .then(async () => {
+          // Never rebuild from `{}` while the map is unread (or failed to load): that would erase the other views.
+          const latest =
+            client.getQueryData<SortMap>(settingQueryKey(KEY)) ?? (await client.fetchQuery(settingQuery(KEY)));
           const { [viewId]: _old, ...others } = latest;
           const value: SortMap = sort === null || same(sort, fallback) ? others : { ...others, [viewId]: sort };
           return mutateAsync({ key: KEY, value });
