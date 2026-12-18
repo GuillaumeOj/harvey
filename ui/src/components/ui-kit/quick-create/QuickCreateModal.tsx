@@ -1,7 +1,17 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { CircleAlert, LoaderCircle, XIcon } from "lucide-react";
-import { type FocusEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { type FieldValues, type UseFormReturn, useFormState } from "react-hook-form";
+import { currentFocus } from "@/app/shell/dialogs";
 import { Keycap } from "@/app/shell/Keycap";
 import { useModalOpen } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
@@ -14,6 +24,7 @@ import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "../buttons";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Form } from "../form/Form";
 import { mapAppErrorToForm } from "../form/mapAppErrorToForm";
+import { QuickCreateReturnTo } from "./host";
 
 export interface QuickCreateModalProps<V extends FieldValues> {
   title: MessageKey;
@@ -61,13 +72,13 @@ export function QuickCreateModal<V extends FieldValues>({
   // Read during render: react-hook-form tracks `isDirty` only once something subscribes to it.
   const { isDirty } = useFormState({ control: form.control });
 
-  // The element to give focus back to on close: Radix would send it to its own trigger, and there is none.
+  // The element to give focus back to on close: Radix would send it to its own trigger, and there is none. The host
+  // names it (the « + » button when opened from its menu); a modal used on its own takes what had focus.
+  const hostReturnTo = useContext(QuickCreateReturnTo);
   const returnTo = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    if (!open) return;
-    const active = document.activeElement;
-    returnTo.current = active instanceof HTMLElement && active !== document.body ? active : null;
-  }, [open]);
+    if (open) returnTo.current = hostReturnTo ?? currentFocus();
+  }, [open, hostReturnTo]);
 
   // Each opening starts clean.
   useEffect(() => {
@@ -140,13 +151,9 @@ export function QuickCreateModal<V extends FieldValues>({
             if (event.type === "dismissableLayer.pointerDownOutside") requestClose();
           }}
           onCloseAutoFocus={(event) => {
-            // Opened from the « + » menu, the opener (a menu item) is gone: the « + » button stands for it.
-            const target = returnTo.current?.isConnected
-              ? returnTo.current
-              : document.querySelector<HTMLElement>("[data-quick-create-trigger]");
-            if (!target) return;
+            if (!returnTo.current?.isConnected) return;
             event.preventDefault();
-            target.focus();
+            returnTo.current.focus();
           }}
           onFocusCapture={onFocusCapture}
           onKeyDown={(event) => {

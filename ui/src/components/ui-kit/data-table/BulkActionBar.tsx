@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { t, tn } from "@/i18n";
 import { GHOST_BUTTON } from "../buttons";
 
-export interface BulkActionBarProps {
+interface BulkActionBarProps {
   selection: ReadonlySet<string>;
   actions?: ((selectedIds: ReadonlySet<string>) => ReactNode) | undefined;
   onClear: () => void;

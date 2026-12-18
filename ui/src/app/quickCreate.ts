@@ -7,7 +7,8 @@ export interface QuickCreateEntry {
   id: string;
   labelKey: MessageKey;
   icon?: LucideIcon;
-  run: () => void;
+  /** `opener`: where focus goes back afterwards (the « + » button: the menu item is gone by then). */
+  run: (opener?: HTMLElement) => void;
 }
 
 const registry = createRegistry<QuickCreateEntry>();

@@ -29,12 +29,14 @@ const HEADER_REM = 2.25;
 const OVERSCAN = 8;
 const SKELETON_ROWS = 10;
 /** Hover delay of a truncated cell's tooltip (kit-ux.md §1.8), and the keyboard one. */
-export const CELL_TOOLTIP_HOVER_MS = 600;
-export const CELL_TOOLTIP_FOCUS_MS = 400;
+const CELL_TOOLTIP_HOVER_MS = 600;
+const CELL_TOOLTIP_FOCUS_MS = 400;
 const TOOLTIP_MAX_LINES = 3;
 
 const INTERACTIVE = "a[href], button, input, select, textarea, label, [contenteditable], [tabindex]";
 const TABBABLE = 'a[href], button, input, select, textarea, [contenteditable], [tabindex]:not([tabindex="-1"])';
+/** Tabbable cell content not yet taken out of the tab order. */
+const ROVING_HIDE = `[data-cell] :is(${TABBABLE}):not([data-roving-hidden])`;
 
 function rootFontPx(): number {
   const size = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -52,7 +54,7 @@ interface Tooltip {
   top: number;
 }
 
-export interface TableGridProps<T> {
+interface TableGridProps<T> {
   label: string;
   columns: readonly ColumnDef<T>[];
   rows: readonly T[];
@@ -103,7 +105,7 @@ export function TableGrid<T>({
 
   // The roving row, by id so it survives a re-sort; the first row when unset or gone.
   const [activeId, setActiveId] = useState<string | null>(null);
-  const activeIndex = activeId !== null && indexOf.has(activeId) ? (indexOf.get(activeId) ?? 0) : 0;
+  const activeIndex = (activeId === null ? undefined : indexOf.get(activeId)) ?? 0;
   const anchorId = useRef<string | null>(null);
   const pendingFocus = useRef(false);
   // Re-renders even when the target row is already the active one, so the focus effect runs.
@@ -127,8 +129,10 @@ export function TableGrid<T>({
     [activeForRange],
   );
 
+  const headerLabels = useMemo(() => columns.map((column) => t(column.header)), [columns]);
+  const showRows = body === undefined && !loading;
   const virtualizer = useVirtualizer({
-    count: body === undefined && !loading ? rows.length : 0,
+    count: showRows ? rows.length : 0,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowPx,
     overscan: OVERSCAN,
@@ -167,21 +171,19 @@ export function TableGrid<T>({
     if (reloaded && focusInGrid.current && document.activeElement === document.body) focusIndex(activeIndex);
   }, [loading, activeIndex, focusIndex]);
 
-  // Interactive content of a cell is tabbable only inside the focused row (kit-ux.md §1.9, precision 2).
+  // Interactive content of a cell is tabbable only inside the focused row (kit-ux.md §1.9, precision 2). Runs after
+  // every render (cells are the page's and may change any time) but writes only what changed.
   useLayoutEffect(() => {
     for (const row of scrollRef.current?.querySelectorAll<HTMLElement>("[data-row-index]") ?? []) {
-      const active = Number(row.dataset.rowIndex) === activeIndex;
-      for (const cell of row.querySelectorAll<HTMLElement>("[data-cell]")) {
-        if (active) {
-          for (const el of cell.querySelectorAll<HTMLElement>("[data-roving-hidden]")) {
-            el.removeAttribute("data-roving-hidden");
-            el.removeAttribute("tabindex");
-          }
-        } else {
-          for (const el of cell.querySelectorAll<HTMLElement>(TABBABLE)) {
-            el.setAttribute("data-roving-hidden", "");
-            el.tabIndex = -1;
-          }
+      if (Number(row.dataset.rowIndex) === activeIndex) {
+        for (const el of row.querySelectorAll<HTMLElement>("[data-cell] [data-roving-hidden]")) {
+          el.removeAttribute("data-roving-hidden");
+          el.removeAttribute("tabindex");
+        }
+      } else {
+        for (const el of row.querySelectorAll<HTMLElement>(ROVING_HIDE)) {
+          el.setAttribute("data-roving-hidden", "");
+          el.tabIndex = -1;
         }
       }
     }
@@ -244,12 +246,17 @@ export function TableGrid<T>({
     anchorId.current = id;
     onSelectionChange(next);
   };
-  const selectTo = (id: string) => {
-    const anchor = anchorId.current !== null && indexOf.has(anchorId.current) ? anchorId.current : id;
-    onSelectionChange(new Set(selectRange(ids, anchor, id)));
+  /** Selects from the anchor (or `fallbackAnchor` when it is unset or gone) to `id`. */
+  const selectTo = (id: string, fallbackAnchor = id) => {
+    if (anchorId.current === null || !indexOf.has(anchorId.current)) anchorId.current = fallbackAnchor;
+    onSelectionChange(new Set(selectRange(ids, anchorId.current, id)));
   };
-  const allSelected = ids.length > 0 && ids.every((id) => selection.has(id));
-  const someSelected = !allSelected && ids.some((id) => selection.has(id));
+  // O(1) for the common empty selection; the header re-renders on every scroll step.
+  const [allSelected, someSelected] = useMemo(() => {
+    if (selection.size === 0) return [false, false];
+    const all = ids.length > 0 && ids.every((id) => selection.has(id));
+    return [all, !all && ids.some((id) => selection.has(id))];
+  }, [ids, selection]);
 
   // ---- Keyboard -----------------------------------------------------------------------------------------------
 
@@ -279,12 +286,8 @@ export function TableGrid<T>({
       const clamped = Math.min(Math.max(target, 0), rows.length - 1);
       const targetId = ids[clamped];
       if (targetId === undefined) return;
-      if (extend && selectable) {
-        if (anchorId.current === null || !indexOf.has(anchorId.current)) anchorId.current = id;
-        selectTo(targetId);
-      } else {
-        anchorId.current = targetId;
-      }
+      if (extend && selectable) selectTo(targetId, id);
+      else anchorId.current = targetId;
       focusIndex(clamped);
     };
     const mod = event.metaKey || event.ctrlKey;
@@ -359,13 +362,12 @@ export function TableGrid<T>({
 
   // ---- Layout -------------------------------------------------------------------------------------------------
 
-  const template = [selectable ? "var(--kit-tableau-colonne-case)" : null, ...columns.map((c) => c.width)]
-    .filter((track) => track !== null)
-    .map((track) => track ?? "minmax(8rem, 1fr)")
-    .join(" ");
+  const template = [
+    ...(selectable ? ["var(--kit-tableau-colonne-case)"] : []),
+    ...columns.map((c) => c.width ?? "minmax(8rem, 1fr)"),
+  ].join(" ");
   const [scrolled, setScrolled] = useState(false);
   const showChecks = selection.size > 0;
-  const showRows = body === undefined && !loading;
 
   const header = (
     <div role="row" aria-rowindex={1} className="grid h-full" style={{ gridTemplateColumns: template }}>
@@ -383,9 +385,9 @@ export function TableGrid<T>({
           />
         </div>
       )}
-      {columns.map((column) => {
+      {columns.map((column, col) => {
         const sorted = sort?.column === column.id ? sort.direction : null;
-        const name = t(column.header);
+        const name = headerLabels[col];
         const canSort = isSortable(column);
         return (
           <div
@@ -429,7 +431,7 @@ export function TableGrid<T>({
     </div>
   );
 
-  const items = showRows ? virtualizer.getVirtualItems() : [];
+  const items = virtualizer.getVirtualItems();
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-(--rayon-moyen) border border-border bg-card">
@@ -568,7 +570,7 @@ export function TableGrid<T>({
                       <span
                         id={col === 0 ? firstCellId : undefined}
                         data-cell-text
-                        data-column-label={t(column.header)}
+                        data-column-label={headerLabels[col]}
                         className="min-w-0 truncate"
                       >
                         {column.cell(record)}

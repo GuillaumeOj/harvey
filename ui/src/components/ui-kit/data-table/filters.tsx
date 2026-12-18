@@ -1,13 +1,15 @@
 import { ListFilter, X } from "lucide-react";
-import { type Ref, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
+import type { RefColor } from "@/bindings";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { type MessageKey, t, tn } from "@/i18n";
-import { FOCUS_RING, ICON } from "@/lib/controlClasses";
-import { asLocalDate, formatDate, type LocalDate, todayLocalDate } from "@/lib/format";
+import { FOCUS_RING, ICON, SMALL_ICON_BUTTON } from "@/lib/controlClasses";
+import { addDays, dateParts, formatDate, type LocalDate, localDateOf, todayLocalDate } from "@/lib/format";
 import { parseLocalDate } from "@/lib/parse";
 import { cn } from "@/lib/utils";
 import { SECONDARY_BUTTON, TEXT_BUTTON } from "../buttons";
@@ -19,26 +21,11 @@ type Filters = Record<string, FilterValue>;
 
 // ---- Dates ----------------------------------------------------------------------------------------------------
 
-function dateParts(d: LocalDate): [number, number, number] {
-  const [y = 0, m = 1, day = 1] = d.split("-").map(Number);
-  return [y, m, day];
-}
-
-function fromUtc(date: Date): LocalDate {
-  return asLocalDate(date.toISOString().slice(0, 10));
-}
-
-/** `d` moved by `days` calendar days. */
-export function addDays(d: LocalDate, days: number): LocalDate {
-  const [y, m, day] = dateParts(d);
-  return fromUtc(new Date(Date.UTC(y, m - 1, day + days)));
-}
-
-export type QuickRange = "today" | "last_7_days" | "last_30_days" | "this_month" | "this_year";
-export const QUICK_RANGES: readonly QuickRange[] = ["today", "last_7_days", "last_30_days", "this_month", "this_year"];
+type QuickRange = "today" | "last_7_days" | "last_30_days" | "this_month" | "this_year";
+const QUICK_RANGES: readonly QuickRange[] = ["today", "last_7_days", "last_30_days", "this_month", "this_year"];
 
 /** The five quick ranges of the date filter (kit-ux.md §1.6), both ends included. */
-export function quickRange(range: QuickRange, today: LocalDate = todayLocalDate()): DateRangeValue {
+function quickRange(range: QuickRange, today: LocalDate = todayLocalDate()): DateRangeValue {
   const [y, m] = dateParts(today);
   switch (range) {
     case "today":
@@ -48,16 +35,16 @@ export function quickRange(range: QuickRange, today: LocalDate = todayLocalDate(
     case "last_30_days":
       return { from: addDays(today, -29), to: today };
     case "this_month":
-      return { from: fromUtc(new Date(Date.UTC(y, m - 1, 1))), to: fromUtc(new Date(Date.UTC(y, m, 0))) };
+      return { from: localDateOf(y, m, 1), to: localDateOf(y, m + 1, 0) };
     case "this_year":
-      return { from: fromUtc(new Date(Date.UTC(y, 0, 1))), to: fromUtc(new Date(Date.UTC(y, 11, 31))) };
+      return { from: localDateOf(y, 1, 1), to: localDateOf(y, 12, 31) };
   }
 }
 
 // ---- Chip text ------------------------------------------------------------------------------------------------
 
 /** What a chip says (`short`, at most two values then « +n ») and its full text (tooltip, accessible name). */
-export function chipText<T>(def: FilterDef<T>, value: FilterValue): { short: string; full: string } {
+function chipText<T>(def: FilterDef<T>, value: FilterValue): { short: string; full: string } {
   const label = t(def.label);
   if (typeof value === "boolean") {
     const text = t("table.filter.chip.values", { label, values: t(value ? "table.filter.yes" : "table.filter.no") });
@@ -85,20 +72,57 @@ export function chipText<T>(def: FilterDef<T>, value: FilterValue): { short: str
 
 // ---- Popover --------------------------------------------------------------------------------------------------
 
-function SectionHeader({ legend, set, onClear }: { legend: string; set: boolean; onClear: () => void }) {
+/** One filter of the popover: its legend, « Effacer » once set, then its controls. */
+function FilterSection({
+  id,
+  legend,
+  set,
+  onClear,
+  children,
+}: {
+  id: string;
+  legend: string;
+  set: boolean;
+  onClear: () => void;
+  children: ReactNode;
+}) {
   return (
-    <div className="flex h-6 items-center justify-between">
-      <legend className="corps-fort float-left">{legend}</legend>
-      {set && (
-        <button type="button" className={TEXT_BUTTON} onClick={onClear}>
-          {t("table.filter.clear_one")}
-        </button>
-      )}
-    </div>
+    <fieldset data-filter-section={id} className="flex flex-col gap-2 border-surface-separateur border-t py-3">
+      <div className="flex h-6 items-center justify-between">
+        <legend className="corps-fort float-left">{legend}</legend>
+        {set && (
+          <button type="button" className={TEXT_BUTTON} onClick={onClear}>
+            {t("table.filter.clear_one")}
+          </button>
+        )}
+      </div>
+      {children}
+    </fieldset>
   );
 }
 
-const OPTION_ROW = "flex h-7 items-center gap-2";
+/** A checkbox or radio with its colour dot and label. */
+function OptionRow({
+  id,
+  label,
+  color,
+  children,
+}: {
+  id: string;
+  label: string;
+  color: RefColor | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex h-7 items-center gap-2">
+      {children}
+      {color && <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", LIST_PALETTE[color].dot)} />}
+      <Label htmlFor={id} className="corps font-normal">
+        {label}
+      </Label>
+    </div>
+  );
+}
 
 function ChoiceSection<T>({
   def,
@@ -110,7 +134,6 @@ function ChoiceSection<T>({
   onChange: (value: FilterValue | undefined) => void;
 }) {
   const id = useId();
-  const set = isFilterActive(value);
   const options =
     def.kind === "boolean"
       ? [
@@ -118,43 +141,38 @@ function ChoiceSection<T>({
           { value: "false", label: t("table.filter.no"), color: undefined },
         ]
       : def.options;
-  const dot = (color: (typeof options)[number]["color"]) =>
-    color && <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", LIST_PALETTE[color].dot)} />;
+  const section = {
+    id: def.id,
+    legend: t(def.label),
+    set: isFilterActive(value),
+    onClear: () => onChange(undefined),
+  };
 
   if (def.kind === "multi_select") {
     const selected = Array.isArray(value) ? value : [];
     return (
-      <fieldset data-filter-section={def.id} className="flex flex-col gap-2 border-surface-separateur border-t py-3">
-        <SectionHeader legend={t(def.label)} set={set} onClear={() => onChange(undefined)} />
+      <FilterSection {...section}>
         <div className="flex flex-col">
-          {options.map((option) => {
-            const checked = selected.includes(option.value);
-            return (
-              <div key={option.value} className={OPTION_ROW}>
-                <Checkbox
-                  id={`${id}-${option.value}`}
-                  checked={checked}
-                  onCheckedChange={(next) => {
-                    const values = next ? [...selected, option.value] : selected.filter((v) => v !== option.value);
-                    onChange(values.length > 0 ? values : undefined);
-                  }}
-                />
-                {dot(option.color)}
-                <Label htmlFor={`${id}-${option.value}`} className="corps font-normal">
-                  {option.label}
-                </Label>
-              </div>
-            );
-          })}
+          {options.map((option) => (
+            <OptionRow key={option.value} id={`${id}-${option.value}`} label={option.label} color={option.color}>
+              <Checkbox
+                id={`${id}-${option.value}`}
+                checked={selected.includes(option.value)}
+                onCheckedChange={(next) => {
+                  const values = next ? [...selected, option.value] : selected.filter((v) => v !== option.value);
+                  onChange(values.length > 0 ? values : undefined);
+                }}
+              />
+            </OptionRow>
+          ))}
         </div>
-      </fieldset>
+      </FilterSection>
     );
   }
 
-  const current = typeof value === "boolean" ? String(value) : Array.isArray(value) && value.length > 0 ? value[0] : "";
+  const current = typeof value === "boolean" ? String(value) : (Array.isArray(value) && value[0]) || "";
   return (
-    <fieldset data-filter-section={def.id} className="flex flex-col gap-2 border-surface-separateur border-t py-3">
-      <SectionHeader legend={t(def.label)} set={set} onClear={() => onChange(undefined)} />
+    <FilterSection {...section}>
       <RadioGroup
         value={current}
         aria-label={t(def.label)}
@@ -166,20 +184,16 @@ function ChoiceSection<T>({
         className="gap-0"
       >
         {[{ value: "", label: t("table.filter.all"), color: undefined }, ...options].map((option) => (
-          <div key={option.value} className={OPTION_ROW}>
-            <RadioGroupItem id={`${id}-${option.value || "all"}`} value={option.value} />
-            {dot(option.color)}
-            <Label htmlFor={`${id}-${option.value || "all"}`} className="corps font-normal">
-              {option.label}
-            </Label>
-          </div>
+          <OptionRow key={option.value} id={`${id}-${option.value}`} label={option.label} color={option.color}>
+            <RadioGroupItem id={`${id}-${option.value}`} value={option.value} />
+          </OptionRow>
         ))}
       </RadioGroup>
-    </fieldset>
+    </FilterSection>
   );
 }
 
-/** What a typed draft commits: `null` when empty, the date when it parses, `undefined` when it does not. */
+/** What a typed draft commits: `null` when empty, the date when it parses, else the parse error. */
 function readDraft(text: string): { value: LocalDate | null } | { error: MessageKey } {
   if (text.trim() === "") return { value: null };
   const parsed = parseLocalDate(text);
@@ -263,14 +277,11 @@ function DateRangeSection<T>({
   value: FilterValue | undefined;
   onChange: (value: FilterValue | undefined) => void;
 }) {
-  const range: DateRangeValue =
-    value !== undefined && typeof value === "object" && !Array.isArray(value) ? value : { from: null, to: null };
-  const set = isFilterActive(range);
+  const range: DateRangeValue = typeof value === "object" && !Array.isArray(value) ? value : { from: null, to: null };
   const commit = (next: DateRangeValue) => onChange(isFilterActive(next) ? next : undefined);
   const inverted = isRangeInverted(range) ? t("table.filter.range_inverted") : undefined;
   return (
-    <fieldset data-filter-section={def.id} className="flex flex-col gap-2 border-surface-separateur border-t py-3">
-      <SectionHeader legend={t(def.label)} set={set} onClear={() => onChange(undefined)} />
+    <FilterSection id={def.id} legend={t(def.label)} set={isFilterActive(range)} onClear={() => onChange(undefined)}>
       <div className="flex gap-2">
         <DateInput label={t("table.filter.from")} value={range.from} onCommit={(from) => commit({ ...range, from })} />
         <DateInput label={t("table.filter.to")} value={range.to} onCommit={(to) => commit({ ...range, to })} />
@@ -282,24 +293,23 @@ function DateRangeSection<T>({
       )}
       <div className="flex flex-wrap gap-2">
         {QUICK_RANGES.map((name) => (
-          <button
+          <Button
             key={name}
             type="button"
-            className={cn(
-              SECONDARY_BUTTON,
-              "corps h-7 rounded-(--rayon-petit) border px-2 hover:bg-surface-separateur",
-            )}
+            variant="outline"
+            size="sm"
+            className={cn(SECONDARY_BUTTON, "corps h-7 rounded-(--rayon-petit) px-2")}
             onClick={() => commit(quickRange(name))}
           >
             {t(`table.filter.range.${name}`)}
-          </button>
+          </Button>
         ))}
       </div>
-    </fieldset>
+    </FilterSection>
   );
 }
 
-export interface FilterPopoverProps<T> {
+interface FilterPopoverProps<T> {
   filters: readonly FilterDef<T>[];
   values: Filters;
   onChange: (id: string, value: FilterValue | undefined) => void;
@@ -400,7 +410,7 @@ export function FilterPopover<T>({
 
 // ---- Chips ----------------------------------------------------------------------------------------------------
 
-export interface FilterChipsProps<T> {
+interface FilterChipsProps<T> {
   filters: readonly FilterDef<T>[];
   values: Filters;
   onEdit: (id: string) => void;
@@ -437,10 +447,7 @@ export function FilterChips<T>({ filters, values, onEdit, onRemove, onClearAll }
           <button
             type="button"
             aria-label={t("table.filter.chip.remove", { label: t(def.label) })}
-            className={cn(
-              "inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-separateur hover:text-foreground",
-              FOCUS_RING,
-            )}
+            className={cn(SMALL_ICON_BUTTON, "rounded-full")}
             onClick={() => onRemove(def.id)}
           >
             <X className="size-3.5" aria-hidden="true" />

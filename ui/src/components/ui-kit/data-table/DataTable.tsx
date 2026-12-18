@@ -1,6 +1,6 @@
 import { CircleAlert } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { useShortcutHandler } from "@/app/shortcuts";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePageFilter } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
 import { type MessageKey, t, tn } from "@/i18n";
 import { SECONDARY_BUTTON } from "../buttons";
@@ -9,13 +9,13 @@ import { FilterChips, FilterPopover } from "./filters";
 import { isFilterActive, nextSort, sameSort } from "./model";
 import { type GridApi, TableGrid } from "./TableGrid";
 import { TableToolbar } from "./TableToolbar";
-import type { ColumnDef, DataTableProps, FilterValue } from "./types";
+import type { ColumnDef, DataTableProps, FilterValue, TableQuery } from "./types";
 import { useDataTableModel } from "./useDataTableModel";
 
 /** Quick search reports after this pause: the client filters at once, the server is queried a little later. */
-export const SEARCH_DEBOUNCE_MS = { client: 150, server: 250 } as const;
+const SEARCH_DEBOUNCE_MS = { client: 150, server: 250 } as const;
 /** The result count is announced once the user stops changing the query (kit-ux.md §1.1). */
-export const COUNT_ANNOUNCE_MS = 400;
+const COUNT_ANNOUNCE_MS = 400;
 
 const NO_FILTERS: readonly never[] = [];
 const plural = new Intl.PluralRules("fr-FR");
@@ -86,33 +86,11 @@ export function DataTable<T>(props: DataTableProps<T>) {
 
   // ---- Announcements ------------------------------------------------------------------------------------------
 
+  // A change the user made (search, filter, archived switch): the result count is announced once it settles.
   const [countTick, setCountTick] = useState(0);
-  const userChanged = useCallback(() => setCountTick((tick) => tick + 1), []);
-
-  // ---- Quick search (debounced) -------------------------------------------------------------------------------
-
-  const [searchText, setSearchText] = useState(query.search);
-  const sentSearch = useRef(query.search);
-  useEffect(() => {
-    if (query.search === sentSearch.current) return;
-    sentSearch.current = query.search;
-    setSearchText(query.search);
-  }, [query.search]);
-  const commitSearch = (text: string) => {
-    sentSearch.current = text;
-    userChanged();
-    patch({ search: text });
-  };
-  const commitSearchRef = useRef(commitSearch);
-  commitSearchRef.current = commitSearch;
-  useEffect(() => {
-    if (searchText === sentSearch.current) return;
-    const handle = setTimeout(() => commitSearchRef.current(searchText), SEARCH_DEBOUNCE_MS[mode]);
-    return () => clearTimeout(handle);
-  }, [searchText, mode]);
-  const onSearch = (text: string) => {
-    setSearchText(text);
-    if (text === "") commitSearch("");
+  const userPatch = (change: Partial<TableQuery>) => {
+    setCountTick((tick) => tick + 1);
+    patch(change);
   };
 
   // ---- Derived state ------------------------------------------------------------------------------------------
@@ -125,10 +103,16 @@ export function DataTable<T>(props: DataTableProps<T>) {
     return t(itemNoun ? itemNoun[form] : (`table.count.noun.${form}` as MessageKey));
   };
   const shown = visibleRows.length;
-  const total = mode === "client" ? rows.filter((row) => query.showArchived || !isArchived?.(row)).length : totalCount;
+  const filtered = searchActive || filtersActive;
+  // Rows before search and filters, after the archived rule; only shown in the filtered form.
+  const clientTotal = useMemo(
+    () => (mode === "client" && filtered ? rows.filter((row) => query.showArchived || !isArchived?.(row)).length : 0),
+    [mode, filtered, rows, query.showArchived, isArchived],
+  );
+  const total = mode === "client" ? clientTotal : totalCount;
   const count = !ready
     ? ""
-    : (searchActive || filtersActive) && total !== undefined
+    : filtered && total !== undefined
       ? t("table.count.filtered", { count: shown, total, noun: nounFor(total) })
       : t("table.count", { count: shown, noun: nounFor(shown) });
 
@@ -164,49 +148,40 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const [focusSection, setFocusSection] = useState<string | null>(null);
   const setFilter = (id: string, value: FilterValue | undefined) => {
     const { [id]: _old, ...others } = query.filters;
-    userChanged();
-    patch({ filters: value === undefined ? others : { ...others, [id]: value } });
+    userPatch({ filters: value === undefined ? others : { ...others, [id]: value } });
   };
-  const clearFilters = () => {
-    userChanged();
-    patch({ filters: {} });
-  };
+  const clearFilters = () => userPatch({ filters: {} });
 
-  const focusSearch = () => {
+  const focusSearch = useCallback(() => {
     searchRef.current?.focus();
     searchRef.current?.select();
-  };
+  }, []);
 
-  // ⌘F (usePageFilter's chord): the bulk bar hides the field, so a selection is cleared first (kit-ux.md §1.5).
+  // ⌘F: the bulk bar hides the field, so a selection is cleared first (kit-ux.md §1.5).
   const pendingSearchFocus = useRef(false);
-  useShortcutHandler(
-    "filter",
-    () => {
-      if (selection.size > 0) {
-        pendingSearchFocus.current = true;
-        changeSelection(new Set());
-      } else focusSearch();
-    },
-    "page",
-  );
-  const bulk = selectable && selection.size > 0;
-  useEffect(() => {
-    if (bulk || !pendingSearchFocus.current) return;
-    pendingSearchFocus.current = false;
-    focusSearch();
+  usePageFilter(() => {
+    if (selection.size > 0) {
+      pendingSearchFocus.current = true;
+      changeSelection(new Set());
+    } else focusSearch();
   });
-  // The bar leaves while it holds focus (a bulk action removed the rows): focus goes back to the grid, not the body.
+  // When the bulk bar leaves: ⌘F's search focus, else, if it held focus (a bulk action removed the rows), the grid.
+  const bulk = selectable && selection.size > 0;
   const wasBulk = useRef(bulk);
   useEffect(() => {
     const left = wasBulk.current && !bulk;
     wasBulk.current = bulk;
-    if (left && document.activeElement === document.body) gridApi.current?.focusRow();
-  }, [bulk]);
+    if (!left) return;
+    if (pendingSearchFocus.current) {
+      pendingSearchFocus.current = false;
+      focusSearch();
+    } else if (document.activeElement === document.body) gridApi.current?.focusRow();
+  }, [bulk, focusSearch]);
 
   // ---- Body ---------------------------------------------------------------------------------------------------
 
   const isSortable = (column: ColumnDef<T>) =>
-    mode === "client" ? column.sortValue !== undefined : column.sortable === true || column.sortValue !== undefined;
+    column.sortValue !== undefined || (mode === "server" && column.sortable === true);
 
   // Server mode with archived rows hidden: an empty page may still have archived records, so the switch stays.
   const archivedMayHide = mode === "server" && isArchived !== undefined && !query.showArchived;
@@ -237,7 +212,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     // The stored sort is being read: no flash of the default order (kit-ux.md §1.2).
     body = <div className="flex-1" />;
   } else if (ready && shown === 0) {
-    if (searchActive || filtersActive) {
+    if (filtered) {
       body = (
         <CompactBlock
           title={t("table.empty.filtered.title")}
@@ -245,10 +220,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
           action={{
             label: t(filtersActive ? "table.empty.filtered.clear_filters" : "table.empty.filtered.clear_search"),
             onClick: () => {
-              setSearchText("");
-              sentSearch.current = "";
-              userChanged();
-              patch(filtersActive ? { filters: {}, search: "" } : { search: "" });
+              userPatch(filtersActive ? { filters: {}, search: "" } : { search: "" });
               focusSearch();
             },
           }}
@@ -261,10 +233,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
           text={t("table.empty.archived.text")}
           action={{
             label: t("table.archived.show"),
-            onClick: () => {
-              userChanged();
-              patch({ showArchived: true });
-            },
+            onClick: () => userPatch({ showArchived: true }),
           }}
         />
       );
@@ -291,20 +260,17 @@ export function DataTable<T>(props: DataTableProps<T>) {
       ) : (
         <TableToolbar
           searchRef={searchRef}
-          search={searchText}
+          search={query.search}
+          debounceMs={SEARCH_DEBOUNCE_MS[mode]}
           placeholder={t(searchPlaceholder)}
-          onSearch={onSearch}
-          onLeaveDown={() => gridApi.current?.focusRow()}
-          onLeaveEscape={() => gridApi.current?.focusRow()}
+          onSearch={(search) => userPatch({ search })}
+          onLeave={() => gridApi.current?.focusRow()}
           disabled={!ready}
           count={count}
           archived={
             isArchived && {
               checked: query.showArchived,
-              onChange: (checked) => {
-                userChanged();
-                patch({ showArchived: checked });
-              },
+              onChange: (showArchived) => userPatch({ showArchived }),
             }
           }
           filter={

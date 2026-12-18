@@ -54,7 +54,6 @@ function QuickCreateMenu() {
         <button
           ref={trigger}
           type="button"
-          data-quick-create-trigger
           aria-label={t("a11y.quick_create", { chord: chordOf("new") })}
           className={cn(ICON_BUTTON, menu.open && ICON_BUTTON_HELD)}
         >
@@ -68,7 +67,7 @@ function QuickCreateMenu() {
           </DropdownMenuItem>
         ) : (
           entries.map(({ id, labelKey, icon: Icon, run }) => (
-            <DropdownMenuItem key={id} onSelect={run}>
+            <DropdownMenuItem key={id} onSelect={() => run(trigger.current ?? undefined)}>
               {Icon && <Icon aria-hidden="true" />}
               {t(labelKey)}
             </DropdownMenuItem>
