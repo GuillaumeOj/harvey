@@ -192,6 +192,7 @@ export const harveyFr = {
     applied: "Lien appliqué",
     removed: "Lien supprimé",
   },
+  sideMenu: { remove: "Supprimer" },
   toolbar: { label: "Mise en forme", keyboardHint: "⌥F10 pour atteindre la barre de mise en forme" },
   /** Announced when a block takes this type (slash menu, Markdown shortcut, toolbar). */
   blockTypes: {

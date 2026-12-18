@@ -8,6 +8,7 @@ import {
   type DefaultReactSuggestionItem,
   FormattingToolbarController,
   getDefaultReactSlashMenuItems,
+  SideMenuController,
   SuggestionMenuController,
   useCreateBlockNote,
 } from "@blocknote/react";
@@ -15,6 +16,7 @@ import { BlockNoteView } from "@blocknote/shadcn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openLink } from "@/lib/open-link";
 import { createAnnouncer } from "./announcer";
+import { blockPosition, isMoveBlockKey } from "./block-position";
 import { ANNOUNCE_EVENT } from "./blocks/callout";
 import { createCompositionGate } from "./composition";
 import { createEditorOptions } from "./editor-options";
@@ -23,6 +25,7 @@ import { LinkPopover } from "./LinkPopover";
 import { sanitizeLoadedDocument } from "./load";
 import { blockNoteFr, harveyFr, pasteNoticeText } from "./locale/fr";
 import { PasteNotice } from "./PasteNotice";
+import { HarveySideMenu } from "./SideMenu";
 import { SlashMenu, type SlashMenuItem, withCalloutIcon } from "./SlashMenu";
 import type { EditorDocument, HarveyBlock, HarveyEditor, HarveyPartialBlock } from "./schema";
 import { editorScopeProps, isInsideEditor } from "./shortcut-scope";
@@ -269,10 +272,18 @@ export function RichTextEditor(props: RichTextEditorProps) {
       // ⌘K in the editor is the link shortcut (handled by the editor before this): the global search must not see it (#40).
       if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) event.stopPropagation();
     };
+    // The move itself is BlockNote's binding, already done when the event reaches the root: say where the block is now.
+    const onMoveKey = (event: KeyboardEvent) => {
+      if (!isMoveBlockKey(event) || event.defaultPrevented === false) return;
+      const where = blockPosition(editor);
+      if (where) announce.current(harveyFr.announcements.blockMoved(where.position, where.total));
+    };
+    root.addEventListener("keydown", onMoveKey);
     root.addEventListener("keydown", onKeyDown);
     root.addEventListener("focusout", onFocusOut);
     root.addEventListener(ANNOUNCE_EVENT, onAnnounce);
     return () => {
+      root.removeEventListener("keydown", onMoveKey);
       root.removeEventListener("keydown", onKeyDown);
       root.removeEventListener("focusout", onFocusOut);
       root.removeEventListener(ANNOUNCE_EVENT, onAnnounce);
@@ -295,7 +306,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
         editor={editor}
         editable={editable}
         slashMenu={false}
-        sideMenu={editable && variant === "document"}
+        sideMenu={false}
         formattingToolbar={false}
         linkToolbar={false}
         tableHandles={editable}
@@ -303,6 +314,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
         filePanel={false}
         onChange={handleChange}
       >
+        {editable && variant === "document" && <SideMenuController sideMenu={HarveySideMenu} />}
         {editable && <LinkPopover />}
         {editable && <FormattingToolbarController formattingToolbar={HarveyFormattingToolbar} />}
         {editable && (

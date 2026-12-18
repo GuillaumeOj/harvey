@@ -679,3 +679,63 @@
 .harvey-link-hint {
   color: var(--texte-secondaire);
 }
+
+/* ---- Side menu and drag (document variant) ------------------------------------------------------------------ */
+
+/* Two 24 px targets in the gutter; `+` and the handle in `--texte-secondaire`, the handle on hover on a separator fill. */
+.harvey-editor[data-variant="document"] .bn-side-menu {
+  gap: var(--espace-1);
+
+  & button {
+    width: var(--espace-6);
+    height: var(--espace-6);
+    border-radius: var(--rayon-petit);
+    color: var(--texte-secondaire);
+  }
+  & button:hover,
+  & button:focus-visible {
+    background: var(--surface-separateur);
+    color: var(--texte-principal);
+  }
+  & button:focus-visible {
+    outline: var(--editor-trait-anneau) solid var(--ring);
+  }
+}
+
+/* The block menu: « Supprimer » in the destructive colour. */
+.harvey-block-menu-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-2);
+  color: var(--destructive);
+}
+
+/* Drag: the source block at 40 %, the ghost at 60 % with the floating shadow, a 2 px `--ring` drop line. */
+.harvey-editor .bn-block-outer.ProseMirror-selectednode {
+  opacity: 0.4;
+}
+.harvey-editor .bn-block-outer[data-drop-target="true"]::after,
+.harvey-editor .bn-block-outer.ProseMirror-selectednode::after {
+  background: none;
+  box-shadow: none;
+}
+.harvey-editor .prosemirror-dropcursor-block,
+.harvey-editor .prosemirror-dropcursor-vertical {
+  background-color: var(--ring) !important;
+  height: var(--editor-trait-anneau) !important;
+  border-radius: var(--rayon-petit);
+}
+.bn-drag-preview {
+  opacity: 0.6;
+  background: var(--surface-surface);
+  border: var(--editor-trait-fin) solid var(--surface-bordure);
+  border-radius: var(--rayon-petit);
+  box-shadow: var(--ombre-flottant);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .harvey-editor .bn-block-outer,
+  .harvey-editor .bn-block-content {
+    transition: none;
+  }
+}
