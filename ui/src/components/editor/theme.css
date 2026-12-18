@@ -594,6 +594,12 @@
     opacity: 0;
   }
 }
+/* Under the last block, from the text start: the document's column, the compact field's left edge. */
+.harvey-editor[data-variant="document"] .harvey-notice {
+  max-width: var(--texte-note-corps-largeur-max);
+  margin-inline: auto;
+  margin-top: var(--espace-3);
+}
 
 /* Visually hidden, still read by screen readers. */
 .harvey-announcer {
@@ -704,6 +710,60 @@
   color: var(--texte-secondaire);
 }
 
+/* ---- Table controls (ui-notes › Table controls) ------------------------------------------------------------- */
+
+/* Add row / add column: a neutral bar `--espace-4` thick, `--espace-1` outside the table (BlockNote's own margin), as
+   long as the edge. Hovered, focused or pressed: the menu-row tint. Never the brand pink. */
+.harvey-editor .bn-extend-button {
+  background: var(--surface-separateur);
+  color: var(--texte-secondaire);
+  border-radius: var(--rayon-petit);
+  padding: 0;
+
+  & svg {
+    width: var(--espace-4);
+    height: var(--espace-4);
+  }
+  &.bn-extend-button-add-remove-columns {
+    width: var(--espace-4);
+  }
+  &.bn-extend-button-add-remove-rows {
+    height: var(--espace-4);
+  }
+  /* Not `.bn-extend-button-editing`: BlockNote sets it on both bars all the time. */
+  &:hover,
+  &:focus-visible,
+  &:active {
+    background: var(--marque-accent-teinte);
+    color: var(--texte-principal);
+  }
+  &:focus-visible {
+    outline: var(--editor-trait-anneau) solid var(--ring);
+    outline-offset: 0;
+  }
+}
+
+/* Row and column handles (⠿): like the block handle. */
+.harvey-editor .bn-table-handle {
+  width: calc(var(--espace-6));
+  height: calc(var(--espace-6));
+  color: var(--texte-secondaire);
+  background: none;
+  border: none;
+  border-radius: var(--rayon-petit);
+
+  & svg {
+    width: var(--espace-4);
+    height: var(--espace-4);
+  }
+  &:hover,
+  &[data-state="open"],
+  &[aria-expanded="true"] {
+    background: var(--surface-separateur);
+    color: var(--texte-principal);
+  }
+}
+
 /* ---- Formatting toolbar -------------------------------------------------------------------------------------- */
 
 [data-harvey-toolbar] {
@@ -734,6 +794,11 @@
   & button:has(> svg + span, > span + svg) {
     padding-inline: var(--espace-2);
   }
+  /* shadcn's select trigger is an input (border, `dark:bg-input/30`): at rest it is a button like the others. */
+  & button[data-slot="select-trigger"] {
+    border: none;
+    background: none;
+  }
   /* Colour: « A » over a 2 px underline in the current text colour, then a chevron (it opens a menu). */
   & .bn-color-icon {
     border: none;
@@ -750,6 +815,11 @@
   }
   & button:hover {
     background: var(--marque-accent-teinte);
+  }
+  /* Open: the solid accent of the « Block type open » cell. */
+  & button[data-slot="select-trigger"][aria-expanded="true"] {
+    background: var(--marque-accent);
+    color: var(--surface-surface);
   }
   & button:focus-visible {
     outline: var(--editor-trait-anneau) solid var(--ring);
