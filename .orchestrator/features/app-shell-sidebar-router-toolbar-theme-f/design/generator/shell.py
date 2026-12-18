@@ -309,6 +309,86 @@ def toolbar_states(d, y0):
     return y0 + 740
 
 
+def scrim(d, win, W, H):
+    d.frame(win, "voile (aria-hidden)", 0, 0, W, H, fill="translucide/voile")
+
+
+def dialog(d, win, name, x, y, w, h=None):
+    dl = d.frame(win, name, x, y, w, h or 10, fill="surface/surface", stroke="surface/bordure", radius="rayon/grand",
+                 clip=True, layout={"mode": "vertical", "cross": "center"}, sizing=("fixed", "fixed" if h else "hug"))
+    d.shadow_ids.append(dl)
+    return dl
+
+
+def palette(d, win, W, typed=None):
+    dl = dialog(d, win, "Palette de recherche (role=dialog, « Recherche »)", (W - 560) / 2, 120, 560)
+    f = d.frame(dl, "champ (input autofocus)", 0, 0, 560, 52, layout={"mode": "horizontal", "gap": 10,
+                "pad": [0, 16, 0, 16], "cross": "center"}, sizing=("fill", "fixed"))
+    d.icon(f, "search", 18, "texte/secondaire")
+    if typed:
+        d.text(f, "saisie", typed, style="titre-carte", color="texte/principal")
+        d.frame(f, "curseur", 0, 0, 1.5, 20, fill="marque/primaire", sizing=("fixed", "fixed"))
+    else:
+        d.frame(f, "curseur", 0, 0, 1.5, 20, fill="marque/primaire", sizing=("fixed", "fixed"))
+        d.text(f, "placeholder", "Rechercher…", style="titre-carte", color="texte/secondaire")
+    d.frame(dl, "filet", 0, 0, 560, 1, fill="surface/bordure", sizing=("fill", "fixed"))
+    b = d.frame(dl, "corps", 0, 0, 560, 10, layout={"mode": "vertical", "gap": "espace/1", "pad": [28, 24, 28, 24],
+                "cross": "center"}, sizing=("fill", "hug"))
+    d.text(b, "à venir", "La recherche arrive bientôt.", style="corps", color="texte/secondaire")
+    d.text(b, "indice", "Échap pour fermer", style="legende", color="texte/secondaire")
+
+
+HELP = [("Général", [("Rechercher", "⌘K"), ("Réglages", "⌘,"), ("Raccourcis clavier", "⌘/")]),
+        ("Création et temps", [("Nouveau (selon la page)", "⌘N"), ("Démarrer ou arrêter le chrono", "⌘T")]),
+        ("Page", [("Filtrer la page", "⌘F")]),
+        ("Navigation", [("Afficher ou masquer la barre latérale", "⌃⌘S")] +
+         [(f"Aller à {n}", f"⌘{i + 1}") for i, (n, _) in enumerate(NAV)])]
+
+
+def help_sheet(d, win, W, H):
+    mh = H * 0.8
+    dl = dialog(d, win, "Raccourcis clavier (role=dialog)", (W - 560) / 2, (H - mh) / 2, 560, mh)
+    hd = d.frame(dl, "en-tête", 0, 0, 560, 64, layout={"mode": "horizontal", "pad": [0, 16, 0, 24], "cross": "center"},
+                 sizing=("fill", "fixed"))
+    d.text(hd, "h2", "Raccourcis clavier", style="titre-section")
+    d.frame(hd, "espace", 0, 0, 10, 10, sizing=("fill", "fixed"))
+    ghost(d, hd, "Fermer (x)", "x")
+    body = d.frame(dl, "corps (défile)", 0, 0, 560, mh - 64, clip=True,
+                   layout={"mode": "vertical", "gap": "espace/6", "pad": [4, 24, 24, 24], "cross": "center"},
+                   sizing=("fill", "fixed"))
+    for g, rows in HELP:
+        grp = d.frame(body, f"groupe {g}", 0, 0, 512, 10, layout={"mode": "vertical", "gap": 0, "cross": "center"},
+                      sizing=("fill", "hug"))
+        d.text(grp, "h3", g, style="legende", color="texte/secondaire", w=512, sizing=("fill", "hug"))
+        d.frame(grp, "gap", 0, 0, 1, 6, sizing=("fixed", "fixed"))
+        for label, chord in rows:
+            r = d.frame(grp, f"ligne {label}", 0, 0, 512, 32, layout={"mode": "horizontal", "cross": "center"},
+                        sizing=("fill", "fixed"))
+            d.text(r, "dt", label, style="corps", color="texte/principal")
+            d.frame(r, "espace", 0, 0, 10, 10, sizing=("fill", "fixed"))
+            kc(d, r, chord)
+    d.frame(win, "barre de défilement (indicatif)", (W - 560) / 2 + 560 - 8, (H - mh) / 2 + 72, 4, 260,
+            fill="surface/bordure", radius=2)
+
+
+@group
+def pages(d, y0):
+    for i, mode in enumerate(("light", "dark")):
+        x = i * 1300
+        window(d, "07 Page introuvable · 1200", x, y0, 1200, 800, mode, not_found=True,
+               page_title="Page introuvable")
+        w = window(d, "08 Palette de recherche · vide · 1200", x, y0 + 900, 1200, 800, mode, search_state="pressed")
+        scrim(d, w, 1200, 800)
+        palette(d, w, 1200)
+        w = window(d, "08 Palette de recherche · saisie · 1200", x, y0 + 1800, 1200, 800, mode, search_state="pressed")
+        scrim(d, w, 1200, 800)
+        palette(d, w, 1200, typed="Martin")
+        w = window(d, "09 Raccourcis clavier · 1200", x, y0 + 2700, 1200, 800, mode)
+        scrim(d, w, 1200, 800)
+        help_sheet(d, w, 1200, 800)
+    return y0 + 3600
+
+
 if __name__ == "__main__":
     out = sys.argv[1]
     which = sys.argv[2:] or list(GROUPS)
