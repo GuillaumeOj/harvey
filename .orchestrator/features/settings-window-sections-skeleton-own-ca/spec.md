@@ -57,7 +57,7 @@ depend on the design and starts at once.
    Both keys live in `local.json` and never in the DB (FR-142), so a restore never overwrites them.
 6. **Capabilities: one file per window, each command in exactly one.**
    - New file `capabilities/settings.json`, scoped to window `settings`. It grants the event listen and unlisten
-     permissions, window dragging and `internal-toggle-maximize` as `main` has them, and the commands
+     permissions and window dragging (not `internal-toggle-maximize`: the window cannot zoom, `maximizable: false`), and the commands
      `settings_get`, `settings_update`, `settings_about` and `maintenance_status`. Later section issues add their
      commands here only.
    - `settings_get` / `settings_update` **move** out of `main.json`. The main window still reads and writes
