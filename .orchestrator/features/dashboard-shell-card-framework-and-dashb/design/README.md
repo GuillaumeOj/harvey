@@ -130,8 +130,6 @@ The card and its header must not clip: the ring draws 4 px outside the link.
 - **150 % frames.** D3 and D9 are drawn at 640 × n (the CSS width of a 960 px window at 150 % text) and exported
   at 3×, so the PNG reads like a 2× capture of the real 960 px window. The layout (1 column, date under the h1,
   wrapped welcome actions) is what the rem breakpoints give.
-- **Prospect dots.** They take the `fg` value of the status's list colour, so the dot is the same hue as a
-  status badge elsewhere.
 
 ## Contrast (WCAG AA)
 
