@@ -28,7 +28,7 @@ work against the frames.
 ## Decisions
 
 1. **Primitives.** shadcn/ui components vendored into `ui/src/components/ui/` (token classes only, like #40's), on
-   Radix. New exact-pinned dependencies: `@tanstack/react-table`, `@tanstack/react-virtual`, `react-hook-form`, `zod`,
+   Radix. New exact-pinned dependencies: `@tanstack/react-virtual`, `react-hook-form`, `zod`,
    `@hookform/resolvers`, `@radix-ui/react-toast`, `@radix-ui/react-alert-dialog`, `@radix-ui/react-popover`,
    `@radix-ui/react-select`, `@radix-ui/react-switch`, `@radix-ui/react-radio-group`, `@radix-ui/react-checkbox`,
    `@radix-ui/react-label`. Each must pass the repo's dependency policy (`osv-scanner`, renovate exact pins). No
@@ -37,7 +37,7 @@ work against the frames.
    filters, search, archived toggle can all be controlled or left to the component). They never call a Tauri command:
    data, allowed values (statuses, reference values) and actions come in through props. No business rule inside
    (which statuses exist, what « archived » means): a row is archived because the page's `isArchived(row)` says so.
-3. **DataTable: TanStack Table for the model, TanStack Virtual for the rows, a `div` grid with ARIA roles.** A real
+3. **DataTable: a plain-TypeScript model (`useDataTableModel`; TanStack Table was dropped in task 669 as unneeded), TanStack Virtual for the rows, a `div` grid with ARIA roles.** A real
    `<table>` cannot hold absolutely positioned virtual rows, so the table is `role="grid"` with `aria-rowcount` /
    `aria-rowindex` (header row is index 1), `aria-multiselectable` when selection is on, columns laid out with a CSS
    grid template from the column widths. Rows are the focus unit (roving `tabIndex`), not cells.
