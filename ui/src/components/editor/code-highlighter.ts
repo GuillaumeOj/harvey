@@ -3,10 +3,9 @@
  * is a `--shiki-*` variable that `theme.css` maps to the list palette, in both themes. `@blocknote/code-block`'s own
  * highlighter is not used: it ships GitHub's light and dark colours.
  *
- * Only imported by `loadCodeHighlighting` (a dynamic import): Shiki and its grammars stay out of the main chunk, and
- * each grammar loads the first time a block uses its language.
+ * Only imported by `editor-options.ts`, dynamically, when BlockNote first highlights a code block: Shiki and its
+ * grammars stay out of the main chunk, and each grammar loads the first time a block uses its language.
  */
-import { SyntaxHighlightingExtension } from "@blocknote/core/extensions";
 import { createBundledHighlighter, createCssVariablesTheme } from "@shikijs/core";
 import { createJavaScriptRegexEngine } from "@shikijs/engine-javascript";
 
@@ -72,5 +71,3 @@ const createHighlighter = createBundledHighlighter({
 
 /** A highlighter with the `css-variables` theme only; grammars load on demand. */
 export const createHarveyHighlighter = () => createHighlighter({ themes: [CODE_THEME], langs: [] });
-
-export const harveySyntaxHighlighter = SyntaxHighlightingExtension({ createHighlighter: createHarveyHighlighter });

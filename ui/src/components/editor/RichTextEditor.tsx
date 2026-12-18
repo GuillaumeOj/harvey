@@ -27,14 +27,7 @@ import { blockNoteFr, harveyFr, pasteNoticeText } from "./locale/fr";
 import { PasteNotice } from "./PasteNotice";
 import { HarveySideMenu } from "./SideMenu";
 import { SlashMenu, type SlashMenuItem, withCalloutIcon } from "./SlashMenu";
-import {
-  type EditorDocument,
-  type HarveyBlock,
-  type HarveyEditor,
-  type HarveyPartialBlock,
-  hasCodeBlock,
-  loadCodeHighlighting,
-} from "./schema";
+import type { EditorDocument, HarveyBlock, HarveyEditor, HarveyPartialBlock } from "./schema";
 import { editorScopeProps, isInsideEditor, isKey, markEditorPortal } from "./shortcut-scope";
 import { filterSlashMenuItems, getSlashMenuItems } from "./slash-menu";
 
@@ -235,11 +228,6 @@ export function RichTextEditor(props: RichTextEditorProps) {
     set("tabindex", readOnly ? "0" : undefined);
   });
 
-  // Shiki loads with the first code block, from `value` or from an edit: an editor without one never fetches it.
-  useEffect(() => {
-    if (value && hasCodeBlock(value)) void loadCodeHighlighting(editor);
-  }, [value, editor]);
-
   useImperativeHandle(ref, () => ({ focus: () => editor.focus() }), [editor]);
 
   useEffect(() => {
@@ -252,14 +240,13 @@ export function RichTextEditor(props: RichTextEditorProps) {
       setNotice(null);
       // Announce a block that took another type (slash menu, Markdown shortcut, toolbar), never the typing itself.
       for (const change of context.getChanges() as BlockChange[]) {
-        if (change.block.type === "codeBlock") void loadCodeHighlighting(editor);
         if (change.type !== "update" || !change.prevBlock || change.prevBlock.type === change.block.type) continue;
         const label = blockTypeLabel(change.block);
         if (label) announce.current(label);
       }
       gate.notifyChange();
     },
-    [gate, editor],
+    [gate],
   );
 
   // Read-only: BlockNote's own link handler is off, so a plain click (or ↩ on a focused link) opens the link here.
