@@ -4,7 +4,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeEditor, unmountEditors } from "@/test/editor";
 import { isCalloutVariant } from "./blocks/callout";
 import { registeredInternalAttributes } from "./paste/sanitise";
-import { CODE_LANGUAGES, createHarveySchema, HARVEY_BLOCK_TYPES, harveySchema, loadCodeHighlighting } from "./schema";
+import {
+  CODE_LANGUAGES,
+  createHarveySchema,
+  HARVEY_BLOCK_TYPES,
+  harveySchema,
+  hasCodeBlock,
+  loadCodeHighlighting,
+} from "./schema";
 
 afterEach(unmountEditors);
 
@@ -153,5 +160,16 @@ describe("loadCodeHighlighting", () => {
     await loadCodeHighlighting(editor);
     await loadCodeHighlighting(editor);
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("hasCodeBlock", () => {
+  it("finds a code block at the top level or among children, and nothing else", () => {
+    expect(hasCodeBlock([])).toBe(false);
+    expect(hasCodeBlock([{ type: "paragraph", children: [] }, { type: "quote" }])).toBe(false);
+    expect(hasCodeBlock([{ type: "paragraph" }, { type: "codeBlock" }])).toBe(true);
+    expect(
+      hasCodeBlock([{ type: "bulletListItem", children: [{ type: "paragraph", children: [{ type: "codeBlock" }] }] }]),
+    ).toBe(true);
   });
 });

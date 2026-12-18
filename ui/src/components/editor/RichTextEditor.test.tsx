@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Selection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -126,6 +126,23 @@ describe("RichTextEditor: rendering", () => {
     const { onChange } = setup({ value });
     const box = await screen.findByRole("textbox");
     expect(box.textContent).toContain("x");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("highlights a code block with the --shiki-* variables, without an edit and without onChange", async () => {
+    const value = [
+      {
+        id: "c",
+        type: "codeBlock",
+        props: { language: "json" },
+        content: [{ type: "text", text: '{ "a": 1 }', styles: {} }],
+        children: [],
+      },
+    ] as unknown as EditorDocument;
+    const { onChange } = setup({ value });
+    const box = await screen.findByRole("textbox");
+    await waitFor(() => expect(box.querySelector("span.shiki")).not.toBeNull(), { timeout: 5000 });
+    expect(box.querySelector("span.shiki")?.getAttribute("style")).toMatch(/var\(--shiki-/);
     expect(onChange).not.toHaveBeenCalled();
   });
 });

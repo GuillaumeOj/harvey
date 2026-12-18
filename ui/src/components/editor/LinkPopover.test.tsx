@@ -72,6 +72,19 @@ describe("LinkPopover", () => {
     cleanup();
   });
 
+  it("keeps the selected text marked while it is open, and only then", async () => {
+    const { cmdK, select, box, cleanup } = await setup(plain);
+    select(4, 7);
+    expect(box.querySelector("[data-show-selection]")).toBeNull();
+    cmdK();
+    await act(async () => {});
+    expect(box.querySelector("[data-show-selection]")?.textContent).toBe("onj");
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Lien" }), { key: "Escape" });
+    await act(async () => {});
+    expect(box.querySelector("[data-show-selection]")).toBeNull();
+    cleanup();
+  });
+
   it("applies an allowed URL to the selection with ↩, announces it and returns the focus to the editor", async () => {
     const { cmdK, select, onChange, pm } = await setup(plain);
     select(4, 7);

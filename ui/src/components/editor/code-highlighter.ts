@@ -70,6 +70,7 @@ const createHighlighter = createBundledHighlighter({
   engine: () => createJavaScriptRegexEngine(),
 });
 
-export const harveySyntaxHighlighter = SyntaxHighlightingExtension({
-  createHighlighter: () => createHighlighter({ themes: [CODE_THEME], langs: [] }),
-});
+/** A highlighter with the `css-variables` theme only; grammars load on demand. */
+export const createHarveyHighlighter = () => createHighlighter({ themes: [CODE_THEME], langs: [] });
+
+export const harveySyntaxHighlighter = SyntaxHighlightingExtension({ createHighlighter: createHarveyHighlighter });
