@@ -32,7 +32,9 @@ const timers = new Map<
 >();
 let paused = false;
 
-let entries: Entry[] = []; // oldest first
+let entries: Entry[] = []; // visible, oldest first
+/** Toasts waiting for room: all 3 visible ones are undo toasts, which are never evicted. Oldest first. */
+let queue: Entry[] = [];
 let snapshot: readonly ToastItem[] = [];
 let nextId = 0;
 const listeners = new Set<() => void>();
@@ -65,15 +67,23 @@ export function resumeToasts(): void {
   for (const id of timers.keys()) startTimer(id);
 }
 
+/** Replaces the visible toasts, showing queued ones while there is room; a toast's countdown starts when shown. */
 function publish(next: Entry[]): void {
+  const shown = [...next];
+  while (shown.length < MAX_TOASTS && queue.length > 0) shown.push(queue.shift() as Entry);
   for (const id of timers.keys()) {
-    if (!next.some((entry) => entry.id === id)) {
+    if (!shown.some((entry) => entry.id === id)) {
       stopTimer(id);
       timers.delete(id);
     }
   }
-  entries = next;
-  snapshot = [...next].reverse().map(({ createdAt: _c, undoneMessage: _u, ...item }) => item);
+  for (const entry of shown) {
+    if (timers.has(entry.id)) continue;
+    timers.set(entry.id, { remaining: entry.durationMs, startedAt: null });
+    if (!paused) startTimer(entry.id);
+  }
+  entries = shown;
+  snapshot = [...shown].reverse().map(({ createdAt: _c, undoneMessage: _u, ...item }) => item);
   for (const listener of listeners) listener();
 }
 
@@ -91,22 +101,14 @@ export function getToasts(): readonly ToastItem[] {
 export function resetToasts(): void {
   nextId = 0;
   paused = false;
+  queue = [];
   publish([]);
-}
-
-function evictFor(list: Entry[]): Entry[] {
-  const next = [...list];
-  while (next.length > MAX_TOASTS) {
-    const index = next.findIndex((entry) => entry.kind !== "undo");
-    next.splice(index === -1 ? 0 : index, 1);
-  }
-  return next;
 }
 
 function add(kind: ToastKind, message: string, extra: Partial<Entry> = {}): string {
   const now = Date.now();
   if (kind !== "undo") {
-    const same = entries.find(
+    const same = [...entries, ...queue].find(
       (entry) => entry.kind === kind && entry.message === message && now - entry.createdAt < COLLAPSE_WINDOW_MS,
     );
     if (same) return same.id;
@@ -120,13 +122,22 @@ function add(kind: ToastKind, message: string, extra: Partial<Entry> = {}): stri
     createdAt: now,
     ...extra,
   };
-  timers.set(entry.id, { remaining: entry.durationMs, startedAt: null });
-  publish(evictFor([...entries, entry]));
-  if (timers.has(entry.id) && !paused) startTimer(entry.id);
+  if (entries.length < MAX_TOASTS) {
+    publish([...entries, entry]);
+    return entry.id;
+  }
+  // Full: the oldest plain toast makes room; when all are undo toasts (never evicted) the new one waits its turn.
+  const oldestPlain = entries.findIndex((e) => e.kind !== "undo");
+  if (oldestPlain === -1) {
+    queue.push(entry);
+    return entry.id;
+  }
+  publish([...entries.filter((_, i) => i !== oldestPlain), entry]);
   return entry.id;
 }
 
 function dismiss(id: string): void {
+  if (queue.some((entry) => entry.id === id)) queue = queue.filter((entry) => entry.id !== id);
   if (entries.some((entry) => entry.id === id)) publish(entries.filter((entry) => entry.id !== id));
 }
 

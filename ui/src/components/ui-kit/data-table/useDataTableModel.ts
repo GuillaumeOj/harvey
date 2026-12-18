@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { applyQuery, nextSort, pruneSelection } from "./model";
+import { applyQuery, nextSort, pruneSelection, sameSort } from "./model";
 import { type DataTableProps, EMPTY_QUERY, type TableQuery, type TableSortState } from "./types";
 import { useTableSort } from "./useTableSort";
 
@@ -57,9 +57,10 @@ export function useDataTableModel<T>(props: ModelProps<T>) {
   const controlled = props.query !== undefined;
   const setQuery = useCallback(
     (next: TableQuery) => {
+      const sortChanged = !sameSort(latestQuery.current.sort, next.sort);
       latestQuery.current = next;
       if (!controlled) setLocal({ filters: next.filters, search: next.search, showArchived: next.showArchived });
-      if (!controlled || viewId !== undefined) setStoredSort(next.sort);
+      if (sortChanged && (!controlled || viewId !== undefined)) setStoredSort(next.sort);
       onQueryChange?.(next);
     },
     [controlled, viewId, onQueryChange, setStoredSort],

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TableSort } from "@/bindings";
 import { useTableSort } from "./useTableSort";
 
@@ -88,5 +88,15 @@ describe("useTableSort", () => {
     await waitFor(() => expect(state.writes).toHaveLength(2));
     expect(state.map).toEqual({ clients: NAME_ASC, matters: DATE_DESC });
     expect(state.writes[0]).toEqual({ clients: NAME_ASC });
+  });
+
+  it("throws for a view or column id the backend would refuse", () => {
+    backend();
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(() => renderHook(() => useTableSort("dueDate", null), { wrapper: setup() })).toThrow(/dueDate/);
+    expect(() => renderHook(() => useTableSort("clients", null, ["name", "Due Date"]), { wrapper: setup() })).toThrow(
+      /Due Date/,
+    );
+    quiet.mockRestore();
   });
 });

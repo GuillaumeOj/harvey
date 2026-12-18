@@ -50,9 +50,36 @@ describe("toast store", () => {
     expect(messages()).toEqual(["s3", "s2", "u1"]);
   });
 
-  it("when all three are undo toasts, the oldest is dismissed", () => {
-    for (const m of ["u1", "u2", "u3", "u4"]) toastUndo({ message: m, onUndo: () => undefined });
-    expect(messages()).toEqual(["u4", "u3", "u2"]);
+  it("when all three are undo toasts, a new toast waits in a queue and shows when one leaves", () => {
+    const ids = ["u1", "u2", "u3"].map((m) => toastUndo({ message: m, onUndo: () => undefined }));
+    toast.error("boom");
+    toastUndo({ message: "u4", onUndo: () => undefined });
+    expect(messages()).toEqual(["u3", "u2", "u1"]);
+    toast.dismiss(ids[0] as string);
+    expect(messages()).toEqual(["boom", "u3", "u2"]);
+    toast.dismiss(ids[1] as string);
+    expect(messages()).toEqual(["u4", "boom", "u3"]);
+  });
+
+  it("starts a queued toast's countdown when it is shown, and drops it if dismissed while waiting", () => {
+    const ids = ["u1", "u2", "u3"].map((m) => toastUndo({ message: m, onUndo: () => undefined }));
+    const waiting = toast.info("later");
+    const gone = toast.info("never");
+    toast.dismiss(gone);
+    vi.advanceTimersByTime(7999);
+    expect(messages()).toEqual(["u3", "u2", "u1"]);
+    vi.advanceTimersByTime(1);
+    expect(messages()).toEqual(["later"]);
+    expect(getToasts()[0]?.id).toBe(waiting);
+    vi.advanceTimersByTime(4000);
+    expect(getToasts()).toHaveLength(0);
+    expect(ids).toHaveLength(3);
+  });
+
+  it("collapses an identical plain message that is still queued", () => {
+    for (const m of ["u1", "u2", "u3"]) toastUndo({ message: m, onUndo: () => undefined });
+    const first = toast.info("x");
+    expect(toast.info("x")).toBe(first);
   });
 
   it("dismiss removes one toast and ignores an unknown id; subscribers are told", () => {

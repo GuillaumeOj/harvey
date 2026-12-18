@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { LocalDate } from "@/lib/format";
-import { applyQuery, fold, isFilterActive, matchesSearch, nextSort, pruneSelection, selectRange } from "./model";
+import {
+  applyQuery,
+  fold,
+  isFilterActive,
+  matchesSearch,
+  nextSort,
+  pruneSelection,
+  sameSort,
+  selectRange,
+} from "./model";
 import { type ColumnDef, EMPTY_QUERY, type FilterDef, type TableQuery } from "./types";
 
 interface Row {
@@ -162,5 +171,14 @@ describe("selection helpers", () => {
     expect(selectRange(ids, "b", "d")).toEqual(["b", "c", "d"]);
     expect(selectRange(ids, "c", "a")).toEqual(["a", "b", "c"]);
     expect(selectRange(ids, "x", "c")).toEqual(["c"]);
+  });
+});
+
+describe("sameSort", () => {
+  it("compares column and direction; two nulls are the same", () => {
+    expect(sameSort(null, null)).toBe(true);
+    expect(sameSort({ column: "a", direction: "asc" }, { column: "a", direction: "asc" })).toBe(true);
+    expect(sameSort({ column: "a", direction: "asc" }, { column: "a", direction: "desc" })).toBe(false);
+    expect(sameSort({ column: "a", direction: "asc" }, null)).toBe(false);
   });
 });
