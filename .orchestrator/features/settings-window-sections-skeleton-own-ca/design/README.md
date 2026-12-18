@@ -80,7 +80,7 @@ without a help line has its help layer hidden. Layer and variant names are in En
 | Token | Light | Dark | Why |
 |---|---|---|---|
 | `color.surface.bordure-controle` → `--surface-bordure-controle` | `#87807A` | `#898078` | Border of a field, a select, the off toggle track. `surface.bordure` is only 1.5:1, under the 3:1 WCAG 1.4.11 asks of a control's edge. Same values as the Drive variable `surface/bordure-controle` (#50). |
-| shadcn `--input` now maps to `surface.bordure-controle` | | | So `border-input` (shadcn `Input`, `Select`, `Switch` off) meets 3:1 everywhere, not only in settings. `--input` is now a border colour only: shadcn's dark fills (`dark:bg-input/30`, `/50`, `/80`) must use `surface-bordure` instead, as `Button variant="outline"` does. Check this after every `shadcn add`. |
+| shadcn `--input` now maps to `surface.bordure-controle` | | | So `border-input` (shadcn `Input`, `Select`, `Switch` off) meets 3:1 everywhere, not only in settings. `--input` is now a border colour, plus the off toggle track: shadcn's dark fills (`dark:bg-input/30`, `/50`) must use `surface-bordure` instead, as `Button variant="outline"` does. The one exception is the `Switch` off track: replace `dark:data-[state=unchecked]:bg-input/80` with plain `bg-input` in both modes, since a `surface-bordure` track is 1.2:1 in dark (the frames and `contrast.md` use `bordure-controle`, 4.26:1). Check this after every `shadcn add`. |
 | `settings.*` → `--reglages-*` (rem) | | | Settings window sizes, below. `brand/build-tokens.ts` emits them like the `shell` group. |
 
 No new tint: the banners reuse `statut.attention-fond` and `statut.succes-fond`, as the spec says
@@ -197,7 +197,7 @@ Classes (row and control column as in the table above; the control has no top ma
 | « Version 0.1.0 » | corps `text-muted-foreground`, 4 under the name, 24 to the first group |
 | Information values | right column: corps `text-foreground`; version in JetBrains Mono (`font-mono`) |
 | Font rows | each font name in its own family; licence `text-muted-foreground` |
-| « Données stockées localement » | group title, then one paragraph, corps `text-foreground` (no card) |
+| « Données stockées localement » | group title, then one paragraph, `corps text-muted-foreground max-w-[30rem]` (480, no card) |
 | Reserved slot (#48) | dashed annotation only; nothing renders |
 
 ## Larger text
