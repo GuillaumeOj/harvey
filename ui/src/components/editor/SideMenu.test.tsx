@@ -46,7 +46,15 @@ describe("side menu", () => {
     const root = container.querySelector(".harvey-editor") as HTMLElement;
     fireEvent.dragStart(document.body);
     expect(root.hasAttribute("data-dragging")).toBe(false);
-    const dataTransfer = { types: [] as string[], files: [], getData: () => "", setData: () => {}, clearData: () => {}, setDragImage: () => {}, effectAllowed: "" };
+    const dataTransfer = {
+      types: [] as string[],
+      files: [],
+      getData: () => "",
+      setData: () => {},
+      clearData: () => {},
+      setDragImage: () => {},
+      effectAllowed: "",
+    };
     fireEvent.dragStart(box, { dataTransfer });
     expect(root.hasAttribute("data-dragging")).toBe(true);
     fireEvent.dragEnd(box, { dataTransfer });

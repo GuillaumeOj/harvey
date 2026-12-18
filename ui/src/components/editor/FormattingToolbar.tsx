@@ -48,7 +48,7 @@ export function focusToolbar(root: ParentNode): boolean {
 
 /** A 1 px divider between the groups of the toolbar. */
 function Separator() {
-  return <span className="harvey-toolbar-separator" role="separator" aria-orientation="vertical" />;
+  return <hr className="harvey-toolbar-separator" aria-orientation="vertical" />;
 }
 
 /** The Lien button: opens Harvey's link popover (`⌘K` does the same), not BlockNote's. */

@@ -748,13 +748,16 @@
 }
 .harvey-editor .prosemirror-dropcursor-block,
 .harvey-editor .prosemirror-dropcursor-vertical {
+  /* biome-ignore lint/complexity/noImportantStyles: the dropcursor plugin sets these as inline styles */
   background-color: var(--ring) !important;
   border-radius: var(--rayon-petit);
 }
 .harvey-editor .prosemirror-dropcursor-block {
+  /* biome-ignore lint/complexity/noImportantStyles: the dropcursor plugin sets these as inline styles */
   height: var(--editor-trait-anneau) !important;
 }
 .harvey-editor .prosemirror-dropcursor-vertical {
+  /* biome-ignore lint/complexity/noImportantStyles: the dropcursor plugin sets these as inline styles */
   width: var(--editor-trait-anneau) !important;
 }
 .bn-drag-preview {
@@ -777,4 +780,6 @@
   width: var(--editor-trait-fin);
   height: calc(var(--espace-4) + var(--espace-1));
   background: var(--surface-bordure);
+  border: none;
+  margin: 0;
 }
