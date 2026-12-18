@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { IpcError } from "@/lib/ipc";
 import { type SettingUpdate, useSetting, useUpdateSetting } from "@/lib/settings";
 
@@ -72,19 +72,38 @@ describe("useUpdateSetting", () => {
     await waitFor(() => expect(result.current.get.data).toBe(true));
   });
 
-  it("surfaces an IpcError and does not invalidate", async () => {
+  it("shows the new value before the write returns, so a second toggle reads it", async () => {
+    let release: () => void = () => {};
     mockIPC((cmd) => {
+      if (cmd === "settings_get") return { "widget.reference_only": false };
+      if (cmd === "settings_update") return new Promise((resolve) => (release = () => resolve(null)));
+    });
+    const { wrapper } = setup();
+    const { result } = renderHook(() => ({ get: useSetting("widget.reference_only"), set: useUpdateSetting() }), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.get.data).toBe(false));
+    act(() => result.current.set.mutate({ key: "widget.reference_only", value: true }));
+    await waitFor(() => expect(result.current.get.data).toBe(true));
+    release();
+  });
+
+  it("surfaces an IpcError and puts the previous value back", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "settings_get") return { "widget.reference_only": false };
       if (cmd === "settings_update")
         throw { kind: "validation", field: "widget.reference_only", key: "settings.invalid_type" };
     });
-    const { client, wrapper } = setup();
-    const invalidate = vi.spyOn(client, "invalidateQueries");
-    const { result } = renderHook(() => useUpdateSetting(), { wrapper });
-    await act(async () => {
-      await result.current.mutateAsync({ key: "widget.reference_only", value: true }).catch(() => undefined);
+    const { wrapper } = setup();
+    const { result } = renderHook(() => ({ get: useSetting("widget.reference_only"), set: useUpdateSetting() }), {
+      wrapper,
     });
-    await waitFor(() => expect(result.current.error).toBeInstanceOf(IpcError));
-    expect(invalidate).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.get.data).toBe(false));
+    await act(async () => {
+      await result.current.set.mutateAsync({ key: "widget.reference_only", value: true }).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.set.error).toBeInstanceOf(IpcError));
+    expect(result.current.get.data).toBe(false);
   });
 
   it("rejects a wrong value type at compile time", () => {

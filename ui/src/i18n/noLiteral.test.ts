@@ -14,9 +14,6 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
 const ATTRIBUTES = new Set(["aria-label", "title", "placeholder", "alt", "aria-description"]);
 const HAS_LETTER = /\p{L}/u;
 
-/** TODO(#40 shell task): `App.tsx` is the pre-shell scaffold; the shell task replaces it and deletes this entry. */
-const LEGACY = new Set(["App.tsx"]);
-
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -97,7 +94,6 @@ describe("no visible literal outside the catalog", () => {
 
   for (const [name, path] of files) {
     it(name, () => {
-      if (LEGACY.has(name)) return;
       expect(findLiterals(name, readFileSync(path, "utf8"))).toEqual([]);
     });
   }

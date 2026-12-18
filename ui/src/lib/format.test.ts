@@ -61,6 +61,20 @@ describe("asUtcInstant", () => {
       expect(() => asUtcInstant(bad)).toThrow(RangeError);
     }
   });
+
+  it("rejects impossible fields that Date.parse would roll over", () => {
+    for (const bad of [
+      "2026-02-30T10:00:00Z",
+      "2026-04-31T10:00:00Z",
+      "2026-11-27T24:00:00Z",
+      "2026-11-27T13:60:00Z",
+      "2026-11-27T13:05:60Z",
+      "2026-11-27T13:05:00+24:00",
+      "2026-11-27T13:05:00+01:60",
+    ]) {
+      expect(() => asUtcInstant(bad)).toThrow(RangeError);
+    }
+  });
 });
 
 describe("dates and times", () => {

@@ -119,7 +119,9 @@ No agent can launch the GUI from the sandbox, so these go in the PR body as a ch
 
 - copy, cut, paste and select all work in a text input (the custom menu keeps the predefined Édition items);
 - the menu bar shows the French labels and accelerators of `api-contract.md`;
-- traffic lights sit in the sidebar header at the frames' position; the sidebar shows vibrancy, the content is opaque;
+- traffic lights sit in the sidebar header at the frames' position (`trafficLightPosition` {x 16, y 20}: the button
+  centres sit at y 26 of the 52 px header; adjust y if Tauri measures from another origin); the sidebar shows
+  vibrancy, the content is opaque;
 - with focus in an input, ⌘N and ⌘F do nothing and Fichier › Nouveau… does not fire twice (decision 6; the 100 ms
   guard covers a double fire if WebKit still passes the chord to the menu);
 - dragging the window by the toolbar and the sidebar header works.

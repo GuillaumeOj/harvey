@@ -12,7 +12,8 @@ const NARROW_NBSP = "\u202f";
 const MINUS = "\u2212";
 
 const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+/** Date, hour, minute, optional second and fraction, then `Z` or an offset's hours and minutes. */
+const UTC_INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))$/;
 
 const grouped = new Intl.NumberFormat("fr-FR", { useGrouping: true, maximumFractionDigits: 0 });
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -31,21 +32,37 @@ function daysInMonth(year: number, month: number): number {
   return utcDate(year, month, 0).getUTCDate();
 }
 
+/** Month 1-12 and a day that exists in that month (`2026-02-30` does not). */
+function isRealDate(year: number, month: number, day: number): boolean {
+  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month);
+}
+
 /** Brands a `YYYY-MM-DD` string; throws on a malformed or impossible date (`2026-02-30`). */
 export function asLocalDate(s: string): LocalDate {
   const match = LOCAL_DATE.exec(s);
-  const year = Number(match?.[1]);
-  const month = Number(match?.[2]);
-  const day = Number(match?.[3]);
-  if (!match || month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) {
+  if (!match || !isRealDate(Number(match[1]), Number(match[2]), Number(match[3]))) {
     throw new RangeError(`Invalid local date: ${s}`);
   }
   return s as LocalDate;
 }
 
-/** Brands an ISO-8601 instant; throws unless it parses and ends in `Z` or an offset. */
+/**
+ * Brands an ISO-8601 instant; throws unless it ends in `Z` or an offset and every field is in range. Checked before
+ * `Date.parse`, which rolls `2026-02-30` over to March and reads `24:00` as the next midnight.
+ */
 export function asUtcInstant(s: string): UtcInstant {
-  if (!UTC_INSTANT.test(s) || Number.isNaN(Date.parse(s))) throw new RangeError(`Invalid UTC instant: ${s}`);
+  const m = UTC_INSTANT.exec(s);
+  const n = (i: number) => Number(m?.[i] ?? 0);
+  const valid =
+    m !== null &&
+    isRealDate(n(1), n(2), n(3)) &&
+    n(4) <= 23 &&
+    n(5) <= 59 &&
+    n(6) <= 59 &&
+    n(7) <= 23 &&
+    n(8) <= 59 &&
+    !Number.isNaN(Date.parse(s));
+  if (!valid) throw new RangeError(`Invalid UTC instant: ${s}`);
   return s as UtcInstant;
 }
 

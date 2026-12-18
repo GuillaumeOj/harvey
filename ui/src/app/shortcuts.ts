@@ -157,13 +157,11 @@ function resolve(id: ShortcutId): Registration | undefined {
  * editable target.
  */
 export function dispatchShortcut(id: ShortcutId, origin: "keyboard" | "menu"): boolean {
-  const now = Date.now();
   if (origin === "menu") {
     const last = lastKeyboardDispatch.get(id);
-    if (last !== undefined && now - last < DOUBLE_FIRE_MS) return false;
+    if (last !== undefined && Date.now() - last < DOUBLE_FIRE_MS) return false;
   }
   const handler = resolve(id);
-  if (origin === "keyboard") lastKeyboardDispatch.set(id, now);
   if (!handler) return false;
   handler.run();
   return true;
@@ -234,8 +232,9 @@ function onKeyDown(event: KeyboardEvent): void {
   if (!def) return;
   // Every chord the registry owns is ours: WebKit must not pass it on to the native menu.
   event.preventDefault();
-  if (event.repeat) return;
-  if (isEditableTarget(event.target) && !def.allowInEditable) return;
+  // Every owned keystroke arms the double-fire guard, run or swallowed: its menu echo must not run it (again).
+  lastKeyboardDispatch.set(def.id, Date.now());
+  if (event.repeat || (isEditableTarget(event.target) && !def.allowInEditable)) return;
   dispatchShortcut(def.id, "keyboard");
 }
 

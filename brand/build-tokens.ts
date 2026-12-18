@@ -111,12 +111,15 @@ const fontStack = (key: string) => {
   return [`"${f.family}"`, ...f.fallback.map((x) => (x.includes(" ") ? `"${x}"` : x))].join(", ");
 };
 
+/** CSS text sizes are rem on a 16 px base, so they follow a larger root size (the Swift output stays in pt). */
+const rem = (px: number) => `${px / 16}rem`;
+
 const textStyleVars = Object.entries(tokens.text).flatMap(([name, t]) => {
   const v = `  --texte-${name}`;
   return [
     `${v}-police: var(--font-${t.font});`,
-    `${v}-taille: ${t.size}px;`,
-    `${v}-interligne: ${t.lineHeight}px;`,
+    `${v}-taille: ${rem(t.size)};`,
+    `${v}-interligne: ${rem(t.lineHeight)};`,
     `${v}-graisse: ${t.weight};`,
     ...(t.letterSpacing !== undefined ? [`${v}-approche: ${t.letterSpacing};`] : []),
     ...(t.transform !== undefined ? [`${v}-casse: ${t.transform};`] : []),
@@ -144,7 +147,7 @@ const css = [
   "",
   "  /* App shell sizes: rem so they follow the text size; the breakpoint stays in px */",
   ...shellSizes.map(([name, size]) =>
-    size.unit === "px" ? `  --coque-${name}: ${size.px}px;` : `  --coque-${name}: ${size.px / 16}rem;`,
+    size.unit === "px" ? `  --coque-${name}: ${size.px}px;` : `  --coque-${name}: ${rem(size.px)};`,
   ),
   "",
   "  /* Text styles */",

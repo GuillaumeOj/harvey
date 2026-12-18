@@ -37,6 +37,8 @@ pub const ALLOWED_CORE_PERMISSIONS: &[&str] = &[
     "core:event:allow-unlisten",
     // Drag regions of the overlay title bar (`data-tauri-drag-region`); moves the window only.
     "core:window:allow-start-dragging",
+    // Double-click on a drag region zooms the window, as a macOS title bar does (Tauri's drag script calls it).
+    "core:window:allow-internal-toggle-maximize",
 ];
 
 /// A permission entry: a plain identifier, or the object form `{ "identifier": …, "allow": … }`.

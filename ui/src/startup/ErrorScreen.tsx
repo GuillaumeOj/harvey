@@ -21,7 +21,10 @@ export function ErrorScreen({ kind, onQuit }: { kind: string; onQuit: () => void
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => button.current?.focus(), []);
   return (
-    <main className="flex min-h-screen w-full flex-col items-center justify-center bg-background p-8">
+    <main
+      data-tauri-drag-region
+      className="flex min-h-screen w-full flex-col items-center justify-center bg-background p-8"
+    >
       <div role="alert" className="flex w-full max-w-120 flex-col items-center gap-8 text-center">
         <div className="flex flex-col gap-3">
           <h1 className="titre-page text-foreground">{title}</h1>

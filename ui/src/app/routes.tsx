@@ -1,0 +1,53 @@
+import type { QueryClient } from "@tanstack/react-query";
+import {
+  createHashHistory,
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  type RouterHistory,
+} from "@tanstack/react-router";
+import type { MessageKey } from "@/i18n";
+import { settingQuery } from "@/lib/settings";
+import { NAV_ITEMS } from "./nav";
+import { AppShell } from "./shell/AppShell";
+import { NotFoundPage, PlaceholderPage } from "./shell/pages";
+
+/**
+ * The typed route tree (spec decision 1, api-contract.md Routes): code-based, hash history so a reload keeps the page
+ * under `tauri://`. Every route shows « Bientôt disponible » until its feature lands; detail pages show their section.
+ */
+const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  // The sidebar's stored state before the first paint, so a collapsed sidebar does not open then close at launch.
+  // A failed read is not fatal: the shell then shows the default.
+  loader: ({ context }) => context.queryClient.ensureQueryData(settingQuery("ui.sidebar_collapsed")).catch(() => {}),
+  component: AppShell,
+  notFoundComponent: NotFoundPage,
+});
+
+function placeholder<const P extends string>(path: P, titleKey: MessageKey) {
+  return createRoute({
+    getParentRoute: () => rootRoute,
+    path,
+    component: () => <PlaceholderPage titleKey={titleKey} />,
+  });
+}
+
+const routeTree = rootRoute.addChildren([
+  ...NAV_ITEMS.map((item) => placeholder(item.to, item.labelKey)),
+  placeholder("/clients/$id", "nav.clients"),
+  placeholder("/dossiers/$id", "nav.dossiers"),
+  placeholder("/personnes/$id", "nav.personnes"),
+  placeholder("/societes/$id", "nav.societes"),
+  placeholder("/validations", "nav.validations"),
+]);
+
+/** The app router; tests pass a memory history. */
+export function createAppRouter(queryClient: QueryClient, history: RouterHistory = createHashHistory()) {
+  return createRouter({ routeTree, history, context: { queryClient } });
+}
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: ReturnType<typeof createAppRouter>;
+  }
+}
