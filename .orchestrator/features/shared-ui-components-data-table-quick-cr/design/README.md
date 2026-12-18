@@ -7,8 +7,10 @@ change.
 ## Source file
 
 The frames live in the shared **`Harvey.figcraft`** on Google Drive (`My Drive/Harvey.figcraft`), on the page
-« UI kit (#41) », with the « Components » section on their left. Only that page was added; the other pages are not touched
-(checked after each save: same page ids, names and layer counts). There is no `.figcraft` file in the repo.
+« UI kit (#41) ». The page holds frames only: its main components live on the file's shared **« Components »** page (see
+« Icons and components »), and every frame uses instances of them. Saves touch only that page and the additions on
+« Components »; the other pages are checked unchanged after each save (same node data, ids and layer counts). There is
+no `.figcraft` file in the repo.
 
 Page, frame and layer names are in English (`01 · Data table · default · sorted asc · hover + focused row · light`,
 `Data table (role=grid)`, `cell · nom`); only the text layers that are UI copy stay in French. Sample data is invented.
@@ -21,20 +23,29 @@ variable in either collection).
 
 ### Icons and components
 
-Icons are **Lucide 0.468** (lucide.dev, ISC licence), converted from the `lucide-static` SVGs to vector networks, not
-redrawn; the code uses the same set through `lucide-react`. One main component per icon, `Icon / <lucide name>`,
-16 × 16, stroke 1.5, round caps and joins, stroke bound to `texte/secondaire`; every icon in the frames is an instance
-that overrides only its size (12, 14, 16, 24) and stroke colour. Set: `search`, `x`, `plus`, `list-filter`,
-`chevron-up`, `chevron-down`, `check`, `minus`, `circle-alert`, `circle-check`, `info`, `loader-circle`, `archive`,
-`users`, `calendar`. They are the page's own components (same glyphs and conventions as the App shell page) so the kit
-page does not depend on another feature's page.
+Icons are **Lucide** (lucide.dev, ISC licence), converted from the `lucide-static` SVGs to vector networks, not redrawn;
+the code uses the same set through `lucide-react`. One main component per icon, `Icon / <lucide name>`, 16 × 16,
+stroke 1.5, round caps and joins, stroke bound to `texte/secondaire`, in the section « Icons · Lucide »; every icon in
+the frames is an instance that overrides only its size (12, 14, 16, 24) and stroke colour. The kit uses `search`, `x`,
+`plus`, `chevron-down`, `check`, `circle-alert`, `info`, `users`, `calendar` (the mains #40 and #42 already shared) and
+adds `archive`, `chevron-up`, `circle-check`, `list-filter`, `loader-circle`, `minus` (Lucide 0.468) at the end of that
+section.
 
-Kit components on the page (variants in brackets): `Checkbox` [off, on, mixed], `Switch` [off, on], `Radio` [off, on],
-`Button` [primary, secondary, ghost, destructive, text; primary/secondary with icon], `Icon button`, `Keycap`,
-`Status badge` [10 colours × tableau/detail × actif/inactif], `Illustration / <name>` (the nine empty-state drawings, below), `Table row` [rest, hover, focused, selected,
-selected+focused, archived, archived+selected]. Frames use instances of them. Three kinds of buttons are detached instances,
-named so in the layer list: the spinner buttons (« Création… », busy « Supprimer définitivement »), which add a child, and the
-20 px-tall « Annuler » text button in toasts.
+Controls, in the section « Controls » (variants in brackets):
+
+- `Control / Toggle` [Value × State × Text size × **Size**]: the kit switch is `Size=32 × 18` (Value on/off, State
+  rest). #42's variants gain `Size=36 × 20`; their instances are unaffected.
+- `Button / Secondary` [State × **Variant** × **Icon** × **Width**]: the kit buttons are `Width=hug`, State rest,
+  Variant primary, secondary, ghost, destructive or text, Icon no (and yes for primary and secondary). #42's four
+  variants gain `Variant=secondary, Icon=no, Width=fixed`.
+- `Checkbox` [off, on, mixed], `Radio` [off, on], `Icon button`, `Keycap`.
+
+Kit composites, in the section « UI kit (#41) »: `Status badge` [10 colours × tableau/detail × actif/inactif],
+`Table row` [rest, hover, focused, selected, selected+focused, archived, archived+selected] and
+`Illustration / <name>` (the nine empty-state drawings, below).
+
+Three kinds of buttons are detached instances, named so in the layer list: the spinner buttons (« Création… », busy
+« Supprimer définitivement »), which add a child, and the 20 px-tall « Annuler » text button in toasts.
 
 ## New tokens (`brand/tokens.json`, regenerated; `bun brand/build-tokens.ts --check` passes)
 
@@ -184,8 +195,7 @@ Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200
 ## EmptyState and illustrations
 
 The nine illustrations were drawn for Harvey; they are not Lucide icons. Each one is a component,
-`Illustration / <name>`, in the « Components » section, and the frames use instances of it. The files, their names and
-their format (viewBox, stroke, markup) are in `brand/empty-states/README.md`. This section covers only how they sit in
+`Illustration / <name>` (see « Icons and components »). The files, their names and their format (viewBox, stroke, markup) are in `brand/empty-states/README.md`. This section covers only how they sit in
 the component.
 
 | Element | Class / token | Notes |

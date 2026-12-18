@@ -1,8 +1,8 @@
 # Empty-state illustrations
 
 These are the nine line illustrations for `EmptyState` (#41, spec decision 13). This README is the one place that
-gives their format. In `Harvey.figcraft` they are the components `Illustration / <name>` in the « Components » section
-of the « UI kit (#41) » page, with the same path data as the files here.
+gives their format. In `Harvey.figcraft` they are the components `Illustration / <name>` in the « UI kit (#41) » section
+of the shared « Components » page, with the same path data as the files here.
 
 | File | Shown on |
 | --- | --- |
