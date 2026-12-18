@@ -13,9 +13,9 @@ states, full `--ring` focus, minimal line style, vouvoiement, no exclamation mar
 | Part | Rule |
 |------|------|
 | Window | Default **760 × 540**, minimum **640 × 460** (both confirmed). Resizable in both directions, **no maximum**. Not fullscreen-able; the green zoom button is disabled (resizing by drag only). Overlay title bar, native traffic lights, native title hidden. |
-| Window title | The native title is set to the section name (« Général », …) so the Window menu and VoiceOver announce it. It is not drawn (the content header draws it). |
+| Window title | The native title is the static « Réglages » (`settings.window_title`, set in `tauri.conf.json`); it is not drawn (the content header draws the section name as the `h1`). The webview does not change it per section: `core:window:allow-set-title` is outside the checker's allowed core permissions (`ALLOWED_CORE_PERMISSIONS`) and spec decision 6 grants only four. |
 | Sidebar | **200 px** wide *(proposal)*, fixed, never collapsible, `sidebar` vibrancy (opaque `--surface-barre-laterale` under reduced transparency, same rule as #40). |
-| Sidebar header | 52 px high, same as the #40 header: holds the traffic lights (x 16, y 18, per #40; `ui` confirms in the frame), a drag region, no title, no control. The list starts below it. |
+| Sidebar header | 52 px high, same as the #40 header: holds the traffic lights (x 16, y 20, the value #40 verified in `shell-ux.md`; `ui` confirms in the frame), a drag region, no title, no control. The list starts below it. |
 | Content | Opaque `bg-background`, to the right of the sidebar. Own scroll. |
 | Content header | 52 px high, fixed (does not scroll). Section name as the page `h1`, `text-base` semibold, left-aligned at the content's 24 px inset. A drag region everywhere. Hairline `--border` below it **only while the body is scrolled** (none at rest). |
 | Content body | Scrolls under the header. Padding 24 px (sides), 8 px top, 32 px bottom. The column is **max 600 px**, centred in the available width. At the default size the column is 536 px (760 − 200 − 2 × 24). |
@@ -121,7 +121,7 @@ Drawn with the Brand guide components; #41 replaces them later without changing 
 There is **no Save button** anywhere.
 
 - **Where.** On the row, immediately to the **left of the control**, vertically centred on it, right-aligned: a
-  `check` icon (14 px) + « Enregistré » (`text-xs`, secondary foreground; `--succes` on the icon only). It sits in the
+  `check` icon (14 px) + « Enregistré » (`text-xs`, secondary foreground; `--statut-succes` on the icon only). It sits in the
   gap between the label column and the control and is absolutely positioned, so it never shifts the layout. If the
   gap is too narrow (stacked row), it moves under the control, right-aligned. It is **not** in the window header: the
   feedback belongs to the row that changed.
@@ -131,8 +131,9 @@ There is **no Save button** anywhere.
   error or maintenance removes it at once.
 - **VoiceOver.** The visible text is `aria-hidden` (it would be re-read with every row otherwise). One **window-level
   live region** (`role="status"`, `aria-live="polite"`, `aria-atomic="true"`, visually hidden, always in the DOM)
-  receives « {label} : enregistré » (e.g. « Langue : enregistré »). Errors are not announced by this region: the
-  field's `aria-describedby` and focus carry them (the failed field keeps focus). Do not announce on the initial
+  receives « {label} : enregistré » (e.g. « Langue : enregistré »). Errors are not announced by this region. The inline error message carries `role="alert"`, so a screen reader reads it when it
+  appears even though the failed field keeps focus (an `aria-describedby` link alone is not re-announced for the
+  focused field). `aria-describedby` still lists it for later visits. Do not announce on the initial
   load.
 
 ### 3.3 Long sections
@@ -149,11 +150,11 @@ window's quieter tone. Centred block in the content body, max 320 px wide, a lit
 1. The section's own icon at 40 px in a 72 px circle, 1.5 px line in `--texte-secondaire`, no fill (a Lucide
    component instance, not a new illustration).
 2. `h2`: « Disponible dans une prochaine version » (`text-base` medium, centred).
-3. One sentence: « {section} n’est pas encore prête. Elle arrivera dans une prochaine version de Harvey. » (muted,
-   `text-sm`, centred).
+3. One sentence: « Cette section n’est pas encore prête. Elle arrivera dans une prochaine version de Harvey. » (muted,
+   `text-sm`, centred; the same wording as the existing `page.placeholder.body`). It does not insert the section name:
+   the names do not agree in gender and number (« Général n’est pas… », « Listes de référence n’est pas… »).
 
-No button, no link. The section name is the content header's `h1` as for every section. The content header, not the
-placeholder, shows the section's name; the sentence names it again so the page reads right on its own.
+No button, no link. The content header's `h1` shows the section's name, as for every section.
 Placeholder shows in the same panel in maintenance and error: it has nothing to disable.
 
 ## 5. À propos
@@ -229,12 +230,13 @@ Shown while `maintenance_changed { active: true }`. It sits at the top of the co
 À propos and the placeholder it still shows), full column width, scrolls with the body (it is not sticky). `role="status"`,
 polite, so it is announced when it appears.
 
-- Look: card in a warm warning tint (`--attention-teinte` *(token by ui)*), 1 px matching border, `wrench` icon 16 px,
+- Look: card in a warm warning tint (`--statut-attention-fond`, existing in `brand/tokens.json`), 1 px matching border, `wrench` icon 16 px,
   title (`text-sm` medium) and body (`text-sm`).
-- **On:** title « Restauration en cours » / body « Harvey restaure une sauvegarde. Les réglages sont en lecture seule
-  jusqu’à la fin de l’opération. »
-- **Off:** the banner changes to a success look (`--succes-teinte`, `check` icon) for **4 s**, then disappears:
-  title « Restauration terminée » / body « Vous pouvez de nouveau modifier les réglages. » Also announced (polite).
+- **On:** title « Maintenance en cours » / body « Harvey effectue une opération sur la base de données. Les réglages sont en
+  lecture seule jusqu’à la fin de l’opération. » (neutral on purpose: `maintenance_status` is `active` for any `Held(_)`,
+  a migration as well as a restore, and the event carries no operation.)
+- **Off:** the banner changes to a success look (`--statut-succes-fond`, `check` icon) for **4 s**, then disappears:
+  title « Maintenance terminée » / body « Vous pouvez de nouveau modifier les réglages. » Also announced (polite).
   Instant swap under reduced motion; the controls re-enable at once, not after the 4 s.
 - **Controls:** every `SettingRow` control is disabled and a pending « Enregistré » or error is cleared. A text
   field with a pending debounce at the moment of switching on is not written; the row rolls back (the contract's
@@ -256,7 +258,7 @@ renders at once**: sidebar, content header (section name) and the selection are 
 
 ### 6.5 Error
 
-A read command fails (`settings_get`, `settings_about`, `maintenance_status`: `Storage` or `Internal`). In the
+A read command fails (`settings_get`, `settings_about`, `maintenance_status`: `Storage`, `Internal`, or `Maintenance`). In the
 content body, centred like the placeholder, line style: `circle-alert` 40 px in the 72 px circle, `h2`
 « Impossible d’afficher cette section », sentence = the `AppError` catalog message (`error.storage`: « L’enregistrement
 a échoué. Réessayez. » is wrong for a read, so read errors use the two read-specific strings below), and a secondary
@@ -267,6 +269,7 @@ assumes inactive; writes surface `Maintenance` if wrong).
 |-------|----------|
 | `Storage` | « Harvey ne parvient pas à lire ses données. Réessayez dans un instant. » |
 | `Internal` and others | « Une erreur inattendue est survenue. Réessayez dans un instant. » |
+| `Maintenance` | **No error block.** The database is locked, so a read of a Shared key or `settings_about` can be refused while the banner is on. Keep the last fetched data (or the loading state if there is none), show the maintenance banner (§6.3) and refetch the failed queries when `maintenance_changed { active: false }` arrives. |
 
 Write failures stay on the row (§3.1) and reuse `error.storage` / `error.internal` from the catalog, unchanged.
 
@@ -300,13 +303,13 @@ Focus rules:
 
 | Element | Role / attribute | Accessible name |
 |---------|------------------|-----------------|
-| Window | native | section name (native title) |
+| Window | native | « Réglages » (static native title) |
 | Section list | `<nav>` | « Sections des réglages » |
 | List | `tablist`, `aria-orientation="vertical"` | « Sections des réglages » |
 | Item | `tab`, `aria-selected`, `aria-controls` | the label (« Général », …), icon `aria-hidden` |
 | Content header | `<header>` | — (holds the `h1`) |
 | `h1` | heading level 1 | the section name |
-| Content panel | `<main>` + `role="tabpanel"`, `aria-labelledby` the tab, `aria-busy` while loading | the section name |
+| Content area | `<main>` (keeps its landmark role) containing one `<div role="tabpanel">`: `aria-labelledby` the tab, `aria-busy` while loading. `role="tabpanel"` is never put on the `<main>` itself, it would replace the landmark role | the section name |
 | Maintenance banner | `role="status"`, `aria-live="polite"` | its own text |
 | Group | `role="group"`, `aria-labelledby` the `h2` | the group title |
 | Row control | native control, `aria-describedby` help (and error) | the row label, via `<label>` |
@@ -317,7 +320,7 @@ Focus rules:
 
 ### VoiceOver reading
 
-- Opening the window: « Réglages, {section}, fenêtre ». Landing on a tab: « Général, onglet, 1 sur 10, sélectionné ».
+- Opening the window: « Réglages, fenêtre », then focus lands on the selected tab. Landing on a tab: « Général, onglet, 1 sur 10, sélectionné ».
   (The count includes À propos.)
 - Banner: announced when it appears, reading title then body.
 - Disabled controls read as « estompé », the help text is still read.
@@ -348,7 +351,7 @@ Page `Settings window` in `Harvey.figcraft` (Drive), English layer names, French
 9. Loading (row skeletons and À propos skeleton) and error.
 10. Larger text at 150 % and 200 % (sidebar and one group).
 
-Sizes marked *proposal* and the new tints (`--attention-teinte`, `--succes-teinte`) go to `brand/tokens.json`.
+Sizes marked *proposal* go to `brand/tokens.json`. No new tint is needed: the banner reuses `--statut-attention-fond` and `--statut-succes-fond`.
 
 ## 10. Visible strings and i18n keys
 
@@ -394,7 +397,7 @@ strings; any other validator key is looked up in the catalog under that key by t
 | Key | French |
 |-----|--------|
 | `settings.placeholder.title` | Disponible dans une prochaine version |
-| `settings.placeholder.body` | {section} n’est pas encore prête. Elle arrivera dans une prochaine version de Harvey. |
+| `settings.placeholder.body` | Cette section n’est pas encore prête. Elle arrivera dans une prochaine version de Harvey. |
 
 ### À propos
 
@@ -420,9 +423,9 @@ strings; any other validator key is looked up in the catalog under that key by t
 
 | Key | French |
 |-----|--------|
-| `settings.maintenance.on.title` | Restauration en cours |
-| `settings.maintenance.on.body` | Harvey restaure une sauvegarde. Les réglages sont en lecture seule jusqu’à la fin de l’opération. |
-| `settings.maintenance.off.title` | Restauration terminée |
+| `settings.maintenance.on.title` | Maintenance en cours |
+| `settings.maintenance.on.body` | Harvey effectue une opération sur la base de données. Les réglages sont en lecture seule jusqu’à la fin de l’opération. |
+| `settings.maintenance.off.title` | Maintenance terminée |
 | `settings.maintenance.off.body` | Vous pouvez de nouveau modifier les réglages. |
 | `settings.error.title` | Impossible d’afficher cette section |
 | `settings.error.read_storage` | Harvey ne parvient pas à lire ses données. Réessayez dans un instant. |
