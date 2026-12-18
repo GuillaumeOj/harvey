@@ -165,8 +165,9 @@ theme rule matches `punctuation.definition.dictionary`): follow this table, not 
 - **Focus ring**: 2 px `--ring` (`--marque-accent`) outside, on the compact frame, toolbar buttons, the callout icon
   button and the popover field (5.9:1 light, 7.7:1 dark). The document column has no ring. In error the ring is
   `--destructive`. One rule for every interactive element inside the note.
-- **Text selection**: `::selection` on the editor = `--marque-primaire-teinte` background, `--marque-primaire-teinte-texte`
-  text (12.0:1 in both themes). Do not leave the macOS accent.
+- **Text selection**: `::selection` on the editor = `--editor-selection` background (`--marque-primaire` at 24 %, see
+  Contrast), `--marque-primaire-teinte-texte` text (8.3:1 / 6.6:1); links in it stay `--marque-primaire` (6.5:1 / 4.6:1).
+  Do not leave the macOS accent.
 - **Hovered menu row**: `--marque-accent-teinte` with `--texte-principal` (13.7:1 / 11.2:1). **Keyboard-active option**
   (slash menu, block type menu, callout type menu): the same fill plus a 2 px `--marque-accent` ring inside (5.9:1 /
   7.7:1), because the tint alone is 1.2:1 against the menu. Not the solid `primary` bar of the spike.
@@ -217,8 +218,9 @@ indicators (1.4.11), AAA 7:1 for the document body. A colour given « at 75 % »
 | Markdown hint in the active menu row | `texte/secondaire` on `marque/accent-teinte` | 4.5:1 | 5.46 | 5.39 | pass |
 | Menu row label, active | `texte/principal` on `marque/accent-teinte` | 4.5:1 | 13.72 | 11.25 | pass |
 | Link | `marque/primaire` on `surface/surface` | 4.5:1 | 10.20 | 7.40 | pass |
-| Link inside selection | `marque/primaire` on `marque/primaire-teinte` | 4.5:1 | 7.31 | 6.52 | pass |
-| Text in selection | `texte/principal` on `marque/primaire-teinte` | 4.5:1 | 11.95 | 11.96 | pass |
+| Link inside selection | `marque/primaire` on `marque/primaire@0.24@surface/surface` | 4.5:1 | 6.49 | 4.57 | pass |
+| Text in selection | `texte/principal` on `marque/primaire@0.24@surface/surface` | 4.5:1 | 10.62 | 8.38 | pass |
+| Text in selection, `primaire-teinte-texte` | `marque/primaire-teinte-texte` on `marque/primaire@0.24@surface/surface` | 4.5:1 | 8.33 | 6.56 | pass |
 | Inline code | `texte/principal` on `surface/separateur` | 4.5:1 | 13.42 | 12.10 | pass |
 | Code block text | `texte/principal` on `surface/fond` | 4.5:1 | 14.93 | 14.77 | pass |
 | Code: keys (indigo) | `liste/indigo` on `surface/fond` | 4.5:1 | 8.25 | 5.73 | pass |
@@ -263,7 +265,7 @@ indicators (1.4.11), AAA 7:1 for the document body. A colour given « at 75 % »
 | Handle on hover | `texte/principal` on `surface/separateur` | 3:1 | 13.42 | 12.10 | pass |
 | Drop indicator | `marque/accent` on `surface/surface` | 3:1 | 5.89 | 7.71 | pass |
 | Toolbar icon | `texte/principal` on `surface/surface` | 3:1 | 16.68 | 13.56 | pass |
-| Selection (fill) | `marque/primaire-teinte` on `surface/surface` | 3:1 | 1.40 ✗ | 1.13 ✗ | fail, exempt (below) |
+| Selection (fill, editor-local) | `marque/primaire@0.24@surface/surface` on `surface/surface` | 1.5:1 | 1.57 | 1.62 | pass |
 | Callout border, info | `statut/info` on `statut/info-fond` | 3:1 | 5.58 | 7.12 | pass |
 | Callout border, warning | `statut/attention` on `statut/attention-fond` | 3:1 | 4.66 | 7.38 | pass |
 | Callout border, success | `statut/succes` on `statut/succes-fond` | 3:1 | 4.72 | 7.00 | pass |
@@ -295,12 +297,19 @@ What failed before this review and what changed:
 - Kept on `--surface-bordure`, marked « exempt »: popover, menu and toolbar outlines, table and code block borders and
   the scrollbar. They are decorative boundaries; the content inside them (text, icons) identifies the element, and
   1.4.11 does not require a boundary there.
-- Selection fill `--marque-primaire-teinte`: text in it passes (12.0:1), and 1.4.11 does not cover the selection
-  highlight. It stays, but at 1.13:1 in dark it is hard to see: reported to lead with the brand item below.
+- Selection fill `--marque-primaire-teinte` was 1.40:1 light and 1.13:1 dark against the surface: hard to see in dark.
+  1.4.11 does not cover the selection, but lead asked for ≥ 1.5:1. The editor now uses `--marque-primaire` at 24 %
+  (1.57:1 / 1.62:1), with selected text ≥ 6.6:1 and links ≥ 4.57:1 on it.
 - Exempt by rule: disabled field (60 %), drag ghost (60 %) and the dimmed source block (40 %).
 - Text: nothing failed. Body text is AAA in both themes (16.7:1 / 13.6:1); the lowest text pair is the Markdown hint
   on the active menu row, 5.4:1.
 
-Reported to lead, not changed here (brand tokens): `--surface-bordure` is also shadcn's `--input` in the app, so every
-text field in Harvey has a 1.5:1 / 1.3:1 border. A control border token at about `#8B847E` light / `#898078` dark (3.7:1
-/ 4.3:1 on the surface, 3.3:1 / 4.6:1 on the window background) would fix it app-wide.
+### Local stand-ins for brand tokens
+
+`brand/tokens.json` is unchanged in #50 (lead's decision). Two editor-local custom properties stand in until the brand
+has its own token; front declares them at the top of `theme.css`, next to `--editor-trait-fin`, with this comment:
+
+| Property | Value | Light | Dark | Brand candidate (lead raises it with the user) |
+| --- | --- | --- | --- | --- |
+| `--editor-bordure-controle` | `color-mix(in srgb, var(--texte-secondaire) 75%, transparent)` | 3.68:1 on the surface, 3.30:1 on the window | 4.26:1 / 4.64:1 | a control-border token, `#8B847E` light / `#898078` dark, with shadcn's `--input` pointed at it: every text field in Harvey has a `--surface-bordure` border today, 1.52:1 / 1.26:1 |
+| `--editor-selection` | `color-mix(in srgb, var(--marque-primaire) 24%, transparent)` | `#DFC9CC` on the surface, 1.57:1; text 10.6:1, link 6.5:1 | `#513C3C`, 1.62:1; text 8.4:1, link 4.57:1 | a stronger `--marque-primaire-teinte` (today 1.40:1 / 1.13:1), for example these two values |

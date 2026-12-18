@@ -31,8 +31,8 @@ export const rich = (segs: (Seg | string)[], base: ReturnType<typeof ts>, o: { w
     const color = s.link ? "marque/primaire" : s.fg ? NOTE_COLORS[s.fg].fg : undefined;
     const run: Run = { s: s0, e: e0, weight: s.b ? BOLD : undefined, italic: s.i, deco: s.link || s.u ? "UNDERLINE" : s.s ? "STRIKETHROUGH" : undefined, font: s.code ? code : undefined, color };
     if (run.weight || run.italic || run.deco || run.font || run.color) runs.push(run);
-    const bg = s.sel ? "marque/primaire-teinte" : s.code ? "surface/separateur" : s.bg ? NOTE_COLORS[s.bg].bg : undefined;
-    if (bg) bgs.push({ s: start, e: text.length, color: bg });
+    const bg = s.sel ? SELECTION.color : s.code ? "surface/separateur" : s.bg ? NOTE_COLORS[s.bg].bg : undefined;
+    if (bg) bgs.push({ s: start, e: text.length, color: bg, op: s.sel ? SELECTION.op : undefined });
   }
   return RT(text, base, o.color ?? "texte/principal", runs, bgs, { name: o.name ?? text.slice(0, 40), w: o.w, sh: o.sh ?? (o.w ? "fixed" : "fill") });
 };
@@ -86,6 +86,10 @@ export const divider = () => F({ name: "Divider", dir: "v", sh: "fill", pad: [E[
 export const placeholderLine = (v: Variant) => F({ name: "Empty paragraph (placeholder)", dir: "h", sh: "fill", pad: [E[1], 0], cross: "center" }, [Rect({ name: "caret", w: 1, h: body(v).lineHeightPx - 4, fill: "texte/principal" }), T("Saisissez « / » pour les commandes…", body(v), "texte/secondaire")]);
 
 // ---------- chrome ----------
+// Text selection: `--marque-primaire` at 24 % over the surface (editor-local `--editor-selection`). The brand
+// `--marque-primaire-teinte` is 1.40:1 / 1.13:1 against the surface, too faint; this is 1.57:1 / 1.62:1 and keeps
+// text ≥ 8.4:1 and links ≥ 4.5:1 on it.
+export const SELECTION = { color: "marque/primaire", op: 0.24 };
 export const ICON_GAP = E[2]; // between an icon and its label, everywhere
 // Boundary of a control (field, swatch, quote rule, divider): --texte-secondaire at 75 % reaches 3:1 on --surface and
 // --fond in both modes; --surface-bordure (1.3–1.5:1) stays for decorative edges (cards, menus, tables).

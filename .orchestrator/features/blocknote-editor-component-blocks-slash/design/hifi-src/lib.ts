@@ -69,7 +69,7 @@ export const Rect = (o: FO): N => ({ _k: "rect", o });
 // the same characters and fonts (so the same line breaks), transparent except on those ranges, where a thick underline
 // in the range's colour paints the background box.
 export type Run = { s: number; e: number; weight?: number; italic?: boolean; deco?: "UNDERLINE" | "STRIKETHROUGH"; font?: Partial<TS>; color?: string };
-export type Bg = { s: number; e: number; color: string };
+export type Bg = { s: number; e: number; color: string; op?: number };
 export const RT = (text: string, style: TS, color: string, runs: Run[], bgs: Bg[], o: TO = {}): N => ({ _k: "rtext", text, style, color, runs, bgs, o });
 
 // icons: lucide nodes → one path in a size×size box
@@ -130,9 +130,9 @@ const textNode = (n: N, pdir: string | undefined, o: TO) => {
   r.style = st; if (o.opacity !== undefined) r.opacity = o.opacity; place(r, o); return r; };
 // character ranges → characterStyleOverrides + styleOverrideTable. A colour range keeps its hex here: the import
 // drops variable bindings on ranges, so `r._bind` records them and `file` lists them for binding after the import.
-const ranges = (r: any, len: number, spans: { s: number; e: number; ov: any; color?: string }[]) => {
+const ranges = (r: any, len: number, spans: { s: number; e: number; ov: any; color?: string; op?: number }[]) => {
   const per: any[] = Array.from({ length: len }, () => ({}));
-  for (const sp of spans) { const ov = sp.color ? { ...sp.ov, fills: [paint(sp.color)] } : sp.ov; for (let i = sp.s; i < sp.e; i++) Object.assign(per[i], ov);
+  for (const sp of spans) { const ov = sp.color ? { ...sp.ov, fills: [paint(sp.color, sp.op)] } : sp.ov; for (let i = sp.s; i < sp.e; i++) Object.assign(per[i], ov);
     if (sp.color) (r._bind ??= []).push([sp.s, sp.e, colors[sp.color].id]); }
   const keys = new Map<string, number>(); const table: any = {};
   r.characterStyleOverrides = per.map((ov) => { if (!Object.keys(ov).length) return 0; const k = JSON.stringify(ov); if (!keys.has(k)) { keys.set(k, keys.size + 1); table[keys.size] = ov; } return keys.get(k)!; });
@@ -148,7 +148,7 @@ const emitRich = (n: N, pdir: string | undefined): any => {
   back.fills = [{ ...paint(n.color), opacity: 0 }];
   back.layoutPositioning = "ABSOLUTE"; back.constraints = { horizontal: "LEFT_RIGHT", vertical: "TOP" }; // run text.refit after the import: its height is measured at the first width
   ranges(back, n.text.length, [...n.runs.map((ru: Run) => ({ s: ru.s, e: ru.e, ov: { ...runOv(ru), textDecoration: undefined } })),
-    ...n.bgs.map((b: Bg) => ({ s: b.s, e: b.e, color: b.color, ov: { textDecoration: "UNDERLINE", textDecorationSkipInk: false,
+    ...n.bgs.map((b: Bg) => ({ s: b.s, e: b.e, color: b.color, op: b.op, ov: { textDecoration: "UNDERLINE", textDecorationSkipInk: false,
       textDecorationThickness: { unit: "PIXELS", value: Math.round(fs * 1.22) }, textDecorationOffset: { unit: "PIXELS", value: -Math.round(fs * 0.94) } } }))]);
   for (const v of Object.values<any>(back.styleOverrideTable)) if (v.textDecoration === undefined) delete v.textDecoration;
   return emit(F({ name: o.name ?? "rich text", dir: "v", w: o.w, sh: o.sh ?? (o.w ? "fixed" : "fill") }, []), pdir, [back, fore]); };

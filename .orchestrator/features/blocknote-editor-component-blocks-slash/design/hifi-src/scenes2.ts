@@ -45,7 +45,7 @@ const blockTypeMenu = () => K.menuBox("block type menu", 220, ["Texte", "Titre 1
   K.menuRow(SLASH.flatMap(([, it]) => it).find(([, x]) => x === l)![0], l, { checked: i === 0, active: i === 1, h: 32 })));
 const overlay = (n: N, x: number, y: number) => { n.o.abs = true; n.o.x = x; n.o.y = y; return n; };
 const tbScene = (kids: N[]) => scene(kids, { w: 560, gap: E[2] });
-const toolbarBoard = (dark: boolean) => K.board("toolbar", "Formatting toolbar", "Floats above the selection, in both variants. Buttons 28 (`--espace-6` + `--espace-1`). An `aria-pressed` toggle is solid `--ring` with a `--surface` icon (the tint alone is 1.2:1). Text selection `--marque-primaire-teinte`.", dark, [
+const toolbarBoard = (dark: boolean) => K.board("toolbar", "Formatting toolbar", "Floats above the selection, in both variants. Buttons 28 (`--espace-6` + `--espace-1`). An `aria-pressed` toggle is solid `--ring` with a `--surface` icon (the tint alone is 1.2:1). Text selection `--marque-primaire` at 24 % (editor-local, 1.6:1 against the surface; the brand tint is 1.1–1.4:1).", dark, [
   K.cell("On a selection", [tbScene([K.toolbar(), selLine()])]),
   K.cell("Bold selection · Gras pressed", [tbScene([K.toolbar({ pressed: ["bold"] }), selLine({ boldSel: true })])]),
   K.cell("Keyboard · ⌥F10, focus on Gras + tooltip", [tbScene([F({ dir: "v", gap: E[1] }, [K.tooltip("Gras", "⌘B"), K.toolbar({ focus: "bold" })]), selLine()])]),
