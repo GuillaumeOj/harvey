@@ -269,56 +269,41 @@ impl<R: Runtime> WindowManager for TauriWindows<R> {
     }
 
     fn screen(&self) -> Screen {
+        let area = |m: &tauri::window::Monitor| {
+            let area = m.work_area();
+            logical(area.position, area.size, m.scale_factor())
+        };
         let monitors: Vec<WindowFrame> = self
             .0
             .available_monitors()
             .unwrap_or_default()
             .iter()
-            .filter_map(|m| {
-                let area = m.work_area();
-                logical(area.position, area.size, m.scale_factor())
-            })
+            .filter_map(area)
             .collect();
         let main = self
             .0
             .get_webview_window(crate::MAIN_WINDOW)
             .filter(|w| w.is_visible().unwrap_or(false))
             .and_then(|w| frame_of(&w));
-        let primary = self.0.primary_monitor().ok().flatten().and_then(|m| {
-            let area = m.work_area();
-            logical(area.position, area.size, m.scale_factor())
-        });
+        let primary = self
+            .0
+            .primary_monitor()
+            .ok()
+            .flatten()
+            .and_then(|m| area(&m));
         let config = self.config();
-        let size = |width: Option<f64>, height: Option<f64>, fallback: Size| Size {
-            width: width.map_or(fallback.width, to_points),
-            height: height.map_or(fallback.height, to_points),
-        };
-        let fallback = Size {
-            width: 760,
-            height: 540,
-        };
+        let points = |value: Option<f64>, fallback: u32| value.map_or(fallback, to_points);
         Screen {
             monitors,
             anchor: main.or(primary),
-            default_size: config
-                .as_ref()
-                .map_or(fallback, |c| size(Some(c.width), Some(c.height), fallback)),
-            min_size: config.as_ref().map_or(
-                Size {
-                    width: 640,
-                    height: 460,
-                },
-                |c| {
-                    size(
-                        c.min_width,
-                        c.min_height,
-                        Size {
-                            width: 0,
-                            height: 0,
-                        },
-                    )
-                },
-            ),
+            default_size: Size {
+                width: points(config.as_ref().map(|c| c.width), 760),
+                height: points(config.as_ref().map(|c| c.height), 540),
+            },
+            min_size: Size {
+                width: points(config.as_ref().and_then(|c| c.min_width), 640),
+                height: points(config.as_ref().and_then(|c| c.min_height), 460),
+            },
         }
     }
 
