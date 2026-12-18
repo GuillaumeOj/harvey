@@ -24,6 +24,7 @@ concurrency-harness = ["test-util", "migrate"]
 harvey-db = { workspace = true }
 harvey-calendar = { workspace = true }
 harvey-backup = { workspace = true }
+pulldown-cmark = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 specta = { workspace = true }
@@ -38,6 +39,7 @@ tracing-subscriber = { workspace = true }
 [dev-dependencies]
 harvey-core = { path = ".", features = ["test-util", "migrate"] }
 proptest = { workspace = true }
+specta-serde = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt", "macros"] }
 

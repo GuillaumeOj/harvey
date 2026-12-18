@@ -57,7 +57,7 @@ for it to run).
 - **No automerge**: `automerge` is `false` everywhere. A human merges every update.
 - **Pins**: `rangeStrategy: "pin"` keeps exact versions. Actions keep their full SHA and the `# vX.Y.Z` comment.
 - **Groups** (one pull request per group): `rust` (Cargo crates and `rust-toolchain.toml`), `ui` (bun packages and the
-  bun version), `github-actions`, `swift`, `python-tools`, `specta` (`specta`, `specta-typescript`, `tauri-specta`),
+  bun version), `github-actions`, `swift`, `python-tools`, `specta` (`specta`, `specta-typescript`, `specta-serde`, `tauri-specta`),
   `tauri` (`tauri`, `tauri-build` and `@tauri-apps/*`, across Cargo and bun).
 - **Custom managers**: the `channel` of `rust-toolchain.toml`, and every `bun-version:` input of the workflows (kept
   equal to `packageManager` in `package.json`; both are in the `ui` group so they move together).

@@ -1,0 +1,22 @@
+Note de dossier — exemple
+Texte gras, italique, souligné, barré, code, couleur et un lien. Avec @Camille Fictive, @Société Alpha Fictive et @Lambert c/ Orpheline, audience le 12/03/2027.
+Listes
+- Puce
+  - Puce imbriquée
+1. Premier
+2. Second
+[x] Tâche faite
+[ ] Tâche à faire
+Élément repliable
+  Contenu replié.
+Blocs
+« Citation d'une pièce du dossier. »
+Encadré information.
+Encadré attention.
+Encadré succès.
+Encadré erreur.
+const delai = "un mois";
+Échéance	Action
+12/03/2027	Dépôt des conclusions
+---
+Fin de l'exemple.

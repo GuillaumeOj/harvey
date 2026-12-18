@@ -14,12 +14,15 @@
       "!**/coverage",
       "!**/node_modules",
       "!ui/src/bindings.ts",
+      "!ui/src/lib/richtext/document.ts",
       "!.claude",
       "!.orchestrator",
       "!e2e/artifacts",
       "!ui/spike/fixtures/paste/*.html",
       "!ui/spike/fixtures/paste/*.txt",
-      "!docs/adr/evidence/006-blocknote/json-sample.json"
+      "!docs/adr/evidence/006-blocknote/json-sample.json",
+      "!ui/tests/fixtures/long-note-50p.json",
+      "!crates/harvey-core/tests/fixtures/richtext"
     ]
   },
   "formatter": {

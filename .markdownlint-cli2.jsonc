@@ -21,6 +21,9 @@
     "tools/swift-format-pin/.build/**",
     ".orchestrator/**",
     ".claude/**",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    // Rich-text golden files (#49): exact output of `to_markdown` and a hostile input sample (raw HTML, h4,
+    // blank lines in quotes) that the converter must handle; linting them would change what they test.
+    "crates/harvey-core/tests/fixtures/richtext/**"
   ]
 }
