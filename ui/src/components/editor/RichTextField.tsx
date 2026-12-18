@@ -58,6 +58,7 @@ export function RichTextField<T extends FieldValues>({
         value={(field.value as EditorDocument | null | undefined) ?? null}
         onChange={field.onChange}
         onBlur={field.onBlur}
+        ref={field.ref}
         variant={variant}
         ariaLabel={label}
         ariaLabelledBy={labelId}

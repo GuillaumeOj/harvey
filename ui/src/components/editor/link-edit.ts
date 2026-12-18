@@ -4,7 +4,7 @@
  * attribute, not inclusive) on the text; in the JSON it is inline content.
  */
 import { TextSelection } from "prosemirror-state";
-import { isAllowedHref } from "./links";
+import { hasScheme, isAllowedHref } from "./links";
 import type { HarveyEditor } from "./schema";
 
 export type LinkInput = { href: string } | { error: "empty" | "notAllowed" };
@@ -16,7 +16,7 @@ export type LinkInput = { href: string } | { error: "empty" | "notAllowed" };
 export function normaliseLinkInput(value: string): LinkInput {
   const text = value.trim();
   if (!text) return { error: "empty" };
-  const candidate = /^[a-z][a-z0-9+.-]*:/i.test(text)
+  const candidate = hasScheme(text)
     ? text
     : text.includes("@") && !text.includes("/")
       ? `mailto:${text}`

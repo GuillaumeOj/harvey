@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EDITOR_SCOPE_ATTRIBUTE, editorScopeProps, isInsideEditor, markEditorPortal } from "./shortcut-scope";
+import { EDITOR_SCOPE_ATTRIBUTE, editorScopeProps, isInsideEditor, isKey, markEditorPortal } from "./shortcut-scope";
 
 describe("isInsideEditor", () => {
   it("is true inside an editor root or an editor portal, text nodes included", () => {
@@ -57,5 +57,15 @@ describe("markEditorPortal", () => {
     markEditorPortal(portal);
     expect(isInsideEditor(inner)).toBe(true);
     portal.remove();
+  });
+});
+
+describe("isKey", () => {
+  it("compares case-insensitively and tolerates a keydown with no key", () => {
+    expect(isKey(new KeyboardEvent("keydown", { key: "K" }), "k")).toBe(true);
+    expect(isKey(new KeyboardEvent("keydown", { key: "a" }), "k")).toBe(false);
+    const keyless = new KeyboardEvent("keydown");
+    Object.defineProperty(keyless, "key", { value: undefined });
+    expect(isKey(keyless, "k")).toBe(false);
   });
 });

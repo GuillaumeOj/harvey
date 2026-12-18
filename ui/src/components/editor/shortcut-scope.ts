@@ -31,3 +31,8 @@ export function isInsideEditor(target: EventTarget | null): boolean {
   const element = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
   return element?.closest(SELECTOR) != null;
 }
+
+/** True for a keydown of `key` (case-insensitive). Chrome autofill sends keydown events with no `key` at all. */
+export function isKey(event: KeyboardEvent, key: string): boolean {
+  return typeof event.key === "string" && event.key.toLowerCase() === key;
+}

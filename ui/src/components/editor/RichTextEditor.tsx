@@ -13,7 +13,7 @@ import {
   useCreateBlockNote,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { openLink } from "@/lib/open-link";
 import { createAnnouncer } from "./announcer";
 import { blockPosition, isMoveBlockKey } from "./block-position";
@@ -28,15 +28,21 @@ import { PasteNotice } from "./PasteNotice";
 import { HarveySideMenu } from "./SideMenu";
 import { SlashMenu, type SlashMenuItem, withCalloutIcon } from "./SlashMenu";
 import type { EditorDocument, HarveyBlock, HarveyEditor, HarveyPartialBlock } from "./schema";
-import { editorScopeProps, isInsideEditor, markEditorPortal } from "./shortcut-scope";
+import { editorScopeProps, isInsideEditor, isKey, markEditorPortal } from "./shortcut-scope";
 import { filterSlashMenuItems, getSlashMenuItems } from "./slash-menu";
 
 export type MentionSearch = (query: string, types: ("person" | "company" | "matter")[]) => Promise<unknown[]>;
 
+/** What a `ref` on the editor exposes: enough for react-hook-form's `shouldFocusError` (`field.ref`). */
+export type RichTextEditorHandle = { focus: () => void };
+
 export type RichTextEditorProps = {
   /** BlockNote document JSON; `null` = empty. */
   value: EditorDocument | null;
-  /** `null` when the document is one empty paragraph. Never called mid-composition. */
+  /**
+   * `null` when the document has no content: an editor with no text is empty for the form, whatever the block props of
+   * its one empty paragraph (alignment, background). Never called mid-composition.
+   */
   onChange?: (json: EditorDocument | null) => void;
   variant: "compact" | "document";
   /** Empty-state text. Read at mount only: remount the editor (change its `key`) to change it. */
@@ -54,6 +60,8 @@ export type RichTextEditorProps = {
   /** The #51 slot: accepted, unused here. */
   onMentionSearch?: MentionSearch;
   onBlur?: () => void;
+  /** React 19 ref-as-prop: `focus()` puts the caret in the editable region. */
+  ref?: Ref<RichTextEditorHandle>;
 };
 
 type BlockChange = { type: string; block: HarveyBlock; prevBlock?: HarveyBlock };
@@ -91,7 +99,7 @@ export function blockTypeLabel(block: HarveyBlock): string | null {
 }
 
 export function RichTextEditor(props: RichTextEditorProps) {
-  const { value, variant, readOnly = false, disabled = false, autoFocus = false } = props;
+  const { value, variant, readOnly = false, disabled = false, autoFocus = false, ref } = props;
   const editable = !readOnly && !disabled;
 
   // The editor is created once: its callbacks read the latest props through this ref.
@@ -220,6 +228,8 @@ export function RichTextEditor(props: RichTextEditorProps) {
     set("tabindex", readOnly ? "0" : undefined);
   });
 
+  useImperativeHandle(ref, () => ({ focus: () => editor.focus() }), [editor]);
+
   useEffect(() => {
     if (autoFocus && editable) editor.focus();
   }, [autoFocus, editable, editor]);
@@ -271,7 +281,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
       // ⌥F10: into the formatting toolbar when it is open (WAI-ARIA toolbar pattern).
       if (event.key === "F10" && event.altKey && focusToolbar(root)) event.preventDefault();
       // ⌘K in the editor is the link shortcut (handled by the editor before this): the global search must not see it (#40).
-      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) event.stopPropagation();
+      if (isKey(event, "k") && (event.metaKey || event.ctrlKey)) event.stopPropagation();
     };
     // The move itself is BlockNote's binding, already done when the event reaches the root: say where the block is now.
     const onMoveKey = (event: KeyboardEvent) => {
