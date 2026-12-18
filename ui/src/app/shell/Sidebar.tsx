@@ -123,16 +123,10 @@ export function Sidebar({ collapsed, overlay, onNavigate, ref }: SidebarProps) {
             : "w-full bg-translucide-barre-laterale reduced-transparency:bg-sidebar",
         )}
       >
-        {/* Expanded or overlay: the traffic lights sit here (native, x 16 → 68); the wordmark only when expanded in
-            place. The collapsed rail has no header: the toolbar above it carries the window controls. */}
+        {/* Expanded or overlay: the traffic lights sit here (native, x 16 → 68), and nothing else: no wordmark. The
+            collapsed rail has no header: the toolbar above it carries the window controls. */}
         {(!collapsed || overlay) && (
-          <div data-tauri-drag-region className="flex h-(--coque-barre-outils-hauteur) shrink-0 items-center pl-[84px]">
-            {!collapsed && (
-              <span aria-hidden="true" className="titre-carte truncate text-marque-primaire">
-                {t("nav.brand")}
-              </span>
-            )}
-          </div>
+          <div data-tauri-drag-region className="h-(--coque-barre-outils-hauteur) shrink-0" />
         )}
         <nav aria-label={t("a11y.nav_main")} className="flex min-h-0 flex-1 flex-col">
           {/* The inset is padding inside the scroll box, so the focus ring is not clipped by overflow. */}

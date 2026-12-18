@@ -249,7 +249,6 @@ in the file.
 | `nav.agenda` | Agenda |
 | `nav.settings` | Réglages |
 | `nav.validations` | Validations Claude |
-| `nav.brand` | Harvey |
 | `nav.sidebar.expand` | Afficher la barre latérale |
 | `nav.sidebar.collapse` | Masquer la barre latérale |
 
