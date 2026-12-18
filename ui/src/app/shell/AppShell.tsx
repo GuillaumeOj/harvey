@@ -1,4 +1,4 @@
-import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Outlet, useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
@@ -108,7 +108,7 @@ export function AppShell() {
   const mainRef = useRef<HTMLElement>(null);
   const sidebarRef = useRef<HTMLDivElement>(null);
   const inactive = useWindowInactive();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const router = useRouter();
 
   useShortcutListener();
   useMenuActions();
@@ -120,14 +120,14 @@ export function AppShell() {
 
   const focusHeading = useCallback(() => mainRef.current?.querySelector<HTMLElement>("h1")?.focus(), []);
 
-  // Focus the new page's heading after a navigation, not on the first load (shell-ux.md §5.2).
-  const firstPath = useRef(pathname);
-  useEffect(() => {
-    if (pathname !== firstPath.current) {
-      firstPath.current = "";
-      focusHeading();
-    }
-  }, [pathname, focusHeading]);
+  // Focus the new page's heading once it has rendered after a navigation, not on the first load (shell-ux.md §5.2).
+  useEffect(
+    () =>
+      router.subscribe("onRendered", (event) => {
+        if (event.fromLocation && event.pathChanged) focusHeading();
+      }),
+    [router, focusHeading],
+  );
 
   // The overlay: focus the current section when it opens; Esc closes it and returns focus to the toggle.
   const { overlay, closeOverlay } = sidebar;

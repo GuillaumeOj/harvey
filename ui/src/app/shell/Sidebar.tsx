@@ -95,7 +95,11 @@ export function Sidebar({ collapsed, overlay, onNavigate, ref }: SidebarProps) {
       >
         {/* Traffic lights sit here (native, x 16 → 68); the wordmark only when expanded in place. */}
         <div data-tauri-drag-region className="flex h-(--coque-barre-outils-hauteur) shrink-0 items-center pl-[84px]">
-          {!collapsed && <span className="titre-carte truncate text-marque-primaire">{t("nav.brand")}</span>}
+          {!collapsed && (
+            <span aria-hidden="true" className="titre-carte truncate text-marque-primaire">
+              {t("nav.brand")}
+            </span>
+          )}
         </div>
         <nav aria-label={t("a11y.nav_main")} className="flex min-h-0 flex-1 flex-col">
           <ul className="mx-2 mt-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
