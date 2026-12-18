@@ -148,6 +148,11 @@ describe("nextSort", () => {
     expect(nextSort(def, "name", def)).toEqual({ column: "name", direction: "asc" });
     expect(nextSort({ column: "name", direction: "desc" }, "name", def)).toEqual(def);
   });
+  it("an unsorted default column, while another column is sorted, starts at asc", () => {
+    const def = { column: "name", direction: "asc" as const };
+    expect(nextSort({ column: "city", direction: "desc" }, "name", def)).toEqual({ column: "name", direction: "asc" });
+    expect(nextSort(null, "name", def)).toEqual({ column: "name", direction: "desc" });
+  });
   it("flips asc/desc only on the default sort's own column", () => {
     const def = { column: "created", direction: "desc" as const };
     const asc = nextSort(def, "created", def);

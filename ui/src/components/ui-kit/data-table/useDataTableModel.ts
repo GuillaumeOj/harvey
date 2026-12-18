@@ -67,7 +67,7 @@ export function useDataTableModel<T>(props: ModelProps<T>) {
   );
   const patch = (change: Partial<TableQuery>) => setQuery({ ...latestQuery.current, ...change });
   const setSort = (sort: TableSortState) => patch({ sort });
-  const toggleSort = (columnId: string) => setSort(nextSort(query.sort, columnId, defaultSort));
+  const toggleSort = (columnId: string) => setSort(nextSort(latestQuery.current.sort, columnId, defaultSort));
 
   const visibleRows = useMemo(
     () => (mode === "server" ? [...rows] : applyQuery(rows, columns, filters, query, isArchived)),
