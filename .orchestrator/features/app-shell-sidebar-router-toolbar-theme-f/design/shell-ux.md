@@ -19,7 +19,7 @@ token `ui` may adjust once drawn). Vocabulary: **sidebar** = barre latérale, **
 
 The toggle button (icon `panel-left`, 32 × 32 hit area, 28 px glyph box) lives **at the leading edge of the toolbar**,
 always, in both states, so it never moves when the sidebar changes width and is reachable collapsed. The sidebar
-header contains only the traffic lights (and a wordmark « Harvey » when expanded, hidden when collapsed).
+header contains only the traffic lights, no wordmark (#256).
 
 **Traffic lights overhang the collapsed sidebar.** The three buttons span x 16 → 68 (16 + 3 × 12 + 2 × 8), wider than
 the 56 px collapsed sidebar, so they sit partly over the toolbar's leading edge. The toolbar therefore starts its
