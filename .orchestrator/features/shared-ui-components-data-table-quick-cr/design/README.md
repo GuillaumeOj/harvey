@@ -123,7 +123,7 @@ Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200
 | Filter popover | `w-(--kit-filtres-largeur) max-h-96 rounded-(--rayon-moyen) border border-border bg-popover px-4 shadow-(--ombre-flottant)`, 6 px under Filtrer, left-aligned with it | Title row 44 px: « Filtres » `titre-carte` + « Tout effacer ». Sections `py-3 gap-2 border-t border-surface-separateur`, legend `corps-fort` + « Effacer ». Options 28 px, `gap-2`, radio / checkbox 16 + label `corps`; select options with a colour carry the 8 px dot `bg-(--liste-<c>)`. Date fields: label `corps-fort` above a 36 px field; quick ranges are secondary buttons, `flex-wrap gap-2`. Body scrolls (overlay scrollbar), title row stays |
 | Skeleton row | row box, bars `h-2.5 rounded-full bg-surface-separateur`, widths vary per column | Shimmer 1.2 s; static under reduced motion. `aria-hidden` |
 | Compact empty block | centred in the grid body: `titre-carte`, `corps text-muted-foreground`, 4 px, secondary button | Error variant adds `circle-alert` 24 `text-destructive` above |
-| EmptyState (no data) | `max-w-112 mx-auto flex flex-col items-center gap-2 text-center`, centre a little above the middle (`pb-15`) | Illustration `size-(--kit-illustration)` (see EmptyState below), 8 px, `titre-section`, text `corps text-muted-foreground` max 28 rem, 8 px, primary button with `plus` |
+| EmptyState (no data) | the page's `EmptyState`, see « EmptyState and illustrations » | Toolbar, chips and header are not drawn |
 | Tooltip (truncated cell) | as #40: `bg-foreground text-background corps-fort h-7 px-2 rounded-(--rayon-petit) shadow-(--ombre-flottant)` | 600 ms on hover, anchored under the cell, 4 px off |
 
 ## Quick-create modal
@@ -183,30 +183,23 @@ Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200
 
 ## EmptyState and illustrations
 
-The nine illustrations are drawn for Harvey, not taken from Lucide. Each one is a component, `Illustration / <name>`,
-in the « Components » section; the frames use instances of them. The SVGs the app loads are in
-`brand/empty-states/<name>.svg`; its README covers the format and the mask.
-
-| Property | Value |
-|----------|-------|
-| viewBox | `0 0 128 128`, content kept inside 12–116 |
-| Stroke | 2, round caps and joins, strokes only, no fill, transparent background. 2 / 128 is the weight of #40's placeholder icons (1.5 at 96) |
-| Colour | `texte/secondaire` (`text-muted-foreground`), through `mask-image`: `bg-muted-foreground` on the box, the SVG as mask. Decorative, `aria-hidden`: no contrast minimum applies, yet it reaches 5.9 / 7.1 on `surface/fond` |
-| Box | `size-(--kit-illustration)` (8 rem, 128 px at 100 %); scales with text size, stroke with it |
-| Names | `clients`, `prospects`, `personnes`, `societes`, `dossiers`, `temps`, `facturation`, `agenda`, `recherche` |
+The nine illustrations were drawn for Harvey; they are not Lucide icons. Each one is a component,
+`Illustration / <name>`, in the « Components » section, and the frames use instances of it. The files, their names and
+their format (viewBox, stroke, markup) are in `brand/empty-states/README.md`. This section covers only how they sit in
+the component.
 
 | Element | Class / token | Notes |
 |---------|---------------|-------|
-| Block | `max-w-112 mx-auto flex flex-col items-center gap-2 text-center`, `pb-15` in a page body | Same as frame 07. In frame 60 each state sits in a 480 × 376 specimen cell (`rounded-(--rayon-moyen) border-surface-separateur`, 16 px padding, an 11 px annotation on top), so the block's bottom padding there is 14 px; the cells are not part of the component |
-| Illustration | as above, then an 8 px spacer | Absent (and its spacer) when `illustration` is not given: « Bientôt disponible » |
+| Block | `max-w-112 mx-auto flex flex-col items-center gap-2 text-center`, centred a little above the middle of a page body (`pb-15`) | Frame 07 shows it in a page. In frame 60 each state sits in a 480 × 376 specimen cell with an 11 px annotation; the cells are not part of the component |
+| Illustration | `size-(--kit-illustration)` (8 rem), `bg-muted-foreground` through the SVG mask, `aria-hidden`; an 8 px spacer under it | Decorative, so no contrast minimum applies; `texte/secondaire` still reaches 5.9 / 7.1 on `surface/fond`. Absent, with its spacer, when `illustration` is not given (« Bientôt disponible ») |
 | Title | `titre-section text-foreground`, `h2` | |
-| Text | `corps text-muted-foreground`, `max-w-112` (28 rem), centred, wraps to two lines at most | `dossiers` and `societes` wrap at 448 px |
-| Action | primary `Button` + 8 px spacer above. Creation actions (« Nouveau client » …) carry `plus` 16; clearing actions (« Effacer la recherche », « Effacer les filtres ») have no icon | Absent when `action` is not given (« Bientôt disponible », read-only pages) |
+| Text | `corps text-muted-foreground`, `max-w-112` (28 rem), centred, two lines at most | `dossiers` and `societes` wrap at 448 px |
+| Action | primary `Button` with an 8 px spacer above it. Creation actions (« Nouveau client » …) carry `plus` 16; clearing actions (« Effacer la recherche », « Effacer les filtres ») have no icon | Absent when `action` is not given (« Bientôt disponible », read-only pages) |
 
 The page-level « Aucun résultat » with filters uses the `recherche` illustration with the table's `table.empty.filtered.*`
-copy (title « Aucun résultat », action « Effacer les filtres »). It is for a page whose whole body is the search result.
-Inside a `DataTable` the compact block of frame 08 stays, with no illustration. « Bientôt disponible » keeps the
-`page.placeholder.*` keys; the section name stays the page's `h1` above it, as in #40.
+copy: title « Aucun résultat », action « Effacer les filtres ». It is for a page whose whole body is the search result.
+Inside a `DataTable`, the compact block of frame 08 stays, with no illustration. « Bientôt disponible » keeps the
+`page.placeholder.*` keys, and the section name stays the page's `h1` above it, as in #40.
 
 ## Status badge
 

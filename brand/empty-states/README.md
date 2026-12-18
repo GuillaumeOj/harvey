@@ -1,8 +1,8 @@
 # Empty-state illustrations
 
-Nine line illustrations for `EmptyState` (#41, spec decision 13). The source is the « Components » section of the
-« UI kit (#41) » page in `Harvey.figcraft`, where each one is a component named `Illustration / <name>`. The SVGs here
-are what the app uses.
+These are the nine line illustrations for `EmptyState` (#41, spec decision 13). This README is the one place that
+gives their format. In `Harvey.figcraft` they are the components `Illustration / <name>` in the « Components » section
+of the « UI kit (#41) » page, with the same path data as the files here.
 
 | File | Shown on |
 | --- | --- |
@@ -13,42 +13,36 @@ are what the app uses.
 | `dossiers.svg` | Dossiers (a folder) |
 | `temps.svg` | Temps (a stopwatch) |
 | `facturation.svg` | Facturation (an invoice with a torn edge) |
-| `agenda.svg` | Agenda (a calendar, one day ticked) |
-| `recherche.svg` | Search with no result (a magnifier with a cross); also the page-level « Aucun résultat » with filters |
+| `agenda.svg` | Agenda (a calendar with one day ticked) |
+| `recherche.svg` | A search with no result (a magnifier with a cross); also the page-level « Aucun résultat » with filters |
 
 ## Format
 
-- `viewBox="0 0 128 128"`, drawn at 128 × 128 (`--kit-illustration`, 8 rem).
-- `stroke-width="2"`, round caps and joins, strokes only (`fill="none"`), black strokes, transparent background.
-  The ratio is 2 / 128, the same as #40's Lucide placeholder icons (1.5 px at 96 px), so both read with the same weight.
-- Only `<path>` elements: no ids, classes, `<style>`, text, fonts or raster images.
-- Each file is decorative: the root carries `aria-hidden="true"`.
+- **Size:** `viewBox="0 0 128 128"` and no `width` or `height`, so the box sets the size. Content stays inside 12–116.
+- **Stroke:** `stroke-width="2"`, round caps and joins, `fill="none"`, black, on a transparent background.
+- **Line weight:** 2 / 128 is the weight of #40's Lucide placeholder icons (1.5 at 96 px).
+- **Markup:** one `<path>` per file. No ids, classes, `<style>`, text, fonts or raster images.
 
-## Use: a CSS mask
+## Use
 
-The black strokes are only the mask's shape. The colour comes from a token, so the drawing follows light and dark mode.
-The files stay same-origin, which fits the CSP, and no SVG loader is needed.
-
-```css
-.empty-illustration {
-  width: var(--kit-illustration);
-  height: var(--kit-illustration);
-  background-color: var(--texte-secondaire); /* text-muted-foreground */
-  mask: var(--illustration) center / contain no-repeat;
-}
-```
+The mask lives inside `EmptyState`. Callers only pass `illustration="<file name without .svg>"`. The component draws a
+decorative box and shows the file through it as a mask:
 
 ```tsx
-import clients from "../../../brand/empty-states/clients.svg?url"; // vite: ../brand is in server.fs.allow
-
-<div aria-hidden="true" className="empty-illustration" style={{ "--illustration": `url(${clients})` }} />
+<span aria-hidden="true"
+  className="size-(--kit-illustration) bg-muted-foreground mask-(--illustration) mask-center mask-contain mask-no-repeat"
+  style={{ "--illustration": `url(${src})` } as CSSProperties} />
 ```
 
-Because the mask scales with the box, the stroke scales too: at 200 % text size the 16 rem box draws 4 px lines. That
-is intended, so the drawing keeps its proportions with the text.
+- **Colour:** the colour comes from `bg-muted-foreground`, so the drawing follows light and dark mode. The black
+  strokes only shape the mask.
+- **Loading:** the files are same-origin, which fits the CSP. Imported with `?url` (Vite already allows `../brand`),
+  each one stays under the 4 KB inline limit, so a production build turns it into a data URI with no extra request.
+- **Scaling:** the box is 8 rem, so at 200 % text size the stroke doubles too and the drawing keeps its proportions
+  with the text.
 
 ## Changing one
 
-1. Edit the component in figcraft. Keep the box at 128, the stroke at 2 and everything inside 12–116.
-2. Replace the matching `<path d>` values here. Keep the root attributes as they are, and do not add ids or styles.
-3. Check it as a mask in both themes (`kit-60-empty-states-{light,dark}.png` shows all nine).
+1. Edit the component in figcraft, keeping the rules under Format.
+2. Paste its path data into the file's single `<path d>`.
+3. Check it in both themes: `kit-60-empty-states-{light,dark}.png` in the #41 design folder shows all nine.
