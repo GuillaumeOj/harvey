@@ -16,6 +16,8 @@ public enum HarveyTokens {
         public static let surfaceBordure = dynamic(light: 0xD8D1C4, dark: 0x362F2B)
         /// Dividers, neutral pills, disabled fills
         public static let surfaceSeparateur = dynamic(light: 0xEBE6DD, dark: 0x2D2724)
+        /// Hover on sidebar items, over barre-laterale
+        public static let surfaceSurvol = dynamic(light: 0xE0D9CD, dark: 0x2A2421)
         /// Headings and body text (14.9:1 / 14.8:1)
         public static let textePrincipal = dynamic(light: 0x221D1A, dark: 0xEEE8E1)
         /// Metadata, captions, labels (5.9:1 / 7.1:1)
@@ -26,6 +28,8 @@ public enum HarveyTokens {
         public static let marqueSurPrimaire = dynamic(light: 0xFFFFFF, dark: 0x2A0C11)
         /// Selected sidebar item, hover
         public static let marquePrimaireTeinte = dynamic(light: 0xEBD5D8, dark: 0x3D2126)
+        /// Pressed sidebar item: one step deeper than primaire-teinte
+        public static let marquePrimaireTeinteAppuye = dynamic(light: 0xE2C5CA, dark: 0x4A2A30)
         /// Text on primaire-teinte
         public static let marquePrimaireTeinteTexte = dynamic(light: 0x5E1520, dark: 0xF2C4C9)
         /// Pins, focus ring, secondary emphasis (5.3:1 / 8.4:1)

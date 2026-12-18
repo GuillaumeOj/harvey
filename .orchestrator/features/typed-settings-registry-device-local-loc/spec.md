@@ -49,7 +49,7 @@ exposure (`Ui` → readable/writable by the webview, `Internal` → Rust only). 
 
   | Key | Type | Scope | Exposure | Default |
   |---|---|---|---|---|
-  | `ui.window_state` | `WindowState { frame: Option<WindowFrame { x, y, width, height }>, sidebar_collapsed: bool }` | Device | Internal | `{ frame: None, sidebar_collapsed: false }` |
+  | `ui.window_state` | `WindowState { frame: Option<WindowFrame { x, y, width, height }> }` | Device | Internal | `{ frame: None }` |
   | `widget.reference_only` | `bool` | Shared | Ui | `true` |
 
   `ui.window_state` is declared only: saving and restoring the window frame is not wired in this issue.

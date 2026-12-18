@@ -112,3 +112,14 @@ approvals badge (#127), `harvey://` handling (#48), query invalidation (#36, don
 The issue's acceptance criteria, plus: `bun run --cwd ui ci`, `typecheck`, `test:coverage` (≥ 90 %), `cargo test -p
 harvey-app` (≥ 70 %), `capabilities_are_exclusive` and the bindings freshness check pass; `ui` signs off the
 implementation against the frames in light and dark, with reduced motion and a larger text size.
+
+## Manual checks on a real Mac (before the PR is merged)
+
+No agent can launch the GUI from the sandbox, so these go in the PR body as a checklist for the user (`bun run dev`):
+
+- copy, cut, paste and select all work in a text input (the custom menu keeps the predefined Édition items);
+- the menu bar shows the French labels and accelerators of `api-contract.md`;
+- traffic lights sit in the sidebar header at the frames' position; the sidebar shows vibrancy, the content is opaque;
+- with focus in an input, ⌘N and ⌘F do nothing and Fichier › Nouveau… does not fire twice (decision 6; the 100 ms
+  guard covers a double fire if WebKit still passes the chord to the menu);
+- dragging the window by the toolbar and the sidebar header works.

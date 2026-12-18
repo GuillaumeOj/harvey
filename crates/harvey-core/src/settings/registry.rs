@@ -300,15 +300,13 @@ macro_rules! settings {
 #[cfg(test)]
 pub(crate) use settings;
 
-/// The main window's last frame and sidebar state (`ui.window_state`). Declared only: not saved or restored yet.
+/// The main window's last frame (`ui.window_state`). Declared only: not saved or restored yet.
 #[derive(
     Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type,
 )]
 pub struct WindowState {
     /// The window's frame, `None` until first saved.
     pub frame: Option<WindowFrame>,
-    /// Whether the sidebar is collapsed.
-    pub sidebar_collapsed: bool,
 }
 
 /// A window frame in logical points.
@@ -331,9 +329,13 @@ settings! {
         WIDGET_REFERENCE_ONLY / widget_reference_only: bool = "widget.reference_only" {
             scope: Shared, default: true,
         },
+        /// The main window's sidebar is collapsed (device-local, FR-142).
+        UI_SIDEBAR_COLLAPSED / ui_sidebar_collapsed: bool = "ui.sidebar_collapsed" {
+            scope: Device, default: false,
+        },
     }
     internal {
-        /// The main window's frame and sidebar (device-local, Rust only).
+        /// The main window's frame (device-local, Rust only).
         UI_WINDOW_STATE: WindowState = "ui.window_state" {
             scope: Device, default: WindowState::default(),
         },

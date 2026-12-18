@@ -69,11 +69,13 @@
   --color-surface-barre-laterale: var(--surface-barre-laterale);
   --color-surface-bordure: var(--surface-bordure);
   --color-surface-separateur: var(--surface-separateur);
+  --color-surface-survol: var(--surface-survol);
   --color-texte-principal: var(--texte-principal);
   --color-texte-secondaire: var(--texte-secondaire);
   --color-marque-primaire: var(--marque-primaire);
   --color-marque-sur-primaire: var(--marque-sur-primaire);
   --color-marque-primaire-teinte: var(--marque-primaire-teinte);
+  --color-marque-primaire-teinte-appuye: var(--marque-primaire-teinte-appuye);
   --color-marque-primaire-teinte-texte: var(--marque-primaire-teinte-texte);
   --color-marque-accent: var(--marque-accent);
   --color-marque-accent-teinte: var(--marque-accent-teinte);
@@ -85,6 +87,8 @@
   --color-statut-erreur-fond: var(--statut-erreur-fond);
   --color-statut-info: var(--statut-info);
   --color-statut-info-fond: var(--statut-info-fond);
+  --color-translucide-barre-laterale: var(--translucide-barre-laterale);
+  --color-translucide-voile: var(--translucide-voile);
   --color-liste-bordeaux: var(--liste-bordeaux);
   --color-liste-bordeaux-fond: var(--liste-bordeaux-fond);
   --color-liste-rouille: var(--liste-rouille);
