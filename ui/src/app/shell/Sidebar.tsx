@@ -123,8 +123,8 @@ export function Sidebar({ collapsed, overlay, onNavigate, ref }: SidebarProps) {
             : "w-full bg-translucide-barre-laterale reduced-transparency:bg-sidebar",
         )}
       >
-        {/* Expanded or overlay: the traffic lights sit here (native, x 16 → 68), and nothing else: no wordmark. The
-            collapsed rail has no header: the toolbar above it carries the window controls. */}
+        {/* Expanded or overlay: the header only holds the traffic lights (native, x 16 → 68). The collapsed rail has no
+            header: the toolbar above it carries the window controls. */}
         {(!collapsed || overlay) && (
           <div data-tauri-drag-region className="h-(--coque-barre-outils-hauteur) shrink-0" />
         )}
