@@ -154,7 +154,7 @@ export function AppShell() {
         ref={shellRef}
         data-app-shell
         className={cn(
-          "grid h-screen grid-rows-[var(--coque-barre-outils-hauteur)_minmax(0,1fr)] overflow-hidden bg-background text-foreground transition-[grid-template-columns] duration-(--duree) ease-out",
+          "grid h-screen grid-rows-[var(--coque-barre-outils-hauteur)_minmax(0,1fr)] overflow-hidden text-foreground transition-[grid-template-columns] duration-(--duree) ease-out",
           sidebar.collapsed
             ? "grid-cols-[var(--coque-barre-laterale-largeur-repliee)_minmax(0,1fr)]"
             : "grid-cols-[var(--coque-barre-laterale-largeur)_minmax(0,1fr)]",
@@ -183,7 +183,11 @@ export function AppShell() {
           />
         )}
         <Toolbar sidebar={sidebar} search={search} />
-        <main ref={mainRef} aria-label={t("a11y.main")} className="col-start-2 row-start-2 min-h-0 overflow-y-auto">
+        <main
+          ref={mainRef}
+          aria-label={t("a11y.main")}
+          className="col-start-2 row-start-2 min-h-0 overflow-y-auto bg-background"
+        >
           <Outlet />
         </main>
         {NAV_ITEMS.map((item) => (
