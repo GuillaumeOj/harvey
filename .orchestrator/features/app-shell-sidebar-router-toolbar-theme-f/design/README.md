@@ -6,26 +6,20 @@ change.
 
 ## Source file
 
-`app-shell.figcraft` (one page, 28 frames). **It was not started from the project's `Harvey.figcraft`**: that file is
-not in git and lives in the main checkout, which this agent's sandbox cannot read. The two collections were recreated
-from `brand/tokens.json` under the same names, and every fill, stroke, corner radius, padding and gap is **bound** to
-them, not typed as a literal:
+The frames live in the shared **`Harvey.figcraft`** on Google Drive (`My Drive/Harvey.figcraft`), on the page
+« Coque de l'application (#40) »: 28 frames, light and dark. The pages « Brand guide » and « Icône d'application » are
+not touched. There is no `.figcraft` file in the repo.
 
-- `Harvey · Couleurs`, modes `Clair` / `Sombre`: every `color.*` token as `<group>/<name>` (e.g. `surface/fond`) plus
-  `translucide/barre-laterale` and `translucide/voile`.
-- `Harvey · Dimensions`: `rayon/*`, `espace/*`, `coque/*` (shell sizes below).
+Every fill, stroke, corner radius, padding and gap is **bound** to that file's own variables, not typed as a literal:
+
+- `Harvey · Couleurs`, modes `Clair` / `Sombre`: every `color.*` token as `<group>/<name>` (e.g. `surface/fond`).
+  This feature added `surface/survol`, `marque/primaire-teinte-appuye`, `translucide/barre-laterale` and
+  `translucide/voile`.
+- `Harvey · Dimensions`, mode `Défaut`: `rayon/*`, `espace/*`, and the 9 `coque/*` shell sizes this feature added (below).
 
 The only literals are native or illustrative: the traffic lights (drawn by macOS), the desktop gradient behind the
-vibrancy, and the drop shadow (`--ombre-flottant`, which is not a variable in either collection). The Brand guide
-components were not available for the same reason; to move the frames onto them, rebind in `generator/lib.py`
-(`Doc.col` / `Doc.dim`) and rebuild. Also, the attached FigCraft app refused every call with « this FigCraft control
-channel needs its token », so all the work went through the headless server.
-
-`generator/` rebuilds everything: `shell.py OUT.figcraft [group…]` writes a group, FigCraft opens it, the batch printed
-by `post.py OUT.figcraft` reflows text and auto layout and adds the gradient and shadows, and `merge.py` stacks the
-saved groups into one file. Icons are lucide 0.468 (`lucide-static`) converted to vector networks by `svgnet.py`:
-unpack that package and set `LUCIDE_ICONS` to its `icons/` folder before running `shell.py` (the default path is the
-original agent's scratch folder and will not exist on another machine).
+vibrancy, and the drop shadow (`--ombre-flottant`, which is not a variable in either collection). The shell uses none
+of the Brand guide components. Icons are lucide 0.468, drawn as vectors.
 
 ## Files (PNG @2x)
 
