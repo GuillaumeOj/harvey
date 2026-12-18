@@ -132,7 +132,7 @@ x 16, y 20, as in #40.
 | Row | `flex items-start gap-4 min-h-(--reglages-ligne-hauteur-min) px-4 py-[0.75rem]`, 1 px `border-t border-border` between rows. The 12 top and bottom padding is the same for every control (see « Row padding and control alignment » below) |
 | Row label | `corps-fort text-foreground` |
 | Help text | `text-[0.75rem]/[1rem] text-muted-foreground`, 2 under the label (12/16: no brand style, see open points) |
-| Control column | right-aligned, `shrink-0 self-start`; stacked under the help text (8 gap, full width) when the control is wider than 160 and the label would get less than 160. Column width `min(var(--reglages-controle-colonne-min), 100%)` to `--reglages-controle-colonne-max`, so it never overflows a narrow column |
+| Control column | right-aligned, `shrink-0 self-start`; stacked under the help text (8 gap, full width) when the control is wider than 160 and the label would get less than 160. The column hugs its control: `min-w-[min(var(--reglages-controle-colonne-min),100%)] max-w-(--reglages-controle-colonne-max)`, no fixed width, so a 200 select leaves the label 240 in a 488 column and never overflows a narrow one. Stacked: the column takes the full row width, left-aligned, and the label has no offset |
 | Toggle (`Switch`) | 36 × 20; on: track `bg-primary`, knob `bg-card`; off: track `bg-input` (`bordure-controle`), knob `bg-card` |
 | Select / text field | `h-7 w-(--reglages-champ-largeur) max-w-full rounded-(--rayon-petit) border border-input bg-card px-2 corps`, chevron-down 16 `text-muted-foreground` |
 | Control focus | `outline-2 outline-offset-2 outline-ring`, on the control only, not the row |
@@ -178,12 +178,12 @@ Classes (row and control column as in the table above; the control has no top ma
 
 | Element | Classes / tokens |
 |---|---|
-| Block | centred, width 320, top at 42 % of the body height |
+| Block | centred horizontally, width 320; its vertical centre sits at 42 % of the body height (frame 01: top 130 in a 488 body) |
 | Illustration | 72 circle, 1.5 px `border-muted-foreground`, icon 40 `text-muted-foreground` (section icon; `circle-alert` in `text-destructive` for the error) |
 | Title (h2) | `text-[0.9375rem]/[1.25rem] font-[500] text-foreground` (15/20 medium), 16 under the circle |
 | Body | `corps text-muted-foreground`, 6 under the title |
 | « Réessayer » | `Button variant="outline"`, h 32, `bg-card border-input`, label corps-fort; 16 under the body |
-| Skeleton bars | `rounded-full bg-surface-separateur`, label 140 × 10, help 220 × 8, control 96 × 10; three rows per group; `aria-busy="true"` on the panel |
+| Skeleton bars | `rounded-full bg-surface-separateur`, label 140 × 10 at 13, help 220 × 8 at 33, control 96 × 12 at the 12 padding; three rows per group; `aria-busy="true"` on the panel |
 
 ## À propos
 
