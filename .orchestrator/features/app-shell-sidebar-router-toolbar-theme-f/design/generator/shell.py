@@ -252,6 +252,63 @@ def sidebar_states(d, y0):
     return y0 + 430
 
 
+def cell(d, win, x, y, cap=None, w=None):
+    if cap:
+        d.text(win, "légende", cap, x, y - 22, style="legende", color="texte/secondaire")
+    return d.frame(win, f"cellule · {cap or ''}", x, y, w or 10, CTRL, layout={"mode": "horizontal", "gap": "espace/2",
+                   "cross": "center", "main": "max" if w else "min"}, sizing=("fixed" if w else "hug", "fixed"))
+
+
+def menu_empty(d, win, x, y):
+    m = d.frame(win, "Menu Nouveau · vide (role=menu)", x, y, 280, 10, fill="surface/surface", stroke="surface/bordure",
+                radius="rayon/moyen", layout={"mode": "vertical", "pad": "espace/1", "cross": "min"},
+                sizing=("fixed", "hug"))
+    row = d.frame(m, "ligne désactivée (aria-disabled)", 0, 0, 272, 10, radius="rayon/petit",
+                  layout={"mode": "horizontal", "pad": [6, 8, 6, 8], "cross": "center"}, sizing=("fill", "hug"))
+    d.text(row, "Aucune création", "Aucune création disponible pour le moment.", style="corps",
+           color="texte/secondaire", w=256, sizing=("fill", "hug"))
+    d.shadow_ids.append(m)
+    return m
+
+
+@group
+def toolbar_states(d, y0):
+    for i, mode in enumerate(("light", "dark")):
+        x0 = i * 1700
+        win = d.top(f"06 Barre d’outils · états · {'clair' if mode == 'light' else 'sombre'}", x0, y0, 1600, 640, mode)
+        d.text(win, "titre", "Basculer la barre latérale", 24, 24, style="titre-carte")
+        for c, st in enumerate(("rest", "hover", "focus", "pressed")):
+            ghost(d, cell(d, win, 24 + c * 140, 84, {"rest": "repos", "hover": "survol", "focus": "focus-visible",
+                                                      "pressed": "appuyé"}[st]), "Basculer", "panel-left", st)
+        d.text(win, "titre", "Recherche (bouton, ⌘K)", 640, 24, style="titre-carte")
+        for c, (st, cap) in enumerate((("idle", "repos"), ("hover", "survol"), ("focus", "focus-visible"),
+                                        ("pressed", "appuyé / palette ouverte"))):
+            search(d, cell(d, win, 640 + (c % 2) * 470, 84 + (c // 2) * 76, cap), 440, st)
+        search(d, cell(d, win, 640, 236, "< 1 100 px : sans touche"), 440, "idle", keycap=False)
+        search(d, cell(d, win, 1110, 236, "largeur < ~560 px : icône seule"), 0, icon_only=True)
+        d.text(win, "titre", "Chrono · Nouveau · Validations (groupe de droite)", 24, 300, style="titre-carte")
+        rows = [("chrono vide, aucune validation : rien, aucune largeur", None, None),
+                ("chrono en cours", "running", None), ("chrono en pause", "paused", None),
+                ("3 validations en attente", None, "3"), ("plus de 99", "running", "99+")]
+        for r, (cap, ts, bn) in enumerate(rows):
+            col, row = r % 2, r // 2
+            c = cell(d, win, 24 + col * 560, 360 + row * 76, cap, w=480)
+            d.frame(c, "bord gauche (illustratif)", 0, 0, 1, CTRL, fill="surface/bordure", sizing=("fixed", "fixed"))
+            d.frame(c, "espace", 0, 0, 10, 10, sizing=("fill", "fixed"))
+            if ts:
+                timer(d, c, ts)
+            ghost(d, c, "Nouveau (+)", "plus", "rest")
+            if bn:
+                badge(d, c, bn)
+        d.text(win, "titre", "Nouveau (+)", 1150, 300, style="titre-carte")
+        for c, st in enumerate(("rest", "hover", "focus")):
+            ghost(d, cell(d, win, 1150 + c * 120, 360, {"rest": "repos", "hover": "survol",
+                                                         "focus": "focus-visible"}[st]), "Nouveau (+)", "plus", st)
+        ghost(d, cell(d, win, 1290, 436, "ouvert, registre vide (⌘N aussi)"), "Nouveau (+)", "plus", "pressed")
+        menu_empty(d, win, 1290 + 32 - 280, 436 + 32 + 6)
+    return y0 + 740
+
+
 if __name__ == "__main__":
     out = sys.argv[1]
     which = sys.argv[2:] or list(GROUPS)
