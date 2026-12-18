@@ -207,7 +207,6 @@ describe("sidebar collapse", () => {
     expect(screen.getByTestId("sidebar").querySelector("[data-tauri-drag-region]")).toBeEmptyDOMElement();
     expect(toolbar()).not.toHaveClass("col-span-2");
     expect(toolbar()).toHaveClass("col-start-2");
-    expect(screen.getByTestId("sidebar").querySelector("[data-tauri-drag-region]")).not.toBeNull();
   });
 
   it("starts collapsed from the stored setting, with a tooltip on a focused item", async () => {

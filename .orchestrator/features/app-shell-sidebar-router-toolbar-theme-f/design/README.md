@@ -130,7 +130,7 @@ The 05 strip draws links only, without a header, so its collapsed column does no
 | Element | Class / token | Notes |
 |---------|---------------|-------|
 | Container | `bg-translucide-barre-laterale` over the window vibrancy (`sidebar` material, `followsWindowActiveState`), `border-r border-sidebar-border` | Reduced transparency: `bg-sidebar` (`--surface-barre-laterale`, opaque) instead; nothing else changes |
-| Header | Expanded and narrow overlay only: 52 px, drag region, traffic lights + wordmark « Harvey » at x 84 (`titre-carte text-marque-primaire`) when expanded | No wordmark in the narrow overlay (the toolbar toggle sits at its place). **Collapsed: no sidebar header at all**; the rail starts under the toolbar |
+| Header | Expanded and narrow overlay only: 52 px, drag region, traffic lights only, no wordmark (#256) | Same in the narrow overlay (the toolbar toggle sits at its place). **Collapsed: no sidebar header at all**; the rail starts under the toolbar |
 | List | `<nav aria-label="Navigation principale"><ul>`, starts 8 px under the header (collapsed: 8 px under the rail's top, so the rows keep the same window y, 60), rows 32 px, 2 px apart, `mx-2` (8 px) | Scrolls (`overflow-y-auto`) when it does not fit above Réglages (200 % frame); Réglages stays pinned |
 | Link | `flex h-(--coque-ligne-navigation) items-center gap-2.5 rounded-(--rayon-petit) px-3` (16 px icon at x 20 from the sidebar edge in **both** states) | Label `corps text-foreground`, `truncate`; icon `size-[1rem] text-muted-foreground`, stroke 1.5 |
 | hover | `bg-surface-survol` | |
