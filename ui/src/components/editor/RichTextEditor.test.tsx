@@ -327,6 +327,19 @@ describe("RichTextEditor: paste notice and announcements", () => {
   });
 });
 
+describe("RichTextEditor: ⌘K", () => {
+  it("does not reach the page's own ⌘K handler", async () => {
+    setup();
+    const textbox = await screen.findByRole("textbox");
+    const page = vi.fn();
+    document.body.addEventListener("keydown", page);
+    fireEvent.keyDown(textbox, { key: "k", metaKey: true });
+    fireEvent.keyDown(textbox, { key: "a", metaKey: true });
+    document.body.removeEventListener("keydown", page);
+    expect(page).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("RichTextEditor: callout", () => {
   it("announces a variant change in the live region", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

@@ -265,6 +265,8 @@ export function RichTextEditor(props: RichTextEditorProps) {
     const onKeyDown = (event: KeyboardEvent) => {
       // ⌥F10: into the formatting toolbar when it is open (WAI-ARIA toolbar pattern).
       if (event.key === "F10" && event.altKey && focusToolbar(root)) event.preventDefault();
+      // ⌘K in the editor is the link shortcut (handled by the editor before this): the global search must not see it (#40).
+      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) event.stopPropagation();
     };
     root.addEventListener("keydown", onKeyDown);
     root.addEventListener("focusout", onFocusOut);
