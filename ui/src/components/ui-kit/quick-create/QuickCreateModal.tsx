@@ -169,7 +169,7 @@ export function QuickCreateModal<V extends FieldValues>({
           }}
           onBeforeInput={(event) => busy.current && event.preventDefault()}
         >
-          <div className="flex items-center pt-4 pr-4 pb-2 pl-6">
+          <div className="flex min-h-(--coque-controle) items-center pt-4 pr-4 pb-2 pl-6">
             <DialogPrimitive.Title className="titre-section flex-1">{t(title)}</DialogPrimitive.Title>
           </div>
           <Form form={form} onSubmit={submit} id={formId} className="flex min-h-0 flex-col">

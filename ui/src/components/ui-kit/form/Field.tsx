@@ -87,7 +87,7 @@ export function Field({
   const text = (
     <>
       {label}
-      {marker && !required && <span className="ms-1 font-normal text-muted-foreground">{t("form.optional")}</span>}
+      {marker && !required && <span className="corps ms-1 text-muted-foreground">{t("form.optional")}</span>}
     </>
   );
   const Wrapper = layout === "group" ? "fieldset" : "div";
@@ -114,7 +114,7 @@ export function Field({
         {...(layout === "group" && { "aria-describedby": describedBy })}
         className={cn("m-0 flex min-w-0 flex-col gap-1 border-0 p-0", disabled && "opacity-50")}
       >
-        {layout === "group" && <legend className="mb-1 p-0 text-sm font-medium text-foreground">{text}</legend>}
+        {layout === "group" && <legend className="libelle mb-1 p-0 text-foreground">{text}</legend>}
         {layout === "inline" ? (
           <div className="flex items-center gap-2">
             {children}

@@ -7,7 +7,7 @@ function Label({ className, ...props }: React.ComponentProps<typeof LabelPrimiti
   return (
     <LabelPrimitive.Root
       data-slot="label"
-      className={cn("text-sm font-medium text-foreground select-none", className)}
+      className={cn("libelle text-foreground select-none", className)}
       {...props}
     />
   );

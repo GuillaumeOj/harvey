@@ -88,7 +88,7 @@ function FilterSection({
 }) {
   return (
     <fieldset data-filter-section={id} className="flex flex-col gap-2 border-surface-separateur border-t py-3">
-      <div className="flex h-6 items-center justify-between">
+      <div className="flex h-[1.5rem] items-center justify-between">
         <legend className="corps-fort float-left">{legend}</legend>
         {set && (
           <button type="button" className={TEXT_BUTTON} onClick={onClear}>
@@ -117,7 +117,7 @@ function OptionRow({
     <div className="flex h-7 items-center gap-2">
       {children}
       {color && <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", LIST_PALETTE[color].dot)} />}
-      <Label htmlFor={id} className="corps font-normal">
+      <Label htmlFor={id} className="corps">
         {label}
       </Label>
     </div>
@@ -297,8 +297,7 @@ function DateRangeSection<T>({
             key={name}
             type="button"
             variant="outline"
-            size="sm"
-            className={cn(SECONDARY_BUTTON, "corps h-7 rounded-(--rayon-petit) px-2")}
+            className={cn(SECONDARY_BUTTON, "corps h-[1.75rem] px-2")}
             onClick={() => commit(quickRange(name))}
           >
             {t(`table.filter.range.${name}`)}
@@ -357,7 +356,7 @@ export function FilterPopover<T>({
           {active > 0 && (
             <span
               aria-hidden="true"
-              className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1.25 font-semibold text-[0.6875rem] text-primary-foreground tabular-nums"
+              className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary etiquette px-1.25 text-primary-foreground tabular-nums"
             >
               {active}
             </span>
@@ -456,7 +455,7 @@ export function FilterChips<T>({ filters, values, onEdit, onRemove, onClearAll }
         </div>
       ))}
       {chips.length >= 2 && (
-        <button type="button" className={cn(TEXT_BUTTON, "h-6")} onClick={onClearAll}>
+        <button type="button" className={TEXT_BUTTON} onClick={onClearAll}>
           {t("table.filter.clear_all")}
         </button>
       )}

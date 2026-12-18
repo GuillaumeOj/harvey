@@ -16,9 +16,9 @@ export function BulkActionBar({ selection, actions, onClear }: BulkActionBarProp
       aria-label={t("table.bulk.label")}
       className="flex h-(--coque-controle) animate-[kit-fade-in_var(--duree)_ease-out] items-center gap-2"
     >
-      <span className="corps-fort mr-2">{tn("table.selected", selection.size)}</span>
+      <span className="corps-fort">{tn("table.selected", selection.size)}</span>
       {actions?.(selection)}
-      <Button variant="ghost" size="sm" className={`ml-auto ${GHOST_BUTTON}`} onClick={onClear}>
+      <Button variant="ghost" className={`ml-auto ${GHOST_BUTTON}`} onClick={onClear}>
         {t("table.selection.clear")}
       </Button>
     </section>

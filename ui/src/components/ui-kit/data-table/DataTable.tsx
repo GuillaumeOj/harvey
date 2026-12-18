@@ -42,7 +42,7 @@ function CompactBlock({
       <p className="titre-carte">{title}</p>
       {text && <p className="corps max-w-112 text-muted-foreground">{text}</p>}
       {action && (
-        <Button variant="outline" size="sm" className={`mt-3 ${SECONDARY_BUTTON}`} onClick={action.onClick}>
+        <Button variant="outline" className={`mt-3 ${SECONDARY_BUTTON}`} onClick={action.onClick}>
           {action.label}
         </Button>
       )}
@@ -201,7 +201,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     body = (
       <CompactBlock
         alert
-        icon={<CircleAlert className="mb-2 size-6 text-destructive" aria-hidden="true" />}
+        icon={<CircleAlert className="mb-2 size-[1.5rem] text-destructive" aria-hidden="true" />}
         title={t("table.error.title")}
         text={errorDetail}
         action={onRetry && { label: t("table.error.retry"), onClick: onRetry }}

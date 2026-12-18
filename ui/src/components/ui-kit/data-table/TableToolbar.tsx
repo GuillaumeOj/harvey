@@ -123,7 +123,7 @@ export function TableToolbar({
         ) : (
           !focused && (
             <span aria-hidden="true" className="flex">
-              <Keycap className="font-medium text-xs">{chordOf("filter")}</Keycap>
+              <Keycap>{chordOf("filter")}</Keycap>
             </span>
           )
         )}
@@ -137,7 +137,7 @@ export function TableToolbar({
             aria-disabled={disabled || undefined}
             onCheckedChange={(checked) => !disabled && archived.onChange(checked)}
           />
-          <Label htmlFor={switchId} className="corps font-normal">
+          <Label htmlFor={switchId} className="corps">
             {t("table.archived.show")}
           </Label>
         </div>

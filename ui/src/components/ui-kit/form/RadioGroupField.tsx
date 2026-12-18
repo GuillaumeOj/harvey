@@ -35,7 +35,7 @@ function RadioControl({
       {options.map((option) => (
         <div key={option.value} className="flex h-7 items-center gap-2">
           <RadioGroupItem id={`${id}-${option.value}`} value={option.value} />
-          <Label htmlFor={`${id}-${option.value}`} className="corps font-normal">
+          <Label htmlFor={`${id}-${option.value}`} className="corps">
             {option.label}
           </Label>
         </div>
