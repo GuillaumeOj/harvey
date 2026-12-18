@@ -210,12 +210,12 @@ describe("QuickCreateModal", () => {
   });
 });
 
+function Entry({ close }: { close: () => void }) {
+  return <NewClient onClose={close} />;
+}
+
 describe("quick-create host", () => {
   afterEach(() => act(() => undefined));
-
-  function Entry({ close }: { close: () => void }) {
-    return <NewClient onClose={close} />;
-  }
 
   it("opens a registered modal by id, one at a time, and unregisters cleanly", async () => {
     const user = userEvent.setup();
