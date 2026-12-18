@@ -28,11 +28,11 @@ public enum HarveyTokens {
         public static let marquePrimaire = dynamic(light: 0x7A1F2B, dark: 0xE39AA3)
         /// Text and icons on primaire
         public static let marqueSurPrimaire = dynamic(light: 0xFFFFFF, dark: 0x2A0C11)
-        /// Selected sidebar item, hover
+        /// Selected sidebar item, hover. Every text token passes 4.5:1 on it, texte/secondaire included (4.8:1 / 5.7:1). Not the text selection: see selection
         public static let marquePrimaireTeinte = dynamic(light: 0xEBD5D8, dark: 0x3D2126)
         /// Pressed sidebar item: one step deeper than primaire-teinte
         public static let marquePrimaireTeinteAppuye = dynamic(light: 0xE2C5CA, dark: 0x4A2A30)
-        /// Text on primaire-teinte
+        /// Text on primaire-teinte and on selection
         public static let marquePrimaireTeinteTexte = dynamic(light: 0x5E1520, dark: 0xF2C4C9)
         /// Text selection fill (1.6:1 on surface). Text in it: primaire-teinte-texte or principal; links stay primaire (6.5:1 / 4.6:1). Not for texte/secondaire
         public static let marqueSelection = dynamic(light: 0xDFC9CC, dark: 0x513C3C)

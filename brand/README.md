@@ -27,7 +27,7 @@ Borders and fills that carry meaning have their own tokens:
 
 - `surface/bordure` is decorative (cards, popovers, menus, tables): 1.5:1 / 1.3:1, which WCAG 1.4.11 allows there.
 - `surface/bordure-controle` marks a control (text fields, checkboxes, swatches; shadcn `--input`). It is ≥ 3:1 on `surface`, `fond` and `barre-laterale` in both themes.
-- `marque/primaire-teinte` fills hover and active rows (shadcn `--accent`, `--sidebar-accent`). Every text token passes 4.5:1 on it, `texte/secondaire` included.
+- `marque/primaire-teinte` fills hover and active rows (shadcn `--accent`, `--sidebar-accent`). Every text token passes 4.5:1 on it, `texte/secondaire` included. It is too faint for a text selection (1.40:1 / 1.13:1 on `surface`).
 - `marque/selection` is the text selection fill: ≥ 1.5:1 on `surface`. Text on it is `primaire-teinte-texte` or `principal`, and links stay `primaire`. `texte/secondaire` falls below 4.5:1 on it, so selected text takes `primaire-teinte-texte`. No single colour can be both ≥ 1.5:1 on the surface and keep `texte/secondaire` at 4.5:1, which is why the selection and the row tint are two tokens.
 
 Fonts are SIL OFL 1.1 and must be bundled with the app (Inter, Newsreader, JetBrains Mono).
