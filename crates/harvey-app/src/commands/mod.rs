@@ -3,6 +3,7 @@
 
 mod alias;
 mod app;
+mod dashboard;
 mod firm_profile;
 mod mention;
 mod names;
@@ -51,7 +52,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 reference::ref_delete,
                 mention::mention_resolve,
                 firm_profile::firm_profile_get,
-                firm_profile::firm_profile_update
+                firm_profile::firm_profile_update,
+                dashboard::dashboard_get
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -238,6 +240,20 @@ mod tests {
             "export type FirmProfilePatch_Deserialize = ",
             "updated_at: string",
             "vat_regime?: VatRegime | null",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_dashboard_command_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "dashboardGet: ",
+            "export type Dashboard = ",
+            "export type DashboardCards = ",
+            "export type DashboardSection = ",
+            "export type Welcome = ",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

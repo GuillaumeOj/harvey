@@ -69,6 +69,8 @@ export const commands = {
 	firmProfileGet: (options?: InvokeOptions) => typedError<FirmProfile_Serialize, AppError>(__TAURI_INVOKE("firm_profile_get", undefined, options)),
 	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the profile. */
 	firmProfileUpdate: (patch: FirmProfilePatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<FirmProfile_Serialize, AppError>(__TAURI_INVOKE("firm_profile_update", { patch, expectedUpdatedAt }, options)),
+	/**  The dashboard for today in the system time zone: one optional section per card, and the sections that failed. */
+	dashboardGet: (options?: InvokeOptions) => typedError<Dashboard_Serialize, AppError>(__TAURI_INVOKE("dashboard_get", undefined, options)),
 };
 
 /** Events */
@@ -104,6 +106,61 @@ export type AppInfo = {
  *  not the cargo profile (a release build of the dev bundle is still `Dev`).
  */
 export type BuildChannel = "dev" | "release";
+
+/**  What `dashboard_get` returns. */
+export type Dashboard = Dashboard_Serialize | Dashboard_Deserialize;
+
+/**
+ *  The sections of the dashboard, one `Option` per card, in FR-120 order.
+ * 
+ *  Adding a card: see the module docs.
+ */
+export type DashboardCards = DashboardCards_Serialize | DashboardCards_Deserialize;
+
+/**
+ *  The sections of the dashboard, one `Option` per card, in FR-120 order.
+ * 
+ *  Adding a card: see the module docs.
+ */
+export type DashboardCards_Deserialize = {
+	/**  `Some` while no row exists in `client` (archived ones included). */
+	welcome?: Welcome | null,
+};
+
+/**
+ *  The sections of the dashboard, one `Option` per card, in FR-120 order.
+ * 
+ *  Adding a card: see the module docs.
+ */
+export type DashboardCards_Serialize = {
+	/**  `Some` while no row exists in `client` (archived ones included). */
+	welcome: Welcome | null,
+};
+
+/**  Names a section, for [`Dashboard::failed`] and logs. */
+export type DashboardSection = 
+/**  [`DashboardCards::welcome`]. */
+"welcome";
+
+/**  What `dashboard_get` returns. */
+export type Dashboard_Deserialize = {
+	/**  The day the payload describes, in the system time zone. */
+	today: string,
+	/**  One optional section per card. */
+	cards: DashboardCards_Deserialize,
+	/**  The sections whose query failed; their field in `cards` is `None`. */
+	failed: DashboardSection[],
+};
+
+/**  What `dashboard_get` returns. */
+export type Dashboard_Serialize = {
+	/**  The day the payload describes, in the system time zone. */
+	today: string,
+	/**  One optional section per card. */
+	cards: DashboardCards_Serialize,
+	/**  The sections whose query failed; their field in `cards` is `None`. */
+	failed: DashboardSection[],
+};
 
 /**
  *  Rows of `change_log` were written. One event per `(entity, source)` group of a poll, or one wildcard
@@ -580,6 +637,9 @@ export type VatRegime =
 "debit" | 
 /**  No VAT (« franchise en base »). */
 "franchise";
+
+/**  The welcome card: no fields yet. */
+export type Welcome = Record<string, never>;
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

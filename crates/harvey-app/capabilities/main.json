@@ -23,6 +23,7 @@
     "allow-ref-reorder",
     "allow-ref-deactivate",
     "allow-ref-delete",
-    "allow-mention-resolve"
+    "allow-mention-resolve",
+    "allow-dashboard-get"
   ]
 }
