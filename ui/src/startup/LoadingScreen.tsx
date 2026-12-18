@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "@/i18n";
 
 /** « Ouverture de Harvey… », fading in over the window background. */
 export function LoadingScreen() {
@@ -24,7 +25,7 @@ export function LoadingScreen() {
             className="stroke-primary"
           />
         </svg>
-        <p className="corps text-muted-foreground">Ouverture de Harvey…</p>
+        <p className="corps text-muted-foreground">{t("startup.loading")}</p>
       </div>
     </main>
   );

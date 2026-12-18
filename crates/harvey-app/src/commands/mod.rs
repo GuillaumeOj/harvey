@@ -37,7 +37,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 reference::ref_deactivate,
                 reference::ref_delete
             ])
-            .events(collect_events![crate::events::EntityChanged]),
+            .events(collect_events![
+                crate::events::EntityChanged,
+                crate::events::MenuAction
+            ]),
     )
 }
 

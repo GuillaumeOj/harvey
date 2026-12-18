@@ -1,7 +1,7 @@
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AppError } from "@/bindings";
-import { errorMessages } from "@/lib/errors";
+import fr from "@/i18n/fr.json";
 import { commands, forWindow, IpcError, unwrap } from "@/lib/ipc";
 
 afterEach(() => clearMocks());
@@ -32,13 +32,13 @@ describe("unwrap", () => {
     const thrown = await unwrap(fail(error)).catch((e: unknown) => e);
     expect(thrown).toBeInstanceOf(IpcError);
     expect((thrown as IpcError).error).toEqual(error);
-    expect((thrown as IpcError).message).toBe(errorMessages[`error.${error.kind}`]);
+    expect((thrown as IpcError).message).toBe(fr[`error.${error.kind}`]);
   });
 
   it("maps a plain-string failure (ACL denial) to internal without leaking it", async () => {
     const thrown = (await unwrap(fail("app_info not allowed: /Users/x/secret")).catch((e: unknown) => e)) as IpcError;
     expect(thrown.error).toEqual({ kind: "internal" });
-    expect(thrown.message).toBe(errorMessages["error.internal"]);
+    expect(thrown.message).toBe(fr["error.internal"]);
     expect(thrown.message).not.toContain("secret");
   });
 
@@ -46,7 +46,7 @@ describe("unwrap", () => {
     await expect(unwrap(fail({ kind: "weird" }))).rejects.toMatchObject({ error: { kind: "internal" } });
     await expect(unwrap(Promise.reject(new Error("boom /tmp/x")))).rejects.toMatchObject({
       error: { kind: "internal" },
-      message: errorMessages["error.internal"],
+      message: fr["error.internal"],
     });
   });
 });
@@ -89,6 +89,6 @@ describe("forWindow", () => {
   it("throws internal when the wrapper is missing", () => {
     mockWindows("settings");
     expect(() => forWindow("appInfo")).toThrow(IpcError);
-    expect(() => forWindow("appInfo", {})).toThrowError(errorMessages["error.internal"]);
+    expect(() => forWindow("appInfo", {})).toThrowError(fr["error.internal"]);
   });
 });

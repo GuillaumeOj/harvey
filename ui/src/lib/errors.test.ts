@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AppError } from "@/bindings";
-import { errorMessages, isAppError, messageFor } from "@/lib/errors";
+import fr from "@/i18n/fr.json";
+import { formatAppError, isAppError, messageFor } from "@/lib/errors";
+import { IpcError } from "@/lib/ipc";
 
 const kinds: AppError[] = [
   { kind: "not_found" },
@@ -16,9 +18,9 @@ const kinds: AppError[] = [
 ];
 
 describe("errors", () => {
-  it("has a French message for each of the 10 kinds", () => {
-    expect(Object.keys(errorMessages)).toHaveLength(10);
-    for (const error of kinds) expect(messageFor(error)).toBe(errorMessages[`error.${error.kind}`]);
+  it("has a French catalog message for each of the 10 kinds", () => {
+    expect(Object.keys(fr).filter((key) => key.startsWith("error."))).toHaveLength(10);
+    for (const error of kinds) expect(messageFor(error)).toBe(fr[`error.${error.kind}`]);
   });
 
   it("says a failed migration left the data unchanged", () => {
@@ -37,5 +39,31 @@ describe("errors", () => {
     for (const bad of ["denied", null, 4, {}, { kind: 3 }, { kind: "nope" }, { kind: "toString" }]) {
       expect(isAppError(bad)).toBe(false);
     }
+  });
+});
+
+describe("formatAppError", () => {
+  it("uses the kind's message for an IpcError", () => {
+    expect(formatAppError(new IpcError({ kind: "storage" }))).toBe("L’enregistrement a échoué. Réessayez.");
+  });
+
+  it("uses the message of a bare AppError", () => {
+    expect(formatAppError({ kind: "not_found" })).toBe("Élément introuvable.");
+  });
+
+  it("falls back to the internal message for anything else", () => {
+    const internal = "Une erreur inattendue est survenue.";
+    for (const other of [
+      new Error("boom"),
+      "text",
+      null,
+      undefined,
+      3,
+      { kind: "nope" },
+      { error: { kind: "storage" } },
+    ]) {
+      expect(formatAppError(other)).toBe(internal);
+    }
+    expect(formatAppError(Object.assign(new Error("x"), { error: { kind: "nope" } }))).toBe(internal);
   });
 });

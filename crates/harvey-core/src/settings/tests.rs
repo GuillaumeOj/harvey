@@ -704,7 +704,10 @@ fn check_registry(registry: &Registry, values_keys: &[&str]) {
 #[test]
 fn the_production_registry_is_sound() {
     check_registry(&REGISTRY, SettingsValues::KEYS);
-    assert_eq!(SettingsValues::KEYS, ["widget.reference_only"]);
+    assert_eq!(
+        SettingsValues::KEYS,
+        ["widget.reference_only", "ui.sidebar_collapsed"]
+    );
     // Every Ui key of the values struct, filled from the defaults, round-trips through the struct.
     let defaults: Map<String, Value> = REGISTRY
         .iter()
@@ -717,17 +720,14 @@ fn the_production_registry_is_sound() {
         Value::Object(defaults)
     );
     assert_eq!(values.widget_reference_only, Some(true));
+    assert_eq!(values.ui_sidebar_collapsed, Some(false));
+    assert_eq!(UI_SIDEBAR_COLLAPSED.scope, Scope::Device);
+    assert_eq!(UI_SIDEBAR_COLLAPSED.exposure, Exposure::Ui);
 
     assert_eq!(WIDGET_REFERENCE_ONLY.scope, Scope::Shared);
     assert_eq!(UI_WINDOW_STATE.scope, Scope::Device);
     assert_eq!(UI_WINDOW_STATE.exposure, Exposure::Internal);
-    assert_eq!(
-        UI_WINDOW_STATE.default_value(),
-        WindowState {
-            frame: None,
-            sidebar_collapsed: false
-        }
-    );
+    assert_eq!(UI_WINDOW_STATE.default_value(), WindowState { frame: None });
     let state = WindowState {
         frame: Some(WindowFrame {
             x: -10,
@@ -735,7 +735,6 @@ fn the_production_registry_is_sound() {
             width: 800,
             height: 600,
         }),
-        sidebar_collapsed: true,
     };
     assert_eq!(
         UI_WINDOW_STATE
@@ -745,7 +744,7 @@ fn the_production_registry_is_sound() {
     );
     assert_eq!(
         format!("{REGISTRY:?}"),
-        r#"["widget.reference_only", "ui.window_state"]"#
+        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.window_state"]"#
     );
     assert!(format!("{WIDGET_REFERENCE_ONLY:?}").contains("widget.reference_only"));
 }
