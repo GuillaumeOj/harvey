@@ -15,7 +15,7 @@ const EDITOR_WINDOWS: &[&str] = &["main"];
 
 /// Labels of the windows declared in `tauri.conf.json` that never host an editor (they keep the native drop handler).
 /// A new window must be listed here or in `EDITOR_WINDOWS`, so the choice is made on purpose.
-const NON_EDITOR_WINDOWS: &[&str] = &[];
+const NON_EDITOR_WINDOWS: &[&str] = &["settings"];
 
 const CONFIGS: &[(&str, &str)] = &[
     ("tauri.conf.json", include_str!("../tauri.conf.json")),
