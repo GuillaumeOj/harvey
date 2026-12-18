@@ -81,6 +81,7 @@
   --color-marque-primaire-teinte: var(--marque-primaire-teinte);
   --color-marque-primaire-teinte-appuye: var(--marque-primaire-teinte-appuye);
   --color-marque-primaire-teinte-texte: var(--marque-primaire-teinte-texte);
+  --color-marque-selection: var(--marque-selection);
   --color-marque-accent: var(--marque-accent);
   --color-marque-accent-teinte: var(--marque-accent-teinte);
   --color-statut-succes: var(--statut-succes);
