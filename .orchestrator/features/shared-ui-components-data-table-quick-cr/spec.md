@@ -29,7 +29,7 @@ work against the frames.
 
 1. **Primitives.** shadcn/ui components vendored into `ui/src/components/ui/` (token classes only, like #40's), on
    Radix. New exact-pinned dependencies: `@tanstack/react-virtual`, `react-hook-form`, `zod`,
-   `@hookform/resolvers`, `@radix-ui/react-toast`, `@radix-ui/react-alert-dialog`, `@radix-ui/react-popover`,
+   `@hookform/resolvers`, `@radix-ui/react-alert-dialog`, `@radix-ui/react-popover`,
    `@radix-ui/react-select`, `@radix-ui/react-switch`, `@radix-ui/react-radio-group`, `@radix-ui/react-checkbox`,
    `@radix-ui/react-label`. Each must pass the repo's dependency policy (`osv-scanner`, renovate exact pins). No
    date-picker or toast library beyond these (no `sonner`, no `react-day-picker`).
@@ -58,11 +58,11 @@ work against the frames.
    input through `usePageFilter` (#40); `↓` from the search field moves into the first row. Quick-create modal: focus
    on the first field, `↩` submits from a single-line field, `⌘↩` submits from anywhere, `Échap` closes (asking first
    only if `ux` decides a dirty form needs it). Modal shortcuts use the `modal` scope of #40 (`useModalOpen`).
-7. **Toasts on Radix Toast, with our own store.** `toast.success/error/info(message)` and `toastUndo({ message, onUndo,
+7. **Toasts: our own store and toaster (Radix Toast was dropped in task 670: its layers broke `Échap` on modals).** `toast.success/error/info(message)` and `toastUndo({ message, onUndo,
    durationMs = 8000 })` are plain functions callable outside React (mutations' `onSuccess`), backed by a small store
    rendered by one `<Toaster />` mounted in `AppShell`. Live region `aria-live="polite"` (errors too, so they don't
    interrupt). The countdown pauses while the toast is hovered or focused and while the window is in the background;
-   the Radix viewport hotkey (`F8` by default, `ux` may change it) moves focus to the toasts so *Annuler* is keyboard
+   a hotkey (`⌥⌘T`, chosen by `ux`) moves focus to the newest toast so *Annuler* is keyboard
    reachable. One click on *Annuler* calls `onUndo` once, closes the toast, and shows an error toast if the returned
    promise rejects. At most 3 toasts are shown, newest on top. A toast never holds the only way to do something.
 8. **QuickCreateModal host.** `registerQuickCreateModal({ id, labelKey, icon, render })` registers both the « + »
