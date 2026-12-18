@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type FieldValues, useController, useFormContext } from "react-hook-form";
 import { Input } from "@/components/ui/input";
-import { t } from "@/i18n";
+import { type MessageKey, t } from "@/i18n";
 import { formatDate, formatDuration, formatMoneyInput, type LocalDate } from "@/lib/format";
 import { type ParseResult, parseDuration, parseLocalDate, parseMoney, parseTime } from "@/lib/parse";
 import { cn } from "@/lib/utils";
@@ -48,8 +48,6 @@ function ParsedControl<T extends string | number>({
   const attrs = useFieldControl();
   const drafts = useDraftRegistry();
   const [draft, setDraft] = useState<Draft<T> | null>(null);
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
 
   // A value set from outside (`reset`, `setValue`) is not the draft's: show it formatted.
   const [focused, setFocused] = useState(false);
@@ -63,14 +61,13 @@ function ParsedControl<T extends string | number>({
         ? format(field.value as T)
         : "";
 
-  useEffect(
-    () =>
-      drafts?.register(() => {
-        const current = draftRef.current;
-        return current?.error ? { name, error: current.error } : null;
-      }),
-    [drafts, name],
-  );
+  // A stale draft is gone for good: it must not block the submit of a field that shows a valid value.
+  useEffect(() => {
+    if (stale) setDraft(null);
+  }, [stale]);
+  const checkRef = useRef<() => { name: string; error: MessageKey } | null>(() => null);
+  checkRef.current = () => (draft?.error && !stale ? { name, error: draft.error } : null);
+  useEffect(() => drafts?.register(() => checkRef.current()), [drafts]);
 
   const read = (text: string): Draft<T> => {
     if (text.trim() === "") return { text, value: null };

@@ -299,6 +299,25 @@ describe("DateField", () => {
   });
 });
 
+describe("stale drafts", () => {
+  it("an unparsable draft left behind by form.reset() no longer blocks the submit", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    let form: ReturnType<typeof useForm<Values>> | undefined;
+    render(
+      <Harness defaults={{ when: null }} onSubmit={onSubmit} onForm={(f) => (form = f)}>
+        <DateField name="when" label="Date" />
+      </Harness>,
+    );
+    await user.type(screen.getByLabelText(/Date/), "31/02/2026");
+    await user.tab();
+    act(() => form?.reset({ when: "2026-03-25" }));
+    await waitFor(() => expect(screen.getByLabelText(/Date/)).toHaveValue("25/03/2026"));
+    await user.click(screen.getByRole("button", { name: "Envoyer" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ when: "2026-03-25" }));
+  });
+});
+
 describe("TimeField", () => {
   it("accepts 14h05, holds HH:MM, reformats on blur", async () => {
     const user = userEvent.setup();

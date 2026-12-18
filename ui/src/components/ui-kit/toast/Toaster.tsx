@@ -66,7 +66,7 @@ function ToastView({
       {...(leaving && { inert: true, "aria-hidden": true })}
       className={cn(
         "group relative flex items-start gap-3 overflow-hidden rounded-(--rayon-moyen) border border-border bg-card py-3 pr-3 pl-4 shadow-flottant motion-safe:animate-[toast-in_var(--duree)_ease-out]",
-        leaving && "pointer-events-none opacity-0 transition-opacity duration-100",
+        leaving && "pointer-events-none opacity-0 motion-safe:transition-opacity motion-safe:duration-100",
       )}
     >
       <span className="flex h-5 shrink-0 items-center">

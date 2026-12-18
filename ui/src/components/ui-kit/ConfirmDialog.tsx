@@ -135,7 +135,7 @@ export function ConfirmDialog({
             <Button
               ref={cancelRef}
               variant="outline"
-              className={`${SECONDARY_BUTTON} aria-disabled:opacity-50`}
+              className={SECONDARY_BUTTON}
               aria-disabled={busy || undefined}
               onClick={(event) => busy && event.preventDefault()}
             >
