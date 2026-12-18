@@ -43,6 +43,7 @@ export const commands = {
 /** Events */
 export const events = {
 	entityChanged: makeEvent<EntityChanged, EntityChanged>("entity-changed"),
+	menuAction: makeEvent<MenuAction, MenuAction>("menu-action"),
 };
 
 /* Types */
@@ -82,6 +83,28 @@ export type EntitySource = "app" | "mcp" | "widget";
  *  service checks the type of each key anyway, so TypeScript sees `unknown`.
  */
 export type JsonValue = unknown;
+
+/**  A custom native menu item was chosen (click or accelerator). Emitted to the `main` window only. */
+export type MenuAction = {
+	action: MenuActionKind,
+};
+
+/**  What a custom item of the native menu asks the webview to do (`menu.rs` maps each item id to one). */
+export type MenuActionKind = 
+/**  ⌘K */
+"search" | 
+/**  ⌘N */
+"new" | 
+/**  ⌘T */
+"timer_toggle" | 
+/**  ⌘, */
+"settings" | 
+/**  ⌘F */
+"filter" | 
+/**  ⌃⌘S */
+"toggle_sidebar" | 
+/**  ⌘/ */
+"shortcuts_help";
 
 /**  The colour of a value: one of the 10 `liste` tokens of the design system, in palette order. */
 export type RefColor = 
@@ -299,12 +322,16 @@ export type SettingsValues = SettingsValues_Serialize | SettingsValues_Deseriali
 export type SettingsValues_Deserialize = {
 	/**  The widget shows only matter references, never client names (FR-84). Behaviour lands with #86. */
 	"widget.reference_only"?: boolean | null,
+	/**  The main window's sidebar is collapsed (device-local, FR-142). */
+	"ui.sidebar_collapsed"?: boolean | null,
 };
 
 /**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
 export type SettingsValues_Serialize = {
 	/**  The widget shows only matter references, never client names (FR-84). Behaviour lands with #86. */
 	"widget.reference_only"?: boolean,
+	/**  The main window's sidebar is collapsed (device-local, FR-142). */
+	"ui.sidebar_collapsed"?: boolean,
 };
 
 /* Tauri Specta runtime */

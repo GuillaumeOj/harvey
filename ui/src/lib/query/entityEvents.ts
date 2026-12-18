@@ -1,6 +1,6 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { type EntityChanged, events } from "@/lib/ipc";
+import { type EntityChanged, events, listenWhileActive } from "@/lib/ipc";
 
 /** Root keys of the views derived from every entity. */
 export const DEFAULT_DERIVED: readonly string[] = ["dashboard", "search"];
@@ -13,24 +13,7 @@ const WILDCARD = "*";
 
 /** Subscribes to `entity_changed`; returns the unsubscribe. Safe to call before the listener is registered. */
 export function onEntityChanged(listener: (e: EntityChanged) => void, onListening?: () => void): () => void {
-  let active = true;
-  let off: (() => void) | null = null;
-  events.entityChanged
-    .listen((event) => listener(event.payload))
-    .then(
-      (unlisten) => {
-        if (!active) return unlisten();
-        off = unlisten;
-        onListening?.();
-      },
-      // Only the registration failing is a listen failure: an error thrown by `onListening` is not swallowed here.
-      () => console.error("entity_changed: listen failed"),
-    );
-  return () => {
-    active = false;
-    off?.();
-    off = null;
-  };
+  return listenWhileActive(events.entityChanged, "entity_changed", listener, onListening);
 }
 
 /** The root keys to invalidate for an event; `null` means everything. */

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "@/i18n";
 
 /** « Ouverture de Harvey… », fading in over the window background. */
 export function LoadingScreen() {
@@ -8,7 +9,10 @@ export function LoadingScreen() {
     return () => cancelAnimationFrame(frame);
   }, []);
   return (
-    <main className="flex min-h-screen w-full flex-col items-center justify-center bg-background">
+    <main
+      data-tauri-drag-region
+      className="flex min-h-screen w-full flex-col items-center justify-center bg-background"
+    >
       <div
         role="status"
         aria-live="polite"
@@ -24,7 +28,7 @@ export function LoadingScreen() {
             className="stroke-primary"
           />
         </svg>
-        <p className="corps text-muted-foreground">Ouverture de Harvey…</p>
+        <p className="corps text-muted-foreground">{t("startup.loading")}</p>
       </div>
     </main>
   );

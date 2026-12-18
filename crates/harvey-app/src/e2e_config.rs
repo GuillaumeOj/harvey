@@ -105,6 +105,49 @@ mod tests {
         );
     }
 
+    /// The dev and e2e overlays replace `app.windows` (arrays are replaced by a merge patch), so each must repeat the
+    /// shell options of the main window, or that build would lose the overlay title bar and the vibrancy.
+    #[test]
+    fn every_config_gives_the_main_window_the_same_shell_options() {
+        const SHELL_KEYS: [&str; 5] = [
+            "titleBarStyle",
+            "hiddenTitle",
+            "trafficLightPosition",
+            "transparent",
+            "windowEffects",
+        ];
+        let main = |name: &str| {
+            read(name)["app"]["windows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|w| w["label"] == crate::MAIN_WINDOW)
+                .unwrap()
+                .clone()
+        };
+        let base = main("tauri.conf.json");
+        assert_eq!(base["titleBarStyle"], "Overlay");
+        assert_eq!(base["hiddenTitle"], true);
+        assert_eq!(base["transparent"], true);
+        assert_eq!(base["windowEffects"]["effects"], json!(["sidebar"]));
+        assert_eq!(base["windowEffects"]["state"], "followsWindowActiveState");
+        for name in [
+            "tauri.dev.conf.json",
+            "tauri.e2e.conf.json",
+            "tauri.spike.conf.json",
+        ] {
+            let overlay = main(name);
+            for key in SHELL_KEYS {
+                assert_eq!(overlay[key], base[key], "{name}: {key}");
+            }
+        }
+        // The overlays do not redefine `app.macOSPrivateApi`, so the base value stays effective in every merge.
+        assert_eq!(read("tauri.conf.json")["app"]["macOSPrivateApi"], true);
+        for name in ["tauri.dev.conf.json", "tauri.e2e.conf.json"] {
+            assert!(read(name)["app"].get("macOSPrivateApi").is_none(), "{name}");
+        }
+    }
+
     #[test]
     fn an_outside_identifier_wins_so_the_guard_sees_it() {
         let inline = e2e_inline_config(

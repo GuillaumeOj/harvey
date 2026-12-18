@@ -18,6 +18,7 @@ pub use device::MemoryDeviceStore;
 pub use device::{DeviceStore, LocalSettingsFile};
 pub use registry::{
     ErasedSetting, Exposure, REGISTRY, Registry, Scope, Setting, SettingValue, SettingsValues,
-    UI_WINDOW_STATE, Validator, WIDGET_REFERENCE_ONLY, WindowFrame, WindowState,
+    UI_SIDEBAR_COLLAPSED, UI_WINDOW_STATE, Validator, WIDGET_REFERENCE_ONLY, WindowFrame,
+    WindowState,
 };
 pub use service::SettingsService;

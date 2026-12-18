@@ -1,0 +1,15 @@
+/**
+ * Class strings shared by the shell's controls (design/README.md). The focus ring is the full `--ring`, keyboard only;
+ * `outline-solid` is explicit so a component's `outline-none` cannot hide it.
+ */
+export const FOCUS_RING =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
+
+/** Ghost icon button, 32 × 32 at 100 % (`--coque-controle`), as the toolbar toggle and « + ». */
+export const ICON_BUTTON = `inline-flex size-(--coque-controle) shrink-0 items-center justify-center rounded-(--rayon-petit) text-muted-foreground hover:bg-surface-separateur hover:text-foreground active:bg-surface-bordure active:text-foreground ${FOCUS_RING}`;
+
+/** The look an icon button keeps while what it opens is open. */
+export const ICON_BUTTON_HELD = "bg-surface-bordure text-foreground hover:bg-surface-bordure";
+
+/** A 16 px icon at 100 % that grows with the text size. */
+export const ICON = "size-[1rem] shrink-0";

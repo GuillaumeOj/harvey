@@ -11,6 +11,7 @@ const IMPLICIT_TAGS: Record<string, readonly string[]> = {
   heading: ["h1", "h2", "h3", "h4", "h5", "h6"],
   textbox: ["input", "textarea"],
   link: ["a"],
+  navigation: ["nav"],
 };
 
 function xpathLiteral(text: string): string {
