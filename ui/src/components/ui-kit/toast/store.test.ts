@@ -1,0 +1,160 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { IpcError } from "@/lib/ipc";
+import { getToasts, pauseToasts, resetToasts, resumeToasts, runUndo, subscribe, toast, toastUndo } from "./store";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  resetToasts();
+});
+afterEach(() => vi.useRealTimers());
+
+const messages = () => getToasts().map((item) => item.message);
+
+describe("toast store", () => {
+  it("lists newest first with the durations of the brief", () => {
+    toast.success("a");
+    toast.error("b");
+    toast.info("c");
+    expect(messages()).toEqual(["c", "b", "a"]);
+    expect(getToasts().map((i) => [i.kind, i.durationMs])).toEqual([
+      ["info", 4000],
+      ["error", 8000],
+      ["success", 4000],
+    ]);
+  });
+
+  it("collapses identical plain messages within 1 s, not after, and not across kinds", () => {
+    const first = toast.success("Enregistré");
+    expect(toast.success("Enregistré")).toBe(first);
+    expect(getToasts()).toHaveLength(1);
+    toast.info("Enregistré");
+    expect(getToasts()).toHaveLength(2);
+    vi.advanceTimersByTime(1000);
+    toast.success("Enregistré");
+    expect(getToasts()).toHaveLength(3);
+  });
+
+  it("never collapses undo toasts", () => {
+    const a = toastUndo({ message: "Client archivé", onUndo: () => undefined });
+    const b = toastUndo({ message: "Client archivé", onUndo: () => undefined });
+    expect(a).not.toBe(b);
+    expect(getToasts()).toHaveLength(2);
+    expect(getToasts()[0]?.durationMs).toBe(8000);
+  });
+
+  it("keeps three, evicting the oldest non-undo toast first", () => {
+    toastUndo({ message: "u1", onUndo: () => undefined });
+    toast.success("s1");
+    toast.success("s2");
+    toast.success("s3");
+    expect(messages()).toEqual(["s3", "s2", "u1"]);
+  });
+
+  it("when all three are undo toasts, the oldest is dismissed", () => {
+    for (const m of ["u1", "u2", "u3", "u4"]) toastUndo({ message: m, onUndo: () => undefined });
+    expect(messages()).toEqual(["u4", "u3", "u2"]);
+  });
+
+  it("dismiss removes one toast and ignores an unknown id; subscribers are told", () => {
+    const listener = vi.fn();
+    const off = subscribe(listener);
+    const id = toast.info("x");
+    toast.dismiss("nope");
+    expect(listener).toHaveBeenCalledTimes(1);
+    toast.dismiss(id);
+    expect(getToasts()).toEqual([]);
+    expect(listener).toHaveBeenCalledTimes(2);
+    off();
+    toast.info("y");
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns the same snapshot until something changes", () => {
+    toast.info("x");
+    expect(getToasts()).toBe(getToasts());
+  });
+});
+
+describe("runUndo", () => {
+  it("closes the toast, calls onUndo once, then confirms", async () => {
+    const onUndo = vi.fn();
+    const id = toastUndo({ message: "Client archivé", onUndo, undoneMessage: "Archivage annulé" });
+    const first = runUndo(id);
+    const second = runUndo(id);
+    await Promise.all([first, second]);
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    expect(messages()).toEqual(["Archivage annulé"]);
+  });
+
+  it("uses the generic confirmation without undoneMessage", async () => {
+    const id = toastUndo({ message: "m", onUndo: async () => undefined });
+    await runUndo(id);
+    expect(messages()).toEqual(["Action annulée"]);
+  });
+
+  it("shows an error toast when onUndo rejects, with the AppError text on the next line", async () => {
+    const id = toastUndo({
+      message: "m",
+      onUndo: () => Promise.reject(new IpcError({ kind: "storage" })),
+    });
+    await runUndo(id);
+    expect(messages()).toEqual(["L’annulation a échoué.\nL’enregistrement a échoué. Réessayez."]);
+    expect(getToasts()[0]?.kind).toBe("error");
+  });
+
+  it("shows only the generic line for any other rejection", async () => {
+    const id = toastUndo({ message: "m", onUndo: () => Promise.reject(new Error("secret path")) });
+    await runUndo(id);
+    expect(messages()).toEqual(["L’annulation a échoué."]);
+  });
+
+  it("does nothing for an unknown or non-undo toast", async () => {
+    const id = toast.info("x");
+    await runUndo(id);
+    await runUndo("missing");
+    expect(messages()).toEqual(["x"]);
+  });
+});
+
+describe("countdown", () => {
+  it("closes a toast after its duration", () => {
+    toast.success("a");
+    vi.advanceTimersByTime(3999);
+    expect(getToasts()).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(getToasts()).toHaveLength(0);
+  });
+
+  it("pauses every toast, keeps the time left, and resumes", () => {
+    toast.success("a");
+    vi.advanceTimersByTime(3000);
+    toast.error("b");
+    pauseToasts();
+    pauseToasts();
+    vi.advanceTimersByTime(60_000);
+    expect(getToasts()).toHaveLength(2);
+    resumeToasts();
+    resumeToasts();
+    vi.advanceTimersByTime(1000);
+    expect(messages()).toEqual(["b"]);
+    vi.advanceTimersByTime(7000);
+    expect(getToasts()).toHaveLength(0);
+  });
+
+  it("a toast raised while paused starts only on resume", () => {
+    pauseToasts();
+    toast.info("a");
+    vi.advanceTimersByTime(10_000);
+    expect(getToasts()).toHaveLength(1);
+    resumeToasts();
+    vi.advanceTimersByTime(4000);
+    expect(getToasts()).toHaveLength(0);
+  });
+
+  it("an undone toast never fires its timer again", async () => {
+    const id = toastUndo({ message: "m", onUndo: () => undefined });
+    await runUndo(id);
+    vi.advanceTimersByTime(10_000);
+    expect(messages()).toEqual([]);
+  });
+});
