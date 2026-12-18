@@ -23,7 +23,7 @@ const TOOLBAR_SELECTOR = "[role=toolbar][data-harvey-toolbar]";
 const ROOT_SELECTOR = "[role=toolbar]";
 const BUTTON_SELECTOR = "button:not([disabled])";
 
-/** `←` / `→` / `Home` / `End` move between the buttons (every button stays a Tab stop: no roving tabindex yet). */
+/** `←` / `→` / `Home` / `End` move between the buttons (every button stays a Tab stop: ⌥F10 plus the arrow keys meet the design, no roving tabindex by decision of the lead). */
 export function onToolbarKeyDown(event: KeyboardEvent, toolbar: HTMLElement): void {
   const buttons = Array.from(toolbar.querySelectorAll<HTMLElement>(BUTTON_SELECTOR));
   const index = buttons.indexOf(document.activeElement as HTMLElement);

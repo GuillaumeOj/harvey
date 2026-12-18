@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeEditor, unmountEditors } from "@/test/editor";
 import { ANNOUNCE_EVENT } from "./blocks/callout";
 import { SlashMenu, withCalloutIcon } from "./SlashMenu";
+import { isInsideEditor } from "./shortcut-scope";
 import { filterSlashMenuItems, getSlashMenuItems } from "./slash-menu";
 
 afterEach(unmountEditors);
@@ -58,6 +59,7 @@ describe("SlashMenu", () => {
     expect(row("Encadré").querySelector(".harvey-menu-hint")).toBeNull();
     expect(row("Encadré").querySelector("svg")).not.toBeNull();
     expect(screen.getByRole("listbox", { name: "Commandes" })).toBeDefined();
+    expect(isInsideEditor(screen.getAllByRole("option")[0] ?? null)).toBe(true);
   });
 
   it("marks the active option, points the editor at it, and clears that on unmount", () => {

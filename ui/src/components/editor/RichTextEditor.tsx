@@ -28,7 +28,7 @@ import { PasteNotice } from "./PasteNotice";
 import { HarveySideMenu } from "./SideMenu";
 import { SlashMenu, type SlashMenuItem, withCalloutIcon } from "./SlashMenu";
 import type { EditorDocument, HarveyBlock, HarveyEditor, HarveyPartialBlock } from "./schema";
-import { editorScopeProps, isInsideEditor } from "./shortcut-scope";
+import { editorScopeProps, isInsideEditor, markEditorPortal } from "./shortcut-scope";
 import { filterSlashMenuItems, getSlashMenuItems } from "./slash-menu";
 
 export type MentionSearch = (query: string, types: ("person" | "company" | "matter")[]) => Promise<unknown[]>;
@@ -39,6 +39,7 @@ export type RichTextEditorProps = {
   /** `null` when the document is one empty paragraph. Never called mid-composition. */
   onChange?: (json: EditorDocument | null) => void;
   variant: "compact" | "document";
+  /** Empty-state text. Read at mount only: remount the editor (change its `key`) to change it. */
   placeholder?: string;
   readOnly?: boolean;
   disabled?: boolean;
@@ -306,6 +307,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
         editor={editor}
         editable={editable}
         slashMenu={false}
+        applyThemedRoot={markEditorPortal}
         sideMenu={false}
         formattingToolbar={false}
         linkToolbar={false}

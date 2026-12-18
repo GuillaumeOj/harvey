@@ -4,6 +4,7 @@ import type { EditorView } from "prosemirror-view";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { RichTextEditor } from "./RichTextEditor";
 import type { EditorDocument } from "./schema";
+import { isInsideEditor } from "./shortcut-scope";
 
 const openLink = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/open-link", () => ({ openLink }));
@@ -63,6 +64,7 @@ describe("LinkPopover", () => {
     cmdK();
     const dialog = screen.getByRole("dialog", { name: "Lien" });
     expect(dialog.hasAttribute("data-harvey-editor")).toBe(true);
+    expect(isInsideEditor(screen.getByRole("textbox", { name: "Lien" }))).toBe(true);
     await act(async () => {});
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Lien" }));
     expect(screen.getByText("↩ pour appliquer · Échap pour fermer")).toBeDefined();

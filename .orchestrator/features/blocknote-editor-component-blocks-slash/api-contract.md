@@ -12,7 +12,7 @@ type RichTextEditorProps = {
   value: EditorDocument | null;                 // null = empty
   onChange?: (json: EditorDocument | null) => void; // null when the document is one empty paragraph
   variant: "compact" | "document";
-  placeholder?: string;                         // default: dictionary « Saisissez « / » pour les commandes… »
+  placeholder?: string;                         // default: dictionary « Saisissez « / » pour les commandes… ». Read at mount; remount the editor to change it
   readOnly?: boolean;
   disabled?: boolean;
   autoFocus?: boolean;

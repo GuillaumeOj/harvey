@@ -3,15 +3,24 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeEditor, unmountEditors } from "@/test/editor";
 import { focusToolbar, HarveyFormattingToolbar } from "./FormattingToolbar";
+import { markEditorPortal } from "./shortcut-scope";
 
 afterEach(unmountEditors);
 
 function setup() {
   const editor = makeEditor();
   const view = render(
-    <BlockNoteView editor={editor as never} formattingToolbar={false} sideMenu={false} slashMenu={false}>
-      <HarveyFormattingToolbar />
-    </BlockNoteView>,
+    <div data-harvey-editor="">
+      <BlockNoteView
+        editor={editor as never}
+        formattingToolbar={false}
+        applyThemedRoot={markEditorPortal}
+        sideMenu={false}
+        slashMenu={false}
+      >
+        <HarveyFormattingToolbar />
+      </BlockNoteView>
+    </div>,
   );
   return { editor, ...view };
 }
