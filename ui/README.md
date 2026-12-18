@@ -75,3 +75,11 @@ Then check what the CLI changed before committing:
 through `src/lib/ipc.ts`: `unwrap(commands.appInfo())` returns the value or throws an `IpcError` (its `message` is the
 French copy from `src/lib/errors.ts`; anything that is not a known `AppError`, such as an ACL denial, becomes
 `internal`). `forWindow("appInfo")` picks the `<window>__<command>` wrapper outside `main` (the WS3 convention).
+
+## Editor playground (dev only)
+
+`bun run --cwd ui dev`, then open <http://localhost:1420/playground/editor.html>. It mounts `RichTextEditor` outside the
+app: the `compact` variant (placeholder, error `ariaInvalid`, disabled, read-only) and the `document` variant (a sample
+note with every block and inline style), with a Système / Clair / Sombre switch that sets `data-theme` on `<html>`, like
+the app. `ui/playground/` is served by `vite dev` only: it is not an input of `vite build`, `src/` never imports it, and the
+build fails if a module of it reaches the bundle (`scripts/forbid-spike-modules.ts`; `check:no-spike` also rejects its assets).

@@ -334,8 +334,12 @@ export function RichTextEditor(props: RichTextEditorProps) {
         {editable && (
           <SuggestionMenuController
             triggerCharacter="/"
-            // Not in a code block: a `/` there is code.
-            shouldOpen={(state) => state.selection.$from.parent.type.name !== "codeBlock"}
+            // Not in a code block (a `/` there is code), and not in a table cell (BlockNote's own rule, which this prop
+            // replaces: the menu inserts blocks, and a cell holds inline content only).
+            shouldOpen={(state) => {
+              const parent = state.selection.$from.parent.type;
+              return parent.name !== "codeBlock" && !parent.isInGroup("tableContent");
+            }}
             getItems={async (query): Promise<DefaultReactSuggestionItem[]> =>
               withCalloutIcon(
                 filterSlashMenuItems(

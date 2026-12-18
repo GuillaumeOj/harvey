@@ -22,7 +22,7 @@ export function findSpikeLeaks(dist: string): string[] {
   const problems: string[] = [];
   for (const path of walk(dist)) {
     const rel = relative(dist, path);
-    if (/spike/i.test(rel)) problems.push(`${rel}: spike asset`);
+    if (/spike|playground/i.test(rel)) problems.push(`${rel}: spike asset`);
   }
   return problems;
 }

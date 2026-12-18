@@ -91,6 +91,9 @@ export function LinkPopover() {
     root.addEventListener("keydown", onKey, true);
     dom.addEventListener(LINK_CREATE_EVENT, openCreate);
     const unsubscribe = editor.onSelectionChange(() => {
+      // Create mode ends when the user goes back to the text (a click or arrow key in the focused editor): the popover
+      // would otherwise stay anchored to the old selection and apply the link to wherever the caret is now.
+      if (editor.prosemirrorView?.hasFocus()) setState((current) => (current?.mode === "create" ? null : current));
       const at = linkAt(editor);
       const selection = editor.prosemirrorState.selection;
       if (!at || !selection.empty) {

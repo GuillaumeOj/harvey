@@ -20,6 +20,17 @@ describe("findSpikeModules", () => {
   });
 });
 
+describe("findSpikeModules, several dev-only folders", () => {
+  it("also finds the modules of ui/playground/", () => {
+    expect(
+      findSpikeModules(
+        ["/repo/ui/src/main.tsx", "/repo/ui/playground/PlaygroundApp.tsx", "/repo/ui/playground-notes/a.ts"],
+        [SPIKE, "/repo/ui/playground"],
+      ),
+    ).toEqual(["/repo/ui/playground/PlaygroundApp.tsx"]);
+  });
+});
+
 describe("forbidSpikeModules plugin", () => {
   const run = (moduleIds: string[]) => {
     const plugin = forbidSpikeModules(SPIKE);

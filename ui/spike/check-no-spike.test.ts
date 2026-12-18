@@ -28,5 +28,8 @@ describe("check-no-spike", () => {
       "assets/spike-chunk.js: spike asset",
       "spike/editor.html: spike asset",
     ]);
+
+    write("playground/editor.html", "<div></div>");
+    expect(findSpikeLeaks(dir)).toContain("playground/editor.html: spike asset");
   });
 });
