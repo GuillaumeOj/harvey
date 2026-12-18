@@ -14,7 +14,7 @@ export function Illustration({ children }: { children: React.ReactNode }) {
 export function CenteredBlock({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative h-[max(24rem,calc(100vh-3.25rem-2.5rem))]">
-      <div className="absolute top-[42%] left-1/2 flex w-80 max-w-full -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center">
+      <div className="absolute top-[calc(42%+0.55rem)] left-1/2 flex w-80 max-w-full -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center">
         {children}
       </div>
     </div>
