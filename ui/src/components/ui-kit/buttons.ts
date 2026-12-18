@@ -10,3 +10,5 @@ export const SECONDARY_BUTTON = `${BASE} border-input bg-card text-foreground ar
 export const DESTRUCTIVE_BUTTON = `${BASE} bg-destructive text-primary-foreground hover:bg-destructive/90 dark:bg-destructive`;
 /** « Annuler » in a toast, « Tout effacer »: a text button. */
 export const TEXT_BUTTON = `rounded-(--rayon-petit) px-1 corps-fort text-primary hover:underline ${FOCUS_RING}`;
+/** « Désélectionner »: no box until hovered. */
+export const GHOST_BUTTON = `${BASE} rounded-(--rayon-petit) text-foreground hover:bg-surface-separateur dark:hover:bg-surface-separateur`;

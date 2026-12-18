@@ -1,0 +1,251 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { RichTextSlot } from "../form/RichTextSlot";
+import { TextField } from "../form/TextField";
+import { openQuickCreate, QuickCreateHost, registerQuickCreateModal } from "./host";
+import { QuickCreateModal } from "./QuickCreateModal";
+
+const schema = z.object({
+  name: z.string().min(1, "form.required"),
+  email: z.string(),
+  note: z.string(),
+});
+type Values = z.infer<typeof schema>;
+
+interface ModalProps {
+  onSubmit?: (values: Values) => Promise<void>;
+  onClose?: () => void;
+}
+
+function NewClient({ onSubmit = async () => {}, onClose = () => {} }: ModalProps) {
+  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { name: "", email: "", note: "" } });
+  return (
+    <QuickCreateModal
+      open
+      title="empty.clients.action"
+      form={form}
+      onSubmit={onSubmit}
+      onOpenChange={(open) => !open && onClose()}
+    >
+      <TextField name="name" label="Nom" required />
+      <TextField name="email" label="Adresse e-mail" />
+      <RichTextSlot
+        name="note"
+        label="Note"
+        render={({ value, onChange, id }) => (
+          <textarea
+            id={id}
+            value={typeof value === "string" ? value : ""}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        )}
+      />
+    </QuickCreateModal>
+  );
+}
+
+/** A page with an opener: the modal is mounted while open, as the host does. */
+function Page(props: ModalProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Ouvrir
+      </button>
+      {open && (
+        <NewClient
+          {...props}
+          onClose={() => {
+            setOpen(false);
+            props.onClose?.();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+async function openPage(props: ModalProps = {}) {
+  const user = userEvent.setup();
+  render(<Page {...props} />);
+  await user.click(screen.getByRole("button", { name: "Ouvrir" }));
+  const dialog = await screen.findByRole("dialog", { name: "Nouveau client" });
+  return { user, dialog };
+}
+
+const nameField = () => screen.getByRole("textbox", { name: "Nom" });
+
+describe("QuickCreateModal", () => {
+  it("is a modal dialog named by its title, focus on the first field, × last in tab order, no axe violation", async () => {
+    const { user, dialog } = await openPage();
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    await waitFor(() => expect(nameField()).toHaveFocus());
+    expect(within(dialog).getByRole("button", { name: "Créer" })).toHaveAttribute("aria-keyshortcuts", "Meta+Enter");
+    await user.tab(); // e-mail
+    await user.tab(); // note
+    await user.tab();
+    expect(within(dialog).getByRole("button", { name: "Annuler" })).toHaveFocus();
+    await user.tab();
+    expect(within(dialog).getByRole("button", { name: "Créer" })).toHaveFocus();
+    await user.tab();
+    expect(within(dialog).getByRole("button", { name: "Fermer" })).toHaveFocus();
+    expect((await axe.run(dialog)).violations).toEqual([]);
+  });
+
+  it("↩ in a single-line field submits; success closes and returns focus to the opener", async () => {
+    const onSubmit = vi.fn(async () => {});
+    const { user } = await openPage({ onSubmit });
+    await user.type(nameField(), "Cabinet Delmas{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(onSubmit).toHaveBeenCalledWith({ name: "Cabinet Delmas", email: "", note: "" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ouvrir" })).toHaveFocus());
+  });
+
+  it("↩ in a multi-line field is a newline; ⌘↩ submits from there, and the hint says so", async () => {
+    const onSubmit = vi.fn(async () => {});
+    const { user, dialog } = await openPage({ onSubmit });
+    await user.type(nameField(), "Delmas");
+    expect(within(dialog).getByText("↩")).toBeInTheDocument();
+    const note = within(dialog).getByRole("textbox", { name: /^Note/ });
+    await user.click(note);
+    await user.keyboard("ligne{Enter}deux");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(note).toHaveValue("ligne\ndeux");
+    expect(within(dialog).getByText("⌘↩")).toBeInTheDocument();
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: "Delmas", email: "", note: "ligne\ndeux" }));
+  });
+
+  it("a failed submit shows the field error and focuses the first invalid field", async () => {
+    const onSubmit = vi.fn(async () => {});
+    const { user, dialog } = await openPage({ onSubmit });
+    await user.click(within(dialog).getByRole("button", { name: "Créer" }));
+    await waitFor(() => expect(nameField()).toHaveFocus());
+    expect(nameField()).toHaveAttribute("aria-invalid", "true");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("submitting: locked (read-only, aria-disabled close), busy button, Échap and a second submit ignored", async () => {
+    let resolve: () => void = () => {};
+    const onSubmit = vi.fn(() => new Promise<void>((r) => (resolve = r)));
+    const onClose = vi.fn();
+    const { user, dialog } = await openPage({ onSubmit, onClose });
+    await user.type(nameField(), "Delmas{Enter}");
+    const busy = await within(dialog).findByRole("button", { name: "Création…" });
+    expect(busy).toHaveAttribute("aria-busy", "true");
+    expect(nameField()).toHaveAttribute("readonly");
+    expect(nameField()).toHaveFocus();
+    expect(within(dialog).getByRole("button", { name: "Annuler" })).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Enter}{Meta>}{Enter}{/Meta}{Escape}");
+    await user.click(within(dialog).getByRole("button", { name: "Fermer" }));
+    await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await act(async () => resolve());
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("a server error shows the banner, keeps the values, focuses « Créer », and clears at the next submit", async () => {
+    const onSubmit = vi
+      .fn<(values: Values) => Promise<void>>()
+      .mockRejectedValueOnce({ kind: "internal" })
+      .mockResolvedValueOnce();
+    const { user, dialog } = await openPage({ onSubmit });
+    await user.type(nameField(), "Delmas{Enter}");
+    const banner = await within(dialog).findByRole("alert");
+    expect(banner).toHaveTextContent("Une erreur inattendue est survenue.");
+    expect(nameField()).toHaveValue("Delmas");
+    expect(nameField()).not.toHaveAttribute("readonly");
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Créer" })).toHaveFocus());
+    await user.click(within(dialog).getByRole("button", { name: "Créer" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("a validation error on a field maps to it: no banner", async () => {
+    const onSubmit = vi.fn(async () => {
+      throw { kind: "validation", field: "email", key: "ref.wrong_list" };
+    });
+    const { user, dialog } = await openPage({ onSubmit });
+    await user.type(nameField(), "Delmas{Enter}");
+    const email = within(dialog).getByRole("textbox", { name: /^Adresse e-mail/ });
+    await waitFor(() => expect(email).toHaveAttribute("aria-invalid", "true"));
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+  });
+
+  it("a clean form closes at once on Échap, « Annuler », ×", async () => {
+    const onClose = vi.fn();
+    const { user } = await openPage({ onClose });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole("button", { name: "Ouvrir" }));
+    await user.click(await screen.findByRole("button", { name: "Annuler" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole("button", { name: "Ouvrir" }));
+    await user.click(await screen.findByRole("button", { name: "Fermer" }));
+    expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it("a dirty form asks first: « Continuer la saisie » keeps it, « Abandonner » closes", async () => {
+    const onClose = vi.fn();
+    const { user } = await openPage({ onClose });
+    await user.type(nameField(), "Delmas");
+    await user.keyboard("{Escape}");
+    const confirm = await screen.findByRole("alertdialog", { name: "Abandonner la saisie\u00a0?" });
+    await waitFor(() => expect(within(confirm).getByRole("button", { name: "Continuer la saisie" })).toHaveFocus());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(screen.getByRole("dialog", { name: "Nouveau client" })).toBeInTheDocument();
+    expect(nameField()).toHaveValue("Delmas");
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    await user.click(await screen.findByRole("button", { name: "Abandonner" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("quick-create host", () => {
+  afterEach(() => act(() => undefined));
+
+  function Entry({ close }: { close: () => void }) {
+    return <NewClient onClose={close} />;
+  }
+
+  it("opens a registered modal by id, one at a time, and unregisters cleanly", async () => {
+    const user = userEvent.setup();
+    const off = registerQuickCreateModal({
+      id: "client",
+      labelKey: "empty.clients.action",
+      render: (close) => <Entry close={close} />,
+    });
+    const offOther = registerQuickCreateModal({
+      id: "other",
+      labelKey: "nav.dossiers",
+      render: () => <p>Autre</p>,
+    });
+    render(<QuickCreateHost />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => openQuickCreate("missing"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => openQuickCreate("client"));
+    await screen.findByRole("dialog", { name: "Nouveau client" });
+    act(() => openQuickCreate("other"));
+    expect(screen.queryByText("Autre")).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    act(() => openQuickCreate("client"));
+    await screen.findByRole("dialog");
+    act(() => off());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => openQuickCreate("other"));
+    expect(screen.getByText("Autre")).toBeInTheDocument();
+    act(() => offOther());
+    expect(screen.queryByText("Autre")).toBeNull();
+  });
+});

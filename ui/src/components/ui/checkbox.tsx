@@ -1,0 +1,30 @@
+import * as CheckboxPrimitive from "@radix-ui/react-checkbox";
+import { CheckIcon, MinusIcon } from "lucide-react";
+import type * as React from "react";
+import { FOCUS_RING } from "@/lib/controlClasses";
+import { cn } from "@/lib/utils";
+
+// shadcn/ui `checkbox`, vendored: 16 px box, 4 px radius, `check` / `minus` 12 px stroke 2 (design/README.md « Checkbox »).
+function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxPrimitive.Root>) {
+  return (
+    <CheckboxPrimitive.Root
+      data-slot="checkbox"
+      className={cn(
+        "peer flex size-(--kit-case) shrink-0 items-center justify-center rounded-(--kit-case-rayon) border border-input bg-card text-primary-foreground outline-none disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary",
+        FOCUS_RING,
+        className,
+      )}
+      {...props}
+    >
+      <CheckboxPrimitive.Indicator data-slot="checkbox-indicator" className="flex items-center justify-center">
+        {props.checked === "indeterminate" ? (
+          <MinusIcon className="size-3" strokeWidth={2} aria-hidden="true" />
+        ) : (
+          <CheckIcon className="size-3" strokeWidth={2} aria-hidden="true" />
+        )}
+      </CheckboxPrimitive.Indicator>
+    </CheckboxPrimitive.Root>
+  );
+}
+
+export { Checkbox };
