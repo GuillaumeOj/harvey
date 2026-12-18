@@ -199,7 +199,7 @@ export function SettingRow<K extends SettingKey>({
             <span
               aria-hidden="true"
               className={cn(
-                "absolute top-0 right-full bottom-0 mr-3 @max-[25.5rem]:top-full @max-[25.5rem]:right-0 @max-[25.5rem]:bottom-auto @max-[25.5rem]:mt-1 @max-[25.5rem]:mr-0 flex items-center gap-1 whitespace-nowrap text-[0.75rem]/[1rem] text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none",
+                "absolute top-0 right-full bottom-0 mr-3 @max-[25.5rem]:top-auto @max-[25.5rem]:right-0 @max-[25.5rem]:bottom-full @max-[25.5rem]:mb-2 @max-[25.5rem]:mr-0 flex items-center gap-1 whitespace-nowrap text-[0.75rem]/[1rem] text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none",
                 saved === "fading" && "opacity-0",
               )}
             >
