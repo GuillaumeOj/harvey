@@ -45,13 +45,13 @@ each element to a token or a Tailwind class, and notes where the frames depart f
 | Element | Token | Class |
 |---|---|---|
 | Main background | `--surface-fond` | `bg-background` |
-| Content padding | `space/6` (24) | `p-6` |
+| Content padding | `space/6` (24). The padded content area is the query container: the 704 / 1088 breakpoints are measured on it, padding included | `@container p-6` |
 | Page column | max 1320, centred | `mx-auto w-full max-w-[82.5rem]` |
-| Header row | h1 + date, baseline-aligned, `justify-between`; wraps under 704 px of content (date under the h1, 4 px gap) | `flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1` |
+| Header row | h1 + date on one row, baseline-aligned, `justify-between`; under 704 px of content the date goes under the h1, 4 px gap (D3, D9). Switch on the container, not on wrapping: the two fit on one row at 960 / 150 % | `flex flex-col gap-1 @min-[44rem]:flex-row @min-[44rem]:items-baseline @min-[44rem]:justify-between @min-[44rem]:gap-x-4` |
 | h1 « Tableau de bord » | `texte/principal` | `titre-page text-foreground` |
 | Date « Vendredi 18 décembre 2026 » | `texte/secondaire` | `corps text-muted-foreground` (absent on first load, D10) |
 | Header → grid | `space/6` (24) | `gap-6` on the column |
-| Grid | 1 / 2 / 3 columns at < 704 / ≥ 704 / ≥ 1088 px of content (§ columns) | `grid gap-4 grid-cols-1 …` (container query on the page column) |
+| Grid | 1 / 2 / 3 columns at < 704 / ≥ 704 / ≥ 1088 px of content area (§ columns) | `grid gap-4 grid-cols-1 @min-[44rem]:grid-cols-2 @min-[68rem]:grid-cols-3` (rem, so 150 % text drops a column) |
 | Grid gap | `space/4` (16), both axes | `gap-4` |
 | Spans | compact 1, wide 2 (1 when there is a single column), full = every column | `col-span-*` |
 
@@ -64,10 +64,10 @@ grid packs cards in registration order, with no dense packing: the trailing hole
 |---|---|---|
 | Card | fill `surface/surface`, 1 px `surface/bordure`, radius `rayon/moyen` (10), no shadow, no hover | `bg-card border border-border rounded-(--rayon-moyen)` |
 | Padding | `space/4` (16) | `p-4` |
-| Header | title + optional « Voir tout », 24 px min height | `flex items-center gap-2 min-h-6` |
+| Header | title left, optional « Voir tout » at the right end (wraps under the title when it no longer fits), 24 px min height | `flex flex-wrap items-center justify-between gap-2 min-h-6` |
 | Title `h2` | `texte/principal` | `titre-carte text-foreground` |
 | Header → body | `space/3` (12) | `gap-3` (flex column) |
-| Body → footer | `space/4` (16) | `mt-4` / `mt-auto` |
+| Body → footer | `space/4` (16). The card's `gap-3` already gives 12, so the footer adds 4 and is pinned to the bottom | `mt-auto pt-1` |
 | Footer buttons | secondary or ghost, 8 px gap, wrap | `flex flex-wrap gap-2` |
 | Rows inside a body | `corps`, 8 px between rows; numbers and references `mono` | `gap-2`, `font-mono` via `mono` |
 | Group label (Agenda « Aujourd'hui ») | `texte/secondaire` | `corps text-muted-foreground` |
@@ -88,7 +88,7 @@ grid packs cards in registration order, with no dense packing: the trailing hole
 |---|---|---|
 | Rest | `corps-fort` `marque/primaire`, `chevron-right` 14 after it (2 px gap, `aria-hidden`), hit area ≥ 28 px high | `corps-fort text-primary inline-flex items-center gap-0.5 min-h-7` |
 | Hover | underline | `hover:underline` |
-| Focus-visible | 2 px `marque/accent` ring, 2 px offset, radius 4 | `outline-2 outline-offset-2 outline-ring rounded-sm` |
+| Focus-visible | 2 px `marque/accent` ring, 2 px offset, radius 4, keyboard focus only | `FOCUS_RING` from `ui/src/lib/controlClasses.ts` + `rounded-[0.25rem]` (`rounded-sm` is 6 px in this theme) |
 | Pressed | `marque/primaire-teinte-texte` | `active:text-marque-primaire-teinte-texte` |
 
 The card and its header must not clip: the ring draws 4 px outside the link.
