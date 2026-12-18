@@ -203,12 +203,13 @@ export const createCalloutBlock = createBlockSpec(
 
       // The icon button and its menu are UI, not content. ProseMirror must not handle their events (↩ on a menu item
       // would split the block instead of choosing), nor redraw the block when they change (the open menu would go).
-      const isControl = (target: EventTarget | null) =>
-        target instanceof Node && (button.contains(target) || menu?.contains(target) === true);
+      // `renderFrame` would give both for free, but its frame also wraps the child blocks, which the callout box must
+      // not hold. `view` is a variable because `render`'s return type does not declare the two hooks.
       const view = {
         dom,
         contentDOM,
-        stopEvent: (event: Event) => isControl(event.target),
+        stopEvent: ({ target }: Event) =>
+          target instanceof Node && (button.contains(target) || Boolean(menu?.contains(target))),
         ignoreMutation: (mutation: { type: string; target: Node }) =>
           mutation.type !== "selection" && !contentDOM.contains(mutation.target),
         destroy: () => {

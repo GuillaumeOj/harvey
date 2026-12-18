@@ -4,7 +4,7 @@ import type { EditorView } from "prosemirror-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatchTransfer } from "@/test/editor";
 import { blockTypeLabel, isEmptyDocument, RichTextEditor, type RichTextEditorProps } from "./RichTextEditor";
-import type { EditorDocument, HarveyBlock } from "./schema";
+import type { EditorDocument, HarveyBlock, HarveyEditor } from "./schema";
 
 const openLink = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/open-link", () => ({ openLink }));
@@ -254,25 +254,32 @@ describe("RichTextEditor: modes", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(box));
   });
 
-  it("calls onBlur when the focus leaves the editor, not when it moves inside it", async () => {
+  it("calls onBlur when the focus leaves the editor, not when it moves inside it or into its own portals", async () => {
     const onBlur = vi.fn();
     const { container } = setup({ onBlur });
     const root = container.querySelector(".harvey-editor") as HTMLElement;
+    const box = await screen.findByRole("textbox");
     const inside = document.createElement("button");
     root.append(inside);
+    // A portal of this editor, registered as BlockNote's view layer does; another editor's UI is marked but not ours.
     const portal = document.createElement("div");
     portal.setAttribute("data-harvey-editor", "");
     document.body.append(portal);
+    const blockNote = (viewOf(box).state.schema.cached as { blockNoteEditor: HarveyEditor }).blockNoteEditor;
+    blockNote.registerPortalElement(portal);
+    const otherEditorUi = document.createElement("div");
+    otherEditorUi.setAttribute("data-harvey-editor", "");
+    document.body.append(otherEditorUi);
     const outside = document.createElement("button");
     document.body.append(outside);
     fireEvent.focusOut(root, { relatedTarget: inside });
     fireEvent.focusOut(root, { relatedTarget: portal });
     expect(onBlur).not.toHaveBeenCalled();
+    fireEvent.focusOut(root, { relatedTarget: otherEditorUi });
     fireEvent.focusOut(root, { relatedTarget: outside });
     fireEvent.focusOut(root, { relatedTarget: null });
-    expect(onBlur).toHaveBeenCalledTimes(2);
-    portal.remove();
-    outside.remove();
+    expect(onBlur).toHaveBeenCalledTimes(3);
+    for (const element of [portal, otherEditorUi, outside]) element.remove();
   });
 });
 

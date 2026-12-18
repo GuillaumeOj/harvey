@@ -16,6 +16,7 @@ import { Link } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { LINK_CREATE_EVENT } from "./LinkPopover";
 import { harveyFr } from "./locale/fr";
+import { markEditorPortal } from "./shortcut-scope";
 
 const TOOLBAR_SELECTOR = "[role=toolbar][data-harvey-toolbar]";
 const ROOT_SELECTOR = "[role=toolbar]";
@@ -76,7 +77,7 @@ export function HarveyFormattingToolbar() {
     if (!toolbar) return;
     toolbar.setAttribute("aria-label", harveyFr.toolbar.label);
     toolbar.setAttribute("data-harvey-toolbar", "");
-    toolbar.setAttribute("data-harvey-editor", "");
+    markEditorPortal(toolbar);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();

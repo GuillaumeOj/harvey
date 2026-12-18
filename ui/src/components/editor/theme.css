@@ -397,8 +397,8 @@
   }
 }
 
-/* Tables: the column's full width, flush with the text; 1 px everywhere (the outer border on the table, the right and
-   bottom edges on the cells). BlockNote's wrapper pads the table for its handles: only the bottom (the add-row
+/* Tables: flush with the text, at least the column's width; 1 px everywhere (the outer border on the table, the right
+   and bottom edges on the cells). BlockNote's wrapper pads the table for its handles: only the bottom (the add-row
    button) stays. */
 .harvey-editor .bn-block-content[data-content-type="table"] {
   & .tableWrapper {

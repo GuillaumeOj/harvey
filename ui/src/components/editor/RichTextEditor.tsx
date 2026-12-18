@@ -28,7 +28,7 @@ import { PasteNotice } from "./PasteNotice";
 import { HarveySideMenu } from "./SideMenu";
 import { SlashMenu, type SlashMenuItem, withCalloutIcon } from "./SlashMenu";
 import type { EditorDocument, HarveyBlock, HarveyEditor, HarveyPartialBlock } from "./schema";
-import { editorScopeProps, isInsideEditor, isKey, markEditorPortal } from "./shortcut-scope";
+import { editorScopeProps, isKey, markEditorPortal } from "./shortcut-scope";
 import { filterSlashMenuItems, getSlashMenuItems } from "./slash-menu";
 
 export type MentionSearch = (query: string, types: ("person" | "company" | "matter")[]) => Promise<unknown[]>;
@@ -130,10 +130,10 @@ export function RichTextEditor(props: RichTextEditorProps) {
     {
       ...createEditorOptions({
         onSanitised: (removed) => {
+          const text = pasteNoticeText(removed);
           // After the transaction that inserts the paste or drop: a drop's HTML is sanitised before ProseMirror
           // dispatches it, and that change's `onChange` clears the notice.
           queueMicrotask(() => {
-            const text = pasteNoticeText(removed);
             setNotice(text ? { text } : null);
             if (text) announce.current(text);
           });
@@ -271,12 +271,12 @@ export function RichTextEditor(props: RichTextEditorProps) {
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    // This editor's: inside its root, or in an editor portal (outside every root). Another editor is not this one.
+    // This editor's: inside its root, or in one of its own portals (BlockNote registers them per editor), never another
+    // editor's UI.
     const isOwn = (target: EventTarget | null) => {
       if (!(target instanceof Node)) return false;
-      if (root.contains(target)) return true;
       const element = target instanceof Element ? target : target.parentElement;
-      return isInsideEditor(target) && !element?.closest(".harvey-editor");
+      return root.contains(target) || (element !== null && editor.isWithinEditor(element));
     };
     const onFocusOut = (event: FocusEvent) => {
       if (isOwn(event.relatedTarget)) return;
