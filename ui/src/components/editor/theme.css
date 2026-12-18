@@ -601,6 +601,27 @@
   margin-top: var(--espace-3);
 }
 
+/* The editor's fallback when BlockNote throws: the note as read-only text, the reason above it. */
+.harvey-editor-fallback {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  & p {
+    @apply corps;
+    color: var(--texte-secondaire);
+  }
+  & pre {
+    @apply corps;
+    margin: 0;
+    white-space: pre-wrap;
+    color: var(--texte-principal);
+  }
+}
+
 /* Visually hidden, still read by screen readers. */
 .harvey-announcer {
   position: absolute;

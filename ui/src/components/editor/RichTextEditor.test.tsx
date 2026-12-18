@@ -228,6 +228,47 @@ describe("RichTextEditor: IME composition", () => {
   });
 });
 
+describe("RichTextEditor: stored content it cannot show", () => {
+  const text = (value: string) => [{ type: "text", text: value, styles: {} }];
+
+  it("shows unknown block types as paragraphs (nested too), drops those without text, and emits no onChange", async () => {
+    const value = [
+      { id: "1", type: "paragraph", props: {}, content: text("avant"), children: [] },
+      { id: "2", type: "image", props: { url: "https://x.test/a.png" }, content: text("légende"), children: [] },
+      { id: "3", type: "video", props: {}, children: [] },
+      {
+        id: "4",
+        type: "bulletListItem",
+        props: { wrap: true },
+        content: text("liste"),
+        children: [{ id: "5", type: "mystery", props: {}, content: text("imbriqué"), children: [] }],
+      },
+    ] as unknown as EditorDocument;
+    const { onChange } = setup({ value });
+    const box = await screen.findByRole("textbox");
+    expect(box.textContent).toContain("avant");
+    expect(box.textContent).toContain("légende");
+    expect(box.textContent).toContain("imbriqué");
+    expect(box.querySelectorAll("[data-content-type=paragraph]")).toHaveLength(3);
+    await act(async () => {});
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("shows the document as read-only text with a sentence when BlockNote throws, and tries again on a new value", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    // Not an array: it gets past the type, not past BlockNote.
+    const broken = { notABlockList: true } as unknown as EditorDocument;
+    const { rerender } = setup({ value: broken });
+    expect(screen.getByText("Impossible d'afficher la mise en forme de cette note.")).toBeDefined();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("group", { name: "Description" })).toBeDefined();
+    rerender({ value: doc("rétabli") });
+    expect(await screen.findByRole("textbox")).toBeDefined();
+    expect(screen.queryByText("Impossible d'afficher la mise en forme de cette note.")).toBeNull();
+    error.mockRestore();
+  });
+});
+
 describe("RichTextEditor: modes", () => {
   it("read-only: not editable, reachable by Tab, no placeholder, aria-readonly", async () => {
     const { container } = setup({ readOnly: true, value: null });
