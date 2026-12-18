@@ -11,7 +11,7 @@ export_bindings`). Every command returns `Result<T, AppError>`, the existing env
 | `settings` | `settings.html` | `capabilities/settings.json` (new) | `settings_get`, `settings_update`, `settings_about`, `maintenance_status` |
 
 Core permissions in `settings.json`, from the checker's allowed list: `core:event:allow-listen`,
-`core:event:allow-unlisten`, `core:window:allow-start-dragging` and `core:window:allow-internal-toggle-maximize`.
+`core:event:allow-unlisten` and `core:window:allow-start-dragging`. There is no `allow-internal-toggle-maximize`: the window is `maximizable: false`, so a double-click on the drag region does nothing.
 Later section issues add their commands to `settings.json` only.
 
 ## Commands
