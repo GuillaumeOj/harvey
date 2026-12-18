@@ -379,6 +379,8 @@ export type SettingsValues_Deserialize = {
 	"ui.sidebar_collapsed"?: boolean | null,
 	/**  The last section shown in the settings window (device-local). */
 	"ui.settings_section"?: SettingsSection | null,
+	/**  Sort of each list view, by view id (device-local, FR-142). */
+	"ui.table_sorts"?: { [key in string]: TableSort } | null,
 };
 
 /**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
@@ -389,6 +391,23 @@ export type SettingsValues_Serialize = {
 	"ui.sidebar_collapsed"?: boolean,
 	/**  The last section shown in the settings window (device-local). */
 	"ui.settings_section"?: SettingsSection,
+	/**  Sort of each list view, by view id (device-local, FR-142). */
+	"ui.table_sorts"?: { [key in string]: TableSort },
+};
+
+/**  Sort direction of a list column. */
+export type SortDirection = 
+/**  Ascending. */
+"asc" | 
+/**  Descending. */
+"desc";
+
+/**  The persisted sort of one list view. */
+export type TableSort = {
+	/**  The sorted column's id. */
+	column: string,
+	/**  The direction. */
+	direction: SortDirection,
 };
 
 /* Tauri Specta runtime */
