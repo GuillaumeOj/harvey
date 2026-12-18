@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatchShortcut } from "@/app/shortcuts";
 import type { TableSort } from "@/bindings";
 import { asLocalDate, type LocalDate } from "@/lib/format";
+import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { DataTable } from "./DataTable";
 import type { ColumnDef, DataTableProps, FilterDef, TableQuery } from "./types";
 
@@ -126,8 +127,8 @@ beforeEach(() => {
   sorts = {};
   writes = [];
   mockIPC((cmd, args) => {
-    if (cmd === "settings_get") return { "ui.table_sorts": sorts };
-    if (cmd === "settings_update") {
+    if (cmd === "main__settings_get") return { "ui.table_sorts": sorts };
+    if (cmd === "main__settings_update") {
       sorts = (args as { value: Record<string, TableSort> }).value;
       writes.push(sorts);
       return null;
@@ -149,7 +150,11 @@ afterEach(() => {
 
 function wrap(ui: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return <QueryClientProvider client={client}>{ui}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={client}>
+      <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>{ui}</SettingsCommandsProvider>
+    </QueryClientProvider>
+  );
 }
 
 type Props = Partial<DataTableProps<Client>>;

@@ -3,7 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MessageKey } from "@/i18n";
-import { settingQueryKey } from "@/lib/settings";
+import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider, settingQueryKey } from "@/lib/settings";
 import { DataTable } from "./DataTable";
 import type { ColumnDef } from "./types";
 
@@ -44,7 +44,7 @@ const columns: ColumnDef<Row>[] = HEADERS.map((header, c) => ({
 }));
 
 beforeEach(() => {
-  mockIPC((cmd) => (cmd === "settings_get" ? { "ui.table_sorts": {} } : null));
+  mockIPC((cmd) => (cmd === "main__settings_get" ? { "ui.table_sorts": {} } : null));
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
     return this.getAttribute("role") === "grid" ? 600 : 0;
   });
@@ -64,7 +64,9 @@ describe("DataTable performance", () => {
     client.setQueryData(settingQueryKey("ui.table_sorts"), {});
     const ui = (
       <QueryClientProvider client={client}>
-        <DataTable<Row> rows={rows} getRowId={(row) => row.id} columns={columns} label="nav.clients" selectable />
+        <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
+          <DataTable<Row> rows={rows} getRowId={(row) => row.id} columns={columns} label="nav.clients" selectable />
+        </SettingsCommandsProvider>
       </QueryClientProvider>
     );
     // Each mount is a first render. The fastest of a few is the table's cost: module init, JIT and the other test

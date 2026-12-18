@@ -44,7 +44,8 @@ export function SettingsCommandsProvider({
   return <SettingsCommandsContext value={value}>{children}</SettingsCommandsContext>;
 }
 
-function useSettingsCommands(): SettingsCommands {
+/** The settings commands of the current window (from `SettingsCommandsProvider`). */
+export function useSettingsCommands(): SettingsCommands {
   const value = useContext(SettingsCommandsContext);
   if (!value) throw new Error("SettingsCommandsProvider manquant");
   return value;

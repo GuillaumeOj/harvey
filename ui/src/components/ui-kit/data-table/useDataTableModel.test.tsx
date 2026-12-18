@@ -3,6 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import type { ColumnDef, TableQuery } from "./types";
 import { useDataTableModel } from "./useDataTableModel";
 
@@ -23,13 +24,13 @@ const getRowId = (r: Row) => r.id;
 const isArchived = (r: Row) => !!r.archived;
 
 beforeEach(() => {
-  mockIPC((cmd) => (cmd === "settings_get" ? { "ui.table_sorts": {} } : null));
+  mockIPC((cmd) => (cmd === "main__settings_get" ? { "ui.table_sorts": {} } : null));
 });
 afterEach(() => clearMocks());
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    {children}
+    <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>{children}</SettingsCommandsProvider>
   </QueryClientProvider>
 );
 const ids = (r: { current: { visibleRows: Row[] } }) => r.current.visibleRows.map((x) => x.id);
@@ -104,8 +105,8 @@ describe("useDataTableModel sort persistence", () => {
   it("writes the setting only when the sort changes, not on every search keystroke", async () => {
     let updates = 0;
     mockIPC((cmd) => {
-      if (cmd === "settings_update") updates += 1;
-      return cmd === "settings_get" ? { "ui.table_sorts": {} } : null;
+      if (cmd === "main__settings_update") updates += 1;
+      return cmd === "main__settings_get" ? { "ui.table_sorts": {} } : null;
     });
     const { result } = renderHook(() => useDataTableModel({ rows, getRowId, columns, viewId: "clients" }), { wrapper });
     await waitFor(() => expect(result.current.sortReady).toBe(true));
@@ -122,8 +123,8 @@ describe("useDataTableModel toggleSort then search", () => {
   it("one settings_update and the sort stays", async () => {
     const writes: unknown[] = [];
     mockIPC((cmd, args) => {
-      if (cmd === "settings_update") writes.push((args as { value: unknown }).value);
-      return cmd === "settings_get" ? { "ui.table_sorts": {} } : null;
+      if (cmd === "main__settings_update") writes.push((args as { value: unknown }).value);
+      return cmd === "main__settings_get" ? { "ui.table_sorts": {} } : null;
     });
     const { result } = renderHook(() => useDataTableModel({ rows, getRowId, columns, viewId: "clients" }), { wrapper });
     await waitFor(() => expect(result.current.sortReady).toBe(true));
@@ -141,7 +142,7 @@ describe("useDataTableModel toggleSort then search", () => {
 describe("useDataTableModel restores a saved sort in controlled mode", () => {
   const query: TableQuery = { sort: null, filters: {}, search: "", showArchived: false };
   const mount = (stored: unknown, onQueryChange: (q: TableQuery) => void) => {
-    mockIPC((cmd) => (cmd === "settings_get" ? { "ui.table_sorts": stored } : null));
+    mockIPC((cmd) => (cmd === "main__settings_get" ? { "ui.table_sorts": stored } : null));
     return renderHook(
       () => useDataTableModel({ rows, getRowId, columns, mode: "server", query, onQueryChange, viewId: "clients" }),
       { wrapper },

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { TableSort } from "@/bindings";
-import { settingQuery, settingQueryKey, useSetting, useUpdateSetting } from "@/lib/settings";
+import { settingQuery, settingQueryKey, useSetting, useSettingsCommands, useUpdateSetting } from "@/lib/settings";
 import { sameSort } from "./model";
 import type { TableSortState } from "./types";
 
@@ -40,6 +40,7 @@ export function useTableSort(
   // Only a persisted view reads the stored map: a table without `viewId` asks the backend for nothing.
   const setting = useSetting(KEY, { enabled: viewId !== undefined });
   const update = useUpdateSetting();
+  const source = useSettingsCommands();
   // The sort the user chose this session wins over the stored one: persisting is best effort.
   const [local, setLocal] = useState<TableSortState>(fallback);
   const [chosen, setChosen] = useState<{ viewId: string; sort: TableSortState } | null>(null);
@@ -56,14 +57,14 @@ export function useTableSort(
         .then(async () => {
           // Never rebuild from `{}` while the map is unread (or failed to load): that would erase the other views.
           const latest =
-            client.getQueryData<SortMap>(settingQueryKey(KEY)) ?? (await client.fetchQuery(settingQuery(KEY)));
+            client.getQueryData<SortMap>(settingQueryKey(KEY)) ?? (await client.fetchQuery(settingQuery(KEY, source)));
           const { [viewId]: _old, ...others } = latest;
           const value: SortMap = sort === null || sameSort(sort, fallback) ? others : { ...others, [viewId]: sort };
           return mutateAsync({ key: KEY, value });
         })
         .catch(() => undefined); // a failed write is rolled back by `useUpdateSetting`
     },
-    [viewId, fallback, client, mutateAsync],
+    [viewId, fallback, client, source, mutateAsync],
   );
 
   if (viewId === undefined) return [local, setSort, true];

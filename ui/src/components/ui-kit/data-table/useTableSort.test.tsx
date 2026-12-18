@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TableSort } from "@/bindings";
+import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { useTableSort } from "./useTableSort";
 
 afterEach(() => clearMocks());
@@ -14,8 +15,8 @@ type SortMap = Record<string, TableSort>;
 function backend(initial: SortMap = {}) {
   const state = { map: initial, writes: [] as SortMap[] };
   mockIPC(async (cmd, args) => {
-    if (cmd === "settings_get") return { "ui.table_sorts": state.map };
-    if (cmd === "settings_update") {
+    if (cmd === "main__settings_get") return { "ui.table_sorts": state.map };
+    if (cmd === "main__settings_update") {
       // Slow enough that two unchained writes would overlap.
       await new Promise((resolve) => setTimeout(resolve, 5));
       state.map = (args as { value: SortMap }).value;
@@ -29,7 +30,9 @@ function backend(initial: SortMap = {}) {
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>{children}</SettingsCommandsProvider>
+    </QueryClientProvider>
   );
   return wrapper;
 }
@@ -102,8 +105,8 @@ describe("useTableSort", () => {
 
   it("shows the chosen sort even when the write is refused", async () => {
     mockIPC((cmd) => {
-      if (cmd === "settings_get") return { "ui.table_sorts": {} };
-      if (cmd === "settings_update")
+      if (cmd === "main__settings_get") return { "ui.table_sorts": {} };
+      if (cmd === "main__settings_update")
         throw { kind: "validation", field: "ui.table_sorts", key: "settings.invalid_value" };
     });
     const { result } = renderHook(() => useTableSort("clients", null), { wrapper: setup() });
