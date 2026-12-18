@@ -6,7 +6,7 @@ import type { IpcError } from "@/lib/ipc";
 import { type SettingKey, type SettingUpdate, type SettingValue, useSetting, useUpdateSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { useAnnounce, useMaintenanceContext } from "./context";
-import { showsErrorBlock, useLoadingDeadline } from "./loading";
+import { showsErrorBlock, useReportMaintenanceRead } from "./loading";
 import { ROW_BASE } from "./SettingGroup";
 
 /** A text field saves this long after the last keystroke (spec decision 9). */
@@ -91,7 +91,7 @@ export function SettingRow<K extends SettingKey>({
   // Counts the user's edits: a save that settles after a newer keystroke must not wipe that keystroke.
   const edits = useRef(0);
 
-  useLoadingDeadline(query.isPending);
+  useReportMaintenanceRead(query.error);
 
   const clearSaved = () => {
     for (const timer of timers.current.saved) clearTimeout(timer);
@@ -237,13 +237,13 @@ export function SkeletonRow() {
   return (
     <div aria-busy="true" className={ROW_BASE}>
       <span className="sr-only">{t("settings.a11y.loading")}</span>
-      <div aria-hidden="true" className="min-w-40 flex-1">
+      <div aria-hidden="true" className="min-w-40 flex-1 space-y-2.5 pt-px">
         <div className="h-2.5 w-[8.75rem] rounded-full bg-surface-separateur motion-safe:animate-pulse" />
-        <div className="mt-2 h-2 w-[13.75rem] max-w-full rounded-full bg-surface-separateur motion-safe:animate-pulse" />
+        <div className="h-2 w-[13.75rem] max-w-full rounded-full bg-surface-separateur motion-safe:animate-pulse" />
       </div>
       <div
         aria-hidden="true"
-        className="ml-auto h-2.5 w-24 rounded-full bg-surface-separateur motion-safe:animate-pulse"
+        className="ml-auto h-3 w-24 rounded-full bg-surface-separateur motion-safe:animate-pulse"
       />
     </div>
   );

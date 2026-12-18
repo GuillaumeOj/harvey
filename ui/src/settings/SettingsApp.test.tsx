@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/lib/ipc";
-import { LOADING_DEADLINE_MS } from "./loading";
 import { ENDED_BANNER_MS, RECHECK_MS } from "./maintenance";
 import { SettingsApp } from "./SettingsApp";
 import { renderSettings } from "./testing";
@@ -189,13 +188,12 @@ describe("SettingsApp: À propos", () => {
     expect(screen.queryByText("Production")).toBeNull();
   });
 
-  it("shows the error block after the loading deadline, with no raw error", async () => {
+  it("keeps the loading state however long the reply takes: a slow reply is not an error", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     aboutResult = () => new Promise(() => {});
     renderSettings(<SettingsApp />);
-    await act(() => vi.advanceTimersByTimeAsync(LOADING_DEADLINE_MS + 10));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Impossible d’afficher cette section");
-    expect(screen.getByText("Une erreur inattendue est survenue. Réessayez dans un instant.")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows the read error and refetches on « Réessayer »", async () => {
@@ -282,6 +280,32 @@ describe("SettingsApp: maintenance banner", () => {
     maintenance = false; // the event never comes
     await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS + 10));
     expect(await screen.findByText("Maintenance terminée")).toBeInTheDocument();
+  });
+
+  it("re-checks when the window gets focus", async () => {
+    renderSettings(<SettingsApp />);
+    await waitFor(() => expect(calls).toContain("maintenance_status"));
+    maintenance = true;
+    await act(() => events.maintenanceChanged.emit({ active: true }));
+    await screen.findByText("Maintenance en cours");
+    maintenance = false;
+    fireEvent.focus(window);
+    expect(await screen.findByText("Maintenance terminée")).toBeInTheDocument();
+  });
+
+  it("raises the banner when a read is refused with Maintenance, and reads again at the end", async () => {
+    section = "about";
+    let locked = true;
+    aboutResult = () => {
+      if (locked) throw { kind: "maintenance" };
+      return { version: "0.4.0", build_channel: "release", schema_version: 1 };
+    };
+    renderSettings(<SettingsApp />);
+    expect(await screen.findByText("Maintenance en cours")).toBeInTheDocument();
+    locked = false;
+    maintenance = false;
+    fireEvent.focus(window);
+    expect(await screen.findByText("Version 0.4.0")).toBeInTheDocument();
   });
 
   it("stays silent when maintenance_status fails", async () => {

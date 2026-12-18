@@ -5,7 +5,7 @@ import { commands, unwrap } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import iconDark from "../../../../brand/icon/preview/harvey-icon-dark-1024.png";
 import iconLight from "../../../../brand/icon/preview/harvey-icon-default-1024.png";
-import { showsErrorBlock, useLoadingDeadline } from "../loading";
+import { showsErrorBlock, useReportMaintenanceRead } from "../loading";
 import { ROW_BASE, SettingGroup } from "../SettingGroup";
 
 /** The `settings_about` result, read once per visit. */
@@ -49,7 +49,7 @@ export function About() {
     queryFn: () => unwrap(commands.settingsAbout()),
     throwOnError: showsErrorBlock,
   });
-  useLoadingDeadline(about.isPending);
+  useReportMaintenanceRead(about.error);
   const data = about.data;
 
   return (

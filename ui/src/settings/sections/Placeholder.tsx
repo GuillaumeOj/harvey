@@ -10,11 +10,13 @@ export function Illustration({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Centred block a little above the middle of the body (ux §4). */
+/** Block whose vertical centre sits at 42 % of the body (frames 01 and 09c): it fills the body, header and padding out. */
 export function CenteredBlock({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-[24rem] justify-center pt-[calc((100vh-3.25rem)*0.42-0.5rem)]">
-      <div className="flex w-80 max-w-full flex-col items-center text-center">{children}</div>
+    <div className="relative h-[max(24rem,calc(100vh-3.25rem-2.5rem))]">
+      <div className="absolute top-[42%] left-1/2 flex w-80 max-w-full -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center">
+        {children}
+      </div>
     </div>
   );
 }

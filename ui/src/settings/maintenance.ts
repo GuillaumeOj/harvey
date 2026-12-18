@@ -5,7 +5,7 @@ import { commands, events, listenWhileActive, unwrap } from "@/lib/ipc";
 export const ENDED_BANNER_MS = 4000;
 
 /** While the banner is on, the state is read again this often. */
-export const RECHECK_MS = 5000;
+export const RECHECK_MS = 2000;
 
 export type MaintenancePhase = "off" | "on" | "ended";
 
@@ -39,16 +39,20 @@ export function useMaintenance(): { phase: MaintenancePhase; markActive: () => v
   }, []);
 
   // A write refused with `Maintenance` can switch the banner on before any event: until the state reads inactive
-  // again, check it now and then so the banner cannot outlive the maintenance if the event never comes.
+  // again, check it every 2 s and when the window gets focus so the banner cannot outlive the maintenance if the event never comes.
   useEffect(() => {
     if (phase !== "on") return;
-    const timer = setInterval(() => {
+    const check = () =>
       unwrap(commands.maintenanceStatus()).then(
         ({ active }) => active || setPhase((prev) => (prev === "on" ? "ended" : prev)),
         () => {},
       );
-    }, RECHECK_MS);
-    return () => clearInterval(timer);
+    const timer = setInterval(check, RECHECK_MS);
+    window.addEventListener("focus", check);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
   }, [phase]);
 
   useEffect(() => {
