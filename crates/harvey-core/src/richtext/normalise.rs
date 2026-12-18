@@ -41,11 +41,12 @@ pub(super) fn fresh_id(seen: &mut HashSet<String>) -> String {
     }
 }
 
-/// `\r\n` and `\r` → `\n`; C0 controls other than `\n` and `\t` removed (U+0000 included).
+/// Whether `text` holds a C0 control other than `\n` and `\t` (`\r` included).
 fn has_stray_controls(text: &str) -> bool {
     text.bytes().any(|b| b < 0x20 && b != b'\n' && b != b'\t')
 }
 
+/// `\r\n` and `\r` → `\n`; C0 controls other than `\n` and `\t` removed (U+0000 included).
 pub(super) fn clean_text(text: &str) -> String {
     if !has_stray_controls(text) {
         return text.to_owned();
