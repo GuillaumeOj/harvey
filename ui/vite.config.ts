@@ -64,6 +64,9 @@ export default defineConfig(({ mode }) => ({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    // Suites that mount BlockNote in jsdom take several seconds each, and more when the pre-push hook runs them next
+    // to clippy and cargo test: the 5 s default made pushes fail on timeouts, not on bugs.
+    testTimeout: 30_000,
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov"],
