@@ -137,6 +137,14 @@
   --texte-corps-fort-taille: 0.8125rem;
   --texte-corps-fort-interligne: 1.125rem;
   --texte-corps-fort-graisse: 500;
+  --texte-libelle-police: var(--font-ui);
+  --texte-libelle-taille: 0.875rem;
+  --texte-libelle-interligne: 1.25rem;
+  --texte-libelle-graisse: 500;
+  --texte-etiquette-police: var(--font-ui);
+  --texte-etiquette-taille: 0.75rem;
+  --texte-etiquette-interligne: 1rem;
+  --texte-etiquette-graisse: 500;
   --texte-legende-police: var(--font-ui);
   --texte-legende-taille: 0.6875rem;
   --texte-legende-interligne: 0.875rem;

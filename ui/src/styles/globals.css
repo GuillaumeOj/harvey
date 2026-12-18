@@ -218,6 +218,26 @@
   max-width: var(--texte-corps-fort-largeur-max, none);
 }
 
+@utility libelle {
+  font-family: var(--texte-libelle-police);
+  font-size: var(--texte-libelle-taille);
+  line-height: var(--texte-libelle-interligne);
+  font-weight: var(--texte-libelle-graisse);
+  letter-spacing: var(--texte-libelle-approche, normal);
+  text-transform: var(--texte-libelle-casse, none);
+  max-width: var(--texte-libelle-largeur-max, none);
+}
+
+@utility etiquette {
+  font-family: var(--texte-etiquette-police);
+  font-size: var(--texte-etiquette-taille);
+  line-height: var(--texte-etiquette-interligne);
+  font-weight: var(--texte-etiquette-graisse);
+  letter-spacing: var(--texte-etiquette-approche, normal);
+  text-transform: var(--texte-etiquette-casse, none);
+  max-width: var(--texte-etiquette-largeur-max, none);
+}
+
 @utility legende {
   font-family: var(--texte-legende-police);
   font-size: var(--texte-legende-taille);
