@@ -10,79 +10,76 @@
  * Pure and applied on the JSON, so it never emits `onChange` and adds no undo step, and it logs nothing (no content in
  * logs). The transaction guards enforce the same rules on everything the user or the API does afterwards.
  */
-import { sanitizeDocumentLinks } from "./links";
+import { isObject, type JsonObject, sanitizeDocumentLinks } from "./links";
 import { harveySchema } from "./schema";
 
-type JsonObject = Record<string, unknown>;
 type PropSpec = { default?: unknown; values?: readonly unknown[] };
 
 const blockSchema = harveySchema.blockSchema as unknown as Record<string, { propSchema: Record<string, PropSpec> }>;
 const inlineSchema = harveySchema.inlineContentSchema as unknown as Record<string, unknown>;
 
-function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isKnownBlock(type: unknown): type is string {
-  return typeof type === "string" && Object.hasOwn(blockSchema, type);
-}
-
 /** `props` of a `type` block: unknown props dropped, enum props outside their values reset to their default; the same object when nothing changed. */
 function cleanProps(type: string, props: JsonObject): JsonObject {
   const specs = blockSchema[type]?.propSchema ?? {};
   let out = props;
+  const own = () => {
+    if (out === props) out = { ...props };
+    return out;
+  };
   for (const name of Object.keys(props)) {
     const spec = Object.hasOwn(specs, name) ? specs[name] : undefined;
-    if (!spec) {
-      if (out === props) out = { ...props };
-      delete out[name];
-    } else if (spec.values && !spec.values.includes(props[name])) {
-      if (out === props) out = { ...props };
-      out[name] = spec.default;
-    }
+    if (!spec) delete own()[name];
+    else if (spec.values && !spec.values.includes(props[name])) own()[name] = spec.default;
   }
   return out;
 }
 
+const isInline = (item: unknown) =>
+  typeof item === "string" || (isObject(item) && Object.hasOwn(inlineSchema, String(item.type)));
+
 /** `content` without the inline items outside the schema; the same array when nothing changed. */
 function cleanInline(content: unknown[]): unknown[] {
-  const kept = content.filter(
-    (item) => typeof item === "string" || (isObject(item) && Object.hasOwn(inlineSchema, String(item.type))),
-  );
-  return kept.length === content.length ? content : kept;
+  return content.every(isInline) ? content : content.filter(isInline);
 }
 
-/** Normalises the blocks of a list; the same array when none changed. */
+/** Normalises the blocks of a list; the same array when none changed (and nothing allocated then). */
 function normaliseList(blocks: readonly unknown[]): unknown[] {
-  const out: unknown[] = [];
-  let changed = false;
-  for (const block of blocks) {
+  let out: unknown[] | null = null;
+  for (const [i, block] of blocks.entries()) {
     const result = normaliseBlock(block);
-    if (result.length !== 1 || result[0] !== block) changed = true;
-    out.push(...result);
+    if (result === block) {
+      out?.push(block);
+      continue;
+    }
+    out ??= blocks.slice(0, i);
+    if (Array.isArray(result)) for (const item of result) out.push(item);
+    else out.push(result);
   }
-  return changed ? out : (blocks as unknown[]);
+  return out ?? (blocks as unknown[]);
 }
 
-/** The blocks `block` becomes: itself (cleaned), a paragraph, or its children alone when it is dropped. */
-function normaliseBlock(block: unknown): unknown[] {
+/**
+ * What `block` becomes: itself when it needs no change, a changed copy (the block cleaned, or a paragraph for an
+ * unknown type with text), or an array: nothing for what is not a block, the children alone for a dropped block.
+ */
+function normaliseBlock(block: unknown): unknown {
   if (!isObject(block)) return [];
   const children = Array.isArray(block.children) ? normaliseList(block.children) : block.children;
   const content = Array.isArray(block.content) ? cleanInline(block.content) : block.content;
-  const known = isKnownBlock(block.type);
+  const known = typeof block.type === "string" && Object.hasOwn(blockSchema, block.type);
   if (!known) {
-    const text = typeof content === "string" ? content.length > 0 : Array.isArray(content) && content.length > 0;
-    if (!text) return Array.isArray(children) ? children : [];
+    const hasText = typeof content === "string" ? content !== "" : Array.isArray(content) && content.length > 0;
+    if (!hasText) return Array.isArray(children) ? children : [];
   }
   const type = known ? (block.type as string) : "paragraph";
   const props = isObject(block.props) ? cleanProps(type, block.props) : block.props;
-  if (known && props === block.props && children === block.children && content === block.content) return [block];
+  if (known && props === block.props && children === block.children && content === block.content) return block;
   // Only the keys the block had: `undefined` values would not be absent keys.
   const out: JsonObject = { ...block, type };
   if ("props" in block) out.props = props;
   if ("content" in block) out.content = content;
   if ("children" in block) out.children = children;
-  return [out];
+  return out;
 }
 
 export function sanitizeLoadedDocument<T>(doc: readonly T[]): T[] {

@@ -34,24 +34,18 @@ function inlineText(content: unknown): string {
 }
 
 type Props = { value: unknown; ariaLabel: string; children: ReactNode };
-type State = { failedFor: unknown; failed: boolean };
+type State = { failed: boolean; value: unknown };
 
 export class EditorBoundary extends Component<Props, State> {
-  override state: State = { failedFor: undefined, failed: false };
+  override state: State = { failed: false, value: this.props.value };
 
   static getDerivedStateFromError(): Partial<State> {
     return { failed: true };
   }
 
-  override componentDidCatch() {
-    this.setState({ failedFor: this.props.value });
-  }
-
-  override componentDidUpdate() {
-    // A new document gets a new try.
-    if (this.state.failed && this.state.failedFor !== undefined && this.state.failedFor !== this.props.value) {
-      this.setState({ failed: false, failedFor: undefined });
-    }
+  /** A new document gets a new try. */
+  static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
+    return props.value === state.value ? null : { failed: false, value: props.value };
   }
 
   override render() {
