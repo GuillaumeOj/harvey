@@ -94,6 +94,11 @@
   --bn-shadow-medium: var(--ombre-flottant);
   --bn-shadow-light: var(--ombre-flottant);
   --bn-colors-shadow: transparent;
+  /* The app maps shadcn `--input` to the control border (#42). @blocknote/shadcn also fills with it
+     (`dark:bg-input/30`), which turns dark fields grey: inside the editor it keeps the decorative tone, as designed
+     and checked in the browser. Field borders here use `--editor-bordure-controle` explicitly. */
+  --input: var(--surface-bordure);
+  --color-input: var(--surface-bordure);
   @apply corps;
 }
 

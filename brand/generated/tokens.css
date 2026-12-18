@@ -170,7 +170,7 @@
   --accent-foreground: var(--marque-primaire-teinte-texte);
   --destructive: var(--statut-erreur);
   --border: var(--surface-bordure);
-  --input: var(--surface-bordure);
+  --input: var(--surface-bordure-controle);
   --ring: var(--marque-accent);
   --sidebar: var(--surface-barre-laterale);
   --sidebar-foreground: var(--texte-principal);

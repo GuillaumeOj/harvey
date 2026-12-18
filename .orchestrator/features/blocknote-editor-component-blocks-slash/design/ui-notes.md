@@ -39,8 +39,8 @@ Asked for by the ADR-006 theming review (heading scale and bold in notes). In `b
 - Newsreader weight 600 added to the reading font, bundled in `ui/src/styles/fonts.css` (`latin` and `latin-ext`,
   upright and italic), so bold, bold italic and H3 are never synthesised. `globals.css` has the `note-titre-2` and
   `note-titre-3` utilities.
-- `surface/bordure-controle` and `marque/selection` (task 649, approved by the user); shadcn `--input` stays on
-  `surface/bordure`: see « Brand tokens » under Contrast. Both are also variables in `Harvey · Couleurs`, and the brand guide's
+- `surface/bordure-controle` and `marque/selection` (task 649, approved by the user); since the
+  rebase onto main, shadcn `--input` is the control border, as #42 set it: see « Brand tokens » under Contrast. Both are also variables in `Harvey · Couleurs`, and the brand guide's
   « 02 · Couleur » and « 06 · Jetons de design » frames show them.
 
 Added to Harvey.figcraft, nothing existing changed: text styles `Harvey/Note/Titre 2` and `Harvey/Note/Titre 3` (next
@@ -330,7 +330,7 @@ and in Harvey.figcraft's `Harvey · Couleurs` variables. front aliases its edito
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `surface/bordure-controle` → `--surface-bordure-controle` | `#87807A`: 3.89:1 on the surface, 3.48:1 on the window, 3.13:1 on the sidebar | `#898078`: 4.26:1 / 4.64:1 / 4.64:1 | Every border that marks a control, in the editor and in every Harvey field. `--input`, `--border` and `--sidebar-border` stay on the decorative `--surface-bordure`. |
+| `surface/bordure-controle` → `--surface-bordure-controle` | `#87807A`: 3.89:1 on the surface, 3.48:1 on the window, 3.13:1 on the sidebar | `#898078`: 4.26:1 / 4.64:1 / 4.64:1 | Every border that marks a control, in the editor and in every Harvey field. shadcn `--input` points at it (#42); `--border` and `--sidebar-border` stay on the decorative `--surface-bordure`. |
 | `marque/selection` → `--marque-selection` | `#DFC9CC`: 1.57:1 on the surface; text 10.6:1, `primaire-teinte-texte` 8.3:1, link 6.5:1 | `#513C3C`: 1.62:1; text 8.4:1, `primaire-teinte-texte` 6.6:1, link 4.57:1 | Text selection fill only. |
 
 `--marque-primaire-teinte` keeps its values (`#EBD5D8` / `#3D2126`): it fills `--accent` and `--sidebar-accent`,
@@ -338,7 +338,9 @@ and so it must keep `texte/secondaire` at 4.5:1 (4.76:1 / 5.73:1). No colour can
 keep `texte/secondaire` at 4.5:1 on it: the ceiling is 4.43:1 light and 4.33:1 dark. That is why the selection is a
 token of its own. It also keeps #40's pressed tint `primaire-teinte-appuye` a step deeper than rest.
 
-Field and control borders use `border-surface-bordure-controle` (or `var(--surface-bordure-controle)` in CSS), never
-`border-input`. `--input` stays on `--surface-bordure` and serves only shadcn's fills (`dark:bg-input/30`,
-`dark:hover:bg-input/50`). Pointed at the control border, those fills turned grey in dark (`#423B37`) and the
-placeholder on them fell to 4.33:1. The Harvey wrappers and BlockNote's shadcn fields switch their border class.
+Field and control borders use the control border. On main, #42 points shadcn `--input` at
+`surface/bordure-controle`, so `border-input` is the control border, and the Harvey wrappers fill with
+`surface/bordure` explicitly (`dark:bg-surface-bordure/30`). @blocknote/shadcn still fills with `--input`
+(`dark:bg-input/30`), which would turn dark fields grey (`#423B37`, placeholder 4.33:1). So inside the editor,
+`[data-harvey-editor]` scopes `--input` and `--color-input` back to `--surface-bordure`. Editor field borders name
+`--editor-bordure-controle` explicitly, so they keep 3:1.
