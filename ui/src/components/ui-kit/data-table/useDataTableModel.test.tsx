@@ -117,3 +117,23 @@ describe("useDataTableModel sort persistence", () => {
     await waitFor(() => expect(updates).toBe(1));
   });
 });
+
+describe("useDataTableModel toggleSort then search", () => {
+  it("one settings_update and the sort stays", async () => {
+    const writes: unknown[] = [];
+    mockIPC((cmd, args) => {
+      if (cmd === "settings_update") writes.push((args as { value: unknown }).value);
+      return cmd === "settings_get" ? { "ui.table_sorts": {} } : null;
+    });
+    const { result } = renderHook(() => useDataTableModel({ rows, getRowId, columns, viewId: "clients" }), { wrapper });
+    await waitFor(() => expect(result.current.sortReady).toBe(true));
+    act(() => {
+      result.current.toggleSort("name");
+      result.current.patch({ search: "a" });
+      result.current.patch({ search: "al" });
+    });
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toEqual({ clients: { column: "name", direction: "asc" } });
+    expect(result.current.query.sort).toEqual({ column: "name", direction: "asc" });
+  });
+});

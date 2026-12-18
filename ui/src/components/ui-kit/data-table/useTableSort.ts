@@ -39,7 +39,9 @@ export function useTableSort(
   const client = useQueryClient();
   const setting = useSetting(KEY);
   const update = useUpdateSetting();
+  // The sort the user chose this session wins over the stored one: persisting is best effort.
   const [local, setLocal] = useState<TableSortState>(fallback);
+  const [chosen, setChosen] = useState<{ viewId: string; sort: TableSortState } | null>(null);
 
   const { mutateAsync } = update;
   const setSort = useCallback(
@@ -48,6 +50,7 @@ export function useTableSort(
         setLocal(sort);
         return;
       }
+      setChosen({ viewId, sort });
       writes = writes
         .then(async () => {
           // Never rebuild from `{}` while the map is unread (or failed to load): that would erase the other views.
@@ -63,6 +66,7 @@ export function useTableSort(
   );
 
   if (viewId === undefined) return [local, setSort, true];
+  if (chosen?.viewId === viewId) return [chosen.sort ?? fallback, setSort, true];
   const stored = setting.data?.[viewId];
   const usable = stored !== undefined && (columnIds === undefined || columnIds.includes(stored.column));
   return [usable ? stored : fallback, setSort, !setting.isPending];

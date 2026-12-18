@@ -99,4 +99,17 @@ describe("useTableSort", () => {
     );
     quiet.mockRestore();
   });
+
+  it("shows the chosen sort even when the write is refused", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "settings_get") return { "ui.table_sorts": {} };
+      if (cmd === "settings_update")
+        throw { kind: "validation", field: "ui.table_sorts", key: "settings.invalid_value" };
+    });
+    const { result } = renderHook(() => useTableSort("clients", null), { wrapper: setup() });
+    await waitFor(() => expect(result.current[2]).toBe(true));
+    act(() => result.current[1](NAME_ASC));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(result.current[0]).toEqual(NAME_ASC);
+  });
 });
