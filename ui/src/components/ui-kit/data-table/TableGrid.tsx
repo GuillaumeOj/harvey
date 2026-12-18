@@ -106,6 +106,10 @@ export function TableGrid<T>({
   const activeIndex = activeId !== null && indexOf.has(activeId) ? (indexOf.get(activeId) ?? 0) : 0;
   const anchorId = useRef<string | null>(null);
   const pendingFocus = useRef(false);
+  // Re-renders even when the target row is already the active one, so the focus effect runs.
+  const [, setFocusRequest] = useState(0);
+  // Whether focus was last inside the grid: rows unmounted by a reload drop it to the body without a blur.
+  const focusInGrid = useRef(false);
 
   // The focused row stays mounted even when scrolled away, so focus is never dropped to the body.
   // Depends on the active row so the virtualizer recomputes its range when focus jumps (`Fin`).
@@ -139,6 +143,7 @@ export function TableGrid<T>({
       if (id === undefined) return;
       setActiveId(id);
       pendingFocus.current = true;
+      setFocusRequest((n) => n + 1);
       virtualizer.scrollToIndex(index, { align: "auto" });
     },
     [ids, virtualizer],
@@ -149,11 +154,18 @@ export function TableGrid<T>({
   // Focus once the target row is rendered.
   useLayoutEffect(() => {
     if (!pendingFocus.current) return;
-    const row = scrollRef.current?.querySelector<HTMLElement>(`[data-row-index="${activeIndex}"]`);
-    if (!row) return;
+    // One attempt per request: a request that cannot apply must not steal focus on a later render.
     pendingFocus.current = false;
-    row.focus({ preventScroll: true });
+    scrollRef.current?.querySelector<HTMLElement>(`[data-row-index="${activeIndex}"]`)?.focus({ preventScroll: true });
   });
+
+  // A reload (server mode: sort, search) unmounts the rows; give focus back to the active row once they return.
+  const wasLoading = useRef(loading);
+  useEffect(() => {
+    const reloaded = wasLoading.current && !loading;
+    wasLoading.current = loading;
+    if (reloaded && focusInGrid.current && document.activeElement === document.body) focusIndex(activeIndex);
+  }, [loading, activeIndex, focusIndex]);
 
   // Interactive content of a cell is tabbable only inside the focused row (kit-ux.md §1.9, precision 2).
   useLayoutEffect(() => {
@@ -374,7 +386,7 @@ export function TableGrid<T>({
       {columns.map((column) => {
         const sorted = sort?.column === column.id ? sort.direction : null;
         const name = t(column.header);
-        const canSort = !loading && isSortable(column);
+        const canSort = isSortable(column);
         return (
           <div
             key={column.id}
@@ -385,7 +397,9 @@ export function TableGrid<T>({
             {canSort ? (
               <button
                 type="button"
-                onClick={() => onSort(column.id)}
+                // Stays mounted while loading, so a focused header keeps its focus; it just does nothing.
+                aria-disabled={loading || undefined}
+                onClick={() => !loading && onSort(column.id)}
                 className={cn(
                   "group/sort corps-fort inline-flex min-w-0 items-center gap-1 rounded-(--rayon-petit)",
                   sorted ? "text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -428,6 +442,13 @@ export function TableGrid<T>({
         aria-multiselectable={selectable || undefined}
         aria-busy={loading || undefined}
         onKeyDown={onGridKeyDown}
+        onFocus={() => {
+          focusInGrid.current = true;
+        }}
+        onBlur={(event) => {
+          if (event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget as Node))
+            focusInGrid.current = false;
+        }}
         onScroll={(event) => {
           setScrolled(event.currentTarget.scrollTop > 0);
           hideTooltip();

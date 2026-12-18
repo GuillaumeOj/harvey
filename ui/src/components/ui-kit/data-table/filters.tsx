@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { t, tn } from "@/i18n";
+import { type MessageKey, t, tn } from "@/i18n";
 import { FOCUS_RING, ICON } from "@/lib/controlClasses";
 import { asLocalDate, formatDate, type LocalDate, todayLocalDate } from "@/lib/format";
 import { parseLocalDate } from "@/lib/parse";
@@ -179,16 +179,21 @@ function ChoiceSection<T>({
   );
 }
 
+/** What a typed draft commits: `null` when empty, the date when it parses, `undefined` when it does not. */
+function readDraft(text: string): { value: LocalDate | null } | { error: MessageKey } {
+  if (text.trim() === "") return { value: null };
+  const parsed = parseLocalDate(text);
+  return parsed.ok ? { value: parsed.value } : { error: parsed.error };
+}
+
 function DateInput({
   label,
   value,
   onCommit,
-  error,
 }: {
   label: string;
   value: LocalDate | null;
   onCommit: (value: LocalDate | null) => void;
-  error: string | undefined;
 }) {
   const id = useId();
   const [text, setText] = useState(value === null ? "" : formatDate(value));
@@ -198,7 +203,29 @@ function DateInput({
     setText(value === null ? "" : formatDate(value));
     setParseError(undefined);
   }, [value]);
-  const shownError = parseError ?? error;
+
+  const commit = () => {
+    const draft = readDraft(text);
+    if ("error" in draft) {
+      setParseError(t(draft.error));
+      return;
+    }
+    setParseError(undefined);
+    if (draft.value !== value) onCommit(draft.value);
+    else if (draft.value !== null) setText(formatDate(draft.value));
+  };
+
+  // Échap or an outside click unmounts the popover with no blur: a good draft still applies.
+  const latest = useRef({ text, value, onCommit });
+  latest.current = { text, value, onCommit };
+  useEffect(
+    () => () => {
+      const draft = readDraft(latest.current.text);
+      if ("value" in draft && draft.value !== latest.current.value) latest.current.onCommit(draft.value);
+    },
+    [],
+  );
+
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <Label htmlFor={id} className="corps-fort">
@@ -210,31 +237,17 @@ function DateInput({
         placeholder={t("form.date.placeholder")}
         inputMode="numeric"
         autoComplete="off"
-        aria-invalid={shownError !== undefined || undefined}
-        aria-describedby={shownError !== undefined ? `${id}-error` : undefined}
+        aria-invalid={parseError !== undefined || undefined}
+        aria-describedby={parseError !== undefined ? `${id}-error` : undefined}
         onChange={(event) => setText(event.target.value)}
-        onBlur={() => {
-          if (text.trim() === "") {
-            setParseError(undefined);
-            if (value !== null) onCommit(null);
-            return;
-          }
-          const parsed = parseLocalDate(text);
-          if (!parsed.ok) {
-            setParseError(t(parsed.error));
-            return;
-          }
-          setParseError(undefined);
-          if (parsed.value === value) setText(formatDate(parsed.value));
-          else onCommit(parsed.value);
-        }}
+        onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
         }}
       />
-      {shownError !== undefined && (
+      {parseError !== undefined && (
         <span id={`${id}-error`} className="corps text-destructive">
-          {shownError}
+          {parseError}
         </span>
       )}
     </div>
@@ -259,18 +272,8 @@ function DateRangeSection<T>({
     <fieldset data-filter-section={def.id} className="flex flex-col gap-2 border-surface-separateur border-t py-3">
       <SectionHeader legend={t(def.label)} set={set} onClear={() => onChange(undefined)} />
       <div className="flex gap-2">
-        <DateInput
-          label={t("table.filter.from")}
-          value={range.from}
-          onCommit={(from) => commit({ ...range, from })}
-          error={undefined}
-        />
-        <DateInput
-          label={t("table.filter.to")}
-          value={range.to}
-          onCommit={(to) => commit({ ...range, to })}
-          error={undefined}
-        />
+        <DateInput label={t("table.filter.from")} value={range.from} onCommit={(from) => commit({ ...range, from })} />
+        <DateInput label={t("table.filter.to")} value={range.to} onCommit={(to) => commit({ ...range, to })} />
       </div>
       {inverted && (
         <p role="alert" className="corps text-destructive">

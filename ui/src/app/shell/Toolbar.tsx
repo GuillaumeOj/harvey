@@ -54,6 +54,7 @@ function QuickCreateMenu() {
         <button
           ref={trigger}
           type="button"
+          data-quick-create-trigger
           aria-label={t("a11y.quick_create", { chord: chordOf("new") })}
           className={cn(ICON_BUTTON, menu.open && ICON_BUTTON_HELD)}
         >

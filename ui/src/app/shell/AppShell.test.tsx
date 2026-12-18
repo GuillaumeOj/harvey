@@ -456,6 +456,7 @@ describe("quick create", () => {
       await waitFor(() => expect(within(dialog).getByRole("textbox", { name: "Nom" })).toHaveFocus());
       await user.keyboard("{Escape}");
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Dossiers" })).toBeNull());
+      await waitFor(() => expect(screen.getByRole("button", { name: "Nouveau (⌘N)" })).toHaveFocus());
     } finally {
       off();
     }

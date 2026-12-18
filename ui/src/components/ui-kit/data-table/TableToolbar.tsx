@@ -22,7 +22,10 @@ export interface TableToolbarProps {
   /** The archived switch, when the page gives `isArchived`. */
   archived?: { checked: boolean; onChange: (checked: boolean) => void } | undefined;
   count: string;
-  /** Loading and error: everything is dimmed and inert (`aria-disabled`). */
+  /**
+   * Loading and error: everything is dimmed and inert (`aria-disabled`), never `disabled`, so a focused control keeps
+   * focus. The search field the user is typing in stays editable (a server reload must not eat keystrokes).
+   */
   disabled: boolean;
 }
 
@@ -46,7 +49,7 @@ export function TableToolbar({
       <div
         className={cn(
           "flex h-(--coque-controle) w-(--kit-recherche-largeur) min-w-64 max-w-96 items-center gap-2 rounded-(--rayon-petit) border border-input bg-card pr-1.5 pl-2.5 focus-within:outline-2 focus-within:outline-ring focus-within:outline-solid",
-          disabled && "opacity-50",
+          disabled && !focused && "opacity-50",
         )}
       >
         <Search className={cn(ICON, "text-muted-foreground")} aria-hidden="true" />
@@ -55,8 +58,8 @@ export function TableToolbar({
           type="text"
           value={search}
           aria-label={t("table.search.label")}
-          aria-disabled={disabled || undefined}
-          readOnly={disabled}
+          aria-disabled={(disabled && !focused) || undefined}
+          readOnly={disabled && !focused}
           placeholder={placeholder}
           autoComplete="off"
           spellCheck={false}
@@ -102,7 +105,12 @@ export function TableToolbar({
       {filter}
       {archived && (
         <div className={cn("flex items-center gap-2", disabled && "opacity-50")}>
-          <Switch id={switchId} checked={archived.checked} disabled={disabled} onCheckedChange={archived.onChange} />
+          <Switch
+            id={switchId}
+            checked={archived.checked}
+            aria-disabled={disabled || undefined}
+            onCheckedChange={(checked) => !disabled && archived.onChange(checked)}
+          />
           <Label htmlFor={switchId} className="corps font-normal">
             {t("table.archived.show")}
           </Label>

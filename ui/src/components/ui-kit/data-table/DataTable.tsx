@@ -195,13 +195,30 @@ export function DataTable<T>(props: DataTableProps<T>) {
     pendingSearchFocus.current = false;
     focusSearch();
   });
+  // The bar leaves while it holds focus (a bulk action removed the rows): focus goes back to the grid, not the body.
+  const wasBulk = useRef(bulk);
+  useEffect(() => {
+    const left = wasBulk.current && !bulk;
+    wasBulk.current = bulk;
+    if (left && document.activeElement === document.body) gridApi.current?.focusRow();
+  }, [bulk]);
 
   // ---- Body ---------------------------------------------------------------------------------------------------
 
   const isSortable = (column: ColumnDef<T>) =>
     mode === "client" ? column.sortValue !== undefined : column.sortable === true || column.sortValue !== undefined;
 
-  if (ready && sortReady && rows.length === 0 && !searchActive && !filtersActive && empty !== undefined) {
+  // Server mode with archived rows hidden: an empty page may still have archived records, so the switch stays.
+  const archivedMayHide = mode === "server" && isArchived !== undefined && !query.showArchived;
+  if (
+    ready &&
+    sortReady &&
+    rows.length === 0 &&
+    !searchActive &&
+    !filtersActive &&
+    !archivedMayHide &&
+    empty !== undefined
+  ) {
     return <div className="flex min-h-0 flex-1 flex-col">{empty}</div>;
   }
 

@@ -140,9 +140,13 @@ export function QuickCreateModal<V extends FieldValues>({
             if (event.type === "dismissableLayer.pointerDownOutside") requestClose();
           }}
           onCloseAutoFocus={(event) => {
-            if (!returnTo.current?.isConnected) return;
+            // Opened from the « + » menu, the opener (a menu item) is gone: the « + » button stands for it.
+            const target = returnTo.current?.isConnected
+              ? returnTo.current
+              : document.querySelector<HTMLElement>("[data-quick-create-trigger]");
+            if (!target) return;
             event.preventDefault();
-            returnTo.current.focus();
+            target.focus();
           }}
           onFocusCapture={onFocusCapture}
           onKeyDown={(event) => {

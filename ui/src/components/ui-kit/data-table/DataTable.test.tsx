@@ -670,7 +670,7 @@ describe("DataTable: body states", () => {
     renderTable({ status: "loading", filters: FILTERS });
     expect(grid()).toHaveAttribute("aria-busy", "true");
     expect(grid().querySelectorAll("[data-skeleton]")).toHaveLength(10);
-    expect(screen.queryByRole("button", { name: "Clients" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Clients" })).toHaveAttribute("aria-disabled", "true");
     expect(search()).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Filtrer" })).toHaveAttribute("aria-disabled", "true");
     expect(status()).toHaveTextContent("Chargement…");
@@ -774,5 +774,106 @@ describe("DataTable: truncated cells", () => {
     expect(tooltip).toHaveTextContent("Dossiers : societes");
     await user.keyboard("{ArrowDown}");
     expect(screen.queryByRole("tooltip", { name: /Cabinet/ })).toBeNull();
+  });
+});
+
+function Removing() {
+  const [rows, setRows] = useState(CLIENTS);
+  return (
+    <DataTable<Client>
+      rows={rows}
+      getRowId={(c) => c.id}
+      columns={COLUMNS}
+      label="nav.clients"
+      selectable
+      bulkActions={(ids) => (
+        <button type="button" onClick={() => setRows((all) => all.filter((c) => !ids.has(c.id)))}>
+          Supprimer
+        </button>
+      )}
+    />
+  );
+}
+
+describe("DataTable: focus is never dropped (review fixes)", () => {
+  it("`↓` from the search reaches the row that is already active; a no-op arrow does not steal focus later", async () => {
+    const { user } = renderTable();
+    await waitRows();
+    act(() => (bodyRows()[0] as HTMLElement).focus());
+    await user.keyboard("{ArrowUp}{Home}");
+    search().focus();
+    await user.keyboard("{ArrowDown}");
+    expect(bodyRows()[0]).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    search().focus();
+    await user.type(search(), "del");
+    await waitFor(() => expect(names()).toEqual(["Cabinet Delmas"]));
+    expect(search()).toHaveFocus();
+  });
+
+  it("a reload keeps a focused header button and gives a focused row its focus back", async () => {
+    const props = { rows: CLIENTS, getRowId: (c: Client) => c.id, columns: COLUMNS, label: "nav.clients" as const };
+    const user = userEvent.setup();
+    const { rerender } = render(wrap(<DataTable<Client> {...props} />));
+    await waitRows();
+    const sortButton = screen.getByRole("button", { name: "Clients" });
+    sortButton.focus();
+    rerender(wrap(<DataTable<Client> {...props} status="loading" />));
+    expect(sortButton).toHaveFocus();
+    await user.click(sortButton);
+    expect(sortButton.closest("[role=columnheader]")).not.toHaveAttribute("aria-sort");
+    rerender(wrap(<DataTable<Client> {...props} />));
+    act(() => (bodyRows()[2] as HTMLElement).focus());
+    rerender(wrap(<DataTable<Client> {...props} status="loading" />));
+    expect(document.activeElement).toBe(document.body);
+    rerender(wrap(<DataTable<Client> {...props} />));
+    await waitFor(() => expect(bodyRows()[2]).toHaveFocus());
+  });
+
+  it("the search field being typed in stays editable while the table reloads", async () => {
+    const props = { rows: CLIENTS, getRowId: (c: Client) => c.id, columns: COLUMNS, label: "nav.clients" as const };
+    const user = userEvent.setup();
+    const { rerender } = render(wrap(<DataTable<Client> {...props} />));
+    await waitRows();
+    await user.click(search());
+    rerender(wrap(<DataTable<Client> {...props} status="loading" />));
+    await user.keyboard("dur");
+    expect(search()).toHaveValue("dur");
+    expect(search()).not.toHaveAttribute("readonly");
+  });
+
+  it("after a bulk action removes the selected rows, focus goes to the grid", async () => {
+    const user = userEvent.setup();
+    render(wrap(<Removing />));
+    await waitRows();
+    await user.click(within(bodyRows()[1] as HTMLElement).getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Supprimer" }));
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("role", "row"));
+    expect(names()).toHaveLength(5);
+  });
+
+  it("server mode with archived rows hidden: an empty page keeps the archived switch instead of the empty state", async () => {
+    renderTable({
+      mode: "server",
+      rows: [],
+      isArchived: (c) => !!c.archived,
+      query: { sort: null, filters: {}, search: "", showArchived: false },
+      onQueryChange: () => {},
+      empty: <p>Aucun client</p>,
+    });
+    await screen.findByText("Aucun élément");
+    expect(screen.queryByText("Aucun client")).toBeNull();
+    expect(screen.getByRole("switch", { name: "Afficher les archivés" })).toBeInTheDocument();
+  });
+
+  it("a date typed in the filter applies when the popover closes with Échap", async () => {
+    const { user } = renderTable({ filters: FILTERS });
+    await waitRows();
+    await user.click(screen.getByRole("button", { name: "Filtrer" }));
+    const popover = await screen.findByRole("dialog");
+    await user.type(within(popover).getByRole("textbox", { name: "Du" }), "01/12/2026");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("group", { name: nb("Temps : depuis le 01/12/2026") })).toBeInTheDocument();
   });
 });
