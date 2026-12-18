@@ -17,7 +17,7 @@ export const compact = (state: CState, w = 480, inner?: N[]) => {
     err ? F({ name: "error message (aria-describedby)", dir: "h", gap: K.ICON_GAP, cross: "center" }, [Icon("circle-alert", E[4], "statut/erreur"), T("Saisissez une description de la prestation.", K.ui, "statut/erreur")]) : null,
   ]);
 };
-export const compactBoard = (dark: boolean) => K.board("editor-compact", "Compact editor", "Form field (time entry). Inter `corps`, border `--texte-secondaire` at 75 % (3:1, see the contrast table in ui-notes.md), radius `--rayon-moyen`, min 2 lines, max 8 lines then inner scroll.", dark, [
+export const compactBoard = (dark: boolean) => K.board("editor-compact", "Compact editor", "Form field (time entry). Inter `corps`, border `--surface-bordure-controle` (≥ 3:1, see the contrast table in ui-notes.md), radius `--rayon-moyen`, min 2 lines, max 8 lines then inner scroll.", dark, [
   K.cell("Empty · placeholder", [compact("empty")]),
   K.cell("Filled · bold and link", [compact("filled")]),
   K.cell("Focus · 2 px ring --ring", [compact("focus")]),
