@@ -2,16 +2,26 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { IpcError } from "@/lib/ipc";
-import { type SettingUpdate, useSetting, useUpdateSetting } from "@/lib/settings";
+import {
+  MAIN_SETTINGS_COMMANDS,
+  SETTINGS_WINDOW_COMMANDS,
+  type SettingsCommands,
+  SettingsCommandsProvider,
+  type SettingUpdate,
+  useSetting,
+  useUpdateSetting,
+} from "@/lib/settings";
 
 afterEach(() => clearMocks());
 
-function setup() {
+function setup(source: SettingsCommands = SETTINGS_WINDOW_COMMANDS) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <SettingsCommandsProvider commands={source}>{children}</SettingsCommandsProvider>
+    </QueryClientProvider>
   );
   return { client, wrapper };
 }
@@ -47,6 +57,36 @@ describe("useSetting", () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error).toBeInstanceOf(IpcError);
     expect(result.current.error?.error.kind).toBe("validation");
+  });
+});
+
+describe("the window's commands", () => {
+  it("reads and writes through the main wrappers when the main entry provides them", async () => {
+    const seen: string[] = [];
+    mockIPC((cmd) => {
+      seen.push(cmd);
+      if (cmd === "main__settings_get") return { "widget.reference_only": true };
+      if (cmd === "main__settings_update") return null;
+    });
+    const { wrapper } = setup(MAIN_SETTINGS_COMMANDS);
+    const { result } = renderHook(() => ({ get: useSetting("widget.reference_only"), set: useUpdateSetting() }), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.get.data).toBe(true));
+    await act(() => result.current.set.mutateAsync({ key: "widget.reference_only", value: false }));
+    expect(seen).toEqual(["main__settings_get", "main__settings_update"]);
+  });
+
+  it("refuses to run without a provider", () => {
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() => renderHook(() => useSetting("widget.reference_only"), { wrapper })).toThrow(
+      "SettingsCommandsProvider",
+    );
+    error.mockRestore();
   });
 });
 

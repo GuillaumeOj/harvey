@@ -1,0 +1,272 @@
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { events } from "@/lib/ipc";
+import { LOADING_DEADLINE_MS } from "./loading";
+import { ENDED_BANNER_MS } from "./maintenance";
+import { SettingsApp } from "./SettingsApp";
+import { renderSettings } from "./testing";
+
+let section: string;
+let calls: string[];
+let writes: unknown[];
+let aboutResult: () => unknown;
+let maintenance: boolean;
+
+beforeEach(() => {
+  section = "general";
+  calls = [];
+  writes = [];
+  maintenance = false;
+  aboutResult = () => ({ version: "0.1.0", build_channel: "release", schema_version: 7 });
+  mockIPC(
+    (cmd, args) => {
+      calls.push(cmd);
+      if (cmd === "settings_get") return { "ui.settings_section": section };
+      if (cmd === "settings_update") {
+        writes.push(args);
+        section = (args as { value: string }).value;
+        return null;
+      }
+      if (cmd === "settings_about") return aboutResult();
+      if (cmd === "maintenance_status") return { active: maintenance };
+    },
+    { shouldMockEvents: true },
+  );
+});
+afterEach(() => {
+  cleanup(); // unmounts first: the listeners unlisten while the mocked event plugin still exists
+  clearMocks();
+  vi.useRealTimers();
+});
+
+const tabs = () => within(screen.getByRole("tablist")).getAllByRole("tab");
+const selectedTab = () => tabs().find((tab) => tab.getAttribute("aria-selected") === "true");
+
+describe("SettingsApp: navigation", () => {
+  it("lists the ten sections in order, À propos last after a separator, Général selected and focused", async () => {
+    renderSettings(<SettingsApp />);
+    await waitFor(() => expect(selectedTab()).toHaveFocus());
+    expect(tabs().map((tab) => tab.textContent)).toEqual([
+      "Général",
+      "Listes de référence",
+      "Numérotation",
+      "Agenda & rappels",
+      "Temps & facturation",
+      "Sauvegarde",
+      "Connecteur Claude",
+      "Widget & barre de menus",
+      "Démarrage",
+      "À propos",
+    ]);
+    expect(selectedTab()).toHaveTextContent("Général");
+    expect(screen.getByRole("navigation", { name: "Sections des réglages" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Général");
+    // Roving tabindex: only the selected tab is a tab stop.
+    expect(tabs().filter((tab) => tab.tabIndex === 0)).toHaveLength(1);
+    expect(screen.getByRole("tabpanel", { name: "Général" })).toHaveAttribute("tabindex", "0");
+  });
+
+  it("shows a placeholder for a section that is not built yet", async () => {
+    renderSettings(<SettingsApp />);
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Disponible dans une prochaine version" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens on the last section and saves a new one when the user picks it", async () => {
+    section = "numbering";
+    renderSettings(<SettingsApp />);
+    await waitFor(() => expect(selectedTab()).toHaveTextContent("Numérotation"));
+    await userEvent.click(screen.getByRole("tab", { name: "Sauvegarde" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sauvegarde");
+    await waitFor(() => expect(writes).toEqual([{ key: "ui.settings_section", value: "backup" }]));
+  });
+
+  it("falls back to Général when the stored section is unknown", async () => {
+    section = "from_the_future";
+    renderSettings(<SettingsApp />);
+    await waitFor(() => expect(calls).toContain("settings_get"));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Général");
+  });
+
+  it("moves with ↑ ↓ Home End, keeps focus in the list and stops at the ends", async () => {
+    renderSettings(<SettingsApp />);
+    await waitFor(() => expect(selectedTab()).toHaveFocus());
+    await userEvent.keyboard("{ArrowUp}");
+    expect(selectedTab()).toHaveTextContent("Général");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(selectedTab()).toHaveTextContent("Listes de référence");
+    expect(selectedTab()).toHaveFocus();
+    await userEvent.keyboard("{End}");
+    expect(selectedTab()).toHaveTextContent("À propos");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(selectedTab()).toHaveTextContent("À propos");
+    await userEvent.keyboard("{Home}");
+    expect(selectedTab()).toHaveTextContent("Général");
+  });
+
+  it("moves with ⌘⇧] and ⌘⇧[ and stops at the ends", async () => {
+    renderSettings(<SettingsApp />);
+    await waitFor(() => expect(selectedTab()).toHaveFocus());
+    fireEvent.keyDown(window, { code: "BracketRight", metaKey: true, shiftKey: true });
+    await waitFor(() => expect(selectedTab()).toHaveTextContent("Listes de référence"));
+    fireEvent.keyDown(window, { code: "BracketLeft", metaKey: true, shiftKey: true });
+    await waitFor(() => expect(selectedTab()).toHaveTextContent("Général"));
+    fireEvent.keyDown(window, { code: "BracketLeft", metaKey: true, shiftKey: true });
+    expect(selectedTab()).toHaveTextContent("Général");
+    fireEvent.keyDown(window, { code: "KeyA", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { code: "BracketRight", metaKey: true });
+    expect(selectedTab()).toHaveTextContent("Général");
+  });
+
+  it("refetches its settings on entity_changed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderSettings(<SettingsApp />);
+    await waitFor(() => expect(calls.filter((c) => c === "settings_get").length).toBeGreaterThan(0));
+    const before = calls.filter((c) => c === "settings_get").length;
+    await act(async () => {
+      await events.entityChanged.emit({ entity: "settings", ids: [], source: "app" });
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await waitFor(() => expect(calls.filter((c) => c === "settings_get").length).toBeGreaterThan(before));
+  });
+
+  it("has no accessibility violation", async () => {
+    section = "about";
+    const { container } = renderSettings(<SettingsApp />);
+    await screen.findByText("Production");
+    const result = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
+    expect(result.violations).toEqual([]);
+  });
+});
+
+describe("SettingsApp: À propos", () => {
+  beforeEach(() => {
+    section = "about";
+  });
+
+  it("shows the version, the schema version, the build, the font licences and the local-data paragraph", async () => {
+    renderSettings(<SettingsApp />);
+    expect(await screen.findByText("Production")).toBeInTheDocument();
+    const info = screen.getByRole("group", { name: "Informations" });
+    expect(within(info).getByText("0.1.0")).toBeInTheDocument();
+    expect(within(info).getByText("7")).toBeInTheDocument();
+    expect(screen.getByText("Version 0.1.0")).toBeInTheDocument();
+    const fonts = screen.getByRole("group", { name: "Polices" });
+    expect(within(fonts).getAllByText("SIL Open Font License 1.1")).toHaveLength(3);
+    expect(screen.getByText(/Toutes vos données restent sur ce Mac/)).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel").querySelector("img")).toHaveAttribute("alt", "");
+  });
+
+  it("names a development build", async () => {
+    aboutResult = () => ({ version: "0.1.0", build_channel: "dev", schema_version: 7 });
+    renderSettings(<SettingsApp />);
+    expect(await screen.findByText("Développement")).toBeInTheDocument();
+  });
+
+  it("shows the static parts while the values load", async () => {
+    aboutResult = () => new Promise(() => {});
+    renderSettings(<SettingsApp />);
+    expect(await screen.findAllByText("SIL Open Font License 1.1")).toHaveLength(3);
+    expect(screen.queryByText("Production")).toBeNull();
+  });
+
+  it("shows the error block after the loading deadline, with no raw error", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    aboutResult = () => new Promise(() => {});
+    renderSettings(<SettingsApp />);
+    await act(() => vi.advanceTimersByTimeAsync(LOADING_DEADLINE_MS + 10));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Impossible d’afficher cette section");
+    expect(screen.getByText("Une erreur inattendue est survenue. Réessayez dans un instant.")).toBeInTheDocument();
+  });
+
+  it("shows the read error and refetches on « Réessayer »", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    let fail = true;
+    aboutResult = () => {
+      if (fail) throw { kind: "storage" };
+      return { version: "0.2.0", build_channel: "release", schema_version: 8 };
+    };
+    renderSettings(<SettingsApp />);
+    expect(
+      await screen.findByText("Harvey ne parvient pas à lire ses données. Réessayez dans un instant."),
+    ).toBeInTheDocument();
+    // The list still works.
+    expect(screen.getAllByRole("tab")).toHaveLength(10);
+    fail = false;
+    await userEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByText("Version 0.2.0")).toBeInTheDocument();
+    spy.mockRestore();
+  });
+
+  it("resets the error block when another section is picked", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    aboutResult = () => {
+      throw { kind: "internal" };
+    };
+    renderSettings(<SettingsApp />);
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("tab", { name: "Général" }));
+    expect(await screen.findByText("Disponible dans une prochaine version")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    spy.mockRestore();
+  });
+
+  it("shows no error block for a Maintenance refusal and reads again when maintenance ends", async () => {
+    maintenance = true;
+    let locked = true;
+    aboutResult = () => {
+      if (locked) throw { kind: "maintenance" };
+      return { version: "0.3.0", build_channel: "release", schema_version: 9 };
+    };
+    renderSettings(<SettingsApp />);
+    expect(await screen.findByText("Maintenance en cours")).toBeInTheDocument();
+    expect(screen.queryByText("Impossible d’afficher cette section")).toBeNull();
+    locked = false;
+    maintenance = false;
+    await act(() => events.maintenanceChanged.emit({ active: false }));
+    expect(await screen.findByText("Version 0.3.0")).toBeInTheDocument();
+  });
+});
+
+describe("SettingsApp: maintenance banner", () => {
+  it("shows when maintenance is already on at mount, announced politely, over any section", async () => {
+    maintenance = true;
+    renderSettings(<SettingsApp />);
+    const banner = (await screen.findByText("Maintenance en cours")).closest("[role=status]");
+    expect(banner).toHaveTextContent("Maintenance en cours");
+    expect(banner).toHaveTextContent("Les réglages sont en lecture seule");
+    expect(banner).toHaveAttribute("aria-live", "polite");
+    expect(screen.getAllByRole("tab")).toHaveLength(10);
+  });
+
+  it("follows maintenance-changed: on, then a success banner for 4 s, then nothing", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderSettings(<SettingsApp />);
+    await waitFor(() => expect(calls).toContain("maintenance_status"));
+    expect(screen.queryByText("Maintenance en cours")).toBeNull();
+    await act(() => events.maintenanceChanged.emit({ active: true }));
+    expect(await screen.findByText("Maintenance en cours")).toBeInTheDocument();
+    await act(() => events.maintenanceChanged.emit({ active: false }));
+    expect(await screen.findByText("Maintenance terminée")).toBeInTheDocument();
+    expect(screen.getByText("Vous pouvez de nouveau modifier les réglages.")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(ENDED_BANNER_MS + 10));
+    expect(screen.queryByText("Maintenance terminée")).toBeNull();
+  });
+
+  it("stays silent when maintenance_status fails", async () => {
+    mockIPC(
+      (cmd) => {
+        if (cmd === "settings_get") return { "ui.settings_section": "general" };
+        if (cmd === "maintenance_status") throw { kind: "internal" };
+      },
+      { shouldMockEvents: true },
+    );
+    renderSettings(<SettingsApp />);
+    await screen.findByText("Disponible dans une prochaine version");
+    expect(screen.queryByText("Maintenance en cours")).toBeNull();
+  });
+});

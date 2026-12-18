@@ -1,5 +1,5 @@
 import { Outlet, useNavigate, useRouter } from "@tanstack/react-router";
-import { type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
@@ -12,6 +12,7 @@ import { dispatchShortcut, useShortcutHandler, useShortcutListener } from "../sh
 import { SearchPalette, ShortcutsHelp, useShellDialog } from "./dialogs";
 import { Sidebar } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
+import { useWindowInactiveAttribute } from "./windowInactive";
 
 /** Below this window width the sidebar is shown collapsed whatever the setting says (px, never rem). */
 export const NARROW_BREAKPOINT_PX = 1100;
@@ -29,22 +30,6 @@ const subscribeResize = subscribeTo(["resize"]);
 
 function useNarrowWindow(): boolean {
   return useSyncExternalStore(subscribeResize, () => window.innerWidth < NARROW_BREAKPOINT_PX);
-}
-
-/** Marks `ref`'s element `data-window-inactive` while the window is in the background; no React state, no re-render. */
-function useWindowInactiveAttribute(ref: RefObject<HTMLElement | null>): void {
-  useEffect(() => {
-    const update = () => {
-      if (ref.current) ref.current.toggleAttribute("data-window-inactive", !document.hasFocus());
-    };
-    update();
-    window.addEventListener("focus", update);
-    window.addEventListener("blur", update);
-    return () => {
-      window.removeEventListener("focus", update);
-      window.removeEventListener("blur", update);
-    };
-  }, [ref]);
 }
 
 /** `menu_action` from the native menu runs the same registry action as the keystroke. */
