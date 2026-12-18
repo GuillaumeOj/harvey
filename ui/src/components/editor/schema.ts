@@ -4,7 +4,7 @@
  * break: no menu, paste or drop can create one. Inline: styled text and link; `mention` / `date` come with #51
  * through `createHarveySchema({ inlineContentSpecs })`.
  *
- * The code block's syntax highlighting (`@blocknote/code-block`, Shiki) is not imported here: `loadCodeHighlighting`
+ * The code block's syntax highlighting (Shiki, `code-highlighter.ts`) is not imported here: `loadCodeHighlighting`
  * registers it on an editor on demand, so it stays out of the main chunk (ADR-006 Performance).
  */
 import {
@@ -178,14 +178,23 @@ export type HarveyPartialBlock = typeof harveySchema.PartialBlock;
 export type EditorDocument = HarveyBlock[];
 
 /**
- * Registers `@blocknote/code-block`'s syntax highlighter on `editor`, loading Shiki on first use (its grammars load
- * per language after that). Resolves once registered; safe to call more than once.
+ * Registers Harvey's syntax highlighter (`code-highlighter.ts`) on `editor`, loading Shiki on first use (its grammars
+ * load per language after that). Resolves once registered; safe to call more than once.
  */
 export async function loadCodeHighlighting(editor: Pick<HarveyEditor, "registerExtension">): Promise<void> {
-  const { syntaxHighlighter } = await import("@blocknote/code-block");
+  const { harveySyntaxHighlighter } = await import("./code-highlighter");
   if (highlighted.has(editor)) return;
   highlighted.add(editor);
-  editor.registerExtension(syntaxHighlighter);
+  editor.registerExtension(harveySyntaxHighlighter);
+}
+
+/** True when `blocks` (or any of their children) hold a code block: the editor then needs the highlighter. */
+export function hasCodeBlock(blocks: readonly { type: string; children?: readonly unknown[] }[]): boolean {
+  return blocks.some(
+    (block) =>
+      block.type === "codeBlock" ||
+      hasCodeBlock((block.children ?? []) as readonly { type: string; children?: readonly unknown[] }[]),
+  );
 }
 
 const highlighted = new WeakSet<object>();
