@@ -72,6 +72,18 @@ describe("LinkPopover", () => {
     cleanup();
   });
 
+  it("⌘K in a code block opens nothing, and the shortcut stays inside the editor", async () => {
+    const code = [
+      { id: "c", type: "codeBlock", props: {}, content: [text("let x")], children: [] },
+    ] as unknown as EditorDocument;
+    const { cmdK, select, global, cleanup } = await setup(code);
+    select(4);
+    cmdK();
+    expect(screen.queryByRole("dialog", { name: "Lien" })).toBeNull();
+    expect(global).not.toHaveBeenCalled();
+    cleanup();
+  });
+
   it("keeps the selected text marked while it is open, and only then", async () => {
     const { cmdK, select, box, cleanup } = await setup(plain);
     select(4, 7);

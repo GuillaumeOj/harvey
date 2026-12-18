@@ -138,6 +138,13 @@ export const createCalloutBlock = createBlockSpec(
           }),
         );
         editor.updateBlock(block, { props: { variant } });
+        // The update drew a new block: the button that had the focus left the document with the old one. Put the focus
+        // on the new button, so a keyboard user stays on the callout instead of falling back to the page.
+        const blockId = block.id;
+        const next = Array.from(editor.prosemirrorView?.dom.querySelectorAll<HTMLElement>("[data-id]") ?? []).find(
+          (el) => el.getAttribute("data-id") === blockId && el.querySelector(`.${CALLOUT_CLASS}-icon`),
+        );
+        next?.querySelector<HTMLElement>(`.${CALLOUT_CLASS}-icon`)?.focus();
       };
       const open = () => {
         if (menu || !editor.isEditable) return;

@@ -85,6 +85,14 @@ describe("callout block", () => {
     expect(callout().dataset.variant).toBe("error");
   });
 
+  it("choosing a variant leaves the focus on the callout's (new) button", () => {
+    const { callout, button } = calloutEditor("info");
+    button().click();
+    (callout().querySelector("[data-variant=error]") as HTMLElement).click();
+    expect(button().getAttribute("aria-label")).toContain("Erreur");
+    expect(document.activeElement).toBe(button());
+  });
+
   it("choosing the current variant changes nothing and announces nothing", () => {
     const { editor, dom, callout, button } = calloutEditor("info");
     const heard = vi.fn();
