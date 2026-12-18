@@ -1,5 +1,5 @@
 import { CircleAlert, LoaderCircle } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useModalOpen } from "@/app/shortcuts";
 import {
   AlertDialog,
@@ -53,6 +53,7 @@ export function ConfirmDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
+  const typedId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
   const typedRequired = confirmText !== undefined;
@@ -116,9 +117,9 @@ export function ConfirmDialog({
         </AlertDialogDescription>
         {typedRequired && (
           <div className="flex flex-col gap-1">
-            <Label htmlFor="confirm-typed">{t("confirm.typed.label", { text: confirmText })}</Label>
+            <Label htmlFor={typedId}>{t("confirm.typed.label", { text: confirmText })}</Label>
             <Input
-              id="confirm-typed"
+              id={typedId}
               ref={fieldRef}
               value={typed}
               autoComplete="off"

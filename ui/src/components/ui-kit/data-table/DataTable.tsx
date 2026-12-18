@@ -6,7 +6,7 @@ import { type MessageKey, t, tn } from "@/i18n";
 import { SECONDARY_BUTTON } from "../buttons";
 import { BulkActionBar } from "./BulkActionBar";
 import { FilterChips, FilterPopover } from "./filters";
-import { isFilterActive, nextSort, sameSort } from "./model";
+import { isFilterActive, sameSort } from "./model";
 import { type GridApi, TableGrid } from "./TableGrid";
 import { TableToolbar } from "./TableToolbar";
 import type { ColumnDef, DataTableProps, FilterValue, TableQuery } from "./types";
@@ -134,8 +134,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
   };
 
   const onSort = (columnId: string) => {
-    const next = nextSort(query.sort, columnId, defaultSort);
-    model.setSort(next);
+    const next = model.toggleSort(columnId);
     const column = columns.find((c) => c.id === next?.column);
     setAnnouncement(
       next === null || column === undefined || sameSort(next, defaultSort)

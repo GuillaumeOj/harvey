@@ -1,7 +1,7 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { TableSort } from "@/bindings";
-import { settingQuery, settingQueryKey, useSetting, useUpdateSetting } from "@/lib/settings";
+import { settingQuery, settingQueryKey, useUpdateSetting } from "@/lib/settings";
 import { sameSort } from "./model";
 import type { TableSortState } from "./types";
 
@@ -37,7 +37,8 @@ export function useTableSort(
     if (bad !== undefined) throw new Error(`DataTable view/column id "${bad}" must match ${VALID_ID} to be persisted`);
   }
   const client = useQueryClient();
-  const setting = useSetting(KEY);
+  // Only a persisted view reads the stored map: a table without `viewId` asks the backend for nothing.
+  const setting = useQuery({ ...settingQuery(KEY), enabled: viewId !== undefined });
   const update = useUpdateSetting();
   // The sort the user chose this session wins over the stored one: persisting is best effort.
   const [local, setLocal] = useState<TableSortState>(fallback);
