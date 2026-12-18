@@ -287,7 +287,7 @@ One file per window in `crates/harvey-app/capabilities/` (`main.json` today; `se
 1. Each file has exactly one window label, no glob, and no `remote` or `webviews` key. No two files share a label.
    Capability files are top-level `.json` files only (Tauri also loads `toml` and subfolders; the test refuses them).
 2. Permissions are `allow-<command>` or one of `ALLOWED_CORE_PERMISSIONS` (today `core:event:allow-listen`,
-   `core:event:allow-unlisten` and `core:window:allow-start-dragging`). Any other `core:*`, plugin permissions, `deny-*` and unknown identifiers fail.
+   `core:event:allow-unlisten`, `core:window:allow-start-dragging` and `core:window:allow-internal-toggle-maximize`). Any other `core:*`, plugin permissions, `deny-*` and unknown identifiers fail.
    Widening the list is a reviewed change. There are no `tauri-plugin-*` crates.
 3. Every command is granted in exactly one file, and every `allow-*` names a command in `COMMANDS`.
 4. A `<window>__<base>` wrapper is granted only in the file of window `<window>`, and `<base>` exists.
