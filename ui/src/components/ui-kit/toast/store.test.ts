@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IpcError } from "@/lib/ipc";
-import { getToasts, resetToasts, runUndo, subscribe, toast, toastUndo } from "./store";
+import { getToasts, pauseToasts, resetToasts, resumeToasts, runUndo, subscribe, toast, toastUndo } from "./store";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -113,5 +113,48 @@ describe("runUndo", () => {
     await runUndo(id);
     await runUndo("missing");
     expect(messages()).toEqual(["x"]);
+  });
+});
+
+describe("countdown", () => {
+  it("closes a toast after its duration", () => {
+    toast.success("a");
+    vi.advanceTimersByTime(3999);
+    expect(getToasts()).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(getToasts()).toHaveLength(0);
+  });
+
+  it("pauses every toast, keeps the time left, and resumes", () => {
+    toast.success("a");
+    vi.advanceTimersByTime(3000);
+    toast.error("b");
+    pauseToasts();
+    pauseToasts();
+    vi.advanceTimersByTime(60_000);
+    expect(getToasts()).toHaveLength(2);
+    resumeToasts();
+    resumeToasts();
+    vi.advanceTimersByTime(1000);
+    expect(messages()).toEqual(["b"]);
+    vi.advanceTimersByTime(7000);
+    expect(getToasts()).toHaveLength(0);
+  });
+
+  it("a toast raised while paused starts only on resume", () => {
+    pauseToasts();
+    toast.info("a");
+    vi.advanceTimersByTime(10_000);
+    expect(getToasts()).toHaveLength(1);
+    resumeToasts();
+    vi.advanceTimersByTime(4000);
+    expect(getToasts()).toHaveLength(0);
+  });
+
+  it("an undone toast never fires its timer again", async () => {
+    const id = toastUndo({ message: "m", onUndo: () => undefined });
+    await runUndo(id);
+    vi.advanceTimersByTime(10_000);
+    expect(messages()).toEqual([]);
   });
 });

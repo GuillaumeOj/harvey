@@ -25,12 +25,53 @@ interface Entry extends ToastItem {
   undoneMessage?: string;
 }
 
+/** Time left of each toast and, while running, when its timer fires; the store dismisses a toast when it ends. */
+const timers = new Map<
+  string,
+  { remaining: number; startedAt: number | null; handle?: ReturnType<typeof setTimeout> }
+>();
+let paused = false;
+
 let entries: Entry[] = []; // oldest first
 let snapshot: readonly ToastItem[] = [];
 let nextId = 0;
 const listeners = new Set<() => void>();
 
+function startTimer(id: string): void {
+  const timer = timers.get(id);
+  if (!timer) return;
+  timer.startedAt = Date.now();
+  timer.handle = setTimeout(() => dismiss(id), timer.remaining);
+}
+
+function stopTimer(id: string): void {
+  const timer = timers.get(id);
+  if (!timer || timer.startedAt === null) return;
+  clearTimeout(timer.handle);
+  timer.remaining = Math.max(0, timer.remaining - (Date.now() - timer.startedAt));
+  timer.startedAt = null;
+}
+
+/** Hover, focus or a background window freezes the countdown of every toast; the time left is kept. */
+export function pauseToasts(): void {
+  if (paused) return;
+  paused = true;
+  for (const id of timers.keys()) stopTimer(id);
+}
+
+export function resumeToasts(): void {
+  if (!paused) return;
+  paused = false;
+  for (const id of timers.keys()) startTimer(id);
+}
+
 function publish(next: Entry[]): void {
+  for (const id of timers.keys()) {
+    if (!next.some((entry) => entry.id === id)) {
+      stopTimer(id);
+      timers.delete(id);
+    }
+  }
   entries = next;
   snapshot = [...next].reverse().map(({ createdAt: _c, undoneMessage: _u, ...item }) => item);
   for (const listener of listeners) listener();
@@ -49,6 +90,7 @@ export function getToasts(): readonly ToastItem[] {
 /** Test helper: forgets every toast and listener-visible state. */
 export function resetToasts(): void {
   nextId = 0;
+  paused = false;
   publish([]);
 }
 
@@ -78,7 +120,9 @@ function add(kind: ToastKind, message: string, extra: Partial<Entry> = {}): stri
     createdAt: now,
     ...extra,
   };
+  timers.set(entry.id, { remaining: entry.durationMs, startedAt: null });
   publish(evictFor([...entries, entry]));
+  if (timers.has(entry.id) && !paused) startTimer(entry.id);
   return entry.id;
 }
 
