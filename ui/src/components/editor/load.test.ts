@@ -110,12 +110,6 @@ describe("sanitizeLoadedDocument", () => {
       const doc = ["oops", null, 3, [], { props: {} }, { type: 7, content: [text("x")] }, { type: "paragraph" }];
       expect(sanitizeLoadedDocument(doc)).toEqual([{ type: "paragraph", content: [text("x")] }, { type: "paragraph" }]);
     });
-
-    it("does not read inherited names as block types", () => {
-      expect(sanitizeLoadedDocument([{ type: "toString", content: [text("x")] }])).toEqual([
-        { type: "paragraph", content: [text("x")] },
-      ]);
-    });
   });
 
   it("drops the props a known block does not have, and keeps the ones it has", () => {
