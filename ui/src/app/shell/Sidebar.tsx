@@ -107,8 +107,9 @@ export function Sidebar({ collapsed, overlay, onNavigate, ref }: SidebarProps) {
   return (
     <div
       className={cn(
-        "relative h-full shrink-0 transition-[width] duration-(--duree) ease-out",
-        collapsed ? "w-(--coque-barre-laterale-largeur-repliee)" : "w-(--coque-barre-laterale-largeur)",
+        // Expanded: spans the toolbar's row too. Collapsed: the rail starts under the full-width toolbar.
+        "relative col-start-1 min-h-0",
+        collapsed ? "row-start-2" : "row-span-2 row-start-1",
       )}
     >
       <div
@@ -122,14 +123,17 @@ export function Sidebar({ collapsed, overlay, onNavigate, ref }: SidebarProps) {
             : "w-full bg-translucide-barre-laterale reduced-transparency:bg-sidebar",
         )}
       >
-        {/* Traffic lights sit here (native, x 16 → 68); the wordmark only when expanded in place. */}
-        <div data-tauri-drag-region className="flex h-(--coque-barre-outils-hauteur) shrink-0 items-center pl-[84px]">
-          {!collapsed && (
-            <span aria-hidden="true" className="titre-carte truncate text-marque-primaire">
-              {t("nav.brand")}
-            </span>
-          )}
-        </div>
+        {/* Expanded or overlay: the traffic lights sit here (native, x 16 → 68); the wordmark only when expanded in
+            place. The collapsed rail has no header: the toolbar above it carries the window controls. */}
+        {(!collapsed || overlay) && (
+          <div data-tauri-drag-region className="flex h-(--coque-barre-outils-hauteur) shrink-0 items-center pl-[84px]">
+            {!collapsed && (
+              <span aria-hidden="true" className="titre-carte truncate text-marque-primaire">
+                {t("nav.brand")}
+              </span>
+            )}
+          </div>
+        )}
         <nav aria-label={t("a11y.nav_main")} className="flex min-h-0 flex-1 flex-col">
           {/* The inset is padding inside the scroll box, so the focus ring is not clipped by overflow. */}
           <ul className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-2 pb-1">

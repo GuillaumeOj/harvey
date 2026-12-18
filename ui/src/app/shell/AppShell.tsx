@@ -5,6 +5,7 @@ import { t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
 import { events, listenWhileActive } from "@/lib/ipc";
 import { useSetting, useUpdateSetting } from "@/lib/settings";
+import { cn } from "@/lib/utils";
 import { NAV_ITEMS, type NavItem } from "../nav";
 import { openSettings } from "../settingsWindow";
 import { dispatchShortcut, useShortcutHandler, useShortcutListener } from "../shortcuts";
@@ -147,7 +148,18 @@ export function AppShell() {
 
   return (
     <TooltipProvider>
-      <div ref={shellRef} data-app-shell className="flex h-screen overflow-hidden text-foreground">
+      {/* Two rows (toolbar, then sidebar rail + page). Expanded, the sidebar spans both rows; collapsed, the toolbar
+          spans both columns so the traffic lights sit on its background only (design/README.md « Collapsed layout »). */}
+      <div
+        ref={shellRef}
+        data-app-shell
+        className={cn(
+          "grid h-screen grid-rows-[var(--coque-barre-outils-hauteur)_minmax(0,1fr)] overflow-hidden bg-background text-foreground transition-[grid-template-columns] duration-(--duree) ease-out",
+          sidebar.collapsed
+            ? "grid-cols-[var(--coque-barre-laterale-largeur-repliee)_minmax(0,1fr)]"
+            : "grid-cols-[var(--coque-barre-laterale-largeur)_minmax(0,1fr)]",
+        )}
+      >
         {/* Shown at x 84, right of the native traffic lights (x 16 → 68) that would otherwise cover its label. */}
         <button
           type="button"
@@ -170,12 +182,10 @@ export function AppShell() {
             className="fixed inset-y-0 right-0 left-(--coque-barre-laterale-largeur) z-20 bg-translucide-voile"
           />
         )}
-        <div className="flex min-w-0 flex-1 flex-col bg-background">
-          <Toolbar sidebar={sidebar} search={search} />
-          <main ref={mainRef} aria-label={t("a11y.main")} className="min-h-0 flex-1 overflow-y-auto">
-            <Outlet />
-          </main>
-        </div>
+        <Toolbar sidebar={sidebar} search={search} />
+        <main ref={mainRef} aria-label={t("a11y.main")} className="col-start-2 row-start-2 min-h-0 overflow-y-auto">
+          <Outlet />
+        </main>
         {NAV_ITEMS.map((item) => (
           <GoShortcut key={item.id} item={item} go={go} />
         ))}

@@ -83,9 +83,10 @@ export function Toolbar({ sidebar, search }: { sidebar: SidebarState; search: Sh
       aria-label={t("a11y.toolbar")}
       data-tauri-drag-region
       className={cn(
-        "flex h-(--coque-barre-outils-hauteur) shrink-0 items-center gap-2 border-b border-border bg-background pr-3",
-        // Icons-only sidebar: the wider inset keeps the toggle clear of the traffic lights.
-        sidebar.collapsed ? "pl-6" : "pl-3",
+        "row-start-1 flex min-w-0 items-center gap-2 border-b border-border bg-background pr-3 transition-[padding] duration-(--duree) ease-out",
+        // Icons-only sidebar: the bar spans the window, so the traffic lights (x 16 → 68, not scaled by the text
+        // size, hence px) sit in its leading padding and the toggle starts at x 80.
+        sidebar.collapsed ? "col-span-2 col-start-1 pl-[80px]" : "col-start-2 pl-3",
       )}
     >
       {/* Above the narrow overlay (z-30), so it stays the visible way to close it. */}
