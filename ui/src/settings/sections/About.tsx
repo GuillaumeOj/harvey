@@ -9,7 +9,7 @@ import { showsErrorBlock, useReportMaintenanceRead } from "../loading";
 import { ROW_BASE, SettingGroup } from "../SettingGroup";
 
 /** The `settings_about` result, read once per visit. */
-export const aboutQueryKey = ["settings-about"] as const;
+const aboutQueryKey = ["settings-about"] as const;
 
 function AboutRow({
   label,
