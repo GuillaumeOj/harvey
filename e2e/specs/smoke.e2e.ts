@@ -17,6 +17,9 @@ describe("smoke", () => {
     const heading = $(byRole("heading", "Tableau de bord"));
     await expect(heading).toBeDisplayed();
     expect(await heading.getTagName()).toBe("h1");
-    await expect($("p=Bientôt disponible")).toBeDisplayed();
+    // The kit's EmptyState (#41): its title is the h2 under the page's h1.
+    const placeholder = $(byRole("heading", "Bientôt disponible"));
+    await expect(placeholder).toBeDisplayed();
+    expect(await placeholder.getTagName()).toBe("h2");
   });
 });
