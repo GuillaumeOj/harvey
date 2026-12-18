@@ -108,7 +108,7 @@ function MaintenanceBanner({ phase }: { phase: MaintenancePhase }) {
       )}
     >
       <Icon
-        className={cn(ICON, "mt-0.5", on ? "text-statut-attention" : "text-statut-succes")}
+        className={cn(ICON, "mt-px", on ? "text-statut-attention" : "text-statut-succes")}
         strokeWidth={1.5}
         aria-hidden="true"
       />
@@ -131,14 +131,19 @@ export function SettingsApp() {
   const stored = useSetting("ui.settings_section");
   const update = useUpdateSetting();
   const maintenance = useMaintenance();
-  const selected = sectionById(stored.data);
+  // The pick shows at once and stays even if saving it fails (the stored value rolls back, the list must not).
+  const [picked, setPicked] = useState<SettingsSection | null>(null);
+  const selected = sectionById(picked ?? stored.data);
   useWindowInactiveAttribute(root);
   // Both windows listen: a Device key written by the other window refreshes here (spec decision 12).
   useEntityChangedInvalidation();
 
   const select = useCallback(
     (id: SettingsSection, focus: boolean) => {
-      if (id !== selected.id) update.mutate({ key: "ui.settings_section", value: id });
+      if (id !== selected.id) {
+        setPicked(id);
+        update.mutate({ key: "ui.settings_section", value: id });
+      }
       if (focus) document.getElementById(tabId(id))?.focus();
     },
     [selected.id, update],

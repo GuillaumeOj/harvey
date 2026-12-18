@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 /** The row classes shared by `SettingRow`, the skeleton rows and the read-only rows of À propos. */
 export const ROW_BASE =
-  "flex min-h-(--reglages-ligne-hauteur-min) flex-wrap items-start gap-x-4 px-4 py-(--reglages-ligne-padding-y)";
+  "flex min-h-(--reglages-ligne-hauteur-min) flex-wrap items-start gap-x-4 gap-y-2 px-4 py-(--reglages-ligne-padding-y)";
 
 /** A card of rows with an optional title (an `h2`); a group without a title needs an `ariaLabel`. */
 export function SettingGroup({
@@ -30,7 +30,7 @@ export function SettingGroup({
         role="group"
         aria-labelledby={title ? titleId : undefined}
         aria-label={title ? undefined : ariaLabel}
-        className="divide-y divide-border rounded-(--rayon-moyen) border border-border bg-card"
+        className="@container divide-y divide-border rounded-(--rayon-moyen) border border-border bg-card"
       >
         {children}
       </div>

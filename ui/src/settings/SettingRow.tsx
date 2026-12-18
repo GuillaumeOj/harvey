@@ -165,7 +165,9 @@ export function SettingRow<K extends SettingKey>({
 
   const value = draft ? draft.value : query.data;
   const describedBy = [help ? helpId : null, error ? errorId : null].filter(Boolean).join(" ") || undefined;
-  const offset = controlKind === "toggle" ? "mt-[0.0625rem]" : "mt-[0.3125rem]";
+  // A select or a field drops under its label when the card is narrow (25.5rem): no label offset, full-width left control.
+  const field = controlKind === "field";
+  const offset = field ? "mt-[0.3125rem] @max-[25.5rem]:mt-0" : "mt-[0.0625rem]";
 
   return (
     // Leaving the row clears an error that has been read (ux §3.1).
@@ -176,7 +178,7 @@ export function SettingRow<K extends SettingKey>({
         if (!e.currentTarget.contains(e.relatedTarget)) setError(null);
       }}
     >
-      <div className={cn("min-w-40 flex-1", offset)}>
+      <div className={cn("min-w-40 flex-1", offset, field && "@max-[25.5rem]:basis-full")}>
         <label htmlFor={id} className="corps-fort block text-foreground">
           {label}
         </label>
@@ -186,13 +188,18 @@ export function SettingRow<K extends SettingKey>({
           </p>
         )}
       </div>
-      <div className="ml-auto w-[min(var(--reglages-controle-colonne-min),100%)] min-w-(--reglages-controle-colonne-min) max-w-(--reglages-controle-colonne-max) shrink-0 self-start">
-        <div className="relative flex justify-end">
+      <div
+        className={cn(
+          "ml-auto min-w-[min(var(--reglages-controle-colonne-min),100%)] max-w-(--reglages-controle-colonne-max) shrink-0 self-start",
+          field && "@max-[25.5rem]:ml-0 @max-[25.5rem]:w-full @max-[25.5rem]:max-w-none",
+        )}
+      >
+        <div className={cn("relative flex justify-end", field && "@max-[25.5rem]:justify-start")}>
           {saved && (
             <span
               aria-hidden="true"
               className={cn(
-                "absolute top-0 right-full bottom-0 mr-3 flex items-center gap-1 whitespace-nowrap text-[0.75rem]/[1rem] text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none",
+                "absolute top-0 right-full bottom-0 mr-3 @max-[25.5rem]:top-full @max-[25.5rem]:right-0 @max-[25.5rem]:bottom-auto @max-[25.5rem]:mt-1 @max-[25.5rem]:mr-0 flex items-center gap-1 whitespace-nowrap text-[0.75rem]/[1rem] text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none",
                 saved === "fading" && "opacity-0",
               )}
             >
@@ -230,13 +237,13 @@ export function SkeletonRow() {
   return (
     <div aria-busy="true" className={ROW_BASE}>
       <span className="sr-only">{t("settings.a11y.loading")}</span>
-      <div aria-hidden="true" className="min-w-40 flex-1 space-y-2 py-[0.3125rem]">
+      <div aria-hidden="true" className="min-w-40 flex-1">
         <div className="h-2.5 w-[8.75rem] rounded-full bg-surface-separateur motion-safe:animate-pulse" />
-        <div className="h-2 w-[13.75rem] max-w-full rounded-full bg-surface-separateur motion-safe:animate-pulse" />
+        <div className="mt-2 h-2 w-[13.75rem] max-w-full rounded-full bg-surface-separateur motion-safe:animate-pulse" />
       </div>
       <div
         aria-hidden="true"
-        className="ml-auto mt-[0.5rem] h-2.5 w-24 rounded-full bg-surface-separateur motion-safe:animate-pulse"
+        className="ml-auto h-2.5 w-24 rounded-full bg-surface-separateur motion-safe:animate-pulse"
       />
     </div>
   );

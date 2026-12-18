@@ -4,6 +4,9 @@ import { commands, events, listenWhileActive, unwrap } from "@/lib/ipc";
 /** How long the « Maintenance terminée » banner stays (ux §6.3). */
 export const ENDED_BANNER_MS = 4000;
 
+/** While the banner is on, the state is read again this often. */
+export const RECHECK_MS = 5000;
+
 export type MaintenancePhase = "off" | "on" | "ended";
 
 /**
@@ -34,6 +37,19 @@ export function useMaintenance(): { phase: MaintenancePhase; markActive: () => v
       off();
     };
   }, []);
+
+  // A write refused with `Maintenance` can switch the banner on before any event: until the state reads inactive
+  // again, check it now and then so the banner cannot outlive the maintenance if the event never comes.
+  useEffect(() => {
+    if (phase !== "on") return;
+    const timer = setInterval(() => {
+      unwrap(commands.maintenanceStatus()).then(
+        ({ active }) => active || setPhase((prev) => (prev === "on" ? "ended" : prev)),
+        () => {},
+      );
+    }, RECHECK_MS);
+    return () => clearInterval(timer);
+  }, [phase]);
 
   useEffect(() => {
     if (phase !== "ended") return;

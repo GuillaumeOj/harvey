@@ -55,10 +55,8 @@ export function About() {
   return (
     <div>
       <div className="flex flex-col items-center pt-2 text-center">
-        <picture>
-          <source srcSet={iconDark} media="(prefers-color-scheme: dark)" />
-          <img src={iconLight} alt="" width={96} height={96} className="size-24 rounded-[22%]" />
-        </picture>
+        <img src={iconLight} alt="" width={96} height={96} className="size-24 rounded-[22%] dark:hidden" />
+        <img src={iconDark} alt="" width={96} height={96} className="hidden size-24 rounded-[22%] dark:block" />
         <p className="mt-4 font-lecture text-[1.75rem]/[2.125rem] font-[500] text-foreground">
           {t("settings.about.app_name")}
         </p>

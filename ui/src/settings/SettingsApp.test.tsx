@@ -5,7 +5,7 @@ import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/lib/ipc";
 import { LOADING_DEADLINE_MS } from "./loading";
-import { ENDED_BANNER_MS } from "./maintenance";
+import { ENDED_BANNER_MS, RECHECK_MS } from "./maintenance";
 import { SettingsApp } from "./SettingsApp";
 import { renderSettings } from "./testing";
 
@@ -83,6 +83,21 @@ describe("SettingsApp: navigation", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Sauvegarde" }));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sauvegarde");
     await waitFor(() => expect(writes).toEqual([{ key: "ui.settings_section", value: "backup" }]));
+  });
+
+  it("keeps the section the user picked when saving it fails", async () => {
+    mockIPC(
+      (cmd) => {
+        if (cmd === "settings_get") return { "ui.settings_section": "general" };
+        if (cmd === "settings_update") throw { kind: "storage" };
+        if (cmd === "maintenance_status") return { active: false };
+      },
+      { shouldMockEvents: true },
+    );
+    renderSettings(<SettingsApp />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Sauvegarde" }));
+    await waitFor(() => expect(selectedTab()).toHaveTextContent("Sauvegarde"));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sauvegarde");
   });
 
   it("falls back to Général when the stored section is unknown", async () => {
@@ -255,6 +270,18 @@ describe("SettingsApp: maintenance banner", () => {
     expect(screen.getByText("Vous pouvez de nouveau modifier les réglages.")).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(ENDED_BANNER_MS + 10));
     expect(screen.queryByText("Maintenance terminée")).toBeNull();
+  });
+
+  it("checks the state again while the banner is on, so a banner raised by a refused write ends", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderSettings(<SettingsApp />);
+    await waitFor(() => expect(calls).toContain("maintenance_status"));
+    maintenance = true;
+    await act(() => events.maintenanceChanged.emit({ active: true }));
+    await screen.findByText("Maintenance en cours");
+    maintenance = false; // the event never comes
+    await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS + 10));
+    expect(await screen.findByText("Maintenance terminée")).toBeInTheDocument();
   });
 
   it("stays silent when maintenance_status fails", async () => {
