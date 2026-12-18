@@ -1,7 +1,8 @@
 /*
  * The editor's theme (spec §3.17, design/ui-notes.md): BlockNote's shadcn variant mapped to Harvey's brand tokens.
  * Only token variables: the few fixed widths and sizes below are declared once as editor-local properties. Light and
- * dark come from tokens.css (data-theme on <html>, else the OS), nothing here switches mode.
+ * dark come from tokens.css (data-theme on <html>, else the OS); the one editor value that differs uses the `dark`
+ * variant of globals.css, never its own selectors.
  *
  * Imported by `styles/app.css` (a Tailwind root), so `@apply` and `@source` work here.
  */
@@ -30,16 +31,14 @@
   /* Control borders and the selection fill: brand tokens (task 649). */
   --editor-bordure-controle: var(--surface-bordure-controle);
   --editor-selection: var(--marque-selection);
+  /* Lucide chevrons for CSS masks (the toggle, the code language chip, the colour button). */
+  --editor-icone-chevron-droite: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+  --editor-icone-chevron-bas: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   /* « Gris » background: the separator, which is 1.1:1 on the dark surface (invisible); the border tone there. */
   --editor-gris-fond: var(--surface-separateur);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  @variant dark {
     --editor-gris-fond: var(--surface-bordure);
   }
-}
-[data-theme="dark"] {
-  --editor-gris-fond: var(--surface-bordure);
 }
 
 /* BlockNote's variables, from the tokens. `:root` beats `.bn-root[data-color-scheme=dark]` from BlockNote. */
@@ -205,13 +204,14 @@
     @apply note-titre;
     margin-top: calc(var(--espace-6) - var(--espace-1));
   }
+  &:is([data-level="2"], [data-level="3"]) {
+    margin-top: calc(var(--espace-4) - var(--espace-1));
+  }
   &[data-level="2"] {
     @apply note-titre-2;
-    margin-top: calc(var(--espace-4) - var(--espace-1));
   }
   &[data-level="3"] {
     @apply note-titre-3;
-    margin-top: calc(var(--espace-4) - var(--espace-1));
   }
 }
 /* Nothing above the document's first block. */
@@ -262,9 +262,7 @@
     width: var(--espace-4);
     height: var(--espace-4);
     background: currentColor;
-    mask:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E")
-      center / contain no-repeat;
+    mask: var(--editor-icone-chevron-droite) center / contain no-repeat;
   }
   &:hover {
     background: var(--surface-separateur);
@@ -366,9 +364,7 @@
     height: var(--espace-3);
     background: currentColor;
     pointer-events: none;
-    mask:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
-      center / contain no-repeat;
+    mask: var(--editor-icone-chevron-bas) center / contain no-repeat;
   }
   --shiki-foreground: var(--texte-principal);
   --shiki-token-keyword: var(--liste-indigo);
@@ -391,13 +387,13 @@
     background: none;
     color: var(--texte-secondaire);
     border-radius: var(--rayon-petit);
-  }
-  & > div > select:hover {
-    background: var(--marque-accent-teinte);
-  }
-  & > div > select:focus-visible {
-    /* biome-ignore lint/complexity/noImportantStyles: BlockNote sets `outline: none !important` on the select */
-    outline: var(--editor-trait-anneau) solid var(--ring) !important;
+    &:hover {
+      background: var(--marque-accent-teinte);
+    }
+    &:focus-visible {
+      /* biome-ignore lint/complexity/noImportantStyles: BlockNote sets `outline: none !important` on the select */
+      outline: var(--editor-trait-anneau) solid var(--ring) !important;
+    }
   }
 }
 
@@ -751,9 +747,7 @@
     width: var(--espace-3);
     height: var(--espace-3);
     background: var(--texte-secondaire);
-    mask:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
-      center / contain no-repeat;
+    mask: var(--editor-icone-chevron-bas) center / contain no-repeat;
   }
   & button:hover {
     background: var(--marque-accent-teinte);
