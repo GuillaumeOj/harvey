@@ -1,8 +1,8 @@
 //! `settings_get` / `settings_update`: the `Ui` settings of the typed registry (#37, FR-142). Keys and JSON values
 //! only, no path crosses IPC; `Internal` keys are refused by the service.
 //!
-//! The two commands sit in `capabilities/main.json` for now. TODO(#42): move them to the settings window capability
-//! (and add a `main__…` wrapper with `window_alias!` if the main window still needs one).
+//! The commands belong to the settings window (`capabilities/settings.json`). The main window still reads and writes
+//! `ui.sidebar_collapsed`, so it gets the WS3 wrappers `main__settings_get` / `main__settings_update`.
 
 use harvey_core::settings::{Scope, SettingsService, SettingsValues};
 use harvey_core::{CoreError, Ctx};
@@ -10,6 +10,7 @@ use serde_json::Value;
 use tauri::{AppHandle, State};
 use tauri_specta::Event;
 
+use super::alias::window_alias;
 use crate::error::AppError;
 use crate::events::{EntityChanged, EntitySource};
 use crate::startup::Startup;
@@ -55,6 +56,16 @@ pub async fn settings_update(
     .await
     .map_err(Into::into)
 }
+
+window_alias!(
+    main,
+    async settings_get(startup: State<'_, Startup>, keys: Option<Vec<String>>) -> Result<SettingsValues, AppError>
+);
+
+window_alias!(
+    main,
+    async settings_update(app: AppHandle, startup: State<'_, Startup>, key: String, value: JsonValue) -> Result<(), AppError>
+);
 
 async fn get(
     service: &SettingsService,
@@ -178,7 +189,11 @@ mod tests {
         let values = get(&production(), &env.ctx, None).await.unwrap();
         assert_eq!(
             serde_json::to_value(values).unwrap(),
-            json!({ "widget.reference_only": true, "ui.sidebar_collapsed": false })
+            json!({
+                "widget.reference_only": true,
+                "ui.sidebar_collapsed": false,
+                "ui.settings_section": "general"
+            })
         );
     }
 

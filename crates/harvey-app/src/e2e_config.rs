@@ -92,8 +92,10 @@ mod tests {
         );
         assert_eq!(overlay["productName"], "Harvey E2E");
         let windows = overlay["app"]["windows"].as_array().unwrap();
-        assert_eq!(windows.len(), 1);
+        assert_eq!(windows.len(), 2);
         assert_eq!(windows[0]["label"], crate::MAIN_WINDOW);
+        assert_eq!(windows[1]["label"], crate::settings_window::SETTINGS_WINDOW);
+        assert_eq!(windows[1]["url"], "settings.html");
         assert_eq!(
             windows[0]["title"], "Harvey",
             "the smoke spec asserts this title"

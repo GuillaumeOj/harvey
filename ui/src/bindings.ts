@@ -26,6 +26,14 @@ export const commands = {
 	 *  `entity_changed` here so every window refreshes.
 	 */
 	settingsUpdate: (key: string, value: JsonValue, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings_update", { key, value }, options)),
+	mainSettingsGet: (keys: string[] | null, options?: InvokeOptions) => typedError<SettingsValues_Serialize, AppError>(__TAURI_INVOKE("main__settings_get", { keys }, options)),
+	mainSettingsUpdate: (key: string, value: JsonValue, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("main__settings_update", { key, value }, options)),
+	/**  Opens the settings window, or brings it to the front (single instance). The menu item calls the same function. */
+	settingsWindowOpen: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings_window_open", undefined, options)),
+	/**  Version, build channel and schema version. Waits for startup like the other service commands. */
+	settingsAbout: (options?: InvokeOptions) => typedError<AboutInfo, AppError>(__TAURI_INVOKE("settings_about", undefined, options)),
+	/**  Whether a migration or a restore holds the database. */
+	maintenanceStatus: (options?: InvokeOptions) => typedError<MaintenanceState, AppError>(__TAURI_INVOKE("maintenance_status", undefined, options)),
 	/**  The values of `list` by position, inactive ones included. */
 	refList: (list: RefList, options?: InvokeOptions) => typedError<RefValue_Serialize[], AppError>(__TAURI_INVOKE("ref_list", { list }, options)),
 	/**  Adds a value at the end of its list. */
@@ -43,10 +51,20 @@ export const commands = {
 /** Events */
 export const events = {
 	entityChanged: makeEvent<EntityChanged, EntityChanged>("entity-changed"),
+	maintenanceChanged: makeEvent<MaintenanceChanged, MaintenanceChanged>("maintenance-changed"),
 	menuAction: makeEvent<MenuAction, MenuAction>("menu-action"),
 };
 
 /* Types */
+/**  What the À propos section shows. */
+export type AboutInfo = {
+	/**  The package version, e.g. `0.1.0`. */
+	version: string,
+	build_channel: BuildChannel,
+	/**  `PRAGMA user_version` of the open database. */
+	schema_version: number,
+};
+
 /**  Every command error. Tagged on `kind`; `field`, `key` and `resource` are identifiers, never user values. */
 export type AppError = { kind: "not_found" } | { kind: "validation"; field: string; key: string } | { kind: "conflict"; key: string } | { kind: "permission_denied"; resource: string } | { kind: "calendar_unavailable" } | { kind: "maintenance" } | { kind: "schema_mismatch" } | 
 /**  A database migration failed and was rolled back (or its snapshot failed): the app cannot start. */
@@ -84,6 +102,17 @@ export type EntitySource = "app" | "mcp" | "widget";
  */
 export type JsonValue = unknown;
 
+/**  The maintenance state changed. The payload is the new [`MaintenanceState`], flat (`{ active }`). */
+export type MaintenanceChanged = MaintenanceState;
+
+/**
+ *  Whether the database is in maintenance (a migration or a restore holds the lock). Same shape as the
+ *  `maintenance_status` result.
+ */
+export type MaintenanceState = {
+	active: boolean,
+};
+
 /**  A custom native menu item was chosen (click or accelerator). Emitted to the `main` window only. */
 export type MenuAction = {
 	action: MenuActionKind,
@@ -97,8 +126,6 @@ export type MenuActionKind =
 "new" | 
 /**  ⌘T */
 "timer_toggle" | 
-/**  ⌘, */
-"settings" | 
 /**  ⌘F */
 "filter" | 
 /**  ⌃⌘S */
@@ -315,6 +342,32 @@ export type RefValue_Serialize = {
 	in_use: boolean,
 };
 
+/**
+ *  A section of the settings window, in display order (the settings webview's registry has one entry per variant,
+ *  in the same order).
+ */
+export type SettingsSection = 
+/**  Général. */
+"general" | 
+/**  Listes de référence. */
+"reference_lists" | 
+/**  Numérotation. */
+"numbering" | 
+/**  Agenda & rappels. */
+"calendar" | 
+/**  Temps & facturation. */
+"time_billing" | 
+/**  Sauvegarde. */
+"backup" | 
+/**  Connecteur Claude. */
+"claude_connector" | 
+/**  Widget & barre de menus. */
+"widget_menu_bar" | 
+/**  Démarrage. */
+"startup" | 
+/**  À propos. */
+"about";
+
 /**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
 export type SettingsValues = SettingsValues_Serialize | SettingsValues_Deserialize;
 
@@ -324,6 +377,8 @@ export type SettingsValues_Deserialize = {
 	"widget.reference_only"?: boolean | null,
 	/**  The main window's sidebar is collapsed (device-local, FR-142). */
 	"ui.sidebar_collapsed"?: boolean | null,
+	/**  The last section shown in the settings window (device-local). */
+	"ui.settings_section"?: SettingsSection | null,
 };
 
 /**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
@@ -332,6 +387,8 @@ export type SettingsValues_Serialize = {
 	"widget.reference_only"?: boolean,
 	/**  The main window's sidebar is collapsed (device-local, FR-142). */
 	"ui.sidebar_collapsed"?: boolean,
+	/**  The last section shown in the settings window (device-local). */
+	"ui.settings_section"?: SettingsSection,
 };
 
 /* Tauri Specta runtime */
