@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { type FieldValues, useController, useFormContext } from "react-hook-form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { t } from "@/i18n";
@@ -8,15 +9,20 @@ export interface SelectOption {
   label: string;
 }
 
-function SelectControl({ name, options }: { name: string; options: readonly SelectOption[] }) {
+interface ListSelectProps {
+  name: string;
+  options: readonly { value: string; content: ReactNode }[];
+}
+
+/** The select both `SelectField` and `RefValuePicker` draw: a form-kit trigger wired to the enclosing `Field`. */
+export function ListSelect({ name, options }: ListSelectProps) {
   const { control } = useFormContext<FieldValues>();
   const { field } = useController({ control, name });
   const { id, disabled, readOnly, ...attrs } = useFieldControl();
   const empty = options.length === 0;
-  const value = typeof field.value === "string" ? field.value : "";
   return (
     <Select
-      value={value}
+      value={typeof field.value === "string" ? field.value : ""}
       onValueChange={(next) => field.onChange(next)}
       disabled={disabled || empty || readOnly}
       name={field.name}
@@ -35,7 +41,7 @@ function SelectControl({ name, options }: { name: string; options: readonly Sele
       <SelectContent>
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value}>
-            {option.label}
+            {option.content}
           </SelectItem>
         ))}
       </SelectContent>
@@ -47,7 +53,7 @@ function SelectControl({ name, options }: { name: string; options: readonly Sele
 export function SelectField({ options, ...base }: FieldBase & { options: readonly SelectOption[] }) {
   return (
     <Field {...base}>
-      <SelectControl name={base.name} options={options} />
+      <ListSelect name={base.name} options={options.map((o) => ({ value: o.value, content: o.label }))} />
     </Field>
   );
 }

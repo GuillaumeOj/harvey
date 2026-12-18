@@ -1,11 +1,11 @@
 import { useEffect } from "react";
 import { type FieldValues, useController, useFormContext } from "react-hook-form";
 import type { RefColor, RefValue } from "@/bindings";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { LIST_PALETTE } from "../listPalette";
-import { Field, type FieldBase, useFieldControl } from "./Field";
+import { Field, type FieldBase } from "./Field";
+import { ListSelect } from "./SelectField";
 
 /** The colour dot and the label of a list value; a deactivated one says so. */
 function Chip({ color, label, inactive }: { color: RefColor; label: string; inactive: boolean }) {
@@ -29,7 +29,6 @@ function PickerControl({
 }) {
   const { control, resetField } = useFormContext<FieldValues>();
   const { field } = useController({ control, name });
-  const { id, disabled, readOnly, ...attrs } = useFieldControl();
   const current = typeof field.value === "string" ? field.value : "";
   const defaultId = values.find((v) => v.is_default && v.active)?.id;
 
@@ -42,31 +41,13 @@ function PickerControl({
   // Deactivated values are hidden unless they are the current one, which stays selectable until changed away.
   const offered = values.filter((v) => v.active || v.id === current);
   return (
-    <Select
-      value={current}
-      onValueChange={(next) => field.onChange(next)}
-      disabled={disabled || readOnly || offered.length === 0}
-      name={field.name}
-    >
-      <SelectTrigger
-        id={id}
-        ref={field.ref}
-        onBlur={field.onBlur}
-        aria-invalid={attrs["aria-invalid"]}
-        aria-required={attrs["aria-required"]}
-        aria-describedby={attrs["aria-describedby"]}
-        className={readOnly ? "[&>svg]:hidden" : undefined}
-      >
-        <SelectValue placeholder={offered.length === 0 ? t("form.select.empty") : t("form.select.placeholder")} />
-      </SelectTrigger>
-      <SelectContent>
-        {offered.map((v) => (
-          <SelectItem key={v.id} value={v.id}>
-            <Chip color={v.color} label={v.label} inactive={!v.active} />
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <ListSelect
+      name={name}
+      options={offered.map((v) => ({
+        value: v.id,
+        content: <Chip color={v.color} label={v.label} inactive={!v.active} />,
+      }))}
+    />
   );
 }
 
