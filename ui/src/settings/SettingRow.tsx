@@ -88,6 +88,8 @@ export function SettingRow<K extends SettingKey>({
   });
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  // Counts the user's edits: a save that settles after a newer keystroke must not wipe that keystroke.
+  const edits = useRef(0);
 
   useLoadingDeadline(query.isPending);
 
@@ -108,13 +110,16 @@ export function SettingRow<K extends SettingKey>({
 
   const save = (value: SettingValue<K>) => {
     clearTimeout(timers.current.debounce);
+    const edit = edits.current;
     update.mutate({ key: settingKey, value } as SettingUpdate, {
       onSuccess: () => {
-        setDraft(null);
+        if (edits.current === edit) setDraft(null);
         showSaved();
         announce(t("settings.saved_announce", { label }));
       },
       onError: (failure) => {
+        // A newer edit is still waiting to be saved: it keeps its draft and reports its own outcome.
+        if (edits.current !== edit) return;
         setDraft(null);
         if (failure.error.kind === "maintenance") maintenance.markActive();
         else setError(writeErrorMessage(failure));
@@ -125,6 +130,7 @@ export function SettingRow<K extends SettingKey>({
   const onChange = (value: SettingValue<K>) => {
     setError(null);
     clearSaved();
+    edits.current += 1;
     if (mode === "instant") return save(value);
     setDraft({ value });
     clearTimeout(timers.current.debounce);

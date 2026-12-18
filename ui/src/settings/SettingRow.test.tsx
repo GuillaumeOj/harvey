@@ -108,6 +108,38 @@ describe("SettingRow", () => {
     await waitFor(() => expect(updates).toEqual([{ key: KEY, value: false }]));
   });
 
+  it("keeps an edit made while the previous save is still in flight", async () => {
+    let release: () => void = () => {};
+    mockIPC((cmd, args) => {
+      if (cmd === "settings_get") return { [KEY]: stored };
+      if (cmd === "settings_update") {
+        updates.push(args);
+        stored = (args as { value: boolean }).value;
+        // The first write answers only when released; later ones at once.
+        if (updates.length > 1) return null;
+        return new Promise<null>((resolve) => {
+          release = () => resolve(null);
+        });
+      }
+    });
+    renderSettings(<Row mode="text" />);
+    const box = await screen.findByRole("checkbox");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(box); // draft: on
+    await act(() => vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 1));
+    await waitFor(() => expect(updates).toHaveLength(1));
+    fireEvent.click(box); // draft: off, typed while the first save is in flight
+    await act(async () => release());
+    expect(box).not.toBeChecked(); // the newer draft survived the first save settling
+    await act(() => vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 1));
+    await waitFor(() =>
+      expect(updates).toEqual([
+        { key: KEY, value: true },
+        { key: KEY, value: false },
+      ]),
+    );
+  });
+
   it("maps a validation error to the catalog message, rolls back, and clears it on the next change", async () => {
     renderSettings(<Row />);
     const box = await screen.findByRole("checkbox");

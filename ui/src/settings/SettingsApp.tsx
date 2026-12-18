@@ -162,7 +162,13 @@ export function SettingsApp() {
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (!event.metaKey || !event.shiftKey) return;
-      const step = event.code === "BracketRight" ? 1 : event.code === "BracketLeft" ? -1 : 0;
+      // The character as well as the physical key: on an AZERTY keyboard `]` is not where a QWERTY one has it.
+      const step =
+        event.code === "BracketRight" || event.key === "]" || event.key === "}"
+          ? 1
+          : event.code === "BracketLeft" || event.key === "[" || event.key === "{"
+            ? -1
+            : 0;
       if (step === 0) return;
       event.preventDefault();
       const next = SECTIONS[SECTIONS.findIndex((s) => s.id === selected.id) + step];
