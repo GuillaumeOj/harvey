@@ -12,6 +12,39 @@ const THEMES: { value: ThemeChoice; label: string }[] = [
 
 const COMPACT_TEXT = [{ type: "paragraph", content: [{ type: "text", text: "Contenu en lecture seule", styles: {} }] }];
 
+const VARIANTS = [
+  { value: "compact", label: "compact" },
+  { value: "document", label: "document" },
+] as const;
+
+function Toggles<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <fieldset aria-label={label} className="flex gap-1">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          onClick={() => onChange(option.value)}
+          className="rounded-petit border border-surface-bordure-controle px-3 py-1 corps aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+        >
+          {option.label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 function Case({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
@@ -35,32 +68,8 @@ export function PlaygroundApp() {
     <div className="min-h-screen bg-background p-6 text-foreground">
       <header className="mb-6 flex flex-wrap items-center gap-4">
         <h1 className="titre-section">Éditeur — playground</h1>
-        <fieldset aria-label="Thème" className="flex gap-1">
-          {THEMES.map(({ value, label }) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={theme === value}
-              onClick={() => choose(value)}
-              className="rounded-petit border border-surface-bordure-controle px-3 py-1 corps aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-            >
-              {label}
-            </button>
-          ))}
-        </fieldset>
-        <fieldset aria-label="Variante" className="flex gap-1">
-          {(["compact", "document"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={tab === v}
-              onClick={() => setTab(v)}
-              className="rounded-petit border border-surface-bordure-controle px-3 py-1 corps aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-            >
-              {v}
-            </button>
-          ))}
-        </fieldset>
+        <Toggles label="Thème" options={THEMES} value={theme} onChange={choose} />
+        <Toggles label="Variante" options={VARIANTS} value={tab} onChange={setTab} />
       </header>
 
       {tab === "compact" ? (
