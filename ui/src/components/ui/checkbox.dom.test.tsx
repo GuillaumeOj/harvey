@@ -14,6 +14,9 @@ describe("Checkbox indicator", () => {
     for (const cls of ["grid", "size-full", "place-items-center"]) expect(indicator).toHaveClass(cls);
     const icon = indicator?.querySelector("svg");
     expect(icon).toHaveClass("block", "size-3");
+    // The frames draw a 2 px stroke: lucide scales the 24-unit stroke by 24/12 when absolute.
+    expect(icon).toHaveAttribute("width", "12");
+    expect(icon).toHaveAttribute("stroke-width", "4");
   });
 });
 
