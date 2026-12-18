@@ -19,7 +19,7 @@ pub use device::{DeviceStore, LocalSettingsFile};
 pub use registry::{
     ErasedSetting, Exposure, REGISTRY, Registry, Scope, Setting, SettingValue, SettingsSection,
     SettingsValues, SortDirection, TableSort, UI_SETTINGS_SECTION, UI_SETTINGS_WINDOW_STATE,
-    UI_SIDEBAR_COLLAPSED, UI_TABLE_SORTS, UI_WINDOW_STATE, Validator, WIDGET_REFERENCE_ONLY, WindowFrame,
-    WindowState,
+    UI_SIDEBAR_COLLAPSED, UI_TABLE_SORTS, UI_WINDOW_STATE, Validator, WIDGET_REFERENCE_ONLY,
+    WindowFrame, WindowState,
 };
 pub use service::SettingsService;
