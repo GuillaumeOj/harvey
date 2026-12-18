@@ -2,6 +2,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 import type * as React from "react";
 import { t } from "@/i18n";
+import { ICON, ICON_BUTTON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 
 // shadcn/ui `dialog` (new-york), vendored: token classes only, the close label from the catalog (`a11y.close`).
@@ -54,11 +55,8 @@ function DialogContent({
       >
         {children}
         {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            className="absolute top-4 right-4 inline-flex size-(--coque-controle) items-center justify-center rounded-(--rayon-petit) text-muted-foreground hover:bg-surface-separateur hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-surface-bordure"
-          >
-            <XIcon className="size-[1rem]" aria-hidden="true" />
+          <DialogPrimitive.Close data-slot="dialog-close" className={cn(ICON_BUTTON, "absolute top-4 right-4")}>
+            <XIcon className={ICON} aria-hidden="true" />
             <span className="sr-only">{t("a11y.close")}</span>
           </DialogPrimitive.Close>
         )}

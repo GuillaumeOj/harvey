@@ -1,13 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { Settings } from "lucide-react";
+import { type LucideIcon, Settings } from "lucide-react";
 import { type ReactElement, type Ref, useEffect, useRef, useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
+import { FOCUS_RING, ICON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS, type NavItem } from "../nav";
 import { openSettings } from "../settingsWindow";
 import { chordOf } from "../shortcuts";
-import { FOCUS_RING, ICON } from "./classes";
 
 /** Row of the nav list and Réglages: 16 px icon at x 20 from the sidebar edge in both states (mx-2 + px-3). */
 const ROW = `group flex min-h-(--coque-ligne-navigation) items-center gap-2.5 rounded-(--rayon-petit) px-3 corps text-foreground hover:bg-surface-survol active:bg-marque-primaire-teinte-appuye active:text-sidebar-accent-foreground ${FOCUS_RING}`;
@@ -61,9 +61,20 @@ function RowTooltip({
   );
 }
 
+/** Icon plus label of a row; the label stays in the DOM (`sr-only`) when icons only, and `isTruncated` measures it. */
+function RowBody({ icon: Icon, label, iconsOnly }: { icon: LucideIcon; label: string; iconsOnly: boolean }) {
+  return (
+    <>
+      <Icon className={ROW_ICON} strokeWidth={1.5} aria-hidden="true" />
+      <span data-row-label className={cn("truncate", iconsOnly && "sr-only")}>
+        {label}
+      </span>
+    </>
+  );
+}
+
 function NavLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate: () => void }) {
   const label = t(item.labelKey);
-  const Icon = item.icon;
   return (
     <li>
       <RowTooltip collapsed={collapsed} label={label} chord={chordOf(`go.${item.id}`)}>
@@ -73,10 +84,7 @@ function NavLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: bo
           onClick={onNavigate}
           className={cn(ROW, ROW_ACTIVE, collapsed && PILL)}
         >
-          <Icon className={ROW_ICON} strokeWidth={1.5} aria-hidden="true" />
-          <span data-row-label className={cn("truncate", collapsed && "sr-only")}>
-            {label}
-          </span>
+          <RowBody icon={item.icon} label={label} iconsOnly={collapsed} />
         </Link>
       </RowTooltip>
     </li>
@@ -86,8 +94,6 @@ function NavLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: bo
 export interface SidebarProps {
   /** Icons only (by the setting or because the window is narrow). */
   collapsed: boolean;
-  /** Animate width changes (off until the stored setting has loaded). */
-  animate?: boolean;
   /** Narrow window, toggled open: the expanded sidebar over the content. */
   overlay: boolean;
   /** A nav link was followed (closes the overlay). */
@@ -96,13 +102,12 @@ export interface SidebarProps {
 }
 
 /** The section list, Réglages pinned at the bottom, and a header that holds the traffic lights (design/README.md). */
-export function Sidebar({ collapsed, animate = true, overlay, onNavigate, ref }: SidebarProps) {
+export function Sidebar({ collapsed, overlay, onNavigate, ref }: SidebarProps) {
   const iconsOnly = collapsed && !overlay;
   return (
     <div
       className={cn(
-        "relative h-full shrink-0",
-        animate && "transition-[width] duration-(--duree) ease-out",
+        "relative h-full shrink-0 transition-[width] duration-(--duree) ease-out",
         collapsed ? "w-(--coque-barre-laterale-largeur-repliee)" : "w-(--coque-barre-laterale-largeur)",
       )}
     >
@@ -141,10 +146,7 @@ export function Sidebar({ collapsed, animate = true, overlay, onNavigate, ref }:
                 onClick={openSettings}
                 className={cn(ROW, "w-full", iconsOnly && PILL)}
               >
-                <Settings className={ROW_ICON} strokeWidth={1.5} aria-hidden="true" />
-                <span data-row-label className={cn("truncate", iconsOnly && "sr-only")}>
-                  {t("nav.settings")}
-                </span>
+                <RowBody icon={Settings} label={t("nav.settings")} iconsOnly={iconsOnly} />
               </button>
             </RowTooltip>
           </div>

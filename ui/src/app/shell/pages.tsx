@@ -3,8 +3,8 @@ import { FileQuestion, Hourglass, type LucideIcon } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { type MessageKey, t } from "@/i18n";
+import { FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
-import { FOCUS_RING } from "./classes";
 
 /** « {page} · Harvey » as the document title while the page is mounted. */
 function useDocumentTitle(page: string): void {

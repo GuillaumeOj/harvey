@@ -27,8 +27,8 @@ export const NAV_IDS = [
 
 export type NavId = (typeof NAV_IDS)[number];
 
-/** The list route of each section (`routes.tsx` declares them; detail routes live under them). */
-export const NAV_PATHS = {
+/** The list route of each section (`routes.tsx` builds them from `NAV_ITEMS`; detail routes live under them). */
+const NAV_PATHS = {
   dashboard: "/",
   clients: "/clients",
   prospects: "/prospects",
@@ -40,7 +40,7 @@ export const NAV_PATHS = {
   agenda: "/agenda",
 } as const satisfies Record<NavId, string>;
 
-export type RoutePath = (typeof NAV_PATHS)[NavId];
+type RoutePath = (typeof NAV_PATHS)[NavId];
 
 export interface NavItem {
   id: NavId;

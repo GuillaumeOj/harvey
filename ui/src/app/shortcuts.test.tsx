@@ -306,10 +306,13 @@ describe("menu origin", () => {
     expect(toggle).toHaveBeenCalledTimes(1);
   });
 
-  it("drops a menu event within 100 ms of the keyboard dispatch, and runs it after", () => {
+  it("drops a menu event within 100 ms of the keystroke, and runs it after", () => {
     const help = vi.fn();
-    renderHook(() => useShortcutHandler("shortcuts_help", help));
-    dispatchShortcut("shortcuts_help", "keyboard");
+    renderHook(() => {
+      useShortcutListener();
+      useShortcutHandler("shortcuts_help", help);
+    });
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "/", metaKey: true, bubbles: true }));
     vi.setSystemTime(clock + 99);
     expect(dispatchShortcut("shortcuts_help", "menu")).toBe(false);
     expect(help).toHaveBeenCalledTimes(1);
@@ -322,10 +325,11 @@ describe("menu origin", () => {
     const a = vi.fn();
     const b = vi.fn();
     renderHook(() => {
+      useShortcutListener();
       useShortcutHandler("search", a);
       useShortcutHandler("new", b);
     });
-    dispatchShortcut("search", "keyboard");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
     expect(dispatchShortcut("new", "menu")).toBe(true);
     expect(dispatchShortcut("search", "keyboard")).toBe(true);
   });

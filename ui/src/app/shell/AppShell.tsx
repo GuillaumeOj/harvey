@@ -1,14 +1,14 @@
 import { Outlet, useNavigate, useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
-import { events } from "@/lib/ipc";
+import { FOCUS_RING } from "@/lib/controlClasses";
+import { events, listenWhileActive } from "@/lib/ipc";
 import { useSetting, useUpdateSetting } from "@/lib/settings";
 import { NAV_ITEMS, type NavItem } from "../nav";
 import { openSettings } from "../settingsWindow";
 import { dispatchShortcut, useShortcutHandler, useShortcutListener } from "../shortcuts";
-import { FOCUS_RING } from "./classes";
-import { currentFocus, SearchPalette, ShortcutsHelp, useShellDialog } from "./dialogs";
+import { SearchPalette, ShortcutsHelp, useShellDialog } from "./dialogs";
 import { Sidebar } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
 
@@ -25,37 +25,33 @@ function subscribeTo(eventNames: readonly string[]) {
 }
 
 const subscribeResize = subscribeTo(["resize"]);
-const subscribeFocus = subscribeTo(["focus", "blur"]);
 
 function useNarrowWindow(): boolean {
   return useSyncExternalStore(subscribeResize, () => window.innerWidth < NARROW_BREAKPOINT_PX);
 }
 
-function useWindowInactive(): boolean {
-  return useSyncExternalStore(subscribeFocus, () => !document.hasFocus());
+/** Marks `ref`'s element `data-window-inactive` while the window is in the background; no React state, no re-render. */
+function useWindowInactiveAttribute(ref: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const update = () => {
+      if (ref.current) ref.current.toggleAttribute("data-window-inactive", !document.hasFocus());
+    };
+    update();
+    window.addEventListener("focus", update);
+    window.addEventListener("blur", update);
+    return () => {
+      window.removeEventListener("focus", update);
+      window.removeEventListener("blur", update);
+    };
+  }, [ref]);
 }
 
 /** `menu_action` from the native menu runs the same registry action as the keystroke. */
 function useMenuActions(): void {
-  useEffect(() => {
-    let active = true;
-    let off: (() => void) | undefined;
-    events.menuAction
-      .listen(({ payload }) => {
-        dispatchShortcut(payload.action, "menu");
-      })
-      .then(
-        (unlisten) => {
-          if (active) off = unlisten;
-          else unlisten();
-        },
-        () => console.error("menu_action: listen failed"),
-      );
-    return () => {
-      active = false;
-      off?.();
-    };
-  }, []);
+  useEffect(
+    () => listenWhileActive(events.menuAction, "menu_action", ({ action }) => dispatchShortcut(action, "menu")),
+    [],
+  );
 }
 
 /** ⌘1…⌘9: one registration per section. */
@@ -70,8 +66,8 @@ function GoShortcut({ item, go }: { item: NavItem; go: (item: NavItem) => void }
  */
 function useSidebarState() {
   const narrow = useNarrowWindow();
-  const setting = useSetting("ui.sidebar_collapsed");
-  const stored = setting.data ?? false;
+  // The root route's loader has read it before the first paint.
+  const stored = useSetting("ui.sidebar_collapsed").data ?? false;
   const update = useUpdateSetting();
   const [overlayRequested, setOverlayRequested] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -96,32 +92,27 @@ function useSidebarState() {
     }
   };
 
-  // `loaded`: until the stored value arrives the sidebar does not animate, so a collapsed one does not play a
-  // collapse at launch.
-  return { narrow, collapsed: narrow || stored, loaded: !setting.isPending, overlay, closeOverlay, toggle, toggleRef };
+  return { collapsed: narrow || stored, overlay, closeOverlay, toggle, toggleRef };
 }
+
+export type SidebarState = ReturnType<typeof useSidebarState>;
 
 /** The frame every page lives in: skip link, sidebar, toolbar and the routed page (`<Outlet/>`). */
 export function AppShell() {
   const sidebar = useSidebarState();
   const search = useShellDialog();
   const help = useShellDialog();
-  const [createOpen, setCreateOpen] = useState(false);
-  const createReturnFocus = useRef<HTMLElement | null>(null);
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement>(null);
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const inactive = useWindowInactive();
+  const shellRef = useRef<HTMLDivElement>(null);
+  useWindowInactiveAttribute(shellRef);
   const router = useRouter();
 
   useShortcutListener();
   useMenuActions();
   useShortcutHandler("search", () => search.setOpen(true));
   useShortcutHandler("shortcuts_help", () => help.setOpen(true));
-  useShortcutHandler("new", () => {
-    if (!createOpen) createReturnFocus.current = currentFocus();
-    setCreateOpen(true);
-  });
   useShortcutHandler("settings", openSettings);
   useShortcutHandler("toggle_sidebar", sidebar.toggle);
 
@@ -156,11 +147,7 @@ export function AppShell() {
 
   return (
     <TooltipProvider>
-      <div
-        data-app-shell
-        data-window-inactive={inactive || undefined}
-        className="flex h-screen overflow-hidden text-foreground"
-      >
+      <div ref={shellRef} data-app-shell className="flex h-screen overflow-hidden text-foreground">
         <button
           type="button"
           onClick={focusHeading}
@@ -171,7 +158,6 @@ export function AppShell() {
         <Sidebar
           ref={sidebarRef}
           collapsed={sidebar.collapsed}
-          animate={sidebar.loaded}
           overlay={sidebar.overlay}
           onNavigate={() => closeOverlay(false)}
         />
@@ -184,18 +170,7 @@ export function AppShell() {
           />
         )}
         <div className="flex min-w-0 flex-1 flex-col bg-background">
-          <Toolbar
-            collapsed={sidebar.collapsed}
-            sidebarShown={sidebar.overlay || !sidebar.collapsed}
-            overlayOpen={sidebar.overlay}
-            onToggleSidebar={sidebar.toggle}
-            toggleRef={sidebar.toggleRef}
-            searchOpen={search.open}
-            onOpenSearch={(trigger) => search.setOpen(true, trigger)}
-            createOpen={createOpen}
-            onCreateOpenChange={setCreateOpen}
-            createReturnFocus={createReturnFocus}
-          />
+          <Toolbar sidebar={sidebar} search={search} />
           <main ref={mainRef} aria-label={t("a11y.main")} className="min-h-0 flex-1 overflow-y-auto">
             <Outlet />
           </main>

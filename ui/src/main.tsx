@@ -9,7 +9,7 @@ import "@/styles/app.css";
 
 const root = document.getElementById("root");
 const queryClient = createQueryClient();
-const router = createAppRouter();
+const router = createAppRouter(queryClient);
 if (!root) throw new Error("Élément #root introuvable");
 
 createRoot(root).render(

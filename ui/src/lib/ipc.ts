@@ -35,6 +35,42 @@ export async function unwrap<T>(promise: Promise<Result<T, AppError>>): Promise<
   throw isAppError(result.error) ? new IpcError(result.error) : internal();
 }
 
+/** A typed tauri-specta event (`events.entityChanged`, `events.menuAction`, …). */
+interface Listenable<T> {
+  listen(handler: (event: { payload: T }) => void): Promise<() => void>;
+}
+
+/**
+ * Subscribes to `event`; returns the unsubscribe, which is safe to call before the listener is registered (it then
+ * unlistens as soon as registration completes). `onListening` runs once the listener is live. Only a failing
+ * registration is logged, as `<name>: listen failed`.
+ */
+export function listenWhileActive<T>(
+  event: Listenable<T>,
+  name: string,
+  listener: (payload: T) => void,
+  onListening?: () => void,
+): () => void {
+  let active = true;
+  let off: (() => void) | null = null;
+  event
+    .listen(({ payload }) => listener(payload))
+    .then(
+      (unlisten) => {
+        if (!active) return unlisten();
+        off = unlisten;
+        onListening?.();
+      },
+      // Only the registration failing is a listen failure: an error thrown by `onListening` is not swallowed here.
+      () => console.error(`${name}: listen failed`),
+    );
+  return () => {
+    active = false;
+    off?.();
+    off = null;
+  };
+}
+
 type Commands = typeof commands;
 
 /** `appInfo` → `app_info`. */

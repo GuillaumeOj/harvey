@@ -51,7 +51,7 @@ function setWidth(width: number) {
 
 async function renderApp(path = "/") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
+  const router = createAppRouter(client, createMemoryHistory({ initialEntries: [path] }));
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
@@ -458,7 +458,9 @@ describe("accessibility (axe)", () => {
   // in a landmark (shell-ux.md §5.3: `role="toolbar"`, no extra banner), so `region` may only flag that node.
   const run = async () =>
     (await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } })).violations.flatMap((v) => {
-      const nodes = v.nodes.filter((n) => !(v.id === "region" && n.html.startsWith('<div role="toolbar"')));
+      const isToolbar = (n: axe.NodeResult) =>
+        document.querySelector(String(n.target[0]))?.getAttribute("role") === "toolbar";
+      const nodes = v.nodes.filter((n) => !(v.id === "region" && isToolbar(n)));
       return nodes.length ? [`${v.id}: ${nodes.map((n) => n.target.join(" ")).join(", ")}`] : [];
     });
 
