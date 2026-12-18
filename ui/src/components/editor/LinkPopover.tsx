@@ -69,6 +69,8 @@ export function LinkPopover() {
   );
 
   const openCreate = useCallback(() => {
+    // A code block holds no marks: applying would insert the URL as code text instead of a link.
+    if (editor.prosemirrorState.selection.$from.parent.type.spec.code) return;
     const at = linkAt(editor);
     place();
     setError(false);
