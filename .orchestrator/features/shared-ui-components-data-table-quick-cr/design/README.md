@@ -31,7 +31,7 @@ page does not depend on another feature's page.
 
 Kit components on the page (variants in brackets): `Checkbox` [off, on, mixed], `Switch` [off, on], `Radio` [off, on],
 `Button` [primary, secondary, ghost, destructive, text; primary/secondary with icon], `Icon button`, `Keycap`,
-`Status badge` [10 colours × tableau/detail × actif/inactif], `Table row` [rest, hover, focused, selected,
+`Status badge` [10 colours × tableau/detail × actif/inactif], `Illustration / <name>` (the nine empty-state drawings, below), `Table row` [rest, hover, focused, selected,
 selected+focused, archived, archived+selected]. Frames use instances of them. Three kinds of buttons are detached instances,
 named so in the layer list: the spinner buttons (« Création… », busy « Supprimer définitivement »), which add a child, and the
 20 px-tall « Annuler » text button in toasts.
@@ -70,7 +70,7 @@ named so in the layer list: the spinner buttons (« Création… », busy « Sup
 | `kit-04-table-selection-bulk-{light,dark}.png` | 3 selected (one selected + focused), header checkbox mixed, bulk bar replacing the toolbar row |
 | `kit-05-table-archived-{light,dark}.png` | « Afficher les archivés » on, archived rows muted with the « Archivé » pill, one archived + selected |
 | `kit-06-table-loading-{light,dark}.png` | Toolbar dimmed, header not sortable, 10 skeleton rows |
-| `kit-07-table-empty-no-data-{light,dark}.png` | No data at all: EmptyState only (no toolbar, no header); dashed box = illustration placeholder (#265) |
+| `kit-07-table-empty-no-data-{light,dark}.png` | No data at all: EmptyState only (no toolbar, no header), with the `clients` illustration |
 | `kit-08-table-no-result-{light,dark}.png` | Search matches nothing: compact block « Aucun résultat » + « Effacer la recherche » |
 | `kit-09-table-all-archived-{light,dark}.png` | Everything archived and the switch off: « Aucun élément actif » + « Afficher les archivés » |
 | `kit-10-table-error-{light,dark}.png` | Load error: toolbar dimmed, alert icon, « Impossible de charger la liste », detail, « Réessayer » |
@@ -88,9 +88,10 @@ named so in the layer list: the spinner buttons (« Création… », busy « Sup
 | `kit-40-form-fields-{light,dark}.png` | Text, date, time, money, duration, select, ref picker × rest, focus, filled, error, disabled, read-only |
 | `kit-41-form-misc-{light,dark}.png` | Counter from 80 %, too-long paste, RichTextSlot rest/focus/error, toggles, radio groups (vertical, horizontal + error), select with no options, select popover open, ref picker with its current value deactivated, future calendar popover sketch on DateField |
 | `kit-50-status-badges-{light,dark}.png` | 10 list colours × table / detail × active / inactive, plus the picker's dot + label |
+| `kit-60-empty-states-{light,dark}.png` | EmptyState for each of the nine illustrations with its `empty.<name>.*` copy, the page-level « Aucun résultat » with « Effacer les filtres », and « Bientôt disponible » (no illustration, no action) |
 
 The frames show the content area (1000 px wide, the window minus the expanded sidebar at a 1240 px window), 24 px
-padding (`p-6`), page header « Clients » + « Nouveau client »; the shell itself is #40's. Specimen sheets (20, 31, 40, 41, 50) are
+padding (`p-6`), page header « Clients » + « Nouveau client »; the shell itself is #40's. Specimen sheets (20, 31, 40, 41, 50, 60) are
 not screens: they lay states side by side on `bg-background`.
 
 Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200 % it is the same frame scaled; the modal stays
@@ -122,7 +123,7 @@ Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200
 | Filter popover | `w-(--kit-filtres-largeur) max-h-96 rounded-(--rayon-moyen) border border-border bg-popover px-4 shadow-(--ombre-flottant)`, 6 px under Filtrer, left-aligned with it | Title row 44 px: « Filtres » `titre-carte` + « Tout effacer ». Sections `py-3 gap-2 border-t border-surface-separateur`, legend `corps-fort` + « Effacer ». Options 28 px, `gap-2`, radio / checkbox 16 + label `corps`; select options with a colour carry the 8 px dot `bg-(--liste-<c>)`. Date fields: label `corps-fort` above a 36 px field; quick ranges are secondary buttons, `flex-wrap gap-2`. Body scrolls (overlay scrollbar), title row stays |
 | Skeleton row | row box, bars `h-2.5 rounded-full bg-surface-separateur`, widths vary per column | Shimmer 1.2 s; static under reduced motion. `aria-hidden` |
 | Compact empty block | centred in the grid body: `titre-carte`, `corps text-muted-foreground`, 4 px, secondary button | Error variant adds `circle-alert` 24 `text-destructive` above |
-| EmptyState (no data) | `max-w-112 mx-auto flex flex-col items-center gap-2 text-center`, centre a little above the middle (`pb-15`) | Illustration box `size-(--kit-illustration)` (#265 fills it), 8 px, `titre-section`, text `corps text-muted-foreground` max 28 rem, 8 px, primary button with `plus` |
+| EmptyState (no data) | the page's `EmptyState`, see « EmptyState and illustrations » | Toolbar, chips and header are not drawn |
 | Tooltip (truncated cell) | as #40: `bg-foreground text-background corps-fort h-7 px-2 rounded-(--rayon-petit) shadow-(--ombre-flottant)` | 600 ms on hover, anchored under the cell, 4 px off |
 
 ## Quick-create modal
@@ -179,6 +180,26 @@ Not drawn: the larger-text variant of the modal. Everything is in rem, so at 200
 | RadioGroupField | legend like a label; options 28 px, radio 16 + `corps`, `gap-2`; vertical `gap-1`, horizontal `gap-4` | |
 | Radio | `size-(--kit-case) rounded-full border border-input bg-card`; on: `border-primary bg-primary` + 6 px dot `bg-primary-foreground` | |
 | Switch | track 32 × 18 `rounded-full`, off `bg-input`, on `bg-primary`; knob 14 `bg-card` + small shadow | |
+
+## EmptyState and illustrations
+
+The nine illustrations were drawn for Harvey; they are not Lucide icons. Each one is a component,
+`Illustration / <name>`, in the « Components » section, and the frames use instances of it. The files, their names and
+their format (viewBox, stroke, markup) are in `brand/empty-states/README.md`. This section covers only how they sit in
+the component.
+
+| Element | Class / token | Notes |
+|---------|---------------|-------|
+| Block | `max-w-112 mx-auto flex flex-col items-center gap-2 text-center`, centred a little above the middle of a page body (`pb-15`) | Frame 07 shows it in a page. In frame 60 each state sits in a 480 × 376 specimen cell with an 11 px annotation; the cells are not part of the component |
+| Illustration | `size-(--kit-illustration)` (8 rem), `bg-muted-foreground` through the SVG mask, `aria-hidden`; an 8 px spacer under it | Decorative, so no contrast minimum applies; `texte/secondaire` still reaches 5.9 / 7.1 on `surface/fond`. Absent, with its spacer, when `illustration` is not given (« Bientôt disponible ») |
+| Title | `titre-section text-foreground`, `h2` | |
+| Text | `corps text-muted-foreground`, `max-w-112` (28 rem), centred, two lines at most | `dossiers` and `societes` wrap at 448 px |
+| Action | primary `Button` with an 8 px spacer above it. Creation actions (« Nouveau client » …) carry `plus` 16; clearing actions (« Effacer la recherche », « Effacer les filtres ») have no icon | Absent when `action` is not given (« Bientôt disponible », read-only pages) |
+
+The page-level « Aucun résultat » with filters uses the `recherche` illustration with the table's `table.empty.filtered.*`
+copy: title « Aucun résultat », action « Effacer les filtres ». It is for a page whose whole body is the search result.
+Inside a `DataTable`, the compact block of frame 08 stays, with no illustration. « Bientôt disponible » keeps the
+`page.placeholder.*` keys, and the section name stays the page's `h1` above it, as in #40.
 
 ## Status badge
 
