@@ -18,7 +18,7 @@ import type { HarveyEditor } from "./schema";
  */
 
 /**
- * BlockNote's *static* types are looser than what its editor emits, in two documented places; this narrows them
+ * BlockNote's *static* types are looser than what its editor emits, in four documented places; this narrows them
  * to the emitted values so that every other difference still fails the check:
  *  - colour props and styles (`backgroundColor`, `textColor`) are typed `string`; the editor only emits palette names
  *    (the model validates them at runtime);
@@ -50,8 +50,7 @@ type EditorCell = Extract<EditorTable["content"]["rows"][number]["cells"][number
 
 describe("editor ↔ harvey-core drift", () => {
   it("the editor document is assignable to the generated Document", () => {
-    expectTypeOf<AsEmitted<EditorDocument>>().toExtend<Document>();
-    // A plain assignment as well: its error message names the property that drifted.
+    // A plain assignment: tsc's error message names the property that drifted.
     const assign = (doc: AsEmitted<EditorDocument>): Document => doc;
     expect(assign).toBeTypeOf("function");
   });
