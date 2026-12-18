@@ -86,14 +86,13 @@ export const divider = () => F({ name: "Divider", dir: "v", sh: "fill", pad: [E[
 export const placeholderLine = (v: Variant) => F({ name: "Empty paragraph (placeholder)", dir: "h", sh: "fill", pad: [E[1], 0], cross: "center" }, [Rect({ name: "caret", w: 1, h: body(v).lineHeightPx - 4, fill: "texte/principal" }), T("Saisissez « / » pour les commandes…", body(v), "texte/secondaire")]);
 
 // ---------- chrome ----------
-// Text selection: `--marque-primaire` at 24 % over the surface (editor-local `--editor-selection`). The brand
-// `--marque-primaire-teinte` is 1.40:1 / 1.13:1 against the surface, too faint; this is 1.57:1 / 1.62:1 and keeps
-// text ≥ 8.4:1 and links ≥ 4.5:1 on it.
-export const SELECTION = { color: "marque/primaire", op: 0.24 };
+// Text selection: the brand `--marque-selection` (1.57:1 / 1.62:1 on the surface; text on it ≥ 6.6:1, links ≥ 4.57:1).
+// `--marque-primaire-teinte` (1.40:1 / 1.13:1) is too faint for it.
+export const SELECTION: { color: string; op?: number } = { color: "marque/selection" };
 export const ICON_GAP = E[2]; // between an icon and its label, everywhere
-// Boundary of a control (field, swatch, quote rule, divider): --texte-secondaire at 75 % reaches 3:1 on --surface and
-// --fond in both modes; --surface-bordure (1.3–1.5:1) stays for decorative edges (cards, menus, tables).
-export const CONTROL = { stroke: "texte/secondaire", strokeOp: 0.75 };
+// Boundary of a control (field, swatch, quote rule, divider): the brand `--surface-bordure-controle`, ≥ 3:1 on --surface
+// and --fond in both modes; --surface-bordure (1.3–1.5:1) stays for decorative edges (cards, menus, tables).
+export const CONTROL: { stroke: string; strokeOp?: number } = { stroke: "surface/bordure-controle" };
 export const ui = ts("corps"), uiStrong = ts("corps-fort"), legend = ts("legende");
 export const kbd = (k: string) => T(k, ts("mono-petit"), "texte/secondaire");
 export const menuBox = (name: string, w: number, kids: N[], o: { h?: number } = {}) => F({ name, dir: "v", w, h: o.h, fill: "surface/surface", stroke: "surface/bordure", radius: R.moyen, shadow: true, pad: E[1], clip: true }, kids);
