@@ -8,13 +8,15 @@ import {
   BasicTextStyleButton,
   BlockTypeSelect,
   ColorStyleButton,
-  CreateLinkButton,
   FormattingToolbar,
   NestBlockButton,
   UnnestBlockButton,
   useBlockNoteEditor,
+  useComponentsContext,
 } from "@blocknote/react";
+import { Link } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { LINK_CREATE_EVENT } from "./LinkPopover";
 import { harveyFr } from "./locale/fr";
 
 const TOOLBAR_SELECTOR = "[role=toolbar][data-harvey-toolbar]";
@@ -42,6 +44,23 @@ export function focusToolbar(root: ParentNode): boolean {
   const first = root.ownerDocument?.querySelector<HTMLElement>(`${TOOLBAR_SELECTOR} ${BUTTON_SELECTOR}`);
   first?.focus();
   return Boolean(first);
+}
+
+/** The Lien button: opens Harvey's link popover (`⌘K` does the same), not BlockNote's. */
+function LinkButton() {
+  const editor = useBlockNoteEditor();
+  const Components = useComponentsContext();
+  if (!Components) return null;
+  return (
+    <Components.FormattingToolbar.Button
+      className="bn-button"
+      label={harveyFr.link.dialogLabel}
+      mainTooltip={harveyFr.link.dialogLabel}
+      secondaryTooltip="⌘K"
+      icon={<Link size={16} aria-hidden="true" />}
+      onClick={() => editor.prosemirrorView?.dom.dispatchEvent(new Event(LINK_CREATE_EVENT))}
+    />
+  );
 }
 
 export function HarveyFormattingToolbar() {
@@ -76,7 +95,7 @@ export function HarveyFormattingToolbar() {
       <ColorStyleButton key="color" />
       <NestBlockButton key="nest" />
       <UnnestBlockButton key="unnest" />
-      <CreateLinkButton key="link" />
+      <LinkButton key="link" />
       <span ref={ref} hidden />
     </FormattingToolbar>
   );

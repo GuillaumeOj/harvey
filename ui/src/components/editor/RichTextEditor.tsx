@@ -19,6 +19,7 @@ import { ANNOUNCE_EVENT } from "./blocks/callout";
 import { createCompositionGate } from "./composition";
 import { createEditorOptions } from "./editor-options";
 import { focusToolbar, HarveyFormattingToolbar } from "./FormattingToolbar";
+import { LinkPopover } from "./LinkPopover";
 import { sanitizeLoadedDocument } from "./load";
 import { blockNoteFr, harveyFr, pasteNoticeText } from "./locale/fr";
 import { PasteNotice } from "./PasteNotice";
@@ -296,12 +297,13 @@ export function RichTextEditor(props: RichTextEditorProps) {
         slashMenu={false}
         sideMenu={editable && variant === "document"}
         formattingToolbar={false}
-        linkToolbar={editable}
+        linkToolbar={false}
         tableHandles={editable}
         emojiPicker={false}
         filePanel={false}
         onChange={handleChange}
       >
+        {editable && <LinkPopover />}
         {editable && <FormattingToolbarController formattingToolbar={HarveyFormattingToolbar} />}
         {editable && (
           <SuggestionMenuController

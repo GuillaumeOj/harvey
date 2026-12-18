@@ -184,6 +184,7 @@ export const harveyFr = {
     dialogLabel: "Lien",
     inputPlaceholder: "Coller ou saisir un lien…",
     notAllowed: "Lien non autorisé",
+    createHint: "↩ pour appliquer · Échap pour fermer",
     allowedHint: "Liens acceptés : https, mailto, tel et liens Harvey.",
     open: "Ouvrir",
     edit: "Modifier le lien",

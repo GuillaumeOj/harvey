@@ -593,3 +593,89 @@
     color: var(--surface-surface);
   }
 }
+
+/* ---- Link popover -------------------------------------------------------------------------------------------- */
+
+.harvey-link-popover {
+  position: fixed;
+  z-index: 50;
+  box-sizing: border-box;
+  width: var(--editor-popover-largeur);
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  padding: var(--espace-2);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: var(--editor-trait-fin) solid var(--surface-bordure);
+  border-radius: var(--rayon-moyen);
+  box-shadow: var(--ombre-flottant);
+  @apply corps;
+  transition: opacity var(--duree) var(--courbe);
+}
+
+.harvey-link-row {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+  color: var(--texte-secondaire);
+}
+
+.harvey-link-field {
+  @apply corps;
+  flex: 1;
+  min-width: 0;
+  height: var(--espace-8);
+  padding-inline: var(--espace-2);
+  background: var(--surface-surface);
+  color: var(--texte-principal);
+  border: var(--editor-trait-fin) solid var(--editor-bordure-controle);
+  border-radius: var(--rayon-petit);
+
+  &:focus-visible {
+    outline: var(--editor-trait-anneau) solid var(--ring);
+    outline-offset: 0;
+  }
+  &[aria-invalid="true"] {
+    border-color: var(--destructive);
+  }
+  &[aria-invalid="true"]:focus-visible {
+    outline-color: var(--destructive);
+  }
+}
+
+.harvey-link-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+
+  & button {
+    @apply corps;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--espace-2);
+    padding: var(--espace-1) var(--espace-2);
+    border-radius: var(--rayon-petit);
+    cursor: pointer;
+  }
+  & button:hover {
+    background: var(--marque-accent-teinte);
+  }
+  & button:focus-visible {
+    outline: var(--editor-trait-anneau) solid var(--ring);
+  }
+  & .harvey-link-remove {
+    margin-inline-start: auto;
+  }
+}
+
+.harvey-link-error {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+  color: var(--destructive);
+}
+
+.harvey-link-hint {
+  color: var(--texte-secondaire);
+}
