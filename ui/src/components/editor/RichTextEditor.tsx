@@ -275,7 +275,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
     };
     // The move itself is BlockNote's binding, already done when the event reaches the root: say where the block is now.
     const onMoveKey = (event: KeyboardEvent) => {
-      if (!isMoveBlockKey(event) || event.defaultPrevented === false) return;
+      if (!isMoveBlockKey(event) || !event.defaultPrevented) return;
       const where = blockPosition(editor);
       if (where) announce.current(harveyFr.announcements.blockMoved(where.position, where.total));
     };
@@ -289,7 +289,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
       root.removeEventListener("focusout", onFocusOut);
       root.removeEventListener(ANNOUNCE_EVENT, onAnnounce);
     };
-  }, []);
+  }, [editor]);
 
   return (
     <div
