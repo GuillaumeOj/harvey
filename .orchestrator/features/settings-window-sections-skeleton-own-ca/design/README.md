@@ -4,8 +4,7 @@
 
 Shared Drive file `Harvey.figcraft` (« My Drive » of the team account), page **Settings window**.
 Each frame comes twice, light then dark (dark on the right, through the `Harvey · Couleurs` dark mode,
-not copied colours). The page's **Components** section (left of the frames) holds the stand-in
-controls and the Lucide icons.
+not copied colours). Their masters are on the file's **Components** page (below).
 
 All fills, strokes and text colours are bound to the `Harvey · Couleurs` variables, radii to
 `Harvey · Dimensions`. The PNGs here are 2x exports of those frames.
@@ -17,22 +16,39 @@ Type uses the brand text-style utilities (`corps`, `corps-fort`, `titre-carte`, 
 resets Tailwind's `text-*` sizes, `font-*` weights and families, so `text-xs`, `font-medium`, `font-semibold` or
 `font-serif` produce nothing. A size with no brand style is a rem arbitrary value, so it follows the text size.
 
-## Icons and components
+## Components page
 
-- **Lucide** (lucide-react 1.82.0, the version `ui/package.json` uses), stroke 1.5, one component per
-  icon (`Icon / <lucide name>`), placed as instances: `sliders-horizontal`, `list`, `hash`,
-  `calendar-clock`, `receipt`, `hard-drive`, `plug`, `panel-top`, `power`, `info`, `check`,
-  `circle-alert`, `wrench`, `chevron-down`, `external-link`. In code: the `lucide-react` component
-  of the same name, `strokeWidth={1.5}`, `aria-hidden`.
-- **App icon**: an instance of `Icône Harvey / Par défaut` (light) or `Icône Harvey / Sombre` (dark)
-  from the « Icône d'application » page, scaled to 96 inside a squircle slot. In code:
-  `brand/icon/` art, `alt=""` (the name « Harvey » sits right under it).
-- **Stand-in controls** `Control / Toggle / On|Off`, `Control / Select`, `Control / Text field`,
-  `Button / Secondary`: the Brand guide draws buttons and fields but has no toggle and no select, and
-  #41 (component kit) is not merged. They follow the Brand guide style and are replaced by the kit
-  when it lands: use the shadcn `Switch`, `Select`, `Input` and `Button variant="outline"` with the
-  classes below. At 150 % and 200 % text the controls are drawn as scaled copies
-  (`… · 150 % (scaled stand-in)`) because the file format cannot move an instance's children.
+The **Components** page of `Harvey.figcraft` (third, after « Icône d'application ») holds the file's shared
+masters. The Settings window frames and the App shell (#40) frames use instances of them only: no master is
+left on either page, and nothing is detached. Text, icons and nested controls are instance overrides. A row
+without a help line has its help layer hidden. Layer and variant names are in English; the UI copy stays French.
+
+| Section | Master | Variants |
+|---|---|---|
+| Icons · Lucide | `Icon / <lucide name>`, one master per icon the #40 and #42 frames use (the #40 ones are listed in [its README](../../app-shell-sidebar-router-toolbar-theme-f/design/README.md)) | none: size and colour are instance overrides |
+| Controls | `Control / Toggle` | `Value` on · off × `State` rest · focus · disabled · error; `Text size` 150 % and 200 % (off, rest) |
+| | `Control / Select` | `State` rest · hover · focus · disabled · error; `Text size` 150 % and 200 % (rest) |
+| | `Control / Text field` | `State` rest · hover · focus · disabled · error |
+| | `Button / Secondary` | `State` rest · hover · focus · disabled |
+| Settings window (#42) | `Settings / Sidebar item` | `State` rest · hover · selected · focus · selected+focus · pressed · inactive; `Text size` 150 % and 200 % (rest, selected) |
+| | `Settings / Row` | 20 variants, one per combination the frames use, over `Control`, `Layout` (inline · stacked), `State` and `Text size` |
+| | `Settings / Row group` | `State` rest · loading. The card is a slot (« Rows ») that takes `Settings / Row` instances and the 1 px row separators |
+| | `Settings / Banner` | `Tone` attention (wrench) · success (check) |
+| | `Settings / Placeholder` | `State` placeholder · error (adds « Réessayer », a `Button / Secondary`) |
+| | `Settings / Saved feedback`, `Settings / Inline error` | none: nested in the saved and error rows |
+| | `Window / Traffic lights` | none (zoom disabled, as in Settings) |
+
+- **Lucide**: lucide-react 1.82.0, the version `ui/package.json` uses, stroke 1.5. In code, use the `lucide-react`
+  component of the same name with `strokeWidth={1.5}` and `aria-hidden`.
+- **App icon**: an instance of `Icône Harvey / Par défaut` (light) or `Icône Harvey / Sombre` (dark). It is scaled
+  to 96 inside a squircle slot. These two masters stay on the brand page « Icône d'application ». In code: the
+  `brand/icon/` art with `alt=""`, since the name « Harvey » sits right under it.
+- **Controls are stand-ins**: the Brand guide draws buttons and fields but has no toggle and no select. They follow
+  the Brand guide style, and #41's kit replaces them when it lands: use the shadcn `Switch`, `Select`, `Input` and
+  `Button variant="outline"` with the classes below. States are drawn on the control itself; `Text size` variants
+  are the rem-scaled sizes.
+- **#41**: the "UI kit (#41)" masters move to Components when #41 lands. The nine icons duplicated there (search,
+  x, plus, users, calendar, check, chevron-down, circle-alert, info) are merged then.
 
 ## Files
 
@@ -61,7 +77,7 @@ resets Tailwind's `text-*` sizes, `font-*` weights and families, so `text-xs`, `
 | Token | Light | Dark | Why |
 |---|---|---|---|
 | `color.surface.bordure-controle` → `--surface-bordure-controle` | `#87807A` | `#898078` | Border of a field, a select, the off toggle track. `surface.bordure` is only 1.5:1, under the 3:1 WCAG 1.4.11 asks of a control's edge. Same values as the Drive variable `surface/bordure-controle` (#50). |
-| shadcn `--input` now maps to `surface.bordure-controle` | | | So `border-input` (shadcn `Input`, `Select`, `Switch` off) meets 3:1 everywhere, not only in settings. `--input` is now a border colour only: shadcn's dark fills (`dark:bg-input/30`, `/50`, `/80`) must use `surface-bordure` instead, as `Button variant="outline"` does. Check this after every `shadcn add`. |
+| shadcn `--input` now maps to `surface.bordure-controle` | | | So `border-input` (shadcn `Input`, `Select`, `Switch` off) meets 3:1 everywhere, not only in settings. `--input` is a border and off-track colour only: shadcn's dark fills (`dark:bg-input/30`, `/50`) become `surface-bordure`, as in `Button variant="outline"`, and the `Switch`'s `dark:data-[state=unchecked]:bg-input/80` becomes plain `bg-input` (Toggle row below). Check after every `shadcn add`. |
 | `settings.*` → `--reglages-*` (rem) | | | Settings window sizes, below. `brand/build-tokens.ts` emits them like the `shell` group. |
 
 No new tint: the banners reuse `statut.attention-fond` and `statut.succes-fond`, as the spec says
@@ -178,7 +194,7 @@ Classes (row and control column as in the table above; the control has no top ma
 | « Version 0.1.0 » | corps `text-muted-foreground`, 4 under the name, 24 to the first group |
 | Information values | right column: corps `text-foreground`; version in JetBrains Mono (`font-mono`) |
 | Font rows | each font name in its own family; licence `text-muted-foreground` |
-| « Données stockées localement » | group title, then one paragraph, corps `text-foreground` (no card) |
+| « Données stockées localement » | group title, then one paragraph, `corps text-muted-foreground max-w-[30rem]` (480, no card) |
 | Reserved slot (#48) | dashed annotation only; nothing renders |
 
 ## Larger text

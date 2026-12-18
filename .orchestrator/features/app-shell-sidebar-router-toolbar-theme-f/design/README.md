@@ -30,7 +30,7 @@ padding (12 / 80 px, see « Collapsed layout »). The shell uses none of the Bra
 Icons are **Lucide 0.468** (lucide.dev, ISC licence), converted from the `lucide-static` SVGs to vector networks, not
 redrawn. The code uses the same set through `lucide-react`, so nothing here is a custom glyph.
 
-The « Components » section holds one main component per icon, named `Icon / <lucide name>`, 16 × 16, stroke 1.5, round
+Since #42 (task 676) these masters are on the shared **Components** page of `Harvey.figcraft`, not on « App shell (#40) »; the frames still use them as instances. The « Components » section held one main component per icon, named `Icon / <lucide name>`, 16 × 16, stroke 1.5, round
 caps and joins, stroke bound to `texte/secondaire`. Each component's description names the library and the licence.
 Every icon in the 28 frames (468 of them) is an **instance** of these, never a copy. Instances override only:
 

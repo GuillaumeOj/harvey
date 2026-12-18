@@ -15,7 +15,7 @@ Disabled controls (maintenance, 50 % opacity) are exempt (1.4.3, 1.4.11).
 | Sidebar item label (selected) | `marque.primaire-teinte-texte` | `marque.primaire-teinte` | 9.38:1 ✓ | 9.36:1 ✓ | 4.5:1 |
 | Sidebar item label (pressed) | `marque.primaire-teinte-texte` | `marque.primaire-teinte-appuye` | 8.15:1 ✓ | 8.12:1 ✓ | 4.5:1 |
 | Help text under a row label, « Enregistré » | `texte.secondaire` | `surface.surface` | 6.64:1 ✓ | 6.50:1 ✓ | 4.5:1 |
-| Intro line, group title (legende), placeholder body, « Version 0.1.0 » | `texte.secondaire` | `surface.fond` | 5.94:1 ✓ | 7.08:1 ✓ | 4.5:1 |
+| Intro line, group title (legende), placeholder body, « Version 0.1.0 », local-data paragraph | `texte.secondaire` | `surface.fond` | 5.94:1 ✓ | 7.08:1 ✓ | 4.5:1 |
 | Inline error message | `statut.erreur` | `surface.surface` | 6.25:1 ✓ | 7.35:1 ✓ | 4.5:1 |
 | Maintenance banner title and body | `texte.principal` | `statut.attention-fond` | 13.96:1 ✓ | 12.18:1 ✓ | 4.5:1 |
 | Success banner title and body | `texte.principal` | `statut.succes-fond` | 14.15:1 ✓ | 12.02:1 ✓ | 4.5:1 |
