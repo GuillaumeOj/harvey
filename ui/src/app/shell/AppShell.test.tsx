@@ -195,6 +195,13 @@ describe("sidebar collapse", () => {
     expect(screen.getByTestId("sidebar").querySelector("[data-tauri-drag-region]")).toBeNull();
   });
 
+  it("keeps the shell root transparent so the window vibrancy shows behind the sidebar", async () => {
+    await renderApp();
+    expect(document.querySelector("[data-app-shell]")).not.toHaveClass("bg-background");
+    expect(screen.getByRole("main")).toHaveClass("bg-background");
+    expect(toolbar()).toHaveClass("bg-background");
+  });
+
   it("expanded: the toolbar sits right of the sidebar, whose header holds the traffic lights", async () => {
     await renderApp();
     expect(toolbar()).not.toHaveClass("col-span-2");
