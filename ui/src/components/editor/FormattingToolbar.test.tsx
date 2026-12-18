@@ -35,6 +35,8 @@ describe("HarveyFormattingToolbar", () => {
     expect(names.join("|")).toMatch(/Italique/);
     expect(names.join("|")).toMatch(/Souligné/);
     expect(names.join("|")).toMatch(/Barré/);
+    expect(names.join("|")).toMatch(/Code/);
+    expect(screen.getAllByRole("separator").length).toBe(2);
     expect(names.join("|")).not.toMatch(/Aligner|Commenter|commentaire/i);
   });
 

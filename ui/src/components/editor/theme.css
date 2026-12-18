@@ -115,9 +115,11 @@
     overflow-y: auto;
     @apply corps;
   }
+  /* Focus: only the 2 px ring, outside (the 1 px border would show as a second edge). */
   &:focus-within .bn-container {
     outline: var(--editor-trait-anneau) solid var(--ring);
     outline-offset: 0;
+    border-color: transparent;
   }
   &[data-invalid] .bn-container {
     border-color: var(--destructive);
@@ -202,10 +204,8 @@
 
 .harvey-editor .bn-editor strong,
 .harvey-editor .bn-editor b {
-  font-weight: var(--texte-corps-fort-graisse);
-}
-.harvey-editor[data-variant="document"] .bn-editor :is(strong, b) {
-  font-weight: var(--texte-note-titre-3-graisse);
+  /* 600 in both variants (ui-notes « Type »). */
+  font-weight: var(--texte-titre-carte-graisse);
 }
 
 /* Lists: marker column and indent per level. */
@@ -222,19 +222,27 @@
 .harvey-editor .bn-block-content[data-content-type="checkListItem"] {
   & input[type="checkbox"] {
     appearance: none;
+    display: inline-grid;
+    place-content: center;
     width: var(--espace-4);
     height: var(--espace-4);
-    border: var(--editor-trait-fin) solid var(--texte-secondaire);
+    border: var(--editor-trait-fin) solid var(--editor-bordure-controle);
     border-radius: var(--rayon-petit);
     background: var(--surface-surface);
     &:checked {
       background: var(--marque-accent);
       border-color: var(--marque-accent);
-      /* The tick: a rotated border on a pseudo-element would need a wrapper; an inline SVG mask keeps it token-coloured. */
-      background-image: linear-gradient(var(--surface-surface), var(--surface-surface));
-      background-size: var(--espace-2) var(--editor-trait-anneau);
-      background-repeat: no-repeat;
-      background-position: center;
+    }
+    /* lucide `check`, 12 px, in the surface colour: a mask over a token-coloured box. */
+    &:checked::after {
+      content: "";
+      display: block;
+      width: 12px;
+      height: 12px;
+      background: var(--surface-surface);
+      mask:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+        center / contain no-repeat;
     }
     &:focus-visible {
       outline: var(--editor-trait-anneau) solid var(--ring);
@@ -290,7 +298,7 @@
   --shiki-token-link: var(--texte-principal);
   & select {
     @apply mono-petit;
-    background: var(--surface-surface);
+    background: none;
     color: var(--texte-secondaire);
     border-radius: var(--rayon-petit);
   }
@@ -299,13 +307,16 @@
 /* Tables. */
 .harvey-editor .bn-block-content[data-content-type="table"] {
   & table {
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: var(--rayon-petit);
+    overflow: clip;
   }
   & th,
   & td {
     @apply corps;
     border: var(--editor-trait-fin) solid var(--surface-bordure);
-    padding: var(--espace-1) var(--espace-2);
+    padding: var(--espace-2) var(--espace-3);
   }
   & th {
     @apply corps-fort;
@@ -391,8 +402,15 @@
   box-shadow: var(--ombre-flottant);
 }
 
+.harvey-callout-menu-group {
+  @apply legende;
+  padding: var(--espace-2);
+  color: var(--texte-secondaire);
+}
+
 .harvey-callout-menu-item {
   @apply corps;
+  min-height: var(--espace-8);
   display: flex;
   width: 100%;
   align-items: center;
@@ -428,8 +446,16 @@
   &:focus-visible {
     box-shadow: inset 0 0 0 var(--editor-trait-anneau) var(--marque-accent);
   }
-  &[aria-checked="true"] span {
-    @apply corps-fort;
+  & span {
+    flex: 1;
+  }
+  & .harvey-callout-check {
+    margin-inline-start: auto;
+    color: var(--marque-accent);
+    visibility: hidden;
+  }
+  &[aria-checked="true"] .harvey-callout-check {
+    visibility: visible;
   }
 }
 
@@ -711,7 +737,8 @@
 }
 
 /* Drag: the source block at 40 %, the ghost at 60 % with the floating shadow, a 2 px `--ring` drop line. */
-.harvey-editor .bn-block-outer.ProseMirror-selectednode {
+/* Only during a drag: a block selected by a click on the handle, or a selected divider, is not dimmed. */
+.harvey-editor[data-dragging] .bn-block-outer.ProseMirror-selectednode {
   opacity: 0.4;
 }
 .harvey-editor .bn-block-outer[data-drop-target="true"]::after,
@@ -722,8 +749,13 @@
 .harvey-editor .prosemirror-dropcursor-block,
 .harvey-editor .prosemirror-dropcursor-vertical {
   background-color: var(--ring) !important;
-  height: var(--editor-trait-anneau) !important;
   border-radius: var(--rayon-petit);
+}
+.harvey-editor .prosemirror-dropcursor-block {
+  height: var(--editor-trait-anneau) !important;
+}
+.harvey-editor .prosemirror-dropcursor-vertical {
+  width: var(--editor-trait-anneau) !important;
 }
 .bn-drag-preview {
   opacity: 0.6;
@@ -738,4 +770,11 @@
   .harvey-editor .bn-block-content {
     transition: none;
   }
+}
+
+[data-harvey-toolbar] .harvey-toolbar-separator {
+  align-self: center;
+  width: var(--editor-trait-fin);
+  height: calc(var(--espace-4) + var(--espace-1));
+  background: var(--surface-bordure);
 }

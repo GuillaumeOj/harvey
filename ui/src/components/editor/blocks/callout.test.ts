@@ -41,6 +41,8 @@ describe("callout block", () => {
     const items = Array.from(menu.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
     expect(items.map((item) => item.textContent)).toEqual(["Information", "Attention", "Succès", "Erreur"]);
     expect(items.map((item) => item.getAttribute("aria-checked"))).toEqual(["false", "false", "true", "false"]);
+    expect(menu.querySelector(".harvey-callout-menu-group")?.textContent).toBe("Type d'encadré");
+    expect(items.every((item) => item.querySelector("svg.harvey-callout-check") !== null)).toBe(true);
     expect(document.activeElement).toBe(items[2]);
     expect(button().getAttribute("aria-expanded")).toBe("true");
   });

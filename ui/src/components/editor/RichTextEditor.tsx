@@ -279,11 +279,23 @@ export function RichTextEditor(props: RichTextEditorProps) {
       const where = blockPosition(editor);
       if (where) announce.current(harveyFr.announcements.blockMoved(where.position, where.total));
     };
+    // `data-dragging` while a drag that started in the editor is going on: the source block is dimmed only then.
+    const doc = root.ownerDocument;
+    const onDragStart = (event: DragEvent) => {
+      if (isInsideEditor(event.target)) root.setAttribute("data-dragging", "");
+    };
+    const onDragEnd = () => root.removeAttribute("data-dragging");
+    doc.addEventListener("dragstart", onDragStart);
+    doc.addEventListener("dragend", onDragEnd);
+    doc.addEventListener("drop", onDragEnd);
     root.addEventListener("keydown", onMoveKey);
     root.addEventListener("keydown", onKeyDown);
     root.addEventListener("focusout", onFocusOut);
     root.addEventListener(ANNOUNCE_EVENT, onAnnounce);
     return () => {
+      doc.removeEventListener("dragstart", onDragStart);
+      doc.removeEventListener("dragend", onDragEnd);
+      doc.removeEventListener("drop", onDragEnd);
       root.removeEventListener("keydown", onMoveKey);
       root.removeEventListener("keydown", onKeyDown);
       root.removeEventListener("focusout", onFocusOut);

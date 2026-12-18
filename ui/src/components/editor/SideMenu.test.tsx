@@ -40,6 +40,22 @@ describe("side menu", () => {
     expect(screen.queryByTestId("side-menu")).toBeNull();
   });
 
+  it("marks the editor while a drag that started in it is going on", async () => {
+    const { container } = render(<RichTextEditor value={value} variant="document" ariaLabel="d" />);
+    const box = await screen.findByRole("textbox");
+    const root = container.querySelector(".harvey-editor") as HTMLElement;
+    fireEvent.dragStart(document.body);
+    expect(root.hasAttribute("data-dragging")).toBe(false);
+    const dataTransfer = { types: [] as string[], files: [], getData: () => "", setData: () => {}, clearData: () => {}, setDragImage: () => {}, effectAllowed: "" };
+    fireEvent.dragStart(box, { dataTransfer });
+    expect(root.hasAttribute("data-dragging")).toBe(true);
+    fireEvent.dragEnd(box, { dataTransfer });
+    expect(root.hasAttribute("data-dragging")).toBe(false);
+    fireEvent.dragStart(box, { dataTransfer });
+    fireEvent.drop(box, { dataTransfer });
+    expect(root.hasAttribute("data-dragging")).toBe(false);
+  });
+
   it("⌘⇧↑ moves the block and announces its position", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const onChange = vi.fn();

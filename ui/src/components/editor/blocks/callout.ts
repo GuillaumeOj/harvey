@@ -60,6 +60,26 @@ function icon(variant: CalloutVariant): SVGSVGElement {
   return svg;
 }
 
+/** lucide `check`: the mark of the current variant in the menu (`aria-checked` is the accessible state). */
+function check(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  for (const [name, value] of Object.entries({
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "2",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+    class: `${CALLOUT_CLASS}-check`,
+  }))
+    svg.setAttribute(name, value);
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", "M20 6 9 17l-5-5");
+  svg.append(path);
+  return svg;
+}
+
 /** The label of a variant, e.g. « Attention ». */
 export function variantLabel(variant: CalloutVariant): string {
   return harveyFr.callout.variants[variant];
@@ -134,11 +154,15 @@ export const createCalloutBlock = createBlockSpec(
           item.tabIndex = -1;
           const label = document.createElement("span");
           label.textContent = variantLabel(variant);
-          item.append(icon(variant), label);
+          item.append(icon(variant), label, check());
           item.addEventListener("click", () => choose(variant));
           return item;
         });
-        list.append(...items);
+        const header = document.createElement("div");
+        header.className = `${CALLOUT_CLASS}-menu-group`;
+        header.setAttribute("role", "presentation");
+        header.textContent = harveyFr.callout.menuLabel;
+        list.append(header, ...items);
         list.addEventListener("keydown", (event) => {
           const current = items.indexOf(document.activeElement as HTMLButtonElement);
           const move = (index: number) => {

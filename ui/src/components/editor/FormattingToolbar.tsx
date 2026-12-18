@@ -46,6 +46,11 @@ export function focusToolbar(root: ParentNode): boolean {
   return Boolean(first);
 }
 
+/** A 1 px divider between the groups of the toolbar. */
+function Separator() {
+  return <span className="harvey-toolbar-separator" role="separator" aria-orientation="vertical" />;
+}
+
 /** The Lien button: opens Harvey's link popover (`⌘K` does the same), not BlockNote's. */
 function LinkButton() {
   const editor = useBlockNoteEditor();
@@ -88,10 +93,13 @@ export function HarveyFormattingToolbar() {
   return (
     <FormattingToolbar>
       <BlockTypeSelect key="blockTypeSelect" />
+      <Separator key="sep-block" />
       <BasicTextStyleButton key="bold" basicTextStyle="bold" />
       <BasicTextStyleButton key="italic" basicTextStyle="italic" />
       <BasicTextStyleButton key="underline" basicTextStyle="underline" />
       <BasicTextStyleButton key="strike" basicTextStyle="strike" />
+      <BasicTextStyleButton key="code" basicTextStyle="code" />
+      <Separator key="sep-style" />
       <ColorStyleButton key="color" />
       <NestBlockButton key="nest" />
       <UnnestBlockButton key="unnest" />

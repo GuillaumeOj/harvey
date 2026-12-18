@@ -5,7 +5,7 @@
  * show the error nor the Harvey rules (`link-edit.ts`).
  */
 import { useBlockNoteEditor } from "@blocknote/react";
-import { AlertCircle, ExternalLink, Link2Off, Link as LinkIcon, Pencil } from "lucide-react";
+import { AlertCircle, ExternalLink, Link as LinkIcon, Pencil, Unlink } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { openLink } from "@/lib/open-link";
 import { ANNOUNCE_EVENT } from "./blocks/callout";
@@ -191,7 +191,7 @@ export function LinkPopover() {
             <Pencil size={16} aria-hidden="true" />
           </button>
           <button type="button" className="harvey-link-remove" onClick={remove}>
-            <Link2Off size={16} aria-hidden="true" />
+            <Unlink size={16} aria-hidden="true" />
             {harveyFr.link.remove}
           </button>
         </div>
