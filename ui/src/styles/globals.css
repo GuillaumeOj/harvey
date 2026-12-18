@@ -71,6 +71,7 @@
   --color-surface-surface: var(--surface-surface);
   --color-surface-barre-laterale: var(--surface-barre-laterale);
   --color-surface-bordure: var(--surface-bordure);
+  --color-surface-bordure-controle: var(--surface-bordure-controle);
   --color-surface-separateur: var(--surface-separateur);
   --color-surface-survol: var(--surface-survol);
   --color-texte-principal: var(--texte-principal);

@@ -1,0 +1,186 @@
+# Settings window: hi-fi frames (#42)
+
+## Source file
+
+Shared Drive file `Harvey.figcraft` (« My Drive » of the team account), page **Settings window**.
+Each frame comes twice, light then dark (dark on the right, through the `Harvey · Couleurs` dark mode,
+not copied colours). The page's **Components** section (left of the frames) holds the stand-in
+controls and the Lucide icons.
+
+All fills, strokes and text colours are bound to the `Harvey · Couleurs` variables, radii to
+`Harvey · Dimensions`. The PNGs here are 2x exports of those frames.
+
+The spec is [`settings-ux.md`](settings-ux.md). This file says how each element maps to a token or a
+Tailwind class, and where the frames depart from the spec.
+
+Type uses the brand text-style utilities (`corps`, `corps-fort`, `titre-carte`, `legende`, …): `globals.css`
+resets Tailwind's `text-*` sizes, `font-*` weights and families, so `text-xs`, `font-medium`, `font-semibold` or
+`font-serif` produce nothing. A size with no brand style is a rem arbitrary value, so it follows the text size.
+
+## Icons and components
+
+- **Lucide** (lucide-react 1.82.0, the version `ui/package.json` uses), stroke 1.5, one component per
+  icon (`Icon / <lucide name>`), placed as instances: `sliders-horizontal`, `list`, `hash`,
+  `calendar-clock`, `receipt`, `hard-drive`, `plug`, `panel-top`, `power`, `info`, `check`,
+  `circle-alert`, `wrench`, `chevron-down`, `external-link`. In code: the `lucide-react` component
+  of the same name, `strokeWidth={1.5}`, `aria-hidden`.
+- **App icon**: an instance of `Icône Harvey / Par défaut` (light) or `Icône Harvey / Sombre` (dark)
+  from the « Icône d'application » page, scaled to 96 inside a squircle slot. In code:
+  `brand/icon/` art, `alt=""` (the name « Harvey » sits right under it).
+- **Stand-in controls** `Control / Toggle / On|Off`, `Control / Select`, `Control / Text field`,
+  `Button / Secondary`: the Brand guide draws buttons and fields but has no toggle and no select, and
+  #41 (component kit) is not merged. They follow the Brand guide style and are replaced by the kit
+  when it lands: use the shadcn `Switch`, `Select`, `Input` and `Button variant="outline"` with the
+  classes below. At 150 % and 200 % text the controls are drawn as scaled copies
+  (`… · 150 % (scaled stand-in)`) because the file format cannot move an instance's children.
+
+## Files
+
+| File | What it shows |
+|---|---|
+| `settings-01-first-open-{light,dark}.png` | First open: Général selected, focus ring on the selected item (§2, §3) |
+| `settings-02a-minimum-{light,dark}.png` | 640 × 460 minimum: rows wrap, the select and the field stack under their label (§4) |
+| `settings-02b-wide-{light,dark}.png` | 1100 × 700: the column stops at 600 and centres (§4) |
+| `settings-03-sidebar-states-{light,dark}.png` | Section list item: rest, hover, selected, focus-visible, selected + focus, pressed, window inactive (§3) |
+| `settings-04a-generic-section-{light,dark}.png` | Generic section: intro line, two groups, toggle / select / text field rows (§4) |
+| `settings-04b-long-scrolled-{light,dark}.png` | Long section scrolled: header hairline appears (§4) |
+| `settings-05-row-states-{light,dark}.png` | Row states: rest, focus, « Enregistré » (field and toggle), disabled, validation error, write error (§5) |
+| `settings-06a-maintenance-on-{light,dark}.png` | Maintenance banner on, controls disabled (§7) |
+| `settings-06b-maintenance-off-{light,dark}.png` | Maintenance finished: success banner, 4 s (§7) |
+| `settings-06c-maintenance-placeholder-{light,dark}.png` | Banner over a placeholder section (Sauvegarde) (§7) |
+| `settings-07-reopened-placeholder-{light,dark}.png` | Reopened on another section (Numérotation): placeholder (§2, §6) |
+| `settings-08-about-{light,dark}.png` | À propos, full content, tall window (§6) |
+| `settings-09a-loading-rows-{light,dark}.png` | Loading: row skeletons (§8) |
+| `settings-09b-loading-about-{light,dark}.png` | Loading: À propos values as skeletons (§8) |
+| `settings-09c-error-{light,dark}.png` | Read failed (`error.storage`): error block with « Réessayer » (§8) |
+| `settings-10a-larger-text-150-{light,dark}.png` | Larger text, 150 % (§4, larger text) |
+| `settings-10b-larger-text-200-{light,dark}.png` | Larger text, 200 %: rows stack, h1 truncates (§4, larger text) |
+
+## New tokens
+
+| Token | Light | Dark | Why |
+|---|---|---|---|
+| `color.surface.bordure-controle` → `--surface-bordure-controle` | `#87807A` | `#898078` | Border of a field, a select, the off toggle track. `surface.bordure` is only 1.5:1, under the 3:1 WCAG 1.4.11 asks of a control's edge. Same values as the Drive variable `surface/bordure-controle` (#50). |
+| shadcn `--input` now maps to `surface.bordure-controle` | | | So `border-input` (shadcn `Input`, `Select`, `Switch` off) meets 3:1 everywhere, not only in settings. |
+| `settings.*` → `--reglages-*` (rem) | | | Settings window sizes, below. `brand/build-tokens.ts` emits them like the `shell` group. |
+
+No new tint: the banners reuse `statut.attention-fond` and `statut.succes-fond`, as the spec says
+(§9). The ux hand-off note asked for `--attention-teinte` / `--succes-teinte`; the spec wins.
+
+## Sizes
+
+| Token | px | Use |
+|---|---|---|
+| `--reglages-barre-laterale-largeur` | 224 (14rem) | Section list width |
+| `--reglages-colonne-largeur-max` | 600 | Content column max width |
+| `--reglages-ligne-hauteur-min` | 44 | Row min height |
+| `--reglages-controle-colonne-min` / `-max` | 128 / 280 | Control column |
+| `--reglages-champ-largeur` | 200 | Default select and text field width |
+| `--reglages-message-largeur-max` | 280 | Inline error message max width |
+| `--coque-barre-outils-hauteur` | 52 | Sidebar header (traffic lights) and content header |
+| `--coque-ligne-navigation` | 32 | Section list item height |
+
+Window: default 760 × 540, minimum 640 × 460 (Tauri config, not a token). Traffic lights at
+x 16, y 20, as in #40.
+
+## Window and section list
+
+| Element | Classes / tokens |
+|---|---|
+| Window background | `bg-background` (`surface.fond`) |
+| Section list | `w-(--reglages-barre-laterale-largeur) bg-translucide-barre-laterale border-r border-sidebar-border`, `role="tablist" aria-orientation="vertical"` |
+| Sidebar header (drag region, traffic lights) | `h-(--coque-barre-outils-hauteur)`, `data-tauri-drag-region` |
+| List padding | `px-2 pt-2`, items stacked with no gap |
+| Item | `flex h-(--coque-ligne-navigation) items-center gap-2.5 rounded-(--rayon-petit) px-3`, `role="tab"` |
+| Item icon | 16, `text-muted-foreground` |
+| Item label, rest | `corps text-foreground`, truncates |
+| Hover | `bg-surface-survol` |
+| Selected | `bg-sidebar-accent text-sidebar-accent-foreground`, label `corps-fort`, icon `text-sidebar-accent-foreground`, `aria-selected="true"` |
+| Pressed | `bg-marque-primaire-teinte-appuye` |
+| Focus-visible | `outline-2 outline-offset-2 outline-ring` (`marque.accent`), radius 10 |
+| Window inactive | selected keeps `bg-sidebar-accent`, label `text-muted-foreground` |
+| Separator before À propos | `mx-3 my-1.5 h-px bg-sidebar-border` |
+
+## Content
+
+| Element | Classes / tokens |
+|---|---|
+| Content header | `h-(--coque-barre-outils-hauteur) px-6 bg-background`, drag region |
+| h1 (section name) | `titre-carte text-foreground truncate` (15/20 semibold) |
+| Header hairline (scrolled only) | `border-b border-border`, only while `scrollTop > 0` |
+| Body | `overflow-y-auto px-6 pt-2 pb-8`, `role="tabpanel"` |
+| Column | `mx-auto w-full max-w-(--reglages-colonne-largeur-max)` |
+| Section intro | `corps text-muted-foreground`, then 16 |
+| Group title | `legende text-muted-foreground` (11/14 semibold, uppercase, 0.06em), 8 above the card |
+| Group card | `rounded-(--rayon-moyen) border border-border bg-card`, `role="group"` + `aria-labelledby` the title; 24 between groups |
+| Row | `min-h-(--reglages-ligne-hauteur-min) px-4 py-3`, 1 px `border-t border-border` between rows |
+| Row label | `corps-fort text-foreground` |
+| Help text | `text-[0.75rem]/[1rem] text-muted-foreground`, 2 under the label (12/16: no brand style, see open points) |
+| Control column | right-aligned, centred on the label's first line; stacked under the help text (8 gap, full width) when the control is wider than 160 and the label would get less than 160. Column width `min(var(--reglages-controle-colonne-min), 100%)` to `--reglages-controle-colonne-max`, so it never overflows a narrow column |
+| Toggle (`Switch`) | 36 × 20; on: track `bg-primary`, knob `bg-card`; off: track `bg-input` (`bordure-controle`), knob `bg-card` |
+| Select / text field | `h-7 w-(--reglages-champ-largeur) max-w-full rounded-(--rayon-petit) border border-input bg-card px-2 corps`, chevron-down 16 `text-muted-foreground` |
+| Control focus | `outline-2 outline-offset-2 outline-ring`, on the control only, not the row |
+| Disabled (maintenance) | control `opacity-50`, `disabled`; label and help unchanged |
+| « Enregistré » | `check` 14 `text-statut-succes` + `text-[0.75rem]/[1rem] text-muted-foreground`, gap 4, 12 left of the control; shows 2 s then fades 150 ms (`--duree`). The visible text is `aria-hidden`: the one window-level live region announces « {label} : enregistré » (spec §3.2) |
+| Validation error | field `border-destructive`; under the control, right-aligned, max `--reglages-message-largeur-max`: `circle-alert` 14 + `text-[0.75rem]/[1rem] text-destructive`, gap 6; row grows; `aria-invalid` + `aria-describedby` |
+| Write error (`error.storage`) | same message line under a toggle: « L’enregistrement a échoué. Réessayez. », the toggle goes back to its old value |
+
+## Banners
+
+| Element | Classes / tokens |
+|---|---|
+| Maintenance on | `rounded-(--rayon-moyen) border border-statut-attention/35 bg-statut-attention-fond p-3`, `wrench` 16 `text-statut-attention`, gap 10; title corps-fort, body corps, both `text-foreground`; `role="status"`; 24 under it |
+| Maintenance off | same with `succes`: `border-statut-succes/35 bg-statut-succes-fond`, `check`; shown 4 s |
+
+## Placeholder, error and loading
+
+| Element | Classes / tokens |
+|---|---|
+| Block | centred, width 320, top at 42 % of the body height |
+| Illustration | 72 circle, 1.5 px `border-muted-foreground`, icon 40 `text-muted-foreground` (section icon; `circle-alert` in `text-destructive` for the error) |
+| Title (h2) | `text-[0.9375rem]/[1.25rem] font-[500] text-foreground` (15/20 medium), 16 under the circle |
+| Body | `corps text-muted-foreground`, 6 under the title |
+| « Réessayer » | `Button variant="outline"`, h 32, `bg-card border-input`, label corps-fort; 16 under the body |
+| Skeleton bars | `rounded-full bg-surface-separateur`, label 140 × 10, help 220 × 8, control 96 × 10; three rows per group; `aria-busy="true"` on the panel |
+
+## À propos
+
+| Element | Classes / tokens |
+|---|---|
+| App icon | 96, squircle (radius 22 %, continuous corners), 16 under the header |
+| « Harvey » | `font-lecture text-[1.75rem]/[2.125rem] font-[500] text-foreground` (Newsreader 28/34 medium) |
+| « Version 0.1.0 » | corps `text-muted-foreground`, 4 under the name, 24 to the first group |
+| Information values | right column: corps `text-foreground`; version in JetBrains Mono (`font-mono`) |
+| Font rows | each font name in its own family; licence `text-muted-foreground` |
+| « Données stockées localement » | group title, then one paragraph, corps `text-foreground` (no card) |
+| Reserved slot (#48) | dashed annotation only; nothing renders |
+
+## Larger text
+
+All sizes above are rem, so the window follows the text size. At 150 % and 200 % the section list
+keeps 14rem (wider in px), rows stack more often, labels wrap, the h1 truncates with an ellipsis and
+a `title` tooltip. The section list takes 448 px at 200 %, so at the 640 px minimum the column is only
+144 px: the select and the field are `max-w-full` and a stacked control takes the column width (frame 10b
+draws the select at the column width, not at `--reglages-champ-largeur`).
+
+## Contrast
+
+[`contrast.md`](contrast.md): every text / background pair and every non-text element, light and
+dark. All pass AA.
+
+## Departures from the spec
+
+| Spec | Frames | Why |
+|---|---|---|
+| Sidebar 200 (§1, proposal) | 224 | « Widget & barre de menus » truncates at 200 with the 12 + 16 + 10 + 12 item padding. |
+| Item gap 8, rest label `text-muted-foreground` (§3) | gap 10, rest label `text-foreground` | Same as the main window's sidebar (#40), so the two lists look alike. Both pass AA. |
+| Toggle off track `border` colour | `bordure-controle` | `surface.bordure` is 1.5:1, below 3:1. |
+| ux hand-off note: new tints, traffic lights y 18 | no new tint, y 20 | The spec (§9) and #40 say so. |
+
+## Open points
+
+- Controls are stand-ins until #41: the kit's `Switch`, `Select`, `Input` and outline `Button`
+  replace them; sizes and tokens above stay.
+- Help and error text use 12/16, which has no brand text style. If the brand adds a
+  `texte.legende-courante` style, swap it in.
+- The text styles are in px in `tokens.json` and the rem conversion is done by the generator, as noted in #40.

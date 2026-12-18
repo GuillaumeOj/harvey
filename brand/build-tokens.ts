@@ -34,6 +34,7 @@ type Tokens = {
   motion: { duration: number; easing: string };
   translucide: Record<string, Pair | string>;
   shell: Record<string, { px: number; unit?: "px" } | string>;
+  settings: Record<string, { px: number; unit?: "px" } | string>;
   shadcn: Record<string, string>;
 };
 
@@ -65,12 +66,18 @@ for (const [name, pair] of translucent) {
       errors.push(`translucide.${name}.${mode}: "${pair[mode]}" is not an uppercase #RRGGBBAA colour`);
   }
 }
-const shellSizes = Object.entries(tokens.shell).filter(
-  (entry): entry is [string, { px: number; unit?: "px" }] => !entry[0].startsWith("$"),
-);
-for (const [name, size] of shellSizes) {
-  if (!Number.isFinite(size.px) || size.px <= 0) errors.push(`shell.${name}.px: must be a positive number`);
-}
+type Size = { px: number; unit?: "px" };
+const sizeGroup = (group: "shell" | "settings") => {
+  const sizes = Object.entries(tokens[group]).filter((entry): entry is [string, Size] => !entry[0].startsWith("$"));
+  for (const [name, size] of sizes) {
+    if (!Number.isFinite(size.px) || size.px <= 0) errors.push(`${group}.${name}.px: must be a positive number`);
+  }
+  return sizes;
+};
+const shellSizes = sizeGroup("shell");
+const settingsSizes = sizeGroup("settings");
+const sizeVar = (prefix: string, [name, size]: [string, Size]) =>
+  size.unit === "px" ? `  --${prefix}-${name}: ${size.px}px;` : `  --${prefix}-${name}: ${rem(size.px)};`;
 for (const [step, value] of Object.entries(tokens.palette.neutre)) checkHex(`palette.neutre.${step}`, value);
 const listColours = Object.entries(tokens.palette.liste).filter(
   (entry): entry is [string, ListColour] => !entry[0].startsWith("$"),
@@ -146,9 +153,10 @@ const css = [
   `  --courbe: ${tokens.motion.easing};`,
   "",
   "  /* App shell sizes: rem so they follow the text size; the breakpoint stays in px */",
-  ...shellSizes.map(([name, size]) =>
-    size.unit === "px" ? `  --coque-${name}: ${size.px}px;` : `  --coque-${name}: ${rem(size.px)};`,
-  ),
+  ...shellSizes.map((entry) => sizeVar("coque", entry)),
+  "",
+  "  /* Settings window sizes (#42): rem, like the shell */",
+  ...settingsSizes.map((entry) => sizeVar("reglages", entry)),
   "",
   "  /* Text styles */",
   ...textStyleVars,
