@@ -13,23 +13,29 @@ import {
 } from "../shortcuts";
 import { Keycap } from "./Keycap";
 
+/** The focused element, or `null` when focus is on the body (nothing to return to). */
+export function currentFocus(): HTMLElement | null {
+  const active = document.activeElement;
+  return active instanceof HTMLElement && active !== document.body ? active : null;
+}
+
 /**
  * Open state of a shell dialog opened by a shortcut as well as by a control. Radix returns focus to its own trigger
- * only, so the element that had focus when it opened is kept and focused again on close (shell-ux.md §3.3).
+ * only, so the element to return to is kept and focused again on close (shell-ux.md §3.3). A control passes itself:
+ * WebKit does not focus a button on a mouse click, so `document.activeElement` would be the body.
  */
 export function useShellDialog() {
   const [open, setOpenState] = useState(false);
-  const previous = useRef<HTMLElement | null>(null);
-  const setOpen = useCallback((next: boolean) => {
+  const returnTo = useRef<HTMLElement | null>(null);
+  const setOpen = useCallback((next: boolean, opener?: HTMLElement) => {
     setOpenState((was) => {
-      if (next && !was)
-        previous.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (next && !was) returnTo.current = opener ?? currentFocus();
       return next;
     });
   }, []);
   const onCloseAutoFocus = useCallback((event: Event) => {
     event.preventDefault();
-    previous.current?.focus();
+    returnTo.current?.focus();
   }, []);
   return { open, setOpen, onCloseAutoFocus };
 }

@@ -196,6 +196,39 @@ describe("sidebar collapse", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Clients⌘2");
   });
 
+  it("keeps focus on the same link when the sidebar collapses under it", async () => {
+    const { user } = await renderApp();
+    const clients = within(nav()).getByRole("link", { name: "Clients" });
+    clients.focus();
+    press("s", { ctrlKey: true });
+    await screen.findByRole("button", { name: "Afficher la barre latérale" });
+    expect(within(nav()).getByRole("link", { name: "Clients" })).toBe(clients);
+    expect(clients).toHaveFocus();
+    await user.keyboard("{Escape}");
+  });
+
+  it("two quick toggles collapse then expand (the second reads the first, optimistically)", async () => {
+    const { user } = await renderApp();
+    await user.click(screen.getByRole("button", { name: "Masquer la barre latérale" }));
+    await user.click(screen.getByRole("button", { name: "Afficher la barre latérale" }));
+    expect(updates).toEqual([
+      { key: "ui.sidebar_collapsed", value: true },
+      { key: "ui.sidebar_collapsed", value: false },
+    ]);
+  });
+
+  it("shows the tooltip in the expanded sidebar only on a truncated label", async () => {
+    const { user } = await renderApp();
+    const label = within(nav()).getByText("Facturation");
+    vi.spyOn(label, "scrollWidth", "get").mockReturnValue(200);
+    vi.spyOn(label, "clientWidth", "get").mockReturnValue(100);
+    await user.hover(within(nav()).getByRole("link", { name: "Agenda" }));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await user.hover(within(nav()).getByRole("link", { name: "Facturation" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Facturation⌘8");
+  });
+
   it("⌃⌘S toggles it", async () => {
     await renderApp();
     press("s", { ctrlKey: true });
@@ -258,6 +291,17 @@ describe("search palette and help sheet", () => {
     expect(trigger).toHaveFocus();
   });
 
+  it("returns focus to the trigger even when the click did not focus it (WebKit)", async () => {
+    const { user } = await renderApp();
+    const trigger = screen.getByRole("button", { name: "Rechercher (⌘K)" });
+    fireEvent.click(trigger);
+    expect(trigger).not.toHaveFocus();
+    await screen.findByRole("dialog", { name: "Recherche" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(trigger).toHaveFocus();
+  });
+
   it("⌘K opens and closes the palette, even from its field", async () => {
     await renderApp();
     press("k");
@@ -315,6 +359,17 @@ describe("quick create", () => {
     );
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("⌘N then Esc returns focus to where it was, not to « + »", async () => {
+    const { user } = await renderApp();
+    const link = within(nav()).getByRole("link", { name: "Temps" });
+    link.focus();
+    press("n");
+    await screen.findByRole("menu");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await waitFor(() => expect(link).toHaveFocus());
   });
 
   it("runs a registered entry, opened by ⌘N", async () => {

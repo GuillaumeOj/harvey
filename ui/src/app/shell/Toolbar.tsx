@@ -1,5 +1,5 @@
 import { PanelLeft, Plus, Search } from "lucide-react";
-import type { Ref } from "react";
+import type { Ref, RefObject } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,7 +14,7 @@ import { ApprovalsBadgeSlot, TimerChipSlot } from "../slots";
 import { FOCUS_RING, ICON, ICON_BUTTON, ICON_BUTTON_HELD } from "./classes";
 import { Keycap } from "./Keycap";
 
-function SearchTrigger({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+function SearchTrigger({ open, onOpen }: { open: boolean; onOpen: (trigger: HTMLElement) => void }) {
   const chord = chordOf("search");
   return (
     <button
@@ -22,7 +22,7 @@ function SearchTrigger({ open, onOpen }: { open: boolean; onOpen: () => void }) 
       aria-label={t("a11y.search_trigger", { chord })}
       aria-haspopup="dialog"
       data-open={open || undefined}
-      onClick={onOpen}
+      onClick={(event) => onOpen(event.currentTarget)}
       className={cn(
         "flex h-(--coque-controle) w-full max-w-(--coque-recherche-largeur-max) min-w-0 items-center gap-2 rounded-(--rayon-petit) border border-input bg-card pr-1.5 pl-2.5 text-muted-foreground hover:border-muted-foreground active:bg-surface-separateur data-open:bg-surface-separateur",
         FOCUS_RING,
@@ -37,7 +37,15 @@ function SearchTrigger({ open, onOpen }: { open: boolean; onOpen: () => void }) 
   );
 }
 
-function QuickCreateMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function QuickCreateMenu({
+  open,
+  onOpenChange,
+  returnFocus,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  returnFocus: RefObject<HTMLElement | null>;
+}) {
   const entries = useQuickCreateEntries();
   useModalOpen(open);
   return (
@@ -51,7 +59,17 @@ function QuickCreateMenu({ open, onOpenChange }: { open: boolean; onOpenChange: 
           <Plus className={ICON} aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-70">
+      <DropdownMenuContent
+        align="end"
+        className="w-70"
+        onCloseAutoFocus={(event) => {
+          // Opened by ⌘N: back to where the focus was, not to « + » (shell-ux.md §7).
+          if (!returnFocus.current) return;
+          event.preventDefault();
+          returnFocus.current.focus();
+          returnFocus.current = null;
+        }}
+      >
         {entries.length === 0 ? (
           <DropdownMenuItem disabled className="py-1.5 whitespace-normal">
             {t("quick_create.empty")}
@@ -78,9 +96,11 @@ export interface ToolbarProps {
   onToggleSidebar: () => void;
   toggleRef: Ref<HTMLButtonElement>;
   searchOpen: boolean;
-  onOpenSearch: () => void;
+  onOpenSearch: (trigger: HTMLElement) => void;
   createOpen: boolean;
   onCreateOpenChange: (open: boolean) => void;
+  /** Where focus goes when the « + » menu closes, if it was opened by ⌘N; else Radix returns it to « + ». */
+  createReturnFocus: RefObject<HTMLElement | null>;
 }
 
 /** Toggle · search trigger · [drag spacer] · timer slot · « + » · approvals slot (shell-ux.md §1). */
@@ -109,7 +129,11 @@ export function Toolbar(props: ToolbarProps) {
         <SearchTrigger open={props.searchOpen} onOpen={props.onOpenSearch} />
       </div>
       <TimerChipSlot />
-      <QuickCreateMenu open={props.createOpen} onOpenChange={props.onCreateOpenChange} />
+      <QuickCreateMenu
+        open={props.createOpen}
+        onOpenChange={props.onCreateOpenChange}
+        returnFocus={props.createReturnFocus}
+      />
       <ApprovalsBadgeSlot />
     </div>
   );

@@ -28,11 +28,21 @@ export function useSetting<K extends SettingKey>(key: K): UseQueryResult<Setting
   });
 }
 
-/** Writes one setting, then invalidates its query. */
-export function useUpdateSetting(): UseMutationResult<null, IpcError, SettingUpdate> {
+/**
+ * Writes one setting. The new value shows at once (optimistic), so a second write right after reads it; a failed
+ * write puts the previous value back. The key's query is refetched either way.
+ */
+export function useUpdateSetting(): UseMutationResult<null, IpcError, SettingUpdate, { previous: unknown }> {
   const client = useQueryClient();
-  return useMutation<null, IpcError, SettingUpdate>({
+  return useMutation<null, IpcError, SettingUpdate, { previous: unknown }>({
     mutationFn: ({ key, value }) => unwrap(commands.settingsUpdate(key, value)),
-    onSuccess: (_data, { key }) => client.invalidateQueries({ queryKey: ["settings", key] }),
+    onMutate: async ({ key, value }) => {
+      await client.cancelQueries({ queryKey: ["settings", key] });
+      const previous = client.getQueryData(["settings", key]);
+      client.setQueryData(["settings", key], value);
+      return { previous };
+    },
+    onError: (_error, { key }, context) => client.setQueryData(["settings", key], context?.previous),
+    onSettled: (_data, _error, { key }) => client.invalidateQueries({ queryKey: ["settings", key] }),
   });
 }

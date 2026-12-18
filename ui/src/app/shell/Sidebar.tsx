@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Settings } from "lucide-react";
-import type { ReactElement, Ref } from "react";
+import { type ReactElement, type Ref, useEffect, useRef, useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -21,22 +21,38 @@ const ROW_ICON = `${ICON} text-muted-foreground group-active:text-sidebar-accent
 /** Collapsed: a 40 px pill with the icon centred at any text size (same x 20 icon at 100 %). */
 const PILL = "w-10 justify-center px-0";
 
-/** The label plus its chord, as the collapsed sidebar's tooltip shows it. */
-function WithTooltip({
-  show,
+/** The visible label of a row: measured to tell whether `truncate` cut it. */
+function isTruncated(row: HTMLElement | null): boolean {
+  const label = row?.querySelector<HTMLElement>("[data-row-label]");
+  return !!label && label.scrollWidth > label.clientWidth;
+}
+
+/**
+ * The label plus its chord: always shown in the collapsed sidebar, and in the expanded one only for a label that a
+ * larger text size truncates (shell-ux.md §3.1, §6). The tree is the same either way, so a focused row never remounts
+ * when the sidebar collapses.
+ */
+function RowTooltip({
+  collapsed,
   label,
   chord,
   children,
 }: {
-  show: boolean;
+  collapsed: boolean;
   label: string;
   chord: string;
   children: ReactElement;
 }) {
-  if (!show) return children;
+  const [open, setOpen] = useState(false);
+  const row = useRef<HTMLButtonElement>(null);
+  // Collapsing or expanding under an open tooltip closes it; the next hover or focus decides again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on the change of `collapsed` only.
+  useEffect(() => setOpen(false), [collapsed]);
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+    <Tooltip open={open} onOpenChange={(next) => setOpen(next && (collapsed || isTruncated(row.current)))}>
+      <TooltipTrigger asChild ref={row}>
+        {children}
+      </TooltipTrigger>
       <TooltipContent side="right" sideOffset={14}>
         {label}
         <span className="text-border">{chord}</span>
@@ -50,7 +66,7 @@ function NavLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: bo
   const Icon = item.icon;
   return (
     <li>
-      <WithTooltip show={collapsed} label={label} chord={chordOf(`go.${item.id}`)}>
+      <RowTooltip collapsed={collapsed} label={label} chord={chordOf(`go.${item.id}`)}>
         <Link
           to={item.to}
           activeOptions={{ exact: item.to === "/" }}
@@ -58,9 +74,11 @@ function NavLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: bo
           className={cn(ROW, ROW_ACTIVE, collapsed && PILL)}
         >
           <Icon className={ROW_ICON} strokeWidth={1.5} aria-hidden="true" />
-          <span className={cn("truncate", collapsed && "sr-only")}>{label}</span>
+          <span data-row-label className={cn("truncate", collapsed && "sr-only")}>
+            {label}
+          </span>
         </Link>
-      </WithTooltip>
+      </RowTooltip>
     </li>
   );
 }
@@ -68,6 +86,8 @@ function NavLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: bo
 export interface SidebarProps {
   /** Icons only (by the setting or because the window is narrow). */
   collapsed: boolean;
+  /** Animate width changes (off until the stored setting has loaded). */
+  animate?: boolean;
   /** Narrow window, toggled open: the expanded sidebar over the content. */
   overlay: boolean;
   /** A nav link was followed (closes the overlay). */
@@ -76,12 +96,13 @@ export interface SidebarProps {
 }
 
 /** The section list, Réglages pinned at the bottom, and a header that holds the traffic lights (design/README.md). */
-export function Sidebar({ collapsed, overlay, onNavigate, ref }: SidebarProps) {
+export function Sidebar({ collapsed, animate = true, overlay, onNavigate, ref }: SidebarProps) {
   const iconsOnly = collapsed && !overlay;
   return (
     <div
       className={cn(
-        "relative h-full shrink-0 transition-[width] duration-(--duree) ease-out",
+        "relative h-full shrink-0",
+        animate && "transition-[width] duration-(--duree) ease-out",
         collapsed ? "w-(--coque-barre-laterale-largeur-repliee)" : "w-(--coque-barre-laterale-largeur)",
       )}
     >
@@ -113,7 +134,7 @@ export function Sidebar({ collapsed, overlay, onNavigate, ref }: SidebarProps) {
           </ul>
           <div aria-hidden="true" className="mx-3 mt-1 h-px shrink-0 bg-sidebar-border" />
           <div className="mx-2 mt-2 mb-3 shrink-0">
-            <WithTooltip show={iconsOnly} label={t("nav.settings")} chord={chordOf("settings")}>
+            <RowTooltip collapsed={iconsOnly} label={t("nav.settings")} chord={chordOf("settings")}>
               <button
                 type="button"
                 aria-label={t("a11y.settings", { chord: chordOf("settings") })}
@@ -121,9 +142,11 @@ export function Sidebar({ collapsed, overlay, onNavigate, ref }: SidebarProps) {
                 className={cn(ROW, "w-full", iconsOnly && PILL)}
               >
                 <Settings className={ROW_ICON} strokeWidth={1.5} aria-hidden="true" />
-                <span className={cn("truncate", iconsOnly && "sr-only")}>{t("nav.settings")}</span>
+                <span data-row-label className={cn("truncate", iconsOnly && "sr-only")}>
+                  {t("nav.settings")}
+                </span>
               </button>
-            </WithTooltip>
+            </RowTooltip>
           </div>
         </nav>
       </div>

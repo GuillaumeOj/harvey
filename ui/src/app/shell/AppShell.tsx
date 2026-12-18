@@ -8,7 +8,7 @@ import { NAV_ITEMS, type NavItem } from "../nav";
 import { openSettings } from "../settingsWindow";
 import { dispatchShortcut, useShortcutHandler, useShortcutListener } from "../shortcuts";
 import { FOCUS_RING } from "./classes";
-import { SearchPalette, ShortcutsHelp, useShellDialog } from "./dialogs";
+import { currentFocus, SearchPalette, ShortcutsHelp, useShellDialog } from "./dialogs";
 import { Sidebar } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
 
@@ -70,7 +70,8 @@ function GoShortcut({ item, go }: { item: NavItem; go: (item: NavItem) => void }
  */
 function useSidebarState() {
   const narrow = useNarrowWindow();
-  const stored = useSetting("ui.sidebar_collapsed").data ?? false;
+  const setting = useSetting("ui.sidebar_collapsed");
+  const stored = setting.data ?? false;
   const update = useUpdateSetting();
   const [overlayRequested, setOverlayRequested] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -95,7 +96,9 @@ function useSidebarState() {
     }
   };
 
-  return { narrow, collapsed: narrow || stored, overlay, closeOverlay, toggle, toggleRef };
+  // `loaded`: until the stored value arrives the sidebar does not animate, so a collapsed one does not play a
+  // collapse at launch.
+  return { narrow, collapsed: narrow || stored, loaded: !setting.isPending, overlay, closeOverlay, toggle, toggleRef };
 }
 
 /** The frame every page lives in: skip link, sidebar, toolbar and the routed page (`<Outlet/>`). */
@@ -104,6 +107,7 @@ export function AppShell() {
   const search = useShellDialog();
   const help = useShellDialog();
   const [createOpen, setCreateOpen] = useState(false);
+  const createReturnFocus = useRef<HTMLElement | null>(null);
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement>(null);
   const sidebarRef = useRef<HTMLDivElement>(null);
@@ -114,7 +118,10 @@ export function AppShell() {
   useMenuActions();
   useShortcutHandler("search", () => search.setOpen(true));
   useShortcutHandler("shortcuts_help", () => help.setOpen(true));
-  useShortcutHandler("new", () => setCreateOpen(true));
+  useShortcutHandler("new", () => {
+    if (!createOpen) createReturnFocus.current = currentFocus();
+    setCreateOpen(true);
+  });
   useShortcutHandler("settings", openSettings);
   useShortcutHandler("toggle_sidebar", sidebar.toggle);
 
@@ -164,6 +171,7 @@ export function AppShell() {
         <Sidebar
           ref={sidebarRef}
           collapsed={sidebar.collapsed}
+          animate={sidebar.loaded}
           overlay={sidebar.overlay}
           onNavigate={() => closeOverlay(false)}
         />
@@ -183,9 +191,10 @@ export function AppShell() {
             onToggleSidebar={sidebar.toggle}
             toggleRef={sidebar.toggleRef}
             searchOpen={search.open}
-            onOpenSearch={() => search.setOpen(true)}
+            onOpenSearch={(trigger) => search.setOpen(true, trigger)}
             createOpen={createOpen}
             onCreateOpenChange={setCreateOpen}
+            createReturnFocus={createReturnFocus}
           />
           <main ref={mainRef} aria-label={t("a11y.main")} className="min-h-0 flex-1 overflow-y-auto">
             <Outlet />
