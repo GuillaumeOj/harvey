@@ -26,7 +26,7 @@ function SearchTrigger({ open, onOpen }: { open: boolean; onOpen: (trigger: HTML
       data-open={open || undefined}
       onClick={(event) => onOpen(event.currentTarget)}
       className={cn(
-        "flex h-(--coque-controle) w-full max-w-(--coque-recherche-largeur-max) min-w-0 items-center gap-2 rounded-(--rayon-petit) border border-input bg-card pr-1.5 pl-2.5 text-muted-foreground hover:border-muted-foreground active:bg-surface-separateur data-open:bg-surface-separateur",
+        "flex h-(--coque-controle) w-full max-w-(--coque-recherche-largeur-max) min-w-0 items-center gap-2 rounded-(--rayon-petit) border border-input bg-card pr-1.5 pl-2.5 text-muted-foreground hover:border-foreground active:bg-surface-separateur data-open:bg-surface-separateur",
         FOCUS_RING,
         // Below ~560 px of room (rem, so it follows the text size) the trigger is the icon alone.
         "@max-[35rem]:w-(--coque-controle) @max-[35rem]:justify-center @max-[35rem]:border-transparent @max-[35rem]:bg-transparent @max-[35rem]:p-0 @max-[35rem]:hover:border-transparent @max-[35rem]:hover:bg-surface-separateur @max-[35rem]:active:bg-surface-bordure",

@@ -61,7 +61,7 @@ resets Tailwind's `text-*` sizes, `font-*` weights and families, so `text-xs`, `
 | Token | Light | Dark | Why |
 |---|---|---|---|
 | `color.surface.bordure-controle` → `--surface-bordure-controle` | `#87807A` | `#898078` | Border of a field, a select, the off toggle track. `surface.bordure` is only 1.5:1, under the 3:1 WCAG 1.4.11 asks of a control's edge. Same values as the Drive variable `surface/bordure-controle` (#50). |
-| shadcn `--input` now maps to `surface.bordure-controle` | | | So `border-input` (shadcn `Input`, `Select`, `Switch` off) meets 3:1 everywhere, not only in settings. |
+| shadcn `--input` now maps to `surface.bordure-controle` | | | So `border-input` (shadcn `Input`, `Select`, `Switch` off) meets 3:1 everywhere, not only in settings. `--input` is now a border colour only: shadcn's dark fills (`dark:bg-input/30`, `/50`, `/80`) must use `surface-bordure` instead, as `Button variant="outline"` does. Check this after every `shadcn add`. |
 | `settings.*` → `--reglages-*` (rem) | | | Settings window sizes, below. `brand/build-tokens.ts` emits them like the `shell` group. |
 
 No new tint: the banners reuse `statut.attention-fond` and `statut.succes-fond`, as the spec says
@@ -113,10 +113,10 @@ x 16, y 20, as in #40.
 | Section intro | `corps text-muted-foreground`, then 16 |
 | Group title | `legende text-muted-foreground` (11/14 semibold, uppercase, 0.06em), 8 above the card |
 | Group card | `rounded-(--rayon-moyen) border border-border bg-card`, `role="group"` + `aria-labelledby` the title; 24 between groups |
-| Row | `min-h-(--reglages-ligne-hauteur-min) px-4 py-3`, 1 px `border-t border-border` between rows |
+| Row | `flex items-start gap-4 min-h-(--reglages-ligne-hauteur-min) px-4 py-[0.75rem]`, 1 px `border-t border-border` between rows. The 12 top and bottom padding is the same for every control (see « Row padding and control alignment » below) |
 | Row label | `corps-fort text-foreground` |
 | Help text | `text-[0.75rem]/[1rem] text-muted-foreground`, 2 under the label (12/16: no brand style, see open points) |
-| Control column | right-aligned, centred on the label's first line; stacked under the help text (8 gap, full width) when the control is wider than 160 and the label would get less than 160. Column width `min(var(--reglages-controle-colonne-min), 100%)` to `--reglages-controle-colonne-max`, so it never overflows a narrow column |
+| Control column | right-aligned, `shrink-0 self-start`; stacked under the help text (8 gap, full width) when the control is wider than 160 and the label would get less than 160. Column width `min(var(--reglages-controle-colonne-min), 100%)` to `--reglages-controle-colonne-max`, so it never overflows a narrow column |
 | Toggle (`Switch`) | 36 × 20; on: track `bg-primary`, knob `bg-card`; off: track `bg-input` (`bordure-controle`), knob `bg-card` |
 | Select / text field | `h-7 w-(--reglages-champ-largeur) max-w-full rounded-(--rayon-petit) border border-input bg-card px-2 corps`, chevron-down 16 `text-muted-foreground` |
 | Control focus | `outline-2 outline-offset-2 outline-ring`, on the control only, not the row |
@@ -124,6 +124,32 @@ x 16, y 20, as in #40.
 | « Enregistré » | `check` 14 `text-statut-succes` + `text-[0.75rem]/[1rem] text-muted-foreground`, gap 4, 12 left of the control; shows 2 s then fades 150 ms (`--duree`). The visible text is `aria-hidden`: the one window-level live region announces « {label} : enregistré » (spec §3.2) |
 | Validation error | field `border-destructive`; under the control, right-aligned, max `--reglages-message-largeur-max`: `circle-alert` 14 + `text-[0.75rem]/[1rem] text-destructive`, gap 6; row grows; `aria-invalid` + `aria-describedby` |
 | Write error (`error.storage`) | same message line under a toggle: « L’enregistrement a échoué. Réessayez. », the toggle goes back to its old value |
+
+### Row padding and control alignment
+
+Every row has the same 12 (`py-[0.75rem]`, not `py-3`: `globals.css` maps the spacing steps 1–8 to px tokens, so `py-3` would stay 12 px at larger text while the frames and the rem min height scale) between its top edge and the first thing in it, and between
+its last thing and its bottom edge, whatever the control. The first line of a row is as tall as
+the taller of the label line (18, the `corps-fort` line height) and the control. That taller one
+sits at the 12 padding, and the other is centred on it:
+
+| Control | Height | Control top | Label top | Help top |
+|---|---|---|---|---|
+| Toggle (`Switch`) | 20 (`h-5`) | 12 | 13 | 33 |
+| Select, text field | 28 (`h-7`) | 12 | 17 | 37 |
+| None (À propos value) | 18 (text) | 12 | 12 | — (18 + 24 = 42, so the 44 min height leaves 14 under it) |
+
+Classes (row and control column as in the table above; the control has no top margin):
+
+- Label offset = (control height − 1.125rem label line) / 2: `mt-[0.0625rem]` beside a toggle,
+  `mt-[0.3125rem]` beside a select or a field, none otherwise. Help keeps `mt-0.5` under the label.
+- All rem, so the rule holds at 150 % and 200 % text (frames 10a and 10b: toggle 30/40, label
+  offset 1.5/2).
+- A stacked row (control under the help text, frames 02a, 10a, 10b) has no first-line control:
+  no label offset, the label sits at the 12 padding and the control 8 under the help.
+- « Enregistré », the focus ring and the inline error follow the control: « Enregistré » centred on
+  it, the ring 4 outside it, the error 6 under it. The row's bottom padding is 12 under the lowest
+  of help, control and error.
+- Skeleton rows (09a) follow the same rule: control bar at 12, label bar centred on it.
 
 ## Banners
 
