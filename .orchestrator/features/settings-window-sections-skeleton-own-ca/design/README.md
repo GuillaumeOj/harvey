@@ -113,7 +113,7 @@ x 16, y 20, as in #40.
 | Section intro | `corps text-muted-foreground`, then 16 |
 | Group title | `legende text-muted-foreground` (11/14 semibold, uppercase, 0.06em), 8 above the card |
 | Group card | `rounded-(--rayon-moyen) border border-border bg-card`, `role="group"` + `aria-labelledby` the title; 24 between groups |
-| Row | `flex items-start gap-4 min-h-(--reglages-ligne-hauteur-min) px-4 py-3`, 1 px `border-t border-border` between rows. The 12 top and bottom padding is the same for every control (see « Row padding and control alignment » below) |
+| Row | `flex items-start gap-4 min-h-(--reglages-ligne-hauteur-min) px-4 py-[0.75rem]`, 1 px `border-t border-border` between rows. The 12 top and bottom padding is the same for every control (see « Row padding and control alignment » below) |
 | Row label | `corps-fort text-foreground` |
 | Help text | `text-[0.75rem]/[1rem] text-muted-foreground`, 2 under the label (12/16: no brand style, see open points) |
 | Control column | right-aligned, `shrink-0 self-start`; stacked under the help text (8 gap, full width) when the control is wider than 160 and the label would get less than 160. Column width `min(var(--reglages-controle-colonne-min), 100%)` to `--reglages-controle-colonne-max`, so it never overflows a narrow column |
@@ -127,7 +127,7 @@ x 16, y 20, as in #40.
 
 ### Row padding and control alignment
 
-Every row has the same 12 (`py-3`) between its top edge and the first thing in it, and between
+Every row has the same 12 (`py-[0.75rem]`, not `py-3`: `globals.css` maps the spacing steps 1–8 to px tokens, so `py-3` would stay 12 px at larger text while the frames and the rem min height scale) between its top edge and the first thing in it, and between
 its last thing and its bottom edge, whatever the control. The first line of a row is as tall as
 the taller of the label line (18, the `corps-fort` line height) and the control. That taller one
 sits at the 12 padding, and the other is centred on it:
@@ -136,19 +136,20 @@ sits at the 12 padding, and the other is centred on it:
 |---|---|---|---|---|
 | Toggle (`Switch`) | 20 (`h-5`) | 12 | 13 | 33 |
 | Select, text field | 28 (`h-7`) | 12 | 17 | 37 |
-| None (À propos value) | 18 (text) | 12 | 12 | — |
+| None (À propos value) | 18 (text) | 12 | 12 | — (18 + 24 = 42, so the 44 min height leaves 14 under it) |
 
 The control never moves into the padding, which is why the select and the field sat 7 from the
 top before: they were centred on the label line, which put them 5 above it. Classes:
 
-- Row: `flex items-start gap-4 px-4 py-3`, control column `shrink-0 self-start` (no top margin).
+- Row: `flex items-start gap-4 min-h-(--reglages-ligne-hauteur-min) px-4 py-[0.75rem]`, control column `shrink-0 self-start` (no top margin).
 - Text column: set `--h-controle` on the row (`[--h-controle:1.25rem]` for a toggle,
   `[--h-controle:1.75rem]` for a select or a field), then offset the label by half the difference:
   `mt-[max(0rem,calc((var(--h-controle)-1.125rem)/2))]`. Help keeps `mt-0.5` under the label.
 - All rem, so the rule holds at 150 % and 200 % text (frames 10a and 10b: toggle 30/40, label
   offset 1.5/2).
 - A stacked row (control under the help text, frames 02a, 10a, 10b) has no first-line control:
-  the label sits at the 12 padding and the control 8 under the help.
+  the label sits at the 12 padding and the control 8 under the help. The stacked layout sets
+  `[--h-controle:0rem]` so the label offset above drops to 0.
 - « Enregistré », the focus ring and the inline error follow the control: « Enregistré » centred on
   it, the ring 4 outside it, the error 6 under it. The row's bottom padding is 12 under the lowest
   of help, control and error.
