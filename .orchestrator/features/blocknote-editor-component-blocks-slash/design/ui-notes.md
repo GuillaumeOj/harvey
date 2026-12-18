@@ -182,6 +182,16 @@ theme rule matches `punctuation.definition.dictionary`): follow this table, not 
 - **Disabled**: the whole field at 60 % opacity. **Read-only**: no fill, border or padding.
 - **Drag**: source block at 40 % opacity, ghost at 60 % with `--ombre-flottant`, drop indicator 2 px `--ring` with a
   ring dot (`--espace-2`) at its start; as a child the indicator starts `--espace-6` further right.
+- **Table controls** (BlockNote's own, shown on table hover; no frame, added after the browser check):
+  - The add-row and add-column bars are `--espace-4` thick, placed `--espace-1` outside the table and as long as its
+    edge. They have a `--surface-separateur` fill, radius `--rayon-petit`, and a `plus` icon 16 in `--texte-secondaire`
+    (5.3:1 / 5.8:1).
+  - Hovered or focused, a bar takes the menu-row hover: `--marque-accent-teinte` fill with a `--texte-principal` icon
+    (13.7:1 / 11.2:1), plus the focus ring when focused.
+  - The row and column handles look like the block handle: `grip-vertical` / `grip-horizontal` 16 in
+    `--texte-secondaire`, a 24 target, `--surface-separateur` on hover, and their menu styled like the block menu.
+  - None of them uses a brand pink. `--marque-primaire-teinte` is for rows and `--marque-selection` for the text
+    selection.
 
 ## Motion
 
