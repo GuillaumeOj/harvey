@@ -29,11 +29,13 @@ drawn). Tokens are the `brand/tokens.json` names; no new token is needed.
   navigating to `/` (#40 §5.2): `tabindex="-1"`, no outline on programmatic focus. `document.title` « Tableau de bord · Harvey ».
 - Date: a `<time datetime="2026-12-18">` on the **same row**, right-aligned and baseline-aligned with the `h1`,
   `corps` 13 / 18, `--texte-secondaire`. French long date, first letter capitalised: « Vendredi 18 décembre 2026 »
-  (`Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })`, no year-less
-  variant). No greeting, no name. It is worth the 18 px: it tells the lawyer which day the cards describe, which is
-  the failure mode decision 8 guards against. When there is no data yet (first load, page error) the date is
-  **absent** (never the system date, it could disagree with the payload). When the row cannot hold both (content
-  < 704 px, or larger text) the date wraps **under** the `h1`, left-aligned, 4 px gap.
+  (`Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })`
+  on `new Date(today + "T00:00:00Z")`: `today` is a calendar date, so parsing it as local time or formatting it in the
+  system zone would show the previous day west of UTC; no year-less variant). No greeting, no name. It is worth the
+  18 px: it tells the lawyer which day the cards describe, which is the failure mode decision 8 guards against. When
+  there is no data yet (first load, page error) the date is **absent** (never the system date, it could disagree with
+  the payload). When the row cannot hold both (content < 704 px, or larger text) the date wraps **under** the `h1`,
+  left-aligned, 4 px gap.
 - Not a live region: the date changing at midnight is silent.
 
 ### 1.2 Spacing
@@ -69,8 +71,8 @@ Never more than 3 columns (a 4th makes cards too narrow to read). Where this lan
 | 1 100, expanded | 860 | 2 |
 | 1 200 (default), expanded | 960 | 2 |
 | ≥ 1 328, expanded | ≥ 1 088 | 3 |
-| 1 600 | 1 360 → capped 1 320 | 3 |
-| Any of the above at **150 %** text | breakpoints ×1.5 (66 / 102 rem-px) | one step fewer: 960 → **1**, 1 200 → **1**, 1 600 → **2** |
+| 1 600 | 1 360 → grid 1 312 (the 1 320 cap is only reached from a 1 608 window) | 3 |
+| Any of the above at **150 %** text | breakpoints ×1.5 (1 056 / 1 632 px) | one step fewer: 960 → **1**, 1 200 → **1**, 1 600 → **2** |
 
 So a single column is reached by **larger text** (the brief's "drops to fewer columns rather than squeezing") or by a
 future narrower window; at 100 % the minimum window already gives two comfortable 420 px columns. Consequently the
@@ -79,7 +81,8 @@ future narrower window; at 100 % the minimum window already gives two comfortabl
 ### 1.4 Spans, order, holes
 
 - `compact`: 1 column. `wide`: 2 columns in the 3-column grid, a full row in the 2-column grid, 1 column in the 1-column
-  grid. **`full`**: every column at every count. `full` is a **new third value** of `DashboardCardDef.size`
+  grid (`front`: reset the span to 1 there, a `span 2` in a one-column grid creates an implicit second column).
+  **`full`**: every column at every count. `full` is a **new third value** of `DashboardCardDef.size`
   (`"compact" | "wide" | "full"`), used by `welcome` only: in a 3-column grid a 2-column welcome would leave a
   one-column hole next to it every time, and the welcome is a banner. *(Contract delta for `front`, one line; the
   `api-contract.md` table lists `size: "compact" | "wide"`: add `"full"`.)*
@@ -87,7 +90,8 @@ future narrower window; at 100 % the minimum window already gives two comfortabl
   ones move up, no placeholder, no hole of its own.
 - A `wide` card that does not fit in the rest of the row starts the next row and leaves the trailing cell(s) of the
   previous row empty. This is accepted, never repaired with `dense` (it would break reading and tab order). The
-  sizes below are chosen so the **full set packs with no hole** in the 3-column grid (section 2).
+  sizes below are chosen so the **full set packs with no hole inside the grid** in the 3-column layout (section 2); only
+  the last row may be short (one free cell).
 - **Equal height per row**: cards in a row stretch to the tallest, the body keeps its natural top alignment, extra
   space stays at the bottom, the footer (if any) is pinned to the card's bottom edge. No card scrolls inside; owners
   cap their item counts (agenda 6 events, rappels 5, factures 3 lines, dossiers 5, validations 3) and « Voir tout »
@@ -177,11 +181,11 @@ Money `1 234,56 €`, durations `1 h 05`, dates `18 déc.` follow the app format
 
 | State | What shows | Details |
 |-------|------------|---------|
-| **Loading** (skeleton) | Real title (known from the registry), no « Voir tout », body = bars | Bars 12 px high, radius `petit`, fill `--separateur`, 10 px gap. Compact: 3 bars (100 %, 80 %, 60 %). Wide: 4 bars (100 %, 92 %, 80 %, 56 %). Plus, on cards with a footer, nothing (no fake buttons). Pulse: opacity 1 ↔ 0.55, 1.4 s ease-in-out; **static under reduced motion**. `aria-busy="true"` on the card, no text, no spinner. The height is a typical body so the layout does not jump much when content lands |
+| **Loading** (skeleton) | Real title (known from the registry), no « Voir tout », body = bars | Bars 12 px high, radius `petit`, fill `--separateur`, 8 px gap. Compact: 3 bars (100 %, 80 %, 60 %). Wide: 4 bars (100 %, 92 %, 80 %, 56 %). Full (welcome): 2 bars (100 %, 70 %), section 5. Plus, on cards with a footer, nothing (no fake buttons). Pulse: opacity 1 ↔ 0.55, 1.4 s ease-in-out; **static under reduced motion**. `aria-busy="true"` on the card, no text, no spinner. The height is a typical body so the layout does not jump much when content lands |
 | **Empty** | Title, « Voir tout » **kept** (the destination still makes sense) when the card defines one, one muted line | `corps`, `--texte-secondaire`, left-aligned, in a 72 px-min body, no icon, no button. The line is the card's `emptyKey`, in the card's own words (section 2) |
 | **With content** | Title, optional « Voir tout », body, optional footer | As the owner draws it |
 | **Warning accent** | Content state plus: 1 px border `--statut-attention`, fill `--statut-attention-fond`, `triangle-alert` 16 px in `--statut-attention` **before the title** (inside the `h2`, 8 px gap) | **Never colour alone** (NFR-07): the icon is in the `h2` with an `sr`-readable name « Attention » (`role="img"`, `aria-label`), so VoiceOver reads « Attention, Factures impayées, titre de niveau 2 »; and the owner's body must state the reason **in words** (« dont 3 en retard »). Title text stays `--texte-principal` (contrast), only the icon takes the accent colour. One accent only (no red variant): inner elements that are *failures* (an overdue line) use `--statut-erreur` plus icon plus word on their own. The accent applies to **content state only**: an error or loading card is neutral |
-| **Error** | Title, then `circle-alert` 16 px `--texte-secondaire` + « Impossible de charger » (`corps-fort`) + a secondary small button « Réessayer » | Neutral tint (not red, not warning): a failed read is not an alarm. No « Voir tout ». Layout: icon + text on one row, button under it (compact) or beside it (wide ≥ 480 px). The button refetches `["dashboard"]` (the whole payload, one request). While it refetches, **that card** shows its skeleton and the focus moves to the card's `h2` (`tabindex="-1"`) so it is not lost; if the retry fails again the error returns and focus stays on the `h2` |
+| **Error** | Title, then `circle-alert` 16 px `--texte-secondaire` + « Impossible de charger » (`corps-fort`) + a secondary small button « Réessayer » | Neutral tint (not red, not warning): a failed read is not an alarm. No « Voir tout ». Layout: icon + text on one row, button under it (compact) or beside it (wide ≥ 480 px). The button refetches `["dashboard"]` (the whole payload, one request). While it refetches, **the card stays in Error** (precedence below, and spec decision 7: a refetch with data never shows a skeleton); the button ignores further clicks until the request ends. If the retry fails again nothing changes and focus stays on the button. If it succeeds the button disappears with the error: focus moves to that card's `h2` (`tabindex="-1"`, programmatic only), so it is not lost |
 
 Triggers (spec decisions 4, 7): a section listed in `failed`, or a card component that throws (per-card error
 boundary), shows **Error**. A section absent from the payload without being in `failed` is `None`: card not rendered.
@@ -267,7 +271,7 @@ Shown while `cards.welcome` is `Some` (no client or prospect row). In M1 it is t
 - **Announcements**: **none for refetches** (data updating in place is not announced, as the shell has no live
   region). Exceptions: (1) the **page-level error block** is `role="alert"` (once, when it appears); (2) a card
   entering **Error** while keyboard focus is inside it (its focused link or button just disappeared): focus moves to that card's **« Réessayer »** button, which VoiceOver then reads with its context; if focus is elsewhere, silent.
-  (3) a focused control inside a card that disappears with the card (the welcome card, a `None` section): focus moves to the `h1`.
+  (3) a focused control inside a card that disappears with the card (the welcome card, a `None` section): focus moves to the `h1`. (4) « Réessayer » succeeded and its card left the Error state: focus moves to that card's `h2` (section 3.2), not the `h1`.
 - **Loading**: `aria-busy="true"` on the grid and on skeleton cards, no text read.
 - **Focus ring**: the full `--ring` everywhere (never `ring-ring/50`), keyboard only.
 - **Language and dates**: `<time>` with `datetime`; the `<html lang="fr">` of the app.
