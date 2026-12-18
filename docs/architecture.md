@@ -276,11 +276,11 @@ services. It emits the `entity-changed` event (wire name; `events.entityChanged`
 - `ChangeFeed::pause()` waits for a poll in progress and returns a guard; polls are skipped until it is dropped or
   `resume()`d (#65). Dropping the feed stops it.
 - Payloads carry ids only (NFR-02). Listening is granted by `core:event:allow-listen` in `capabilities/main.json`
-  only; Tauri has no per-event scope.
+  and `capabilities/settings.json` only; Tauri has no per-event scope.
 
 ### Capabilities
 
-One file per window in `crates/harvey-app/capabilities/` (`main.json` today; `settings.json` with #42,
+One file per window in `crates/harvey-app/capabilities/` (`main.json` and `settings.json` today;
 `tray-popover.json` with #86). The test `capabilities_are_exclusive` runs `check_capabilities`
 (`src/capabilities.rs`) on the real files and `COMMANDS`:
 

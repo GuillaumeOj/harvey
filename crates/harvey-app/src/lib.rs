@@ -117,7 +117,9 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
     }
 }
 
-/// Brings `main` to the front, building it again if it was closed.
+/// Brings `main` to the front, building it again if it was closed. Only the macOS Dock click (`RunEvent::Reopen`)
+/// calls it, so it is not compiled elsewhere (an unused function fails clippy on the Linux lint job).
+#[cfg(target_os = "macos")]
 fn show_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     match app.get_webview_window(MAIN_WINDOW) {
         Some(window) => {
