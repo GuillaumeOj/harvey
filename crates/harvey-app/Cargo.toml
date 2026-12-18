@@ -43,6 +43,8 @@ tracing = { workspace = true }
 # `MemoryDeviceStore` for the settings command tests.
 harvey-core = { workspace = true, features = ["migrate", "test-util"] }
 tempfile = { workspace = true }
+# `tauri::test::mock_app`, to test the helpers that emit events.
+tauri = { workspace = true, features = ["test"] }
 # Bindings are exported by a test only, never at app start-up.
 tauri-specta = { workspace = true, features = ["typescript"] }
 

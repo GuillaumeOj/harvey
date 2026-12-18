@@ -284,6 +284,13 @@ mod tests {
             files.push(file);
         }
         assert!(!files.is_empty(), "no capability file in {}", dir.display());
+        // One file per window: both windows have their own (`main.json`, `settings.json`).
+        let mut windows: Vec<&str> = files
+            .iter()
+            .flat_map(|file| file.windows.iter().map(String::as_str))
+            .collect();
+        windows.sort_unstable();
+        assert_eq!(windows, ["main", "settings"]);
         if let Err(violations) = check_capabilities(&files, COMMANDS) {
             let lines: Vec<String> = violations.iter().map(ToString::to_string).collect();
             panic!("capability violations:\n{}", lines.join("\n"));
@@ -359,7 +366,8 @@ mod tests {
     /// an overlay must not add or drop a window.
     #[test]
     fn overlay_windows_match_the_base() {
-        // Only the spike overlay may set a `url`, and then only an app-relative one (never an external page).
+        // Only the spike overlay (and the settings window's own page) may set a `url`, and then only an app-relative one
+        // (never an external page).
         let windows = |file: &str| {
             let config = read_json(file);
             let list = config
@@ -381,11 +389,12 @@ mod tests {
                 }
                 if let Some(url) = object.remove("url") {
                     let url = url.as_str().unwrap_or_default();
+                    let relative = !url.contains(':') && !url.starts_with("//");
+                    // The settings window's own page: the overlays repeat it, since they replace the whole array.
+                    let settings_page = object["label"] == "settings" && url == "settings.html";
                     assert!(
-                        file == "tauri.spike.conf.json"
-                            && !url.contains(':')
-                            && !url.starts_with("//"),
-                        "{file}: window `url` {url:?} is only allowed as an app-relative path in the spike overlay"
+                        relative && (file == "tauri.spike.conf.json" || settings_page),
+                        "{file}: window `url` {url:?} is only allowed as an app-relative path, in the spike overlay or for the settings window"
                     );
                 }
                 let label = object["label"]
@@ -394,7 +403,9 @@ mod tests {
                     .to_owned();
                 by_label.insert(label, window);
             }
-            assert!(by_label.contains_key("main"), "{file}: no `main` window");
+            for label in ["main", "settings"] {
+                assert!(by_label.contains_key(label), "{file}: no `{label}` window");
+            }
             by_label
         };
         let base = windows("tauri.conf.json");

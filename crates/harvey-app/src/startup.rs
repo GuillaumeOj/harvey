@@ -15,7 +15,9 @@ use harvey_core::migrate::{self, NoopHooks};
 use harvey_core::reference::ReferenceService;
 use harvey_core::settings::{REGISTRY, SettingsService};
 use harvey_core::{Actor, Clock, Ctx, Db, SystemClock};
-use harvey_db::{DataDir, DbConfig, DbError, LATEST_SCHEMA_VERSION, LocalSettingsFile, OpenRole};
+use harvey_db::{
+    DataDir, DbConfig, DbError, LATEST_SCHEMA_VERSION, LocalSettingsFile, ManagedDb, OpenRole,
+};
 use tokio::sync::SetOnce;
 
 use crate::change_feed::{ChangeFeed, PoolChangeLog};
@@ -64,8 +66,10 @@ pub fn take_app_lock(data_dir: &DataDir) -> Result<AppLock, LockError> {
 /// The services, once startup succeeded.
 #[derive(Debug)]
 pub struct AppState {
-    // TODO(#35): `ManagedDb`, which reconnects around maintenance.
+    // TODO(#35): the services still run on this `Db`; only `maintenance_status` uses `managed`.
     db: Arc<Db>,
+    /// Reads the maintenance state. It never migrates and reconnects after a restore.
+    managed: ManagedDb,
     clock: Arc<dyn Clock>,
     feed: ChangeFeed,
     settings: SettingsService,
@@ -75,6 +79,11 @@ impl AppState {
     /// The context of a call made by the user through the app.
     pub fn ctx(&self) -> Ctx {
         Ctx::new(Arc::clone(&self.db), Arc::clone(&self.clock), Actor::app())
+    }
+
+    /// The database as the maintenance client sees it (`maintenance_status`).
+    pub fn managed_db(&self) -> &ManagedDb {
+        &self.managed
     }
 
     /// The change feed, to pause it during maintenance (#65).
@@ -167,6 +176,15 @@ where
     // TODO(#35): `harvey_db::maintenance::MaintenanceHooks` once it exists. The snapshot hook stays a no-op (#64).
     migrate::run(&db, &NoopHooks).await.map_err(startup)?;
     let db = Arc::new(db);
+    // After the migration: a `ManagedDb` is opened on a current schema and never migrates.
+    let managed = ManagedDb::open(DbConfig::new(
+        data_dir.clone(),
+        OpenRole::App {
+            latest_version: LATEST_SCHEMA_VERSION,
+        },
+    ))
+    .await
+    .map_err(startup)?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     // Before the change feed starts, so the seed emits no event.
     ReferenceService::new(Ctx::new(Arc::clone(&db), Arc::clone(&clock), Actor::app()))
@@ -185,6 +203,7 @@ where
         .map_err(startup)?;
     Ok(AppState {
         db,
+        managed,
         clock,
         feed,
         settings: SettingsService::new(&REGISTRY, Arc::new(LocalSettingsFile::new(local_settings))),

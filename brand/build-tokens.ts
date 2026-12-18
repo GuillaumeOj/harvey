@@ -12,6 +12,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 type Pair = { light: string; dark: string; description?: string };
+type Size = { px: number; unit?: "px" };
+// Size groups: each becomes --<prefix>-<name> in rem (px with unit "px") so it follows the text size.
+const SIZE_GROUPS = {
+  shell: { prefix: "coque", comment: "App shell sizes: rem so they follow the text size; the breakpoint stays in px" },
+  settings: { prefix: "reglages", comment: "Settings window sizes (#42): rem, like the shell" },
+} as const;
 type ListColour = { light: { fg: string; bg: string }; dark: { fg: string; bg: string } };
 type TextStyle = {
   font: "ui" | "lecture" | "mono";
@@ -22,7 +28,7 @@ type TextStyle = {
   transform?: string;
   maxWidth?: number;
 };
-type Tokens = {
+type Tokens = Record<keyof typeof SIZE_GROUPS, Record<string, Size | string>> & {
   meta: { name: string; version: string };
   color: Record<string, Record<string, Pair>>;
   palette: { neutre: Record<string, string>; liste: Record<string, ListColour | string> };
@@ -33,7 +39,6 @@ type Tokens = {
   shadow: Record<string, string>;
   motion: { duration: number; easing: string };
   translucide: Record<string, Pair | string>;
-  shell: Record<string, { px: number; unit?: "px" } | string>;
   shadcn: Record<string, string>;
 };
 
@@ -65,12 +70,15 @@ for (const [name, pair] of translucent) {
       errors.push(`translucide.${name}.${mode}: "${pair[mode]}" is not an uppercase #RRGGBBAA colour`);
   }
 }
-const shellSizes = Object.entries(tokens.shell).filter(
-  (entry): entry is [string, { px: number; unit?: "px" }] => !entry[0].startsWith("$"),
-);
-for (const [name, size] of shellSizes) {
-  if (!Number.isFinite(size.px) || size.px <= 0) errors.push(`shell.${name}.px: must be a positive number`);
-}
+const sizeGroups = Object.entries(SIZE_GROUPS).map(([group, { prefix, comment }]) => {
+  const sizes = Object.entries(tokens[group as keyof typeof SIZE_GROUPS]).filter(
+    (entry): entry is [string, Size] => !entry[0].startsWith("$"),
+  );
+  for (const [name, size] of sizes) {
+    if (!Number.isFinite(size.px) || size.px <= 0) errors.push(`${group}.${name}.px: must be a positive number`);
+  }
+  return { prefix, comment, sizes };
+});
 for (const [step, value] of Object.entries(tokens.palette.neutre)) checkHex(`palette.neutre.${step}`, value);
 const listColours = Object.entries(tokens.palette.liste).filter(
   (entry): entry is [string, ListColour] => !entry[0].startsWith("$"),
@@ -145,11 +153,11 @@ const css = [
   `  --duree: ${tokens.motion.duration}ms;`,
   `  --courbe: ${tokens.motion.easing};`,
   "",
-  "  /* App shell sizes: rem so they follow the text size; the breakpoint stays in px */",
-  ...shellSizes.map(([name, size]) =>
-    size.unit === "px" ? `  --coque-${name}: ${size.px}px;` : `  --coque-${name}: ${rem(size.px)};`,
-  ),
-  "",
+  ...sizeGroups.flatMap(({ prefix, comment, sizes }) => [
+    `  /* ${comment} */`,
+    ...sizes.map(([name, size]) => `  --${prefix}-${name}: ${size.unit === "px" ? `${size.px}px` : rem(size.px)};`),
+    "",
+  ]),
   "  /* Text styles */",
   ...textStyleVars,
   "",

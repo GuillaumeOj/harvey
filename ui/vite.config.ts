@@ -23,7 +23,7 @@ function blocknoteVersions(): Record<string, string> {
 
 // Loaded by the Tauri WKWebView (macOS 14+): devUrl http://localhost:1420, frontendDist ui/dist (#19).
 // `--mode spike` (spike #29) also builds the dev-only BlockNote screen `spike/editor.html` into `dist-spike/`;
-// the default build input stays `index.html` only.
+// the default build inputs are `index.html` and `settings.html`.
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -44,6 +44,8 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     target: "safari17",
+    // Two windows, two entries (spec decision 7). The spike build below keeps its own input set.
+    rolldownOptions: { input: { main: here("./index.html"), settings: here("./settings.html") } },
     ...(mode === "spike" && {
       outDir: "dist-spike",
       rolldownOptions: {

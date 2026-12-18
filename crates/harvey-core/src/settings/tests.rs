@@ -706,7 +706,11 @@ fn the_production_registry_is_sound() {
     check_registry(&REGISTRY, SettingsValues::KEYS);
     assert_eq!(
         SettingsValues::KEYS,
-        ["widget.reference_only", "ui.sidebar_collapsed"]
+        [
+            "widget.reference_only",
+            "ui.sidebar_collapsed",
+            "ui.settings_section"
+        ]
     );
     // Every Ui key of the values struct, filled from the defaults, round-trips through the struct.
     let defaults: Map<String, Value> = REGISTRY
@@ -723,6 +727,16 @@ fn the_production_registry_is_sound() {
     assert_eq!(values.ui_sidebar_collapsed, Some(false));
     assert_eq!(UI_SIDEBAR_COLLAPSED.scope, Scope::Device);
     assert_eq!(UI_SIDEBAR_COLLAPSED.exposure, Exposure::Ui);
+
+    assert_eq!(values.ui_settings_section, Some(SettingsSection::General));
+    assert_eq!(UI_SETTINGS_SECTION.scope, Scope::Device);
+    assert_eq!(UI_SETTINGS_SECTION.exposure, Exposure::Ui);
+    assert_eq!(UI_SETTINGS_WINDOW_STATE.scope, Scope::Device);
+    assert_eq!(UI_SETTINGS_WINDOW_STATE.exposure, Exposure::Internal);
+    assert_eq!(
+        UI_SETTINGS_WINDOW_STATE.default_value(),
+        WindowState { frame: None }
+    );
 
     assert_eq!(WIDGET_REFERENCE_ONLY.scope, Scope::Shared);
     assert_eq!(UI_WINDOW_STATE.scope, Scope::Device);
@@ -744,7 +758,7 @@ fn the_production_registry_is_sound() {
     );
     assert_eq!(
         format!("{REGISTRY:?}"),
-        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.window_state"]"#
+        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.window_state", "ui.settings_window_state"]"#
     );
     assert!(format!("{WIDGET_REFERENCE_ONLY:?}").contains("widget.reference_only"));
 }
@@ -774,4 +788,61 @@ fn settings_values_export_optional_dotted_fields() {
 fn the_service_debug_names_the_registry_only() {
     let svc = SettingsService::new(&TEST_REGISTRY, Arc::new(MemoryDeviceStore::new()));
     assert!(format!("{svc:?}").contains("test.count"));
+}
+
+#[test]
+fn settings_sections_are_snake_case_in_display_order() {
+    let all = [
+        (SettingsSection::General, "general"),
+        (SettingsSection::ReferenceLists, "reference_lists"),
+        (SettingsSection::Numbering, "numbering"),
+        (SettingsSection::Calendar, "calendar"),
+        (SettingsSection::TimeBilling, "time_billing"),
+        (SettingsSection::Backup, "backup"),
+        (SettingsSection::ClaudeConnector, "claude_connector"),
+        (SettingsSection::WidgetMenuBar, "widget_menu_bar"),
+        (SettingsSection::Startup, "startup"),
+        (SettingsSection::About, "about"),
+    ];
+    for (section, text) in all {
+        assert_eq!(serde_json::to_value(section).unwrap(), json!(text));
+        assert_eq!(UI_SETTINGS_SECTION.decode(&json!(text)).unwrap(), section);
+    }
+    assert_eq!(SettingsSection::default(), SettingsSection::General);
+    assert!(UI_SETTINGS_SECTION.decode(&json!("nope")).is_err());
+}
+
+#[tokio::test]
+async fn the_settings_window_keys_never_reach_the_database() {
+    let e = Env {
+        svc: SettingsService::new(&REGISTRY, Arc::new(MemoryDeviceStore::new())),
+        ..env().await
+    };
+    let ctx = e.ctx();
+    e.svc
+        .update(&ctx, "ui.settings_section", json!("about"))
+        .await
+        .unwrap();
+    let frame = WindowState {
+        frame: Some(WindowFrame {
+            x: 1,
+            y: 2,
+            width: 760,
+            height: 540,
+        }),
+    };
+    e.svc
+        .update_internal(&ctx, UI_SETTINGS_WINDOW_STATE, frame.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        e.svc.get(&ctx, UI_SETTINGS_SECTION).await.unwrap(),
+        SettingsSection::About
+    );
+    assert_eq!(
+        e.svc.get(&ctx, UI_SETTINGS_WINDOW_STATE).await.unwrap(),
+        frame
+    );
+    assert!(e.rows().await.is_empty());
+    assert!(e.log().await.is_empty());
 }

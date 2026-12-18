@@ -15,7 +15,9 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
-      queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: shouldRetry },
+      // The data is local (IPC): the webview's `navigator.onLine` says nothing about it, so never pause on "offline".
+      queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: shouldRetry, networkMode: "always" },
+      mutations: { networkMode: "always" },
     },
   });
 }

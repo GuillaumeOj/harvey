@@ -68,14 +68,41 @@ pub enum MenuActionKind {
     New,
     /// ⌘T
     TimerToggle,
-    /// ⌘,
-    Settings,
     /// ⌘F
     Filter,
     /// ⌃⌘S
     ToggleSidebar,
     /// ⌘/
     ShortcutsHelp,
+}
+
+/// Whether the database is in maintenance (a migration or a restore holds the lock). Same shape as the
+/// `maintenance_status` result.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+pub struct MaintenanceState {
+    pub active: bool,
+}
+
+/// The maintenance state changed. The payload is the new [`MaintenanceState`], flat (`{ active }`).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+#[serde(transparent)]
+pub struct MaintenanceChanged(pub MaintenanceState);
+
+/// Written by hand, like [`EntityChanged`]'s.
+impl tauri_specta::Event for MaintenanceChanged {
+    const NAME: &'static str = "maintenance-changed";
+}
+
+/// Tells every window that maintenance started (`active`) or ended. The restore engine (#65) calls it; nothing
+/// produces the event yet.
+pub fn notify_maintenance<R: tauri::Runtime>(app: &tauri::AppHandle<R>, active: bool) {
+    use tauri_specta::Event;
+    if MaintenanceChanged(MaintenanceState { active })
+        .emit(app)
+        .is_err()
+    {
+        tracing::warn!(active, "maintenance_changed could not be emitted");
+    }
 }
 
 /// A custom native menu item was chosen (click or accelerator). Emitted to the `main` window only.
@@ -92,8 +119,44 @@ impl tauri_specta::Event for MenuAction {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use tauri::Listener;
 
-    use super::{EntityChanged, EntitySource, MenuAction, MenuActionKind};
+    use super::{
+        EntityChanged, EntitySource, MaintenanceChanged, MaintenanceState, MenuAction,
+        MenuActionKind, notify_maintenance,
+    };
+
+    #[test]
+    fn maintenance_changed_is_the_flat_state() {
+        let event = MaintenanceChanged(MaintenanceState { active: true });
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            json!({ "active": true })
+        );
+        assert_eq!(
+            <MaintenanceChanged as tauri_specta::Event>::NAME,
+            "maintenance-changed"
+        );
+    }
+
+    #[test]
+    fn notify_maintenance_emits_the_new_state() {
+        let app = tauri::test::mock_app();
+        tauri_specta::Builder::<tauri::test::MockRuntime>::new()
+            .events(tauri_specta::collect_events![MaintenanceChanged])
+            .mount_events(&app);
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        app.listen("maintenance-changed", move |event| {
+            sink.lock().unwrap().push(event.payload().to_owned());
+        });
+        notify_maintenance(app.handle(), true);
+        notify_maintenance(app.handle(), false);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [r#"{"active":true}"#, r#"{"active":false}"#]
+        );
+    }
 
     #[test]
     fn menu_action_serializes_the_snake_case_kind() {
@@ -101,7 +164,6 @@ mod tests {
             (MenuActionKind::Search, "search"),
             (MenuActionKind::New, "new"),
             (MenuActionKind::TimerToggle, "timer_toggle"),
-            (MenuActionKind::Settings, "settings"),
             (MenuActionKind::Filter, "filter"),
             (MenuActionKind::ToggleSidebar, "toggle_sidebar"),
             (MenuActionKind::ShortcutsHelp, "shortcuts_help"),

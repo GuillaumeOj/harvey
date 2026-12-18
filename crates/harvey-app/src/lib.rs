@@ -21,6 +21,7 @@ pub mod error;
 pub mod events;
 pub mod menu;
 pub mod navigation;
+pub mod settings_window;
 pub mod startup;
 
 pub use commands::BuildChannel;
@@ -28,8 +29,9 @@ pub use error::AppError;
 use harvey_core::telemetry;
 use harvey_db::{DataDir, LocalDir};
 use startup::{LockError, Startup};
+use tauri::utils::config::WindowConfig;
 use tauri::webview::NewWindowResponse;
-use tauri::{App, AppHandle, Manager, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindowBuilder};
 use tauri_specta::Event;
 
 use crate::events::EntityChanged;
@@ -80,16 +82,52 @@ pub fn run() {
         .manage(startup)
         .setup(move |app| {
             specta.mount_events(app);
+            app.manage(settings_window::ExitGuard::default());
             menu::install(app.handle())?;
             if let Some((data_dir, local_dir)) = data_dir {
                 spawn_boot(app.handle().clone(), data_dir, local_dir);
             }
             // At once: migrations may take a while, the UI shows a loading state until `app_ready` answers.
-            create_main_window(app)?;
+            create_main_window(app.handle())?;
             Ok(())
         })
-        .run(context)
-        .expect("error while running Harvey");
+        .build(context)
+        .expect("error while building Harvey")
+        .run(on_run_event);
+}
+
+/// Closing the settings window never quits (spec decision 13), and a Dock click brings `main` back.
+fn on_run_event(app: &AppHandle, event: RunEvent) {
+    match event {
+        RunEvent::ExitRequested { code, api, .. }
+            if app
+                .state::<settings_window::ExitGuard>()
+                .prevents_exit(code) =>
+        {
+            api.prevent_exit();
+        }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => {
+            if let Err(e) = show_main_window(app) {
+                tracing::warn!(error = %e, "the main window could not be shown again");
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Brings `main` to the front, building it again if it was closed. Only the macOS Dock click (`RunEvent::Reopen`)
+/// calls it, so it is not compiled elsewhere (an unused function fails clippy on the Linux lint job).
+#[cfg(target_os = "macos")]
+fn show_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    match app.get_webview_window(MAIN_WINDOW) {
+        Some(window) => {
+            window.unminimize()?;
+            window.show()?;
+            window.set_focus()
+        }
+        None => create_main_window(app),
+    }
 }
 
 /// Resolves the data and device-local directories and takes the app lock. Returns them only when [`startup::boot`]
@@ -143,23 +181,29 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
     });
 }
 
-/// Builds the main window from its config entry (`create: false`), so the config stays the single source of its
-/// attributes and the navigation handlers can be attached.
-fn create_main_window(app: &App) -> tauri::Result<()> {
+/// A window builder from its config entry (`create: false`, so the config stays the single source of its
+/// attributes) with the navigation lock-down of §6.10: only the app's own origin, no new windows.
+pub(crate) fn guarded_window<'a, R: Runtime>(
+    app: &'a AppHandle<R>,
+    config: &WindowConfig,
+) -> tauri::Result<WebviewWindowBuilder<'a, R, AppHandle<R>>> {
+    let dev_url = navigation::allowed_dev_url(app.config().build.dev_url.as_ref());
+    Ok(WebviewWindowBuilder::from_config(app, config)?
+        .on_navigation(move |url| navigation::is_app_url(url, dev_url.as_ref()))
+        .on_new_window(|_, _| NewWindowResponse::Deny))
+}
+
+/// Builds the main window.
+fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let config = app
         .config()
         .app
         .windows
         .iter()
         .find(|window| window.label == MAIN_WINDOW)
-        .ok_or_else(|| tauri::Error::WindowNotFound)?
+        .ok_or(tauri::Error::WindowNotFound)?
         .clone();
-    let dev_url = navigation::allowed_dev_url(app.config().build.dev_url.as_ref());
-
-    WebviewWindowBuilder::from_config(app.handle(), &config)?
-        .on_navigation(move |url| navigation::is_app_url(url, dev_url.as_ref()))
-        .on_new_window(|_, _| NewWindowResponse::Deny)
-        .build()?;
+    guarded_window(app, &config)?.build()?;
     Ok(())
 }
 
