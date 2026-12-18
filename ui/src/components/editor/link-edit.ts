@@ -1,7 +1,7 @@
 /**
  * The logic of the link popover (ux-notes §5), without UI: what the field's value becomes, which link the caret is in,
- * and the three edits (create, change the URL, remove). A BlockNote link is an inline node (`link` with an `href`
- * attribute and the text as content), not a mark.
+ * and the three edits (create, change the URL, remove). In ProseMirror a BlockNote link is a mark (`link`, with an `href`
+ * attribute, not inclusive) on the text; in the JSON it is inline content.
  */
 import { TextSelection } from "prosemirror-state";
 import { isAllowedHref } from "./links";

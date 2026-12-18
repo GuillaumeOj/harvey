@@ -112,6 +112,16 @@ describe("LinkPopover", () => {
     expect(pm.hasFocus()).toBe(true);
   });
 
+  it("create mode closes when the user clicks or arrows back into the text", async () => {
+    const { cmdK, select } = await setup(plain);
+    select(2, 5);
+    cmdK();
+    await act(async () => {});
+    expect(screen.getByRole("dialog", { name: "Lien" })).toBeDefined();
+    select(7);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("opens in edit mode when the caret is in a link: URL, Ouvrir, modify, Supprimer le lien", async () => {
     const { select } = await setup(linked);
     select(11);
