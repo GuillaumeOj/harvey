@@ -33,7 +33,7 @@ class Doc:
         self.text_ids = {"widthAndHeight": [], "height": [], "truncate": []}
         self.shadow_ids = []
         self.desktop_ids = []
-        self.layout_ids = []
+        self.layout_ids = {}  # cross alignment -> ids, so post.py can restore each one after the reflow toggle
         self.mode = "light"
         tokens = json.load(open(TOKENS))
         self._make_vars(tokens)
@@ -158,7 +158,7 @@ class Doc:
             n["bound"] = b
         nid = self._add(parent, n)
         if layout:
-            self.layout_ids.append(nid)
+            self.layout_ids.setdefault(n["layout"]["cross_align"], []).append(nid)
         return nid
 
     def text(self, parent, name, chars, x=0, y=0, style="corps", color="texte/principal", w=None, align="left",

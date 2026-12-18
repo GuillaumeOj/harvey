@@ -23,7 +23,9 @@ channel needs its token », so all the work went through the headless server.
 
 `generator/` rebuilds everything: `shell.py OUT.figcraft [group…]` writes a group, FigCraft opens it, the batch printed
 by `post.py OUT.figcraft` reflows text and auto layout and adds the gradient and shadows, and `merge.py` stacks the
-saved groups into one file. Icons are lucide 0.468 (`lucide-static`) converted to vector networks by `svgnet.py`.
+saved groups into one file. Icons are lucide 0.468 (`lucide-static`) converted to vector networks by `svgnet.py`:
+unpack that package and set `LUCIDE_ICONS` to its `icons/` folder before running `shell.py` (the default path is the
+original agent's scratch folder and will not exist on another machine).
 
 ## Files (PNG @2x)
 
@@ -80,7 +82,7 @@ saved groups into one file. Icons are lucide 0.468 (`lucide-static`) converted t
 | Container | `bg-translucide-barre-laterale` over the window vibrancy (`sidebar` material, `followsWindowActiveState`), `border-r border-sidebar-border` | Reduced transparency: `bg-sidebar` (`--surface-barre-laterale`, opaque) instead; nothing else changes |
 | Header | 52 px, drag region, traffic lights only + wordmark « Harvey » at x 84 (`titre-carte text-marque-primaire`) when expanded | No wordmark when collapsed, nor in the narrow overlay (the toolbar toggle sits at its place) |
 | List | `<nav aria-label="Navigation principale"><ul>`, starts 8 px under the header, rows 32 px, 2 px apart, `mx-2` (8 px) | Scrolls (`overflow-y-auto`) when it does not fit above Réglages (200 % frame); Réglages stays pinned |
-| Link | `flex h-8 items-center gap-2.5 rounded-(--rayon-petit) px-3` (16 px icon at x 20 from the sidebar edge in **both** states) | Label `corps text-foreground`, `truncate`; icon `size-4 text-muted-foreground`, stroke 1.5 |
+| Link | `flex h-(--coque-ligne-navigation) items-center gap-2.5 rounded-(--rayon-petit) px-3` (16 px icon at x 20 from the sidebar edge in **both** states) | Label `corps text-foreground`, `truncate`; icon `size-[1rem] text-muted-foreground`, stroke 1.5 |
 | hover | `bg-surface-survol` | |
 | active (`aria-current="page"`) | `bg-sidebar-accent text-sidebar-accent-foreground`, label `corps-fort` | Icon takes the same foreground. Active + hover keeps the active look |
 | pressed | `bg-marque-primaire-teinte-appuye text-sidebar-accent-foreground` | Also on Réglages (briefly) |
@@ -101,10 +103,10 @@ Facturation `receipt-euro` · Agenda `calendar` · Réglages `settings`. Toolbar
 | Element | Class / token | Notes |
 |---------|---------------|-------|
 | Bar | `role="toolbar"`, `h-(--coque-barre-outils-hauteur) bg-background border-b border-border flex items-center gap-2 pr-3` | Leading padding **12 px expanded, 24 px collapsed/narrow**, so the toggle sits at x 80 when collapsed, 12 px clear of the traffic lights (they end at 68; the UX spec's 72 was too tight once drawn) |
-| Toggle | ghost icon button 32 × 32, `rounded-(--rayon-petit)`, icon `text-muted-foreground` | hover `bg-surface-separateur`, pressed `bg-surface-bordure`, focus-visible as above; hover/pressed icon `text-foreground` |
-| Search trigger | `<button>` `h-8 w-full max-w-(--coque-recherche-largeur-max) rounded-(--rayon-petit) border border-input bg-card pl-2.5 pr-1.5 gap-2`, text `corps text-muted-foreground` | hover `border-muted-foreground`; pressed / palette open `bg-surface-separateur`; keycap `bg-surface-separateur text-muted-foreground corps-fort` 12 px, `h-5 px-1.5 rounded-(--rayon-petit)`. Keycap hidden below 1100 px; icon-only ghost button below ~560 px of room |
+| Toggle | ghost icon button 32 × 32 (`size-(--coque-controle)`), `rounded-(--rayon-petit)`, icon `text-muted-foreground` | hover `bg-surface-separateur`, pressed `bg-surface-bordure`, focus-visible as above; hover/pressed icon `text-foreground` |
+| Search trigger | `<button>` `h-(--coque-controle) w-full max-w-(--coque-recherche-largeur-max) rounded-(--rayon-petit) border border-input bg-card pl-2.5 pr-1.5 gap-2`, text `corps text-muted-foreground` | hover `border-muted-foreground`; pressed / palette open `bg-surface-separateur`; keycap `bg-surface-separateur text-muted-foreground corps-fort` 12 px, `h-5 px-1.5 rounded-(--rayon-petit)`. Keycap hidden below 1100 px; icon-only ghost button below ~560 px of room |
 | Spacer | `flex-1`, drag region | |
-| Timer slot | 200 px, `h-8 rounded-(--rayon-petit) border border-border bg-card pl-2.5 pr-1 gap-2` | Stand-in for #85: 8 px dot (`bg-primary` running, `bg-muted-foreground` paused), reference `font-mono` 12 px `truncate` (`2026-0042` fits whole at 100 %), time `font-mono` medium (`text-foreground` running, `text-muted-foreground` paused), 24 px button `square` (Arrêter) or `play` (Reprendre). Empty: not rendered, no width. When room runs out the chip shrinks (min 140 px × text scale) and the reference ellipsizes before the time (200 % frame) |
+| Timer slot | 200 px, `h-(--coque-controle) rounded-(--rayon-petit) border border-border bg-card pl-2.5 pr-1 gap-2` | Stand-in for #85: 8 px dot (`bg-primary` running, `bg-muted-foreground` paused), reference `font-mono` 12 px `truncate` (`2026-0042` fits whole at 100 %), time `font-mono` medium (`text-foreground` running, `text-muted-foreground` paused), 24 px button `square` (Arrêter) or `play` (Reprendre). Empty: not rendered, no width. When room runs out the chip shrinks (min 140 px × text scale) and the reference ellipsizes before the time (200 % frame) |
 | « + » | ghost icon button, as the toggle | Open: pressed look held |
 | « + » menu | `bg-popover border border-border rounded-(--rayon-moyen) p-1 w-70`, `--ombre-flottant`, 6 px under the button, trailing-aligned | Empty registry: one disabled row « Aucune création disponible pour le moment. » `corps text-muted-foreground px-2 py-1.5`, wraps |
 | Approvals badge | `h-7 rounded-full bg-accent text-accent-foreground pl-2 pr-2.5 gap-1.5`, `shield-check` 16 + count `corps-fort` | None: not rendered. « 99+ » cap |
@@ -124,7 +126,9 @@ Facturation `receipt-euro` · Agenda `calendar` · Réglages `settings`. Toolbar
 ## Larger text (150 %, 200 %)
 
 Everything sized in rem grows with the root: sidebar 360 / 480 px, rows 48 / 64, toolbar 78 / 104, controls, icons
-(`size-4` = 1 rem) and the placeholder. The traffic lights do not scale (native). At 200 % the search trigger becomes
+(`size-[1rem]`) and the placeholder. Size rows, controls and icons with the `--coque-*` variables or explicit rem, never
+`h-8` / `size-8` / `size-4`: `globals.css` maps the spacing steps 1, 2, 3, 4, 6 and 8 to the px `--espace-*` tokens, so
+those classes stay 32 / 16 px at any text size. The traffic lights do not scale (native). At 200 % the search trigger becomes
 the icon button, the chip shrinks and ellipsizes its reference, and the nav list scrolls above Réglages; at 1200 px
 the window is still above the 1100 px breakpoint, so the sidebar stays expanded. **Open point for front:** the brand
 text styles in `tokens.css` are in px (`--texte-*-taille: 13px`), so they will not follow a larger root size as these
