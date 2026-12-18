@@ -561,3 +561,35 @@
   padding: var(--espace-2);
   color: var(--texte-secondaire);
 }
+
+/* ---- Formatting toolbar -------------------------------------------------------------------------------------- */
+
+[data-harvey-toolbar] {
+  gap: var(--espace-1);
+  padding: var(--espace-1);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: var(--editor-trait-fin) solid var(--surface-bordure);
+  border-radius: var(--rayon-moyen);
+  box-shadow: var(--ombre-flottant);
+
+  & button {
+    gap: var(--espace-2);
+    border-radius: var(--rayon-petit);
+    color: var(--texte-principal);
+  }
+  & button:hover {
+    background: var(--marque-accent-teinte);
+  }
+  & button:focus-visible {
+    outline: var(--editor-trait-anneau) solid var(--ring);
+    outline-offset: 0;
+  }
+  /* Pressed: a solid accent fill with the surface colour for the icon (never the tint alone). */
+  & button[aria-pressed="true"],
+  & button[data-state="on"],
+  & button[data-selected="true"] {
+    background: var(--marque-accent);
+    color: var(--surface-surface);
+  }
+}

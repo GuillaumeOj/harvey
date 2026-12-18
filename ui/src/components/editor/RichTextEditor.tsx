@@ -6,6 +6,7 @@
 import type { DefaultSuggestionItem } from "@blocknote/core/extensions";
 import {
   type DefaultReactSuggestionItem,
+  FormattingToolbarController,
   getDefaultReactSlashMenuItems,
   SuggestionMenuController,
   useCreateBlockNote,
@@ -17,6 +18,7 @@ import { createAnnouncer } from "./announcer";
 import { ANNOUNCE_EVENT } from "./blocks/callout";
 import { createCompositionGate } from "./composition";
 import { createEditorOptions } from "./editor-options";
+import { focusToolbar, HarveyFormattingToolbar } from "./FormattingToolbar";
 import { sanitizeLoadedDocument } from "./load";
 import { blockNoteFr, harveyFr, pasteNoticeText } from "./locale/fr";
 import { PasteNotice } from "./PasteNotice";
@@ -260,9 +262,15 @@ export function RichTextEditor(props: RichTextEditorProps) {
       const message = (event as CustomEvent<{ message?: string }>).detail?.message;
       if (message) announce.current(message);
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      // ⌥F10: into the formatting toolbar when it is open (WAI-ARIA toolbar pattern).
+      if (event.key === "F10" && event.altKey && focusToolbar(root)) event.preventDefault();
+    };
+    root.addEventListener("keydown", onKeyDown);
     root.addEventListener("focusout", onFocusOut);
     root.addEventListener(ANNOUNCE_EVENT, onAnnounce);
     return () => {
+      root.removeEventListener("keydown", onKeyDown);
       root.removeEventListener("focusout", onFocusOut);
       root.removeEventListener(ANNOUNCE_EVENT, onAnnounce);
     };
@@ -285,13 +293,14 @@ export function RichTextEditor(props: RichTextEditorProps) {
         editable={editable}
         slashMenu={false}
         sideMenu={editable && variant === "document"}
-        formattingToolbar={editable}
+        formattingToolbar={false}
         linkToolbar={editable}
         tableHandles={editable}
         emojiPicker={false}
         filePanel={false}
         onChange={handleChange}
       >
+        {editable && <FormattingToolbarController formattingToolbar={HarveyFormattingToolbar} />}
         {editable && (
           <SuggestionMenuController
             triggerCharacter="/"
