@@ -5,7 +5,7 @@ cmds = [{"command": "node.set", "params": {"ids": v, "props": {"textAutoResize":
 cmds.append({"command": "node.set", "params": {"ids": ids["layout"], "props": {"crossAlign": "min"}}})
 cmds.append({"command": "node.set", "params": {"ids": ids["layout"], "props": {"crossAlign": "center"}}})
 if ids["desktop"]:
-    cmds.append({"command": "node.set", "params": {"ids": ids["desktop"], "props": {"fills": [{"type": "linearGradient", "stops": ["#6E8B9E", "#B79C86", "#5E6B57"], "from": [0, 0], "to": [1, 1]}]}}})
+    cmds.append({"command": "node.set", "params": {"ids": ids["desktop"], "props": {"fills": [{"type": "linearGradient", "stops": ["#8C969B", "#9C9088", "#868B80"], "from": [0, 0], "to": [1, 1]}]}}})
 if ids["shadow"]:
     cmds.append({"command": "node.set", "params": {"ids": ids["shadow"], "props": {"effects": [{"type": "dropShadow", "color": "#0000002E", "offset": [0, 6], "radius": 16}]}}})
 print(json.dumps(cmds, separators=(",", ":")))

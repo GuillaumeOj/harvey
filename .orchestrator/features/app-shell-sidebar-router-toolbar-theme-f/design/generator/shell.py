@@ -6,7 +6,7 @@ from lib import Doc
 
 NAV = [("Tableau de bord", "layout-dashboard"), ("Clients", "users"), ("Prospects", "user-plus"),
        ("Dossiers", "folder-open"), ("Personnes", "user"), ("Sociétés", "building-2"), ("Temps", "clock"),
-       ("Facturation", "receipt"), ("Agenda", "calendar")]
+       ("Facturation", "receipt-euro"), ("Agenda", "calendar")]
 SB, SBC, TB, ROW, CTRL = 240, 56, 52, 32, 32
 BREAK = 1100
 
@@ -225,6 +225,31 @@ def main_window(d, y0):
         window(d, "02 Fenêtre · repliée + infobulle · 1200", x, y0 + 900, 1200, 800, mode, collapsed=True,
                active=1, tooltip=1)
     return y0 + 1800
+
+
+STATES = [("rest", "repos"), ("hover", "survol"), ("active", "actif"), ("active-hover", "actif + survol"),
+          ("focus", "focus-visible"), ("pressed", "appuyé"), ("inactive", "actif, fenêtre inactive")]
+
+
+@group
+def sidebar_states(d, y0):
+    for i, mode in enumerate(("light", "dark")):
+        x0 = i * 1900
+        win = d.top(f"05 Barre latérale · états des liens · {'clair' if mode == 'light' else 'sombre'}", x0, y0,
+                    1800, 330, mode)
+        d.frame(win, "fond barre latérale (opaque, référence)", 0, 0, 1800, 330, fill="surface/barre-laterale")
+        for c, (st, cap) in enumerate(STATES):
+            x = 24 + c * 250
+            d.text(win, "légende", cap, x, 20, style="legende", color="texte/secondaire")
+            real = "active" if st == "inactive" else st
+            nav_item(d, win, "Clients", "users", False, real, y=48, x=x, w=224, inactive=st == "inactive")
+            nav_item(d, win, "Clients", "users", True, real, y=100, x=x, inactive=st == "inactive")
+            if st in ("rest", "hover", "focus", "pressed"):
+                nav_item(d, win, "Réglages", "settings", False, st, y=152, x=x, w=224)
+                nav_item(d, win, "Réglages", "settings", True, st, y=204, x=x)
+        d.text(win, "note", "Réglages est une action (ouvre la fenêtre Réglages) : jamais l’état actif, "
+               "seulement repos, survol, focus-visible et appuyé.", 24, 270, style="corps", color="texte/secondaire")
+    return y0 + 430
 
 
 if __name__ == "__main__":
