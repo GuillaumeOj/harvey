@@ -2,8 +2,9 @@
 
 Input to `ui` (frames) and `front` (behaviour). Sources: `ux-brief.md`, `spec.md` (decisions 3, 6, 7, 8, 9, 10, 12, 14),
 `api-contract.md`, `shell-ux.md` (#40, same conventions), SPEC §8.1, §9.2, §9.3, NFR-05, NFR-07. Everything is a decision
-unless marked *proposal for ui* (a size or token `ui` may adjust once drawn). No spec decision is changed; the only
-choice the spec left to `ux` and that moves is the toast hotkey (§3.4). A few **optional props** are added to the
+unless marked *proposal for ui* (a size or token `ui` may adjust once drawn). No spec decision is changed, except one
+refinement of decision 6: `Échap` in the search field first clears its text and only then leaves the field (§1.9); the
+only choice the spec left to `ux` and that moves is the toast hotkey (§3.4). A few **optional props** are added to the
 contract (§9), all backward compatible.
 
 ## 0. Answers to the brief's open questions
@@ -72,7 +73,9 @@ Toolbar details:
   otherwise. `aria-sort="ascending"`/`"descending"` on the sorted `columnheader` only.
 - Persisted per `viewId` (device-local, `ui.table_sorts`); filters, search and archived switch are not. The table does
   not paint its rows until the stored sort is read (it is in the settings cache from startup), so there is no visible
-  flash from default order to stored order.
+  flash from default order to stored order. `ui.table_sorts` holds the sorts of all views in one map, so a change
+  re-reads the latest cached map at write time and replaces only its own `viewId` entry (never writes back a map read
+  at mount, or two tables would overwrite each other).
 - Strings are the page's `header` keys; the table adds only the live announcement (§1.9).
 
 ### 1.3 Rows
@@ -90,15 +93,20 @@ Toolbar details:
 
 ### 1.4 Selection, opening and the checkbox column
 
-- **Click on a row opens it** (`onOpenRow`); double-click does the same (no second action). Rationale: bulk selection is
-  the exception, opening a client is the rule; a bulk bar that pops up on every click is noise. With no `onOpenRow`, a
-  click only focuses the row.
+- **A single click on a row opens it** (`onOpenRow`, called once: no `dblclick` handler, so a double-click does not
+  open twice). A click that lands on an interactive element inside a cell (button, link, checkbox, input) does not open
+  the row. Rationale: bulk selection is the exception, opening a client is the rule; a bulk bar that pops up on every
+  click is noise. With no `onOpenRow`, a click only focuses the row.
 - Selection is by the **checkbox** (click), by `Espace` on the focused row, by `⇧↑`/`⇧↓`, by `⌘A`, and by
   **modified clicks on the row body**: `⌘`-click toggles that row, `⇧`-click selects the range from the anchor row.
   Modified clicks never open the row. `⇧`-click on a checkbox also does the range.
 - Header checkbox is **tri-state** (`aria-checked="mixed"` when some visible rows are selected); click or `Espace`:
   none/some → all visible rows, all → none. « Visible » means after search, filters and archived rule, in server mode
-  all rows currently loaded. Rows that a search or filter hides **stay selected** (selection is kept by id), but `bulkActions` and the count receive only visible selected ids (`Désélectionner` clears all).
+  all rows currently loaded. **Rows that a search, filter or the archived switch hides are removed from the
+  selection** at that moment (`onSelectionChange` is called with the visible ids only), so the selection a page reads,
+  the count in the bulk bar and what `bulkActions` receives are always the same set and a bulk action can never hit a
+  row the user cannot see. If that empties the selection, the bulk bar leaves as in §1.5. In server mode the same rule
+  applies when a new `rows` array no longer contains a selected id.
 - Row checkboxes are not tab stops (`tabIndex=-1`); `Espace` on the row is the keyboard path.
 - A table that is not `selectable` has no checkbox column, no `⌘A`, no `Espace`, no `⇧`-arrows.
 
@@ -109,6 +117,8 @@ Toolbar details:
 - Content, left to right: `table.selected.*` (« 3 sélectionnés », bold), the page's `bulkActions(ids)` (secondary
   small buttons; destructive ones are the page's responsibility and must confirm), flexible space, `Désélectionner`
   (ghost button). Also a region: `role="region"`, name « Actions sur la sélection ».
+- The search field is not mounted while the bar shows, so `⌘F` (and `usePageFilter`) first **clears the selection**,
+  then focuses the search field once the toolbar is back (the bar never leaves the user without a way to search).
 - Focus is not moved when the bar appears (the user is in the list); `Tab` from the grid reaches the bar's buttons
   (it is placed before the grid in DOM order, so `⇧Tab` from the first row reaches it). `Échap` anywhere in the grid
   clears the selection.
@@ -147,6 +157,7 @@ Toolbar details:
 |-------|-----------|
 | `loading` | Toolbar visible but search, filter and switch are `aria-disabled` and dimmed; header visible (not sortable); **skeleton rows** filling the viewport (up to 10, same row height, cell-shaped bars of varying width, a slow 1.2 s shimmer; reduced motion: static). Grid gets `aria-busy="true"`; a visually hidden « Chargement… » is announced once. |
 | `ready`, rows | The grid. |
+| `ready`, no `empty` given | The compact « Aucun résultat » block is not used for « no data at all »: the table shows the grid header with a muted « Aucun élément » body line (`table.empty.none`), so a page that forgot `empty` never renders a blank area. In `server` mode with no row, no search and no filter, but `showArchived` off, a page that knows archived rows exist passes `empty` itself (the table cannot tell). |
 | `ready`, **no data at all** (`rows` empty, no search/filter active, archived rule irrelevant) | The page's `empty` node (an `EmptyState`) fills the body; **toolbar, chips and header are not drawn** (no dead controls). |
 | `ready`, **nothing matches** search/filters | Toolbar and header stay; body shows a compact empty block (no illustration): « Aucun résultat », a line, and the action: « Effacer la recherche » (search only) or « Effacer les filtres » (any filter; it clears the search too). Focus moves to the search field after the action. |
 | `ready`, **everything is archived** and the switch is off | Same compact block: « Aucun élément actif », line, action « Afficher les archivés » (turns the switch on). |
@@ -263,9 +274,11 @@ sélectionné ». Details:
 | `table.empty.filtered.clear_filters` | Effacer les filtres |
 | `table.empty.archived.title` | Aucun élément actif |
 | `table.empty.archived.text` | Les éléments archivés sont masqués. |
+| `table.empty.none` | Aucun élément |
 | `table.tooltip.column_line` | {column} : {text} |
 
-`table.count` and `table.count.filtered` take `noun` already plural-resolved with `tn` (`table.count.noun.*` unless
+`table.count` and `table.count.filtered` take `noun` already plural-resolved with `tn`, on the **total** in the
+filtered form (« 1 sur 12 clients », « 0 sur 1 client ») and on the count otherwise (`table.count.noun.*` unless
 the page passes `itemNoun`, e.g. `clients.noun.one` → « client », `.other` → « clients »; the page owns those keys).
 
 ---
@@ -291,7 +304,7 @@ the page passes `itemNoun`, e.g. `clients.noun.one` → « client », `.other` �
 | **Empty** | Fields at their defaults (preselected default ref values count as defaults, not as edits). Focus on the first field. « Créer » enabled (the form validates on submit, never by greying the button). |
 | **Filled** | As typed; dirty. |
 | **Validation errors** | Validation happens on submit, then re-validates a field on change. Unparsable typed drafts (date, money…) error on blur (spec decision 9). On a failed submit: field errors shown, **focus moves to the first invalid field** (DOM order), and the live region says « 2 champs à corriger ». The modal does not shake or scroll away. |
-| **Submitting** | « Créer » shows a spinner and « Création… » (`aria-busy`); the form is locked (inputs read-only and dimmed, **focus stays where it was**, nothing becomes `disabled` so focus is not lost); « Annuler » and × are disabled; **`Échap` and outside click do nothing** (the command is in flight; closing would orphan the result). |
+| **Submitting** | « Créer » shows a spinner and « Création… » (`aria-busy`); the form is locked (inputs read-only and dimmed, **focus stays where it was**, nothing becomes `disabled` so focus is not lost); « Annuler » and × are `aria-disabled` (dimmed, not `disabled`, so a focused one keeps focus; activating them does nothing); **`Échap`, outside click, `↩` and `⌘↩` do nothing** (the command is in flight; closing would orphan the result, and a second submit would create the record twice). |
 | **Server error** | Banner at the top of the body (`role="alert"`, error icon + text from `formatAppError`, e.g. « L’enregistrement a échoué. Réessayez. »); form unlocked with its values kept; focus returns to the « Créer » button. The banner clears at the next submit. A `validation` error mapped to a field (`mapAppErrorToForm`) shows no banner: the field error and focus are enough. |
 | **Success** | Modal closes (page's `onOpenChange(false)` after `onSubmit` resolves); focus returns to the element that opened it (the « + » button or the row action), unless the page opens the new record (then focus follows its `h1`, like #40 navigation). The page shows its own success toast (« Client créé »). |
 
@@ -383,14 +396,21 @@ remaining time is kept). **Reduced motion:** no moving bar; instead a small mute
 
 At most 3 visible. A fourth evicts the **oldest non-undo toast first**; if all three are undo toasts, the oldest one is
 dismissed and its undo window ends silently (its action stays done). A toast whose timer ends closes in place; the
-others slide up. Identical messages within 1 s are collapsed into one (counter not shown).
+others slide up. Identical messages within 1 s are collapsed into one (counter not shown), **for `success`, `error`
+and `info` toasts only**: a `toastUndo` is never collapsed, because each one carries its own `onUndo` (two archives
+with the same generic message must both stay undoable).
 
 ### 3.4 Keyboard access
 
 - **Chord `⌥⌘T`** (Radix viewport hotkey `["altKey", "metaKey", "KeyT"]`), registered in the shortcut help sheet as
   « Aller aux notifications » (group « Général »). `F8` is dropped as default because it is a media key on a Mac
   keyboard. The chord works from anywhere, **including inside a modal** (a toast raised as a modal closes is the
-  typical case); toasts stay above the scrim.
+  typical case); toasts stay above the scrim. `front` must therefore: add a `toasts` id to `ShortcutId` /
+  `SHORTCUTS` (`Alt+Mod+T`, `allowInEditable: true`, group `general`) and to `OPEN_IN_MODAL` in
+  `ui/src/app/shortcuts.ts` (otherwise the registry swallows the chord while a modal is open, or in a text field),
+  render the viewport outside the modal's `aria-hidden` / pointer-events lock (it is a sibling of the app root, with
+  `pointer-events: auto`), and let the toast take focus even though the modal's focus trap is active (the trap must
+  allow the toast viewport).
 - It focuses the **newest toast's first action** (Annuler if it has one, else its close button) in one step; `Tab` /
   `⇧Tab` walk the other toasts and their buttons; `↩`/`Espace` activate; **`Échap` dismisses the focused toast** and
   returns focus to the element that had it before the chord (if still in the DOM, else the page `h1`). With no toast
@@ -542,7 +562,7 @@ permission) simply omit `action`.
 | `RefValuePicker` | Select whose trigger and items show a **colour chip** (dot in `--liste-<c>`, same chip as `StatusBadge`) + label. Inactive values are hidden from the list unless current; the current inactive value shows with « désactivé » in muted italics after the label and stays selected but is not offered again once changed away. `preselectDefault` picks the `is_default` value only for a new record. |
 | `DateField` | Text input, placeholder « jj/mm/aaaa », `inputmode="numeric"`, help default « Exemple : 25/03/2026 » (page may override); parsed on blur, reformatted to `jj/mm/aaaa` (zero-padded). No calendar button (spec 15). Empty = null when optional. |
 | `TimeField` | Text input, placeholder « hh:mm », 24 h; accepts `14:05`, `14h05`, `14h`; reformatted to `14:05` on blur. |
-| `MoneyField` | Text input, **right-aligned, tabular figures** (same sans family; no mono), a fixed non-editable `€` suffix inside the trailing edge, placeholder « 0,00 »; on blur reformatted to `1 234,56` (NNBSP groups per `formatMoney`, no `€` in the text). A pasted « 1 234,56 € » is accepted. |
+| `MoneyField` | Text input, **right-aligned, tabular figures** (same sans family; no mono), a fixed non-editable `€` suffix inside the trailing edge, placeholder « 0,00 »; on blur reformatted to `1 234,56` (NNBSP groups as `formatMoney` prints them, but without its trailing « € »: `front` adds a `formatMoneyInput` next to it in `format.ts`, since `formatMoney` always appends the symbol). A pasted « 1 234,56 € » is accepted. |
 | `DurationField` | Text input, placeholder « 1h30 », right-aligned like money, help default « Heures et minutes, par exemple 1h30. »; on blur reformatted like `formatDuration` (« 1 h 30 »). A bare number is minutes. |
 | `ToggleField` | Switch with the label **to its right** on one line (the whole row is the label's click target); help under the label; `role="switch"`, `↩`/`Espace` toggle. No required/optional marker (always has a value). |
 | `RadioGroupField` | `fieldset` with a `legend` (the label, same optional marker); options vertical by default, `orientation="horizontal"` for short ones (§9); `Tab` enters the group at the checked option (or the first), `↑↓`/`←→` move and select, `Espace` selects. |
@@ -587,6 +607,7 @@ The parsers return the `MessageKey`; each is shown under the field on blur/submi
 | `form.duration.placeholder` | 1h30 |
 | `form.duration.hint` | Heures et minutes, par exemple 1h30. |
 | `form.counter` | {count} / {max} |
+| `form.email.invalid` | Saisissez une adresse e-mail valide. |
 | `form.errors_summary.one` | {count} champ à corriger |
 | `form.errors_summary.other` | {count} champs à corriger |
 | `form.richtext.placeholder` | Éditeur de texte |
@@ -665,6 +686,8 @@ hover (§1.8). Tooltips are never the only name of a control.
 | `RadioGroupField` | `orientation?: "horizontal" \| "vertical"` (default vertical) | « Personne / Société » on one line |
 | `ConfirmDialog` | `cancelLabel?: string`, `tone?: "destructive" \| "neutral"` | the dirty-modal confirm (§2.4) |
 | `toastUndo` | `undoneMessage?: string` | « Archivage annulé » |
+| `StatusBadge` | `size?: "table" \| "detail"` (default `"table"`) | the two sizes of §7 |
+| form kit | `form.email.invalid` (« Saisissez une adresse e-mail valide. ») and the page-schema rule: a zod issue message is a `MessageKey`, translated by the field | the sample « Nouveau client » shows an invalid e-mail |
 | shortcut registry (#40) | register `⌥⌘T`, `shortcuts.toasts`, group « Général » | help sheet lists it |
 
 ## 10. What `ui` draws (summary)
