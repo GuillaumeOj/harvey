@@ -811,6 +811,11 @@
 
 /* Fields and selects identify themselves by their border: the control border (3:1), never shadcn's `--input`, which
    is also a fill. Toggles and outline buttons keep `--input` (their icon or label identifies them). */
-[data-harvey-editor] :is([data-slot="input"], [data-slot="select-trigger"], input[type="text"], input[type="url"]) {
+/* Not in focus or error: those states keep their own border colour (ring, destructive). */
+[data-harvey-editor]
+  :is([data-slot="input"], [data-slot="select-trigger"], input[type="text"], input[type="url"]):not(
+    :focus-visible,
+    [aria-invalid="true"]
+  ) {
   border-color: var(--editor-bordure-controle);
 }
