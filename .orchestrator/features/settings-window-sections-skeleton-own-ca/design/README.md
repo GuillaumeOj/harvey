@@ -13,6 +13,10 @@ All fills, strokes and text colours are bound to the `Harvey · Couleurs` variab
 The spec is [`settings-ux.md`](settings-ux.md). This file says how each element maps to a token or a
 Tailwind class, and where the frames depart from the spec.
 
+Type uses the brand text-style utilities (`corps`, `corps-fort`, `titre-carte`, `legende`, …): `globals.css`
+resets Tailwind's `text-*` sizes, `font-*` weights and families, so `text-xs`, `font-medium`, `font-semibold` or
+`font-serif` produce nothing. A size with no brand style is a rem arbitrary value, so it follows the text size.
+
 ## Icons and components
 
 - **Lucide** (lucide-react 1.82.0, the version `ui/package.json` uses), stroke 1.5, one component per
@@ -89,9 +93,9 @@ x 16, y 20, as in #40.
 | List padding | `px-2 pt-2`, items stacked with no gap |
 | Item | `flex h-(--coque-ligne-navigation) items-center gap-2.5 rounded-(--rayon-petit) px-3`, `role="tab"` |
 | Item icon | 16, `text-muted-foreground` |
-| Item label, rest | `text-[13px]/[18px] text-foreground`, truncates |
+| Item label, rest | `corps text-foreground`, truncates |
 | Hover | `bg-surface-survol` |
-| Selected | `bg-sidebar-accent text-sidebar-accent-foreground font-medium`, icon `text-sidebar-accent-foreground`, `aria-selected="true"` |
+| Selected | `bg-sidebar-accent text-sidebar-accent-foreground`, label `corps-fort`, icon `text-sidebar-accent-foreground`, `aria-selected="true"` |
 | Pressed | `bg-marque-primaire-teinte-appuye` |
 | Focus-visible | `outline-2 outline-offset-2 outline-ring` (`marque.accent`), radius 10 |
 | Window inactive | selected keeps `bg-sidebar-accent`, label `text-muted-foreground` |
@@ -102,23 +106,23 @@ x 16, y 20, as in #40.
 | Element | Classes / tokens |
 |---|---|
 | Content header | `h-(--coque-barre-outils-hauteur) px-6 bg-background`, drag region |
-| h1 (section name) | titre-carte: `text-[15px]/[20px] font-semibold text-foreground truncate` |
+| h1 (section name) | `titre-carte text-foreground truncate` (15/20 semibold) |
 | Header hairline (scrolled only) | `border-b border-border`, only while `scrollTop > 0` |
 | Body | `overflow-y-auto px-6 pt-2 pb-8`, `role="tabpanel"` |
 | Column | `mx-auto w-full max-w-(--reglages-colonne-largeur-max)` |
-| Section intro | `text-[13px]/[18px] text-muted-foreground`, then 16 |
-| Group title | legende: `text-[11px]/[14px] font-semibold uppercase tracking-[0.06em] text-muted-foreground`, 8 above the card |
+| Section intro | `corps text-muted-foreground`, then 16 |
+| Group title | `legende text-muted-foreground` (11/14 semibold, uppercase, 0.06em), 8 above the card |
 | Group card | `rounded-(--rayon-moyen) border border-border bg-card`, `role="group"` + `aria-labelledby` the title; 24 between groups |
 | Row | `min-h-(--reglages-ligne-hauteur-min) px-4 py-3`, 1 px `border-t border-border` between rows |
-| Row label | corps-fort: `text-[13px]/[18px] font-medium text-foreground` |
-| Help text | `text-xs/4 text-muted-foreground`, 2 under the label (12/16: no brand style, see open points) |
-| Control column | right-aligned, centred on the label's first line; stacked under the help text (8 gap, full width) when the control is wider than 160 and the label would get less than 160 |
+| Row label | `corps-fort text-foreground` |
+| Help text | `text-[0.75rem]/[1rem] text-muted-foreground`, 2 under the label (12/16: no brand style, see open points) |
+| Control column | right-aligned, centred on the label's first line; stacked under the help text (8 gap, full width) when the control is wider than 160 and the label would get less than 160. Column width `min(var(--reglages-controle-colonne-min), 100%)` to `--reglages-controle-colonne-max`, so it never overflows a narrow column |
 | Toggle (`Switch`) | 36 × 20; on: track `bg-primary`, knob `bg-card`; off: track `bg-input` (`bordure-controle`), knob `bg-card` |
-| Select / text field | `h-7 w-(--reglages-champ-largeur) rounded-(--rayon-petit) border border-input bg-card px-2 text-[13px]`, chevron-down 16 `text-muted-foreground` |
+| Select / text field | `h-7 w-(--reglages-champ-largeur) max-w-full rounded-(--rayon-petit) border border-input bg-card px-2 corps`, chevron-down 16 `text-muted-foreground` |
 | Control focus | `outline-2 outline-offset-2 outline-ring`, on the control only, not the row |
 | Disabled (maintenance) | control `opacity-50`, `disabled`; label and help unchanged |
-| « Enregistré » | `check` 14 `text-statut-succes` + `text-xs text-muted-foreground`, gap 4, 12 left of the control; shows 2 s then fades 150 ms (`--duree`), `aria-live="polite"` |
-| Validation error | field `border-destructive`; under the control, right-aligned, max `--reglages-message-largeur-max`: `circle-alert` 14 + `text-xs text-destructive`, gap 6; row grows; `aria-invalid` + `aria-describedby` |
+| « Enregistré » | `check` 14 `text-statut-succes` + `text-[0.75rem]/[1rem] text-muted-foreground`, gap 4, 12 left of the control; shows 2 s then fades 150 ms (`--duree`). The visible text is `aria-hidden`: the one window-level live region announces « {label} : enregistré » (spec §3.2) |
+| Validation error | field `border-destructive`; under the control, right-aligned, max `--reglages-message-largeur-max`: `circle-alert` 14 + `text-[0.75rem]/[1rem] text-destructive`, gap 6; row grows; `aria-invalid` + `aria-describedby` |
 | Write error (`error.storage`) | same message line under a toggle: « L’enregistrement a échoué. Réessayez. », the toggle goes back to its old value |
 
 ## Banners
@@ -134,8 +138,8 @@ x 16, y 20, as in #40.
 |---|---|
 | Block | centred, width 320, top at 42 % of the body height |
 | Illustration | 72 circle, 1.5 px `border-muted-foreground`, icon 40 `text-muted-foreground` (section icon; `circle-alert` in `text-destructive` for the error) |
-| Title (h2) | `text-[15px]/[20px] font-medium text-foreground`, 16 under the circle |
-| Body | `text-[13px]/[18px] text-muted-foreground`, 6 under the title |
+| Title (h2) | `text-[0.9375rem]/[1.25rem] font-[500] text-foreground` (15/20 medium), 16 under the circle |
+| Body | `corps text-muted-foreground`, 6 under the title |
 | « Réessayer » | `Button variant="outline"`, h 32, `bg-card border-input`, label corps-fort; 16 under the body |
 | Skeleton bars | `rounded-full bg-surface-separateur`, label 140 × 10, help 220 × 8, control 96 × 10; three rows per group; `aria-busy="true"` on the panel |
 
@@ -144,7 +148,7 @@ x 16, y 20, as in #40.
 | Element | Classes / tokens |
 |---|---|
 | App icon | 96, squircle (radius 22 %, continuous corners), 16 under the header |
-| « Harvey » | `font-serif text-[28px]/[34px] font-medium text-foreground` (Newsreader) |
+| « Harvey » | `font-lecture text-[1.75rem]/[2.125rem] font-[500] text-foreground` (Newsreader 28/34 medium) |
 | « Version 0.1.0 » | corps `text-muted-foreground`, 4 under the name, 24 to the first group |
 | Information values | right column: corps `text-foreground`; version in JetBrains Mono (`font-mono`) |
 | Font rows | each font name in its own family; licence `text-muted-foreground` |
@@ -155,7 +159,9 @@ x 16, y 20, as in #40.
 
 All sizes above are rem, so the window follows the text size. At 150 % and 200 % the section list
 keeps 14rem (wider in px), rows stack more often, labels wrap, the h1 truncates with an ellipsis and
-a `title` tooltip.
+a `title` tooltip. The section list takes 448 px at 200 %, so at the 640 px minimum the column is only
+144 px: the select and the field are `max-w-full` and a stacked control takes the column width (frame 10b
+draws the select at the column width, not at `--reglages-champ-largeur`).
 
 ## Contrast
 
