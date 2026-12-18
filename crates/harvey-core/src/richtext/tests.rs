@@ -788,6 +788,24 @@ fn markdown_round_trips_marks_breaks_and_lists() {
 }
 
 #[test]
+fn markdown_digits_split_across_runs_are_not_a_list_marker() {
+    // Two runs that differ only by a colour are written without marks: `1` + `. foo` must not become `1. foo`.
+    let doc = ok(&json!([
+        { "type": "paragraph", "content": [
+            { "type": "text", "text": "1", "styles": { "textColor": "red" } },
+            text(". foo")
+        ] }
+    ]));
+    let md = doc.to_markdown();
+    let back = RichText::from_markdown(&md).unwrap();
+    assert!(
+        matches!(back.blocks()[0].kind, BlockKind::Paragraph { .. }),
+        "{md}"
+    );
+    assert_eq!(back.text(), "1. foo");
+}
+
+#[test]
 fn markdown_out_round_trips() {
     let doc = ok(&json!([
         { "type": "heading", "props": { "level": 2 }, "content": [text("Titre *étoile*")] },

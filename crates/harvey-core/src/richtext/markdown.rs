@@ -837,11 +837,12 @@ fn longest_run(s: &str, c: char) -> usize {
 
 /// Escapes text so it re-parses as the same text. Spaces and tabs at a line start are dropped: CommonMark strips them
 /// from a paragraph line anyway, and four of them would start an indented code block.
-fn escape(text: &str, at_line_start: bool) -> String {
+///
+/// `digits_only` is true while everything written on the current line is digits (it carries over from the previous
+/// run of the same line): a `.` or `)` then would make an ordered-list marker.
+fn escape(text: &str, at_line_start: bool, digits_only: &mut bool) -> String {
     let mut out = String::with_capacity(text.len() + 8);
     let mut line_start = at_line_start;
-    // Everything written so far is digits: a `.` or `)` now would make an ordered-list marker.
-    let mut digits_only = false;
     for c in text.chars() {
         if line_start && matches!(c, ' ' | '\t') {
             continue;
@@ -850,13 +851,13 @@ fn escape(text: &str, at_line_start: bool) -> String {
             '\\' | '`' | '*' | '_' | '~' | '[' | ']' | '<' | '>' | '|' | '#' | '&' | '!' => true,
             '-' | '+' | '=' => line_start,
             // `1.` / `1)` at a line start would start an ordered list.
-            '.' | ')' => at_line_start && digits_only,
+            '.' | ')' => *digits_only,
             _ => false,
         };
         if needs {
             out.push('\\');
         }
-        digits_only = c.is_ascii_digit() && (out.is_empty() || digits_only);
+        *digits_only = c.is_ascii_digit() && (line_start || *digits_only);
         out.push(c);
         line_start = false;
     }
@@ -1047,12 +1048,14 @@ fn run_pieces(
     with_marks: bool,
     pieces: &mut Vec<Piece>,
     at_line_start: &mut bool,
+    digits_only: &mut bool,
 ) {
     for run in runs {
         for (i, line) in run.text.split('\n').enumerate() {
             if i > 0 {
                 pieces.push(Piece::Raw(format!("\\\n{cont}")));
                 *at_line_start = true;
+                *digits_only = false;
             }
             if line.is_empty() {
                 continue;
@@ -1060,13 +1063,17 @@ fn run_pieces(
             let body = if run.styles.code {
                 code_span(line)
             } else {
-                escape(line, *at_line_start)
+                escape(line, *at_line_start, digits_only)
             };
             if body.is_empty() {
                 continue;
             }
             *at_line_start = false;
             let (open, close) = marks(run.styles, with_marks);
+            if run.styles.code || !open.is_empty() {
+                // Wrapped in marks or a code span: a `.` in the next run does not follow bare digits.
+                *digits_only = false;
+            }
             if run.styles.code {
                 pieces.push(Piece::Run {
                     lead: String::new(),
@@ -1141,33 +1148,52 @@ fn literal_marks(md: &str) -> usize {
 fn inline_md_with(items: &[InlineContent], cont: &str, with_marks: bool) -> String {
     let mut pieces = Vec::new();
     let mut at_line_start = true;
+    let mut digits_only = false;
     for item in items {
         match item {
             InlineContent::Text(run) => {
-                run_pieces(&[run], cont, with_marks, &mut pieces, &mut at_line_start);
+                run_pieces(
+                    &[run],
+                    cont,
+                    with_marks,
+                    &mut pieces,
+                    &mut at_line_start,
+                    &mut digits_only,
+                );
             }
             InlineContent::Link(link) => {
                 let mut inner = Vec::new();
                 let mut start = false;
+                let mut inner_digits = false;
                 let runs: Vec<&StyledText> = link.content.iter().map(LinkText::run).collect();
-                run_pieces(&runs, cont, with_marks, &mut inner, &mut start);
+                run_pieces(
+                    &runs,
+                    cont,
+                    with_marks,
+                    &mut inner,
+                    &mut start,
+                    &mut inner_digits,
+                );
                 // Marks inside the link text are placed against `[` and `]`.
                 let text = place_marks(inner);
                 pieces.push(Piece::Raw(format!("[{text}]({})", escape_href(&link.href))));
                 at_line_start = false;
+                digits_only = false;
             }
             InlineContent::Mention { props } => {
                 pieces.push(Piece::Raw(format!(
                     "[@{}](harvey://{}/{})",
-                    escape(&props.label, false),
+                    escape(&props.label, false, &mut false),
                     props.entity.name(),
                     props.id
                 )));
                 at_line_start = false;
+                digits_only = false;
             }
             InlineContent::Date { props } => {
                 pieces.push(Piece::Raw(format_date(&props.date)));
                 at_line_start = false;
+                digits_only = false;
             }
         }
     }
