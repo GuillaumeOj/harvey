@@ -16,4 +16,9 @@ describe("LoadingScreen", () => {
     render(<LoadingScreen />);
     expect(screen.queryByRole("button")).toBeNull();
   });
+
+  it("lets the window be dragged (overlay title bar: no native strip)", () => {
+    render(<LoadingScreen />);
+    expect(screen.getByRole("main")).toHaveAttribute("data-tauri-drag-region");
+  });
 });

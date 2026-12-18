@@ -11,6 +11,7 @@ describe("ErrorScreen", () => {
     expect(alert).toHaveTextContent("Mettez Harvey à jour.");
     expect(screen.getByRole("heading", { level: 1 })).toHaveClass("titre-page");
     expect(alert).not.toHaveTextContent("schema_mismatch");
+    expect(screen.getByRole("main")).toHaveAttribute("data-tauri-drag-region");
   });
 
   it("maps every kind and falls back for unknown ones", () => {

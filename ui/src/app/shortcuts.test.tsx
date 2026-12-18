@@ -330,6 +330,30 @@ describe("menu origin", () => {
     expect(dispatchShortcut("search", "keyboard")).toBe(true);
   });
 
+  it("drops the menu echo of a chord the keyboard swallowed (editable target, key repeat)", () => {
+    const newItem = vi.fn();
+    const timer = vi.fn();
+    renderHook(() => {
+      useShortcutListener();
+      useShortcutHandler("new", newItem);
+      useShortcutHandler("timer_toggle", timer);
+    });
+    const input = render(<input aria-label="champ" />).container.querySelector("input");
+    input?.focus();
+    input?.dispatchEvent(new KeyboardEvent("keydown", { key: "n", metaKey: true, bubbles: true, cancelable: true }));
+    expect(dispatchShortcut("new", "menu")).toBe(false);
+    document.body.focus();
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "t", metaKey: true, repeat: true, bubbles: true, cancelable: true }),
+    );
+    expect(dispatchShortcut("timer_toggle", "menu")).toBe(false);
+    expect(newItem).not.toHaveBeenCalled();
+    expect(timer).not.toHaveBeenCalled();
+    vi.setSystemTime(clock + 100);
+    expect(dispatchShortcut("new", "menu")).toBe(true);
+    expect(dispatchShortcut("timer_toggle", "menu")).toBe(true);
+  });
+
   it("skips the editable check (a menu click always runs) and obeys the modal rules", () => {
     const newItem = vi.fn();
     render(<input aria-label="champ" />)

@@ -234,8 +234,11 @@ function onKeyDown(event: KeyboardEvent): void {
   if (!def) return;
   // Every chord the registry owns is ours: WebKit must not pass it on to the native menu.
   event.preventDefault();
-  if (event.repeat) return;
-  if (isEditableTarget(event.target) && !def.allowInEditable) return;
+  if (event.repeat || (isEditableTarget(event.target) && !def.allowInEditable)) {
+    // Swallowed, but still arm the double-fire guard: the menu echo of this keystroke must not run it either.
+    lastKeyboardDispatch.set(def.id, Date.now());
+    return;
+  }
   dispatchShortcut(def.id, "keyboard");
 }
 

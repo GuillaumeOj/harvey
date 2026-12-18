@@ -9,7 +9,10 @@ export function LoadingScreen() {
     return () => cancelAnimationFrame(frame);
   }, []);
   return (
-    <main className="flex min-h-screen w-full flex-col items-center justify-center bg-background">
+    <main
+      data-tauri-drag-region
+      className="flex min-h-screen w-full flex-col items-center justify-center bg-background"
+    >
       <div
         role="status"
         aria-live="polite"

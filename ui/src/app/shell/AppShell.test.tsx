@@ -106,6 +106,9 @@ describe("AppShell", () => {
     expect(within(toolbar()).getByRole("button", { name: "Rechercher (⌘K)" })).toBeInTheDocument();
     expect(document.title).toBe("Tableau de bord · Harvey");
     expect(document.querySelector("[data-app-shell]")).not.toBeNull();
+    // Overlay title bar: the toolbar strip and the sidebar header are the window's drag regions.
+    expect(toolbar()).toHaveAttribute("data-tauri-drag-region");
+    expect(screen.getByTestId("sidebar").querySelector("[data-tauri-drag-region]")).not.toBeNull();
   });
 
   it.each([
