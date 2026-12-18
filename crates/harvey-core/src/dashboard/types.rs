@@ -30,9 +30,7 @@ pub struct DashboardCards {
 pub struct Welcome {}
 
 /// Names a section, for [`Dashboard::failed`] and logs.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, specta::Type,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum DashboardSection {
     /// [`DashboardCards::welcome`].
