@@ -6,26 +6,20 @@ change.
 
 ## Source file
 
-`app-shell.figcraft` (one page, 28 frames). **It was not started from the project's `Harvey.figcraft`**: that file is
-not in git and lives in the main checkout, which this agent's sandbox cannot read. The two collections were recreated
-from `brand/tokens.json` under the same names, and every fill, stroke, corner radius, padding and gap is **bound** to
-them, not typed as a literal:
+The frames live in the shared **`Harvey.figcraft`** on Google Drive (`My Drive/Harvey.figcraft`), on the page
+« Coque de l'application (#40) »: 28 frames, light and dark. The pages « Brand guide » and « Icône d'application » are
+not touched. There is no `.figcraft` file in the repo.
 
-- `Harvey · Couleurs`, modes `Clair` / `Sombre`: every `color.*` token as `<group>/<name>` (e.g. `surface/fond`) plus
-  `translucide/barre-laterale` and `translucide/voile`.
-- `Harvey · Dimensions`: `rayon/*`, `espace/*`, `coque/*` (shell sizes below).
+Every fill, stroke, corner radius, padding and gap is **bound** to that file's own variables, not typed as a literal:
+
+- `Harvey · Couleurs`, modes `Clair` / `Sombre`: every `color.*` token as `<group>/<name>` (e.g. `surface/fond`).
+  This feature added `surface/survol`, `marque/primaire-teinte-appuye`, `translucide/barre-laterale` and
+  `translucide/voile`.
+- `Harvey · Dimensions`, mode `Défaut`: `rayon/*`, `espace/*`, and the 9 `coque/*` shell sizes this feature added (below).
 
 The only literals are native or illustrative: the traffic lights (drawn by macOS), the desktop gradient behind the
-vibrancy, and the drop shadow (`--ombre-flottant`, which is not a variable in either collection). The Brand guide
-components were not available for the same reason; to move the frames onto them, rebind in `generator/lib.py`
-(`Doc.col` / `Doc.dim`) and rebuild. Also, the attached FigCraft app refused every call with « this FigCraft control
-channel needs its token », so all the work went through the headless server.
-
-`generator/` rebuilds everything: `shell.py OUT.figcraft [group…]` writes a group, FigCraft opens it, the batch printed
-by `post.py OUT.figcraft` reflows text and auto layout and adds the gradient and shadows, and `merge.py` stacks the
-saved groups into one file. Icons are lucide 0.468 (`lucide-static`) converted to vector networks by `svgnet.py`:
-unpack that package and set `LUCIDE_ICONS` to its `icons/` folder before running `shell.py` (the default path is the
-original agent's scratch folder and will not exist on another machine).
+vibrancy, and the drop shadow (`--ombre-flottant`, which is not a variable in either collection). The shell uses none
+of the Brand guide components. Icons are lucide 0.468, drawn as vectors.
 
 ## Files (PNG @2x)
 
@@ -104,7 +98,7 @@ Facturation `receipt-euro` · Agenda `calendar` · Réglages `settings`. Toolbar
 |---------|---------------|-------|
 | Bar | `role="toolbar"`, `h-(--coque-barre-outils-hauteur) bg-background border-b border-border flex items-center gap-2 pr-3` | Leading padding **12 px expanded, 24 px collapsed/narrow**, so the toggle sits at x 80 when collapsed, 12 px clear of the traffic lights (they end at 68; the UX spec's 72 was too tight once drawn) |
 | Toggle | ghost icon button 32 × 32 (`size-(--coque-controle)`), `rounded-(--rayon-petit)`, icon `text-muted-foreground` | hover `bg-surface-separateur`, pressed `bg-surface-bordure`, focus-visible as above; hover/pressed icon `text-foreground` |
-| Search trigger | `<button>` `h-(--coque-controle) w-full max-w-(--coque-recherche-largeur-max) rounded-(--rayon-petit) border border-input bg-card pl-2.5 pr-1.5 gap-2`, text `corps text-muted-foreground` | hover `border-muted-foreground`; pressed / palette open `bg-surface-separateur`; keycap `bg-surface-separateur text-muted-foreground corps-fort` 12 px, `h-5 px-1.5 rounded-(--rayon-petit)`. Keycap hidden below 1100 px; icon-only ghost button below ~560 px of room |
+| Search trigger | `<button>` `h-(--coque-controle) w-full max-w-(--coque-recherche-largeur-max) rounded-(--rayon-petit) border border-input bg-card pl-2.5 pr-1.5 gap-2`, text `corps text-muted-foreground` | hover `border-muted-foreground`; pressed / palette open `bg-surface-separateur`; keycap `bg-surface-separateur text-muted-foreground corps-fort` (13 px; the frames draw 12 px, no brand style has that size), `h-5 px-1.5 rounded-(--rayon-petit)`. Keycap hidden below 1100 px; icon-only ghost button below ~560 px of room |
 | Spacer | `flex-1`, drag region | |
 | Timer slot | 200 px, `h-(--coque-controle) rounded-(--rayon-petit) border border-border bg-card pl-2.5 pr-1 gap-2` | Stand-in for #85: 8 px dot (`bg-primary` running, `bg-muted-foreground` paused), reference `font-mono` 12 px `truncate` (`2026-0042` fits whole at 100 %), time `font-mono` medium (`text-foreground` running, `text-muted-foreground` paused), 24 px button `square` (Arrêter) or `play` (Reprendre). Empty: not rendered, no width. When room runs out the chip shrinks (min 140 px × text scale) and the reference ellipsizes before the time (200 % frame) |
 | « + » | ghost icon button, as the toggle | Open: pressed look held |
