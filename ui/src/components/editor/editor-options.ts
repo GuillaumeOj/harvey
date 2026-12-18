@@ -6,13 +6,15 @@ import { createLinkGuard, isValidLinkValue } from "./links";
 import { blockNoteFr } from "./locale/fr";
 import { createPasteGuard, createPasteHandler, type OnSanitised } from "./paste/handler";
 import { createPropGuard } from "./prop-guard";
-import { CODE_LANGUAGE_KEYS, harveySchema } from "./schema";
+import { harveySchema } from "./schema";
 
 export type EditorOptionsHandlers = {
   /** After every sanitised paste or HTML drop, with what was removed (for the paste notice). */
   onSanitised?: OnSanitised;
   /** When the transaction guard removed refused links, with their number. */
   onLinkRejected?: (count: number) => void;
+  /** A click on a link: `href` is the anchor's. Default navigation is always cancelled, `window.open` never used. */
+  onLinkClick?: (event: MouseEvent, href: string | null) => void;
 };
 
 export function createEditorOptions(handlers: EditorOptionsHandlers = {}) {
@@ -23,10 +25,12 @@ export function createEditorOptions(handlers: EditorOptionsHandlers = {}) {
     links: {
       isValidLink: isValidLinkValue,
       // BlockNote's default click handler calls `window.open`, which the webview must never do (spec §3.10: links open
-      // through `openLink` only). Cancel the anchor's navigation and let ProseMirror place the caret; the component
-      // overrides this to open links through `openLink`.
+      // through `openLink` only). Cancel the anchor's navigation and let ProseMirror place the caret; the component's
+      // `onLinkClick` decides whether the click opens the link.
       onClick: (event: MouseEvent) => {
         event.preventDefault();
+        const anchor = event.target instanceof Element ? event.target.closest("a") : null;
+        handlers.onLinkClick?.(event, anchor?.getAttribute("href") ?? null);
         return false;
       },
     },
@@ -36,8 +40,7 @@ export function createEditorOptions(handlers: EditorOptionsHandlers = {}) {
       createPasteGuard(handlers.onSanitised),
       createLinkGuard(handlers.onLinkRejected),
       // Props outside their values (a forged `data-variant`, `data-level`) go back to their default.
-      // An unknown code language (forged `data-language`, "```pirate ", the API) would make the node view throw.
-      createPropGuard(harveySchema.blockSchema, { codeBlock: { language: CODE_LANGUAGE_KEYS } }),
+      createPropGuard(harveySchema.blockSchema),
     ],
   };
 }

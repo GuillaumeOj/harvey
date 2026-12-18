@@ -88,6 +88,16 @@
   },
   "overrides": [
     {
+      "includes": ["ui/src/components/editor/theme.css"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDescendingSpecificity": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["brand/tokens.json"],
       "formatter": {
         "enabled": false

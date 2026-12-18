@@ -329,6 +329,37 @@ describe("drops", () => {
     }
   });
 
+  it("shares one set of window listeners between editors and removes it with the last one", () => {
+    const dropListeners = () => {
+      const added = vi.spyOn(window, "addEventListener");
+      return added;
+    };
+    const added = dropListeners();
+    try {
+      makeEditor();
+      const afterFirst = added.mock.calls.filter(([type]) => type === "drop" || type === "dragover").length;
+      expect(afterFirst).toBe(3);
+      makeEditor();
+      expect(added.mock.calls.filter(([type]) => type === "drop" || type === "dragover").length).toBe(afterFirst);
+      const outside = document.createElement("header");
+      document.body.append(outside);
+      // One announcement per drop, not one per editor.
+      const blocked: Event[] = [];
+      document.addEventListener(DROP_BLOCKED_EVENT, (event) => blocked.push(event), { once: true });
+      dispatchTransfer(outside, "drop", {}, ["Files"]);
+      expect(blocked).toHaveLength(1);
+      outside.remove();
+      unmountEditors();
+      // Nothing left listening: a file drop outside is no longer cancelled by us.
+      const late = document.createElement("header");
+      document.body.append(late);
+      expect(dispatchTransfer(late, "drop", {}, ["Files"]).defaultPrevented).toBe(false);
+      late.remove();
+    } finally {
+      added.mockRestore();
+    }
+  });
+
   it("cancels a blocknote/html drop that no editor of the window started", () => {
     const editor = makeEditor();
     expect(isForeignEditorDrop({ types: ["blocknote/html"], getData: () => "" })).toBe(true);

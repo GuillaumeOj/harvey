@@ -58,6 +58,7 @@ La fenêtre a `dragDropEnabled: false` (test `tests/window_config.rs`) : WebKit 
 | 13 | Glisser un bloc | Attraper la poignée à gauche d'un paragraphe, déposer plus bas | Le bloc se déplace (pas de copie) | |
 | 14 | Déposer un fichier du Finder sur l'éditeur | Glisser le fichier d'exemple dans l'éditeur | **Rien n'est inséré** (pas de lien, pas de chemin, pas de bloc) ; la fenêtre ne navigue pas | |
 | 15 | Déposer un fichier hors de l'éditeur | Même geste sur l'en-tête, la barre latérale et la barre d'état | La fenêtre ne navigue pas vers le fichier ; l'application reste affichée | |
+| 15b | Contenu d'éditeur venu d'ailleurs | Depuis une autre application (ou une page web qui pose le type `blocknote/html` sur le glissement), déposer sur l'éditeur ; puis, dans l'éditeur, glisser un bloc par sa poignée | Le dépôt venu d'ailleurs est **annulé** (rien d'inséré) ; le glissement d'un vrai bloc fonctionne toujours. L'annulation repose sur `view.dragging` (BlockNote le renseigne pendant un glissement de bloc) : si le bloc ne se déplace plus, c'est ce test qui l'a cassé | |
 
 ## 4. Raccourcis et liens
 

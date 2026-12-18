@@ -15,6 +15,15 @@ export const editorScopeProps = { [EDITOR_SCOPE_ATTRIBUTE]: "" } as const;
 
 const SELECTOR = `[${EDITOR_SCOPE_ATTRIBUTE}]`;
 
+/**
+ * `applyThemedRoot` of `BlockNoteView`: BlockNote mounts its floating UI (colour picker, block-type select, drag handle
+ * menu, tooltips) in roots outside the editor's DOM, and calls this on each. They get the scope marker, so `⌘K` in them
+ * stays in the editor (`isInsideEditor`).
+ */
+export function markEditorPortal(element: HTMLElement): void {
+  element.setAttribute(EDITOR_SCOPE_ATTRIBUTE, "");
+}
+
 /** True when `target` is an element (or a node inside one) that belongs to an editor or to one of its portals. */
 export function isInsideEditor(target: EventTarget | null): boolean {
   if (!target || typeof (target as Node).nodeType !== "number") return false;

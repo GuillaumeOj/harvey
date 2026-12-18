@@ -127,7 +127,7 @@ export const blockNoteFr: Dictionary = {
   },
   link_toolbar: {
     ...fr.link_toolbar,
-    delete: { tooltip: "Retirer le lien" },
+    delete: { tooltip: "Supprimer le lien" },
     open: { tooltip: "Ouvrir" },
     form: { ...fr.link_toolbar.form, url_placeholder: "Coller ou saisir un lien…" },
   },
@@ -158,6 +158,7 @@ export const SAME_AS_ENGLISH: Record<string, string> = {
 export const harveyFr = {
   placeholder: PLACEHOLDER,
   slashMenu: {
+    label: "Commandes",
     callout: {
       title: "Encadré",
       subtext: "Information, attention, succès ou erreur",
@@ -167,6 +168,8 @@ export const harveyFr = {
   },
   callout: {
     variants: { info: "Information", warning: "Attention", success: "Succès", error: "Erreur" },
+    /** `aria-label` of the variant menu. */
+    menuLabel: "Type d'encadré",
     /** `aria-label` of the variant button, with the current variant. */
     typeLabel: (variant: string) => `Type d'encadré : ${variant}`,
     /** Announcement after a variant change. */
@@ -181,13 +184,15 @@ export const harveyFr = {
     dialogLabel: "Lien",
     inputPlaceholder: "Coller ou saisir un lien…",
     notAllowed: "Lien non autorisé",
+    createHint: "↩ pour appliquer · Échap pour fermer",
     allowedHint: "Liens acceptés : https, mailto, tel et liens Harvey.",
     open: "Ouvrir",
     edit: "Modifier le lien",
-    remove: "Retirer le lien",
+    remove: "Supprimer le lien",
     applied: "Lien appliqué",
-    removed: "Lien retiré",
+    removed: "Lien supprimé",
   },
+  sideMenu: { remove: "Supprimer" },
   toolbar: { label: "Mise en forme", keyboardHint: "⌥F10 pour atteindre la barre de mise en forme" },
   /** Announced when a block takes this type (slash menu, Markdown shortcut, toolbar). */
   blockTypes: {

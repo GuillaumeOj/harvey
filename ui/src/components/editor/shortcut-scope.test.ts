@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EDITOR_SCOPE_ATTRIBUTE, editorScopeProps, isInsideEditor } from "./shortcut-scope";
+import { EDITOR_SCOPE_ATTRIBUTE, editorScopeProps, isInsideEditor, markEditorPortal } from "./shortcut-scope";
 
 describe("isInsideEditor", () => {
   it("is true inside an editor root or an editor portal, text nodes included", () => {
@@ -44,5 +44,18 @@ describe("isInsideEditor", () => {
     root.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
     expect(inside).toBe(true);
     root.remove();
+  });
+});
+
+describe("markEditorPortal", () => {
+  it("gives a portal root the scope marker, so ⌘K inside it stays in the editor", () => {
+    const portal = document.createElement("div");
+    const inner = document.createElement("button");
+    portal.append(inner);
+    document.body.append(portal);
+    expect(isInsideEditor(inner)).toBe(false);
+    markEditorPortal(portal);
+    expect(isInsideEditor(inner)).toBe(true);
+    portal.remove();
   });
 });

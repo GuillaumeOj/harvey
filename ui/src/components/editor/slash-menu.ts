@@ -5,11 +5,9 @@
  * rendering belong to the component.
  */
 import { getDefaultSlashMenuItems, insertOrUpdateBlockForSlashMenu } from "@blocknote/core";
+import type { DefaultSuggestionItem } from "@blocknote/core/extensions";
 import { harveyFr } from "./locale/fr";
 import type { HarveyEditor } from "./schema";
-
-/** BlockNote's item type (not exported from the package root in 0.57). */
-type DefaultSuggestionItem = ReturnType<typeof getDefaultSlashMenuItems>[number];
 
 /** Item keys, in menu order. All but `callout` are BlockNote's own keys. */
 export const SLASH_MENU_KEYS = [
@@ -82,9 +80,12 @@ export function buildSlashMenuItems(
   return items;
 }
 
-/** The `/` menu items of `editor`. */
-export function getSlashMenuItems(editor: HarveyEditor): HarveySlashMenuItem[] {
-  return buildSlashMenuItems(getDefaultSlashMenuItems(editor), () => {
+/** The `/` menu items of `editor`; `defaults` are BlockNote's (the React ones carry the icons). */
+export function getSlashMenuItems(
+  editor: HarveyEditor,
+  defaults: readonly DefaultSuggestionItem[] = getDefaultSlashMenuItems(editor),
+): HarveySlashMenuItem[] {
+  return buildSlashMenuItems(defaults, () => {
     insertOrUpdateBlockForSlashMenu(editor, { type: "callout", props: { variant: "info" } });
   });
 }
