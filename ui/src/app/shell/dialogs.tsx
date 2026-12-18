@@ -14,7 +14,6 @@ import {
 import { Keycap } from "./Keycap";
 
 /** The focused element, or `null` when focus is on the body (nothing to return to). */
-/** The focused element, or `null` when focus is on the body. */
 export function currentFocus(): HTMLElement | null {
   const active = document.activeElement;
   return active instanceof HTMLElement && active !== document.body ? active : null;

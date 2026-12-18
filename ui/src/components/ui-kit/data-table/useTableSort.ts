@@ -37,7 +37,8 @@ export function useTableSort(
     if (bad !== undefined) throw new Error(`DataTable view/column id "${bad}" must match ${VALID_ID} to be persisted`);
   }
   const client = useQueryClient();
-  const setting = useSetting(KEY);
+  // Only a persisted view reads the stored map: a table without `viewId` asks the backend for nothing.
+  const setting = useSetting(KEY, { enabled: viewId !== undefined });
   const update = useUpdateSetting();
   // The sort the user chose this session wins over the stored one: persisting is best effort.
   const [local, setLocal] = useState<TableSortState>(fallback);

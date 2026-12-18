@@ -451,6 +451,28 @@ describe("DataTable: keyboard", () => {
     expect(screen.getByRole("button", { name: "Ouvrir 2" })).not.toHaveAttribute("tabindex");
   });
 
+  it("a custom control with its own `tabindex=0` gets it back when its row is the focused one again", async () => {
+    const columns: ColumnDef<Client>[] = [
+      ...COLUMNS,
+      {
+        id: "actions",
+        header: "confirm.cancel",
+        // biome-ignore lint/a11y/useSemanticElements: the point is a non-native control carrying its own tabindex.
+        cell: (c) => <span role="button" tabIndex={0}>{`Ouvrir ${c.id}`}</span>,
+      },
+    ];
+    const { user } = renderTable({ columns });
+    await waitRows();
+    const row = bodyRows()[0] as HTMLElement;
+    act(() => row.focus());
+    const first = screen.getByRole("button", { name: "Ouvrir 1" });
+    expect(first).toHaveAttribute("tabindex", "0");
+    await user.keyboard("{ArrowDown}");
+    expect(first).toHaveAttribute("tabindex", "-1");
+    await user.keyboard("{ArrowUp}");
+    expect(first).toHaveAttribute("tabindex", "0");
+  });
+
   it("Espace toggles, ⇧↓/⇧↑ extend from the anchor, ⌘A selects all visible, Échap clears", async () => {
     const onSelectionChange = vi.fn();
     const { user } = renderTable({ selectable: true, onSelectionChange });
@@ -674,6 +696,26 @@ describe("DataTable: body states", () => {
     expect(search()).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Filtrer" })).toHaveAttribute("aria-disabled", "true");
     expect(status()).toHaveTextContent("Chargement…");
+  });
+
+  it("a filter popover open when the table starts loading still closes on Échap", async () => {
+    const { user, rerender } = renderTable({ filters: FILTERS });
+    await user.click(screen.getByRole("button", { name: "Filtrer" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    rerender(
+      wrap(
+        <DataTable<Client>
+          rows={CLIENTS}
+          getRowId={(c) => c.id}
+          columns={COLUMNS}
+          label="nav.clients"
+          filters={FILTERS}
+          status="loading"
+        />,
+      ),
+    );
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("error: alert with detail and « Réessayer »", async () => {

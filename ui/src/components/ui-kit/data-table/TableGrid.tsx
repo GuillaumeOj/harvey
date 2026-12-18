@@ -177,12 +177,15 @@ export function TableGrid<T>({
     for (const row of scrollRef.current?.querySelectorAll<HTMLElement>("[data-row-index]") ?? []) {
       if (Number(row.dataset.rowIndex) === activeIndex) {
         for (const el of row.querySelectorAll<HTMLElement>("[data-cell] [data-roving-hidden]")) {
+          // Back to what the cell had: its own `tabindex` (« 0 » on a custom control), else none (a button).
+          const own = el.getAttribute("data-roving-hidden");
           el.removeAttribute("data-roving-hidden");
-          el.removeAttribute("tabindex");
+          if (own) el.setAttribute("tabindex", own);
+          else el.removeAttribute("tabindex");
         }
       } else {
         for (const el of row.querySelectorAll<HTMLElement>(ROVING_HIDE)) {
-          el.setAttribute("data-roving-hidden", "");
+          el.setAttribute("data-roving-hidden", el.getAttribute("tabindex") ?? "");
           el.tabIndex = -1;
         }
       }

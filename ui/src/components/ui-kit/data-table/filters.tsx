@@ -338,7 +338,8 @@ export function FilterPopover<T>({
   const contentRef = useRef<HTMLDivElement>(null);
   const active = filters.filter((def) => isFilterActive(values[def.id])).length;
   return (
-    <Popover open={open} onOpenChange={(next) => !disabled && onOpenChange(next)}>
+    // Disabled (loading, error) only keeps it from opening: an open popover must still close on Échap or an outside click.
+    <Popover open={open} onOpenChange={(next) => (!next || !disabled) && onOpenChange(next)}>
       <PopoverTrigger asChild>
         <button
           ref={triggerRef}
