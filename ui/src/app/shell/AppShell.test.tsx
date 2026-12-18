@@ -202,8 +202,9 @@ describe("sidebar collapse", () => {
     expect(toolbar()).toHaveClass("bg-background");
   });
 
-  it("expanded: the toolbar sits right of the sidebar, whose header holds the traffic lights", async () => {
+  it("expanded: the toolbar sits right of the sidebar, whose header holds only the traffic lights", async () => {
     await renderApp();
+    expect(screen.getByTestId("sidebar").querySelector("[data-tauri-drag-region]")).toBeEmptyDOMElement();
     expect(toolbar()).not.toHaveClass("col-span-2");
     expect(toolbar()).toHaveClass("col-start-2");
     expect(screen.getByTestId("sidebar").querySelector("[data-tauri-drag-region]")).not.toBeNull();
@@ -270,7 +271,7 @@ describe("sidebar collapse", () => {
       await user.click(toggle);
       expect(screen.getByTestId("sidebar")).toHaveAttribute("data-overlay");
       expect(within(nav()).getByRole("link", { name: "Clients" })).toHaveFocus();
-      // The overlay is an expanded sidebar: its header holds the traffic lights, without the wordmark.
+      // The overlay is an expanded sidebar: its header holds the traffic lights, with nothing else in it.
       expect(screen.getByTestId("sidebar").querySelector("[data-tauri-drag-region]")).not.toBeNull();
       expect(toggle).toHaveAccessibleName("Masquer la barre latérale");
       expect(updates).toEqual([]);
