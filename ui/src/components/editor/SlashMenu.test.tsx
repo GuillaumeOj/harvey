@@ -67,12 +67,10 @@ describe("SlashMenu", () => {
     expect(options[0]?.getAttribute("aria-selected")).toBe("false");
     const dom = editor.prosemirrorView?.dom as HTMLElement;
     expect(dom.getAttribute("aria-activedescendant")).toBe(options[2]?.id);
-    expect(dom.getAttribute("aria-expanded")).toBe("true");
     select(5);
     expect(dom.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[5]?.id);
     unmount();
     expect(dom.hasAttribute("aria-activedescendant")).toBe(false);
-    expect(dom.hasAttribute("aria-expanded")).toBe(false);
     expect(dom.hasAttribute("aria-controls")).toBe(false);
   });
 

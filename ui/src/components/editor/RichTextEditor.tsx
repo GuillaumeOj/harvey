@@ -100,7 +100,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
   const announce = useRef<(message: string) => void>(() => {});
   const applying = useRef(false);
   const lastKey = useRef(documentKey(value));
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string } | null>(null);
 
   const dictionary = useMemo(
     () => ({
@@ -118,7 +118,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
       ...createEditorOptions({
         onSanitised: (removed) => {
           const text = pasteNoticeText(removed);
-          setNotice(text);
+          setNotice(text ? { text } : null);
           if (text) announce.current(text);
         },
         onLinkRejected: () => announce.current(harveyFr.link.notAllowed),
@@ -321,7 +321,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
           />
         )}
       </BlockNoteView>
-      <PasteNotice text={notice} onDone={() => setNotice(null)} />
+      <PasteNotice notice={notice} onDone={() => setNotice(null)} />
       <div ref={regionRef} className="harvey-announcer" role="status" aria-live="polite" aria-atomic="true" />
     </div>
   );

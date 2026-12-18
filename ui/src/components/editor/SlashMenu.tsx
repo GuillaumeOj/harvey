@@ -39,12 +39,10 @@ export function SlashMenu({
     const dom = editor.prosemirrorView?.dom;
     if (!dom) return;
     dom.setAttribute("aria-controls", `${base}-list`);
-    dom.setAttribute("aria-expanded", "true");
     if (activeId) dom.setAttribute("aria-activedescendant", activeId);
     else dom.removeAttribute("aria-activedescendant");
     return () => {
       dom.removeAttribute("aria-controls");
-      dom.removeAttribute("aria-expanded");
       dom.removeAttribute("aria-activedescendant");
     };
   }, [editor, base, activeId]);

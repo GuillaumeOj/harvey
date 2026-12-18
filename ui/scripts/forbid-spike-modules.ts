@@ -4,13 +4,14 @@
  * check does not depend on strings in the output (product copy can say anything). The `spike` mode builds the spike
  * on purpose and does not use it.
  */
-import { sep } from "node:path";
 import type { Plugin } from "vite";
 
 /** The module ids that live under `spikeDir`. */
 export function findSpikeModules(moduleIds: readonly string[], spikeDir: string): string[] {
-  const prefix = spikeDir.endsWith(sep) ? spikeDir : `${spikeDir}${sep}`;
-  return moduleIds.filter((id) => id.split("?")[0]?.startsWith(prefix));
+  // Rollup / Vite module ids use forward slashes on every platform; `spikeDir` comes from `fileURLToPath` (backslashes on Windows).
+  const dir = spikeDir.replaceAll("\\", "/");
+  const prefix = dir.endsWith("/") ? dir : `${dir}/`;
+  return moduleIds.filter((id) => id.split("?")[0]?.replaceAll("\\", "/").startsWith(prefix));
 }
 
 export function forbidSpikeModules(spikeDir: string): Plugin {

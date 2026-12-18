@@ -263,7 +263,7 @@ function guardWindow(win: Window, editorGone: AbortSignal): void {
         if (event.defaultPrevented || !isFileDrop(event.dataTransfer)) return;
         if (event.target instanceof Node && isInAnyEditor(event.target)) return;
         event.preventDefault();
-        const first = liveViews.values().next().value;
+        const first = [...liveViews.values()].find((view) => view.dom.ownerDocument.defaultView === win);
         if (first) announceBlockedDrop(event, first.dom);
       },
       { signal },
