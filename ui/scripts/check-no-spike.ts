@@ -1,13 +1,14 @@
 /**
- * Production-build guard for the BlockNote spike (#29): `ui/dist` must not contain the spike screen nor any
- * BlockNote / ProseMirror code. Run after `bun run --cwd ui build`: `bun run --cwd ui check:no-spike [dir]`.
+ * Production-build guard for the BlockNote spike (#29): `ui/dist` must not contain the spike screen. Run after
+ * `bun run --cwd ui build`: `bun run --cwd ui check:no-spike [dir]`.
+ *
+ * Since #50 the production editor ships BlockNote and ProseMirror, so their names are allowed. The module graph is
+ * checked at build time by `forbid-spike-modules.ts` (a spike module fails the build); this script only checks the
+ * output for spike assets (any path naming the spike), never for strings, so product copy cannot trip it.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
-const TEXT_EXTENSIONS = /\.(html|js|mjs|cjs|css|map|json|txt|svg|webmanifest)$/i;
-const FORBIDDEN = /blocknote|prosemirror/i;
 
 function* walk(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {
@@ -21,10 +22,7 @@ export function findSpikeLeaks(dist: string): string[] {
   const problems: string[] = [];
   for (const path of walk(dist)) {
     const rel = relative(dist, path);
-    if (/spike/i.test(rel)) problems.push(`${rel}: spike asset`);
-    if (!TEXT_EXTENSIONS.test(path)) continue;
-    const match = FORBIDDEN.exec(readFileSync(path, "utf8"));
-    if (match) problems.push(`${rel}: contains "${match[0]}"`);
+    if (/spike|playground/i.test(rel)) problems.push(`${rel}: spike asset`);
   }
   return problems;
 }
@@ -39,8 +37,8 @@ if (process.argv[1] && resolve(process.argv[1]) === self) {
   }
   const problems = findSpikeLeaks(dist);
   if (problems.length > 0) {
-    console.error(`check-no-spike: the production build contains spike code:\n  ${problems.join("\n  ")}`);
+    console.error(`check-no-spike: the production build contains spike assets:\n  ${problems.join("\n  ")}`);
     process.exit(1);
   }
-  console.log(`check-no-spike: ${dist} has no spike asset and no BlockNote/ProseMirror code.`);
+  console.log(`check-no-spike: ${dist} has no spike asset.`);
 }

@@ -37,7 +37,7 @@ under `ui/`. Adding or renaming a token also needs its mapping in `globals.css`;
   The spacing steps drive every utility on those steps, sizes included (`h-8`, `size-4` …): changing a spacing token
   also resizes those elements.
 - text styles as utilities: `titre-page`, `titre-section`, `titre-carte`, `corps`, `corps-fort`, `legende`, `note-titre`,
-  `note-corps`, `mono`, `mono-petit`.
+  `note-titre-2`, `note-titre-3`, `note-corps`, `mono`, `mono-petit`.
 - dark mode: OS appearance, or `data-theme="dark"` / `"light"` on `<html>`; the `dark:` variant uses the same selectors.
 - `prefers-reduced-motion: reduce` turns transitions and animations off.
 
@@ -45,7 +45,7 @@ Never write a hex colour, px size or font weight for a brand value in `ui/src`: 
 
 ## Fonts
 
-Inter (400/500/600), Newsreader (400/500 + italic) and JetBrains Mono (400/500), SIL OFL 1.1, come from the static
+Inter (400/500/600), Newsreader (400/500/600 + italic) and JetBrains Mono (400/500), SIL OFL 1.1, come from the static
 `@fontsource/*` packages (imported in `src/styles/fonts.css`). Vite bundles the `woff2` files into `dist/`; nothing is
 loaded from the network. Do not switch to the `@fontsource-variable/*` packages: they register different family names
 ("Inter Variable" …) and the tokens would silently fall back to system fonts.
@@ -75,3 +75,11 @@ Then check what the CLI changed before committing:
 through `src/lib/ipc.ts`: `unwrap(commands.appInfo())` returns the value or throws an `IpcError` (its `message` is the
 French copy from `src/lib/errors.ts`; anything that is not a known `AppError`, such as an ACL denial, becomes
 `internal`). `forWindow("appInfo")` picks the `<window>__<command>` wrapper outside `main` (the WS3 convention).
+
+## Editor playground (dev only)
+
+`bun run --cwd ui dev`, then open <http://localhost:1420/playground/editor.html>. It mounts `RichTextEditor` outside the
+app: the `compact` variant (placeholder, error `ariaInvalid`, disabled, read-only) and the `document` variant (a sample
+note with every block and inline style), with a Système / Clair / Sombre switch that sets `data-theme` on `<html>`, like
+the app. `ui/playground/` is served by `vite dev` only: it is not an input of `vite build`, `src/` never imports it, and the
+build fails if a module of it reaches the bundle (`scripts/forbid-spike-modules.ts`; `check:no-spike` also rejects its assets).

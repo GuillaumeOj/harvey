@@ -23,4 +23,11 @@ The full style guide (voice, colour, type, icons, components, tokens) lives on t
 
 Every text/background pair in `tokens.json` passes WCAG 2.1 AA (≥ 4.5:1) in both themes; keep it that way when changing values.
 
+Borders and fills that carry meaning have their own tokens:
+
+- `surface/bordure` is decorative (cards, popovers, menus, tables): 1.5:1 / 1.3:1, which WCAG 1.4.11 allows there.
+- `surface/bordure-controle` marks a control (text fields, checkboxes, swatches). It is ≥ 3:1 on `surface`, `fond` and `barre-laterale` in both themes. shadcn's `--input` points at it, so `border-input` is the control border. shadcn also fills with `--input` (`dark:bg-input/30`): the Harvey wrappers fill with `surface/bordure` instead (`dark:bg-surface-bordure/30`).
+- `marque/primaire-teinte` fills hover and active rows (shadcn `--accent`, `--sidebar-accent`). Every text token passes 4.5:1 on it, `texte/secondaire` included. It is too faint for a text selection (1.40:1 / 1.13:1 on `surface`).
+- `marque/selection` is the text selection fill: ≥ 1.5:1 on `surface`. Text on it is `primaire-teinte-texte` or `principal`, and links stay `primaire`. `texte/secondaire` falls below 4.5:1 on it, so selected text takes `primaire-teinte-texte`. No single colour can be both ≥ 1.5:1 on the surface and keep `texte/secondaire` at 4.5:1, which is why the selection and the row tint are two tokens.
+
 Fonts are SIL OFL 1.1 and must be bundled with the app (Inter, Newsreader, JetBrains Mono).

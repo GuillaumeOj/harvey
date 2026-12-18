@@ -3,6 +3,7 @@ import { fileURLToPath, URL } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { forbidSpikeModules } from "./scripts/forbid-spike-modules";
 
 // Date formatting tests assume the cabinet's zone (DST included); fixed before vitest forks its workers.
 process.env.TZ = "Europe/Paris";
@@ -25,7 +26,12 @@ function blocknoteVersions(): Record<string, string> {
 // `--mode spike` (spike #29) also builds the dev-only BlockNote screen `spike/editor.html` into `dist-spike/`;
 // the default build inputs are `index.html` and `settings.html`.
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss()],
+  // The production bundle must not contain a module of `ui/spike/` or of the dev-only `ui/playground/` (served by `vite dev` at /playground/editor.html, never an input of the build) (the `spike` mode builds it on purpose).
+  plugins: [
+    react(),
+    tailwindcss(),
+    ...(mode === "spike" ? [] : [forbidSpikeModules([here("./spike"), here("./playground")])]),
+  ],
   resolve: {
     alias: { "@": here("./src") },
   },
@@ -58,6 +64,9 @@ export default defineConfig(({ mode }) => ({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    // Suites that mount BlockNote in jsdom take several seconds each, and more when the pre-push hook runs them next
+    // to clippy and cargo test: the 5 s default made pushes fail on timeouts, not on bugs.
+    testTimeout: 30_000,
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov"],

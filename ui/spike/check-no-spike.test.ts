@@ -12,20 +12,24 @@ describe("check-no-spike", () => {
   };
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it("passes a clean build and flags spike assets and BlockNote/ProseMirror strings", () => {
+  it("passes a build with the production editor and any product copy, and flags spike assets", () => {
     dir = mkdtempSync(join(tmpdir(), "check-no-spike-"));
     write("index.html", "<div id=root></div>");
     write("assets/index.js", "console.log('app')");
-    write("assets/font.woff2", "blocknote in a binary is not scanned");
+    // #50 ships the editor: BlockNote and ProseMirror names (even the `blocknote/html` MIME type) are allowed, and so
+    // is any French copy: the module graph is checked at build time (forbid-spike-modules), not by strings.
+    write("assets/editor.js", 'class ProseMirrorView {} const t = "blocknote/html"; const l = "Presse-papiers";');
+    write("assets/editor.css", ".bn-container{} /* @blocknote/core */");
     expect(findSpikeLeaks(dir)).toEqual([]);
 
     write("spike/editor.html", "<div></div>");
-    write("assets/chunk.js", "class ProseMirrorView {}");
-    write("assets/style.css", ".bn-container{} /* @blocknote/core */");
+    write("assets/spike-chunk.js", "x");
     expect(findSpikeLeaks(dir).sort()).toEqual([
-      'assets/chunk.js: contains "ProseMirror"',
-      'assets/style.css: contains "blocknote"',
+      "assets/spike-chunk.js: spike asset",
       "spike/editor.html: spike asset",
     ]);
+
+    write("playground/editor.html", "<div></div>");
+    expect(findSpikeLeaks(dir)).toContain("playground/editor.html: spike asset");
   });
 });
