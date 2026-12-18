@@ -7,7 +7,7 @@
 import type { DefaultReactSuggestionItem, SuggestionMenuProps } from "@blocknote/react";
 import { useBlockNoteEditor } from "@blocknote/react";
 import { Info } from "lucide-react";
-import { type JSX, useEffect, useId, useRef } from "react";
+import { type JSX, useEffect, useId } from "react";
 import { ANNOUNCE_EVENT } from "./blocks/callout";
 import { harveyFr } from "./locale/fr";
 import type { HarveySlashMenuItem } from "./slash-menu";
@@ -30,7 +30,6 @@ export function SlashMenu({
   const items = given as unknown as SlashMenuItem[];
   const editor = useBlockNoteEditor();
   const base = useId();
-  const listRef = useRef<HTMLDivElement>(null);
   const optionId = (index: number) => `${base}-option-${index}`;
   const activeId = selectedIndex === undefined || items.length === 0 ? undefined : optionId(selectedIndex);
 
@@ -64,13 +63,7 @@ export function SlashMenu({
   let lastGroup: string | undefined;
   return (
     <div className="harvey-menu harvey-slash-menu" data-harvey-editor="">
-      <div
-        ref={listRef}
-        id={`${base}-list`}
-        role="listbox"
-        aria-label={harveyFr.slashMenu.label}
-        className="harvey-menu-list"
-      >
+      <div id={`${base}-list`} role="listbox" aria-label={harveyFr.slashMenu.label} className="harvey-menu-list">
         {empty && <div className="harvey-menu-empty">{harveyFr.announcements.noResults}</div>}
         {items.map((item, index) => {
           const header = item.group && item.group !== lastGroup ? item.group : undefined;
