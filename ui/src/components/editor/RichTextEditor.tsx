@@ -8,6 +8,7 @@ import { BlockNoteView } from "@blocknote/shadcn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openLink } from "@/lib/open-link";
 import { createAnnouncer } from "./announcer";
+import { ANNOUNCE_EVENT } from "./blocks/callout";
 import { createCompositionGate } from "./composition";
 import { createEditorOptions } from "./editor-options";
 import { sanitizeLoadedDocument } from "./load";
@@ -247,8 +248,17 @@ export function RichTextEditor(props: RichTextEditorProps) {
       if (isInsideEditor(next) || (next instanceof Node && root.contains(next))) return;
       latest.current.onBlur?.();
     };
+    // Blocks (the callout) announce through a bubbling event, since they know nothing of the live region.
+    const onAnnounce = (event: Event) => {
+      const message = (event as CustomEvent<{ message?: string }>).detail?.message;
+      if (message) announce.current(message);
+    };
     root.addEventListener("focusout", onFocusOut);
-    return () => root.removeEventListener("focusout", onFocusOut);
+    root.addEventListener(ANNOUNCE_EVENT, onAnnounce);
+    return () => {
+      root.removeEventListener("focusout", onFocusOut);
+      root.removeEventListener(ANNOUNCE_EVENT, onAnnounce);
+    };
   }, []);
 
   return (

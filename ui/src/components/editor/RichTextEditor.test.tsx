@@ -327,6 +327,30 @@ describe("RichTextEditor: paste notice and announcements", () => {
   });
 });
 
+describe("RichTextEditor: callout", () => {
+  it("announces a variant change in the live region", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const value = [
+      {
+        id: "c",
+        type: "callout",
+        props: { variant: "info" },
+        content: [{ type: "text", text: "x", styles: {} }],
+        children: [],
+      },
+    ] as unknown as EditorDocument;
+    const { container } = setup({ value });
+    await screen.findByRole("textbox");
+    const button = container.querySelector(".harvey-callout-icon") as HTMLButtonElement;
+    act(() => button.click());
+    act(() => (container.querySelector("[data-variant=warning][role=menuitemradio]") as HTMLElement).click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(container.querySelector(".harvey-announcer")?.textContent).toBe("Encadré : Attention");
+  });
+});
+
 describe("helpers", () => {
   it("isEmptyDocument is true for no block or one empty paragraph only", () => {
     expect(isEmptyDocument([])).toBe(true);

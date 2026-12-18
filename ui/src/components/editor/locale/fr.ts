@@ -167,6 +167,8 @@ export const harveyFr = {
   },
   callout: {
     variants: { info: "Information", warning: "Attention", success: "Succès", error: "Erreur" },
+    /** `aria-label` of the variant menu. */
+    menuLabel: "Type d'encadré",
     /** `aria-label` of the variant button, with the current variant. */
     typeLabel: (variant: string) => `Type d'encadré : ${variant}`,
     /** Announcement after a variant change. */
