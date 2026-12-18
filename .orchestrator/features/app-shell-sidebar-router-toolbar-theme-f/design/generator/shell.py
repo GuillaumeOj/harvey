@@ -56,19 +56,20 @@ def sidebar(d, win, h, collapsed, active=0, vibrancy=True, f=1.0, overlay=False,
     if overlay:
         d.shadow_ids.append(sb)
     d.frame(win, "bordure barre latérale", w - 1, 0, 1, h, fill="surface/bordure")
-    if not collapsed:
-        d.text(sb, "Harvey (mot-symbole)", "Harvey", 84 * f if f > 1 else 84, (TB * f - 20 * f) / 2,
+    if not collapsed and not overlay:  # the overlay keeps the toolbar toggle at x 80, over the wordmark's place
+        d.text(sb, "Harvey (mot-symbole)", "Harvey", 84, (TB * f - 20 * f) / 2,
                style="titre-carte", color="marque/primaire", size_scale=f)
-    y = TB * f + 8 * f
+    ry = h - 12 * f - ROW * f
+    lst = d.frame(sb, "liste (nav, défile si besoin)", 0, TB * f, w, ry - 8 * f - 4 - TB * f, clip=True)
+    y = 8 * f
     for i, (label, icon) in enumerate(NAV):
         st = "active" if i == active else "rest"
         if hover == i:
             st = "active-hover" if i == active else "hover"
         if focus == i:
             st = "focus"
-        nav_item(d, sb, label, icon, collapsed, st, f, y=y, x=8 * f)
+        nav_item(d, lst, label, icon, collapsed, st, f, y=y, x=8 * f)
         y += (ROW + 2) * f
-    ry = h - 12 * f - ROW * f
     d.frame(sb, "séparateur", 12 * f, ry - 8 * f, w - 24 * f, 1, fill="surface/bordure")
     nav_item(d, sb, "Réglages", "settings", collapsed, "pressed" if pressed_settings else "rest", f, y=ry, x=8 * f)
     return sb
@@ -109,21 +110,21 @@ def kc(d, parent, chord, f=1.0):
     return k
 
 
-def timer(d, parent, state, f=1.0):
+def timer(d, parent, state, f=1.0, w=None):
     running = state == "running"
-    c = d.frame(parent, f"Chrono · {state} (stand-in #85)", 0, 0, 200 * f, CTRL * f, fill="surface/surface",
+    c = d.frame(parent, f"Chrono · {state} (stand-in #85)", 0, 0, w or 200 * f, CTRL * f, fill="surface/surface",
                 stroke="surface/bordure", radius="rayon/petit",
                 layout={"mode": "horizontal", "gap": "espace/2", "pad": [0, 4 * f, 0, 10 * f], "cross": "center"},
                 sizing=("fixed", "fixed"))
     d.frame(c, "point", 0, 0, 8 * f, 8 * f, fill="marque/primaire" if running else "texte/secondaire", typ="ellipse",
             sizing=("fixed", "fixed"))
-    d.text(c, "référence", "DOS-2025-0142 Martin", style="mono", color="texte/principal", size_scale=f * 0.92,
+    d.text(c, "référence", "2026-0042", style="mono", color="texte/principal", size_scale=f * 0.92,
            sizing=("fill", "hug"), auto="truncate", w=60)
     d.text(c, "durée", "00:42:07", style="mono-fort", color="texte/principal" if running else "texte/secondaire",
            size_scale=f * 0.92)
-    b = d.frame(c, "arrêter" if running else "en pause", 0, 0, 24 * f, 24 * f, radius="rayon/petit",
+    b = d.frame(c, "Arrêter" if running else "Reprendre", 0, 0, 24 * f, 24 * f, radius="rayon/petit",
                 layout={"mode": "horizontal", "main": "center", "cross": "center"}, sizing=("fixed", "fixed"))
-    d.icon(b, "square" if running else "pause", 14 * f, "texte/secondaire")
+    d.icon(b, "square" if running else "play", 14 * f, "texte/secondaire")
     return c
 
 
@@ -144,15 +145,18 @@ def toolbar(d, win, x, w, f=1.0, collapsed=False, narrow=False, timer_state=None
                         "cross": "center"})
     ghost(d, t, "Basculer la barre latérale", "panel-left", toggle_state, f)
     used = 12 * f + (24 if collapsed else 12) * f + CTRL * f * 2 + 8 * f * 3
-    if timer_state:
-        used += 200 * f + 8 * f
     if badge_n:
-        used += 56 * f + 8 * f
+        used += (36 + 9 * len(badge_n)) * f + 8 * f
+    tw = 200 * f
+    if timer_state:
+        rest = w - used - (32 * f if icon_search else 200 * f) - 8 * f
+        tw = max(140 * f, min(200 * f, rest))
+        used += tw + 8 * f
     sw = max(0, min(480 * f, w - used - 40 * f))
     search(d, t, sw, search_state, keycap=not narrow and sw > 300 * f, f=f, icon_only=icon_search)
     d.frame(t, "espace (zone de glisser)", 0, 0, 10, 10, sizing=("fill", "fixed"))
     if timer_state:
-        timer(d, t, timer_state, f)
+        timer(d, t, timer_state, f, tw)
     ghost(d, t, "Nouveau (+)", "plus", plus_state, f)
     if badge_n:
         badge(d, t, badge_n, f)
@@ -387,6 +391,27 @@ def pages(d, y0):
         scrim(d, w, 1200, 800)
         help_sheet(d, w, 1200, 800)
     return y0 + 3600
+
+
+@group
+def sizes(d, y0):
+    for i, mode in enumerate(("light", "dark")):
+        x = i * 1700
+        window(d, "03 Fenêtre étroite · 960 · repliée d’office", x, y0, 960, 640, mode, active=3)
+        w = window(d, "03 Fenêtre étroite · 960 · superposition ouverte", x, y0 + 740, 960, 640, mode, active=3)
+        d.frame(w, "voile (aria-hidden)", SB, 0, 960 - SB, 640, fill="translucide/voile")
+        sidebar(d, w, 640, False, active=3, vibrancy=False, overlay=True)
+        traffic_lights(d, w)
+        ghost(d, cell(d, w, SBC + 24, (TB - CTRL) / 2), "Basculer (au-dessus de la superposition)", "panel-left",
+              "pressed")
+        window(d, "04 Fenêtre large · 1600", x, y0 + 1480, 1600, 1000, mode, active=1, timer_state="running",
+               badge_n="3")
+        window(d, "10 Transparence réduite · 1200", x, y0 + 2580, 1200, 800, mode, vibrancy=False)
+        window(d, "10 Texte plus grand · 150 %", x, y0 + 3480, 1200, 800, mode, f=1.5, active=1,
+               timer_state="running", badge_n="3")
+        window(d, "10 Texte plus grand · 200 %", x, y0 + 4380, 1200, 800, mode, f=2.0, active=1,
+               timer_state="running", badge_n="3", icon_search=True)
+    return y0 + 5280
 
 
 if __name__ == "__main__":
