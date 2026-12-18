@@ -45,7 +45,7 @@ const blockTypeMenu = () => K.menuBox("block type menu", 220, ["Texte", "Titre 1
   K.menuRow(SLASH.flatMap(([, it]) => it).find(([, x]) => x === l)![0], l, { checked: i === 0, active: i === 1, h: 32 })));
 const overlay = (n: N, x: number, y: number) => { n.o.abs = true; n.o.x = x; n.o.y = y; return n; };
 const tbScene = (kids: N[]) => scene(kids, { w: 560, gap: E[2] });
-const toolbarBoard = (dark: boolean) => K.board("toolbar", "Formatting toolbar", "Floats above the selection, in both variants. Buttons 28 (`--espace-6` + `--espace-1`). An `aria-pressed` toggle is solid `--ring` with a `--surface` icon (the tint alone is 1.2:1). Text selection `--marque-primaire` at 24 % (editor-local, 1.6:1 against the surface; the brand tint is 1.1–1.4:1).", dark, [
+const toolbarBoard = (dark: boolean) => K.board("toolbar", "Formatting toolbar", "Floats above the selection, in both variants. Buttons 28 (`--espace-6` + `--espace-1`). An `aria-pressed` toggle is solid `--ring` with a `--surface` icon (the tint alone is 1.2:1). Text selection `--marque-selection` (1.6:1 against the surface; the row tint `--marque-primaire-teinte` is 1.1–1.4:1).", dark, [
   K.cell("On a selection", [tbScene([K.toolbar(), selLine()])]),
   K.cell("Bold selection · Gras pressed", [tbScene([K.toolbar({ pressed: ["bold"] }), selLine({ boldSel: true })])]),
   K.cell("Keyboard · ⌥F10, focus on Gras + tooltip", [tbScene([F({ dir: "v", gap: E[1] }, [K.tooltip("Gras", "⌘B"), K.toolbar({ focus: "bold" })]), selLine()])]),
@@ -61,7 +61,7 @@ const linkEdit = () => pop([F({ dir: "h", sh: "fill", gap: K.ICON_GAP, cross: "c
 const linkError = () => pop([F({ dir: "h", sh: "fill", gap: K.ICON_GAP, cross: "center" }, [Icon("link", E[4], "texte/secondaire"), K.field({ value: "javascript:alert(1)", error: true, sh: "fill" })]),
   F({ name: "error (aria-describedby, live polite)", dir: "v", gap: E[1], pad: [0, 0, 0, E[4] + K.ICON_GAP] }, [F({ dir: "h", gap: K.ICON_GAP, cross: "center" }, [Icon("circle-alert", E[4], "statut/erreur"), T("Lien non autorisé", K.uiStrong, "statut/erreur")]), T("Liens acceptés : https, mailto, tel et liens Harvey.", K.ui, "texte/secondaire")])]);
 const linkScene = (segs: (K.Seg | string)[], p: N) => scene([line(segs), F({ dir: "v", pad: [0, 0, 0, E[8] + E[8]] }, [p])], { w: 520 });
-const linkBoard = (dark: boolean) => K.board("link-popover", "Link popover", "Anchored below the link (above when there is no room), non-modal. Field 32 (`--espace-8`), radius `--rayon-petit`, border `--texte-secondaire` at 75 %, error `--destructive`. Icon and label 8 apart (`--espace-2`) in every button.", dark, [
+const linkBoard = (dark: boolean) => K.board("link-popover", "Link popover", "Anchored below the link (above when there is no room), non-modal. Field 32 (`--espace-8`), radius `--rayon-petit`, border `--surface-bordure-controle`, error `--destructive`. Icon and label 8 apart (`--espace-2`) in every button.", dark, [
   K.cell("Create · ⌘K", [linkScene([{ t: "Voir l'" }, { t: "arrêt du 3 mars", sel: true }, { t: " sur le site de la Cour." }], linkCreate())]),
   K.cell("Edit · single click in the link", [linkScene([{ t: "Voir l'" }, { t: "arrêt du 3", link: true }, { t: "", caret: true }, { t: " mars", link: true }, { t: " sur le site de la Cour." }], linkEdit())]),
   K.cell("Error · « Lien non autorisé »", [linkScene([{ t: "Voir l'" }, { t: "arrêt du 3 mars", sel: true }, { t: " sur le site de la Cour." }], linkError())]),
