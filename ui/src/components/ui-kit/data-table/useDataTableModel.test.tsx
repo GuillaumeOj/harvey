@@ -137,3 +137,33 @@ describe("useDataTableModel toggleSort then search", () => {
     expect(result.current.query.sort).toEqual({ column: "name", direction: "asc" });
   });
 });
+
+describe("useDataTableModel restores a saved sort in controlled mode", () => {
+  const query: TableQuery = { sort: null, filters: {}, search: "", showArchived: false };
+  const mount = (stored: unknown, onQueryChange: (q: TableQuery) => void) => {
+    mockIPC((cmd) => (cmd === "settings_get" ? { "ui.table_sorts": stored } : null));
+    return renderHook(
+      () => useDataTableModel({ rows, getRowId, columns, mode: "server", query, onQueryChange, viewId: "clients" }),
+      { wrapper },
+    );
+  };
+
+  it("calls onQueryChange once with the saved sort", async () => {
+    const onQueryChange = vi.fn();
+    const { result } = mount({ clients: { column: "name", direction: "desc" } }, onQueryChange);
+    await waitFor(() => expect(onQueryChange).toHaveBeenCalledTimes(1));
+    expect(onQueryChange).toHaveBeenCalledWith({ ...query, sort: { column: "name", direction: "desc" } });
+    expect(result.current.sortReady).toBe(true);
+  });
+
+  it("does nothing when nothing is stored or the stored column is unknown", async () => {
+    for (const stored of [{}, { clients: { column: "gone", direction: "asc" } }]) {
+      const onQueryChange = vi.fn();
+      const { result, unmount } = mount(stored, onQueryChange);
+      await waitFor(() => expect(result.current.sortReady).toBe(true));
+      await new Promise((r) => setTimeout(r, 10));
+      expect(onQueryChange).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+});
