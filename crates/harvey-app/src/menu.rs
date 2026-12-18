@@ -7,8 +7,8 @@ use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu, Su
 use tauri::{AppHandle, Runtime};
 use tauri_specta::Event;
 
-use crate::MAIN_WINDOW;
 use crate::events::{MenuAction, MenuActionKind};
+use crate::{MAIN_WINDOW, settings_window};
 
 /// A system-provided item (native behaviour), with its French text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,12 +32,26 @@ pub enum Native {
     BringAllToFront,
 }
 
+/// What a Rust-handled item does. It never reaches the webview, so it works whichever window has focus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RustAction {
+    /// ⌘, : open or focus the settings window.
+    OpenSettings,
+}
+
 /// One row of a menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Entry {
     Separator,
     /// A system item. The text is French; the accelerator is the system's own.
     Native(Native, &'static str),
+    /// An item the Rust menu handler runs itself.
+    Rust {
+        id: &'static str,
+        label: &'static str,
+        accelerator: &'static str,
+        action: RustAction,
+    },
     /// An item that emits `menu_action`. `id` is the Tauri menu id.
     Custom {
         id: &'static str,
@@ -81,12 +95,12 @@ static LAYOUT: [Menus; 6] = [
         entries: &[
             N(Native::About, "À propos de Harvey"),
             Sep,
-            custom(
-                "settings",
-                "Réglages…",
-                "CmdOrCtrl+,",
-                MenuActionKind::Settings,
-            ),
+            Entry::Rust {
+                id: "settings",
+                label: "Réglages…",
+                accelerator: "CmdOrCtrl+,",
+                action: RustAction::OpenSettings,
+            },
             Sep,
             N(Native::Services, "Services"),
             Sep,
@@ -178,6 +192,19 @@ pub fn action_for(id: &str) -> Option<MenuActionKind> {
         })
 }
 
+/// The Rust action of a menu item id, `None` for any other item.
+pub fn rust_action_for(id: &str) -> Option<RustAction> {
+    layout()
+        .iter()
+        .flat_map(|menu| menu.entries)
+        .find_map(|entry| match entry {
+            Entry::Rust {
+                id: item, action, ..
+            } if *item == id => Some(*action),
+            _ => None,
+        })
+}
+
 fn native<R: Runtime>(
     app: &AppHandle<R>,
     kind: Native,
@@ -226,6 +253,12 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
                     label,
                     accelerator,
                     ..
+                }
+                | Entry::Rust {
+                    id,
+                    label,
+                    accelerator,
+                    ..
                 } => {
                     submenu.append(&MenuItem::with_id(app, id, label, true, Some(accelerator))?)?;
                 }
@@ -244,10 +277,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     Ok(menu)
 }
 
-/// Installs the menu bar and forwards custom items to the main window as `menu_action`.
+/// Installs the menu bar. Rust items run here; the other custom items go to the main window as `menu_action`.
 pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     app.set_menu(build(app)?)?;
     app.on_menu_event(|app, event| {
+        match rust_action_for(event.id().as_ref()) {
+            Some(RustAction::OpenSettings) => settings_window::spawn_open(app.clone()),
+            None => {}
+        }
         let Some(action) = action_for(event.id().as_ref()) else {
             return;
         };
@@ -279,6 +316,36 @@ mod tests {
             .collect()
     }
 
+    fn rust_items() -> Vec<(&'static str, &'static str, &'static str, RustAction)> {
+        layout()
+            .iter()
+            .flat_map(|menu| menu.entries)
+            .filter_map(|entry| match *entry {
+                Entry::Rust {
+                    id,
+                    label,
+                    accelerator,
+                    action,
+                } => Some((id, label, accelerator, action)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn settings_is_handled_in_rust_and_never_sent_to_the_webview() {
+        assert_eq!(rust_action_for("settings"), Some(RustAction::OpenSettings));
+        assert_eq!(action_for("settings"), None);
+        assert_eq!(rust_action_for("new"), None);
+        assert_eq!(rust_action_for("quit"), None);
+        // It sits in the Harvey menu, right after « À propos ».
+        let harvey = layout()[0];
+        assert!(matches!(
+            harvey.entries[2],
+            Entry::Rust { id: "settings", .. }
+        ));
+    }
+
     #[test]
     fn the_menu_bar_is_the_french_contract() {
         let labels: Vec<_> = layout().iter().map(|m| m.label).collect();
@@ -294,14 +361,17 @@ mod tests {
             ]
         );
         assert_eq!(
+            rust_items(),
+            [(
+                "settings",
+                "Réglages…",
+                "CmdOrCtrl+,",
+                RustAction::OpenSettings
+            )]
+        );
+        assert_eq!(
             customs(),
             [
-                (
-                    "settings",
-                    "Réglages…",
-                    "CmdOrCtrl+,",
-                    MenuActionKind::Settings
-                ),
                 ("new", "Nouveau…", "CmdOrCtrl+N", MenuActionKind::New),
                 (
                     "search",
@@ -362,7 +432,11 @@ mod tests {
         for (id, _, _, action) in &items {
             assert_eq!(action_for(id), Some(*action));
         }
-        let mut ids: Vec<_> = items.iter().map(|i| i.0).collect();
+        let mut ids: Vec<_> = items
+            .iter()
+            .map(|i| i.0)
+            .chain(rust_items().into_iter().map(|r| r.0))
+            .collect();
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), 7);
@@ -372,7 +446,11 @@ mod tests {
 
     #[test]
     fn customs_use_the_ellipsis_character() {
-        for (_, label, ..) in customs() {
+        let labels = customs()
+            .into_iter()
+            .map(|c| c.1)
+            .chain(rust_items().into_iter().map(|r| r.1));
+        for label in labels {
             assert!(!label.contains("..."), "{label}");
         }
     }

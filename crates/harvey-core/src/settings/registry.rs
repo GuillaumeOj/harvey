@@ -322,6 +322,36 @@ pub struct WindowFrame {
     pub height: u32,
 }
 
+/// A section of the settings window, in display order (the settings webview's registry has one entry per variant,
+/// in the same order).
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum SettingsSection {
+    /// Général.
+    #[default]
+    General,
+    /// Listes de référence.
+    ReferenceLists,
+    /// Numérotation.
+    Numbering,
+    /// Agenda & rappels.
+    Calendar,
+    /// Temps & facturation.
+    TimeBilling,
+    /// Sauvegarde.
+    Backup,
+    /// Connecteur Claude.
+    ClaudeConnector,
+    /// Widget & barre de menus.
+    WidgetMenuBar,
+    /// Démarrage.
+    Startup,
+    /// À propos.
+    About,
+}
+
 settings! {
     registry: REGISTRY, values: SettingsValues;
     ui {
@@ -333,10 +363,18 @@ settings! {
         UI_SIDEBAR_COLLAPSED / ui_sidebar_collapsed: bool = "ui.sidebar_collapsed" {
             scope: Device, default: false,
         },
+        /// The last section shown in the settings window (device-local).
+        UI_SETTINGS_SECTION / ui_settings_section: SettingsSection = "ui.settings_section" {
+            scope: Device, default: SettingsSection::General,
+        },
     }
     internal {
         /// The main window's frame (device-local, Rust only).
         UI_WINDOW_STATE: WindowState = "ui.window_state" {
+            scope: Device, default: WindowState::default(),
+        },
+        /// The settings window's last frame (device-local, Rust only): saved on move, resize and close.
+        UI_SETTINGS_WINDOW_STATE: WindowState = "ui.settings_window_state" {
             scope: Device, default: WindowState::default(),
         },
     }

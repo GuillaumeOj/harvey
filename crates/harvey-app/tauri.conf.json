@@ -26,6 +26,25 @@
         "transparent": true,
         "windowEffects": { "effects": ["sidebar"], "state": "followsWindowActiveState" },
         "create": false
+      },
+      {
+        "label": "settings",
+        "title": "Réglages",
+        "url": "settings.html",
+        "width": 760,
+        "height": 540,
+        "minWidth": 640,
+        "minHeight": 460,
+        "resizable": true,
+        "maximizable": false,
+        "fullscreen": false,
+        "incognito": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 16, "y": 20 },
+        "transparent": true,
+        "windowEffects": { "effects": ["sidebar"], "state": "followsWindowActiveState" },
+        "create": false
       }
     ],
     "security": {

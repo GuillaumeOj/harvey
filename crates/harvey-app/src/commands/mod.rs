@@ -6,6 +6,7 @@ mod app;
 mod names;
 mod reference;
 mod settings;
+mod settings_window;
 mod startup;
 
 pub use app::{AppInfo, BuildChannel};
@@ -30,6 +31,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 startup::app_ready,
                 settings::settings_get,
                 settings::settings_update,
+                settings::main__settings_get,
+                settings::main__settings_update,
+                settings_window::settings_window_open,
+                settings_window::settings_about,
+                settings_window::maintenance_status,
                 reference::ref_list,
                 reference::ref_create,
                 reference::ref_update,
@@ -39,7 +45,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
-                crate::events::MenuAction
+                crate::events::MenuAction,
+                crate::events::MaintenanceChanged
             ]),
     )
 }
@@ -143,6 +150,17 @@ mod tests {
             "appReady: ",
             "settingsGet: ",
             "settingsUpdate: ",
+            "mainSettingsGet: ",
+            "mainSettingsUpdate: ",
+            "settingsWindowOpen: ",
+            "settingsAbout: ",
+            "maintenanceStatus: ",
+            "export type AboutInfo = ",
+            "export type MaintenanceState = ",
+            "maintenanceChanged: makeEvent<MaintenanceChanged, MaintenanceChanged>(\"maintenance-changed\")",
+            "export type SettingsSection = ",
+            "\"reference_lists\"",
+            "\"widget_menu_bar\"",
             "export type SettingsValues = ",
             "\"widget.reference_only\"?: boolean",
             "export type EntityChanged = ",

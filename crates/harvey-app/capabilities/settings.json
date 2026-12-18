@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings",
+  "description": "Settings window: the settings commands, plus event listening.",
+  "windows": ["settings"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "allow-settings-get",
+    "allow-settings-update",
+    "allow-settings-about",
+    "allow-maintenance-status"
+  ]
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-main--settings-update"
+description = "Enables the main__settings_update command without any pre-configured scope."
+commands.allow = ["main__settings_update"]
+
+[[permission]]
+identifier = "deny-main--settings-update"
+description = "Denies the main__settings_update command without any pre-configured scope."
+commands.deny = ["main__settings_update"]

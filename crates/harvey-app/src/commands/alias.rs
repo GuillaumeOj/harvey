@@ -16,10 +16,6 @@
 //! The wrapper passes its arguments to the base function, so a signature that does not match the base fails to
 //! compile. Add the wrapper to `collect_commands!` and to `COMMANDS` like any other command.
 
-#[cfg_attr(
-    not(test),
-    allow(unused_macros, reason = "no production wrapper ships yet")
-)]
 /// Generates `<window>__<base>`, a `#[tauri::command]` + `#[specta::specta]` wrapper that calls `<base>`.
 macro_rules! window_alias {
     ($window:ident, async $base:ident ( $($arg:ident : $ty:ty),* $(,)? ) -> $ret:ty) => {
@@ -46,10 +42,6 @@ macro_rules! window_alias {
     };
 }
 
-#[allow(
-    unused_imports,
-    reason = "for command modules; no production wrapper ships yet"
-)]
 pub(crate) use window_alias;
 
 #[cfg(test)]
