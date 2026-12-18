@@ -7,8 +7,12 @@ change.
 ## Source file
 
 The frames live in the shared **`Harvey.figcraft`** on Google Drive (`My Drive/Harvey.figcraft`), on the page
-« Coque de l'application (#40) »: 28 frames, light and dark. The pages « Brand guide » and « Icône d'application » are
-not touched. There is no `.figcraft` file in the repo.
+« App shell (#40) »: 28 frames, light and dark, plus the « Components » section on their left. Only that page changed;
+the other pages are not touched. There is no `.figcraft` file in the repo.
+
+Page, frame and layer names are in English (`02 Window · collapsed + tooltip · 1200 · light`, `Toolbar (role=toolbar)`,
+`Nav link (collapsed) · Clients · active`, `traffic light (native …)`); only the text layers that are UI copy stay in
+French. The captions and notes in the 05 and 06 strips are annotations, so they are in English too.
 
 Every fill, stroke, corner radius, padding and gap is **bound** to that file's own variables, not typed as a literal:
 
@@ -18,16 +22,36 @@ Every fill, stroke, corner radius, padding and gap is **bound** to that file's o
 - `Harvey · Dimensions`, mode `Défaut`: `rayon/*`, `espace/*`, and the 9 `coque/*` shell sizes this feature added (below).
 
 The only literals are native or illustrative: the traffic lights (drawn by macOS), the desktop gradient behind the
-vibrancy, and the drop shadow (`--ombre-flottant`, which is not a variable in either collection). The shell uses none
-of the Brand guide components. Icons are lucide 0.468, drawn as vectors.
+vibrancy, the drop shadow (`--ombre-flottant`, which is not a variable in either collection) and the toolbar's leading
+padding (12 / 80 px, see « Collapsed layout »). The shell uses none of the Brand guide components.
+
+### Icons and components
+
+Icons are **Lucide 0.468** (lucide.dev, ISC licence), converted from the `lucide-static` SVGs to vector networks, not
+redrawn. The code uses the same set through `lucide-react`, so nothing here is a custom glyph.
+
+The « Components » section holds one main component per icon, named `Icon / <lucide name>`, 16 × 16, stroke 1.5, round
+caps and joins, stroke bound to `texte/secondaire`. Each component's description names the library and the licence.
+Every icon in the 28 frames (468 of them) is an **instance** of these, never a copy. Instances override only:
+
+- size: 14 (timer button), 18 (palette field), 96 (placeholder, not found), and 24 / 32 / 144 / 192 at 150 % and 200 %;
+- stroke colour: `texte/principal` (hover and pressed toolbar buttons), `marque/primaire-teinte-texte` (active and
+  pressed links, approvals badge);
+- stroke weight: only at larger text (2 / 2.67 at 16 px × 150 / 200 %). The 96 px illustrations keep 1.5
+  (`absoluteStrokeWidth`).
+
+The components are `Icon / layout-dashboard`, `users`, `user-plus`, `folder-open`, `user`, `building-2`, `clock`,
+`receipt-euro`, `calendar`, `settings`, `panel-left`, `search`, `plus`, `shield-check`, `square`, `play`, `x`,
+`hourglass`, `file-question`. `shell-00-components.png` shows them.
 
 ## Files (PNG @2x)
 
 | File | Frame |
 |------|-------|
+| `shell-00-components.png` | The « Components » section: the 19 icon components and the library note |
 | `shell-01-expanded-1200-{light,dark}.png` | Window 1200 × 800, sidebar expanded, Tableau de bord active, placeholder page |
-| `shell-02-collapsed-tooltip-1200-{light,dark}.png` | Same, collapsed by the user, Clients active, tooltip « Clients ⌘2 » |
-| `shell-03-narrow-960-collapsed-{light,dark}.png` | Minimum width 960 × 640: collapsed whatever the setting, no keycap in search |
+| `shell-02-collapsed-tooltip-1200-{light,dark}.png` | Same, collapsed by the user, Clients active, tooltip « Clients ⌘2 »; full-width toolbar, rail below it |
+| `shell-03-narrow-960-collapsed-{light,dark}.png` | Minimum width 960 × 640: collapsed whatever the setting, no keycap in search; same collapsed layout |
 | `shell-03-narrow-960-overlay-{light,dark}.png` | Same, toggled: the sidebar as an overlay over the scrim |
 | `shell-04-wide-1600-{light,dark}.png` | 1600 × 1000, timer running, 3 approvals; slots pinned right, content full bleed |
 | `shell-05-sidebar-item-states-{light,dark}.png` | Link states, expanded and collapsed, plus Réglages |
@@ -66,16 +90,48 @@ of the Brand guide components. Icons are lucide 0.468, drawn as vectors.
 | Timer slot | 200 px | `--coque-minuteur-largeur` |
 | Palette, help sheet width | 560 px | `--coque-dialogue-largeur` |
 | Breakpoint | 1100 px (px, never rem) | `--coque-point-de-rupture` (documentation: a CSS var can't feed `@media`; use `max-[1100px]:` or the JS check) |
-| **`trafficLightPosition`** | **x 16, y 20** (12 px buttons, centred on the 52 px header; they span x 16 → 68) | Tauri window config. Verify in the built app: if Tauri measures to a different origin, adjust y until the centres sit at y 26 |
+| **`trafficLightPosition`** | **x 16, y 20** (12 px buttons, centred on the 52 px header; they span x 16 → 68). Expanded they sit on the sidebar header; collapsed, on the toolbar (see « Collapsed layout ») | Tauri window config. Verify in the built app: if Tauri measures to a different origin, adjust y until the centres sit at y 26 |
 | Window | min 960 × 640, default 1200 × 800, overlay title bar, hidden title, corner radius 10 (macOS) | |
+
+## Collapsed layout (changed in #40 review: window controls on the toolbar only)
+
+The macOS traffic lights (x 16 → 68, y 20 → 32) must sit on **one** background. Expanded, that is the sidebar header,
+as before. Collapsed, the 56 px rail used to run from y 0 and the buttons straddled the rail and the toolbar; now the
+**toolbar is a full-width top bar** and the rail starts below it. Frames 02 and 03-collapsed show it, light and dark.
+
+| | Expanded (240) | Collapsed (56, by the user or below 1100 px) |
+|---|---|---|
+| Toolbar box | x 240 → window right, y 0 → 52 | **x 0 → window right**, y 0 → 52 |
+| Toolbar leading padding | 12 px | **80 px** (toggle at x 80; traffic lights at 16 → 68 sit inside the bar's padding) |
+| Toolbar border | `border-b border-border`, under the toolbar only | same class, now **full width** (x 0 → right) at y 51 |
+| Sidebar box | x 0, y 0 → bottom, 240 wide | **x 0, y 52 → bottom**, 56 wide; no header; first row at y 60 |
+| Sidebar border | `border-r border-sidebar-border`, y 0 → bottom | same class, **y 52 → bottom** (it meets the toolbar's bottom border) |
+| Traffic lights over | sidebar (`bg-translucide-barre-laterale` + vibrancy) | toolbar (`bg-background`) |
+| Drag region | sidebar header + toolbar spacer | toolbar: its leading 80 px and the spacer |
+| Content | x 240, y 52 | x 56, y 52 (unchanged) |
+
+For front, in CSS terms: make the shell a two-row grid when collapsed, `grid-template-rows: var(--coque-barre-outils-hauteur) 1fr`
+and `grid-template-columns: var(--coque-barre-laterale-largeur-repliee) 1fr`, with the toolbar on row 1 spanning both
+columns (`col-span-2`) and the rail and `<main>` on row 2. Expanded, keep today's layout: the sidebar spans both rows
+in column 1 and the toolbar sits in row 1, column 2. The toolbar's `pl` switches from 12 px to 80 px (`pl-20` only if
+the spacing scale maps 20 to 80 px; otherwise `pl-[5rem]`; 80 px is the traffic-light reserve, not a token). No z-index is needed: the toolbar and the rail do not
+overlap. The width animation (`--duree`) runs on the column; the toolbar's leading padding switches with it.
+
+**Narrow overlay (960, toggled open).** The overlay is an expanded sidebar, so it keeps the sidebar background at the
+top: it is `fixed` at x 0, **y 0** → bottom, 240 wide, above the full-width toolbar and the rail (z-order: page <
+toolbar and rail < scrim < overlay < toolbar toggle). The traffic lights sit on its header, as when expanded. The
+toolbar toggle stays above the overlay at x 80 in its pressed look (`relative z-*` higher than the overlay's), so it is
+still the visible way to close it. The scrim covers x 240 → right, toolbar included.
+
+The 05 strip draws links only, without a header, so its collapsed column does not change.
 
 ## Sidebar
 
 | Element | Class / token | Notes |
 |---------|---------------|-------|
 | Container | `bg-translucide-barre-laterale` over the window vibrancy (`sidebar` material, `followsWindowActiveState`), `border-r border-sidebar-border` | Reduced transparency: `bg-sidebar` (`--surface-barre-laterale`, opaque) instead; nothing else changes |
-| Header | 52 px, drag region, traffic lights only + wordmark « Harvey » at x 84 (`titre-carte text-marque-primaire`) when expanded | No wordmark when collapsed, nor in the narrow overlay (the toolbar toggle sits at its place) |
-| List | `<nav aria-label="Navigation principale"><ul>`, starts 8 px under the header, rows 32 px, 2 px apart, `mx-2` (8 px) | Scrolls (`overflow-y-auto`) when it does not fit above Réglages (200 % frame); Réglages stays pinned |
+| Header | Expanded and narrow overlay only: 52 px, drag region, traffic lights + wordmark « Harvey » at x 84 (`titre-carte text-marque-primaire`) when expanded | No wordmark in the narrow overlay (the toolbar toggle sits at its place). **Collapsed: no sidebar header at all**; the rail starts under the toolbar |
+| List | `<nav aria-label="Navigation principale"><ul>`, starts 8 px under the header (collapsed: 8 px under the rail's top, so the rows keep the same window y, 60), rows 32 px, 2 px apart, `mx-2` (8 px) | Scrolls (`overflow-y-auto`) when it does not fit above Réglages (200 % frame); Réglages stays pinned |
 | Link | `flex h-(--coque-ligne-navigation) items-center gap-2.5 rounded-(--rayon-petit) px-3` (16 px icon at x 20 from the sidebar edge in **both** states) | Label `corps text-foreground`, `truncate`; icon `size-[1rem] text-muted-foreground`, stroke 1.5 |
 | hover | `bg-surface-survol` | |
 | active (`aria-current="page"`) | `bg-sidebar-accent text-sidebar-accent-foreground`, label `corps-fort` | Icon takes the same foreground. Active + hover keeps the active look |
@@ -96,7 +152,7 @@ Facturation `receipt-euro` · Agenda `calendar` · Réglages `settings`. Toolbar
 
 | Element | Class / token | Notes |
 |---------|---------------|-------|
-| Bar | `role="toolbar"`, `h-(--coque-barre-outils-hauteur) bg-background border-b border-border flex items-center gap-2 pr-3` | Leading padding **12 px expanded, 24 px collapsed/narrow**, so the toggle sits at x 80 when collapsed, 12 px clear of the traffic lights (they end at 68; the UX spec's 72 was too tight once drawn) |
+| Bar | `role="toolbar"`, `h-(--coque-barre-outils-hauteur) bg-background border-b border-border flex items-center gap-2 pr-3` | Leading padding **12 px expanded; 80 px collapsed/narrow, measured from the window edge** because the bar then starts at x 0: the toggle sits at x 80, 12 px clear of the traffic lights (they end at 68; the UX spec's 72 was too tight once drawn). Collapsed it spans the full window width (« Collapsed layout ») |
 | Toggle | ghost icon button 32 × 32 (`size-(--coque-controle)`), `rounded-(--rayon-petit)`, icon `text-muted-foreground` | hover `bg-surface-separateur`, pressed `bg-surface-bordure`, focus-visible as above; hover/pressed icon `text-foreground` |
 | Search trigger | `<button>` `h-(--coque-controle) w-full max-w-(--coque-recherche-largeur-max) rounded-(--rayon-petit) border border-input bg-card pl-2.5 pr-1.5 gap-2`, text `corps text-muted-foreground` | hover `border-muted-foreground`; pressed / palette open `bg-surface-separateur`; keycap `bg-surface-separateur text-muted-foreground corps-fort` (13 px; the frames draw 12 px, no brand style has that size), `h-5 px-1.5 rounded-(--rayon-petit)`. Keycap hidden below 1100 px; icon-only ghost button below ~560 px of room |
 | Spacer | `flex-1`, drag region | |
@@ -113,7 +169,7 @@ Facturation `receipt-euro` · Agenda `calendar` · Réglages `settings`. Toolbar
 | Placeholder block | `mx-auto flex max-w-90 flex-col items-center text-center`, centre at ~42 % of the content height | Illustration 96 px, `mt-5` h1 `titre-page text-foreground`, `mt-1` « Bientôt disponible » `titre-section text-muted-foreground`, `mt-3` body `corps text-muted-foreground` |
 | Page introuvable | same block, no subtitle; `mt-6` link-button `variant="default"` (`bg-primary text-primary-foreground corps-fort h-9 px-4 rounded-md`) « Retour au tableau de bord » | Focus ring as in #36: full `--ring` |
 | Scrim | `bg-translucide-voile`, whole window (dialogs) or right of the 240 px overlay | `aria-hidden` |
-| Narrow overlay | `bg-sidebar` (opaque: no vibrancy over the page), `--ombre-flottant`, full height, same header and list | The toolbar toggle stays **above** the overlay at x 80 (z-order), in its pressed look, so it is the visible way to close it |
+| Narrow overlay | `bg-sidebar` (opaque: no vibrancy over the page), `--ombre-flottant`, **full height from y 0**, same header and list. It is an expanded sidebar, so its header (traffic lights included) keeps the sidebar background and covers the left 240 px of the full-width toolbar | The toolbar toggle stays **above** the overlay at x 80 (z-order), in its pressed look, so it is the visible way to close it |
 | Search palette | Dialog 560, top 120 px (15 % of 800), `bg-popover border border-border rounded-(--rayon-grand)`, `--ombre-flottant` | Field row 52 px `px-4 gap-2.5`: `search` 18 px, input `titre-carte` (placeholder `text-muted-foreground`, caret `--primary`). Hairline `bg-border`. Body `py-7 gap-1 text-center`: « La recherche arrive bientôt. » `corps text-muted-foreground`, « Échap pour fermer » `legende text-muted-foreground` |
 | Help sheet | Dialog 560, `max-h-[80vh]`, centred, same surface | Header 64 px: « Raccourcis clavier » `titre-section` + ghost close `x` (« Fermer »). Body scrolls, `px-6 pb-6 gap-6`: group `h3` in `legende text-muted-foreground`, rows 32 px description `corps` + keycap as in the search trigger, one keycap per chord |
 
