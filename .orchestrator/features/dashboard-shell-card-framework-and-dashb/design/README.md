@@ -45,7 +45,7 @@ each element to a token or a Tailwind class, and notes where the frames depart f
 | Element | Token | Class |
 |---|---|---|
 | Main background | `--surface-fond` | `bg-background` |
-| Content padding | `space/6` (24). The padded content area is the query container: the 704 / 1088 breakpoints are measured on it, padding included | `@container p-6` |
+| Content padding | `space/6` (24). The 704 / 1088 breakpoints are measured padding included, and a container query measures its container's content box (padding excluded), so the container and the padding are two elements: an unpadded query container around a padded inner block | outer `@container`, inner `p-6` |
 | Page column | max 1320, centred | `mx-auto w-full max-w-[82.5rem]` |
 | Header row | h1 + date on one row, baseline-aligned, `justify-between`; under 704 px of content the date goes under the h1, 4 px gap (D3, D9). Switch on the container, not on wrapping: the two fit on one row at 960 / 150 % | `flex flex-col gap-1 @min-[44rem]:flex-row @min-[44rem]:items-baseline @min-[44rem]:justify-between @min-[44rem]:gap-x-4` |
 | h1 « Tableau de bord » | `texte/principal` | `titre-page text-foreground` |
@@ -130,6 +130,11 @@ The card and its header must not clip: the ring draws 4 px outside the link.
 - **150 % frames.** D3 and D9 are drawn at 640 × n (the CSS width of a 960 px window at 150 % text) and exported
   at 3×, so the PNG reads like a 2× capture of the real 960 px window. The layout (1 column, date under the h1,
   wrapped welcome actions) is what the rem breakpoints give.
+- **Spacing at larger text.** The spec (§1.2, §7) wants padding and gaps in rem, so they grow with the text. The
+  token steps are px: `globals.css` maps `--spacing-1/2/3/4/6/8` to `--espace-*` (4 / 8 / 12 / 16 / 24 / 32 px),
+  so `p-6`, `p-4`, `gap-4`, `gap-3`, `gap-2`, `h-3` and `size-2` stay fixed at 150 %. D3 and D9, drawn at 640 and
+  scaled up, show them 1.5× larger than the code gives; trust the classes over the 150 % frames for those sizes.
+  Steps outside the token set (`min-h-18`, `max-w-140`, `mt-5` …) keep Tailwind's 0.25 rem base and do scale.
 
 ## Contrast (WCAG AA)
 
