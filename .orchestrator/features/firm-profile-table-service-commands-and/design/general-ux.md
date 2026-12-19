@@ -40,8 +40,8 @@ CABINET                                               (h2, text-xs medium)
 ┌────────────────────────────────────────────────────┐
 │ Nom du cabinet                         ✓ Enregistré │
 │ [ Cabinet Martin & Associés                      ] │
-│ Tel qu’il doit apparaître sur vos factures.  12/200│
-│ ──────────────────────────────────────────────────  │ (no hairline between
+│ Tel qu’il doit apparaître sur vos factures.         │ (counter only from 80 %)
+│                                                     │ (no hairline between
 │ Barreau                                             │  fields: 16 px gap)
 │ [ Paris                  ]                          │
 │ Barreau d’inscription du cabinet, par exemple Paris.│
@@ -147,6 +147,7 @@ no rate field); they exist in the catalog for completeness, with no frame. Other
 | `firm.saving` | Enregistrement… |
 | `firm.saved_announce_many` | {labels} : enregistrés |
 | `firm.held` | Pas encore enregistré. Corrigez d’abord le champ en erreur. |
+| `firm.held.maintenance` | Pas encore enregistré. (shown on a value typed before maintenance started) |
 | `firm.conflict` | Cet élément a été modifié entre-temps. |
 | `firm.conflict.held` | Votre saisie n’est pas encore enregistrée. |
 | `firm.conflict.retry` | Enregistrer ma saisie |
@@ -169,7 +170,8 @@ Draw also one field in **focus** (full `--ring`) and one in **hover**.
 
 ### 6.3 Validation errors and the held value
 - Frame A, **all errors at once** (a design sheet, not a reachable state): SIREN `123 456 788` → siren_invalid; SIRET
-  `732 829 320 00075` → siret_invalid; a SIRET `123 456 789 00012` with SIREN set → siret_siren_mismatch; TVA
+  `732 829 320 00075` → siret_invalid; a valid SIRET of another SIREN, `552 081 317 00018`, with SIREN `732 829 320`
+  set → siret_siren_mismatch (it must pass the checksum, which is checked first); TVA
   `FR12 345 678 901` → vat_number_invalid; TVA `FR44 111 111 118` → vat_siren_mismatch.
 - Frame B, **realistic**: the stored SIREN `732 829 320` / SIRET `…00074`; the user types the SIREN `552 081 317` and
   leaves the field. The save of the group sends SIREN only; the response is `siret_siren_mismatch`:
@@ -178,8 +180,13 @@ Draw also one field in **focus** (full `--ring`) and one in **hover**.
   - SIREN: its **new value stays in the field** with no error, and under its help a `circle-dashed` icon + the note
     « Pas encore enregistré. Corrigez d’abord le champ en erreur. » (`text-xs` secondary, `role="status"`, not an
     error). No « Enregistré » on SIREN.
-  - Fixing the SIRET (typing the matching one) and leaving it sends SIREN + SIRET together (the group's dirty fields).
-    Both succeed: both show « Enregistré », the note and the error clear.
+  - Fixing the SIRET (typing a matching one, e.g. `552 081 317 00018`) and leaving it sends SIREN + SIRET together
+    (the group's dirty fields). The stored TVA `FR44 732 829 320` still embeds the old SIREN, so the merged row now
+    fails on the next check: the error moves to the **TVA** (`firm.vat_siren_mismatch`, « Les 9 derniers chiffres du
+    numéro de TVA doivent être le SIREN. »), and SIREN and SIRET both keep their value with the held note.
+  - Fixing the TVA (e.g. `FR03 552 081 317`) and leaving it sends SIREN + SIRET + TVA together (every dirty field of
+    the group, held ones included). All three succeed: three « Enregistré », the notes and the error clear. Draw the
+    TVA-error step too (frame B2), since a filled profile always hits it when the SIREN changes.
   - The note also appears on any field of the group that was sent and not saved.
 - An error clears as soon as the user edits **that field** (the typed value is unsaved), and returns on the next
   failed save. It also clears on `Échap` (revert) and on a successful save of that field. Blur does not clear it
@@ -232,8 +239,10 @@ value. Under the field that was being saved (the first dirty field of the group)
 
 ### 6.7 Maintenance
 Banner above the groups (#42 §6.3, identical copy). Every control is `disabled` (50 % opacity, not focusable, not
-submitted); labels and help stay at full contrast. A pending debounce or error / conflict / held note is cleared and
-the fields show their stored values. Country stays read-only as before. On « Maintenance terminée » the controls
+submitted); labels and help stay at full contrast. Error / conflict / held notes are cleared. A value typed but
+not yet saved (pending debounce) is **kept in its field** with the held note « Pas encore enregistré. » (no error), and
+is saved when maintenance ends and the field is blurred or `↩` is pressed; `Échap` reverts it. Other fields show their
+stored values. Country stays read-only as before. On « Maintenance terminée » the controls
 re-enable at once. A `Maintenance` error from an update shows the banner and rolls back, no field error.
 
 ### 6.8 Loading and read error
@@ -252,7 +261,7 @@ re-enable at once. A `Maintenance` error from an update shows the banner and rol
 | `↩` | Saves the field now (D9). In the name field it never inserts a line break. |
 | `Échap` | Reverts the field (D8). |
 | `⌘⇧]` / `⌘⇧[` | Section navigation as #42; the in-flight or pending save is flushed first (a blur precedes the switch). |
-| Paste | Spaces, no-break spaces and tabs are accepted in identifiers; the field re-formats on blur. Name: line breaks become spaces. |
+| Paste | Spaces, no-break spaces (U+00A0), narrow no-break spaces (U+202F) and tabs are accepted in identifiers; the field strips them client-side before sending (the backend strips ASCII and U+00A0 spaces only) and re-formats on blur. Name: line breaks become spaces. |
 
 Focus is never moved by a save or an error: it stays on the field the user is in. After a failed blur-save the user
 is already in the next field; the error shows under the failed one and is announced (`role="alert"`).
@@ -300,7 +309,7 @@ Mounted by #46 in the main window. `ui` draws only the container needed to place
 ## 10. What `ui` draws (summary)
 
 Page `Settings · Général`, English layer names, French copy, each frame light and dark:
-1. Empty (6.1). 2. Filled with a focused and a hovered field (6.2). 3. Errors sheet and realistic mismatch with the held
+1. Empty (6.1). 2. Filled with a focused and a hovered field (6.2). 3. Errors sheet and realistic mismatch (SIRET error, then TVA error) with the held
 note (6.3). 4. Saving, saved single, saved grouped (6.4). 5. Conflict (6.5). 6. Long content at 760 and 640 (6.6).
 7. Maintenance (6.7). 8. Loading and read error (6.8). 9. Larger text 150 % / 200 %. 10. Onboarding: empty, filled,
 errors (9). Plus `README.md` with element → token or class and the contrast table (§8).
