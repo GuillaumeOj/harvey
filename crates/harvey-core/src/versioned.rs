@@ -36,6 +36,7 @@ use std::fmt;
 
 use sqlx::{QueryBuilder, Sqlite};
 
+use crate::repo::check_name;
 use crate::richtext::RichText;
 use crate::{CoreError, Id, UtcInstant, WriteTx};
 
@@ -168,7 +169,7 @@ impl Patch {
     /// `validation.reserved` for a helper column or one named twice.
     fn check(&self) -> Result<(), CoreError> {
         for (i, (column, _)) in self.columns.iter().enumerate() {
-            check_name(column, "versioned.column")?;
+            check_name(column, false, "versioned.column")?;
             if RESERVED.contains(&column.as_str())
                 || column.starts_with("created_")
                 || self.columns[..i].iter().any(|(c, _)| c == column)
@@ -202,7 +203,7 @@ pub async fn update_if_unmodified(
     expected_updated_at: UtcInstant,
     patch: &Patch,
 ) -> Result<UtcInstant, CoreError> {
-    check_name(table, "versioned.table")?;
+    check_name(table, false, "versioned.table")?;
     patch.check()?;
     let updated_at = tx.touch(expected_updated_at);
     let user = tx.actor().user_id;
@@ -245,18 +246,6 @@ pub async fn update_if_unmodified(
     }
 }
 
-/// `Validation { field, key: "validation.name" }` unless `name` is `[a-z_]+`: names are spliced into the SQL.
-fn check_name(name: &str, field: &'static str) -> Result<(), CoreError> {
-    if !name.is_empty() && name.bytes().all(|b| matches!(b, b'a'..=b'z' | b'_')) {
-        Ok(())
-    } else {
-        Err(CoreError::Validation {
-            field,
-            key: "validation.name",
-        })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,10 +256,10 @@ mod tests {
 
     #[test]
     fn names_are_checked() {
-        assert_eq!(check_name("matter_party", "f"), Ok(()));
+        assert_eq!(check_name("matter_party", false, "f"), Ok(()));
         for bad in ["", "Matter", "a1", "a;b", "a b", "é", "x--"] {
             assert_eq!(
-                check_name(bad, "f"),
+                check_name(bad, false, "f"),
                 invalid("f", "validation.name"),
                 "{bad}"
             );
