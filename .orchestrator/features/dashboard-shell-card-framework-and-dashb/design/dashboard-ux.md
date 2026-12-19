@@ -233,7 +233,7 @@ section argument. The setting is a monthly HT amount, optional, ≥ 0; 0 or empt
 | State | What shows |
 |-------|------------|
 | Loading (first load) | Heading row without the month, then 6 tile skeletons: a 10 px bar (50 %) + a 20 px bar (70 %) + a 10 px bar (85 %), `--separateur`, pulse as cards, static under reduced motion. `aria-busy` on the band |
-| Error (`month_kpis` in `failed`, or the component throws) | Heading row, then **one** row at tile height spanning the band: `circle-alert` 16 `--texte-secondaire` + « Impossible de charger les indicateurs du mois » + secondary small « Réessayer ». Same behaviour as a card's error (section 5.2): refetch, `aria-disabled` while pending, focus to the band's `h2` on success |
+| Error (`month_kpis` in `failed`, or the component throws) | Heading row, then **one** row at tile height spanning the band: `circle-alert` 16 `--texte-secondaire` + « Impossible de charger les indicateurs du mois » + secondary small « Réessayer ». « Réessayer » follows 5.2; on success focus goes to the band's `h2` |
 | Content | Six tiles. A tile whose value the owner cannot compute shows « — » and a context line in words; tiles never disappear one by one (fixed positions) |
 | Section `None` | Band not rendered (the case until the billing issue ships) |
 
