@@ -30,8 +30,11 @@ The masters live on the Components page. The frames use instances only.
 - **New Lucide masters** in « Icons · Lucide »: `circle-x`, `cloud-off` and `git-merge` (lucide-static 0.468,
   not redrawn). The other icons used here already existed: `loader-circle`, `check`, `triangle-alert`, `info`, `x`
   and `circle-alert`.
-- **Reused as they are**: `Button / Secondary` (`State=rest, Variant=secondary, Width=hug`, `Icon=no`, or
-  `Icon=yes` for « Copié ») and `Icon button` (shown at 24 × 24).
+- **Reused, with overrides**: `Button / Secondary` (`State=rest, Variant=secondary, Width=hug`, `Icon=no`, or
+  `Icon=yes` for « Copié ») and `Icon button` (shown at 24 × 24). In code these are the kit's `SECONDARY_BUTTON`
+  (`ui-kit/buttons.ts`) and `ICON_BUTTON` (`lib/controlClasses.ts`), but not as they are. Their hover is
+  `--surface-separateur`, which is 1.0:1 against every `--statut-*-fond`: on the fill-less × it would not show at all.
+  Inside a notice both hover to `--marque-accent-teinte` instead, and the × is 24 × 24 (not `--coque-controle`, 32).
 
 ## Save status
 
