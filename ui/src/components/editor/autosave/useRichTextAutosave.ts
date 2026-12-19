@@ -19,7 +19,10 @@ export type { AutosaveStatus, Latest, SaveResult };
 export type AutosaveNotice = AutosaveNoticeState;
 
 export type AutosaveOptions = {
-  /** Record identity: a change resets the hook (after flushing the previous record). */
+  /**
+   * Record identity: a change resets the hook (after flushing the previous record). Give the editor the same `key`
+   * (`<RichTextEditor key={recordKey} …>`): see the contract below.
+   */
   recordKey: string;
   /** Server snapshot, used at mount and when `recordKey` changes. */
   value: EditorDocument | null;
@@ -49,8 +52,11 @@ export type Autosave = {
   notice: AutosaveNotice;
   /** Every recoverable version, newest first, `---`-separated, as Markdown to the clipboard; true when copied. */
   copyLocalVersion: () => Promise<boolean>;
-  /** Closes the notice, forgets the recoverable versions, puts the focus back in the editor. */
-  dismissNotice: () => void;
+  /**
+   * Closes the notice, forgets the recoverable versions, puts the focus back in the editor (not with `focus: false`:
+   * the `rebased` notice going by itself).
+   */
+  dismissNotice: (options?: { focus?: boolean }) => void;
   /** Resolves when nothing is pending or in flight (or the save waits: offline, failed). */
   flush: () => Promise<void>;
 };
@@ -69,7 +75,7 @@ export type Autosave = {
  *     .then((n) => ({ updatedAt: n.updated_at })),
  *   fetchLatest: () => unwrap(commands.noteGet(id)).then((n) => ({ document: n.body, updatedAt: n.updated_at })),
  * });
- * <RichTextEditor {...autosave.editorProps} variant="document" ariaLabel="Note"
+ * <RichTextEditor key={`note:${note.id}`} {...autosave.editorProps} variant="document" ariaLabel="Note"
  *   status={<SaveStatus status={autosave.status} />}
  *   autosaveNotice={<AutosaveNotice notice={autosave.notice} onCopy={autosave.copyLocalVersion}
  *     onDismiss={autosave.dismissNotice} />} />
@@ -78,7 +84,8 @@ export type Autosave = {
  * The contract:
  * - **The hook owns the working document.** `value` / `baseUpdatedAt` are read at mount and when `recordKey` changes,
  *   never after: a refetch of the page's query does not reset the editor. Rebase and reload replace the working
- *   document through the hook; the page never reconciles.
+ *   document through the hook; the page never reconciles. A snapshot older than what this window last saved for the
+ *   record (the query cache from before the saves) is ignored at mount: the editor starts from the saved version.
  * - **`save`** rejects with an `IpcError` (`unwrap`): `conflict` → conflict path; `not_found` → deleted (read-only,
  *   notice); `storage` / `maintenance` → status `offline`, retried after 1, 2, 4, 8, 16 s then every 30 s (at once on a
  *   new edit or a flush); anything else → `failed`, retried on the next edit or flush. It resolves with the record's
@@ -93,6 +100,10 @@ export type Autosave = {
  *   `installFlushListeners`, installed once at app start). A pending save outlives the component: the window's
  *   registry keeps retrying it until it lands. A notice that arrives after the editor unmounted is shown at the next
  *   mount of the same `recordKey`.
+ * - **One editor per record**: the page keys `RichTextEditor` by `recordKey`. An editor kept across a record change
+ *   would hand the next record the text of a composition (IME, dead key) still settling from the previous one: its
+ *   `onChange` would then save the previous record's document into the new one. A keyed editor emits that text to
+ *   the previous record's session as it unmounts.
  * - **Privacy**: nothing is logged and nothing is stored outside memory (NFR-02).
  */
 export function useRichTextAutosave(options: AutosaveOptions): Autosave {
@@ -126,7 +137,7 @@ export function useRichTextAutosave(options: AutosaveOptions): Autosave {
   const flush = useCallback(() => session.flush(), [session]);
   const onBlur = useCallback(() => void session.flush(), [session]);
   const copyLocalVersion = useCallback(() => session.copyLocalVersion(), [session]);
-  const dismissNotice = useCallback(() => session.dismissNotice(), [session]);
+  const dismissNotice = useCallback((options?: { focus?: boolean }) => session.dismissNotice(options), [session]);
 
   return {
     editorProps: { ref, value: snapshot.working, onChange, onBlur, readOnly: snapshot.readOnly },

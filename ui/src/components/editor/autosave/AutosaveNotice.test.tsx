@@ -37,6 +37,8 @@ describe("AutosaveNotice", () => {
     expect(polite().textContent).toBe("Du contenu a été ajouté ailleurs et a été intégré.");
     advance(REBASED_VISIBLE_MS);
     expect(onDismiss).toHaveBeenCalledTimes(1);
+    // Going by itself, it does not take the focus (the user may be typing elsewhere).
+    expect(onDismiss).toHaveBeenCalledWith({ focus: false });
   });
 
   it("rebased: the 10 s wait is paused while hovered or focused", () => {

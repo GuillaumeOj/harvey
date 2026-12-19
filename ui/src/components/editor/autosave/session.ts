@@ -40,6 +40,14 @@ export type AutosaveNoticeKind = "rebased" | "reloaded" | "deleted";
 /** A new object per arrival: the same kind twice in a row is still a new notice (announced, timers restarted). */
 export type AutosaveNoticeState = { kind: AutosaveNoticeKind } | null;
 
+/** What the server last confirmed to a session, for the next session of the same record (`registry.ts`). */
+export type Confirmed = {
+  document: Doc;
+  updatedAt: string;
+  /** Every `updated_at` the session started from or was given before `updatedAt`. */
+  seen: ReadonlySet<string>;
+};
+
 export type SessionSnapshot = {
   working: Doc;
   status: AutosaveStatus;
@@ -99,14 +107,23 @@ export class AutosaveSession {
   private listeners = new Set<() => void>();
   private waiters: (() => void)[] = [];
   private snapshot: SessionSnapshot;
+  /** Every version this session (and the ones of its record before it) started from or was given by the server. */
+  private seen: Set<string>;
   /** Called whenever the session may have become idle (the registry releases a detached, idle session). */
   onSettled: (() => void) | undefined;
 
-  constructor(recordKey: string, value: Doc, baseUpdatedAt: string, options: SessionOptions) {
+  constructor(
+    recordKey: string,
+    value: Doc,
+    baseUpdatedAt: string,
+    options: SessionOptions,
+    seen: Iterable<string> = [],
+  ) {
     this.recordKey = recordKey;
     this.working = value;
     this.base = value;
     this.version = baseUpdatedAt;
+    this.seen = new Set([...seen, baseUpdatedAt]);
     this.options = options;
     this.snapshot = this.makeSnapshot();
   }
@@ -126,6 +143,12 @@ export class AutosaveSession {
    */
   get disposable(): boolean {
     return !this.busy && (!this.dirty || this.deleted) && this.notice === null && this.recoverable.length === 0;
+  }
+
+  /** The server-confirmed state, `null` once the record is gone. */
+  get confirmed(): Confirmed | null {
+    if (this.deleted) return null;
+    return { document: this.base, updatedAt: this.version, seen: this.seen };
   }
 
   /** Not running, and either clean or waiting (offline retry timer, failed, deleted). */
@@ -170,22 +193,39 @@ export class AutosaveSession {
     return new Promise((resolve) => this.waiters.push(resolve));
   }
 
-  /** Closes the notice and forgets the recoverable versions; the focus goes back to the editor. */
-  dismissNotice(): void {
+  /**
+   * Closes the notice and forgets the recoverable versions. The focus goes back to the editor (the user closed it),
+   * unless `focus` is false: a notice that goes by itself never takes the focus (ux-notes #52 §4).
+   */
+  dismissNotice({ focus = true }: { focus?: boolean } = {}): void {
     this.notice = null;
     this.recoverable = [];
     this.emit();
-    this.editor?.focus();
+    if (focus) this.editor?.focus();
     this.settle();
   }
 
-  /** Every recoverable version as Markdown, newest first, `---`-separated, to the clipboard. True when copied. */
+  /**
+   * Every recoverable version as Markdown, newest first, `---`-separated, to the clipboard. True when copied. Call it
+   * from the click itself: WebKit only lets a user gesture write the clipboard, and the Markdown export is an IPC
+   * round-trip, so the clipboard is handed the pending text at once (`ClipboardItem`) rather than after the await.
+   */
   async copyLocalVersion(): Promise<boolean> {
     const versions = this.recoverable;
     if (versions.length === 0) return false;
+    const markdown = Promise.all(versions.map((doc) => unwrap(this.options.toMarkdown(doc)))).then((parts) =>
+      parts.join(VERSION_SEPARATOR),
+    );
+    // Seen by the clipboard path below either way: never an unhandled rejection.
+    markdown.catch(() => {});
     try {
-      const parts = await Promise.all(versions.map((doc) => unwrap(this.options.toMarkdown(doc))));
-      await navigator.clipboard.writeText(parts.join(VERSION_SEPARATOR));
+      const clipboard = navigator.clipboard;
+      if (typeof ClipboardItem !== "undefined" && typeof clipboard.write === "function") {
+        const blob = markdown.then((text) => new Blob([text], { type: "text/plain" }));
+        await clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+      } else {
+        await clipboard.writeText(await markdown);
+      }
       return true;
     } catch {
       return false;
@@ -213,7 +253,8 @@ export class AutosaveSession {
       this.dirty = true;
       if (kind === "conflict") return this.resolveConflict();
       if (kind === "not_found") return this.markDeleted();
-      if (MAYBE_LANDED.has(kind)) this.unconfirmed.push(document);
+      // A retry of the same document is the same candidate: one entry, not one per retry (a long outage).
+      if (MAYBE_LANDED.has(kind) && this.unconfirmed.at(-1) !== document) this.unconfirmed.push(document);
       if (RETRYABLE.has(kind)) return this.goOffline();
       this.busy = false;
       this.status = "failed";
@@ -222,6 +263,7 @@ export class AutosaveSession {
     }
 
     this.version = result.updatedAt;
+    this.seen.add(result.updatedAt);
     this.base = document;
     this.unconfirmed = [];
     this.attempt = 0;
@@ -304,6 +346,7 @@ export class AutosaveSession {
   private confirm(latest: Latest): void {
     this.base = latest.document;
     this.version = latest.updatedAt;
+    this.seen.add(latest.updatedAt);
     this.unconfirmed = [];
   }
 

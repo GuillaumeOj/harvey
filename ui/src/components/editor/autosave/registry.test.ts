@@ -94,6 +94,37 @@ describe("sessions", () => {
     expect(sessionCount()).toBe(0);
   });
 
+  it("a remount with the snapshot from before the saves starts from the saved version", async () => {
+    const save = okSave();
+    const session = acquireSession("note:1", doc("A"), "v0", options(save));
+    const detach = attachSession(session);
+    const saved = doc("A", "B");
+    session.edit(saved);
+    detach();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sessionCount()).toBe(0);
+    // The page's query cache still holds v0.
+    const again = acquireSession("note:1", doc("A"), "v0", options(save));
+    expect(again).not.toBe(session);
+    expect(again.getSnapshot().working).toBe(saved);
+    again.edit(doc("A", "B", "C"));
+    await again.flush();
+    expect(save.mock.calls.at(-1)?.[1]).toBe("v1");
+  });
+
+  it("a remount with a snapshot this window never saw (another writer) takes it", async () => {
+    const save = okSave();
+    const session = acquireSession("note:1", doc("A"), "v0", options(save));
+    const detach = attachSession(session);
+    session.edit(doc("A", "B"));
+    detach();
+    await vi.advanceTimersByTimeAsync(0);
+    const again = acquireSession("note:1", doc("remote"), "r7", options(save));
+    again.edit(doc("remote", "x"));
+    await again.flush();
+    expect(save.mock.calls.at(-1)?.[1]).toBe("r7");
+  });
+
   it("a session with a notice stays until it is dismissed", async () => {
     const save = vi.fn(async (): Promise<SaveResult> => {
       throw ipcError("not_found");

@@ -29,7 +29,8 @@ export type AutosaveNoticeProps = {
   notice: AutosaveNoticeState;
   /** `copyLocalVersion` of the hook: true when copied. */
   onCopy: () => Promise<boolean>;
-  onDismiss: () => void;
+  /** `dismissNotice` of the hook. `focus: false` when the notice goes by itself (it never takes the focus). */
+  onDismiss: (options?: { focus?: boolean }) => void;
 };
 
 export function AutosaveNotice({ notice, onCopy, onDismiss }: AutosaveNoticeProps) {
@@ -61,7 +62,7 @@ export function AutosaveNotice({ notice, onCopy, onDismiss }: AutosaveNoticeProp
   const held = paused.hover || paused.focus;
   useEffect(() => {
     if (notice?.kind !== "rebased" || held) return;
-    const timer = setTimeout(() => onDismissRef.current(), REBASED_VISIBLE_MS);
+    const timer = setTimeout(() => onDismissRef.current({ focus: false }), REBASED_VISIBLE_MS);
     return () => clearTimeout(timer);
   }, [notice, held]);
 
@@ -127,7 +128,7 @@ export function AutosaveNotice({ notice, onCopy, onDismiss }: AutosaveNoticeProp
                 </span>
               </button>
             )}
-            <button type="button" className={ON_TINT_ICON_BUTTON} aria-label={text.close} onClick={onDismiss}>
+            <button type="button" className={ON_TINT_ICON_BUTTON} aria-label={text.close} onClick={() => onDismiss()}>
               <X aria-hidden="true" size={16} />
             </button>
           </div>

@@ -6,13 +6,25 @@
  * at app start).
  */
 import { commands, forWindow, listenWhileActive, events as tauriEvents, unwrap } from "@/lib/ipc";
-import { AutosaveSession, type Doc, type SessionOptions } from "./session";
+import { AutosaveSession, type Confirmed, type Doc, type SessionOptions } from "./session";
 
 type Entry = { session: AutosaveSession; mounts: number };
 
 const entries = new Map<string, Entry>();
 
-/** The session of `recordKey`: the live one when there is one (its state is the freshest), else a new one. */
+/**
+ * What the server last confirmed to a released session, per record (oldest first, at most `MAX_CONFIRMED`): a page's
+ * query cache still holds the snapshot from before the saves, so a remount must not start from it.
+ */
+const confirmed = new Map<string, Confirmed>();
+const MAX_CONFIRMED = 50;
+
+/**
+ * The session of `recordKey`: the live one when there is one (its state is the freshest), else a new one. A new one
+ * starts from the page's snapshot, unless that snapshot is a version an earlier session of this record already saw
+ * replaced (a stale query cache): then from what the server confirmed last. A snapshot this window never saw is newer
+ * (another writer) and is taken as is.
+ */
 export function acquireSession(
   recordKey: string,
   value: Doc,
@@ -21,7 +33,11 @@ export function acquireSession(
 ): AutosaveSession {
   const existing = entries.get(recordKey);
   if (existing) return existing.session;
-  const session = new AutosaveSession(recordKey, value, baseUpdatedAt, options);
+  const known = confirmed.get(recordKey);
+  const stale = known !== undefined && known.updatedAt !== baseUpdatedAt && known.seen.has(baseUpdatedAt);
+  const session = stale
+    ? new AutosaveSession(recordKey, known.document, known.updatedAt, options, known.seen)
+    : new AutosaveSession(recordKey, value, baseUpdatedAt, options, known?.seen);
   const entry: Entry = { session, mounts: 0 };
   session.onSettled = () => release(entry);
   entries.set(recordKey, entry);
@@ -52,7 +68,17 @@ export function attachSession(session: AutosaveSession): () => void {
 
 function release(entry: Entry): void {
   if (entry.mounts > 0 || !entry.session.disposable) return;
-  if (entries.get(entry.session.recordKey) === entry) entries.delete(entry.session.recordKey);
+  const key = entry.session.recordKey;
+  if (entries.get(key) !== entry) return;
+  entries.delete(key);
+  const state = entry.session.confirmed;
+  confirmed.delete(key);
+  if (state === null) return;
+  confirmed.set(key, state);
+  if (confirmed.size > MAX_CONFIRMED) {
+    const oldest = confirmed.keys().next().value;
+    if (oldest !== undefined) confirmed.delete(oldest);
+  }
 }
 
 /** Flushes every session of this window; resolves when each one is idle (or waiting: offline, failed). */
@@ -68,6 +94,7 @@ export function sessionCount(): number {
 /** For tests: forgets every session. */
 export function resetRegistry(): void {
   entries.clear();
+  confirmed.clear();
 }
 
 /** `events.quitRequested`'s shape (a typed tauri-specta event). */

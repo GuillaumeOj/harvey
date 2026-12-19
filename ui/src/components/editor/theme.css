@@ -689,7 +689,8 @@
 .harvey-editor[data-variant="document"] .harvey-autosave-notice-slot {
   position: sticky;
   top: 0;
-  z-index: 5;
+  /* Above in-editor menus (the callout type menu, 10), under the fixed popovers (50). */
+  z-index: 20;
   max-width: var(--texte-note-corps-largeur-max);
   margin-inline: auto;
   margin-bottom: var(--espace-2);

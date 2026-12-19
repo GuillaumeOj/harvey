@@ -323,8 +323,33 @@ describe("conflict", () => {
     session.dismissNotice();
     expect(editor.focus).toHaveBeenCalled();
     expect(session.getSnapshot().notice).toBeNull();
+    // A notice that goes by itself leaves the focus where it is.
+    vi.mocked(editor.focus).mockClear();
+    session.dismissNotice({ focus: false });
+    expect(editor.focus).not.toHaveBeenCalled();
     await expect(session.copyLocalVersion()).resolves.toBe(false);
     expect(session.disposable).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it("copy hands the clipboard the pending Markdown from the click itself (WebKit's user gesture)", async () => {
+    const save = conflictOnce();
+    const fetchLatest = vi.fn(async () => ({ document: doc("X"), updatedAt: "r1" }));
+    const { session } = setup({ save, fetchLatest });
+    session.edit(doc("mine"));
+    await session.flush();
+    class FakeClipboardItem {
+      constructor(readonly items: Record<string, Promise<Blob>>) {}
+    }
+    const write = vi.fn(async (_items: FakeClipboardItem[]) => {});
+    vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+    vi.stubGlobal("navigator", { clipboard: { write, writeText: vi.fn() } });
+    const copied = session.copyLocalVersion();
+    // Synchronously, before the Markdown export answered.
+    expect(write).toHaveBeenCalledTimes(1);
+    await expect(copied).resolves.toBe(true);
+    const blob = await write.mock.calls[0]?.[0][0]?.items["text/plain"];
+    await expect(blob?.text()).resolves.toBe("mine");
     vi.unstubAllGlobals();
   });
 
@@ -450,6 +475,23 @@ describe("conflict", () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(save).toHaveBeenCalledTimes(4);
     expect(texts(session.getSnapshot().working)).toEqual(["A", "B", "x", "C"]);
+  });
+
+  it("retries of one document keep one unconfirmed candidate", async () => {
+    const save = vi.fn(async (_d: Doc, _e: string): Promise<SaveResult> => ({ updatedAt: "w" }));
+    save.mockRejectedValueOnce(ipcError("storage"));
+    save.mockRejectedValueOnce(ipcError("storage"));
+    save.mockRejectedValueOnce(ipcError("storage"));
+    save.mockRejectedValueOnce(ipcError("conflict"));
+    const fetchLatest = vi.fn(async () => ({ document: doc("A", "B"), updatedAt: "r1" }));
+    const { session, rebase } = setup({ save, fetchLatest });
+    session.edit(doc("A", "B"));
+    await session.flush();
+    await vi.advanceTimersByTimeAsync(1000 + 2000 + 4000);
+    expect(save).toHaveBeenCalledTimes(4);
+    // One candidate: passed as is, no probe per retry.
+    expect(rebase).toHaveBeenCalledTimes(1);
+    expect(texts(rebase.mock.calls[0]?.[1] ?? null)).toEqual(["A", "B"]);
   });
 
   it("with several unconfirmed saves and none matching, passes none", async () => {
