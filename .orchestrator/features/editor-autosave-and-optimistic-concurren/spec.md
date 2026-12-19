@@ -45,10 +45,13 @@ building blocks, their tests, and the integration contract those issues follow.
    IPC it is an opaque string the UI never parses or compares except for equality.
 4. **Rebase decision in Rust.** New pure function `harvey_core::richtext::rebase(base, local, latest) -> Rebase` and a
    command `rich_text_rebase({ base, local, latest })`:
-   - `same` — `latest` has the same content as `local` (ids ignored): our own save landed (e.g. the IPC answer was
-     lost); adopt `latest.updated_at`, nothing to save, no notice.
+   - `same` — `latest` has the same content as `local` (ids and trailing empty paragraphs ignored, as in
+     `api-contract.md` §2): our own save landed (e.g. the IPC answer was lost); adopt `latest.updated_at`, nothing to
+     save, no notice.
    - `rebased { document, appended }` — `is_append_of(base, latest)` is `Some(blocks)`: `document = local.append(blocks)`,
-     `appended` = number of top-level blocks added (0 when only another field of the record changed).
+     `appended` = number of top-level blocks added (0 when only another field of the record changed). With
+     `appended == 0` the hook adopts `latest.updated_at` and saves `local` silently: no « rebased » notice, no
+     « Conflit résolu » status (nothing was added elsewhere).
    - `reload` — anything else, or the append would exceed the size limits.
    Invalid JSON in any input → `Validation { field: "rich_text", key }` (never content).
 5. **Copy of the local version** via a command `rich_text_to_markdown({ document })` (Rust `to_markdown`, so the export
@@ -59,14 +62,21 @@ building blocks, their tests, and the integration contract those issues follow.
    guard), emits `QuitRequested { token }` to every webview, and exits when each window called
    `app_quit_ready({ token })` or after **2 s**, whichever comes first. A second `⌘Q` during the wait exits at once.
    `app_quit` (startup error screen) keeps exiting immediately (it passes a code). Windows without editors (settings)
-   answer at once.
+   answer at once. Closing the **main window** (red button, `⌘W`), where the app keeps running on macOS, gets the same
+   hold: `CloseRequested` is prevented, `QuitRequested` is emitted to that window, and it is closed on
+   `app_quit_ready` or after 2 s. `pagehide` alone is not enough: an async IPC started while the webview is being
+   destroyed is not guaranteed to be delivered.
 7. **Hook owns the working document.** `useRichTextAutosave` takes the server snapshot (`value`, `baseUpdatedAt`), the
    injected `save` and `fetchLatest` (entity commands), and returns the props to spread on `RichTextEditor`
    (`value`, `onChange`, `onBlur`) plus `status`, `notice`, `flush()`. Rebase and reload replace the working document
    through the hook; the page never has to reconcile. Contract §3.
 8. **Save loop.**
    - Debounce **800 ms** after the last change (≤ 1 s, NFR-08). Flush now on: editor blur, unmount (route change or
-     record change), `visibilitychange → hidden`, `pagehide`, and `QuitRequested`.
+     record change), `visibilitychange → hidden`, `pagehide`, and `QuitRequested`. A record change flushes the
+     *previous* record with the `save` / `fetchLatest` / base it had (each record gets a session that captured them),
+     never with the new render's closures. A pending save (dirty, in flight or retrying while `offline`) **outlives
+     the component**: the process-wide registry keeps its loop going (same backoff) until it lands or the window
+     closes, so navigating away while offline does not drop typed content.
    - At most one save in flight. Changes during a save mark the doc dirty; when the save resolves, a dirty doc is saved
      again at once with the returned `updated_at` (coalescing: one follow-up save, whatever the number of changes).
    - Every save sends the last `updated_at` the server returned (or the snapshot's). There is **no force/overwrite
@@ -75,7 +85,15 @@ building blocks, their tests, and the integration contract those issues follow.
      version, backoff 1 s, 2 s, 4 s, 8 s, 16 s, then every 30 s, while mounted; a new edit or a flush trigger retries at
      once (still one in flight). A retry that lands on `Conflict` goes through the conflict path like any other save.
    - `Conflict` → `fetchLatest()` → `rich_text_rebase(base, local, latest)`; `base` is the document last confirmed by
-     the server. `same` → adopt; `rebased` → set the working doc, save it with `latest.updated_at` (counts as a new
+     the server. Two guards: (a) **lost answer** — the hook remembers the document of the save whose outcome it never
+     learned (`unconfirmed`); on `Conflict` it first calls `rich_text_rebase(base, unconfirmed, latest)`, and on `same`
+     our own save landed: `base := unconfirmed`, version := `latest.updated_at`, then the normal flow continues with
+     the current working document. Without it, an append-shaped save whose answer was lost would be taken for a remote
+     append and merged into a working document that already contains it (duplicated blocks). (b) **typing during the
+     resolution** — `fetchLatest` / `rebase` are async: the working document is re-read when their result is applied;
+     if it changed meanwhile, the rebase is run again on the fresh `local` (it counts towards the 3-rebase limit) and
+     `reload` keeps the *fresh* working document for « Copier ma version ». Keystrokes typed during the awaits are
+     never overwritten. `same` → adopt; `rebased` → set the working doc, save it with `latest.updated_at` (counts as a new
      save; at most **3** consecutive rebases, then reload); `reload` → set working doc and version to `latest`, keep the
      local doc for « Copier ma version ».
    - `NotFound` (on save or fetch) → editor read-only, notice « Ce contenu a été supprimé ailleurs. » with « Copier ma
