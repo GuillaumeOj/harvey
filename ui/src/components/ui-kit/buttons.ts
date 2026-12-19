@@ -13,3 +13,8 @@ export const DESTRUCTIVE_BUTTON = `${BASE} bg-destructive text-primary-foregroun
 export const TEXT_BUTTON = `h-[1.5rem] rounded-(--rayon-petit) px-1 corps-fort text-primary hover:underline ${FOCUS_RING}`;
 /** « Désélectionner »: no box until hovered. */
 export const GHOST_BUTTON = `${BASE} text-foreground hover:bg-surface-separateur dark:hover:bg-surface-separateur`;
+/**
+ * The secondary button on a tinted fill (`--statut-*-fond`), as a plain `<button>`: the kit's hover does not show
+ * there, so it hovers to `--marque-accent-teinte` (ui-notes #52).
+ */
+export const ON_TINT_SECONDARY_BUTTON = `${BASE} inline-flex shrink-0 items-center justify-center border border-surface-bordure-controle bg-card corps-fort text-foreground hover:bg-marque-accent-teinte`;
