@@ -19,8 +19,8 @@ title. Big numbers, small labels, few words. The welcome becomes a one-line **ba
 |----------|----------|
 | Page structure | Five **regions** in a fixed order: `status` (chips, under the title) → `banner` (welcome) → `kpis` (Mois en cours) → `time` (strip) → `cards` (Agenda, Rappels, Factures, Prospects, Dossiers). A section belongs to exactly one region (section 11) |
 | Layouts | Three, by the width of the dashboard's own box (container query, rem): **narrow** < 30 rem, **regular** 30–67.99 rem, **wide** ≥ 68 rem |
-| 960 px window, 100 % text | **Regular** (box 672 px with the sidebar expanded, 856 collapsed): Agenda \| Rappels on one row, the three time cells on one row, KPI tiles 3 per row |
-| Stacking | Only **narrow** stacks (for example 960 px at 150 % text with the sidebar expanded: 552 px = 23 rem) |
+| 960 px window, 100 % text | **Regular** (box 856 px: below a 1 100 px window the sidebar is always collapsed, and expanding it opens an overlay that does not reflow the content): Agenda \| Rappels on one row, the three time cells on one row, KPI tiles 3 per row |
+| Stacking | Only **narrow** stacks (for example a 1 100 px window at 150 % text with the sidebar expanded: 692 px = 28.8 rem, or 200 % text) |
 | Max width | **1 320 px**, centred (unchanged) |
 | Date under the title | Kept: « Vendredi 18 décembre 2026 » from the payload's `today`, muted, same row as the `h1` |
 | Packing in `cards` | Static spans per layout, `grid-auto-flow: row`, **no `dense`**; DOM order = visual order = tab order |
@@ -48,9 +48,9 @@ Mois en cours  décembre 2026                                                  F
 ┌ Factures impayées ┐┌ Prospects actifs ┐┌ Dossiers récents ┐                          ← cards (c)
 ```
 
-The weight goes down the page: KPI figures are the largest type on the page (24 / 32), time figures next (20 / 28),
-card bodies are `corps`. Chips are the smallest element and carry no heading weight. **Why the chips sit at the top
-although they rank last:** their *weight* says they are minor (one 24 px line, no frame when fine), and their
+The weight goes down the page: after the `h1`, KPI figures are the largest type on the page (24 / 32, a new brand text
+style `chiffre` that `ui` adds, see 3.2), time figures next (`titre-section` 20 / 26), card bodies are `corps`. Chips
+are the smallest element and carry no heading weight. **Why the chips sit at the top although they rank last:** their *weight* says they are minor (one 24 px line, no frame when fine), and their
 *position* guarantees that a failed backup or a sync error is seen without scrolling, always in the same place, like a
 status bar. Chips in the page footer would be below the fold in every window.
 
@@ -61,7 +61,8 @@ status bar. Chips in the page footer would be below the fold in every window.
 - Date: `<time datetime="2026-12-18">`, same row, right-aligned, baseline-aligned, `corps` `--texte-secondaire`.
   « Vendredi 18 décembre 2026 » via `Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long",
   year: "numeric", timeZone: "UTC" })` on `new Date(today + "T00:00:00Z")` (`today` is a calendar date; formatting it in
-  the system zone shows the previous day west of UTC). Absent while there is no data (never the system date). Wraps
+  the system zone shows the previous day west of UTC), then the first letter upper-cased: `Intl` gives « vendredi 18
+  décembre 2026 » (same for the Agenda day headings, 5.3). Absent while there is no data (never the system date). Wraps
   under the `h1` (4 px gap, left) when the row cannot hold both. Not a live region.
 - **Status chips row** directly under it (section 7), 12 px below the header row. Absent when no status section is
   present (no empty row).
@@ -94,20 +95,22 @@ before anything squeezes.
 | **wide** | ≥ 68 rem | ≥ 1 088 px | 6 | one row of 3 cells | 3 |
 
 Where it lands. Shell (#40): min window 960; sidebar 240 expanded / 56 collapsed, both in rem (they grow with the
-text); the shell collapses the sidebar below a 1 100 px window. The expanded row at 960 is the worst case (the lead's
-« about 690 px »), kept in case the user expands the sidebar there.
+text); below a 1 100 px window the shell shows the sidebar collapsed whatever the setting, and the toggle opens it as
+an overlay that does not reflow the content (shell-ux §2). So under 1 100 px the box is always the collapsed one (the
+lead's « about 690 px » for 960 expanded never happens); the smallest expanded box is a 1 100 px window.
 
 | Window | Box at 100 % text | 125 % (1 rem = 20 px) | 150 % (1 rem = 24 px) |
 |--------|-------------------|-----------------------|-----------------------|
 | 960, sidebar collapsed | 856 px = 53.5 rem → **regular** | 820 px = 41 rem → regular | 828 px = 34.5 rem → regular |
-| 960, sidebar expanded (worst case) | 672 px = 42 rem → **regular** | 612 px = 30.6 rem → regular | 552 px = 23 rem → **narrow** (stacks) |
+| 1 100, sidebar expanded (worst case) | 812 px = 50.8 rem → **regular** | 752 px = 37.6 rem → regular | 692 px = 28.8 rem → **narrow** (stacks) |
 | 1 200 (default), expanded | 912 px = 57 rem → regular | 852 px → regular | 792 px = 33 rem → regular |
 | 1 400, expanded | 1 112 px = 69.5 rem → **wide** | 1 052 px = 52.6 rem → regular | regular |
 | 1 600, expanded | 1 312 px = 82 rem → wide | 1 252 px = 62.6 rem → regular | 1 192 px = 49.7 rem → regular |
 
-So at 100 % and 125 % text every 960 px window keeps Agenda | Rappels and the three time cells on one row; only a
-box under 30 rem (150 % text with the sidebar expanded, or 200 % text) stacks. This **replaces** the round 1
-breakpoints (704 / 1 088 px measured with the padding) and the spec's « container under 44 rem » (section 11).
+So at 100 %, 125 % and 150 % text every 960 px window keeps Agenda | Rappels and the three time cells on one row;
+only a box under 30 rem stacks: 150 % text in a 1 100 – 1 127 px window with the sidebar expanded, or 200 % text.
+This **replaces** the round 1 breakpoints (704 / 1 088 px measured with the padding) and the spec's « container under
+44 rem » (section 11).
 
 ## 2. Target layout, every section
 
@@ -172,11 +175,14 @@ renders first.
 ```
 ┌─────────────────────────────┐  --surface, 1 px --bordure, radius `moyen`, padding 12 × 16
 │ Facturé                      │  label: `corps` 13 / 18, --texte-secondaire (1 line, wraps at large text)
-│ 7 450 €                      │  figure: 24 / 32, 600, tabular, --texte-principal
-│ ▓▓▓▓▓▓▓▓░░░░  62 % de 12 000 €│  context: progress bar (4 px) or one `legende` 12 / 16 line, --texte-secondaire
+│ 7 450 €                      │  figure: `chiffre` 24 / 32, 600, tabular, --texte-principal
+│ ▓▓▓▓▓▓▓▓░░░░  62 % de 12 000 €│  context: progress bar (4 px) or one `corps` 13 / 18 line, --texte-secondaire
 └─────────────────────────────┘  ≈ 96 px high at 100 %
 ```
 
+- Type: the brand text styles only (`globals.css` resets `text-*` sizes). No 24 / 32 style exists yet: `ui` adds
+  `chiffre` (Inter 24 / 32, 600) to the `Harvey.figcraft` text styles and `brand/tokens.json`. `legende` is not used
+  on the dashboard (11 / 14, uppercase).
 - DOM order = label, figure, context, so VoiceOver reads « Facturé, 7 450 €, 62 % de l’objectif de 12 000 € ».
 - No icon except the warning accent's. No link per tile (the band's « Facturation » link and the objective link are
   enough). No tooltip needed: the context line says it in words.
@@ -218,8 +224,9 @@ and 4; the tile anatomy already has room.
 ### 3.5 Objective not set (empty state of tile 1)
 
 The billed figure still shows. Instead of the bar: a link « Définir un objectif » + `chevron-right` 12, `corps-fort`
-13, `--primaire`, which opens the settings window on the billing section (`openSettings("facturation")`; the pane is
-the billing issue's). The setting is a monthly HT amount, optional, ≥ 0; 0 or empty = no target.
+13, `--primaire`, which opens the settings window on its « Temps & facturation » section (`SettingsSection`
+`time_billing`; the pane is the billing issue's). `openSettings()` takes no section today: the billing issue adds a
+section argument. The setting is a monthly HT amount, optional, ≥ 0; 0 or empty = no target.
 
 ### 3.6 States of the band
 
@@ -243,8 +250,8 @@ vertical rules. About **72 px** high at 100 % (round 1: two rows of cards, ≈ 4
 ```
 
 Cell anatomy: label row (`corps` 13 `--texte-secondaire`, + optional trailing control at the right end) then a figure
-row: figure 20 / 28, 600, tabular (mono for the timer) + one short secondary text after it on the same baseline
-(`corps` `--texte-secondaire`), which wraps under the figure when the cell is narrow.
+row: figure `titre-section` 20 / 26, 600, tabular (mono for the timer) + one short secondary text after it on the
+same baseline (`corps` `--texte-secondaire`), which wraps under the figure when the cell is narrow.
 
 | Cell (label) | Figure | Secondary | Control (label row, right) | Empty state |
 |--------------|--------|-----------|----------------------------|-------------|
@@ -303,7 +310,7 @@ for **every** element kind (card, tile band, strip cell, chip); each kind draws 
 - **Rappels**: checkbox · label · due date right (« 18 déc. »); an overdue row shows `circle-alert` 14 + « En retard »
   in `--statut-erreur` instead of the date. 5 max.
 - **Factures impayées** (span 1): rows on **two lines**: client (`corps`) · amount TTC right (tabular); second line
-  invoice number (mono, `legende`, secondary) · state right: « échue le 18 janv. » secondary, or `circle-alert` 12 +
+  invoice number (`mono-petit` 11 / 14, secondary) · state right: « échue le 18 janv. » secondary, or `circle-alert` 12 +
   « 32 j de retard » in `--statut-erreur`. Overdue first, then by due date. 5 max. No headline figure, no accent.
 - **Prospects actifs par statut**: donut (section 6).
 - **Dossiers récents** (span 1 wide / 2 regular): in span 1, two lines: reference (mono) · title / client ·
@@ -333,7 +340,8 @@ the legend carries the exact figures; the rules below keep it honest.
   reference-list order** of the statuses (the pipeline order the lawyer set, not sorted by size), the same order as
   the legend. A **2 px `--surface` gap** between segments (stroke in the surface colour), so adjacent segments of
   close colours stay apart. Segment colour = the status's `liste/<couleur>` **fg** value for the theme.
-- **Centre**: the total « 12 » (20 / 28, 600, tabular, `--texte-principal`) over « actifs » (`legende`, secondary).
+- **Centre**: the total « 12 » (`titre-section` 20 / 26, 600, tabular, `--texte-principal`) over « actifs » (`corps`,
+  secondary).
 - **Legend** to the right of the donut (16 px gap), one row per segment, 24 px min height: 8 px colour dot · status
   name (`corps`, `--texte-principal`) · count (tabular, right) · share (tabular, `--texte-secondaire`, right, whole
   %, shares rounded so they sum to 100 % by largest remainder). **Text never takes the status colour**; only the dot
@@ -386,8 +394,8 @@ heading rotor finds it; the row is `role="group"` labelled by it.
 ( ✓ Sauvegarde · aujourd’hui 08:12 )   ( ⚠ Agenda · 2 événements non synchronisés › )   ( Validations Claude · 3 en attente › )
 ```
 
-- Chip: 24 px high, fully rounded (pill, `rounded-full`), padding 0 8, `legende`-size text 12 / 16: **label** in `corps-fort` 12 +
-  « · » + **value** in regular 12. Leading icon 14 px. No border when OK: fill `--surface`, 1 px `--bordure`.
+- Chip: 24 px min high, fully rounded (pill, `rounded-full`), padding 0 8, text 13 / 18: **label** in `corps-fort` +
+  « · » + **value** in `corps`. Leading icon 14 px. No border when OK: fill `--surface`, 1 px `--bordure`.
 - Interactive chip (when it has a destination): the whole chip is **one** link or button, `--texte-principal`,
   trailing `chevron-right` 12; hover fill `--survol`; focus-visible full `--ring`.
   Not interactive: plain text, no chevron.
@@ -399,7 +407,7 @@ heading rotor finds it; the row is `role="group"` labelled by it.
 
 | Section | OK | Warning | Destination | `None` when |
 |---------|----|---------|-------------|-------------|
-| `backup` | `check` (`--statut-succes`) « Sauvegarde · aujourd’hui 08:12 » / « · hier 08:12 » / « · 12 déc. » | « Sauvegarde · échec il y a 9 jours » or « · aucune depuis 9 jours » (failed, or older than the owner's threshold) | button → settings, Sauvegarde section (where « Sauvegarder maintenant » lives) | never once #66 ships |
+| `backup` | `check` (`--statut-succes`) « Sauvegarde · aujourd’hui 08:12 » / « · hier 08:12 » / « · 12 déc. » | « Sauvegarde · échec il y a 9 jours » or « · aucune depuis 9 jours » (failed, or older than the owner's threshold) | button → settings window, `backup` section (where « Sauvegarder maintenant » lives; needs the section argument of `openSettings`, 3.5) | never once #66 ships |
 | `calendar_sync` | `refresh-cw` (`--texte-secondaire`) « Agenda · synchronisé 08:10 » | « Agenda · 2 événements non synchronisés » | link → the sync detail (#107) | no calendar account connected. **Change for #107**: return `Some` (OK state) whenever an account is connected, so the chip keeps its place; round 1 had it only on errors |
 | `mcp_approvals` | `bot` (`--texte-secondaire`) « Validations Claude · 3 en attente » (neutral, never warning: the toolbar badge carries urgency) | — | link → `/validations` | 0 pending (owner's choice; allowed) |
 
@@ -503,11 +511,11 @@ Still a registry, one registration per section. What changes:
 
 | Variant | Rule |
 |---------|------|
-| **Narrow** | 960 × 640, sidebar expanded, 150 % text (box 552 px = 23 rem): tiles 2 per row, strip stacked, cards 1 column, chips wrap, date under the `h1`, banner actions wrap |
-| **Regular** | 960 × 800 (sidebar expanded) and 1 200 × 800 at 100 %: tiles 3 per row, strip one row, Agenda \| Rappels, Factures \| Prospects, Dossiers full row |
+| **Narrow** | 1 100 × 700, sidebar expanded, 150 % text (box 692 px = 28.8 rem): tiles 2 per row, strip stacked, cards 1 column, chips wrap, date under the `h1`, banner actions wrap |
+| **Regular** | 960 × 800 (sidebar collapsed, the only inline state under 1 100 px) and 1 200 × 800 at 100 %: tiles 3 per row, strip one row, Agenda \| Rappels, Factures \| Prospects, Dossiers full row |
 | **Wide** | 1 600 × 900: tiles 6 in a row, Agenda (2) \| Rappels, then three list cards |
 | **Light / dark** | Every frame in both, tokens only |
-| **Larger text** | rem everywhere; nothing truncates (titles, labels and chips wrap); 125 % keeps regular at 960 even with the sidebar expanded; 150 % with the sidebar collapsed stays regular |
+| **Larger text** | rem everywhere; nothing truncates (titles, labels and chips wrap); 125 % and 150 % keep regular at 960 (sidebar collapsed); 150 % in a 1 100 – 1 127 px window with the sidebar expanded is narrow |
 | **Reduced motion** | Skeleton pulse off, donut highlight instant, timer still ticks (it is content) |
 
 ## 13. Keyboard, landmarks, VoiceOver
@@ -584,23 +592,24 @@ are superseded: replace them, keep the file names below.
 |---|-------|------|------|
 | D1 | `Full set / wide 1600` | 1 600 × auto | Wide layout, every section: chips (backup OK, calendar_sync warning, approvals 3), banner, 6 tiles (En retard accented, Facturé at 62 %), strip with a running timer, Agenda \| Rappels (one overdue), Factures \| Prospects \| Dossiers |
 | D2 | `Full set / regular 1200` | 1 200 × auto | Regular, same content |
-| D2b | `Full set / regular 960` | 960 × auto, sidebar expanded | **The acceptance case**: 672 px box, Agenda \| Rappels and the three time cells each on one row |
-| D3 | `Full set / narrow 150%` | 960 × auto, 150 % text, sidebar expanded (box 552 px) | Narrow: tiles 2 per row, strip stacked, cards stacked, chips wrapped |
+| D2b | `Full set / regular 960` | 960 × auto, sidebar collapsed | **The acceptance case**: 856 px box, Agenda \| Rappels and the three time cells each on one row |
+| D3 | `Full set / narrow 150%` | 1 100 × auto, 150 % text, sidebar expanded (box 692 px) | Narrow: tiles 2 per row, strip stacked, cards stacked, chips wrapped |
 | D4 | `Card / states / span 1` | 360 strip | loading, empty, error, content, warning, focus on « Voir tout » and « Réessayer » (redraw with the 12 / 12 gaps and list rows) |
 | D5 | `Card / states / span 2` | 720 strip | Same, span 2 |
 | D6 | `M1 / welcome alone` | 1 200 × 800 | Header + banner (today's real screen) |
 | D7 | `M1 / welcome + prospects + backup` | 1 200 × 800 | Chip Sauvegarde OK, banner, Prospects donut (5 statuses) + a variant with its empty line |
 | D8 | `M1 / welcome + prospects + backup / 1600` | 1 600 × 900 | Same, wide, trailing cells empty |
-| D9 | `M1 / narrow 150%` | 960 × 640, sidebar expanded | Banner actions wrapped, Prospects full width |
+| D9 | `M1 / narrow 150%` | 1 100 × 700, 150 % text, sidebar expanded | Banner actions wrapped, Prospects full width |
 | D10 | `Page / first load` | 1 200 × 800 | Skeletons of every region (full set) |
 | D11 | `Page / error` | 1 200 × 800 | Page-level error block (unchanged) |
 | D12 | `Tokens` | strip | Skeleton, accent, link states, chip tones, tile progress, donut gap; for the README token map |
 | D13 | `KPI band / states` | 1 312 strip + 672 strip | Content (target set, 62 %), objective not set (« Définir un objectif »), objective reached (108 %), En retard accented and at 0, rate « — », loading, error row |
 | D14 | `Time strip / states` | 1 312 + 672 + narrow stacked | Running timer, no timer, unbilled 0 (« Tout est facturé »), a cell loading, a cell in error, focus on « Arrêter » and an icon link |
 | D15 | `Status chips / states` | strip | Backup OK / warning / error / loading; sync OK / warning; approvals; focus-visible; wrapped on two lines |
-| D16 | `Prospects donut` | span 1 at 427 and at 336 (legend under) | 5 statuses (recommended colours), 1 status, 7 statuses folded into « Autres », hover / focus highlight on a legend row, empty, loading |
+| D16 | `Prospects donut` | span 1 at 429 (legend right) and at 300 (legend under, < 320) | 5 statuses (recommended colours), 1 status, 7 statuses folded into « Autres », hover / focus highlight on a legend row, empty, loading |
 
-`ui` updates `design/README.md`: token map (padding 24, region gap 24, inner gap 12, tile and cell paddings, chip
+`ui` adds the `chiffre` text style (24 / 32, 600, section 3.2) to the Brand guide and `brand/tokens.json`, and updates
+`design/README.md`: token map (padding 24, region gap 24, inner gap 12, tile and cell paddings, chip
 height 24, donut sizes) and the WCAG table, adding: chip text on `--statut-attention-fond`; progress fill
 `--primaire` against `--separateur` track (≥ 3 : 1 non-text, or the context text carries the value: it does);
 legend dots for the recommended statuses on `--surface`; `--primaire-teinte-texte` on `--primaire-teinte` (banner);
