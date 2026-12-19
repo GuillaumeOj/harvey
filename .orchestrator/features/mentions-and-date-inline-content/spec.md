@@ -34,10 +34,10 @@ acceptance criterion, not a gap.
 1. **`MentionTarget { entity: MentionEntity, id: Id }`**, in `richtext/mentions.rs`, serde + specta, `Hash`/`Eq`.
    `MentionEntity` (from #49) gains `Deserialize`, `Hash` and `Eq` if it lacks them. Nothing else in the #49 model changes.
 2. **`richtext::mentions(&Document) -> Vec<MentionTarget>`**: walks every block, nested children, table cells and
-   inline runs, and returns each target once, in first-seen order. #49 validates a mention `id` as any UUID
-   (any case, any version), but `Id` (`harvey-db`) is a lowercase UUIDv7. A mention whose id does not parse as an `Id`
-   (a v4 UUID in an MCP or test document) names no Harvey row: `mentions` **skips** it (it stays in the document with its
-   snapshot label) and never panics. It is also on `RichText`
+   inline runs, and returns each target once, in first-seen order. Lead decision after back's review: the #49 parser
+   now accepts a mention `id` only if, lowercased, it is a canonical `Id` (UUIDv7, RFC variant), else
+   `rich_text.invalid_mention`, the same grammar as `harvey://` (#48). So every mention of a `Document` maps to an
+   `Id` and `mentions` never skips or panics. It is also on `RichText`
    (`RichText::mentions()`).
 3. **Resolution**: `enum Resolution { Present { label: String, archived: bool }, Deleted, Unknown }`, serde-tagged
    `status`. `Unknown` = no source is registered for that entity type (the UI shows the snapshot). `Deleted` = a
@@ -87,8 +87,9 @@ acceptance criterion, not a gap.
      the typed `@query` as text. Selecting an entity inserts a mention chip with the candidate's label as the snapshot,
      followed by a space.
 10. **Date entries** appear at the top of the menu when the query, normalised (lower case, no accents, `'` / `’`
-    equal), starts with `date`, `aujourd`, `demain` or `lundi`, or is a prefix of one of them from 2 characters (`@da`,
-    `@au`, `@de`). Entries: **Aujourd'hui** (with its `jj/mm/aaaa`), **Demain**, **Lundi prochain**, **Choisir une
+    equal), starts with `date`, `aujourd`, `demain` or `lundi`, or is a prefix of one of them from **3 characters** (`@dat`,
+    `@auj`, `@dem`, `@lun`; lead decision after ux review: from 2 characters, `@de` + `↩` would insert a date instead of
+    « Delphine »). Entries: **Aujourd'hui** (with its `jj/mm/aaaa`), **Demain**, **Lundi prochain**, **Choisir une
     date…** (opens the picker). `@aujourd'hui` + `↩` inserts today directly (first entry selected).
 11. **Dates**: stored as local `YYYY-MM-DD` (`LocalDate`), never an instant. "Today" is read from the system time zone
     **when the entry is chosen** (not when the menu opened). Demain = today + 1 calendar day. Lundi prochain = the

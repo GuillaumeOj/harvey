@@ -63,7 +63,7 @@ depend on a BlockNote 0.57 or Tauri behaviour I could not check without running 
 
 ## 3. Date entries (frame A ②)
 
-Shown when the normalised query starts with `date`, `aujourd`, `demain` or `lundi`, or is a 2+ character prefix of one.
+Shown when the normalised query starts with `date`, `aujourd`, `demain` or `lundi`, or is a 3+ character prefix of one (lead decision: from 2 characters, `@de` + `↩` would insert a date instead of « Delphine »).
 **Only the entries that match are listed** (`@dem` → Demain + Choisir une date…), « Choisir une date… » always last;
 `@date` and `@` alone list all four. The first row is preselected, so `@aujourd'hui` + `↩` inserts today and `@dem` + `↩`
 inserts tomorrow. Each entry shows its resolved `jj/mm/aaaa`, computed when the menu renders and re-read when chosen

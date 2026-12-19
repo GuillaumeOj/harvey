@@ -42,7 +42,7 @@ Page « Mentions (#51) · low-fi ». Decide and document as annotated frames, pl
    (per group, no layout jump), no result (« Aucun résultat »), one group failing (« Recherche indisponible »), no
    source at all (M1 today: only the date entries, then « Aucun résultat » once the query is not date-like),
    keyboard-selected row, archived candidate shown when the toggle is on.
-3. **Date entries.** Shown on top when the query starts with `date`, `aujourd`, `demain`, `lundi` or is a 2+ char
+3. **Date entries.** Shown on top when the query starts with `date`, `aujourd`, `demain`, `lundi` or is a 3+ char
    prefix of them. Rows: Aujourd'hui (with `jj/mm/aaaa`), Demain, Lundi prochain, Choisir une date…. First row
    preselected, so `@aujourd'hui` + `↩` inserts today.
 4. **Keyboard.** ↑/↓ across groups, `↩`/`Tab` insert, `Échap` closes (typed text stays), what Backspace past `@`
