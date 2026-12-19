@@ -42,7 +42,7 @@ Documents are `EditorDocument` (`Block[]` from `ui/src/lib/richtext/document.ts`
 
 | Command | Input | Output | Errors |
 | --- | --- | --- | --- |
-| `rich_text_rebase` | `{ base: EditorDocument \| null, unconfirmed?: EditorDocument \| null, local: EditorDocument \| null, latest: EditorDocument \| null }` (`unconfirmed` absent = none; present `null` = an unconfirmed save of the empty document) | `{ kind: "same" } \| { kind: "rebased", document: EditorDocument, appended: number } \| { kind: "reload" }` | `Validation { field: "rich_text", key: "rich_text.*" }` |
+| `rich_text_rebase` | `{ base: EditorDocument \| null, unconfirmed?: EditorDocument \| null, local: EditorDocument \| null, latest: EditorDocument \| null }` (`unconfirmed` absent or `null` = none — IPC cannot tell them apart; an unconfirmed save of the empty document is sent as `[]`; the TS binding is positional) | `{ kind: "same" } \| { kind: "rebased", document: EditorDocument, appended: number } \| { kind: "reload" }` | `Validation { field: "rich_text", key: "rich_text.*" }` |
 | `rich_text_to_markdown` | `{ document: EditorDocument \| null }` | `string` | `Validation { field: "rich_text", key }` |
 | `app_quit_ready` | `{ token: number }` | `null` | — (unknown token ignored) |
 
@@ -51,7 +51,7 @@ Event `QuitRequested { token: number }` — emitted to every webview when the us
 
 Rebase semantics (Rust is the reference): the five ordered rules of spec decision 4 (`same` when `local` matches
 `latest`; `unconfirmed` matching `latest` → `rebased` with 0; `unconfirmed` append-of `base` and `latest` append-of
-`unconfirmed` → `rebased` with those blocks; `latest` append-of `base` → `rebased`; else `reload`). "Same content"
+`unconfirmed` → `rebased` with those blocks; `latest` append-of `base` → `rebased`, unless an append-shaped `unconfirmed` is present; else `reload`). "Same content"
 ignores ids and trailing empty paragraphs. `appended` = number of top-level blocks added (0 → the hook saves silently,
 no notice).
 

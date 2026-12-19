@@ -3,10 +3,14 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createAppRouter } from "@/app/routes";
+import { installFlushListeners } from "@/components/editor/autosave/registry";
 import { createQueryClient } from "@/lib/query/client";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { StartupGate } from "@/startup/StartupGate";
 import "@/styles/app.css";
+
+// Autosave (#52): pagehide, hidden and QuitRequested flush every editor of this window; quit waits for the answer.
+installFlushListeners();
 
 const root = document.getElementById("root");
 const queryClient = createQueryClient();
