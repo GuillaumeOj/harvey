@@ -1,346 +1,616 @@
-# Dashboard UX: page, grid, card chrome, states, welcome (#45)
+# Dashboard UX: hierarchy, regions, card chrome, states, welcome (#45, round 2)
 
-Input to `ui` (frames) and `front` (behaviour). Sources: `ux-brief.md`, `spec.md` (decisions 6–8), `api-contract.md`,
-the #40 shell design (focus ring, page title, placeholder style, copy tone) and the settings design (skeleton, banner
-tints, read-error wording). Everything here is a decision unless marked *proposal for ui* (a size `ui` may adjust once
-drawn). Tokens are the `brand/tokens.json` names; no new token is needed.
+Input to `ui` (frames) and `front` (behaviour); section 11 is the input to `lead` for spec decisions 6–7 and
+`api-contract.md`. Sources: `ux-brief.md`, `spec.md` (decisions 6–8 and « Design round 2 »), `api-contract.md`, the
+#40 shell design (focus ring, page title, copy tone), the settings design (skeleton, read-error wording) and the round 1
+frames the user rejected. Tokens are `brand/tokens.json` names. Everything is a decision unless marked *proposal for
+ui* (a size `ui` may adjust once drawn).
+
+**Round 2 in one paragraph.** Round 1 was a uniform grid of twelve look-alike cards: every piece of information got
+the same frame, the same weight and a heading, so nothing stood out and the eye had no fixed place to go. Round 2
+orders the page by importance in fixed **regions**, each with its own visual weight: (a) the month's figures as a
+band of **KPI tiles**, (b) what to act on today (a slim **time strip**, then Agenda and Rappels side by side), (c) the
+lists (Factures impayées, Prospects as a donut, Dossiers récents), (d) system status as small **chips** under the page
+title. Big numbers, small labels, few words. The welcome becomes a one-line **banner**.
 
 ## 0. Decisions at a glance
 
 | Question | Decision |
 |----------|----------|
-| Date under the title | **Yes**, « Vendredi 18 décembre 2026 », from the payload's `today` (not the clock), muted, same row as the `h1` |
-| Columns | 1 / 2 / 3 by **content** width (container query), breakpoints **704** and **1 088 px** at 100 % text |
-| Max width | **1 320 px** grid, centred |
-| Row height | **Equal per row** (CSS grid `stretch`), cards never scroll inside |
-| Packing | `grid-auto-flow: row`, **no `dense`** (visual order = DOM order = tab order); a hole is accepted over a reorder |
-| Sizes | `compact` = 1 column, `wide` = 2 columns (full row when the grid has 2 columns, 1 column when it has 1), **new `full`** = every column (welcome only, see 1.4) |
-| Cards clickable | **No.** Only their links and buttons |
-| Title icon | **None** (calm, dense). The warning accent is the only icon in a card header |
-| Landmarks | **No `region` per card.** `role="group"` labelled by the `h2`; the `h2`s are the VoiceOver structure |
-| Refetch with data | Invisible, silent |
-| Illustration on welcome | **No** (nothing to export under `brand/`) |
+| Page structure | Five **regions** in a fixed order: `status` (chips, under the title) → `banner` (welcome) → `kpis` (Mois en cours) → `time` (strip) → `cards` (Agenda, Rappels, Factures, Prospects, Dossiers). A section belongs to exactly one region (section 11) |
+| Layouts | Three, by the width of the dashboard's own box (container query, rem): **narrow** < 30 rem, **regular** 30–67.99 rem, **wide** ≥ 68 rem |
+| 960 px window, 100 % text | **Regular** (box 672 px with the sidebar expanded, 856 collapsed): Agenda \| Rappels on one row, the three time cells on one row, KPI tiles 3 per row |
+| Stacking | Only **narrow** stacks (for example 960 px at 150 % text with the sidebar expanded: 552 px = 23 rem) |
+| Max width | **1 320 px**, centred (unchanged) |
+| Date under the title | Kept: « Vendredi 18 décembre 2026 » from the payload's `today`, muted, same row as the `h1` |
+| Packing in `cards` | Static spans per layout, `grid-auto-flow: row`, **no `dense`**; DOM order = visual order = tab order |
+| Whole card / tile / chip clickable | **No.** Only the links and buttons inside |
+| Money in tiles | **Whole euros** (« 7 450 € »); lists keep cents |
+| Month-over-month comparison | **None in v1** (a partial month against a full one misleads; see 3.4) |
+| Prospects | **Donut** + legend with status, count and share (section 6) |
+| Refetch with data | Invisible, silent (unchanged) |
 
 ## 1. The page
 
-### 1.1 Header
+### 1.1 Order and visual weight
 
-- `h1` « Tableau de bord », `titre-page` (28 / 34, 600, −0.01 em), `--texte-principal`. The focus target after
-  navigating to `/` (#40 §5.2): `tabindex="-1"`, no outline on programmatic focus. `document.title` « Tableau de bord · Harvey ».
-- Date: a `<time datetime="2026-12-18">` on the **same row**, right-aligned and baseline-aligned with the `h1`,
-  `corps` 13 / 18, `--texte-secondaire`. French long date, first letter capitalised: « Vendredi 18 décembre 2026 »
-  (`Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })`
-  on `new Date(today + "T00:00:00Z")`: `today` is a calendar date, so parsing it as local time or formatting it in the
-  system zone would show the previous day west of UTC; no year-less variant). No greeting, no name. It is worth the
-  18 px: it tells the lawyer which day the cards describe, which is the failure mode decision 8 guards against. When
-  there is no data yet (first load, page error) the date is **absent** (never the system date, it could disagree with
-  the payload). When the row cannot hold both (content < 704 px, or larger text) the date wraps **under** the `h1`,
-  left-aligned, 4 px gap.
-- Not a live region: the date changing at midnight is silent.
+```
+Tableau de bord                                              Vendredi 18 décembre 2026     ← header (h1 + date)
+(✓ Sauvegarde · 08:12) (⚠ Agenda · 2 non synchronisés) (Validations Claude · 3)            ← status chips (d)
+┌ Bienvenue dans Harvey. Ajoutez un premier client…   [Voir les clients] [Voir les prospects] [Réglages] ┐ ← banner (fresh base only)
+Mois en cours  décembre 2026                                                  Facturation ›  ← kpis (a)
+┌Facturé──┐┌Encaissé─┐┌En retard┐┌Heures───┐┌Taux─────┐┌Nouveaux─┐
+│ 7 450 € ││ 6 120 € ││⚠ 3 200 €││ 96 h    ││ 78 €/h  ││ 4       │
+│▓▓▓▓░░ 62%││Reste dû…││3 factures││dont 78 h ││96 h trav.││2 clients │
+└─────────┘└─────────┘└─────────┘└─────────┘└─────────┘└─────────┘
+┌ Chronomètre 00:42:07 2024-017 [■ Arrêter] │ Temps travaillé 1 h 05 · sem. 12 h 40 │ Non facturé 1 235 € · 14 h 20 ┐ ← time (b)
+┌ Agenda ──────────────────────────────┐┌ Rappels ─────────────┐                      ← cards (b)
+┌ Factures impayées ┐┌ Prospects actifs ┐┌ Dossiers récents ┐                          ← cards (c)
+```
 
-### 1.2 Spacing
+The weight goes down the page: KPI figures are the largest type on the page (24 / 32), time figures next (20 / 28),
+card bodies are `corps`. Chips are the smallest element and carry no heading weight. **Why the chips sit at the top
+although they rank last:** their *weight* says they are minor (one 24 px line, no frame when fine), and their
+*position* guarantees that a failed backup or a sync error is seen without scrolling, always in the same place, like a
+status bar. Chips in the page footer would be below the fold in every window.
+
+### 1.2 Header
+
+- `h1` « Tableau de bord », `titre-page` (28 / 34, 600), focus target after navigating to `/` (#40 §5.2):
+  `tabindex="-1"`, no outline on programmatic focus. `document.title` « Tableau de bord · Harvey ».
+- Date: `<time datetime="2026-12-18">`, same row, right-aligned, baseline-aligned, `corps` `--texte-secondaire`.
+  « Vendredi 18 décembre 2026 » via `Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long",
+  year: "numeric", timeZone: "UTC" })` on `new Date(today + "T00:00:00Z")` (`today` is a calendar date; formatting it in
+  the system zone shows the previous day west of UTC). Absent while there is no data (never the system date). Wraps
+  under the `h1` (4 px gap, left) when the row cannot hold both. Not a live region.
+- **Status chips row** directly under it (section 7), 12 px below the header row. Absent when no status section is
+  present (no empty row).
+
+### 1.3 Spacing
 
 | Part | Value |
 |------|-------|
-| Content padding (all sides) | **24 px** (as the settings content inset) |
-| Header → grid | 24 px |
-| Grid gap | **16 px** both ways |
-| Card padding | **16 px** |
-| Card inner gaps | header → body **12 px**; body → footer **16 px** |
-| Grid max width | **1 320 px**, centred in the content area (the page caps itself, the shell stays full bleed, #40 §2). The header aligns to the same 1 320 px box |
+| Page padding | **24 px** all sides (the dashboard box is the content area minus this padding) |
+| Header row → chips row | 12 px |
+| Between regions | **24 px** (`space.6`): one step more than the gap inside a region, so regions read as groups |
+| Gap inside a region (tiles, cards, both ways) | **12 px** |
+| Card padding | 16 px; header → body 12; body → footer 12 |
+| KPI tile padding | 12 px × 16 px (vertical × horizontal) |
+| Time strip cell padding | 12 px × 16 px |
+| Max width | 1 320 px, centred; header and chips align to the same box |
 
-Sizes are written in rem in code (24 px = 1.5 rem …) so they follow larger text; px here is at 100 %.
+In code every size is rem (24 px = 1.5 rem) so it follows larger text.
 
-### 1.3 Columns (container queries on the content area, not the window)
+### 1.4 Layouts and breakpoints
 
-The content area is the container (`container-type: inline-size`), so a collapsed or expanded sidebar both work.
-Widths below are **content-box widths including the 24 px side padding**, in rem so they scale with the text size.
+The container is the **dashboard box**: the element inside the page padding, with `container-type: inline-size`
+(the sidebar collapses, so the window width is the wrong measure). Breakpoints in rem so larger text drops a layout
+before anything squeezes.
 
-| Content width (100 % text) | rem | Columns | Column width (min) |
-|----------------------------|-----|---------|--------------------|
-| < 704 px | < 44 | **1** | 100 % |
-| 704 – 1 087 px | 44 – 67.9 | **2** | 320 px |
-| ≥ 1 088 px | ≥ 68 | **3** | 336 px |
+| Layout | Box width | 100 % text | `kpis` tiles per row | `time` | `cards` columns |
+|--------|-----------|------------|----------------------|--------|-----------------|
+| **narrow** | < 30 rem | < 480 px | 2 (1 below 20 rem) | 3 stacked rows | 1 |
+| **regular** | 30 – 67.99 rem | 480 – 1 087 px | 3 | one row of 3 cells | 2 |
+| **wide** | ≥ 68 rem | ≥ 1 088 px | 6 | one row of 3 cells | 3 |
 
-Never more than 3 columns (a 4th makes cards too narrow to read). Where this lands in the app (shell min 960, sidebar
-56 collapsed / 240 expanded, collapse forced < 1 100):
+Where it lands. Shell (#40): min window 960; sidebar 240 expanded / 56 collapsed, both in rem (they grow with the
+text); the shell collapses the sidebar below a 1 100 px window. The expanded row at 960 is the worst case (the lead's
+« about 690 px »), kept in case the user expands the sidebar there.
 
-| Window | Content width | Columns |
-|--------|---------------|---------|
-| 960 (min), sidebar collapsed | 904 | 2 |
-| 1 100, expanded | 860 | 2 |
-| 1 200 (default), expanded | 960 | 2 |
-| ≥ 1 328, expanded | ≥ 1 088 | 3 |
-| 1 600 | 1 360 → grid 1 312 (the 1 320 cap is only reached from a 1 608 window) | 3 |
-| Any of the above at **150 %** text | breakpoints ×1.5 (1 056 / 1 632 px) | one step fewer: 960 → **1**, 1 200 → **1**, 1 600 → **2** |
+| Window | Box at 100 % text | 125 % (1 rem = 20 px) | 150 % (1 rem = 24 px) |
+|--------|-------------------|-----------------------|-----------------------|
+| 960, sidebar collapsed | 856 px = 53.5 rem → **regular** | 820 px = 41 rem → regular | 828 px = 34.5 rem → regular |
+| 960, sidebar expanded (worst case) | 672 px = 42 rem → **regular** | 612 px = 30.6 rem → regular | 552 px = 23 rem → **narrow** (stacks) |
+| 1 200 (default), expanded | 912 px = 57 rem → regular | 852 px → regular | 792 px = 33 rem → regular |
+| 1 400, expanded | 1 112 px = 69.5 rem → **wide** | 1 052 px = 52.6 rem → regular | regular |
+| 1 600, expanded | 1 312 px = 82 rem → wide | 1 252 px = 62.6 rem → regular | 1 192 px = 49.7 rem → regular |
 
-So a single column is reached by **larger text** (the brief's "drops to fewer columns rather than squeezing") or by a
-future narrower window; at 100 % the minimum window already gives two comfortable 420 px columns. Consequently the
-"narrow, single column" frame is drawn at 960 px with 150 % text.
+So at 100 % and 125 % text every 960 px window keeps Agenda | Rappels and the three time cells on one row; only a
+box under 30 rem (150 % text with the sidebar expanded, or 200 % text) stacks. This **replaces** the round 1
+breakpoints (704 / 1 088 px measured with the padding) and the spec's « container under 44 rem » (section 11).
 
-### 1.4 Spans, order, holes
+## 2. Target layout, every section
 
-- `compact`: 1 column. `wide`: 2 columns in the 3-column grid, a full row in the 2-column grid, 1 column in the 1-column
-  grid (`front`: reset the span to 1 there, a `span 2` in a one-column grid creates an implicit second column).
-  **`full`**: every column at every count. `full` is a **new third value** of `DashboardCardDef.size`
-  (`"compact" | "wide" | "full"`), used by `welcome` only: in a 3-column grid a 2-column welcome would leave a
-  one-column hole next to it every time, and the welcome is a banner. *(Contract delta for `front`, one line; the
-  `api-contract.md` table lists `size: "compact" | "wide"`: add `"full"`.)*
-- Order = `DASHBOARD_ORDER`, row by row, left to right. A card whose section is `None` is **not rendered**: the next
-  ones move up, no placeholder, no hole of its own.
-- A `wide` card that does not fit in the rest of the row starts the next row and leaves the trailing cell(s) of the
-  previous row empty. This is accepted, never repaired with `dense` (it would break reading and tab order). The
-  sizes below are chosen so the **full set packs with no hole inside the grid** in the 3-column layout (section 2); only
-  the last row may be short (one free cell).
-- **Equal height per row**: cards in a row stretch to the tallest, the body keeps its natural top alignment, extra
-  space stays at the bottom, the footer (if any) is pinned to the card's bottom edge. No card scrolls inside; owners
-  cap their item counts (agenda 6 events, rappels 5, factures 3 lines, dossiers 5, validations 3) and « Voir tout »
-  carries the rest.
-- Masonry is out. Card **minimum height** none; a card in its empty state still has 72 px of body so it does not collapse.
+### 2.1 `cards` spans
 
-## 2. Target layout, all FR-120 cards (3 columns, 1 320 px)
-
-Row packing with the sizes below (C = compact, W = wide, F = full):
+| Order | Card | wide (3 cols) | regular (2 cols) | narrow |
+|-------|------|---------------|------------------|--------|
+| 10 | Agenda | **2** | 1 | 1 |
+| 20 | Rappels | 1 | 1 | 1 |
+| 30 | Factures impayées | 1 | 1 | 1 |
+| 40 | Prospects actifs par statut | 1 | 1 | 1 |
+| 50 | Dossiers récents | 1 | **2** | 1 |
 
 ```
-F  Bienvenue (only while no client / prospect)
-W  Agenda ........................ | C  Rappels
-C  Chronomètre | C  Temps travaillé | C  Temps non facturé
-W  Factures impayées ............. | C  Prospects actifs par statut
-W  Dossiers récents .............. | C  Sauvegarde
-C  Validations Claude | C  Synchronisation de l’agenda | (hole: acceptable, last row)
+wide      Agenda ............ | Rappels          regular   Agenda      | Rappels
+          Factures | Prospects | Dossiers                  Factures    | Prospects
+                                                           Dossiers récents ........
 ```
 
-2 columns: each W takes a row, each C pairs with the next C; a lone C before a W (Prospects, Sauvegarde) sits alone
-in its row. 1 column: stack.
+The full set packs with **no hole** in both layouts. With sections missing (M1, or a `None` card), the next card moves
+up into the free cell; a card that does not fit the rest of a row starts the next row and leaves a trailing hole
+(accepted, never `dense`). In M1 the only card is Prospects: one cell, the rest of the row empty (section 10).
 
-| # | Card (`h2`) | Size | « Voir tout » | Default warning accent | Empty state (muted, one line) |
-|---|-------------|------|---------------|-------------------------|-------------------------------|
-| 0 | Bienvenue dans Harvey | **full** | none | no | none (never empty: absent once a client exists) |
-| 10 | Agenda | wide | → `/agenda` | no | « Rien de prévu dans les sept prochains jours. » |
-| 20 | Rappels | compact | none (no route yet) | no (an overdue row is highlighted by the card itself, with an icon and the word « En retard ») | « Aucun rappel à traiter. » |
-| 30 | Chronomètre | compact | none | no | « Aucun chrono en cours. » |
-| 40 | Temps travaillé | compact | → `/temps` | no | « Aucun temps saisi cette semaine. » |
-| 50 | Temps non facturé | compact | → `/facturation` | no | « Tout votre temps est facturé. » |
-| 60 | Factures impayées | wide | → `/facturation` | **yes, when at least one invoice is overdue** | « Aucune facture en attente de paiement. » |
-| 70 | Prospects actifs par statut | compact | → `/prospects` | no | « Aucun prospect actif. » |
-| 80 | Dossiers récents | wide | → `/dossiers` | no | « Aucun dossier pour le moment. » |
-| 90 | Sauvegarde | compact | none (footer owner decides) | **yes, when the last backup failed or is older than the owner's threshold** | « Aucune sauvegarde pour le moment. » |
-| 100 | Validations Claude | compact | → `/validations` | no (neutral; the toolbar badge already carries urgency) | « Aucune validation en attente. » (the owner may return `None` at 0 and hide the card: allowed) |
-| 110 | Synchronisation de l’agenda | compact | none | **always** (the card only exists to warn; `None` when all is fine) | none (never empty: absent when fine) |
+Rows are **equal height** (grid `stretch`); bodies keep their top alignment, a footer is pinned to the bottom. No card
+scrolls inside. Item caps (owners keep them): Agenda 6 events, Rappels 5, Factures 5, Dossiers 5. « Voir tout »
+carries the rest. A card in its empty state keeps a 56 px body so it does not collapse.
 
-Body sketches `ui` draws (plausible content, owners refine):
+### 2.2 Every section and where it goes
 
-- **Agenda** (wide): day sub-headings « Aujourd’hui », « Demain », « Lundi 21 décembre » (`texte-secondaire`,
-  `legende` style off, plain `corps-fort`), rows = time in mono `09:30` · title · matter reference in mono, 4–6 rows.
-- **Rappels**: checkbox + label + due date; one overdue row with `circle-alert` + « En retard ».
-- **Chronomètre**: reference `2024-017` in mono, elapsed `00:42:07` in mono 20 px, « Arrêter » secondary button in the footer.
-- **Temps travaillé**: two figures « Aujourd’hui 1 h 05 » and « Cette semaine 12 h 40 » (`titre-section` numbers, `corps` labels).
-- **Temps non facturé**: one figure « 1 234,56 € », sub-line « 14 h 20 sur 6 dossiers ».
-- **Factures impayées** (wide, warning): figure « 8 450,00 € TTC à encaisser », sub-line « dont 3 en retard »,
-  then 3 lines (client · n° · montant · « 32 jours de retard »).
-- **Prospects actifs par statut**: one row per status: list colour dot + status name + count, 5 rows.
-- **Dossiers récents** (wide): 5 rows, reference in mono · title · client · last activity (« Hier »).
-- **Sauvegarde**: `check` + « Sauvegarde à jour », « Dernière : aujourd’hui à 08:12 », « Chiffrée » chip; warning variant:
-  `triangle-alert` accent + « Dernière sauvegarde il y a 9 jours ».
-- **Validations Claude**: « 3 en attente » and the latest three one-line summaries.
-- **Synchronisation de l’agenda** (warning): « 2 événements n’ont pas pu être synchronisés. » + footer « Voir le détail ».
+| Order | Section | Region | Element | Owner |
+|-------|---------|--------|---------|-------|
+| 0 | `welcome` | `banner` | Bienvenue banner (section 8) | #45 |
+| 10 | `month_kpis` | `kpis` | Mois en cours: 6 tiles (section 3) | billing issue (new, reserved here) |
+| 20 | `running_timer` | `time` | Chronomètre cell | #123 (#85 chip) |
+| 30 | `time_totals` | `time` | Temps travaillé cell | #123 |
+| 40 | `unbilled_time` | `time` | Non facturé cell | #123 |
+| 50 | `agenda` | `cards` | Agenda, span 2/1 | #107 |
+| 60 | `reminders` | `cards` | Rappels | #107 |
+| 70 | `unpaid_invoices` | `cards` | Factures impayées | #123 |
+| 80 | `prospects_by_status` | `cards` | Prospects actifs par statut (donut) | #59 |
+| 90 | `recent_matters` | `cards` | Dossiers récents, span 1/2 | #74 |
+| 100 | `backup` | `status` | Sauvegarde chip | #66 |
+| 110 | `calendar_sync` | `status` | Synchronisation de l’agenda chip | #107 |
+| 120 | `mcp_approvals` | `status` | Validations Claude chip | #127 |
 
-Money `1 234,56 €`, durations `1 h 05`, dates `18 déc.` follow the app formatters; non-breaking spaces before `€`, `:`, `»`.
+Region order is fixed by the framework (`status`, `banner`, `kpis`, `time`, `cards`); `order` sorts sections inside
+their region (ties by `id`). The orders above are also globally increasing in reading order, except `status`, which
+renders first.
 
-## 3. The generic card (the chrome)
+## 3. `kpis`: Mois en cours (section `month_kpis`)
 
-### 3.1 Anatomy
+### 3.1 Band anatomy
+
+- Region heading row: `h2` « Mois en cours » (`titre-carte` 15 / 20, 600) + the month « décembre 2026 » in `corps`
+  `--texte-secondaire` (same line, 8 px gap, derived from `today`); right end: link « Facturation » + `chevron-right`
+  → `/facturation` (same style as « Voir tout »; accessible name « Voir la facturation »). 8 px below: the tiles.
+- The band has **no card frame of its own**: the tiles are the frames. It is `role="group"` labelled by the `h2`.
+- Tiles: `ul` of `li`, laid out 6 / 3 / 2 / 1 per row (section 1.4), equal widths, equal height per row.
+
+### 3.2 Tile anatomy
 
 ```
-┌──────────────────────────────────────────────┐  --surface, 1 px --bordure, radius `moyen` 10, padding 16
-│ Titre de la carte                  Voir tout ›│  header row (min-height 24)
-│                                              │  12
-│ corps                                        │  body
-│                                              │  16
-│ [Action]  [Action]                           │  footer (optional)
-└──────────────────────────────────────────────┘
+┌─────────────────────────────┐  --surface, 1 px --bordure, radius `moyen`, padding 12 × 16
+│ Facturé                      │  label: `corps` 13 / 18, --texte-secondaire (1 line, wraps at large text)
+│ 7 450 €                      │  figure: 24 / 32, 600, tabular, --texte-principal
+│ ▓▓▓▓▓▓▓▓░░░░  62 % de 12 000 €│  context: progress bar (4 px) or one `legende` 12 / 16 line, --texte-secondaire
+└─────────────────────────────┘  ≈ 96 px high at 100 %
 ```
 
-- **Container**: `div role="group" aria-labelledby="{id}-title"`, fill `--surface`, 1 px `--bordure`, radius `moyen`.
-  No shadow, no hover or pressed state on the card itself. Dark: same tokens, their dark values.
-- **Title**: `h2`, `titre-carte` (15 / 20, 600), `--texte-principal`, left. No icon. May wrap to two lines (never
-  truncated: « Prospects actifs par statut » wraps in a 336 px column at 150 %).
-- **« Voir tout »**: right end of the header row, a **link** (`<a>` to the route, so Enter works, ⌘-click is harmless),
-  `corps-fort` 13, `--primaire`, trailing `chevron-right` 14 px (`aria-hidden`), hit area ≥ 28 px high. Rest: no
-  underline; hover: underline; **focus-visible: full `--ring`** (2 px, 2 px offset, keyboard only), pressed: `--primaire-teinte-texte`.
-  Accessible name « Voir tout : {title} » (starts with the visible text). When the title wraps or the card is very
-  narrow (larger text), the link wraps **under** the title, left-aligned. Hidden in the skeleton and in the error state.
-- **Body**: free, `corps`. Cards never scroll inside. Owners keep tabular figures and mono for references, as the brand guide.
-- **Footer** (optional): buttons in a row, 8 px gap, left-aligned, wraps; **secondary** or **ghost**, small (28 px
-  high, 32 px hit area, as the toolbar buttons). At most one **primary** (`--primaire`) per card, only for the card's
-  one main action (none on the dashboard in M1 except the welcome card). The footer sits at the card's bottom edge
-  (equal-height rows).
+- DOM order = label, figure, context, so VoiceOver reads « Facturé, 7 450 €, 62 % de l’objectif de 12 000 € ».
+- No icon except the warning accent's. No link per tile (the band's « Facturation » link and the objective link are
+  enough). No tooltip needed: the context line says it in words.
+- **Progress bar** (tile 1 only): track 4 px, radius 2, `--separateur`; fill `--primaire`; at ≥ 100 % the bar is full
+  and the context reads « Objectif atteint · 108 % » with `check` 12 px `--statut-succes` before it. `role="meter"`
+  is **not** used (VoiceOver reads it poorly in WKWebView): the bar is `aria-hidden`, the context text carries the value.
+- **Warning accent** (tile 3 when > 0): 1 px `--statut-attention` border, `--statut-attention-fond` fill,
+  `triangle-alert` 14 px `--statut-attention` before the **label** (`role="img"`, « Attention »). The figure stays
+  `--texte-principal`.
 
-### 3.2 States (each exists compact and wide, light and dark)
+### 3.3 The six tiles: definitions and data
 
-| State | What shows | Details |
-|-------|------------|---------|
-| **Loading** (skeleton) | Real title (known from the registry), no « Voir tout », body = bars | Bars 12 px high, radius `petit`, fill `--separateur`, 8 px gap. Compact: 3 bars (100 %, 80 %, 60 %). Wide: 4 bars (100 %, 92 %, 80 %, 56 %). Full (welcome): 2 bars (100 %, 70 %), section 5. Plus, on cards with a footer, nothing (no fake buttons). Pulse: opacity 1 ↔ 0.55, 1.4 s ease-in-out; **static under reduced motion**. `aria-busy="true"` on the card, no text, no spinner. The height is a typical body so the layout does not jump much when content lands |
-| **Empty** | Title, « Voir tout » **kept** (the destination still makes sense) when the card defines one, one muted line | `corps`, `--texte-secondaire`, left-aligned, in a 72 px-min body, no icon, no button. The line is the card's `emptyKey`, in the card's own words (section 2) |
-| **With content** | Title, optional « Voir tout », body, optional footer | As the owner draws it |
-| **Warning accent** | Content state plus: 1 px border `--statut-attention`, fill `--statut-attention-fond`, `triangle-alert` 16 px in `--statut-attention` **before the title** (inside the `h2`, 8 px gap) | **Never colour alone** (NFR-07): the icon is in the `h2` with an `sr`-readable name « Attention » (`role="img"`, `aria-label`), so VoiceOver reads « Attention, Factures impayées, titre de niveau 2 »; and the owner's body must state the reason **in words** (« dont 3 en retard »). Title text stays `--texte-principal` (contrast), only the icon takes the accent colour. One accent only (no red variant): inner elements that are *failures* (an overdue line) use `--statut-erreur` plus icon plus word on their own. The accent applies to **content state only**: an error or loading card is neutral |
-| **Error** | Title, then `circle-alert` 16 px `--texte-secondaire` + « Impossible de charger » (`corps-fort`) + a secondary small button « Réessayer » | Neutral tint (not red, not warning): a failed read is not an alarm. No « Voir tout ». Layout: icon + text on one row, button under it (compact) or beside it (wide ≥ 480 px). The button refetches `["dashboard"]` (the whole payload, one request) and, when the card is in Error because its component threw, also resets that card's error boundary once the refetch settles (a refetch alone does not: structural sharing hands the card the same section object, so nothing would re-render). While it refetches, **the card stays in Error** (precedence below, and spec decision 7: a refetch with data never shows a skeleton); the button ignores further clicks until the request ends: `aria-disabled="true"` with a no-op click, **not** the `disabled` attribute, which would drop keyboard focus to `body`. If the retry fails again nothing changes and focus stays on the button. If it succeeds the button disappears with the error: focus moves to that card's `h2` (`tabindex="-1"`, programmatic only), so it is not lost |
+All amounts are in euros. « Ce mois » is the calendar month of `today` in the system time zone (NFR-05). Drafts never
+count.
 
-Triggers (spec decisions 4, 7): a section listed in `failed`, or a card component that throws (per-card error
-boundary), shows **Error**. A section absent from the payload without being in `failed` is `None`: card not rendered.
+| # | Label | Figure | Context line | Definition | Data needed |
+|---|-------|--------|--------------|------------|-------------|
+| 1 | **Facturé** | billed HT this month | progress against the **monthly billing target**: bar + « 62 % de 12 000 € »; no target → link « Définir un objectif » (3.5) | Σ HT of invoices issued (date of issue) this month − Σ HT of credit notes issued this month | invoices (issue date, total HT, status), credit notes, setting `objectif_facturation_mensuel_ht` (**new**) |
+| 2 | **Encaissé** | collected TTC this month | « Reste dû 8 450 € » | Σ payments dated this month. Reste dû: Σ TTC still unpaid on all issued invoices, any month | payments (date, amount), invoice balances |
+| 3 | **En retard** | overdue TTC | « 3 factures · la plus ancienne 32 j » ; 0 → « Aucune facture en retard », no accent | Σ TTC unpaid on issued invoices whose due date < `today` | invoice balances, due dates |
+| 4 | **Heures** | hours worked this month | « dont 78 h facturables » | Σ durations of time entries dated this month; facturables: those flagged billable | time entries (date, duration, billable) |
+| 5 | **Taux horaire effectif** | « 78 €/h » | « sur 96 h travaillées » ; 0 h → figure « — », context « Aucune heure ce mois » | tile 1 ÷ tile 4 (all hours, billable or not): what an hour of work brought this month. An approximation (this month's invoices may bill last month's work); the owner's help text says so | tiles 1 and 4 |
+| 6 | **Nouveaux dossiers** | count | « dont 2 nouveaux clients » | matters opened this month; clients created this month | matters (opened date), clients (created date) |
 
-Order of precedence in one card: Error > Loading > Empty > Content (+ accent).
+Unbilled work in progress (value of unbilled time) is **not** a tile: it lives in the time strip (« Non facturé »,
+section 4), so the page shows it once. The Factures impayées card drops its round 1 headline figure for the same
+reason (the tiles carry the totals; the card is the list).
 
-### 3.3 Interaction
+Formatting: whole euros with a narrow no-break space thousands separator, « 7 450 € », « 78 €/h »; hours « 96 h »
+(minutes dropped above 10 h, « 7 h 30 » below); percentages whole « 62 % » (U+202F before %).
 
-- Cards are **not clickable** (confirmed): a whole-card link would hide several targets inside it (rows, checkbox,
-  « Voir tout ») and turn every card into a link soup for VoiceOver. Hover does nothing to the card; the pointer
-  stays default on empty areas.
-- Focus is drawn on the control (full `--ring`); the card has no ring and is not focusable (except the `h2` target
-  after « Réessayer », programmatic only).
+### 3.4 Why no comparison with last month
 
-## 4. Page-level states
+On the 5th, « +12 % vs novembre » compares five days with thirty, and « same day last month » needs the owner to
+compute a second period for every tile. The progress bar (tile 1) and the breakdowns (tiles 2–6) answer « où en
+suis-je ? » without that trap. A later issue can add « au même jour du mois dernier » as the context line of tiles 2
+and 4; the tile anatomy already has room.
+
+### 3.5 Objective not set (empty state of tile 1)
+
+The billed figure still shows. Instead of the bar: a link « Définir un objectif » + `chevron-right` 12, `corps-fort`
+13, `--primaire`, which opens the settings window on the billing section (`openSettings("facturation")`; the pane is
+the billing issue's). The setting is a monthly HT amount, optional, ≥ 0; 0 or empty = no target.
+
+### 3.6 States of the band
 
 | State | What shows |
 |-------|------------|
-| **First load** (no data yet, request pending) | Header with the `h1` **without date**; every **registered** card in its skeleton, in registry order, with its own size, so the grid shape is stable (in M1: the welcome skeleton alone, `full`). Cards that turn out `None` disappear when the data lands (accepted: no way to know before). The page has `aria-busy="true"` on the grid |
-| **Loaded** | Real cards. A section in `failed` → that card in **Error** |
-| **Refetch with data** (focus, midnight, `entity_changed`, « Réessayer ») | **Nothing visible**: no spinner, no skeleton, no dimming; the previous payload stays until the new one replaces it. Confirmed. Date and cards update in place. Nothing announced |
-| **Refetch fails with data on screen** | Nothing visible, data stays (spec decision 7) |
-| **`dashboard_get` fails, no data yet** | One **page-level error block** below the header (no cards, no skeletons), centred in the grid area like the #40 placeholder / settings error: `circle-alert` 40 px in a 72 px circle (1.5 px line `--texte-secondaire`, no fill), `h2` « Impossible de charger le tableau de bord » (`titre-section`), one sentence (below), a **secondary** button « Réessayer » (refetches). `role="alert"` on the block, announced once when it appears. After pressing « Réessayer »: the block is replaced by the first-load skeletons; focus moves to the `h1` |
+| Loading (first load) | Heading row without the month, then 6 tile skeletons: a 10 px bar (50 %) + a 20 px bar (70 %) + a 10 px bar (85 %), `--separateur`, pulse as cards, static under reduced motion. `aria-busy` on the band |
+| Error (`month_kpis` in `failed`, or the component throws) | Heading row, then **one** row at tile height spanning the band: `circle-alert` 16 `--texte-secondaire` + « Impossible de charger les indicateurs du mois » + secondary small « Réessayer ». Same behaviour as a card's error (section 5.2): refetch, `aria-disabled` while pending, focus to the band's `h2` on success |
+| Content | Six tiles. A tile whose value the owner cannot compute shows « — » and a context line in words; tiles never disappear one by one (fixed positions) |
+| Section `None` | Band not rendered (the case until the billing issue ships) |
 
-Page-level error sentences (same wording as the settings read errors): `Storage` and `Maintenance`: « Harvey ne
-parvient pas à lire ses données. Réessayez dans un instant. » · `Internal` and others: « Une erreur inattendue est
-survenue. Réessayez dans un instant. »
+## 4. `time`: the time strip
 
-## 5. The welcome card (M1)
+One surface (`--surface`, 1 px `--bordure`, radius `moyen`) split into **three equal cells** by 1 px `--separateur`
+vertical rules. About **72 px** high at 100 % (round 1: two rows of cards, ≈ 400 px). Each cell is one section.
 
-Shown while `cards.welcome` is `Some` (no client or prospect row). In M1 it is the **whole page**.
+```
+┌──────────────────────────────────┬──────────────────────────────┬───────────────────────────────┐
+│ Chronomètre            [■ Arrêter]│ Temps travaillé            › │ Non facturé                  › │
+│ 00:42:07   2024-017              │ 1 h 05   cette semaine 12 h 40│ 1 235 €   14 h 20 · 6 dossiers │
+└──────────────────────────────────┴──────────────────────────────┴───────────────────────────────┘
+```
 
-- Size `full`, order 0, no « Voir tout », no empty state, **no illustration** (the page is otherwise empty: a
-  line-art would shout; the card is plain text and three actions, in the sober voice of the app).
-- Title (`h2`): **« Bienvenue dans Harvey »**.
-- Body (`corps`, `--texte-principal`, max line length **560 px**, left-aligned):
-  - « Harvey réunit vos clients, vos dossiers, votre agenda et votre temps, et vos données restent sur cet ordinateur. »
-  - « Commencez par ajouter un premier client ou un prospect. Cette carte disparaîtra dès qu’il existera, et votre
-    tableau de bord se remplira au fil de votre travail. »
-- Footer actions, in this order (all exist in M1):
-  1. **« Voir les clients »**: **primary** button-link (`<a>`) → `/clients`.
-  2. **« Voir les prospects »**: secondary button-link → `/prospects`.
-  3. **« Ouvrir les réglages »**: ghost button → `openSettings()` (settings window, #42).
-  Until #57 / #59 the first two land on the « Bientôt disponible » placeholder: acceptable, the copy does not promise
-  a form. The quick-create entries replace the first two with #59 (« Nouveau client », « Nouveau prospect »); the
-  card's copy then changes in that issue.
-- Disappears the moment `welcome` becomes `None` (a client created, `entity_changed` refetch). If keyboard focus was
-  inside it, focus moves to the `h1`. Not announced.
-- Skeleton: title + 2 bars (100 %, 70 %) + nothing for the footer.
+Cell anatomy: label row (`corps` 13 `--texte-secondaire`, + optional trailing control at the right end) then a figure
+row: figure 20 / 28, 600, tabular (mono for the timer) + one short secondary text after it on the same baseline
+(`corps` `--texte-secondaire`), which wraps under the figure when the cell is narrow.
 
-## 6. M1 frames
+| Cell (label) | Figure | Secondary | Control (label row, right) | Empty state |
+|--------------|--------|-----------|----------------------------|-------------|
+| **Chronomètre** | elapsed `00:42:07` in mono, ticks every second (owner) | matter reference in mono `2024-017` | ghost small button `square` + « Arrêter » | « Aucun chrono en cours » (muted, at figure size `corps`); the owner may add a ghost « Démarrer » |
+| **Temps travaillé** | today « 1 h 05 » | « cette semaine 12 h 40 » | `chevron-right` icon link → `/temps`, accessible name « Voir le temps » | « 0 h », secondary « rien cette semaine » |
+| **Non facturé** | unbilled value « 1 235 € » | « 14 h 20 · 6 dossiers » | `chevron-right` icon link → `/facturation`, « Voir le temps non facturé » | « Tout est facturé » (muted) |
 
-- **A. Welcome alone** (today's real screen): header + `full` welcome card; 1 200 × 800, sidebar expanded, content
-  960 → grid 2 columns, the card spans both. Below the card nothing (no empty hint); the page may leave the lower
-  part blank: a calm, deliberately short page.
-- **B. Welcome + « Prospects actifs par statut » + « Sauvegarde »** (what M1 ends with): row 1 welcome (`full`);
-  row 2 Prospects (statuses with counts, **or** its empty line on a fresh base: draw it with its empty state, plus a
-  second variant with 5 statuses) and Sauvegarde (« Sauvegarde à jour »). At 1 200 × 800 (2 columns) the two sit
-  side by side; at 1 600 (3 columns) they take two of three cells, trailing cell empty.
+- The cell label is a heading for VoiceOver: `h3` under a visually hidden `h2` « Temps » for the strip (the strip is
+  `role="group"` labelled by it).
+- Icon links: 28 × 28 hit area, 16 px icon `--texte-secondaire`, hover `--texte-principal`, full `--ring` on focus.
+- **Narrow**: the strip becomes three stacked rows inside the same surface, separated by horizontal rules: label left,
+  figure + secondary right-aligned, control at the far right. Each row ≈ 44 px.
+- States per cell: loading = label + one 20 px bar (60 %); error = label + `circle-alert` 14 + « Impossible de
+  charger » + a link-styled button « Réessayer » (same behaviour as a card, 5.2). A cell whose section is `None` is
+  not rendered; the remaining cells share the width. All three `None` → no strip.
 
-## 7. Windows and variants
+## 5. The card (chrome), in region `cards`
+
+Kept from round 1 with these changes: tighter inner gaps (12 / 12), denser rows, no warning accent on Factures
+impayées (the En retard tile carries it), no footer in list cards.
+
+### 5.1 Anatomy
+
+- Container: `div role="group" aria-labelledby="{id}-title"`, `--surface`, 1 px `--bordure`, radius `moyen`, padding
+  16. No shadow, no hover or pressed state. Not clickable, not focusable (except its `h2` as a programmatic target).
+- Title `h2`, `titre-carte` 15 / 20, 600, `--texte-principal`, no icon (except the warning icon), wraps, never truncated.
+- « Voir tout »: right end of the header row, a link, `corps-fort` 13 `--primaire` + `chevron-right` 14
+  (`aria-hidden`), hit ≥ 28 px; hover underline; focus-visible full `--ring`; pressed `--primaire-teinte-texte`.
+  Accessible name « Voir tout : {title} ». Wraps under the title when needed. Hidden in loading and error.
+- Body: `corps`. **List rows** (Agenda, Rappels, Factures, Dossiers): one line per item, 32 px min height, 1 px
+  `--separateur` between rows *(proposal for ui: rules or 4 px gaps, one choice for every list)*; a second line only
+  where named below. Tabular figures, mono for references, right-aligned amounts and dates.
+- Footer (optional): buttons in a row, 8 px gap, secondary or ghost small. No primary on the dashboard except the
+  banner's.
+
+### 5.2 States (compact and wide, light and dark)
+
+| State | What shows |
+|-------|------------|
+| **Loading** | Real title, no « Voir tout », bars 12 px, radius `petit`, `--separateur`, 8 px gap: span 1 → 3 bars (100 / 80 / 60 %), span 2 → 4 bars (100 / 92 / 80 / 56 %). Pulse opacity 1 ↔ 0.55, 1.4 s; static under reduced motion. `aria-busy="true"`, no text |
+| **Empty** | Title, « Voir tout » kept when defined, one muted `corps` line (the card's `emptyKey`), 56 px min body |
+| **Content** | As drawn by the owner |
+| **Warning accent** | Content + 1 px `--statut-attention` border, `--statut-attention-fond` fill, `triangle-alert` 16 `--statut-attention` inside the `h2` before the text (`role="img"`, « Attention »); the body states the reason in words (NFR-07). Content state only. In the target set no card uses it any more (the warnings moved to the En retard tile and the chips); the framework keeps it for later cards |
+| **Error** | Title, `circle-alert` 16 `--texte-secondaire` + « Impossible de charger » (`corps-fort`) + secondary small « Réessayer » (under it in span 1, beside it from 480 px). Neutral tint. No « Voir tout ». « Réessayer » refetches `["dashboard"]` and, when the card's component threw, resets that card's error boundary once the refetch settles. While pending the card stays in Error and the button is `aria-disabled="true"` with a no-op click (never `disabled`: focus would drop to `body`). Failure again: nothing changes, focus stays. Success: focus moves to the card's `h2` (`tabindex="-1"`) |
+
+Triggers: a section in `failed`, or a component that throws (per-element error boundary), → Error. A section absent
+and not in `failed` is `None`: not rendered. Precedence: Error > Loading > Empty > Content (+ accent). These rules hold
+for **every** element kind (card, tile band, strip cell, chip); each kind draws them in its own size (sections 3.6, 4,
+7.3).
+
+### 5.3 Card bodies (plausible content, owners refine)
+
+- **Agenda** (span 2 wide / 1 regular): day sub-headings « Aujourd’hui », « Demain », « Lundi 21 décembre »
+  (`corps-fort` `--texte-secondaire`); rows `09:30` (mono) · title; the matter reference (mono, right) only when the
+  card is ≥ 480 px wide (wide layout), otherwise dropped. 6 events max.
+- **Rappels**: checkbox · label · due date right (« 18 déc. »); an overdue row shows `circle-alert` 14 + « En retard »
+  in `--statut-erreur` instead of the date. 5 max.
+- **Factures impayées** (span 1): rows on **two lines**: client (`corps`) · amount TTC right (tabular); second line
+  invoice number (mono, `legende`, secondary) · state right: « échue le 18 janv. » secondary, or `circle-alert` 12 +
+  « 32 j de retard » in `--statut-erreur`. Overdue first, then by due date. 5 max. No headline figure, no accent.
+- **Prospects actifs par statut**: donut (section 6).
+- **Dossiers récents** (span 1 wide / 2 regular): in span 1, two lines: reference (mono) · title / client ·
+  last activity right (« Hier »); in span 2, one line: reference · title · client · last activity. 5 max.
+
+Money in lists « 1 234,56 € », durations « 1 h 05 », dates « 18 déc. », per the app formatters; no-break spaces
+before `€`, `:`, `%`, inside « ».
+
+## 6. Prospects actifs par statut: the donut
+
+The user asked for a donut. It is fit for this job when it shows one whole split into few parts **at a glance** and
+the legend carries the exact figures; the rules below keep it honest.
+
+### 6.1 Anatomy (card span 1)
+
+```
+┌ Prospects actifs par statut                 Voir tout › ┐
+│   ╭───╮      ● Premier contact        4   33 %          │
+│  │ 12  │     ● Rendez-vous fixé       2   17 %          │
+│  │actifs│    ● Proposition envoyée    3   25 %          │
+│   ╰───╯      ● En négociation         1    8 %          │
+│              ● Relance prévue         2   17 %          │
+└─────────────────────────────────────────────────────────┘
+```
+
+- **Donut**: 112 px diameter, ring 16 px *(proposal for ui)*. Segments start at 12 o’clock and run clockwise **in the
+  reference-list order** of the statuses (the pipeline order the lawyer set, not sorted by size), the same order as
+  the legend. A **2 px `--surface` gap** between segments (stroke in the surface colour), so adjacent segments of
+  close colours stay apart. Segment colour = the status's `liste/<couleur>` **fg** value for the theme.
+- **Centre**: the total « 12 » (20 / 28, 600, tabular, `--texte-principal`) over « actifs » (`legende`, secondary).
+- **Legend** to the right of the donut (16 px gap), one row per segment, 24 px min height: 8 px colour dot · status
+  name (`corps`, `--texte-principal`) · count (tabular, right) · share (tabular, `--texte-secondaire`, right, whole
+  %, shares rounded so they sum to 100 % by largest remainder). **Text never takes the status colour**; only the dot
+  and the segment do. When the card is narrower than 320 px (larger text, narrow layout) the legend goes **under** the
+  donut, full width.
+- **Segments**: at most 6. Statuses with 0 active prospects are left out (donut and legend). With more than 6
+  non-zero statuses: the 5 largest keep their own segment (still in list order) and the rest fold into « Autres »
+  (one segment, `--bordure-controle` grey, last, legend row « Autres » with its count and share).
+- One status only: a full ring in its colour (no gap), legend of one row. That is data, not a design choice.
+
+### 6.2 Never colour alone (NFR-07)
+
+The reference-list colours are **user-pickable** (FR-11): two statuses may share a colour, and the palette is muted by
+design. Checked with the dataviz validator: the round 1 statuses (ardoise, indigo, ocre, rouille, taupe) **fail**
+colour-vision separation (rouille ↔ ocre ΔE 0.3 deutan) and normal-vision separation (taupe ↔ rouille 6.4). So identity
+rests on text, never on colour:
+
+- the legend names each status with its count and share in text, in the same order as the segments;
+- the 2 px gaps and the fixed clockwise order separate segments without colour;
+- the SVG is `aria-hidden="true"`; the accessible content is the centre text and the legend: the card reads « Prospects
+  actifs par statut, titre de niveau 2 · 12 prospects actifs · liste 5 éléments · Premier contact, 4, 33 % … ».
+  The legend is a `ul` (a table view in list form); the centre text is « 12 » + « actifs » with a visually hidden
+  « prospects » so it reads as a sentence;
+- forced colours: segments render in `CanvasText` with `Canvas` gaps; the legend still names them.
+
+**Recommended default colours for the seeded prospect statuses (#59)**, in list order: **ardoise, rouille, pin, prune,
+ocre**. Validated in this order with the wrap-around pair (the donut is a circle): light on `--surface` worst adjacent
+CVD ΔE 8.3, normal ≥ 15; dark worst CVD 12.8, normal 16.8. Pass. (Chroma-floor warnings are expected from a muted
+palette; the text legend covers them.)
+
+### 6.3 Interaction
+
+- Hover a segment or a legend row: that segment and row stay at full opacity, the others go to 40 %; no tooltip (the
+  legend already shows the values). Pointer leaves: back to normal.
+- Each legend row is a **link** to `/prospects?statut={id}` when #59's list supports that filter (owner's choice;
+  otherwise plain text). Keyboard focus on a row highlights its segment as hover does, plus the full `--ring` on the
+  row. Accessible name « Premier contact, 4 prospects, 33 % ».
+- Reduced motion: no transition on the highlight (instant). Otherwise 120 ms opacity.
+- Empty state: no donut, the line « Aucun prospect actif. » (56 px body). Loading: a 112 px ring in `--separateur`
+  (static under reduced motion) + 3 legend bars.
+
+## 7. `status`: the chips
+
+### 7.1 Anatomy
+
+A row of chips under the header, left-aligned, 8 px gap, wraps to a second line. Visually hidden `h2` « État » so the
+heading rotor finds it; the row is `role="group"` labelled by it.
+
+```
+( ✓ Sauvegarde · aujourd’hui 08:12 )   ( ⚠ Agenda · 2 événements non synchronisés › )   ( Validations Claude · 3 en attente › )
+```
+
+- Chip: 24 px high, fully rounded (pill, `rounded-full`), padding 0 8, `legende`-size text 12 / 16: **label** in `corps-fort` 12 +
+  « · » + **value** in regular 12. Leading icon 14 px. No border when OK: fill `--surface`, 1 px `--bordure`.
+- Interactive chip (when it has a destination): the whole chip is **one** link or button, `--texte-principal`,
+  trailing `chevron-right` 12; hover fill `--survol`; focus-visible full `--ring`.
+  Not interactive: plain text, no chevron.
+- **Warning**: fill `--statut-attention-fond`, 1 px `--statut-attention` border, icon `triangle-alert` 14
+  `--statut-attention` (`role="img"` « Attention »), and the value says the problem **in words**. Text stays
+  `--texte-principal`.
+
+### 7.2 The three chips
+
+| Section | OK | Warning | Destination | `None` when |
+|---------|----|---------|-------------|-------------|
+| `backup` | `check` (`--statut-succes`) « Sauvegarde · aujourd’hui 08:12 » / « · hier 08:12 » / « · 12 déc. » | « Sauvegarde · échec il y a 9 jours » or « · aucune depuis 9 jours » (failed, or older than the owner's threshold) | button → settings, Sauvegarde section (where « Sauvegarder maintenant » lives) | never once #66 ships |
+| `calendar_sync` | `refresh-cw` (`--texte-secondaire`) « Agenda · synchronisé 08:10 » | « Agenda · 2 événements non synchronisés » | link → the sync detail (#107) | no calendar account connected. **Change for #107**: return `Some` (OK state) whenever an account is connected, so the chip keeps its place; round 1 had it only on errors |
+| `mcp_approvals` | `bot` (`--texte-secondaire`) « Validations Claude · 3 en attente » (neutral, never warning: the toolbar badge carries urgency) | — | link → `/validations` | 0 pending (owner's choice; allowed) |
+
+Order is fixed (backup, calendar_sync, mcp_approvals), whatever the state: a warning does not jump to the front, the
+colour, icon and words make it stand out.
+
+### 7.3 States
+
+- Loading: one 24 × 112 px pill skeleton per registered status section.
+- Error: chip with `circle-alert` 14 `--texte-secondaire` + « Sauvegarde · impossible de charger » + a trailing
+  `rotate-cw` 12 icon; the whole chip is then a **button** « Réessayer : Sauvegarde » (refetch, same rules as 5.2;
+  on success focus goes to the `h1`, the chip having changed).
+- Empty does not exist for chips (a status always has a value, or is `None`).
+
+## 8. `banner`: welcome (M1)
+
+Shown while `cards.welcome` is `Some` (no client or prospect row). **One line** plus actions, about **56 px** high.
+
+```
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Bienvenue dans Harvey. Ajoutez un premier client ou un prospect, le tableau de bord se remplira.   │
+│                                         [Voir les clients] [Voir les prospects] [Ouvrir les réglages] │ ← same row when it fits
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- Surface: `--primaire-teinte` fill, no border, radius `moyen`, padding 12 × 16 *(proposal for ui: or `--surface` +
+  border if the tint competes with the KPI band)*.
+- Text: an `h2` « Bienvenue dans Harvey. » styled inline `corps-fort` 13 + the sentence in `corps`, both
+  `--primaire-teinte-texte` (or `--texte-principal` on `--surface`). One line at regular and wide; wraps at narrow.
+- Actions at the right end, small (28 px): « Voir les clients » primary button-link → `/clients`; « Voir les
+  prospects » secondary → `/prospects`; « Ouvrir les réglages » ghost → `openSettings()`. When text and actions do not
+  fit one row, the actions wrap under the text, left-aligned. (#59 later replaces the first two with « Nouveau
+  client », « Nouveau prospect ».)
+- `role="group"` labelled by its `h2`. No illustration, not dismissible: it leaves when the first client or prospect
+  exists (`entity_changed` refetch). Focus inside it at that moment → the `h1`. Not announced.
+- Loading: a 56 px block with 2 bars (60 % and 30 %) in `--separateur`.
+
+## 9. Page-level states (unchanged rules, new shapes)
+
+| State | What shows |
+|-------|------------|
+| **First load** | `h1` without date; skeletons of every **registered** element in its region and size: status pills, banner block, KPI tiles, strip cells, cards. Elements that turn out `None` disappear when data lands (accepted). `aria-busy="true"` on the dashboard box |
+| **Loaded** | Real regions. A section in `failed` → that element in Error |
+| **Refetch with data** (focus, midnight, `entity_changed`, « Réessayer ») | Nothing visible, nothing announced; data replaced in place |
+| **Refetch fails with data** | Nothing visible, data stays |
+| **`dashboard_get` fails, no data** | One page-level error block under the header (no regions): `circle-alert` 40 px in a 72 px circle (1.5 px `--texte-secondaire` line), `h2` « Impossible de charger le tableau de bord » (`titre-section`), one sentence, secondary « Réessayer ». `role="alert"`, announced once. After « Réessayer »: first-load skeletons, focus to the `h1` |
+
+Sentences: `Storage`, `Maintenance`: « Harvey ne parvient pas à lire ses données. Réessayez dans un instant. » ·
+`Internal` and others: « Une erreur inattendue est survenue. Réessayez dans un instant. »
+
+## 10. M1: what the page is today and at the end of M1
+
+- **Today** (fresh database, only `welcome`): header + banner. Nothing below; a short, calm page.
+- **End of M1** (`welcome`, `prospects_by_status` #59, `backup` #66): header, chip « Sauvegarde », banner, then the
+  Prospects card alone in the `cards` grid (one cell of 2 at 1 200, of 3 at 1 600; trailing cells empty). On a fresh
+  base Prospects shows its empty line; draw also the 5-status donut.
+
+## 11. Framework impact (for `lead`: spec decisions 6–7 and `api-contract.md`)
+
+Still a registry, one registration per section. What changes:
+
+1. **`size` is replaced by `region` + `span`.**
+   ```ts
+   registerDashboardCard({
+     id: "agenda",                       // a DashboardSection
+     order: DASHBOARD_ORDER.agenda,      // sorts inside the region
+     region: "cards",                    // "status" | "banner" | "kpis" | "time" | "cards"
+     span: { wide: 2, regular: 1 },      // region "cards" only; narrow is always 1; default { wide: 1, regular: 1 }
+     titleKey: "dashboard.agenda.title", // card h2, tile-band h2, strip-cell label or chip label
+     seeAll?, select, isEmpty?, emptyKey?, accent?, component,
+   });
+   ```
+   `"full"` disappears (the banner region is full width by nature). `accent` stays (cards, chips, and the band's tile
+   3 sets its own accent inside the component).
+2. **Region chromes** the framework provides, each with the same states (loading, empty, error, content, accent,
+   error boundary, « Réessayer » rules):
+   - `cards` → `DashboardCard` (section 5), CSS grid 3 / 2 / 1 columns with per-card `span`.
+   - `kpis` → `KpiBand` (heading row + error/loading shapes) and a `KpiTile` primitive (label, figure, context,
+     optional progress, optional accent) that the `month_kpis` component renders 6 times. One section, one
+     registration; the band is the element.
+   - `time` → `TimeStrip` (one surface, cells share the width, stacks at narrow) and a `StripCell` chrome per section
+     (label, optional control, figure, secondary).
+   - `status` → `StatusChips` row and a `StatusChip` chrome per section (`tone: "ok" | "warning" | "neutral"`,
+     icon, label, value, optional `to` / `onPress`).
+   - `banner` → `DashboardBanner` (one slot, full width).
+3. **Region order** is fixed in the framework: `status`, `banner`, `kpis`, `time`, `cards`. A region with no present
+   section renders nothing (no gap).
+4. **`DASHBOARD_ORDER`** (gaps of 10, ties by `id`): `welcome` 0, `month_kpis` 10, `running_timer` 20, `time_totals`
+   30, `unbilled_time` 40, `agenda` 50, `reminders` 60, `unpaid_invoices` 70, `prospects_by_status` 80,
+   `recent_matters` 90, `backup` 100, `calendar_sync` 110, `mcp_approvals` 120. Region and span per section: table
+   2.2 and 2.1.
+5. **New reserved section `month_kpis`** (`Option<MonthKpis>`, owner: the billing issue; data and the setting
+   `objectif_facturation_mensuel_ht` come with it). #45 reserves the name, the order and the copy keys only.
+6. **Breakpoints**: container = the dashboard box inside the 24 px padding; narrow < 30 rem, regular 30–67.99 rem,
+   wide ≥ 68 rem (section 1.4 table). Replaces round 1 (704 / 1 088 px) and the spec's « under 44 rem ». `front` still verifies that rem
+   in a container query follows the app's root font size in WKWebView; fallback, a CSS variable.
+7. **Owner changes** to note in the reserved table: `unpaid_invoices` loses its accent (the En retard tile has it);
+   `calendar_sync` returns `Some` whenever a calendar account is connected (OK chip), not only on errors.
+
+## 12. Windows and variants
 
 | Variant | Rule |
 |---------|------|
-| **Narrow** | 960 × 640, sidebar collapsed, **150 % text**: 1 column, header date under the `h1`, cards stacked full width, footer buttons wrap. Draw it with the full set and with M1-B |
-| **Default** | 1 200 × 800, expanded sidebar: 2 columns |
-| **Wide** | 1 600 × 900, expanded: 3 columns, grid capped at 1 320 px and centred; M1-B and the full set |
-| **Light / dark** | Every frame in both; tokens only |
-| **Larger text (150 %)** | Breakpoints in rem so the grid drops a column before cards squeeze; titles and links wrap, nothing truncates; padding and gaps scale (rem); skeleton bars and 72 px empty body scale. At 200 % the same rules (a 1-column grid stays 1 column). *(Verify that `rem` in a container query resolves from the app's root font size in WKWebView; if it resolves from the browser default, `front` sets the breakpoints from a CSS variable.)* |
-| **Reduced motion** | Skeleton pulse off (static bars). Nothing else on the page animates |
-| **Reduced transparency** | No effect (the page is opaque) |
+| **Narrow** | 960 × 640, sidebar expanded, 150 % text (box 552 px = 23 rem): tiles 2 per row, strip stacked, cards 1 column, chips wrap, date under the `h1`, banner actions wrap |
+| **Regular** | 960 × 800 (sidebar expanded) and 1 200 × 800 at 100 %: tiles 3 per row, strip one row, Agenda \| Rappels, Factures \| Prospects, Dossiers full row |
+| **Wide** | 1 600 × 900: tiles 6 in a row, Agenda (2) \| Rappels, then three list cards |
+| **Light / dark** | Every frame in both, tokens only |
+| **Larger text** | rem everywhere; nothing truncates (titles, labels and chips wrap); 125 % keeps regular at 960 even with the sidebar expanded; 150 % with the sidebar collapsed stays regular |
+| **Reduced motion** | Skeleton pulse off, donut highlight instant, timer still ticks (it is content) |
 
-## 8. Keyboard, landmarks, VoiceOver
+## 13. Keyboard, landmarks, VoiceOver
 
-- **Focus after navigating to `/`** (sidebar, `⌘1`, « Retour au tableau de bord »): the `h1` (#40 §5.2). Not on the very first load.
-- **Tab order = visual order = DOM order**: card by card in registry order; inside a card: « Voir tout » (header) →
-  body controls (rows, checkboxes, row links, in reading order) → footer buttons. Skeletons and the `h1` take no tab stop. No roving tabindex, no custom arrow handling (VoiceOver needs the arrows).
-- **Landmarks**: only the shell's (`nav`, `main`, toolbar). Each card is `role="group"` labelled by its `h2`
-  (not `section`/`region`: eleven unnamed-purpose regions in the rotor are noise). Navigation inside the page is by
-  **headings** (`h1` then one `h2` per card), which is what VoiceOver users use.
-- **Names**: « Voir tout : Agenda »; warning icon « Attention » inside the `h2`; the error control « Réessayer »
-  preceded by the error text in the same group (« Rappels, Impossible de charger, bouton Réessayer »).
-- **Announcements**: **none for refetches** (data updating in place is not announced, as the shell has no live
-  region). Exceptions: (1) the **page-level error block** is `role="alert"` (once, when it appears); (2) a card
-  entering **Error** while keyboard focus is inside it (its focused link or button just disappeared): focus moves to that card's **« Réessayer »** button, which VoiceOver then reads with its context; if focus is elsewhere, silent.
-  (3) a focused control inside a card that disappears with the card (the welcome card, a `None` section): focus moves to the `h1`. (4) « Réessayer » succeeded and its card left the Error state: focus moves to that card's `h2` (section 3.2), not the `h1`.
-- **Loading**: `aria-busy="true"` on the grid and on skeleton cards, no text read.
-- **Focus ring**: the full `--ring` everywhere (never `ring-ring/50`), keyboard only.
-- **Language and dates**: `<time>` with `datetime`; the `<html lang="fr">` of the app.
+- After navigating to `/`: focus on the `h1` (not on the very first load).
+- **Tab order = visual order = DOM order**: chips → banner actions → « Facturation » and « Définir un objectif » →
+  strip controls (Arrêter, icon links) → cards (« Voir tout », then body controls, then footer). Skeletons take no tab
+  stop. No roving tabindex, no arrow handling.
+- **Headings** are the structure (no extra landmarks): `h1`; `h2` « État » (hidden), « Bienvenue dans Harvey. »,
+  « Mois en cours », « Temps » (hidden) with `h3` per cell, then one `h2` per card.
+- Names: « Voir tout : Agenda », « Voir la facturation », « Voir le temps », warning icons « Attention », chip errors
+  « Réessayer : Sauvegarde ».
+- Announcements: none for refetches. Exceptions as round 1: the page error block (`role="alert"`); an element entering
+  Error while focus is inside it → focus to its « Réessayer »; a focused element that disappears (banner, `None`
+  section) → the `h1`; « Réessayer » succeeded → the element's heading (card or band `h2`; chips → the `h1`).
+- Loading: `aria-busy` on the box and on skeletons, no text read.
+- Focus ring: full `--ring` everywhere, keyboard only.
 
-## 9. Copy table (catalog-ready, `ui/src/i18n/fr.json`)
+## 14. Copy table (`ui/src/i18n/fr.json`)
 
-Vouvoiement, no exclamation marks, `’` U+2019, `…` U+2026, non-breaking space (U+00A0) before `:`, `?`, `!`, `€`, and
-inside « ». Keys are flat and sorted.
+Vouvoiement, no exclamation marks, `’`, `…`, no-break spaces before `:`, `?`, `!`, `€`, `%` and inside « ».
 
 | Key | French |
 |-----|--------|
 | `dashboard.title` | Tableau de bord |
-| `dashboard.see_all` | Voir tout |
-| `dashboard.see_all.label` | Voir tout : {title} |
+| `dashboard.see_all` / `.label` | Voir tout / Voir tout : {title} |
 | `dashboard.card.warning` | Attention |
 | `dashboard.card.error` | Impossible de charger |
 | `dashboard.card.retry` | Réessayer |
+| `dashboard.card.retry.label` | Réessayer : {title} |
 | `dashboard.error.title` | Impossible de charger le tableau de bord |
 | `dashboard.error.storage` | Harvey ne parvient pas à lire ses données. Réessayez dans un instant. |
 | `dashboard.error.internal` | Une erreur inattendue est survenue. Réessayez dans un instant. |
-| `dashboard.welcome.title` | Bienvenue dans Harvey |
-| `dashboard.welcome.body1` | Harvey réunit vos clients, vos dossiers, votre agenda et votre temps, et vos données restent sur cet ordinateur. |
-| `dashboard.welcome.body2` | Commencez par ajouter un premier client ou un prospect. Cette carte disparaîtra dès qu’il existera, et votre tableau de bord se remplira au fil de votre travail. |
+| `dashboard.status.title` | État |
+| `dashboard.time.title` | Temps |
+| `dashboard.welcome.title` | Bienvenue dans Harvey. |
+| `dashboard.welcome.body` | Ajoutez un premier client ou un prospect, le tableau de bord se remplira au fil de votre travail. |
 | `dashboard.welcome.clients` | Voir les clients |
 | `dashboard.welcome.prospects` | Voir les prospects |
 | `dashboard.welcome.settings` | Ouvrir les réglages |
+| `dashboard.month_kpis.title` | Mois en cours |
+| `dashboard.month_kpis.link` / `.link.label` | Facturation / Voir la facturation |
+| `dashboard.month_kpis.error` | Impossible de charger les indicateurs du mois |
+| `dashboard.month_kpis.billed` | Facturé |
+| `dashboard.month_kpis.billed.progress` | {percent} de {target} |
+| `dashboard.month_kpis.billed.reached` | Objectif atteint · {percent} |
+| `dashboard.month_kpis.billed.set_target` | Définir un objectif |
+| `dashboard.month_kpis.collected` / `.due` | Encaissé / Reste dû {amount} |
+| `dashboard.month_kpis.overdue` / `.detail` / `.none` | En retard / {count, plural, one {# facture} other {# factures}} · la plus ancienne {days} j / Aucune facture en retard |
+| `dashboard.month_kpis.hours` / `.billable` | Heures / dont {hours} facturables |
+| `dashboard.month_kpis.rate` / `.detail` / `.none` | Taux horaire effectif / sur {hours} travaillées / Aucune heure ce mois |
+| `dashboard.month_kpis.new_matters` / `.clients` | Nouveaux dossiers / dont {count, plural, one {# nouveau client} other {# nouveaux clients}} |
+| `dashboard.running_timer.title` / `.empty` / `.stop` | Chronomètre / Aucun chrono en cours / Arrêter |
+| `dashboard.time_totals.title` / `.week` / `.link` | Temps travaillé / cette semaine {duration} / Voir le temps |
+| `dashboard.unbilled_time.title` / `.empty` / `.link` | Non facturé / Tout est facturé / Voir le temps non facturé |
 | `dashboard.agenda.title` / `.empty` | Agenda / Rien de prévu dans les sept prochains jours. |
-| `dashboard.reminders.title` / `.empty` | Rappels / Aucun rappel à traiter. |
-| `dashboard.running_timer.title` / `.empty` | Chronomètre / Aucun chrono en cours. |
-| `dashboard.time_totals.title` / `.empty` | Temps travaillé / Aucun temps saisi cette semaine. |
-| `dashboard.unbilled_time.title` / `.empty` | Temps non facturé / Tout votre temps est facturé. |
+| `dashboard.reminders.title` / `.empty` / `.overdue` | Rappels / Aucun rappel à traiter. / En retard |
 | `dashboard.unpaid_invoices.title` / `.empty` | Factures impayées / Aucune facture en attente de paiement. |
-| `dashboard.prospects_by_status.title` / `.empty` | Prospects actifs par statut / Aucun prospect actif. |
+| `dashboard.prospects_by_status.title` / `.empty` / `.total` / `.other` | Prospects actifs par statut / Aucun prospect actif. / actifs / Autres |
 | `dashboard.recent_matters.title` / `.empty` | Dossiers récents / Aucun dossier pour le moment. |
-| `dashboard.backup.title` / `.empty` | Sauvegarde / Aucune sauvegarde pour le moment. |
-| `dashboard.mcp_approvals.title` / `.empty` | Validations Claude / Aucune validation en attente. |
-| `dashboard.calendar_sync.title` | Synchronisation de l’agenda |
+| `dashboard.backup.title` | Sauvegarde |
+| `dashboard.calendar_sync.title` | Agenda |
+| `dashboard.mcp_approvals.title` / `.pending` | Validations Claude / {count} en attente |
 
-Only `dashboard.title`, the chrome keys and the `welcome` keys are needed by this issue; the per-card keys are for
-the owning issues and are listed so titles and empty lines stay consistent.
+#45 needs only the chrome, page, region-heading and `welcome` keys; the others are for the owning issues, listed so
+labels stay consistent.
 
-## 10. Frames for `ui` (page « Dashboard » in Harvey.figcraft; each in **light + dark**)
+## 15. Frames for `ui` to redraw (page « Dashboard » in Harvey.figcraft, each light + dark)
 
-Name pattern `Dashboard / {name} / {light|dark}`. Window frames include the real shell (sidebar, toolbar) from the #40 frames.
+Name pattern `Dashboard / {name} / {light|dark}`; window frames include the #40 shell. Round 1 exports in `design/`
+are superseded: replace them, keep the file names below.
 
 | # | Frame | Size | What |
 |---|-------|------|------|
-| D1 | `Full set / 1600` | 1 600 × auto (≈ 1 300) | Sidebar expanded, **3 columns**, all 11 cards + welcome (draw welcome in this frame too, so the `full` row is visible); sizes and packing of section 2; Factures and Sauvegarde and Synchronisation in warning accent; Rappels with one overdue row |
-| D2 | `Full set / 1200` | 1 200 × auto | **2 columns**, same content (shows the lone compact before a wide) |
-| D3 | `Full set / narrow 150%` | 960 × auto | Sidebar collapsed, **1 column**, text at 150 %, date under the `h1` |
-| D4 | `Card / states / compact` | 360 wide strip | One compact card in: loading, empty, error, content, warning, + focus-visible on « Voir tout » and on « Réessayer » |
-| D5 | `Card / states / wide` | 720 wide strip | Same states, wide |
-| D6 | `M1 / welcome alone` | 1 200 × 800 | Today's real screen |
-| D7 | `M1 / welcome + prospects + backup` | 1 200 × 800 | Prospects with 5 statuses and Sauvegarde OK (plus a variant with the Prospects empty line) |
-| D8 | `M1 / welcome + prospects + backup / 1600` | 1 600 × 900 | 3 columns, trailing cell empty |
-| D9 | `M1 / welcome / narrow 150%` | 960 × 640 | 1 column, 150 % text, welcome actions wrapped |
-| D10 | `Page / first load` | 1 200 × 800 | Header without date, welcome skeleton (`full`) |
-| D11 | `Page / error` | 1 200 × 800 | Page-level error block, « Réessayer » focus-visible |
-| D12 | `Card / tokens` | strip | Skeleton bars, accent border/fill/icon, link states (rest / hover / focus / pressed) with their token names, for the README map |
+| D1 | `Full set / wide 1600` | 1 600 × auto | Wide layout, every section: chips (backup OK, calendar_sync warning, approvals 3), banner, 6 tiles (En retard accented, Facturé at 62 %), strip with a running timer, Agenda \| Rappels (one overdue), Factures \| Prospects \| Dossiers |
+| D2 | `Full set / regular 1200` | 1 200 × auto | Regular, same content |
+| D2b | `Full set / regular 960` | 960 × auto, sidebar expanded | **The acceptance case**: 672 px box, Agenda \| Rappels and the three time cells each on one row |
+| D3 | `Full set / narrow 150%` | 960 × auto, 150 % text, sidebar expanded (box 552 px) | Narrow: tiles 2 per row, strip stacked, cards stacked, chips wrapped |
+| D4 | `Card / states / span 1` | 360 strip | loading, empty, error, content, warning, focus on « Voir tout » and « Réessayer » (redraw with the 12 / 12 gaps and list rows) |
+| D5 | `Card / states / span 2` | 720 strip | Same, span 2 |
+| D6 | `M1 / welcome alone` | 1 200 × 800 | Header + banner (today's real screen) |
+| D7 | `M1 / welcome + prospects + backup` | 1 200 × 800 | Chip Sauvegarde OK, banner, Prospects donut (5 statuses) + a variant with its empty line |
+| D8 | `M1 / welcome + prospects + backup / 1600` | 1 600 × 900 | Same, wide, trailing cells empty |
+| D9 | `M1 / narrow 150%` | 960 × 640, sidebar expanded | Banner actions wrapped, Prospects full width |
+| D10 | `Page / first load` | 1 200 × 800 | Skeletons of every region (full set) |
+| D11 | `Page / error` | 1 200 × 800 | Page-level error block (unchanged) |
+| D12 | `Tokens` | strip | Skeleton, accent, link states, chip tones, tile progress, donut gap; for the README token map |
+| D13 | `KPI band / states` | 1 312 strip + 672 strip | Content (target set, 62 %), objective not set (« Définir un objectif »), objective reached (108 %), En retard accented and at 0, rate « — », loading, error row |
+| D14 | `Time strip / states` | 1 312 + 672 + narrow stacked | Running timer, no timer, unbilled 0 (« Tout est facturé »), a cell loading, a cell in error, focus on « Arrêter » and an icon link |
+| D15 | `Status chips / states` | strip | Backup OK / warning / error / loading; sync OK / warning; approvals; focus-visible; wrapped on two lines |
+| D16 | `Prospects donut` | span 1 at 427 and at 336 (legend under) | 5 statuses (recommended colours), 1 status, 7 statuses folded into « Autres », hover / focus highlight on a legend row, empty, loading |
 
-`ui` adds to `design/README.md` the token map (spacing 24 / 16 / 16, radius `moyen`, skeleton `--separateur`, accent
-`--statut-attention` + `--statut-attention-fond`) and the WCAG AA table: `--statut-attention` icon on
-`--statut-attention-fond` ≥ 3 : 1 (graphic), `--texte-secondaire` on `--surface` ≥ 4.5 : 1, `--primaire` link on
-`--surface` and on `--statut-attention-fond`, `--ring` against both fills, in both themes. Mind that « Voir tout »
-in `--primaire` sits on the warning tint in the accent state.
+`ui` updates `design/README.md`: token map (padding 24, region gap 24, inner gap 12, tile and cell paddings, chip
+height 24, donut sizes) and the WCAG table, adding: chip text on `--statut-attention-fond`; progress fill
+`--primaire` against `--separateur` track (≥ 3 : 1 non-text, or the context text carries the value: it does);
+legend dots for the recommended statuses on `--surface`; `--primaire-teinte-texte` on `--primaire-teinte` (banner);
+icon links `--texte-secondaire` on `--surface` (≥ 3 : 1).
 
-## 11. Open points for `lead` / `front`
+## 16. Open points
 
-1. New card size `full` (welcome only): one line in `DashboardCardDef`, `api-contract.md` and the registry's grid code.
-2. `rem` in container queries (section 7): `front` verifies in WKWebView; the fallback is a CSS variable.
-3. The focus rules in section 8 (move to « Réessayer » / the `h1` when a focused card changes under the user) are
-   behaviours `front` implements in the chrome, not per card.
+1. `lead`: section 11 (regions, spans, order, breakpoints, `month_kpis`) into decisions 6–7 and `api-contract.md`.
+2. `lead`: the dataviz rules rate a donut below a segmented bar for part-to-whole; the user asked for a donut, so it
+   is a donut with the safeguards of 6.2. No action unless the user wants to revisit.
+3. `front`: rem in container queries in WKWebView (fallback: CSS variable).
+4. Owners: #107 `calendar_sync` always `Some` when connected; #59 default status colours (6.2) and the optional
+   `?statut=` filter; the billing issue: `month_kpis`, the target setting and its settings pane.
