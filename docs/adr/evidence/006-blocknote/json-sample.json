@@ -124,7 +124,7 @@
         "type": "mention",
         "props": {
           "entity": "person",
-          "id": "0b7e5c1a-0000-4000-8000-000000000001",
+          "id": "0b7e5c1a-0000-7000-8000-000000000001",
           "label": "Camille Fictive"
         }
       },
@@ -137,7 +137,7 @@
         "type": "mention",
         "props": {
           "entity": "company",
-          "id": "0b7e5c1a-0000-4000-8000-00000000000b",
+          "id": "0b7e5c1a-0000-7000-8000-00000000000b",
           "label": "Société Alpha Fictive"
         }
       },
@@ -150,7 +150,7 @@
         "type": "mention",
         "props": {
           "entity": "matter",
-          "id": "0b7e5c1a-0000-4000-8000-000000000015",
+          "id": "0b7e5c1a-0000-7000-8000-000000000015",
           "label": "Lambert c/ Orpheline"
         }
       },

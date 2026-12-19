@@ -24,7 +24,7 @@ use super::model::{
     NumberedListItemProps, QuoteProps, StyledText, Styles, TableCell, TableCellProps,
     TableCellType, TableContent, TableContentType, TableProps, TableRow, TextBlockProps,
 };
-use super::parse::{is_uuid, is_valid_label, is_valid_language};
+use super::parse::{canonical_id, is_valid_label, is_valid_language};
 use super::text::format_date;
 use super::{
     MAX_BLOCKS, MAX_DEPTH, MAX_JSON_BYTES, MAX_TABLE_CELLS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS,
@@ -584,17 +584,11 @@ fn mention(href: &str, runs: &[StyledText]) -> Option<InlineContent> {
     let rest = href.strip_prefix("harvey://")?;
     let (entity, id) = rest.split_once('/')?;
     let entity = MentionEntity::parse(entity)?;
-    if !is_uuid(id) {
-        return None;
-    }
+    let id = canonical_id(id)?;
     let text: String = runs.iter().map(|r| r.text.as_str()).collect();
     let label = super::normalise::clean_label(text.strip_prefix('@')?);
-    is_valid_label(&label).then(|| InlineContent::Mention {
-        props: MentionProps {
-            entity,
-            id: id.to_ascii_lowercase(),
-            label,
-        },
+    is_valid_label(&label).then_some(InlineContent::Mention {
+        props: MentionProps { entity, id, label },
     })
 }
 

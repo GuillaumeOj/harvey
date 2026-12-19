@@ -89,7 +89,7 @@ fn inline() -> impl Strategy<Value = Value> {
             "content": [{ "type": "text", "text": w, "styles": {} }]
         })),
         1 => "[A-Za-zé]{1,8}".prop_map(|l| json!({ "type": "mention", "props": {
-            "entity": "company", "id": "0b7e5c1a-0000-4000-8000-00000000000b", "label": l
+            "entity": "company", "id": "0b7e5c1a-0000-7000-8000-00000000000b", "label": l
         } })),
     ];
     prop::collection::vec(item, 1..5).prop_map(|items| {

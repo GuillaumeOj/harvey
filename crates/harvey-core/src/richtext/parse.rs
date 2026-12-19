@@ -309,13 +309,11 @@ pub(super) fn is_valid_language(language: &str) -> bool {
         })
 }
 
-/// A UUID in hyphenated text, any case.
-pub(super) fn is_uuid(s: &str) -> bool {
-    s.len() == 36
-        && s.bytes().enumerate().all(|(i, b)| match i {
-            8 | 13 | 18 | 23 => b == b'-',
-            _ => b.is_ascii_hexdigit(),
-        })
+/// The canonical (lower-case) text of an entity id: a UUIDv7 in hyphenated text, any case. Anything else, a v4
+/// included, can never point at an entity.
+pub(super) fn canonical_id(s: &str) -> Option<String> {
+    let lower = s.to_ascii_lowercase();
+    lower.parse::<crate::Id>().is_ok().then_some(lower)
 }
 
 fn text_block_props(p: &Map<String, Value>) -> Result<TextBlockProps, E> {
@@ -415,9 +413,8 @@ fn inline(v: &Value) -> Result<InlineContent, E> {
             let id = p
                 .get("id")
                 .and_then(Value::as_str)
-                .filter(|id| is_uuid(id))
-                .ok_or(E::INVALID_MENTION)?
-                .to_ascii_lowercase();
+                .and_then(canonical_id)
+                .ok_or(E::INVALID_MENTION)?;
             let label = p
                 .get("label")
                 .and_then(Value::as_str)

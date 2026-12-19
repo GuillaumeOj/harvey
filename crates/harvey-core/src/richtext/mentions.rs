@@ -199,12 +199,11 @@ pub fn mentions(doc: &Document) -> Vec<MentionTarget> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for_each_inline(&doc.0, &mut |item| {
-        if let InlineContent::Mention { props } = item
-            && let Ok(id) = props.id.parse::<Id>()
-        {
+        if let InlineContent::Mention { props } = item {
             let target = MentionTarget {
                 entity: props.entity,
-                id,
+                // Validated as a canonical `Id` when the document was parsed.
+                id: props.id.parse().expect("a validated mention id"),
             };
             if seen.insert(target) {
                 out.push(target);
@@ -256,7 +255,9 @@ impl RichText {
     /// snapshot, and the plain text is derived again. Returns whether anything changed.
     ///
     /// Whoever hard-deletes an entity calls it on each rich-text column that mentions it, inside the delete
-    /// transaction (see `docs/architecture.md`, « Hard delete and mentions »).
+    /// transaction (see `docs/architecture.md`, « Hard delete and mentions »). The document can grow by at most
+    /// about 16 bytes per mention, which the 2× headroom of [`RichText::from_column`] absorbs: a hard delete never
+    /// fails on size.
     pub fn redact_mention(&mut self, target: MentionTarget) -> bool {
         let mut changed = false;
         for_each_inline_mut(&mut self.document.0, &mut |item| {

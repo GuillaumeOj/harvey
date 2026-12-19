@@ -218,6 +218,8 @@ entity type). When an entity is **hard-deleted** (FR-08) its label must not surv
 - **Registering a source**: implement `MentionSource` next to the entity repository, then add one line in
   `harvey-app` `startup::mention_registry()`: `registry.register(Arc::new(PersonMentionSource));`. A second source
   for the same entity panics at startup. Until then the entity resolves to `unknown` and the UI shows the snapshot.
+- **Size**: the label grows by at most about 16 bytes per mention. `from_column` reads back up to twice
+  `MAX_JSON_BYTES`, so a hard delete never fails on size.
 - Nothing in this path logs a label or an id.
 
 ## IPC (`harvey-app`)

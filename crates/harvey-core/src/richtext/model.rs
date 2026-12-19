@@ -603,7 +603,7 @@ impl MentionEntity {
 pub struct MentionProps {
     /// The entity type.
     pub entity: MentionEntity,
-    /// The entity id, a UUID in lower-case hyphenated text.
+    /// The entity id, a UUIDv7 in lower-case hyphenated text.
     pub id: String,
     /// The label shown, 1–200 chars.
     pub label: String,
