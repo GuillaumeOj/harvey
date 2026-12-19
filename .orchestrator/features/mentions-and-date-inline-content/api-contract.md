@@ -10,7 +10,7 @@ Contracts between back and front, and with the entity issues (#54, #55, #70, #58
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]   // Debug by hand: the entity only, never the id
 pub struct MentionTarget { pub entity: MentionEntity, pub id: Id }
 
-pub fn mentions(doc: &Document) -> Vec<MentionTarget>;          // deduplicated, first-seen order
+pub fn mentions(doc: &Document) -> Vec<MentionTarget>;          // deduplicated, first-seen order; skips ids that are not UUIDv7
 impl RichText { pub fn mentions(&self) -> Vec<MentionTarget>; }
 
 /// The current label of a found entity. Debug redacted.
@@ -90,12 +90,13 @@ type MentionCandidate = {
   archived: boolean;
 };
 type Resolved = { label: string; archived: boolean } | "deleted";
+// `limit` applies after ordering: with `includeArchived`, live candidates come first, then archived ones.
 type SearchOptions = { includeArchived: boolean; limit: number; signal: AbortSignal };
 
 interface MentionProvider {
   /** Types that can be searched. A type not listed is hidden from the menu. */
   readonly types: readonly MentionEntity[];
-  /** Candidates of `types` for `query` (≥ 1 char). Rejects per call; the menu shows the error on those groups only. */
+  /** Candidates of `types` for `query` (≥ 1 char). The menu always passes one type per call, so a rejection marks that group only. */
   search(query: string, types: readonly MentionEntity[], opts: SearchOptions): Promise<MentionCandidate[]>;
   /** Current state of `targets`. A key missing from the map = unknown → snapshot label. */
   resolve(targets: readonly MentionTarget[]): Promise<Map<MentionKey, Resolved>>;
@@ -133,8 +134,11 @@ once, in the module that owns the entity's queries.
 - Query key per chip: `[entity, "mention", id]` (root = the entity name, so `entity_changed` refetches it through
   `rootsFor` from #36 with no change there).
 - `useMentionResolution(target): { status: "pending" | "unknown" | "present" | "deleted"; label?: string; archived?: boolean }`.
-  The batcher collects the keys requested in one tick and makes one `provider.resolve`, then fills each key.
-  `staleTime: Infinity`.
+  The batcher collects the keys requested in one tick and makes one `provider.resolve` (several if more than
+  `MAX_RESOLVE_TARGETS` keys), then fills each key. An id that is not a lowercase UUIDv7 is `unknown` without a call.
+  `staleTime: Infinity`, `retry: false`.
+- The entity part of the key must be the `entity` of the `entity_changed` event of that entity's backend; if a backend
+  uses another name, it adds `DERIVED[name] = [entity]` (`ui/src/lib/query/entityEvents.ts`).
 
 ## 5. Editor integration
 
@@ -145,5 +149,5 @@ once, in the module that owns the entity's queries.
 - Opening: `openMention(target)` → `openLink(\`harvey://${entity}/${id}\`)` (`ui/src/lib/open-link.ts`, stub until #48).
   #48 routes `harvey` links internally: `person` → `/personnes/$id`, `company` → `/societes/$id`, `matter` → `/dossiers/$id`.
 - Dates: `ui/src/components/editor/mentions/dates.ts` builds on `ui/src/lib/format.ts` (`LocalDate`,
-  `todayLocalDate`, `startOfWeek`, `formatDate`, `WEEK_STARTS_ON`): `today()`, `tomorrow()`, `nextMonday()`,
-  `addDays(d, n)`, `monthGrid(year, month)` (weeks Monday-first), `frenchMonthName(m)`, `longDateLabel(d)`.
+  `todayLocalDate`, `startOfWeek`, `addDays`, `formatDate`, `WEEK_STARTS_ON`): `today()`, `tomorrow()`, `nextMonday()`,
+  `monthGrid(year, month)` (weeks Monday-first), `frenchMonthName(m)`, `longDateLabel(d)`.

@@ -34,8 +34,10 @@ acceptance criterion, not a gap.
 1. **`MentionTarget { entity: MentionEntity, id: Id }`**, in `richtext/mentions.rs`, serde + specta, `Hash`/`Eq`.
    `MentionEntity` (from #49) gains `Deserialize`, `Hash` and `Eq` if it lacks them. Nothing else in the #49 model changes.
 2. **`richtext::mentions(&Document) -> Vec<MentionTarget>`**: walks every block, nested children, table cells and
-   inline runs, and returns each target once, in first-seen order. Ids are already valid UUIDs (validated by #49);
-   an unparsable one cannot occur in a `Document`, and the function never panics. It is also on `RichText`
+   inline runs, and returns each target once, in first-seen order. #49 validates a mention `id` as any UUID
+   (any case, any version), but `Id` (`harvey-db`) is a lowercase UUIDv7. A mention whose id does not parse as an `Id`
+   (a v4 UUID in an MCP or test document) names no Harvey row: `mentions` **skips** it (it stays in the document with its
+   snapshot label) and never panics. It is also on `RichText`
    (`RichText::mentions()`).
 3. **Resolution**: `enum Resolution { Present { label: String, archived: bool }, Deleted, Unknown }`, serde-tagged
    `status`. `Unknown` = no source is registered for that entity type (the UI shows the snapshot). `Deleted` = a
@@ -46,7 +48,7 @@ acceptance criterion, not a gap.
    (`resolve(&Ctx, &[MentionTarget]) -> Result<Vec<Resolution>, CoreError>`, output aligned with the input,
    duplicates allowed). `MentionRegistry` implements `MentionResolver` by grouping the targets per entity, calling
    each registered source **once**, and mapping. It registers at most one source per entity; a second one is a
-   programming error (panic at startup in debug, documented). The registry is built in `harvey-app`'s `AppState` and is
+   programming error (`register` panics, at startup; documented). The registry is built in `harvey-app`'s `AppState` and is
    **empty in M1**. #54 / #55 / #70 register `PersonMentionSource` etc. next to their repositories.
 5. **Limits**: at most 1 000 targets per call, otherwise
    `Validation { field: "targets", key: "mention.too_many_targets" }`. No logging of labels or ids. A source error
@@ -66,8 +68,9 @@ acceptance criterion, not a gap.
 
 8. **Inline content specs** `mention` (props `entity`, `id`, `label`) and `date` (prop `date`), atoms (not editable
    inside, deleted as one character, selectable with a node selection). The default `harveySchema` now includes both, so
-   every editor accepts every document #49 accepts. The `data-*` attributes they write are registered as internal paste
-   attributes (copy/paste inside Harvey keeps chips). External HTML never creates a chip. The load-time sanitiser
+   every editor accepts every document #49 accepts. Their props' `data-*` attributes are registered as internal paste
+   attributes by `createHarveySchema` already; `internalAttributes` is only for attributes a spec writes beyond its props
+   (copy/paste inside Harvey keeps chips). External HTML never creates a chip. The load-time sanitiser
    turns an invalid mention (unknown entity, bad UUID, empty label) into text `@label`, and drops an invalid date. Rust
    stays the authority.
 9. **Suggestion menu** on `@` (BlockNote `SuggestionMenuController`, trigger `@`):
@@ -122,8 +125,12 @@ acceptance criterion, not a gap.
     (`createFakeMentionProvider(fixtures)`) ships for tests and stories.
 17. **Resolution cache**: each chip reads TanStack Query key `[entity, "mention", id]`, so `entity_changed` on
     `person` refetches every person chip with no new invalidation code. A small batcher collects the keys asked for in
-    the same tick and makes **one** `resolve` call. `staleTime: Infinity` (events drive freshness), no retry storm (Query
-    defaults), errors → snapshot. The batcher is per `QueryClient`.
+    the same tick and makes **one** `resolve` call. `staleTime: Infinity` (events drive freshness), `retry: false` (the Query default of 3 retries would
+    re-send the whole batch), errors → snapshot. The batcher is per `QueryClient`, splits a batch into calls of at most
+    `MAX_RESOLVE_TARGETS` (1 000) targets, and answers `unknown` without a call for an id that is not a lowercase UUIDv7
+    (one such id would make `mention_resolve` reject the whole call). The mention entity names must equal the
+    `entity_changed` entity names of #54 / #55 / #70; if one differs, that issue adds it to `DERIVED`
+    (`ui/src/lib/query/entityEvents.ts`).
 18. **No content in logs**: no `console.*` of queries, labels, ids or dates anywhere in `mentions/`; a test spies on
     `console` across search errors, resolve errors and insertion.
 

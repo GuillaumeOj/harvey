@@ -97,7 +97,7 @@ inserts tomorrow. Each entry shows its resolved `jj/mm/aaaa`, computed when the 
 - Keyboard: arrows ±1 day / ±1 week; `Début`/`Fin` Monday / Sunday of the week; `PageUp`/`PageDown` previous / next month
   (same day, clamped: 31 oct → 30 nov); `Shift+PageUp/PageDown` year; `↩` or `Espace` picks (insert, or update the chip in
   place, one undo step) and closes; `Échap` closes with no change and returns focus to the editor (a new date keeps its
-  `@query` as text); `Tab` goes grid → quick choices → previous → next, then leaves and closes. Click outside closes.
+  `@query` as text); `Tab` follows the visual order: previous → next → grid → quick choices, then leaves and closes. Click outside closes.
 - Editing an existing chip: click it, or `↩` on the node-selected chip, edit mode only. It opens on the chip's month with
   its day selected and focused. Read-only and disabled editors: no popover.
 - Reduced motion: no animation at all.
@@ -110,7 +110,7 @@ inserts tomorrow. Each entry shows its resolved `jj/mm/aaaa`, computed when the 
 - **Hover**: darker tint + underline, pointer. Tooltip after 400 ms above the chip (flips below): « Personne » /
   « Société » / « Dossier », + « · archivé ». The same tooltip shows on keyboard focus. It is `aria-hidden` (the type is
   already in the accessible name).
-- **Focused** (node selection): `←`/`→` enter the atom; 2 px ring, 2 px offset. `↩` opens the entity. `Backspace`/`Delete`
+- **Focused** (node selection): `←`/`→` move the caret to either side of the chip (nothing is editable inside it); 2 px ring, 2 px offset. `↩` opens the entity. `Backspace`/`Delete`
   removes it as one character.
 - **Archived**: `archive` icon, neutral grey fill, secondary text. Still opens.
 - **Élément supprimé**: dashed outline, italic, no icon, no fill. Not a link (no `role="link"`, no pointer, no tooltip,
@@ -147,7 +147,7 @@ row, two messages less than 150 ms apart: only the last is spoken.
 | Menu opens, results ready | « Mention, 5 suggestions » (once; not on each keystroke) |
 | Active option | « Jean Dupont, Personne, 1 sur 5 » (counts run across groups: `aria-posinset` / `aria-setsize`); subtitle as `aria-description` |
 | Archived option | « Jacques Dupont, Personne, archivé, 2 sur 5 » |
-| Date entry | « Demain, dimanche 20 décembre 2026, Date, 2 sur 3 » |
+| Date entry | « Demain, dimanche 20 décembre 2026, Date, 2 sur 4 » |
 | Results settle | « 4 résultats » (debounced 400 ms; nothing while loading) |
 | No result / group failing | « Aucun résultat » / « Recherche indisponible : Sociétés » |
 | Archived toggled | « Archivés inclus » / « Archivés exclus », then the new count |
