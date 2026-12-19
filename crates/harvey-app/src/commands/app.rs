@@ -1,9 +1,10 @@
 //! `app_info`: the IPC round-trip sample. No paths, no user data.
 
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, State, WebviewWindow};
 
 use crate::error::AppError;
+use crate::quit::QuitHold;
 
 /// Which data the app touches: `Dev` for the `.dev` bundle identifier, `Release` otherwise. It names the data set,
 /// not the cargo profile (a release build of the dev bundle is still `Dev`).
@@ -64,6 +65,36 @@ pub fn app_quit(app: AppHandle) -> Result<(), AppError> {
     app.exit(0);
     Ok(())
 }
+
+/// A window flushed its editors after `QuitRequested { token }`. The app exits when every window answered; an
+/// unknown token (a late answer, a second quit) is ignored.
+#[tauri::command]
+#[specta::specta]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri passes injected arguments by value"
+)]
+pub fn app_quit_ready(
+    app: AppHandle,
+    window: WebviewWindow,
+    quit: State<'_, QuitHold>,
+    token: u32,
+) -> Result<(), AppError> {
+    if quit.ready(token, window.label()) {
+        app.exit(0);
+    }
+    Ok(())
+}
+
+super::alias::window_alias!(
+    settings,
+    app_quit_ready(
+        app: AppHandle,
+        window: WebviewWindow,
+        quit: State<'_, QuitHold>,
+        token: u32,
+    ) -> Result<(), AppError>
+);
 
 #[cfg(test)]
 mod tests {

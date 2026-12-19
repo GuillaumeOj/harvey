@@ -21,6 +21,7 @@ pub mod error;
 pub mod events;
 pub mod menu;
 pub mod navigation;
+pub mod quit;
 pub mod settings_window;
 pub mod startup;
 
@@ -83,6 +84,7 @@ pub fn run() {
         .setup(move |app| {
             specta.mount_events(app);
             app.manage(settings_window::ExitGuard::default());
+            app.manage(quit::QuitHold::default());
             menu::install(app.handle())?;
             if let Some((data_dir, local_dir)) = data_dir {
                 spawn_boot(app.handle().clone(), data_dir, local_dir);
@@ -96,7 +98,8 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// Closing the settings window never quits (spec decision 13), and a Dock click brings `main` back.
+/// Closing the settings window never quits (spec decision 13), a Dock click brings `main` back, and a user-initiated
+/// quit waits for the windows to flush their editors ([`quit::QuitHold`]).
 fn on_run_event(app: &AppHandle, event: RunEvent) {
     match event {
         RunEvent::ExitRequested { code, api, .. }
@@ -106,6 +109,19 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
         {
             api.prevent_exit();
         }
+        // An explicit code (`app_quit`, the hold's own `exit(0)`) exits at once.
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } => {
+            let windows = app.webview_windows().into_keys();
+            match app.state::<quit::QuitHold>().request(windows) {
+                quit::QuitDecision::Hold { token } => {
+                    api.prevent_exit();
+                    hold_quit(app, token);
+                }
+                quit::QuitDecision::Exit => {}
+            }
+        }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => {
             if let Err(e) = show_main_window(app) {
@@ -114,6 +130,20 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
         }
         _ => {}
     }
+}
+
+/// Asks every window to flush, and exits after [`quit::HOLD`] if some never answer.
+fn hold_quit(app: &AppHandle, token: u32) {
+    if (quit::QuitRequested { token }).emit(app).is_err() {
+        tracing::warn!("quit_requested could not be emitted");
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(quit::HOLD).await;
+        if app.state::<quit::QuitHold>().expired(token) {
+            app.exit(0);
+        }
+    });
 }
 
 /// Brings `main` to the front, building it again if it was closed. Only the macOS Dock click (`RunEvent::Reopen`)
