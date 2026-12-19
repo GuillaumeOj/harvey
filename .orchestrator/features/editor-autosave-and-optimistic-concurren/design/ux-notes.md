@@ -8,7 +8,7 @@ No low-fi frame was drawn: the layout is simple enough to be fully specified her
 ## 1. Save status: states
 
 One text slot, always the same height (reserved, so nothing shifts). Icon (lucide, 14) **and** text, never colour alone.
-Text style `corps-petit` (12), colour `--texte-secondaire` for the quiet states, `--texte-principal` for the two that
+Text style `etiquette` (12/16), colour `--texte-secondaire` for the quiet states, `--texte-principal` for the two that
 ask for attention (the icon carries the status colour; status colours are not used as text, contrast is not guaranteed).
 
 | State | Text | Icon (colour) | Visible when | Leaves when |
@@ -37,8 +37,9 @@ ask for attention (the icon carries the status colour; status colours are not us
 - **Compact** (time-entry description): in a one-line row directly **under the frame, right-aligned**; the row is
   always reserved (`--espace-4` high + `--espace-2` gap above) so it never moves the form. The #50 paste notice stays
   left-aligned in the same row; if both are present and the width is short, the status keeps priority and the paste
-  notice wraps below. The form's own error message (`aria-describedby`) stays left-aligned below this row only when
-  there is no status; with both, the error comes first (left), the status right, same row.
+  notice wraps below. The form's own error message (`aria-describedby`) always sits left-aligned in this same row,
+  status or not (the status, when there is one, on the right): moving it between rows as the status comes and fades
+  would shift the form.
 - **Document** (notes): in a reserved row **above the first block, right-aligned to the column edge** (not in the
   gutter), `--espace-2` above the title. It scrolls with the page (it is about the whole document, not the caret).
   The side menu and the caret never collide with it.
