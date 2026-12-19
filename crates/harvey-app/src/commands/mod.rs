@@ -5,6 +5,7 @@ mod alias;
 mod app;
 mod names;
 mod reference;
+mod rich_text;
 mod settings;
 mod settings_window;
 mod startup;
@@ -28,6 +29,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             .commands(collect_commands![
                 app::app_info,
                 app::app_quit,
+                app::app_quit_ready,
+                app::settings__app_quit_ready,
+                rich_text::rich_text_rebase,
+                rich_text::rich_text_to_markdown,
                 startup::app_ready,
                 settings::settings_get,
                 settings::settings_update,
@@ -46,7 +51,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             .events(collect_events![
                 crate::events::EntityChanged,
                 crate::events::MenuAction,
-                crate::events::MaintenanceChanged
+                crate::events::MaintenanceChanged,
+                crate::quit::QuitRequested
             ]),
     )
 }
@@ -187,6 +193,12 @@ mod tests {
             "export type RefValue = ",
             "export type RefCreate = ",
             "export type RefPatch = ",
+            "appQuitReady: ",
+            "settingsAppQuitReady: ",
+            "richTextRebase: ",
+            "richTextToMarkdown: ",
+            "export type RebaseOutcome = ",
+            "quitRequested: makeEvent<QuitRequested, QuitRequested>(\"quit-requested\")",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

@@ -21,6 +21,7 @@ pub mod error;
 pub mod events;
 pub mod menu;
 pub mod navigation;
+pub mod quit;
 pub mod settings_window;
 pub mod startup;
 
@@ -83,6 +84,7 @@ pub fn run() {
         .setup(move |app| {
             specta.mount_events(app);
             app.manage(settings_window::ExitGuard::default());
+            app.manage(quit::QuitHold::default());
             menu::install(app.handle())?;
             if let Some((data_dir, local_dir)) = data_dir {
                 spawn_boot(app.handle().clone(), data_dir, local_dir);
@@ -96,7 +98,8 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// Closing the settings window never quits (spec decision 13), and a Dock click brings `main` back.
+/// Closing the settings window never quits (spec decision 13), a Dock click brings `main` back, and a user-initiated
+/// quit waits for the windows to flush their editors ([`quit::QuitHold`]).
 fn on_run_event(app: &AppHandle, event: RunEvent) {
     match event {
         RunEvent::ExitRequested { code, api, .. }
@@ -106,6 +109,19 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
         {
             api.prevent_exit();
         }
+        // An explicit code (`app_quit`, the hold's own `exit(0)`) exits at once.
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } => {
+            let windows = app.webview_windows().into_keys();
+            match app.state::<quit::QuitHold>().request(windows) {
+                quit::QuitDecision::Hold { token } => {
+                    api.prevent_exit();
+                    hold_quit(app, token);
+                }
+                quit::QuitDecision::Exit => {}
+            }
+        }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => {
             if let Err(e) = show_main_window(app) {
@@ -113,6 +129,49 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
             }
         }
         _ => {}
+    }
+}
+
+/// Asks every window to flush, and exits after [`quit::HOLD`] if some never answer.
+fn hold_quit<R: Runtime>(app: &AppHandle<R>, token: u32) {
+    if (quit::QuitRequested { token }).emit(app).is_err() {
+        tracing::warn!("quit_requested could not be emitted");
+    }
+    spawn_hold_timer(app, token);
+}
+
+/// Asks `window` (alone) to flush before it closes, and closes it after [`quit::HOLD`] if it never answers.
+fn hold_close<R: Runtime>(app: &AppHandle<R>, window: &str, token: u32) {
+    if (quit::QuitRequested { token })
+        .emit_to(app, window)
+        .is_err()
+    {
+        tracing::warn!("quit_requested could not be emitted");
+    }
+    spawn_hold_timer(app, token);
+}
+
+fn spawn_hold_timer<R: Runtime>(app: &AppHandle<R>, token: u32) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(quit::HOLD).await;
+        if let Some(target) = app.state::<quit::QuitHold>().expired(token) {
+            finish_hold(&app, target);
+        }
+    });
+}
+
+/// The hold is over: exit the app, or destroy the window (a destroy skips `CloseRequested`, so no second hold).
+pub(crate) fn finish_hold<R: Runtime>(app: &AppHandle<R>, target: quit::Target) {
+    match target {
+        quit::Target::App => app.exit(0),
+        quit::Target::Window(label) => {
+            if let Some(window) = app.get_webview_window(&label)
+                && window.destroy().is_err()
+            {
+                tracing::warn!("a window could not be closed after the flush");
+            }
+        }
     }
 }
 
@@ -203,7 +262,19 @@ fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .find(|window| window.label == MAIN_WINDOW)
         .ok_or(tauri::Error::WindowNotFound)?
         .clone();
-    guarded_window(app, &config)?.build()?;
+    let window = guarded_window(app, &config)?.build()?;
+    // The close button destroys the window (the app may keep running for the settings window): flush the editors
+    // first, like a quit.
+    let handle = app.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event
+            && let quit::QuitDecision::Hold { token } =
+                handle.state::<quit::QuitHold>().request_close(MAIN_WINDOW)
+        {
+            api.prevent_close();
+            hold_close(&handle, MAIN_WINDOW, token);
+        }
+    });
     Ok(())
 }
 
