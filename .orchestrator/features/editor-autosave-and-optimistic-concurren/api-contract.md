@@ -16,7 +16,7 @@ Every update that touches a rich-text field:
 pub struct Patch { /* private */ }
 impl Patch {
     pub fn new() -> Self;
-    pub fn set(self, column: &'static str, value: impl Into<PatchValue>) -> Self; // `[a-z_]+`, else Validation
+    pub fn set(self, column: &'static str, value: impl Into<PatchValue>) -> Self; // `[a-z_]+` and not `id` / `updated_at` / `updated_by` / `created_*`: checked by `update_if_unmodified`, else Validation
     pub fn rich_text(self, stem: &'static str, value: &RichText) -> Self;        // <stem>_json, <stem>_text
 }
 pub enum PatchValue { Null, Text(String), Integer(i64), Instant(UtcInstant), Bool(bool) }
@@ -30,7 +30,10 @@ pub async fn update_if_unmodified(
 ) -> Result<UtcInstant, CoreError>; // the new updated_at = touch(tx.now(), expected_updated_at)
 ```
 
-`Patch` with no column is allowed (a pure version bump). The `NotFound` entity is the table name.
+The builder methods are infallible (they return `Self`): an invalid column or stem is remembered and reported as
+`Validation` by `update_if_unmodified`, before any SQL runs. A column that the helper sets itself (`updated_at`,
+`updated_by`) is rejected, it would produce a duplicate assignment. `Patch` with no column is allowed (a pure version
+bump). The `NotFound` entity is the table name.
 
 ## 2. Commands (`harvey-app`, main capability, bindings regenerated)
 
@@ -49,7 +52,9 @@ Event `QuitRequested { token: number }` — emitted to every webview when the us
 Rebase semantics (Rust is the reference):
 `same` ⇔ `latest` and `local` have the same content (ids ignored, trailing empty paragraphs ignored);
 `rebased` ⇔ `is_append_of(base, latest) = Some(blocks)` and `local.append(blocks)` fits the limits; `appended` =
-`blocks.len()`; otherwise `reload`. `same` is checked first.
+`blocks.len()` (0 = only another field of the record changed: the hook saves silently, no notice); otherwise
+`reload`. `same` is checked first. The hook also calls it with `local = <document of a save whose answer was lost>`
+to recognise its own save (spec §3.8).
 
 ## 3. UI hook (`ui/src/components/editor/autosave/`)
 
@@ -96,6 +101,7 @@ function useRichTextAutosave(options: AutosaveOptions): Autosave;
 Save/fetch rejections are `IpcError` carrying an `AppError` (`ui/src/lib/ipc.ts`). `storage` and `maintenance` → retry;
 `conflict` → conflict path; `not_found` → deleted; anything else → `failed`.
 
-Components: `SaveStatus` (`status` → French text, per design) and `AutosaveNotice` (`notice`, `onCopy`,
+Components: `SaveStatus` (`status` → French text, per design; it owns the display timers of `design/ux-notes.md` §1:
+300 ms before « Enregistrement… », ≥ 600 ms once shown, 3 s / 5 s fades, announcements on offline / failed transitions) and `AutosaveNotice` (`notice`, `onCopy`,
 `onDismiss`), both in the same folder. A process-wide flush registry (`flushAll()`) is what the `QuitRequested` and
 `pagehide` listeners call; the listener is installed once at app start in each window.

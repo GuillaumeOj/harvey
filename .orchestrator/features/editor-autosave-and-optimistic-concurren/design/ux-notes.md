@@ -50,8 +50,8 @@ ask for attention (the icon carries the status colour; status colours are not us
 ## 3. The three notices
 
 Shape (one component, three tones): `--statut-<ton>-fond` background, 1 px `--statut-<ton>` border, `--rayon-moyen`,
-padding `--espace-2` / `--espace-3`, icon 16 in `--statut-<ton>` at the start, text `corps` (compact) / `corps` (document,
-UI font: notices are chrome, not content) in `--texte-principal`, actions and close at the end. One notice at a time,
+padding `--espace-2` / `--espace-3`, icon 16 in `--statut-<ton>` at the start, text `corps` in both variants (UI font:
+notices are chrome, not content) in `--texte-principal`, actions and close at the end. One notice at a time,
 priority **deleted > reloaded > rebased**; a lower one arriving while a higher one is shown is dropped (rebased is
 informational only). A second `reloaded` replaces the first and « Copier ma version » then copies the newest local
 version. Same family as the #50 paste notice but with a box, because it has actions.
@@ -85,7 +85,9 @@ version. Same family as the #50 paste notice but with a box, because it has acti
 
 ## 4. VoiceOver
 
-Use the editor's single hidden polite live region (`announcer.ts`). The visible status and notice elements are **not**
+Use the hidden live regions of `announcer.ts`: the polite one, plus a second **assertive** one that this feature adds (today's
+`createAnnouncer` is polite-only and owned by each editor; it gains a `politeness` option and the notices get it through
+the editor's announcer, so no new global region appears). The visible status and notice elements are **not**
 live regions themselves (avoids double reading). No document content is ever announced.
 
 | Event | Announced | Politeness |
