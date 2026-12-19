@@ -8,7 +8,7 @@ No low-fi frame was drawn: the layout is simple enough to be fully specified her
 ## 1. Save status: states
 
 One text slot, always the same height (reserved, so nothing shifts). Icon (lucide, 14) **and** text, never colour alone.
-Text style `corps-petit` (12), colour `--texte-secondaire` for the quiet states, `--texte-principal` for the two that
+Text style `etiquette` (12/16), colour `--texte-secondaire` for the quiet states, `--texte-principal` for the two that
 ask for attention (the icon carries the status colour; status colours are not used as text, contrast is not guaranteed).
 
 | State | Text | Icon (colour) | Visible when | Leaves when |
