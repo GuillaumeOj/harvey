@@ -7,7 +7,7 @@ Contracts between back and front, and with the entity issues (#54, #55, #70, #58
 
 ```rust
 // richtext/mentions.rs, re-exported from richtext
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize, specta::Type)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]   // Debug by hand: the entity only, never the id
 pub struct MentionTarget { pub entity: MentionEntity, pub id: Id }
 
 pub fn mentions(doc: &Document) -> Vec<MentionTarget>;          // deduplicated, first-seen order
