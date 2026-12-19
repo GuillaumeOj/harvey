@@ -245,12 +245,75 @@ impl RichText {
         let base = &base.document.0[..content_len(&base.document.0)];
         let candidate = &candidate.document.0;
         if candidate.len() < base.len()
-            || !base.iter().zip(candidate).all(|(a, b)| same_content(a, b))
+            || !base.iter().zip(candidate).all(|(a, b)| same_block(a, b))
         {
             return None;
         }
         let rest = &candidate[base.len()..];
         Some(rest[..content_len(rest)].to_vec())
+    }
+
+    /// Whether both documents hold the same content: block ids and trailing empty paragraphs are ignored.
+    pub fn same_content(&self, other: &Self) -> bool {
+        let (a, b) = (
+            &self.document.0[..content_len(&self.document.0)],
+            &other.document.0[..content_len(&other.document.0)],
+        );
+        a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_block(a, b))
+    }
+}
+
+/// What to do with the local document after a stale save (`conflict.stale`): the outcome of [`rebase`].
+///
+/// `Debug` prints counts only, like [`RichText`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum Rebase {
+    /// The stored document already has the local content (our own save landed): adopt its `updated_at`, nothing to
+    /// save.
+    Same,
+    /// The stored document is the base with blocks appended elsewhere (MCP `append_to_note`, say): `document` is the
+    /// local one with those blocks after it, to be saved against the stored `updated_at`.
+    Rebased {
+        /// The local document followed by the appended blocks (ids that collide with local ones reassigned). The
+        /// local document unchanged when nothing was appended (only another field of the record changed).
+        document: RichText,
+        /// The number of top-level blocks appended; 0 when only another field changed.
+        appended: usize,
+    },
+    /// Anything else (a remote edit or removal, or an append that would exceed the size limits): load the stored
+    /// document and keep the local one for the user to copy.
+    Reload,
+}
+
+/// Decides how a stale local document meets the stored one (FR-43, #52).
+///
+/// `base` is the document the server last confirmed to this editor, `local` the editor's document, `latest` the one
+/// now stored. [`Rebase::Same`] is checked first (`latest` has the content of `local`); then [`Rebase::Rebased`]
+/// when `latest` is `base` with blocks appended ([`RichText::is_append_of`]) and [`RichText::append`] accepts them
+/// after `local`; otherwise [`Rebase::Reload`].
+pub fn rebase(base: &RichText, local: &RichText, latest: &RichText) -> Rebase {
+    if local.same_content(latest) {
+        return Rebase::Same;
+    }
+    let Some(blocks) = RichText::is_append_of(base, latest) else {
+        return Rebase::Reload;
+    };
+    if blocks.is_empty() {
+        return Rebase::Rebased {
+            document: local.clone(),
+            appended: 0,
+        };
+    }
+    let appended = blocks.len();
+    // `append` reads only the other document's blocks: its text is not needed.
+    let added = RichText {
+        document: Document(blocks),
+        text: String::new(),
+    };
+    let mut document = local.clone();
+    match document.append(&added) {
+        Ok(()) => Rebase::Rebased { document, appended },
+        Err(_) => Rebase::Reload,
     }
 }
 
@@ -305,13 +368,13 @@ fn collect_ids(blocks: &[Block], seen: &mut HashSet<String>) {
 }
 
 /// Equality with ids ignored.
-fn same_content(a: &Block, b: &Block) -> bool {
+fn same_block(a: &Block, b: &Block) -> bool {
     a.kind == b.kind
         && a.children.len() == b.children.len()
         && a.children
             .iter()
             .zip(&b.children)
-            .all(|(a, b)| same_content(a, b))
+            .all(|(a, b)| same_block(a, b))
 }
 
 #[cfg(test)]
