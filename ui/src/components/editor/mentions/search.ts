@@ -5,7 +5,7 @@
  */
 
 import { type GroupState, MAX_PER_GROUP } from "./menu-logic";
-import type { MentionEntity, MentionProvider } from "./provider";
+import type { MentionCandidate, MentionEntity, MentionProvider } from "./provider";
 
 export const SEARCH_DEBOUNCE_MS = 150;
 
@@ -46,12 +46,16 @@ export function createSearchController(
 
   function run() {
     timer = null;
-    const { query, includeArchived } = state;
+    const { includeArchived } = state;
+    // The provider is promised a query of at least one character: no stray spaces around it.
+    const query = state.query.trim();
     const mine = new AbortController();
     controller = mine;
     for (const type of provider.types) {
-      provider
-        .search(query, [type], { includeArchived, limit: MAX_PER_GROUP, signal: mine.signal })
+      // `new Promise` turns a source that throws before returning a promise into a failed group, not a stuck one.
+      new Promise<readonly MentionCandidate[]>((resolve) =>
+        resolve(provider.search(query, [type], { includeArchived, limit: MAX_PER_GROUP, signal: mine.signal })),
+      )
         .then(
           (candidates): GroupState => ({ status: "ready", candidates }),
           (): GroupState => ({ status: "error" }),

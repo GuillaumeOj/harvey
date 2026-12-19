@@ -28,6 +28,28 @@ describe("search controller", () => {
     expect(ctl.getState().groups).toEqual({});
   });
 
+  it("passes the provider a trimmed query", async () => {
+    const provider = spied(createFakeMentionProvider({ candidates }));
+    const ctl = createSearchController(provider);
+    ctl.setQuery("  dup ");
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    expect(provider.search).toHaveBeenCalledWith("dup", ["person"], expect.anything());
+  });
+
+  it("marks a group failed when its source throws before returning a promise", async () => {
+    const provider: MentionProvider = {
+      types: ["person"],
+      search: () => {
+        throw new Error("boom");
+      },
+      resolve: async () => new Map(),
+    };
+    const ctl = createSearchController(provider);
+    ctl.setQuery("dup");
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    expect(ctl.getState().groups).toEqual({ person: { status: "error" } });
+  });
+
   it("marks every group loading at once, then searches after 150 ms, one call per type", async () => {
     const provider = spied(createFakeMentionProvider({ candidates }));
     const ctl = createSearchController(provider);
