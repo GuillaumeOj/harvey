@@ -22,6 +22,7 @@ import {
   type StyleSpec,
 } from "@blocknote/core";
 import { createCalloutBlock } from "./blocks/callout";
+import { MENTION_INTERNAL_ATTRIBUTES } from "./mentions/attributes";
 import { registerInternalAttributes } from "./paste/sanitise";
 
 /**
@@ -169,7 +170,7 @@ export function createHarveySchema<I extends ExtraInlineContentSpecs = Record<ne
 }
 
 /** The schema of this feature: no extra inline content. */
-export const harveySchema = createHarveySchema();
+export const harveySchema = createHarveySchema({ internalAttributes: MENTION_INTERNAL_ATTRIBUTES });
 
 export type HarveySchema = typeof harveySchema;
 export type HarveyEditor = typeof harveySchema.BlockNoteEditor;
