@@ -443,18 +443,8 @@
 
 /* ---- Callout --------------------------------------------------------------------------------------------- */
 
-.harvey-callout {
-  position: relative;
-  display: flex;
-  flex-grow: 1;
-  align-items: flex-start;
-  gap: var(--espace-2);
-  padding: var(--espace-3) var(--espace-4);
-  border: var(--editor-trait-fin) solid var(--callout-trait);
-  border-radius: var(--rayon-moyen);
-  background: var(--callout-fond);
-  color: var(--texte-principal);
-
+.harvey-callout,
+.harvey-autosave-notice {
   &[data-variant="info"] {
     --callout-trait: var(--statut-info);
     --callout-fond: var(--statut-info-fond);
@@ -471,6 +461,19 @@
     --callout-trait: var(--statut-erreur);
     --callout-fond: var(--statut-erreur-fond);
   }
+}
+
+.harvey-callout {
+  position: relative;
+  display: flex;
+  flex-grow: 1;
+  align-items: flex-start;
+  gap: var(--espace-2);
+  padding: var(--espace-3) var(--espace-4);
+  border: var(--editor-trait-fin) solid var(--callout-trait);
+  border-radius: var(--rayon-moyen);
+  background: var(--callout-fond);
+  color: var(--texte-principal);
 }
 
 .harvey-callout-icon {
@@ -604,6 +607,167 @@
   max-width: var(--texte-note-corps-largeur-max);
   margin-inline: auto;
   margin-top: var(--espace-3);
+}
+
+/* ---- Autosave (#52): status row and conflict notice ------------------------------------------------------- */
+
+/* Compact: one row under the frame, the paste notice on the left, the status on the right; never shorter than 16. */
+.harvey-editor-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0 var(--espace-2);
+  min-height: var(--espace-4);
+  margin-top: var(--espace-2);
+
+  & .harvey-notice {
+    margin-top: 0;
+  }
+  & .harvey-save-status {
+    margin-inline-start: auto;
+  }
+}
+
+/* Document: a reserved row above the first block, right-aligned to the column edge. */
+.harvey-editor-status-row {
+  display: flex;
+  justify-content: flex-end;
+  max-width: var(--texte-note-corps-largeur-max);
+  margin-inline: auto;
+  margin-bottom: var(--espace-2);
+}
+
+.harvey-save-status {
+  display: flex;
+  align-items: center;
+  min-height: var(--espace-4);
+  @apply etiquette;
+  color: var(--texte-secondaire);
+  transition: opacity var(--duree) var(--courbe);
+
+  &[data-fading] {
+    opacity: 0;
+  }
+  &[data-state="offline"],
+  &[data-state="failed"] {
+    color: var(--texte-principal);
+  }
+  &[data-state="offline"] svg {
+    color: var(--statut-attention);
+  }
+  &[data-state="conflict_resolved"] svg {
+    color: var(--statut-info);
+  }
+  &[data-state="failed"] svg {
+    color: var(--statut-erreur);
+  }
+}
+
+.harvey-save-status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-1);
+  white-space: nowrap;
+
+  & svg {
+    flex: none;
+  }
+}
+
+/* Compact: under the status row, the field's width. Document: sticky at the top of the scroll area, the column's. */
+.harvey-editor[data-variant="compact"] .harvey-autosave-notice-slot {
+  margin-top: var(--espace-2);
+}
+.harvey-editor[data-variant="document"] .harvey-autosave-notice-slot {
+  position: sticky;
+  top: 0;
+  /* Above in-editor menus (the callout type menu, 10), under the fixed popovers (50). */
+  z-index: 20;
+  max-width: var(--texte-note-corps-largeur-max);
+  margin-inline: auto;
+  margin-bottom: var(--espace-2);
+}
+
+/* The #50 callout box (tones shared with `.harvey-callout` above), with chrome padding. */
+.harvey-autosave-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espace-2);
+  padding: var(--espace-2) var(--espace-2) var(--espace-2) var(--espace-3);
+  border: var(--editor-trait-fin) solid var(--callout-trait);
+  border-radius: var(--rayon-moyen);
+  background: var(--callout-fond);
+  color: var(--texte-principal);
+  @apply corps;
+  /* The actions row's height: 32 with the copy button, 24 with the × alone. */
+  --notice-actions: var(--espace-6);
+
+  &[data-actions] {
+    --notice-actions: var(--coque-controle);
+  }
+}
+
+/* The icon, centred in a slot as tall as the actions row: it lines up with the first text line. */
+.harvey-autosave-notice-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: var(--notice-actions);
+  color: var(--callout-trait);
+}
+
+/* The first line is centred on the actions row. */
+.harvey-autosave-notice-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--espace-1);
+  min-width: 0;
+  padding-top: calc((var(--notice-actions) - 1lh) / 2);
+}
+
+.harvey-autosave-notice-error {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-1);
+
+  & svg {
+    flex: none;
+    color: var(--statut-erreur);
+  }
+}
+
+.harvey-autosave-notice-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--espace-2);
+  height: var(--notice-actions);
+}
+
+/* Both labels in one cell: the button keeps the width of « Copier ma version ». */
+.harvey-autosave-copy {
+  display: inline-grid;
+
+  &[data-copied] {
+    color: var(--texte-secondaire);
+    &:hover {
+      background: var(--surface-surface);
+    }
+  }
+}
+.harvey-autosave-copy-label {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espace-1);
+  visibility: hidden;
+
+  &[data-active] {
+    visibility: visible;
+  }
 }
 
 /* The editor's fallback when BlockNote throws: the note as read-only text, the reason above it. */
