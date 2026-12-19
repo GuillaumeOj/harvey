@@ -5,7 +5,7 @@
  * first, like the Rust parser. Pure, same array back when nothing changes, and it logs nothing (content).
  */
 import { isRealDate } from "@/lib/format";
-import { isObject, type JsonObject } from "../links";
+import { isObject, type JsonObject, mapDocumentInline } from "../links";
 import { isMentionId } from "./ids";
 
 const ENTITIES: readonly unknown[] = ["person", "company", "matter"];
@@ -51,41 +51,7 @@ function sanitizeInline(content: readonly unknown[]): readonly unknown[] {
   return changed ? out : content;
 }
 
-function sanitizeCell(cell: unknown): unknown {
-  if (Array.isArray(cell)) return sanitizeInline(cell);
-  if (isObject(cell) && Array.isArray(cell.content)) {
-    const content = sanitizeInline(cell.content);
-    return content === cell.content ? cell : { ...cell, content };
-  }
-  return cell;
-}
-
-function sanitizeContent(content: unknown): unknown {
-  if (Array.isArray(content)) return sanitizeInline(content);
-  if (isObject(content) && content.type === "tableContent" && Array.isArray(content.rows)) {
-    let changed = false;
-    const rows = content.rows.map((row: unknown) => {
-      if (!isObject(row) || !Array.isArray(row.cells)) return row;
-      const cells = row.cells.map(sanitizeCell);
-      if (cells.every((cell, i) => cell === (row.cells as unknown[])[i])) return row;
-      changed = true;
-      return { ...row, cells };
-    });
-    return changed ? { ...content, rows } : content;
-  }
-  return content;
-}
-
-function sanitizeBlock<T>(block: T): T {
-  if (!isObject(block)) return block;
-  const content = "content" in block ? sanitizeContent(block.content) : block.content;
-  const children = Array.isArray(block.children) ? sanitizeDocumentMentions(block.children) : block.children;
-  if (content === block.content && children === block.children) return block;
-  return { ...block, content, children } as T;
-}
-
 /** `doc` with every invalid mention turned into `@label` and every invalid date dropped; the same array if none. */
 export function sanitizeDocumentMentions<T>(doc: readonly T[]): T[] {
-  const out = doc.map(sanitizeBlock);
-  return out.every((block, i) => block === doc[i]) ? (doc as T[]) : out;
+  return mapDocumentInline(doc, sanitizeInline);
 }
