@@ -162,16 +162,10 @@ impl MentionResolver for MentionRegistry {
                     key: "mention.too_many_targets",
                 });
             }
-            // The distinct ids per entity, in first-seen order.
-            let mut groups: Vec<(MentionEntity, Vec<Id>)> = Vec::new();
+            // The distinct ids per entity.
+            let mut groups: HashMap<MentionEntity, Vec<Id>> = HashMap::new();
             for target in targets {
-                let ids = match groups.iter_mut().find(|(e, _)| *e == target.entity) {
-                    Some((_, ids)) => ids,
-                    None => {
-                        groups.push((target.entity, Vec::new()));
-                        &mut groups.last_mut().expect("just pushed").1
-                    }
-                };
+                let ids = groups.entry(target.entity).or_default();
                 if !ids.contains(&target.id) {
                     ids.push(target.id);
                 }
