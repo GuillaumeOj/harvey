@@ -202,7 +202,11 @@ fn append_over_the_size_limit_reloads() {
 #[test]
 fn same_content_ignores_ids_and_trailing_empty_paragraphs() {
     let a = doc(&[("a", "un"), ("b", "")]);
-    assert!(a.same_content(&doc(&[("z", "un")])));
+    let z = doc(&[("z", "un")]);
+    // Symmetric: the hook also calls `rebase(base, unconfirmed, latest)` to recognise its own landed save.
+    assert!(a.same_content(&z) && z.same_content(&a));
+    assert_eq!(rebase(&RichText::empty(), &z, &a), Rebase::Same);
+    assert_eq!(rebase(&RichText::empty(), &a, &z), Rebase::Same);
     assert!(a.same_content(&a));
     assert!(RichText::empty().same_content(&doc(&[("a", ""), ("b", "")])));
     assert!(!a.same_content(&doc(&[("a", "deux")])));

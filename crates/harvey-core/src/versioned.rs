@@ -39,7 +39,7 @@ use sqlx::{QueryBuilder, Sqlite};
 use crate::richtext::RichText;
 use crate::{CoreError, Id, UtcInstant, WriteTx};
 
-/// The columns the helper sets itself: a [`Patch`] may not name them.
+/// The columns a [`Patch`] may not name: the row's identity and the ones the helper sets itself (`created_*` too).
 const RESERVED: [&str; 3] = ["id", "updated_at", "updated_by"];
 
 /// One bound value of a [`Patch`]. `Debug` prints the variant only, never the value (NFR-02).
@@ -134,7 +134,7 @@ impl Patch {
         Self::default()
     }
 
-    /// Sets `column` (`[a-z_]+`, not `id`, `updated_at` or `updated_by`, once per patch) to `value`.
+    /// Sets `column` (`[a-z_]+`, not `id`, `updated_at`, `updated_by` or `created_*`, once per patch) to `value`.
     #[must_use]
     pub fn set(mut self, column: &'static str, value: impl Into<PatchValue>) -> Self {
         self.columns.push((column.to_owned(), value.into()));
@@ -170,6 +170,7 @@ impl Patch {
         for (i, (column, _)) in self.columns.iter().enumerate() {
             check_name(column, "versioned.column")?;
             if RESERVED.contains(&column.as_str())
+                || column.starts_with("created_")
                 || self.columns[..i].iter().any(|(c, _)| c == column)
             {
                 return Err(CoreError::Validation {
@@ -287,7 +288,7 @@ mod tests {
             Patch::new().set("title; DROP", "x").check(),
             invalid("versioned.column", "validation.name")
         );
-        for reserved in RESERVED {
+        for reserved in RESERVED.into_iter().chain(["created_at", "created_by"]) {
             assert_eq!(
                 Patch::new().set(reserved, "x").check(),
                 invalid("versioned.column", "validation.reserved"),
