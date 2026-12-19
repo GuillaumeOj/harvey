@@ -11,7 +11,7 @@ use super::{
     MentionResolver, MentionSource, MentionTarget, Resolution, mentions,
 };
 use crate::migrate::testing::migrated_to;
-use crate::richtext::{MentionEntity, RichText};
+use crate::richtext::{Block, InlineContent, MentionEntity, RichText};
 use crate::{Actor, CoreError, Ctx, FakeClock, Id, UtcInstant};
 
 async fn ctx() -> (tempfile::TempDir, Ctx) {
@@ -127,6 +127,36 @@ fn extracts_nested_blocks_tables_and_dedups_in_first_seen_order() {
     assert_eq!(rt.mentions(), vec![a, b, c, d]);
     assert_eq!(mentions(rt.document()), vec![a, b, c, d]);
     assert!(RichText::empty().mentions().is_empty());
+}
+
+#[test]
+fn a_hand_built_mention_with_a_non_v7_id_is_skipped() {
+    use crate::richtext::{BlockKind, MentionProps, TextBlockProps};
+    let good = target(MentionEntity::Person);
+    let mut rt = doc(&json!([{ "type": "paragraph", "content": [mention(good, "A")] }]));
+    let mention_of = |id: &str| InlineContent::Mention {
+        props: MentionProps {
+            entity: MentionEntity::Person,
+            id: id.to_owned(),
+            label: "B".to_owned(),
+        },
+    };
+    let block = |content| Block {
+        id: "b".to_owned(),
+        kind: BlockKind::Paragraph {
+            props: TextBlockProps::default(),
+            content,
+        },
+        children: Vec::new(),
+    };
+    let mut document = rt.document().clone();
+    document.0.push(block(vec![
+        mention_of("0b7e5c1a-0000-4000-8000-000000000001"),
+        mention_of("not-an-id"),
+    ]));
+    assert_eq!(mentions(&document), vec![good]);
+    // Redaction never touches them either.
+    assert!(!rt.redact_mention(target(MentionEntity::Person)));
 }
 
 #[test]

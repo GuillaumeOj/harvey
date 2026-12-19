@@ -195,15 +195,19 @@ impl MentionResolver for MentionRegistry {
 }
 
 /// The mentions of `doc`: nested children, toggles and table cells included, each target once, in first-seen order.
+///
+/// A parsed document only holds canonical `Id`s. A hand-built [`Document`] can hold anything in `MentionProps::id`:
+/// a mention whose id is not a canonical `Id` is skipped, never a panic.
 pub fn mentions(doc: &Document) -> Vec<MentionTarget> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for_each_inline(&doc.0, &mut |item| {
-        if let InlineContent::Mention { props } = item {
+        if let InlineContent::Mention { props } = item
+            && let Ok(id) = props.id.parse::<Id>()
+        {
             let target = MentionTarget {
                 entity: props.entity,
-                // Validated as a canonical `Id` when the document was parsed.
-                id: props.id.parse().expect("a validated mention id"),
+                id,
             };
             if seen.insert(target) {
                 out.push(target);
