@@ -43,8 +43,20 @@ building blocks, their tests, and the integration contract those issues follow.
    `expected_updated_at: UtcInstant` field (contract §1).
 3. **Precision.** `updated_at` is `UtcInstant` (ms, `YYYY-MM-DDTHH:MM:SS.sssZ`) from `Clock`, bumped by `touch`. Crossing
    IPC it is an opaque string the UI never parses or compares except for equality.
-4. **Rebase decision in Rust.** New pure function `harvey_core::richtext::rebase(base, local, latest) -> Rebase` and a
-   command `rich_text_rebase({ base, local, latest })`:
+4. **Rebase decision in Rust.** New pure function `harvey_core::richtext::rebase(base, unconfirmed, local, latest) ->
+   Rebase` and a command `rich_text_rebase({ base, unconfirmed, local, latest })`. `unconfirmed` (optional) is the
+   document of a save whose answer the hook never got (lost IPC answer, or a `Storage` error after which the write
+   may still have landed). The rules, in this order:
+   1. `local` has the same content as `latest` → `same`.
+   2. With `unconfirmed`: `unconfirmed` has the same content as `latest` → our save landed: `rebased { local, 0 }`.
+   3. With `unconfirmed`, when `is_append_of(base, unconfirmed)` is `Some` **and** `is_append_of(unconfirmed, latest)`
+      is `Some(blocks)` → our append-shaped save landed and then something was appended:
+      `rebased { local.append(blocks), blocks.len() }`. The first condition stops blocks the user deleted in an
+      unconfirmed save from coming back. (Fixes base `[A]`, save `[A,B]` lands, Claude appends `C` → `[A,B,C]`, not
+      `[A,B,B,C]`.)
+   4. `is_append_of(base, latest)` is `Some(blocks)` → `rebased { local.append(blocks), blocks.len() }`.
+   5. Otherwise, or when an append exceeds the limits → `reload`.
+   After any outcome the hook takes `latest` as the new server-confirmed base and clears `unconfirmed`. The outcomes:
    - `same` — `latest` has the same content as `local` (ids and trailing empty paragraphs ignored, as in
      `api-contract.md` §2): our own save landed (e.g. the IPC answer was lost); adopt `latest.updated_at`, nothing to
      save, no notice.
@@ -82,14 +94,13 @@ building blocks, their tests, and the integration contract those issues follow.
    - Every save sends the last `updated_at` the server returned (or the snapshot's). There is **no force/overwrite
      path**: no API takes "ignore the version".
    - `Storage` or `Maintenance` → status « Hors ligne — nouvel essai… », retry with the **same** document base and
-     version, backoff 1 s, 2 s, 4 s, 8 s, 16 s, then every 30 s, while mounted; a new edit or a flush trigger retries at
+     version, backoff 1 s, 2 s, 4 s, 8 s, 16 s, then every 30 s, until the save lands (after unmount the registry keeps
+     the loop going, see above; it stops only when the window closes); a new edit or a flush trigger retries at
      once (still one in flight). A retry that lands on `Conflict` goes through the conflict path like any other save.
-   - `Conflict` → `fetchLatest()` → `rich_text_rebase(base, local, latest)`; `base` is the document last confirmed by
-     the server. Two guards: (a) **lost answer** — the hook remembers the document of the save whose outcome it never
-     learned (`unconfirmed`); on `Conflict` it first calls `rich_text_rebase(base, unconfirmed, latest)`, and on `same`
-     our own save landed: `base := unconfirmed`, version := `latest.updated_at`, then the normal flow continues with
-     the current working document. Without it, an append-shaped save whose answer was lost would be taken for a remote
-     append and merged into a working document that already contains it (duplicated blocks). (b) **typing during the
+   - `Conflict` → `fetchLatest()` → `rich_text_rebase(base, unconfirmed, local, latest)`; `base` is the document last
+     confirmed by the server. Two guards: (a) **lost answer** — the hook remembers the document of the save whose
+     outcome it never learned (`unconfirmed`) and passes it; rules 2–3 of decision 4 recognise our own landed save, so
+     it is never taken for a remote append (duplicated blocks). (b) **typing during the
      resolution** — `fetchLatest` / `rebase` are async: the working document is re-read when their result is applied;
      if it changed meanwhile, the rebase is run again on the fresh `local` (it counts towards the 3-rebase limit) and
      `reload` keeps the *fresh* working document for « Copier ma version ». Keystrokes typed during the awaits are
@@ -98,10 +109,26 @@ building blocks, their tests, and the integration contract those issues follow.
      local doc for « Copier ma version ».
    - `NotFound` (on save or fetch) → editor read-only, notice « Ce contenu a été supprimé ailleurs. » with « Copier ma
      version ». No further saves.
+   - **Applying a rebase or a reload to the editor.** Both wait for `RichTextEditorHandle.whenSettled()` (resolves at
+     once, or after the current IME / dead-key composition has ended and its `onChange` was emitted), then re-read the
+     working document (guard (b)). A rebase with `appended > 0` is applied with `RichTextEditorHandle.appendBlocks(the
+     last appended blocks of document)`: only the new blocks are inserted, the selection and caret stay where they are.
+     A reload replaces the whole value (the editor is idle, so it is never deferred or dropped). The hook's editor props
+     therefore include a `ref`; `RichTextEditor` (#50) gains these two handle methods in task 700.
+   - **Recoverable versions.** Every local version displaced by a reload or a deletion is kept in an in-memory list
+     (per record, in the registry). « Copier ma version » copies all of them, newest first, separated by a Markdown
+     `---`; dismissing the notice clears the list. A second reload or a deletion adds to the list, it never replaces
+     it. When the resolution happens after the editor unmounted (registry loop), the list and the notice are kept for
+     that `recordKey` and shown at its next mount in this window. Residual risk, accepted: a non-append conflict
+     resolved while no editor shows the record, followed by a quit before the record is opened again, loses that local
+     version (no browser storage, NFR-02).
    - `Validation`, `PermissionDenied`, `Internal` → status « Non enregistré » (no automatic retry; the next edit or flush
      tries again). The working doc is kept.
    - Status texts: « Enregistrement… », « Enregistré », « Hors ligne — nouvel essai… », « Conflit résolu », « Non
-     enregistré ». Exact copy, placement and announcements: `ux-brief.md`, then the design.
+     enregistré ». Exact copy, placement and announcements: `design/ux-notes.md` and `design/ui-notes.md`.
+   - **Announcements.** `SaveStatus` and `AutosaveNotice` own their announcements: each renders the visually hidden
+     live region it needs (polite for status, assertive where ux-notes ask for it), or uses `announcer.ts` once it has a
+     politeness option (front's choice). The hook announces nothing.
 9. **Never-overwrite invariant**, tested as a property: for every interleaving of local edits, remote appends, remote
    edits, storage failures and lost answers, no save is ever sent with an `expected_updated_at` other than the latest
    one the client observed from the server, and the final stored document always contains every remote change (pure

@@ -42,19 +42,18 @@ Documents are `EditorDocument` (`Block[]` from `ui/src/lib/richtext/document.ts`
 
 | Command | Input | Output | Errors |
 | --- | --- | --- | --- |
-| `rich_text_rebase` | `{ base: EditorDocument \| null, local: EditorDocument \| null, latest: EditorDocument \| null }` | `{ kind: "same" } \| { kind: "rebased", document: EditorDocument, appended: number } \| { kind: "reload" }` | `Validation { field: "rich_text", key: "rich_text.*" }` |
+| `rich_text_rebase` | `{ base: EditorDocument \| null, unconfirmed?: EditorDocument \| null, local: EditorDocument \| null, latest: EditorDocument \| null }` (`unconfirmed` absent = none; present `null` = an unconfirmed save of the empty document) | `{ kind: "same" } \| { kind: "rebased", document: EditorDocument, appended: number } \| { kind: "reload" }` | `Validation { field: "rich_text", key: "rich_text.*" }` |
 | `rich_text_to_markdown` | `{ document: EditorDocument \| null }` | `string` | `Validation { field: "rich_text", key }` |
 | `app_quit_ready` | `{ token: number }` | `null` | — (unknown token ignored) |
 
 Event `QuitRequested { token: number }` — emitted to every webview when the user quits. Each window flushes, then calls
 `app_quit_ready({ token })`. The app exits when every window answered or after 2 s.
 
-Rebase semantics (Rust is the reference):
-`same` ⇔ `latest` and `local` have the same content (ids ignored, trailing empty paragraphs ignored);
-`rebased` ⇔ `is_append_of(base, latest) = Some(blocks)` and `local.append(blocks)` fits the limits; `appended` =
-`blocks.len()` (0 = only another field of the record changed: the hook saves silently, no notice); otherwise
-`reload`. `same` is checked first. The hook also calls it with `local = <document of a save whose answer was lost>`
-to recognise its own save (spec §3.8).
+Rebase semantics (Rust is the reference): the five ordered rules of spec decision 4 (`same` when `local` matches
+`latest`; `unconfirmed` matching `latest` → `rebased` with 0; `unconfirmed` append-of `base` and `latest` append-of
+`unconfirmed` → `rebased` with those blocks; `latest` append-of `base` → `rebased`; else `reload`). "Same content"
+ignores ids and trailing empty paragraphs. `appended` = number of top-level blocks added (0 → the hook saves silently,
+no notice).
 
 ## 3. UI hook (`ui/src/components/editor/autosave/`)
 
@@ -86,11 +85,11 @@ type AutosaveNotice =
   | null;
 
 type Autosave = {
-  editorProps: { value: EditorDocument | null; onChange: (d: EditorDocument | null) => void; onBlur: () => void;
-                 readOnly: boolean };
+  editorProps: { ref: Ref<RichTextEditorHandle>; value: EditorDocument | null;
+                 onChange: (d: EditorDocument | null) => void; onBlur: () => void; readOnly: boolean };
   status: AutosaveStatus;
   notice: AutosaveNotice;
-  copyLocalVersion: () => Promise<boolean>;  // true when on the clipboard
+  copyLocalVersion: () => Promise<boolean>;  // every recoverable version, newest first, `---`-separated; true when copied
   dismissNotice: () => void;
   flush: () => Promise<void>;                // resolves when nothing is pending or in flight (or offline)
 };
@@ -105,3 +104,15 @@ Components: `SaveStatus` (`status` → French text, per design; it owns the disp
 300 ms before « Enregistrement… », ≥ 600 ms once shown, 3 s / 5 s fades, announcements on offline / failed transitions) and `AutosaveNotice` (`notice`, `onCopy`,
 `onDismiss`), both in the same folder. A process-wide flush registry (`flushAll()`) is what the `QuitRequested` and
 `pagehide` listeners call; the listener is installed once at app start in each window.
+
+`RichTextEditorHandle` (#50) gains, in task 700:
+
+```ts
+type RichTextEditorHandle = {
+  focus: () => void;
+  /** Resolves at once, or when the current composition has ended and its onChange was emitted. */
+  whenSettled: () => Promise<void>;
+  /** Inserts blocks after the last block; selection and caret are kept. */
+  appendBlocks: (blocks: EditorDocument) => void;
+};
+```
