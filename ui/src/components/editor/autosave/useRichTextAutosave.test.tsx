@@ -36,8 +36,10 @@ describe("useRichTextAutosave", () => {
     expect(texts(result.current.editorProps.value)).toEqual(["A"]);
     expect(result.current.editorProps.readOnly).toBe(false);
     expect(result.current.status).toBe("idle");
+    const first = result.current.editorProps.value;
     act(() => result.current.editorProps.onChange(doc("A", "B")));
-    expect(texts(result.current.editorProps.value)).toEqual(["A", "B"]);
+    // The editor shows its own typing: `value` is not echoed back (no render per keystroke).
+    expect(result.current.editorProps.value).toBe(first);
     await act(() => vi.advanceTimersByTimeAsync(799));
     expect(save).not.toHaveBeenCalled();
     await act(() => vi.advanceTimersByTimeAsync(1));

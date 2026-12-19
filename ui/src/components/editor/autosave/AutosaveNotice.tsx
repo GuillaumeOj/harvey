@@ -9,8 +9,8 @@ import { useEffect, useRef, useState } from "react";
 import { ON_TINT_SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { ON_TINT_ICON_BUTTON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
+import { useLiveRegion } from "../live-region";
 import { harveyFr } from "../locale/fr";
-import { useLiveRegion } from "./live-region";
 import type { AutosaveNoticeState } from "./session";
 
 export const REBASED_VISIBLE_MS = 10_000;
@@ -73,7 +73,7 @@ export function AutosaveNotice({ notice, onCopy, onDismiss }: AutosaveNoticeProp
     polite.announce(ok ? said.copied : said.copyFailed);
   };
 
-  const tone = notice ? TONES[notice.kind] : null;
+  const tone = notice && TONES[notice.kind];
   return (
     <>
       {notice && tone && (

@@ -6,9 +6,9 @@
  */
 import { Check, CloudOff, GitMerge, LoaderCircle, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useLiveRegion } from "../live-region";
 import { harveyFr } from "../locale/fr";
 import { NOTICE_FADE_MS } from "../PasteNotice";
-import { useLiveRegion } from "./live-region";
 import type { AutosaveStatus } from "./session";
 
 export const SAVING_DELAY_MS = 300;
@@ -20,7 +20,7 @@ const text = harveyFr.autosave.status;
 const said = harveyFr.autosave.announcements;
 
 const ICONS: Record<Exclude<AutosaveStatus, "idle">, ReactNode> = {
-  saving: <LoaderCircle aria-hidden="true" size={14} strokeWidth={1.5} className="harvey-save-status-spin" />,
+  saving: <LoaderCircle aria-hidden="true" size={14} strokeWidth={1.5} className="animate-spin" />,
   saved: <Check aria-hidden="true" size={14} strokeWidth={1.5} />,
   offline: <CloudOff aria-hidden="true" size={14} strokeWidth={1.5} />,
   conflict_resolved: <GitMerge aria-hidden="true" size={14} strokeWidth={1.5} />,
@@ -52,7 +52,7 @@ export function SaveStatus({ status }: { status: AutosaveStatus }) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (status === "saving") {
       if (shownState.current !== "saving") timer = setTimeout(() => show("saving"), SAVING_DELAY_MS);
-    } else if (shownState.current === "saving" && savingSince.current !== null) {
+    } else if (savingSince.current !== null) {
       const wait = SAVING_MIN_MS - (Date.now() - savingSince.current);
       if (wait > 0) timer = setTimeout(() => show(status), wait);
       else show(status);

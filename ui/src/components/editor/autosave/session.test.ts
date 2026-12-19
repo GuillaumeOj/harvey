@@ -242,7 +242,7 @@ describe("conflict", () => {
     expect(save).toHaveBeenCalledTimes(2);
     expect(save.mock.calls[1]?.[1]).toBe("r1");
     expect(texts(save.mock.calls[1]?.[0] ?? null)).toEqual(["A", "mine", "Claude"]);
-    expect(texts(session.getSnapshot().working)).toEqual(["A", "mine", "Claude"]);
+    expect(texts(session.document)).toEqual(["A", "mine", "Claude"]);
     expect(session.getSnapshot().notice).toEqual({ kind: "rebased" });
     expect(session.getSnapshot().status).toBe("conflict_resolved");
   });
@@ -252,7 +252,7 @@ describe("conflict", () => {
     const fetchLatest = vi.fn(async () => ({ document: doc("A", "Claude"), updatedAt: "r1" }));
     const { session } = setup({ save, fetchLatest });
     const editor = fakeEditor();
-    editor.appendBlocks = vi.fn((blocks) => session.edit([...(session.getSnapshot().working ?? []), ...blocks]));
+    editor.appendBlocks = vi.fn((blocks) => session.edit([...(session.document ?? []), ...blocks]));
     session.setEditor(editor);
     session.edit(doc("A", "mine"));
     await session.flush();
@@ -285,7 +285,7 @@ describe("conflict", () => {
     session.edit(doc("A", "mine"));
     await session.flush();
     expect(save).toHaveBeenCalledTimes(1);
-    expect(texts(session.getSnapshot().working)).toEqual(["X"]);
+    expect(texts(session.document)).toEqual(["X"]);
     expect(session.getSnapshot().notice).toEqual({ kind: "reloaded" });
     expect(session.getSnapshot().status).toBe("idle");
     expect(session.disposable).toBe(false);
@@ -389,7 +389,7 @@ describe("conflict", () => {
     expect(rebase).toHaveBeenCalledTimes(4);
     expect(save).toHaveBeenCalledTimes(4);
     expect(session.getSnapshot().notice).toEqual({ kind: "reloaded" });
-    expect(texts(session.getSnapshot().working)).toEqual(["A", "c0", "c1", "c2", "c3"]);
+    expect(texts(session.document)).toEqual(["A", "c0", "c1", "c2", "c3"]);
   });
 
   it("re-runs the rebase on the fresh document when the user typed during the resolution", async () => {
@@ -447,7 +447,7 @@ describe("conflict", () => {
     await session.flush();
     const call = rebase.mock.calls.at(-1);
     expect(texts(call?.[1] ?? null)).toEqual(["A", "B"]);
-    expect(texts(session.getSnapshot().working)).toEqual(["A", "B", "typed", "C"]);
+    expect(texts(session.document)).toEqual(["A", "B", "typed", "C"]);
   });
 
   it("sends `[]` as the unconfirmed save of an empty document", async () => {
@@ -474,7 +474,7 @@ describe("conflict", () => {
     await tick();
     await vi.advanceTimersByTimeAsync(2000);
     expect(save).toHaveBeenCalledTimes(4);
-    expect(texts(session.getSnapshot().working)).toEqual(["A", "B", "x", "C"]);
+    expect(texts(session.document)).toEqual(["A", "B", "x", "C"]);
   });
 
   it("retries of one document keep one unconfirmed candidate", async () => {
@@ -522,7 +522,7 @@ describe("conflict", () => {
     expect(session.getSnapshot().status).toBe("offline");
     await vi.advanceTimersByTimeAsync(1000);
     expect(save.mock.calls.map((c) => c[1])).toEqual(["v0", "v0", "r1"]);
-    expect(texts(session.getSnapshot().working)).toEqual(["A", "B", "C"]);
+    expect(texts(session.document)).toEqual(["A", "B", "C"]);
   });
 
   it("a rebase error → failed, the document kept", async () => {
@@ -535,7 +535,7 @@ describe("conflict", () => {
     session.edit(doc("mine"));
     await session.flush();
     expect(session.getSnapshot().status).toBe("failed");
-    expect(texts(session.getSnapshot().working)).toEqual(["mine"]);
+    expect(texts(session.document)).toEqual(["mine"]);
   });
 });
 
@@ -592,7 +592,7 @@ describe("not found", () => {
     await session.flush();
     session.edit(doc("X", "more"));
     await session.flush();
-    expect(texts(session.getSnapshot().working)).toEqual(["X", "more", "Claude"]);
+    expect(texts(session.document)).toEqual(["X", "more", "Claude"]);
     expect(session.getSnapshot().notice).toEqual({ kind: "reloaded" });
   });
 });
@@ -602,9 +602,14 @@ describe("subscription", () => {
     const { session } = setup();
     const listener = vi.fn();
     const off = session.subscribe(listener);
+    // Typing is not a render: the editor already shows it.
     session.edit(doc("B"));
+    expect(listener).not.toHaveBeenCalled();
+    void session.flush();
     expect(listener).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
     off();
+    session.edit(doc("C"));
     listener.mockClear();
     await session.flush();
     expect(listener).not.toHaveBeenCalled();

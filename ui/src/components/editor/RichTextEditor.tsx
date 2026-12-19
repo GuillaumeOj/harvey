@@ -24,7 +24,6 @@ import {
   useState,
 } from "react";
 import { openLink } from "@/lib/open-link";
-import { createAnnouncer } from "./announcer";
 import { blockPosition, isMoveBlockKey } from "./block-position";
 import { ANNOUNCE_EVENT } from "./blocks/callout";
 import { createCompositionGate } from "./composition";
@@ -32,6 +31,7 @@ import { EditorBoundary } from "./EditorBoundary";
 import { createEditorOptions } from "./editor-options";
 import { focusToolbar, HarveyFormattingToolbar } from "./FormattingToolbar";
 import { LinkPopover } from "./LinkPopover";
+import { useLiveRegion } from "./live-region";
 import { sanitizeLoadedDocument } from "./load";
 import { blockNoteFr, harveyFr, pasteNoticeText } from "./locale/fr";
 import { PasteNotice } from "./PasteNotice";
@@ -145,8 +145,7 @@ function RichTextEditorInner(props: RichTextEditorProps) {
   });
 
   const rootRef = useRef<HTMLDivElement>(null);
-  const regionRef = useRef<HTMLDivElement>(null);
-  const announce = useRef<(message: string) => void>(() => {});
+  const { ref: regionRef, announce } = useLiveRegion<HTMLDivElement>();
   const applying = useRef(false);
   const lastKey = useRef(documentKey(value));
   const [notice, setNotice] = useState<{ text: string } | null>(null);
@@ -171,10 +170,10 @@ function RichTextEditorInner(props: RichTextEditorProps) {
           // dispatches it, and that change's `onChange` clears the notice.
           queueMicrotask(() => {
             setNotice(text ? { text } : null);
-            if (text) announce.current(text);
+            if (text) announce(text);
           });
         },
-        onLinkRejected: () => announce.current(harveyFr.link.notAllowed),
+        onLinkRejected: () => announce(harveyFr.link.notAllowed),
         onLinkClick: (event, href) => {
           // Edit mode (BlockNote only calls this when editable): a plain click places the caret, ⌘-click opens.
           if (href && (event.metaKey || event.ctrlKey)) void openLink(href);
@@ -220,17 +219,6 @@ function RichTextEditorInner(props: RichTextEditorProps) {
     lastKey.current = key;
     gate.applyOrDefer(value);
   }, [value, gate]);
-
-  useEffect(() => {
-    const region = regionRef.current;
-    if (!region) return;
-    const announcer = createAnnouncer(region);
-    announce.current = announcer.announce;
-    return () => {
-      announcer.dispose();
-      announce.current = () => {};
-    };
-  }, []);
 
   // Composition listeners and attributes of the editable region, once the editor is mounted.
   useEffect(() => {
@@ -299,11 +287,11 @@ function RichTextEditorInner(props: RichTextEditorProps) {
       for (const change of context.getChanges() as BlockChange[]) {
         if (change.type !== "update" || !change.prevBlock || change.prevBlock.type === change.block.type) continue;
         const label = blockTypeLabel(change.block);
-        if (label) announce.current(label);
+        if (label) announce(label);
       }
       gate.notifyChange();
     },
-    [gate],
+    [gate, announce],
   );
 
   // Read-only: BlockNote's own link handler is off, so a plain click (or ↩ on a focused link) opens the link here.
@@ -338,7 +326,7 @@ function RichTextEditorInner(props: RichTextEditorProps) {
     // Blocks (the callout) announce through a bubbling event, since they know nothing of the live region.
     const onAnnounce = (event: Event) => {
       const message = (event as CustomEvent<{ message?: string }>).detail?.message;
-      if (message) announce.current(message);
+      if (message) announce(message);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       // ⌥F10: into the formatting toolbar when it is open (WAI-ARIA toolbar pattern).
@@ -350,7 +338,7 @@ function RichTextEditorInner(props: RichTextEditorProps) {
     const onMoveKey = (event: KeyboardEvent) => {
       if (!isMoveBlockKey(event) || !event.defaultPrevented) return;
       const where = blockPosition(editor);
-      if (where) announce.current(harveyFr.announcements.blockMoved(where.position, where.total));
+      if (where) announce(harveyFr.announcements.blockMoved(where.position, where.total));
     };
     // `data-dragging` while a drag that started in the editor is going on: the source block is dimmed only then.
     const doc = root.ownerDocument;
@@ -374,7 +362,13 @@ function RichTextEditorInner(props: RichTextEditorProps) {
       root.removeEventListener("focusout", onFocusOut);
       root.removeEventListener(ANNOUNCE_EVENT, onAnnounce);
     };
-  }, [editor]);
+  }, [editor, announce]);
+
+  const { status, autosaveNotice } = props;
+  const pasteNotice = <PasteNotice notice={notice} onDone={() => setNotice(null)} />;
+  const noticeSlot = autosaveNotice !== undefined && (
+    <div className="harvey-autosave-notice-slot">{autosaveNotice}</div>
+  );
 
   return (
     <div
@@ -388,12 +382,8 @@ function RichTextEditorInner(props: RichTextEditorProps) {
       inert={disabled || undefined}
       {...editorScopeProps}
     >
-      {variant === "document" && props.autosaveNotice && (
-        <div className="harvey-autosave-notice-slot">{props.autosaveNotice}</div>
-      )}
-      {variant === "document" && props.status !== undefined && (
-        <div className="harvey-editor-status-row">{props.status}</div>
-      )}
+      {variant === "document" && noticeSlot}
+      {variant === "document" && status !== undefined && <div className="harvey-editor-status-row">{status}</div>}
       <BlockNoteView
         editor={editor}
         editable={editable}
@@ -432,17 +422,15 @@ function RichTextEditorInner(props: RichTextEditorProps) {
           />
         )}
       </BlockNoteView>
-      {variant === "compact" && props.status !== undefined ? (
+      {variant === "compact" && status !== undefined ? (
         <div className="harvey-editor-footer">
-          <PasteNotice notice={notice} onDone={() => setNotice(null)} />
-          {props.status}
+          {pasteNotice}
+          {status}
         </div>
       ) : (
-        <PasteNotice notice={notice} onDone={() => setNotice(null)} />
+        pasteNotice
       )}
-      {variant === "compact" && props.autosaveNotice && (
-        <div className="harvey-autosave-notice-slot">{props.autosaveNotice}</div>
-      )}
+      {variant === "compact" && noticeSlot}
       <div ref={regionRef} className="harvey-announcer" role="status" aria-live="polite" aria-atomic="true" />
     </div>
   );

@@ -94,35 +94,51 @@ describe("sessions", () => {
     expect(sessionCount()).toBe(0);
   });
 
+  // Real `updated_at` stamps: the stale check compares them (string order is time order).
+  const T0 = "2026-12-19T10:00:00.000Z";
+  const T1 = "2026-12-19T10:00:01.000Z";
+  const T7 = "2026-12-19T10:00:07.000Z";
+  const isoSave = () => vi.fn(async (_d: Doc, _e: string): Promise<SaveResult> => ({ updatedAt: T1 }));
+
   it("a remount with the snapshot from before the saves starts from the saved version", async () => {
-    const save = okSave();
-    const session = acquireSession("note:1", doc("A"), "v0", options(save));
+    const save = isoSave();
+    const session = acquireSession("note:1", doc("A"), T0, options(save));
     const detach = attachSession(session);
     const saved = doc("A", "B");
     session.edit(saved);
     detach();
     await vi.advanceTimersByTimeAsync(0);
     expect(sessionCount()).toBe(0);
-    // The page's query cache still holds v0.
-    const again = acquireSession("note:1", doc("A"), "v0", options(save));
+    // The page's query cache still holds T0.
+    const again = acquireSession("note:1", doc("A"), T0, options(save));
     expect(again).not.toBe(session);
-    expect(again.getSnapshot().working).toBe(saved);
+    expect(again.getSnapshot().shown).toBe(saved);
     again.edit(doc("A", "B", "C"));
     await again.flush();
-    expect(save.mock.calls.at(-1)?.[1]).toBe("v1");
+    expect(save.mock.calls.at(-1)?.[1]).toBe(T1);
   });
 
-  it("a remount with a snapshot this window never saw (another writer) takes it", async () => {
-    const save = okSave();
-    const session = acquireSession("note:1", doc("A"), "v0", options(save));
+  it("a remount with a newer snapshot (another writer) takes it", async () => {
+    const save = isoSave();
+    const session = acquireSession("note:1", doc("A"), T0, options(save));
     const detach = attachSession(session);
     session.edit(doc("A", "B"));
     detach();
     await vi.advanceTimersByTimeAsync(0);
-    const again = acquireSession("note:1", doc("remote"), "r7", options(save));
+    const again = acquireSession("note:1", doc("remote"), T7, options(save));
     again.edit(doc("remote", "x"));
     await again.flush();
-    expect(save.mock.calls.at(-1)?.[1]).toBe("r7");
+    expect(save.mock.calls.at(-1)?.[1]).toBe(T7);
+  });
+
+  it("a remount on a live session starts the editor from its working document", () => {
+    const session = acquireSession("note:1", doc("A"), T0, options(isoSave()));
+    attachSession(session);
+    const typed = doc("A", "typed");
+    session.edit(typed);
+    expect(session.getSnapshot().shown).not.toBe(typed);
+    expect(acquireSession("note:1", doc("stale"), T0, options(isoSave()))).toBe(session);
+    expect(session.getSnapshot().shown).toBe(typed);
   });
 
   it("a session with a notice stays until it is dismissed", async () => {

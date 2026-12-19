@@ -3,7 +3,7 @@
  * status and notice are never live regions themselves, so nothing is read twice. Messages only, never content.
  */
 import { useCallback, useEffect, useRef } from "react";
-import { type Announcer, createAnnouncer } from "../announcer";
+import { type Announcer, createAnnouncer } from "./announcer";
 
 export function useLiveRegion<T extends HTMLElement>() {
   const ref = useRef<T>(null);

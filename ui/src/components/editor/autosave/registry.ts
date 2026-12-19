@@ -20,10 +20,10 @@ const confirmed = new Map<string, Confirmed>();
 const MAX_CONFIRMED = 50;
 
 /**
- * The session of `recordKey`: the live one when there is one (its state is the freshest), else a new one. A new one
- * starts from the page's snapshot, unless that snapshot is a version an earlier session of this record already saw
- * replaced (a stale query cache): then from what the server confirmed last. A snapshot this window never saw is newer
- * (another writer) and is taken as is.
+ * The session of `recordKey`: the live one when there is one (its state is the freshest; the new editor starts from its
+ * working document), else a new one. A new one starts from the page's snapshot, unless that snapshot is older than
+ * what the server last confirmed to this window (a stale query cache). `updated_at` strictly increases and is
+ * fixed-format ISO, so string order is time order; a snapshot from another writer is newer and is taken as is.
  */
 export function acquireSession(
   recordKey: string,
@@ -32,37 +32,39 @@ export function acquireSession(
   options: SessionOptions,
 ): AutosaveSession {
   const existing = entries.get(recordKey);
-  if (existing) return existing.session;
+  if (existing) {
+    existing.session.showWorking();
+    return existing.session;
+  }
   const known = confirmed.get(recordKey);
-  const stale = known !== undefined && known.updatedAt !== baseUpdatedAt && known.seen.has(baseUpdatedAt);
-  const session = stale
-    ? new AutosaveSession(recordKey, known.document, known.updatedAt, options, known.seen)
-    : new AutosaveSession(recordKey, value, baseUpdatedAt, options, known?.seen);
+  const session =
+    known !== undefined && baseUpdatedAt < known.updatedAt
+      ? new AutosaveSession(recordKey, known.document, known.updatedAt, options)
+      : new AutosaveSession(recordKey, value, baseUpdatedAt, options);
+  register(session);
+  return session;
+}
+
+function register(session: AutosaveSession): Entry {
   const entry: Entry = { session, mounts: 0 };
   session.onSettled = () => release(entry);
-  entries.set(recordKey, entry);
-  return session;
+  entries.set(session.recordKey, entry);
+  return entry;
 }
 
 /** An editor shows `session`. Returns the detach, which flushes and lets the session go once it is idle. */
 export function attachSession(session: AutosaveSession): () => void {
-  let entry = entries.get(session.recordKey);
-  if (!entry || entry.session !== session) {
-    // Forgotten meanwhile (StrictMode's unmount / remount, idle in between): register it again.
-    entry = { session, mounts: 0 };
-    const own = entry;
-    session.onSettled = () => release(own);
-    entries.set(session.recordKey, entry);
-  }
+  const current = entries.get(session.recordKey);
+  // Forgotten meanwhile (StrictMode's unmount / remount, idle in between): register it again.
+  const entry = current?.session === session ? current : register(session);
   entry.mounts += 1;
-  const attached = entry;
   let done = false;
   return () => {
     if (done) return;
     done = true;
-    attached.mounts -= 1;
+    entry.mounts -= 1;
     void session.flush();
-    release(attached);
+    release(entry);
   };
 }
 
@@ -100,11 +102,11 @@ export function resetRegistry(): void {
 /** `events.quitRequested`'s shape (a typed tauri-specta event). */
 type QuitEvent = { listen(handler: (event: { payload: { token: number } }) => void): Promise<() => void> };
 
-export type FlushListenerDeps = {
+type FlushListenerDeps = {
   target?: Window;
   /** `events.quitRequested`. */
   quitRequested?: QuitEvent;
-  /** The window's `app_quit_ready` (the settings window calls its own wrapper). */
+  /** Test seam; default the window's `app_quit_ready` (the settings window's own wrapper there, via `forWindow`). */
   quitReady?: (token: number) => Promise<unknown>;
 };
 

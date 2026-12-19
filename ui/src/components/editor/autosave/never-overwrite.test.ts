@@ -93,7 +93,7 @@ async function scenario(seed: number, steps: number) {
   };
 
   const localEdit = () => {
-    const working = [...(session.getSnapshot().working ?? [])];
+    const working = [...(session.document ?? [])];
     const own = working.map((block, i) => ({ block, i })).filter(({ block }) => texts([block])[0]?.startsWith("L"));
     if (own.length > 0 && random() < 0.4) {
       const { i, block } = pick(own);
@@ -152,12 +152,12 @@ async function scenario(seed: number, steps: number) {
   };
   await calm();
   // The client only learns of remote changes when it saves: one last edit makes it meet them.
-  if (!session.getSnapshot().readOnly) session.edit([...(session.getSnapshot().working ?? []), p(token("L"))]);
+  if (!session.getSnapshot().readOnly) session.edit([...(session.document ?? []), p(token("L"))]);
   await calm();
 
   const stored = texts(store.document);
   const bases = stored.map((text) => text.replace(/\+*$/, ""));
-  return { violations, stored, bases, remoteAlive, shown: texts(session.getSnapshot().working), pending };
+  return { violations, stored, bases, remoteAlive, shown: texts(session.document), pending };
 }
 
 beforeEach(() => vi.useFakeTimers());

@@ -443,18 +443,8 @@
 
 /* ---- Callout --------------------------------------------------------------------------------------------- */
 
-.harvey-callout {
-  position: relative;
-  display: flex;
-  flex-grow: 1;
-  align-items: flex-start;
-  gap: var(--espace-2);
-  padding: var(--espace-3) var(--espace-4);
-  border: var(--editor-trait-fin) solid var(--callout-trait);
-  border-radius: var(--rayon-moyen);
-  background: var(--callout-fond);
-  color: var(--texte-principal);
-
+.harvey-callout,
+.harvey-autosave-notice {
   &[data-variant="info"] {
     --callout-trait: var(--statut-info);
     --callout-fond: var(--statut-info-fond);
@@ -471,6 +461,19 @@
     --callout-trait: var(--statut-erreur);
     --callout-fond: var(--statut-erreur-fond);
   }
+}
+
+.harvey-callout {
+  position: relative;
+  display: flex;
+  flex-grow: 1;
+  align-items: flex-start;
+  gap: var(--espace-2);
+  padding: var(--espace-3) var(--espace-4);
+  border: var(--editor-trait-fin) solid var(--callout-trait);
+  border-radius: var(--rayon-moyen);
+  background: var(--callout-fond);
+  color: var(--texte-principal);
 }
 
 .harvey-callout-icon {
@@ -672,16 +675,6 @@
   }
 }
 
-.harvey-save-status-spin {
-  animation: harvey-spin 1s linear infinite;
-}
-
-@keyframes harvey-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* Compact: under the status row, the field's width. Document: sticky at the top of the scroll area, the column's. */
 .harvey-editor[data-variant="compact"] .harvey-autosave-notice-slot {
   margin-top: var(--espace-2);
@@ -696,7 +689,7 @@
   margin-bottom: var(--espace-2);
 }
 
-/* The #50 callout box and tones, with chrome padding. */
+/* The #50 callout box (tones shared with `.harvey-callout` above), with chrome padding. */
 .harvey-autosave-notice {
   display: flex;
   align-items: flex-start;
@@ -712,18 +705,6 @@
 
   &[data-actions] {
     --notice-actions: var(--coque-controle);
-  }
-  &[data-variant="info"] {
-    --callout-trait: var(--statut-info);
-    --callout-fond: var(--statut-info-fond);
-  }
-  &[data-variant="warning"] {
-    --callout-trait: var(--statut-attention);
-    --callout-fond: var(--statut-attention-fond);
-  }
-  &[data-variant="error"] {
-    --callout-trait: var(--statut-erreur);
-    --callout-fond: var(--statut-erreur-fond);
   }
 }
 
@@ -1223,10 +1204,6 @@ body:has(.harvey-link-popover) [data-harvey-toolbar] {
   .harvey-editor .bn-block-outer,
   .harvey-editor .bn-block-content {
     transition: none;
-  }
-  /* The autosave spinner stays static. */
-  .harvey-save-status-spin {
-    animation: none;
   }
 }
 

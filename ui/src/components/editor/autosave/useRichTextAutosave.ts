@@ -140,7 +140,7 @@ export function useRichTextAutosave(options: AutosaveOptions): Autosave {
   const dismissNotice = useCallback((options?: { focus?: boolean }) => session.dismissNotice(options), [session]);
 
   return {
-    editorProps: { ref, value: snapshot.working, onChange, onBlur, readOnly: snapshot.readOnly },
+    editorProps: { ref, value: snapshot.shown, onChange, onBlur, readOnly: snapshot.readOnly },
     status: snapshot.status,
     notice: snapshot.notice,
     copyLocalVersion,
