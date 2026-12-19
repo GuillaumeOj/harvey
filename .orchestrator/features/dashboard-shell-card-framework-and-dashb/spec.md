@@ -145,3 +145,29 @@ Module ownership, so the branches do not conflict:
 Cards owned by other issues: prospects by status #59; backup #66; recent matters #74; running timer, time today /
 week, unbilled, invoices #123 (timer chip #85); agenda, reminders, sync warnings #107; MCP approvals #127. The MCP
 `get_dashboard` tool. Onboarding (#46). Performance benchmarks (RL3).
+
+## Design round 2 (user review, 2026-12-19)
+
+The user did not validate the first design. Their verdict: the dashboard gives a lot of useful information, but it
+does not feel like a dashboard. It reads as a mess, and a user cannot quickly find each piece of information or see
+the most important points. Changes asked:
+
+1. The welcome hero takes too much space.
+2. Chronomètre, Temps travaillé and Temps non facturé must be more concise and use less height.
+3. Prospects actifs par statut becomes a pie (donut) chart, not a list.
+4. On smaller screens, Agenda and Rappels share one row.
+5. Same for the Chronomètre / Temps travaillé / Temps non facturé group.
+6. Sauvegarde and Synchronisation de l'agenda must not be big cards.
+7. New: KPIs of the current month, meaning everything the lawyer needs to run the practice: billing against a monthly
+   target, what is invoiced, collected and still due, unbilled time, and hours.
+
+Consequences:
+- `ux` reworks the hierarchy (KPIs first, then what to act on today, then lists, then small system statuses) and the
+  card sizes. `ui` redraws the frames. The frontend task waits for the user's validation again.
+- The framework may gain sizes or regions that `ux` defines (for example a KPI band and slim status items). Once the
+  design is merged, the lead updates Decisions 6–7 and `api-contract.md` to match, before the frontend starts.
+- Section `month_kpis` is reserved (its order is set by the new design). Its data and the **monthly billing target**
+  setting do not exist yet. They belong to a later billing issue, like the other cards' data. #45 designs the card and
+  reserves its slot. It does not compute KPIs.
+- "Smaller screens" includes a 960 px window at 100 % text: the two rows above must stay side by side there. Only the
+  narrow reflow case (150 % text, a container under 44 rem) may stack them.
