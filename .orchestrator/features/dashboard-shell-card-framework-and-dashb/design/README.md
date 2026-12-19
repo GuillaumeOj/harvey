@@ -134,6 +134,7 @@ Rows stretch to the tallest item (tiles, cards, strip cells): plain grid `stretc
 | Card | `surface/surface`, 1 px `surface/bordure`, `rayon/moyen`, padding 16, header → body 12 | `rounded-(--rayon-moyen) border border-border bg-card p-4 flex flex-col gap-3` |
 | Header | `h2` `titre-carte`, « Voir tout › » (`corps-fort marque/primaire`, chevron 14, 2 apart) at the right end, wraps under the title | `flex flex-wrap items-center justify-between gap-x-2 gap-y-1` |
 | List rows | min 32, one line (two-line rows: padding 6), 1 px `surface/separateur` under each row but the last | `min-h-8 border-b border-surface-separateur last:border-b-0` |
+| Columns, one-line rows | 8 apart. Dossiers (span 2): reference `mono` (content width) · title fills and truncates · client a fixed 200 column (12.5 rem), left-aligned, truncates · last activity a fixed 96 column (6 rem), right-aligned. Every row uses the same column widths, so the client and date line up from row to row. Agenda (span 2): time `mono` · title fills · matter reference `mono` at the end (fixed-width figures already line up) | row `flex items-center gap-2`; title `min-w-0 flex-1 truncate`; client `w-[12.5rem] shrink-0 truncate`; date `w-24 shrink-0 text-end tabular-nums` |
 | Day heading (Agenda) | `corps-fort texte/secondaire`, 8 above (not the first) | |
 | Overdue | `circle-alert` 14 (12 in Factures) + words, `statut/erreur` | |
 | Loading | bars 12, `rayon/petit`, 8 apart: 100 / 80 / 60 % (span 1), 100 / 92 / 80 / 56 % (span 2) | `h-3 rounded-(--rayon-petit) bg-surface-separateur` |
