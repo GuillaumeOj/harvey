@@ -3,10 +3,12 @@
 //! - [`registry`]: the [`settings!`](registry) table, the typed [`Setting`] handles, [`REGISTRY`] and
 //!   [`SettingsValues`] (the `Ui` keys, exported to TypeScript).
 //! - [`device`]: where `Device` settings live (`local.json`, [`DeviceStore`]).
+//! - [`firm`]: the firm profile singleton (#43): [`FirmProfile`], [`FirmProfilePatch`] and their rules.
 //! - [`SettingsService`]: reads and writes them. `Shared` writes go to the `settings` table with a `change_log` row;
 //!   `Device` writes go to `local.json` and are not in `change_log` (see `docs/database.md`, Settings).
 
 pub mod device;
+pub mod firm;
 pub mod registry;
 mod service;
 
@@ -16,6 +18,7 @@ mod tests;
 #[cfg(any(test, feature = "test-util"))]
 pub use device::MemoryDeviceStore;
 pub use device::{DeviceStore, LocalSettingsFile};
+pub use firm::{FirmProfile, FirmProfilePatch, VatRegime};
 pub use registry::{
     ErasedSetting, Exposure, REGISTRY, Registry, Scope, Setting, SettingValue, SettingsSection,
     SettingsValues, SortDirection, TableSort, UI_SETTINGS_SECTION, UI_SETTINGS_WINDOW_STATE,

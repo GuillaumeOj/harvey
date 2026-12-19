@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-firm-profile-update"
+description = "Enables the firm_profile_update command without any pre-configured scope."
+commands.allow = ["firm_profile_update"]
+
+[[permission]]
+identifier = "deny-firm-profile-update"
+description = "Denies the firm_profile_update command without any pre-configured scope."
+commands.deny = ["firm_profile_update"]

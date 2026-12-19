@@ -11,8 +11,10 @@ Every schema issue follows these and updates this page (NFR-09).
 - **Every table is `STRICT`** (SQLite ≥ 3.37, bundled by sqlx). Column types are only `INTEGER`, `TEXT`, `REAL`,
   `BLOB` and `ANY`.
 - **Primary key**: `id TEXT NOT NULL PRIMARY KEY`, a UUIDv7 in its canonical form (lowercase, hyphenated, 36
-  characters; `harvey_db::id::Id`). Exceptions: singleton tables (`id INTEGER PRIMARY KEY` with a `CHECK (id = 1)`),
-  `settings` (the key is the primary key) and `change_log` (monotonic integer).
+  characters; `harvey_db::id::Id`). Exceptions: singleton tables (a fixed key with a `CHECK`: `id INTEGER PRIMARY KEY`
+  with `CHECK (id = 1)` for `maintenance`; a text key such as `CHECK (id = 'firm')` for a singleton that goes to
+  `change_log`, whose `entity_id` is text), `settings` (the key is the primary key) and `change_log` (monotonic
+  integer).
 - **Audit columns**: every table has `created_at`, `updated_at` (`TEXT NOT NULL`), `created_by` and `updated_by`
   (`TEXT NOT NULL REFERENCES user (id)`). Archivable tables add `archived_at TEXT NULL`.
 - **Instants** (`*_at`) are UTC, `YYYY-MM-DDTHH:MM:SS.sssZ`, fixed width, so text order is chronological order.
@@ -195,6 +197,34 @@ END;
 - Register the column in `harvey_core::reference::REF_USAGES` (`RefUsage { table, column, list }`): `in_use` and the
   delete rule (`Conflict { key: "ref.in_use" }`) only see registered columns.
 - Tested on the test-only `ref_holder` table (`crates/harvey-core/tests/common/mod.rs`).
+
+### `firm_profile`
+
+The firm's identity, a singleton (SPEC §7.2, #43), from `0003_firm_profile.sql`. The rules (trimming, SIREN / SIRET /
+VAT checks, optimistic concurrency, `change_log`) live in `harvey_core::settings::SettingsService`
+(`firm_profile_get` / `firm_profile_update`); the SQL in `harvey_db::repos::firm_profile`. The migration inserts the
+only row, `firm`, so a read always finds it; every `CHECK` below mirrors a service rule and is a safety net, never the
+first line.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key; `ck_firm_profile_id`: always `'firm'` (also the `change_log` `entity_id`). |
+| `name` | `TEXT NULL` | `ck_firm_profile_name`: `NULL` or 1 to 200 characters. |
+| `address_line1`, `address_line2` | `TEXT NULL` | `ck_firm_profile_address_line1` / `_line2`: `NULL` or 1 to 200 characters. |
+| `postal_code` | `TEXT NULL` | `ck_firm_profile_postal_code`: `NULL` or 1 to 20 characters. |
+| `city` | `TEXT NULL` | `ck_firm_profile_city`: `NULL` or 1 to 100 characters. |
+| `country` | `TEXT NOT NULL` | Default `'FR'`; `ck_firm_profile_country`: two uppercase letters (ISO 3166-1 alpha-2). |
+| `siren` | `TEXT NULL` | `ck_firm_profile_siren`: `NULL` or 9 digits (the Luhn check is the service's). |
+| `siret` | `TEXT NULL` | `ck_firm_profile_siret`: `NULL` or 14 digits. |
+| `vat_number` | `TEXT NULL` | `ck_firm_profile_vat_number`: `NULL` or `FR` + 11 digits. |
+| `bar` | `TEXT NULL` | `ck_firm_profile_bar`: `NULL` or 1 to 100 characters. |
+| `vat_regime` | `TEXT NOT NULL` | Default `'cash'`; `ck_firm_profile_vat_regime`: `cash`, `debit` or `franchise`. |
+| `mediator`, `payment_terms` | `TEXT NULL` | `ck_firm_profile_mediator` / `_payment_terms`: `NULL` or 1 to 1000 characters. |
+| `late_rate_bp` | `INTEGER NULL` | `ck_firm_profile_late_rate_bp`: `NULL` or ≥ 0 (basis points). |
+| `created_at`, `updated_at`, `created_by`, `updated_by` | | The usual audit columns. `updated_at` is the version a client sends back to update. |
+
+Seed: `('firm', country 'FR', vat_regime 'cash', every optional column NULL, timestamps '2026-01-01T00:00:00.000Z',
+the seeded user)`. An empty text is stored as `NULL`, which is why the length `CHECK`s start at 1.
 
 ## Writing a migration
 
