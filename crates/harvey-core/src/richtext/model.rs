@@ -569,7 +569,7 @@ impl LinkText {
 }
 
 /// The entity a mention points at.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Type)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, serde::Deserialize, Type)]
 #[serde(rename_all = "lowercase")]
 #[allow(missing_docs)]
 pub enum MentionEntity {

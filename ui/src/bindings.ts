@@ -60,6 +60,11 @@ export const commands = {
 	refDeactivate: (id: string, active: boolean, options?: InvokeOptions) => typedError<RefValue_Serialize, AppError>(__TAURI_INVOKE("ref_deactivate", { id, active }, options)),
 	/**  Deletes a value that nothing references. */
 	refDelete: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("ref_delete", { id }, options)),
+	/**
+	 *  The current label of each target, aligned with `targets`: `present`, `deleted` (its source no longer finds
+	 *  it) or `unknown` (no source for that entity type yet). At most 1 000 targets.
+	 */
+	mentionResolve: (targets: MentionTarget[], options?: InvokeOptions) => typedError<Resolution[], AppError>(__TAURI_INVOKE("mention_resolve", { targets }, options)),
 };
 
 /** Events */
@@ -126,6 +131,17 @@ export type MaintenanceChanged = MaintenanceState;
  */
 export type MaintenanceState = {
 	active: boolean,
+};
+
+/**  The entity a mention points at. */
+export type MentionEntity = "person" | "company" | "matter";
+
+/**  The entity a mention points at. */
+export type MentionTarget = {
+	/**  The entity type. */
+	entity: MentionEntity,
+	/**  The entity id. */
+	id: string,
 };
 
 /**  A custom native menu item was chosen (click or accelerator). Emitted to the `main` window only. */
@@ -364,6 +380,19 @@ export type RefValue_Serialize = {
 	/**  Whether a record references it (computed from the usage registry); an in-use value cannot be deleted. */
 	in_use: boolean,
 };
+
+/**  What a mention points at today. */
+export type Resolution = 
+/**  The entity exists; `label` is its current display label. */
+{ status: "present"; 
+/**  The current display label. */
+label: string; 
+/**  Whether the entity is archived. */
+archived: boolean } | 
+/**  A source is registered and the id is not found: hard-deleted (FR-08). */
+{ status: "deleted" } | 
+/**  No source is registered for that entity type: the UI keeps the snapshot. */
+{ status: "unknown" };
 
 /**
  *  A BlockNote document crossing IPC. `serde_json::Value` cannot be exported, and core validates the shape, so

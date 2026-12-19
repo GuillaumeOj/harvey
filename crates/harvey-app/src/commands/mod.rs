@@ -3,6 +3,7 @@
 
 mod alias;
 mod app;
+mod mention;
 mod names;
 mod reference;
 mod rich_text;
@@ -46,7 +47,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 reference::ref_update,
                 reference::ref_reorder,
                 reference::ref_deactivate,
-                reference::ref_delete
+                reference::ref_delete,
+                mention::mention_resolve
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -199,6 +201,22 @@ mod tests {
             "richTextToMarkdown: ",
             "export type RebaseOutcome = ",
             "quitRequested: makeEvent<QuitRequested, QuitRequested>(\"quit-requested\")",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_mention_command_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "mentionResolve: ",
+            "export type MentionTarget = ",
+            "export type MentionEntity = ",
+            "export type Resolution = ",
+            "status: \"present\"",
+            "status: \"deleted\"",
+            "status: \"unknown\"",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

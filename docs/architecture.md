@@ -201,6 +201,25 @@ transparent in serde, sqlx and TypeScript (`number`), with `checked_add` / `chec
   `info`) for Harvey's crates, `warn` at most for the others (rmcp logs whole requests at `debug`), no file sink. `telemetry::install_panic_hook()` logs where a panic happened and the thread name, never the
   payload. Both are the first lines of `main` in `harvey-mcp` and `harvey-bench`.
 
+### Hard delete and mentions
+
+A mention chip stores a label snapshot (`@label` in the plain text, FTS and MCP). Chips show the entity's current
+label, resolved at display time through `mention_resolve` (`richtext::MentionRegistry`, one `MentionSource` per
+entity type). When an entity is **hard-deleted** (FR-08) its label must not survive in other documents:
+
+- **The hook**: `RichText::redact_mention(MentionTarget) -> bool` replaces the `label` of every mention of that
+  target with `DELETED_MENTION_LABEL` (« élément supprimé »), derives the plain text again and returns whether
+  anything changed.
+- **Who calls it**: the hard-delete implementation of each entity (#54, #55, #70), on every rich-text column that
+  mentions the entity (`RichText::mentions()` tells which targets a document holds). Finding those documents, by
+  scan or index, is theirs to choose.
+- **When**: in the delete transaction, with the column rewritten (`to_columns`) in the same `WriteTx`, so a failed
+  delete leaves every snapshot as it was and FTS (#81) never indexes the deleted label.
+- **Registering a source**: implement `MentionSource` next to the entity repository, then add one line in
+  `harvey-app` `startup::mention_registry()`: `registry.register(Arc::new(PersonMentionSource));`. A second source
+  for the same entity panics at startup. Until then the entity resolves to `unknown` and the UI shows the snapshot.
+- Nothing in this path logs a label or an id.
+
 ## IPC (`harvey-app`)
 
 Spec refs: §6.10, §10, NFR-02. The source of truth for the shapes is the generated `ui/src/bindings.ts`.

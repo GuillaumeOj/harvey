@@ -21,4 +21,5 @@ pub const COMMANDS: &[&str] = &[
     "ref_reorder",
     "ref_deactivate",
     "ref_delete",
+    "mention_resolve",
 ];

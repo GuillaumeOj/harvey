@@ -645,6 +645,7 @@ All commands typed with `specta`; bindings generated into `ui/src/bindings.ts`; 
 | --- | --- |
 | Contacts | `person_list/get/create/update/archive/restore/delete`, `company_*` (same), `affiliation_create/update/delete`, `client_list/get/create/update/archive/restore/delete`, `prospect_convert` |
 | Reference | `ref_list(list)`, `ref_create/update/reorder/deactivate/delete` |
+| Mentions | `mention_resolve(targets)` (#51): the current label of each `@` mention (`present`, `deleted`, `unknown`), at most 1 000 targets, read-only, main window only |
 | Numbering | `numbering_get(target)`, `numbering_update`, `numbering_preview`, `numbering_set_next` |
 | Matters | `matter_list/get/create/update/archive/restore`, `matter_party_add/update/remove`, `matter_pin/unpin` |
 | Notes | `note_list(filter)`, `note_create/update/delete` |
