@@ -296,7 +296,9 @@ pub enum Rebase {
 ///    landed, then something was appended → `local` followed by those blocks. The first condition keeps blocks the
 ///    user deleted in an unconfirmed save from coming back, and `[A]` + landed `[A,B]` + remote `C` gives `[A,B,C]`,
 ///    never `[A,B,B,C]`.
-/// 4. `latest` is `base` with blocks appended ([`RichText::is_append_of`]) → `local` followed by those blocks.
+/// 4. `latest` is `base` with blocks appended ([`RichText::is_append_of`]) → `local` followed by those blocks, unless
+///    `unconfirmed` is itself `base` with at least one block appended: we cannot tell whether that save landed, so
+///    `latest` − `base` may hold the user's own blocks → [`Rebase::Reload`].
 /// 5. Otherwise, or when an append would exceed the limits (see [`RichText::append`]) → [`Rebase::Reload`].
 pub fn rebase(
     base: &RichText,
@@ -319,6 +321,12 @@ pub fn rebase(
         {
             return append_after(local, blocks);
         }
+    }
+    let unconfirmed_appended = unconfirmed
+        .and_then(|u| RichText::is_append_of(base, u))
+        .is_some_and(|blocks| !blocks.is_empty());
+    if unconfirmed_appended {
+        return Rebase::Reload;
     }
     match RichText::is_append_of(base, latest) {
         Some(blocks) => append_after(local, blocks),
