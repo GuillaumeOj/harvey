@@ -54,7 +54,12 @@ building blocks, their tests, and the integration contract those issues follow.
       `rebased { local.append(blocks), blocks.len() }`. The first condition stops blocks the user deleted in an
       unconfirmed save from coming back. (Fixes base `[A]`, save `[A,B]` lands, Claude appends `C` → `[A,B,C]`, not
       `[A,B,B,C]`.)
-   4. `is_append_of(base, latest)` is `Some(blocks)` → `rebased { local.append(blocks), blocks.len() }`.
+   4. `is_append_of(base, latest)` is `Some(blocks)` → `rebased { local.append(blocks), blocks.len() }` — **except**
+      when `unconfirmed` is present and `is_append_of(base, unconfirmed)` is `Some` with at least one block: we cannot
+      tell whether that save landed (and `latest − base` may hold the user's own blocks, edited or not), so → `reload`.
+      Example: base `[A]`, save `[A,B,C]` lands, a remote edit makes it `[A,B,C']`: rule 4 would give `local + [B,C']`
+      (B twice), and a remote deletion of B would be undone without a notice. Reload keeps the local version
+      recoverable.
    5. Otherwise, or when an append exceeds the limits → `reload`.
    After any outcome the hook takes `latest` as the new server-confirmed base and clears `unconfirmed`. The outcomes:
    - `same` — `latest` has the same content as `local` (ids and trailing empty paragraphs ignored, as in

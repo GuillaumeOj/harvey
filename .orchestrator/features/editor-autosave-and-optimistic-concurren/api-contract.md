@@ -51,7 +51,7 @@ Event `QuitRequested { token: number }` — emitted to every webview when the us
 
 Rebase semantics (Rust is the reference): the five ordered rules of spec decision 4 (`same` when `local` matches
 `latest`; `unconfirmed` matching `latest` → `rebased` with 0; `unconfirmed` append-of `base` and `latest` append-of
-`unconfirmed` → `rebased` with those blocks; `latest` append-of `base` → `rebased`; else `reload`). "Same content"
+`unconfirmed` → `rebased` with those blocks; `latest` append-of `base` → `rebased`, unless an append-shaped `unconfirmed` is present; else `reload`). "Same content"
 ignores ids and trailing empty paragraphs. `appended` = number of top-level blocks added (0 → the hook saves silently,
 no notice).
 
