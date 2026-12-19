@@ -6,7 +6,7 @@
  */
 import { isRealDate } from "@/lib/format";
 import { isObject, type JsonObject } from "../links";
-import { isMentionId } from "./resolution";
+import { isMentionId } from "./ids";
 
 const ENTITIES: readonly unknown[] = ["person", "company", "matter"];
 const MAX_LABEL_CHARS = 200;
@@ -14,7 +14,8 @@ const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const isValidDate = (value: unknown): boolean => {
   const m = typeof value === "string" ? LOCAL_DATE.exec(value) : null;
-  return m !== null && isRealDate(Number(m[1]), Number(m[2]), Number(m[3]));
+  // Rust accepts years 0001-9999 only.
+  return m !== null && Number(m[1]) >= 1 && isRealDate(Number(m[1]), Number(m[2]), Number(m[3]));
 };
 
 const textOf = (label: unknown): JsonObject[] =>

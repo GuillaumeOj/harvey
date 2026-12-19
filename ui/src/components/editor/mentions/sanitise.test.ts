@@ -53,7 +53,7 @@ describe("sanitizeDocumentMentions", () => {
   });
 
   it("drops an invalid date, whatever the shape", () => {
-    for (const props of [{ date: "2026-02-30" }, { date: "27/11/2026" }, { date: 5 }, {}]) {
+    for (const props of [{ date: "2026-02-30" }, { date: "0000-01-01" }, { date: "27/11/2026" }, { date: 5 }, {}]) {
       expect(contentOf(sanitizeDocumentMentions([para(text("a"), { type: "date", props })]))).toEqual([text("a")]);
     }
     expect(contentOf(sanitizeDocumentMentions([para({ type: "date" })]))).toEqual([]);

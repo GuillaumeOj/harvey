@@ -15,6 +15,8 @@ import {
 
 export { addDays, WEEK_STARTS_ON };
 
+/** Any Monday: the names of the week do not depend on the clock. */
+const REFERENCE_MONDAY = localDateOf(2026, 1, 5);
 const WEEKS_IN_GRID = 6;
 const DAYS_IN_WEEK = 7;
 
@@ -68,7 +70,7 @@ export const monthTitle = (year: number, month: number): string => `${frenchMont
 
 /** The seven weekday names of a grid row, Monday first (« lundi »…« dimanche »). */
 export const weekdayNames = (): string[] =>
-  Array.from({ length: DAYS_IN_WEEK }, (_, i) => weekdayFormat.format(utc(addDays(startOfWeek(today()), i))));
+  Array.from({ length: DAYS_IN_WEEK }, (_, i) => weekdayFormat.format(utc(addDays(REFERENCE_MONDAY, i))));
 
 /** « vendredi 27 novembre 2026 »: the chip's `aria-label` and the picker's day names. */
 export const longDateLabel = (d: LocalDate): string => longFormat.format(utc(d));

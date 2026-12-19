@@ -5,15 +5,14 @@
  * reach no log: the chip falls back to its snapshot.
  */
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isMentionId } from "./ids";
 import { useMentionProvider } from "./MentionProviderScope";
 import { type MentionKey, type MentionProvider, type MentionTarget, mentionKey } from "./provider";
 
 /** Mirror of `MAX_RESOLVE_TARGETS` in `harvey-core`. */
 export const MAX_RESOLVE_TARGETS = 1_000;
 
-/** A canonical lowercase UUIDv7 (RFC variant): the only ids `mention_resolve` accepts. */
-const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-export const isMentionId = (id: string): boolean => UUID_V7.test(id);
+export { isMentionId };
 
 export type MentionResolutionData =
   | { status: "present"; label: string; archived: boolean }
