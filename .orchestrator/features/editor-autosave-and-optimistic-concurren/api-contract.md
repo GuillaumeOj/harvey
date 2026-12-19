@@ -42,7 +42,7 @@ Documents are `EditorDocument` (`Block[]` from `ui/src/lib/richtext/document.ts`
 
 | Command | Input | Output | Errors |
 | --- | --- | --- | --- |
-| `rich_text_rebase` | `{ base: EditorDocument \| null, unconfirmed?: EditorDocument \| null, local: EditorDocument \| null, latest: EditorDocument \| null }` (`unconfirmed` absent = none; present `null` = an unconfirmed save of the empty document) | `{ kind: "same" } \| { kind: "rebased", document: EditorDocument, appended: number } \| { kind: "reload" }` | `Validation { field: "rich_text", key: "rich_text.*" }` |
+| `rich_text_rebase` | `{ base: EditorDocument \| null, unconfirmed?: EditorDocument \| null, local: EditorDocument \| null, latest: EditorDocument \| null }` (`unconfirmed` absent or `null` = none — IPC cannot tell them apart; an unconfirmed save of the empty document is sent as `[]`; the TS binding is positional) | `{ kind: "same" } \| { kind: "rebased", document: EditorDocument, appended: number } \| { kind: "reload" }` | `Validation { field: "rich_text", key: "rich_text.*" }` |
 | `rich_text_to_markdown` | `{ document: EditorDocument \| null }` | `string` | `Validation { field: "rich_text", key }` |
 | `app_quit_ready` | `{ token: number }` | `null` | — (unknown token ignored) |
 
