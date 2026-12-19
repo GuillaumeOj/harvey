@@ -129,6 +129,10 @@
   --texte-titre-carte-taille: 0.9375rem;
   --texte-titre-carte-interligne: 1.25rem;
   --texte-titre-carte-graisse: 600;
+  --texte-chiffre-police: var(--font-ui);
+  --texte-chiffre-taille: 1.5rem;
+  --texte-chiffre-interligne: 2rem;
+  --texte-chiffre-graisse: 600;
   --texte-corps-police: var(--font-ui);
   --texte-corps-taille: 0.8125rem;
   --texte-corps-interligne: 1.125rem;

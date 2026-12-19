@@ -102,6 +102,7 @@ public enum HarveyTokens {
         public static let titrePage = Font.custom(FontFamily.ui, fixedSize: 28).weight(.semibold)
         public static let titreSection = Font.custom(FontFamily.ui, fixedSize: 20).weight(.semibold)
         public static let titreCarte = Font.custom(FontFamily.ui, fixedSize: 15).weight(.semibold)
+        public static let chiffre = Font.custom(FontFamily.ui, fixedSize: 24).weight(.semibold)
         public static let corps = Font.custom(FontFamily.ui, fixedSize: 13).weight(.regular)
         public static let corpsFort = Font.custom(FontFamily.ui, fixedSize: 13).weight(.medium)
         public static let libelle = Font.custom(FontFamily.ui, fixedSize: 14).weight(.medium)
