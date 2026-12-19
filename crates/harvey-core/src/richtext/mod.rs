@@ -287,17 +287,47 @@ pub enum Rebase {
 
 /// Decides how a stale local document meets the stored one (FR-43, #52).
 ///
-/// `base` is the document the server last confirmed to this editor, `local` the editor's document, `latest` the one
-/// now stored. [`Rebase::Same`] is checked first (`latest` has the content of `local`); then [`Rebase::Rebased`]
-/// when `latest` is `base` with blocks appended ([`RichText::is_append_of`]) and [`RichText::append`] accepts them
-/// after `local`; otherwise [`Rebase::Reload`].
-pub fn rebase(base: &RichText, local: &RichText, latest: &RichText) -> Rebase {
+/// `base` is the document the server last confirmed to this editor, `unconfirmed` the document of a save whose answer
+/// never came back (it may or may not have landed), `local` the editor's document, `latest` the one now stored. In
+/// order:
+/// 1. `local` has the content of `latest` → [`Rebase::Same`].
+/// 2. `unconfirmed` has the content of `latest`: our save landed → `Rebased { local, 0 }`.
+/// 3. `unconfirmed` is `base` with blocks appended **and** `latest` is `unconfirmed` with blocks appended: our save
+///    landed, then something was appended → `local` followed by those blocks. The first condition keeps blocks the
+///    user deleted in an unconfirmed save from coming back, and `[A]` + landed `[A,B]` + remote `C` gives `[A,B,C]`,
+///    never `[A,B,B,C]`.
+/// 4. `latest` is `base` with blocks appended ([`RichText::is_append_of`]) → `local` followed by those blocks.
+/// 5. Otherwise, or when an append would exceed the limits (see [`RichText::append`]) → [`Rebase::Reload`].
+pub fn rebase(
+    base: &RichText,
+    unconfirmed: Option<&RichText>,
+    local: &RichText,
+    latest: &RichText,
+) -> Rebase {
     if local.same_content(latest) {
         return Rebase::Same;
     }
-    let Some(blocks) = RichText::is_append_of(base, latest) else {
-        return Rebase::Reload;
-    };
+    if let Some(unconfirmed) = unconfirmed {
+        if unconfirmed.same_content(latest) {
+            return Rebase::Rebased {
+                document: local.clone(),
+                appended: 0,
+            };
+        }
+        if RichText::is_append_of(base, unconfirmed).is_some()
+            && let Some(blocks) = RichText::is_append_of(unconfirmed, latest)
+        {
+            return append_after(local, blocks);
+        }
+    }
+    match RichText::is_append_of(base, latest) {
+        Some(blocks) => append_after(local, blocks),
+        None => Rebase::Reload,
+    }
+}
+
+/// `local` followed by `blocks`: [`Rebase::Reload`] when that is over the limits.
+fn append_after(local: &RichText, blocks: Vec<Block>) -> Rebase {
     if blocks.is_empty() {
         return Rebase::Rebased {
             document: local.clone(),

@@ -133,17 +133,46 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
 }
 
 /// Asks every window to flush, and exits after [`quit::HOLD`] if some never answer.
-fn hold_quit(app: &AppHandle, token: u32) {
+fn hold_quit<R: Runtime>(app: &AppHandle<R>, token: u32) {
     if (quit::QuitRequested { token }).emit(app).is_err() {
         tracing::warn!("quit_requested could not be emitted");
     }
+    spawn_hold_timer(app, token);
+}
+
+/// Asks `window` (alone) to flush before it closes, and closes it after [`quit::HOLD`] if it never answers.
+fn hold_close<R: Runtime>(app: &AppHandle<R>, window: &str, token: u32) {
+    if (quit::QuitRequested { token })
+        .emit_to(app, window)
+        .is_err()
+    {
+        tracing::warn!("quit_requested could not be emitted");
+    }
+    spawn_hold_timer(app, token);
+}
+
+fn spawn_hold_timer<R: Runtime>(app: &AppHandle<R>, token: u32) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(quit::HOLD).await;
-        if app.state::<quit::QuitHold>().expired(token) {
-            app.exit(0);
+        if let Some(target) = app.state::<quit::QuitHold>().expired(token) {
+            finish_hold(&app, target);
         }
     });
+}
+
+/// The hold is over: exit the app, or destroy the window (a destroy skips `CloseRequested`, so no second hold).
+pub(crate) fn finish_hold<R: Runtime>(app: &AppHandle<R>, target: quit::Target) {
+    match target {
+        quit::Target::App => app.exit(0),
+        quit::Target::Window(label) => {
+            if let Some(window) = app.get_webview_window(&label)
+                && window.destroy().is_err()
+            {
+                tracing::warn!("a window could not be closed after the flush");
+            }
+        }
+    }
 }
 
 /// Brings `main` to the front, building it again if it was closed. Only the macOS Dock click (`RunEvent::Reopen`)
@@ -233,7 +262,18 @@ fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .find(|window| window.label == MAIN_WINDOW)
         .ok_or(tauri::Error::WindowNotFound)?
         .clone();
-    guarded_window(app, &config)?.build()?;
+    let window = guarded_window(app, &config)?.build()?;
+    // The close button keeps the app running on macOS: flush the editors first, like a quit.
+    let handle = app.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event
+            && let quit::QuitDecision::Hold { token } =
+                handle.state::<quit::QuitHold>().request_close(MAIN_WINDOW)
+        {
+            api.prevent_close();
+            hold_close(&handle, MAIN_WINDOW, token);
+        }
+    });
     Ok(())
 }
 

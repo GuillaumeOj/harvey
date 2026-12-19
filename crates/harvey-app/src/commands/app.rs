@@ -80,8 +80,8 @@ pub fn app_quit_ready(
     quit: State<'_, QuitHold>,
     token: u32,
 ) -> Result<(), AppError> {
-    if quit.ready(token, window.label()) {
-        app.exit(0);
+    if let Some(target) = quit.ready(token, window.label()) {
+        crate::finish_hold(&app, target);
     }
     Ok(())
 }

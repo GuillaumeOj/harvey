@@ -20,8 +20,12 @@ export const commands = {
 	 */
 	appQuitReady: (token: number, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("app_quit_ready", { token }, options)),
 	settingsAppQuitReady: (token: number, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings__app_quit_ready", { token }, options)),
-	/**  How a stale local document meets the stored one: `same`, `rebased` (stored = base + appended blocks) or `reload`. */
-	richTextRebase: (base: RichTextDocument | null, local: RichTextDocument | null, latest: RichTextDocument | null, options?: InvokeOptions) => typedError<RebaseOutcome, AppError>(__TAURI_INVOKE("rich_text_rebase", { base, local, latest }, options)),
+	/**
+	 *  How a stale local document meets the stored one: `same`, `rebased` (stored = base + appended blocks) or `reload`.
+	 *  `unconfirmed` is the document of a save whose answer never came back; absent means none. A JSON `null` is absent
+	 *  too (IPC cannot tell them apart): send `[]` for an unconfirmed save of the empty document.
+	 */
+	richTextRebase: (base: RichTextDocument | null, unconfirmed: RichTextDocument | null, local: RichTextDocument | null, latest: RichTextDocument | null, options?: InvokeOptions) => typedError<RebaseOutcome, AppError>(__TAURI_INVOKE("rich_text_rebase", { base, unconfirmed, local, latest }, options)),
 	/**  The Markdown (CommonMark + GFM) of a document, for « Copier ma version ». */
 	richTextToMarkdown: (document: RichTextDocument | null, options?: InvokeOptions) => typedError<string, AppError>(__TAURI_INVOKE("rich_text_to_markdown", { document }, options)),
 	/**

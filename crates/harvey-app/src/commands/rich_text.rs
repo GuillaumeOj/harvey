@@ -36,31 +36,38 @@ fn parse(document: Option<RichTextDocument>) -> Result<RichText, AppError> {
 
 fn rebase(
     base: Option<RichTextDocument>,
+    unconfirmed: Option<RichTextDocument>,
     local: Option<RichTextDocument>,
     latest: Option<RichTextDocument>,
 ) -> Result<RebaseOutcome, AppError> {
+    let unconfirmed = unconfirmed.map(|d| parse(Some(d))).transpose()?;
     let (base, local, latest) = (parse(base)?, parse(local)?, parse(latest)?);
-    Ok(match richtext::rebase(&base, &local, &latest) {
-        Rebase::Same => RebaseOutcome::Same,
-        Rebase::Rebased { document, appended } => RebaseOutcome::Rebased {
-            document: RichTextDocument(
-                serde_json::to_value(document.document()).map_err(|_| AppError::Internal)?,
-            ),
-            appended: u32::try_from(appended).unwrap_or(u32::MAX),
+    Ok(
+        match richtext::rebase(&base, unconfirmed.as_ref(), &local, &latest) {
+            Rebase::Same => RebaseOutcome::Same,
+            Rebase::Rebased { document, appended } => RebaseOutcome::Rebased {
+                document: RichTextDocument(
+                    serde_json::to_value(document.document()).map_err(|_| AppError::Internal)?,
+                ),
+                appended: u32::try_from(appended).unwrap_or(u32::MAX),
+            },
+            Rebase::Reload => RebaseOutcome::Reload,
         },
-        Rebase::Reload => RebaseOutcome::Reload,
-    })
+    )
 }
 
 /// How a stale local document meets the stored one: `same`, `rebased` (stored = base + appended blocks) or `reload`.
+/// `unconfirmed` is the document of a save whose answer never came back; absent means none. A JSON `null` is absent
+/// too (IPC cannot tell them apart): send `[]` for an unconfirmed save of the empty document.
 #[tauri::command]
 #[specta::specta]
 pub async fn rich_text_rebase(
     base: Option<RichTextDocument>,
+    unconfirmed: Option<RichTextDocument>,
     local: Option<RichTextDocument>,
     latest: Option<RichTextDocument>,
 ) -> Result<RebaseOutcome, AppError> {
-    rebase(base, local, latest)
+    rebase(base, unconfirmed, local, latest)
 }
 
 /// The Markdown (CommonMark + GFM) of a document, for « Copier ma version ».
@@ -97,13 +104,19 @@ mod tests {
 
     #[test]
     fn same_content_is_same() {
-        let outcome = rebase(doc(&["a"]), doc(&["a", "b"]), doc(&["a", "b"])).unwrap();
+        let outcome = rebase(doc(&["a"]), None, doc(&["a", "b"]), doc(&["a", "b"])).unwrap();
         assert!(matches!(outcome, RebaseOutcome::Same));
     }
 
     #[test]
     fn an_append_is_rebased_after_the_local_document() {
-        let outcome = rebase(doc(&["a"]), doc(&["a", "mine"]), doc(&["a", "theirs"])).unwrap();
+        let outcome = rebase(
+            doc(&["a"]),
+            None,
+            doc(&["a", "mine"]),
+            doc(&["a", "theirs"]),
+        )
+        .unwrap();
         assert_eq!(texts(&outcome), ["a", "mine", "theirs"]);
         assert!(matches!(
             outcome,
@@ -113,7 +126,7 @@ mod tests {
 
     #[test]
     fn nothing_appended_keeps_the_local_document() {
-        let outcome = rebase(doc(&["a"]), doc(&["a", "mine"]), doc(&["a"])).unwrap();
+        let outcome = rebase(doc(&["a"]), None, doc(&["a", "mine"]), doc(&["a"])).unwrap();
         assert_eq!(texts(&outcome), ["a", "mine"]);
         assert!(matches!(
             outcome,
@@ -123,22 +136,22 @@ mod tests {
 
     #[test]
     fn a_remote_edit_reloads() {
-        let outcome = rebase(doc(&["a"]), doc(&["mine"]), doc(&["theirs"])).unwrap();
+        let outcome = rebase(doc(&["a"]), None, doc(&["mine"]), doc(&["theirs"])).unwrap();
         assert!(matches!(outcome, RebaseOutcome::Reload));
     }
 
     #[test]
     fn null_is_the_empty_document() {
         assert!(matches!(
-            rebase(None, None, None).unwrap(),
+            rebase(None, None, None, None).unwrap(),
             RebaseOutcome::Same
         ));
         let null = Some(RichTextDocument(Value::Null));
         assert!(matches!(
-            rebase(null, None, None).unwrap(),
+            rebase(null, None, None, None).unwrap(),
             RebaseOutcome::Same
         ));
-        let outcome = rebase(None, None, doc(&["x"])).unwrap();
+        let outcome = rebase(None, None, None, doc(&["x"])).unwrap();
         assert_eq!(texts(&outcome), ["x"]);
     }
 
@@ -149,7 +162,7 @@ mod tests {
         assert_eq!(parse(bad).unwrap_err(), expected);
         let bad = Some(RichTextDocument(json!([{ "type": "nope" }])));
         assert_eq!(
-            rebase(doc(&["a"]), bad, doc(&["a"])).unwrap_err(),
+            rebase(doc(&["a"]), None, bad, doc(&["a"])).unwrap_err(),
             AppError::validation("rich_text", "rich_text.unsupported_block")
         );
     }
@@ -163,6 +176,27 @@ mod tests {
         assert_eq!(super::rich_text_to_markdown(None).await.unwrap(), "");
         let bad = Some(RichTextDocument(json!("x")));
         assert!(super::rich_text_to_markdown(bad).await.is_err());
+    }
+
+    #[test]
+    fn an_unconfirmed_save_that_landed_is_not_appended_twice() {
+        let a = doc(&["A"]);
+        let (ab, abc) = (doc(&["A", "B"]), doc(&["A", "B", "C"]));
+        let outcome = rebase(a, doc(&["A", "B"]), ab, abc).unwrap();
+        assert_eq!(texts(&outcome), ["A", "B", "C"]);
+        assert!(matches!(
+            outcome,
+            RebaseOutcome::Rebased { appended: 1, .. }
+        ));
+    }
+
+    #[test]
+    fn an_invalid_unconfirmed_document_is_refused() {
+        let bad = Some(RichTextDocument(json!([{ "type": "nope" }])));
+        assert_eq!(
+            rebase(doc(&["a"]), bad, doc(&["a"]), doc(&["a"])).unwrap_err(),
+            AppError::validation("rich_text", "rich_text.unsupported_block")
+        );
     }
 
     #[test]
