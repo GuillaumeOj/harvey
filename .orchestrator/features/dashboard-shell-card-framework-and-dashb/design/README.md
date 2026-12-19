@@ -15,8 +15,8 @@ no pair closer than 160 px).
   (the 960 px frame uses the collapsed shell of « 03 Narrow window »).
 - **Type.** New text style `Harvey/Chiffre` (Inter 24 / 32, Semi Bold), added to the Brand guide type scale (« 03 ·
   Typographie ») and to `brand/tokens.json` as `text.chiffre`. `bun brand/build-tokens.ts` now emits
-  `--texte-chiffre-*`. **`front`:** add `@utility chiffre` to `ui/src/styles/globals.css` like the other text styles
-  (it is not there yet). `legende` is not used on the dashboard.
+  `--texte-chiffre-*`, and `ui/src/styles/globals.css` has `@utility chiffre` like the other text styles (its theme
+  test requires one per text token). `legende` is not used on the dashboard.
 - **Exports.** PNGs at 2×. D3 and D9 are drawn at the window width ÷ 1.5 and exported at 3×; see « 150 % frames ».
 
 The spec is [`dashboard-ux.md`](dashboard-ux.md); the § numbers below refer to it.
@@ -59,16 +59,16 @@ them in rem.
 | Element | Token / value | Class |
 |---|---|---|
 | Main background | `surface/fond` | `bg-background` |
-| Page padding | 24 (`space/6`) | outer unpadded `@container` (the dashboard box), inner `p-6` |
+| Page padding | 24 (`space/6`); the dashboard box (§1.4) is the content area **minus** this padding | `@container p-6` on one element: a size query measures the content box, so the breakpoints see the box inside the padding (856 at 960, 692 at 1100 / 150 %) |
 | Column | max 1320, centred | `mx-auto w-full max-w-[82.5rem]` |
 | Between regions | 24 | `gap-6` on the column |
 | Inside a region (tiles, cards, both axes) | 12 | `gap-3` |
-| Header row | h1 + date, baseline, `justify-between`, wraps; narrow: date under the h1, 4 apart | `flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1` |
+| Header row | h1 + date, baseline, `justify-between`, wraps; narrow: date under the h1, 4 apart. Switch on the container, not on wrapping: at 692 px (1100 / 150 %) the two still fit one row, yet D3 / D9 put the date under | `flex flex-col gap-1 @min-[30rem]:flex-row @min-[30rem]:flex-wrap @min-[30rem]:items-baseline @min-[30rem]:justify-between @min-[30rem]:gap-x-4` |
 | h1 | `texte/principal` | `titre-page text-foreground` |
 | Date | `texte/secondaire` | `corps text-muted-foreground` (absent with no data) |
 | Header → chips | 12 | `gap-3` |
 | Layout breakpoints | narrow < 30 rem, regular 30–67.99 rem, wide ≥ 68 rem of the box | `@min-[30rem]:…`, `@min-[68rem]:…` |
-| Tiles per row | 2 / 3 / 6 (1 under 20 rem) | `grid grid-cols-2 @min-[30rem]:grid-cols-3 @min-[68rem]:grid-cols-6` |
+| Tiles per row | 2 / 3 / 6 (1 under 20 rem) | `grid grid-cols-1 @min-[20rem]:grid-cols-2 @min-[30rem]:grid-cols-3 @min-[68rem]:grid-cols-6` |
 | Cards | 1 / 2 / 3 columns; Agenda `col-span-2` at wide, Dossiers `col-span-2` at regular | `grid grid-cols-1 @min-[30rem]:grid-cols-2 @min-[68rem]:grid-cols-3` |
 
 Rows stretch to the tallest item (tiles, cards, strip cells): plain grid `stretch`, never `dense`.
@@ -92,7 +92,7 @@ Rows stretch to the tallest item (tiles, cards, strip cells): plain grid `stretc
 |---|---|---|
 | Block | `marque/primaire-teinte`, `rayon/moyen`, padding 12 × 16, no border | `rounded-(--rayon-moyen) bg-marque-primaire-teinte px-4 py-3` |
 | Layout | text and actions on one row, `justify-between`, 16 apart; actions wrap under the text (8) when they don't fit; narrow: stacked | `flex flex-wrap items-center justify-between gap-x-4 gap-y-2` |
-| Text | « Bienvenue dans Harvey. » `corps-fort` + sentence `corps`, both `marque/primaire-teinte-texte`, one paragraph | `corps text-marque-primaire-teinte-texte` |
+| Text | `h2` « Bienvenue dans Harvey. » styled inline `corps-fort` + sentence `corps`, both `marque/primaire-teinte-texte`, one run of text; the block is `role="group"` labelled by the `h2` (§8) | `div.corps.text-marque-primaire-teinte-texte` holding `h2.inline.corps-fort` and `p.inline` |
 | Actions | primary, secondary, ghost; 8 apart | `flex flex-wrap gap-2` |
 | Loading | 56 high, `surface/surface` + border, bars 10 px at 60 / 30 % | |
 
@@ -117,8 +117,8 @@ Rows stretch to the tallest item (tiles, cards, strip cells): plain grid `stretc
 
 | Element | Token / value | Class |
 |---|---|---|
-| Strip | one `surface/surface` block, 1 px `surface/bordure`, `rayon/moyen`, clips | `grid grid-cols-3 overflow-hidden rounded-(--rayon-moyen) border border-border bg-card` |
-| Cell | padding 12 × 16, label row then figure row, 2 apart; 1 px `surface/separateur` rule on the left of cells 2 and 3 | `px-4 py-3 border-s border-surface-separateur first:border-s-0` |
+| Strip | one `surface/surface` block, 1 px `surface/bordure`, `rayon/moyen`, clips; narrow: rows stacked; a `None` cell is not rendered and the others share the width | `grid overflow-hidden rounded-(--rayon-moyen) border border-border bg-card @min-[30rem]:grid-flow-col @min-[30rem]:auto-cols-fr` |
+| Cell | padding 12 × 16, label row then figure row, 2 apart; 1 px `surface/separateur` rule on the left of every cell but the first (on top at narrow) | `px-4 py-3 border-surface-separateur border-t first:border-t-0 @min-[30rem]:border-t-0 @min-[30rem]:border-s @min-[30rem]:first:border-s-0` |
 | Label row | 18 high; label `corps texte/secondaire`; control at the right end, overhanging the row (28 tall) so the cell stays ≈ 70 | `flex h-[1.125rem] items-center justify-between` |
 | Figure | `titre-section`, tabular; timer in `mono` at 20 / 26 (JetBrains Mono Medium) | `titre-section tabular-nums` |
 | Secondary | `corps texte/secondaire` (matter reference `mono`), 8 after the figure, baseline; wraps under it | `flex flex-wrap items-baseline gap-x-2` |
@@ -146,7 +146,7 @@ Rows stretch to the tallest item (tiles, cards, strip cells): plain grid `stretc
 
 | Element | Token / value | Class |
 |---|---|---|
-| Body | donut then legend, 16 apart, centred; under 320 px of card: legend under the donut | `flex items-center gap-4`; `@max-[20rem]:flex-col` |
+| Body | donut then legend, 16 apart, centred; under 320 px of card: legend under the donut. The query is on the card, not the dashboard box, so the card carries its own container | card `@container`; body `flex items-center gap-4 @max-[20rem]:flex-col` |
 | Donut | 112 diameter, ring 16, starts at 12 o'clock, clockwise in list order, 2 px gap between segments; SVG `aria-hidden` | |
 | Segment colour | the status's `liste/<couleur>` fg; « Autres » `surface/bordure-controle` | |
 | Centre | total `titre-section` tabular + « actifs » `corps texte/secondaire` | |

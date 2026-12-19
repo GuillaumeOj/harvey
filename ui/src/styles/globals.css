@@ -198,6 +198,16 @@
   max-width: var(--texte-titre-carte-largeur-max, none);
 }
 
+@utility chiffre {
+  font-family: var(--texte-chiffre-police);
+  font-size: var(--texte-chiffre-taille);
+  line-height: var(--texte-chiffre-interligne);
+  font-weight: var(--texte-chiffre-graisse);
+  letter-spacing: var(--texte-chiffre-approche, normal);
+  text-transform: var(--texte-chiffre-casse, none);
+  max-width: var(--texte-chiffre-largeur-max, none);
+}
+
 @utility corps {
   font-family: var(--texte-corps-police);
   font-size: var(--texte-corps-taille);
