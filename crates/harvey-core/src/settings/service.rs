@@ -3,10 +3,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use harvey_db::repos::firm_profile as firm_repo;
 use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
-
-use harvey_db::repos::firm_profile as firm_repo;
 
 use super::device::DeviceStore;
 use super::firm::{FirmProfile, FirmProfilePatch};
@@ -32,6 +31,10 @@ const FIRM_MISSING: CoreError = CoreError::NotFound {
 
 const DENIED: CoreError = CoreError::PermissionDenied {
     resource: "settings",
+};
+
+const FIRM_DENIED: CoreError = CoreError::PermissionDenied {
+    resource: FIRM_ENTITY,
 };
 
 /// Reads and writes settings: `Shared` ones in the `settings` table (with `change_log`), `Device` ones in a
@@ -176,16 +179,19 @@ impl SettingsService {
     ///
     /// # Errors
     ///
-    /// `PermissionDenied` for an actor other than the app; `Conflict { key: "conflict.stale" }` when
-    /// `expected_updated_at` is not the stored version (nothing is written); `Validation { field, key }` (see
-    /// `FirmProfile::validate`); `NotFound { entity: "firm_profile" }`; a database error.
+    /// `PermissionDenied { resource: "firm_profile" }` for an actor other than the app;
+    /// `Conflict { key: "conflict.stale" }` when `expected_updated_at` is not the stored version (nothing is
+    /// written); `Validation { field, key }` (see `FirmProfile::validate`); `NotFound { entity: "firm_profile" }`;
+    /// a database error.
     pub async fn firm_profile_update(
         &self,
         ctx: &Ctx,
         patch: &FirmProfilePatch,
         expected_updated_at: UtcInstant,
     ) -> Result<FirmProfile, CoreError> {
-        ensure_app(ctx)?;
+        if ctx.actor().source != Source::App {
+            return Err(FIRM_DENIED);
+        }
         let entity_id = EntityKey::text(FIRM_ID)?;
         let done = ctx
             .write(|tx| {

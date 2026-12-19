@@ -1127,7 +1127,7 @@ async fn only_the_app_updates_the_firm_profile() {
         assert_eq!(
             got,
             Err(CoreError::PermissionDenied {
-                resource: "settings"
+                resource: "firm_profile"
             })
         );
     }
