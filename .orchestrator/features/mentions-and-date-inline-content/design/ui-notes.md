@@ -121,7 +121,9 @@ The calendar icon is `--texte-secondaire`. Past and future dates look the same (
 
 **In a selection**: a text selection that crosses a chip paints the text around it with `--marque-selection`. The chip
 keeps its own fill and gets the same `--marque-selection` as an outer 2 px box-shadow, so it reads as selected without
-losing its type colour.
+losing its type colour. A chip with no fill of its own (the date chip, the deleted chip) takes a `--surface-surface`
+fill inside a selection, like the focused date chip. On bare `--marque-selection` its outline and its secondary label
+would fall under AA (see Contrast).
 
 ## Focus ring
 
@@ -176,10 +178,10 @@ These ratios are computed from the `Harvey · Couleurs` values (Clair / Sombre).
 | non-text | Mention chip icon, hover | marque/primaire-teinte-texte | marque/primaire-teinte-appuye | 8.15 | 8.12 | 3 | pass |
 | text | Archived chip label | texte/secondaire | surface/separateur | 5.34 | 5.80 | 4.5 | pass |
 | non-text | Archived chip icon (archive) | texte/secondaire | surface/separateur | 5.34 | 5.80 | 3 | pass |
-| text | Deleted chip label « élément supprimé » (italic) | texte/secondaire | surface/surface | 6.64 | 6.50 | 4.5 | pass |
-| non-text | Deleted chip dashed outline | surface/bordure-controle | surface/surface | 3.89 | 4.26 | 3 | pass |
-| text | Date chip label | texte/principal | surface/surface | 16.68 | 13.56 | 4.5 | pass |
-| non-text | Date chip outline | surface/bordure-controle | surface/surface | 3.89 | 4.26 | 3 | pass |
+| text | Deleted chip label « élément supprimé » (italic), also inside a selection | texte/secondaire | surface/surface | 6.64 | 6.50 | 4.5 | pass |
+| non-text | Deleted chip dashed outline, also inside a selection | surface/bordure-controle | surface/surface | 3.89 | 4.26 | 3 | pass |
+| text | Date chip label, also inside a selection | texte/principal | surface/surface | 16.68 | 13.56 | 4.5 | pass |
+| non-text | Date chip outline, also inside a selection | surface/bordure-controle | surface/surface | 3.89 | 4.26 | 3 | pass |
 | text | Date chip label, hover | texte/principal | surface/separateur | 13.42 | 12.10 | 4.5 | pass |
 | non-text | Date chip outline, hover | surface/bordure-controle | surface/separateur | 3.13 | 3.80 | 3 | pass |
 | non-text | Focus ring on surface | marque/accent | surface/surface | 5.89 | 7.71 | 3 | pass |
@@ -194,6 +196,8 @@ These ratios are computed from the `Harvey · Couleurs` values (Clair / Sombre).
 | non-text | Selected day fill vs surface | marque/primaire | surface/surface | 10.20 | 7.40 | 3 | pass |
 | text | Hovered day number | texte/principal | surface/separateur | 13.42 | 12.10 | 4.5 | pass |
 | text | Text inside a selection | texte/principal | marque/selection | 10.62 | 8.38 | 4.5 | pass |
+| text | Secondary text on bare selection (not used: the deleted chip takes a surface fill) | texte/secondaire | marque/selection | 4.22 | 4.01 | 4.5 | fail, avoided |
+| non-text | Chip outline on bare selection (not used: date and deleted chips take a surface fill) | surface/bordure-controle | marque/selection | 2.48 | 2.63 | 3 | fail, avoided |
 | decorative | Menu and picker outline | surface/bordure | surface/surface | 1.52 | 1.26 | — | exempt: the shadow and the content define the popover |
 | decorative | Skeleton blocks (aria-hidden) | surface/separateur | surface/surface | 1.24 | 1.12 | — | exempt: placeholder, announced by the live region |
 
