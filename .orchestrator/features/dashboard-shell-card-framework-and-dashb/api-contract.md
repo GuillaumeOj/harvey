@@ -46,24 +46,29 @@ Errors:
 
 A section's own non-fatal error never reaches the UI as an `AppError`: it shows up in `failed`.
 
-## Reserved section names (FR-120 order)
+## Reserved section names (order, region, span)
 
-Field name = `DashboardSection` variant (snake_case) = UI card `id` = key of `DASHBOARD_ORDER`.
+Field name = `DashboardSection` variant (snake_case) = UI `id` = key of `DASHBOARD_ORDER`. Regions render in the
+fixed order `status`, `banner`, `kpis`, `time`, `cards`; `order` sorts inside a region. Spans apply to `cards` only
+(wide / regular; narrow is always 1).
 
-| Order | Section | Card | Owner |
-|---|---|---|---|
-| 0 | `welcome` | Bienvenue | #45 |
-| 10 | `agenda` | Agenda (aujourd'hui et 7 jours) | #107 |
-| 20 | `reminders` | Rappels dus / en retard | #107 |
-| 30 | `running_timer` | Chronomètre | #123 |
-| 40 | `time_totals` | Temps aujourd'hui / cette semaine | #123 |
-| 50 | `unbilled_time` | Temps non facturé | #123 |
-| 60 | `unpaid_invoices` | Factures impayées / en retard | #123 |
-| 70 | `prospects_by_status` | Prospects actifs par statut | #59 |
-| 80 | `recent_matters` | Dossiers récents | #74 |
-| 90 | `backup` | Sauvegarde | #66 |
-| 100 | `mcp_approvals` | Validations Claude en attente | #127 |
-| 110 | `calendar_sync` | Alertes de synchronisation agenda | #107 |
+| Order | Section | Region | Span | Element | Owner |
+|---|---|---|---|---|---|
+| 0 | `welcome` | banner | — | Bienvenue banner | #45 |
+| 10 | `month_kpis` | kpis | — | Mois en cours, 6 tiles | later billing issue (needs the new monthly target setting) |
+| 20 | `running_timer` | time | — | Chronomètre cell | #123 |
+| 30 | `time_totals` | time | — | Temps travaillé cell | #123 |
+| 40 | `unbilled_time` | time | — | Non facturé cell | #123 |
+| 50 | `agenda` | cards | 2 / 1 | Agenda (today and 7 days) | #107 |
+| 60 | `reminders` | cards | 1 / 1 | Rappels due / overdue | #107 |
+| 70 | `unpaid_invoices` | cards | 1 / 1 | Factures impayées (list, no accent) | #123 |
+| 80 | `prospects_by_status` | cards | 1 / 1 | Prospects actifs par statut (donut) | #59 |
+| 90 | `recent_matters` | cards | 1 / 2 | Dossiers récents | #74 |
+| 100 | `backup` | status | — | Sauvegarde chip | #66 |
+| 110 | `calendar_sync` | status | — | Agenda sync chip (`Some` whenever an account is connected) | #107 |
+| 120 | `mcp_approvals` | status | — | Validations Claude chip | #127 |
+
+Each element's content, states and copy: `design/dashboard-ux.md` §2–§8 and §14.
 
 ## Recipe: adding a card (for later issues)
 
@@ -71,7 +76,7 @@ Field name = `DashboardSection` variant (snake_case) = UI card `id` = key of `DA
    repo method (one bounded, indexed query; returns `None` when the card has nothing to show per its own rule, or
    `Some` with an empty list when the card shows its empty state). Test it with a fake repo and `FakeClock`.
 2. Regenerate `bindings.ts`.
-3. UI: in your feature, `registerDashboardCard({ id: "<name>", order: DASHBOARD_ORDER.<name>, size, titleKey,
+3. UI: in your feature, `registerDashboardCard({ id: "<name>", order: DASHBOARD_ORDER.<name>, region, span?, titleKey,
    select: (d) => d.cards.<name>, component, … })` in `ui/src/features/<feature>/dashboard.ts`, and add one import of
    that file to `ui/src/features/dashboard/cards/index.ts`. Invalidation: `["dashboard"]` already refetches on every `entity_changed`; add
    your own events (e.g. `timer_changed`) next to your card.
@@ -82,7 +87,7 @@ Field name = `DashboardSection` variant (snake_case) = UI card `id` = key of `DA
 |---|---|
 | `registerDashboardCard(card): () => void` | adds a card; returns its remover (tests) |
 | `DASHBOARD_ORDER` | the order constants above |
-| `DashboardCardDef<S>` | `{ id, order, size: "compact" \| "wide" \| "full", titleKey, seeAll?, select, isEmpty?, emptyKey?, accent?, component }` |
+| `DashboardCardDef<S>` | `{ id, order, region, span?, titleKey, seeAll?, select, isEmpty?, emptyKey?, accent?, component }` |
 | `dashboardQuery` | `queryOptions({ queryKey: ["dashboard"], queryFn: commands.dashboardGet → unwrap })` |
 | `DashboardPage` | the `/` route component |
-| `DashboardCard` | the chrome, for cards that need it directly |
+| `DashboardCard`, `KpiTile`, `StripCell`, `StatusChip` | the chromes, for components that need them directly |

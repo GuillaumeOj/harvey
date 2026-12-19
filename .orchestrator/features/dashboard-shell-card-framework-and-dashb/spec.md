@@ -62,39 +62,46 @@ work. `back` does not depend on the design and starts at once.
    and granted in `capabilities/main.json` only. Logs: section names, counts, duration — never names or field values.
    A debug-level span records the duration so NFR-04 can be measured later with the seeded dataset (RL3); no
    benchmark in this issue.
-6. **Card registry (UI).** `ui/src/features/dashboard/registry.ts`, on the existing `createRegistry`:
+6. **Section registry (UI)**, revised in design round 2 (`design/dashboard-ux.md` §11).
+   `ui/src/features/dashboard/registry.ts`, on the existing `createRegistry`:
    ```ts
    registerDashboardCard({
-     id: "welcome",                 // a DashboardSection: ties the card to `failed`
-     order: DASHBOARD_ORDER.welcome,
-     size: "full",                  // "compact" | "wide" | "full" (full = every column; welcome only)
-     titleKey: "dashboard.welcome.title",
-     seeAll?: { to: "/clients", labelKey?: … },   // « Voir tout » link, optional
-     select: (d) => d.cards.welcome,              // undefined / null → card not rendered
-     isEmpty?: (section) => boolean,              // true → the chrome shows the card's empty state
-     emptyKey?: MessageKey,
-     accent?: (section) => "warning" | undefined, // warning accent (sync alerts, overdue invoices)
-     component: WelcomeCard,                      // receives the selected section, non-null
+     id: "agenda",                       // a DashboardSection: ties the element to `failed`
+     order: DASHBOARD_ORDER.agenda,      // sorts inside its region (ties by id)
+     region: "cards",                    // "status" | "banner" | "kpis" | "time" | "cards"
+     span?: { wide: 1 | 2 | 3, regular: 1 | 2 }, // region "cards" only; narrow is always 1; default 1 / 1
+     titleKey: "dashboard.agenda.title", // card h2, band h2, strip-cell label or chip label
+     seeAll?: { to: "/agenda", labelKey?: … },
+     select: (d) => d.cards.agenda,      // undefined / null → not rendered
+     isEmpty?, emptyKey?,
+     accent?: (section) => "warning" | undefined,
+     component: AgendaCard,              // receives the selected section, non-null
    });
    ```
-   `DASHBOARD_ORDER` fixes the FR-120 order for later issues: welcome, agenda, reminders, running_timer,
-   time_totals, unbilled_time, unpaid_invoices, prospects_by_status, recent_matters, backup, mcp_approvals,
-   calendar_sync (gaps of 10, ties broken by `id`). The reserved section names are listed in `api-contract.md`. Cards
-   register at import time: a feature's card lives in `ui/src/features/<feature>/dashboard.ts` (the welcome card in
-   `ui/src/features/dashboard/cards/welcome.tsx`), and `ui/src/features/dashboard/cards/index.ts` imports each of
-   them once; the dashboard page imports that index.
-7. **Page, grid and chrome.**
+   `size` and `"full"` are gone. `DASHBOARD_ORDER` and each section's region and span are in `api-contract.md`.
+   Cards register at import time: a feature's card lives in `ui/src/features/<feature>/dashboard.ts` (the welcome
+   banner in `ui/src/features/dashboard/cards/welcome.tsx`). `ui/src/features/dashboard/cards/index.ts` imports
+   each of them once, and the dashboard page imports that index.
+7. **Page, regions and chromes.**
    - Route `/` renders `DashboardPage` instead of the placeholder (`routes.tsx`: only that line changes).
-   - Grid: CSS grid with container queries on the content area (the sidebar collapses, so the window width is the
-     wrong measure): one column when narrow, more when wide; a `wide` card spans two columns when there are two or
-     more. Breakpoints, gaps and paddings come from `ux` / `ui`.
-   - Chrome `DashboardCard`: title (`h2`), optional « Voir tout » link, body; states loading (skeleton), empty
-     (`emptyKey`), error (« Impossible de charger » + « Réessayer », which refetches `['dashboard']`), warning accent.
-   - **Per-card error boundary**: a card whose component throws shows the error state; the others render.
-   - First load: every registered card shows its skeleton (no data yet to know which are `None`). Refetches keep the
-     previous data on screen (no skeleton flash). A failed `dashboard_get` with no data yet shows one page-level error
-     block with « Réessayer » (not one error per card); with data already cached, the data stays and nothing shows.
-   - Strings in `fr.json`, *vouvoiement*; tokens only; keyboard and VoiceOver per `ux`.
+   - Header: `h1` + the date from the payload's `today` (`dashboard-ux.md` §1.2). Then the regions, in a fixed order:
+     `status` → `banner` → `kpis` → `time` → `cards`. A region with no present section renders nothing.
+   - Layouts by container query on the dashboard box inside the 24 px padding (unpadded `@container` wrapper):
+     **narrow** < 30 rem, **regular** 30–67.99 rem, **wide** ≥ 68 rem. A 960 px window at 100 % text is regular:
+     Agenda | Rappels and the three time cells each stay on one row. `front` checks in WKWebView that rem in
+     container queries follows the root font size (fallback: a CSS variable).
+   - The framework builds every region's chrome with the same states (loading, empty, error with « Réessayer »,
+     content, warning accent, per-element error boundary):
+     - `DashboardCard` with a 3 / 2 / 1-column grid and per-card spans;
+     - `KpiBand` + `KpiTile` (label, figure, context, optional progress, optional accent);
+     - `TimeStrip` + `StripCell`;
+     - `StatusChips` + `StatusChip` (`tone` ok / warning / neutral, optional link or button);
+     - `DashboardBanner`.
+     Only `welcome` has real data in #45; the other chromes are tested with fixture sections registered in tests.
+     The prospects donut is #59's card component, not framework.
+   - First load: every registered element shows its skeleton. Refetches keep the previous data on screen. A failed
+     `dashboard_get` with no data yet shows one page-level error block with « Réessayer ».
+   - Strings in `fr.json`, *vouvoiement*; tokens only; keyboard, landmarks and VoiceOver per `dashboard-ux.md` §13.
 8. **Freshness.** Query `['dashboard']` (`staleTime` from the client defaults):
    - `entity_changed` → already invalidated by #36's `DEFAULT_DERIVED`; this issue adds the test.
    - Window focus → `useDashboardFocusRefresh` invalidates `['dashboard']` on the window `focus` event (the global
@@ -164,8 +171,8 @@ the most important points. Changes asked:
 Consequences:
 - `ux` reworks the hierarchy (KPIs first, then what to act on today, then lists, then small system statuses) and the
   card sizes. `ui` redraws the frames. The frontend task waits for the user's validation again.
-- The framework may gain sizes or regions that `ux` defines (for example a KPI band and slim status items). Once the
-  design is merged, the lead updates Decisions 6–7 and `api-contract.md` to match, before the frontend starts.
+- The framework gains the regions and spans `ux` defined; Decisions 6–7 and `api-contract.md` are updated to match.
+  The backend is unchanged: section names, orders and regions are UI-side, and `month_kpis` is only a reserved name.
 - Section `month_kpis` is reserved (its order is set by the new design). Its data and the **monthly billing target**
   setting do not exist yet. They belong to a later billing issue, like the other cards' data. #45 designs the card and
   reserves its slot. It does not compute KPIs.
