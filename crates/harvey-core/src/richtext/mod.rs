@@ -316,17 +316,14 @@ pub fn rebase(
                 appended: 0,
             };
         }
-        if RichText::is_append_of(base, unconfirmed).is_some()
-            && let Some(blocks) = RichText::is_append_of(unconfirmed, latest)
-        {
-            return append_after(local, blocks);
+        if let Some(own) = RichText::is_append_of(base, unconfirmed) {
+            if let Some(blocks) = RichText::is_append_of(unconfirmed, latest) {
+                return append_after(local, blocks);
+            }
+            if !own.is_empty() {
+                return Rebase::Reload;
+            }
         }
-    }
-    let unconfirmed_appended = unconfirmed
-        .and_then(|u| RichText::is_append_of(base, u))
-        .is_some_and(|blocks| !blocks.is_empty());
-    if unconfirmed_appended {
-        return Rebase::Reload;
     }
     match RichText::is_append_of(base, latest) {
         Some(blocks) => append_after(local, blocks),
