@@ -45,7 +45,7 @@ each element to a token or a Tailwind class, and notes where the frames depart f
 | Element | Token | Class |
 |---|---|---|
 | Main background | `--surface-fond` | `bg-background` |
-| Content padding | `space/6` (24). The 704 / 1088 breakpoints are measured padding included, and a container query measures its container's content box (padding excluded), so the container and the padding are two elements: an unpadded query container around a padded inner block | outer `@container`, inner `p-6` |
+| Content padding | `space/6` (24). The 704 / 1088 breakpoints include the padding, but a container query measures the content box, so the query container is an unpadded wrapper around the padded block | outer `@container`, inner `p-6` |
 | Page column | max 1320, centred | `mx-auto w-full max-w-[82.5rem]` |
 | Header row | h1 + date on one row, baseline-aligned, `justify-between`; under 704 px of content the date goes under the h1, 4 px gap (D3, D9). Switch on the container, not on wrapping: the two fit on one row at 960 / 150 % | `flex flex-col gap-1 @min-[44rem]:flex-row @min-[44rem]:items-baseline @min-[44rem]:justify-between @min-[44rem]:gap-x-4` |
 | h1 « Tableau de bord » | `texte/principal` | `titre-page text-foreground` |
