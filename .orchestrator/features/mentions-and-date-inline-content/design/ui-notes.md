@@ -61,7 +61,7 @@ No brand token was added or changed. Typography uses the brand utilities only: `
 | Part | Token / value |
 | --- | --- |
 | Popover | `--surface-surface`, 1 px `--surface-bordure`, `--rayon-moyen`, `--ombre-flottant`, padding `--espace-3` (12), gap `--espace-2` (8) between the rows |
-| Size | 12 + 7×36 + 12 = 276 wide (ux: 280), 6 week rows always, so about 328 high (ux: 330). Editor-local constant `--date-picker-largeur: 276px`. |
+| Size | 320 wide (ux: 280), the same constant as the menu (`--mention-menu-largeur`). The quick-choices row needs about 295 px, so 280 would wrap it. Header, weekdays and grid (7×36 = 252) are centred, and the divider spans the inner width. 6 week rows always, so 329 high (ux: 330). |
 | Header | height 32. `Icon button` 32 with `chevron-left` / `chevron-right` (ux said 28: the UI kit's icon button is 32 everywhere else) and tooltips « Mois précédent » / « Mois suivant ». Month « décembre 2026 » in `corps-fort`, `--texte-principal`, centred. |
 | Weekday row | L M M J V S D in `legende`, `--texte-secondaire`, 36 wide each, `aria-hidden` |
 | Day cell | 36 × 32, `--rayon-petit`, number in `corps` with `tabular-nums`, centred |
@@ -70,7 +70,7 @@ No brand token was added or changed. Typography uses the brand utilities only: `
 | Today | 1 px inside border `--marque-primaire` (a shape, not only colour) |
 | Hover | fill `--surface-separateur` |
 | Selected | fill `--marque-primaire`, number `--marque-sur-primaire`; when the selected day is also today, the fill wins |
-| Keyboard focus | the focus ring (below) on the day; the cell gets a `--surface-surface` fill under the ring so the 2 px gap shows |
+| Keyboard focus | the focus ring (below) |
 | Divider | 1 px `--surface-bordure`, full inner width |
 | Quick choices | `Button / Secondary`, ghost, hug, height 32, gap `--espace-1`: « Aujourd'hui », « Demain », « Lundi prochain » |
 
@@ -106,7 +106,7 @@ The fill is drawn as a background box of the chip height, centred on the line, n
 | --- | --- | --- | --- |
 | Normal | none | 1 px `--surface-bordure-controle`, inside | `--texte-principal`, `tabular-nums` (document: `lining-nums tabular-nums`) |
 | Hover (edit mode) | `--surface-separateur` | same | same; pointer; tooltip |
-| Focused | `--surface-surface` (so the ring's gap shows) | same | focus ring; tooltip |
+| Focused | `--surface-surface` (see Focus ring) | same | focus ring; tooltip |
 | Read-only | as normal | same | no hover fill, no pointer, no picker; the tooltip still shows |
 | Disabled | as normal at 60 % opacity | | |
 
@@ -132,6 +132,8 @@ That gives a 2 px `--marque-accent` ring with a 2 px gap in the surface colour. 
 - focused picker days;
 - picker nav buttons and quick choices (from the UI kit).
 
+An element with no fill of its own (the date chip, a picker day) gets a `--surface-surface` fill while focused. The ring's first shadow then has a surface to sit on, so its 2 px gap never shows the page through it.
+
 Menu rows do not take DOM focus: the focus stays in the text (`aria-activedescendant`). The active row style above is the visual cue.
 
 ## Motion
@@ -150,7 +152,8 @@ Menu rows do not take DOM focus: the focus stays in the text (`aria-activedescen
 - Chip radius 6 (`--rayon-petit`), padding 4 (`--espace-1`): Harvey has no 4 px radius or 6 px space token.
 - Compact chip text is `corps` 13/18 (chip 18 high), and the document line is `note-corps` 18/27 with a 24 px chip. These
   are the editor's real tokens, which `ux-notes.md` §8 asked ui to confirm.
-- Picker nav buttons are the 32 px `Icon button`, and the picker is 276 wide.
+- Picker nav buttons are the 32 px `Icon button`, and the picker is 320 wide, so « Aujourd'hui », « Demain » and « Lundi prochain » fit on one row.
+- Menu: the group header is `legende` 11 px (ux: 10 px), the row radius is `--rayon-petit` 6 (ux: 8), and the subtitle is `corps` 13 px, 8 px after the label (ux: 12 px, 6 px). Harvey has no 10 px text utility and no 8 px radius. The only 12 px utility is `etiquette`, which is weight 500, so the subtitle uses `corps` and shares the label's line metrics.
 - Matched letters use weight 500, with no colour or fill.
 - `Menu / Mention row` shows the archived state with the `archive` icon and « archivé » in the trailing slot. The chip
   swaps its type icon for `archive`.
@@ -191,7 +194,6 @@ These ratios are computed from the `Harvey · Couleurs` values (Clair / Sombre).
 | non-text | Selected day fill vs surface | marque/primaire | surface/surface | 10.20 | 7.40 | 3 | pass |
 | text | Hovered day number | texte/principal | surface/separateur | 13.42 | 12.10 | 4.5 | pass |
 | text | Text inside a selection | texte/principal | marque/selection | 10.62 | 8.38 | 4.5 | pass |
-| text | Mention chip label inside a selection (chip keeps its fill) | texte/principal | marque/primaire-teinte | 11.95 | 11.96 | 4.5 | pass |
 | decorative | Menu and picker outline | surface/bordure | surface/surface | 1.52 | 1.26 | — | exempt: the shadow and the content define the popover |
 | decorative | Skeleton blocks (aria-hidden) | surface/separateur | surface/surface | 1.24 | 1.12 | — | exempt: placeholder, announced by the live region |
 
