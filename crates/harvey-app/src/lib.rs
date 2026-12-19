@@ -263,7 +263,8 @@ fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .ok_or(tauri::Error::WindowNotFound)?
         .clone();
     let window = guarded_window(app, &config)?.build()?;
-    // The close button keeps the app running on macOS: flush the editors first, like a quit.
+    // The close button destroys the window (the app may keep running for the settings window): flush the editors
+    // first, like a quit.
     let handle = app.clone();
     window.on_window_event(move |event| {
         if let tauri::WindowEvent::CloseRequested { api, .. } = event

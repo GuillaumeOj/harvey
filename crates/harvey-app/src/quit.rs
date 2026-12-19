@@ -2,7 +2,8 @@
 //!
 //! The first quit request prevents the exit, emits [`QuitRequested`] with a token to every webview and waits until
 //! each open window called `app_quit_ready({ token })`, or [`HOLD`] elapsed. A second request while waiting exits at
-//! once. Closing the main window (the app keeps running) gets the same hold for that window alone. [`QuitHold`] is the pure state machine; `lib.rs` does the emitting, the timer and the exit.
+//! once. Closing the main window gets the same hold for that window alone. [`QuitHold`] is the pure state machine;
+//! `lib.rs` does the emitting, the timer and the exit.
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
