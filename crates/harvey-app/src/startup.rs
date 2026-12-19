@@ -146,7 +146,9 @@ impl Startup {
 /// The mention sources (#51). Each entity issue adds one line here, next to its repository:
 /// `registry.register(Arc::new(PersonMentionSource));` (a second source for one entity panics at startup).
 fn mention_registry() -> Arc<MentionRegistry> {
-    Arc::new(MentionRegistry::default())
+    #[allow(unused_mut, reason = "the entity issues register their sources here")]
+    let mut registry = MentionRegistry::default();
+    Arc::new(registry)
 }
 
 /// Opens the database in the App role, migrates it, builds the settings service over the `local_settings` file and

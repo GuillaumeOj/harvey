@@ -27,12 +27,20 @@ pub const DELETED_MENTION_LABEL: &str = "élément supprimé";
 pub type MentionFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// The entity a mention points at.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize, Type)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 pub struct MentionTarget {
     /// The entity type.
     pub entity: MentionEntity,
     /// The entity id.
     pub id: Id,
+}
+
+impl fmt::Debug for MentionTarget {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MentionTarget")
+            .field("entity", &self.entity)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The current label of a found entity. `Debug` prints nothing of it.

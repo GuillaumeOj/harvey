@@ -306,8 +306,7 @@ fn debug_prints_no_label_and_no_id() {
         "Resolution::Present Resolution::Deleted Resolution::Unknown"
     );
     assert!(!format!("{:?}", MentionRegistry::default()).contains("Secret"));
-    // The target is an id, not content: it prints as a plain struct.
-    let _ = format!("{t:?}");
+    assert_eq!(format!("{t:?}"), "MentionTarget { entity: Person, .. }");
 }
 
 #[test]
