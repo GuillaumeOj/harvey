@@ -15,6 +15,7 @@ pub mod privacy;
 pub mod repo;
 pub mod telemetry;
 pub mod units;
+pub mod versioned;
 
 pub mod backup;
 pub mod billing;
@@ -46,3 +47,4 @@ pub use harvey_db::{Db, TxFuture};
 pub use repo::{
     Action, Change, EntityKey, Repository, WriteTx, ensure_version, redact_change_log, touch,
 };
+pub use versioned::{Patch, PatchValue, update_if_unmodified};
