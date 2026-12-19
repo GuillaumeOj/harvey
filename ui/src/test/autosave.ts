@@ -86,6 +86,8 @@ export async function modelRebase(base: Doc, unconfirmed: Doc, local: Doc, lates
     const own = isAppendOf(base, unconfirmed);
     const after = isAppendOf(unconfirmed, latest);
     if (own && after) return ok(append(after));
+    // Rule 4's exception: an append-shaped save may have landed, so `latest` − `base` may hold our own blocks.
+    if (own) return ok<RebaseOutcome>({ kind: "reload" });
   }
   const added = isAppendOf(base, latest);
   if (added) return ok(append(added));

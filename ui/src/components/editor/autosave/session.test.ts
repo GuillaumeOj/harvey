@@ -494,7 +494,7 @@ describe("conflict", () => {
     expect(texts(rebase.mock.calls[0]?.[1] ?? null)).toEqual(["A", "B"]);
   });
 
-  it("with several unconfirmed saves and none matching, passes none", async () => {
+  it("with several unconfirmed saves and none matching, passes the newest (rule 4 then reloads, never duplicates)", async () => {
     const save = vi.fn(async (_d: Doc, _e: string): Promise<SaveResult> => ({ updatedAt: "w" }));
     save.mockRejectedValueOnce(ipcError("storage"));
     save.mockRejectedValueOnce(ipcError("storage"));
@@ -506,8 +506,25 @@ describe("conflict", () => {
     session.edit(doc("A", "B", "x"));
     await tick();
     await vi.advanceTimersByTimeAsync(2000);
-    expect(rebase.mock.calls.at(-1)?.[1]).toBeNull();
+    expect(texts(rebase.mock.calls.at(-1)?.[1] ?? null)).toEqual(["A", "B", "x"]);
     expect(session.getSnapshot().notice).toEqual({ kind: "reloaded" });
+  });
+
+  it("with several unconfirmed saves, one landed then was edited remotely: reload, not local + [B, C']", async () => {
+    const save = vi.fn(async (_d: Doc, _e: string): Promise<SaveResult> => ({ updatedAt: "w" }));
+    save.mockRejectedValueOnce(ipcError("storage")); // [A, B, C] — it landed
+    save.mockRejectedValueOnce(ipcError("storage")); // [A, B, C, x] — it could not (stale)
+    save.mockRejectedValueOnce(ipcError("conflict"));
+    // A remote edit made C into C'.
+    const fetchLatest = vi.fn(async () => ({ document: doc("A", "B", "C'"), updatedAt: "r1" }));
+    const { session } = setup({ save, fetchLatest });
+    session.edit(doc("A", "B", "C"));
+    await session.flush();
+    session.edit(doc("A", "B", "C", "x"));
+    await tick();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(session.getSnapshot().notice).toEqual({ kind: "reloaded" });
+    expect(texts(session.document)).toEqual(["A", "B", "C'"]);
   });
 
   it("fetchLatest busy → offline, the save is retried and meets the conflict again", async () => {

@@ -318,7 +318,9 @@ export class AutosaveSession {
   /**
    * The unconfirmed save to pass to the rebase. With several candidates (a retry chain whose answers never came
    * back), only one can have landed: the newest whose document `latest` equals or extends, which the rebase itself
-   * tells (`rebase(c, none, c, latest)` is `same` or a `rebased` append, never `reload`).
+   * tells (`rebase(c, none, c, latest)` is `same` or a `rebased` append, never `reload`). When none matches, the
+   * newest is passed anyway: an append-shaped save that may have landed makes rule 4 reload, where passing none would
+   * rebase `latest` − `base`, which may hold the user's own blocks (twice).
    */
   private async pickUnconfirmed(latest: Latest): Promise<Doc> {
     const candidates = this.unconfirmed;
@@ -329,7 +331,7 @@ export class AutosaveSession {
       const probe = await unwrap(this.options.rebase(candidate, null, candidate, latest.document));
       if (probe.kind !== "reload") return asUnconfirmed(candidate);
     }
-    return null;
+    return asUnconfirmed(candidates.at(-1) ?? null);
   }
 
   /** The server confirmed `latest`: the new base and version. */

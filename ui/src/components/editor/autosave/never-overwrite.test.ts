@@ -7,10 +7,9 @@
  * The store and the rebase are simple TS fakes (`test-helpers.ts`); local edits only add or change the client's own
  * blocks, so every remote block that a later remote edit did not replace must survive.
  *
- * No remote block is ever stored twice. The client's own blocks can be: when a save lands with its answer lost and a
- * remote *edit* follows, rule 4 of the rebase (`latest` append-of `base`) takes our landed blocks for a remote append
- * (seed 232: base `[seed]`, landed `[seed, L1, L2]`, remote edit → `[seed, E5, L2]`, rebased local + `[E5, L2]`).
- * Nothing is lost; reported to back as a rule-4 refinement, not asserted here.
+ * No remote block is ever stored twice. Rule 4 of the rebase reloads when an append-shaped unconfirmed save may have
+ * landed (seed 232: base `[seed]`, landed `[seed, L1, L2]`, remote edit → `[seed, E5, L2]` is a reload, never
+ * local + `[E5, L2]`), and the session passes the newest unconfirmed save when none of several is a prefix of `latest`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Deferred, deferred, doc, ipcError, modelMarkdown, modelRebase, p, texts } from "@/test/autosave";
