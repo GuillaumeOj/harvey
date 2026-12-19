@@ -99,6 +99,22 @@
   --reglages-champ-largeur: 12.5rem;
   --reglages-message-largeur-max: 17.5rem;
 
+  /* Shared UI kit sizes (#41): rem so they follow the text size */
+  --kit-tableau-ligne: 2.75rem;
+  --kit-tableau-entete: 2.25rem;
+  --kit-tableau-colonne-case: 2.5rem;
+  --kit-champ-hauteur: 2.25rem;
+  --kit-case: 1rem;
+  --kit-case-rayon: 4px;
+  --kit-modale-largeur: 30rem;
+  --kit-confirmation-largeur: 26rem;
+  --kit-toast-largeur: 22.5rem;
+  --kit-filtres-largeur: 20rem;
+  --kit-illustration: 8rem;
+  --kit-pastille-hauteur: 1.375rem;
+  --kit-pastille-hauteur-detail: 1.75rem;
+  --kit-recherche-largeur: 20rem;
+
   /* Text styles */
   --texte-titre-page-police: var(--font-ui);
   --texte-titre-page-taille: 1.75rem;
@@ -121,6 +137,14 @@
   --texte-corps-fort-taille: 0.8125rem;
   --texte-corps-fort-interligne: 1.125rem;
   --texte-corps-fort-graisse: 500;
+  --texte-libelle-police: var(--font-ui);
+  --texte-libelle-taille: 0.875rem;
+  --texte-libelle-interligne: 1.25rem;
+  --texte-libelle-graisse: 500;
+  --texte-etiquette-police: var(--font-ui);
+  --texte-etiquette-taille: 0.75rem;
+  --texte-etiquette-interligne: 1rem;
+  --texte-etiquette-graisse: 500;
   --texte-legende-police: var(--font-ui);
   --texte-legende-taille: 0.6875rem;
   --texte-legende-interligne: 0.875rem;

@@ -33,7 +33,7 @@ function daysInMonth(year: number, month: number): number {
 }
 
 /** Month 1-12 and a day that exists in that month (`2026-02-30` does not). */
-function isRealDate(year: number, month: number, day: number): boolean {
+export function isRealDate(year: number, month: number, day: number): boolean {
   return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month);
 }
 
@@ -96,6 +96,11 @@ export function formatMoney(cents: number): string {
   return `${sign}${grouped.format(Math.trunc(abs / 100))},${pad(abs % 100)}${NBSP}€`;
 }
 
+/** `formatMoney` without the trailing « € »: what a money field shows while it is edited, re-parsable. */
+export function formatMoneyInput(cents: number): string {
+  return formatMoney(cents).replace(`${NBSP}€`, "");
+}
+
 function requireDuration(seconds: number): void {
   if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError(`seconds must be >= 0, got ${seconds}`);
 }
@@ -126,12 +131,28 @@ export function formatPercentBp(bp: number): string {
 /** Weeks start on Monday (FR-142). */
 export const WEEK_STARTS_ON = 1;
 
-/** The Monday on or before `d`. Pure calendar arithmetic on the date's own digits. */
-export function startOfWeek(d: LocalDate): LocalDate {
+/** The calendar date `year-month-day` (month 1-12; out-of-range days roll over: day 0 is the previous month's last). */
+export function localDateOf(year: number, month: number, day: number): LocalDate {
+  const date = utcDate(year, month - 1, day);
+  return `${pad(date.getUTCFullYear(), 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}` as LocalDate;
+}
+
+/** Year, month (1-12) and day of a `LocalDate`. */
+export function dateParts(d: LocalDate): [year: number, month: number, day: number] {
   const [year = 0, month = 1, day = 1] = d.split("-").map(Number);
-  const midnight = utcDate(year, month - 1, day);
-  midnight.setUTCDate(midnight.getUTCDate() - ((midnight.getUTCDay() - WEEK_STARTS_ON + 7) % 7));
-  return `${pad(midnight.getUTCFullYear(), 4)}-${pad(midnight.getUTCMonth() + 1)}-${pad(midnight.getUTCDate())}` as LocalDate;
+  return [year, month, day];
+}
+
+/** `d` moved by `days` calendar days. Pure calendar arithmetic on the date's own digits. */
+export function addDays(d: LocalDate, days: number): LocalDate {
+  const [year, month, day] = dateParts(d);
+  return localDateOf(year, month, day + days);
+}
+
+/** The Monday on or before `d`. */
+export function startOfWeek(d: LocalDate): LocalDate {
+  const [year, month, day] = dateParts(d);
+  return addDays(d, -((utcDate(year, month - 1, day).getUTCDay() - WEEK_STARTS_ON + 7) % 7));
 }
 
 /** Today's date in the system zone. */

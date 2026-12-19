@@ -218,6 +218,26 @@
   max-width: var(--texte-corps-fort-largeur-max, none);
 }
 
+@utility libelle {
+  font-family: var(--texte-libelle-police);
+  font-size: var(--texte-libelle-taille);
+  line-height: var(--texte-libelle-interligne);
+  font-weight: var(--texte-libelle-graisse);
+  letter-spacing: var(--texte-libelle-approche, normal);
+  text-transform: var(--texte-libelle-casse, none);
+  max-width: var(--texte-libelle-largeur-max, none);
+}
+
+@utility etiquette {
+  font-family: var(--texte-etiquette-police);
+  font-size: var(--texte-etiquette-taille);
+  line-height: var(--texte-etiquette-interligne);
+  font-weight: var(--texte-etiquette-graisse);
+  letter-spacing: var(--texte-etiquette-approche, normal);
+  text-transform: var(--texte-etiquette-casse, none);
+  max-width: var(--texte-etiquette-largeur-max, none);
+}
+
 @utility legende {
   font-family: var(--texte-legende-police);
   font-size: var(--texte-legende-taille);
@@ -316,5 +336,34 @@
     transition-duration: 0s !important;
     scroll-behavior: auto !important;
     /* biome-ignore-end lint/complexity/noImportantStyles: end of the reduced-motion overrides. */
+  }
+}
+
+/* Toasts (kit-ux.md §3): the entrance, and the undo countdown that shrinks from the right. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@keyframes toast-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Data table (kit-ux.md §1.5): the bulk bar cross-fades in place of the toolbar. */
+@keyframes kit-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Quick-create modal (kit-ux.md §2.1): fade and a 4 px rise. */
+@keyframes kit-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
   }
 }

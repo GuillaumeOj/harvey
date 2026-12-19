@@ -1,6 +1,7 @@
 import { Outlet, useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { QuickCreateHost, Toaster } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
 import { events, listenWhileActive } from "@/lib/ipc";
@@ -180,6 +181,8 @@ export function AppShell() {
         ))}
         <SearchPalette dialog={search} />
         <ShortcutsHelp dialog={help} />
+        <QuickCreateHost />
+        <Toaster />
       </div>
     </TooltipProvider>
   );

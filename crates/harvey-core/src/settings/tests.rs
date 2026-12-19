@@ -1,5 +1,6 @@
 //! `SettingsService` and the registry (#37), on a test registry built with the macro.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use harvey_db::{DataDir, LATEST_SCHEMA_VERSION, MIGRATIONS};
@@ -709,7 +710,8 @@ fn the_production_registry_is_sound() {
         [
             "widget.reference_only",
             "ui.sidebar_collapsed",
-            "ui.settings_section"
+            "ui.settings_section",
+            "ui.table_sorts"
         ]
     );
     // Every Ui key of the values struct, filled from the defaults, round-trips through the struct.
@@ -727,6 +729,7 @@ fn the_production_registry_is_sound() {
     assert_eq!(values.ui_sidebar_collapsed, Some(false));
     assert_eq!(UI_SIDEBAR_COLLAPSED.scope, Scope::Device);
     assert_eq!(UI_SIDEBAR_COLLAPSED.exposure, Exposure::Ui);
+    assert_eq!(values.ui_table_sorts, Some(BTreeMap::new()));
 
     assert_eq!(values.ui_settings_section, Some(SettingsSection::General));
     assert_eq!(UI_SETTINGS_SECTION.scope, Scope::Device);
@@ -758,7 +761,7 @@ fn the_production_registry_is_sound() {
     );
     assert_eq!(
         format!("{REGISTRY:?}"),
-        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.window_state", "ui.settings_window_state"]"#
+        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "ui.window_state", "ui.settings_window_state"]"#
     );
     assert!(format!("{WIDGET_REFERENCE_ONLY:?}").contains("widget.reference_only"));
 }
@@ -845,4 +848,85 @@ async fn the_settings_window_keys_never_reach_the_database() {
     );
     assert!(e.rows().await.is_empty());
     assert!(e.log().await.is_empty());
+}
+
+fn sort(column: &str, direction: SortDirection) -> TableSort {
+    TableSort {
+        column: column.to_owned(),
+        direction,
+    }
+}
+
+#[test]
+fn table_sorts_default_and_scope() {
+    assert_eq!(UI_TABLE_SORTS.scope, Scope::Device);
+    assert_eq!(UI_TABLE_SORTS.exposure, Exposure::Ui);
+    assert_eq!(UI_TABLE_SORTS.default_value(), BTreeMap::new());
+    assert_eq!(UI_TABLE_SORTS.default_json().unwrap(), json!({}));
+}
+
+#[test]
+fn table_sorts_round_trip() {
+    let sorts = BTreeMap::from([
+        ("clients".to_owned(), sort("name", SortDirection::Asc)),
+        ("a.b-c_1".to_owned(), sort("due.date", SortDirection::Desc)),
+    ]);
+    let json = UI_TABLE_SORTS.encode(&sorts).unwrap();
+    assert_eq!(
+        json,
+        json!({
+            "clients": { "column": "name", "direction": "asc" },
+            "a.b-c_1": { "column": "due.date", "direction": "desc" },
+        })
+    );
+    assert_eq!(UI_TABLE_SORTS.decode(&json).unwrap(), sorts);
+    let max_len = "a".repeat(64);
+    let edge = BTreeMap::from([(max_len.clone(), sort(&max_len, SortDirection::Asc))]);
+    assert_eq!(UI_TABLE_SORTS.check(&edge), Ok(()));
+}
+
+#[test]
+fn table_sorts_reject_invalid_values() {
+    let invalid = Err(CoreError::Validation {
+        field: "ui.table_sorts",
+        key: "settings.invalid_value",
+    });
+    let one = |view: &str, column: &str| {
+        BTreeMap::from([(view.to_owned(), sort(column, SortDirection::Asc))])
+    };
+    for bad in ["", "Clients", "a b", "é", "a/b", &"a".repeat(65)] {
+        assert_eq!(
+            UI_TABLE_SORTS.check(&one(bad, "name")),
+            invalid,
+            "view {bad:?}"
+        );
+        assert_eq!(
+            UI_TABLE_SORTS.check(&one("clients", bad)),
+            invalid,
+            "column {bad:?}"
+        );
+    }
+    let many: BTreeMap<String, TableSort> = (0..201)
+        .map(|i| (format!("view{i}"), sort("name", SortDirection::Asc)))
+        .collect();
+    assert_eq!(UI_TABLE_SORTS.check(&many), invalid);
+    let max: BTreeMap<String, TableSort> = (0..200)
+        .map(|i| (format!("view{i}"), sort("name", SortDirection::Asc)))
+        .collect();
+    assert_eq!(UI_TABLE_SORTS.check(&max), Ok(()));
+    // Through decode: a bad direction is a type error, a bad id a value error.
+    assert_eq!(
+        UI_TABLE_SORTS.decode(&json!({ "v": { "column": "c", "direction": "up" } })),
+        Err(CoreError::Validation {
+            field: "ui.table_sorts",
+            key: "settings.invalid_type"
+        })
+    );
+    assert_eq!(
+        UI_TABLE_SORTS.decode(&json!({ "V": { "column": "c", "direction": "asc" } })),
+        Err(CoreError::Validation {
+            field: "ui.table_sorts",
+            key: "settings.invalid_value"
+        })
+    );
 }

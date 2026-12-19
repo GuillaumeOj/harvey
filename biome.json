@@ -10,6 +10,7 @@
       "**",
       "!brand/generated",
       "!brand/icon",
+      "!brand/empty-states/*.svg",
       "!**/dist",
       "!**/coverage",
       "!**/node_modules",

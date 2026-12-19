@@ -4,6 +4,7 @@
 //! The macro generates a typed [`Setting`] handle per key, the type-erased [`REGISTRY`] and [`SettingsValues`] (the
 //! `Ui` keys, exported to TypeScript).
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::Serialize;
@@ -352,6 +353,52 @@ pub enum SettingsSection {
     About,
 }
 
+/// Sort direction of a list column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SortDirection {
+    /// Ascending.
+    Asc,
+    /// Descending.
+    Desc,
+}
+
+/// The persisted sort of one list view.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
+pub struct TableSort {
+    /// The sorted column's id.
+    pub column: String,
+    /// The direction.
+    pub direction: SortDirection,
+}
+
+/// The most list views `ui.table_sorts` holds.
+const MAX_TABLE_SORTS: usize = 200;
+
+/// A view id or column id: `^[a-z0-9_.-]{1,64}$`.
+fn is_table_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'))
+}
+
+/// `ui.table_sorts`: at most 200 views, every view id and column id `^[a-z0-9_.-]{1,64}$`.
+fn validate_table_sorts(sorts: &BTreeMap<String, TableSort>) -> Result<(), CoreError> {
+    if sorts.len() <= MAX_TABLE_SORTS
+        && sorts
+            .iter()
+            .all(|(view, sort)| is_table_id(view) && is_table_id(&sort.column))
+    {
+        Ok(())
+    } else {
+        Err(CoreError::Validation {
+            field: "ui.table_sorts",
+            key: "settings.invalid_value",
+        })
+    }
+}
+
 settings! {
     registry: REGISTRY, values: SettingsValues;
     ui {
@@ -366,6 +413,10 @@ settings! {
         /// The last section shown in the settings window (device-local).
         UI_SETTINGS_SECTION / ui_settings_section: SettingsSection = "ui.settings_section" {
             scope: Device, default: SettingsSection::General,
+        },
+        /// Sort of each list view, by view id (device-local, FR-142).
+        UI_TABLE_SORTS / ui_table_sorts: BTreeMap<String, TableSort> = "ui.table_sorts" {
+            scope: Device, default: BTreeMap::new(), validate: validate_table_sorts,
         },
     }
     internal {

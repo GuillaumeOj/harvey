@@ -17,6 +17,7 @@ type Size = { px: number; unit?: "px" };
 const SIZE_GROUPS = {
   shell: { prefix: "coque", comment: "App shell sizes: rem so they follow the text size; the breakpoint stays in px" },
   settings: { prefix: "reglages", comment: "Settings window sizes (#42): rem, like the shell" },
+  kit: { prefix: "kit", comment: "Shared UI kit sizes (#41): rem so they follow the text size" },
 } as const;
 type ListColour = { light: { fg: string; bg: string }; dark: { fg: string; bg: string } };
 type TextStyle = {

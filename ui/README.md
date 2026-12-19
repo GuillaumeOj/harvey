@@ -36,8 +36,9 @@ under `ui/`. Adding or renaming a token also needs its mapping in `globals.css`;
 - radii `rounded-petit|moyen|grand`, spacing steps 1/2/3/4/6/8 (`p-4` = `--espace-4`), fonts `font-ui|lecture|mono`.
   The spacing steps drive every utility on those steps, sizes included (`h-8`, `size-4` …): changing a spacing token
   also resizes those elements.
-- text styles as utilities: `titre-page`, `titre-section`, `titre-carte`, `corps`, `corps-fort`, `legende`, `note-titre`,
-  `note-titre-2`, `note-titre-3`, `note-corps`, `mono`, `mono-petit`.
+- text styles as utilities: `titre-page`, `titre-section`, `titre-carte`, `corps`, `corps-fort`, `libelle`
+  (14 px medium: labels), `etiquette` (12 px medium: badges, pills), `legende`, `note-titre`, `note-titre-2`,
+  `note-titre-3`, `note-corps`, `mono`, `mono-petit`.
 - dark mode: OS appearance, or `data-theme="dark"` / `"light"` on `<html>`; the `dark:` variant uses the same selectors.
 - `prefers-reduced-motion: reduce` turns transitions and animations off.
 

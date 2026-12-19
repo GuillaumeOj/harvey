@@ -19,6 +19,7 @@ export type ShortcutId =
   | "new"
   | "timer_toggle"
   | "settings"
+  | "toasts"
   | "filter"
   | "toggle_sidebar"
   | "shortcuts_help"
@@ -46,6 +47,7 @@ const go = (id: NavId, index: number): ShortcutDef => ({
 export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: "search", chord: "Mod+K", labelKey: "shortcuts.search", allowInEditable: true, group: "general" },
   { id: "settings", chord: "Mod+,", labelKey: "shortcuts.settings", allowInEditable: true, group: "general" },
+  { id: "toasts", chord: "Alt+Mod+T", labelKey: "shortcuts.toasts", allowInEditable: true, group: "general" },
   { id: "shortcuts_help", chord: "Mod+/", labelKey: "shortcuts.shortcuts_help", group: "general" },
   { id: "new", chord: "Mod+N", labelKey: "shortcuts.new", group: "create_time" },
   { id: "timer_toggle", chord: "Mod+T", labelKey: "shortcuts.timer_toggle", group: "create_time" },
@@ -57,7 +59,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
 const BY_ID = new Map(SHORTCUTS.map((def) => [def.id, def]));
 
 /** Ids whose global handler still runs while a modal is open. */
-const OPEN_IN_MODAL: ReadonlySet<ShortcutId> = new Set<ShortcutId>(["settings"]);
+const OPEN_IN_MODAL: ReadonlySet<ShortcutId> = new Set<ShortcutId>(["settings", "toasts"]);
 
 /** A menu event this soon after the keyboard dispatch of the same id is the same keystroke twice. */
 const DOUBLE_FIRE_MS = 100;
@@ -99,6 +101,8 @@ function matches(chord: ParsedChord, event: KeyboardEvent): boolean {
   if (chord.meta !== event.metaKey || chord.ctrl !== event.ctrlKey || chord.alt !== event.altKey) return false;
   if (chord.shift ? !event.shiftKey : event.shiftKey && IS_LETTER.test(chord.key)) return false;
   if (chord.key === event.key.toLowerCase()) return true;
+  // ⌥ turns a letter into another character on a Mac (⌥T types "†"): match the physical key.
+  if (chord.alt && IS_LETTER.test(chord.key) && event.code === `Key${chord.key.toUpperCase()}`) return true;
   return IS_DIGIT.test(chord.key) && !event.shiftKey && event.code === `Digit${chord.key}`;
 }
 
@@ -191,13 +195,14 @@ export function useModalOpen(open: boolean): void {
   }, [open]);
 }
 
-/** `⌘F` target of the mounted page: focuses and selects the field. */
-export function usePageFilter(ref: RefObject<HTMLInputElement | null>): void {
+/** `⌘F` target of the mounted page: focuses and selects the field, or runs the page's own handler. */
+export function usePageFilter(target: RefObject<HTMLInputElement | null> | (() => void)): void {
   useShortcutHandler(
     "filter",
     () => {
-      ref.current?.focus();
-      ref.current?.select();
+      if (typeof target === "function") return target();
+      target.current?.focus();
+      target.current?.select();
     },
     "page",
   );

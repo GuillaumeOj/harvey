@@ -192,7 +192,8 @@ mod tests {
             json!({
                 "widget.reference_only": true,
                 "ui.sidebar_collapsed": false,
-                "ui.settings_section": "general"
+                "ui.settings_section": "general",
+                "ui.table_sorts": {},
             })
         );
     }
@@ -267,6 +268,42 @@ mod tests {
         );
         let map = service.get_exposed(&env.ctx, None).await.unwrap();
         assert_eq!(map["test.device_flag"], json!(true));
+    }
+
+    #[tokio::test]
+    async fn table_sorts_update_emits_entity_changed_and_reads_back() {
+        let env = env().await;
+        let service = production();
+        let sorts = json!({ "clients": { "column": "name", "direction": "desc" } });
+        let (result, events) =
+            run_update(&service, &env.ctx, "ui.table_sorts", sorts.clone()).await;
+        assert_eq!(result, Ok(()));
+        assert_eq!(
+            events,
+            [EntityChanged {
+                entity: "settings".into(),
+                ids: vec!["ui.table_sorts".into()],
+                source: EntitySource::App,
+            }]
+        );
+        let values = get(&service, &env.ctx, keys(&["ui.table_sorts"]).as_deref())
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(values).unwrap(),
+            json!({ "ui.table_sorts": sorts })
+        );
+
+        let bad = json!({ "Clients": { "column": "name", "direction": "asc" } });
+        let (result, events) = run_update(&service, &env.ctx, "ui.table_sorts", bad).await;
+        assert_eq!(
+            result,
+            Err(CoreError::Validation {
+                field: "ui.table_sorts",
+                key: "settings.invalid_value"
+            })
+        );
+        assert_eq!(events, []);
     }
 
     #[tokio::test]
