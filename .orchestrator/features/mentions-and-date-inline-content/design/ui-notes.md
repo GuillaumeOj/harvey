@@ -50,10 +50,10 @@ No brand token was added or changed. Typography uses the brand utilities only: `
 | Trailing value | `corps` with `font-variant-numeric: tabular-nums`, `--texte-secondaire`, right-aligned (the date of a date entry, « archivé ») |
 | Matched letters | the matched prefix in `corps-fort` (500), same colour. No highlight fill and no colour change. |
 | Active row | fill `--marque-accent-teinte` plus a 2 px **inside** border `--marque-accent`, same radius. It never shifts the content: the border is drawn inside the 36 px. |
-| Hover (pointer) | the hovered row becomes the active row. There is no separate hover style, so pointer and keyboard always agree. |
+| Hover (pointer) | as the `/` menu: a `--surface-separateur` fill on the hovered row. Only the keyboard moves the active row (a click inserts the clicked row). |
 | Archived row | label `--texte-secondaire`, `archive` icon + « archivé » in the trailing slot; same active style |
 | Message rows (hint, « Aucun résultat », « Recherche indisponible ») | `corps`, `--texte-secondaire`, height 36; « Recherche indisponible » has `triangle-alert` 16 in `--texte-secondaire` (not red: it is not the user's error) |
-| Skeleton row | a 16×16 block and a 160×8 bar, both `--surface-separateur`, `--rayon-petit`. Static: no shimmer. |
+| Skeleton row | a 16×16 block and a 160×8 bar, both `--editor-gris-fond` (#50: `--surface-separateur` in light, `--surface-bordure` in dark, where separateur would be 1.12:1), `--rayon-petit`. Static: no shimmer. |
 | Footer | height 40, 1 px `--surface-bordure` top border, the `Toggle` from the UI kit + « Inclure les archivés » (`corps`) + `Keycap` « ⌘⇧A » on the right |
 
 ## Date picker
@@ -95,8 +95,8 @@ The fill is drawn as a background box of the chip height, centred on the line, n
 | Normal | `--marque-primaire-teinte` | `--texte-principal` | `--marque-primaire-teinte-texte` (`user` / `building-2` / `folder-open`) | no border |
 | Hover | `--marque-primaire-teinte-appuye` | `--texte-principal`, underlined (1 px, offset 2) | same | pointer; tooltip |
 | Focused (node selection) | normal fill | same | same | focus ring; tooltip |
-| Archived | `--surface-separateur` | `--texte-secondaire` | `archive`, `--texte-secondaire` | tooltip « Personne · archivé »; still opens |
-| Archived, hover / focused | archived fill (unchanged) | archived label, underlined on hover (1 px, offset 2) | `archive` | pointer + tooltip on hover; focus ring + tooltip when node-selected |
+| Archived | `--editor-gris-fond` (separateur in light, bordure in dark) | `--texte-secondaire` | `archive`, `--texte-secondaire` | tooltip « Personne · archivé »; still opens |
+| Archived, hover / focused | archived fill (unchanged) | as Hover / Focused, in `--texte-secondaire` | `archive` | as Hover / Focused |
 | Deleted | none | « élément supprimé », italic, `--texte-secondaire` | none | 1 px dashed `--surface-bordure-controle` (dash 3, gap 2); no pointer, no tooltip; still node-selectable |
 | Disabled editor | as normal at 60 % opacity | | | no hover, no open |
 | Long label | | `white-space: nowrap`, ellipsis at the line width | | |
@@ -114,7 +114,7 @@ The fill is drawn as a background box of the chip height, centred on the line, n
 The calendar icon is `--texte-secondaire`. Past and future dates look the same (ux decision).
 
 **Tooltip**: the UI kit's `TooltipContent` (`ui/src/components/ui/tooltip.tsx`, as #40), with no override:
-`bg-foreground text-background corps-fort min-h-7 px-2 rounded-(--rayon-petit) shadow-flottant`. That is a
+a
 `--texte-principal` fill with `--surface-fond` text, `corps-fort`, at least 28 high, padding-inline 8. It sits 6 px
 above the chip (the kit's `sideOffset`) and flips below when there is no room. It is `aria-hidden`. The `Tooltip`
 master of this section must match it: in the frames it is drawn with `corps` in `--surface-surface`, padding 4 8.
@@ -125,9 +125,7 @@ master of this section must match it: in the frames it is drawn with `corps` in 
 
 **In a selection**: a text selection that crosses a chip paints the text around it with `--marque-selection`. The chip
 keeps its own fill and gets the same `--marque-selection` as an outer 2 px box-shadow, so it reads as selected without
-losing its type colour. A chip with no fill of its own (the date chip, the deleted chip) takes a `--surface-surface`
-fill inside a selection, like the focused date chip. On bare `--marque-selection` its outline and its secondary label
-would fall under AA (see Contrast).
+losing its type colour. Chips with no fill of their own take the surface fill below.
 
 ## Focus ring
 
@@ -140,8 +138,9 @@ offset ». The gap shows whatever is behind the element. It is used on:
 - focused picker days;
 - picker nav buttons and quick choices (from the UI kit).
 
-An element with no fill of its own (the date chip, a picker day) gets a `--surface-surface` fill while focused. Its
-label and outline then keep the ratios of the table whatever sits under it (`fond` in a card field included).
+**Surface fill.** An element with no fill of its own (the date chip, the deleted chip, a picker day) gets a
+`--surface-surface` fill while it is focused or inside a text selection. Its label and outline then keep the ratios of
+the table whatever is under it: on bare `--marque-selection` they would fall under AA, and `fond` in a card field is also covered.
 
 Menu rows do not take DOM focus: the focus stays in the text (`aria-activedescendant`). The active row style above is the visual cue.
 
@@ -166,10 +165,7 @@ Menu rows do not take DOM focus: the focus stays in the text (`aria-activedescen
 - Matched letters use weight 500, with no colour or fill.
 - `Menu / Mention row` shows the archived state with the `archive` icon and « archivé » in the trailing slot. The chip
   swaps its type icon for `archive`.
-- Menu hover: the hovered row becomes the active row, with no separate hover style. ux-notes §1 asked for the `/` menu's
-  style, where pointer hover is a `--surface-separateur` fill and only the keyboard moves the active row. ux has to
-  confirm this, because it changes behaviour.
-- Chips in a text selection: ux-notes §8 asked for no selection style of their own. Here they get a 2 px
+- Chips in a text selection (lead decision: AA wins over ux-notes §8): ux-notes §8 asked for no selection style of their own. Here they get a 2 px
   `--marque-selection` outer box-shadow, and the date and deleted chips get a `--surface-surface` fill. With nothing
   added, the deleted label (4.22 / 4.01) and the outlines (2.48 / 2.63) would fail AA on bare `--marque-selection`.
 
@@ -189,8 +185,9 @@ These ratios are computed from the `Harvey · Couleurs` values (Clair / Sombre).
 | text | Mention chip label, hover | texte/principal | marque/primaire-teinte-appuye | 10.39 | 10.37 | 4.5 | pass |
 | non-text | Mention chip icon | marque/primaire-teinte-texte | marque/primaire-teinte | 9.38 | 9.36 | 3 | pass |
 | non-text | Mention chip icon, hover | marque/primaire-teinte-texte | marque/primaire-teinte-appuye | 8.15 | 8.12 | 3 | pass |
-| text | Archived chip label | texte/secondaire | surface/separateur | 5.34 | 5.80 | 4.5 | pass |
-| non-text | Archived chip icon (archive) | texte/secondaire | surface/separateur | 5.34 | 5.80 | 3 | pass |
+| text | Archived chip label | texte/secondaire | editor-gris-fond (separateur / bordure) | 5.34 | 5.18 | 4.5 | pass |
+| non-text | Archived chip icon (archive) | texte/secondaire | editor-gris-fond (separateur / bordure) | 5.34 | 5.18 | 3 | pass |
+| text | Hovered menu row label | texte/principal | surface/separateur | 13.42 | 12.10 | 4.5 | pass |
 | text | Deleted chip label « élément supprimé » (italic), also inside a selection | texte/secondaire | surface/surface | 6.64 | 6.50 | 4.5 | pass |
 | non-text | Deleted chip dashed outline, also inside a selection | surface/bordure-controle | surface/surface | 3.89 | 4.26 | 3 | pass |
 | text | Date chip label, also inside a selection | texte/principal | surface/surface | 16.68 | 13.56 | 4.5 | pass |
@@ -218,7 +215,7 @@ These ratios are computed from the `Harvey · Couleurs` values (Clair / Sombre).
 | text | Secondary text on bare selection (not used: the deleted chip takes a surface fill) | texte/secondaire | marque/selection | 4.22 | 4.01 | 4.5 | fail, avoided |
 | non-text | Chip outline on bare selection (not used: date and deleted chips take a surface fill) | surface/bordure-controle | marque/selection | 2.48 | 2.63 | 3 | fail, avoided |
 | decorative | Menu and picker outline | surface/bordure | surface/surface | 1.52 | 1.26 | — | exempt: the shadow and the content define the popover |
-| decorative | Skeleton blocks (aria-hidden) | surface/separateur | surface/surface | 1.24 | 1.12 | — | exempt: placeholder, announced by the live region |
+| decorative | Skeleton blocks (aria-hidden) | editor-gris-fond (separateur / bordure) | surface/surface | 1.24 | 1.26 | — | exempt: placeholder, announced by the live region |
 
 Notes on the table:
 
@@ -230,3 +227,8 @@ Notes on the table:
   separateur fill against surface is 1.24 / 1.12, which is decorative.
 - **Deleted chips.** They are told apart by the dashed outline (3:1 or more), the italics and the label.
 - **Disabled editor at 60 % opacity.** It is exempt (WCAG 1.4.3 excludes inactive components).
+
+The frames still show three things the notes override (lead decision: the notes win, no redraw):
+- the tooltip master;
+- the raw 6 px spacings;
+- in dark, `--surface-separateur` for the skeleton and the archived chip.
