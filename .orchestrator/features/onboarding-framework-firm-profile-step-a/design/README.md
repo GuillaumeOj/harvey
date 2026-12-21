@@ -76,8 +76,8 @@ because `globals.css` resets `text-*`.
 | Intro / lead | `texte/secondaire` | `corps text-texte-secondaire` |
 | Message slot row | above the pied, column width, 24 under | `mx-auto w-[min(30rem,calc(100%-3rem))] pb-6` |
 | Pied | min 64, padding 12, top hairline `surface/bordure`, `surface/fond` | `shrink-0 min-h-16 p-3 border-t border-surface-bordure bg-surface-fond` |
-| Pied actions | column width; Retour left, Passer + Continuer right, 8 apart; wraps in DOM order when they don't fit | `mx-auto w-[min(30rem,calc(100%-3rem))] flex flex-wrap items-center gap-2`, Retour `me-auto` |
-| Buttons | default size 36: Retour and Passer `variant="ghost"`, Continuer / Commencer / Terminer `variant="default"` | shadcn `Button` |
+| Pied actions | column width; Retour left, Passer + Continuer right, 8 apart (right-aligned too when there is no Retour: welcome, 06c). Under 28 rem of column (150 % / 200 % text, 09b): left-packed in DOM order, wrapping when they don't fit | box `@container mx-auto w-[min(30rem,calc(100%-3rem))]`, inside it `flex flex-wrap items-center justify-end gap-2 @max-[28rem]:justify-start`; Retour `me-auto @max-[28rem]:me-0` |
+| Buttons | default size 36: Retour and Passer `variant="ghost"`, Continuer / Commencer / Terminer `variant="default"`. Ghost hover is `surface/survol` + `texte/principal` (04b), not the kit ghost's `accent` (`marque/primaire-teinte`) | shadcn `Button`; every ghost here (Retour, Passer, « Ouvrir », « Masquer ») adds `hover:bg-surface-survol hover:text-texte-principal dark:hover:bg-surface-survol` |
 | Saving | `loader-circle` 16 + « Enregistrement… » after 400 ms | `animate-spin motion-reduce:animate-none` |
 | Dirty hint | `Tooltip` on Passer and Retour, plus `aria-describedby` | kit `Tooltip` |
 
@@ -89,7 +89,7 @@ because `globals.css` resets `text-*`.
 | « Étape n sur N » | `texte/secondaire` | `corps text-texte-secondaire` |
 | `ol` | circles and flexible connectors, 8 apart | `flex items-center gap-2` |
 | Connector | 1 px `surface/bordure`, flexes | `h-px flex-1 bg-surface-bordure` (`aria-hidden`) |
-| Circle | 1.5rem, round, number `etiquette` | `size-6 rounded-full inline-flex items-center justify-center etiquette` |
+| Circle | 1.5rem, round, number `etiquette`; grows with text (not `size-6`, which is the px `espace-6` token) | `size-[1.5rem] rounded-full inline-flex items-center justify-center etiquette` |
 | Completed | `marque/primaire-teinte` + `check` 14 `marque/primaire` | `bg-marque-primaire-teinte text-marque-primaire` |
 | Current | `marque/primaire`, number `marque/sur-primaire` | `bg-marque-primaire text-marque-sur-primaire` |
 | Skipped | 1.5 dashed `texte/secondaire` + `minus` 14 | `border-[1.5px] border-dashed border-texte-secondaire text-texte-secondaire` |
@@ -156,8 +156,10 @@ because `globals.css` resets `text-*`.
 3. **The failed-save slot has a tint**: `statut/erreur-fond` with a 1 px `statut/erreur` border. That mirrors the
    conflict slot, so the two read as one slot. The spec gave the error case only an icon and text.
 4. **`shield-question` is `shield-question-mark`** in Lucide 1.82.0 (the old name is an alias), as the spec allows.
-5. **The pied wraps only when the buttons don't fit.** §2.1's « below about 34 rem of column » would always apply,
-   since the column is 30 rem at most. At 100 % the three buttons fit the 480 column; at 150 % and 200 % they wrap.
+5. **The pied switches to its narrow layout under 28 rem of column**, not §2.1's « about 34 rem », which would always
+   apply since the column is 30 rem at most. At 100 % the three buttons sit Retour left, Passer + Continuer right. At
+   150 % and 200 % (rem follows the text size, so the column is under 28 rem) they are left-packed in DOM order: one
+   row at 150 %, two rows at 200 %, « Continuer » always last.
 6. **Banner region**: the frames wrap the welcome banner and the reminder in one stack (`flex flex-col gap-2`) inside
    the page's 24 px region rhythm. That is the #45 framework change in §9.1 / §14, which `front` implements.
 7. **The larger-text frames are an approximation**: drawn at the logical size and scaled, as on #43 and #45.
