@@ -94,3 +94,8 @@ reason = "css-what 6.2.2 re-emits raw CSS delimiters in selectors (fixed in 8.1.
 id = "GHSA-9j36-46c5-8qff"
 ignoreUntil = 2027-02-28
 reason = "css-what 6.2.2 serializer stack exhaustion on deeply nested ASTs (fixed in 8.1.0): same dev-only e2e path and no compatible fix as GHSA-2xp8-p559-r942, tracked in #22"
+
+[[IgnoredVulns]]
+id = "GHSA-wp8c-jm64-5g84"
+ignoreUntil = 2027-03-21
+reason = "parse5 7.3.0 DoS (low-surrogate pairing): test-only e2e dependency via webdriverio -> cheerio 1.2.0, never shipped in the app; fixed only in parse5 8.1.1, waiting for cheerio to move to parse5 8, PR #346"
