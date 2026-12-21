@@ -74,3 +74,6 @@ pre-push:
       run: cargo test --workspace --locked --features fake-platform
     ui-test:
       run: bun run --cwd ui test
+      # Runs in parallel with clippy and cargo test: perf budgets get CI's slack (DataTable.perf.test.tsx).
+      env:
+        PERF_BUDGET_FACTOR: "5"
