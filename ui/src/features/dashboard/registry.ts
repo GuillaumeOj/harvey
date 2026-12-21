@@ -96,9 +96,9 @@ export function groupByRegion(defs: readonly AnyCardDef[]): Record<Region, AnyCa
 export const useDashboardDefs = registry.useEntries;
 
 /**
- * An element of region `banner` (the only region that takes them) that takes its data from its own query, not from `dashboard_get` (spec 9): no
- * `DashboardSection`, no `failed` handling. Its component renders `null` while it has nothing to show (loading,
- * error, empty) and stacks with the payload banners by `order`.
+ * An element of region `banner` (the only region that takes them) that takes its data from its own query, not from
+ * `dashboard_get` (spec 9): no `DashboardSection`, no `failed` handling. Its component renders `null` while it has
+ * nothing to show (loading, error, empty) and stacks with the payload banners by `order`.
  */
 export interface DashboardExtraDef {
   id: string;

@@ -182,6 +182,13 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
 
   useDocumentTitle(t("onboarding.title"));
 
+  // The summary is spoken once per failed save: clear it so the same text can be announced again (the #43 form's rule).
+  useEffect(() => {
+    if (!announcement) return;
+    const handle = setTimeout(() => setAnnouncement(""), 3000);
+    return () => clearTimeout(handle);
+  }, [announcement]);
+
   // A new step: back to the top, focus on its `h1` (D13). Also on mount.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on the step change only.
   useEffect(() => {
