@@ -76,6 +76,13 @@ pub struct FocusFullscreen {
 }
 
 impl FocusFullscreen {
+    /// The window states (a poisoned lock still holds consistent flags: nothing panics while it is held).
+    fn windows(&self) -> std::sync::MutexGuard<'_, HashMap<String, WindowState>> {
+        self.windows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// `window_focus_fullscreen`: see the module doc. Idempotent, never waits for the animation. A platform error
     /// leaves the memory as it was.
     pub fn request<W: FullscreenWindow>(
@@ -89,9 +96,7 @@ impl FocusFullscreen {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let entered_by_focus = self
-            .windows
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .windows()
             .entry(label.to_owned())
             .or_default()
             .entered_by_focus;
@@ -109,9 +114,7 @@ impl FocusFullscreen {
         } else {
             (window.is_fullscreen()?, false)
         };
-        self.windows
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.windows()
             .entry(label.to_owned())
             .or_default()
             .entered_by_focus = remember;
@@ -120,10 +123,7 @@ impl FocusFullscreen {
 
     /// The window resized: starts a new settle period and returns its generation (see [`Self::settle`]).
     pub fn resized(&self, label: &str) -> u64 {
-        let mut windows = self
-            .windows
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut windows = self.windows();
         let state = windows.entry(label.to_owned()).or_default();
         state.generation += 1;
         state.generation
@@ -131,9 +131,7 @@ impl FocusFullscreen {
 
     /// Whether `generation` is still the latest resize (a cheap check before reading the window).
     pub fn is_latest(&self, label: &str, generation: u64) -> bool {
-        self.windows
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.windows()
             .get(label)
             .is_some_and(|state| state.generation == generation)
     }
@@ -142,10 +140,7 @@ impl FocusFullscreen {
     /// only when the resizes went on no more and the state differs from the last settled one. A window seen
     /// leaving full screen by other means forgets that focus mode entered it.
     pub fn settle(&self, label: &str, generation: u64, fullscreen: bool) -> bool {
-        let mut windows = self
-            .windows
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut windows = self.windows();
         let Some(state) = windows.get_mut(label) else {
             return false;
         };
@@ -161,10 +156,7 @@ impl FocusFullscreen {
 
     /// The window closed.
     pub fn forget(&self, label: &str) {
-        self.windows
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(label);
+        self.windows().remove(label);
     }
 }
 
