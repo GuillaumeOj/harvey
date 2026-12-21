@@ -73,7 +73,7 @@ export function OnboardingReminder() {
                 )}
               >
                 {entry}
-                <ChevronRightIcon className="size-[0.75rem]" aria-hidden="true" />
+                <ChevronRightIcon className="size-[0.75rem] shrink-0" aria-hidden="true" />
               </button>
             );
           })}

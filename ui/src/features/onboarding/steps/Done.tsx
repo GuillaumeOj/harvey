@@ -7,7 +7,7 @@ import { GHOST_BUTTON } from "@/components/ui-kit/buttons";
 import { type MessageKey, t, tn } from "@/i18n";
 import { ICON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
-import { withPath } from "../FileVaultText";
+import { ATTENTION_BOX, withPath } from "../FileVaultText";
 import type { OnboardingState } from "../query";
 import { registerOnboardingStep, type StepProps } from "../registry";
 
@@ -38,7 +38,7 @@ function DoneRow({ step, section }: { step: string; section: SettingsSection }) 
         className={cn(GHOST_BUTTON, "h-7 gap-1 px-2")}
       >
         {t("onboarding.done.open")}
-        <ArrowUpRightIcon className="size-[0.875rem] text-texte-secondaire" aria-hidden="true" />
+        <ArrowUpRightIcon className="size-[0.875rem] shrink-0 text-texte-secondaire" aria-hidden="true" />
       </Button>
     </li>
   );
@@ -63,7 +63,7 @@ function Done({ state, Heading }: StepProps) {
         </p>
       </div>
       {state.filevault === "inactive" && (
-        <div className="flex gap-3 rounded-(--rayon-moyen) border border-statut-attention bg-statut-attention-fond px-4 py-3">
+        <div className={cn(ATTENTION_BOX, "flex gap-3 px-4 py-3")}>
           <TriangleAlertIcon
             className={cn(ICON, "mt-0.5 text-statut-attention")}
             strokeWidth={1.5}

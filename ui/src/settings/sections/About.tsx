@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ShieldCheckIcon, ShieldQuestionMarkIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import type { FileVaultStatus } from "@/bindings";
-import { type MessageKey, t } from "@/i18n";
+import { withPath } from "@/features/onboarding/FileVaultText";
+import { t } from "@/i18n";
 import { ICON } from "@/lib/controlClasses";
 import { commands, unwrap } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
@@ -51,18 +52,6 @@ const FILEVAULT = {
   unknown: { Icon: ShieldQuestionMarkIcon, className: "text-texte-secondaire" },
 } as const;
 
-/** `{path}` set in `corps-fort`, one unbreakable run (ux §6). */
-function withPath(key: MessageKey): ReactNode {
-  const [before, after = ""] = t(key).split("{path}");
-  return (
-    <>
-      {before}
-      <strong className="corps-fort">{t("settings.about.filevault.path")}</strong>
-      {after}
-    </>
-  );
-}
-
 /** « Chiffrement du disque » (#46 ux §6): the FileVault status as a word and an icon, and a line under the row. */
 function FileVaultGroup({ status }: { status: FileVaultStatus | undefined }) {
   const labelId = useId();
@@ -90,7 +79,7 @@ function FileVaultGroup({ status }: { status: FileVaultStatus | undefined }) {
         </div>
         {status && (
           <p id={hintId} className="corps px-4 pb-3 text-muted-foreground">
-            {withPath(`settings.about.filevault.${status}.hint`)}
+            {withPath(`settings.about.filevault.${status}.hint`, "settings.about.filevault.path")}
           </p>
         )}
       </div>

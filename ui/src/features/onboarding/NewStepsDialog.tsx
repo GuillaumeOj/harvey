@@ -76,7 +76,7 @@ export function NewStepsDialog({ steps, onNow, onLater }: NewStepsDialogProps) {
             event.preventDefault();
             if (choice.current === "later") focusMainHeading();
           }}
-          className="fixed top-1/2 left-1/2 z-50 flex max-h-[80vh] w-(--kit-modale-largeur) min-w-80 max-w-[90vw] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-(--rayon-grand) border border-border bg-card p-6 shadow-flottant outline-none"
+          className="fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-(--kit-modale-largeur) min-w-80 max-w-[90vw] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-(--rayon-grand) border border-border bg-card p-6 shadow-flottant outline-none"
         >
           <div className="flex flex-col gap-2">
             <DialogPrimitive.Title className="titre-section text-texte-principal">

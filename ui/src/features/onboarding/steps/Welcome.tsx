@@ -5,7 +5,7 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import iconDark from "../../../../../brand/icon/preview/harvey-icon-dark-1024.png";
 import iconLight from "../../../../../brand/icon/preview/harvey-icon-default-1024.png";
-import { withPath } from "../FileVaultText";
+import { ATTENTION_BOX, withPath } from "../FileVaultText";
 import { registerOnboardingStep, type StepProps } from "../registry";
 
 const ICON_20 = "size-[1.25rem] shrink-0";
@@ -15,7 +15,7 @@ const VARIANT = {
   inactive: {
     Icon: TriangleAlertIcon,
     icon: "text-statut-attention",
-    box: "rounded-(--rayon-moyen) border border-statut-attention bg-statut-attention-fond p-4",
+    box: `${ATTENTION_BOX} p-4`,
   },
   unknown: {
     Icon: ShieldQuestionMarkIcon,
