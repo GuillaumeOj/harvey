@@ -1,13 +1,13 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
-import { ChevronRight, CircleAlert, RotateCw, TriangleAlert } from "lucide-react";
+import { ChevronRight, CircleAlert, RotateCw } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import type { Dashboard } from "@/bindings";
 import { t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
-import { DashboardElement, isPresent, type RetryProps } from "../element";
+import { RegionElements, type RetryProps } from "../element";
 import type { AnyCardDef } from "../registry";
-import { Bar } from "./shared";
+import { Bar, WarningIcon } from "./shared";
 
 const CHIP =
   "corps inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2 py-[3px] text-start text-foreground";
@@ -45,15 +45,7 @@ function ChipText({ label, value }: { label: string; value: string }) {
 export function StatusChip({ tone, icon, label, value, to, onPress }: StatusChipProps) {
   const body = (
     <>
-      {tone === "warning" ? (
-        <TriangleAlert
-          role="img"
-          aria-label={t("dashboard.card.warning")}
-          className="size-3.5 shrink-0 text-statut-attention"
-        />
-      ) : (
-        icon
-      )}
+      {tone === "warning" ? <WarningIcon className="size-3.5" /> : icon}
       <ChipText label={label} value={value} />
       {(to !== undefined || onPress) && (
         <ChevronRight className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -79,11 +71,11 @@ export function StatusChip({ tone, icon, label, value, to, onPress }: StatusChip
 }
 
 /** The Error shape: the whole chip is « Réessayer : {label} » (§7.3). */
-function ChipError({ label, pending, onRetry }: RetryProps & { label: string }) {
+function ChipError({ label, pending, onRetry, buttonRef }: RetryProps & { label: string }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
-      data-dashboard-retry=""
       aria-label={t("dashboard.card.retry.label", { title: label })}
       aria-disabled={pending || undefined}
       onClick={onRetry}
@@ -112,23 +104,17 @@ export function StatusChips({ children }: { children: ReactNode }) {
 
 /** Region `status`: the section component renders its `StatusChip`; loading and error are drawn here. */
 export function StatusRegion({ defs, data }: { defs: AnyCardDef[]; data: Dashboard | undefined }) {
-  const present = defs.filter((def) => isPresent(def, data));
-  if (present.length === 0) return null;
   return (
-    <StatusChips>
-      {present.map((def) => (
-        <DashboardElement
-          key={def.id}
-          def={def}
-          data={data}
-          render={({ state, content, retry }) => {
-            if (state === "loading") return <Bar className="h-6 w-28 rounded-full" />;
-            if (state === "error") return <ChipError label={t(def.titleKey)} {...retry} />;
-            // Chips have no empty state (§7.3): a status always has a value, or is `None`.
-            return content;
-          }}
-        />
-      ))}
-    </StatusChips>
+    <RegionElements
+      defs={defs}
+      data={data}
+      wrap={(chips) => <StatusChips>{chips}</StatusChips>}
+      render={(def, { state, content, retry }) => {
+        if (state === "loading") return <Bar className="h-6 w-28 rounded-full" />;
+        if (state === "error") return <ChipError label={t(def.titleKey)} {...retry} />;
+        // Chips have no empty state (§7.3): a status always has a value, or is `None`.
+        return content;
+      }}
+    />
   );
 }

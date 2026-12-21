@@ -1,7 +1,7 @@
 import { type ReactNode, useId } from "react";
 import type { Dashboard } from "@/bindings";
 import { t } from "@/i18n";
-import { DashboardElement, isPresent } from "../element";
+import { RegionElements } from "../element";
 import type { AnyCardDef } from "../registry";
 import { Bar, ErrorMessage, FramedRow, RetryButton } from "./shared";
 
@@ -37,39 +37,32 @@ export function DashboardBanner({ title, children, actions }: DashboardBannerPro
 
 /** Region `banner`: the section component renders its `DashboardBanner`; loading and error are drawn here. */
 export function BannerRegion({ defs, data }: { defs: AnyCardDef[]; data: Dashboard | undefined }) {
-  const present = defs.filter((def) => isPresent(def, data));
-  if (present.length === 0) return null;
   return (
-    <>
-      {present.map((def) => (
-        <DashboardElement
-          key={def.id}
-          def={def}
-          data={data}
-          render={({ state, content, retry }) => {
-            if (state === "loading") {
-              return (
-                <FramedRow className="min-h-14 flex-col items-stretch justify-center gap-y-2.5">
-                  <Bar className="h-2.5 w-3/5 rounded-full" />
-                  <Bar className="h-2.5 w-[30%] rounded-full" />
-                </FramedRow>
-              );
-            }
-            if (state === "error") {
-              return (
-                <FramedRow className="min-h-14">
-                  <h2 tabIndex={-1} className="sr-only">
-                    {t(def.titleKey)}
-                  </h2>
-                  <ErrorMessage />
-                  <RetryButton {...retry} />
-                </FramedRow>
-              );
-            }
-            return content;
-          }}
-        />
-      ))}
-    </>
+    <RegionElements
+      defs={defs}
+      data={data}
+      render={(def, { state, content, retry }) => {
+        if (state === "loading") {
+          return (
+            <FramedRow className="min-h-14 flex-col items-stretch justify-center gap-y-2.5">
+              <Bar className="h-2.5 w-3/5 rounded-full" />
+              <Bar className="h-2.5 w-[30%] rounded-full" />
+            </FramedRow>
+          );
+        }
+        if (state === "error") {
+          return (
+            <FramedRow className="min-h-14">
+              <h2 tabIndex={-1} className="sr-only">
+                {t(def.titleKey)}
+              </h2>
+              <ErrorMessage />
+              <RetryButton {...retry} />
+            </FramedRow>
+          );
+        }
+        return content;
+      }}
+    />
   );
 }

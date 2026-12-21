@@ -3,6 +3,7 @@ import {
   createContext,
   type FocusEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useContext,
   useLayoutEffect,
@@ -34,6 +35,8 @@ function useDashboardContext(): DashboardContextValue {
 export interface RetryProps {
   pending: boolean;
   onRetry: () => void;
+  /** On the « Réessayer » button: focus goes there when the element turns to Error under the keyboard. */
+  buttonRef: RefObject<HTMLButtonElement | null>;
 }
 
 /** Catches a throwing section component, so only its own element turns to Error. */
@@ -78,8 +81,9 @@ export function useFocusWithin() {
 
 /** What a region chrome needs to draw one element. */
 export interface ElementView {
-  def: AnyCardDef;
   state: ElementState;
+  /** The selected section; `undefined` while loading, `null` / `undefined` in Error. */
+  section: unknown;
   /** The section component inside its error boundary (state `content` only). */
   content: ReactNode;
   retry: RetryProps;
@@ -87,10 +91,10 @@ export interface ElementView {
 
 /**
  * One registered element: resolves its state from the payload, wraps its component in an error boundary and runs
- * the « Réessayer » rules (§5.2, §13). `render` draws it in the region's chrome. Not rendered when the section is
- * `None` and not in `failed`.
+ * the « Réessayer » rules (§5.2, §13). `render` draws it in the region's chrome. `RegionElements` mounts only the
+ * present ones.
  */
-export function DashboardElement({
+function DashboardElement({
   def,
   data,
   render,
@@ -101,6 +105,7 @@ export function DashboardElement({
 }) {
   const ctx = useDashboardContext();
   const root = useRef<HTMLDivElement>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
   const focus = useFocusWithin();
   // The payload a component threw on: it stays in Error for that payload only, so new data (a successful refetch)
   // mounts a fresh boundary. `null` once « Réessayer » succeeded.
@@ -138,18 +143,15 @@ export function DashboardElement({
     // Entering Error with focus inside (the focused control just went away): focus moves to « Réessayer ».
     const active = document.activeElement;
     const lost = active === null || active === document.body;
-    if (state === "error" && was !== "error" && focus.inside.current && lost && el) {
-      el.querySelector<HTMLElement>("[data-dashboard-retry]")?.focus();
-    }
+    if (state === "error" && was !== "error" && focus.inside.current && lost) retryButton.current?.focus();
     // The refetch may resolve before its data renders: wait for the element to leave Error.
     if (!focusHeadingAfterRetry.current || state === "error") return;
     focusHeadingAfterRetry.current = false;
-    // A chip changes shape on success, so focus goes to the page title; any other element to its own heading.
-    if (def.region === "status") ctx.focusTitle();
-    else el?.querySelector<HTMLElement>("h2, h3")?.focus();
+    // The element's heading; an element without one (a chip) sends focus to the page title.
+    const heading = el?.querySelector<HTMLElement>("h2, h3");
+    if (heading) heading.focus();
+    else ctx.focusTitle();
   });
-
-  if (data !== undefined && state !== "error" && section == null) return null;
 
   const content =
     state === "content" ? (
@@ -160,12 +162,34 @@ export function DashboardElement({
 
   return (
     <div ref={root} className="contents" data-dashboard-element={def.id} {...focus.handlers}>
-      {render({ def, state, content, retry: { pending, onRetry } })}
+      {render({ state, section, content, retry: { pending, onRetry, buttonRef: retryButton } })}
     </div>
   );
 }
 
 /** Whether an element takes a place on the page: always while loading, then when present or failed. */
-export function isPresent(def: AnyCardDef, data: Dashboard | undefined): boolean {
+function isPresent(def: AnyCardDef, data: Dashboard | undefined): boolean {
   return data === undefined || data.failed.includes(def.id) || def.select(data) != null;
+}
+
+/**
+ * The elements of one region, each drawn by `render` in the region's chrome, inside `wrap` (the row, the strip, the
+ * grid). Renders nothing when no element of the region is present, so an empty region leaves no gap.
+ */
+export function RegionElements({
+  defs,
+  data,
+  wrap = (children) => children,
+  render,
+}: {
+  defs: AnyCardDef[];
+  data: Dashboard | undefined;
+  wrap?: (children: ReactNode) => ReactNode;
+  render: (def: AnyCardDef, view: ElementView) => ReactNode;
+}) {
+  const present = defs.filter((def) => isPresent(def, data));
+  if (present.length === 0) return null;
+  return wrap(
+    present.map((def) => <DashboardElement key={def.id} def={def} data={data} render={(view) => render(def, view)} />),
+  );
 }

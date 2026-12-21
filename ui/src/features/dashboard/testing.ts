@@ -14,10 +14,9 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { render } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import type { Dashboard, DashboardSection } from "@/bindings";
-import type { MessageKey } from "@/i18n";
 import { createQueryClient } from "@/lib/query/client";
 import { DashboardPage } from "./DashboardPage";
-import { type AnyCardDef, type CardSpan, type Region, registerDashboardCard } from "./registry";
+import { type AnyCardDef, type Region, registerDashboardCard } from "./registry";
 
 /** A fixture section: its text, and flags the fixture components read. */
 export interface Fixture {
@@ -39,12 +38,7 @@ function FixtureBody({ section }: { section: Fixture }): ReactNode {
   return createElement("p", null, section.text);
 }
 
-export function fixtureDef(
-  id: string,
-  region: Region,
-  order: number,
-  extra: { span?: CardSpan; component?: AnyCardDef["component"]; titleKey?: MessageKey } & Partial<AnyCardDef> = {},
-): AnyCardDef {
+export function fixtureDef(id: string, region: Region, order: number, extra: Partial<AnyCardDef> = {}): AnyCardDef {
   return {
     id: id as DashboardSection,
     order,

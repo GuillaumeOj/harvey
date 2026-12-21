@@ -1,5 +1,5 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
-import { ChevronRight, CircleAlert } from "lucide-react";
+import { ChevronRight, CircleAlert, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { t } from "@/i18n";
@@ -20,23 +20,44 @@ export function Bar({ className }: { className: string }) {
   );
 }
 
+/** A kit button with the shell's keyboard-only focus ring (`--ring`, not the kit's halo). */
+export function kitButton(variant: "default" | "outline" | "ghost", className?: string): string {
+  return cn(buttonVariants({ variant, size: "sm" }), "focus-visible:ring-0", FOCUS_RING, className);
+}
+
 /** The secondary small « Réessayer » (cards, band, banner, page). */
-export function RetryButton({ pending, onRetry, className }: RetryProps & { className?: string }) {
+export function RetryButton({
+  pending,
+  onRetry,
+  buttonRef,
+  className,
+}: Omit<RetryProps, "buttonRef"> & { buttonRef?: RetryProps["buttonRef"]; className?: string }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
-      data-dashboard-retry=""
       aria-disabled={pending || undefined}
       onClick={onRetry}
-      className={cn(
-        buttonVariants({ variant: "outline", size: "sm" }),
-        "focus-visible:ring-0 aria-disabled:opacity-60",
-        FOCUS_RING,
-        className,
-      )}
+      className={kitButton("outline", cn("aria-disabled:opacity-60", className))}
     >
       {t("dashboard.card.retry")}
     </button>
+  );
+}
+
+/**
+ * `triangle-alert` named « Attention », followed by a space so the name stays apart from the text after it in the
+ * accessible name of the heading, label or chip it sits in.
+ */
+export function WarningIcon({ className }: { className: string }) {
+  return (
+    <>
+      <TriangleAlert
+        role="img"
+        aria-label={t("dashboard.card.warning")}
+        className={cn("shrink-0 text-statut-attention", className)}
+      />{" "}
+    </>
   );
 }
 

@@ -1,13 +1,12 @@
 import type { LinkProps } from "@tanstack/react-router";
-import { TriangleAlert } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import type { Dashboard } from "@/bindings";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { DashboardElement, type ElementState, isPresent, type RetryProps } from "../element";
+import { type ElementState, RegionElements, type RetryProps } from "../element";
 import { formatDashboardMonth } from "../query";
 import type { AnyCardDef } from "../registry";
-import { Bar, ErrorMessage, FramedRow, RetryButton, SeeAllLink } from "./shared";
+import { Bar, ErrorMessage, FramedRow, RetryButton, SeeAllLink, WarningIcon } from "./shared";
 
 /** 6 / 3 / 2 tiles per row (wide / regular / narrow), 1 under 20 rem. */
 const TILE_GRID = "grid grid-cols-1 gap-3 @min-[20rem]:grid-cols-2 @min-[30rem]:grid-cols-3 @min-[68rem]:grid-cols-6";
@@ -31,14 +30,7 @@ export function KpiTile({ label, figure, context, progress, accent }: KpiTilePro
   return (
     <li className={cn(TILE, warning && "border-statut-attention bg-statut-attention-fond")}>
       <span className="corps flex items-center gap-1.5 text-muted-foreground">
-        {warning && (
-          <TriangleAlert
-            role="img"
-            aria-label={t("dashboard.card.warning")}
-            className="size-3.5 shrink-0 text-statut-attention"
-          />
-        )}
-        {warning && " "}
+        {warning && <WarningIcon className="size-3.5" />}
         {label}
       </span>
       <span className="chiffre text-foreground tabular-nums">{figure}</span>
@@ -130,36 +122,29 @@ export function KpiBand({ title, month, link, state, errorText, emptyText, retry
 
 /** Region `kpis`: one band per element. The section component renders its `KpiTile`s. */
 export function KpisRegion({ defs, data }: { defs: AnyCardDef[]; data: Dashboard | undefined }) {
-  const present = defs.filter((def) => isPresent(def, data));
-  if (present.length === 0) return null;
   return (
-    <>
-      {present.map((def) => (
-        <DashboardElement
-          key={def.id}
-          def={def}
-          data={data}
-          render={({ state, content, retry }) => (
-            <KpiBand
-              title={t(def.titleKey)}
-              month={data && formatDashboardMonth(data.today)}
-              link={
-                def.seeAll && {
-                  to: def.seeAll.to,
-                  label: t(def.seeAll.labelKey ?? "dashboard.see_all"),
-                  name: t(def.seeAll.nameKey ?? def.seeAll.labelKey ?? "dashboard.see_all"),
-                }
-              }
-              state={state}
-              errorText={def.errorKey && t(def.errorKey)}
-              emptyText={def.emptyKey && t(def.emptyKey)}
-              retry={retry}
-            >
-              {content}
-            </KpiBand>
-          )}
-        />
-      ))}
-    </>
+    <RegionElements
+      defs={defs}
+      data={data}
+      render={(def, { state, content, retry }) => (
+        <KpiBand
+          title={t(def.titleKey)}
+          month={data && formatDashboardMonth(data.today)}
+          link={
+            def.seeAll && {
+              to: def.seeAll.to,
+              label: t(def.seeAll.labelKey ?? "dashboard.see_all"),
+              name: t(def.seeAll.nameKey ?? def.seeAll.labelKey ?? "dashboard.see_all"),
+            }
+          }
+          state={state}
+          errorText={def.errorKey && t(def.errorKey)}
+          emptyText={def.emptyKey && t(def.emptyKey)}
+          retry={retry}
+        >
+          {content}
+        </KpiBand>
+      )}
+    />
   );
 }

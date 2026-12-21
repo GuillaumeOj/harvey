@@ -4,7 +4,7 @@ import type { Dashboard } from "@/bindings";
 import { t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
-import { DashboardElement, isPresent, type RetryProps } from "../element";
+import { RegionElements, type RetryProps } from "../element";
 import type { AnyCardDef } from "../registry";
 import { Bar } from "./shared";
 
@@ -14,15 +14,9 @@ import { Bar } from "./shared";
  */
 const CELL = cn(
   "grid items-center gap-x-3 px-4 py-2.5 grid-cols-[1fr_auto_auto] [grid-template-areas:'label_figure_control']",
-  "border-surface-separateur",
+  "bg-card",
   "@min-[30rem]:grid-cols-[1fr_auto] @min-[30rem]:gap-y-0.5 @min-[30rem]:py-3 @min-[30rem]:[grid-template-areas:'label_control'_'figure_figure']",
 );
-
-/**
- * The 1 px rules between cells: on top at narrow, on the left from 30 rem. Each cell sits in its element's
- * `display: contents` wrapper, so `first:` would match every cell: the rule goes on a cell whose wrapper follows another.
- */
-const RULES = "[&>*+*>*]:border-t @min-[30rem]:[&>*+*>*]:border-t-0 @min-[30rem]:[&>*+*>*]:border-s";
 
 export interface StripCellProps {
   label: string;
@@ -73,10 +67,8 @@ export function TimeStrip({ children }: { children: ReactNode }) {
         {t("dashboard.time.title")}
       </h2>
       <div
-        className={cn(
-          "grid overflow-hidden rounded-(--rayon-moyen) border border-border bg-card @min-[30rem]:auto-cols-fr @min-[30rem]:grid-flow-col",
-          RULES,
-        )}
+        // The 1 px `--separateur` rules between cells are the grid gap showing the strip's background.
+        className="grid gap-px overflow-hidden rounded-(--rayon-moyen) border border-border bg-surface-separateur @min-[30rem]:auto-cols-fr @min-[30rem]:grid-flow-col"
       >
         {children}
       </div>
@@ -84,14 +76,14 @@ export function TimeStrip({ children }: { children: ReactNode }) {
   );
 }
 
-function CellError({ pending, onRetry }: RetryProps) {
+function CellError({ pending, onRetry, buttonRef }: RetryProps) {
   return (
     <p className="corps flex flex-wrap items-center gap-x-1.5 text-foreground">
       <CircleAlert className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       {t("dashboard.card.error")}
       <button
+        ref={buttonRef}
         type="button"
-        data-dashboard-retry=""
         aria-disabled={pending || undefined}
         onClick={onRetry}
         className={cn("corps-fort rounded-(--rayon-petit) text-primary hover:underline", FOCUS_RING)}
@@ -108,27 +100,21 @@ function CellError({ pending, onRetry }: RetryProps) {
  * drawn inside: keep controls off the cell edge.
  */
 export function TimeRegion({ defs, data }: { defs: AnyCardDef[]; data: Dashboard | undefined }) {
-  const present = defs.filter((def) => isPresent(def, data));
-  if (present.length === 0) return null;
   return (
-    <TimeStrip>
-      {present.map((def) => (
-        <DashboardElement
-          key={def.id}
-          def={def}
-          data={data}
-          render={({ state, content, retry }) => {
-            if (state === "content") return content;
-            return (
-              <StripCell label={t(def.titleKey)} busy={state === "loading"}>
-                {state === "loading" && <Bar className="h-5 w-28 rounded-(--rayon-petit)" />}
-                {state === "error" && <CellError {...retry} />}
-                {state === "empty" && <StripNote>{def.emptyKey && t(def.emptyKey)}</StripNote>}
-              </StripCell>
-            );
-          }}
-        />
-      ))}
-    </TimeStrip>
+    <RegionElements
+      defs={defs}
+      data={data}
+      wrap={(cells) => <TimeStrip>{cells}</TimeStrip>}
+      render={(def, { state, content, retry }) => {
+        if (state === "content") return content;
+        return (
+          <StripCell label={t(def.titleKey)} busy={state === "loading"}>
+            {state === "loading" && <Bar className="h-5 w-28 rounded-(--rayon-petit)" />}
+            {state === "error" && <CellError {...retry} />}
+            {state === "empty" && <StripNote>{def.emptyKey && t(def.emptyKey)}</StripNote>}
+          </StripCell>
+        );
+      }}
+    />
   );
 }

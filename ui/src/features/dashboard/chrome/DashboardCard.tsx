@@ -1,12 +1,11 @@
 import type { LinkProps } from "@tanstack/react-router";
-import { TriangleAlert } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import type { Dashboard } from "@/bindings";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { DashboardElement, type ElementState, isPresent, type RetryProps } from "../element";
+import { type ElementState, RegionElements, type RetryProps } from "../element";
 import { type AnyCardDef, type CardSpan, DEFAULT_SPAN } from "../registry";
-import { Bar, ErrorMessage, RetryButton, SeeAllLink } from "./shared";
+import { Bar, ErrorMessage, RetryButton, SeeAllLink, WarningIcon } from "./shared";
 
 /** Static class names, so Tailwind sees them: regular (≥ 30 rem) and wide (≥ 68 rem) column spans. */
 const REGULAR_SPAN = { 1: "@min-[30rem]:col-span-1", 2: "@min-[30rem]:col-span-2" } as const;
@@ -67,15 +66,7 @@ export function DashboardCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <h2 id={titleId} tabIndex={-1} className="titre-carte flex items-center gap-2 text-foreground outline-none">
-          {accent && (
-            <TriangleAlert
-              role="img"
-              aria-label={t("dashboard.card.warning")}
-              className="size-4 shrink-0 text-statut-attention"
-            />
-          )}
-          {/* Keeps « Attention » and the title apart in the accessible name. */}
-          {accent && " "}
+          {accent && <WarningIcon className="size-4" />}
           {title}
         </h2>
         {showSeeAll && (
@@ -114,41 +105,36 @@ export function CardFooter({ children }: { children: ReactNode }) {
 
 /** Region `cards`: 1 / 2 / 3 columns (narrow / regular / wide), rows stretched, never `dense`. */
 export function CardsRegion({ defs, data }: { defs: AnyCardDef[]; data: Dashboard | undefined }) {
-  const present = defs.filter((def) => isPresent(def, data));
-  if (present.length === 0) return null;
   return (
-    <div className="grid grid-cols-1 gap-3 @min-[30rem]:grid-cols-2 @min-[68rem]:grid-cols-3">
-      {present.map((def) => (
-        <DashboardElement
-          key={def.id}
-          def={def}
-          data={data}
-          render={({ state, content, retry }) => {
-            const span = def.span ?? DEFAULT_SPAN;
-            const section = data ? def.select(data) : undefined;
-            return (
-              <DashboardCard
-                title={t(def.titleKey)}
-                state={state}
-                seeAll={
-                  def.seeAll && {
-                    to: def.seeAll.to,
-                    label: def.seeAll.labelKey && t(def.seeAll.labelKey),
-                    name: def.seeAll.nameKey && t(def.seeAll.nameKey),
-                  }
-                }
-                warning={state === "content" && section != null && def.accent?.(section) === "warning"}
-                emptyText={def.emptyKey && t(def.emptyKey)}
-                wide={Math.max(span.wide, span.regular) > 1}
-                retry={retry}
-                className={spanClasses(span)}
-              >
-                {content}
-              </DashboardCard>
-            );
-          }}
-        />
-      ))}
-    </div>
+    <RegionElements
+      defs={defs}
+      data={data}
+      wrap={(cards) => (
+        <div className="grid grid-cols-1 gap-3 @min-[30rem]:grid-cols-2 @min-[68rem]:grid-cols-3">{cards}</div>
+      )}
+      render={(def, { state, section, content, retry }) => {
+        const span = def.span ?? DEFAULT_SPAN;
+        return (
+          <DashboardCard
+            title={t(def.titleKey)}
+            state={state}
+            seeAll={
+              def.seeAll && {
+                to: def.seeAll.to,
+                label: def.seeAll.labelKey && t(def.seeAll.labelKey),
+                name: def.seeAll.nameKey && t(def.seeAll.nameKey),
+              }
+            }
+            warning={section != null && def.accent?.(section) === "warning"}
+            emptyText={def.emptyKey && t(def.emptyKey)}
+            wide={Math.max(span.wide, span.regular) > 1}
+            retry={retry}
+            className={spanClasses(span)}
+          >
+            {content}
+          </DashboardCard>
+        );
+      }}
+    />
   );
 }
