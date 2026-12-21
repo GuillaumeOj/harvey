@@ -335,6 +335,10 @@ describe("FocusMode: Échap", () => {
       '<div role="toolbar" data-harvey-toolbar=""></div>',
       '<div class="harvey-link-popover"></div>',
       '<div role="menu"></div>',
+      // #51: the `@` menu and the date picker (a dialog in a Radix popover).
+      '<div class="harvey-menu harvey-mention-menu"><div role="listbox"></div></div>',
+      '<div data-radix-popper-content-wrapper=""><div data-slot="popover-content" class="harvey-picker-popover"><div class="harvey-picker" role="dialog"></div></div></div>',
+      '<div role="dialog"></div>',
     ]) {
       const overlay = document.createElement("div");
       overlay.innerHTML = markup;

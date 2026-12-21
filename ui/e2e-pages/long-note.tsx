@@ -4,6 +4,7 @@
  * `window.__harveyLatency`. Built only by `vite build --mode e2e` into `ui/dist-e2e/`; the release build forbids
  * this folder. The spec reaches it by navigating the main window to `tauri://localhost/e2e-pages/long-note.html`.
  */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { installFlushListeners } from "@/components/editor/autosave/registry";
@@ -24,6 +25,10 @@ window.__harveyLatency = api;
 listenWhileActive(events.focusFullscreenChanged, "focus-fullscreen-changed", ({ fullscreen }) =>
   api.onFullscreen(fullscreen),
 );
+
+// The fixture's mention chips resolve through `mention_resolve` (their ids are unknown to the app's database: the chips
+// stay as stored), which the product editor reads through a QueryClient.
+const queryClient = new QueryClient();
 
 const INITIAL = fixture as unknown as EditorDocument;
 const BASE = "2026-01-01T00:00:00.000Z";
@@ -59,6 +64,8 @@ const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
 createRoot(root).render(
   <StrictMode>
-    <LongNote />
+    <QueryClientProvider client={queryClient}>
+      <LongNote />
+    </QueryClientProvider>
   </StrictMode>,
 );
