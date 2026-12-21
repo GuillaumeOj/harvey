@@ -1,0 +1,6 @@
+/* Skeleton pulse (dashboard-ux.md §5.2): opacity 1 ↔ 0.55 over 1.4 s; `motion-reduce:animate-none` stops it. */
+@keyframes dashboard-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}

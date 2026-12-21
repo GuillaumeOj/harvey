@@ -88,10 +88,11 @@ afterEach(() => {
 });
 
 describe("AppShell", () => {
-  it("renders the landmarks, the dashboard placeholder and the page title", async () => {
+  it("renders the landmarks, the dashboard and the page title", async () => {
     await renderApp();
     expect(heading()).toHaveTextContent("Tableau de bord");
-    expect(screen.getByText("Bientôt disponible")).toBeInTheDocument();
+    // `/` is the dashboard (#45), not a placeholder.
+    expect(screen.queryByText("Bientôt disponible")).not.toBeInTheDocument();
     expect(screen.getByRole("main", { name: "Contenu" })).toContainElement(heading());
     expect(
       within(nav())
@@ -118,7 +119,6 @@ describe("AppShell", () => {
   });
 
   it.each([
-    ["/", "Tableau de bord"],
     ["/clients", "Clients"],
     ["/clients/0f1e", "Clients"],
     ["/prospects", "Prospects"],

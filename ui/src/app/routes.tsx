@@ -6,6 +6,7 @@ import {
   createRouter,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { DashboardPage } from "@/features/dashboard";
 import type { MessageKey } from "@/i18n";
 import { MAIN_SETTINGS_COMMANDS, settingQuery } from "@/lib/settings";
 import { NAV_ITEMS } from "./nav";
@@ -34,7 +35,8 @@ function placeholder<const P extends string>(path: P, titleKey: MessageKey) {
 }
 
 const routeTree = rootRoute.addChildren([
-  ...NAV_ITEMS.map((item) => placeholder(item.to, item.labelKey)),
+  createRoute({ getParentRoute: () => rootRoute, path: "/", component: DashboardPage }),
+  ...NAV_ITEMS.filter((item) => item.to !== "/").map((item) => placeholder(item.to, item.labelKey)),
   placeholder("/clients/$id", "nav.clients"),
   placeholder("/dossiers/$id", "nav.dossiers"),
   placeholder("/personnes/$id", "nav.personnes"),
