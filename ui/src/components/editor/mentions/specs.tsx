@@ -9,7 +9,7 @@ import { DateChip } from "./DateChip";
 import { MentionChip } from "./MentionChip";
 import type { MentionEntity } from "./provider";
 
-export const MENTION_ENTITIES: readonly MentionEntity[] = ["person", "company", "matter"];
+const MENTION_ENTITIES: readonly MentionEntity[] = ["person", "company", "matter"];
 
 export const mention = createReactInlineContentSpec(
   {

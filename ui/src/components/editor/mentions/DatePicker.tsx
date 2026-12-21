@@ -11,7 +11,7 @@ import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, us
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ICON_BUTTON } from "@/lib/controlClasses";
-import { addDays, dateParts, type LocalDate, startOfWeek } from "@/lib/format";
+import { addDays, dateParts, type LocalDate, localDateOf, startOfWeek } from "@/lib/format";
 import { harveyFr } from "../locale/fr";
 import { editorScopeProps } from "../shortcut-scope";
 import { type DatePickerApi, DatePickerContext, type DatePickerRequest } from "./DatePickerContext";
@@ -85,9 +85,7 @@ export function DatePickerView({ selected, now, onPick, onClose }: DatePickerVie
   };
 
   const shiftMonth = (delta: number) => {
-    const [year, m] = dateParts(
-      addMonths(`${month.year}-${String(month.month).padStart(2, "0")}-01` as LocalDate, delta),
-    );
+    const [year, m] = dateParts(addMonths(localDateOf(month.year, month.month, 1), delta));
     setAnnounced(monthTitle(year, m));
     setMonth({ year, month: m });
     // The roving tab stop follows the month: a focused day outside the new grid would leave no tabbable day.

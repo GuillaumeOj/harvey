@@ -5,18 +5,20 @@
  * per-group states), owns the keyboard (arrows with no wrap-around, ↩ / Tab insert, ⌘⇧A toggles the archived) and inserts
  * the chip. BlockNote's own item list is a one-item placeholder that only keeps its menu open. Focus never leaves the text.
  */
+
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import { useBlockNoteEditor, useEditorDOMElement, useExtension, useExtensionState } from "@blocknote/react";
-import { Archive, Building2, Calendar, CalendarClock, FolderOpen, TriangleAlert, User } from "lucide-react";
+import { Archive, Calendar, CalendarClock, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Keycap } from "@/app/shell/Keycap";
 import { Switch } from "@/components/ui/switch";
-import { ANNOUNCE_EVENT } from "../blocks/callout";
 import { harveyFr } from "../locale/fr";
 import type { HarveyEditor } from "../schema";
 import { editorScopeProps } from "../shortcut-scope";
+import { announce } from "./announce";
 import { useDatePicker } from "./DatePickerContext";
 import { longDateLabel } from "./dates";
+import { ENTITY_ICONS } from "./entity-icons";
 import { useMentionProvider } from "./MentionProviderScope";
 import {
   activeKey,
@@ -34,7 +36,6 @@ import { normalise } from "./normalise";
 import { createSearchController } from "./search";
 
 const t = harveyFr.mentions;
-const TYPE_ICONS = { person: User, company: Building2, matter: FolderOpen } as const;
 /** BlockNote points `aria-activedescendant` at this id (its first item); the active option takes it. */
 export const ACTIVE_OPTION_ID = "bn-suggestion-menu-item-0";
 
@@ -54,10 +55,6 @@ function caretRect(view: HarveyEditor["prosemirrorView"], head: number): DOMRect
   const top = edge?.top ?? 0;
   const height = (edge?.bottom ?? 0) - top;
   return { x: left, y: top, left, top, right: left, bottom: top + height, width: 0, height, toJSON: () => ({}) };
-}
-
-export function announce(editor: HarveyEditor, message: string): void {
-  editor.prosemirrorView?.dom.dispatchEvent(new CustomEvent(ANNOUNCE_EVENT, { bubbles: true, detail: { message } }));
 }
 
 /** `label` with the part that matches `query` in medium weight (no colour, no fill). */
@@ -131,7 +128,7 @@ export function MentionMenuView({
 
   const candidateRow = (row: CandidateRow) => {
     const { candidate } = row;
-    const Icon = TYPE_ICONS[candidate.entity];
+    const Icon = ENTITY_ICONS[candidate.entity];
     return (
       <div
         key={row.key}
@@ -304,15 +301,11 @@ export function MentionSuggestionMenu() {
         const next = moveActive(current, key, event.key === "ArrowDown" ? 1 : -1);
         if (next !== null) setMoved({ key: next });
       } else if ((event.key === "Enter" || event.key === "Tab") && !event.isComposing) {
+        take();
         const row = current.selectable.find((candidate) => candidate.key === key);
-        if (row) {
-          take();
-          choose(row);
-        } else {
-          // Nothing to pick (loading, no result, error): the menu steps aside with the text kept; the next ↩ is the note's.
-          take();
-          suggestion.closeMenu();
-        }
+        // Nothing to pick (loading, no result, error): the menu steps aside with the text kept; the next ↩ is the note's.
+        if (row) choose(row);
+        else suggestion.closeMenu();
       } else if (event.key.toLowerCase() === "a" && event.shiftKey && (event.metaKey || event.ctrlKey)) {
         take();
         controller.setIncludeArchived(!controller.getState().includeArchived);

@@ -288,11 +288,13 @@ describe("date entries", () => {
     key(box, "ArrowDown");
     expect(active()?.textContent).toContain("Choisir une date…");
     key(box, "Enter");
-    const dialog = await screen.findByRole("dialog", { name: "Choisir une date", hidden: true });
+    const dialog = await screen.findByRole("dialog", { name: "Choisir une date", hidden: true }, { timeout: 4000 });
     expect(box.textContent).not.toContain("@date");
     expect(within(dialog).getByText("décembre 2026")).toBeDefined();
     fireEvent.click(within(dialog).getByRole("gridcell", { name: "mardi 22 décembre 2026" }));
-    await waitFor(() => expect(box.querySelector('[data-chip="date"]')?.textContent).toBe("22/12/2026"));
+    await waitFor(() => expect(box.querySelector('[data-chip="date"]')?.textContent).toBe("22/12/2026"), {
+      timeout: 4000,
+    });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

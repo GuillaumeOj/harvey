@@ -4,9 +4,9 @@ import { useEffect } from "react";
 import { asLocalDate } from "@/lib/format";
 import { harveyFr } from "../locale/fr";
 import type { HarveyEditor } from "../schema";
+import { announce } from "./announce";
 import { useDatePicker } from "./DatePickerContext";
 import { longDateLabel } from "./dates";
-import { announce } from "./MentionMenu";
 import { openMention } from "./open-mention";
 import type { MentionEntity } from "./provider";
 

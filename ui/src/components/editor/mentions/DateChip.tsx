@@ -9,9 +9,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { asLocalDate, formatDate, type LocalDate } from "@/lib/format";
 import { harveyFr } from "../locale/fr";
 import type { HarveyEditor } from "../schema";
+import { announce } from "./announce";
 import { useDatePicker } from "./DatePickerContext";
 import { longDateLabel } from "./dates";
-import { announce } from "./MentionMenu";
 import { useChipSelection } from "./useChipSelection";
 
 export type DateChipProps = {

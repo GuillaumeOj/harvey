@@ -3,17 +3,16 @@
  * (`Present`), else the stored snapshot (unknown, pending, error); archived and deleted have their own look, and a
  * deleted target never shows its old label. Click (edit and read-only) opens the entity. Never logs.
  */
-import { Archive, Building2, FolderOpen, User } from "lucide-react";
+import { Archive } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { harveyFr } from "../locale/fr";
 import type { HarveyEditor } from "../schema";
+import { ENTITY_ICONS } from "./entity-icons";
 import { openMention } from "./open-mention";
 import type { MentionEntity } from "./provider";
 import { useMentionResolution } from "./resolution";
 import { useChipSelection } from "./useChipSelection";
-
-const ICONS = { person: User, company: Building2, matter: FolderOpen } as const;
 
 export type MentionChipProps = {
   entity: MentionEntity;
@@ -33,7 +32,7 @@ export function MentionChip({ entity, id, label, editor, getPos }: MentionChipPr
   const archived = resolution.status === "present" && resolution.archived;
   const shown = resolution.status === "present" ? resolution.label : label;
   const type = t.types[entity];
-  const Icon = archived ? Archive : ICONS[entity];
+  const Icon = archived ? Archive : ENTITY_ICONS[entity];
 
   const open = () => void openMention({ entity, id });
   const onKeyDown = (event: KeyboardEvent) => {
