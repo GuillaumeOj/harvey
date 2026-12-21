@@ -242,7 +242,7 @@ describe("DataTable: structure and roles", () => {
     await user.click(await screen.findByRole("radio", { name: "Actif" }));
     await user.keyboard("{Escape}");
     expect((await axe.run(container)).violations).toEqual([]);
-    // Three full axe runs: about 0.2 s alone, but over 5 s when the pre-push hook runs cargo alongside.
+    // Three full axe runs: about 0.2 s alone, but over 5 s when `lefthook run check` runs cargo alongside.
   }, 20_000);
 
   it("a table that is not selectable has no checkbox column and ignores Espace and ⌘A", async () => {

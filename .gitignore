@@ -16,3 +16,4 @@ tools/swift-format-pin/.build/
 widget/Generated/
 widget/Generated.new/
 dist-spike/
+lefthook-local.yml

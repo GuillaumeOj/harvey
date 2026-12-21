@@ -1,5 +1,7 @@
 # Git hooks. Install with `bunx lefthook install` (see docs/dev-setup.md).
-# Every command is the one CI (#21) runs, restricted here to the staged files.
+# pre-commit runs the CI commands on the staged files only. Nothing runs on `git push`: CI is the gate.
+# The heavy checks (clippy, cargo test, UI typecheck, UI tests) run on demand: `bunx lefthook run check`.
+# `check` is not a git hook, so `lefthook install` never wires it to git.
 
 # `**/x` matches `x` at the root too.
 glob_matcher: doublestar
@@ -63,7 +65,7 @@ pre-commit:
         - ".github/**/*.{yml,yaml}"
       run: bun scripts/deps-exact.ts
 
-pre-push:
+check:
   parallel: true
   commands:
     clippy:
