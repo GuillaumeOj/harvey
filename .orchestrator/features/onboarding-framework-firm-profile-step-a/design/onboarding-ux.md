@@ -109,7 +109,7 @@ sit in it, as the shell) is a drag region and holds nothing.
 
 | State | What shows |
 |-------|------------|
-| First read (`onboarding_state` loading) | Window background and drag header at once. After **300 ms** (no flash on a fast read): the progress skeleton (3 circles), a title bar (60 % × 28 px) and three text bars; the pied shows two disabled-looking skeleton buttons. `aria-busy="true"` on `main`. If the read fails: the app (spec), nothing drawn. |
+| First read (`onboarding_state` loading) | **Lead decision (spec 8): only the neutral window background until the mode is known; the skeleton below is dropped, not drawn.** ~~Window background and drag header at once. After **300 ms** (no flash on a fast read): the progress skeleton (3 circles), a title bar (60 % × 28 px) and three text bars; the pied shows two disabled-looking skeleton buttons. `aria-busy="true"` on `main`. ~~ If the read fails: the app (spec), nothing drawn. |
 | Failed save (not a validation error: `Storage`, `Internal`, `Maintenance`) | In the message slot (D19): `circle-alert` 16 `--destructive` + « Cette étape n’a pas pu être enregistrée. » + the catalog sentence of the error (`error.storage`, `error.internal`, `error.maintenance`) on a second line. `role="alert"`. Typed values are kept; buttons are enabled again; the next « Continuer » retries. Focus stays on the button that was pressed. |
 | Conflict (`Conflict { conflict.stale }`) | Message slot, **attention** style (`--statut-attention-fond`, 1 px `--statut-attention`, `info` icon): « Le profil du cabinet a été modifié entre-temps. » + « Vos saisies sont conservées. Les champs que vous n’avez pas touchés ont été mis à jour : choisissez Continuer pour enregistrer. » `role="alert"`. The form refetches; untouched fields change silently, dirty ones keep the typed value (#43 §6.5). This replaces #43's per-field notice, which the onboarding variant does not draw (D19). No dedicated button: « Continuer » is the retry. |
 | Validation error | Under the field (§4.3); the message slot stays empty. |
@@ -205,7 +205,7 @@ Vous pouvez compléter chaque point à tout moment, dans Réglages.
 À compléter plus tard                                (h2, text-sm semibold, hairline under)
 Profil du cabinet                      Réglages › Général      [Ouvrir]
 Sauvegarde                             Réglages › Sauvegarde   [Ouvrir]
-Numérotation des factures              Réglages › Numérotation [Ouvrir]
+Numérotation des dossiers              Réglages › Numérotation [Ouvrir]
 ```
 
 | Variant | Title | Lead | Summary |
@@ -346,7 +346,7 @@ listed for `lead` in §14 and are `front`'s to implement in the dashboard module
 | `firm_profile` | Renseigner le profil du cabinet | Réglages › Général |
 | `backup` | Choisir un dossier de sauvegarde | Réglages › Sauvegarde |
 | `calendar` | Connecter votre agenda | Réglages › Agenda & rappels |
-| `numbering` | Régler la numérotation des factures | Réglages › Numérotation |
+| `numbering` | Régler la numérotation des dossiers | Réglages › Numérotation |
 
 In M1 only the first can appear. Each entry's accessible name adds the destination: « Renseigner le profil du
 cabinet, ouvre Réglages, section Général ».
@@ -392,11 +392,11 @@ Keys proposed by `ux`; `front` may adjust a name and updates this page. Plurals 
 | `onboarding.step.firm_profile.label` | Profil du cabinet |
 | `onboarding.step.backup.label` | Sauvegarde |
 | `onboarding.step.calendar.label` | Agenda |
-| `onboarding.step.numbering.label` | Numérotation des factures |
+| `onboarding.step.numbering.label` | Numérotation des dossiers |
 | `onboarding.step.done.label` | Terminé |
 | `onboarding.step.backup.summary` | Choisissez un dossier où Harvey enregistre une copie chiffrée de vos données. |
 | `onboarding.step.calendar.summary` | Connectez votre agenda pour voir vos rendez-vous dans Harvey. |
-| `onboarding.step.numbering.summary` | Choisissez le format de numérotation de vos factures et de vos dossiers. |
+| `onboarding.step.numbering.summary` | Choisissez le format de numérotation de vos dossiers. |
 
 (`firm_profile`'s heading and intro are `firm.onboarding.title` / `firm.onboarding.intro` from #43. Summaries are
 used by the new-steps prompt; the owning issue edits its own string.)
@@ -455,7 +455,7 @@ used by the new-steps prompt; the owning issue edits its own string.)
 | `onboarding.reminder.step.firm_profile` | Renseigner le profil du cabinet |
 | `onboarding.reminder.step.backup` | Choisir un dossier de sauvegarde |
 | `onboarding.reminder.step.calendar` | Connecter votre agenda |
-| `onboarding.reminder.step.numbering` | Régler la numérotation des factures |
+| `onboarding.reminder.step.numbering` | Régler la numérotation des dossiers |
 | `onboarding.reminder.step_label` | {entry}, ouvre Réglages, section {section} |
 
 ### À propos
