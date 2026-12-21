@@ -8,6 +8,18 @@ import { CONTROL } from "./input";
 // shadcn/ui `select`, vendored: the trigger is a form-kit control, the list a floating popover.
 const Select = SelectPrimitive.Root;
 const SelectValue = SelectPrimitive.Value;
+const SelectGroup = SelectPrimitive.Group;
+
+/** A group heading in the list: not selectable (design/README.md #44, « Statuts » / « Autres listes »). */
+function SelectLabel({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.Label>) {
+  return (
+    <SelectPrimitive.Label
+      data-slot="select-label"
+      className={cn("legende px-2 pt-2 pb-1 text-muted-foreground uppercase", className)}
+      {...props}
+    />
+  );
+}
 
 function SelectTrigger({ className, children, ...props }: React.ComponentProps<typeof SelectPrimitive.Trigger>) {
   return (
@@ -68,4 +80,4 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
   );
 }
 
-export { Select, SelectContent, SelectItem, SelectTrigger, SelectValue };
+export { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue };

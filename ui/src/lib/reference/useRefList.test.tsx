@@ -1,10 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AppError, events, IpcError, type RefValue_Serialize } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
+import {
+  MAIN_SETTINGS_COMMANDS,
+  SETTINGS_WINDOW_COMMANDS,
+  type SettingsCommands,
+  SettingsCommandsProvider,
+} from "@/lib/settings";
 import { refValueKeys, useRefList } from "./useRefList";
 
 const value = (label: string): RefValue_Serialize => ({
@@ -20,13 +26,20 @@ const value = (label: string): RefValue_Serialize => ({
   in_use: false,
 });
 
-const setup = () => {
+const setup = (windowCommands: SettingsCommands = SETTINGS_WINDOW_COMMANDS) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <SettingsCommandsProvider commands={windowCommands}>{children}</SettingsCommandsProvider>
+    </QueryClientProvider>
   );
   return { client, wrapper };
 };
+
+function Probe() {
+  useRefList("note_type");
+  return null;
+}
 
 describe("refValueKeys", () => {
   it("roots every key at ref_value", () => {
@@ -56,6 +69,35 @@ describe("useRefList", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual([value("Appel")]);
     expect(calls).toEqual([["ref_list", { list: "note_type" }]]);
+  });
+
+  it("reads through main__ref_list in the main window, same query key", async () => {
+    const calls: unknown[] = [];
+    mockIPC(
+      (cmd, args) => {
+        calls.push([cmd, args]);
+        return [value("Appel")];
+      },
+      { shouldMockEvents: true },
+    );
+    const { client, wrapper } = setup(MAIN_SETTINGS_COMMANDS);
+    const { result } = renderHook(() => useRefList("note_type"), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(calls).toEqual([["main__ref_list", { list: "note_type" }]]);
+    expect(client.getQueryData(refValueKeys.list("note_type"))).toEqual([value("Appel")]);
+  });
+
+  it("throws without a SettingsCommandsProvider", () => {
+    const client = new QueryClient();
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() =>
+      render(
+        <QueryClientProvider client={client}>
+          <Probe />
+        </QueryClientProvider>,
+      ),
+    ).toThrow("SettingsCommandsProvider manquant");
+    spy.mockRestore();
   });
 
   it("surfaces an error result as an IpcError carrying the AppError", async () => {

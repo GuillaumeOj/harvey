@@ -50,6 +50,7 @@ export const commands = {
 	maintenanceStatus: (options?: InvokeOptions) => typedError<MaintenanceState, AppError>(__TAURI_INVOKE("maintenance_status", undefined, options)),
 	/**  The values of `list` by position, inactive ones included. */
 	refList: (list: RefList, options?: InvokeOptions) => typedError<RefValue_Serialize[], AppError>(__TAURI_INVOKE("ref_list", { list }, options)),
+	mainRefList: (list: RefList, options?: InvokeOptions) => typedError<RefValue_Serialize[], AppError>(__TAURI_INVOKE("main__ref_list", { list }, options)),
 	/**  Adds a value at the end of its list. */
 	refCreate: (input: RefCreate_Deserialize, options?: InvokeOptions) => typedError<RefValue_Serialize, AppError>(__TAURI_INVOKE("ref_create", { input }, options)),
 	/**  Edits a value's label, colour, code or default flag. */

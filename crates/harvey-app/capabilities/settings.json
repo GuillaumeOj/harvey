@@ -13,6 +13,12 @@
     "allow-settings-about",
     "allow-maintenance-status",
     "allow-firm-profile-get",
-    "allow-firm-profile-update"
+    "allow-firm-profile-update",
+    "allow-ref-list",
+    "allow-ref-create",
+    "allow-ref-update",
+    "allow-ref-reorder",
+    "allow-ref-deactivate",
+    "allow-ref-delete"
   ]
 }

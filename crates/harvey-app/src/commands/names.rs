@@ -16,6 +16,7 @@ pub const COMMANDS: &[&str] = &[
     "settings_about",
     "maintenance_status",
     "ref_list",
+    "main__ref_list",
     "ref_create",
     "ref_update",
     "ref_reorder",

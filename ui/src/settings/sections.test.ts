@@ -6,7 +6,7 @@ import { DEFAULT_SECTION, SECTIONS, sectionById } from "./sections";
 /** `satisfies Record<SettingsSection, …>`: a variant added to or removed from the enum stops this from compiling. */
 const LABELS = {
   general: "Général",
-  reference_lists: "Listes de référence",
+  reference_lists: "Listes de choix",
   numbering: "Numérotation",
   calendar: "Agenda & rappels",
   time_billing: "Temps & facturation",

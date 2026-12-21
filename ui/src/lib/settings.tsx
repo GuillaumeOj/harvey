@@ -7,33 +7,44 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext } from "react";
-import { type AppError, commands, type JsonValue, type SettingsValues } from "@/bindings";
+import {
+  type AppError,
+  commands,
+  type JsonValue,
+  type RefList,
+  type RefValue_Serialize,
+  type SettingsValues,
+} from "@/bindings";
 import { type IpcError, unwrap } from "@/lib/ipc";
 
 type Result<T> = { status: "ok"; data: T } | { status: "error"; error: AppError };
 
 /**
- * The two commands a window reads and writes settings with. Each window is granted its own pair (spec decision 8):
- * `main` the `main__…` wrappers, the settings window the base commands. Query keys stay `["settings", key]`.
+ * The commands a window reads and writes settings (and reads reference lists) with. Each window is granted its own
+ * (#43 spec decision 8, #44 spec decision 2): `main` the `main__…` wrappers, the settings window the base commands.
+ * Query keys are the same in both windows.
  */
 export interface SettingsCommands {
   get(keys: string[] | null): Promise<Result<SettingsValues>>;
   update(key: string, value: JsonValue): Promise<Result<null>>;
+  refList(list: RefList): Promise<Result<RefValue_Serialize[]>>;
 }
 
 export const MAIN_SETTINGS_COMMANDS: SettingsCommands = {
   get: (keys) => commands.mainSettingsGet(keys),
   update: (key, value) => commands.mainSettingsUpdate(key, value),
+  refList: (list) => commands.mainRefList(list),
 };
 
 export const SETTINGS_WINDOW_COMMANDS: SettingsCommands = {
   get: (keys) => commands.settingsGet(keys),
   update: (key, value) => commands.settingsUpdate(key, value),
+  refList: (list) => commands.refList(list),
 };
 
 const SettingsCommandsContext = createContext<SettingsCommands | null>(null);
 
-/** Gives `useSetting` and `useUpdateSetting` their window's commands. Every entry mounts it once. */
+/** Gives `useSetting`, `useUpdateSetting` and `useRefList` their window's commands. Every entry mounts it once. */
 export function SettingsCommandsProvider({
   commands: value,
   children,

@@ -5,6 +5,7 @@ use harvey_core::Id;
 use harvey_core::reference::{RefCreate, RefList, RefPatch, RefValue, ReferenceService};
 use tauri::State;
 
+use super::alias::window_alias;
 use crate::error::AppError;
 use crate::startup::{AppState, Startup};
 
@@ -25,6 +26,11 @@ pub async fn ref_list(
 ) -> Result<Vec<RefValue>, AppError> {
     Ok(service(&startup).await?.list(list).await?)
 }
+
+window_alias!(
+    main,
+    async ref_list(startup: State<'_, Startup>, list: RefList) -> Result<Vec<RefValue>, AppError>
+);
 
 /// Adds a value at the end of its list.
 #[tauri::command]
@@ -96,6 +102,21 @@ mod tests {
         )
         .await
         .unwrap()
+    }
+
+    #[test]
+    fn main_wrapper_has_the_base_signature() {
+        let functions = crate::commands::collected(&crate::commands::specta_builder());
+        let find = |name: &str| {
+            functions
+                .iter()
+                .find(|f| f.name() == name)
+                .unwrap_or_else(|| panic!("{name} is not registered"))
+        };
+        let (base, wrapper) = (find("ref_list"), find("main__ref_list"));
+        assert_eq!(base.args(), wrapper.args());
+        assert_eq!(base.result(), wrapper.result());
+        assert_eq!(base.asyncness(), wrapper.asyncness());
     }
 
     #[tokio::test]

@@ -52,7 +52,7 @@ describe("SettingsApp: navigation", () => {
     await waitFor(() => expect(selectedTab()).toHaveFocus());
     expect(tabs().map((tab) => tab.textContent)).toEqual([
       "Général",
-      "Listes de référence",
+      "Listes de choix",
       "Numérotation",
       "Agenda & rappels",
       "Temps & facturation",
@@ -117,7 +117,7 @@ describe("SettingsApp: navigation", () => {
     await userEvent.keyboard("{ArrowUp}");
     expect(selectedTab()).toHaveTextContent("Général");
     await userEvent.keyboard("{ArrowDown}");
-    expect(selectedTab()).toHaveTextContent("Listes de référence");
+    expect(selectedTab()).toHaveTextContent("Listes de choix");
     expect(selectedTab()).toHaveFocus();
     await userEvent.keyboard("{End}");
     expect(selectedTab()).toHaveTextContent("À propos");
@@ -131,7 +131,7 @@ describe("SettingsApp: navigation", () => {
     renderSettings(<SettingsApp />);
     await waitFor(() => expect(selectedTab()).toHaveFocus());
     fireEvent.keyDown(window, { code: "BracketRight", metaKey: true, shiftKey: true });
-    await waitFor(() => expect(selectedTab()).toHaveTextContent("Listes de référence"));
+    await waitFor(() => expect(selectedTab()).toHaveTextContent("Listes de choix"));
     fireEvent.keyDown(window, { code: "BracketLeft", metaKey: true, shiftKey: true });
     await waitFor(() => expect(selectedTab()).toHaveTextContent("Général"));
     fireEvent.keyDown(window, { code: "BracketLeft", metaKey: true, shiftKey: true });

@@ -17,6 +17,7 @@ import type { MessageKey } from "@/i18n";
 import { About } from "./sections/About";
 import { General } from "./sections/General";
 import { Placeholder } from "./sections/Placeholder";
+import { ReferenceLists } from "./sections/ReferenceLists";
 
 export interface SectionDef {
   id: SettingsSection;
@@ -44,7 +45,7 @@ const section = (
 /** The ten sections in display order (the order of `SettingsSection`); À propos is last, set apart in the list. */
 export const SECTIONS: readonly SectionDef[] = [
   section("general", SlidersHorizontal, General, { interactive: true }),
-  section("reference_lists", List),
+  section("reference_lists", List, ReferenceLists, { interactive: true }),
   section("numbering", Hash),
   section("calendar", CalendarClock),
   section("time_billing", Receipt),
