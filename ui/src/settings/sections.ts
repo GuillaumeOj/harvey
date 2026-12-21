@@ -15,6 +15,7 @@ import type { ComponentType } from "react";
 import type { SettingsSection } from "@/bindings";
 import type { MessageKey } from "@/i18n";
 import { About } from "./sections/About";
+import { General } from "./sections/General";
 import { Placeholder } from "./sections/Placeholder";
 
 export interface SectionDef {
@@ -31,11 +32,18 @@ const section = (
   id: SettingsSection,
   icon: LucideIcon,
   component: SectionDef["component"] = Placeholder,
-): SectionDef => ({ id, labelKey: `settings.section.${id}` as MessageKey, icon, component });
+  interactive = false,
+): SectionDef => ({
+  id,
+  labelKey: `settings.section.${id}` as MessageKey,
+  icon,
+  component,
+  ...(interactive && { interactive }),
+});
 
 /** The ten sections in display order (the order of `SettingsSection`); À propos is last, set apart in the list. */
 export const SECTIONS: readonly SectionDef[] = [
-  section("general", SlidersHorizontal),
+  section("general", SlidersHorizontal, General, true),
   section("reference_lists", List),
   section("numbering", Hash),
   section("calendar", CalendarClock),

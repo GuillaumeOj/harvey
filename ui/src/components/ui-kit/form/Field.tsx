@@ -61,6 +61,12 @@ export interface FieldProps extends FieldBase {
   counter?: ReactNode;
   /** Whether the optional marker follows the label (a switch always has a value). Default `true`. */
   marker?: boolean;
+  /** Stacked layout: content at the trailing end of the label row (autosave feedback). */
+  labelAside?: ReactNode;
+  /** Notes between the help row and the error (a held value, a conflict notice), with their ids for `aria-describedby`. */
+  notes?: { ids: readonly string[]; content: ReactNode } | undefined;
+  /** The error is announced as it appears (`role="alert"`), for errors that arrive without a focus move. */
+  alertError?: boolean;
   children: ReactNode;
 }
 
@@ -75,6 +81,9 @@ export function Field({
   layout = "stacked",
   counter,
   marker = true,
+  labelAside,
+  notes,
+  alertError = false,
   children,
 }: FieldProps) {
   const id = useId();
@@ -82,7 +91,8 @@ export function Field({
   const helpId = `${id}-help`;
   const errorId = `${id}-error`;
   const hasHelpRow = help !== undefined || counter !== undefined;
-  const describedBy = [hasHelpRow ? helpId : null, error ? errorId : null].filter(Boolean).join(" ") || undefined;
+  const describedBy =
+    [hasHelpRow ? helpId : null, ...(notes?.ids ?? []), error ? errorId : null].filter(Boolean).join(" ") || undefined;
 
   const text = (
     <>
@@ -98,7 +108,7 @@ export function Field({
     </div>
   );
   const errorRow = error && (
-    <p id={errorId} className="flex items-start gap-1 corps text-destructive">
+    <p id={errorId} role={alertError ? "alert" : undefined} className="flex items-start gap-1 corps text-destructive">
       <CircleAlert className="mt-0.5 size-[0.875rem] shrink-0" aria-hidden="true" />
       <span>
         <span className="sr-only">{t("form.error_prefix")} </span>
@@ -122,11 +132,20 @@ export function Field({
           </div>
         ) : (
           <>
-            {layout === "stacked" && <Label htmlFor={id}>{text}</Label>}
+            {layout === "stacked" &&
+              (labelAside === undefined ? (
+                <Label htmlFor={id}>{text}</Label>
+              ) : (
+                <div className="relative flex items-center justify-between gap-2">
+                  <Label htmlFor={id}>{text}</Label>
+                  {labelAside}
+                </div>
+              ))}
             {children}
           </>
         )}
         {helpRow}
+        {notes?.content}
         {errorRow}
       </Wrapper>
     </FieldContext.Provider>
