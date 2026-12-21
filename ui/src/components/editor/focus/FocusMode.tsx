@@ -103,8 +103,9 @@ export function FocusMode(props: FocusModeProps) {
     [hostRef],
   );
 
+  // A disabled editor cannot enter, but one disabled while on can still leave by the shortcut it advertises.
   const toggle = useCallback(() => {
-    if (disabledRef.current) return;
+    if (disabledRef.current && !activeRef.current) return;
     setActive((on) => !on);
   }, []);
 
@@ -170,6 +171,8 @@ export function FocusMode(props: FocusModeProps) {
     const root = rootRef.current;
     if (!active || !root) {
       setNoticeShown(false);
+      // The exit tooltip unmounts with the mode (⇧⌘↩ under a hovering pointer) without reporting its close.
+      setTooltipOpen(false);
       return;
     }
     const check = () => setNoticeShown(root.querySelector(NOTICE_SELECTOR) !== null);

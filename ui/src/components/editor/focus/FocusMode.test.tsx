@@ -185,6 +185,17 @@ describe("FocusMode: toggling", () => {
     expect(isOn(container)).toBe(false);
   });
 
+  it("disabled while on: the shortcut still leaves", async () => {
+    const { container, rerender } = render(<FocusMode value={DOC} ariaLabel="Note" />);
+    render(<Listener />);
+    await screen.findByRole("textbox");
+    fireEvent.click(enterButton());
+    expect(isOn(container)).toBe(true);
+    rerender(<FocusMode value={DOC} ariaLabel="Note" disabled />);
+    pressFocusChord();
+    expect(isOn(container)).toBe(false);
+  });
+
   it("makes the shell inert and hidden from VoiceOver while on, kept elements excepted, and restores it", async () => {
     const { container } = setup();
     await screen.findByRole("textbox");
@@ -514,6 +525,28 @@ describe("FocusMode: announcements, bar and motion", () => {
       fireEvent.keyDown(box, { key: "a" });
       act(() => vi.advanceTimersByTime(1100));
       expect(bar()).not.toHaveAttribute("data-hidden");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("an exit tooltip still open when the mode ends does not hold the bar on the next entry", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { container } = setup();
+      const box = await screen.findByRole("textbox");
+      fireEvent.click(enterButton());
+      const bar = () => screen.getByRole("group", { name: "Barre du document" });
+      act(() => exitButton().focus());
+      await screen.findByRole("tooltip");
+      // Left by the shortcut: the tooltip unmounts with the exit button, without reporting its close.
+      pressFocusChord();
+      expect(isOn(container)).toBe(false);
+      pressFocusChord();
+      expect(isOn(container)).toBe(true);
+      fireEvent.keyDown(box, { key: "a" });
+      act(() => vi.advanceTimersByTime(1100));
+      expect(bar()).toHaveAttribute("data-hidden");
     } finally {
       vi.useRealTimers();
     }
