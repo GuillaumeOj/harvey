@@ -18,7 +18,19 @@ annotation, not UI.
 | Larger text, 200 % (title truncates) | `focus-large-text-{light,dark}.png` |
 | Motion and timing annotation: 150 ms fade, reduced motion, timing table of ux-notes §3 | `focus-motion-{light,dark}.png` |
 
-## One change to ux-notes: the measure is `50ch`, not `68ch`
+## Changes to ux-notes
+
+These points of ui-notes override ux-notes. Front follows ui-notes on them:
+
+1. The measure is `50ch`, not `68ch` (below).
+2. Tooltip chords (`⇧⌘↩`, `Échap`) are plain-text spans, not `Keycap` chips (ux-notes §1, §2 exit tooltip, §6, §8,
+   §9; see « Entry button »).
+3. Pressed fill: `color-mix(in srgb, var(--texte-principal) 8%, var(--marque-accent-teinte))`, not the 80 % opacity
+   fallback of ux-notes §1 (see « Components »).
+4. Notice sticky offset: the bar height **plus** `--espace-2`, not the bar height alone (ux-notes §3; see « Focus
+   layer »).
+
+### The measure is `50ch`, not `68ch`
 
 ux-brief asks for ~66–72 characters and lets ux/ui fix the value in `ch`. Measured on the shipped font
 (`Newsreader[opsz,wght].ttf`): the « 0 » advances **0.55 em**, so `1ch` = 9.9 px at 18 px. Average running French text
@@ -31,7 +43,11 @@ width: min(50ch, 100% - 2 * var(--espace-8));   /* of the note body font, Newsre
 --texte-note-corps-largeur-max: none;           /* as ux-notes §2 */
 ```
 
-Everything else in ux-notes stands. Front: use `50ch` wherever ux-notes says `68ch`.
+`ch` resolves against the font of the element it is set on, so put this width on an element that has the note body
+font (`.bn-editor`, which already has `@apply note-corps` in `theme.css`), not on the layer or a wrapper in the UI font
+(Inter), whose `ch` is different.
+
+Apart from the four points above, ux-notes stands. Front: use `50ch` wherever ux-notes says `68ch`.
 
 ## Components (Components page)
 
@@ -77,7 +93,7 @@ used in the help sheet.
 
 | | Value |
 | --- | --- |
-| Layer | `position: fixed; inset: 0`, `--surface-fond`, scrolls itself; no card, no border |
+| Layer | `position: fixed; inset: 0`, `--surface-fond`, scrolls itself; no card, no border. The `document` variant paints `.bn-container` in `--surface-surface` (`theme.css`): the layer overrides it to `--surface-fond` (or transparent), else the column shows as a white card |
 | Column | `50ch` (above), centred, `padding-top` = bar height + `--espace-8`, `padding-bottom: 35vh`; #50 `document` block rhythm |
 | Bar | `min-height: 3.25rem` (52), `--surface-fond`, 1 px `--surface-bordure` bottom, padding-inline `--espace-4` (fallback: left `5.5rem`) |
 | Bar content | title `corps-fort` `--texte-principal`, `flex: 1`, one line, ellipsis · gap `--espace-4` · save status · gap `--espace-2` · exit button (Ghost 28, `minimize-2`) |

@@ -130,13 +130,16 @@ State machine, one `visible | hidden` state. The bar is **visible on enter** and
 **Enter** (button click / `Entrée`·`Espace` on the button, or `⇧⌘↩` from anywhere, including inside the editor):
 1. Remember the editor's selection (or none).
 2. Switch to the layout (synchronous, no animation), `inert` on the shell, bar visible, status moved to the bar.
-3. Ask Rust to enter native full screen (unless already; failure → silent, fallback layout stays).
+3. Call `windowFocusFullscreen(true)` every time; Rust decides whether to enter (it leaves a window already in full
+   screen alone, `api-contract.md` §1). Failure → silent, fallback layout stays.
 4. Focus the editor with the remembered selection (button click → focus leaves the button, goes to the editor; no
    selection ever seen → caret at the start of the document). Scroll rule of section 2.
 5. Announce « Mode concentration activé. Appuyez sur Échap pour quitter. » (polite).
 
-**Exit** (exit button, `⇧⌘↩`, `Échap`): switch back, remove `inert`, status back in its row, ask Rust to leave full
-screen **only if focus mode entered it and the window is still in it**, focus the editor with the same selection
+**Exit** (exit button, `⇧⌘↩`, `Échap`): switch back, remove `inert`, status back in its row, call `windowFocusFullscreen(false)`
+**every time**: Rust leaves full screen **only if focus mode entered it** and decides from its own flag (the UI never
+gates the call on the window state, which reads « not in full screen » during the ~0.5 s entering animation and would
+leave the window stuck in full screen, `api-contract.md` §1), focus the editor with the same selection
 (**always the editor**, also after the exit button, so the user resumes typing; the entry button is not refocused),
 announce « Mode concentration désactivé. » (polite). The content, undo stack, IME state and the autosave session are
 the same objects (decision 2), so there is nothing to restore beyond selection and scroll.
@@ -150,7 +153,8 @@ immediately and the native request is queued/last-write-wins in Rust.
 2. Any open editor overlay takes it first and closes: slash menu, formatting toolbar, link popover, side-menu popup,
    the callout-type dropdown, a bar tooltip. Detected as `defaultPrevented`, or an overlay present in the DOM when the
    key arrives.
-3. A modal (`⌘K`, `⌘,`) is above the layer and handles it; the layer never sees it.
+3. A modal of the main window (`⌘K`) is above the layer and handles it; the layer never sees it. (`⌘,` opens the
+   separate « Réglages » window, whose keys never reach this one.)
 4. Otherwise, exit focus mode. (Notices are not dismissed by `Échap`, #52.)
 A second `Échap` therefore exits. `Échap` pressed in the bar (focus inside it) also exits.
 
@@ -158,10 +162,18 @@ A second `Échap` therefore exits. `Échap` pressed in the bar (focus inside it)
 below the modal's z-index; the layer is not hidden). `⇧⌘↩` is suspended while a modal is open (registry rule). While
 the modal is open the layer neither exits nor hides the bar. On close, focus returns to the editor with its selection
 (the modal returns it to the previously focused element, which is inside the editor). Native full screen stays.
+**`⌘,` is not a modal:** it opens the separate « Réglages » window (`openSettings` → `settings_window_open`, a
+top-level window with no parent and `fullscreen: false`), so the z-index rule above does not apply to it. With the main
+window in native full screen, macOS may show it in another Space and switch the user out of the full-screen one.
+**Open point (ux + back):** check how « Réglages » shows over a full-screen main window and decide whether `⌘,` is
+suppressed in focus mode or the window is made to open over it.
 `go.*` (`⌘1…⌘9`) and `toggle_sidebar` must **do nothing while focus mode is on** (the shell they act on is inert):
 front suppresses them for the duration (through a new `useSuppressedShortcuts` registry hook, spec decision 3; the modal
 count cannot be used, it would also suspend `⇧⌘↩` and `⌘K`), or exits focus mode first — **decision: suppress** (no surprise route change
-behind a layer the user cannot see).
+behind a layer the user cannot see). **`new` (`⌘N`) is suppressed too:** its global handler (`Toolbar.tsx`) opens the
+toolbar's « + » menu, which sits in the inert shell behind the layer; it fires whenever focus is outside the editor
+(e.g. on the exit button). The suppression applies in `dispatchShortcut`, so native-menu items (« Nouveau… », the
+sidebar and section items of `menu.rs`, sent as `menu_action`) are suppressed as well as the keys.
 
 **The user leaves native full screen by other means** (green button, `⌃⌘F`, mission control): focus mode **stays on**
 with the in-window layout; the top bar switches to the fallback left padding (traffic lights back). No message, no
@@ -196,7 +208,12 @@ Tooltips contain the label only (the `Keycap`s are components, not text). Keycap
 - **Layer:** `role="region"` with `aria-label` « Mode concentration » (a landmark; **not** `role="dialog"` /
   `aria-modal`: it is not a focus trap, modals and the palette must open above it, and `inert` on the shell already
   keeps VoiceOver inside). Present only while on.
-- **Shell** (sidebar, toolbar, main chrome): `inert` + `aria-hidden` while on, removed on exit.
+- **Shell** (sidebar, toolbar, main chrome): `inert` + `aria-hidden` while on, removed on exit. The layer is a
+  descendant of `<main>`, so neither attribute may go on `<main>`, the shell root or any other ancestor of the layer:
+  that would make the editor inert and hide the layer from VoiceOver. Set them on the skip link, the sidebar, the
+  toolbar, and on every sibling of each ancestor between `<main>` and the layer (the host page's heading, fields and
+  buttons), so nothing behind the opaque layer stays reachable by Tab or VoiceOver. Modal hosts and the toaster, which
+  must stay usable above the layer, are left as they are.
 - **Top bar:** `div role="group"` `aria-label` « Barre du document ». Not a `banner` (no second banner landmark).
   Contains the title (plain text), the status (plain text, **not** a live region, `aria-hidden` icon, #52) and the exit
   button. The bar is in the accessibility tree even at opacity 0 (section 3).
