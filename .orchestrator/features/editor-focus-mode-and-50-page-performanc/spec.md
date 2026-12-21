@@ -42,8 +42,9 @@ autosave. And we have evidence, in the real WKWebView, that typing in a 50-page 
    with `allowInEditable: true`; it toggles. The registry runs only the **most recently registered** page handler of an
    id (`findLast`), so with several `FocusMode` on one page each registers through a small shared list and the handler
    it gives the registry picks the target: the `FocusMode` containing the focus, else the first mounted. Suspended
-   while a modal is open (registry rule). While focus mode is on, `go.*` and `toggle_sidebar` (global handlers acting on
-   the inert shell) must do nothing; `useModalOpen` cannot do that (it would suspend `focus_mode` itself and `⌘K`), so
+   while a modal is open (registry rule). While focus mode is on, `go.*`, `toggle_sidebar` and `new` (global handlers acting on
+   the inert shell; `new` opens the toolbar's « + » menu) must do nothing, from the keys and from the native menu
+   (`menu_action`) alike; `useModalOpen` cannot do that (it would suspend `focus_mode` itself and `⌘K`), so
    the registry gains a small suppression hook, `useSuppressedShortcuts(ids)`, used by `FocusMode`. Shown in the help sheet (group
    `page`) and in the entry button's tooltip. No native menu item in this feature (no host page yet; the menu item
    comes with the first page that hosts a long note).
@@ -97,7 +98,7 @@ dates (#51); a host page for notes (#77/#78) and its native menu item; regenerat
 | 1 | ux | Focus mode flows, states, copy, timings, a11y; confirm or overturn decision 1 (native full screen). `design/ux-notes.md`. | — |
 | 2 | ui | Hi-fi frames in Harvey.figcraft (light + dark): focus mode, entry button + tooltip, exit and hover-revealed chrome, reduced motion; exports + `design/ui-notes.md`. | 1 |
 | 3 | back | `window_focus_fullscreen` command (main window only, remembers whether it entered full screen), capability, bindings; e2e build: `tauri.e2e.conf.json` → `ui/dist-e2e`, `build:app` script, release verify asserts no `e2e-pages`; CI `e2e` job sets `PERF_BUDGET_FACTOR` and uploads `editor-latency` artifacts; doc of the fixture path for #118. | — |
-| 4 | front | `FocusMode` + entry button + top bar, `focus_mode` shortcut, `useSuppressedShortcuts` for `go.*` / `toggle_sidebar`, `focus_fullscreen_changed` listener (top bar layout), `formatChord` `Enter` → `↩`, `Échap`, announcements; e2e page, promoted latency instrument, `editor-latency.e2e.ts`; vitest (toggle, shortcut scoping, `Échap` rules, content/undo/autosave preserved, fixture smoke), coverage ≥ 90 %; `docs/performance.md` section. | 2, 3 |
+| 4 | front | `FocusMode` + entry button + top bar, `focus_mode` shortcut, `useSuppressedShortcuts` for `go.*` / `toggle_sidebar` / `new`, `focus_fullscreen_changed` listener (top bar layout), `formatChord` `Enter` → `↩`, `Échap`, announcements; e2e page, promoted latency instrument, `editor-latency.e2e.ts`; vitest (toggle, shortcut scoping, `Échap` rules, content/undo/autosave preserved, fixture smoke), coverage ≥ 90 %; `docs/performance.md` section. | 2, 3 |
 
 The user (or lead, on the reference MacBook Air M1) runs `bun run --cwd e2e test -- --spec specs/editor-latency.e2e.ts`
 before the PR; the p95 goes in the PR body.
