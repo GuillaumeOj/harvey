@@ -433,6 +433,8 @@ describe("FocusMode: native full screen", () => {
       fireEvent.click(enterButton());
       await waitFor(() => expect(layer(container)).toHaveAttribute("data-fullscreen-transition"));
       expect(layer(container)).toHaveAttribute("data-fullscreen");
+      // Flush the passive effect that arms the settle timer: under load it can still be pending here.
+      await act(async () => {});
       act(() => vi.advanceTimersByTime(FULLSCREEN_SETTLE_TIMEOUT_MS));
       expect(layer(container)).not.toHaveAttribute("data-fullscreen");
       expect(layer(container)).not.toHaveAttribute("data-fullscreen-transition");
