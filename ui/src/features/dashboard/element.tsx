@@ -16,8 +16,8 @@ import type { AnyCardDef } from "./registry";
 export type ElementState = "loading" | "error" | "empty" | "content";
 
 export interface DashboardContextValue {
-  /** Refetches `["dashboard"]`; resolves with `true` when it succeeded. */
-  refetch: () => Promise<boolean>;
+  /** Refetches `["dashboard"]`; resolves with the fresh payload, or `undefined` when it failed. */
+  refetch: () => Promise<Dashboard | undefined>;
   /** Focuses the page `h1`. */
   focusTitle: () => void;
 }
@@ -102,8 +102,9 @@ export function DashboardElement({
   const ctx = useDashboardContext();
   const root = useRef<HTMLDivElement>(null);
   const focus = useFocusWithin();
-  const [crashed, setCrashed] = useState(false);
-  const [boundaryKey, setBoundaryKey] = useState(0);
+  // The payload a component threw on: it stays in Error for that payload only, so new data (a successful refetch)
+  // mounts a fresh boundary. `null` once « Réessayer » succeeded.
+  const [crashedOn, setCrashedOn] = useState<Dashboard | undefined | null>(null);
   const [pending, setPending] = useState(false);
   const focusHeadingAfterRetry = useRef(false);
 
@@ -111,7 +112,7 @@ export function DashboardElement({
   const state: ElementState =
     data === undefined
       ? "loading"
-      : crashed || data.failed.includes(def.id)
+      : crashedOn === data || data.failed.includes(def.id)
         ? "error"
         : section != null && def.isEmpty?.(section)
           ? "empty"
@@ -121,14 +122,14 @@ export function DashboardElement({
   const onRetry = useCallback(() => {
     if (pending) return;
     setPending(true);
-    void ctx.refetch().then((ok) => {
+    void ctx.refetch().then((fresh) => {
       setPending(false);
-      if (!ok) return;
-      setCrashed(false);
-      setBoundaryKey((k) => k + 1);
+      // Failure again, or the section still failed: nothing changes and focus stays on « Réessayer ».
+      if (!fresh || fresh.failed.includes(def.id)) return;
+      setCrashedOn(null);
       focusHeadingAfterRetry.current = true;
     });
-  }, [ctx, pending]);
+  }, [ctx, def.id, pending]);
 
   useLayoutEffect(() => {
     const was = previous.current;
@@ -138,9 +139,9 @@ export function DashboardElement({
     if (state === "error" && was !== "error" && focus.inside.current && el && !el.contains(document.activeElement)) {
       el.querySelector<HTMLElement>("[data-dashboard-retry]")?.focus();
     }
-    if (!focusHeadingAfterRetry.current) return;
+    // The refetch may resolve before its data renders: wait for the element to leave Error.
+    if (!focusHeadingAfterRetry.current || state === "error") return;
     focusHeadingAfterRetry.current = false;
-    if (state === "error") return;
     // A chip changes shape on success, so focus goes to the page title; any other element to its own heading.
     if (def.region === "status") ctx.focusTitle();
     else el?.querySelector<HTMLElement>("h2, h3")?.focus();
@@ -150,7 +151,7 @@ export function DashboardElement({
 
   const content =
     state === "content" ? (
-      <ElementBoundary key={boundaryKey} onError={() => setCrashed(true)}>
+      <ElementBoundary onError={() => setCrashedOn(data)}>
         <def.component section={section} />
       </ElementBoundary>
     ) : null;

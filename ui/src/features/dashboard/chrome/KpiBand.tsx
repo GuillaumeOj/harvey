@@ -38,6 +38,7 @@ export function KpiTile({ label, figure, context, progress, accent }: KpiTilePro
             className="size-3.5 shrink-0 text-statut-attention"
           />
         )}
+        {warning && " "}
         {label}
       </span>
       <span className="chiffre text-foreground tabular-nums">{figure}</span>

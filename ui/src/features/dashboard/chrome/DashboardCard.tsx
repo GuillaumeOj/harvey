@@ -74,6 +74,8 @@ export function DashboardCard({
               className="size-4 shrink-0 text-statut-attention"
             />
           )}
+          {/* Keeps « Attention » and the title apart in the accessible name. */}
+          {accent && " "}
           {title}
         </h2>
         {showSeeAll && (

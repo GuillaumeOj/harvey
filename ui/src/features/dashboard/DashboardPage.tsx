@@ -37,6 +37,9 @@ function PageError({ error, onRetry }: { error: IpcError | null; onRetry: () => 
 /**
  * Tableau de bord (route `/`, spec decision 7): header, then the regions in their fixed order. The dashboard box is an
  * unpadded `@container` inside the 24 px page padding, so the breakpoints (30 rem, 68 rem) measure the box itself.
+ * A `rem` in a container query resolves against the initial font size, not `html { font-size }`. Harvey never sets
+ * the root size, so the two agree: the breakpoints follow WebKit's default text size, and page zoom scales px too.
+ * A later text-size setting on `html` would need the breakpoints moved to a CSS variable.
  */
 export function DashboardPage() {
   const query = useQuery(dashboardQuery);
@@ -56,7 +59,7 @@ export function DashboardPage() {
 
   const focusTitle = useCallback(() => title.current?.focus(), []);
   const ctx = useMemo<DashboardContextValue>(
-    () => ({ refetch: () => refetch().then((r) => r.isSuccess), focusTitle }),
+    () => ({ refetch: () => refetch().then((r) => (r.isSuccess ? r.data : undefined)), focusTitle }),
     [refetch, focusTitle],
   );
 
