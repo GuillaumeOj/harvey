@@ -136,7 +136,9 @@ export function DashboardElement({
     previous.current = state;
     const el = root.current;
     // Entering Error with focus inside (the focused control just went away): focus moves to « Réessayer ».
-    if (state === "error" && was !== "error" && focus.inside.current && el && !el.contains(document.activeElement)) {
+    const active = document.activeElement;
+    const lost = active === null || active === document.body;
+    if (state === "error" && was !== "error" && focus.inside.current && lost && el) {
       el.querySelector<HTMLElement>("[data-dashboard-retry]")?.focus();
     }
     // The refetch may resolve before its data renders: wait for the element to leave Error.

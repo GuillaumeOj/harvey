@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "@/i18n";
 import { IpcError } from "@/lib/ipc";
 import { BannerRegion } from "./chrome/DashboardBanner";
@@ -59,7 +59,10 @@ export function DashboardPage() {
 
   const focusTitle = useCallback(() => title.current?.focus(), []);
   const ctx = useMemo<DashboardContextValue>(
-    () => ({ refetch: () => refetch().then((r) => (r.isSuccess ? r.data : undefined)), focusTitle }),
+    () => ({
+      refetch: () => refetch({ cancelRefetch: false }).then((r) => (r.isSuccess ? r.data : undefined)),
+      focusTitle,
+    }),
     [refetch, focusTitle],
   );
 
@@ -69,7 +72,10 @@ export function DashboardPage() {
     if (focus.inside.current && (active === null || active === document.body)) focusTitle();
   });
 
-  const pageError = data === undefined && query.isError && !query.isFetching;
+  // The page error stays up through background refetches (focus, midnight, `entity_changed`): it is announced once.
+  // Only its own « Réessayer » brings the first-load skeletons back.
+  const [reloading, setReloading] = useState(false);
+  const pageError = data === undefined && query.isError && !reloading;
 
   return (
     <div className="p-6">
@@ -95,7 +101,8 @@ export function DashboardPage() {
                 error={query.error}
                 onRetry={() => {
                   focusTitle();
-                  void refetch();
+                  setReloading(true);
+                  void refetch({ cancelRefetch: false }).finally(() => setReloading(false));
                 }}
               />
             ) : (

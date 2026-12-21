@@ -327,6 +327,68 @@ describe("DashboardPage", () => {
     await screen.findByText("Agenda body");
   });
 
+  it("keeps the page error up, once, through background refetches", async () => {
+    setup();
+    const calls = mockDashboard(() => {
+      throw { kind: "internal" };
+    });
+    renderDashboard();
+    const alert = await screen.findByRole("alert");
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(calls.count).toBe(2));
+    expect(screen.getByRole("alert")).toBe(alert);
+    expect(screen.queryByRole("group", { name: "Agenda" })).not.toBeInTheDocument();
+  });
+
+  it("does not pull focus back into an element the user has left", async () => {
+    setup([
+      fixtureDef("agenda", "cards", 50, {
+        component: ({ section }: { section: Fixture }) =>
+          section.text ? <button type="button">{section.text}</button> : null,
+      }),
+    ]);
+    let step = 0;
+    mockDashboard(() => {
+      if (step === 0) return payload({ agenda: { text: "Row" } });
+      if (step === 1) return payload({ agenda: { text: "" } });
+      return payload({}, ["agenda"]);
+    });
+    const { client } = renderDashboard();
+    (await screen.findByRole("button", { name: "Row" })).focus();
+    step = 1;
+    await act(() => client.invalidateQueries({ queryKey: ["dashboard"] }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    step = 2;
+    await act(() => client.invalidateQueries({ queryKey: ["dashboard"] }));
+    await screen.findByRole("button", { name: "Réessayer" });
+    expect(elsewhere).toHaveFocus();
+    elsewhere.remove();
+  });
+
+  it("joins a refetch already in flight, so the retry sees the fresh payload", async () => {
+    setup([fixtureDef("agenda", "cards", 50)]);
+    const user = userEvent.setup();
+    const later = deferred<Dashboard>();
+    let call = 0;
+    mockDashboard(() => {
+      call += 1;
+      return call === 1 ? payload({}, ["agenda"]) : later.promise;
+    });
+    const { client } = renderDashboard();
+    const retry = await screen.findByRole("button", { name: "Réessayer" });
+    void client.invalidateQueries({ queryKey: ["dashboard"] });
+    await user.click(retry);
+    later.resolve(payload({ agenda: { text: "Agenda body" } }));
+    await screen.findByText("Agenda body");
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Agenda" })).toHaveFocus());
+    expect(call).toBe(2);
+  });
+
   it("says the data cannot be read on a storage or maintenance error", async () => {
     setup([]);
     mockDashboard(() => {
