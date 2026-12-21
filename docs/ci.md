@@ -5,8 +5,8 @@ Every pull request and every push to `main` runs one workflow, [`.github/workflo
 
 The jobs call the same scripts and commands as the pre-commit hook and the on-demand `check` hook (`lefthook.yml`,
 see [dev-setup.md](dev-setup.md)), with no CI-only flags, so the commands below reproduce a CI failure locally.
-`bunx lefthook run check` runs the clippy, test and typecheck jobs' commands in one go. The hooks skip the coverage thresholds and the coverage gate, which only the
-`test-*` jobs and their commands below run.
+`bunx lefthook run check` runs the clippy, test and typecheck jobs' commands in one go. The hooks skip the coverage
+thresholds and the coverage gate, which only the `test-*` jobs and their commands below run.
 
 ## Jobs
 
