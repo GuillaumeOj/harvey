@@ -3,9 +3,9 @@
 Every pull request and every push to `main` runs one workflow, [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
 (`name: CI`). A newer push to the same pull request cancels the run in progress; pushes to `main` are never cancelled.
 
-The jobs call the same scripts and commands as the git hooks (`lefthook.yml`, see [dev-setup.md](dev-setup.md)), with
-no CI-only flags, so the commands below reproduce a CI failure locally. `bunx lefthook run check` runs the clippy, test
-and typecheck jobs' commands in one go. The hooks skip the coverage thresholds and the coverage gate, which only the
+The jobs call the same scripts and commands as the pre-commit hook and the on-demand `check` hook (`lefthook.yml`,
+see [dev-setup.md](dev-setup.md)), with no CI-only flags, so the commands below reproduce a CI failure locally.
+`bunx lefthook run check` runs the clippy, test and typecheck jobs' commands in one go. The hooks skip the coverage thresholds and the coverage gate, which only the
 `test-*` jobs and their commands below run.
 
 ## Jobs
@@ -288,7 +288,7 @@ When you add a job or an action:
    `git ls-remote https://github.com/<owner>/<repo> 'refs/tags/<tag>*'` (use the peeled `^{}` SHA of an annotated tag),
    with the `# vX.Y.Z` comment. Reuse the SHAs already in the file for the same action.
 3. Use `--locked` on every cargo command and `--frozen-lockfile` on every `bun install`; call the same script as the
-   git hook.
+   git hook (or the `check` hook).
 4. Run `scripts/yamllint.sh .github/workflows/ci.yml` and `bun scripts/deps-exact.ts`.
 5. Add the job's name to [the required checks](#branch-protection-on-main) above, and ask the repository owner to add
    it in GitHub.

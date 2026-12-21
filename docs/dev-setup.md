@@ -267,6 +267,9 @@ pre-push:
       run: bun run --cwd ui test
 ```
 
+Keep the commands in step with `check` in `lefthook.yml`, then run `bunx lefthook install` again: lefthook only
+wires the git hooks that the merged config defines when it installs.
+
 Generated files are never linted: `brand/generated/`, `ui/src/bindings.ts`, `.sqlx/`, `Package.resolved`,
 `bun.lock`, `Cargo.lock`. `scripts/swift-format.sh` also skips `scripts/fixtures/`: the `Package.swift` test data
 for `deps-exact` is deliberately written in forms swift-format rejects (e.g. a `.package` entry split over two lines).
