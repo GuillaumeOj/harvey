@@ -31,6 +31,11 @@ function useDashboardContext(): DashboardContextValue {
   return ctx;
 }
 
+/** The page title's focus, for a self-fed element (`registerDashboardExtra`) whose control goes away. */
+export function useFocusDashboardTitle(): () => void {
+  return useDashboardContext().focusTitle;
+}
+
 /** The « Réessayer » of an element: aria-disabled (never `disabled`) while its refetch is pending. */
 export interface RetryProps {
   pending: boolean;

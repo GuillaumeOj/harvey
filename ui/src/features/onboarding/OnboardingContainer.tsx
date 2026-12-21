@@ -118,14 +118,15 @@ function DirtyHintButton({
           className={cn(GHOST_BUTTON, className)}
         >
           {children}
-          {dirty && (
-            <span id={hintId} className="sr-only">
-              {t("onboarding.action.dirty")}
-            </span>
-          )}
         </Button>
       </TooltipTrigger>
       <TooltipContent className="max-w-[20rem] py-1 whitespace-normal">{t("onboarding.action.dirty")}</TooltipContent>
+      {/* Outside the button, so it describes it without joining its name. */}
+      {dirty && (
+        <span id={hintId} hidden>
+          {t("onboarding.action.dirty")}
+        </span>
+      )}
     </Tooltip>
   );
 }
@@ -179,6 +180,11 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
     setStepError(undefined);
     setSlot(null);
     setIndex(next);
+  }, []);
+
+  // The window title while the onboarding shows (the shell's pages set their own).
+  useEffect(() => {
+    document.title = t("page.title_suffix", { page: t("onboarding.title") });
   }, []);
 
   // A new step: back to the top, focus on its `h1` (D13). Also on mount.

@@ -1,8 +1,20 @@
 import { $, browser, expect } from "@wdio/globals";
+import { onStep, skipOnboarding } from "../support/onboarding.ts";
 import { byRole } from "../support/selectors.ts";
 
 describe("smoke", () => {
-  it("opens the main window on the dashboard, titled for it", async () => {
+  it("opens the onboarding on a fresh install, full window, titled for it", async () => {
+    await expect(browser).toHaveTitle("Configuration de Harvey · Harvey");
+    await expect($(byRole("main", "Configuration de Harvey"))).toBeDisplayed();
+    await onStep("Bienvenue dans Harvey");
+    // The e2e build fakes FileVault as active (HARVEY_FAKE_FILEVAULT unset).
+    await expect($("//*[normalize-space(.)='Le chiffrement du disque FileVault est activé.']")).toBeDisplayed();
+    // No shell behind it.
+    await expect($(byRole("navigation", "Navigation principale"))).not.toBeExisting();
+  });
+
+  it("skips through it to the dashboard, titled for it", async () => {
+    await skipOnboarding();
     await expect(browser).toHaveTitle("Tableau de bord · Harvey");
   });
 
@@ -22,5 +34,14 @@ describe("smoke", () => {
     await expect(welcome).toBeDisplayed();
     expect(await welcome.getTagName()).toBe("h2");
     await expect($(byRole("link", "Voir les clients"))).toBeDisplayed();
+  });
+
+  it("shows the setup reminder for the skipped firm profile under the welcome banner", async () => {
+    const reminder = $(byRole("heading", "Terminer la configuration"));
+    await expect(reminder).toBeDisplayed();
+    expect(await reminder.getTagName()).toBe("h2");
+    await expect(
+      $(byRole("button", "Renseigner le profil du cabinet, ouvre Réglages, section Général")),
+    ).toBeDisplayed();
   });
 });

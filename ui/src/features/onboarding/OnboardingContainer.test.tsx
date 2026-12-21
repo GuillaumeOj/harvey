@@ -45,10 +45,11 @@ describe("container: layout and progress", () => {
     expect(heading).toHaveAccessibleDescription("Étape 1 sur 3");
     expect(progress()).toEqual(["1Bienvenue, étape en cours", "2Profil du cabinet, à venir", "3Terminé, à venir"]);
     const actions = screen.getByRole("group", { name: "Actions de l’étape" });
-    expect(within(actions).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Passer cette étape",
-      "Continuer",
-    ]);
+    expect(
+      within(actions)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Passer cette étape", "Continuer"]);
     await waitFor(() => expect(heading).toHaveFocus());
   });
 
@@ -177,9 +178,11 @@ describe("container: keyboard", () => {
       return null;
     };
     renderFlow(backend);
-    await h1("Bienvenue dans Harvey");
+    // The heading has focus once the container's effects (the shortcut listener among them) have run.
+    const heading = await h1("Bienvenue dans Harvey");
+    await waitFor(() => expect(heading).toHaveFocus());
     fireEvent.keyDown(window, { key: ",", code: "Comma", metaKey: true });
-    await waitFor(() => expect(opened).toHaveBeenCalledWith({ section: null }));
+    await waitFor(() => expect(opened).toHaveBeenCalledWith({ section: null }), { timeout: 3000 });
     // ⌘K has no handler here: the keystroke is still taken from WebKit (no native menu) and does nothing.
     expect(fireEvent.keyDown(window, { key: "k", code: "KeyK", metaKey: true })).toBe(false);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

@@ -9,8 +9,8 @@ import type { ReactElement } from "react";
 import type {
   FileVaultStatus,
   FirmProfile_Serialize as FirmProfile,
-  OnboardingStepInfo_Serialize as OnboardingStepInfo,
   OnboardingStep,
+  OnboardingStepInfo_Serialize as OnboardingStepInfo,
   SettingsSection,
   StepState,
 } from "@/bindings";
@@ -26,7 +26,12 @@ const SECTION: Partial<Record<OnboardingStep, SettingsSection>> = {
 
 export function info(step: OnboardingStep, state: StepState = "pending", needs?: boolean): OnboardingStepInfo {
   const section = SECTION[step] ?? null;
-  return { step, state, settings_section: section, needs_attention: needs ?? (state === "skipped" && section !== null) };
+  return {
+    step,
+    state,
+    settings_section: section,
+    needs_attention: needs ?? (state === "skipped" && section !== null),
+  };
 }
 
 /** A state with `steps` (default: the M1 flow, all pending); `current` and `reminder` derived as the server does. */
@@ -94,7 +99,15 @@ export function apply(state: OnboardingState, { step, payload }: Call): Onboardi
 
 /** Mocks the onboarding commands against a live `Backend`; returns it. */
 export function mockOnboarding(initial: OnboardingState = makeState()): Backend {
-  const backend: Backend = { state: initial, calls: [], reads: 0, dismissed: 0, answers: [], other: {}, readError: null };
+  const backend: Backend = {
+    state: initial,
+    calls: [],
+    reads: 0,
+    dismissed: 0,
+    answers: [],
+    other: {},
+    readError: null,
+  };
   mockIPC(
     async (cmd, args) => {
       if (cmd === "onboarding_state") {
@@ -123,7 +136,10 @@ export function mockOnboarding(initial: OnboardingState = makeState()): Backend 
 }
 
 /** Renders `ui` under a query client with retries off. */
-export function renderWithClient(ui: ReactElement, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+export function renderWithClient(
+  ui: ReactElement,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return { client, ...render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>) };
 }
 

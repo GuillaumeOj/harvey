@@ -180,6 +180,24 @@ describe("SettingsApp: À propos", () => {
     expect(screen.getByRole("tabpanel").querySelector("img")).toHaveAttribute("alt", "");
   });
 
+  it.each([
+    ["active", "Activé", "Le chiffrement du disque FileVault est activé."],
+    ["inactive", "Désactivé", "FileVault n’est pas activé sur ce Mac. Pour protéger le secret professionnel"],
+    ["unknown", "Non vérifié", "Harvey n’a pas pu vérifier l’état de FileVault."],
+  ])("shows FileVault %s as a word, with its line under the row", async (filevault, word, hint) => {
+    aboutResult = () => ({ version: "0.1.0", build_channel: "release", schema_version: 7, filevault });
+    renderSettings(<SettingsApp />);
+    const group = await screen.findByRole("group", { name: "Chiffrement du disque" });
+    const row = await within(group).findByRole("group", { name: `FileVault ${word}` });
+    expect(row).toHaveAccessibleDescription(new RegExp(`^${hint}`));
+    if (filevault !== "active") {
+      expect(within(row).getByText(/Réglages Système/).tagName).toBe("STRONG");
+    }
+    // After « Données stockées localement ».
+    const local = screen.getByText("Données stockées localement");
+    expect(local.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("names a development build", async () => {
     aboutResult = () => ({ version: "0.1.0", build_channel: "dev", schema_version: 7 });
     renderSettings(<SettingsApp />);
@@ -324,5 +342,18 @@ describe("SettingsApp: maintenance banner", () => {
     renderSettings(<SettingsApp />);
     await screen.findByText("Disponible dans une prochaine version");
     expect(screen.queryByText("Maintenance en cours")).toBeNull();
+  });
+});
+
+describe("SettingsApp: settings_navigate", () => {
+  it("selects and focuses the section the main window asked for", async () => {
+    renderSettings(<SettingsApp />);
+    await waitFor(() => expect(selectedTab()).toHaveTextContent("Général"));
+    await act(() => events.settingsNavigate.emit({ section: "backup" }));
+    await waitFor(() => expect(selectedTab()).toHaveTextContent("Sauvegarde"));
+    expect(selectedTab()).toHaveFocus();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sauvegarde");
+    // Rust stored it already: the window does not write it again.
+    expect(writes).toEqual([]);
   });
 });

@@ -5,10 +5,10 @@ import { openSettings } from "@/app/settingsWindow";
 import type { SettingsSection } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { GHOST_BUTTON } from "@/components/ui-kit/buttons";
+import { useFocusDashboardTitle } from "@/features/dashboard/element";
 import { type MessageKey, t } from "@/i18n";
 import { FOCUS_RING, ICON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
-import { focusMainHeading } from "./focus";
 import { onboardingQuery, useOnboardingActions } from "./query";
 
 const sectionLabel = (section: SettingsSection): string => t(`settings.section.${section}` as MessageKey);
@@ -22,6 +22,7 @@ export function OnboardingReminder() {
   const { data } = useQuery(onboardingQuery);
   const { dismissReminder } = useOnboardingActions();
   const [pending, setPending] = useState(false);
+  const focusTitle = useFocusDashboardTitle();
   const titleId = useId();
   if (data?.mode !== "none") return null;
   const entries = data.reminder.flatMap((step) => {
@@ -34,7 +35,7 @@ export function OnboardingReminder() {
     if (pending) return;
     setPending(true);
     dismissReminder().then(
-      () => focusMainHeading(),
+      () => focusTitle(),
       () => setPending(false),
     );
   };
