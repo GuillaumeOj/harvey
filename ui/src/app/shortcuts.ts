@@ -23,6 +23,7 @@ export type ShortcutId =
   | "filter"
   | "toggle_sidebar"
   | "shortcuts_help"
+  | "focus_mode"
   | `go.${NavId}`;
 export type ShortcutGroup = "general" | "create_time" | "page" | "navigation";
 
@@ -52,6 +53,14 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: "new", chord: "Mod+N", labelKey: "shortcuts.new", group: "create_time" },
   { id: "timer_toggle", chord: "Mod+T", labelKey: "shortcuts.timer_toggle", group: "create_time" },
   { id: "filter", chord: "Mod+F", labelKey: "shortcuts.filter", group: "page" },
+  // Editor focus mode (#53): registered by each mounted `FocusMode`, toggles from inside the editor too.
+  {
+    id: "focus_mode",
+    chord: "Shift+Mod+Enter",
+    labelKey: "shortcuts.focus_mode",
+    allowInEditable: true,
+    group: "page",
+  },
   { id: "toggle_sidebar", chord: "Ctrl+Mod+S", labelKey: "shortcuts.toggle_sidebar", group: "navigation" },
   ...NAV_IDS.map(go),
 ];
@@ -111,10 +120,14 @@ export function shortcutFor(event: KeyboardEvent): ShortcutDef | undefined {
   return PARSED.find(({ chord }) => matches(chord, event))?.def;
 }
 
-/** macOS notation, modifiers in system order: `Ctrl+Mod+S` → « ⌃⌘S », `Mod+K` → « ⌘K ». */
+/** Keys whose macOS notation is a glyph, not the key name. */
+const KEY_GLYPHS: Readonly<Record<string, string>> = { enter: "↩" };
+
+/** macOS notation, modifiers in system order: `Ctrl+Mod+S` → « ⌃⌘S », `Shift+Mod+Enter` → « ⇧⌘↩ ». */
 export function formatChord(chord: string): string {
   const { meta, ctrl, shift, alt, key } = parseChord(chord);
-  return `${ctrl ? "⌃" : ""}${alt ? "⌥" : ""}${shift ? "⇧" : ""}${meta ? "⌘" : ""}${key.toUpperCase()}`;
+  const name = KEY_GLYPHS[key] ?? key.toUpperCase();
+  return `${ctrl ? "⌃" : ""}${alt ? "⌥" : ""}${shift ? "⇧" : ""}${meta ? "⌘" : ""}${name}`;
 }
 
 /** The chord of a shortcut in macOS notation, for tooltips and accessible names. */
@@ -133,6 +146,8 @@ interface Registration {
 
 const registrations: Registration[] = [];
 let modalDepth = 0;
+/** How many mounted `useSuppressedShortcuts` hold each id: a held id runs no handler, whatever the scope. */
+const suppressed = new Map<ShortcutId, number>();
 const lastKeyboardDispatch = new Map<ShortcutId, number>();
 
 function register(entry: Registration): () => void {
@@ -153,6 +168,7 @@ function find(id: ShortcutId, scope: ShortcutScope): Registration | undefined {
 }
 
 function resolve(id: ShortcutId): Registration | undefined {
+  if (suppressed.has(id)) return undefined;
   if (modalDepth > 0) return find(id, "modal") ?? (OPEN_IN_MODAL.has(id) ? find(id, "global") : undefined);
   return find(id, "page") ?? find(id, "global");
 }
@@ -193,6 +209,27 @@ export function useModalOpen(open: boolean): void {
       modalDepth -= 1;
     };
   }, [open]);
+}
+
+/**
+ * While `active`, the shortcuts `ids` do nothing (keyboard and native menu); their chords stay owned, so WebKit does
+ * not pass them on either. Focus mode (#53) holds `go.*` and `toggle_sidebar`, whose handlers act on the inert shell:
+ * `useModalOpen` cannot do that, it would also suspend `focus_mode` itself and `⌘K`.
+ */
+export function useSuppressedShortcuts(ids: readonly ShortcutId[], active = true): void {
+  const key = ids.join(" ");
+  useEffect(() => {
+    if (!active || key === "") return;
+    const held = key.split(" ") as ShortcutId[];
+    for (const id of held) suppressed.set(id, (suppressed.get(id) ?? 0) + 1);
+    return () => {
+      for (const id of held) {
+        const count = (suppressed.get(id) ?? 1) - 1;
+        if (count > 0) suppressed.set(id, count);
+        else suppressed.delete(id);
+      }
+    };
+  }, [key, active]);
 }
 
 /** `⌘F` target of the mounted page: focuses and selects the field, or runs the page's own handler. */

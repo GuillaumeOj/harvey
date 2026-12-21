@@ -46,8 +46,8 @@ import { editorScopeProps, isKey, markEditorPortal } from "./shortcut-scope";
 import { filterSlashMenuItems, getSlashMenuItems } from "./slash-menu";
 
 /**
- * What a `ref` on the editor exposes: `focus` for react-hook-form's `shouldFocusError` (`field.ref`), and the two
- * methods the autosave hook (#52) applies a conflict resolution with.
+ * What a `ref` on the editor exposes: `focus` for react-hook-form's `shouldFocusError` (`field.ref`), the two
+ * methods the autosave hook (#52) applies a conflict resolution with, and `announce` for focus mode (#53).
  */
 export type RichTextEditorHandle = {
   focus: () => void;
@@ -59,6 +59,8 @@ export type RichTextEditorHandle = {
    * `onChange` like any other.
    */
   appendBlocks: (blocks: EditorDocument) => void;
+  /** Says `message` through the editor's polite live region (focus mode, #53). UI messages only, never content. */
+  announce: (message: string) => void;
 };
 
 export type RichTextEditorProps = {
@@ -271,8 +273,9 @@ function RichTextEditorInner(props: RichTextEditorProps) {
           editor.insertBlocks(clean, last, "after");
         });
       },
+      announce,
     }),
-    [editor, gate],
+    [editor, gate, announce],
   );
 
   useEffect(() => {

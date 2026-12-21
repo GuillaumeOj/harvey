@@ -4,5 +4,8 @@
  */
 @import "./globals.css";
 @import "../components/editor/theme.css";
+@import "../components/editor/focus/focus.css";
 
 @source not "../../spike";
+/* The e2e host pages (#53) are test tooling: their classes stay out of the shipped CSS too. */
+@source not "../../e2e-pages";
