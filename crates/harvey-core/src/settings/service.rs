@@ -346,7 +346,11 @@ async fn write_shared(ctx: &Ctx, key: &'static str, new: &Value) -> Result<(), C
 }
 
 /// [`write_shared`]'s body, inside an open write transaction.
-async fn upsert_shared(tx: &mut WriteTx<'_>, key: &'static str, new: &Value) -> Result<(), CoreError> {
+async fn upsert_shared(
+    tx: &mut WriteTx<'_>,
+    key: &'static str,
+    new: &Value,
+) -> Result<(), CoreError> {
     let entity_id = EntityKey::text(key)?;
     let row: Option<(String, UtcInstant)> =
         sqlx::query_as("SELECT value_json, updated_at FROM settings WHERE key = ?")
@@ -392,7 +396,12 @@ pub(crate) async fn shared_get_in<T: SettingValue>(
     conn: &mut SqliteConnection,
     setting: Setting<T>,
 ) -> Result<T, CoreError> {
-    debug_assert_eq!(setting.scope, Scope::Shared, "{} is not shared", setting.key);
+    debug_assert_eq!(
+        setting.scope,
+        Scope::Shared,
+        "{} is not shared",
+        setting.key
+    );
     let text: Option<String> = sqlx::query_scalar("SELECT value_json FROM settings WHERE key = ?")
         .bind(setting.key)
         .fetch_optional(conn)
@@ -411,7 +420,12 @@ pub(crate) async fn shared_set_in<T: SettingValue>(
     setting: Setting<T>,
     value: &T,
 ) -> Result<bool, CoreError> {
-    debug_assert_eq!(setting.scope, Scope::Shared, "{} is not shared", setting.key);
+    debug_assert_eq!(
+        setting.scope,
+        Scope::Shared,
+        "{} is not shared",
+        setting.key
+    );
     setting.check(value)?;
     let new = setting.encode(value)?;
     let text: Option<String> = sqlx::query_scalar("SELECT value_json FROM settings WHERE key = ?")

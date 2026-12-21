@@ -8,7 +8,7 @@ use super::{
     StepState,
 };
 use crate::settings::{
-    ONBOARDING_COMPLETED_AT, ONBOARDING_REMINDER_DISMISSED_AT, ONBOARDING_STEPS,
+    FirmProfilePatch, ONBOARDING_COMPLETED_AT, ONBOARDING_REMINDER_DISMISSED_AT, ONBOARDING_STEPS,
     firm_profile_apply, firm_profile_in, shared_get_in, shared_set_in,
 };
 use crate::{CoreError, Ctx, Source, UtcInstant};
@@ -114,12 +114,17 @@ impl OnboardingService {
                 Box::pin(async move {
                     // The step's handler: one arm per payload variant that carries work.
                     let mut changed = match payload {
+                        // An empty patch is « Continuer » with nothing typed: no profile call, so no stale check
+                        // against an edit made in Settings meanwhile.
                         OnboardingPayload::FirmProfile {
                             patch,
                             expected_updated_at,
-                        } => firm_profile_apply(tx, patch, *expected_updated_at)
-                            .await?
-                            .is_some(),
+                        } if *patch != FirmProfilePatch::default() => {
+                            firm_profile_apply(tx, patch, *expected_updated_at)
+                                .await?
+                                .is_some()
+                        }
+                        OnboardingPayload::FirmProfile { .. } => false,
                         OnboardingPayload::Skip | OnboardingPayload::Complete => false,
                     };
                     let now = tx.now();
@@ -208,8 +213,8 @@ fn outcome_of(step: OnboardingStep, payload: &OnboardingPayload) -> Option<Outco
     accepted.then_some(outcome)
 }
 
-/// `pending → completed | skipped`, `skipped → completed`, `completed → completed` (keeps its first instant); a skip
-/// never downgrades. Completing `done` skips every available step still pending.
+/// `pending → completed | skipped`, `skipped → completed`; `completed → completed` and `skipped → skipped` keep their
+/// first instant (a re-skip after « Masquer » does not bring the reminder back); a skip never downgrades. Completing `done` skips every available step still pending.
 fn transition(
     steps: &[StepDef],
     records: &mut StepRecords,
@@ -298,6 +303,7 @@ fn derive(
                 state,
                 settings_section: d.settings_section,
                 needs_attention: state == StepState::Skipped
+                    && d.settings_section.is_some()
                     && !d.satisfied.is_some_and(|satisfied| satisfied(snapshot)),
             }
         })
@@ -322,9 +328,9 @@ fn derive(
             .iter()
             .filter(|i| i.needs_attention)
             .filter(|i| {
-                stored.dismissed_at.is_none_or(|dismissed| {
-                    stored.record(i.step).is_some_and(|r| r.at > dismissed)
-                })
+                stored
+                    .dismissed_at
+                    .is_none_or(|dismissed| stored.record(i.step).is_some_and(|r| r.at > dismissed))
             })
             .map(|i| i.step)
             .collect()

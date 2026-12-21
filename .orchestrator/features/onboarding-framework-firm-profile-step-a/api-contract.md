@@ -38,6 +38,10 @@ export type OnboardingPayload =
 
 `FirmProfile` / `FirmProfilePatch` are the #43 types. `AboutInfo` gains `filevault: FileVaultStatus`.
 
+As generated (like `FirmProfile`): the command results are `OnboardingState_Serialize` (with
+`OnboardingStepInfo_Serialize[]`), the argument is `OnboardingPayload_Deserialize`; `OnboardingState` /
+`OnboardingPayload` are the unions of both. `reminder` is always empty while `mode` is `first_run`.
+
 ## Commands
 
 Main capability (`capabilities/main.json`) only:
@@ -90,16 +94,37 @@ Writes record `change_log` (entity `settings`); the poller then emits `entity_ch
 
 - `entity_changed` for `settings` or `firm_profile` → the UI invalidates `["onboarding"]` (`front` adds it to the
   derived map).
-- New: `settings_navigate { section: SettingsSection }`, emitted to the settings window only, when
-  `settings_window_open(section)` finds it already open.
+- New: `SettingsNavigate { section: SettingsSection }`, TS `events.settingsNavigate` (wire name `settings-navigate`),
+  emitted to the `settings` window only, when `settings_window_open(section)` finds it already open. A window that
+  was closed opens at `ui.settings_section`, which the command stores first; no event then.
 
 ## Adding a step later (recipe)
 
-Rust (`harvey-core::onboarding`):
-1. Set `available: true` on the step's registry entry (and its `satisfied` check if it has one).
-2. Add its payload variant to `OnboardingPayload` and its handler (a call into the feature's service).
-3. If the UI needs data, add one `Option<…>` field to `OnboardingState`.
-4. Tests: the step appears in order, its payload, the `new_steps` mode for a completed onboarding.
+Rust (`crates/harvey-core/src/onboarding/`, also in the module docs):
+
+```rust
+// registry.rs — the step's entry already exists; flip it, add its check if any.
+StepDef {
+    step: OnboardingStep::Backup,
+    available: true,                                  // was false
+    settings_section: Some(SettingsSection::Backup),
+    satisfied: Some(backup_folder_set),               // fn(&Snapshot) -> bool, optional
+},
+// registry.rs — the data the check (and the UI) reads, loaded once per state in service.rs `load_snapshot`.
+pub struct Snapshot { pub firm_profile: Option<FirmProfile>, pub backup: Option<BackupStatus> }
+```
+
+1. **Table entry:** `available: true` (and `satisfied`, reading a new `Snapshot` field loaded in `load_snapshot`
+   only when the step is available).
+2. **Payload variant** in `OnboardingPayload` (e.g. `Backup { folder_token: … }`), its arm in `outcome_of` (which
+   steps take it), and its **handler** arm in `OnboardingService::complete_step`: a call into the feature's
+   transaction-level function, inside the same write transaction as the step state (so a refused payload writes
+   nothing).
+3. **UI data**, if any: one `Option<…>` field on `OnboardingState`, `Some` when the step is available.
+4. **Tests:** the step in order, its payload and mismatch, `new_steps` for a completed onboarding (see the `LATER`
+   fixture table in `onboarding/tests.rs`). Regenerate `ui/src/bindings.ts`.
+
+Stored step keys are strings: a key this build does not know is ignored on read and kept on write.
 
 UI:
 1. `ui/src/features/onboarding/steps/<Step>.tsx` with `registerOnboardingStep({ id: "<step>", … })`, imported once by

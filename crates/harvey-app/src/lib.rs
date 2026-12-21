@@ -19,6 +19,7 @@ mod e2e_config;
 pub mod e2e_guard;
 pub mod error;
 pub mod events;
+pub mod filevault;
 pub mod focus_fullscreen;
 pub mod menu;
 pub mod navigation;

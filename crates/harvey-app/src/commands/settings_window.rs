@@ -1,5 +1,7 @@
 //! The settings window's own commands (#42): open it, the À propos facts, the maintenance state.
 
+use harvey_core::onboarding::FileVaultStatus;
+use harvey_core::settings::SettingsSection;
 use harvey_core::{CoreError, Ctx};
 use harvey_db::{MaintenanceStatus, ManagedDb};
 use serde::Serialize;
@@ -19,26 +21,38 @@ pub struct AboutInfo {
     pub build_channel: BuildChannel,
     /// `PRAGMA user_version` of the open database.
     pub schema_version: u32,
+    /// Whether FileVault protects the disk (#46).
+    pub filevault: FileVaultStatus,
 }
 
 impl AboutInfo {
-    pub fn new(version: String, identifier: &str, schema_version: u32) -> Self {
+    pub fn new(
+        version: String,
+        identifier: &str,
+        schema_version: u32,
+        filevault: FileVaultStatus,
+    ) -> Self {
         Self {
             version,
             build_channel: BuildChannel::from_identifier(identifier),
             schema_version,
+            filevault,
         }
     }
 }
 
-/// Opens the settings window, or brings it to the front (single instance). The menu item calls the same function.
+/// Opens the settings window, or brings it to the front (single instance), at `section` when given (the onboarding's
+/// done step and reminder). The menu item calls the same function with none.
 #[tauri::command]
 #[specta::specta]
-pub async fn settings_window_open(app: AppHandle) -> Result<(), AppError> {
-    settings_window::open(&TauriWindows::new(app)).await
+pub async fn settings_window_open(
+    app: AppHandle,
+    section: Option<SettingsSection>,
+) -> Result<(), AppError> {
+    settings_window::open(&TauriWindows::new(app), section).await
 }
 
-/// Version, build channel and schema version. Waits for startup like the other service commands.
+/// Version, build channel, schema version and FileVault status. Waits for startup like the other service commands.
 #[tauri::command]
 #[specta::specta]
 pub async fn settings_about(
@@ -51,6 +65,7 @@ pub async fn settings_about(
         app.package_info().version.to_string(),
         &app.config().identifier,
         schema_version,
+        state.filevault().status().await,
     ))
 }
 
@@ -125,12 +140,22 @@ mod tests {
 
     #[test]
     fn about_info_serializes_the_contract() {
-        let info = AboutInfo::new("0.1.0".into(), "com.harvey.dev", 12);
+        let info = AboutInfo::new(
+            "0.1.0".into(),
+            "com.harvey.dev",
+            12,
+            FileVaultStatus::Inactive,
+        );
         assert_eq!(
             serde_json::to_value(info).unwrap(),
-            json!({ "version": "0.1.0", "build_channel": "dev", "schema_version": 12 })
+            json!({
+                "version": "0.1.0",
+                "build_channel": "dev",
+                "schema_version": 12,
+                "filevault": "inactive",
+            })
         );
-        let release = AboutInfo::new("1.0.0".into(), "com.harvey", 3);
+        let release = AboutInfo::new("1.0.0".into(), "com.harvey", 3, FileVaultStatus::Active);
         assert_eq!(release.build_channel, BuildChannel::Release);
     }
 

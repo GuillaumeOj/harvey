@@ -761,8 +761,22 @@ fn the_production_registry_is_sound() {
     );
     assert_eq!(
         format!("{REGISTRY:?}"),
-        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "ui.window_state", "ui.settings_window_state"]"#
+        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "ui.window_state", "ui.settings_window_state", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at"]"#
     );
+    for key in [
+        ONBOARDING_STEPS.key,
+        ONBOARDING_COMPLETED_AT.key,
+        ONBOARDING_REMINDER_DISMISSED_AT.key,
+    ] {
+        let entry = REGISTRY.get(key).unwrap();
+        assert_eq!(
+            (entry.scope(), entry.exposure()),
+            (Scope::Shared, Exposure::Internal),
+            "{key}"
+        );
+    }
+    assert!(ONBOARDING_STEPS.default_value().is_empty());
+    assert_eq!(ONBOARDING_COMPLETED_AT.default_value(), None);
     assert!(format!("{WIDGET_REFERENCE_ONLY:?}").contains("widget.reference_only"));
 }
 

@@ -11,17 +11,7 @@ use crate::settings::{FirmProfile, FirmProfilePatch, SettingsSection};
 /// An onboarding step (FR-150), in FR-150 order. Every step is declared, shipped or not; [`super::STEPS`] says which
 /// ones this build offers.
 #[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    Serialize,
-    Deserialize,
-    specta::Type,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, specta::Type,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum OnboardingStep {
@@ -146,6 +136,10 @@ pub struct OnboardingState {
 /// What `onboarding_complete_step` does with its step. `Debug` prints no profile value (the patch redacts its own).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "one payload per IPC call, never stored in bulk: a box would only add noise to the handlers"
+)]
 pub enum OnboardingPayload {
     /// Pass the step over. Any available step except `done`.
     Skip,

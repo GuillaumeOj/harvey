@@ -24,7 +24,8 @@ pub struct StepDef {
     pub available: bool,
     /// Where the step lives once onboarding is over.
     pub settings_section: Option<SettingsSection>,
-    /// Whether a skipped step was done meanwhile; `None`: never (a skipped step keeps needing attention).
+    /// Whether a skipped step was done meanwhile; `None`: never. Only a step with a `settings_section` can need
+    /// attention (welcome and done have nothing to catch up on).
     pub satisfied: Option<Satisfied>,
 }
 
@@ -35,7 +36,7 @@ pub static STEPS: &[StepDef] = &[
         step: OnboardingStep::Welcome,
         available: true,
         settings_section: None,
-        satisfied: Some(nothing_to_catch_up),
+        satisfied: None,
     },
     StepDef {
         step: OnboardingStep::FirmProfile,
@@ -68,11 +69,6 @@ pub static STEPS: &[StepDef] = &[
         satisfied: None,
     },
 ];
-
-/// Welcome has nothing to do later: a skipped welcome never needs attention.
-const fn nothing_to_catch_up(_: &Snapshot) -> bool {
-    true
-}
 
 /// The firm profile step is satisfied once the profile has a name.
 fn firm_has_name(snapshot: &Snapshot) -> bool {

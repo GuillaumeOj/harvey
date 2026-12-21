@@ -7,12 +7,15 @@ use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
-use harvey_core::settings::{UI_SETTINGS_WINDOW_STATE, WindowFrame, WindowState};
+use harvey_core::settings::{
+    SettingsSection, UI_SETTINGS_SECTION, UI_SETTINGS_WINDOW_STATE, WindowFrame, WindowState,
+};
 use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow, WindowEvent,
 };
 
 use crate::error::AppError;
+use crate::events::SettingsNavigate;
 use crate::startup::Startup;
 
 /// Label of the settings window (`tauri.conf.json`, `capabilities/settings.json`).
@@ -56,22 +59,42 @@ pub trait WindowManager {
     fn saved_frame(&self) -> impl Future<Output = Option<WindowFrame>> + Send;
     /// Builds the window at `frame`, in front and focused.
     fn create(&self, frame: WindowFrame) -> Result<(), AppError>;
+    /// Stores `section` as `ui.settings_section`, which a new window opens at. A failure is logged, not returned:
+    /// the window still opens.
+    fn store_section(&self, section: SettingsSection) -> impl Future<Output = ()> + Send;
+    /// Tells the open window to show `section` (`settings_navigate`). A failure is logged.
+    fn navigate(&self, section: SettingsSection);
 }
 
-/// Opens the settings window, or brings the existing one to the front (spec decisions 2 and 4).
+/// Opens the settings window, or brings the existing one to the front (#42 decisions 2 and 4), at `section` when
+/// given (#46 decision 11): stored as `ui.settings_section` first, so a new window opens there, and sent to an
+/// existing one as `settings_navigate`.
 ///
 /// # Errors
 ///
 /// `Internal` if the window cannot be shown or built.
-pub async fn open<W: WindowManager>(windows: &W) -> Result<(), AppError> {
+pub async fn open<W: WindowManager>(
+    windows: &W,
+    section: Option<SettingsSection>,
+) -> Result<(), AppError> {
+    if let Some(section) = section {
+        windows.store_section(section).await;
+    }
+    let reveal = || {
+        windows.reveal()?;
+        if let Some(section) = section {
+            windows.navigate(section);
+        }
+        Ok(())
+    };
     if windows.exists() {
-        return windows.reveal();
+        return reveal();
     }
     let frame = resolve_frame(windows.saved_frame().await, &windows.screen());
     match windows.create(frame) {
         Ok(()) => Ok(()),
         // Two openers (the menu and the sidebar) can race: the other one won.
-        Err(_) if windows.exists() => windows.reveal(),
+        Err(_) if windows.exists() => reveal(),
         Err(e) => Err(e),
     }
 }
@@ -335,6 +358,28 @@ impl<R: Runtime> WindowManager for TauriWindows<R> {
         watch_frame(&self.0, &window);
         Ok(())
     }
+
+    async fn store_section(&self, section: SettingsSection) {
+        let state = self.0.state::<Startup>();
+        let Ok(services) = state.services().await else {
+            return;
+        };
+        if let Err(e) = services
+            .settings()
+            .update_internal(&services.ctx(), UI_SETTINGS_SECTION, section)
+            .await
+        {
+            tracing::warn!(kind = %e, "the settings section could not be saved");
+        }
+    }
+
+    fn navigate(&self, section: SettingsSection) {
+        use tauri_specta::Event;
+        let event = SettingsNavigate { section };
+        if event.emit_to(&self.0, SETTINGS_WINDOW).is_err() {
+            tracing::warn!("settings_navigate could not be emitted");
+        }
+    }
 }
 
 #[allow(
@@ -399,7 +444,7 @@ async fn save_frame<R: Runtime>(app: &AppHandle<R>, frame: WindowFrame) {
 /// Opens the window from a place that cannot wait for it (the menu handler).
 pub fn spawn_open<R: Runtime>(app: AppHandle<R>) {
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = open(&TauriWindows::new(app)).await {
+        if let Err(e) = open(&TauriWindows::new(app), None).await {
             tracing::warn!(kind = %e, "the settings window did not open");
         }
     });
@@ -592,12 +637,26 @@ mod tests {
             self.exists.store(true, Ordering::SeqCst);
             Ok(())
         }
+
+        async fn store_section(&self, section: SettingsSection) {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("store {section:?}"));
+        }
+
+        fn navigate(&self, section: SettingsSection) {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("navigate {section:?}"));
+        }
     }
 
     #[tokio::test]
     async fn an_existing_window_is_revealed_not_recreated() {
         let windows = Fake::new(true, Some(frame(1, 1, 700, 500)));
-        assert_eq!(open(&windows).await, Ok(()));
+        assert_eq!(open(&windows, None).await, Ok(()));
         assert_eq!(windows.calls(), ["reveal"]);
     }
 
@@ -605,10 +664,10 @@ mod tests {
     async fn a_missing_window_is_created_at_the_saved_frame() {
         let saved = frame(50, 60, 800, 600);
         let windows = Fake::new(false, Some(saved));
-        assert_eq!(open(&windows).await, Ok(()));
+        assert_eq!(open(&windows, None).await, Ok(()));
         assert_eq!(windows.calls(), [format!("create {saved:?}")]);
         // A second open finds it: single instance.
-        assert_eq!(open(&windows).await, Ok(()));
+        assert_eq!(open(&windows, None).await, Ok(()));
         assert_eq!(windows.calls().len(), 2);
         assert_eq!(windows.calls()[1], "reveal");
     }
@@ -616,7 +675,7 @@ mod tests {
     #[tokio::test]
     async fn a_missing_window_without_a_saved_frame_is_centred() {
         let windows = Fake::new(false, None);
-        assert_eq!(open(&windows).await, Ok(()));
+        assert_eq!(open(&windows, None).await, Ok(()));
         assert_eq!(
             windows.calls(),
             [format!("create {:?}", frame(340, 192, 760, 540))]
@@ -628,7 +687,7 @@ mod tests {
         let mut windows = Fake::new(false, None);
         windows.create_fails = true;
         windows.race = true;
-        assert_eq!(open(&windows).await, Ok(()));
+        assert_eq!(open(&windows, None).await, Ok(()));
         assert_eq!(windows.calls().last().map(String::as_str), Some("reveal"));
     }
 
@@ -636,10 +695,53 @@ mod tests {
     async fn a_creation_failure_is_reported() {
         let mut windows = Fake::new(false, None);
         windows.create_fails = true;
-        assert_eq!(open(&windows).await, Err(AppError::Internal));
+        assert_eq!(open(&windows, None).await, Err(AppError::Internal));
         let mut windows = Fake::new(true, None);
         windows.reveal_fails = true;
-        assert_eq!(open(&windows).await, Err(AppError::Internal));
+        assert_eq!(open(&windows, None).await, Err(AppError::Internal));
+    }
+
+    #[tokio::test]
+    async fn a_section_is_stored_then_sent_to_an_open_window() {
+        let windows = Fake::new(true, None);
+        assert_eq!(open(&windows, Some(SettingsSection::General)).await, Ok(()));
+        assert_eq!(
+            windows.calls(),
+            ["store General", "reveal", "navigate General"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_new_window_opens_at_the_stored_section_without_an_event() {
+        let windows = Fake::new(false, None);
+        assert_eq!(open(&windows, Some(SettingsSection::Backup)).await, Ok(()));
+        let calls = windows.calls();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0], "store Backup");
+        assert!(calls[1].starts_with("create "));
+    }
+
+    #[tokio::test]
+    async fn losing_the_race_with_a_section_navigates_the_winner() {
+        let mut windows = Fake::new(false, None);
+        windows.create_fails = true;
+        windows.race = true;
+        assert_eq!(open(&windows, Some(SettingsSection::About)).await, Ok(()));
+        assert_eq!(
+            windows.calls().last().map(String::as_str),
+            Some("navigate About")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_reveal_sends_no_event() {
+        let mut windows = Fake::new(true, None);
+        windows.reveal_fails = true;
+        assert_eq!(
+            open(&windows, Some(SettingsSection::General)).await,
+            Err(AppError::Internal)
+        );
+        assert_eq!(windows.calls(), ["store General", "reveal"]);
     }
 
     #[test]

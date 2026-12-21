@@ -93,7 +93,9 @@ impl Env {
         step: OnboardingStep,
         payload: OnboardingPayload,
     ) -> Result<OnboardingState, CoreError> {
-        self.svc.complete_step(&self.ctx(), step, &payload, FV).await
+        self.svc
+            .complete_step(&self.ctx(), step, &payload, FV)
+            .await
     }
 
     async fn change_count(&self) -> i64 {
@@ -143,7 +145,11 @@ fn firm(patch: FirmProfilePatch, expected_updated_at: UtcInstant) -> OnboardingP
 fn the_registry_lists_every_step_once_in_fr_150_order() {
     let steps: Vec<_> = STEPS.iter().map(|d| d.step).collect();
     assert_eq!(steps, OnboardingStep::ALL);
-    let available: Vec<_> = STEPS.iter().filter(|d| d.available).map(|d| d.step).collect();
+    let available: Vec<_> = STEPS
+        .iter()
+        .filter(|d| d.available)
+        .map(|d| d.step)
+        .collect();
     assert_eq!(available, [Welcome, Firm, Done]);
     let sections: Vec<_> = STEPS.iter().map(|d| d.settings_section).collect();
     assert_eq!(
@@ -170,16 +176,23 @@ fn step_names_round_trip_and_match_serde() {
 }
 
 #[test]
-fn the_firm_step_is_satisfied_by_a_name_and_welcome_always() {
-    let satisfied = |def: &StepDef, snapshot: &Snapshot| def.satisfied.is_some_and(|f| f(snapshot));
-    assert!(satisfied(&STEPS[0], &Snapshot::default()));
-    assert!(!satisfied(&STEPS[1], &Snapshot::default()));
-    assert!(!satisfied(&STEPS[5], &Snapshot::default()));
+fn only_the_firm_step_has_a_satisfied_check() {
+    assert!(
+        STEPS
+            .iter()
+            .all(|d| (d.step == Firm) == d.satisfied.is_some())
+    );
+    // An empty snapshot (no profile loaded) never satisfies it; a name does (end to end in
+    // `a_name_set_in_settings_satisfies_the_skipped_step`, blank names in the firm rules).
+    assert!(!STEPS[1].satisfied.is_some_and(|f| f(&Snapshot::default())));
 }
 
 #[test]
 fn payloads_serialize_as_the_contract() {
-    assert_eq!(serde_json::to_value(OnboardingPayload::Skip).unwrap(), json!({ "kind": "skip" }));
+    assert_eq!(
+        serde_json::to_value(OnboardingPayload::Skip).unwrap(),
+        json!({ "kind": "skip" })
+    );
     let parsed: OnboardingPayload = serde_json::from_value(json!({
         "kind": "firm_profile",
         "patch": { "name": "X" },
@@ -202,7 +215,11 @@ async fn a_fresh_install_starts_the_first_run_at_welcome() {
     assert_eq!(s.current, Welcome);
     assert_eq!(
         states(&s),
-        [(Welcome, StepState::Pending), (Firm, StepState::Pending), (Done, StepState::Pending)]
+        [
+            (Welcome, StepState::Pending),
+            (Firm, StepState::Pending),
+            (Done, StepState::Pending)
+        ]
     );
     assert_eq!(s.steps[1].settings_section, Some(SettingsSection::General));
     assert!(s.steps.iter().all(|i| !i.needs_attention));
@@ -210,13 +227,21 @@ async fn a_fresh_install_starts_the_first_run_at_welcome() {
     assert_eq!(s.filevault, FV);
     assert_eq!(s.firm_profile.unwrap().name, None);
     // Unavailable steps are never sent.
-    assert!(!s.steps.iter().any(|i| matches!(i.step, Backup | Calendar | Numbering)));
+    assert!(
+        !s.steps
+            .iter()
+            .any(|i| matches!(i.step, Backup | Calendar | Numbering))
+    );
 }
 
 #[tokio::test]
 async fn the_filevault_status_is_passed_through() {
     let e = env().await;
-    let s = e.svc.state(&e.ctx(), FileVaultStatus::Inactive).await.unwrap();
+    let s = e
+        .svc
+        .state(&e.ctx(), FileVaultStatus::Inactive)
+        .await
+        .unwrap();
     assert_eq!(s.filevault, FileVaultStatus::Inactive);
 }
 
@@ -236,14 +261,20 @@ async fn the_firm_profile_is_absent_when_its_step_is_not_available() {
     let e = env_with(NO_FIRM).await;
     let s = e.state().await;
     assert_eq!(s.firm_profile, None);
-    assert_eq!(states(&s), [(Welcome, StepState::Pending), (Done, StepState::Pending)]);
+    assert_eq!(
+        states(&s),
+        [(Welcome, StepState::Pending), (Done, StepState::Pending)]
+    );
 }
 
 #[tokio::test]
 async fn any_actor_reads_the_state() {
     let e = env().await;
     let mcp = e.ctx().with_actor(Actor::mcp());
-    assert_eq!(e.svc.state(&mcp, FV).await.unwrap().mode, OnboardingMode::FirstRun);
+    assert_eq!(
+        e.svc.state(&mcp, FV).await.unwrap().mode,
+        OnboardingMode::FirstRun
+    );
 }
 
 // --- transitions ----------------------------------------------------------------------------------------------------
@@ -266,7 +297,7 @@ async fn skipping_a_pending_step_records_it_skipped() {
     let e = env().await;
     let s = e.step(Welcome, OnboardingPayload::Skip).await;
     assert_eq!(s.steps[0].state, StepState::Skipped);
-    // Welcome has nothing to catch up on.
+    // Welcome has no settings section: it never needs attention.
     assert!(!s.steps[0].needs_attention);
     let s = e.step(Firm, OnboardingPayload::Skip).await;
     assert_eq!(s.steps[1].state, StepState::Skipped);
@@ -330,9 +361,16 @@ async fn done_finishes_the_onboarding_and_skips_what_is_pending() {
     assert_eq!(s.current, Done);
     assert_eq!(
         states(&s),
-        [(Welcome, StepState::Completed), (Firm, StepState::Skipped), (Done, StepState::Completed)]
+        [
+            (Welcome, StepState::Completed),
+            (Firm, StepState::Skipped),
+            (Done, StepState::Completed)
+        ]
     );
-    assert_eq!(e.stored("onboarding.completed_at").await, Some(json!("2026-05-28T20:26:40.010Z")));
+    assert_eq!(
+        e.stored("onboarding.completed_at").await,
+        Some(json!("2026-05-28T20:26:40.010Z"))
+    );
     // The firm profile still has no name: it needs attention, and the reminder lists it.
     assert!(s.steps[1].needs_attention);
     assert_eq!(s.reminder, [Firm]);
@@ -347,7 +385,10 @@ async fn completing_done_again_keeps_the_first_completion() {
     let s = e.step(Done, OnboardingPayload::Complete).await;
     assert_eq!(s.mode, OnboardingMode::None);
     assert_eq!(e.change_count().await, before);
-    assert_eq!(e.stored("onboarding.completed_at").await, Some(json!("2026-05-28T20:26:40.000Z")));
+    assert_eq!(
+        e.stored("onboarding.completed_at").await,
+        Some(json!("2026-05-28T20:26:40.000Z"))
+    );
 }
 
 #[tokio::test]
@@ -362,8 +403,16 @@ async fn the_writes_go_to_change_log_as_settings() {
     assert_eq!(
         rows,
         [
-            ("settings".into(), "onboarding.steps".into(), "create".into()),
-            ("settings".into(), "onboarding.completed_at".into(), "create".into()),
+            (
+                "settings".into(),
+                "onboarding.steps".into(),
+                "create".into()
+            ),
+            (
+                "settings".into(),
+                "onboarding.completed_at".into(),
+                "create".into()
+            ),
         ]
     );
 }
@@ -394,8 +443,14 @@ async fn a_payload_the_step_does_not_take_is_refused() {
     });
     let version = e.firm_version().await;
     assert_eq!(e.try_step(Done, OnboardingPayload::Skip).await, mismatch);
-    assert_eq!(e.try_step(Firm, OnboardingPayload::Complete).await, mismatch);
-    assert_eq!(e.try_step(Welcome, firm(named("X"), version)).await, mismatch);
+    assert_eq!(
+        e.try_step(Firm, OnboardingPayload::Complete).await,
+        mismatch
+    );
+    assert_eq!(
+        e.try_step(Welcome, firm(named("X"), version)).await,
+        mismatch
+    );
     assert_eq!(e.try_step(Done, firm(named("X"), version)).await, mismatch);
     assert_eq!(e.change_count().await, 0);
 }
@@ -409,7 +464,9 @@ async fn only_the_app_writes_the_onboarding() {
     for actor in [Actor::mcp(), Actor::widget()] {
         let ctx = e.ctx().with_actor(actor);
         assert_eq!(
-            e.svc.complete_step(&ctx, Welcome, &OnboardingPayload::Complete, FV).await,
+            e.svc
+                .complete_step(&ctx, Welcome, &OnboardingPayload::Complete, FV)
+                .await,
             denied
         );
         assert_eq!(e.svc.dismiss_reminder(&ctx, FV).await, denied);
@@ -423,7 +480,9 @@ async fn only_the_app_writes_the_onboarding() {
 async fn the_firm_step_saves_the_profile_and_completes_in_one_go() {
     let e = env().await;
     let version = e.firm_version().await;
-    let s = e.step(Firm, firm(named("  Cabinet Dupont "), version)).await;
+    let s = e
+        .step(Firm, firm(named("  Cabinet Dupont "), version))
+        .await;
     assert_eq!(s.steps[1].state, StepState::Completed);
     let profile = s.firm_profile.unwrap();
     assert_eq!(profile.name.as_deref(), Some("Cabinet Dupont"));
@@ -436,9 +495,14 @@ async fn the_firm_step_saves_the_profile_and_completes_in_one_go() {
             .unwrap();
     assert_eq!(
         rows,
-        [("firm_profile".into(), "firm".into()), ("settings".into(), "onboarding.steps".into())]
+        [
+            ("firm_profile".into(), "firm".into()),
+            ("settings".into(), "onboarding.steps".into())
+        ]
     );
-    let again = e.step(Firm, firm(named("Cabinet Dupont"), profile.updated_at)).await;
+    let again = e
+        .step(Firm, firm(named("Cabinet Dupont"), profile.updated_at))
+        .await;
     assert_eq!(again.steps[1].state, StepState::Completed);
 }
 
@@ -446,12 +510,15 @@ async fn the_firm_step_saves_the_profile_and_completes_in_one_go() {
 async fn an_empty_patch_completes_the_step_without_touching_the_profile() {
     let e = env().await;
     let version = e.firm_version().await;
-    let s = e.step(Firm, firm(FirmProfilePatch::default(), version)).await;
+    let s = e
+        .step(Firm, firm(FirmProfilePatch::default(), version))
+        .await;
     assert_eq!(s.steps[1].state, StepState::Completed);
     assert_eq!(s.firm_profile.unwrap().updated_at, version);
     assert_eq!(e.change_count().await, 1);
     // Again, with nothing to change anywhere: nothing written, no error.
-    e.step(Firm, firm(FirmProfilePatch::default(), version)).await;
+    e.step(Firm, firm(FirmProfilePatch::default(), version))
+        .await;
     assert_eq!(e.change_count().await, 1);
 }
 
@@ -486,15 +553,22 @@ async fn a_stale_profile_conflicts_and_writes_nothing() {
             key: "conflict.stale"
         })
     );
-    // Even an empty patch must be at the current version.
-    assert_eq!(
-        e.try_step(Firm, firm(FirmProfilePatch::default(), stale)).await,
-        Err(CoreError::Conflict {
-            key: "conflict.stale"
-        })
-    );
     assert_eq!(e.change_count().await, 0);
     assert_eq!(e.state().await.steps[1].state, StepState::Pending);
+}
+
+#[tokio::test]
+async fn an_empty_patch_makes_no_profile_call_so_a_stale_version_is_fine() {
+    let e = env().await;
+    // Settings edited the profile meanwhile; the onboarding form still holds the old version.
+    let old = e.firm_version().await;
+    SettingsService::new(&REGISTRY, Arc::new(MemoryDeviceStore::new()))
+        .firm_profile_update(&e.ctx(), &named("Cabinet"), old)
+        .await
+        .unwrap();
+    let s = e.step(Firm, firm(FirmProfilePatch::default(), old)).await;
+    assert_eq!(s.steps[1].state, StepState::Completed);
+    assert_eq!(s.firm_profile.unwrap().name.as_deref(), Some("Cabinet"));
 }
 
 #[tokio::test]
@@ -505,7 +579,10 @@ async fn a_name_set_in_settings_satisfies_the_skipped_step() {
     assert_eq!(s.reminder, [Firm]);
     let settings = SettingsService::new(&REGISTRY, Arc::new(MemoryDeviceStore::new()));
     let version = s.firm_profile.unwrap().updated_at;
-    settings.firm_profile_update(&e.ctx(), &named("Cabinet"), version).await.unwrap();
+    settings
+        .firm_profile_update(&e.ctx(), &named("Cabinet"), version)
+        .await
+        .unwrap();
     let s = e.state().await;
     assert_eq!(s.steps[1].state, StepState::Skipped);
     assert!(!s.steps[1].needs_attention);
@@ -533,8 +610,14 @@ async fn dismissing_hides_the_reminder_until_a_later_skip() {
     e.clock.set(at(20));
     let s = e.svc.dismiss_reminder(&e.ctx(), FV).await.unwrap();
     assert!(s.reminder.is_empty());
-    assert!(s.steps[1].needs_attention, "dismissing hides, it does not satisfy");
-    assert_eq!(e.stored("onboarding.reminder_dismissed_at").await, Some(json!("2026-05-28T20:26:40.020Z")));
+    assert!(
+        s.steps[1].needs_attention,
+        "dismissing hides, it does not satisfy"
+    );
+    assert_eq!(
+        e.stored("onboarding.reminder_dismissed_at").await,
+        Some(json!("2026-05-28T20:26:40.020Z"))
+    );
     // Dismissing again at the same instant changes nothing.
     let count = e.change_count().await;
     e.svc.dismiss_reminder(&e.ctx(), FV).await.unwrap();
@@ -545,7 +628,9 @@ async fn dismissing_hides_the_reminder_until_a_later_skip() {
 async fn a_step_skipped_after_the_dismissal_brings_the_reminder_back() {
     let e = env().await;
     e.step(Welcome, OnboardingPayload::Complete).await;
-    e.step(Firm, OnboardingPayload::Complete).await_or_skip(&e).await;
+    let version = e.firm_version().await;
+    e.step(Firm, firm(FirmProfilePatch::default(), version))
+        .await;
     let s = e.step(Done, OnboardingPayload::Complete).await;
     assert!(s.reminder.is_empty());
     e.clock.set(at(10));
@@ -560,17 +645,29 @@ async fn a_step_skipped_after_the_dismissal_brings_the_reminder_back() {
     assert_eq!(s.reminder, [Backup]);
 }
 
-/// The firm step completed through its own payload (an empty patch), as a test helper.
-trait CompleteFirm {
-    async fn await_or_skip(self, e: &Env);
+#[tokio::test]
+async fn re_skipping_after_dismissal_does_not_bring_the_reminder_back() {
+    let e = env().await;
+    e.step(Firm, OnboardingPayload::Skip).await;
+    e.step(Done, OnboardingPayload::Complete).await;
+    e.clock.set(at(10));
+    e.svc.dismiss_reminder(&e.ctx(), FV).await.unwrap();
+    e.clock.set(at(20));
+    let s = e.step(Firm, OnboardingPayload::Skip).await;
+    assert!(s.reminder.is_empty());
+    assert!(s.steps[1].needs_attention);
 }
 
-impl<F: Future<Output = OnboardingState>> CompleteFirm for F {
-    async fn await_or_skip(self, e: &Env) {
-        drop(self);
-        let version = e.firm_version().await;
-        e.step(Firm, firm(FirmProfilePatch::default(), version)).await;
-    }
+#[tokio::test]
+async fn a_skipped_welcome_is_never_in_the_reminder() {
+    let e = env().await;
+    e.step(Welcome, OnboardingPayload::Skip).await;
+    let version = e.firm_version().await;
+    e.step(Firm, firm(named("Cabinet"), version)).await;
+    let s = e.step(Done, OnboardingPayload::Complete).await;
+    assert_eq!(s.steps[0].state, StepState::Skipped);
+    assert!(!s.steps[0].needs_attention);
+    assert!(s.reminder.is_empty());
 }
 
 // --- a step added by a later build ----------------------------------------------------------------------------------
@@ -615,7 +712,10 @@ async fn a_step_added_after_completion_asks_once_for_the_new_steps() {
         .unwrap();
     assert_eq!(s.mode, OnboardingMode::None);
     assert_eq!(s.steps[2].state, StepState::Skipped);
-    assert_eq!(e.stored("onboarding.completed_at").await, Some(json!("2026-05-28T20:26:40.000Z")));
+    assert_eq!(
+        e.stored("onboarding.completed_at").await,
+        Some(json!("2026-05-28T20:26:40.000Z"))
+    );
 }
 
 // --- persistence and restore ----------------------------------------------------------------------------------------
@@ -624,7 +724,6 @@ async fn a_step_added_after_completion_asks_once_for_the_new_steps() {
 async fn the_state_survives_a_new_service_and_a_new_connection() {
     let e = env().await;
     e.step(Welcome, OnboardingPayload::Complete).await;
-    drop(e.svc);
     let db = Arc::new(
         Db::open(harvey_db::DbConfig::new(
             e.dir.clone(),
@@ -646,7 +745,7 @@ async fn a_restored_completed_database_does_not_show_the_onboarding_again() {
     // The backup: a database whose onboarding is done.
     let done = env().await;
     done.step(Done, OnboardingPayload::Complete).await;
-    let rows: Vec<(String, String, UtcInstant, UtcInstant, i64, i64)> = sqlx::query_as(
+    let rows: Vec<(String, String, UtcInstant, UtcInstant, String, String)> = sqlx::query_as(
         "SELECT key, value_json, created_at, updated_at, created_by, updated_by FROM settings",
     )
     .fetch_all(&mut done.raw().await)
@@ -656,7 +755,10 @@ async fn a_restored_completed_database_does_not_show_the_onboarding_again() {
     let e = env().await;
     e.step(Welcome, OnboardingPayload::Complete).await;
     let mut conn = e.raw().await;
-    sqlx::query("DELETE FROM settings").execute(&mut conn).await.unwrap();
+    sqlx::query("DELETE FROM settings")
+        .execute(&mut conn)
+        .await
+        .unwrap();
     for (key, value, created_at, updated_at, created_by, updated_by) in rows {
         sqlx::query(
             "INSERT INTO settings (key, value_json, created_at, updated_at, created_by, updated_by) \
@@ -704,10 +806,12 @@ async fn an_invalid_stored_value_reads_as_a_fresh_onboarding() {
     let e = env().await;
     sqlx::query(
         "INSERT INTO settings (key, value_json, created_at, updated_at, created_by, updated_by) \
-         VALUES ('onboarding.steps', '{\"welcome\": {\"state\": \"pending\"}}', ?, ?, 1, 1)",
+         VALUES ('onboarding.steps', '{\"welcome\": {\"state\": \"pending\"}}', ?, ?, ?, ?)",
     )
     .bind(T0)
     .bind(T0)
+    .bind(crate::SEEDED_USER_ID)
+    .bind(crate::SEEDED_USER_ID)
     .execute(&mut e.raw().await)
     .await
     .unwrap();

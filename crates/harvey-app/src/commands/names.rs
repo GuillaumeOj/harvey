@@ -27,4 +27,7 @@ pub const COMMANDS: &[&str] = &[
     "firm_profile_update",
     "dashboard_get",
     "window_focus_fullscreen",
+    "onboarding_state",
+    "onboarding_complete_step",
+    "onboarding_dismiss_reminder",
 ];
