@@ -125,18 +125,25 @@ export function ValueGrid({ list, values, compact, maintenance, markMaintenance,
     if (target && target !== "add") setFocus(target);
   }, []);
 
-  // Moves the DOM focus once the cell to focus is rendered (after an edit closes, a row moves or a delete).
-  useLayoutEffect(() => {
+  /** Moves the DOM focus to the pending target if it is rendered; true when it did. */
+  const applyFocus = useCallback((): boolean => {
     const target = pendingFocus.current;
-    if (!target) return;
+    if (!target) return false;
     const node =
       target === "add"
         ? addButtonRef.current
         : gridRef.current?.querySelector<HTMLElement>(`[data-row-id="${target.id}"][data-cell="${target.cell}"]`);
-    if (node) {
-      pendingFocus.current = null;
-      node.focus();
-    }
+    if (!node) return false;
+    pendingFocus.current = null;
+    node.focus();
+    return true;
+  }, []);
+
+  // After an edit closes or a row moves, once the cell to focus is rendered. After a delete the dialog's closing
+  // moves it (`restoreFocus`), or the dialog would put it back on the removed trash.
+  const afterDialog = useRef(false);
+  useLayoutEffect(() => {
+    if (!afterDialog.current) applyFocus();
   });
 
   useEffect(
@@ -668,10 +675,17 @@ export function ValueGrid({ list, values, compact, maintenance, markMaintenance,
           onNotice(null);
           announce(t("ref.announce.deleted", { label: value.label, list: name }));
           const next = values[deletingIndex + 1] ?? values[deletingIndex - 1];
-          if (next) focusCell({ id: next.id, cell: "label" });
+          if (next) {
+            afterDialog.current = true;
+            focusCell({ id: next.id, cell: "label" });
+          }
         }}
         onDeactivate={(value) => actions.setActive(value, false)}
         onElsewhere={(target) => placeFailure(null, target)}
+        restoreFocus={() => {
+          afterDialog.current = false;
+          return applyFocus();
+        }}
       />
     </div>
   );

@@ -187,6 +187,7 @@ export function ValueRow({
         <button
           type="button"
           {...cellProps("code")}
+          aria-label={value.code ? `${t("ref.code.edit")} ${value.code}` : undefined}
           aria-disabled={maintenance || undefined}
           aria-describedby={[codeHelpId, maintenance ? ids.label : null].filter(Boolean).join(" ")}
           onClick={() => !maintenance && actions.startEdit(value, "code")}
@@ -197,14 +198,7 @@ export function ValueRow({
             FOCUS_RING,
           )}
         >
-          {value.code ? (
-            <>
-              <span className="sr-only">{`${t("ref.code.edit")} `}</span>
-              {value.code}
-            </>
-          ) : (
-            t("ref.code.empty")
-          )}
+          {value.code ?? t("ref.code.empty")}
         </button>
       )}
     </div>
