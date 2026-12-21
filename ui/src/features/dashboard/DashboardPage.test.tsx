@@ -10,6 +10,7 @@ import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { KpiTile } from "./chrome/KpiBand";
 import { StatusChip } from "./chrome/StatusChips";
 import { StripCell, StripFigure } from "./chrome/TimeStrip";
+import { registerDashboardExtra } from "./registry";
 import { type Cards, type Fixture, fixtureDef, mockDashboard, payload, registerAll, renderDashboard } from "./testing";
 
 function Tiles({ section }: { section: Fixture }) {
@@ -58,6 +59,11 @@ const ALL: Cards = {
   reminders: { text: "Rappels body" },
   recent_matters: { text: "Dossiers body" },
 };
+
+/** An extra whose component throws. */
+function Boom(): never {
+  throw new Error("boom");
+}
 
 let cleanupDefs: (() => void) | undefined;
 
@@ -114,6 +120,24 @@ describe("DashboardPage", () => {
     for (let i = 1; i < order.length; i++) {
       // biome-ignore lint/style/noNonNullAssertion: indices are in range.
       expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it("a banner extra that throws hides itself and leaves the page up", async () => {
+    setup([fixtureDef("notice", "banner", 1)]);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const off = registerDashboardExtra({ id: "boom", order: 5, component: Boom });
+    try {
+      mockDashboard(() => payload({ notice: { text: "Bienvenue fixture" } }));
+      renderDashboard();
+      expect(await screen.findByText("Bienvenue fixture")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Tableau de bord" })).toBeInTheDocument();
+      expect(warn).toHaveBeenCalledWith("dashboard: element boom failed");
+    } finally {
+      off();
+      warn.mockRestore();
+      error.mockRestore();
     }
   });
 

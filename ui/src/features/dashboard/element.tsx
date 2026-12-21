@@ -99,7 +99,8 @@ export function ExtraElement({ id, children }: { id: string; children: ReactNode
   }, [lostFocus, focusTitle]);
   return (
     <div ref={root} className="contents" data-dashboard-element={id}>
-      {children}
+      {/* A throwing extra hides itself (the registry's « hides on error »); it must not take the dashboard down. */}
+      <ElementBoundary onError={() => console.warn(`dashboard: element ${id} failed`)}>{children}</ElementBoundary>
     </div>
   );
 }
