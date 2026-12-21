@@ -52,7 +52,8 @@ crate's serde settings. Back keeps it consistent with existing bindings. Front r
 | `ref_deactivate` (`refDeactivate`) | `id: string, active: boolean` | `RefValue` |
 | `ref_delete` (`refDelete`) | `id: string` | `null` |
 
-All six are granted in `capabilities/main.json` for now (the settings window does not exist yet).
+All six are granted in `capabilities/settings.json` (moved from `main.json` by #44). The main window reads a list through
+the `main__ref_list` wrapper (`mainRefList`), granted in `capabilities/main.json`.
 
 ## Errors
 
