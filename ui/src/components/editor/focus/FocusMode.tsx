@@ -12,6 +12,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { type Ref, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { NAV_IDS } from "@/app/nav";
 import { chordOf, type ShortcutId, useShortcutHandler, useSuppressedShortcuts } from "@/app/shortcuts";
+import type { FocusFullscreenState } from "@/bindings";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
 import { ICON, ICON_BUTTON } from "@/lib/controlClasses";
@@ -46,8 +47,6 @@ const NOTICE_SELECTOR = ".harvey-autosave-notice, .harvey-notice p";
  */
 export const FULLSCREEN_SETTLE_TIMEOUT_MS = 2000;
 
-type FullscreenReply = { fullscreen: boolean; transition: boolean };
-
 /** Requests of this window, chained so they reach Rust in the order the user toggled (async commands do not). */
 let lastRequest: Promise<unknown> = Promise.resolve();
 
@@ -56,18 +55,12 @@ let lastRequest: Promise<unknown> = Promise.resolve();
  * leaves the in-window layout as the whole mode (fallback); only the error kind is logged. Returns the state the
  * window is in or heading to and whether the call started a transition, `null` on failure.
  */
-function requestNativeFullscreen(enter: boolean): Promise<FullscreenReply | null> {
+function requestNativeFullscreen(enter: boolean): Promise<FocusFullscreenState | null> {
   const request = lastRequest.then(() =>
-    unwrap(commands.windowFocusFullscreen(enter)).then(
-      (data): FullscreenReply => {
-        const { fullscreen, transition } = data as { fullscreen: boolean; transition?: boolean };
-        return { fullscreen, transition: transition ?? false };
-      },
-      (error: unknown) => {
-        console.warn(`window_focus_fullscreen: ${error instanceof IpcError ? error.error.kind : "internal"}`);
-        return null;
-      },
-    ),
+    unwrap(commands.windowFocusFullscreen(enter)).catch((error: unknown) => {
+      console.warn(`window_focus_fullscreen: ${error instanceof IpcError ? error.error.kind : "internal"}`);
+      return null;
+    }),
   );
   lastRequest = request;
   return request;

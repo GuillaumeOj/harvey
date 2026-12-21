@@ -29,11 +29,11 @@ const ON = "Mode concentration activé. Appuyez sur Échap pour quitter.";
 const OFF = "Mode concentration désactivé.";
 
 let fullscreenCalls: boolean[] = [];
-let fullscreenReply: (enter: boolean) => unknown = (enter) => ({ fullscreen: enter });
+let fullscreenReply: (enter: boolean) => unknown = (enter) => ({ fullscreen: enter, transition: false });
 
 beforeEach(() => {
   fullscreenCalls = [];
-  fullscreenReply = (enter) => ({ fullscreen: enter });
+  fullscreenReply = (enter) => ({ fullscreen: enter, transition: false });
   mockIPC(
     (cmd, args) => {
       if (cmd === "window_focus_fullscreen") {
