@@ -11,6 +11,9 @@ export const dashboardQuery = queryOptions<Dashboard, IpcError>({
   queryFn: () => unwrap(commands.dashboardGet()),
 });
 
+/** True when the payload describes another day than today (it was fetched before a midnight). */
+const isStaleDay = (today: string | undefined) => today !== undefined && today !== todayLocalDate();
+
 /**
  * Window `focus` (and the page becoming visible again) → invalidate `["dashboard"]`. TanStack's focus manager only
  * listens to `visibilitychange`, which a Tauri window switch does not fire, and the global `refetchOnWindowFocus` is
@@ -20,8 +23,7 @@ export function useDashboardFocusRefresh(today: string | undefined): void {
   const client = useQueryClient();
   useEffect(() => {
     const onFocus = () => {
-      const stale = today !== undefined && today !== todayLocalDate();
-      void client.invalidateQueries({ queryKey: DASHBOARD_KEY }, { cancelRefetch: stale });
+      void client.invalidateQueries({ queryKey: DASHBOARD_KEY }, { cancelRefetch: isStaleDay(today) });
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") onFocus();
@@ -54,7 +56,7 @@ export function useMidnightRefresh(today: string | undefined): void {
   useEffect(() => {
     if (today === undefined) return;
     const check = setInterval(() => {
-      if (today !== todayLocalDate()) void client.invalidateQueries({ queryKey: DASHBOARD_KEY });
+      if (isStaleDay(today)) void client.invalidateQueries({ queryKey: DASHBOARD_KEY });
     }, DAY_CHECK_MS);
     return () => clearInterval(check);
   }, [client, today]);

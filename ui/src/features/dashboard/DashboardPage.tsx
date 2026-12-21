@@ -9,7 +9,7 @@ import { KpisRegion } from "./chrome/KpiBand";
 import { StatusRegion } from "./chrome/StatusChips";
 import { RetryButton } from "./chrome/shared";
 import { TimeRegion } from "./chrome/TimeStrip";
-import { DashboardContext, type DashboardContextValue, useFocusWithin } from "./element";
+import { DashboardContext, type DashboardContextValue, useLostFocus } from "./element";
 import { dashboardQuery, formatDashboardDate, useDashboardFocusRefresh, useMidnightRefresh } from "./query";
 import { groupByRegion, useDashboardDefs } from "./registry";
 import "./cards";
@@ -48,7 +48,7 @@ export function DashboardPage() {
   const regions = useMemo(() => groupByRegion(defs), [defs]);
   const title = useRef<HTMLHeadingElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const focus = useFocusWithin(box);
+  const lostFocus = useLostFocus(box);
 
   useDashboardFocusRefresh(data?.today);
   useMidnightRefresh(data?.today);
@@ -69,29 +69,20 @@ export function DashboardPage() {
 
   // A focused element that disappeared (the banner leaving, a section turning `None`): focus goes to the `h1` (§13).
   useLayoutEffect(() => {
-    const active = document.activeElement;
-    if (focus.inside.current && (active === null || active === document.body)) focusTitle();
+    if (lostFocus()) focusTitle();
   });
 
   // The page error is sticky: a background refetch (focus, midnight, `entity_changed`) of a query with no data puts
   // it back to `pending` and drops its error, yet the block stays up and is announced once. Only its own
-  // « Réessayer » brings the first-load skeletons back; data, when it lands, clears it.
+  // « Réessayer » brings the first-load skeletons back.
   const [reloading, setReloading] = useState(false);
-  const [firstLoadError, setFirstLoadError] = useState<IpcError | null>(null);
-  if (data === undefined && query.error !== null && !reloading && query.error !== firstLoadError) {
-    setFirstLoadError(query.error);
-  }
-  if (data !== undefined && firstLoadError !== null) setFirstLoadError(null);
-  const pageError = data === undefined && firstLoadError !== null && !reloading;
+  const [lastError, setLastError] = useState<IpcError | null>(null);
+  if (query.error !== null && query.error !== lastError) setLastError(query.error);
+  const pageError = data === undefined && lastError !== null && !reloading;
 
   return (
     <div className="p-6">
-      <div
-        ref={box}
-        className="@container"
-        aria-busy={(data === undefined && !pageError) || undefined}
-        {...focus.handlers}
-      >
+      <div ref={box} className="@container" aria-busy={(data === undefined && !pageError) || undefined}>
         <DashboardContext value={ctx}>
           <div className="mx-auto flex w-full max-w-[82.5rem] flex-col gap-6">
             <div className="flex flex-col gap-3">
@@ -110,7 +101,7 @@ export function DashboardPage() {
             </div>
             {pageError ? (
               <PageError
-                error={firstLoadError}
+                error={lastError}
                 onRetry={() => {
                   focusTitle();
                   setReloading(true);
