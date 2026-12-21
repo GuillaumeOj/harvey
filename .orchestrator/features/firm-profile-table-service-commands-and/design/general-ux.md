@@ -78,7 +78,9 @@ Ces trois numéros sont vérifiés ensemble : le SIRET et …
 - **Widths** *(proposal for ui)*: name, address, complement full width; barreau 240 px; postal code 128 px + 12 px gap
   + city flexible (min 160 px); country 240 px; SIREN 160 px; SIRET 224 px; TVA 224 px. At 392 px the card interior is
   360 px: postal code 112 px, city the rest; widths above 360 px clamp to 100 %. Postal code and city are two
-  fields side by side with two labels; below 360 px of interior (larger text) they stack.
+  fields side by side with two labels; they stack only when the interior cannot hold postal code + gap + the
+  160 px city minimum (112 + 12 + 160 = 284 px), so they stay side by side at the 640 minimum (336 px interior) and
+  stack at larger text. *(Changed by `ui`; it was « below 360 px », which would stack them at 640.)*
 - **Country:** #41 read-only field (no border, muted fill, focusable, `aria-readonly`), value « France ». It is a real
   tab stop (read-only controls are focusable, and VoiceOver reads it).
 - **« Enregistré »:** on the **label line, right-aligned** in the field's width (`check` 14 px in `--statut-succes`

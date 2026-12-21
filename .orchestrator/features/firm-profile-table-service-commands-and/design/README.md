@@ -92,9 +92,8 @@ The spacing steps 1/2/3/4/6/8 are 4/8/12/16/24/32 px. Type uses the brand utilit
 2. **The onboarding h1 is Inter `titre-page`**, not Newsreader. The other shell page titles are Inter `titre-page`,
    and Newsreader is kept for note content.
 3. **At 640 the card interior is 336 px**, so postal code and city stay side by side (the city still has ≥ 160 px).
-   They stack only when the interior cannot hold postal code + gap + the 160 px city minimum (112 + 12 + 160 =
-   284 px), which in practice means larger text (09a/09b). This replaces the « below 360 px » rule of
-   `general-ux.md` §2, which would stack them at 640.
+   They stack under a 284 px interior (112 + 12 + 160), which in practice means larger text (09a/09b).
+   `general-ux.md` §2 is updated to match; it said « below 360 px », which would stack them at 640.
 4. **The larger-text frames are an approximation**: content laid out at the logical width and scaled ×1.5 / ×2, so
    stroke weights and paddings scale too. At 200 % long labels can break inside a word (« intracommunaut-aire »). In
    the app that is the browser's line breaking: add `hyphens-auto` on labels (with `lang="fr"`).
@@ -112,9 +111,8 @@ light and dark values. Disabled controls (maintenance, 50 % opacity) are exempt 
 | Pair | Min | Light | Dark |
 |---|---|---|---|
 | Label, value (`texte-principal`) on card | 4.5:1 | 16.68:1 ✓ | 13.56:1 ✓ |
-| Help, description (`texte-secondaire`) on card | 4.5:1 | 6.64:1 ✓ | 6.50:1 ✓ |
+| Help, description, placeholder, « Enregistré » text (`texte-secondaire`) on card or control (same fill) | 4.5:1 | 6.64:1 ✓ | 6.50:1 ✓ |
 | Intro, group title (`texte-secondaire`) on window (`surface-fond`) | 4.5:1 | 5.94:1 ✓ | 7.08:1 ✓ |
-| Placeholder (`texte-secondaire`) on control | 4.5:1 | 6.64:1 ✓ | 6.50:1 ✓ |
 | Value on hovered control (`surface-survol`) | 4.5:1 | 11.90:1 ✓ | 12.58:1 ✓ |
 | Read-only value (Pays) on `surface-barre-laterale` | 4.5:1 | 13.42:1 ✓ | 14.77:1 ✓ |
 | Error text (`statut-erreur`) on card | 4.5:1 | 6.25:1 ✓ | 7.35:1 ✓ |
@@ -122,7 +120,6 @@ light and dark values. Disabled controls (maintenance, 50 % opacity) are exempt 
 | Control border (`surface-bordure-controle`) against card | 3:1 | 3.89:1 ✓ | 4.26:1 ✓ |
 | Focus ring (`marque-accent`) against card | 3:1 | 5.89:1 ✓ | 7.71:1 ✓ |
 | « Enregistré » check (`statut-succes`) on card | 3:1 | 5.56:1 ✓ | 7.90:1 ✓ |
-| « Enregistré » text (`texte-secondaire`) on card | 4.5:1 | 6.64:1 ✓ | 6.50:1 ✓ |
 | Conflict message (`texte-principal`) on `statut-attention-fond` | 4.5:1 | 13.96:1 ✓ | 12.18:1 ✓ |
 | Conflict detail (`texte-secondaire`) on `statut-attention-fond` | 4.5:1 | 5.56:1 ✓ | 5.84:1 ✓ |
 | « Enregistrer ma saisie » (`marque-primaire`) on `statut-attention-fond` | 4.5:1 | 8.54:1 ✓ | 6.64:1 ✓ |
