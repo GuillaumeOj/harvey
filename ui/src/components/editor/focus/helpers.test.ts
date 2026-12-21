@@ -29,6 +29,23 @@ describe("escapeLeavesFocus", () => {
     expect(escapeLeavesFocus(prevented, layer)).toBe(false);
   });
 
+  it("ignores an overlay left open inside the inert shell, which nothing can close", () => {
+    const shell = document.createElement("aside");
+    shell.setAttribute("inert", "");
+    const stuck = document.createElement("div");
+    stuck.setAttribute("role", "listbox");
+    shell.append(stuck);
+    const layer = document.createElement("div");
+    const inside = document.createElement("p");
+    layer.append(inside);
+    document.body.append(shell, layer);
+    expect(escapeLeavesFocus(escapeKey(inside), layer)).toBe(true);
+    const live = document.createElement("div");
+    live.setAttribute("role", "menu");
+    document.body.append(live);
+    expect(escapeLeavesFocus(escapeKey(inside), layer)).toBe(false);
+  });
+
   it("names every editor overlay that takes Échap first", () => {
     for (const selector of [".harvey-menu", ".harvey-link-popover", "[data-harvey-toolbar]", '[role="menu"]'])
       expect(OVERLAY_SELECTOR).toContain(selector);

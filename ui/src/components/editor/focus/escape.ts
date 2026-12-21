@@ -31,5 +31,7 @@ export function escapeLeavesFocus(event: KeyboardEvent, layer: HTMLElement): boo
   const doc = layer.ownerDocument;
   // After BlockNote's `Escape` blurred the editor the focus is on the body, which is still "in" the layer for the user.
   const inLayer = layer.contains(target) || target === doc.body || target === doc.documentElement;
-  return inLayer && doc.querySelector(OVERLAY_SELECTOR) === null;
+  if (!inLayer) return false;
+  // An overlay inside the inert shell cannot take the key, nor be closed by the user: it must not block the exit.
+  return !Array.from(doc.querySelectorAll(OVERLAY_SELECTOR)).some((overlay) => overlay.closest("[inert]") === null);
 }
