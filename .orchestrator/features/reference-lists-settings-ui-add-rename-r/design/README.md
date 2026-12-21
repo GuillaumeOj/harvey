@@ -1,12 +1,12 @@
-# Listes de référence: frames, token map and contrast (#44, T-715)
+# Listes de choix (reference lists): frames, token map and contrast (#44, T-715)
 
-Hi-fi frames for the « Listes de référence » settings section, built from
+Hi-fi frames for the « Listes de choix » settings section (section id `reference_lists`), built from
 [`reference-lists-ux.md`](reference-lists-ux.md) and the feature's `ux-brief.md`. Every frame exists in light and dark mode;
 the dark copy is the same frame switched to the `Harvey · Couleurs` dark mode, so the two never drift apart.
 
 ## Source file
 
-- **Harvey.figcraft** (shared Google Drive file), page **`Settings · Listes de référence`** (page id 61941): 43 frames,
+- **Harvey.figcraft** (shared Google Drive file), page **`Settings · Listes de choix`** (page id 61941, formerly « Settings · Listes de référence »): 43 frames,
   each light frame with its dark twin 100 px to its right, stacked top to bottom in the order of the table below.
 - **Masters**: page `Components`, section **`Reference lists (#44)`**. The new Lucide icons (`grip-vertical`, `star`,
   `lock`, `trash-2`, `ellipsis`) sit in `Icons · Lucide` with the others. No other page was touched.
@@ -31,11 +31,11 @@ and exported at @3x and @4x, so they show the real 760 × 540 window at that tex
 | `reference-lists-22-payment-method-{light,dark}.png` | Moyens de paiement · read-only code · whole section | @2x |
 | `reference-lists-23-other-list-{light,dark}.png` | Activités · no badge, no code; in-use values show « Valeur utilisée » · whole section | @2x |
 | `reference-lists-01-row-default-{light,dark}.png` | Row · default value ★ · delete disabled, reason as tooltip (focus) | @2x |
-| `reference-lists-02-row-semantic-{light,dark}.png` | Row · sens système (lock badge) · delete disabled with its reason (hover) | @2x |
+| `reference-lists-02-row-semantic-{light,dark}.png` | Row · « Équivaut à » (lock badge) · delete disabled with its reason (hover) | @2x |
 | `reference-lists-03-row-computed-{light,dark}.png` | Row · computed status hint (second line, info 12) + badge tooltip | @2x |
 | `reference-lists-04-row-deactivated-{light,dark}.png` | Row · deactivated (texte-secondaire, « Désactivée », ★ disabled) | @2x |
 | `reference-lists-05-row-in-use-{light,dark}.png` | Row · in use: info « Valeur utilisée » replaces the trash, popover open | @2x |
-| `reference-lists-06-row-last-active-{light,dark}.png` | Row · last active value of its sens · switch disabled, reason | @2x |
+| `reference-lists-06-row-last-active-{light,dark}.png` | Row · last active value of its équivalence · switch disabled, reason | @2x |
 | `reference-lists-07a-rename-open-{light,dark}.png` | Inline rename · field open, text selected (↩ saves, Échap cancels) | @2x |
 | `reference-lists-07b-rename-saving-{light,dark}.png` | Inline rename · saving (field read-only, aria-busy, no spinner) | @2x |
 | `reference-lists-07c-rename-saved-{light,dark}.png` | Inline rename · saved: « Enregistré » 2 s on the second line | @2x |
@@ -51,7 +51,7 @@ and exported at @3x and @4x, so they show the real 760 × 540 window at that tex
 | `reference-lists-12b-text-200-{light,dark}.png` | Larger text 200 % · 760 × 540 window drawn at logical px (÷2) · stacked rows | @4x (logical 380 × 270) |
 | `reference-lists-13a-notice-reorder-mismatch-{light,dark}.png` | List notice · reorder mismatch (list rolled back and reloaded) | @2x |
 | `reference-lists-13b-notice-not-found-{light,dark}.png` | List notice · value deleted in another window | @2x |
-| `reference-lists-14a-add-status-{light,dark}.png` | Add a value · status list · « Sens système » select open (preselected on the default's sens) | @2x |
+| `reference-lists-14a-add-status-{light,dark}.png` | Add a value · status list · « Équivaut à » select open (preselected on the default's équivalence) | @2x |
 | `reference-lists-14b-add-practice-area-{light,dark}.png` | Add a value · Domaines d’activité · code field (uppercased as typed) + help | @2x |
 | `reference-lists-14c-add-compact-{light,dark}.png` | Add a value · compact (640) · stacked add row | @2x |
 | `reference-lists-15a-delete-dialog-{light,dark}.png` | Delete · confirmation (alertdialog, focus on Annuler) | @2x |
@@ -70,6 +70,25 @@ Data is the seed (`crates/harvey-core/src/reference/seed.rs`): seed colours wher
 rotation by position (bordeaux, rouille, ocre, olive, sauge, pin, ardoise, indigo, prune, taupe). In-use flags are
 made up for the frames.
 
+## Copy revision (#330, task 727)
+
+The frames carry the copy of §0 of [`reference-lists-ux.md`](reference-lists-ux.md); only strings changed, no layout.
+
+| Where | Now reads | Key |
+|-------|-----------|-----|
+| Sidebar item (also on the #42 `Settings window` and #43 `Settings · Général` pages, 62 labels) and `h1` | « Listes de choix » | `settings.section.reference_lists` |
+| Section intro | « Renommez, recolorez et réordonnez vos valeurs. Un cadenas signale une valeur sur laquelle Harvey s’appuie : vous pouvez la renommer ou la désactiver, mais pas la supprimer. » | `ref.intro` |
+| Column header, add-row select | « Équivaut à » | `ref.col.semantic`, `ref.add.semantic` |
+| Badge tooltip (frame 03) | « Harvey traite cette valeur comme « Payée ». Cette équivalence ne peut pas être modifiée. » | `ref.semantic.badge_tip` |
+| Disabled delete reason (02, 15d, Row menu, master tooltip) | « Harvey s’appuie sur cette valeur : vous pouvez la renommer ou la désactiver, mais pas la supprimer. » | `ref.delete.disabled_semantic` |
+| Last active reason (06) | « C’est la seule valeur active qui équivaut à « Converti ». Activez-en une autre d’abord. » | `ref.active.disabled_last` |
+| Add-row help, status lists | « Cette équivalence ne pourra plus être modifiée. » | `ref.add.semantic_help` |
+| Practice areas: description, add-row code help | « Les domaines de droit de vos dossiers. Code facultatif, utilisable dans la numérotation. » / « Code court facultatif, utilisable dans la numérotation des dossiers (Réglages › Numérotation). 1 à 10 lettres majuscules ou chiffres. » | `ref.list.practice_area.description`, `ref.add.code_help` |
+| Row error master (last active) | « Une valeur au moins doit rester active pour cette équivalence. Activez-en une autre d’abord. » | `validation.ref.semantic_last_active` |
+
+`ref.code.help` (new) describes the inline and add-row code fields (`aria-describedby`); it has no visible text in the
+frames. The generic `Settings / Sidebar item` master on Components keeps its sample label.
+
 ## Masters (`Components › Reference lists (#44)`)
 
 | Master | Variants | Notes |
@@ -84,7 +103,7 @@ made up for the frames.
 | `Ref / Default star` | off, off-hover, off-focus, off-disabled, on, on-focus, on-disabled | `star` 16; on = filled `marque-primaire`. |
 | `Ref / Row action` | Icon trash-2 / info / ellipsis × rest / hover / focus / disabled | Ghost 28. |
 | `Ref / Switch cell` | Value on / off × rest / focus / disabled | #42 Toggle 32 × 18 in a 48 cell. |
-| `Control / Select 36` | rest, hover, focus, open, disabled | The chooser trigger and the « Sens système » select. |
+| `Control / Select 36` | rest, hover, focus, open, disabled | The chooser trigger and the « Équivaut à » select. |
 | `Menu / Option`, `Menu / Item` | Option rest / highlighted / selected / selected+highlighted; Item default / destructive / note × rest / highlighted / disabled (with reason line) | Select listbox and compact ⋯ menu. |
 | `Tooltip / Multiline` | | 248 max, the #41 tooltip with wrapping text. |
 | `Ref / Colour popover`, `Ref / In-use popover`, `Ref / Row menu`, `Ref / Delete dialog` | Row menu: semantic / default / in-use / deactivated; dialog: default / busy / error-in-use | Overlays, `shadow-flottant`. |
@@ -100,7 +119,7 @@ Type utilities are the brand ones (`brand/generated/tokens.css`): `corps` (14/20
 | Element | Token / class |
 |---------|---------------|
 | Window background, content header | `bg-background` (`--surface-fond`) |
-| h1 « Listes de référence » | `titre-carte` `text-foreground` (as #42 / #43) |
+| h1 « Listes de choix » | `titre-carte` `text-foreground` (as #42 / #43) |
 | Section intro, list description | `corps` `text-texte-secondaire` |
 | « Liste » label | `libelle` `text-foreground` |
 | Chooser trigger | `Select` (h 36, `border-input`, `bg-surface-surface`, `rounded-moyen`); menu `bg-popover` `shadow-flottant`, group headings `legende` uppercase `text-texte-secondaire`, selected option `bg-marque-primaire-teinte text-marque-primaire-teinte-texte` + `check` |
@@ -150,12 +169,12 @@ Type utilities are the brand ones (`brand/generated/tokens.css`): `corps` (14/20
 6. **The header row has no visible text** over ★ and the actions (visually hidden column headers).
 7. **The handle is never faded**: rest `texte-secondaire` (6.6:1), row hover `foreground`. The 60 % idea fails 1.4.11
    in light (2.69:1).
-8. **Delete flows are drawn on Activités**: in status lists every value has a sens système, so every trash is disabled
+8. **Delete flows are drawn on Activités**: in status lists every value has an équivalence (« Équivaut à »), so every trash is disabled
    there (frame 02). The dialog copy reads « Supprimer « Négociation » ? » / liste « Activités ».
 9. **Add row in two lines** (fields, then help + buttons) at full width too, since the help sentence doesn't fit
    beside the buttons in 488 px.
-10. Lead decision applied: the « Statut calculé automatiquement » hint is keyed on the sens (decision 11), so
-    Contestée and Irrécouvrable (sens `issued`) show it too (frame 20).
+10. Lead decision applied: the « Statut calculé automatiquement » hint is keyed on the équivalence (decision 11), so
+    Contestée and Irrécouvrable (équivalence `issued`) show it too (frame 20).
 
 ## Contrast (WCAG 2.2 AA)
 
