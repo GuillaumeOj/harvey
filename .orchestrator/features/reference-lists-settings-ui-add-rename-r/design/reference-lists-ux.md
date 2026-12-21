@@ -20,7 +20,7 @@ The tables below show normal spaces. Vouvoiement, no exclamation mark.
 | D4 | The table is a **`role="grid"` with one tab stop**; ↑ / ↓ move between rows, ← / → between the cells of a row. | A 19-row list with six controls per row is 100+ tab stops with one stop per control. One stop per grid is the Mac list / table convention and keeps Tab useful to reach « Ajouter une valeur ». |
 | D5 | **Activation is a switch** (« Actif »), not a row-menu item, at full width. | The state is shown and changed in one place; a switch is how #42 shows booleans. |
 | D6 | **Delete is a visible trash icon button at full width** (a menu item in compact), with the reason as a tooltip when disabled. | A disabled control inside a closed menu cannot explain itself before it is opened; at full width there is room for the icon. |
-| D7 | **One breakpoint**: the table switches to the *compact* layout when the **table width is under 30 rem** (480 px at 100 % text). | A single container rule (rem, so it also fires at 150 % / 200 % text) is cheaper to build and test than per-column folding, and 480 px is where the label column falls under 14 rem. |
+| D7 | **One breakpoint**: the table switches to the *compact* layout when the **table width is under 33 rem** (528 px at 100 % text). | A single container rule (rem, so it also fires at 150 % / 200 % text) is cheaper to build and test than per-column folding. 528 px is where a status row keeps a 10 rem label next to the widest badge (24 px row padding + 168 px fixed cells + 152 px badge + 6 gaps of 4 px = 368 px, plus 160 px of label), so the 536 px column of the 760 px default stays full. |
 | D8 | **Computed-status hint is a visible second line** under the label, with an `info` icon (not a tooltip). | Hover-only text is invisible to keyboard and touch users; the line only exists on 7 values. |
 | D9 | **Colours have accessible names and a visible name for the focused swatch** (a caption line in the popover), not a name on every swatch. | Ten names would not fit in a 5 × 2 popover; the caption gives keyboard and colour-blind users the name of the colour they are on, and the colour is never the only carrier on the row (the label is). |
 | D10 | **In-use value**: the trash is replaced by an `info` button « Valeur utilisée » (popover with a « Désactiver » button), and the compact menu drops « Supprimer… » for a muted note. | The switch already deactivates; a second « Désactiver » control beside it would be a duplicate. The popover carries the explanation spec decision 9 asks for and the action in one place. |
@@ -85,7 +85,7 @@ Les étapes d’un prospect, de la première prise de contact à la décision.  
 
 ### 3.1 Per list kind
 
-Left to right, full layout (table ≥ 30 rem, at 536 px the label column keeps ≥ 11 rem):
+Left to right, full layout (table ≥ 33 rem; at 536 px the label column keeps ≥ 10.5 rem):
 
 | Cell | Width | All lists | Status lists | `practice_area` | `payment_method` |
 |------|-------|-----------|--------------|-----------------|------------------|
@@ -98,8 +98,9 @@ Left to right, full layout (table ≥ 30 rem, at 536 px the label column keeps �
 | 6 Actif switch | 44 px | ✓ | ✓ | ✓ | ✓ |
 | 7 Delete (trash / info if in use) | 32 px | ✓ | ✓ | ✓ | ✓ |
 
-At 536 px a status row spends 28 + 32 + 32 + 44 + 32 = 168 px on fixed cells plus the badge (≤ 152 px) and 7 gaps
-of 4 px: the label keeps about 188 px. `practice_area` and `payment_method` need no badge column, the 6 rem code column
+At 536 px a status row spends 24 px of padding (2 × 12), 28 + 32 + 44 + 32 + 32 = 168 px on fixed cells (handle, chip, ★,
+switch, trash), the badge (≤ 152 px) and 6 gaps of 4 px: the label keeps about 168 px (10.5 rem) next to the widest badge,
+more with a short one. `practice_area` and `payment_method` need no badge column, the 6 rem code column
 replaces it.
 
 Cell details:
@@ -123,8 +124,8 @@ Cell details:
 
 ### 3.2 What folds (compact layout)
 
-Rule D7: the table container is **under 30 rem** wide. At 100 % text that is the
-**640 px minimum (392 px column)** and any window up to about 700 px wide; at **150 % text** the 760 px default (536 px = 22 rem) is already compact; at
+Rule D7: the table container is **under 33 rem** wide. At 100 % text that is the
+**640 px minimum (392 px column)** and any window narrower than the 760 px default (536 px column); at **150 % text** the 760 px default (536 px = 22 rem) is already compact; at
 **200 % text** every size is compact.
 
 In the compact layout:
@@ -158,11 +159,11 @@ holding, in order: the computed hint, « Désactivée ». Row-level errors (§5.
 
 | # | State | What changes | Frame |
 |---|-------|--------------|-------|
-| 1 | **Default** | ★ filled (`--marque-primaire`), `aria-pressed="true"`, `aria-disabled="true"`. The ★ tooltip is « Valeur par défaut de la liste. Pour en changer, choisissez-en une autre. ». **Actif** switch on and disabled-looking (`aria-disabled`, focusable) with the reason « Choisissez d’abord une autre valeur par défaut. ». Trash disabled with the same reason (or, per D16, the semantic reason when the value also has a sens système). | `ref-01-row-default` |
+| 1 | **Default** | ★ filled (`--marque-primaire`), `aria-pressed="true"`, `aria-disabled="true"`. The ★ tooltip is « Valeur par défaut de la liste. Pour en changer, choisissez-en une autre. ». **Actif** switch on and disabled-looking (`aria-disabled`, focusable) with the reason « Choisissez d’abord une autre valeur par défaut. ». Trash disabled with `ref.delete.disabled_default` (« Cette valeur est la valeur par défaut. Choisissez-en d’abord une autre pour pouvoir la supprimer. »), or, per D16, the semantic reason when the value also has a sens système. | `ref-01-row-default` |
 | 2 | **Semantic** (status lists) | Lock + badge (§3.1). Trash disabled, tooltip and description « Cette valeur a un sens système ; vous pouvez la renommer ou la désactiver. ». Label, colour, ★, switch work normally. | `ref-02-row-semantic` |
 | 3 | **Computed status** | Second line: `info` 12 px + « Statut calculé automatiquement » (text-xs secondary). The values: sens système `issued`, `partially_paid`, `paid`, `cancelled` on invoices; `partial`, `received`, `cancelled` on provisions. Rename, colour and reorder stay available. | `ref-03-row-computed` |
 | 4 | **Deactivated** | Label, badge and code switch to `--texte-secondaire` (**not an opacity**: the text stays AA, §8). The dot gets 60 % opacity and the ring stays. Second line « Désactivée ». Switch off. ★ disabled, tooltip « Réactivez cette valeur pour la définir par défaut. ». Delete as usual for its other rules. Reorder, rename and colour still work. | `ref-04-row-deactivated` |
-| 5 | **In use** (`in_use: true`) | Trash replaced by the `info` button « Valeur utilisée » (28 px, `--texte-secondaire`). Its popover (240 px) reads « Cette valeur est utilisée dans vos fiches. Elle ne peut pas être supprimée, mais vous pouvez la désactiver : elle disparaît alors des listes de choix et reste affichée sur les fiches où elle est déjà choisie. » + the button « Désactiver » (or « Réactiver » when already off, hidden when deactivation is disabled by state 1 or 6). Compact: the menu has « Désactiver » and, in place of « Supprimer… », a non-actionable muted line « Valeur utilisée : suppression impossible. ». | `ref-05-row-in-use` |
+| 5 | **In use** (`in_use: true`) | Only when the value has no permanent delete reason (not a sens système, not the default: the server checks them first, `ref.semantic_not_deletable` › `ref.default_not_deletable` › `ref.in_use`, and a disabled trash with that reason stays). Then the trash is replaced by the `info` button « Valeur utilisée » (28 px, `--texte-secondaire`). Its popover (240 px) reads « Cette valeur est utilisée dans vos fiches. Elle ne peut pas être supprimée, mais vous pouvez la désactiver : elle disparaît alors des listes de choix et reste affichée sur les fiches où elle est déjà choisie. » + the button « Désactiver » (or « Réactiver » when already off, hidden when deactivation is disabled by state 1 or 6). Compact: the menu has « Désactiver » and, in place of « Supprimer… », a non-actionable muted line « Valeur utilisée : suppression impossible. ». | `ref-05-row-in-use` |
 | 6 | **Last active of a semantic** | Switch disabled with the reason « C’est la seule valeur active au sens « {sens} ». Activez-en une autre d’abord. » (`{sens}` = the French semantic name). Only status lists. | `ref-06-row-last-active` |
 | 7 | **Inline rename** | See §5.3. Three frames: field open (full text selected), saving (field read-only, `aria-busy`), saved (« Enregistré » 2 s). | `ref-07a/b/c` |
 | 8 | **Colour popover** | See §5.4. | `ref-08-colour-popover` |
@@ -201,7 +202,7 @@ is inert until the response. The optimistic reorder is the exception (§5.6).
   at 10).
 - **Validation**: client-side the same rules as the contract (label 1–100 trimmed; code regex; code unique against the
   loaded list); the first failing field gets focus and its error (§5.8). The server's field errors land under the
-  field of the add row. Nothing is sent while a client rule fails, **except** that the server stays authoritative.
+  field of the add row. Nothing is sent while a client rule fails; the server stays authoritative and its errors are shown the same way.
 - **After a successful add**: the new row appears **at the end**, scrolled into view; the add row **stays open**,
   emptied (label cleared, colour re-preselected as above, semantic kept, code cleared) and **focus returns to the
   label field**, so several values can be added in a row. The new row gets the « Enregistré » mark for 2 s.
@@ -299,6 +300,8 @@ Live region (polite; the format is spec decision 7's example for the move steps)
 | Dropped on its own position | no write, no message beyond the cancel one |
 | Failure (rolled back) | the row error of §5.8 is announced by `role="alert"`; the live region says « Déplacement annulé : la liste n’a pas été modifiée. » (`ref.reorder.failed`) |
 
+A refetch (`entity_changed`) while a row is picked up or dragged updates the cache but never moves the picked row; if the set of ids changed meanwhile, the pick-up is cancelled with the `ref.notice.reorder_mismatch` notice. A refetch while an inline field is open never replaces the typed value.
+
 After a failed or cancelled drop the focus stays on the handle. During a pick-up the row has
 `aria-roledescription="rangée déplaçable"` (key `ref.reorder.roledescription`).
 
@@ -312,7 +315,7 @@ After a failed or cancelled drop the focus stays on the handle. During a pick-up
 - **Duration**: until the user acts on that row again, edits the field, presses `Échap` in the row, or the list is
   refetched with the value changed. The error is not a toast and does not move other rows.
 - **Four frames**: (a) empty label in an open rename, (b) duplicate label on add, (c) invalid code on a practice-area
-  row (`fam!`), (d) duplicate code (the server's `ref.code_taken`).
+  row (only reachable through a server answer: the field refuses characters outside `A–Z0–9` and truncates at 10, so typing cannot produce one; draw the message layout), (d) duplicate code (the server's `ref.code_taken`).
 - **Focus**: a failed save keeps focus in the field (as #43). A failed ★, switch or delete leaves the focus on the
   control that was used.
 - **Rollback**: the control returns to the last confirmed value (★ and switch included).
@@ -443,6 +446,7 @@ not special-case labels.
 | `ref.default.current` | Valeur par défaut de la liste. Pour en changer, choisissez-en une autre. |
 | `ref.default.disabled_inactive` | Réactivez cette valeur pour la définir par défaut. |
 | `ref.active.label` | Actif |
+| `ref.active.aria` | {libellé} : actif |
 | `ref.active.disabled_default` | Choisissez d’abord une autre valeur par défaut. |
 | `ref.active.disabled_last` | C’est la seule valeur active au sens « {sens} ». Activez-en une autre d’abord. |
 | `ref.delete.button` | Supprimer « {libellé} » |
@@ -457,7 +461,7 @@ not special-case labels.
 | `ref.menu.delete` | Supprimer… |
 | `ref.disabled.maintenance` | Indisponible pendant la maintenance. |
 
-Order of precedence for the **delete** reason (D16): maintenance › sens système › default. For **deactivation**:
+Order of precedence for the **delete** reason (D16, the server's own order): maintenance › sens système › default › in use (the in-use `info` button replaces the trash only when none of the first three applies). For **deactivation**:
 maintenance › default › last active of its semantic. The reason text is both the tooltip (hover and focus, full width
 only) and a visually hidden description referenced by `aria-describedby`.
 
@@ -547,7 +551,7 @@ row-level ones are read alone by a screen reader). Existing keys are kept or rew
 | conflict | `conflict.ref.in_use` | row / dialog | Cette valeur est utilisée : elle ne peut pas être supprimée. Désactivez-la pour la retirer des listes de choix. |
 | validation | `validation.ref.in_use` (kept, unchanged) | legacy | Cette valeur est utilisée et ne peut pas être supprimée. |
 | validation | `validation.ref.reorder_mismatch` | notice | La liste a changé dans une autre fenêtre. Elle a été rechargée : refaites votre déplacement. |
-| validation | `validation.ref.wrong_list` (reworded) | row | Cette valeur n’appartient pas à cette liste. La liste a été rechargée. |
+| validation | `validation.ref.wrong_list` (kept, unchanged: the key is shared with the entity forms, where no list is reloaded) | row | Cette valeur n’est pas disponible pour ce champ. |
 | not_found | `error.not_found` (existing « Élément introuvable. ») is **not** used; the ref flow shows `ref.notice.not_found` (§6.8) | notice | see §6.8 |
 | maintenance | `error.maintenance` (existing) is not shown on a row; the #42 banner is | banner | « Maintenance en cours » banner |
 | any other | `error.<kind>` (existing) | row | e.g. `error.storage` « L’enregistrement a échoué. Réessayez. » |
@@ -576,6 +580,7 @@ header row `role="columnheader"`):
 | `Page↑` / `Page↓` | 8 rows up / down. |
 | `↩` | Activates the cell: handle picks up (§5.7); chip opens the popover; label or code opens the inline field; ★ makes default; switch toggles; trash opens the dialog; `⋯` opens the menu; read-only cells do nothing. |
 | `Espace` | As `↩` on a button or switch; on the label / code opens the field too. On the handle picks up. |
+| Inside an inline field | `↑` `↓` `←` `→` `Home` `End` `⌘↑` `⌘↓` `Page↑` `Page↓` belong to the text field (the grid ignores them); only `↩`, `Échap` and `Tab` act on the grid. |
 | `Échap` | Inside an inline field, popover or menu: closes it, focus back on the cell. In the grid at rest: nothing (it never closes the window). |
 | `Tab` / `⇧Tab` | Leaves the grid (in an inline field: commits, as a blur, then continues to the **next / previous cell of the row**; after the last cell it leaves the grid). |
 
@@ -612,9 +617,9 @@ section change (a blur precedes it, as #43).
 | Label / code | button that becomes a text field | « {libellé} » / `ref.label.edit`, `ref.code.edit` |
 | Badge | text, not focusable on its own; the cell is | « Sens système : {sens} » |
 | ★ | button, `aria-pressed` | `ref.default.make`; the current default `ref.default.current` as description |
-| Switch | `role="switch"`, `aria-checked`, `aria-disabled` with `aria-describedby` the reason | « Actif » (the row context is the row's label in the cell) |
+| Switch | `role="switch"`, `aria-checked`, `aria-disabled` with `aria-describedby` the reason | `ref.active.aria` « {libellé} : actif » (the column header text « Actif » is only the visible label) |
 | Trash | button, `aria-describedby` the reason | `ref.delete.button` |
-| Disabled controls | `aria-disabled="true"` (focusable), never the native `disabled`, except in maintenance (still `aria-disabled`, see §5.11) | the reason is always the description |
+| Disabled controls | `aria-disabled="true"` (focusable), never the native `disabled`, maintenance included (§5.11; this differs from #42, where a row control is natively disabled, because a grid cell must stay reachable) | the reason is always the description |
 | Error | `role="alert"`, listed in `aria-describedby` of the field; prefix « Erreur : » (`form.error_prefix`) visually hidden, as the kit | the message |
 | Live region | the #42 window-level `role="status"` | §6.7 |
 | Delete dialog | `role="alertdialog"` (kit §4), `aria-describedby` the body | the title |
@@ -661,7 +666,7 @@ once the add row and the row error strip are drawn and lists them in `design/REA
 |---------|------|
 | Light / dark | Every frame in both. The popover swatches and the dot ring are checked in both (above). |
 | Reduced motion | Drop reflow, row settle, « Enregistré » fade and lift scale are instant (`--duree` → 0). The lifted row keeps its shadow, no scale. |
-| Larger text 150 % / 200 % | Rows, controls and popover use rem and grow. Compact layout from 30 rem (D7), clamp lifted at 200 % (§3.2). The popover keeps 5 × 2 up to 150 % and becomes 2 × 5 at 200 %. |
+| Larger text 150 % / 200 % | Rows, controls and popover use rem and grow. Compact layout from 33 rem (D7), clamp lifted at 200 % (§3.2). The popover keeps 5 × 2 up to 150 % and becomes 2 × 5 at 200 %. |
 | Reduced transparency | No impact (all surfaces opaque). |
 | VoiceOver reading | « Valeurs de la liste « Statuts de prospect », grille, 6 lignes ». On a label cell: « Contacté, bouton » then the description, e.g. « Sens système : En cours ». On a default ★: « Définir « Contacté » comme valeur par défaut, bouton, non enfoncé ». On the current default: « …, enfoncé, estompé » + « Valeur par défaut de la liste… ». |
 
