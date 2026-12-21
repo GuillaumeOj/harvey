@@ -25,4 +25,5 @@ pub const COMMANDS: &[&str] = &[
     "firm_profile_get",
     "firm_profile_update",
     "dashboard_get",
+    "window_focus_fullscreen",
 ];

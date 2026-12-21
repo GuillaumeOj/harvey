@@ -27,7 +27,7 @@ pub fn merge_patch(target: &mut serde_json::Value, patch: &serde_json::Value) {
 }
 
 /// The inline config of the e2e build: the `tauri.e2e.conf.json` overlay, then a `TAURI_CONFIG` given from outside
-/// (it wins, as it does for Tauri, and the identifier guard then judges the result), then, when `ui/dist` is not
+/// (it wins, as it does for Tauri, and the identifier guard then judges the result), then, when `ui/dist-e2e` is not
 /// built, `build.frontendDist` pointing at a placeholder page so `--all-features` checks compile anywhere.
 pub fn e2e_inline_config(
     overlay: &serde_json::Value,
@@ -161,6 +161,15 @@ mod tests {
             effective_identifier(&read("tauri.conf.json"), &inline).as_deref(),
             Some("com.harvey")
         );
+    }
+
+    #[test]
+    fn the_overlay_embeds_the_e2e_ui_build() {
+        let overlay = read("tauri.e2e.conf.json");
+        assert_eq!(overlay["build"]["frontendDist"], "../../ui/dist-e2e");
+        // No placeholder needed: the overlay's own path stays.
+        let inline = e2e_inline_config(&overlay, None, None);
+        assert_eq!(inline["build"]["frontendDist"], "../../ui/dist-e2e");
     }
 
     #[test]

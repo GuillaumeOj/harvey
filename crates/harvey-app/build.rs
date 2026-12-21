@@ -7,9 +7,9 @@ include!("src/e2e_config.rs");
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
-/// Shown by an e2e build made before `bun run --cwd ui build`. No `<h1>Harvey</h1>`, so the smoke spec fails on it.
+/// Shown by an e2e build made before `bun run --cwd ui build --mode e2e`. No `<h1>Harvey</h1>`, so the smoke spec fails on it.
 const PLACEHOLDER_PAGE: &str = "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><title>UI not built\
-</title></head><body><p>UI not built: run <code>bun run --cwd ui build</code>, then rebuild the e2e app.</p></body>\
+</title></head><body><p>UI not built: run <code>bun run --cwd ui build --mode e2e</code>, then rebuild the e2e app.</p></body>\
 </html>\n";
 
 fn main() {
@@ -32,7 +32,7 @@ fn configure_e2e() {
         "tauri.e2e.conf.json",
         "src/e2e_guard.rs",
         "src/e2e_config.rs",
-        "../../ui/dist/index.html",
+        "../../ui/dist-e2e/index.html",
     ] {
         println!(
             "cargo:rerun-if-changed={}",
@@ -45,7 +45,7 @@ fn configure_e2e() {
         serde_json::from_str::<serde_json::Value>(&raw).expect("TAURI_CONFIG is not valid JSON")
     });
     let placeholder =
-        (!manifest_dir.join("../../ui/dist/index.html").is_file()).then(write_placeholder);
+        (!manifest_dir.join("../../ui/dist-e2e/index.html").is_file()).then(write_placeholder);
     let inline = e2e_inline_config(&overlay, external.as_ref(), placeholder.as_deref());
 
     // Tauri's base config is `tauri.conf.json` with `tauri.<target_os>.conf.json` merged over it when that file exists.
@@ -89,7 +89,7 @@ fn write_placeholder() -> String {
     fs::write(dir.join("index.html"), PLACEHOLDER_PAGE)
         .expect("cannot write the placeholder frontend");
     println!(
-        "cargo:warning=ui/dist is not built: this e2e build embeds a placeholder page. Run `bun run --cwd ui build` \
+        "cargo:warning=ui/dist-e2e is not built: this e2e build embeds a placeholder page. Run `bun run --cwd ui build --mode e2e` \
          first for a usable test app."
     );
     dir.to_str().expect("OUT_DIR is not UTF-8").to_owned()
