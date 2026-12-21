@@ -28,7 +28,10 @@ The memory is one flag per window, `enteredByFocus`, decided by the **first** `e
 - Event `focus_fullscreen_changed` (typed, payload `{ fullscreen: boolean }`), emitted to the `main` window each time
   its native full-screen state settles (entered or left, whoever caused it). `core:event:allow-listen` is already
   granted; this is how the UI switches the top bar between the in-full-screen and the traffic-lights layouts without a
-  `core:window:*` permission. It also tells the e2e spec when the transition is over.
+  `core:window:*` permission. It also tells the e2e spec when the transition is over. No event fires when nothing
+  changes (e.g. `enter: true` on a window the user already put in full screen), so the UI takes the `fullscreen` value
+  returned by `enter: true` as the **initial** top-bar layout and lets the events correct it; only the « transition
+  settled » signal must come from the event.
 - Called from another window than `main` → refused by the capability. Window gone / platform error → `AppError`
   (`Internal`); the UI ignores it (fallback layout) and logs only the error kind.
 - The memory is per window and reset when the window closes.
