@@ -246,8 +246,31 @@ bunx lefthook install
   `scripts/sqlfluff.sh fix` + `lint` (migrations), markdownlint-cli2 (Markdown), `scripts/yamllint.sh` (YAML),
   `scripts/swift-format.sh format` + `lint` (Swift), and `bun scripts/deps-exact.ts` when a dependency or toolchain
   file is staged. Formatters re-stage the files they fix; linters block the commit.
-- **pre-push** (parallel): clippy with `-D warnings`, the UI typecheck, `cargo test` with `fake-platform`, and the UI
-  tests.
+- **check** (parallel, on demand): clippy with `-D warnings`, the UI typecheck, `cargo test` with `fake-platform`, and
+  the UI tests. It is not a git hook, so it never runs by itself; run it with `bunx lefthook run check`, before you
+  push or after CI reports a failure.
+
+No hook runs on `git push`: the push stays fast and CI is the gate for clippy, tests and typecheck. To get the checks
+back on push locally, create an untracked `lefthook-local.yml` (git ignores it):
+
+```yaml
+pre-push:
+  parallel: true
+  commands:
+    clippy:
+      run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+    ui-typecheck:
+      run: bun run --cwd ui typecheck
+    rust-test:
+      run: cargo test --workspace --locked --features fake-platform
+    ui-test:
+      run: bun run --cwd ui test
+      env:
+        PERF_BUDGET_FACTOR: "5"
+```
+
+Keep the commands in step with `check` in `lefthook.yml`, then run `bunx lefthook install` again: lefthook only
+wires the git hooks that the merged config defines when it installs.
 
 Generated files are never linted: `brand/generated/`, `ui/src/bindings.ts`, `.sqlx/`, `Package.resolved`,
 `bun.lock`, `Cargo.lock`. `scripts/swift-format.sh` also skips `scripts/fixtures/`: the `Package.swift` test data
