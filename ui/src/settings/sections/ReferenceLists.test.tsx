@@ -271,6 +271,36 @@ describe("Listes de choix: rename", () => {
     await waitFor(() => expect(rowOf("Contacté bis ter").querySelector("[data-cell=semantic]")).toHaveFocus());
   });
 
+  it("an open rename is saved when the section goes away (⌘⇧] to another section)", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderSection();
+    await grid();
+    await user.click(within(rowOf("Contacté")).getByRole("button", { name: "Contacté" }));
+    await user.type(screen.getByRole("textbox", { name: "Nom de la valeur" }), " bis");
+    unmount();
+    await waitFor(() =>
+      expect(backend.writes()).toEqual([
+        { cmd: "ref_update", args: { id: idOf("prospect_status", "Contacté bis"), patch: { label: "Contacté bis" } } },
+      ]),
+    );
+  });
+
+  it("a blur save that answers after another label was opened leaves that field open", async () => {
+    const user = userEvent.setup();
+    renderSection();
+    await grid();
+    const release = backend.hold("ref_update");
+    await user.click(within(rowOf("Contacté")).getByRole("button", { name: "Contacté" }));
+    await user.type(screen.getByRole("textbox", { name: "Nom de la valeur" }), " bis");
+    await user.click(within(rowOf("Converti")).getByRole("button", { name: "Converti" }));
+    const field = screen.getByRole("textbox", { name: "Nom de la valeur" });
+    expect(field).toHaveValue("Converti");
+    release();
+    await waitFor(() => expect(within(rowOf("Contacté bis")).getByText("Enregistré")).toBeInTheDocument());
+    expect(screen.getByRole("textbox", { name: "Nom de la valeur" })).toBe(field);
+    expect(field).toHaveFocus();
+  });
+
   it("a server error that is not the label's stays under the field too; maintenance closes it", async () => {
     const user = userEvent.setup();
     backend.fail("ref_update", { kind: "storage" });
@@ -395,6 +425,18 @@ describe("Listes de choix: default", () => {
       { cmd: "ref_update", args: { id: idOf("prospect_status", "Contacté"), patch: { is_default: true } } },
     ]);
     expect(screen.getAllByRole("button", { pressed: true, name: /comme valeur par défaut/ })).toHaveLength(1);
+  });
+
+  it("the ★ made default from the keyboard keeps the focus", async () => {
+    const user = userEvent.setup();
+    renderSection();
+    await grid();
+    const star = () => within(rowOf("Contacté")).getByRole("button", { name: /comme valeur par défaut/ });
+    star().focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(backend.writes()).toHaveLength(1));
+    await waitFor(() => expect(star()).toHaveAttribute("aria-pressed", "true"));
+    expect(star()).toHaveFocus();
   });
 
   it("rolls both ★ back on failure and shows the row error", async () => {
@@ -525,6 +567,21 @@ describe("Listes de choix: delete", () => {
     expect(labels()).toEqual(["Rendez-vous", "Rédaction", "Négociation"]);
     expect(announced).toContain(fr("« Recherche » supprimée de la liste « Activités »."));
     await waitFor(() => expect(within(rowOf("Rédaction")).getByRole("button", { name: "Rédaction" })).toHaveFocus());
+  });
+
+  it("an add after a delete announces its rank, not its stored position", async () => {
+    const user = userEvent.setup();
+    const { announced } = renderSection();
+    await grid();
+    await chooseList("Activités");
+    await user.click(within(rowOf("Recherche")).getByRole("button", { name: fr("Supprimer « Recherche »") }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Supprimer" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Ajouter une valeur" }));
+    await user.type(screen.getByRole("textbox", { name: "Nom de la valeur" }), "Audience{Enter}");
+    expect(await screen.findByRole("button", { name: "Audience" })).toBeInTheDocument();
+    expect(announced).toContain(fr("« Audience » ajoutée à la liste « Activités », position 4 sur 4."));
   });
 
   it("Annuler closes without deleting", async () => {
@@ -1007,6 +1064,20 @@ describe("Listes de choix: compact layout", () => {
     await user.click(remove);
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(backend.writes()).toEqual([]);
+  });
+
+  it("↓ on ⋯ moves to the next row's ⋯ without opening the menu; ↩ opens it", async () => {
+    const user = userEvent.setup();
+    renderSection();
+    await grid();
+    resize(368);
+    const menuOf = (label: string) => within(rowOf(label)).getByRole("button", { name: fr(`Actions de « ${label} »`) });
+    menuOf("Nouveau").focus();
+    await user.keyboard("{ArrowDown}");
+    expect(menuOf("Contacté")).toHaveFocus();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
   });
 
   it("deactivates and deletes from the menu; an in-use value has a note instead of « Supprimer… »", async () => {

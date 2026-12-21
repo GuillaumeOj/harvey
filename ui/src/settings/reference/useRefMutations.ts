@@ -53,13 +53,16 @@ export function useRefMutations(list: RefList): RefMutations {
           : [...(values ?? []), value],
       );
 
-    /** Runs `call`; on failure puts `previous` back (when given) and refetches if the list changed elsewhere. */
+    /**
+     * Runs `call`; on failure puts `previous` back (when given) and refetches if the list changed elsewhere. A rollback
+     * also refetches: the snapshot predates any other write of the list that succeeded meanwhile.
+     */
     const guarded = async <T>(call: () => Promise<T>, previous?: RefValue[]): Promise<T> => {
       try {
         return await call();
       } catch (err) {
         if (previous) write(previous);
-        if (changedElsewhere(err)) void client.invalidateQueries({ queryKey: key });
+        if (previous || changedElsewhere(err)) void client.invalidateQueries({ queryKey: key });
         throw err;
       }
     };

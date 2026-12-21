@@ -1,16 +1,18 @@
-import type { ReactElement } from "react";
+import { type ReactElement, useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
- * A multiline tooltip on hover and focus (design/README.md « Tooltip »), or the child alone when there is no text.
+ * A multiline tooltip on hover and focus (design/README.md « Tooltip »), shown only while there is a text.
  * The tooltip is a visual aid: the same text is always also the control's accessible name or description.
+ * The trigger is always wrapped the same way, so a reason that comes or goes (★ made default, a switch that becomes the
+ * last active one) never remounts the control and the keyboard focus stays on it.
  */
 export function Tip({ text, children }: { text: string | null | undefined; children: ReactElement }) {
-  if (!text) return children;
+  const [open, setOpen] = useState(false);
   return (
-    <Tooltip>
+    <Tooltip open={Boolean(text) && open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent className="corps max-w-[15.5rem] py-1 font-normal">{text}</TooltipContent>
+      {text && <TooltipContent className="corps max-w-[15.5rem] py-1 font-normal">{text}</TooltipContent>}
     </Tooltip>
   );
 }

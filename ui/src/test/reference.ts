@@ -113,7 +113,8 @@ export function mockRefBackend(lists: Partial<Record<RefList, RefValue[]>>) {
           label: input.label,
           code: input.code,
           color: input.color,
-          position: values.length,
+          // As the service: after the last position (a delete leaves a gap, positions are not ranks).
+          position: values.reduce((max, v) => Math.max(max, v.position + 1), 0),
           semantic: input.semantic,
           is_default: false,
           active: true,
@@ -146,9 +147,6 @@ export function mockRefBackend(lists: Partial<Record<RefList, RefValue[]>>) {
       case "ref_delete": {
         const { value, values } = find(args.id as string);
         values.splice(values.indexOf(value), 1);
-        values.forEach((v, position) => {
-          v.position = position;
-        });
         return null;
       }
       case "maintenance_status":

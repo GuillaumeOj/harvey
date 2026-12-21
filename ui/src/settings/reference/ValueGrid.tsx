@@ -146,10 +146,23 @@ export function ValueGrid({ list, values, compact, maintenance, markMaintenance,
     if (!afterDialog.current) applyFocus();
   });
 
+  // An open field commits before the section or the list goes away (ux §7.2): ⌘⇧] / ⌘⇧[ unmount it with no blur.
+  const mutationsRef = useRef(mutations);
+  mutationsRef.current = mutations;
   useEffect(
     () => () => {
       for (const timers of savedTimers.current.values()) for (const timer of timers) clearTimeout(timer);
       pointerCleanup.current?.();
+      const open = editingRef.current;
+      const value = open && !open.saving ? valuesRef.current.find((v) => v.id === open.id) : undefined;
+      if (!open || !value) return;
+      const text = open.field === "label" ? open.draft.trim() : open.draft;
+      const original = open.field === "label" ? value.label : (value.code ?? "");
+      const problem = open.field === "label" ? labelProblem(text) : codeProblem(text, valuesRef.current, value.id);
+      if (text === original || problem) return;
+      mutationsRef.current
+        .update(value.id, open.field === "label" ? { label: text } : { code: text })
+        .catch(() => undefined);
     },
     [],
   );
@@ -413,10 +426,13 @@ export function ValueGrid({ list, values, compact, maintenance, markMaintenance,
     if (text === original) return close();
     const problem: MessageKey | null = field === "label" ? labelProblem(text) : codeProblem(text, values, value.id);
     if (problem) return setEditing({ ...current, error: t(problem) });
-    setEditing({ ...current, error: null, saving: true });
+    const saving: Editing = { ...current, error: null, saving: true };
+    setEditing(saving);
+    // A blur save may answer after another field was opened (a click on another label): only this edit is closed.
+    const stillOpen = () => editingRef.current === saving;
     mutations.update(value.id, field === "label" ? { label: text } : { code: text }).then(
       (updated) => {
-        close();
+        if (stillOpen()) close();
         showSaved(updated.id);
         onNotice(null);
         announce(t("settings.saved_announce", { label: updated.label }));
@@ -424,10 +440,11 @@ export function ValueGrid({ list, values, compact, maintenance, markMaintenance,
       (err: unknown) => {
         const target = refErrorTarget(err);
         if (target.place === "field" || target.place === "row") {
-          setEditing({ ...current, error: target.message, saving: false });
+          if (stillOpen()) setEditing({ ...current, error: target.message, saving: false });
+          else setRowError(value, target.message);
           return;
         }
-        setEditing(null);
+        if (stillOpen()) setEditing(null);
         placeFailure(value, target);
       },
     );
@@ -626,14 +643,10 @@ export function ValueGrid({ list, values, compact, maintenance, markMaintenance,
             onAdded={(created) => {
               showSaved(created.id);
               onNotice(null);
-              announce(
-                t("ref.announce.added", {
-                  label: created.label,
-                  list: name,
-                  n: created.position + 1,
-                  total: created.position + 1,
-                }),
-              );
+              // The new value is last; its `position` is not its rank (a delete leaves a gap in the positions).
+              const shown = valuesRef.current;
+              const total = shown.some((v) => v.id === created.id) ? shown.length : shown.length + 1;
+              announce(t("ref.announce.added", { label: created.label, list: name, n: total, total }));
               requestAnimationFrame(() =>
                 gridRef.current
                   ?.querySelector(`[data-value-row="${created.id}"]`)

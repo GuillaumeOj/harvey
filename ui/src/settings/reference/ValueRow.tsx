@@ -518,7 +518,9 @@ function RowMenu({
           aria-describedby={maintenance ? `${uid}-m` : undefined}
           onPointerDown={(event) => maintenance && event.preventDefault()}
           onKeyDown={(event) => {
-            if (maintenance && ["Enter", " ", "ArrowDown"].includes(event.key)) event.preventDefault();
+            // `↓` is the grid's next row (ux §7.1), not Radix's « open the menu »; `↩` / `Espace` open it.
+            if (event.key === "ArrowDown" || (maintenance && ["Enter", " "].includes(event.key)))
+              event.preventDefault();
           }}
           className={cn(ICON_CELL, "-my-0.5")}
         >
