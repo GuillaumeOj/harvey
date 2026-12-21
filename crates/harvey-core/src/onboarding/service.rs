@@ -122,6 +122,16 @@ impl OnboardingService {
                         _ => false,
                     };
                     let now = tx.now();
+                    // A step with a `satisfied` check that still fails after its handler ran was passed over, not
+                    // done: it is recorded skipped (what the handler saved stays saved), so it shows on the done
+                    // step and in the reminder. A completed step stays completed (`transition`).
+                    let outcome = if outcome == Outcome::Complete
+                        && !satisfied_after_handler(tx.conn(), steps, step).await?
+                    {
+                        Outcome::Skip
+                    } else {
+                        outcome
+                    };
                     let mut records = shared_get_in(tx.conn(), ONBOARDING_STEPS).await?;
                     transition(steps, &mut records, step, outcome, now);
                     changed |= shared_set_in(tx, ONBOARDING_STEPS, &records).await?;
@@ -173,6 +183,22 @@ impl OnboardingService {
         changed_anything(written)?;
         self.state(ctx, filevault).await
     }
+}
+
+/// Whether `step` passes its `satisfied` check on the data as the handler left it; a step with no check always does.
+async fn satisfied_after_handler(
+    conn: &mut SqliteConnection,
+    steps: &[StepDef],
+    step: OnboardingStep,
+) -> Result<bool, CoreError> {
+    let Some(satisfied) = steps
+        .iter()
+        .find(|d| d.step == step)
+        .and_then(|d| d.satisfied)
+    else {
+        return Ok(true);
+    };
+    Ok(satisfied(&load_snapshot(conn, steps).await?))
 }
 
 fn is_available(steps: &[StepDef], step: OnboardingStep) -> bool {

@@ -149,7 +149,10 @@ mod tests {
             &e.filevault,
             OnboardingStep::FirmProfile,
             &OnboardingPayload::FirmProfile {
-                patch: FirmProfilePatch::default(),
+                patch: FirmProfilePatch {
+                    name: Some("Cabinet".into()),
+                    ..FirmProfilePatch::default()
+                },
                 expected_updated_at: version,
             },
         )
@@ -166,6 +169,8 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(done.mode, OnboardingMode::None);
+        assert!(done.reminder.is_empty());
+        // Nothing typed would have been recorded skipped: that one reminds.
         let dismissed = dismiss_reminder(&e.svc, &e.ctx, &e.filevault)
             .await
             .unwrap();

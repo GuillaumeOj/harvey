@@ -507,19 +507,69 @@ async fn the_firm_step_saves_the_profile_and_completes_in_one_go() {
 }
 
 #[tokio::test]
-async fn an_empty_patch_completes_the_step_without_touching_the_profile() {
+async fn an_empty_patch_records_the_step_skipped_without_touching_the_profile() {
     let e = env().await;
     let version = e.firm_version().await;
     let s = e
         .step(Firm, firm(FirmProfilePatch::default(), version))
         .await;
-    assert_eq!(s.steps[1].state, StepState::Completed);
+    // Nothing typed: the name check still fails, so the step was passed over.
+    assert_eq!(s.steps[1].state, StepState::Skipped);
+    assert!(s.steps[1].needs_attention);
     assert_eq!(s.firm_profile.unwrap().updated_at, version);
     assert_eq!(e.change_count().await, 1);
     // Again, with nothing to change anywhere: nothing written, no error.
     e.step(Firm, firm(FirmProfilePatch::default(), version))
         .await;
     assert_eq!(e.change_count().await, 1);
+}
+
+#[tokio::test]
+async fn an_empty_patch_puts_the_firm_step_in_the_reminder_after_done() {
+    let e = env().await;
+    let version = e.firm_version().await;
+    e.step(Welcome, OnboardingPayload::Complete).await;
+    e.step(Firm, firm(FirmProfilePatch::default(), version))
+        .await;
+    let s = e.step(Done, OnboardingPayload::Complete).await;
+    assert_eq!(s.mode, OnboardingMode::None);
+    assert_eq!(s.steps[1].state, StepState::Skipped);
+    assert_eq!(s.reminder, [Firm]);
+}
+
+#[tokio::test]
+async fn a_patch_without_a_name_saves_its_data_but_records_skipped() {
+    let e = env().await;
+    let version = e.firm_version().await;
+    let patch = FirmProfilePatch {
+        city: Some("Lyon".into()),
+        ..FirmProfilePatch::default()
+    };
+    let s = e.step(Firm, firm(patch, version)).await;
+    assert_eq!(s.steps[1].state, StepState::Skipped);
+    assert!(s.steps[1].needs_attention);
+    assert_eq!(s.firm_profile.unwrap().city.as_deref(), Some("Lyon"));
+}
+
+#[tokio::test]
+async fn a_patch_with_a_name_records_completed() {
+    let e = env().await;
+    let version = e.firm_version().await;
+    let s = e.step(Firm, firm(named("Cabinet"), version)).await;
+    assert_eq!(s.steps[1].state, StepState::Completed);
+    assert!(!s.steps[1].needs_attention);
+}
+
+#[tokio::test]
+async fn a_completed_step_continued_again_with_an_empty_patch_stays_completed() {
+    let e = env().await;
+    let version = e.firm_version().await;
+    let s = e.step(Firm, firm(named("Cabinet"), version)).await;
+    let version = s.firm_profile.unwrap().updated_at;
+    let s = e
+        .step(Firm, firm(FirmProfilePatch::default(), version))
+        .await;
+    assert_eq!(s.steps[1].state, StepState::Completed);
 }
 
 #[tokio::test]
@@ -629,8 +679,7 @@ async fn a_step_skipped_after_the_dismissal_brings_the_reminder_back() {
     let e = env().await;
     e.step(Welcome, OnboardingPayload::Complete).await;
     let version = e.firm_version().await;
-    e.step(Firm, firm(FirmProfilePatch::default(), version))
-        .await;
+    e.step(Firm, firm(named("Cabinet"), version)).await;
     let s = e.step(Done, OnboardingPayload::Complete).await;
     assert!(s.reminder.is_empty());
     e.clock.set(at(10));
