@@ -96,6 +96,7 @@ The fill is drawn as a background box of the chip height, centred on the line, n
 | Hover | `--marque-primaire-teinte-appuye` | `--texte-principal`, underlined (1 px, offset 2) | same | pointer; tooltip |
 | Focused (node selection) | normal fill | same | same | focus ring; tooltip |
 | Archived | `--surface-separateur` | `--texte-secondaire` | `archive`, `--texte-secondaire` | tooltip « Personne · archivé »; still opens |
+| Archived, hover / focused | archived fill (unchanged) | archived label, underlined on hover (1 px, offset 2) | `archive` | pointer + tooltip on hover; focus ring + tooltip when node-selected |
 | Deleted | none | « élément supprimé », italic, `--texte-secondaire` | none | 1 px dashed `--surface-bordure-controle` (dash 3, gap 2); no pointer, no tooltip; still node-selectable |
 | Disabled editor | as normal at 60 % opacity | | | no hover, no open |
 | Long label | | `white-space: nowrap`, ellipsis at the line width | | |
@@ -112,8 +113,11 @@ The fill is drawn as a background box of the chip height, centred on the line, n
 
 The calendar icon is `--texte-secondaire`. Past and future dates look the same (ux decision).
 
-**Tooltip**: fill `--texte-principal`, text `corps` in `--surface-surface`, padding 4 8, `--rayon-petit`,
-`--ombre-flottant`. It sits 6 px above the chip and flips below when there is no room. It is `aria-hidden`.
+**Tooltip**: the UI kit's `TooltipContent` (`ui/src/components/ui/tooltip.tsx`, as #40), with no override:
+`bg-foreground text-background corps-fort min-h-7 px-2 rounded-(--rayon-petit) shadow-flottant`. That is a
+`--texte-principal` fill with `--surface-fond` text, `corps-fort`, at least 28 high, padding-inline 8. It sits 6 px
+above the chip (the kit's `sideOffset`) and flips below when there is no room. It is `aria-hidden`. The `Tooltip`
+master of this section must match it: in the frames it is drawn with `corps` in `--surface-surface`, padding 4 8.
 
 - Mentions show the type: « Personne », « Société », « Dossier », plus « · archivé » when archived.
 - Dates show the long form: « vendredi 27 novembre 2026 ».
@@ -127,14 +131,17 @@ would fall under AA (see Contrast).
 
 ## Focus ring
 
-The same ring as the rest of Harvey and as #50: `box-shadow: 0 0 0 2px var(--surface-surface), 0 0 0 4px var(--marque-accent)`.
-That gives a 2 px `--marque-accent` ring with a 2 px gap in the surface colour. It is used on:
+The same ring as the rest of Harvey (`FOCUS_RING` in `ui/src/lib/controlClasses.ts`) and as #50: a 2 px `--ring`
+(`--marque-accent`) outline with a 2 px offset (`outline-2 outline-offset-2 outline-ring`; in the editor CSS,
+`outline: var(--editor-trait-anneau) solid var(--ring)` with a 2 px `outline-offset`). This is ux's « 2 px ring, 2 px
+offset ». The gap shows whatever is behind the element. It is used on:
 
 - focused chips;
 - focused picker days;
 - picker nav buttons and quick choices (from the UI kit).
 
-An element with no fill of its own (the date chip, a picker day) gets a `--surface-surface` fill while focused. The ring's first shadow then has a surface to sit on, so its 2 px gap never shows the page through it.
+An element with no fill of its own (the date chip, a picker day) gets a `--surface-surface` fill while focused. Its
+label and outline then keep the ratios of the table whatever sits under it (`fond` in a card field included).
 
 Menu rows do not take DOM focus: the focus stays in the text (`aria-activedescendant`). The active row style above is the visual cue.
 
@@ -159,6 +166,12 @@ Menu rows do not take DOM focus: the focus stays in the text (`aria-activedescen
 - Matched letters use weight 500, with no colour or fill.
 - `Menu / Mention row` shows the archived state with the `archive` icon and « archivé » in the trailing slot. The chip
   swaps its type icon for `archive`.
+- Menu hover: the hovered row becomes the active row, with no separate hover style. ux-notes §1 asked for the `/` menu's
+  style, where pointer hover is a `--surface-separateur` fill and only the keyboard moves the active row. ux has to
+  confirm this, because it changes behaviour.
+- Chips in a text selection: ux-notes §8 asked for no selection style of their own. Here they get a 2 px
+  `--marque-selection` outer box-shadow, and the date and deleted chips get a `--surface-surface` fill. With nothing
+  added, the deleted label (4.22 / 4.01) and the outlines (2.48 / 2.63) would fail AA on bare `--marque-selection`.
 
 ## Contrast (WCAG 2.2 AA)
 
@@ -184,14 +197,20 @@ These ratios are computed from the `Harvey · Couleurs` values (Clair / Sombre).
 | non-text | Date chip outline, also inside a selection | surface/bordure-controle | surface/surface | 3.89 | 4.26 | 3 | pass |
 | text | Date chip label, hover | texte/principal | surface/separateur | 13.42 | 12.10 | 4.5 | pass |
 | non-text | Date chip outline, hover | surface/bordure-controle | surface/separateur | 3.13 | 3.80 | 3 | pass |
+| non-text | Date chip calendar icon, also inside a selection and focused | texte/secondaire | surface/surface | 6.64 | 6.50 | 3 | pass |
+| non-text | Date chip calendar icon, hover | texte/secondaire | surface/separateur | 5.34 | 5.80 | 3 | pass |
+| non-text | Compact date chip outline on fond (card field on the page) | surface/bordure-controle | surface/fond | 3.48 | 4.64 | 3 | pass |
+| text | Compact deleted chip label on fond | texte/secondaire | surface/fond | 5.94 | 7.08 | 4.5 | pass |
 | non-text | Focus ring on surface | marque/accent | surface/surface | 5.89 | 7.71 | 3 | pass |
 | non-text | Focus ring on fond (a chip in a card field on the page) | marque/accent | surface/fond | 5.27 | 8.39 | 3 | pass |
-| text | Tooltip text | surface/surface | texte/principal | 16.68 | 13.56 | 4.5 | pass |
+| text | Tooltip text (kit `TooltipContent`) | surface/fond | texte/principal | 14.93 | 14.77 | 4.5 | pass |
 | text | Active row label | texte/principal | marque/accent-teinte | 13.72 | 11.25 | 4.5 | pass |
-| text | Active row subtitle / trailing | texte/secondaire | marque/accent-teinte | 5.46 | 5.39 | 4.5 | pass |
+| text | Active row subtitle / trailing, archived label | texte/secondaire | marque/accent-teinte | 5.46 | 5.39 | 4.5 | pass |
+| non-text | Active row icons (type, archive) | texte/secondaire | marque/accent-teinte | 5.46 | 5.39 | 3 | pass |
 | non-text | Active row 2 px inside border | marque/accent | marque/accent-teinte | 4.84 | 6.39 | 3 | pass |
 | non-text | Active row border vs menu surface | marque/accent | surface/surface | 5.89 | 7.71 | 3 | pass |
 | non-text | Today outline | marque/primaire | surface/surface | 10.20 | 7.40 | 3 | pass |
+| non-text | Today outline, hovered day | marque/primaire | surface/separateur | 8.21 | 6.60 | 3 | pass |
 | text | Selected day number | marque/sur-primaire | marque/primaire | 10.20 | 8.12 | 4.5 | pass |
 | non-text | Selected day fill vs surface | marque/primaire | surface/surface | 10.20 | 7.40 | 3 | pass |
 | text | Hovered day number | texte/principal | surface/separateur | 13.42 | 12.10 | 4.5 | pass |
