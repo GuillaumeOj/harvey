@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { findSpikeModules } from "../scripts/forbid-spike-modules";
 import { buildInputs, forbiddenDirs } from "../vite.config";
-import { findSpikeModules } from "./forbid-spike-modules";
 
 const ui = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const PAGE = ui("e2e-pages/long-note.tsx");
