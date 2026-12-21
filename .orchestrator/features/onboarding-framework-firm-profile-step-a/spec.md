@@ -52,14 +52,16 @@ under `brand/`. I check the design, then you validate it, and only then does the
    Writes go through `SettingsService::update_internal`, so each writes `change_log` (entity `settings`) and the
    poller emits `entity_changed`.
 4. **Transitions.** `pending → completed | skipped`, `skipped → completed`, `completed → completed` (the user went
-   back and continued again). **Skip never downgrades**: skipping a completed step leaves it completed. Completing
+   back and continued again; keeps the first `at`). **Skip never downgrades**: skipping a completed step leaves it
+   completed. `skipped → skipped` is a no-op that keeps the original `at`, so a re-skip after « Masquer » cannot bring
+   the reminder back. Completing
    `done` sets `completed_at` (first time only) and marks every still-pending available step `skipped`, so nothing is
    left pending behind the user.
 5. **Derived view** (`onboarding_state`, computed, never stored):
    - `mode`: `first_run` while `completed_at` is `None`; `new_steps` when it is set and some available step other
      than `done` is pending (only a step added by a later build can be); else `none`.
    - `steps`: the available steps in order, each with its state, its `settings_section` and `needs_attention`
-     (= `skipped` and not `satisfied`).
+     (= `skipped`, has a `settings_section`, and not `satisfied`; so a skipped `welcome` never needs attention).
    - `current`: the first pending available step, else `done`. On a restart mid-flow the user resumes there.
    - `filevault`: `active | inactive | unknown` (decision 10).
    - Per-step data, one optional field per step that needs some (like the dashboard's `DashboardCards`):
@@ -71,7 +73,8 @@ under `brand/`. I check the design, then you validate it, and only then does the
    - `complete` — `welcome` and `done`.
    - `firm_profile { patch: FirmProfilePatch, expected_updated_at }` — `firm_profile` only. It calls
      `SettingsService::firm_profile_update` (same validation, `change_log`, `Conflict { conflict.stale }` as #43),
-     then marks the step completed. An empty patch is a valid « Continuer » with nothing typed (no-op update).
+     then marks the step completed. An empty patch is a valid « Continuer » with nothing typed: it makes **no** `firm_profile_update` call and no
+     stale check (no spurious `Conflict` if Settings edited the profile meanwhile), and only marks the step completed.
    - Later issues add `numbering { preset }`, `backup { … }`, … with their handler.
    - Errors: an unavailable step → `Validation { field: "step", key: "onboarding.step_unavailable" }`; a payload the
      step does not take → `Validation { field: "payload", key: "onboarding.payload_mismatch" }`; the profile's own
@@ -87,6 +90,9 @@ under `brand/`. I check the design, then you validate it, and only then does the
    `firm_profile_update` is **not** added to `main.json`: the capability checker keeps "one command, one file".
 8. **Where it shows (UI).** `ui/src/features/onboarding/`:
    - An `OnboardingGate` under the `StartupGate`, around the router, reads `onboarding_state` once the app is ready.
+     Until the mode is known it renders only the neutral window background (no shell, so the dashboard never flashes
+     under the container, and **no onboarding skeleton**, so a returning user never sees one). The read is local and
+     fast; the onboarding skeleton of `onboarding-ux.md` §2.4 is dropped.
      `first_run` → the full-window onboarding container instead of the shell (no sidebar, no toolbar actions).
      `new_steps` → the one-time « Nouvelles étapes de configuration » prompt (`ux` designs it: a dialog over the app or
      the same container with only the new steps). `none` → the app. A failed `onboarding_state` never blocks: it
@@ -109,14 +115,20 @@ under `brand/`. I check the design, then you validate it, and only then does the
 9. **Persistent reminder** for skipped steps that still need attention: shown in the main window after onboarding
    (`ux` decides where; the dashboard `banner` region or a sidebar footer item are the candidates), light + dark. Each
    entry links to its Settings section. An entry disappears when its step becomes satisfied (the profile got a name
-   in Settings › Général). The user can dismiss the reminder (« Masquer ») with `onboarding_dismiss_reminder`, which
+   in Settings › Général). Host (ux D17): a slim second banner in the dashboard `banner` region, section
+   `onboarding_reminder`, fed by `onboarding_state.reminder` (not by `dashboard_get`). Confirmed framework change in
+   `ui/src/features/dashboard/`: the `banner` region stacks several sections (`order` sorts them), and a registry
+   entry may take its data from its own query hook instead of `select` over the dashboard payload; such an entry has
+   no `DashboardSection` and no `failed` handling (it hides on error). Existing cards and tests stay unchanged. The
+   user can dismiss the reminder (« Masquer ») with `onboarding_dismiss_reminder`, which
    sets `reminder_dismissed_at`; a step skipped later (a new step) brings it back. In M1 only `firm_profile` can
    appear in it.
 10. **FileVault check** in `harvey-app` (`crates/harvey-app/src/filevault.rs`):
     - Real, behind `cfg(all(target_os = "macos", not(feature = "fake-platform")))`: runs `/usr/bin/fdesetup isactive`
       directly (absolute path, no shell, no environment-derived path), with a **2 s timeout** and kill on timeout.
-      Exit 0 → `active`; exit 1 → `inactive`; any other exit, a signal, a spawn error or the timeout → `unknown`.
-      Output is never logged; `unknown` logs `filevault.check_failed` with a reason kind (`spawn`, `timeout`,
+      Exit 0 **and** stdout `true` → `active`; exit 1 **and** stdout `false` → `inactive` (stdout trimmed, read in
+      memory, capped at a few bytes); anything else (other exit, other output, a signal, a spawn error, the timeout)
+      → `unknown`. Output is never logged; `unknown` logs `filevault.check_failed` with a reason kind (`spawn`, `timeout`,
       `exit`) only.
     - The parser sits behind a small command-runner trait so it is unit-tested with a fake runner (active, inactive,
       other exit, spawn error, timeout).

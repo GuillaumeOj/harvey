@@ -16,7 +16,7 @@ export type OnboardingStepInfo = {
   step: OnboardingStep;
   state: StepState;
   settings_section: SettingsSection | null; // where the step lives later; null for welcome / done
-  needs_attention: boolean;                 // skipped and not satisfied meanwhile
+  needs_attention: boolean;                 // skipped, has a settings_section, not satisfied meanwhile
 };
 
 export type OnboardingState = {
@@ -60,12 +60,13 @@ commands.settingsAbout(): Promise<Result<AboutInfo, AppError>>;                 
 | step | accepted payloads | effect |
 |------|-------------------|--------|
 | `welcome` | `complete`, `skip` | state completed / skipped |
-| `firm_profile` | `firm_profile`, `skip` | `firm_profile`: `SettingsService::firm_profile_update(patch, expected_updated_at)`, then completed; empty patch = no-op update, still completed |
+| `firm_profile` | `firm_profile`, `skip` | `firm_profile`: `SettingsService::firm_profile_update(patch, expected_updated_at)`, then completed; empty patch = no profile call, no stale check, just completed |
 | `done` | `complete` | `completed_at` set (first time), every pending available step → skipped, `done` completed |
 | unavailable step | — | `Validation { field: "step", key: "onboarding.step_unavailable" }` |
 
 - A payload not in the row → `Validation { field: "payload", key: "onboarding.payload_mismatch" }`.
-- `skip` on a completed step: no change (skip never downgrades); returns the state.
+- `skip` on a completed step: no change (skip never downgrades); `skip` on a skipped step: no change, original `at`
+  kept. Both return the state.
 - Profile errors pass through: `Validation { field: <profile field>, key: "firm.*" }`, `Conflict { key: "conflict.stale" }`.
   The step state is then unchanged.
 - Other errors: `PermissionDenied { resource: "settings" }` (not the app; unreachable from the UI), `Maintenance`,
@@ -106,5 +107,5 @@ UI:
 
 ## FileVault
 
-`fdesetup isactive`: exit 0 → `active`, exit 1 → `inactive`, other exit / signal / spawn error / 2 s timeout →
-`unknown`. Cached 60 s. Fake: `HARVEY_FAKE_FILEVAULT=active|inactive|unknown` (default `active`).
+`fdesetup isactive`: exit 0 + stdout `true` → `active`, exit 1 + stdout `false` → `inactive`; any other exit or
+output, signal, spawn error, 2 s timeout → `unknown`. Cached 60 s. Fake: `HARVEY_FAKE_FILEVAULT=active|inactive|unknown` (default `active`).
