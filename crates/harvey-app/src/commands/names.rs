@@ -24,4 +24,5 @@ pub const COMMANDS: &[&str] = &[
     "mention_resolve",
     "firm_profile_get",
     "firm_profile_update",
+    "dashboard_get",
 ];
