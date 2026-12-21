@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-rich-text-to-markdown"
+description = "Enables the rich_text_to_markdown command without any pre-configured scope."
+commands.allow = ["rich_text_to_markdown"]
+
+[[permission]]
+identifier = "deny-rich-text-to-markdown"
+description = "Denies the rich_text_to_markdown command without any pre-configured scope."
+commands.deny = ["rich_text_to_markdown"]

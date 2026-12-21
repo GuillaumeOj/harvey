@@ -41,6 +41,11 @@ export type CompositionGate<T> = {
   /** Ends a composition (what `compositionend` does). */
   end: () => void;
   /**
+   * Resolves at once when no composition is in progress, otherwise once it has settled (after its `onChange` was
+   * emitted) or the gate was disposed.
+   */
+  whenSettled: () => Promise<void>;
+  /**
    * Cancels a pending settle and forgets the deferred value. A change the composition made is emitted now (once), so
    * unmounting right after `compositionend` loses no text; the gate is then idle (not composing).
    */
@@ -57,6 +62,13 @@ export function createCompositionGate<T, S>(options: CompositionGateOptions<T, S
   let start: S | undefined;
   let deferred: T | typeof NOTHING = NOTHING;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let waiters: (() => void)[] = [];
+
+  const release = () => {
+    const pending = waiters;
+    waiters = [];
+    for (const resolve of pending) resolve();
+  };
 
   const cancelSettle = () => {
     if (timer !== undefined) clearTimeout(timer);
@@ -72,11 +84,13 @@ export function createCompositionGate<T, S>(options: CompositionGateOptions<T, S
       changed = false;
       options.emit();
     }
-    if (deferred === NOTHING) return;
-    const value = deferred;
-    deferred = NOTHING;
-    // The user's text wins: a deferred value only replaces a document the composition did not change.
-    if (before !== undefined && same(before, options.snapshot())) options.apply(value);
+    if (deferred !== NOTHING) {
+      const value = deferred;
+      deferred = NOTHING;
+      // The user's text wins: a deferred value only replaces a document the composition did not change.
+      if (before !== undefined && same(before, options.snapshot())) options.apply(value);
+    }
+    release();
   };
 
   const gate: CompositionGate<T> = {
@@ -111,6 +125,10 @@ export function createCompositionGate<T, S>(options: CompositionGateOptions<T, S
       cancelSettle();
       timer = setTimeout(settle, settleDelayMs);
     },
+    whenSettled() {
+      if (!composing) return Promise.resolve();
+      return new Promise<void>((resolve) => waiters.push(resolve));
+    },
     attach(target) {
       const onStart = () => gate.start();
       const onEnd = () => gate.end();
@@ -131,6 +149,7 @@ export function createCompositionGate<T, S>(options: CompositionGateOptions<T, S
         changed = false;
         options.emit();
       }
+      release();
     },
   };
   return gate;

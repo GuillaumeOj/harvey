@@ -212,6 +212,37 @@ export const harveyFr = {
     table: "Tableau",
     divider: "Séparateur",
   },
+  /** Autosave status and conflict notices (#52, design/ux-notes.md §1, §3, §4). Never any content. */
+  autosave: {
+    status: {
+      saving: "Enregistrement…",
+      saved: "Enregistré",
+      offline: "Hors ligne — nouvel essai…",
+      conflict_resolved: "Conflit résolu",
+      failed: "Non enregistré",
+    },
+    notice: {
+      rebased: "Du contenu a été ajouté ailleurs (par exemple par Claude) et a été intégré.",
+      reloaded: "Ce contenu a été modifié ailleurs. La dernière version a été chargée.",
+      deleted: "Ce contenu a été supprimé ailleurs.",
+      copy: "Copier ma version",
+      copied: "Copié",
+      copyFailed: "Impossible de copier. Réessayez.",
+      close: "Fermer la notice",
+      groupLabel: "Notification",
+    },
+    announcements: {
+      offline: "Hors ligne. Nouvel essai en cours.",
+      saved: "Enregistré.",
+      failed: "Non enregistré.",
+      rebased: "Du contenu a été ajouté ailleurs et a été intégré.",
+      reloaded:
+        "Ce contenu a été modifié ailleurs. La dernière version a été chargée. Copier ma version est disponible.",
+      deleted: "Ce contenu a été supprimé ailleurs. L'éditeur est en lecture seule. Copier ma version est disponible.",
+      copied: "Version copiée dans le presse-papiers.",
+      copyFailed: "Impossible de copier la version.",
+    },
+  },
   announcements: {
     noResults: "Aucun résultat",
     blockMoved: (position: number, total: number) => `Bloc déplacé, position ${position} sur ${total}`,

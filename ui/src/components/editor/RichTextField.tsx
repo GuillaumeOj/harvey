@@ -2,6 +2,9 @@
  * `RichTextEditor` as a react-hook-form field (api-contract §2): built on `useController`, the field value is
  * `EditorDocument | null`. A contenteditable is not labelable, so the label is wired with `aria-labelledby`; help and
  * error text through `aria-describedby`; `onBlur` marks the field touched. #41's `Field` can wrap it later.
+ *
+ * TODO(#52): when an autosaved field is a form field, its error takes the left slot of `.harvey-editor-footer` (in place
+ * of the paste notice), the `SaveStatus` the right one (ux-notes #52 §2): pass it through `RichTextEditor`'s row.
  */
 import { AlertCircle } from "lucide-react";
 import { useId } from "react";

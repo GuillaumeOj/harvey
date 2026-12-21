@@ -11,6 +11,12 @@ export const ICON_BUTTON = `inline-flex size-(--coque-controle) shrink-0 items-c
 /** 20 px « × » inside a field or a chip (search clear, chip remove); the caller adds its radius. */
 export const SMALL_ICON_BUTTON = `inline-flex size-5 shrink-0 items-center justify-center text-muted-foreground hover:bg-surface-separateur hover:text-foreground ${FOCUS_RING}`;
 
+/**
+ * 24 px « × » on a tinted fill (`--statut-*-fond`: notices, error boxes, banners). `--surface-separateur` does not show
+ * there (1.0:1), so it hovers to `--marque-accent-teinte`, as the #50 callout icon does.
+ */
+export const ON_TINT_ICON_BUTTON = `inline-flex size-6 shrink-0 items-center justify-center rounded-(--rayon-petit) text-muted-foreground hover:bg-marque-accent-teinte hover:text-foreground ${FOCUS_RING}`;
+
 /** The look an icon button keeps while what it opens is open. */
 export const ICON_BUTTON_HELD = "bg-surface-bordure text-foreground hover:bg-surface-bordure";
 

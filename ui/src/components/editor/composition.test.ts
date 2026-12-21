@@ -151,3 +151,33 @@ describe("composition gate", () => {
     expect(gate.composing).toBe(false);
   });
 });
+
+describe("composition gate: whenSettled", () => {
+  it("resolves at once when idle", async () => {
+    const { gate } = setup();
+    await expect(gate.whenSettled()).resolves.toBeUndefined();
+  });
+
+  it("resolves after the composition settled and its change was emitted", async () => {
+    const { events, gate, type } = setup();
+    gate.start();
+    type("に");
+    const settled = vi.fn(() => events.push("settled"));
+    void gate.whenSettled().then(settled);
+    gate.end();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(30);
+    expect(events).toEqual(["emit:abcに", "settled"]);
+  });
+
+  it("resolves when the gate is disposed mid-composition", async () => {
+    const { gate } = setup();
+    gate.start();
+    const settled = vi.fn();
+    void gate.whenSettled().then(settled);
+    gate.dispose();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toHaveBeenCalled();
+  });
+});

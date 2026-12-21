@@ -15,6 +15,20 @@ export const commands = {
 	 */
 	appQuit: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("app_quit", undefined, options)),
 	/**
+	 *  A window flushed its editors after `QuitRequested { token }`. The app exits when every window answered; an
+	 *  unknown token (a late answer, a second quit) is ignored.
+	 */
+	appQuitReady: (token: number, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("app_quit_ready", { token }, options)),
+	settingsAppQuitReady: (token: number, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings__app_quit_ready", { token }, options)),
+	/**
+	 *  How a stale local document meets the stored one: `same`, `rebased` (stored = base + appended blocks) or `reload`.
+	 *  `unconfirmed` is the document of a save whose answer never came back; absent means none. A JSON `null` is absent
+	 *  too (IPC cannot tell them apart): send `[]` for an unconfirmed save of the empty document.
+	 */
+	richTextRebase: (base: RichTextDocument | null, unconfirmed: RichTextDocument | null, local: RichTextDocument | null, latest: RichTextDocument | null, options?: InvokeOptions) => typedError<RebaseOutcome, AppError>(__TAURI_INVOKE("rich_text_rebase", { base, unconfirmed, local, latest }, options)),
+	/**  The Markdown (CommonMark + GFM) of a document, for « Copier ma version ». */
+	richTextToMarkdown: (document: RichTextDocument | null, options?: InvokeOptions) => typedError<string, AppError>(__TAURI_INVOKE("rich_text_to_markdown", { document }, options)),
+	/**
 	 *  Waits for startup to finish. `Ok` once the database is open, migrated and the change feed runs; otherwise the
 	 *  error that stopped startup. Idempotent: every call returns the same result.
 	 */
@@ -53,6 +67,7 @@ export const events = {
 	entityChanged: makeEvent<EntityChanged, EntityChanged>("entity-changed"),
 	maintenanceChanged: makeEvent<MaintenanceChanged, MaintenanceChanged>("maintenance-changed"),
 	menuAction: makeEvent<MenuAction, MenuAction>("menu-action"),
+	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
 };
 
 /* Types */
@@ -132,6 +147,14 @@ export type MenuActionKind =
 "toggle_sidebar" | 
 /**  ⌘/ */
 "shortcuts_help";
+
+/**  Every window must flush its editors, then answer `app_quit_ready({ token })`. */
+export type QuitRequested = {
+	token: number,
+};
+
+/**  What to do with the local document after a stale save. Same shape as [`Rebase`], documents as JSON. */
+export type RebaseOutcome = { kind: "same" } | { kind: "rebased"; document: RichTextDocument; appended: number } | { kind: "reload" };
 
 /**  The colour of a value: one of the 10 `liste` tokens of the design system, in palette order. */
 export type RefColor = 
@@ -341,6 +364,12 @@ export type RefValue_Serialize = {
 	/**  Whether a record references it (computed from the usage registry); an in-use value cannot be deleted. */
 	in_use: boolean,
 };
+
+/**
+ *  A BlockNote document crossing IPC. `serde_json::Value` cannot be exported, and core validates the shape, so
+ *  TypeScript sees `unknown` (the UI types it as `EditorDocument`, `ui/src/lib/richtext/document.ts`).
+ */
+export type RichTextDocument = unknown;
 
 /**
  *  A section of the settings window, in display order (the settings webview's registry has one entry per variant,

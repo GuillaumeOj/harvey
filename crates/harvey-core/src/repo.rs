@@ -467,7 +467,7 @@ const fn is_name(name: &str, key: bool) -> bool {
     true
 }
 
-fn check_name(name: &str, key: bool, field: &'static str) -> Result<(), CoreError> {
+pub(crate) fn check_name(name: &str, key: bool, field: &'static str) -> Result<(), CoreError> {
     if is_name(name, key) {
         Ok(())
     } else {

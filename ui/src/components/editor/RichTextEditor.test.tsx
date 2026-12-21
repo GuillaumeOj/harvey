@@ -460,3 +460,81 @@ describe("helpers", () => {
     expect(blockTypeLabel(block("constructor"))).toBeNull();
   });
 });
+
+describe("RichTextEditor: autosave handle and slots (#52)", () => {
+  const handle = () => {
+    const ref = { current: null as import("./RichTextEditor").RichTextEditorHandle | null };
+    return ref;
+  };
+
+  it("appendBlocks inserts after the last block, keeps the caret, emits the change", async () => {
+    const ref = handle();
+    const { onChange } = setup({
+      ref: (h) => {
+        ref.current = h;
+      },
+    });
+    const box = await screen.findByRole("textbox", { name: "Description" });
+    const view = viewOf(box);
+    act(() => view.dispatch(view.state.tr.setSelection(Selection.atStart(view.state.doc))));
+    const caret = view.state.selection.from;
+    act(() => ref.current?.appendBlocks([para("de Claude", "a")]));
+    expect(box.textContent).toContain("bonjour");
+    expect(box.textContent).toContain("de Claude");
+    expect(view.state.selection.from).toBe(caret);
+    const emitted = onChange.mock.calls.at(-1)?.[0] as EditorDocument;
+    expect(emitted).toHaveLength(2);
+    // A fresh id: never the one of the existing block.
+    expect(emitted[1]?.id).not.toBe(emitted[0]?.id);
+    // Nothing to append: no change.
+    onChange.mockClear();
+    act(() => ref.current?.appendBlocks([]));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("whenSettled waits for the composition", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const ref = handle();
+    setup({
+      ref: (h) => {
+        ref.current = h;
+      },
+    });
+    const box = await screen.findByRole("textbox", { name: "Description" });
+    await expect(ref.current?.whenSettled()).resolves.toBeUndefined();
+    fireEvent.compositionStart(box);
+    const settled = vi.fn();
+    void ref.current?.whenSettled().then(settled);
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(settled).not.toHaveBeenCalled();
+    fireEvent.compositionEnd(box);
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(settled).toHaveBeenCalled();
+  });
+
+  it("compact: the status sits in the row under the frame, the notice under it", async () => {
+    const { container } = setup({ status: <span>STATUS</span>, autosaveNotice: <span>NOTICE</span> });
+    await screen.findByRole("textbox", { name: "Description" });
+    const footer = container.querySelector(".harvey-editor-footer");
+    expect(footer).toHaveTextContent("STATUS");
+    expect(footer?.querySelector(".harvey-notice")).not.toBeNull();
+    const slot = container.querySelector(".harvey-autosave-notice-slot");
+    expect(slot).toHaveTextContent("NOTICE");
+    expect(footer?.compareDocumentPosition(slot as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("document: the notice then the status row above the blocks", async () => {
+    const { container } = setup({
+      variant: "document",
+      status: <span>STATUS</span>,
+      autosaveNotice: <span>NOTICE</span>,
+    });
+    const box = await screen.findByRole("textbox", { name: "Description" });
+    const row = container.querySelector(".harvey-editor-status-row") as HTMLElement;
+    const slot = container.querySelector(".harvey-autosave-notice-slot") as HTMLElement;
+    expect(row).toHaveTextContent("STATUS");
+    expect(slot.compareDocumentPosition(row)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(row.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector(".harvey-editor-footer")).toBeNull();
+  });
+});
