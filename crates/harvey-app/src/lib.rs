@@ -256,11 +256,16 @@ pub(crate) fn guarded_window<'a, R: Runtime>(
 
 /// The window resized: once it stops resizing for [`focus_fullscreen::SETTLE`] (the macOS full-screen animation
 /// resizes every frame), reads the native full-screen state and tells the UI when it changed.
-fn watch_fullscreen<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>) {
+fn watch_fullscreen<R: Runtime>(app: &AppHandle<R>) {
+    // Looked up per event, not captured by the window's own event handler: that would make the window own a handle
+    // to itself and keep it alive after it is destroyed.
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+        return;
+    };
     let generation = app
         .state::<focus_fullscreen::FocusFullscreen>()
         .resized(MAIN_WINDOW);
-    let (app, window) = (app.clone(), window.clone());
+    let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(focus_fullscreen::SETTLE).await;
         if !app
@@ -301,7 +306,6 @@ fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     // The close button destroys the window (the app may keep running for the settings window): flush the editors
     // first, like a quit.
     let handle = app.clone();
-    let observed = window.clone();
     window.on_window_event(move |event| match event {
         tauri::WindowEvent::CloseRequested { api, .. } => {
             if let quit::QuitDecision::Hold { token } =
@@ -311,7 +315,7 @@ fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 hold_close(&handle, MAIN_WINDOW, token);
             }
         }
-        tauri::WindowEvent::Resized(_) => watch_fullscreen(&handle, &observed),
+        tauri::WindowEvent::Resized(_) => watch_fullscreen(&handle),
         tauri::WindowEvent::Destroyed => handle
             .state::<focus_fullscreen::FocusFullscreen>()
             .forget(MAIN_WINDOW),
