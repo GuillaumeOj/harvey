@@ -18,6 +18,7 @@ import {
   usePageNew,
   useShortcutHandler,
   useShortcutListener,
+  useSuppressedShortcuts,
 } from "./shortcuts";
 
 // Tests share the module's 100 ms menu/keyboard guard, so each one starts a second later than the last.
@@ -56,6 +57,7 @@ describe("registry", () => {
       "new",
       "timer_toggle",
       "filter",
+      "focus_mode",
       "toggle_sidebar",
       ...NAV_IDS.map((id) => `go.${id}`),
     ]);
@@ -65,12 +67,17 @@ describe("registry", () => {
     }
   });
 
-  it("has unique chords, ⌘1…⌘9 in sidebar order, and only ⌘K, ⌘, and ⌥⌘T allowed in editable targets", () => {
+  it("has unique chords, ⌘1…⌘9 in sidebar order, and only ⌘K, ⌘,, ⌥⌘T and ⇧⌘↩ allowed in editable targets", () => {
     expect(new Set(SHORTCUTS.map((s) => s.chord)).size).toBe(SHORTCUTS.length);
     expect(SHORTCUTS.filter((s) => s.id.startsWith("go.")).map((s) => s.chord)).toEqual(
       NAV_IDS.map((_, i) => `Mod+${i + 1}`),
     );
-    expect(SHORTCUTS.filter((s) => s.allowInEditable).map((s) => s.id)).toEqual(["search", "settings", "toasts"]);
+    expect(SHORTCUTS.filter((s) => s.allowInEditable).map((s) => s.id)).toEqual([
+      "search",
+      "settings",
+      "toasts",
+      "focus_mode",
+    ]);
   });
 
   it("formats chords in macOS notation", () => {
@@ -82,6 +89,8 @@ describe("registry", () => {
     expect(formatChord("Alt+Mod+H")).toBe("⌥⌘H");
     expect(chordOf("go.clients")).toBe("⌘2");
     expect(chordOf("toggle_sidebar")).toBe("⌃⌘S");
+    expect(formatChord("Shift+Mod+Enter")).toBe("⇧⌘↩");
+    expect(chordOf("focus_mode")).toBe("⇧⌘↩");
   });
 
   it("matches a keydown exactly (extra modifiers do not match)", () => {
@@ -92,6 +101,8 @@ describe("registry", () => {
     expect(key({ key: "k" })).toBeUndefined();
     expect(key({ key: "s", metaKey: true, ctrlKey: true })).toBe("toggle_sidebar");
     expect(key({ key: "s", metaKey: true })).toBeUndefined();
+    expect(key({ key: "Enter", metaKey: true, shiftKey: true })).toBe("focus_mode");
+    expect(key({ key: "Enter", metaKey: true })).toBeUndefined();
     expect(key({ key: "9", metaKey: true })).toBe("go.agenda");
   });
 
@@ -305,6 +316,43 @@ describe("page helpers", () => {
     const empty = createRef<HTMLInputElement>();
     renderHook(() => usePageFilter(empty));
     expect(() => dispatchShortcut("filter", "keyboard")).not.toThrow();
+  });
+});
+
+describe("suppressed shortcuts", () => {
+  it("run no handler while held, by keyboard or menu, and come back when the last holder lets go", () => {
+    const go = vi.fn();
+    const search = vi.fn();
+    renderHook(() => {
+      useShortcutListener();
+      useShortcutHandler("go.dashboard", go);
+      useShortcutHandler("search", search);
+    });
+    const first = renderHook(({ on }) => useSuppressedShortcuts(["go.dashboard"], on), { initialProps: { on: true } });
+    const second = renderHook(() => useSuppressedShortcuts(["go.dashboard"]));
+    const press = () =>
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "1", metaKey: true, bubbles: true, cancelable: true }),
+      );
+    // Still owned: the keystroke is prevented, so WebKit does not hand it to the native menu.
+    expect(press()).toBe(false);
+    expect(dispatchShortcut("go.dashboard", "menu")).toBe(false);
+    expect(dispatchShortcut("search", "keyboard")).toBe(true);
+    first.rerender({ on: false });
+    expect(dispatchShortcut("go.dashboard", "keyboard")).toBe(false);
+    second.unmount();
+    expect(dispatchShortcut("go.dashboard", "keyboard")).toBe(true);
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it("an empty list holds nothing", () => {
+    const go = vi.fn();
+    renderHook(() => {
+      useShortcutHandler("go.dashboard", go);
+      useSuppressedShortcuts([]);
+    });
+    expect(dispatchShortcut("go.dashboard", "keyboard")).toBe(true);
   });
 });
 

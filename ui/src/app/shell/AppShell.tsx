@@ -182,8 +182,9 @@ export function AppShell() {
         <SearchPalette dialog={search} />
         <ShortcutsHelp dialog={help} />
         <QuickCreateHost />
-        <Toaster />
       </div>
+      {/* Outside the shell: toasts stay live and reachable over the editor focus mode (#53), which inerts the shell. */}
+      <Toaster />
     </TooltipProvider>
   );
 }

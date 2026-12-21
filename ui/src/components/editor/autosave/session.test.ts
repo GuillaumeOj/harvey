@@ -33,6 +33,7 @@ function fakeEditor(): RichTextEditorHandle & { appended: Doc[] } {
     focus: vi.fn(),
     whenSettled: vi.fn(async () => {}),
     appendBlocks: vi.fn((blocks) => appended.push(blocks)),
+    announce: vi.fn(),
   };
 }
 
