@@ -50,7 +50,9 @@ The masters live on the Components page. The frames use instances only.
   In code, add it next to `SMALL_ICON_BUTTON` as one kit constant (for example `GHOST_ICON_BUTTON`, `size-7`), not as
   one-off classes on the two buttons.
 - **New Lucide masters** in « Icons · Lucide »: `maximize-2` (entry) and `minimize-2` (exit). They come from
-  lucide-react 1.82.0 and are not redrawn: 16 × 16, stroke 1.5, stroke bound to `texte/secondaire`.
+  lucide-react 1.82.0 and are not redrawn: 16 × 16, stroke 1.5, stroke bound to `texte/secondaire`. **No file goes
+  under `brand/`.** The brand icon set is Lucide, imported from `lucide-react` (`Maximize2`, `Minimize2`). `brand/`
+  holds only the empty-state illustrations and the app icon, so these icons are not copied there.
 - **Reused unchanged**: `Editor / Save status` (`State=saved`), `Editor / Conflict notice` (`Tone=attention`) and the
   shell tooltip (`components/ui/tooltip.tsx`).
 
