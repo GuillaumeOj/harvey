@@ -24,6 +24,8 @@
   --editor-trait-fin: 1px;
   --editor-trait-anneau: 2px;
   --editor-menu-largeur: 288px;
+  /* The `@` menu and the date picker share one width (ui-notes « Date picker »). */
+  --mention-menu-largeur: 320px;
   --editor-menu-hauteur-max: 340px;
   --editor-popover-largeur: 360px;
   --editor-menu-type-largeur: 220px;
@@ -792,7 +794,8 @@
 }
 
 /* Visually hidden, still read by screen readers. */
-.harvey-announcer {
+.harvey-announcer,
+.harvey-visually-hidden {
   position: absolute;
   width: var(--editor-trait-fin);
   height: var(--editor-trait-fin);
@@ -1235,4 +1238,320 @@ body:has(.harvey-link-popover) [data-harvey-toolbar] {
 .harvey-editor .bn-block-content:has(.ProseMirror-trailingBreak:only-child)::after {
   font-style: normal;
   color: var(--texte-secondaire);
+}
+
+/* ---- Mentions and dates (#51, ui-notes « Chips », « Mention menu », « Date picker ») -------------------------- */
+
+/* Chip box: the line itself in a compact field (18), 24 inside the document's 27 px line, drawn by a fixed height, never
+   by vertical padding, so the line box never changes. */
+.harvey-editor {
+  --chip-hauteur: var(--texte-corps-interligne);
+}
+.harvey-editor[data-variant="document"] {
+  --chip-hauteur: var(--espace-6);
+}
+
+.harvey-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-1);
+  box-sizing: border-box;
+  height: var(--chip-hauteur);
+  max-width: 100%;
+  padding-inline: var(--espace-1);
+  vertical-align: middle;
+  border-radius: var(--rayon-petit);
+  color: var(--texte-principal);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+
+  & .harvey-chip-icon {
+    flex: none;
+    width: var(--espace-4);
+    height: var(--espace-4);
+    stroke-width: 1.5;
+  }
+  & .harvey-chip-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Mention: a tinted pill with the type icon. */
+  &[data-chip="mention"] {
+    background: var(--marque-primaire-teinte);
+    & .harvey-chip-icon {
+      color: var(--marque-primaire-teinte-texte);
+    }
+    &:hover {
+      background: var(--marque-primaire-teinte-appuye);
+      & .harvey-chip-label {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+    }
+  }
+  &[data-chip="mention"][data-state="archived"] {
+    background: var(--editor-gris-fond);
+    color: var(--texte-secondaire);
+    & .harvey-chip-icon {
+      color: var(--texte-secondaire);
+    }
+    &:hover {
+      background: var(--editor-gris-fond);
+    }
+  }
+  /* Deleted: dashed outline, italic, no icon, no pointer; still node-selectable. */
+  &[data-state="deleted"] {
+    background: none;
+    border: var(--editor-trait-fin) dashed var(--surface-bordure-controle);
+    color: var(--texte-secondaire);
+    font-style: italic;
+    cursor: default;
+  }
+
+  /* Date: an outline, the calendar icon and tabular figures. */
+  &[data-chip="date"] {
+    border: var(--editor-trait-fin) solid var(--surface-bordure-controle);
+    font-variant-numeric: lining-nums tabular-nums;
+    cursor: default;
+    & .harvey-chip-icon {
+      color: var(--texte-secondaire);
+    }
+    &[data-editable] {
+      cursor: pointer;
+      &:hover {
+        background: var(--surface-separateur);
+      }
+    }
+  }
+
+  /* Keyboard focus is a node selection: the Harvey ring. A chip with no fill of its own takes the surface (ui-notes). */
+  &[data-selection="node"] {
+    box-shadow:
+      0 0 0 var(--editor-trait-anneau) var(--surface-surface),
+      0 0 0 calc(2 * var(--editor-trait-anneau)) var(--marque-accent);
+  }
+  &[data-chip="date"][data-selection="node"],
+  &[data-state="deleted"][data-selection="node"] {
+    background: var(--surface-surface);
+  }
+  /* A text selection across the chip: the selection colour as a 2 px outer shadow; no fill of its own → the surface. */
+  &[data-selection="range"] {
+    box-shadow: 0 0 0 var(--editor-trait-anneau) var(--marque-selection);
+  }
+  &[data-chip="date"][data-selection="range"],
+  &[data-state="deleted"][data-selection="range"] {
+    background: var(--surface-surface);
+  }
+}
+.harvey-editor[data-disabled] .harvey-chip {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The `@` menu: the slash menu's surface and rows, a wider box, one-line rows with a subtitle and a trailing value. */
+.harvey-mention-menu {
+  width: var(--mention-menu-largeur);
+  display: flex;
+  flex-direction: column;
+  padding: var(--espace-1);
+  animation: harvey-menu-in var(--duree) var(--courbe);
+
+  & .harvey-menu-list {
+    flex: 1;
+    min-height: 0;
+  }
+  & .harvey-menu-group {
+    height: calc(var(--espace-6) + var(--espace-1));
+    padding: var(--espace-2) var(--espace-2) var(--espace-1);
+    box-sizing: border-box;
+  }
+  & .harvey-menu-row {
+    height: calc(var(--espace-8) + var(--espace-1));
+    min-height: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+  & .harvey-menu-row[data-archived] .harvey-menu-label {
+    color: var(--texte-secondaire);
+  }
+  & .harvey-menu-label {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .harvey-menu-match {
+    @apply corps-fort;
+  }
+  & .harvey-menu-subtitle {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--texte-secondaire);
+  }
+  & .harvey-menu-trailing {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--espace-1);
+    margin-inline-start: auto;
+    color: var(--texte-secondaire);
+    font-variant-numeric: tabular-nums;
+  }
+}
+.harvey-mention-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--texte-secondaire);
+}
+.harvey-menu-message {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+  height: calc(var(--espace-8) + var(--espace-1));
+  padding-inline: var(--espace-2);
+  color: var(--texte-secondaire);
+}
+.harvey-menu-skeleton {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+  height: calc(var(--espace-8) + var(--espace-1));
+  padding-inline: var(--espace-2);
+}
+.harvey-menu-skeleton-block,
+.harvey-menu-skeleton-bar {
+  background: var(--editor-gris-fond);
+  border-radius: var(--rayon-petit);
+}
+.harvey-menu-skeleton-block {
+  width: var(--espace-4);
+  height: var(--espace-4);
+}
+.harvey-menu-skeleton-bar {
+  width: calc(10 * var(--espace-4));
+  height: var(--espace-2);
+}
+.harvey-menu-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+  width: 100%;
+  height: calc(var(--espace-8) + var(--espace-2));
+  padding: 0 var(--espace-2);
+  border: none;
+  border-top: var(--editor-trait-fin) solid var(--surface-bordure);
+  background: none;
+  color: var(--texte-principal);
+  text-align: start;
+  cursor: pointer;
+  @apply corps;
+  & .harvey-menu-label {
+    flex: 1;
+  }
+}
+
+/* The date picker popover. */
+.harvey-picker-popover {
+  width: var(--mention-menu-largeur);
+  padding: var(--espace-3);
+  animation: harvey-menu-in var(--duree) var(--courbe);
+}
+.harvey-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  @apply corps;
+}
+.harvey-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--espace-8);
+}
+.harvey-picker-title {
+  @apply corps-fort;
+  flex: 1;
+  text-align: center;
+  color: var(--texte-principal);
+}
+.harvey-picker-weekdays,
+.harvey-picker-week {
+  display: grid;
+  grid-template-columns: repeat(7, calc(var(--espace-8) + var(--espace-1)));
+  justify-content: center;
+}
+.harvey-picker-weekdays > span {
+  @apply legende;
+  text-align: center;
+  color: var(--texte-secondaire);
+}
+.harvey-picker-day {
+  height: var(--espace-8);
+  border: none;
+  border-radius: var(--rayon-petit);
+  background: none;
+  color: var(--texte-principal);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  @apply corps;
+
+  &[data-outside] {
+    color: var(--texte-secondaire);
+  }
+  &[data-today] {
+    box-shadow: inset 0 0 0 var(--editor-trait-fin) var(--marque-primaire);
+  }
+  &:hover {
+    background: var(--surface-separateur);
+  }
+  &[data-selected] {
+    background: var(--marque-primaire);
+    color: var(--marque-sur-primaire);
+  }
+  &:focus-visible {
+    outline: none;
+    background-color: var(--surface-surface);
+    box-shadow:
+      0 0 0 var(--editor-trait-anneau) var(--surface-surface),
+      0 0 0 calc(2 * var(--editor-trait-anneau)) var(--marque-accent);
+  }
+  &[data-selected]:focus-visible {
+    background-color: var(--marque-primaire);
+  }
+}
+.harvey-picker-quick {
+  display: flex;
+  gap: var(--espace-1);
+  padding-top: var(--espace-2);
+  border-top: var(--editor-trait-fin) solid var(--surface-bordure);
+  justify-content: space-between;
+}
+.harvey-picker-quick-button {
+  height: var(--espace-8);
+  padding-inline: var(--espace-3);
+  border: none;
+  border-radius: var(--rayon-petit);
+  background: none;
+  color: var(--texte-principal);
+  cursor: pointer;
+  @apply corps-fort;
+  &:hover {
+    background: var(--surface-separateur);
+  }
+  &:focus-visible {
+    outline: var(--editor-trait-anneau) solid var(--ring);
+    outline-offset: var(--editor-trait-anneau);
+  }
+}
+
+@keyframes harvey-menu-in {
+  from {
+    opacity: 0;
+  }
 }

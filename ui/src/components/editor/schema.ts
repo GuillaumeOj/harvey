@@ -1,8 +1,7 @@
 /**
  * Harvey's BlockNote schema (spec §3.3, ADR-006 Block set): paragraph, heading 1–3 (no toggleable headings), bulleted,
  * numbered, check and toggle lists, quote, callout, code block, table, divider. No image, video, audio, file or page
- * break: no menu, paste or drop can create one. Inline: styled text and link; `mention` / `date` come with #51
- * through `createHarveySchema({ inlineContentSpecs })`.
+ * break: no menu, paste or drop can create one. Inline: styled text, link, `mention` and `date` (#51, `mentions/specs.tsx`).
  *
  * The code block's syntax highlighting (Shiki, `code-highlighter.ts`) is not imported here: `editor-options.ts` registers
  * BlockNote's highlighting extension with a highlighter that loads on demand, the first time the editor shows a code
@@ -23,6 +22,7 @@ import {
 } from "@blocknote/core";
 import { createCalloutBlock } from "./blocks/callout";
 import { MENTION_INTERNAL_ATTRIBUTES } from "./mentions/attributes";
+import { date, mention } from "./mentions/specs";
 import { registerInternalAttributes } from "./paste/sanitise";
 
 /**
@@ -169,8 +169,11 @@ export function createHarveySchema<I extends ExtraInlineContentSpecs = Record<ne
   return BlockNoteSchema.create({ blockSpecs, inlineContentSpecs, styleSpecs });
 }
 
-/** The schema of this feature: no extra inline content. */
-export const harveySchema = createHarveySchema({ internalAttributes: MENTION_INTERNAL_ATTRIBUTES });
+/** The schema of every editor: text, link, `mention` and `date` (#51), matching `lib/richtext/document.ts`. */
+export const harveySchema = createHarveySchema({
+  inlineContentSpecs: { mention, date },
+  internalAttributes: MENTION_INTERNAL_ATTRIBUTES,
+});
 
 export type HarveySchema = typeof harveySchema;
 export type HarveyEditor = typeof harveySchema.BlockNoteEditor;
