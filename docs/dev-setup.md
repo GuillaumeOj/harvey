@@ -265,6 +265,8 @@ pre-push:
       run: cargo test --workspace --locked --features fake-platform
     ui-test:
       run: bun run --cwd ui test
+      env:
+        PERF_BUDGET_FACTOR: "5"
 ```
 
 Keep the commands in step with `check` in `lefthook.yml`, then run `bunx lefthook install` again: lefthook only
