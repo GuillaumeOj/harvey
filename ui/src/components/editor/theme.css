@@ -1526,23 +1526,6 @@ body:has(.harvey-link-popover) [data-harvey-toolbar] {
   border-top: var(--editor-trait-fin) solid var(--surface-bordure);
   justify-content: space-between;
 }
-.harvey-picker-quick-button {
-  height: var(--espace-8);
-  padding-inline: var(--espace-3);
-  border: none;
-  border-radius: var(--rayon-petit);
-  background: none;
-  color: var(--texte-principal);
-  cursor: pointer;
-  @apply corps-fort;
-  &:hover {
-    background: var(--surface-separateur);
-  }
-  &:focus-visible {
-    outline: var(--editor-trait-anneau) solid var(--ring);
-    outline-offset: var(--editor-trait-anneau);
-  }
-}
 
 @keyframes harvey-menu-in {
   from {

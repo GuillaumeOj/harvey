@@ -234,6 +234,18 @@ describe("keyboard and insertion", () => {
     expect(box.textContent).toContain("@zzz");
   });
 
+  it("↩ and Tab while a group is still loading do nothing and keep the menu open", async () => {
+    const { box } = await open("dup", {
+      provider: createFakeMentionProvider({ candidates: CANDIDATES, delayMs: 300 }),
+    });
+    expect(document.querySelectorAll(".harvey-menu-skeleton").length).toBeGreaterThan(0);
+    key(box, "Enter");
+    key(box, "Tab");
+    expect(document.querySelector(".harvey-mention-menu")).not.toBeNull();
+    expect(box.textContent).toContain("@dup");
+    await waitFor(() => expect(options()).toHaveLength(3));
+  });
+
   it("Échap closes and keeps @query", async () => {
     const { box } = await open("zzz");
     await waitFor(() => expect(screen.getByText("Aucun résultat")).toBeDefined());

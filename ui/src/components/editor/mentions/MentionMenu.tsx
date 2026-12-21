@@ -306,9 +306,10 @@ export function MentionSuggestionMenu() {
       } else if ((event.key === "Enter" || event.key === "Tab") && !event.isComposing) {
         take();
         const row = current.selectable.find((candidate) => candidate.key === key);
-        // Nothing to pick (loading, no result, error): the menu steps aside with the text kept; the next ↩ is the note's.
         if (row) choose(row);
-        else suggestion.closeMenu();
+        // Still searching: the key does nothing and the menu stays, the result the user waits for must not be dropped.
+        // No result or an error: the menu steps aside with the text kept; the next ↩ is the note's.
+        else if (current.groups.every((group) => group.status !== "loading")) suggestion.closeMenu();
       } else if (
         event.key.toLowerCase() === "a" &&
         event.shiftKey &&

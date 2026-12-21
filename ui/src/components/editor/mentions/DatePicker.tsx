@@ -8,6 +8,7 @@
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ICON_BUTTON } from "@/lib/controlClasses";
@@ -184,15 +185,17 @@ export function DatePickerView({ selected, now, onPick, onClose }: DatePickerVie
         ))}
       </div>
       <div className="harvey-picker-quick">
-        <button type="button" className="harvey-picker-quick-button" onClick={() => onPick(today())}>
-          {t.picker.today}
-        </button>
-        <button type="button" className="harvey-picker-quick-button" onClick={() => onPick(tomorrow())}>
-          {t.picker.tomorrow}
-        </button>
-        <button type="button" className="harvey-picker-quick-button" onClick={() => onPick(nextMonday())}>
-          {t.picker.nextMonday}
-        </button>
+        {(
+          [
+            [t.picker.today, today],
+            [t.picker.tomorrow, tomorrow],
+            [t.picker.nextMonday, nextMonday],
+          ] as const
+        ).map(([label, date]) => (
+          <Button key={label} type="button" variant="ghost" size="sm" onClick={() => onPick(date())}>
+            {label}
+          </Button>
+        ))}
       </div>
       <span className="harvey-visually-hidden" role="status" aria-live="polite">
         {announced}
