@@ -1,8 +1,9 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { payload, renderDashboard } from "@/features/dashboard/testing";
+import { teardownTauriMocks } from "@/test/tauri";
 import type { OnboardingState } from "./query";
 import { info, makeState } from "./testing";
 
@@ -29,9 +30,8 @@ beforeEach(() => {
     { shouldMockEvents: true },
   );
 });
-afterEach(() => {
-  cleanup();
-  clearMocks();
+afterEach(async () => {
+  await teardownTauriMocks();
   vi.restoreAllMocks();
 });
 

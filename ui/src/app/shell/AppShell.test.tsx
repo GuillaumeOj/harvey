@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { Rocket } from "lucide-react";
@@ -11,6 +11,7 @@ import { QuickCreateModal, registerQuickCreateModal, TextField, toast } from "@/
 import { resetToasts } from "@/components/ui-kit/toast/store";
 import { events } from "@/lib/ipc";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
+import { teardownTauriMocks } from "@/test/tauri";
 import { registerQuickCreate } from "../quickCreate";
 import { createAppRouter } from "../routes";
 import { usePageNew } from "../shortcuts";
@@ -81,10 +82,8 @@ beforeEach(() => {
   window.innerWidth = 1200;
   mockBackend();
 });
-afterEach(() => {
-  // Unmount (and unlisten) before the mocked event bus goes away.
-  cleanup();
-  clearMocks();
+afterEach(async () => {
+  await teardownTauriMocks(); // unmounts (and unlistens) before the mocked event bus goes away
 });
 
 describe("AppShell", () => {

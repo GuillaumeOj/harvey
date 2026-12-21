@@ -1,12 +1,12 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { cleanup, screen, within } from "@testing-library/react";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { teardownTauriMocks } from "@/test/tauri";
 import { payload, renderDashboard } from "../testing";
 
-afterEach(() => {
-  cleanup();
-  clearMocks();
+afterEach(async () => {
+  await teardownTauriMocks();
 });
 
 describe("welcome banner", () => {

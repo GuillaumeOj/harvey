@@ -1,9 +1,9 @@
-import { clearMocks } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileVaultStatus } from "@/bindings";
 import { EMPTY_PROFILE } from "@/test/firm";
+import { teardownTauriMocks } from "@/test/tauri";
 import { OnboardingGate } from "../OnboardingGate";
 import { type Backend, info, makeState, mockOnboarding, renderWithClient } from "../testing";
 
@@ -13,9 +13,8 @@ const N = " ";
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
-afterEach(() => {
-  cleanup();
-  clearMocks();
+afterEach(async () => {
+  await teardownTauriMocks();
   vi.restoreAllMocks();
 });
 

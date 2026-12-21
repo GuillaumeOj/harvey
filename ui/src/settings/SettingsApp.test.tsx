@@ -1,10 +1,11 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/lib/ipc";
 import { EMPTY_PROFILE } from "@/test/firm";
+import { teardownTauriMocks } from "@/test/tauri";
 import { ENDED_BANNER_MS, RECHECK_MS } from "./maintenance";
 import { SettingsApp } from "./SettingsApp";
 import { renderSettings } from "./testing";
@@ -37,9 +38,8 @@ beforeEach(() => {
     { shouldMockEvents: true },
   );
 });
-afterEach(() => {
-  cleanup(); // unmounts first: the listeners unlisten while the mocked event plugin still exists
-  clearMocks();
+afterEach(async () => {
+  await teardownTauriMocks();
   vi.useRealTimers();
 });
 

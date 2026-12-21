@@ -1,5 +1,4 @@
-import { clearMocks } from "@tauri-apps/api/mocks";
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { Check } from "lucide-react";
@@ -7,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Dashboard } from "@/bindings";
 import { events } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
+import { teardownTauriMocks } from "@/test/tauri";
 import { KpiTile } from "./chrome/KpiBand";
 import { StatusChip } from "./chrome/StatusChips";
 import { StripCell, StripFigure } from "./chrome/TimeStrip";
@@ -71,9 +71,8 @@ function setup(defs = FULL) {
   cleanupDefs = registerAll(defs);
 }
 
-afterEach(() => {
-  cleanup();
-  clearMocks();
+afterEach(async () => {
+  await teardownTauriMocks();
   cleanupDefs?.();
   cleanupDefs = undefined;
 });

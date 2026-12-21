@@ -1,9 +1,10 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CalendarClockIcon, HashIcon } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useShortcutHandler, useShortcutListener } from "@/app/shortcuts";
+import { teardownTauriMocks } from "@/test/tauri";
 import { OnboardingGate } from "./OnboardingGate";
 import { registerOnboardingStep, type StepProps } from "./registry";
 import { info, makeState, mockOnboarding, renderWithClient } from "./testing";
@@ -52,10 +53,9 @@ beforeEach(() => {
     }),
   ];
 });
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
   for (const remove of removers) remove();
-  clearMocks();
+  await teardownTauriMocks();
   vi.restoreAllMocks();
 });
 

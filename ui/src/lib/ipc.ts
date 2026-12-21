@@ -41,6 +41,22 @@ interface Listenable<T> {
 }
 
 /**
+ * Calls an unlisten, ignoring a failure: it can run after the Tauri event plugin is gone (window teardown, test
+ * mocks cleared), and a late unlisten that throws must never become an unhandled error.
+ */
+function safeUnlisten(unlisten: () => void): void {
+  const ignore = () => {
+    // Nothing left to unsubscribe from.
+  };
+  try {
+    // Tauri's real unlisten is async: its failure is a rejected promise, not a throw.
+    void Promise.resolve(unlisten()).catch(ignore);
+  } catch {
+    ignore();
+  }
+}
+
+/**
  * Subscribes to `event`; returns the unsubscribe, which is safe to call before the listener is registered (it then
  * unlistens as soon as registration completes). `onListening` runs once the listener is live. Only a failing
  * registration is logged, as `<name>: listen failed`.
@@ -57,7 +73,7 @@ export function listenWhileActive<T>(
     .listen(({ payload }) => listener(payload))
     .then(
       (unlisten) => {
-        if (!active) return unlisten();
+        if (!active) return safeUnlisten(unlisten);
         off = unlisten;
         onListening?.();
       },
@@ -66,7 +82,7 @@ export function listenWhileActive<T>(
     );
   return () => {
     active = false;
-    off?.();
+    if (off) safeUnlisten(off);
     off = null;
   };
 }
