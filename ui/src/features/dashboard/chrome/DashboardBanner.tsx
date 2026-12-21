@@ -1,8 +1,8 @@
 import { Fragment, type ReactNode, useId } from "react";
 import type { Dashboard } from "@/bindings";
 import { t } from "@/i18n";
-import { type ElementView, isPresent, RegionElements } from "../element";
-import type { AnyCardDef, DashboardExtraDef } from "../registry";
+import { type ElementView, ExtraElement, RegionElements } from "../element";
+import { type AnyCardDef, compareOrderId, type DashboardExtraDef } from "../registry";
 import { Bar, ErrorMessage, FramedRow, RetryButton } from "./shared";
 
 export interface DashboardBannerProps {
@@ -74,24 +74,26 @@ export function BannerRegion({
   data: Dashboard | undefined;
 }) {
   const items = [
-    ...defs
-      .filter((def) => isPresent(def, data))
-      .map((def) => ({
-        key: `section:${def.id}`,
-        id: def.id as string,
-        order: def.order,
-        node: <RegionElements defs={[def]} data={data} render={renderBanner} />,
-      })),
+    ...defs.map((def) => ({
+      key: `section:${def.id}`,
+      id: def.id as string,
+      order: def.order,
+      node: <RegionElements defs={[def]} data={data} render={renderBanner} />,
+    })),
     ...extras.map((extra) => ({
       key: `extra:${extra.id}`,
       id: extra.id,
       order: extra.order,
-      node: <extra.component />,
+      node: (
+        <ExtraElement id={extra.id}>
+          <extra.component />
+        </ExtraElement>
+      ),
     })),
-  ].sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  if (items.length === 0) return null;
+  ].sort(compareOrderId);
+  // Shown only when something inside draws a box: the element wrappers are `display: contents`.
   return (
-    <div className="flex flex-col gap-2 empty:hidden">
+    <div className="hidden flex-col gap-2 has-[:not(.contents)]:flex">
       {items.map((item) => (
         <Fragment key={item.key}>{item.node}</Fragment>
       ))}

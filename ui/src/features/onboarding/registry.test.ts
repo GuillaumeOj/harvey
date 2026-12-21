@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { rootsFor } from "@/lib/query/entityEvents";
+import "./query";
 import { type OnboardingStepDef, resolveFlow } from "./registry";
 
 const def = (id: OnboardingStepDef["id"]): OnboardingStepDef => ({
@@ -8,6 +10,15 @@ const def = (id: OnboardingStepDef["id"]): OnboardingStepDef => ({
 });
 
 afterEach(() => vi.restoreAllMocks());
+
+describe("derived roots", () => {
+  it("refreshes the onboarding state on settings and firm-profile changes only", () => {
+    const ev = (entity: string) => ({ entity, ids: [], source: "app" as const });
+    expect(rootsFor(ev("settings"))).toContain("onboarding");
+    expect(rootsFor(ev("firm_profile"))).toContain("onboarding");
+    expect(rootsFor(ev("person"))).not.toContain("onboarding");
+  });
+});
 
 describe("resolveFlow", () => {
   it("keeps the server's order, not the registration order", () => {

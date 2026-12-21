@@ -1,28 +1,26 @@
 import { ArrowUpRightIcon, CircleCheckIcon, TriangleAlertIcon } from "lucide-react";
 import { useId } from "react";
 import { openSettings } from "@/app/settingsWindow";
-import type { OnboardingStepInfo_Serialize as OnboardingStepInfo, SettingsSection } from "@/bindings";
+import type { OnboardingStep, OnboardingStepInfo_Serialize as OnboardingStepInfo, SettingsSection } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { GHOST_BUTTON } from "@/components/ui-kit/buttons";
-import { type MessageKey, t, tn } from "@/i18n";
+import { ATTENTION_BOX, withPath } from "@/components/ui-kit/fileVault";
+import { t, tn } from "@/i18n";
 import { ICON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
-import { ATTENTION_BOX, withPath } from "../FileVaultText";
+import { ONBOARDING_PATH, sectionLabel, stepLabel } from "../labels";
 import type { OnboardingState } from "../query";
 import { registerOnboardingStep, type StepProps } from "../registry";
 
-export const stepLabel = (step: string): string => t(`onboarding.step.${step}.label` as MessageKey);
-export const sectionLabel = (section: SettingsSection): string => t(`settings.section.${section}` as MessageKey);
-
 /** The steps still to do later: skipped, not satisfied meanwhile, with a settings section (ux §5.1, §14). */
-export function pendingLater(state: OnboardingState): (OnboardingStepInfo & { settings_section: SettingsSection })[] {
+function pendingLater(state: OnboardingState): (OnboardingStepInfo & { settings_section: SettingsSection })[] {
   return state.steps.filter(
     (s): s is OnboardingStepInfo & { settings_section: SettingsSection } =>
       s.state === "skipped" && s.needs_attention && s.settings_section !== null,
   );
 }
 
-function DoneRow({ step, section }: { step: string; section: SettingsSection }) {
+function DoneRow({ step, section }: { step: OnboardingStep; section: SettingsSection }) {
   const label = sectionLabel(section);
   return (
     <li className="flex min-h-12 items-center gap-3 border-b border-surface-separateur py-3 last:border-b-0">
@@ -71,7 +69,7 @@ function Done({ state, Heading }: StepProps) {
           />
           <div className="flex flex-col gap-0.5">
             <p className="corps-fort text-texte-principal">{t("onboarding.done.filevault.title")}</p>
-            <p className="corps text-texte-principal">{withPath("onboarding.done.filevault.body")}</p>
+            <p className="corps text-texte-principal">{withPath("onboarding.done.filevault.body", ONBOARDING_PATH)}</p>
           </div>
         </div>
       )}

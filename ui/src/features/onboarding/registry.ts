@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { createRegistry } from "@/app/registry";
-import type { OnboardingStep, OnboardingStepInfo_Serialize as OnboardingStepInfo } from "@/bindings";
+import type { OnboardingStep } from "@/bindings";
 import type { MessageKey } from "@/i18n";
 import type { OnboardingPayload, OnboardingState } from "./query";
 
@@ -9,8 +9,6 @@ import type { OnboardingPayload, OnboardingState } from "./query";
 export interface StepProps {
   /** The live state (later refetches update it; they never move the container's step). */
   state: OnboardingState;
-  /** This step's entry in `state.steps`. */
-  info: OnboardingStepInfo;
   /** The step's `h1`: focused on step change, described by « Étape n sur N ». The step places it. */
   Heading: ComponentType<{ children: ReactNode; className?: string }>;
   /** The error of the last primary action on this step, for a field-level display (validation). */

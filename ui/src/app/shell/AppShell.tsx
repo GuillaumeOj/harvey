@@ -4,12 +4,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QuickCreateHost, Toaster } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
-import { events, listenWhileActive } from "@/lib/ipc";
 import { useSetting, useUpdateSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS, type NavItem } from "../nav";
 import { openSettings } from "../settingsWindow";
-import { dispatchShortcut, useShortcutHandler, useShortcutListener } from "../shortcuts";
+import { useMenuActions, useShortcutHandler, useShortcutListener } from "../shortcuts";
 import { SearchPalette, ShortcutsHelp, useShellDialog } from "./dialogs";
 import { Sidebar } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
@@ -31,14 +30,6 @@ const subscribeResize = subscribeTo(["resize"]);
 
 function useNarrowWindow(): boolean {
   return useSyncExternalStore(subscribeResize, () => window.innerWidth < NARROW_BREAKPOINT_PX);
-}
-
-/** `menu_action` from the native menu runs the same registry action as the keystroke. */
-function useMenuActions(): void {
-  useEffect(
-    () => listenWhileActive(events.menuAction, "menu_action", ({ action }) => dispatchShortcut(action, "menu")),
-    [],
-  );
 }
 
 /** ⌘1…⌘9: one registration per section. */

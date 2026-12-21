@@ -21,9 +21,10 @@ type View =
  * `none` → the app. Until then only the window background (no shell, no skeleton). A failed read never blocks.
  */
 export function OnboardingGate({ children }: { children: ReactNode }) {
-  const query = useQuery(onboardingQuery);
-  const defs = useOnboardingStepDefs();
   const [view, setView] = useState<View>({ kind: "pending" });
+  // Once the app shows, the gate stops observing: only what is on screen (the reminder) refetches on a change.
+  const query = useQuery({ ...onboardingQuery, subscribed: view.kind !== "app" && view.kind !== "prompt" });
+  const defs = useOnboardingStepDefs();
 
   useEffect(() => {
     if (view.kind !== "pending") return;

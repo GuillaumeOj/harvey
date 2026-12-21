@@ -31,11 +31,6 @@ function useDashboardContext(): DashboardContextValue {
   return ctx;
 }
 
-/** The page title's focus, for a self-fed element (`registerDashboardExtra`) whose control goes away. */
-export function useFocusDashboardTitle(): () => void {
-  return useDashboardContext().focusTitle;
-}
-
 /** The « Réessayer » of an element: aria-disabled (never `disabled`) while its refetch is pending. */
 export interface RetryProps {
   pending: boolean;
@@ -81,6 +76,32 @@ export function useLostFocus(root: RefObject<HTMLElement | null>): () => Element
     const node = last.current;
     return node && !node.isConnected && (active === null || active === document.body) ? node : null;
   }, []);
+}
+
+/**
+ * A self-fed element (`registerDashboardExtra`): it draws itself or nothing. A focused control of it that goes away
+ * with it (« Masquer ») sends focus to the page title, as for the payload elements (§13); the page does not re-render
+ * when only this element's query changes, so the check watches the element's DOM.
+ */
+export function ExtraElement({ id, children }: { id: string; children: ReactNode }) {
+  const ctx = useDashboardContext();
+  const root = useRef<HTMLDivElement>(null);
+  const lostFocus = useLostFocus(root);
+  const { focusTitle } = ctx;
+  useEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    const observer = new MutationObserver(() => {
+      if (lostFocus()) focusTitle();
+    });
+    observer.observe(node, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [lostFocus, focusTitle]);
+  return (
+    <div ref={root} className="contents" data-dashboard-element={id}>
+      {children}
+    </div>
+  );
 }
 
 /** What a region chrome needs to draw one element. */
@@ -181,7 +202,7 @@ function DashboardElement({
 }
 
 /** Whether an element takes a place on the page: always while loading, then when present or failed. */
-export function isPresent(def: AnyCardDef, data: Dashboard | undefined): boolean {
+function isPresent(def: AnyCardDef, data: Dashboard | undefined): boolean {
   return data === undefined || data.failed.includes(def.id) || def.select(data) != null;
 }
 

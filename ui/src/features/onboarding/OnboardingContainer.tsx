@@ -6,29 +6,31 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { openSettings } from "@/app/settingsWindow";
-import { dispatchShortcut, useShortcutHandler, useShortcutListener } from "@/app/shortcuts";
+import { useDocumentTitle } from "@/app/shell/pages";
+import { useMenuActions, useShortcutHandler, useShortcutListener } from "@/app/shortcuts";
 import type { OnboardingStep, OnboardingStepInfo_Serialize as OnboardingStepInfo } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { GHOST_BUTTON, PRIMARY_BUTTON } from "@/components/ui-kit/buttons";
 import { t, tn } from "@/i18n";
 import { ICON } from "@/lib/controlClasses";
-import { appErrorOf, messageFor } from "@/lib/errors";
-import { events, listenWhileActive } from "@/lib/ipc";
+import { appErrorOf } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import { MessageSlot, type SlotMessage } from "./MessageSlot";
+import { SAVING_VISIBLE_AFTER_MS } from "@/settings/firm/FirmProfileForm";
+import { errorSlot, MessageSlot, type SlotMessage } from "./MessageSlot";
 import { Progress, type ProgressItem } from "./Progress";
 import { type OnboardingPayload, type OnboardingState, useOnboardingActions } from "./query";
 import type { OnboardingStepDef, StepProps } from "./registry";
 
-/** « Enregistrement… » shows only for a save slower than this (ux §2.3). */
-export const SAVING_VISIBLE_AFTER_MS = 400;
+/** « Enregistrement… » shows only for a save slower than this (ux §2.3): the #43 form's rule. */
+export { SAVING_VISIBLE_AFTER_MS };
 
 /** The 480 px column, in rem so it grows with the text, never wider than the window minus 2 × 24 px. */
 const COLUMN = "mx-auto w-[min(30rem,calc(100%-3rem))]";
@@ -135,10 +137,7 @@ function DirtyHintButton({
 function useContainerShortcuts(): void {
   useShortcutListener();
   useShortcutHandler("settings", () => openSettings());
-  useEffect(
-    () => listenWhileActive(events.menuAction, "menu_action", ({ action }) => dispatchShortcut(action, "menu")),
-    [],
-  );
+  useMenuActions();
 }
 
 /**
@@ -164,7 +163,6 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
 
   const def = flow[index] as OnboardingStepDef;
   const last = index === flow.length - 1;
-  const info = infoOf(state, def.id);
   const canSkip = def.id !== "done";
   const primaryLabel = t(
     def.id === "done"
@@ -182,10 +180,7 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
     setIndex(next);
   }, []);
 
-  // The window title while the onboarding shows (the shell's pages set their own).
-  useEffect(() => {
-    document.title = t("page.title_suffix", { page: t("onboarding.title") });
-  }, []);
+  useDocumentTitle(t("onboarding.title"));
 
   // A new step: back to the top, focus on its `h1` (D13). Also on mount.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on the step change only.
@@ -213,12 +208,7 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
       } else if (app?.kind === "conflict") {
         setSlot({ kind: "conflict", title: t("onboarding.conflict.title"), detail: t("onboarding.conflict.body") });
       } else {
-        const known = app?.kind === "storage" || app?.kind === "maintenance";
-        setSlot({
-          kind: "error",
-          title: t("onboarding.error.save"),
-          detail: known && app ? messageFor(app) : t("error.internal"),
-        });
+        setSlot(errorSlot(error, t("onboarding.error.save")));
       }
     } finally {
       clearTimeout(timer);
@@ -234,27 +224,25 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
     if (index > 0 && !busyRef.current) goTo(index - 1);
   };
 
-  // The latest handlers for the window listener (D10, D11, D12).
-  const keys = useRef({ primary, back, enterSubmits: def.enterSubmits === true });
-  keys.current = { primary, back, enterSubmits: def.enterSubmits === true };
+  // ⌘↩ from anywhere, ⌘[ back, ↩ on the page of a step that takes it; Échap does nothing (D10, D11, D12).
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || event.repeat) return;
+    const plain = !event.shiftKey && !event.altKey && !event.ctrlKey;
+    if (event.key === "Enter" && event.metaKey && plain) {
+      event.preventDefault();
+      primary();
+    } else if (event.metaKey && plain && (event.code === "BracketLeft" || event.key === "[")) {
+      event.preventDefault();
+      back();
+    } else if (event.key === "Enter" && !event.metaKey && plain && def.enterSubmits && !ownsEnter(event.target)) {
+      event.preventDefault();
+      primary();
+    }
+  });
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.repeat) return;
-      const plain = !event.shiftKey && !event.altKey && !event.ctrlKey;
-      if (event.key === "Enter" && event.metaKey && plain) {
-        event.preventDefault();
-        keys.current.primary();
-      } else if (event.metaKey && plain && (event.code === "BracketLeft" || event.key === "[")) {
-        event.preventDefault();
-        keys.current.back();
-      } else if (event.key === "Enter" && !event.metaKey && plain && keys.current.enterSubmits) {
-        if (ownsEnter(event.target)) return;
-        event.preventDefault();
-        keys.current.primary();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const listener = (event: KeyboardEvent) => onKeyDown(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
   }, []);
 
   const heading = useMemo(() => ({ ref: headingRef, describedBy: textId }), [textId]);
@@ -268,7 +256,7 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
     state: i === index ? "current" : infoOf(state, d.id).state,
   }));
 
-  const stepProps: StepProps = { state, info, Heading: StepHeading, error: stepError, setPayload, setDirty };
+  const stepProps: StepProps = { state, Heading: StepHeading, error: stepError, setPayload, setDirty };
   const Step = def.component;
 
   return (

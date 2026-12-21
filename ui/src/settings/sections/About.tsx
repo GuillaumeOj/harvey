@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { ShieldCheckIcon, ShieldQuestionMarkIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import type { FileVaultStatus } from "@/bindings";
-import { withPath } from "@/features/onboarding/FileVaultText";
+import { FILEVAULT_LOOK, withPath } from "@/components/ui-kit/fileVault";
 import { t } from "@/i18n";
 import { ICON } from "@/lib/controlClasses";
 import { commands, unwrap } from "@/lib/ipc";
@@ -19,15 +18,24 @@ function AboutRow({
   label,
   children,
   labelClassName,
+  labelId,
+  valueId,
 }: {
   label: ReactNode;
   children: ReactNode;
   labelClassName?: string;
+  /** Ids for a row named by its label and value (the FileVault row). */
+  labelId?: string;
+  valueId?: string;
 }) {
   return (
     <div className={cn(ROW_BASE, "justify-between")}>
-      <span className={cn("corps-fort text-foreground", labelClassName)}>{label}</span>
-      <span className="corps select-text text-foreground">{children}</span>
+      <span id={labelId} className={cn("corps-fort text-foreground", labelClassName)}>
+        {label}
+      </span>
+      <span id={valueId} className="corps flex select-text items-center gap-1.5 text-foreground">
+        {children}
+      </span>
     </div>
   );
 }
@@ -46,37 +54,26 @@ const FONTS = [
   { key: "settings.about.font.jetbrains_mono", className: "font-mono" },
 ] as const;
 
-const FILEVAULT = {
-  active: { Icon: ShieldCheckIcon, className: "text-statut-succes" },
-  inactive: { Icon: TriangleAlertIcon, className: "text-statut-attention" },
-  unknown: { Icon: ShieldQuestionMarkIcon, className: "text-texte-secondaire" },
-} as const;
-
 /** « Chiffrement du disque » (#46 ux §6): the FileVault status as a word and an icon, and a line under the row. */
 function FileVaultGroup({ status }: { status: FileVaultStatus | undefined }) {
   const labelId = useId();
   const valueId = useId();
   const hintId = useId();
-  const look = status ? FILEVAULT[status] : null;
+  const look = status && FILEVAULT_LOOK[status];
   return (
     <SettingGroup title={t("settings.about.filevault.title")}>
       {/* biome-ignore lint/a11y/useSemanticElements: one read-only row, named by its label and value (ux §6). */}
       <div role="group" aria-labelledby={`${labelId} ${valueId}`} aria-describedby={status ? hintId : undefined}>
-        <div className={cn(ROW_BASE, "justify-between")}>
-          <span id={labelId} className="corps-fort text-foreground">
-            {t("settings.about.filevault.label")}
-          </span>
-          <span id={valueId} className="corps flex items-center gap-1.5 text-foreground">
-            {look && status ? (
-              <>
-                <look.Icon className={cn(ICON, look.className)} strokeWidth={1.5} aria-hidden="true" />
-                {t(`settings.about.filevault.${status}`)}
-              </>
-            ) : (
-              <Bar />
-            )}
-          </span>
-        </div>
+        <AboutRow label={t("settings.about.filevault.label")} labelId={labelId} valueId={valueId}>
+          {status && look ? (
+            <>
+              <look.Icon className={cn(ICON, look.tone)} strokeWidth={1.5} aria-hidden="true" />
+              {t(`settings.about.filevault.${status}`)}
+            </>
+          ) : (
+            <Bar />
+          )}
+        </AboutRow>
         {status && (
           <p id={hintId} className="corps px-4 pb-3 text-muted-foreground">
             {withPath(`settings.about.filevault.${status}.hint`, "settings.about.filevault.path")}

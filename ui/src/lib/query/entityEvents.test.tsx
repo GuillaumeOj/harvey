@@ -18,11 +18,6 @@ describe("rootsFor", () => {
   it("adds the derived roots to the entity", () => {
     expect(rootsFor(ev("person"))).toEqual(["person", ...DEFAULT_DERIVED]);
   });
-  it("refreshes the onboarding state on settings and firm-profile changes", () => {
-    expect(rootsFor(ev("settings"))).toContain("onboarding");
-    expect(rootsFor(ev("firm_profile"))).toContain("onboarding");
-    expect(rootsFor(ev("person"))).not.toContain("onboarding");
-  });
   it("returns null for a wildcard", () => {
     expect(rootsFor(ev("*", []))).toBeNull();
   });

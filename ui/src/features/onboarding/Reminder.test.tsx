@@ -109,8 +109,8 @@ describe("onboarding reminder", () => {
     renderDashboard();
     const banner = await reminder();
     const welcomeBanner = screen.getByRole("group", { name: "Bienvenue dans Harvey." });
-    const stack = banner.parentElement as HTMLElement;
-    expect(stack).toHaveClass("flex", "flex-col", "gap-2");
+    const stack = banner.parentElement?.parentElement as HTMLElement;
+    expect(stack).toHaveClass("flex-col", "gap-2");
     expect(stack.contains(welcomeBanner)).toBe(true);
     expect(welcomeBanner.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

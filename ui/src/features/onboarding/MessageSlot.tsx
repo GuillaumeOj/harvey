@@ -1,11 +1,21 @@
 import { CircleAlertIcon, InfoIcon } from "lucide-react";
+import { ATTENTION_BOX } from "@/components/ui-kit/fileVault";
+import { t } from "@/i18n";
 import { ICON } from "@/lib/controlClasses";
+import { appErrorOf, messageFor } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 export interface SlotMessage {
   kind: "error" | "conflict";
   title: string;
   detail: string;
+}
+
+/** A failed write: `title`, then the error's sentence for storage / maintenance, else the generic one. */
+export function errorSlot(error: unknown, title: string): SlotMessage {
+  const app = appErrorOf(error);
+  const known = app?.kind === "storage" || app?.kind === "maintenance";
+  return { kind: "error", title, detail: app && known ? messageFor(app) : t("error.internal") };
 }
 
 /**
@@ -19,8 +29,8 @@ export function MessageSlot({ message }: { message: SlotMessage }) {
     <div
       role="alert"
       className={cn(
-        "flex gap-3 rounded-(--rayon-moyen) border px-4 py-3",
-        error ? "border-statut-erreur bg-statut-erreur-fond" : "border-statut-attention bg-statut-attention-fond",
+        "flex gap-3 px-4 py-3",
+        error ? "rounded-(--rayon-moyen) border border-statut-erreur bg-statut-erreur-fond" : ATTENTION_BOX,
       )}
     >
       <Icon

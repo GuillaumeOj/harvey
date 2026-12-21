@@ -579,7 +579,7 @@ export function FirmProfileForm({
 
   return (
     <FormProvider {...form}>
-      <div className={cn("flex flex-col gap-6", variant === "onboarding" && "mx-auto w-full max-w-[480px]")}>
+      <div className="flex flex-col gap-6">
         <FirmGroup variant={variant} title={t("settings.general.group.firm")}>
           {text("name")}
           {text("bar")}

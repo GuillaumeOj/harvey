@@ -2,16 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRightIcon, ListChecksIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { openSettings } from "@/app/settingsWindow";
-import type { SettingsSection } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { GHOST_BUTTON } from "@/components/ui-kit/buttons";
-import { useFocusDashboardTitle } from "@/features/dashboard/element";
 import { type MessageKey, t } from "@/i18n";
 import { FOCUS_RING, ICON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
+import { sectionLabel } from "./labels";
 import { onboardingQuery, useOnboardingActions } from "./query";
-
-const sectionLabel = (section: SettingsSection): string => t(`settings.section.${section}` as MessageKey);
 
 /**
  * « Terminer la configuration » (ux §9): a slim banner on the dashboard, one entry per skipped step that still needs
@@ -22,7 +19,6 @@ export function OnboardingReminder() {
   const { data } = useQuery(onboardingQuery);
   const { dismissReminder } = useOnboardingActions();
   const [pending, setPending] = useState(false);
-  const focusTitle = useFocusDashboardTitle();
   const titleId = useId();
   if (data?.mode !== "none") return null;
   const entries = data.reminder.flatMap((step) => {
@@ -34,10 +30,8 @@ export function OnboardingReminder() {
   const dismiss = () => {
     if (pending) return;
     setPending(true);
-    dismissReminder().then(
-      () => focusTitle(),
-      () => setPending(false),
-    );
+    // On success the banner leaves; the banner region puts focus on the page title (dashboard-ux §13).
+    dismissReminder().catch(() => setPending(false));
   };
 
   return (
@@ -45,7 +39,6 @@ export function OnboardingReminder() {
     <div
       role="group"
       aria-labelledby={titleId}
-      data-dashboard-element="onboarding_reminder"
       className="@container rounded-(--rayon-moyen) border border-surface-bordure bg-surface-surface px-4 py-2"
     >
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1">

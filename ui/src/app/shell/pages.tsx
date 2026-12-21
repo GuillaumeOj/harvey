@@ -8,7 +8,7 @@ import { FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 
 /** « {page} · Harvey » as the document title while the page is mounted. */
-function useDocumentTitle(page: string): void {
+export function useDocumentTitle(page: string): void {
   useEffect(() => {
     document.title = t("page.title_suffix", { page });
   }, [page]);

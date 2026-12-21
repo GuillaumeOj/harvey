@@ -1,37 +1,30 @@
-import { ShieldCheckIcon, ShieldQuestionMarkIcon, TriangleAlertIcon } from "lucide-react";
 import { useId } from "react";
 import type { FileVaultStatus } from "@/bindings";
+import { ATTENTION_BOX, FILEVAULT_LOOK, withPath } from "@/components/ui-kit/fileVault";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import iconDark from "../../../../../brand/icon/preview/harvey-icon-dark-1024.png";
 import iconLight from "../../../../../brand/icon/preview/harvey-icon-default-1024.png";
-import { ATTENTION_BOX, withPath } from "../FileVaultText";
+import { ONBOARDING_PATH } from "../labels";
 import { registerOnboardingStep, type StepProps } from "../registry";
 
 const ICON_20 = "size-[1.25rem] shrink-0";
 
-const VARIANT = {
-  active: { Icon: ShieldCheckIcon, icon: "text-statut-succes", box: "" },
-  inactive: {
-    Icon: TriangleAlertIcon,
-    icon: "text-statut-attention",
-    box: `${ATTENTION_BOX} p-4`,
-  },
-  unknown: {
-    Icon: ShieldQuestionMarkIcon,
-    icon: "text-texte-secondaire",
-    box: "rounded-(--rayon-moyen) border border-surface-bordure bg-surface-surface p-4",
-  },
+/** The block's box per status (README « Welcome »): quiet, the attention box, or the neutral surface. */
+const BOX = {
+  active: "",
+  inactive: `${ATTENTION_BOX} p-4`,
+  unknown: "rounded-(--rayon-moyen) border border-surface-bordure bg-surface-surface p-4",
 } as const;
 
 /** FileVault in three variants (ux §3.2): never a live region, never a blocker; the path is text, not a link. */
-export function FileVaultNotice({ status }: { status: FileVaultStatus }) {
+function FileVaultNotice({ status }: { status: FileVaultStatus }) {
   const titleId = useId();
-  const { Icon, icon, box } = VARIANT[status];
+  const { Icon, tone } = FILEVAULT_LOOK[status];
   return (
     // biome-ignore lint/a11y/useSemanticElements: a named group (ux §3.2); it holds no control.
-    <div role="group" aria-labelledby={titleId} className={cn("flex w-full gap-3 text-start", box)}>
-      <Icon className={cn(ICON_20, icon)} strokeWidth={1.5} aria-hidden="true" />
+    <div role="group" aria-labelledby={titleId} className={cn("flex w-full gap-3 text-start", BOX[status])}>
+      <Icon className={cn(ICON_20, tone)} strokeWidth={1.5} aria-hidden="true" />
       <div className="flex flex-col gap-0.5">
         <p id={titleId} className="corps-fort text-texte-principal">
           {status === "inactive" && <span className="sr-only">{t("onboarding.filevault.inactive.prefix")}</span>}
@@ -40,7 +33,7 @@ export function FileVaultNotice({ status }: { status: FileVaultStatus }) {
         <p className="corps text-texte-principal">
           {status === "active"
             ? t("onboarding.filevault.active.body")
-            : withPath(`onboarding.filevault.${status}.body`)}
+            : withPath(`onboarding.filevault.${status}.body`, ONBOARDING_PATH)}
         </p>
       </div>
     </div>

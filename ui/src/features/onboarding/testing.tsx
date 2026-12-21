@@ -62,7 +62,6 @@ export interface Backend {
   state: OnboardingState;
   calls: Call[];
   reads: number;
-  dismissed: number;
   /** Answers of the next writes, in order: return a state, or throw an `AppError`. Empty: apply the rules. */
   answers: ((call: Call) => unknown)[];
   /** Other commands, by name. */
@@ -103,7 +102,6 @@ export function mockOnboarding(initial: OnboardingState = makeState()): Backend 
     state: initial,
     calls: [],
     reads: 0,
-    dismissed: 0,
     answers: [],
     other: {},
     readError: null,
@@ -123,7 +121,6 @@ export function mockOnboarding(initial: OnboardingState = makeState()): Backend 
         return backend.state;
       }
       if (cmd === "onboarding_dismiss_reminder") {
-        backend.dismissed += 1;
         backend.state = { ...backend.state, reminder: [] };
         return backend.state;
       }
@@ -143,13 +140,4 @@ export function renderWithClient(
   return { client, ...render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>) };
 }
 
-/** A promise with its resolvers, to hold a command in flight. */
-export function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
+export { deferred } from "@/test/autosave";
