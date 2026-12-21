@@ -59,9 +59,11 @@ Keep both layers: the in-window focus layout is the feature; native full screen 
 - **Column.** `max-width: 68ch` of the document body font (`--font-lecture`, Newsreader, size from the existing
   `--texte-note-corps-*` tokens), centred; side margins at least `--espace-8` (room for the side menu in the left gutter,
   which keeps working: `+`, drag handle, slash menu, formatting toolbar, link popover). Measure target 66–72 characters:
-  `68ch` gives ~66–70 of running French text. `ch` (not `px`) so the measure follows the font size.
+  `68ch` gives ~66–70 of running French text. `ch` (not `px`) so the measure follows the font size. The layer sets
+  `--texte-note-corps-largeur-max: none` for the editor body: the existing token is `680px` and `theme.css` caps the
+  document body with it, which would stop the column from widening with the text size.
   `width: min(68ch, 100% - 2 × --espace-8)`.
-- **Vertical rhythm.** Top padding of the column = top bar height + `--espace-10` (so the first line starts below the
+- **Vertical rhythm.** Top padding of the column = top bar height + `--espace-8` (the largest spacing token; there is no `--espace-10`) (so the first line starts below the
   bar and never sits under it); bottom padding `35vh`, so the line being written can rise to the middle of the window
   instead of hugging the bottom edge. Block spacing is the #50 `document` rhythm, unchanged.
 - **Caret kept.** After enter or exit, if the caret line is outside the viewport it is scrolled to the vertical centre;
@@ -157,7 +159,8 @@ below the modal's z-index; the layer is not hidden). `⇧⌘↩` is suspended wh
 the modal is open the layer neither exits nor hides the bar. On close, focus returns to the editor with its selection
 (the modal returns it to the previously focused element, which is inside the editor). Native full screen stays.
 `go.*` (`⌘1…⌘9`) and `toggle_sidebar` must **do nothing while focus mode is on** (the shell they act on is inert):
-front suppresses them for the duration, or exits focus mode first — **decision: suppress** (no surprise route change
+front suppresses them for the duration (through a new `useSuppressedShortcuts` registry hook, spec decision 3; the modal
+count cannot be used, it would also suspend `⇧⌘↩` and `⌘K`), or exits focus mode first — **decision: suppress** (no surprise route change
 behind a layer the user cannot see).
 
 **The user leaves native full screen by other means** (green button, `⌃⌘F`, mission control): focus mode **stays on**
