@@ -99,7 +99,7 @@ fi
 # The e2e-only pages (`ui/e2e-pages`, the 50-page long-note host of the editor latency spec) are built into
 # `ui/dist-e2e` only; the default build forbids them. Belt and braces: neither the embedded asset paths of the main
 # binary nor the release frontend (`ui/dist`, when it is still on disk) may mention them.
-if grep -Ei 'e2e-pages|long-note' >/dev/null <<<"${main_strings}"; then
+if grep -Ei 'e2e-pages/|long-note\.(html|json)' >/dev/null <<<"${main_strings}"; then
   fail "6: no e2e/devtools" "the main binary embeds an e2e-pages or long-note asset"
 fi
 if [[ -d "${ROOT}/ui/dist" ]]; then

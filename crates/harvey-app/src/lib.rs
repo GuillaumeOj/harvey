@@ -263,6 +263,12 @@ fn watch_fullscreen<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindo
     let (app, window) = (app.clone(), window.clone());
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(focus_fullscreen::SETTLE).await;
+        if !app
+            .state::<focus_fullscreen::FocusFullscreen>()
+            .is_latest(MAIN_WINDOW, generation)
+        {
+            return;
+        }
         let Ok(fullscreen) = window.is_fullscreen() else {
             return;
         };

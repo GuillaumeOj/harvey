@@ -66,9 +66,12 @@ struct WindowState {
     generation: u64,
 }
 
-/// The per-window memory. Managed by the app. Requests of a window are serialised by the lock: last write wins.
+/// The per-window memory. Managed by the app. Requests are serialised by `requests`: last write wins. `windows` is
+/// only ever held for a few instructions, never across a call to the window: the window event handlers
+/// ([`Self::resized`], [`Self::forget`]) run on the main thread, which is also the thread a window call waits for.
 #[derive(Debug, Default)]
 pub struct FocusFullscreen {
+    requests: Mutex<()>,
     windows: Mutex<HashMap<String, WindowState>>,
 }
 
@@ -81,26 +84,37 @@ impl FocusFullscreen {
         enter: bool,
         window: &W,
     ) -> Result<FocusFullscreenState, WindowError> {
-        let mut windows = self
-            .windows
+        let _serial = self
+            .requests
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let state = windows.entry(label.to_owned()).or_default();
-        let fullscreen = if enter {
-            if state.entered_by_focus || window.is_fullscreen()? {
-                true
+        let entered_by_focus = self
+            .windows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(label.to_owned())
+            .or_default()
+            .entered_by_focus;
+        // The window calls below wait for the main thread: `windows` is not held across them.
+        let (fullscreen, remember) = if enter {
+            if entered_by_focus || window.is_fullscreen()? {
+                (true, entered_by_focus)
             } else {
                 window.set_fullscreen(true)?;
-                state.entered_by_focus = true;
-                true
+                (true, true)
             }
-        } else if state.entered_by_focus {
+        } else if entered_by_focus {
             window.set_fullscreen(false)?;
-            state.entered_by_focus = false;
-            false
+            (false, false)
         } else {
-            window.is_fullscreen()?
+            (window.is_fullscreen()?, false)
         };
+        self.windows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(label.to_owned())
+            .or_default()
+            .entered_by_focus = remember;
         Ok(FocusFullscreenState { fullscreen })
     }
 
@@ -113,6 +127,15 @@ impl FocusFullscreen {
         let state = windows.entry(label.to_owned()).or_default();
         state.generation += 1;
         state.generation
+    }
+
+    /// Whether `generation` is still the latest resize (a cheap check before reading the window).
+    pub fn is_latest(&self, label: &str, generation: u64) -> bool {
+        self.windows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(label)
+            .is_some_and(|state| state.generation == generation)
     }
 
     /// The settle period of `generation` ended with the window in `fullscreen`. Returns whether to emit the event:
