@@ -34,6 +34,7 @@ import { LinkPopover } from "./LinkPopover";
 import { useLiveRegion } from "./live-region";
 import { sanitizeLoadedDocument } from "./load";
 import { blockNoteFr, harveyFr, pasteNoticeText } from "./locale/fr";
+import { ChipKeyboard } from "./mentions/ChipKeyboard";
 import { DatePickerProvider } from "./mentions/DatePicker";
 import { MENTION_MENU_PLACEHOLDER, MentionSuggestionMenu } from "./mentions/MentionMenu";
 import { canOpenMentionMenu } from "./mentions/menu-open";
@@ -398,6 +399,7 @@ function RichTextEditorInner(props: RichTextEditorProps) {
           onChange={handleChange}
         >
           {editable && variant === "document" && <SideMenuController sideMenu={HarveySideMenu} />}
+          <ChipKeyboard />
           {editable && <LinkPopover />}
           {editable && <FormattingToolbarController formattingToolbar={HarveyFormattingToolbar} />}
           {editable && (

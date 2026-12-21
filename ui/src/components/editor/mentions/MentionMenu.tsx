@@ -41,6 +41,21 @@ export const ACTIVE_OPTION_ID = "bn-suggestion-menu-item-0";
 /** The one item BlockNote's list holds: a non-empty list keeps its « no items » auto-close from firing. */
 export const MENTION_MENU_PLACEHOLDER = { title: "@", onItemClick: () => {} };
 
+/** The caret's rectangle (zero-width, the line's height): where the picker hangs when it opens from the menu. */
+function caretRect(view: HarveyEditor["prosemirrorView"], head: number): DOMRect {
+  const edge = (() => {
+    try {
+      return view?.coordsAtPos(head);
+    } catch {
+      return undefined;
+    }
+  })();
+  const left = edge?.left ?? 0;
+  const top = edge?.top ?? 0;
+  const height = (edge?.bottom ?? 0) - top;
+  return { x: left, y: top, left, top, right: left, bottom: top + height, width: 0, height, toJSON: () => ({}) };
+}
+
 export function announce(editor: HarveyEditor, message: string): void {
   editor.prosemirrorView?.dom.dispatchEvent(new CustomEvent(ANNOUNCE_EVENT, { bubbles: true, detail: { message } }));
 }
@@ -188,23 +203,25 @@ export function MentionMenuView({
         {model.empty && <div className="harvey-menu-message">{t.noResult}</div>}
       </div>
       {model.footer && (
-        <button
-          type="button"
+        // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard toggles through ⌘⇧A; the switch inside is the accessible control
+        // biome-ignore lint/a11y/noStaticElementInteractions: the whole 40 px row is the click target of the switch
+        <div
           className="harvey-menu-footer"
-          tabIndex={-1}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={onToggleArchived}
+          onClick={(event) => {
+            // A click on the switch toggles through its own handler.
+            if (!(event.target as Element).closest('[role="switch"]')) onToggleArchived();
+          }}
         >
           <Switch
             checked={includeArchived}
             tabIndex={-1}
             aria-label={t.includeArchived}
-            aria-hidden="true"
-            asChild={false}
+            onCheckedChange={onToggleArchived}
           />
           <span className="harvey-menu-label">{t.includeArchived}</span>
           <Keycap>{t.archivedToggleHint}</Keycap>
-        </button>
+        </div>
       )}
     </div>
   );
@@ -261,10 +278,7 @@ export function MentionSuggestionMenu() {
       const view = editor.prosemirrorView;
       const head = view?.state.selection.head ?? 0;
       picker.open({
-        anchor: () => {
-          const rect = view?.coordsAtPos(head);
-          return new DOMRect(rect?.left ?? 0, rect?.top ?? 0, 0, (rect?.bottom ?? 0) - (rect?.top ?? 0));
-        },
+        anchor: () => caretRect(view, head),
         date: null,
         onPick: insertDate,
         restoreFocus: () => editor.focus(),
