@@ -9,7 +9,7 @@ Typed Tauri command (specta, bindings regenerated in `ui/src/bindings.ts`), gran
 
 ```ts
 // specta passes the Rust parameter positionally, like every other command of `bindings.ts`
-commands.windowFocusFullscreen(enter: boolean): Promise<Result<{ fullscreen: boolean }, AppError>>
+commands.windowFocusFullscreen(enter: boolean): Promise<Result<{ fullscreen: boolean, transition: boolean }, AppError>>
 ```
 
 The memory is one flag per window, `enteredByFocus`, decided by the **first** `enter: true` of a focus-mode session:
@@ -31,7 +31,12 @@ The memory is one flag per window, `enteredByFocus`, decided by the **first** `e
   `core:window:*` permission. It also tells the e2e spec when the transition is over. No event fires when nothing
   changes (e.g. `enter: true` on a window the user already put in full screen), so the UI takes the `fullscreen` value
   returned by `enter: true` as the **initial** top-bar layout and lets the events correct it; only the « transition
-  settled » signal must come from the event.
+  settled » signal must come from the event. **Timeout rule (lead):** the result is
+  `{ fullscreen: boolean, transition: boolean }`; `transition` is `true` when this call asked macOS to enter or leave
+  full screen (`false` when nothing was requested: already in that state, flag already set, flag unset on exit). When
+  `enter: true` returned `transition: true` and no `focus_fullscreen_changed` arrives within **2 s**, the UI assumes the
+  request was refused and switches to the fallback (traffic-lights) layout; a later event still corrects it. The e2e
+  spec uses the same rule (wait for the event only when `transition` is true).
 - Called from another window than `main` → refused by the capability. Window gone / platform error → `AppError`
   (`Internal`); the UI ignores it (fallback layout) and logs only the error kind.
 - The memory is per window and reset when the window closes.
