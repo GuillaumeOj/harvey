@@ -3,6 +3,7 @@
 
 mod alias;
 mod app;
+mod firm_profile;
 mod mention;
 mod names;
 mod reference;
@@ -48,7 +49,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 reference::ref_reorder,
                 reference::ref_deactivate,
                 reference::ref_delete,
-                mention::mention_resolve
+                mention::mention_resolve,
+                firm_profile::firm_profile_get,
+                firm_profile::firm_profile_update
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -217,6 +220,24 @@ mod tests {
             "status: \"present\"",
             "status: \"deleted\"",
             "status: \"unknown\"",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_firm_profile_commands_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "firmProfileGet: ",
+            "firmProfileUpdate: ",
+            "export type FirmProfile = ",
+            "export type FirmProfilePatch = ",
+            "export type VatRegime = ",
+            "\"franchise\"",
+            "export type FirmProfilePatch_Deserialize = ",
+            "updated_at: string",
+            "vat_regime?: VatRegime | null",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

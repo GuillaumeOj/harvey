@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/lib/ipc";
+import { EMPTY_PROFILE } from "@/test/firm";
 import { ENDED_BANNER_MS, RECHECK_MS } from "./maintenance";
 import { SettingsApp } from "./SettingsApp";
 import { renderSettings } from "./testing";
@@ -31,6 +32,7 @@ beforeEach(() => {
       }
       if (cmd === "settings_about") return aboutResult();
       if (cmd === "maintenance_status") return { active: maintenance };
+      if (cmd === "firm_profile_get") return EMPTY_PROFILE;
     },
     { shouldMockEvents: true },
   );
@@ -65,14 +67,17 @@ describe("SettingsApp: navigation", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Général");
     // Roving tabindex: only the selected tab is a tab stop.
     expect(tabs().filter((tab) => tab.tabIndex === 0)).toHaveLength(1);
-    expect(screen.getByRole("tabpanel", { name: "Général" })).toHaveAttribute("tabindex", "0");
+    // Général holds controls, so its panel is not a tab stop of its own.
+    expect(screen.getByRole("tabpanel", { name: "Général" })).not.toHaveAttribute("tabindex");
   });
 
-  it("shows a placeholder for a section that is not built yet", async () => {
+  it("shows a placeholder for a section that is not built yet, as a tab stop", async () => {
+    section = "numbering";
     renderSettings(<SettingsApp />);
     expect(
       await screen.findByRole("heading", { level: 2, name: "Disponible dans une prochaine version" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel", { name: "Numérotation" })).toHaveAttribute("tabindex", "0");
   });
 
   it("opens on the last section and saves a new one when the user picks it", async () => {
@@ -222,7 +227,7 @@ describe("SettingsApp: À propos", () => {
     };
     renderSettings(<SettingsApp />);
     await screen.findByRole("alert");
-    await userEvent.click(screen.getByRole("tab", { name: "Général" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Numérotation" }));
     expect(await screen.findByText("Disponible dans une prochaine version")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
     spy.mockRestore();
@@ -311,7 +316,7 @@ describe("SettingsApp: maintenance banner", () => {
   it("stays silent when maintenance_status fails", async () => {
     mockIPC(
       (cmd) => {
-        if (cmd === "settings_get") return { "ui.settings_section": "general" };
+        if (cmd === "settings_get") return { "ui.settings_section": "numbering" };
         if (cmd === "maintenance_status") throw { kind: "internal" };
       },
       { shouldMockEvents: true },

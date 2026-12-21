@@ -65,6 +65,10 @@ export const commands = {
 	 *  it) or `unknown` (no source for that entity type yet). At most 1 000 targets.
 	 */
 	mentionResolve: (targets: MentionTarget[], options?: InvokeOptions) => typedError<Resolution[], AppError>(__TAURI_INVOKE("mention_resolve", { targets }, options)),
+	/**  The firm profile. */
+	firmProfileGet: (options?: InvokeOptions) => typedError<FirmProfile_Serialize, AppError>(__TAURI_INVOKE("firm_profile_get", undefined, options)),
+	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the profile. */
+	firmProfileUpdate: (patch: FirmProfilePatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<FirmProfile_Serialize, AppError>(__TAURI_INVOKE("firm_profile_update", { patch, expectedUpdatedAt }, options)),
 };
 
 /** Events */
@@ -115,6 +119,106 @@ export type EntityChanged = {
 
 /**  The `change_log.source` of a change: who made it. */
 export type EntitySource = "app" | "mcp" | "widget";
+
+/**  The firm profile, as the UI reads it. Every optional field is `None` until set. */
+export type FirmProfile = FirmProfile_Serialize | FirmProfile_Deserialize;
+
+/**  A change to the profile. `None` leaves a field as it is, `Some("")` clears it (stored `NULL`). */
+export type FirmProfilePatch = FirmProfilePatch_Serialize | FirmProfilePatch_Deserialize;
+
+/**  A change to the profile. `None` leaves a field as it is, `Some("")` clears it (stored `NULL`). */
+export type FirmProfilePatch_Deserialize = {
+	name?: string | null,
+	address_line1?: string | null,
+	address_line2?: string | null,
+	postal_code?: string | null,
+	city?: string | null,
+	/**  `Some("")` is refused: the country is mandatory. */
+	country?: string | null,
+	siren?: string | null,
+	siret?: string | null,
+	vat_number?: string | null,
+	bar?: string | null,
+	vat_regime?: VatRegime | null,
+	mediator?: string | null,
+	payment_terms?: string | null,
+	late_rate_bp?: number | null,
+};
+
+/**  A change to the profile. `None` leaves a field as it is, `Some("")` clears it (stored `NULL`). */
+export type FirmProfilePatch_Serialize = {
+	name: string | null,
+	address_line1: string | null,
+	address_line2: string | null,
+	postal_code: string | null,
+	city: string | null,
+	/**  `Some("")` is refused: the country is mandatory. */
+	country: string | null,
+	siren: string | null,
+	siret: string | null,
+	vat_number: string | null,
+	bar: string | null,
+	vat_regime: VatRegime | null,
+	mediator: string | null,
+	payment_terms: string | null,
+	late_rate_bp: number | null,
+};
+
+/**  The firm profile, as the UI reads it. Every optional field is `None` until set. */
+export type FirmProfile_Deserialize = {
+	/**  Always `"firm"`. */
+	id: string,
+	name?: string | null,
+	address_line1?: string | null,
+	address_line2?: string | null,
+	postal_code?: string | null,
+	city?: string | null,
+	/**  ISO 3166-1 alpha-2, `"FR"` by default. */
+	country: string,
+	/**  9 digits. */
+	siren?: string | null,
+	/**  14 digits. */
+	siret?: string | null,
+	/**  `FR` + 11 digits. */
+	vat_number?: string | null,
+	bar?: string | null,
+	vat_regime: VatRegime,
+	mediator?: string | null,
+	payment_terms?: string | null,
+	/**  Late-payment rate in basis points, ≥ 0. */
+	late_rate_bp?: number | null,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**  The firm profile, as the UI reads it. Every optional field is `None` until set. */
+export type FirmProfile_Serialize = {
+	/**  Always `"firm"`. */
+	id: string,
+	name: string | null,
+	address_line1: string | null,
+	address_line2: string | null,
+	postal_code: string | null,
+	city: string | null,
+	/**  ISO 3166-1 alpha-2, `"FR"` by default. */
+	country: string,
+	/**  9 digits. */
+	siren: string | null,
+	/**  14 digits. */
+	siret: string | null,
+	/**  `FR` + 11 digits. */
+	vat_number: string | null,
+	bar: string | null,
+	vat_regime: VatRegime,
+	mediator: string | null,
+	payment_terms: string | null,
+	/**  Late-payment rate in basis points, ≥ 0. */
+	late_rate_bp: number | null,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
 
 /**
  *  A JSON value from the webview. `serde_json::Value` cannot be exported (its numbers include `i64`), and the
@@ -467,6 +571,15 @@ export type TableSort = {
 	/**  The direction. */
 	direction: SortDirection,
 };
+
+/**  The VAT regime of the firm (FR-94). */
+export type VatRegime = 
+/**  VAT due on receipt (« encaissements »). */
+"cash" | 
+/**  VAT due on invoicing (« débits »). */
+"debit" | 
+/**  No VAT (« franchise en base »). */
+"franchise";
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

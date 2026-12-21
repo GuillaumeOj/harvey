@@ -34,12 +34,21 @@ export function messageFor(error: AppError): string {
 }
 
 /**
+ * The `AppError` carried by `err`: a bare one, or an `IpcError`'s `.error` (duck-typed on `.error` so this module does
+ * not import `ipc.ts`, which imports it). `null` for anything else.
+ */
+export function appErrorOf(err: unknown): AppError | null {
+  if (isAppError(err)) return err;
+  if (err instanceof Error && "error" in err && isAppError(err.error)) return err.error;
+  return null;
+}
+
+/**
  * The message to show for anything a call may throw: an `IpcError` (carries its `AppError` in `.error`) gives its
  * kind's message, a bare `AppError` its own, everything else the `internal` one. Duck-typed on `.error` so this
  * module does not import `ipc.ts` (which imports it).
  */
 export function formatAppError(err: unknown): string {
-  if (isAppError(err)) return messageFor(err);
-  if (err instanceof Error && "error" in err && isAppError(err.error)) return messageFor(err.error);
-  return t("error.internal");
+  const error = appErrorOf(err);
+  return error ? messageFor(error) : t("error.internal");
 }

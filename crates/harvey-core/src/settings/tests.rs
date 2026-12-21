@@ -930,3 +930,226 @@ fn table_sorts_reject_invalid_values() {
         })
     );
 }
+
+// ---------- firm profile (#43) ----------
+
+fn seeded_version() -> UtcInstant {
+    "2026-01-01T00:00:00.000Z".parse().unwrap()
+}
+
+fn firm_patch(f: impl FnOnce(&mut FirmProfilePatch)) -> FirmProfilePatch {
+    let mut patch = FirmProfilePatch::default();
+    f(&mut patch);
+    patch
+}
+
+impl Env {
+    async fn firm_log(&self) -> Vec<(String, String, String, Option<Value>, Option<Value>)> {
+        self.log()
+            .await
+            .into_iter()
+            .filter(|(entity, ..)| entity == "firm_profile")
+            .map(|(entity, id, action, _, before, after)| (entity, id, action, before, after))
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn firm_profile_starts_as_the_seeded_row() {
+    let e = env().await;
+    let p = e.svc.firm_profile_get(&e.ctx()).await.unwrap();
+    assert_eq!(p.id, "firm");
+    assert_eq!(p.country, "FR");
+    assert_eq!(p.vat_regime, VatRegime::Cash);
+    assert_eq!((p.name, p.siren, p.late_rate_bp), (None, None, None));
+    assert_eq!(p.updated_at, seeded_version());
+    // Any actor reads it.
+    e.svc
+        .firm_profile_get(&e.ctx().with_actor(Actor::mcp()))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn firm_profile_update_writes_and_logs_before_and_after() {
+    let e = env().await;
+    let ctx = e.ctx();
+    let got = e
+        .svc
+        .firm_profile_update(
+            &ctx,
+            &firm_patch(|p| {
+                p.name = Some("  Cabinet Dupont ".into());
+                p.siren = Some("732 829 320".into());
+            }),
+            seeded_version(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(got.name.as_deref(), Some("Cabinet Dupont"));
+    assert_eq!(got.siren.as_deref(), Some("732829320"));
+    assert_eq!(got.updated_at, T0);
+    assert_eq!(e.svc.firm_profile_get(&ctx).await.unwrap(), got);
+    assert_eq!(
+        e.firm_log().await,
+        vec![(
+            "firm_profile".into(),
+            "firm".into(),
+            "update".into(),
+            Some(json!({ "id": "firm", "name": null, "siren": null })),
+            Some(json!({ "id": "firm", "name": "Cabinet Dupont", "siren": "732829320" })),
+        )]
+    );
+    let by: String = sqlx::query_scalar("SELECT updated_by FROM firm_profile")
+        .fetch_one(&mut e.raw().await)
+        .await
+        .unwrap();
+    assert_eq!(by, crate::SEEDED_USER_ID.to_string());
+}
+
+#[tokio::test]
+async fn firm_profile_update_clears_a_field_with_an_empty_string() {
+    let e = env().await;
+    let ctx = e.ctx();
+    let first = e
+        .svc
+        .firm_profile_update(
+            &ctx,
+            &firm_patch(|p| p.city = Some("Lyon".into())),
+            seeded_version(),
+        )
+        .await
+        .unwrap();
+    e.clock
+        .set(UtcInstant::from_millisecond_unchecked(1_780_000_001_000));
+    let second = e
+        .svc
+        .firm_profile_update(
+            &ctx,
+            &firm_patch(|p| p.city = Some(String::new())),
+            first.updated_at,
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.city, None);
+    assert!(second.updated_at > first.updated_at);
+    assert_eq!(e.firm_log().await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_stale_firm_update_conflicts_and_writes_nothing() {
+    let e = env().await;
+    let ctx = e.ctx();
+    let stale: UtcInstant = "2025-12-31T00:00:00.000Z".parse().unwrap();
+    let got = e
+        .svc
+        .firm_profile_update(&ctx, &firm_patch(|p| p.name = Some("A".into())), stale)
+        .await;
+    assert_eq!(
+        got,
+        Err(CoreError::Conflict {
+            key: "conflict.stale"
+        })
+    );
+    assert_eq!(e.svc.firm_profile_get(&ctx).await.unwrap().name, None);
+    assert!(e.firm_log().await.is_empty());
+    // A stale version is checked before the patch: an invalid one conflicts too.
+    let got = e
+        .svc
+        .firm_profile_update(&ctx, &firm_patch(|p| p.siren = Some("1".into())), stale)
+        .await;
+    assert_eq!(
+        got,
+        Err(CoreError::Conflict {
+            key: "conflict.stale"
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_no_op_firm_update_writes_nothing() {
+    let e = env().await;
+    let ctx = e.ctx();
+    let before = e.svc.firm_profile_get(&ctx).await.unwrap();
+    for patch in [
+        FirmProfilePatch::default(),
+        firm_patch(|p| p.country = Some("fr".into())),
+        firm_patch(|p| p.name = Some("  ".into())),
+    ] {
+        let got = e
+            .svc
+            .firm_profile_update(&ctx, &patch, before.updated_at)
+            .await
+            .unwrap();
+        assert_eq!(got, before);
+    }
+    assert!(e.firm_log().await.is_empty());
+}
+
+#[tokio::test]
+async fn an_invalid_firm_update_writes_nothing() {
+    let e = env().await;
+    let ctx = e.ctx();
+    let got = e
+        .svc
+        .firm_profile_update(
+            &ctx,
+            &firm_patch(|p| {
+                p.name = Some("A".into());
+                p.siret = Some("73282932000075".into());
+            }),
+            seeded_version(),
+        )
+        .await;
+    assert_eq!(
+        got,
+        Err(CoreError::Validation {
+            field: "siret",
+            key: "firm.siret_invalid"
+        })
+    );
+    assert_eq!(e.svc.firm_profile_get(&ctx).await.unwrap().name, None);
+    assert!(e.firm_log().await.is_empty());
+}
+
+#[tokio::test]
+async fn only_the_app_updates_the_firm_profile() {
+    let e = env().await;
+    for actor in [Actor::mcp(), Actor::widget()] {
+        let got = e
+            .svc
+            .firm_profile_update(
+                &e.ctx().with_actor(actor),
+                &firm_patch(|p| p.name = Some("A".into())),
+                seeded_version(),
+            )
+            .await;
+        assert_eq!(
+            got,
+            Err(CoreError::PermissionDenied {
+                resource: "firm_profile"
+            })
+        );
+    }
+    assert!(e.firm_log().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_missing_firm_row_is_not_found() {
+    let e = env().await;
+    sqlx::query("DELETE FROM firm_profile")
+        .execute(&mut e.raw().await)
+        .await
+        .unwrap();
+    let ctx = e.ctx();
+    let missing = Err(CoreError::NotFound {
+        entity: "firm_profile",
+    });
+    assert_eq!(e.svc.firm_profile_get(&ctx).await, missing);
+    assert_eq!(
+        e.svc
+            .firm_profile_update(&ctx, &FirmProfilePatch::default(), seeded_version())
+            .await,
+        missing
+    );
+}

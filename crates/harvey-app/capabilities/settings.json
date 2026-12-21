@@ -11,6 +11,8 @@
     "allow-settings-get",
     "allow-settings-update",
     "allow-settings-about",
-    "allow-maintenance-status"
+    "allow-maintenance-status",
+    "allow-firm-profile-get",
+    "allow-firm-profile-update"
   ]
 }

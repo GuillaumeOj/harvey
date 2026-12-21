@@ -3,18 +3,38 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use harvey_db::repos::firm_profile as firm_repo;
 use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
 
 use super::device::DeviceStore;
+use super::firm::{FirmProfile, FirmProfilePatch};
 use super::registry::{ErasedSetting, Exposure, Registry, Scope, Setting, SettingValue};
-use crate::{Change, CoreError, Ctx, EntityKey, Source, UtcInstant};
+use crate::{Change, CoreError, Ctx, EntityKey, Source, UtcInstant, ensure_version};
 
 /// The `change_log` entity of a shared setting; its id is the key.
 const ENTITY: &str = "settings";
 
+/// The `change_log` entity of the firm profile; its id is [`FIRM_ID`].
+const FIRM_ENTITY: &str = "firm_profile";
+const FIRM_ID: &str = "firm";
+
+/// Returned by the firm write closure when the patch changes nothing: the caller turns it back into a read. Never
+/// leaves this module.
+const NOTHING_TO_DO: CoreError = CoreError::Conflict {
+    key: "firm.nothing_to_do",
+};
+
+const FIRM_MISSING: CoreError = CoreError::NotFound {
+    entity: FIRM_ENTITY,
+};
+
 const DENIED: CoreError = CoreError::PermissionDenied {
     resource: "settings",
+};
+
+const FIRM_DENIED: CoreError = CoreError::PermissionDenied {
+    resource: FIRM_ENTITY,
 };
 
 /// Reads and writes settings: `Shared` ones in the `settings` table (with `change_log`), `Device` ones in a
@@ -138,6 +158,71 @@ impl SettingsService {
         setting.check(&value)?;
         let new = setting.encode(&value)?;
         self.write(ctx, &setting, new).await
+    }
+
+    /// The firm profile (#43). Any actor may read it.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound { entity: "firm_profile" }` when the singleton row is missing (a corrupt database); a database
+    /// error.
+    pub async fn firm_profile_get(&self, ctx: &Ctx) -> Result<FirmProfile, CoreError> {
+        let row = ctx
+            .read(|c| Box::pin(async move { Ok(firm_repo::get(c).await?) }))
+            .await?
+            .ok_or(FIRM_MISSING)?;
+        FirmProfile::from_row(&row)
+    }
+
+    /// Applies `patch` to the firm profile and returns the result. A patch that changes nothing writes nothing and
+    /// returns the stored profile; otherwise one `change_log` row records the change.
+    ///
+    /// # Errors
+    ///
+    /// `PermissionDenied { resource: "firm_profile" }` for an actor other than the app;
+    /// `Conflict { key: "conflict.stale" }` when `expected_updated_at` is not the stored version (nothing is
+    /// written); `Validation { field, key }` (see `FirmProfile::validate`); `NotFound { entity: "firm_profile" }`;
+    /// a database error.
+    pub async fn firm_profile_update(
+        &self,
+        ctx: &Ctx,
+        patch: &FirmProfilePatch,
+        expected_updated_at: UtcInstant,
+    ) -> Result<FirmProfile, CoreError> {
+        if ctx.actor().source != Source::App {
+            return Err(FIRM_DENIED);
+        }
+        let entity_id = EntityKey::text(FIRM_ID)?;
+        let done = ctx
+            .write(|tx| {
+                let entity_id = entity_id.clone();
+                Box::pin(async move {
+                    let mut row = firm_repo::get(tx.conn()).await?.ok_or(FIRM_MISSING)?;
+                    let before = FirmProfile::from_row(&row)?;
+                    ensure_version(before.updated_at, expected_updated_at)?;
+                    let after = before.merged(patch)?;
+                    if after.same_fields(&before) {
+                        return Err(NOTHING_TO_DO);
+                    }
+                    after.write_to(&mut row);
+                    row.updated_at = tx.touch(before.updated_at);
+                    row.updated_by = tx.actor().user_id;
+                    firm_repo::update(tx.conn(), &row).await?;
+                    tx.record(Change::update(
+                        FIRM_ENTITY,
+                        entity_id,
+                        before.change_json(),
+                        after.change_json(),
+                    ))
+                    .await?;
+                    FirmProfile::from_row(&row)
+                })
+            })
+            .await;
+        match done {
+            Err(e) if e == NOTHING_TO_DO => self.firm_profile_get(ctx).await,
+            done => done,
+        }
     }
 
     /// The `Ui` setting `key`.

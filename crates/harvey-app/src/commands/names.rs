@@ -22,4 +22,6 @@ pub const COMMANDS: &[&str] = &[
     "ref_deactivate",
     "ref_delete",
     "mention_resolve",
+    "firm_profile_get",
+    "firm_profile_update",
 ];
