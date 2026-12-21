@@ -60,6 +60,26 @@ describe("onboarding reminder", () => {
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Tableau de bord" })).toHaveFocus());
   });
 
+  it("a refetch in flight when « Masquer » answers cannot bring the reminder back", async () => {
+    const user = userEvent.setup();
+    const { client } = renderDashboard();
+    const banner = await reminder();
+    const stale = state as OnboardingState;
+    let release!: () => void;
+    const held = new Promise<OnboardingState>((resolve) => {
+      release = () => resolve(stale);
+    });
+    state = () => held as never;
+    void client.invalidateQueries({ queryKey: ["onboarding"] });
+    await waitFor(() => expect(seen.filter((c) => c.cmd === "onboarding_state")).toHaveLength(2));
+    state = { ...stale, reminder: [] };
+    await user.click(within(banner).getByRole("button", { name: "Masquer le rappel de configuration" }));
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Terminer la configuration" })).toBeNull());
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("group", { name: "Terminer la configuration" })).toBeNull();
+  });
+
   it("is absent with nothing to list, during a first run, and when the state fails", async () => {
     state = makeState([info("welcome", "completed"), info("firm_profile", "completed"), info("done", "completed")]);
     const first = renderDashboard();

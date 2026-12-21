@@ -31,7 +31,10 @@ export function useOnboardingActions() {
   const settle = useCallback(
     (promise: Promise<OnboardingState>, what: string) =>
       promise.then(
-        (state) => {
+        async (state) => {
+          // A refetch still in flight (an `entity_changed` of an earlier write) may have read the state before this
+          // write; cancel it so it cannot put the older state back over this answer.
+          await client.cancelQueries({ queryKey: onboardingQueryKey });
           client.setQueryData(onboardingQueryKey, state);
           return state;
         },
