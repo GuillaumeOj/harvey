@@ -136,8 +136,10 @@ export function Field({
               (labelAside === undefined ? (
                 <Label htmlFor={id}>{text}</Label>
               ) : (
-                <div className="relative flex items-center justify-between gap-2">
-                  <Label htmlFor={id}>{text}</Label>
+                <div className="flex items-start justify-between gap-2">
+                  <Label htmlFor={id} className="min-w-0">
+                    {text}
+                  </Label>
                   {labelAside}
                 </div>
               ))}

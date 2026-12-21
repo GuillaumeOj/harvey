@@ -124,7 +124,7 @@ function FeedbackSlot({ state }: { state: Feedback | undefined }) {
     <span
       aria-hidden="true"
       className={cn(
-        "etiquette absolute right-0 inline-flex items-center gap-1 whitespace-nowrap text-texte-secondaire transition-opacity duration-150 motion-reduce:transition-none",
+        "etiquette inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-texte-secondaire transition-opacity duration-150 motion-reduce:transition-none",
         state === "fading" && "opacity-0",
       )}
     >
@@ -225,7 +225,7 @@ function FirmControl({ field, handlers, conflict }: { field: FirmField; handlers
     onBlur,
     className: cn(
       WIDTH[field],
-      "max-w-full disabled:opacity-50 hover:bg-surface-survol",
+      "max-w-full disabled:opacity-50 enabled:hover:bg-surface-survol",
       conflict && !attrs["aria-invalid"] && "border-statut-attention",
     ),
   };
@@ -608,7 +608,7 @@ export function FirmProfileForm({
           <div className="flex gap-3 @max-[17.75rem]:flex-col">
             <div
               className={cn(
-                "shrink-0 @max-[17.75rem]:w-28",
+                "shrink-0 @max-[17.75rem]:w-full",
                 variant === "settings" ? "w-32 @max-[22.5rem]:w-28" : "w-32",
               )}
             >
