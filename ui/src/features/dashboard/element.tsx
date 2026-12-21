@@ -82,7 +82,9 @@ export function useFocusWithin(root: RefObject<HTMLElement | null>) {
     }
     const target = e.target;
     queueMicrotask(() => {
-      if (target.isConnected) inside.current = false;
+      // The window going inactive (another app, the settings window) keeps the focused node: `inside` holds, so a
+      // node removed meanwhile still sends focus somewhere sensible when the window comes back.
+      if (target.isConnected && document.hasFocus()) inside.current = false;
     });
   }, []);
   return { inside, handlers: { onFocus, onBlur } };
@@ -117,7 +119,7 @@ function DashboardElement({
   const retryButton = useRef<HTMLButtonElement>(null);
   const focus = useFocusWithin(root);
   // The payload a component threw on: it stays in Error for that payload only, so new data (a successful refetch)
-  // mounts a fresh boundary. `null` once « Réessayer » succeeded.
+  // mounts a fresh boundary. `null` once « Réessayer » brought back the same payload (structural sharing kept it).
   const [crashedOn, setCrashedOn] = useState<Dashboard | undefined | null>(null);
   const [pending, setPending] = useState(false);
   const focusHeadingAfterRetry = useRef(false);
@@ -140,7 +142,9 @@ function DashboardElement({
       setPending(false);
       // Failure again, or the section still failed: nothing changes and focus stays on « Réessayer ».
       if (!fresh || fresh.failed.includes(def.id)) return;
-      setCrashedOn(null);
+      // A new payload leaves Error by itself once the page renders it; until then this element re-renders with the
+      // old `data`, which must not remount the component it threw on. The same payload gets one more try now.
+      setCrashedOn((crashed) => (crashed === fresh ? null : crashed));
       focusHeadingAfterRetry.current = true;
     });
   }, [ctx, def.id, pending]);
@@ -166,7 +170,14 @@ function DashboardElement({
 
   const content =
     state === "content" ? (
-      <ElementBoundary onError={() => setCrashedOn(data)}>
+      <ElementBoundary
+        onError={() => {
+          // Runs before this element's layout effect in the same commit: a component that throws again after a
+          // successful « Réessayer » is a failure again, so focus goes back to « Réessayer », not to the heading.
+          focusHeadingAfterRetry.current = false;
+          setCrashedOn(data);
+        }}
+      >
         <def.component section={section} />
       </ElementBoundary>
     ) : null;

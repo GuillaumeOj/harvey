@@ -1,9 +1,9 @@
 import { clearMocks } from "@tauri-apps/api/mocks";
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { Check } from "lucide-react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Dashboard } from "@/bindings";
 import { events } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
@@ -201,6 +201,17 @@ describe("DashboardPage", () => {
     expect(within(agenda).getByRole("heading", { level: 2 })).toHaveFocus();
   });
 
+  it("keeps focus on Réessayer when the component throws again after a successful refetch", async () => {
+    setup([fixtureDef("agenda", "cards", 50)]);
+    const user = userEvent.setup();
+    const calls = mockDashboard(() => payload({ agenda: { text: "Agenda body", throws: true } }));
+    renderDashboard();
+    await user.click(await screen.findByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(calls.count).toBe(2));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Réessayer" })).toHaveFocus());
+    expect(screen.getByRole("heading", { level: 2, name: "Agenda" })).not.toHaveFocus();
+  });
+
   it("keeps Réessayer focusable and inert while pending, and stays in Error when the refetch fails", async () => {
     setup([fixtureDef("agenda", "cards", 50)]);
     const user = userEvent.setup();
@@ -348,6 +359,30 @@ describe("DashboardPage", () => {
     pendingRefetch.reject({ kind: "internal" });
     await waitFor(() => expect(calls.count).toBe(2));
     expect(screen.getByRole("alert")).toBe(alert);
+  });
+
+  it("moves focus to the h1 when the focused element disappears while the window is inactive", async () => {
+    setup([
+      fixtureDef("notice", "banner", 1, {
+        component: ({ section }: { section: Fixture }) => <button type="button">{section.text}</button>,
+      }),
+    ]);
+    let present = true;
+    mockDashboard(() => payload({ notice: present ? { text: "Go" } : null }));
+    const { client } = renderDashboard();
+    const go = await screen.findByRole("button", { name: "Go" });
+    go.focus();
+    // Another app takes the focus: the button gets a `blur` with no `relatedTarget` and stays the active element.
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      fireEvent.blur(go);
+      await act(async () => {});
+      present = false;
+      await act(() => client.invalidateQueries({ queryKey: ["dashboard"] }));
+      await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+    } finally {
+      hasFocus.mockRestore();
+    }
   });
 
   it("leaves focus where the user moved it while a retry was pending", async () => {
