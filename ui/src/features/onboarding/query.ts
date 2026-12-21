@@ -15,7 +15,11 @@ export type { OnboardingPayload, OnboardingState };
 export const onboardingQueryKey = ["onboarding"] as const;
 
 // `onboarding_state` derives from the onboarding keys (`settings`) and the firm profile (api-contract.md).
-for (const entity of ["settings", "firm_profile"]) DERIVED[entity] = [...(DERIVED[entity] ?? []), "onboarding"];
+// Idempotent: a re-evaluated module (HMR) must not list the root twice.
+for (const entity of ["settings", "firm_profile"]) {
+  const roots = DERIVED[entity] ?? [];
+  if (!roots.includes("onboarding")) DERIVED[entity] = [...roots, "onboarding"];
+}
 
 /**
  * `onboarding_state`. No retry: the gate must never wait on it (spec 8, a failure shows the app). Never stale by
