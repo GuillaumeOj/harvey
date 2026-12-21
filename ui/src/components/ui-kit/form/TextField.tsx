@@ -6,6 +6,16 @@ import { Field, type FieldBase, useFieldControl } from "./Field";
 /** The counter shows from 80 % of the limit (kit-ux.md §6.2). */
 const COUNTER_FROM = 0.8;
 
+/** « 168 / 200 » from 80 % of `max`, else `undefined` (kit-ux.md §6.2). */
+export function counterText(length: number, max: number | undefined): string | undefined {
+  return max !== undefined && length >= max * COUNTER_FROM ? t("form.counter", { count: length, max }) : undefined;
+}
+
+/** Typing past the limit is blocked; a paste goes through and is flagged on blur (kit-ux.md §6.2). */
+export function blocksTyping(next: string, previous: string, max: number | undefined, pasted: boolean): boolean {
+  return max !== undefined && next.length > max && next.length > previous.length && !pasted;
+}
+
 export interface TextFieldProps extends FieldBase {
   maxLength?: number;
   autoFocus?: boolean;
@@ -38,9 +48,8 @@ function TextControl({ name, maxLength, autoFocus, type, placeholder }: ControlP
       autoComplete="off"
       onChange={(event) => {
         const next = event.target.value;
-        // Typing past the limit is blocked; a paste goes through and is flagged on blur (kit-ux.md §6.2).
         const pasted = (event.nativeEvent as InputEvent).inputType === "insertFromPaste";
-        if (maxLength !== undefined && next.length > maxLength && next.length > value.length && !pasted) return;
+        if (blocksTyping(next, value, maxLength, pasted)) return;
         field.onChange(next);
       }}
       onBlur={() => {
@@ -67,11 +76,7 @@ function TextControl({ name, maxLength, autoFocus, type, placeholder }: ControlP
 export function TextField({ maxLength, autoFocus, type, placeholder, ...base }: TextFieldProps) {
   const { control } = useFormContext<FieldValues>();
   const value: unknown = useWatch({ control, name: base.name });
-  const length = typeof value === "string" ? value.length : 0;
-  const counter =
-    maxLength !== undefined && length >= maxLength * COUNTER_FROM
-      ? t("form.counter", { count: length, max: maxLength })
-      : undefined;
+  const counter = counterText(typeof value === "string" ? value.length : 0, maxLength);
   return (
     <Field {...base} counter={counter}>
       <TextControl name={base.name} maxLength={maxLength} autoFocus={autoFocus} type={type} placeholder={placeholder} />

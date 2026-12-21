@@ -2,8 +2,9 @@ import { useCallback } from "react";
 import type { FirmProfilePatch_Deserialize as FirmProfilePatch } from "@/bindings";
 import { type MessageKey, t } from "@/i18n";
 import { IpcError } from "@/lib/ipc";
+import { cn } from "@/lib/utils";
 import { useMaintenanceContext } from "../context";
-import { FirmProfileForm } from "../firm/FirmProfileForm";
+import { FirmProfileForm, GROUP_CARD, GROUP_TITLE } from "../firm/FirmProfileForm";
 import { useFirmProfile, useSaveFirmProfile } from "../firm/useFirmProfile";
 import { showsErrorBlock, useReportMaintenanceRead } from "../loading";
 
@@ -20,11 +21,8 @@ function GeneralSkeleton() {
       <span className="sr-only">{t("settings.a11y.loading")}</span>
       {SKELETON_GROUPS.map(([title, count]) => (
         <section key={title} className="flex flex-col gap-2">
-          <h2 className="legende text-texte-secondaire uppercase">{t(title)}</h2>
-          <div
-            aria-hidden="true"
-            className="flex flex-col gap-4 rounded-(--rayon-moyen) border border-surface-bordure bg-surface-surface p-4"
-          >
+          <h2 className={GROUP_TITLE}>{t(title)}</h2>
+          <div aria-hidden="true" className={cn("flex flex-col gap-4", GROUP_CARD)}>
             {Array.from({ length: count }, (_, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: static bars, never reordered.
               <div key={i} className="flex flex-col gap-1">

@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IpcError } from "@/lib/ipc";
 import { EMPTY_PROFILE, FILLED_PROFILE } from "@/test/firm";
-import { FIRM_DEBOUNCE_MS, FirmProfileForm } from "./FirmProfileForm";
+import { DEBOUNCE_MS } from "../SettingRow";
+import { FirmProfileForm } from "./FirmProfileForm";
 
 const N = "\u00a0";
 const field = (name: string) => screen.getByRole("textbox", { name });
@@ -37,7 +38,7 @@ describe("FirmProfileForm, onboarding variant", () => {
     expect(field("Ville")).toHaveValue("Lyon");
     fireEvent.blur(field("SIREN"));
     expect(field("SIREN")).toHaveValue(`552${N}081${N}317`);
-    await vi.advanceTimersByTimeAsync(FIRM_DEBOUNCE_MS * 2);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 2);
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.queryByText("Enregistré")).toBeNull();
   });

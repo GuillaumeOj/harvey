@@ -1,5 +1,14 @@
 import { CheckIcon, CircleDashedIcon, InfoIcon, LoaderCircleIcon } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { FormProvider, useController, useForm, useFormContext, useWatch } from "react-hook-form";
 import type {
   FirmProfile_Serialize as FirmProfile,
@@ -8,11 +17,12 @@ import type {
 import { Input, Textarea } from "@/components/ui/input";
 import { Field, useFieldControl } from "@/components/ui-kit/form/Field";
 import { mapAppErrorToForm, validationMessageKey } from "@/components/ui-kit/form/mapAppErrorToForm";
+import { blocksTyping, counterText } from "@/components/ui-kit/form/TextField";
 import { type MessageKey, t } from "@/i18n";
-import { formatAppError, isAppError } from "@/lib/errors";
+import { appErrorOf, formatAppError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { useAnnounce } from "../context";
-import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SettingRow";
+import { DEBOUNCE_MS, SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SettingRow";
 import {
   changedPatch,
   display,
@@ -31,12 +41,8 @@ import {
   valuesOf,
 } from "./fields";
 
-/** A text field (not an identifier) saves this long after the last keystroke (spec decision 8, as `SettingRow`). */
-export const FIRM_DEBOUNCE_MS = 600;
 /** « Enregistrement… » shows only for a save slower than this (general-ux.md §6.4). */
 export const SAVING_VISIBLE_AFTER_MS = 400;
-/** The counter shows from 80 % of the limit (#41). */
-const COUNTER_FROM = 0.8;
 
 export type FirmProfileFormVariant = "settings" | "onboarding";
 
@@ -59,17 +65,7 @@ export interface FirmProfileFormProps {
 type Note = "held" | "maintenance" | "conflict";
 type Feedback = "saving" | "shown" | "fading";
 
-const LABEL: Record<FirmField, MessageKey> = {
-  name: "firm.field.name",
-  bar: "firm.field.bar",
-  address_line1: "firm.field.address_line1",
-  address_line2: "firm.field.address_line2",
-  postal_code: "firm.field.postal_code",
-  city: "firm.field.city",
-  siren: "firm.field.siren",
-  siret: "firm.field.siret",
-  vat_number: "firm.field.vat_number",
-};
+const labelOf = (field: FirmField): string => t(`firm.field.${field}` satisfies MessageKey);
 
 const HELP: Partial<Record<FirmField, MessageKey>> = {
   name: "firm.help.name",
@@ -77,18 +73,6 @@ const HELP: Partial<Record<FirmField, MessageKey>> = {
   siren: "firm.help.siren",
   siret: "firm.help.siret",
   vat_number: "firm.help.vat_number",
-};
-
-const PLACEHOLDER: Record<FirmField, MessageKey> = {
-  name: "firm.placeholder.name",
-  bar: "firm.placeholder.bar",
-  address_line1: "firm.placeholder.address_line1",
-  address_line2: "firm.placeholder.address_line2",
-  postal_code: "firm.placeholder.postal_code",
-  city: "firm.placeholder.city",
-  siren: "firm.placeholder.siren",
-  siret: "firm.placeholder.siret",
-  vat_number: "firm.placeholder.vat_number",
 };
 
 /** Control widths (design/README.md « Control widths »); every one clamps to the column. */
@@ -105,6 +89,10 @@ const WIDTH: Record<FirmField, string> = {
 };
 
 const ICON_14 = "size-[0.875rem] shrink-0";
+
+/** The settings group's title and card, shared with the section's loading skeleton. */
+export const GROUP_TITLE = "legende text-texte-secondaire uppercase";
+export const GROUP_CARD = "rounded-(--rayon-moyen) border border-surface-bordure bg-surface-surface p-4";
 
 /** What the fields need from the form, shared through a context-free prop bag. */
 interface FieldHandlers {
@@ -191,9 +179,11 @@ function FirmControl({ field, handlers, conflict }: { field: FirmField; handlers
     if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
   }, [value]);
 
-  const onChange = (next: string, pasted: boolean) => {
-    // Typing past the limit is blocked; a paste goes through and is flagged on save (#41).
-    if (max !== undefined && next.length > max && next.length > value.length && !pasted) return;
+  const onChange = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    // The name has no line break: a pasted one becomes a space (D12).
+    const next = field === "name" ? event.target.value.replace(/[\r\n]+/g, " ") : event.target.value;
+    // A pasted overflow goes through and is flagged on save (#41).
+    if (blocksTyping(next, value, max, (event.nativeEvent as InputEvent).inputType === "insertFromPaste")) return;
     rhf.onChange(next);
     handlers.onEdit(field);
   };
@@ -221,12 +211,13 @@ function FirmControl({ field, handlers, conflict }: { field: FirmField; handlers
     name: rhf.name,
     value,
     disabled: handlers.disabled,
-    placeholder: t(PLACEHOLDER[field]),
+    placeholder: t(`firm.placeholder.${field}` satisfies MessageKey),
     autoComplete: "off",
     spellCheck: isIdentifier(field) ? false : undefined,
     onKeyDown,
     onFocus: () => handlers.onFocusChange(field),
     onBlur,
+    onChange,
     className: cn(
       WIDTH[field],
       "max-w-full disabled:opacity-50 enabled:hover:bg-surface-survol",
@@ -244,41 +235,25 @@ function FirmControl({ field, handlers, conflict }: { field: FirmField; handlers
         }}
         rows={1}
         className={cn(shared.className, "h-auto max-h-[4.5rem] min-h-(--kit-champ-hauteur) resize-none py-2")}
-        onChange={(e) =>
-          onChange(
-            e.target.value.replace(/[\r\n]+/g, " "),
-            (e.nativeEvent as InputEvent).inputType === "insertFromPaste",
-          )
-        }
       />
     );
   }
-  return (
-    <Input
-      {...shared}
-      ref={rhf.ref}
-      inputMode={field === "siren" || field === "siret" ? "numeric" : undefined}
-      onChange={(e) => onChange(e.target.value, (e.nativeEvent as InputEvent).inputType === "insertFromPaste")}
-    />
-  );
+  return <Input {...shared} ref={rhf.ref} inputMode={field === "siren" || field === "siret" ? "numeric" : undefined} />;
 }
 
 function FirmTextField({ field, handlers }: { field: FirmField; handlers: FieldHandlers }) {
   const id = useId();
   const { control } = useFormContext<FirmValues>();
   const value = useWatch({ control, name: field });
-  const note = handlers.variant === "settings" ? handlers.notes[field] : undefined;
+  // Only the settings variant ever sets a note.
+  const note = handlers.notes[field];
   const noteId = `${id}-note`;
-  const max = MAX_LENGTH[field];
   const help = HELP[field];
-  const counter =
-    max !== undefined && value.length >= max * COUNTER_FROM
-      ? t("form.counter", { count: value.length, max })
-      : undefined;
+  const counter = counterText(value.length, MAX_LENGTH[field]);
   return (
     <Field
       name={field}
-      label={t(LABEL[field])}
+      label={labelOf(field)}
       {...(help && { help: t(help) })}
       counter={counter}
       marker={false}
@@ -348,7 +323,7 @@ function FirmGroup({
     <section className={cn("flex flex-col", settings ? "gap-2" : "gap-4")}>
       {settings ? (
         <>
-          <h2 id={titleId} className="legende text-texte-secondaire uppercase">
+          <h2 id={titleId} className={GROUP_TITLE}>
             {title}
           </h2>
           {descriptionNode}
@@ -366,22 +341,13 @@ function FirmGroup({
         role="group"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
-        className={cn(
-          "@container flex flex-col gap-4",
-          settings && "rounded-(--rayon-moyen) border border-surface-bordure bg-surface-surface p-4",
-        )}
+        className={cn("@container flex flex-col gap-4", settings && GROUP_CARD)}
       >
         {children}
       </div>
     </section>
   );
 }
-
-const errorOf = (err: unknown) => {
-  if (isAppError(err)) return err;
-  if (err instanceof Error && "error" in err && isAppError(err.error)) return err.error;
-  return null;
-};
 
 /**
  * The firm's identity fields (name, barreau, address, SIREN, SIRET, VAT number), from a `FirmProfile`. It knows no
@@ -407,31 +373,19 @@ export function FirmProfileForm({
   const focused = useRef<FirmField | null>(null);
   const debounces = useRef<Partial<Record<FirmField, ReturnType<typeof setTimeout>>>>({});
   const feedbackTimers = useRef<Partial<Record<FirmField, ReturnType<typeof setTimeout>[]>>>({});
+  const slowTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
-  const setNote = (fields: readonly FirmField[], note: Note | null) =>
-    setNotes((prev) => {
-      const next = { ...prev };
-      for (const f of fields) {
-        if (note) next[f] = note;
-        else delete next[f];
-      }
-      return next;
-    });
+  const setNote = (fields: readonly FirmField[], note: Note | null) => setNotes((prev) => withKeys(prev, fields, note));
 
   const setFeedbackOf = (field: FirmField, state: Feedback | null, timers: ReturnType<typeof setTimeout>[] = []) => {
     for (const timer of feedbackTimers.current[field] ?? []) clearTimeout(timer);
     feedbackTimers.current[field] = timers;
-    setFeedback((prev) => {
-      const next = { ...prev };
-      if (state) next[field] = state;
-      else delete next[field];
-      return next;
-    });
+    setFeedback((prev) => withKeys(prev, [field], state));
   };
 
   const showSaved = (field: FirmField) =>
     setFeedbackOf(field, "shown", [
-      setTimeout(() => setFeedback((prev) => ({ ...prev, [field]: "fading" })), SAVED_VISIBLE_MS),
+      setTimeout(() => setFeedback((prev) => withKeys(prev, [field], "fading")), SAVED_VISIBLE_MS),
       setTimeout(() => setFeedbackOf(field, null), SAVED_VISIBLE_MS + SAVED_FADE_MS),
     ]);
 
@@ -458,11 +412,20 @@ export function FirmProfileForm({
     const unchanged = () => fields.filter((f) => normalize(f, getValues(f)) === sent[f]);
 
     const slow = setTimeout(() => {
+      slowTimers.current.delete(slow);
       for (const f of unchanged()) setFeedbackOf(f, "saving");
     }, SAVING_VISIBLE_AFTER_MS);
+    slowTimers.current.add(slow);
     const settle = () => {
       clearTimeout(slow);
-      for (const f of fields) setFeedback((prev) => dropSaving(prev, f));
+      slowTimers.current.delete(slow);
+      setFeedback((prev) =>
+        withKeys(
+          prev,
+          fields.filter((f) => prev[f] === "saving"),
+          null,
+        ),
+      );
     };
 
     onSave(sent).then(
@@ -475,12 +438,12 @@ export function FirmProfileForm({
           clearErrors(f);
         }
         // The save passed the checks: the group's untouched fields are consistent again.
-        const group = isIdentifier(field) ? IDENTIFIERS : [];
-        for (const f of group) if (!isDirty(f, getValues(f), stored)) clearErrors(f);
-        setNote([...done, ...group.filter((f) => !isDirty(f, getValues(f), stored))], null);
+        const consistent = (isIdentifier(field) ? IDENTIFIERS : []).filter((f) => !isDirty(f, getValues(f), stored));
+        for (const f of consistent) clearErrors(f);
+        setNote([...done, ...consistent], null);
         if (stored.updated_at === before.updated_at || done.length === 0) return;
         for (const f of done) showSaved(f);
-        const labels = done.map((f) => t(LABEL[f]));
+        const labels = done.map(labelOf);
         announce(
           labels.length === 1
             ? t("settings.saved_announce", { label: labels[0] as string })
@@ -489,7 +452,7 @@ export function FirmProfileForm({
       },
       (err: unknown) => {
         settle();
-        const error = errorOf(err);
+        const error = appErrorOf(err);
         const pending = unchanged();
         if (error?.kind === "validation" && isFirmField(error.field)) {
           setError(error.field, { type: "server", message: t(validationMessageKey(error.key)) });
@@ -528,7 +491,7 @@ export function FirmProfileForm({
     if (variant === "onboarding") return report();
     setFeedbackOf(field, null);
     cancelDebounce(field);
-    if (!isIdentifier(field)) debounces.current[field] = setTimeout(() => commitRef.current(field), FIRM_DEBOUNCE_MS);
+    if (!isIdentifier(field)) debounces.current[field] = setTimeout(() => commitRef.current(field), DEBOUNCE_MS);
   };
 
   const onRevert = (field: FirmField): boolean => {
@@ -550,13 +513,17 @@ export function FirmProfileForm({
     profileRef.current = profile;
     if (previous === profile) return;
     for (const f of FIRM_FIELDS) {
-      if (!isDirty(f, getValues(f), previous)) setValue(f, display(f, profile[f]));
+      const current = getValues(f);
+      const fresh = display(f, profile[f]);
+      if (current !== fresh && !isDirty(f, current, previous)) setValue(f, fresh);
     }
-    setNotes((prev) => {
-      const next = { ...prev };
-      for (const f of FIRM_FIELDS) if (next[f] && !isDirty(f, getValues(f), profile)) delete next[f];
-      return next;
-    });
+    setNotes((prev) =>
+      withKeys(
+        prev,
+        FIRM_FIELDS.filter((f) => prev[f] && !isDirty(f, getValues(f), profile)),
+        null,
+      ),
+    );
     if (variant === "onboarding") report();
   }, [profile, getValues, setValue, variant, report]);
 
@@ -589,6 +556,7 @@ export function FirmProfileForm({
       const editing = focused.current;
       for (const f of FIRM_FIELDS) if (debounces.current[f] !== undefined || f === editing) commitRef.current(f);
       for (const timers of Object.values(feedbackTimers.current)) for (const timer of timers ?? []) clearTimeout(timer);
+      for (const timer of slowTimers.current) clearTimeout(timer);
     },
     [],
   );
@@ -653,9 +621,18 @@ export function FirmProfileForm({
   );
 }
 
-function dropSaving(prev: Partial<Record<FirmField, Feedback>>, field: FirmField) {
-  if (prev[field] !== "saving") return prev;
-  const next = { ...prev };
-  delete next[field];
+/** `prev` with `fields` set to `value`, or removed for `null`; `prev` itself when nothing changes, so React skips the render. */
+function withKeys<V>(
+  prev: Partial<Record<FirmField, V>>,
+  fields: readonly FirmField[],
+  value: V | null,
+): Partial<Record<FirmField, V>> {
+  let next = prev;
+  for (const f of fields) {
+    if (prev[f] === (value ?? undefined)) continue;
+    if (next === prev) next = { ...prev };
+    if (value === null) delete next[f];
+    else next[f] = value;
+  }
   return next;
 }

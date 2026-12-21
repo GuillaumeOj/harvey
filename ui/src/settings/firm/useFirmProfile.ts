@@ -1,5 +1,4 @@
 import { type Query, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
 import type {
   FirmProfile_Serialize as FirmProfile,
   FirmProfilePatch_Deserialize as FirmProfilePatch,
@@ -46,5 +45,5 @@ export function useSaveFirmProfile(): (patch: FirmProfilePatch) => Promise<FirmP
       if (error.error.kind === "conflict") void client.invalidateQueries({ queryKey: firmProfileQueryKey });
     },
   });
-  return useCallback((patch) => mutateAsync(patch), [mutateAsync]);
+  return mutateAsync;
 }

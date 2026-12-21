@@ -32,7 +32,7 @@ const section = (
   id: SettingsSection,
   icon: LucideIcon,
   component: SectionDef["component"] = Placeholder,
-  interactive = false,
+  { interactive = false }: { interactive?: boolean } = {},
 ): SectionDef => ({
   id,
   labelKey: `settings.section.${id}` as MessageKey,
@@ -43,7 +43,7 @@ const section = (
 
 /** The ten sections in display order (the order of `SettingsSection`); À propos is last, set apart in the list. */
 export const SECTIONS: readonly SectionDef[] = [
-  section("general", SlidersHorizontal, General, true),
+  section("general", SlidersHorizontal, General, { interactive: true }),
   section("reference_lists", List),
   section("numbering", Hash),
   section("calendar", CalendarClock),

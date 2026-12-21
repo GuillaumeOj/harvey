@@ -1,13 +1,6 @@
 import { type FieldValues, get, type Path, type UseFormReturn } from "react-hook-form";
 import { catalogs, DEFAULT_LOCALE, type MessageKey, t } from "@/i18n";
-import { isAppError } from "@/lib/errors";
-
-/** The `AppError` carried by `err`: a bare one, or an `IpcError`'s `.error` (duck-typed, like `formatAppError`). */
-function appErrorOf(err: unknown) {
-  if (isAppError(err)) return err;
-  if (err instanceof Error && "error" in err && isAppError(err.error)) return err.error;
-  return null;
-}
+import { appErrorOf } from "@/lib/errors";
 
 /** `validation.<key>` for a bare key, the key itself when it already starts with `validation.`, else the generic one. */
 export function validationMessageKey(key: string): MessageKey {

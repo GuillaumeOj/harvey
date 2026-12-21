@@ -7,8 +7,8 @@ import { events } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { EMPTY_PROFILE, FILLED_PROFILE } from "@/test/firm";
 import { AnnounceContext, MaintenanceContext } from "../context";
-import { FIRM_DEBOUNCE_MS, SAVING_VISIBLE_AFTER_MS } from "../firm/FirmProfileForm";
-import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SettingRow";
+import { SAVING_VISIBLE_AFTER_MS } from "../firm/FirmProfileForm";
+import { DEBOUNCE_MS, SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SettingRow";
 import { renderSettings } from "../testing";
 import { General } from "./General";
 
@@ -162,9 +162,9 @@ describe("Général: autosave", () => {
     await ready();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     typeInto("Barreau", "Lyo");
-    await act(() => vi.advanceTimersByTimeAsync(FIRM_DEBOUNCE_MS - 100));
+    await act(() => vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 100));
     typeInto("Barreau", "Lyon");
-    await act(() => vi.advanceTimersByTimeAsync(FIRM_DEBOUNCE_MS - 100));
+    await act(() => vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 100));
     expect(updates).toEqual([]);
     await act(() => vi.advanceTimersByTimeAsync(200));
     await waitFor(() =>
@@ -226,7 +226,7 @@ describe("Général: autosave", () => {
     await ready();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     typeInto("SIREN", "552081317");
-    await act(() => vi.advanceTimersByTimeAsync(FIRM_DEBOUNCE_MS * 2));
+    await act(() => vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 2));
     expect(updates).toEqual([]);
     answers = [() => ({ ...stored, siren: "552081317", updated_at: "2026-12-21T11:00:00.000Z" })];
     fireEvent.blur(field("SIREN"));
@@ -509,7 +509,7 @@ describe("Général: maintenance", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     typeInto("Barreau", "Lyon");
     view.setMaintenance({ active: true, markActive: () => {} });
-    await act(() => vi.advanceTimersByTimeAsync(FIRM_DEBOUNCE_MS * 2));
+    await act(() => vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 2));
     expect(updates).toEqual([]);
     for (const box of within(screen.getByRole("group", { name: "Cabinet" })).getAllByRole("textbox"))
       expect(box).toBeDisabled();
