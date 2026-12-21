@@ -24,7 +24,7 @@ and exported at @3x and @4x, so they show the real 760 × 540 window at that tex
 |------|-------|-------|
 | `reference-lists-00a-default-760-{light,dark}.png` | Default · Statuts de prospect · 760 × 540 | @2x |
 | `reference-lists-00b-chooser-open-{light,dark}.png` | List chooser open · grouped select · 760 × 540 | @2x |
-| `reference-lists-00c-minimum-640-{light,dark}.png` | Minimum window 640 × 460 · compact layout (table < 30rem) | @2x |
+| `reference-lists-00c-minimum-640-{light,dark}.png` | Minimum window 640 × 460 · compact layout (table < 29rem) | @2x |
 | `reference-lists-00d-wide-1100-{light,dark}.png` | Wide window 1 100 × 700 · column stops at 600, centred | @2x |
 | `reference-lists-20-invoice-status-{light,dark}.png` | Statuts de facture · badges, computed hints (Contestée, Irrécouvrable included) · whole section | @2x |
 | `reference-lists-21-practice-area-{light,dark}.png` | Domaines d’activité · editable code (mono) · whole section | @2x |
@@ -107,7 +107,7 @@ Type utilities are the brand ones (`brand/generated/tokens.css`): `corps` (14/20
 | Grid card | `bg-card border border-border rounded-grand overflow-hidden`; separators 1 px `bg-border` |
 | Header row | h 32, `etiquette` `text-texte-secondaire` |
 | Row | h 48 (grows with a second line or a wrapped label), `px-2 py-1.5` even; hover `bg-surface-survol/50` |
-| Handle | Ghost 28, `grip-vertical` 16 `text-texte-secondaire`, row hover `text-foreground`; picked `bg-[--ghost-pressed]` + `aria-pressed`; `cursor-grab` / `cursor-grabbing` |
+| Handle | Ghost 28, `grip-vertical` 16 `text-texte-secondaire`, row hover `text-foreground`; picked `bg-surface-bordure` (the shell's pressed look) + `aria-pressed`; `cursor-grab` / `cursor-grabbing` |
 | Colour dot | **`LIST_PALETTE[c].dot`** (`bg-liste-<c>`), 12, `ring-1 ring-border`; deactivated `opacity-60` |
 | Label | `corps` `text-foreground`, `line-clamp-2` (lifted at 200 %), hover `bg-surface-separateur rounded-petit`; deactivated `text-texte-secondaire` |
 | Semantic badge | `bg-muted text-texte-secondaire border border-border rounded-full`, `etiquette`, `lock` 12. It is **not** coloured by the list colour: the badge names the fixed sens, the dot carries the value's colour |
@@ -134,10 +134,13 @@ Type utilities are the brand ones (`brand/generated/tokens.css`): `corps` (14/20
 
 ## Departures from the UX spec (to confirm)
 
-1. **Compact breakpoint 30 rem, not 33 rem (D7).** The spec assumed a 200 px Settings sidebar (536 px column at 760).
+1. **Compact breakpoint 29 rem, not 33 rem (D7).** The spec assumed a 200 px Settings sidebar (536 px column at 760).
    The real #42 sidebar is 224 px, so the column is **488 px** at 760: with 33 rem (528) the default window would
-   already be compact. At 30 rem (480 px) the 760 window keeps the full table (label column 120 px with the 152 px
-   invoice badge, 184 px with the 84 px prospect badge), and 640 (368 px) is compact. Frame 00a / 00c.
+   already be compact. At 29 rem (464 px) the 760 window keeps the full table (label column 120 px with the 152 px
+   invoice badge, 184 px with the 84 px prospect badge), and 640 (368 px) is compact. Frame 00a / 00c. The breakpoint
+   keeps room for a classic scrollbar: when macOS shows scroll bars always (or a mouse is connected), the settings
+   `<main>` scrollbar takes about 15 px, so a long list (frame 17c) leaves a 473 px table. A 30 rem (480 px) rule would
+   flip the default window to compact on long lists only, and back on short ones.
 2. **200 % text: a stacked row** (controls on one line, then the label, then the badge or code). At 200 % the 760
    window has a 132 px column, too narrow for the compact row. Frame 12b. The colour popover stays 5 × 2 there (the
    spec's 2 × 5 at 200 % isn't drawn).
