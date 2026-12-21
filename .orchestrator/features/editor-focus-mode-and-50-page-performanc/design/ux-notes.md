@@ -165,8 +165,9 @@ the modal is open the layer neither exits nor hides the bar. On close, focus ret
 **`⌘,` is not a modal:** it opens the separate « Réglages » window (`openSettings` → `settings_window_open`, a
 top-level window with no parent and `fullscreen: false`), so the z-index rule above does not apply to it. With the main
 window in native full screen, macOS may show it in another Space and switch the user out of the full-screen one.
-**Open point (ux + back):** check how « Réglages » shows over a full-screen main window and decide whether `⌘,` is
-suppressed in focus mode or the window is made to open over it.
+**Decision (lead):** `⌘,` stays on in focus mode (it is always global, #40) and focus mode stays on. If macOS shows
+« Réglages » in another Space, that is accepted for this feature: the user comes back with the usual Space switch or by
+closing « Réglages ». Making « Réglages » a full-screen auxiliary window is a follow-up, not part of #53.
 `go.*` (`⌘1…⌘9`) and `toggle_sidebar` must **do nothing while focus mode is on** (the shell they act on is inert):
 front suppresses them for the duration (through a new `useSuppressedShortcuts` registry hook, spec decision 3; the modal
 count cannot be used, it would also suspend `⇧⌘↩` and `⌘K`), or exits focus mode first — **decision: suppress** (no surprise route change
