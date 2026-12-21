@@ -17,9 +17,21 @@ released (three build guards plus a check in `scripts/release/40-verify.sh`). Wh
 bun run --cwd e2e build:app
 ```
 
-This runs `bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e` from the repo
+This runs `bun run --cwd ui build --mode e2e && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e` from the repo
 root and produces `target/e2e/debug/harvey-app` (identifier `com.harvey.e2e.dev`, product name `Harvey E2E`). It has its own target dir, so `bun run dev` or a plain `cargo build` never overwrites it. Rebuild
 after any change to `ui/` or Rust code: the frontend is embedded in the binary.
+
+### The `e2e` UI build and the e2e-only pages
+
+The test app embeds `ui/dist-e2e/` (`build.frontendDist` of `crates/harvey-app/tauri.e2e.conf.json`), not `ui/dist`.
+`bun run --cwd ui build --mode e2e` writes it with the usual `index.html` and `settings.html` plus the pages under
+`ui/e2e-pages/` (for instance `e2e-pages/long-note.html`, the host of the 50-page editor latency spec). Those pages
+exist only in this mode: the default build forbids `ui/e2e-pages`, and `scripts/release/40-verify.sh` (check 6) fails
+if a release bundle contains an `e2e-pages` or `long-note` asset. `ui/dist-e2e/` is git-ignored. If it is absent when
+cargo builds the e2e app, `build.rs` embeds a "UI not built" placeholder page so `--all-features` checks still compile.
+
+The long-note fixture `ui/tests/fixtures/long-note-50p.json` is the single source for the Rust tests and for #118:
+generate or change it there, nowhere else.
 
 ## Run
 
@@ -63,7 +75,7 @@ Specs run one at a time (`maxInstances: 1`). After the suite the runner prints a
 
 ## Artifacts and debugging
 
-Everything lands in `e2e/artifacts/<spec>/` (git-ignored; CI uploads it on failure):
+Everything lands in `e2e/artifacts/<spec>/` (git-ignored; CI uploads it on every run, so the editor latency numbers of `editor-latency/results.json` are visible on success too):
 
 | File | Content |
 | --- | --- |
@@ -76,7 +88,7 @@ Everything lands in `e2e/artifacts/<spec>/` (git-ignored; CI uploads it on failu
 
 Typical failures: `Test app not found` (run `build:app`), `not ready after 60 s` (no window: check the stderr tail
 in the error and `app.log`; a session without WindowServer access never shows a window), an `h1` or title assertion
-failing with "UI not built" (the frontend was not built before the cargo build).
+failing with "UI not built" (the frontend was not built with `--mode e2e` before the cargo build).
 
 ## Limitations
 

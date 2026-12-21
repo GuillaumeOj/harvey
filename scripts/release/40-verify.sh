@@ -96,6 +96,17 @@ fi
 if grep -F "${E2E_IDENTIFIER}" >/dev/null <<<"${main_strings}"; then
   fail "6: no e2e/devtools" "the main binary embeds the e2e identifier ${E2E_IDENTIFIER}"
 fi
+# The e2e-only pages (`ui/e2e-pages`, the 50-page long-note host of the editor latency spec) are built into
+# `ui/dist-e2e` only; the default build forbids them. Belt and braces: neither the embedded asset paths of the main
+# binary nor the release frontend (`ui/dist`, when it is still on disk) may mention them.
+if grep -Ei 'e2e-pages|long-note' >/dev/null <<<"${main_strings}"; then
+  fail "6: no e2e/devtools" "the main binary embeds an e2e-pages or long-note asset"
+fi
+if [[ -d "${ROOT}/ui/dist" ]]; then
+  e2e_assets="$(find "${ROOT}/ui/dist" \( -iname '*e2e-pages*' -o -iname '*long-note*' \) -print -quit)" ||
+    fail "6: no e2e/devtools" "find failed on ui/dist"
+  [[ -z "${e2e_assets}" ]] || fail "6: no e2e/devtools" "the bundled frontend contains ${e2e_assets#"${ROOT}/"}"
+fi
 pass "6: no e2e/devtools"
 
 # 7. Code signature status. Nothing is signed, but ld gives every arm64 Mach-O an ad-hoc "linker-signed" signature

@@ -71,11 +71,18 @@ export const commands = {
 	firmProfileUpdate: (patch: FirmProfilePatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<FirmProfile_Serialize, AppError>(__TAURI_INVOKE("firm_profile_update", { patch, expectedUpdatedAt }, options)),
 	/**  The dashboard for today in the system time zone: one optional section per card, and the sections that failed. */
 	dashboardGet: (options?: InvokeOptions) => typedError<Dashboard_Serialize, AppError>(__TAURI_INVOKE("dashboard_get", undefined, options)),
+	/**
+	 *  Focus mode starts (`enter: true`) or ends (`enter: false`). Enters full screen only when it is not in it already,
+	 *  and leaves only what it entered. Returns the state the window is in or heading to, not the settled one: the UI
+	 *  waits for `focus_fullscreen_changed`. Granted to the main window only.
+	 */
+	windowFocusFullscreen: (enter: boolean, options?: InvokeOptions) => typedError<FocusFullscreenState, AppError>(__TAURI_INVOKE("window_focus_fullscreen", { enter }, options)),
 };
 
 /** Events */
 export const events = {
 	entityChanged: makeEvent<EntityChanged, EntityChanged>("entity-changed"),
+	focusFullscreenChanged: makeEvent<FocusFullscreenChanged, FocusFullscreenChanged>("focus-fullscreen-changed"),
 	maintenanceChanged: makeEvent<MaintenanceChanged, MaintenanceChanged>("maintenance-changed"),
 	menuAction: makeEvent<MenuAction, MenuAction>("menu-action"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
@@ -275,6 +282,16 @@ export type FirmProfile_Serialize = {
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
 	updated_at: string,
+};
+
+/**  The native full-screen state settled (entered or left, whoever caused it). Emitted to the `main` window. */
+export type FocusFullscreenChanged = {
+	fullscreen: boolean,
+};
+
+/**  The full-screen state of the window after a request: the one it is in or heading to, not guaranteed settled. */
+export type FocusFullscreenState = {
+	fullscreen: boolean,
 };
 
 /**
