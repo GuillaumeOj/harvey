@@ -75,6 +75,10 @@ under `brand/`. I check the design, then you validate it, and only then does the
      `SettingsService::firm_profile_update` (same validation, `change_log`, `Conflict { conflict.stale }` as #43),
      then marks the step completed. An empty patch is a valid « Continuer » with nothing typed: it makes **no** `firm_profile_update` call and no
      stale check (no spurious `Conflict` if Settings edited the profile meanwhile), and only marks the step completed.
+   - **A step with a `satisfied` check that still fails after its handler ran is recorded `skipped`, not
+     `completed`** (whatever was typed is saved). So « Continuer » on a profile with no name (empty patch, or only an
+     address) lists the step on done and in the reminder, like a skip. A step already `completed` stays completed
+     (no downgrade).
    - Later issues add `numbering { preset }`, `backup { … }`, … with their handler.
    - Errors: an unavailable step → `Validation { field: "step", key: "onboarding.step_unavailable" }`; a payload the
      step does not take → `Validation { field: "payload", key: "onboarding.payload_mismatch" }`; the profile's own

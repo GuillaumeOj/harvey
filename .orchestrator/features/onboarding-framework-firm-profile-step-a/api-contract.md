@@ -68,6 +68,8 @@ commands.settingsAbout(): Promise<Result<AboutInfo, AppError>>;                 
 | `done` | `complete` | `completed_at` set (first time), every pending available step → skipped, `done` completed |
 | unavailable step | — | `Validation { field: "step", key: "onboarding.step_unavailable" }` |
 
+- A step whose `satisfied` check still fails after the handler (firm_profile: no name) is recorded `skipped`, not
+  `completed`, unless it was already completed.
 - A payload not in the row → `Validation { field: "payload", key: "onboarding.payload_mismatch" }`.
 - `skip` on a completed step: no change (skip never downgrades); `skip` on a skipped step: no change, original `at`
   kept. Both return the state.
