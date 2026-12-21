@@ -13,7 +13,7 @@ import {
 import { events } from "@/bindings";
 import type { RichTextEditorHandle } from "../RichTextEditor";
 import type { EditorDocument, HarveyBlock } from "../schema";
-import { FocusMode, type FocusModeProps } from "./FocusMode";
+import { FocusMode, type FocusModeProps, FULLSCREEN_SETTLE_TIMEOUT_MS } from "./FocusMode";
 import { KEEP_ATTRIBUTE } from "./shell-inert";
 
 const para = (text: string, id: string) =>
@@ -429,6 +429,69 @@ describe("FocusMode: native full screen", () => {
     expect(screen.getByRole("group", { name: "Barre du document" })).toHaveAttribute("data-tauri-drag-region");
 
     fireEvent.click(exitButton());
+    await waitFor(() => expect(fullscreenCalls).toEqual([true, false]));
+  });
+
+  it("a requested transition with no settled event within 2 s means refused: fallback layout", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fullscreenReply = (enter) => ({ fullscreen: enter, transition: true });
+      const { container } = setup();
+      await screen.findByRole("textbox");
+      fireEvent.click(enterButton());
+      await waitFor(() => expect(layer(container)).toHaveAttribute("data-fullscreen-transition"));
+      expect(layer(container)).toHaveAttribute("data-fullscreen");
+      act(() => vi.advanceTimersByTime(FULLSCREEN_SETTLE_TIMEOUT_MS));
+      expect(layer(container)).not.toHaveAttribute("data-fullscreen");
+      expect(layer(container)).not.toHaveAttribute("data-fullscreen-transition");
+      expect(screen.getByRole("group", { name: "Barre du document" })).toHaveAttribute("data-tauri-drag-region");
+      // A later event still corrects it.
+      await act(() => events.focusFullscreenChanged.emit({ fullscreen: true }));
+      expect(layer(container)).toHaveAttribute("data-fullscreen");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a settled event in time keeps the full-screen layout; no transition means no wait", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fullscreenReply = (enter) => ({ fullscreen: enter, transition: true });
+      const { container } = setup();
+      await screen.findByRole("textbox");
+      fireEvent.click(enterButton());
+      await waitFor(() => expect(layer(container)).toHaveAttribute("data-fullscreen-transition"));
+      await act(() => events.focusFullscreenChanged.emit({ fullscreen: true }));
+      act(() => vi.advanceTimersByTime(FULLSCREEN_SETTLE_TIMEOUT_MS));
+      expect(layer(container)).toHaveAttribute("data-fullscreen");
+      fireEvent.click(exitButton());
+
+      // Already in full screen (the user's): nothing requested, nothing awaited.
+      fullscreenReply = () => ({ fullscreen: true, transition: false });
+      fireEvent.click(enterButton());
+      await waitFor(() => expect(layer(container)).toHaveAttribute("data-fullscreen"));
+      expect(layer(container)).not.toHaveAttribute("data-fullscreen-transition");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends the requests to Rust in toggle order, each after the previous one answered", async () => {
+    let release: () => void = () => {};
+    fullscreenReply = (enter) =>
+      enter
+        ? new Promise((resolve) => {
+            release = () => resolve({ fullscreen: true, transition: true });
+          })
+        : { fullscreen: false, transition: true };
+    setup();
+    await screen.findByRole("textbox");
+    fireEvent.click(enterButton());
+    fireEvent.click(exitButton());
+    await waitFor(() => expect(fullscreenCalls).toEqual([true]));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fullscreenCalls).toEqual([true]);
+    release();
     await waitFor(() => expect(fullscreenCalls).toEqual([true, false]));
   });
 

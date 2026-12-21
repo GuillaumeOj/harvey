@@ -42,19 +42,37 @@ const HOLDING_STATUSES: ReadonlySet<AutosaveStatus> = new Set<AutosaveStatus>(["
 const NOTICE_SELECTOR = ".harvey-autosave-notice, .harvey-notice p";
 
 /**
+ * A full-screen request that started a transition and got no settled event within this long was refused by macOS:
+ * the bar switches to the fallback layout (api-contract §1, lead's timeout rule). A later event still corrects it.
+ */
+export const FULLSCREEN_SETTLE_TIMEOUT_MS = 2000;
+
+type FullscreenReply = { fullscreen: boolean; transition: boolean };
+
+/** Requests of this window, chained so they reach Rust in the order the user toggled (async commands do not). */
+let lastRequest: Promise<unknown> = Promise.resolve();
+
+/**
  * Asks Rust for native full screen (or to leave the one focus mode entered). Never throws: a refusal or a failure
  * leaves the in-window layout as the whole mode (fallback); only the error kind is logged. Returns the state the
- * window is in or heading to, `null` on failure.
+ * window is in or heading to and whether the call started a transition, `null` on failure.
  */
-async function requestNativeFullscreen(enter: boolean): Promise<boolean | null> {
-  try {
-    const result = await commands.windowFocusFullscreen(enter);
-    if (result.status === "ok") return result.data.fullscreen;
-    console.warn(`window_focus_fullscreen: ${isAppError(result.error) ? result.error.kind : "internal"}`);
-  } catch {
-    console.warn("window_focus_fullscreen: internal");
-  }
-  return null;
+function requestNativeFullscreen(enter: boolean): Promise<FullscreenReply | null> {
+  const request = lastRequest.then(async (): Promise<FullscreenReply | null> => {
+    try {
+      const result = await commands.windowFocusFullscreen(enter);
+      if (result.status === "ok") {
+        const { fullscreen, transition } = result.data as { fullscreen: boolean; transition?: boolean };
+        return { fullscreen, transition: transition ?? false };
+      }
+      console.warn(`window_focus_fullscreen: ${isAppError(result.error) ? result.error.kind : "internal"}`);
+    } catch {
+      console.warn("window_focus_fullscreen: internal");
+    }
+    return null;
+  });
+  lastRequest = request;
+  return request;
 }
 
 /** Scrolls the caret line to the vertical centre if it is out of view; otherwise nothing moves (ux-notes §2). */
@@ -81,6 +99,10 @@ export function FocusMode(props: FocusModeProps) {
   const disabled = editorProps.disabled ?? false;
   const [active, setActive] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  // A requested transition waiting for its settled event (`data-fullscreen-transition`, read by the e2e spec).
+  const [transitioning, setTransitioning] = useState(false);
+  // Settled events seen: one that comes before the request's reply already settled the transition.
+  const settledEvents = useRef(0);
   const [tooltipOpen, setTooltipOpen] = useState(false);
   const [noticeShown, setNoticeShown] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -130,10 +152,23 @@ export function FocusMode(props: FocusModeProps) {
     handle.current?.focus();
     revealCaret();
     handle.current?.announce(t(active ? "focus.announce_on" : "focus.announce_off"));
-    void requestNativeFullscreen(active).then((state) => {
-      if (state !== null && activeRef.current === active) setFullscreen(state);
+    const eventsBefore = settledEvents.current;
+    void requestNativeFullscreen(active).then((reply) => {
+      if (reply === null || activeRef.current !== active || settledEvents.current !== eventsBefore) return;
+      setFullscreen(reply.fullscreen);
+      setTransitioning(active && reply.transition);
     });
   }, [active]);
+
+  // No settled event in time after a requested transition: macOS refused it, show the traffic-lights layout.
+  useEffect(() => {
+    if (!active || !transitioning) return;
+    const timer = setTimeout(() => {
+      setTransitioning(false);
+      setFullscreen(false);
+    }, FULLSCREEN_SETTLE_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [active, transitioning]);
 
   // Unmounted while on: leave silently, and leave the full screen focus mode entered (Rust knows which).
   useEffect(
@@ -145,10 +180,15 @@ export function FocusMode(props: FocusModeProps) {
 
   // The settled native state drives the top bar's left padding (traffic lights or not).
   useEffect(() => {
-    if (!active) return;
-    return listenWhileActive(events.focusFullscreenChanged, "focus-fullscreen-changed", (payload) =>
-      setFullscreen(payload.fullscreen),
-    );
+    if (!active) {
+      setTransitioning(false);
+      return;
+    }
+    return listenWhileActive(events.focusFullscreenChanged, "focus-fullscreen-changed", (payload) => {
+      settledEvents.current++;
+      setTransitioning(false);
+      setFullscreen(payload.fullscreen);
+    });
   }, [active]);
 
   // `Échap` leaves, unless something else takes it (decision 4).
@@ -198,6 +238,7 @@ export function FocusMode(props: FocusModeProps) {
       className="harvey-focus"
       data-active={active || undefined}
       data-fullscreen={(active && fullscreen) || undefined}
+      data-fullscreen-transition={(active && transitioning) || undefined}
       {...layerRole}
     >
       <TooltipProvider>
