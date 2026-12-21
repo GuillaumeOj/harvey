@@ -24,6 +24,7 @@
     "allow-ref-deactivate",
     "allow-ref-delete",
     "allow-mention-resolve",
-    "allow-dashboard-get"
+    "allow-dashboard-get",
+    "allow-window-focus-fullscreen"
   ]
 }

@@ -1,5 +1,8 @@
 // Test helpers for the editor core: a headless-DOM editor with the production options, and clipboard / drop events.
 import { BlockNoteEditor } from "@blocknote/core";
+import { act } from "@testing-library/react";
+import { Selection } from "prosemirror-state";
+import type { EditorView } from "prosemirror-view";
 import { createEditorOptions, type EditorOptionsHandlers } from "@/components/editor/editor-options";
 import type { HarveyEditor, HarveyPartialBlock } from "@/components/editor/schema";
 
@@ -61,4 +64,17 @@ export function dispatchTransfer(
 export function caretInFirstBlock(editor: HarveyEditor): void {
   const first = editor.document[0];
   if (first) editor.setTextCursorPosition(first, "end");
+}
+
+/** The ProseMirror view behind a rendered editor's textbox (tiptap keeps its editor on the DOM node). */
+export function viewOf(box: HTMLElement): EditorView {
+  return (box as unknown as { editor: { view: EditorView } }).editor.view;
+}
+
+/** Inserts `text` at the end of a rendered editor's document, as one transaction. */
+export function typeAtEnd(box: HTMLElement, text: string): void {
+  const view = viewOf(box);
+  act(() => {
+    view.dispatch(view.state.tr.insertText(text, Selection.atEnd(view.state.doc).from));
+  });
 }

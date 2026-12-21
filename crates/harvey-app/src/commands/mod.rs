@@ -12,6 +12,7 @@ mod rich_text;
 mod settings;
 mod settings_window;
 mod startup;
+mod window;
 
 pub use app::{AppInfo, BuildChannel};
 pub use names::COMMANDS;
@@ -53,13 +54,15 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 mention::mention_resolve,
                 firm_profile::firm_profile_get,
                 firm_profile::firm_profile_update,
-                dashboard::dashboard_get
+                dashboard::dashboard_get,
+                window::window_focus_fullscreen
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
                 crate::events::MenuAction,
                 crate::events::MaintenanceChanged,
-                crate::quit::QuitRequested
+                crate::quit::QuitRequested,
+                crate::focus_fullscreen::FocusFullscreenChanged
             ]),
     )
 }
@@ -205,6 +208,9 @@ mod tests {
             "richTextRebase: ",
             "richTextToMarkdown: ",
             "export type RebaseOutcome = ",
+            "windowFocusFullscreen: ",
+            "export type FocusFullscreenState = ",
+            "focusFullscreenChanged: makeEvent<FocusFullscreenChanged, FocusFullscreenChanged>(\"focus-fullscreen-changed\")",
             "quitRequested: makeEvent<QuitRequested, QuitRequested>(\"quit-requested\")",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");

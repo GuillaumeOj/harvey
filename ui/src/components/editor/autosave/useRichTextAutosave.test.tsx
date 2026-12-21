@@ -113,7 +113,12 @@ describe("useRichTextAutosave", () => {
       throw ipcError("not_found");
     });
     const { result } = renderHook(() => useRichTextAutosave(props({ save })));
-    const handle: RichTextEditorHandle = { focus: vi.fn(), whenSettled: async () => {}, appendBlocks: vi.fn() };
+    const handle: RichTextEditorHandle = {
+      focus: vi.fn(),
+      whenSettled: async () => {},
+      appendBlocks: vi.fn(),
+      announce: vi.fn(),
+    };
     act(() => result.current.editorProps.ref(handle));
     act(() => result.current.editorProps.onChange(doc("mine")));
     await act(() => result.current.flush());

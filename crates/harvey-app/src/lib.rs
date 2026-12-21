@@ -6,7 +6,7 @@
 #[cfg(all(feature = "e2e", not(debug_assertions)))]
 compile_error!(
     "the `e2e` feature is for the debug test build only and must never reach a release build. Build the test app \
-     with `bun run --cwd ui build && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e`."
+     with `bun run --cwd ui build --mode e2e && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e`."
 );
 
 pub mod capabilities;
@@ -19,6 +19,7 @@ mod e2e_config;
 pub mod e2e_guard;
 pub mod error;
 pub mod events;
+pub mod focus_fullscreen;
 pub mod menu;
 pub mod navigation;
 pub mod quit;
@@ -85,6 +86,7 @@ pub fn run() {
             specta.mount_events(app);
             app.manage(settings_window::ExitGuard::default());
             app.manage(quit::QuitHold::default());
+            app.manage(focus_fullscreen::FocusFullscreen::default());
             menu::install(app.handle())?;
             if let Some((data_dir, local_dir)) = data_dir {
                 spawn_boot(app.handle().clone(), data_dir, local_dir);
@@ -252,6 +254,44 @@ pub(crate) fn guarded_window<'a, R: Runtime>(
         .on_new_window(|_, _| NewWindowResponse::Deny))
 }
 
+/// The window resized: once it stops resizing for [`focus_fullscreen::SETTLE`] (the macOS full-screen animation
+/// resizes every frame), reads the native full-screen state and tells the UI when it changed.
+fn watch_fullscreen<R: Runtime>(app: &AppHandle<R>) {
+    // Looked up per event, not captured by the window's own event handler: that would make the window own a handle
+    // to itself and keep it alive after it is destroyed.
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+        return;
+    };
+    let generation = app
+        .state::<focus_fullscreen::FocusFullscreen>()
+        .resized(MAIN_WINDOW);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(focus_fullscreen::SETTLE).await;
+        if !app
+            .state::<focus_fullscreen::FocusFullscreen>()
+            .is_latest(MAIN_WINDOW, generation)
+        {
+            return;
+        }
+        let Ok(fullscreen) = window.is_fullscreen() else {
+            return;
+        };
+        let changed = app.state::<focus_fullscreen::FocusFullscreen>().settle(
+            MAIN_WINDOW,
+            generation,
+            fullscreen,
+        );
+        if changed
+            && (focus_fullscreen::FocusFullscreenChanged { fullscreen })
+                .emit_to(&app, MAIN_WINDOW)
+                .is_err()
+        {
+            tracing::warn!("focus_fullscreen_changed could not be emitted");
+        }
+    });
+}
+
 /// Builds the main window.
 fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let config = app
@@ -266,14 +306,20 @@ fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     // The close button destroys the window (the app may keep running for the settings window): flush the editors
     // first, like a quit.
     let handle = app.clone();
-    window.on_window_event(move |event| {
-        if let tauri::WindowEvent::CloseRequested { api, .. } = event
-            && let quit::QuitDecision::Hold { token } =
+    window.on_window_event(move |event| match event {
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            if let quit::QuitDecision::Hold { token } =
                 handle.state::<quit::QuitHold>().request_close(MAIN_WINDOW)
-        {
-            api.prevent_close();
-            hold_close(&handle, MAIN_WINDOW, token);
+            {
+                api.prevent_close();
+                hold_close(&handle, MAIN_WINDOW, token);
+            }
         }
+        tauri::WindowEvent::Resized(_) => watch_fullscreen(&handle),
+        tauri::WindowEvent::Destroyed => handle
+            .state::<focus_fullscreen::FocusFullscreen>()
+            .forget(MAIN_WINDOW),
+        _ => {}
     });
     Ok(())
 }

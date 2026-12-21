@@ -1,0 +1,90 @@
+/*
+ * Editor focus mode (#53, ux-notes §2-4, ui-notes « Focus layer »). Normally `.harvey-focus-bar` is the #52 status
+ * row (save status + entry button); with `data-active` the wrapper is the full-window layer and the bar its top bar.
+ * Every size is rem / ch / em, so the column and the bar follow the text size.
+ */
+
+/* Normal layout: the reserved status row above the first block, right-aligned to the column edge. */
+.harvey-focus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--espace-2);
+  min-height: var(--espace-4);
+  max-width: var(--texte-note-corps-largeur-max);
+  margin-inline: auto;
+  margin-bottom: var(--espace-2);
+}
+
+.harvey-focus[data-active] {
+  position: fixed;
+  inset: 0;
+  /* Over the shell (sidebar overlay 30), under modals, popovers and the editor's fixed menus (50). */
+  z-index: 40;
+  overflow-y: auto;
+  background: var(--surface-fond);
+  /* The column measure, shared by the text, the #52 notice and the paste notice (they all cap at this variable).
+     27.5em of the note size = 50ch of Newsreader (its « 0 » is 0.55 em, ui-notes ≈ 69 characters); the size is in
+     rem, so unlike the #50 cap (680px) the measure follows the text size. */
+  --texte-note-corps-largeur-max: min(calc(27.5 * var(--texte-note-corps-taille)), 100% - 2 * var(--espace-8));
+  --focus-barre-hauteur: 3.25rem;
+
+  & .harvey-focus-bar {
+    position: fixed;
+    inset-inline: 0;
+    top: 0;
+    z-index: 30;
+    justify-content: flex-start;
+    gap: var(--espace-4);
+    min-height: var(--focus-barre-hauteur);
+    max-width: none;
+    margin: 0;
+    /* Fallback layout: the traffic lights end at ~68 px. */
+    padding-inline: 5.5rem var(--espace-4);
+    background: var(--surface-fond);
+    border-bottom: 1px solid var(--surface-bordure);
+    transition: opacity var(--duree) ease-out;
+  }
+  &[data-fullscreen] .harvey-focus-bar {
+    padding-inline-start: var(--espace-4);
+  }
+  & .harvey-focus-bar[data-hidden] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* Status, then exit button, with the smaller gap between them. */
+  & .harvey-focus-bar .harvey-save-status + button {
+    margin-inline-start: calc(var(--espace-2) - var(--espace-4));
+  }
+
+  & .harvey-editor[data-variant="document"] {
+    padding-top: calc(var(--focus-barre-hauteur) + var(--espace-8));
+    padding-bottom: 35vh;
+  }
+  & .harvey-editor[data-variant="document"] .bn-container {
+    background: var(--surface-fond);
+  }
+  & .harvey-autosave-notice-slot {
+    top: calc(var(--focus-barre-hauteur) + var(--espace-2));
+  }
+}
+
+.harvey-focus-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  @apply corps-fort;
+  color: var(--texte-principal);
+}
+
+.harvey-focus-bar .harvey-save-status {
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .harvey-focus[data-active] .harvey-focus-bar {
+    transition: none;
+  }
+}
