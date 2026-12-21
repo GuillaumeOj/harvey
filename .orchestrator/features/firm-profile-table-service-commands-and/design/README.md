@@ -41,7 +41,7 @@ Continuer buttons are dashed **#46 annotations**: #46 owns them.
 
 | Master | Use |
 |---|---|
-| `Control / Input`, variants `State` = rest, hover, focus, error, attention, disabled, readonly | The text control: 36 tall, 0/12 padding, `rounded-petit`. |
+| `Control / Input`, variants `State` = rest, hover, focus, error, attention, disabled, readonly | The text control: 36 tall, 0/12 padding, `rounded-(--rayon-petit)`. |
 | `Form / Field` | Label row (label + feedback slot), control, help, message and conflict notice. It has the booleans Help, Feedback, Message and Conflict. |
 | `Form / Field message`, `Kind` = error, held | The error line and the held note. |
 | `Settings / Saving feedback` | « Enregistrement… » with `loader-circle`. It is the sibling of the #42 `Settings / Saved feedback`. |
@@ -62,11 +62,11 @@ The spacing steps 1/2/3/4/6/8 are 4/8/12/16/24/32 px. Type uses the brand utilit
 | Group block (title + description + card) | `flex flex-col gap-2` |
 | Group title (`h2`) | `legende uppercase text-texte-secondaire` |
 | Group description (Identifiants) | `corps text-texte-secondaire` |
-| Group card (`role="group"`) | `bg-surface-surface border border-surface-bordure rounded-moyen p-4 flex flex-col gap-4` |
+| Group card (`role="group"`) | `bg-surface-surface border border-surface-bordure rounded-(--rayon-moyen) p-4 flex flex-col gap-4` |
 | Field | `flex flex-col gap-1` |
 | Label row | `flex items-center justify-between`; label `libelle text-texte-principal` |
 | « Enregistré » / « Enregistrement… » | `etiquette text-texte-secondaire inline-flex items-center gap-1`, with a 14 px icon: `check` in `text-statut-succes`, `loader-circle animate-spin` in `text-texte-secondaire` |
-| Control, rest | `h-9 px-3 rounded-petit bg-surface-surface border border-surface-bordure-controle corps text-texte-principal` (the shadcn `Input`: `--input` = bordure-controle) |
+| Control, rest | `h-9 px-3 rounded-(--rayon-petit) bg-surface-surface border border-surface-bordure-controle corps text-texte-principal` (the shadcn `Input`: `--input` = bordure-controle) |
 | Placeholder | `placeholder:text-texte-secondaire` |
 | Hover | `hover:bg-surface-survol` |
 | Focus | `focus-visible:ring-2 ring-inset ring-marque-accent` (`--ring`) |
@@ -78,9 +78,9 @@ The spacing steps 1/2/3/4/6/8 are 4/8/12/16/24/32 px. Type uses the brand utilit
 | Help | `corps text-texte-secondaire` (`aria-describedby`) |
 | Error message | `corps text-statut-erreur flex gap-2`, with a 14 px `circle-alert` in `text-statut-erreur` |
 | Held note | `etiquette text-texte-secondaire flex gap-2`, with a 14 px `circle-dashed` in `text-texte-secondaire` |
-| Conflict notice | `bg-statut-attention-fond rounded-petit px-2.5 py-2 flex gap-2`; `info` 14 in `text-statut-attention`; message `etiquette text-texte-principal`; detail `etiquette text-texte-secondaire`; button `etiquette text-marque-primaire underline` |
+| Conflict notice | `bg-statut-attention-fond rounded-(--rayon-petit) px-2.5 py-2 flex gap-2`; `info` 14 in `text-statut-attention`; message `etiquette text-texte-principal`; detail `etiquette text-texte-secondaire`; button `etiquette text-marque-primaire underline` |
 | Maintenance banner | The #42 `Settings / Banner Tone=attention`, unchanged |
-| Skeleton | Label bar `h-3 w-24`, control bar `h-9 w-full`, both `rounded-petit bg-surface-separateur animate-pulse motion-reduce:animate-none` |
+| Skeleton | Label bar `h-3 w-24`, control bar `h-9 w-full`, both `rounded-(--rayon-petit) bg-surface-separateur animate-pulse motion-reduce:animate-none` |
 | Read error | The #42 `Settings / Placeholder State=error`, unchanged |
 | Onboarding column | `max-w-[480px] mx-auto pt-[116px] flex flex-col gap-6`; h1 `titre-page text-texte-principal`; intro `corps text-texte-secondaire` |
 | Onboarding group heading | `pb-2 border-b border-surface-separateur`; title `corps-fort text-texte-principal`; description `corps text-texte-secondaire` |
