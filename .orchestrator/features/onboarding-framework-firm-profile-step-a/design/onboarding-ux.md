@@ -94,7 +94,7 @@ sit in it, as the shell) is a drag region and holds nothing.
 - **Retour**: UI-only, shows the previous available step; hidden on the first; a step already completed or skipped
   shows its form again (profile: the server profile). `⌘[`. Like « Passer cette étape » (D15), leaving a dirty profile
   form through « Retour » drops the typed values: the button carries the same hint
-  (`onboarding.action.back.dirty`, tooltip on hover and focus + `aria-describedby`) while the form is dirty. `⌘[` from
+  (`onboarding.action.dirty`, tooltip on hover and focus + `aria-describedby`) while the form is dirty. `⌘[` from
   a dirty form behaves the same (no confirm).
 - **Which step shows**: the container keeps its own current-step index, initialised from the server's `current` when it
   mounts; later refetches (`entity_changed` after a save) update the step data but never move the index, otherwise
@@ -372,8 +372,7 @@ Keys proposed by `ux`; `front` may adjust a name and updates this page. Plurals 
 | `onboarding.progress.upcoming` | {label}, à venir |
 | `onboarding.action.back` | Retour |
 | `onboarding.action.skip` | Passer cette étape |
-| `onboarding.action.skip.dirty` | Les informations saisies ne seront pas enregistrées. |
-| `onboarding.action.back.dirty` | Les informations saisies ne seront pas enregistrées. |
+| `onboarding.action.dirty` | Les informations saisies ne seront pas enregistrées. *(one key for « Passer » and « Retour », `front`)* |
 | `onboarding.action.continue` | Continuer |
 | `onboarding.action.finish` | Terminer |
 | `onboarding.action.start` | Commencer |
