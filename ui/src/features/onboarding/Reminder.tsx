@@ -30,8 +30,11 @@ export function OnboardingReminder() {
   const dismiss = () => {
     if (pending) return;
     setPending(true);
-    // On success the banner leaves; the banner region puts focus on the page title (dashboard-ux §13).
-    dismissReminder().catch(() => setPending(false));
+    // On success the banner leaves; the banner region puts focus on the page title (dashboard-ux §13). The flag is
+    // cleared either way, so a reminder that comes back while mounted (a restore) can be hidden again.
+    dismissReminder()
+      .catch(() => {})
+      .finally(() => setPending(false));
   };
 
   return (

@@ -13,9 +13,14 @@ export const FILEVAULT_LOOK = {
   unknown: { Icon: ShieldQuestionMarkIcon, tone: "text-texte-secondaire" },
 } as const satisfies Record<FileVaultStatus, unknown>;
 
-/** A sentence with `{path}` replaced by the System Settings path (`pathKey`) in `corps-fort`, one unbreakable run. */
+/**
+ * A sentence with `{path}` replaced by the System Settings path (`pathKey`) in `corps-fort`, one unbreakable run. A
+ * sentence without `{path}` is returned as it is.
+ */
 export function withPath(key: MessageKey, pathKey: MessageKey): ReactNode {
-  const [before, after = ""] = t(key).split("{path}");
+  const text = t(key);
+  if (!text.includes("{path}")) return text;
+  const [before, after = ""] = text.split("{path}");
   return (
     <>
       {before}

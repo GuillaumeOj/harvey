@@ -192,6 +192,8 @@ describe("SettingsApp: À propos", () => {
     expect(row).toHaveAccessibleDescription(new RegExp(`^${hint}`));
     if (filevault !== "active") {
       expect(within(row).getByText(/Réglages Système/).tagName).toBe("STRONG");
+    } else {
+      expect(within(row).queryByText(/Réglages Système/)).toBeNull();
     }
     // After « Données stockées localement ».
     const local = screen.getByText("Données stockées localement");
