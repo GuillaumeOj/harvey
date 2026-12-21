@@ -26,8 +26,8 @@ next painted frame), at the middle and at the end of the document, in the real W
   and max per position, plus the idle frame interval (a ~33 ms median means the display was throttled to 30 fps: Low
   Power Mode, thermal).
 - **Flow** (`e2e/specs/editor-latency.e2e.ts`): navigate the main window to the page, enter focus mode by its button,
-  wait for the native full-screen transition to settle (the `focus_fullscreen_changed` event, or 5 s when full screen
-  is refused), then type 200 French characters (accents and `’` included) at the middle, then at the end. Each
+  wait for the native full-screen transition to settle when one was requested (api-contract §1: the
+  `focus_fullscreen_changed` event, or the UI's 2 s refusal rule), then type 200 French characters (accents and `’` included) at the middle, then at the end. Each
   character is its own WebDriver « send keys » command, so keystrokes are paced like typing instead of queued.
 
 ### Run it
@@ -72,9 +72,9 @@ spec passes. The reference-Mac p95 is the one that answers NFR-04: it goes in th
 ### Key input and the fallback
 
 The e2e WebDriver server types with native macOS key input (ADR-005), so the characters arrive as trusted keystrokes
-(`keydown` → `beforeinput` → `input`) and the measure covers WebKit's own input path. If fewer than 90 % of the 200
-keystrokes produce a sample, or the caret is no longer where the spec put it (a driver that moves it to the end), the
-spec falls back to the spike's programmatic insertion for that position: one ProseMirror `insertText` per character,
+(`keydown` → `beforeinput` → `input`) and the measure covers WebKit's own input path. Before measuring, the spec
+sends a 5-key probe at the middle: if a key produces no sample, or the caret left the middle (a driver that moves it to
+the end), both positions use the spike's programmatic insertion instead: one ProseMirror `insertText` per character,
 each timed the same way after a random 0–16 ms wait. `results.json` says which method each position used (`input`:
 `webdriver-keys` or `programmatic`). The programmatic path skips WebKit's text input handling, so it reads a little
 lower than real typing.

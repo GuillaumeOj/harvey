@@ -1,7 +1,7 @@
 /**
  * `window.__harveyLatency` (api-contract §2): what `e2e/specs/editor-latency.e2e.ts` drives through `browser.execute`.
- * The contract's four methods (`ready`, `start`, `stop`, `frameInterval`) plus helpers the spec owns: `pending`,
- * `caret`, `insert` (the programmatic fallback) and `fullscreen` (the settled native full-screen events).
+ * The contract's four methods (`ready`, `start`, `stop`, `frameInterval`) plus helpers the spec owns: `finish`,
+ * `insert` (the programmatic fallback), `settled` and `fullscreen` (the native full-screen transition).
  */
 import type { EditorView } from "prosemirror-view";
 import { caretRatio, type LatencyPosition, placeCursor } from "./positions";
@@ -17,14 +17,21 @@ export type HarveyLatency = {
   stop(): PositionReport;
   /** Idle frame intervals (a throttled display shows a ~33 ms median). */
   frameInterval(): Promise<{ p50: number; p95: number }>;
-  /** Samples still waiting for their paint: wait for 0 before `stop`. */
-  pending(): number;
-  /** The caret as a fraction of the document, to check the keystrokes landed at the position. */
-  caret(): number;
+  /**
+   * Waits (in the page, so the spec makes one round trip) until every keystroke has painted, then stops: the summary
+   * and where the caret is, as a fraction of the document, to check the keystrokes landed at the position.
+   */
+  finish(timeoutMs?: number): Promise<{ report: PositionReport; caret: number }>;
   /** Fallback: inserts `text` one character at a time through ProseMirror, each insertion timed, after `start`. */
   insert(text: string): Promise<void>;
   /** Settled native full-screen events seen since the page loaded, and the last state. */
   fullscreen(): { events: number; fullscreen: boolean | null };
+  /**
+   * After focus mode was entered: waits while the layer marks a requested transition (`data-fullscreen-transition`,
+   * which FocusMode clears on the settled event or after its 2 s refusal rule). True when a settled event came after
+   * `since` events.
+   */
+  settled(since: number, timeoutMs?: number): Promise<boolean>;
 };
 
 declare global {
@@ -49,6 +56,10 @@ function countBlocks(view: EditorView): number {
 }
 
 const POLL_MS = 50;
+/** The command's reply sets `data-fullscreen-transition`: give it this long to arrive before reading the attribute. */
+const REPLY_GRACE_MS = 250;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createLatencyApi(getView: () => EditorView | null = findView): HarveyLatency & {
   onFullscreen(fullscreen: boolean): void;
@@ -71,7 +82,7 @@ export function createLatencyApi(getView: () => EditorView | null = findView): H
     async ready() {
       let found = getView();
       while (!found) {
-        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+        await sleep(POLL_MS);
         found = getView();
       }
       await afterPaint();
@@ -86,8 +97,13 @@ export function createLatencyApi(getView: () => EditorView | null = findView): H
       return recorderOf(view()).stop();
     },
     frameInterval: () => measureFrameIntervals(),
-    pending: () => recorder?.pending() ?? 0,
-    caret: () => caretRatio(view()),
+    async finish(timeoutMs = 10_000) {
+      const v = view();
+      const rec = recorderOf(v);
+      const deadline = performance.now() + timeoutMs;
+      while (rec.pending() > 0 && performance.now() < deadline) await sleep(POLL_MS);
+      return { report: rec.stop(), caret: caretRatio(v) };
+    },
     async insert(text) {
       const v = view();
       const rec = recorderOf(v);
@@ -97,6 +113,13 @@ export function createLatencyApi(getView: () => EditorView | null = findView): H
       }
     },
     fullscreen: () => ({ events, fullscreen: last }),
+    async settled(since, timeoutMs = 4000) {
+      const start = performance.now();
+      await sleep(REPLY_GRACE_MS);
+      while (document.querySelector("[data-fullscreen-transition]") && performance.now() - start < timeoutMs)
+        await sleep(POLL_MS);
+      return events > since;
+    },
     onFullscreen(fullscreen) {
       events++;
       last = fullscreen;

@@ -25,6 +25,7 @@ const SETTLE_TIMEOUT_MS = 5_000;
 // 200 characters of French, accents included; no character that opens a menu or triggers an input rule (`/`, `#`, `-`).
 const SENTENCE = "Le juge a renvoyé l’affaire à une audience ultérieure, après l’échange des conclusions où çà et là ";
 const TEXT = [...SENTENCE.repeat(3)].slice(0, SAMPLES).join("");
+const PROBE = "Ainsi";
 
 type Position = "middle" | "end";
 type Summary = { p50: number; p95: number; max: number };
@@ -40,19 +41,16 @@ declare global {
       start(position: Position): void;
       stop(): PositionReport;
       frameInterval(): Promise<{ p50: number; p95: number }>;
-      pending(): number;
-      caret(): number;
+      finish(timeoutMs?: number): Promise<{ report: PositionReport; caret: number }>;
       insert(text: string): Promise<void>;
       fullscreen(): { events: number; fullscreen: boolean | null };
+      settled(since: number, timeoutMs?: number): Promise<boolean>;
     };
   }
 }
 
-/** The caret must have stayed where `start` put it (send keys may move it): middle third, or the very end. */
-const CARET_OK: Record<Position, (ratio: number) => boolean> = {
-  middle: (ratio) => ratio > 0.3 && ratio < 0.7,
-  end: (ratio) => ratio > 0.9,
-};
+/** Send keys may move the caret (to the end, as W3C does for an unfocused editable): it must stay mid-document. */
+const caretStayedInMiddle = (ratio: number) => ratio > 0.3 && ratio < 0.7;
 
 function machineModel(): string | null {
   try {
@@ -62,35 +60,48 @@ function machineModel(): string | null {
   }
 }
 
-async function waitForPaints(): Promise<void> {
-  await browser.waitUntil(() => browser.execute(() => window.__harveyLatency?.pending() === 0), {
-    timeout: 10_000,
-    interval: 50,
-    timeoutMsg: "keystroke paints still pending after 10 s",
-  });
-}
-
 async function startAt(position: Position): Promise<void> {
   await browser.execute((p) => window.__harveyLatency?.start(p), position);
 }
 
-/** Types TEXT one key per command (so keystrokes are paced like typing, not queued) and returns the summary. */
-async function typeWithKeys(position: Position): Promise<{ report: PositionReport; caretOk: boolean }> {
-  await startAt(position);
-  const box = $(byRole("textbox", "Note longue"));
-  for (const char of TEXT) await box.addValue(char);
-  await waitForPaints();
-  const caret = await browser.execute(() => window.__harveyLatency?.caret() ?? -1);
-  const report = (await browser.execute(() => window.__harveyLatency?.stop())) as PositionReport;
-  return { report, caretOk: CARET_OK[position](caret) };
+/** Waits in the page for the last paints, then stops recording: one round trip. */
+async function finish(): Promise<{ report: PositionReport; caret: number }> {
+  const done = await browser.execute(async () => window.__harveyLatency?.finish());
+  if (!done) throw new Error("the latency instrument is gone");
+  return done;
 }
 
-/** Fallback (spec decision 9): the spike's programmatic insertion, one timed ProseMirror insertion per character. */
-async function typeProgrammatically(position: Position): Promise<PositionReport> {
+/** Types `text` one key per command, so keystrokes are paced like typing instead of queued. */
+async function sendKeys(text: string): Promise<void> {
+  const box = $(byRole("textbox", "Note longue"));
+  for (const char of text) await box.addValue(char);
+}
+
+/**
+ * Types TEXT at `position` with the chosen method. `programmatic` is the fallback of spec decision 9: the spike's
+ * programmatic insertion, one timed ProseMirror insertion per character.
+ */
+async function typeAt(position: Position, method: InputMethod): Promise<PositionReport> {
   await startAt(position);
-  await browser.execute(async (text) => window.__harveyLatency?.insert(text), TEXT);
-  await waitForPaints();
-  return (await browser.execute(() => window.__harveyLatency?.stop())) as PositionReport;
+  if (method === "webdriver-keys") await sendKeys(TEXT);
+  else await browser.execute(async (text) => window.__harveyLatency?.insert(text), TEXT);
+  return (await finish()).report;
+}
+
+/**
+ * Whether WebDriver keys reach the editor as real keystrokes at the caret: a few probe keys at the middle, before
+ * the measure, so a driver that does not type for real (or moves the caret) costs 5 keystrokes, not 400.
+ */
+async function probeKeys(): Promise<InputMethod> {
+  await startAt("middle");
+  await sendKeys(PROBE);
+  const { report, caret } = await finish();
+  const real = report.samples >= PROBE.length - 1 && caretStayedInMiddle(caret);
+  if (!real)
+    console.warn(
+      `[editor-latency] WebDriver keys: ${report.samples} samples of ${PROBE.length}: programmatic fallback`,
+    );
+  return real ? "webdriver-keys" : "programmatic";
 }
 
 describe("editor latency (50-page note, focus mode)", () => {
@@ -99,6 +110,7 @@ describe("editor latency (50-page note, focus mode)", () => {
   let blocks = 0;
   let frameInterval = { p50: 0, p95: 0 };
   let fullscreenSettled = false;
+  let method: InputMethod = "webdriver-keys";
 
   before(async () => {
     // Same app origin, allowed by the navigation lock-down; a script navigation needs no W3C « navigate to ».
@@ -112,19 +124,17 @@ describe("editor latency (50-page note, focus mode)", () => {
     const seen = await browser.execute(() => window.__harveyLatency?.fullscreen().events ?? 0);
     await $(byRole("button", "Mode concentration")).click();
     await expect($(byRole("region", "Mode concentration"))).toBeExisting();
-    fullscreenSettled = await browser
-      .waitUntil(() => browser.execute((n) => (window.__harveyLatency?.fullscreen().events ?? 0) > n, seen), {
-        timeout: SETTLE_TIMEOUT_MS,
-        interval: 50,
-      })
-      .then(
-        () => true,
-        // Full screen refused (or the window already was): the fallback layout is measured as it is.
-        () => false,
-      );
+    // Waits for the settled event only while a transition was requested (api-contract §1); refused (2 s rule) or
+    // already in full screen: the layout is measured as it is.
+    fullscreenSettled = await browser.execute(
+      async (n, timeout) => (await window.__harveyLatency?.settled(n, timeout)) ?? false,
+      seen,
+      SETTLE_TIMEOUT_MS,
+    );
     frameInterval = await browser.execute(async () =>
       window.__harveyLatency ? window.__harveyLatency.frameInterval() : { p50: 0, p95: 0 },
     );
+    method = await probeKeys();
   });
 
   after(async () => {
@@ -156,19 +166,8 @@ describe("editor latency (50-page note, focus mode)", () => {
 
   for (const position of ["middle", "end"] as const) {
     it(`types 200 characters at the ${position} with paint p95 under ${BUDGET_MS} ms × ${FACTOR}`, async () => {
-      const typed = await typeWithKeys(position);
-      // WebDriver keys did not arrive as real keystrokes (no beforeinput), or landed elsewhere: measure the
-      // programmatic way instead, as the spike's self-test did, and say so in results.json (`input`).
-      if (typed.report.samples < SAMPLES * 0.9 || !typed.caretOk) {
-        console.warn(
-          `[editor-latency] ${position}: ${typed.report.samples} keystroke samples, caret ${typed.caretOk ? "ok" : "moved"}: programmatic fallback`,
-        );
-        positions[position] = await typeProgrammatically(position);
-        inputs[position] = "programmatic";
-      } else {
-        positions[position] = typed.report;
-        inputs[position] = "webdriver-keys";
-      }
+      positions[position] = await typeAt(position, method);
+      inputs[position] = method;
       const report = positions[position];
       expect(report?.samples).toBeGreaterThanOrEqual(SAMPLES * 0.9);
       expect(report?.paint.p95).toBeLessThan(BUDGET_MS * FACTOR);

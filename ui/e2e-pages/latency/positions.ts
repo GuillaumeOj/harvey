@@ -3,7 +3,6 @@ import { TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 
 export type LatencyPosition = "middle" | "end";
-export const LATENCY_POSITIONS: readonly LatencyPosition[] = ["middle", "end"];
 
 /** Puts the caret at the end of the middle or last text block (code blocks and table cells excepted). */
 export function placeCursor(view: EditorView, position: LatencyPosition): boolean {
