@@ -1,4 +1,4 @@
-# UX brief: Réglages › Listes de référence (#44)
+# UX brief: Réglages › Listes de choix (#44; named « Listes de référence » before #330)
 
 Listes de référence is the second section of the Réglages window (#42). It lets the user adapt the 13 lists Harvey
 seeds in French (statuses, practice areas, roles, note and event types, sources, activities, payment methods)
@@ -23,8 +23,8 @@ colour chip is `LIST_PALETTE` (`ui/src/components/ui-kit/listPalette.ts`).
   The content column is only 440 px at the window minimum, so decide between a popup menu at the top of the
   section and a second column; say why. A one-line description per list (what it is used for) would help; decide.
 - **Value table** of the chosen list. Every list: reorder handle, colour, label, default ★, active state, row
-  actions. Status lists add a read-only semantic badge; Domaines d’activité add an editable code (e.g. `FAM`, used in
-  matter numbers); Moyens de paiement show their code read-only. Decide the column order, widths and what folds
+  actions. Status lists add a read-only semantic badge; Domaines d’activité add an editable code (e.g. `FAM`, optional, usable in
+  matter numbering through `{AREA}`); Moyens de paiement show their code read-only. Decide the column order, widths and what folds
   into a row menu at 640 px (and at 150 % / 200 % text).
 - Semantic names in French, one per `RefSemantic`: proposal `open` « En cours », `converted` « Converti », `lost`
   « Perdu », `active` « Actif », `inactive` « Inactif », `former` « Ancien », `closed` « Clos », `draft`

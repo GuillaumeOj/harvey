@@ -1,14 +1,66 @@
-# Listes de référence UX: layout, states, copy, keyboard (#44)
+# Listes de choix UX (section « Listes de référence » until #330): layout, states, copy, keyboard (#44)
 
 Input to `ui` (frames) and `front` (behaviour). Sources: `ux-brief.md`, `spec.md` (decisions 4–14), `api-contract.md`,
 the #42 settings UX (`settings-ux.md`: window, `SettingRow`, « Enregistré », maintenance banner, loading and error),
 the #43 Général UX (inline errors, autosave, `role="alert"`), the #41 kit (`kit-ux.md`: confirm dialog §4, `StatusBadge`
 §7, `RefValuePicker` chip) and `LIST_PALETTE`. Everything is a decision unless marked *proposal for ui* (a size `ui`
-may adjust once drawn). Vocabulary: **liste** = one of the 13 reference lists, **valeur** = one row of it, **sens
-système** = the `RefSemantic` of a status value (the code the business rules read).
+may adjust once drawn). Vocabulary: **liste** = one of the 13 reference lists, **valeur** = one row of it, **équivalence** = the `RefSemantic` of a status value (what Harvey treats the value as; the code the business rules read; column « Équivaut à »).
 
 Typography rules as #42 §10: no-break space (U+00A0) before `:`, `?`, `!`, `;` and inside « », `’` U+2019, `…` U+2026.
 The tables below show normal spaces. Vouvoiement, no exclamation mark.
+
+## 0. Revision after user review (#330)
+
+The user found three strings opaque. Only strings change: layout, behaviour, ids and error kinds do not.
+
+**1. Section name.** Pick **« Listes de choix »**: it is what a lawyer already calls a drop-down (« liste de choix » in
+Word, Excel, Access), and these lists are exactly the choices Harvey offers in its menus. Alternatives: « Listes et
+statuts » (concrete, but roles, sources and payment methods are not statuses); « Statuts et catégories » (loses
+activities, event types and payment methods). The catalog key stays `settings.section.reference_lists` and the section
+id stays `reference_lists`; only the label changes, in the sidebar (#42) and the `h1`.
+
+**2. « Sens système » → « Équivaut à ».** The concept: each value of a status list stands for one of Harvey's fixed
+states (« Contacté » equals « En cours »), and that equivalence is what the business rules read. « Sens système » is
+developer talk; « Signification » is a legal term of art (service of a document by a bailiff); « Rôle dans Harvey » would
+collide with the lists « Rôles des parties » and « Rôles de rattachement »; « Étape » is wrong for invoices and clients.
+« Équivaut à » reads as a sentence next to the badge (« Contacté · Équivaut à 🔒 En cours »), needs no definition, and
+gives the matching noun « équivalence » for the help and error copy. The delete reason no longer names the concept at
+all: it says what the user can do.
+
+**3. Practice-area code is optional for numbering.** The code stays nullable and is never presented as required or
+as automatic. It reaches a matter number only through `{AREA}` in the user's own pattern (Réglages › Numérotation, #72);
+the copy says « utilisable », never « utilisé ».
+
+| Old | New | Catalog key |
+|-----|-----|-------------|
+| Listes de référence (sidebar, `h1`) | Listes de choix | `settings.section.reference_lists` |
+| Noms, couleurs et ordre sont libres. Le sens système des valeurs marquées d’un cadenas reste fixe. | Renommez, recolorez et réordonnez vos valeurs. Un cadenas signale une valeur sur laquelle Harvey s’appuie : vous pouvez la renommer ou la désactiver, mais pas la supprimer. | `ref.intro` |
+| Sens système (column header) | Équivaut à | `ref.col.semantic` |
+| Sens système (add-row select label) | Équivaut à | `ref.add.semantic` |
+| Sens système : {sens} (badge name) | Équivaut à : {sens} | `ref.semantic.locked` |
+| Sens système : les règles de Harvey s’appuient sur lui. Il ne peut pas être modifié. | Harvey traite cette valeur comme « {sens} ». Cette équivalence ne peut pas être modifiée. (now takes `{sens}`) | `ref.semantic.badge_tip` |
+| Le sens système ne pourra plus être modifié. | Cette équivalence ne pourra plus être modifiée. | `ref.add.semantic_help` |
+| … Cette valeur sera un statut calculé automatiquement. (same lead sentence) | Cette équivalence ne pourra plus être modifiée. Cette valeur sera un statut calculé automatiquement. | `ref.add.semantic_help_computed` |
+| Cette valeur a un sens système ; vous pouvez la renommer ou la désactiver. | Harvey s’appuie sur cette valeur : vous pouvez la renommer ou la désactiver, mais pas la supprimer. | `ref.delete.disabled_semantic`, `validation.ref.semantic_not_deletable` |
+| C’est la seule valeur active au sens « {sens} ». Activez-en une autre d’abord. | C’est la seule valeur active qui équivaut à « {sens} ». Activez-en une autre d’abord. | `ref.active.disabled_last` |
+| Choisissez le sens système de cette valeur. | Choisissez à quoi cette valeur équivaut. | `validation.ref.semantic_required` |
+| Ce sens système n’existe pas. Choisissez-en un dans la liste. | Cette équivalence n’existe pas. Choisissez-en une dans la liste. | `validation.ref.semantic_invalid` |
+| Cette liste n’utilise pas de sens système. | Cette liste n’utilise pas d’équivalence. | `validation.ref.semantic_not_allowed` |
+| Une valeur au moins doit rester active pour ce sens système. Activez-en une autre d’abord. | Une valeur au moins doit rester active pour cette équivalence. Activez-en une autre d’abord. | `validation.ref.semantic_last_active` |
+| Les domaines de droit de vos dossiers. Le code sert aux numéros de dossier. | Les domaines de droit de vos dossiers. Code facultatif, utilisable dans la numérotation. | `ref.list.practice_area.description` |
+| Code facultatif : 1 à 10 lettres majuscules ou chiffres, utilisé dans les numéros de dossier. | Code court facultatif, utilisable dans la numérotation des dossiers (Réglages › Numérotation). 1 à 10 lettres majuscules ou chiffres. | `ref.add.code_help` |
+| (none) | Code court facultatif, utilisable dans la numérotation des dossiers (Réglages › Numérotation). Description of the inline code field and of the add-row code field. | `ref.code.help` (new) |
+| VoiceOver / a11y name « Sens système : {sens} » | « Équivaut à : {sens} » | `ref.semantic.locked` |
+
+`ref.code.empty` (« Aucun code »), `ref.code.readonly_tip` (payment methods) and the `ref.semantic.<semantic>` names
+are unchanged. D16 now reads « Harvey s’appuie sur cette valeur… » where it said « Cette valeur a un sens système… ».
+
+**Frames `ui` touches:** `ref-00` / `00b` / `00c` / `00d`, `ref-12a` / `12b` (intro, `h1`, header row « Équivaut à »);
+`ref-20` (badges + tooltip), `ref-21` (practice area: description, code help), `ref-02` (disabled-delete reason),
+`ref-06` (last-active reason), `ref-09a…d` (semantic error copy, if drawn), `ref-11` (control strip, badge name),
+`ref-14b` / `14c` / `14d` / `14e` (add row: label « Équivaut à », helps), `ref-15d` (disabled item reason),
+`ref-16` (`h1`), `ref-17`. Also the settings sidebar item « Listes de choix » in the #42 frames that list sections
+(`settings-*`, if they show the label). Code, `h1` and tests of `front`: label key only.
 
 ## 1. Decisions (one line of reason each)
 
@@ -16,7 +68,7 @@ The tables below show normal spaces. Vouvoiement, no exclamation mark.
 |---|----------|--------|
 | D1 | **List chooser = a popup (select) at the top of the section**, not a second column. | The column is 392 px at the 640 px minimum; a 160 px list column would leave about 230 px for rows that already carry six controls. A popup costs one 40 px row and keeps the full width for the table. |
 | D2 | The popup is a **grouped select** (headings « Statuts » / « Autres listes ») with the list's **one-line description shown under the trigger**, not inside the menu items. | The description answers « à quoi sert cette liste ? » for the list you are on; in the menu it would double the height of 13 items for a choice the name usually settles. |
-| D3 | A **one-line intro** under the `h1`, shown on every list. | It states the only rule users meet (free labels, fixed sens système) before they meet a disabled control. Short enough for two lines at 392 px. |
+| D3 | A **one-line intro** under the `h1`, shown on every list. | It states the only rule users meet (free labels, fixed équivalence, no deletion) before they meet a disabled control. Three lines at 392 px at most. |
 | D4 | The table is a **`role="grid"` with one tab stop**; ↑ / ↓ move between rows, ← / → between the cells of a row. | A 19-row list with six controls per row is 100+ tab stops with one stop per control. One stop per grid is the Mac list / table convention and keeps Tab useful to reach « Ajouter une valeur ». |
 | D5 | **Activation is a switch** (« Actif »), not a row-menu item, at full width. | The state is shown and changed in one place; a switch is how #42 shows booleans. |
 | D6 | **Delete is a visible trash icon button at full width** (a menu item in compact), with the reason as a tooltip when disabled. | A disabled control inside a closed menu cannot explain itself before it is opened; at full width there is room for the icon. |
@@ -29,7 +81,7 @@ The tables below show normal spaces. Vouvoiement, no exclamation mark.
 | D13 | **No keyboard shortcut for reorder** (`⌥⌘↑` / `⌥⌘↓` rejected); pick up / move / drop only. | Spec decision 7 sends **one** `ref_reorder` per drop. A shortcut would write at every press, produce a burst of change events and rollbacks, and it would clash with the `⌘`-chords of #42 / #41 for no gain: pick-up already costs three keys. |
 | D14 | **A label wraps on two lines** in the table and is clamped (ellipsis + tooltip with the full text); the rename field shows it whole. | A 100-character label would otherwise make a row six lines high at 392 px. The accessible name is always the full label. |
 | D15 | **Blur or `Tab` while a row is picked up cancels** the move. | A drop must be deliberate; an accidental focus change should not write. |
-| D16 | When a value is both semantic and default (e.g. « Nouveau »), the **permanent reason wins** for delete: « Cette valeur a un sens système… ». | The user cannot fix it, whereas « choisissez une autre valeur par défaut » would suggest a way out that does not exist. |
+| D16 | When a value is both semantic and default (e.g. « Nouveau »), the **permanent reason wins** for delete: « Harvey s’appuie sur cette valeur… ». | The user cannot fix it, whereas « choisissez une autre valeur par défaut » would suggest a way out that does not exist. |
 | D17 | Semantic names are confirmed as proposed (§6), one name per semantic whatever the list. | See §6: `open` « En cours » reads for prospects and matters (« Nouveau → En cours »), and the other 14 names are the neutral status words of the settled seeds. |
 
 ## 2. Layout
@@ -38,8 +90,8 @@ Content body per #42 §3: column max 600 px (536 px at 760, **392 px at the 640 
 to bottom, 16 px between blocks:
 
 ```
-Listes de référence                                          (header, h1)
-Noms, couleurs et ordre sont libres. Le sens système des valeurs marquées d’un cadenas reste fixe.
+Listes de choix                                              (header, h1)
+Renommez, recolorez et réordonnez vos valeurs. Un cadenas signale une valeur sur laquelle Harvey s’appuie : vous pouvez la renommer ou la désactiver, mais pas la supprimer.
 
 [maintenance banner]                       (#42 §6.3, when active)
 [list notice]                              (§5.9, when present)
@@ -49,7 +101,7 @@ Liste                                              (label, text-sm medium)
 Les étapes d’un prospect, de la première prise de contact à la décision.   (help, text-xs secondary)
 
 ┌────────────────────────────────────────────────────────────┐
-│ ⋮⋮  ●  Libellé                  Sens système    ★  Actif  🗑 │  ← header row (text-xs, secondary)
+│ ⋮⋮  ●  Libellé                  Équivaut à      ★  Actif  🗑 │  ← header row (text-xs, secondary)
 ├────────────────────────────────────────────────────────────┤
 │ ⋮⋮  ●  Nouveau                  🔒 En cours     ★  ▣━   🗑 │
 │ ⋮⋮  ●  Contacté                 🔒 En cours     ☆  ▣━   🗑 │
@@ -92,7 +144,7 @@ Left to right, full layout (table ≥ 33 rem; at 536 px the label column keeps �
 | 1 Handle (`grip-vertical`) | 28 px | ✓ | ✓ | ✓ | ✓ |
 | 2 Colour chip | 32 px | ✓ | ✓ | ✓ | ✓ |
 | 3 Label (+ second line: computed hint, « Désactivée ») | flex, min 10 rem | ✓ | ✓ | ✓ | ✓ |
-| 4 Sens système badge | auto, max 9.5 rem | — | ✓ read-only | — | — |
+| 4 Équivaut à badge | auto, max 9.5 rem | — | ✓ read-only | — | — |
 | 4 Code | 6 rem | — | — | ✓ editable, mono | ✓ read-only, mono |
 | 5 Default ★ | 32 px | ✓ | ✓ | ✓ | ✓ |
 | 6 Actif switch | 44 px | ✓ | ✓ | ✓ | ✓ |
@@ -109,10 +161,10 @@ Cell details:
   popover (§5.4). Name: « Couleur de « {label} » : {couleur}. Modifier ».
 - **Label**: text button (`text-sm`, foreground), looks like text, shows a pencil-less hover underline of
   `--surface-survol`. Click or `↩` opens the inline field. Clamped to 2 lines (D14).
-- **Sens système badge**: pill, neutral (`--muted` fill, `--texte-secondaire` text, 1 px `--border`): `lock` 12 px +
+- **Équivaut à badge**: pill, neutral (`--muted` fill, `--texte-secondaire` text, 1 px `--border`): `lock` 12 px +
   the semantic name, 12 px medium text. Neutral on purpose: the colour belongs to the value's chip, the badge says
-  what Harvey understands. Not interactive; tooltip on focus / hover « Sens système : les règles de Harvey s’appuient
-  sur lui. Il ne peut pas être modifié. ».
+  what Harvey understands. Not interactive; tooltip on focus / hover « Harvey traite cette valeur comme « {sens} ».
+  Cette équivalence ne peut pas être modifiée. ».
 - **Code (practice area)**: a text button in `JetBrains Mono` 13 px, uppercase, e.g. `FAM`; empty shows « Aucun code »
   in secondary italics; click or `↩` opens the inline field (§5.5).
 - **Code (payment method)**: mono text in `--texte-secondaire`, plain, a grid cell with a tooltip (not a button):
@@ -131,7 +183,7 @@ Rule D7: the table container is **under 33 rem** wide. At 100 % text that is the
 In the compact layout:
 
 1. The header row is hidden (visually only).
-2. The **sens système badge / code move under the label** (second line, with the computed hint and « Désactivée »
+2. The **équivalence badge / code move under the label** (second line, with the computed hint and « Désactivée »
    wrapping after them).
 3. The **Actif switch and the trash fold into a `⋯` menu button** (`ellipsis`, 28 px, name « Actions de « {label} » »):
    items « Désactiver » / « Réactiver », then a separator, then « Supprimer… » (destructive colour). A disabled item
@@ -159,12 +211,12 @@ holding, in order: the computed hint, « Désactivée ». Row-level errors (§5.
 
 | # | State | What changes | Frame |
 |---|-------|--------------|-------|
-| 1 | **Default** | ★ filled (`--marque-primaire`), `aria-pressed="true"`, `aria-disabled="true"`. The ★ tooltip is « Valeur par défaut de la liste. Pour en changer, choisissez-en une autre. ». **Actif** switch on and disabled-looking (`aria-disabled`, focusable) with the reason « Choisissez d’abord une autre valeur par défaut. ». Trash disabled with `ref.delete.disabled_default` (« Cette valeur est la valeur par défaut. Choisissez-en d’abord une autre pour pouvoir la supprimer. »), or, per D16, the semantic reason when the value also has a sens système. | `ref-01-row-default` |
-| 2 | **Semantic** (status lists) | Lock + badge (§3.1). Trash disabled, tooltip and description « Cette valeur a un sens système ; vous pouvez la renommer ou la désactiver. ». Label, colour, ★, switch work normally. | `ref-02-row-semantic` |
-| 3 | **Computed status** | Second line: `info` 12 px + « Statut calculé automatiquement » (text-xs secondary). The values: sens système `issued`, `partially_paid`, `paid`, `cancelled` on invoices; `partial`, `received`, `cancelled` on provisions. Rename, colour and reorder stay available. | `ref-03-row-computed` |
+| 1 | **Default** | ★ filled (`--marque-primaire`), `aria-pressed="true"`, `aria-disabled="true"`. The ★ tooltip is « Valeur par défaut de la liste. Pour en changer, choisissez-en une autre. ». **Actif** switch on and disabled-looking (`aria-disabled`, focusable) with the reason « Choisissez d’abord une autre valeur par défaut. ». Trash disabled with `ref.delete.disabled_default` (« Cette valeur est la valeur par défaut. Choisissez-en d’abord une autre pour pouvoir la supprimer. »), or, per D16, the semantic reason when the value also has an équivalence. | `ref-01-row-default` |
+| 2 | **Semantic** (status lists) | Lock + badge (§3.1). Trash disabled, tooltip and description « Harvey s’appuie sur cette valeur : vous pouvez la renommer ou la désactiver, mais pas la supprimer. ». Label, colour, ★, switch work normally. | `ref-02-row-semantic` |
+| 3 | **Computed status** | Second line: `info` 12 px + « Statut calculé automatiquement » (text-xs secondary). The values: équivalence `issued`, `partially_paid`, `paid`, `cancelled` on invoices; `partial`, `received`, `cancelled` on provisions. Rename, colour and reorder stay available. | `ref-03-row-computed` |
 | 4 | **Deactivated** | Label, badge and code switch to `--texte-secondaire` (**not an opacity**: the text stays AA, §8). The dot gets 60 % opacity and the ring stays. Second line « Désactivée ». Switch off. ★ disabled, tooltip « Réactivez cette valeur pour la définir par défaut. ». Delete as usual for its other rules. Reorder, rename and colour still work. | `ref-04-row-deactivated` |
-| 5 | **In use** (`in_use: true`) | Only when the value has no permanent delete reason (not a sens système, not the default: the server checks them first, `ref.semantic_not_deletable` › `ref.default_not_deletable` › `ref.in_use`, and a disabled trash with that reason stays). Then the trash is replaced by the `info` button « Valeur utilisée » (28 px, `--texte-secondaire`). Its popover (240 px) reads « Cette valeur est utilisée dans vos fiches. Elle ne peut pas être supprimée, mais vous pouvez la désactiver : elle disparaît alors des listes de choix et reste affichée sur les fiches où elle est déjà choisie. » + the button « Désactiver » (or « Réactiver » when already off, hidden when deactivation is disabled by state 1 or 6). Compact: the menu has « Désactiver » and, in place of « Supprimer… », a non-actionable muted line « Valeur utilisée : suppression impossible. ». | `ref-05-row-in-use` |
-| 6 | **Last active of a semantic** | Switch disabled with the reason « C’est la seule valeur active au sens « {sens} ». Activez-en une autre d’abord. » (`{sens}` = the French semantic name). Only status lists. | `ref-06-row-last-active` |
+| 5 | **In use** (`in_use: true`) | Only when the value has no permanent delete reason (not an équivalence, not the default: the server checks them first, `ref.semantic_not_deletable` › `ref.default_not_deletable` › `ref.in_use`, and a disabled trash with that reason stays). Then the trash is replaced by the `info` button « Valeur utilisée » (28 px, `--texte-secondaire`). Its popover (240 px) reads « Cette valeur est utilisée dans vos fiches. Elle ne peut pas être supprimée, mais vous pouvez la désactiver : elle disparaît alors des listes de choix et reste affichée sur les fiches où elle est déjà choisie. » + the button « Désactiver » (or « Réactiver » when already off, hidden when deactivation is disabled by state 1 or 6). Compact: the menu has « Désactiver » and, in place of « Supprimer… », a non-actionable muted line « Valeur utilisée : suppression impossible. ». | `ref-05-row-in-use` |
+| 6 | **Last active of a semantic** | Switch disabled with the reason « C’est la seule valeur active qui équivaut à « {sens} ». Activez-en une autre d’abord. » (`{sens}` = the French semantic name). Only status lists. | `ref-06-row-last-active` |
 | 7 | **Inline rename** | See §5.3. Three frames: field open (full text selected), saving (field read-only, `aria-busy`), saved (« Enregistré » 2 s). | `ref-07a/b/c` |
 | 8 | **Colour popover** | See §5.4. | `ref-08-colour-popover` |
 | 9 | **Validation errors** | See §5.8. Empty label, duplicate label, invalid code, duplicate code. | `ref-09a…d` |
@@ -185,17 +237,18 @@ is inert until the response. The optimistic reorder is the exception (§5.6).
 - **Where**: the « Ajouter une valeur » button under the card. Activating it replaces the button with the **add row**
   inside the card, after the last row, `--surface` with a 2 px `--marque-primaire` leading edge. Focus goes to the
   label field.
-- **Full layout** (one line): colour chip · « Nom de la valeur » field (flex) · « Sens système » select (status lists,
+- **Full layout** (one line): colour chip · « Nom de la valeur » field (flex) · « Équivaut à » select (status lists,
   9.5 rem) or « Code » field (practice areas, 6 rem) · `Ajouter` (primary) · `Annuler` (secondary). Other lists: no third
   field.
 - **Compact layout**: line 1 label field full width; line 2 chip, select or code; line 3 buttons, right-aligned.
 - **Defaults**: colour = the first palette colour not used in the list, else `bordeaux`; semantic = the semantic of
   the list's default value (so a new prospect stage is « En cours »); code empty. The semantic select lists the
   semantics of that list in French only (`RefList.semantics()`).
-- **Help under the add row** (`text-xs`, secondary, one line): status lists « Le sens système ne pourra plus être
-  modifié. » (the select's `aria-describedby`); practice areas « Code facultatif : 1 à 10 lettres majuscules ou
-  chiffres, utilisé dans les numéros de dossier. ». When the chosen semantic is a computed one the help becomes
-  « Le sens système ne pourra plus être modifié. Cette valeur sera un statut calculé automatiquement. ».
+- **Help under the add row** (`text-xs`, secondary, one line): status lists « Cette équivalence ne pourra plus être
+  modifiée. » (the select's `aria-describedby`); practice areas « Code court facultatif, utilisable dans la numérotation
+  des dossiers (Réglages › Numérotation). 1 à 10 lettres majuscules ou chiffres. » (also the description of the code
+  field, key `ref.code.help`). When the chosen semantic is a computed one the help becomes
+  « Cette équivalence ne pourra plus être modifiée. Cette valeur sera un statut calculé automatiquement. ».
 - **Keys**: `↩` in any field adds; `Échap` anywhere in the row cancels (closes, focus back to the « Ajouter une
   valeur » button). `Tab` order: label → chip → select / code → Ajouter → Annuler → out. The code field uppercases
   as typed and refuses characters outside `A–Z0–9` (they are not inserted; a pasted value is cleaned and truncated
@@ -379,7 +432,7 @@ the `ref.` prefix; `validation.ref.*` and `conflict.ref.*` are the server messag
 
 | Key | French |
 |-----|--------|
-| `ref.intro` | Noms, couleurs et ordre sont libres. Le sens système des valeurs marquées d’un cadenas reste fixe. |
+| `ref.intro` | Renommez, recolorez et réordonnez vos valeurs. Un cadenas signale une valeur sur laquelle Harvey s’appuie : vous pouvez la renommer ou la désactiver, mais pas la supprimer. |
 | `ref.chooser.label` | Liste |
 | `ref.group.status` | Statuts |
 | `ref.group.other` | Autres listes |
@@ -393,7 +446,7 @@ the `ref.` prefix; `validation.ref.*` and `conflict.ref.*` are the server messag
 | `matter_status` | Statuts de dossier | Les étapes de la vie d’un dossier, de l’ouverture à la clôture. |
 | `invoice_status` | Statuts de facture | Les états d’une facture. Certains sont calculés automatiquement. |
 | `provision_status` | Statuts de provision | Les états d’une demande de provision. Certains sont calculés automatiquement. |
-| `practice_area` | Domaines d’activité | Les domaines de droit de vos dossiers. Le code sert aux numéros de dossier. |
+| `practice_area` | Domaines d’activité | Les domaines de droit de vos dossiers. Code facultatif, utilisable dans la numérotation. |
 | `note_type` | Types de note | Les natures de notes du journal d’un dossier : appel, rendez-vous, courrier… |
 | `party_role` | Rôles des parties | Le rôle d’une personne ou d’une société dans un dossier. |
 | `affiliation_role` | Rôles de rattachement | La fonction d’une personne au sein d’une société : gérant, associé… |
@@ -412,7 +465,7 @@ Clos · `draft` Brouillon · `issued` Émise · `partially_paid` Partiellement p
 
 Kept as proposed. Genders differ (« Émise », « Clos ») because the badge stands alone and each name is the way the word
 reads on its own list (invoice, matter). `cancelled` « Annulée » serves « Annulée par avoir » and the provision.
-**Open point for lead**: `Contestée` and `Irrécouvrable` (seed) carry the sens système `issued`, so they show the hint
+**Open point for lead**: `Contestée` and `Irrécouvrable` (seed) carry the équivalence `issued`, so they show the hint
 « Statut calculé automatiquement » like « Émise »; decision 11 keys the hint on the semantic, so I keep that and do
 not special-case labels.
 
@@ -423,8 +476,9 @@ not special-case labels.
 | `ref.col.handle` | Réordonner |
 | `ref.col.color` | Couleur |
 | `ref.col.label` | Libellé |
-| `ref.col.semantic` | Sens système |
+| `ref.col.semantic` | Équivaut à |
 | `ref.col.code` | Code |
+| `ref.code.help` | Code court facultatif, utilisable dans la numérotation des dossiers (Réglages › Numérotation). |
 | `ref.col.default` | Par défaut |
 | `ref.col.active` | Actif |
 | `ref.col.actions` | Actions |
@@ -438,8 +492,8 @@ not special-case labels.
 | `ref.code.edit` | Code |
 | `ref.code.empty` | Aucun code |
 | `ref.code.readonly_tip` | Ce code est utilisé par les règles de Harvey ; il ne peut pas être modifié. |
-| `ref.semantic.badge_tip` | Sens système : les règles de Harvey s’appuient sur lui. Il ne peut pas être modifié. |
-| `ref.semantic.locked` | Sens système : {sens} |
+| `ref.semantic.badge_tip` | Harvey traite cette valeur comme « {sens} ». Cette équivalence ne peut pas être modifiée. |
+| `ref.semantic.locked` | Équivaut à : {sens} |
 | `ref.computed` | Statut calculé automatiquement |
 | `ref.inactive` | Désactivée |
 | `ref.default.make` | Définir « {libellé} » comme valeur par défaut |
@@ -448,9 +502,9 @@ not special-case labels.
 | `ref.active.label` | Actif |
 | `ref.active.aria` | {libellé} : actif |
 | `ref.active.disabled_default` | Choisissez d’abord une autre valeur par défaut. |
-| `ref.active.disabled_last` | C’est la seule valeur active au sens « {sens} ». Activez-en une autre d’abord. |
+| `ref.active.disabled_last` | C’est la seule valeur active qui équivaut à « {sens} ». Activez-en une autre d’abord. |
 | `ref.delete.button` | Supprimer « {libellé} » |
-| `ref.delete.disabled_semantic` | Cette valeur a un sens système ; vous pouvez la renommer ou la désactiver. |
+| `ref.delete.disabled_semantic` | Harvey s’appuie sur cette valeur : vous pouvez la renommer ou la désactiver, mais pas la supprimer. |
 | `ref.delete.disabled_default` | Cette valeur est la valeur par défaut. Choisissez-en d’abord une autre pour pouvoir la supprimer. |
 | `ref.in_use.button` | Valeur utilisée |
 | `ref.in_use.text` | Cette valeur est utilisée dans vos fiches. Elle ne peut pas être supprimée, mais vous pouvez la désactiver : elle disparaît alors des listes de choix et reste affichée sur les fiches où elle est déjà choisie. |
@@ -461,7 +515,7 @@ not special-case labels.
 | `ref.menu.delete` | Supprimer… |
 | `ref.disabled.maintenance` | Indisponible pendant la maintenance. |
 
-Order of precedence for the **delete** reason (D16, the server's own order): maintenance › sens système › default › in use (the in-use `info` button replaces the trash only when none of the first three applies). For **deactivation**:
+Order of precedence for the **delete** reason (D16, the server's own order): maintenance › équivalence › default › in use (the in-use `info` button replaces the trash only when none of the first three applies). For **deactivation**:
 maintenance › default › last active of its semantic. The reason text is both the tooltip (hover and focus, full width
 only) and a visually hidden description referenced by `aria-describedby`.
 
@@ -473,12 +527,12 @@ only) and a visually hidden description referenced by `aria-describedby`.
 | `ref.add.label` | Nom de la valeur |
 | `ref.add.label_placeholder` | Par exemple : Rendez-vous fixé |
 | `ref.add.color` | Couleur |
-| `ref.add.semantic` | Sens système |
-| `ref.add.semantic_help` | Le sens système ne pourra plus être modifié. |
-| `ref.add.semantic_help_computed` | Le sens système ne pourra plus être modifié. Cette valeur sera un statut calculé automatiquement. |
+| `ref.add.semantic` | Équivaut à |
+| `ref.add.semantic_help` | Cette équivalence ne pourra plus être modifiée. |
+| `ref.add.semantic_help_computed` | Cette équivalence ne pourra plus être modifiée. Cette valeur sera un statut calculé automatiquement. |
 | `ref.add.code` | Code |
 | `ref.add.code_placeholder` | FAM |
-| `ref.add.code_help` | Code facultatif : 1 à 10 lettres majuscules ou chiffres, utilisé dans les numéros de dossier. |
+| `ref.add.code_help` | Code court facultatif, utilisable dans la numérotation des dossiers (Réglages › Numérotation). 1 à 10 lettres majuscules ou chiffres. |
 | `ref.add.submit` | Ajouter |
 | `ref.add.cancel` | Annuler |
 
@@ -539,15 +593,15 @@ row-level ones are read alone by a screen reader). Existing keys are kept or rew
 | validation | `validation.ref.code_invalid` | under the code | Ce code n’est pas valide. Utilisez de 1 à 10 lettres majuscules ou chiffres, sans espace. |
 | conflict | `conflict.ref.code_taken` | under the code | Ce code est déjà utilisé par une autre valeur de cette liste. |
 | validation | `validation.ref.code_not_editable` | row | Le code de cette valeur ne peut pas être modifié. |
-| validation | `validation.ref.semantic_required` | under the select | Choisissez le sens système de cette valeur. |
-| validation | `validation.ref.semantic_invalid` (reworded) | under the select | Ce sens système n’existe pas. Choisissez-en un dans la liste. |
-| validation | `validation.ref.semantic_not_allowed` | under the select | Cette liste n’utilise pas de sens système. |
-| validation | `validation.ref.semantic_not_deletable` | row / dialog | Cette valeur a un sens système ; vous pouvez la renommer ou la désactiver. |
+| validation | `validation.ref.semantic_required` | under the select | Choisissez à quoi cette valeur équivaut. |
+| validation | `validation.ref.semantic_invalid` (reworded) | under the select | Cette équivalence n’existe pas. Choisissez-en une dans la liste. |
+| validation | `validation.ref.semantic_not_allowed` | under the select | Cette liste n’utilise pas d’équivalence. |
+| validation | `validation.ref.semantic_not_deletable` | row / dialog | Harvey s’appuie sur cette valeur : vous pouvez la renommer ou la désactiver, mais pas la supprimer. |
 | validation | `validation.ref.default_required` | row | Une valeur par défaut est obligatoire. Pour en changer, définissez-en une autre. |
 | validation | `validation.ref.default_inactive` | row | Une valeur désactivée ne peut pas être la valeur par défaut. Réactivez-la d’abord. |
 | validation | `validation.ref.default_not_deletable` | row / dialog | Cette valeur est la valeur par défaut. Choisissez-en d’abord une autre pour pouvoir la supprimer. |
 | validation | `validation.ref.default_cannot_deactivate` | row | Choisissez d’abord une autre valeur par défaut. |
-| validation | `validation.ref.semantic_last_active` | row | Une valeur au moins doit rester active pour ce sens système. Activez-en une autre d’abord. |
+| validation | `validation.ref.semantic_last_active` | row | Une valeur au moins doit rester active pour cette équivalence. Activez-en une autre d’abord. |
 | conflict | `conflict.ref.in_use` | row / dialog | Cette valeur est utilisée : elle ne peut pas être supprimée. Désactivez-la pour la retirer des listes de choix. |
 | validation | `validation.ref.in_use` (kept, unchanged) | legacy | Cette valeur est utilisée et ne peut pas être supprimée. |
 | validation | `validation.ref.reorder_mismatch` | notice | La liste a changé dans une autre fenêtre. Elle a été rechargée : refaites votre déplacement. |
@@ -615,7 +669,7 @@ section change (a blur precedes it, as #43).
 | Handle | button in a cell, `aria-pressed` while picked up, `aria-roledescription` on the row | « Déplacer « {libellé} » » (the keys are announced at pick-up, §6.7) |
 | Colour chip | button, `aria-haspopup="dialog"` | `ref.color.button` |
 | Label / code | button that becomes a text field | « {libellé} » / `ref.label.edit`, `ref.code.edit` |
-| Badge | text, not focusable on its own; the cell is | « Sens système : {sens} » |
+| Badge | text, not focusable on its own; the cell is | « Équivaut à : {sens} » |
 | ★ | button, `aria-pressed` | `ref.default.make`; the current default `ref.default.current` as description |
 | Switch | `role="switch"`, `aria-checked`, `aria-disabled` with `aria-describedby` the reason | `ref.active.aria` « {libellé} : actif » (the column header text « Actif » is only the visible label) |
 | Trash | button, `aria-describedby` the reason | `ref.delete.button` |
@@ -668,7 +722,7 @@ once the add row and the row error strip are drawn and lists them in `design/REA
 | Reduced motion | Drop reflow, row settle, « Enregistré » fade and lift scale are instant (`--duree` → 0). The lifted row keeps its shadow, no scale. |
 | Larger text 150 % / 200 % | Rows, controls and popover use rem and grow. Compact layout from 33 rem (D7), clamp lifted at 200 % (§3.2). The popover keeps 5 × 2 up to 150 % and becomes 2 × 5 at 200 %. |
 | Reduced transparency | No impact (all surfaces opaque). |
-| VoiceOver reading | « Valeurs de la liste « Statuts de prospect », grille, 6 lignes ». On a label cell: « Contacté, bouton » then the description, e.g. « Sens système : En cours ». On a default ★: « Définir « Contacté » comme valeur par défaut, bouton, non enfoncé ». On the current default: « …, enfoncé, estompé » + « Valeur par défaut de la liste… ». |
+| VoiceOver reading | « Valeurs de la liste « Statuts de prospect », grille, 6 lignes ». On a label cell: « Contacté, bouton » then the description, e.g. « Équivaut à : En cours ». On a default ★: « Définir « Contacté » comme valeur par défaut, bouton, non enfoncé ». On the current default: « …, enfoncé, estompé » + « Valeur par défaut de la liste… ». |
 
 ## 9. What `ui` draws
 
