@@ -70,6 +70,10 @@ struct WindowState {
     settled: bool,
     /// Bumped by every resize; a settle timer only counts if it is still the latest.
     generation: u64,
+    /// An enter was requested and its settled event was not emitted yet. A re-entry during the exit animation can
+    /// settle in the state the last event reported (the `false` in between was never seen), and the UI still waits
+    /// for its event: without this the settle would be swallowed as "no change" and the UI would time out.
+    awaiting_enter: bool,
 }
 
 /// The per-window memory. Managed by the app. Requests are serialised by `requests`: last write wins. `windows` is
@@ -103,10 +107,10 @@ impl FocusFullscreen {
             .requests
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let (entered_by_focus, leaving) = {
+        let (entered_by_focus, leaving, awaiting_enter) = {
             let mut windows = self.windows();
             let state = windows.entry(label.to_owned()).or_default();
-            (state.entered_by_focus, state.leaving)
+            (state.entered_by_focus, state.leaving, state.awaiting_enter)
         };
         // The window calls below wait for the main thread: `windows` is not held across them.
         let (fullscreen, transition, remember, leaving) = if enter {
@@ -135,6 +139,8 @@ impl FocusFullscreen {
             let state = windows.entry(label.to_owned()).or_default();
             state.entered_by_focus = remember;
             state.leaving = leaving;
+            // An exit cancels the wait; an enter that asked the system to change starts it.
+            state.awaiting_enter = enter && (transition || awaiting_enter);
         }
         Ok(FocusFullscreenState {
             fullscreen,
@@ -158,8 +164,9 @@ impl FocusFullscreen {
     }
 
     /// The settle period of `generation` ended with the window in `fullscreen`. Returns whether to emit the event:
-    /// only when the resizes went on no more and the state differs from the last settled one. A window seen
-    /// leaving full screen by other means forgets that focus mode entered it.
+    /// only when the resizes went on no more and the state differs from the last settled one, or when an enter is
+    /// still awaiting its event and the window is in full screen. A window seen leaving full screen by other means
+    /// forgets that focus mode entered it.
     pub fn settle(&self, label: &str, generation: u64, fullscreen: bool) -> bool {
         let mut windows = self.windows();
         let Some(state) = windows.get_mut(label) else {
@@ -171,8 +178,9 @@ impl FocusFullscreen {
         if !fullscreen {
             state.leaving = false;
         }
+        let awaited = fullscreen && std::mem::take(&mut state.awaiting_enter);
         if state.settled == fullscreen {
-            return false;
+            return awaited;
         }
         if state.settled && !fullscreen {
             state.entered_by_focus = false;
@@ -423,6 +431,26 @@ mod tests {
         assert!(!focus.settle(MAIN, resize, false));
         window.fullscreen.set(true);
         assert_eq!(focus.request(MAIN, true, &window), full(true, false));
+    }
+
+    #[test]
+    fn a_re_entry_that_settles_in_the_reported_state_still_emits() {
+        let focus = FocusFullscreen::default();
+        let mut window = Fake::new(false);
+        focus.request(MAIN, true, &window).unwrap();
+        let entered = focus.resized(MAIN);
+        assert!(focus.settle(MAIN, entered, true));
+        // Exit and re-entry back to back: the window never rests outside full screen, so no `false` settle is seen.
+        window.animating = true;
+        focus.request(MAIN, false, &window).unwrap();
+        assert_eq!(focus.request(MAIN, true, &window), full(true, true));
+        let resize = focus.resized(MAIN);
+        assert!(
+            focus.settle(MAIN, resize, true),
+            "the UI waits for this event"
+        );
+        let resize = focus.resized(MAIN);
+        assert!(!focus.settle(MAIN, resize, true), "once");
     }
 
     #[test]

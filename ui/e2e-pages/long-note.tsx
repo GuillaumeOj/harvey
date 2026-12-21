@@ -44,7 +44,7 @@ function LongNote() {
     fetchLatest: async () => ({ ...stored }),
   });
   return (
-    <main className="min-h-screen bg-background p-8">
+    <main style={{ minHeight: "100vh", padding: "2rem" }}>
       <FocusMode
         {...autosave.editorProps}
         ariaLabel="Note longue"
