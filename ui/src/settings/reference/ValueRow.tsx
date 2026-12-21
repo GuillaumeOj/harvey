@@ -33,15 +33,20 @@ import { Hidden, Tip } from "./Tip";
 
 export type Cell = "handle" | "color" | "label" | "semantic" | "code" | "default" | "active" | "delete" | "menu";
 
-/** The focusable cells of a row of `list`, left to right (ux §7.1); compact folds the switch and the trash into `⋯`. */
-export function cellsOf(list: RefList, compact: boolean): Cell[] {
+/**
+ * The focusable cells of a row of `list`, in visual order (ux §7.1); compact folds the switch and the trash into `⋯`,
+ * stacked puts the label (and the code) on the line under the controls.
+ */
+export function cellsOf(list: RefList, compact: boolean, stacked = false): Cell[] {
   const { semantics, code } = REF_LISTS[list];
   const cells: Cell[] = ["handle", "color", "label"];
   if (semantics.length > 0 && !compact) cells.push("semantic");
   if (code === "editable" || (code === "readonly" && !compact)) cells.push("code");
   cells.push("default");
   cells.push(...(compact ? (["menu"] as const) : (["active", "delete"] as const)));
-  return cells;
+  if (!stacked) return cells;
+  const below: Cell[] = cells.filter((c) => c === "label" || c === "code");
+  return [...cells.filter((c) => !below.includes(c)), ...below];
 }
 
 /** The fixed widths of the full layout, shared with the header row (ux §3.1). */
@@ -90,6 +95,7 @@ export interface ValueRowProps {
   list: RefList;
   index: number;
   compact: boolean;
+  stacked?: boolean;
   maintenance: boolean;
   /** The cell holding the grid's tab stop in this row, if any. */
   tabStop: Cell | null;
@@ -115,6 +121,7 @@ export function ValueRow({
   list,
   index,
   compact,
+  stacked = false,
   maintenance,
   tabStop,
   editing,
@@ -220,10 +227,17 @@ export function ValueRow({
       className={cn(
         "relative flex flex-col border-b border-border bg-card last:border-b-0",
         lift !== null && "z-10 scale-[1.02] rounded-(--rayon-moyen) border shadow-flottant motion-reduce:scale-100",
-        picked && lift === null && "bg-surface-survol/50",
+        picked &&
+          lift === null &&
+          "z-10 rounded-(--rayon-moyen) border border-border bg-card shadow-flottant last:border-b",
       )}
     >
-      <div className="group flex min-h-12 items-start gap-1 px-3 py-2.5 hover:bg-surface-survol/50">
+      <div
+        className={cn(
+          "group flex min-h-12 items-start gap-1 px-2 py-2.5 hover:bg-surface-survol/50",
+          stacked && "flex-wrap",
+        )}
+      >
         <div role="gridcell" className={CELL_CLASS.handle}>
           <button
             type="button"
@@ -264,7 +278,7 @@ export function ValueRow({
           <Hidden id={ids.color} text={maintenanceWhy} />
         </div>
 
-        <div role="gridcell" className={cn(CELL_CLASS.label, "flex flex-col")}>
+        <div role="gridcell" className={cn(CELL_CLASS.label, "flex flex-col", stacked && "order-last basis-full pt-1")}>
           {editingLabel ? (
             edit
           ) : (
@@ -347,7 +361,7 @@ export function ValueRow({
           </div>
         )}
 
-        <div role="gridcell" className={CELL_CLASS.default}>
+        <div role="gridcell" className={cn(CELL_CLASS.default, stacked && "ml-auto")}>
           <Tip text={defaultWhy}>
             <button
               type="button"
@@ -423,7 +437,7 @@ export function ValueRow({
           </>
         )}
       </div>
-      {compact && codeCell && <div className="flex px-3 pb-2 pl-[4.75rem]">{codeCell}</div>}
+      {compact && codeCell && <div className={cn("flex px-2 pb-2", !stacked && "pl-[4.5rem]")}>{codeCell}</div>}
       {error && <FieldError message={error} band />}
     </div>
   );

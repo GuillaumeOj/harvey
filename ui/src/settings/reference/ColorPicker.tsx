@@ -88,7 +88,7 @@ export function ColorPicker({ value, groupLabel, onPick, trigger, muted }: Color
         </button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-[12.5rem] p-3"
+        className="w-[13.5rem] p-3"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           swatches.current.get(value)?.focus();

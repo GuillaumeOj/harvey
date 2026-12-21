@@ -1080,6 +1080,22 @@ describe("Listes de choix: compact layout", () => {
     expect(await screen.findByRole("menu")).toBeInTheDocument();
   });
 
+  it("stacks under 20 rem: controls on one line, the label under them, focus in visual order", async () => {
+    const user = userEvent.setup();
+    renderSection();
+    await grid();
+    resize(300);
+    const row = within(rowOf("Contacté"));
+    expect(row.getByRole("button", { name: /Actions de/ })).toBeInTheDocument();
+    row.getByRole("button", { name: /Déplacer/ }).focus();
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(row.getByRole("button", { name: /comme valeur par défaut/ })).toHaveFocus();
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(row.getByRole("button", { name: "Contacté" })).toHaveFocus();
+    resize(500);
+    expect(row.getByRole("switch")).toBeInTheDocument();
+  });
+
   it("deactivates and deletes from the menu; an in-use value has a note instead of « Supprimer… »", async () => {
     const user = userEvent.setup();
     renderSection();

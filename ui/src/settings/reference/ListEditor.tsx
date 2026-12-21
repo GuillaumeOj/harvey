@@ -18,10 +18,14 @@ import { CELL_CLASS, cellsOf } from "./ValueRow";
 
 /** Under this width (in rem, so it also fires at larger text sizes) the table folds (design/README.md, departure 1). */
 export const COMPACT_BELOW_REM = 29;
+/** Under this width the compact row has no room left for the label (200 % text): it stacks (ui review of T-716). */
+export const STACKED_BELOW_REM = 20;
 
-/** Whether the element is narrower than the compact breakpoint; an element not measured yet counts as wide. */
-export function useCompact(ref: RefObject<HTMLElement | null>): boolean {
-  const [compact, setCompact] = useState(false);
+export type GridLayout = "full" | "compact" | "stacked";
+
+/** The layout for the element's width; an element not measured yet counts as wide. */
+export function useGridLayout(ref: RefObject<HTMLElement | null>): GridLayout {
+  const [layout, setLayout] = useState<GridLayout>("full");
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
@@ -29,12 +33,12 @@ export function useCompact(ref: RefObject<HTMLElement | null>): boolean {
       const width = entries[0]?.contentRect.width ?? 0;
       if (width === 0) return;
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      setCompact(width < COMPACT_BELOW_REM * rem);
+      setLayout(width < STACKED_BELOW_REM * rem ? "stacked" : width < COMPACT_BELOW_REM * rem ? "compact" : "full");
     });
     observer.observe(node);
     return () => observer.disconnect();
   }, [ref]);
-  return compact;
+  return layout;
 }
 
 /** Six skeleton rows (ux §5.11). */
@@ -51,7 +55,7 @@ function GridSkeleton({ list }: { list: RefList }) {
           <div
             key={key}
             aria-hidden="true"
-            className="flex h-12 items-center gap-1 border-b border-border px-3 last:border-b-0"
+            className="flex h-12 items-center gap-1 border-b border-border px-2 last:border-b-0"
           >
             {cells.map((cell) => (
               <div key={cell} className={cn(CELL_CLASS[cell], "flex justify-center")}>
@@ -79,7 +83,7 @@ function ListReadError({ storage, onRetry }: { storage: boolean; onRetry: () => 
         <Illustration>
           <CircleAlert className="size-10 text-destructive" strokeWidth={1.5} aria-hidden="true" />
         </Illustration>
-        <h2 className="mt-4 text-[0.9375rem]/[1.25rem] font-[500] text-foreground">{t("ref.error.title")}</h2>
+        <h2 className="titre-carte mt-4 text-foreground">{t("ref.error.title")}</h2>
         <p className="corps mt-1.5 text-muted-foreground">{t(storage ? "ref.error.storage" : "ref.error.internal")}</p>
       </div>
       <Button variant="outline" className={cn(SECONDARY_BUTTON, "mt-4")} onClick={onRetry}>
@@ -114,7 +118,7 @@ export function ListEditor({ list, onNotice }: { list: RefList; onNotice: (notic
   const maintenance = useMaintenanceContext();
   const query = useRefList(list);
   const ref = useRef<HTMLDivElement>(null);
-  const compact = useCompact(ref);
+  const layout = useGridLayout(ref);
   useReportMaintenanceRead(query.error);
 
   let body: ReactNode;
@@ -123,7 +127,8 @@ export function ListEditor({ list, onNotice }: { list: RefList; onNotice: (notic
       <ValueGrid
         list={list}
         values={query.data}
-        compact={compact}
+        compact={layout !== "full"}
+        stacked={layout === "stacked"}
         maintenance={maintenance.active}
         markMaintenance={maintenance.markActive}
         onNotice={onNotice}

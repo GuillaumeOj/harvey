@@ -64,6 +64,8 @@ export interface ValueGridProps {
   list: RefList;
   values: readonly RefValue[];
   compact: boolean;
+  /** 200 % text: the controls on one line, the label under them (implies `compact`). */
+  stacked?: boolean;
   maintenance: boolean;
   markMaintenance: () => void;
   onNotice: (notice: Notice | null) => void;
@@ -73,7 +75,15 @@ export interface ValueGridProps {
  * The values of a list as a `role="grid"` with one tab stop (ux §7.1), and everything that edits them: inline label
  * and code, colour, ★, activation, delete, reorder by keyboard and pointer, and the add row under it.
  */
-export function ValueGrid({ list, values, compact, maintenance, markMaintenance, onNotice }: ValueGridProps) {
+export function ValueGrid({
+  list,
+  values,
+  compact,
+  stacked = false,
+  maintenance,
+  markMaintenance,
+  onNotice,
+}: ValueGridProps) {
   const announce = useAnnounce();
   const mutations = useRefMutations(list);
   const uid = useId();
@@ -82,7 +92,7 @@ export function ValueGrid({ list, values, compact, maintenance, markMaintenance,
   const rowsRef = useRef<HTMLDivElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const name = listName(list);
-  const cells = cellsOf(list, compact);
+  const cells = cellsOf(list, compact, stacked);
 
   const [focus, setFocus] = useState<Focus | null>(null);
   const [editing, setEditingState] = useState<Editing | null>(null);
@@ -605,6 +615,7 @@ export function ValueGrid({ list, values, compact, maintenance, markMaintenance,
                   list={list}
                   index={order ? order.indexOf(value.id) : index}
                   compact={compact}
+                  stacked={stacked}
                   maintenance={maintenance}
                   tabStop={stop?.id === value.id ? stop.cell : null}
                   editing={editing?.id === value.id ? editing : null}
@@ -726,7 +737,7 @@ function HeaderRow({ list, cells, compact }: { list: RefList; cells: Cell[]; com
       role="row"
       aria-rowindex={1}
       className={cn(
-        "etiquette flex h-8 items-center gap-1 border-b border-border px-3 text-muted-foreground",
+        "etiquette flex h-8 items-center gap-1 border-b border-border px-2 text-muted-foreground",
         compact && "sr-only",
       )}
     >
