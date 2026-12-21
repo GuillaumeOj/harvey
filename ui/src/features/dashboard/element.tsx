@@ -176,7 +176,7 @@ function DashboardElement({
 }
 
 /** Whether an element takes a place on the page: always while loading, then when present or failed. */
-function isPresent(def: AnyCardDef, data: Dashboard | undefined): boolean {
+export function isPresent(def: AnyCardDef, data: Dashboard | undefined): boolean {
   return data === undefined || data.failed.includes(def.id) || def.select(data) != null;
 }
 

@@ -5,6 +5,7 @@ import { useWindowInactiveAttribute } from "@/app/shell/windowInactive";
 import type { SettingsSection } from "@/bindings";
 import { t } from "@/i18n";
 import { FOCUS_RING, ICON } from "@/lib/controlClasses";
+import { events, listenWhileActive } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { useSetting, useUpdateSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
@@ -147,6 +148,17 @@ export function SettingsApp() {
       if (focus) document.getElementById(tabId(id))?.focus();
     },
     [selected.id, update],
+  );
+
+  // `settings_navigate` (spec 11): the main window asked for a section while this window was open. Rust already stored
+  // it, so only the pick and the focus move here.
+  useEffect(
+    () =>
+      listenWhileActive(events.settingsNavigate, "settings_navigate", ({ section }) => {
+        setPicked(section);
+        document.getElementById(tabId(section))?.focus();
+      }),
+    [],
   );
 
   // Opening the window focuses the selected item, once the stored section is known.

@@ -9,6 +9,8 @@ export {
   type CardSpan,
   DASHBOARD_ORDER,
   type DashboardCardDef,
+  type DashboardExtraDef,
   type Region,
   registerDashboardCard,
+  registerDashboardExtra,
 } from "./registry";

@@ -11,7 +11,7 @@ import { RetryButton } from "./chrome/shared";
 import { TimeRegion } from "./chrome/TimeStrip";
 import { DashboardContext, type DashboardContextValue, useLostFocus } from "./element";
 import { dashboardQuery, formatDashboardDate, useDashboardFocusRefresh, useMidnightRefresh } from "./query";
-import { groupByRegion, useDashboardDefs } from "./registry";
+import { groupByRegion, useDashboardDefs, useDashboardExtras } from "./registry";
 import "./cards";
 import "./dashboard.css";
 
@@ -45,6 +45,7 @@ export function DashboardPage() {
   const query = useQuery(dashboardQuery);
   const { data, refetch } = query;
   const defs = useDashboardDefs();
+  const extras = useDashboardExtras();
   const regions = useMemo(() => groupByRegion(defs), [defs]);
   const title = useRef<HTMLHeadingElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -110,7 +111,7 @@ export function DashboardPage() {
               />
             ) : (
               <>
-                <BannerRegion defs={regions.banner} data={data} />
+                <BannerRegion defs={regions.banner} extras={extras} data={data} />
                 <KpisRegion defs={regions.kpis} data={data} />
                 <TimeRegion defs={regions.time} data={data} />
                 <CardsRegion defs={regions.cards} data={data} />

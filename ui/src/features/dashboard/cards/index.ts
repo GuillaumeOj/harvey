@@ -3,3 +3,4 @@
  * feature's `dashboard.ts` here.
  */
 import "./welcome";
+import "@/features/onboarding/dashboard";

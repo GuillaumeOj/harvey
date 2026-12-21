@@ -100,7 +100,7 @@ export function AppShell() {
   useMenuActions();
   useShortcutHandler("search", () => search.setOpen(true));
   useShortcutHandler("shortcuts_help", () => help.setOpen(true));
-  useShortcutHandler("settings", openSettings);
+  useShortcutHandler("settings", () => openSettings());
   useShortcutHandler("toggle_sidebar", sidebar.toggle);
 
   const focusHeading = useCallback(() => mainRef.current?.querySelector<HTMLElement>("h1")?.focus(), []);

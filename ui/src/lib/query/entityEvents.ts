@@ -6,7 +6,11 @@ import { type EntityChanged, events, listenWhileActive } from "@/lib/ipc";
 export const DEFAULT_DERIVED: readonly string[] = ["dashboard", "search"];
 
 /** Extra derived root keys per entity. Features extend it. */
-export const DERIVED: Record<string, readonly string[]> = {};
+export const DERIVED: Record<string, readonly string[]> = {
+  // `onboarding_state` derives from the onboarding keys and the firm profile (api-contract.md, #46).
+  settings: ["onboarding"],
+  firm_profile: ["onboarding"],
+};
 
 const COALESCE_MS = 100;
 const WILDCARD = "*";

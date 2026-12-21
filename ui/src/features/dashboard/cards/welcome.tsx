@@ -18,7 +18,7 @@ export function WelcomeBanner() {
           <Link to="/prospects" className={kitButton("outline")}>
             {t("dashboard.welcome.prospects")}
           </Link>
-          <button type="button" className={kitButton("ghost")} onClick={openSettings}>
+          <button type="button" className={kitButton("ghost")} onClick={() => openSettings()}>
             {t("dashboard.welcome.settings")}
           </button>
         </>

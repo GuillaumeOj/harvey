@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
-import { t } from "@/i18n";
+import { ShieldCheckIcon, ShieldQuestionMarkIcon, TriangleAlertIcon } from "lucide-react";
+import { type ReactNode, useId } from "react";
+import type { FileVaultStatus } from "@/bindings";
+import { type MessageKey, t } from "@/i18n";
+import { ICON } from "@/lib/controlClasses";
 import { commands, unwrap } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import iconDark from "../../../../brand/icon/preview/harvey-icon-dark-1024.png";
@@ -41,6 +44,59 @@ const FONTS = [
   { key: "settings.about.font.newsreader", className: "font-lecture" },
   { key: "settings.about.font.jetbrains_mono", className: "font-mono" },
 ] as const;
+
+const FILEVAULT = {
+  active: { Icon: ShieldCheckIcon, className: "text-statut-succes" },
+  inactive: { Icon: TriangleAlertIcon, className: "text-statut-attention" },
+  unknown: { Icon: ShieldQuestionMarkIcon, className: "text-texte-secondaire" },
+} as const;
+
+/** `{path}` set in `corps-fort`, one unbreakable run (ux §6). */
+function withPath(key: MessageKey): ReactNode {
+  const [before, after = ""] = t(key).split("{path}");
+  return (
+    <>
+      {before}
+      <strong className="corps-fort">{t("settings.about.filevault.path")}</strong>
+      {after}
+    </>
+  );
+}
+
+/** « Chiffrement du disque » (#46 ux §6): the FileVault status as a word and an icon, and a line under the row. */
+function FileVaultGroup({ status }: { status: FileVaultStatus | undefined }) {
+  const labelId = useId();
+  const valueId = useId();
+  const hintId = useId();
+  const look = status ? FILEVAULT[status] : null;
+  return (
+    <SettingGroup title={t("settings.about.filevault.title")}>
+      {/* biome-ignore lint/a11y/useSemanticElements: one read-only row, named by its label and value (ux §6). */}
+      <div role="group" aria-labelledby={`${labelId} ${valueId}`} aria-describedby={status ? hintId : undefined}>
+        <div className={cn(ROW_BASE, "justify-between")}>
+          <span id={labelId} className="corps-fort text-foreground">
+            {t("settings.about.filevault.label")}
+          </span>
+          <span id={valueId} className="corps flex items-center gap-1.5 text-foreground">
+            {look && status ? (
+              <>
+                <look.Icon className={cn(ICON, look.className)} strokeWidth={1.5} aria-hidden="true" />
+                {t(`settings.about.filevault.${status}`)}
+              </>
+            ) : (
+              <Bar />
+            )}
+          </span>
+        </div>
+        {status && (
+          <p id={hintId} className="corps px-4 pb-3 text-muted-foreground">
+            {withPath(`settings.about.filevault.${status}.hint`)}
+          </p>
+        )}
+      </div>
+    </SettingGroup>
+  );
+}
 
 /** À propos: version, schema version, build, font licences and the local-data paragraph (ux §5). */
 export function About() {
@@ -86,10 +142,11 @@ export function About() {
           </AboutRow>
         ))}
       </SettingGroup>
-      <section>
+      <section className="mb-6">
         <h2 className="legende mb-2 text-muted-foreground">{t("settings.about.group.local_data")}</h2>
         <p className="corps max-w-[30rem] text-muted-foreground">{t("settings.about.local_data.body")}</p>
       </section>
+      <FileVaultGroup status={data?.filevault} />
     </div>
   );
 }

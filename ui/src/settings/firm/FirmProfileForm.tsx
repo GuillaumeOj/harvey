@@ -580,12 +580,6 @@ export function FirmProfileForm({
   return (
     <FormProvider {...form}>
       <div className={cn("flex flex-col gap-6", variant === "onboarding" && "mx-auto w-full max-w-[480px]")}>
-        {variant === "onboarding" && (
-          <div className="flex flex-col gap-2">
-            <h1 className="titre-page text-texte-principal">{t("firm.onboarding.title")}</h1>
-            <p className="corps text-texte-secondaire">{t("firm.onboarding.intro")}</p>
-          </div>
-        )}
         <FirmGroup variant={variant} title={t("settings.general.group.firm")}>
           {text("name")}
           {text("bar")}

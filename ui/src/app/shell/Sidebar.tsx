@@ -141,7 +141,7 @@ export function Sidebar({ collapsed, overlay, onNavigate, ref }: SidebarProps) {
               <button
                 type="button"
                 aria-label={t("a11y.settings", { chord: chordOf("settings") })}
-                onClick={openSettings}
+                onClick={() => openSettings()}
                 className={cn(ROW, "w-full", iconsOnly && PILL)}
               >
                 <RowBody icon={Settings} label={t("nav.settings")} iconsOnly={iconsOnly} />

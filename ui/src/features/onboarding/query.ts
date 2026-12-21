@@ -1,0 +1,57 @@
+import { queryOptions, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+import type {
+  OnboardingPayload_Deserialize as OnboardingPayload,
+  OnboardingState_Serialize as OnboardingState,
+  OnboardingStep,
+} from "@/bindings";
+import { commands, IpcError, unwrap } from "@/lib/ipc";
+
+export type { OnboardingPayload, OnboardingState };
+
+/** `entity_changed` for `settings` or `firm_profile` invalidates this root (lib/query/entityEvents.ts `DERIVED`). */
+export const onboardingQueryKey = ["onboarding"] as const;
+
+/** `onboarding_state`. No retry: the gate must never wait on it (spec 8, a failure shows the app). */
+export const onboardingQuery = queryOptions<OnboardingState, IpcError>({
+  queryKey: onboardingQueryKey,
+  queryFn: () => unwrap(commands.onboardingState()),
+  retry: false,
+});
+
+/** The kind of a failure, for logs: never a value (spec 13). */
+export const kindOf = (error: unknown): string => (error instanceof IpcError ? error.error.kind : "internal");
+
+/**
+ * The onboarding writes. Each answer is the fresh state and replaces the cache; a `Conflict` refetches it, so the
+ * profile form receives the stored version and keeps the typed values. Failures are logged by step and kind only.
+ */
+export function useOnboardingActions() {
+  const client = useQueryClient();
+  const settle = useCallback(
+    (promise: Promise<OnboardingState>, what: string) =>
+      promise.then(
+        (state) => {
+          client.setQueryData(onboardingQueryKey, state);
+          return state;
+        },
+        (error: unknown) => {
+          const kind = kindOf(error);
+          console.warn(`onboarding: ${what} failed (${kind})`);
+          if (kind === "conflict") void client.invalidateQueries({ queryKey: onboardingQueryKey });
+          throw error;
+        },
+      ),
+    [client],
+  );
+  const completeStep = useCallback(
+    (step: OnboardingStep, payload: OnboardingPayload) =>
+      settle(unwrap(commands.onboardingCompleteStep(step, payload)), `${step} ${payload.kind}`),
+    [settle],
+  );
+  const dismissReminder = useCallback(
+    () => settle(unwrap(commands.onboardingDismissReminder()), "dismiss reminder"),
+    [settle],
+  );
+  return { completeStep, dismissReminder };
+}
