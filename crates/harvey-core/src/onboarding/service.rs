@@ -9,14 +9,9 @@ use super::{
 };
 use crate::settings::{
     FirmProfilePatch, ONBOARDING_COMPLETED_AT, ONBOARDING_REMINDER_DISMISSED_AT, ONBOARDING_STEPS,
-    firm_profile_apply, firm_profile_in, shared_get_in, shared_set_in,
+    ensure_app, firm_profile_apply, firm_profile_in, shared_get_in, shared_set_in,
 };
-use crate::{CoreError, Ctx, Source, UtcInstant};
-
-/// The onboarding keys are settings: the same refusal as a settings write by another actor.
-const DENIED: CoreError = CoreError::PermissionDenied {
-    resource: "settings",
-};
+use crate::{CoreError, Ctx, UtcInstant};
 
 const STEP_UNAVAILABLE: CoreError = CoreError::Validation {
     field: "step",
@@ -104,7 +99,7 @@ impl OnboardingService {
         filevault: FileVaultStatus,
     ) -> Result<OnboardingState, CoreError> {
         ensure_app(ctx)?;
-        if !self.is_available(step) {
+        if !is_available(self.steps, step) {
             return Err(STEP_UNAVAILABLE);
         }
         let outcome = outcome_of(step, payload).ok_or(PAYLOAD_MISMATCH)?;
@@ -124,8 +119,7 @@ impl OnboardingService {
                                 .await?
                                 .is_some()
                         }
-                        OnboardingPayload::FirmProfile { .. } => false,
-                        OnboardingPayload::Skip | OnboardingPayload::Complete => false,
+                        _ => false,
                     };
                     let now = tx.now();
                     let mut records = shared_get_in(tx.conn(), ONBOARDING_STEPS).await?;
@@ -142,9 +136,9 @@ impl OnboardingService {
                 })
             })
             .await;
-        match written {
-            Ok(()) => tracing::info!(%step, payload = payload.kind(), "onboarding step recorded"),
-            Err(e) if e == NOTHING_TO_DO => {}
+        match changed_anything(written) {
+            Ok(true) => tracing::info!(%step, payload = payload.kind(), "onboarding step recorded"),
+            Ok(false) => {}
             Err(e) => {
                 tracing::debug!(%step, payload = payload.kind(), kind = %e, "onboarding step refused");
                 return Err(e);
@@ -176,45 +170,38 @@ impl OnboardingService {
                 })
             })
             .await;
-        match written {
-            Ok(()) => {}
-            Err(e) if e == NOTHING_TO_DO => {}
-            Err(e) => return Err(e),
-        }
+        changed_anything(written)?;
         self.state(ctx, filevault).await
-    }
-
-    fn is_available(&self, step: OnboardingStep) -> bool {
-        self.steps.iter().any(|d| d.step == step && d.available)
     }
 }
 
-fn ensure_app(ctx: &Ctx) -> Result<(), CoreError> {
-    if ctx.actor().source == Source::App {
-        Ok(())
-    } else {
-        Err(DENIED)
+fn is_available(steps: &[StepDef], step: OnboardingStep) -> bool {
+    steps.iter().any(|d| d.step == step && d.available)
+}
+
+/// A write closure's result with [`NOTHING_TO_DO`] turned back into success: whether anything was written.
+fn changed_anything(written: Result<(), CoreError>) -> Result<bool, CoreError> {
+    match written {
+        Ok(()) => Ok(true),
+        Err(e) if e == NOTHING_TO_DO => Ok(false),
+        Err(e) => Err(e),
     }
 }
 
 /// The payloads each step takes. A new payload variant adds its arm here.
 fn outcome_of(step: OnboardingStep, payload: &OnboardingPayload) -> Option<Outcome> {
-    let accepted = match payload {
-        OnboardingPayload::Skip => step != OnboardingStep::Done,
-        OnboardingPayload::Complete => {
-            matches!(step, OnboardingStep::Welcome | OnboardingStep::Done)
-        }
-        OnboardingPayload::FirmProfile { .. } => step == OnboardingStep::FirmProfile,
-    };
-    let outcome = match payload {
-        OnboardingPayload::Skip => Outcome::Skip,
-        OnboardingPayload::Complete | OnboardingPayload::FirmProfile { .. } => Outcome::Complete,
-    };
-    accepted.then_some(outcome)
+    use OnboardingStep::{Done, FirmProfile, Welcome};
+    match (payload, step) {
+        (OnboardingPayload::Skip, step) if step != Done => Some(Outcome::Skip),
+        (OnboardingPayload::Complete, Welcome | Done)
+        | (OnboardingPayload::FirmProfile { .. }, FirmProfile) => Some(Outcome::Complete),
+        _ => None,
+    }
 }
 
 /// `pending → completed | skipped`, `skipped → completed`; `completed → completed` and `skipped → skipped` keep their
-/// first instant (a re-skip after « Masquer » does not bring the reminder back); a skip never downgrades. Completing `done` skips every available step still pending.
+/// first instant (a re-skip after « Masquer » does not bring the reminder back); a skip never downgrades. Completing
+/// `done` skips every available step still pending.
 fn transition(
     steps: &[StepDef],
     records: &mut StepRecords,
@@ -273,8 +260,7 @@ async fn load_snapshot(
     conn: &mut SqliteConnection,
     steps: &[StepDef],
 ) -> Result<Snapshot, CoreError> {
-    let available = |step| steps.iter().any(|d| d.step == step && d.available);
-    let firm_profile = if available(OnboardingStep::FirmProfile) {
+    let firm_profile = if is_available(steps, OnboardingStep::FirmProfile) {
         Some(firm_profile_in(conn).await?)
     } else {
         None

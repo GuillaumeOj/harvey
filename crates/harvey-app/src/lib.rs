@@ -239,7 +239,12 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
             tracing::error!("startup task panicked");
             Err(AppError::Internal)
         });
-        app.state::<Startup>().finish(result);
+        let startup = app.state::<Startup>();
+        startup.finish(result);
+        // Warms the FileVault cache, so the first-run window's `onboarding_state` does not wait for `fdesetup`.
+        if let Ok(state) = startup.services().await {
+            state.filevault().status().await;
+        }
     });
 }
 

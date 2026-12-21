@@ -27,4 +27,6 @@ pub use registry::{
     WindowFrame, WindowState,
 };
 pub use service::SettingsService;
-pub(crate) use service::{firm_profile_apply, firm_profile_in, shared_get_in, shared_set_in};
+pub(crate) use service::{
+    ensure_app, firm_profile_apply, firm_profile_in, shared_get_in, shared_set_in,
+};

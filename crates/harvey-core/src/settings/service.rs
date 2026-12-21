@@ -278,7 +278,8 @@ fn load_cached<'c>(
     Ok(cache.get_or_insert_default())
 }
 
-fn ensure_app(ctx: &Ctx) -> Result<(), CoreError> {
+/// Settings writes, the onboarding's included, are the app's only.
+pub(crate) fn ensure_app(ctx: &Ctx) -> Result<(), CoreError> {
     if ctx.actor().source == Source::App {
         Ok(())
     } else {
@@ -308,19 +309,26 @@ fn parse_stored(text: &str) -> Value {
 }
 
 async fn shared_value(ctx: &Ctx, key: &'static str) -> Result<Option<Value>, CoreError> {
-    let text: Option<String> = ctx
-        .read(|c| {
-            Box::pin(async move {
-                Ok(
-                    sqlx::query_scalar("SELECT value_json FROM settings WHERE key = ?")
-                        .bind(key)
-                        .fetch_optional(c)
-                        .await?,
-                )
-            })
-        })
+    let row = ctx
+        .read(|c| Box::pin(async move { stored_row(c, key).await }))
         .await?;
-    Ok(text.as_deref().map(parse_stored))
+    Ok(row.map(|(text, _)| parse_stored(&text)))
+}
+
+/// A `settings` row: `(value_json, updated_at)`.
+type StoredRow = (String, UtcInstant);
+
+/// The row of `key`, read on `conn`: the one query every shared read and write goes through.
+async fn stored_row(
+    conn: &mut SqliteConnection,
+    key: &str,
+) -> Result<Option<StoredRow>, CoreError> {
+    Ok(
+        sqlx::query_as("SELECT value_json, updated_at FROM settings WHERE key = ?")
+            .bind(key)
+            .fetch_optional(conn)
+            .await?,
+    )
 }
 
 async fn shared_values(ctx: &Ctx) -> Result<HashMap<String, Value>, CoreError> {
@@ -341,22 +349,23 @@ async fn shared_values(ctx: &Ctx) -> Result<HashMap<String, Value>, CoreError> {
 
 /// Upserts the row and records the change, sides `{"value": …}`.
 async fn write_shared(ctx: &Ctx, key: &'static str, new: &Value) -> Result<(), CoreError> {
-    ctx.write(|tx| Box::pin(async move { upsert_shared(tx, key, new).await }))
-        .await
+    ctx.write(|tx| {
+        Box::pin(async move {
+            let row = stored_row(tx.conn(), key).await?;
+            upsert_shared(tx, key, new, row).await
+        })
+    })
+    .await
 }
 
-/// [`write_shared`]'s body, inside an open write transaction.
+/// [`write_shared`]'s body, inside an open write transaction; `row` is the key's current row, already read there.
 async fn upsert_shared(
     tx: &mut WriteTx<'_>,
     key: &'static str,
     new: &Value,
+    row: Option<StoredRow>,
 ) -> Result<(), CoreError> {
     let entity_id = EntityKey::text(key)?;
-    let row: Option<(String, UtcInstant)> =
-        sqlx::query_as("SELECT value_json, updated_at FROM settings WHERE key = ?")
-            .bind(key)
-            .fetch_optional(tx.conn())
-            .await?;
     let (now, user) = (tx.now(), tx.actor().user_id);
     let updated_at = row.as_ref().map_or(now, |(_, prev)| tx.touch(*prev));
     sqlx::query(
@@ -402,11 +411,11 @@ pub(crate) async fn shared_get_in<T: SettingValue>(
         "{} is not shared",
         setting.key
     );
-    let text: Option<String> = sqlx::query_scalar("SELECT value_json FROM settings WHERE key = ?")
-        .bind(setting.key)
-        .fetch_optional(conn)
-        .await?;
-    setting.decode(&effective(&setting, text.as_deref().map(parse_stored))?)
+    let stored = stored_row(conn, setting.key).await?;
+    setting.decode(&effective(
+        &setting,
+        stored.map(|(text, _)| parse_stored(&text)),
+    )?)
 }
 
 /// Writes a `Shared` setting inside an open write transaction, unless `value` is the value already in effect.
@@ -428,14 +437,12 @@ pub(crate) async fn shared_set_in<T: SettingValue>(
     );
     setting.check(value)?;
     let new = setting.encode(value)?;
-    let text: Option<String> = sqlx::query_scalar("SELECT value_json FROM settings WHERE key = ?")
-        .bind(setting.key)
-        .fetch_optional(tx.conn())
-        .await?;
-    if effective(&setting, text.as_deref().map(parse_stored))? == new {
+    let row = stored_row(tx.conn(), setting.key).await?;
+    let stored = row.as_ref().map(|(text, _)| parse_stored(text));
+    if effective(&setting, stored)? == new {
         return Ok(false);
     }
-    upsert_shared(tx, setting.key, &new).await?;
+    upsert_shared(tx, setting.key, &new, row).await?;
     Ok(true)
 }
 

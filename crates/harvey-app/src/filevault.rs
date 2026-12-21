@@ -26,9 +26,6 @@ pub const CACHE_TTL: Duration = Duration::from_secs(60);
 /// The most stdout bytes read: `true\n` or `false\n` fit.
 pub const MAX_OUTPUT: u64 = 16;
 
-/// The fake's environment variable.
-pub const FAKE_ENV: &str = "HARVEY_FAKE_FILEVAULT";
-
 /// How one run of the check ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunOutcome {
@@ -121,75 +118,67 @@ impl FileVaultCheck {
     }
 }
 
-/// The fake check: a fixed status, from `HARVEY_FAKE_FILEVAULT`.
-#[derive(Debug, Clone, Copy)]
-#[cfg_attr(
-    all(target_os = "macos", not(feature = "fake-platform")),
-    allow(
-        dead_code,
-        reason = "the real build uses `fdesetup`; tests use the fake"
-    )
-)]
-pub struct FakeProbe(FileVaultStatus);
+/// The fake check: built for `fake-platform`, every other OS, and the tests.
+#[cfg(any(test, not(target_os = "macos"), feature = "fake-platform"))]
+mod fake {
+    use harvey_core::onboarding::FileVaultStatus;
 
-#[cfg_attr(
-    all(target_os = "macos", not(feature = "fake-platform")),
-    allow(
-        dead_code,
-        reason = "the real build uses `fdesetup`; tests use the fake"
-    )
-)]
-impl FakeProbe {
-    pub const fn new(status: FileVaultStatus) -> Self {
-        Self(status)
+    use super::{FileVaultProbe, RunOutcome};
+
+    /// The fake's environment variable.
+    pub const FAKE_ENV: &str = "HARVEY_FAKE_FILEVAULT";
+
+    /// The fake check: a fixed status, from `HARVEY_FAKE_FILEVAULT`.
+    #[derive(Debug, Clone, Copy)]
+    pub struct FakeProbe(FileVaultStatus);
+    impl FakeProbe {
+        pub const fn new(status: FileVaultStatus) -> Self {
+            Self(status)
+        }
+
+        /// Reads [`FAKE_ENV`] once.
+        pub fn from_env() -> Self {
+            Self(fake_status(std::env::var(FAKE_ENV).ok().as_deref()))
+        }
     }
 
-    /// Reads [`FAKE_ENV`] once.
-    pub fn from_env() -> Self {
-        Self(fake_status(std::env::var(FAKE_ENV).ok().as_deref()))
+    impl FileVaultProbe for FakeProbe {
+        /// What `fdesetup` would answer for the status.
+        fn probe(&self) -> RunOutcome {
+            match self.0 {
+                FileVaultStatus::Active => RunOutcome::Exited {
+                    code: 0,
+                    stdout: b"true\n".to_vec(),
+                },
+                FileVaultStatus::Inactive => RunOutcome::Exited {
+                    code: 1,
+                    stdout: b"false\n".to_vec(),
+                },
+                FileVaultStatus::Unknown => RunOutcome::TimedOut,
+            }
+        }
     }
-}
 
-impl FileVaultProbe for FakeProbe {
-    /// What `fdesetup` would answer for the status.
-    fn probe(&self) -> RunOutcome {
-        match self.0 {
-            FileVaultStatus::Active => RunOutcome::Exited {
-                code: 0,
-                stdout: b"true\n".to_vec(),
-            },
-            FileVaultStatus::Inactive => RunOutcome::Exited {
-                code: 1,
-                stdout: b"false\n".to_vec(),
-            },
-            FileVaultStatus::Unknown => RunOutcome::TimedOut,
+    /// The fake's status for a value of [`FAKE_ENV`]: unset → active; an unrecognised value → active, with a warning
+    /// naming the variable only.
+    pub fn fake_status(value: Option<&str>) -> FileVaultStatus {
+        match value {
+            None | Some("active") => FileVaultStatus::Active,
+            Some("inactive") => FileVaultStatus::Inactive,
+            Some("unknown") => FileVaultStatus::Unknown,
+            Some(_) => {
+                tracing::warn!(
+                    var = FAKE_ENV,
+                    "unrecognised fake FileVault status; using active"
+                );
+                FileVaultStatus::Active
+            }
         }
     }
 }
 
-/// The fake's status for a value of [`FAKE_ENV`]: unset → active; an unrecognised value → active, with a warning
-/// naming the variable only.
-#[cfg_attr(
-    all(target_os = "macos", not(feature = "fake-platform")),
-    allow(
-        dead_code,
-        reason = "the real build uses `fdesetup`; tests use the fake"
-    )
-)]
-pub fn fake_status(value: Option<&str>) -> FileVaultStatus {
-    match value {
-        None | Some("active") => FileVaultStatus::Active,
-        Some("inactive") => FileVaultStatus::Inactive,
-        Some("unknown") => FileVaultStatus::Unknown,
-        Some(_) => {
-            tracing::warn!(
-                var = FAKE_ENV,
-                "unrecognised fake FileVault status; using active"
-            );
-            FileVaultStatus::Active
-        }
-    }
-}
+#[cfg(any(test, not(target_os = "macos"), feature = "fake-platform"))]
+pub use fake::{FAKE_ENV, FakeProbe, fake_status};
 
 #[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
 mod real {
@@ -389,6 +378,12 @@ mod tests {
         assert_eq!(fake_status(Some("inactive")), FileVaultStatus::Inactive);
         assert_eq!(fake_status(Some("unknown")), FileVaultStatus::Unknown);
         assert_eq!(fake_status(Some("off")), FileVaultStatus::Active);
+    }
+
+    #[test]
+    fn the_fake_reads_the_environment() {
+        // The variable is unset in tests, or set by whoever runs them: either way a status.
+        let _ = FakeProbe::from_env().probe();
     }
 
     #[test]
