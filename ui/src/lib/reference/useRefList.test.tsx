@@ -1,11 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AppError, events, IpcError, type RefValue_Serialize } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
-import { refValueKeys, useRefList } from "./useRefList";
+import {
+  MAIN_REF_LIST_READER,
+  type RefListReader,
+  RefListReaderProvider,
+  refValueKeys,
+  SETTINGS_REF_LIST_READER,
+  useRefList,
+} from "./useRefList";
 
 const value = (label: string): RefValue_Serialize => ({
   id: "0190-1",
@@ -20,13 +27,20 @@ const value = (label: string): RefValue_Serialize => ({
   in_use: false,
 });
 
-const setup = () => {
+const setup = (reader: RefListReader = SETTINGS_REF_LIST_READER) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <RefListReaderProvider reader={reader}>{children}</RefListReaderProvider>
+    </QueryClientProvider>
   );
   return { client, wrapper };
 };
+
+function Probe() {
+  useRefList("note_type");
+  return null;
+}
 
 describe("refValueKeys", () => {
   it("roots every key at ref_value", () => {
@@ -56,6 +70,35 @@ describe("useRefList", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual([value("Appel")]);
     expect(calls).toEqual([["ref_list", { list: "note_type" }]]);
+  });
+
+  it("reads through main__ref_list in the main window, same query key", async () => {
+    const calls: unknown[] = [];
+    mockIPC(
+      (cmd, args) => {
+        calls.push([cmd, args]);
+        return [value("Appel")];
+      },
+      { shouldMockEvents: true },
+    );
+    const { client, wrapper } = setup(MAIN_REF_LIST_READER);
+    const { result } = renderHook(() => useRefList("note_type"), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(calls).toEqual([["main__ref_list", { list: "note_type" }]]);
+    expect(client.getQueryData(refValueKeys.list("note_type"))).toEqual([value("Appel")]);
+  });
+
+  it("throws without a RefListReaderProvider", () => {
+    const client = new QueryClient();
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() =>
+      render(
+        <QueryClientProvider client={client}>
+          <Probe />
+        </QueryClientProvider>,
+      ),
+    ).toThrow("RefListReaderProvider manquant");
+    spy.mockRestore();
   });
 
   it("surfaces an error result as an IpcError carrying the AppError", async () => {

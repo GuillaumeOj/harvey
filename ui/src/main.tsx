@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { createAppRouter } from "@/app/routes";
 import { installFlushListeners } from "@/components/editor/autosave/registry";
 import { createQueryClient } from "@/lib/query/client";
+import { MAIN_REF_LIST_READER, RefListReaderProvider } from "@/lib/reference/useRefList";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { StartupGate } from "@/startup/StartupGate";
 import "@/styles/app.css";
@@ -21,9 +22,11 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
-        <StartupGate>
-          <RouterProvider router={router} />
-        </StartupGate>
+        <RefListReaderProvider reader={MAIN_REF_LIST_READER}>
+          <StartupGate>
+            <RouterProvider router={router} />
+          </StartupGate>
+        </RefListReaderProvider>
       </SettingsCommandsProvider>
     </QueryClientProvider>
   </StrictMode>,
