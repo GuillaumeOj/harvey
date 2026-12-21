@@ -15,9 +15,11 @@ describe("focus.css", () => {
     expect(css).not.toMatch(/display: none|visibility: hidden/);
   });
 
-  it("sizes the column in ch of the note font and lets it follow the text size", () => {
-    expect(css).toContain("width: min(50ch, 100% - 2 * var(--espace-8))");
-    expect(css).toContain("--texte-note-corps-largeur-max: none");
+  it("sets one measure for the column and the notices, in rem of the note size, so it follows the text size", () => {
+    expect(css).toContain(
+      "--texte-note-corps-largeur-max: min(calc(27.5 * var(--texte-note-corps-taille)), 100% - 2 * var(--espace-8))",
+    );
+    expect(css).not.toMatch(/\bwidth: min\(50ch/);
     expect(css).toContain("--focus-barre-hauteur: 3.25rem");
   });
 });

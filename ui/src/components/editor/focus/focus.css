@@ -23,8 +23,10 @@
   z-index: 40;
   overflow-y: auto;
   background: var(--surface-fond);
-  /* The #50 column cap (680px) would stop the measure from following the text size. */
-  --texte-note-corps-largeur-max: none;
+  /* The column measure, shared by the text, the #52 notice and the paste notice (they all cap at this variable).
+     27.5em of the note size = 50ch of Newsreader (its « 0 » is 0.55 em, ui-notes ≈ 69 characters); the size is in
+     rem, so unlike the #50 cap (680px) the measure follows the text size. */
+  --texte-note-corps-largeur-max: min(calc(27.5 * var(--texte-note-corps-taille)), 100% - 2 * var(--espace-8));
   --focus-barre-hauteur: 3.25rem;
 
   & .harvey-focus-bar {
@@ -61,10 +63,6 @@
   }
   & .harvey-editor[data-variant="document"] .bn-container {
     background: var(--surface-fond);
-  }
-  /* 50ch of the note body font (ui-notes: ≈ 69 characters of Newsreader), never wider than the window allows. */
-  & .harvey-editor[data-variant="document"] .bn-editor {
-    width: min(50ch, 100% - 2 * var(--espace-8));
   }
   & .harvey-autosave-notice-slot {
     top: calc(var(--focus-barre-hauteur) + var(--espace-2));
