@@ -10,6 +10,8 @@ import fixture from "../../../../tests/fixtures/long-note-50p.json";
 import type { EditorDocument } from "../schema";
 import { FocusMode } from "./FocusMode";
 
+const LOAD_TIMEOUT_MS = 20_000;
+
 beforeAll(() => {
   Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -30,7 +32,8 @@ it("loads the 50-page fixture without errors, renders its blocks, and emits the 
   const value = fixture as unknown as EditorDocument;
   const { container } = render(<FocusMode value={value} onChange={onChange} ariaLabel="Note longue" title="Dossier" />);
 
-  const box = await screen.findByRole("textbox", { name: "Note longue" });
+  // Mounting 2 275 blocks takes seconds in jsdom under a parallel suite: wait longer than the 1 s default.
+  const box = await screen.findByRole("textbox", { name: "Note longue" }, { timeout: LOAD_TIMEOUT_MS });
   const topLevel = container.querySelectorAll(".bn-editor > .bn-block-group > .bn-block-outer");
   expect(topLevel.length).toBe(value.length);
   expect(container.querySelectorAll(".bn-block-outer").length).toBeGreaterThan(2_000);
@@ -41,9 +44,11 @@ it("loads the 50-page fixture without errors, renders its blocks, and emits the 
   act(() => {
     view.dispatch(view.state.tr.insertText("é", Selection.atEnd(view.state.doc).from));
   });
-  await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1), { timeout: LOAD_TIMEOUT_MS });
   const emitted = onChange.mock.calls[0]?.[0] as EditorDocument;
   expect(emitted).toHaveLength(value.length);
   expect(errors).not.toHaveBeenCalled();
-  expect(warnings).not.toHaveBeenCalled();
+  // BlockNote's mobile viewport hint is the only warning allowed: a desktop app, index.html does not set it either.
+  const viewportHint = (message: unknown) => String(message).includes("interactive-widget=resizes-content");
+  expect(warnings.mock.calls.filter(([message]) => !viewportHint(message))).toEqual([]);
 });

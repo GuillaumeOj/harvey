@@ -19,7 +19,8 @@ export function inertAround(layer: HTMLElement): () => void {
     const parent: HTMLElement = node.parentElement;
     for (const sibling of Array.from(parent.children)) {
       if (sibling === node || !(sibling instanceof HTMLElement)) continue;
-      if (sibling.hasAttribute("inert") || sibling.hasAttribute(KEEP_ATTRIBUTE) || sibling.tagName === "SCRIPT") continue;
+      if (sibling.hasAttribute("inert") || sibling.hasAttribute(KEEP_ATTRIBUTE) || sibling.tagName === "SCRIPT")
+        continue;
       changed.push({ element: sibling, ariaHidden: sibling.getAttribute("aria-hidden") });
       sibling.setAttribute("inert", "");
       sibling.setAttribute("aria-hidden", "true");

@@ -18,8 +18,8 @@ import { ICON, ICON_BUTTON } from "@/lib/controlClasses";
 import { isAppError } from "@/lib/errors";
 import { commands, events, listenWhileActive } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
-import type { AutosaveStatus } from "../autosave/session";
 import { SaveStatus } from "../autosave/SaveStatus";
+import type { AutosaveStatus } from "../autosave/session";
 import { RichTextEditor, type RichTextEditorHandle, type RichTextEditorProps } from "../RichTextEditor";
 import { escapeLeavesFocus } from "./escape";
 import { inertAround } from "./shell-inert";
@@ -109,10 +109,7 @@ export function FocusMode(props: FocusModeProps) {
   }, []);
 
   // `⇧⌘↩`: every mounted FocusMode registers, the shared list picks the target (decision 3).
-  useEffect(
-    () => addFocusTarget({ root: () => rootRef.current, active: () => activeRef.current, toggle }),
-    [toggle],
-  );
+  useEffect(() => addFocusTarget({ root: () => rootRef.current, active: () => activeRef.current, toggle }), [toggle]);
   useShortcutHandler("focus_mode", () => pickFocusTarget()?.toggle(), "page");
   useSuppressedShortcuts(SUPPRESSED, active);
 
@@ -188,6 +185,9 @@ export function FocusMode(props: FocusModeProps) {
   const chord = chordOf("focus_mode");
   // The fallback layout keeps the bar draggable, as the title bar it covers (ux-notes §2).
   const drag = active && !fullscreen ? { "data-tauri-drag-region": "" } : {};
+  // Landmark and group only while on (ux-notes §7): normally the wrapper and the status row are plain containers.
+  const layerRole = active ? { role: "region", "aria-label": t("focus.enter") } : {};
+  const barRole = active ? { role: "group", "aria-label": t("focus.bar_label") } : {};
 
   return (
     <div
@@ -195,19 +195,10 @@ export function FocusMode(props: FocusModeProps) {
       className="harvey-focus"
       data-active={active || undefined}
       data-fullscreen={(active && fullscreen) || undefined}
-      role={active ? "region" : undefined}
-      aria-label={active ? t("focus.enter") : undefined}
+      {...layerRole}
     >
       <TooltipProvider>
-        {/* biome-ignore lint/a11y/useSemanticElements: ux-notes §7 asks for a labelled group, not a fieldset. */}
-        <div
-          ref={barRef}
-          className="harvey-focus-bar"
-          data-hidden={!barVisible || undefined}
-          role={active ? "group" : undefined}
-          aria-label={active ? t("focus.bar_label") : undefined}
-          {...drag}
-        >
+        <div ref={barRef} className="harvey-focus-bar" data-hidden={!barVisible || undefined} {...barRole} {...drag}>
           {active && (
             <span className="harvey-focus-title" {...drag}>
               {title || t("focus.untitled")}
@@ -261,9 +252,7 @@ export function FocusMode(props: FocusModeProps) {
             </Tooltip>
           )}
           <span id={descriptionId} hidden>
-            {active
-              ? t("focus.exit_shortcuts_description", { chord })
-              : t("focus.shortcut_description", { chord })}
+            {active ? t("focus.exit_shortcuts_description", { chord }) : t("focus.shortcut_description", { chord })}
           </span>
         </div>
       </TooltipProvider>

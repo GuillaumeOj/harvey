@@ -331,7 +331,9 @@ describe("suppressed shortcuts", () => {
     const first = renderHook(({ on }) => useSuppressedShortcuts(["go.dashboard"], on), { initialProps: { on: true } });
     const second = renderHook(() => useSuppressedShortcuts(["go.dashboard"]));
     const press = () =>
-      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "1", metaKey: true, bubbles: true, cancelable: true }));
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "1", metaKey: true, bubbles: true, cancelable: true }),
+      );
     // Still owned: the keystroke is prevented, so WebKit does not hand it to the native menu.
     expect(press()).toBe(false);
     expect(dispatchShortcut("go.dashboard", "menu")).toBe(false);

@@ -3,7 +3,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { Selection, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { dispatchShortcut, useModalOpen, useShortcutHandler, useShortcutListener } from "@/app/shortcuts";
+import {
+  dispatchShortcut,
+  type ShortcutId,
+  useModalOpen,
+  useShortcutHandler,
+  useShortcutListener,
+} from "@/app/shortcuts";
 import { events } from "@/bindings";
 import type { RichTextEditorHandle } from "../RichTextEditor";
 import type { EditorDocument, HarveyBlock } from "../schema";
@@ -57,6 +63,17 @@ afterEach(() => {
 
 function Listener() {
   useShortcutListener();
+  return null;
+}
+
+/** A global handler, as the shell registers them. */
+function Handler({ id, run }: { id: ShortcutId; run: () => void }) {
+  useShortcutHandler(id, run);
+  return null;
+}
+
+function Modal({ open }: { open: boolean }) {
+  useModalOpen(open);
   return null;
 }
 
@@ -201,19 +218,11 @@ describe("FocusMode: toggling", () => {
 describe("FocusMode: shortcut scoping", () => {
   it("is a page handler: it wins over a global one, and is suspended while a modal is open", async () => {
     const global = vi.fn();
-    function GlobalFocus() {
-      useShortcutHandler("focus_mode", global);
-      return null;
-    }
-    function Modal({ open }: { open: boolean }) {
-      useModalOpen(open);
-      return null;
-    }
     const onChange = vi.fn();
     const view = (open: boolean) => (
       <>
         <Listener />
-        <GlobalFocus />
+        <Handler id="focus_mode" run={global} />
         <Modal open={open} />
         <FocusMode value={DOC} onChange={onChange} ariaLabel="Note" />
       </>
@@ -257,20 +266,18 @@ describe("FocusMode: shortcut scoping", () => {
     expect(one?.hasAttribute("data-active")).toBe(true);
   });
 
-  it("while on, go.* and toggle_sidebar do nothing; ⌘K still works", async () => {
+  it("while on, go.*, toggle_sidebar and new do nothing, from the keys and the menu; ⌘K still works", async () => {
     const go = vi.fn();
     const sidebar = vi.fn();
     const search = vi.fn();
-    function Shell() {
-      useShortcutHandler("go.dashboard", go);
-      useShortcutHandler("toggle_sidebar", sidebar);
-      useShortcutHandler("search", search);
-      return null;
-    }
+    const plus = vi.fn();
     render(
       <>
         <Listener />
-        <Shell />
+        <Handler id="go.dashboard" run={go} />
+        <Handler id="toggle_sidebar" run={sidebar} />
+        <Handler id="search" run={search} />
+        <Handler id="new" run={plus} />
         <FocusMode value={DOC} ariaLabel="Note" />
       </>,
     );
@@ -278,9 +285,12 @@ describe("FocusMode: shortcut scoping", () => {
     fireEvent.click(enterButton());
     expect(dispatchShortcut("go.dashboard", "menu")).toBe(false);
     fireEvent.keyDown(document.body, { key: "s", metaKey: true, ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: "n", metaKey: true });
+    expect(dispatchShortcut("new", "menu")).toBe(false);
     fireEvent.keyDown(document.body, { key: "k", metaKey: true });
     expect(go).not.toHaveBeenCalled();
     expect(sidebar).not.toHaveBeenCalled();
+    expect(plus).not.toHaveBeenCalled();
     expect(search).toHaveBeenCalledTimes(1);
 
     fireEvent.click(exitButton());
@@ -426,6 +436,18 @@ describe("FocusMode: native full screen", () => {
     expect(isOn(container)).toBe(false);
   });
 
+  it("a command that throws outright is ignored too", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    fullscreenReply = () => {
+      throw new Error("no window");
+    };
+    const { container } = setup();
+    await screen.findByRole("textbox");
+    fireEvent.click(enterButton());
+    await waitFor(() => expect(warn).toHaveBeenCalledWith("window_focus_fullscreen: internal"));
+    expect(isOn(container)).toBe(true);
+  });
+
   it("leaves native full screen when unmounted while on, silently", async () => {
     const { unmount } = setup();
     await screen.findByRole("textbox");
@@ -433,6 +455,22 @@ describe("FocusMode: native full screen", () => {
     await waitFor(() => expect(fullscreenCalls).toEqual([true]));
     unmount();
     await waitFor(() => expect(fullscreenCalls).toEqual([true, false]));
+  });
+});
+
+describe("FocusMode: caret", () => {
+  it("scrolls the caret line to the centre after a toggle only when it is out of view", async () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    setup();
+    const box = await screen.findByRole("textbox", { name: "Note" });
+    act(() => box.focus());
+    const rect = vi.spyOn(Range.prototype, "getBoundingClientRect");
+    rect.mockReturnValue(new DOMRect(0, 100, 10, 20));
+    fireEvent.click(enterButton());
+    expect(scroll).not.toHaveBeenCalled();
+    rect.mockReturnValue(new DOMRect(0, window.innerHeight + 500, 10, 20));
+    fireEvent.click(exitButton());
+    expect(scroll).toHaveBeenCalledWith({ block: "center" });
   });
 });
 
@@ -451,7 +489,7 @@ describe("FocusMode: announcements, bar and motion", () => {
   it("an offline status or a notice keeps the bar visible after typing", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const view = (status: FocusModeProps["status"]) => (
+      const view = (status: NonNullable<FocusModeProps["status"]>) => (
         <FocusMode value={DOC} ariaLabel="Note" status={status} autosaveNotice={<div />} />
       );
       const { container, rerender } = render(view("offline"));
