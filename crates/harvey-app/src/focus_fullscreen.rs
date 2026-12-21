@@ -22,6 +22,9 @@ pub const SETTLE: Duration = Duration::from_millis(250);
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
 pub struct FocusFullscreenState {
     pub fullscreen: bool,
+    /// This call asked the system to enter or leave full screen. `false` for every no-op (already in that state, flag
+    /// already set, flag unset on exit): the UI starts its "refused" timeout only when it is `true`.
+    pub transition: bool,
 }
 
 /// The native full-screen state settled (entered or left, whoever caused it). Emitted to the `main` window.
@@ -60,6 +63,9 @@ impl<R: tauri::Runtime> FullscreenWindow for tauri::WebviewWindow<R> {
 struct WindowState {
     /// Focus mode put the window in full screen, so focus mode's exit takes it out.
     entered_by_focus: bool,
+    /// Focus mode asked to leave full screen and the exit was not seen to settle yet: `is_fullscreen()` can still read
+    /// `true` for about 0.5 s, and that must not pass for a full screen the user chose.
+    leaving: bool,
     /// The last settled full-screen state (`false` before the first one).
     settled: bool,
     /// Bumped by every resize; a settle timer only counts if it is still the latest.
@@ -76,6 +82,13 @@ pub struct FocusFullscreen {
 }
 
 impl FocusFullscreen {
+    /// The window states (a poisoned lock still holds consistent flags: nothing panics while it is held).
+    fn windows(&self) -> std::sync::MutexGuard<'_, HashMap<String, WindowState>> {
+        self.windows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// `window_focus_fullscreen`: see the module doc. Idempotent, never waits for the animation. A platform error
     /// leaves the memory as it was.
     pub fn request<W: FullscreenWindow>(
@@ -84,46 +97,54 @@ impl FocusFullscreen {
         enter: bool,
         window: &W,
     ) -> Result<FocusFullscreenState, WindowError> {
+        // Ordering is the caller's job: this serialises requests (last write wins) but cannot know which one the
+        // caller meant to come last, so the UI chains its calls, each one starting after the previous resolved.
         let _serial = self
             .requests
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let entered_by_focus = self
-            .windows
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .entry(label.to_owned())
-            .or_default()
-            .entered_by_focus;
+        let (entered_by_focus, leaving) = {
+            let mut windows = self.windows();
+            let state = windows.entry(label.to_owned()).or_default();
+            (state.entered_by_focus, state.leaving)
+        };
         // The window calls below wait for the main thread: `windows` is not held across them.
-        let (fullscreen, remember) = if enter {
-            if entered_by_focus || window.is_fullscreen()? {
-                (true, entered_by_focus)
+        let (fullscreen, transition, remember, leaving) = if enter {
+            if entered_by_focus {
+                (true, false, true, leaving)
+            } else if leaving {
+                // Re-entry during the exit animation: the full screen still read is the one being left.
+                window.set_fullscreen(true)?;
+                (true, true, true, false)
+            } else if window.is_fullscreen()? {
+                (true, false, false, false)
             } else {
                 window.set_fullscreen(true)?;
-                (true, true)
+                (true, true, true, false)
             }
         } else if entered_by_focus {
             window.set_fullscreen(false)?;
-            (false, false)
+            (false, true, false, true)
+        } else if leaving {
+            (false, false, false, true)
         } else {
-            (window.is_fullscreen()?, false)
+            (window.is_fullscreen()?, false, false, false)
         };
-        self.windows
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .entry(label.to_owned())
-            .or_default()
-            .entered_by_focus = remember;
-        Ok(FocusFullscreenState { fullscreen })
+        {
+            let mut windows = self.windows();
+            let state = windows.entry(label.to_owned()).or_default();
+            state.entered_by_focus = remember;
+            state.leaving = leaving;
+        }
+        Ok(FocusFullscreenState {
+            fullscreen,
+            transition,
+        })
     }
 
     /// The window resized: starts a new settle period and returns its generation (see [`Self::settle`]).
     pub fn resized(&self, label: &str) -> u64 {
-        let mut windows = self
-            .windows
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut windows = self.windows();
         let state = windows.entry(label.to_owned()).or_default();
         state.generation += 1;
         state.generation
@@ -131,9 +152,7 @@ impl FocusFullscreen {
 
     /// Whether `generation` is still the latest resize (a cheap check before reading the window).
     pub fn is_latest(&self, label: &str, generation: u64) -> bool {
-        self.windows
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.windows()
             .get(label)
             .is_some_and(|state| state.generation == generation)
     }
@@ -142,14 +161,17 @@ impl FocusFullscreen {
     /// only when the resizes went on no more and the state differs from the last settled one. A window seen
     /// leaving full screen by other means forgets that focus mode entered it.
     pub fn settle(&self, label: &str, generation: u64, fullscreen: bool) -> bool {
-        let mut windows = self
-            .windows
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut windows = self.windows();
         let Some(state) = windows.get_mut(label) else {
             return false;
         };
-        if state.generation != generation || state.settled == fullscreen {
+        if state.generation != generation {
+            return false;
+        }
+        if !fullscreen {
+            state.leaving = false;
+        }
+        if state.settled == fullscreen {
             return false;
         }
         if state.settled && !fullscreen {
@@ -161,10 +183,7 @@ impl FocusFullscreen {
 
     /// The window closed.
     pub fn forget(&self, label: &str) {
-        self.windows
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(label);
+        self.windows().remove(label);
     }
 }
 
@@ -216,17 +235,20 @@ mod tests {
 
     const MAIN: &str = "main";
 
-    fn full(fullscreen: bool) -> Result<FocusFullscreenState, WindowError> {
-        Ok(FocusFullscreenState { fullscreen })
+    fn full(fullscreen: bool, transition: bool) -> Result<FocusFullscreenState, WindowError> {
+        Ok(FocusFullscreenState {
+            fullscreen,
+            transition,
+        })
     }
 
     #[test]
     fn enter_then_exit_restores_the_window() {
         let focus = FocusFullscreen::default();
         let window = Fake::new(false);
-        assert_eq!(focus.request(MAIN, true, &window), full(true));
+        assert_eq!(focus.request(MAIN, true, &window), full(true, true));
         assert!(window.fullscreen.get());
-        assert_eq!(focus.request(MAIN, false, &window), full(false));
+        assert_eq!(focus.request(MAIN, false, &window), full(false, true));
         assert!(!window.fullscreen.get());
     }
 
@@ -235,10 +257,10 @@ mod tests {
         let focus = FocusFullscreen::default();
         let window = Fake::new(false);
         focus.request(MAIN, true, &window).unwrap();
-        assert_eq!(focus.request(MAIN, true, &window), full(true));
+        assert_eq!(focus.request(MAIN, true, &window), full(true, false));
         assert_eq!(window.sets.get(), 1);
         // The flag survived the second enter: the exit still leaves.
-        assert_eq!(focus.request(MAIN, false, &window), full(false));
+        assert_eq!(focus.request(MAIN, false, &window), full(false, true));
         assert!(!window.fullscreen.get());
     }
 
@@ -246,9 +268,9 @@ mod tests {
     fn a_full_screen_the_user_chose_stays() {
         let focus = FocusFullscreen::default();
         let window = Fake::new(true);
-        assert_eq!(focus.request(MAIN, true, &window), full(true));
+        assert_eq!(focus.request(MAIN, true, &window), full(true, false));
         assert_eq!(window.sets.get(), 0);
-        assert_eq!(focus.request(MAIN, false, &window), full(true));
+        assert_eq!(focus.request(MAIN, false, &window), full(true, false));
         assert!(window.fullscreen.get());
         assert_eq!(window.sets.get(), 0);
     }
@@ -258,11 +280,11 @@ mod tests {
         let focus = FocusFullscreen::default();
         let mut window = Fake::new(false);
         window.animating = true;
-        assert_eq!(focus.request(MAIN, true, &window), full(true));
+        assert_eq!(focus.request(MAIN, true, &window), full(true, true));
         assert!(!window.is_fullscreen().unwrap(), "still animating");
         // A second enter while it animates does not overwrite the flag, and the exit decides on the flag.
-        assert_eq!(focus.request(MAIN, true, &window), full(true));
-        assert_eq!(focus.request(MAIN, false, &window), full(false));
+        assert_eq!(focus.request(MAIN, true, &window), full(true, false));
+        assert_eq!(focus.request(MAIN, false, &window), full(false, true));
         assert_eq!(window.sets.get(), 2);
     }
 
@@ -270,12 +292,12 @@ mod tests {
     fn exit_without_entering_changes_nothing_and_is_idempotent() {
         let focus = FocusFullscreen::default();
         let window = Fake::new(false);
-        assert_eq!(focus.request(MAIN, false, &window), full(false));
-        assert_eq!(focus.request(MAIN, false, &window), full(false));
+        assert_eq!(focus.request(MAIN, false, &window), full(false, false));
+        assert_eq!(focus.request(MAIN, false, &window), full(false, false));
         assert_eq!(window.sets.get(), 0);
         focus.request(MAIN, true, &window).unwrap();
         focus.request(MAIN, false, &window).unwrap();
-        assert_eq!(focus.request(MAIN, false, &window), full(false));
+        assert_eq!(focus.request(MAIN, false, &window), full(false, false));
         assert_eq!(window.sets.get(), 2);
     }
 
@@ -287,14 +309,14 @@ mod tests {
         assert_eq!(focus.request(MAIN, true, &window), Err(WindowError));
         window.fail = false;
         // Nothing was remembered: the exit does not touch the window.
-        assert_eq!(focus.request(MAIN, false, &window), full(false));
+        assert_eq!(focus.request(MAIN, false, &window), full(false, false));
         assert_eq!(window.sets.get(), 0);
         // And a failed exit keeps the flag, so a retry can leave.
         focus.request(MAIN, true, &window).unwrap();
         window.fail = true;
         assert_eq!(focus.request(MAIN, false, &window), Err(WindowError));
         window.fail = false;
-        assert_eq!(focus.request(MAIN, false, &window), full(false));
+        assert_eq!(focus.request(MAIN, false, &window), full(false, true));
         assert!(!window.fullscreen.get());
     }
 
@@ -303,11 +325,11 @@ mod tests {
         let focus = FocusFullscreen::default();
         let (a, b) = (Fake::new(false), Fake::new(false));
         focus.request("a", true, &a).unwrap();
-        assert_eq!(focus.request("b", false, &b), full(false));
+        assert_eq!(focus.request("b", false, &b), full(false, false));
         assert_eq!(b.sets.get(), 0);
         focus.forget("a");
         let reopened = Fake::new(true);
-        assert_eq!(focus.request("a", false, &reopened), full(true));
+        assert_eq!(focus.request("a", false, &reopened), full(true, false));
         assert_eq!(reopened.sets.get(), 0);
     }
 
@@ -337,7 +359,7 @@ mod tests {
         let left = focus.resized(MAIN);
         assert!(focus.settle(MAIN, left, false));
         let before = window.sets.get();
-        assert_eq!(focus.request(MAIN, false, &window), full(false));
+        assert_eq!(focus.request(MAIN, false, &window), full(false, false));
         assert_eq!(window.sets.get(), before, "the exit did not try to leave");
     }
 
@@ -350,8 +372,92 @@ mod tests {
         // Never settled in full screen yet: a settle reading `false` is not "left by other means".
         let resize = focus.resized(MAIN);
         assert!(!focus.settle(MAIN, resize, false));
-        assert_eq!(focus.request(MAIN, false, &window), full(false));
+        assert_eq!(focus.request(MAIN, false, &window), full(false, true));
         assert_eq!(window.sets.get(), 2);
+    }
+
+    #[test]
+    fn an_enter_during_the_exit_animation_is_not_the_users_full_screen() {
+        let focus = FocusFullscreen::default();
+        let mut window = Fake::new(false);
+        focus.request(MAIN, true, &window).unwrap();
+        // The exit starts and the window keeps reading full screen while it animates.
+        window.animating = true;
+        assert_eq!(focus.request(MAIN, false, &window), full(false, true));
+        assert!(window.is_fullscreen().unwrap(), "still animating out");
+        // A second exit is a no-op and does not report the lagging full screen.
+        assert_eq!(focus.request(MAIN, false, &window), full(false, false));
+        // Re-entry: asks for full screen again, and the flag is set so the next exit leaves.
+        assert_eq!(focus.request(MAIN, true, &window), full(true, true));
+        assert_eq!(window.sets.get(), 3);
+        assert_eq!(focus.request(MAIN, true, &window), full(true, false));
+        assert_eq!(focus.request(MAIN, false, &window), full(false, true));
+        assert_eq!(window.sets.get(), 4);
+    }
+
+    #[test]
+    fn leaving_ends_when_the_exit_settles() {
+        let focus = FocusFullscreen::default();
+        let window = Fake::new(false);
+        focus.request(MAIN, true, &window).unwrap();
+        let entered = focus.resized(MAIN);
+        assert!(focus.settle(MAIN, entered, true));
+        focus.request(MAIN, false, &window).unwrap();
+        let left = focus.resized(MAIN);
+        assert!(focus.settle(MAIN, left, false));
+        // Settled out: a full screen read now is the user's.
+        window.fullscreen.set(true);
+        assert_eq!(focus.request(MAIN, true, &window), full(true, false));
+        assert_eq!(focus.request(MAIN, false, &window), full(true, false));
+    }
+
+    #[test]
+    fn an_exit_that_never_changed_the_window_still_ends_leaving() {
+        let focus = FocusFullscreen::default();
+        let mut window = Fake::new(false);
+        window.animating = true;
+        focus.request(MAIN, true, &window).unwrap();
+        focus.request(MAIN, false, &window).unwrap();
+        // The window never got to full screen: the settle reads `false` with nothing settled before.
+        let resize = focus.resized(MAIN);
+        assert!(!focus.settle(MAIN, resize, false));
+        window.fullscreen.set(true);
+        assert_eq!(focus.request(MAIN, true, &window), full(true, false));
+    }
+
+    #[test]
+    fn closing_the_window_ends_leaving() {
+        let focus = FocusFullscreen::default();
+        let window = Fake::new(false);
+        focus.request(MAIN, true, &window).unwrap();
+        focus.request(MAIN, false, &window).unwrap();
+        focus.forget(MAIN);
+        let reopened = Fake::new(true);
+        assert_eq!(focus.request(MAIN, true, &reopened), full(true, false));
+        assert_eq!(reopened.sets.get(), 0);
+    }
+
+    #[test]
+    fn enter_exit_enter_sequences() {
+        let focus = FocusFullscreen::default();
+        let window = Fake::new(false);
+        for _ in 0..3 {
+            assert_eq!(focus.request(MAIN, true, &window), full(true, true));
+            assert_eq!(focus.request(MAIN, false, &window), full(false, true));
+        }
+        assert_eq!(window.sets.get(), 6);
+    }
+
+    #[test]
+    fn the_state_payload_has_both_flags() {
+        assert_eq!(
+            serde_json::to_value(FocusFullscreenState {
+                fullscreen: true,
+                transition: false
+            })
+            .unwrap(),
+            serde_json::json!({ "fullscreen": true, "transition": false })
+        );
     }
 
     #[test]

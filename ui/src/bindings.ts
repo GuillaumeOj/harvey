@@ -74,7 +74,8 @@ export const commands = {
 	/**
 	 *  Focus mode starts (`enter: true`) or ends (`enter: false`). Enters full screen only when it is not in it already,
 	 *  and leaves only what it entered. Returns the state the window is in or heading to, not the settled one: the UI
-	 *  waits for `focus_fullscreen_changed`. Granted to the main window only.
+	 *  waits for `focus_fullscreen_changed`. `transition` says this call asked the system to change. Ordering is the
+	 *  caller's job: the UI chains its calls. Granted to the main window only.
 	 */
 	windowFocusFullscreen: (enter: boolean, options?: InvokeOptions) => typedError<FocusFullscreenState, AppError>(__TAURI_INVOKE("window_focus_fullscreen", { enter }, options)),
 };
@@ -292,6 +293,11 @@ export type FocusFullscreenChanged = {
 /**  The full-screen state of the window after a request: the one it is in or heading to, not guaranteed settled. */
 export type FocusFullscreenState = {
 	fullscreen: boolean,
+	/**
+	 *  This call asked the system to enter or leave full screen. `false` for every no-op (already in that state, flag
+	 *  already set, flag unset on exit): the UI starts its "refused" timeout only when it is `true`.
+	 */
+	transition: boolean,
 };
 
 /**
