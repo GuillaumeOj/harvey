@@ -1329,9 +1329,8 @@ body:has(.harvey-link-popover) [data-harvey-toolbar] {
 
   /* Keyboard focus is a node selection: the Harvey ring. A chip with no fill of its own takes the surface (ui-notes). */
   &[data-selection="node"] {
-    box-shadow:
-      0 0 0 var(--editor-trait-anneau) var(--surface-surface),
-      0 0 0 calc(2 * var(--editor-trait-anneau)) var(--marque-accent);
+    outline: var(--editor-trait-anneau) solid var(--ring);
+    outline-offset: var(--editor-trait-anneau);
   }
   &[data-chip="date"][data-selection="node"],
   &[data-state="deleted"][data-selection="node"] {
@@ -1349,6 +1348,7 @@ body:has(.harvey-link-popover) [data-harvey-toolbar] {
 .harvey-editor[data-disabled] .harvey-chip {
   opacity: 0.6;
   cursor: default;
+  pointer-events: none;
 }
 
 /* The `@` menu: the slash menu's surface and rows, a wider box, one-line rows with a subtitle and a trailing value. */
@@ -1515,14 +1515,8 @@ body:has(.harvey-link-popover) [data-harvey-toolbar] {
     color: var(--marque-sur-primaire);
   }
   &:focus-visible {
-    outline: none;
-    background-color: var(--surface-surface);
-    box-shadow:
-      0 0 0 var(--editor-trait-anneau) var(--surface-surface),
-      0 0 0 calc(2 * var(--editor-trait-anneau)) var(--marque-accent);
-  }
-  &[data-selected]:focus-visible {
-    background-color: var(--marque-primaire);
+    outline: var(--editor-trait-anneau) solid var(--ring);
+    outline-offset: var(--editor-trait-anneau);
   }
 }
 .harvey-picker-quick {

@@ -296,17 +296,26 @@ export function MentionSuggestionMenu() {
         event.preventDefault();
         event.stopImmediatePropagation();
       };
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if ((event.key === "ArrowDown" || event.key === "ArrowUp") && current.selectable.length > 0) {
         take();
         const next = moveActive(current, key, event.key === "ArrowDown" ? 1 : -1);
         if (next !== null) setMoved({ key: next });
+      } else if (event.key === " " && current.empty) {
+        // A space after a query that found nothing: it was not a mention, the menu leaves the text alone.
+        suggestion.closeMenu();
       } else if ((event.key === "Enter" || event.key === "Tab") && !event.isComposing) {
         take();
         const row = current.selectable.find((candidate) => candidate.key === key);
         // Nothing to pick (loading, no result, error): the menu steps aside with the text kept; the next ↩ is the note's.
         if (row) choose(row);
         else suggestion.closeMenu();
-      } else if (event.key.toLowerCase() === "a" && event.shiftKey && (event.metaKey || event.ctrlKey)) {
+      } else if (
+        event.key.toLowerCase() === "a" &&
+        event.shiftKey &&
+        (event.metaKey || event.ctrlKey) &&
+        // No source, no footer, no archived entries to toggle: the shortcut must not announce a change nobody sees.
+        current.footer
+      ) {
         take();
         controller.setIncludeArchived(!controller.getState().includeArchived);
         announce(editor, controller.getState().includeArchived ? t.announce.archivedOn : t.announce.archivedOff);

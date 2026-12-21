@@ -37,7 +37,8 @@ export function DateChip({ date, editor, getPos, onChange }: DateChipProps) {
   const long = longDateLabel(local);
 
   const openPicker = () => {
-    if (!editable || !ref.current) return;
+    // Read when used: the editor can turn read-only after the chip rendered.
+    if (!editor.isEditable || !ref.current) return;
     picker.open({
       anchor: ref.current,
       date: local,

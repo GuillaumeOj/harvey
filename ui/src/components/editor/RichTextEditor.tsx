@@ -317,7 +317,11 @@ function RichTextEditorInner(props: RichTextEditorProps) {
     const isOwn = (target: EventTarget | null) => {
       if (!(target instanceof Node)) return false;
       const element = target instanceof Element ? target : target.parentElement;
-      return root.contains(target) || (element !== null && editor.isWithinEditor(element));
+      // The date picker is a Radix portal, not one of BlockNote's.
+      return (
+        root.contains(target) ||
+        (element !== null && (editor.isWithinEditor(element) || element.closest(".harvey-picker") !== null))
+      );
     };
     const onFocusOut = (event: FocusEvent) => {
       if (isOwn(event.relatedTarget)) return;

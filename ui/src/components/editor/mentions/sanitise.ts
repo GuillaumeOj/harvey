@@ -18,21 +18,22 @@ export const isValidDate = (value: unknown): boolean => {
   return m !== null && Number(m[1]) >= 1 && isRealDate(Number(m[1]), Number(m[2]), Number(m[3]));
 };
 
+/** The label as Rust stores it (`clean_label`): line breaks and tabs become spaces, other control characters go. */
+export const cleanLabel = (label: string): string => label.replace(/[\n\r\t]/g, " ").replace(/\p{Cc}/gu, "");
+
 /** Whether `props` (id compared lower-cased, like the Rust parser) make a mention Rust accepts. */
 export function isValidMention(props: { entity?: unknown; id?: unknown; label?: unknown }): boolean {
   const { label } = props;
   const id = typeof props.id === "string" ? props.id.toLowerCase() : "";
-  return (
-    ENTITIES.includes(props.entity) &&
-    isMentionId(id) &&
-    typeof label === "string" &&
-    label !== "" &&
-    [...label].length <= MAX_LABEL_CHARS
-  );
+  // Rust validates the cleaned label: one of control characters only is empty there, and refuses the whole document.
+  const cleaned = typeof label === "string" ? cleanLabel(label) : "";
+  return ENTITIES.includes(props.entity) && isMentionId(id) && cleaned !== "" && [...cleaned].length <= MAX_LABEL_CHARS;
 }
 
-export const textOf = (label: unknown): JsonObject[] =>
-  typeof label === "string" && label !== "" ? [{ type: "text", text: `@${label}`, styles: {} }] : [];
+export const textOf = (label: unknown): JsonObject[] => {
+  const cleaned = typeof label === "string" ? cleanLabel(label) : "";
+  return cleaned !== "" ? [{ type: "text", text: `@${cleaned}`, styles: {} }] : [];
+};
 
 /** `item` as it stays: itself, a replacement run (`@label`), or `null` when it must go. */
 function sanitizeItem(item: unknown): unknown {

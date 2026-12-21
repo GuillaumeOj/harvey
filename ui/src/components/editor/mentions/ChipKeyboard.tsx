@@ -1,4 +1,4 @@
-import { useBlockNoteEditor } from "@blocknote/react";
+import { useBlockNoteEditor, useEditorDOMElement } from "@blocknote/react";
 import { NodeSelection } from "prosemirror-state";
 import { useEffect } from "react";
 import { asLocalDate } from "@/lib/format";
@@ -19,8 +19,10 @@ export function ChipKeyboard() {
   const editor = useBlockNoteEditor() as unknown as HarveyEditor;
   const picker = useDatePicker();
 
+  // The editor's DOM element appears when the view mounts, which can be after this component's first render.
+  const dom = useEditorDOMElement();
+
   useEffect(() => {
-    const dom = editor.prosemirrorView?.dom;
     if (!dom) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Enter" || event.isComposing) return;
@@ -46,7 +48,13 @@ export function ChipKeyboard() {
           anchor: chip,
           date,
           onPick: (next) => {
-            editor.transact((tr) => tr.setNodeMarkup(from, undefined, { ...node.attrs, date: next }));
+            // The note may have changed while the picker was open: find the chip again (nodes are shared, not copied).
+            let at = -1;
+            editor.prosemirrorView?.state.doc.descendants((candidate, pos) => {
+              if (at < 0 && candidate === node) at = pos;
+            });
+            if (at < 0) return;
+            editor.transact((tr) => tr.setNodeMarkup(at, undefined, { ...node.attrs, date: next }));
             announce(editor, harveyFr.mentions.announce.dateChanged(longDateLabel(next)));
           },
           restoreFocus: () => editor.focus(),
@@ -55,7 +63,7 @@ export function ChipKeyboard() {
     };
     dom.addEventListener("keydown", onKeyDown, true);
     return () => dom.removeEventListener("keydown", onKeyDown, true);
-  }, [editor, picker]);
+  }, [dom, editor, picker]);
 
   return null;
 }

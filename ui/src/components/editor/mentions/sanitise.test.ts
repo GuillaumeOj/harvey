@@ -45,6 +45,15 @@ describe("sanitizeDocumentMentions", () => {
     expect(sanitizeDocumentMentions([ok])[0]).toBe(ok);
   });
 
+  it("judges the label as Rust does, after control characters are cleaned", () => {
+    const only = para(text("a"), mention({ entity: "person", id: ID, label: "\u0001\u0007" }));
+    expect(contentOf(sanitizeDocumentMentions([only]))).toEqual([text("a")]);
+    const mixed = para(mention({ entity: "person", id: ID, label: "Je\u0001an" }));
+    expect(sanitizeDocumentMentions([mixed])[0]).toBe(mixed);
+    const long = para(mention({ entity: "person", id: "xyz", label: "Je\u0001an\nX" }));
+    expect(contentOf(sanitizeDocumentMentions([long]))).toEqual([text("@Jean X")]);
+  });
+
   it("lowercases an uppercase id", () => {
     const out = contentOf(
       sanitizeDocumentMentions([para(mention({ entity: "person", id: ID.toUpperCase(), label: "Jean" }))]),
