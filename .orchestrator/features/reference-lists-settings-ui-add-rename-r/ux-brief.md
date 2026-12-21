@@ -37,8 +37,8 @@ colour chip is `LIST_PALETTE` (`ui/src/components/ui-kit/listPalette.ts`).
 ### Row states (frames for each, light and dark)
 
 1. **Default** value: filled ★, its deactivate and delete controls disabled with their reason.
-2. **Semantic** value (status lists): lock icon and badge; delete disabled with the tooltip « Cette valeur a un sens
-   système ; vous pouvez la renommer ou la désactiver. »
+2. **Semantic** value (status lists): lock icon and badge; delete disabled with the tooltip « Harvey s’appuie sur cette
+   valeur : vous pouvez la renommer ou la désactiver, mais pas la supprimer. »
 3. **Computed status** (invoice émise / partiellement payée / payée / annulée; provision partielle / reçue /
    annulée): the hint « Statut calculé automatiquement ». Decide where (under the label, info icon, tooltip).
 4. **Deactivated** value: greyed, « Désactivée », reactivation control; ★ disabled.

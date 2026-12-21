@@ -246,8 +246,7 @@ is inert until the response. The optimistic reorder is the exception (§5.6).
   semantics of that list in French only (`RefList.semantics()`).
 - **Help under the add row** (`text-xs`, secondary, one line): status lists « Cette équivalence ne pourra plus être
   modifiée. » (the select's `aria-describedby`); practice areas « Code court facultatif, utilisable dans la numérotation
-  des dossiers (Réglages › Numérotation). 1 à 10 lettres majuscules ou chiffres. » (also the description of the code
-  field, key `ref.code.help`). When the chosen semantic is a computed one the help becomes
+  des dossiers (Réglages › Numérotation). 1 à 10 lettres majuscules ou chiffres. » (key `ref.add.code_help`; the code field of the add row is described by it, the inline code field of §5.5 by `ref.code.help`). When the chosen semantic is a computed one the help becomes
   « Cette équivalence ne pourra plus être modifiée. Cette valeur sera un statut calculé automatiquement. ».
 - **Keys**: `↩` in any field adds; `Échap` anywhere in the row cancels (closes, focus back to the « Ajouter une
   valeur » button). `Tab` order: label → chip → select / code → Ajouter → Annuler → out. The code field uppercases

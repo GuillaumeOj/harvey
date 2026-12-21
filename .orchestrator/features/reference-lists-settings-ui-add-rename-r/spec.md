@@ -7,7 +7,7 @@ registry, `capabilities/settings.json`). Both are closed and merged. The integra
 
 ## Goal
 
-**Réglages › Listes de référence** edits the 13 reference lists: add, rename, recolour, set the practice-area code,
+**Réglages › Listes de choix** (named « Listes de référence » before #330) edits the 13 reference lists: add, rename, recolour, set the practice-area code,
 make default, reorder (mouse and keyboard), deactivate / reactivate, delete. Every rule lives server-side in
 `ReferenceService` (#39). The UI mirrors those rules so that a control that would fail is disabled and says why. It
 still maps every server error key to French copy, because another window can change a list in the meantime.
@@ -15,7 +15,7 @@ still maps every server error key to French copy, because another window can cha
 ## Design first
 
 `ux` writes `design/reference-lists-ux.md` from `ux-brief.md`, then hands off to `ui`. `ui` builds the frames in
-the shared **Harvey.figcraft** on Google Drive, on a new page `Settings · Listes de référence` (never a repo
+the shared **Harvey.figcraft** on Google Drive, on a new page `Settings · Listes de référence` (page name kept after #330; never a repo
 `.figcraft`). The frames are hi-fi, light and dark, and use the `Harvey · Couleurs` / `Harvey · Dimensions`
 variables, the Brand guide components and the #42 / #43 settings frames. `ui` exports PNGs under `design/` and writes
 `design/README.md` (element → token or class, WCAG AA contrast table, including the 10 list colours on their `-fond`
@@ -94,7 +94,7 @@ described as used automatically: it reaches a matter number only through `{AREA}
 9. **Delete.** A row action « Supprimer… » that opens a confirmation dialog (`AlertDialog`, destructive button
    « Supprimer », default focus on « Annuler »), then calls `ref_delete`. The action is disabled, with the reason as
    a tooltip and accessible description, for:
-   - a value with a semantic: « Cette valeur a un sens système ; vous pouvez la renommer ou la désactiver. »
+   - a value with a semantic: « Harvey s’appuie sur cette valeur : vous pouvez la renommer ou la désactiver, mais pas la supprimer. »
      (`ref.semantic_not_deletable`, E2E path 7);
    - the default (`ref.default_not_deletable`).
    For an **in-use** value (`in_use: true`), « Supprimer » is replaced by « Désactiver » with the « valeur utilisée »
