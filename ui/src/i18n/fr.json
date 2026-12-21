@@ -185,7 +185,6 @@
   "ref.active.aria": "{label} : actif",
   "ref.active.disabled_default": "Choisissez d’abord une autre valeur par défaut.",
   "ref.active.disabled_last": "C’est la seule valeur active qui équivaut à « {meaning} ». Activez-en une autre d’abord.",
-  "ref.active.label": "Actif",
   "ref.add.button": "Ajouter une valeur",
   "ref.add.cancel": "Annuler",
   "ref.add.code": "Code",

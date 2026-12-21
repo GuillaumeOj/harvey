@@ -24,8 +24,8 @@ export interface DeleteDialogProps {
   onDeactivate: (value: RefValue) => void;
   /** `not_found` or `maintenance`: the dialog closes and the notice or the banner speaks. */
   onElsewhere: (target: ReturnType<typeof refErrorTarget>) => void;
-  /** Once closed: moves the focus itself and returns true (after a delete), else the trigger gets it back. */
-  restoreFocus: () => boolean;
+  /** Once closed: the caller places the focus (the dialog does not return it to its trigger). */
+  onClosed: () => void;
 }
 
 /** « Supprimer « {libellé} » ? » (ux §5.10): `role="alertdialog"`, focus on « Annuler », busy and error states. */
@@ -36,7 +36,7 @@ export function DeleteDialog({
   onDelete,
   onDeactivate,
   onElsewhere,
-  restoreFocus,
+  onClosed,
 }: DeleteDialogProps) {
   const open = value !== null;
   useModalOpen(open);
@@ -86,7 +86,8 @@ export function DeleteDialog({
         onOverlayClick={() => !busy && onClose()}
         onEscapeKeyDown={(event) => busy && event.preventDefault()}
         onCloseAutoFocus={(event) => {
-          if (restoreFocus()) event.preventDefault();
+          event.preventDefault();
+          onClosed();
         }}
         onOpenAutoFocus={(event) => {
           event.preventDefault();

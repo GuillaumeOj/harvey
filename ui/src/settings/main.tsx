@@ -3,7 +3,6 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { installFlushListeners } from "@/components/editor/autosave/registry";
 import { createQueryClient } from "@/lib/query/client";
-import { RefListReaderProvider, SETTINGS_REF_LIST_READER } from "@/lib/reference/useRefList";
 import { SETTINGS_WINDOW_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { SettingsApp } from "@/settings/SettingsApp";
 import "@/styles/app.css";
@@ -20,9 +19,7 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={createQueryClient()}>
       <SettingsCommandsProvider commands={SETTINGS_WINDOW_COMMANDS}>
-        <RefListReaderProvider reader={SETTINGS_REF_LIST_READER}>
-          <SettingsApp />
-        </RefListReaderProvider>
+        <SettingsApp />
       </SettingsCommandsProvider>
     </QueryClientProvider>
   </StrictMode>,

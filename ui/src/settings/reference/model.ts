@@ -1,9 +1,10 @@
 import type { RefColor, RefList, RefSemantic, RefValue_Serialize as RefValue } from "@/bindings";
+import { LIST_PALETTE } from "@/components/ui-kit/listPalette";
 import { catalogs, type MessageKey, t } from "@/i18n";
 import { appErrorOf } from "@/lib/errors";
 
 /** What a list shows besides the common cells (spec decision 5). */
-export type CodeKind = "editable" | "readonly" | null;
+type CodeKind = "editable" | "readonly" | null;
 
 interface ListDef {
   group: "status" | "other";
@@ -38,26 +39,12 @@ export const REF_LISTS: Record<RefList, ListDef> = {
 
 export const LIST_ORDER = Object.keys(REF_LISTS) as RefList[];
 
-export const isStatusList = (list: RefList): boolean => REF_LISTS[list].semantics.length > 0;
-
 export const listName = (list: RefList): string => t(`ref.list.${list}` as MessageKey);
 export const listDescription = (list: RefList): string => t(`ref.list.${list}.description` as MessageKey);
 export const semanticName = (semantic: RefSemantic): string => t(`ref.semantic.${semantic}` as MessageKey);
 
-/** The ten colours in palette order (ux §5.4). A `Record` so a new `RefColor` fails to compile until it is placed. */
-const COLOR_RANK: Record<RefColor, number> = {
-  bordeaux: 0,
-  rouille: 1,
-  ocre: 2,
-  olive: 3,
-  sauge: 4,
-  pin: 5,
-  ardoise: 6,
-  indigo: 7,
-  prune: 8,
-  taupe: 9,
-};
-export const PALETTE_ORDER = (Object.keys(COLOR_RANK) as RefColor[]).sort((a, b) => COLOR_RANK[a] - COLOR_RANK[b]);
+/** The ten colours in palette order (ux §5.4): `LIST_PALETTE`'s keys, which are written in that order. */
+export const PALETTE_ORDER = Object.keys(LIST_PALETTE) as RefColor[];
 
 export const colorName = (color: RefColor): string => t(`ref.color.${color}` as MessageKey);
 
@@ -85,7 +72,7 @@ export function defaultSemantic(list: RefList, values: readonly RefValue[]): Ref
 }
 
 export const LABEL_MAX = 100;
-export const CODE_MAX = 10;
+const CODE_MAX = 10;
 const CODE_PATTERN = /^[A-Z0-9]{1,10}$/;
 
 /** A typed or pasted code as the field keeps it: uppercased, `A–Z0–9` only, at most 10 characters (ux §5.1). */
@@ -109,6 +96,26 @@ export function codeProblem(code: string, values: readonly RefValue[], selfId: s
   if (!CODE_PATTERN.test(code)) return "validation.ref.code_invalid";
   if (values.some((v) => v.id !== selfId && v.code === code)) return "conflict.ref.code_taken";
   return null;
+}
+
+/** What leaving an inline field with `draft` does: nothing (unchanged), show a client-side problem, or save a patch. */
+export type DraftCommit =
+  | { kind: "unchanged" }
+  | { kind: "problem"; key: MessageKey }
+  | { kind: "save"; patch: { label: string } | { code: string } };
+
+/** The commit rule of an inline label or code field (ux §7.2), shared by blur, ↩, Tab and leaving the section. */
+export function draftCommit(
+  field: "label" | "code",
+  draft: string,
+  value: RefValue,
+  values: readonly RefValue[],
+): DraftCommit {
+  const text = field === "label" ? draft.trim() : draft;
+  if (text === (field === "label" ? value.label : (value.code ?? ""))) return { kind: "unchanged" };
+  const key = field === "label" ? labelProblem(text) : codeProblem(text, values, value.id);
+  if (key) return { kind: "problem", key };
+  return { kind: "save", patch: field === "label" ? { label: text } : { code: text } };
 }
 
 /** Why a value cannot be deleted, in the server's order (D16, ux §6.4); null when it can. Maintenance comes first. */

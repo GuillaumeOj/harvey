@@ -11,7 +11,7 @@ import { colorName, PALETTE_ORDER } from "./model";
 const COLUMNS = 5;
 
 /** The 12 px dot of a value in its 1 px ring; a deactivated value's dot is at 60 % (ux §4.4). */
-export function ColorDot({ color, muted = false }: { color: RefColor; muted?: boolean | undefined }) {
+function ColorDot({ color, muted = false }: { color: RefColor; muted?: boolean | undefined }) {
   return (
     <span
       aria-hidden="true"

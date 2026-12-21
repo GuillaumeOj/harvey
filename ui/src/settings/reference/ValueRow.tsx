@@ -2,7 +2,7 @@
 // biome-ignore-all lint/a11y/useFocusableInteractive: the grid has one tab stop (roving tabIndex); cells hold the controls.
 import { CheckIcon, EllipsisIcon, GripVerticalIcon, InfoIcon, LockIcon, StarIcon, Trash2Icon } from "lucide-react";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { RefColor, RefList, RefValue_Serialize as RefValue } from "@/bindings";
 import {
   DropdownMenu,
@@ -150,12 +150,11 @@ export function ValueRow({
   const maintenanceWhy = maintenance ? t("ref.disabled.maintenance") : null;
   const inUse = value.in_use && deleteWhy === null;
   const ids = {
-    color: `${uid}-color`,
-    label: `${uid}-label`,
+    /** The maintenance reason, one per row, shared by every control it disables. */
+    maintenance: `${uid}-maintenance`,
     default: `${uid}-default`,
     active: `${uid}-active`,
     delete: `${uid}-delete`,
-    handle: `${uid}-handle`,
     semantic: `${uid}-semantic`,
   };
 
@@ -196,7 +195,7 @@ export function ValueRow({
           {...cellProps("code")}
           aria-label={value.code ? `${t("ref.code.edit")} ${value.code}` : undefined}
           aria-disabled={maintenance || undefined}
-          aria-describedby={[codeHelpId, maintenance ? ids.label : null].filter(Boolean).join(" ")}
+          aria-describedby={[codeHelpId, maintenance ? ids.maintenance : null].filter(Boolean).join(" ")}
           onClick={() => !maintenance && actions.startEdit(value, "code")}
           className={cn(
             "max-w-full truncate rounded-(--rayon-petit) px-1 text-left hover:bg-surface-separateur aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent",
@@ -245,7 +244,7 @@ export function ValueRow({
             aria-label={t("ref.handle.label", { label })}
             aria-pressed={picked}
             aria-disabled={maintenance || undefined}
-            aria-describedby={maintenance ? ids.handle : undefined}
+            aria-describedby={maintenance ? ids.maintenance : undefined}
             onKeyDown={(event) => actions.handleKeyDown(value, event)}
             onPointerDown={(event) => actions.handlePointerDown(value, event)}
             onBlur={() => actions.handleBlur(value)}
@@ -258,7 +257,7 @@ export function ValueRow({
           >
             <GripVerticalIcon className="size-[1rem]" strokeWidth={1.5} aria-hidden="true" />
           </button>
-          <Hidden id={ids.handle} text={maintenanceWhy} />
+          <Hidden id={ids.maintenance} text={maintenanceWhy} />
         </div>
 
         <div role="gridcell" className={CELL_CLASS.color}>
@@ -271,11 +270,10 @@ export function ValueRow({
               ...cellProps("color"),
               "aria-label": colorButtonName(label, value.color),
               "aria-disabled": maintenance || busy || undefined,
-              "aria-describedby": maintenance ? ids.color : undefined,
+              "aria-describedby": maintenance ? ids.maintenance : undefined,
               className: "-my-0.5",
             }}
           />
-          <Hidden id={ids.color} text={maintenanceWhy} />
         </div>
 
         <div role="gridcell" className={cn(CELL_CLASS.label, "flex flex-col", stacked && "order-last basis-full pt-1")}>
@@ -288,7 +286,7 @@ export function ValueRow({
                 {...cellProps("label")}
                 aria-disabled={maintenance || undefined}
                 aria-describedby={
-                  [value.semantic && compact ? ids.semantic : null, maintenance ? ids.label : null]
+                  [value.semantic && compact ? ids.semantic : null, maintenance ? ids.maintenance : null]
                     .filter(Boolean)
                     .join(" ") || undefined
                 }
@@ -304,7 +302,6 @@ export function ValueRow({
               </button>
             </Tip>
           )}
-          <Hidden id={ids.label} text={maintenanceWhy} />
           {value.semantic && compact && (
             <Hidden id={ids.semantic} text={t("ref.semantic.locked", { meaning: semanticName(value.semantic) })} />
           )}
@@ -392,7 +389,7 @@ export function ValueRow({
               deleteWhy={deleteWhy}
               inUse={inUse}
               busy={busy}
-              maintenance={maintenance}
+              maintenanceId={maintenance ? ids.maintenance : null}
               actions={actions}
             />
           </div>
@@ -506,7 +503,7 @@ function RowMenu({
   deleteWhy,
   inUse,
   busy,
-  maintenance,
+  maintenanceId,
   actions,
 }: {
   value: RefValue;
@@ -515,33 +512,33 @@ function RowMenu({
   deleteWhy: string | null;
   inUse: boolean;
   busy: boolean;
-  maintenance: boolean;
+  /** The row's maintenance reason while maintenance is on: the menu then does not open. */
+  maintenanceId: string | null;
   actions: RowActions;
 }) {
+  const maintenance = maintenanceId !== null;
   const uid = useId();
+  const [open, setOpen] = useState(false);
   const item = (reason: string | null) =>
     cn("flex-col items-start gap-0.5 py-1.5", reason && "text-muted-foreground focus:bg-surface-separateur");
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={(next) => setOpen(next && !maintenance)}>
       <DropdownMenuTrigger asChild disabled={false}>
         <button
           type="button"
           {...cellProps}
           aria-label={t("ref.menu.label", { label: value.label })}
           aria-disabled={maintenance || undefined}
-          aria-describedby={maintenance ? `${uid}-m` : undefined}
-          onPointerDown={(event) => maintenance && event.preventDefault()}
+          aria-describedby={maintenanceId ?? undefined}
           onKeyDown={(event) => {
             // `↓` is the grid's next row (ux §7.1), not Radix's « open the menu »; `↩` / `Espace` open it.
-            if (event.key === "ArrowDown" || (maintenance && ["Enter", " "].includes(event.key)))
-              event.preventDefault();
+            if (event.key === "ArrowDown") event.preventDefault();
           }}
           className={cn(ICON_CELL, "-my-0.5")}
         >
           <EllipsisIcon className="size-[1rem]" strokeWidth={1.5} aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
-      <Hidden id={`${uid}-m`} text={maintenance ? t("ref.disabled.maintenance") : null} />
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuItem
           aria-disabled={activeWhy !== null || busy || undefined}

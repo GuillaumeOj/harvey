@@ -21,7 +21,7 @@ import { useAnnounce } from "../context";
 import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SettingRow";
 import { AddRow } from "./AddRow";
 import { DeleteDialog } from "./DeleteDialog";
-import { codeProblem, labelProblem, listName, REF_LISTS, type RefErrorTarget, refErrorTarget } from "./model";
+import { draftCommit, listName, REF_LISTS, type RefErrorTarget, refErrorTarget } from "./model";
 import {
   AUTO_SCROLL_EDGE_PX,
   AUTO_SCROLL_STEP_PX,
@@ -149,11 +149,12 @@ export function ValueGrid({
     return true;
   }, []);
 
-  // After an edit closes or a row moves, once the cell to focus is rendered. After a delete the dialog's closing
-  // moves it (`restoreFocus`), or the dialog would put it back on the removed trash.
-  const afterDialog = useRef(false);
+  // After an edit closes or a row moves, once the cell to focus is rendered. The grid also owns the focus return of
+  // its dialog (the trigger, or the next row's label after a delete), applied once the dialog has closed: until then
+  // its focus trap would take the focus back.
+  const dialogMounted = useRef(false);
   useLayoutEffect(() => {
-    if (!afterDialog.current) applyFocus();
+    if (!dialogMounted.current) applyFocus();
   });
 
   // An open field commits before the section or the list goes away (ux §7.2): ⌘⇧] / ⌘⇧[ unmount it with no blur.
@@ -166,13 +167,8 @@ export function ValueGrid({
       const open = editingRef.current;
       const value = open && !open.saving ? valuesRef.current.find((v) => v.id === open.id) : undefined;
       if (!open || !value) return;
-      const text = open.field === "label" ? open.draft.trim() : open.draft;
-      const original = open.field === "label" ? value.label : (value.code ?? "");
-      const problem = open.field === "label" ? labelProblem(text) : codeProblem(text, valuesRef.current, value.id);
-      if (text === original || problem) return;
-      mutationsRef.current
-        .update(value.id, open.field === "label" ? { label: text } : { code: text })
-        .catch(() => undefined);
+      const commit = draftCommit(open.field, open.draft, value, valuesRef.current);
+      if (commit.kind === "save") mutationsRef.current.update(value.id, commit.patch).catch(() => undefined);
     },
     [],
   );
@@ -195,6 +191,7 @@ export function ValueGrid({
 
   const setRowError = (value: RefValue, message: string | null) =>
     setRowErrors((errors) => {
+      if (!message && !(value.id in errors)) return errors;
       const copy = { ...errors };
       if (message) copy[value.id] = { message, snapshot: JSON.stringify(value) };
       else delete copy[value.id];
@@ -418,8 +415,6 @@ export function ValueGrid({
     const value = byId.get(current.id);
     if (!value) return setEditing(null);
     const field = current.field;
-    const text = field === "label" ? current.draft.trim() : current.draft;
-    const original = field === "label" ? value.label : (value.code ?? "");
     const after: Focus | null =
       via === "tab-next"
         ? neighbour(value.id, field, 1)
@@ -433,14 +428,14 @@ export function ValueGrid({
       if (after) focusCell(after);
       else if (via === "tab-next") focusCell("add");
     };
-    if (text === original) return close();
-    const problem: MessageKey | null = field === "label" ? labelProblem(text) : codeProblem(text, values, value.id);
-    if (problem) return setEditing({ ...current, error: t(problem) });
+    const commit = draftCommit(field, current.draft, value, values);
+    if (commit.kind === "unchanged") return close();
+    if (commit.kind === "problem") return setEditing({ ...current, error: t(commit.key) });
     const saving: Editing = { ...current, error: null, saving: true };
     setEditing(saving);
     // A blur save may answer after another field was opened (a click on another label): only this edit is closed.
     const stillOpen = () => editingRef.current === saving;
-    mutations.update(value.id, field === "label" ? { label: text } : { code: text }).then(
+    mutations.update(value.id, commit.patch).then(
       (updated) => {
         if (stillOpen()) close();
         showSaved(updated.id);
@@ -508,6 +503,8 @@ export function ValueGrid({
       ),
     askDelete: (value) => {
       setRowError(value, null);
+      focusCell({ id: value.id, cell: compact ? "menu" : "delete" });
+      dialogMounted.current = true;
       setDeleting(value);
     },
     handleKeyDown,
@@ -603,17 +600,18 @@ export function ValueGrid({
           onFocus={onGridFocus}
           className="outline-none"
         >
-          <HeaderRow list={list} cells={cells} compact={compact} />
+          <HeaderRow cells={cells} compact={compact} />
           <div ref={rowsRef} className="relative flex flex-col">
             {values.map((value, index) => {
               const held = drag?.id === value.id;
+              const shownAt = order?.indexOf(value.id);
               return (
                 <ValueRow
                   key={value.id}
                   value={value}
                   values={values}
                   list={list}
-                  index={order ? order.indexOf(value.id) : index}
+                  index={shownAt ?? index}
                   compact={compact}
                   stacked={stacked}
                   maintenance={maintenance}
@@ -624,7 +622,7 @@ export function ValueGrid({
                   busy={busy.has(value.id)}
                   picked={held}
                   lift={held && drag?.mode === "pointer" ? drag.lift : null}
-                  order={order ? order.indexOf(value.id) : undefined}
+                  order={shownAt}
                   actions={actions}
                   codeHelpId={codeHelpId}
                 />
@@ -699,39 +697,36 @@ export function ValueGrid({
           onNotice(null);
           announce(t("ref.announce.deleted", { label: value.label, list: name }));
           const next = values[deletingIndex + 1] ?? values[deletingIndex - 1];
-          if (next) {
-            afterDialog.current = true;
-            focusCell({ id: next.id, cell: "label" });
-          }
+          if (next) focusCell({ id: next.id, cell: "label" });
         }}
         onDeactivate={(value) => actions.setActive(value, false)}
         onElsewhere={(target) => placeFailure(null, target)}
-        restoreFocus={() => {
-          afterDialog.current = false;
-          return applyFocus();
+        onClosed={() => {
+          dialogMounted.current = false;
+          applyFocus();
         }}
       />
     </div>
   );
 }
 
+/** The header text of each cell. */
+const HEADER: Record<Cell, MessageKey> = {
+  handle: "ref.col.handle",
+  color: "ref.col.color",
+  label: "ref.col.label",
+  semantic: "ref.col.semantic",
+  code: "ref.col.code",
+  default: "ref.col.default",
+  active: "ref.col.active",
+  delete: "ref.col.actions",
+  menu: "ref.col.actions",
+};
+/** Only these headers have visible text (design/README.md, departure 6). */
+const VISIBLE_HEADER: Partial<Record<Cell, true>> = { label: true, semantic: true, code: true, active: true };
+
 /** The column headers (ux §2): visible in the full layout, read by screen readers in both. */
-function HeaderRow({ list, cells, compact }: { list: RefList; cells: Cell[]; compact: boolean }) {
-  const def = REF_LISTS[list];
-  const header: Record<Cell, MessageKey> = {
-    handle: "ref.col.handle",
-    color: "ref.col.color",
-    label: "ref.col.label",
-    semantic: "ref.col.semantic",
-    code: "ref.col.code",
-    default: "ref.col.default",
-    active: "ref.col.active",
-    delete: "ref.col.actions",
-    menu: "ref.col.actions",
-  };
-  // Only these headers have visible text (design/README.md, departure 6).
-  const visible: Partial<Record<Cell, true>> = { label: true, semantic: true, code: true, active: true };
-  const shown = compact ? cells : cells.filter((c) => c !== "code" || def.code !== null);
+function HeaderRow({ cells, compact }: { cells: Cell[]; compact: boolean }) {
   return (
     <div
       role="row"
@@ -741,13 +736,13 @@ function HeaderRow({ list, cells, compact }: { list: RefList; cells: Cell[]; com
         compact && "sr-only",
       )}
     >
-      {shown.map((cell) => (
+      {cells.map((cell) => (
         <div
           key={cell}
           role="columnheader"
-          className={cn(CELL_CLASS[cell], cell === "label" && "px-1", !visible[cell] && "[&>span]:sr-only")}
+          className={cn(CELL_CLASS[cell], cell === "label" && "px-1", !VISIBLE_HEADER[cell] && "[&>span]:sr-only")}
         >
-          <span>{t(header[cell])}</span>
+          <span>{t(HEADER[cell])}</span>
         </div>
       ))}
     </div>

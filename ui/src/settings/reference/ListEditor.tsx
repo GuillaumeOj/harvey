@@ -17,14 +17,14 @@ import { type Notice, ValueGrid } from "./ValueGrid";
 import { CELL_CLASS, cellsOf } from "./ValueRow";
 
 /** Under this width (in rem, so it also fires at larger text sizes) the table folds (design/README.md, departure 1). */
-export const COMPACT_BELOW_REM = 29;
+const COMPACT_BELOW_REM = 29;
 /** Under this width the compact row has no room left for the label (200 % text): it stacks (ui review of T-716). */
-export const STACKED_BELOW_REM = 20;
+const STACKED_BELOW_REM = 20;
 
-export type GridLayout = "full" | "compact" | "stacked";
+type GridLayout = "full" | "compact" | "stacked";
 
 /** The layout for the element's width; an element not measured yet counts as wide. */
-export function useGridLayout(ref: RefObject<HTMLElement | null>): GridLayout {
+function useGridLayout(ref: RefObject<HTMLElement | null>): GridLayout {
   const [layout, setLayout] = useState<GridLayout>("full");
   useEffect(() => {
     const node = ref.current;

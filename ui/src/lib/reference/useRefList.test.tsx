@@ -6,13 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AppError, events, IpcError, type RefValue_Serialize } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import {
-  MAIN_REF_LIST_READER,
-  type RefListReader,
-  RefListReaderProvider,
-  refValueKeys,
-  SETTINGS_REF_LIST_READER,
-  useRefList,
-} from "./useRefList";
+  MAIN_SETTINGS_COMMANDS,
+  SETTINGS_WINDOW_COMMANDS,
+  type SettingsCommands,
+  SettingsCommandsProvider,
+} from "@/lib/settings";
+import { refValueKeys, useRefList } from "./useRefList";
 
 const value = (label: string): RefValue_Serialize => ({
   id: "0190-1",
@@ -27,11 +26,11 @@ const value = (label: string): RefValue_Serialize => ({
   in_use: false,
 });
 
-const setup = (reader: RefListReader = SETTINGS_REF_LIST_READER) => {
+const setup = (windowCommands: SettingsCommands = SETTINGS_WINDOW_COMMANDS) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
-      <RefListReaderProvider reader={reader}>{children}</RefListReaderProvider>
+      <SettingsCommandsProvider commands={windowCommands}>{children}</SettingsCommandsProvider>
     </QueryClientProvider>
   );
   return { client, wrapper };
@@ -81,14 +80,14 @@ describe("useRefList", () => {
       },
       { shouldMockEvents: true },
     );
-    const { client, wrapper } = setup(MAIN_REF_LIST_READER);
+    const { client, wrapper } = setup(MAIN_SETTINGS_COMMANDS);
     const { result } = renderHook(() => useRefList("note_type"), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(calls).toEqual([["main__ref_list", { list: "note_type" }]]);
     expect(client.getQueryData(refValueKeys.list("note_type"))).toEqual([value("Appel")]);
   });
 
-  it("throws without a RefListReaderProvider", () => {
+  it("throws without a SettingsCommandsProvider", () => {
     const client = new QueryClient();
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(() =>
@@ -97,7 +96,7 @@ describe("useRefList", () => {
           <Probe />
         </QueryClientProvider>,
       ),
-    ).toThrow("RefListReaderProvider manquant");
+    ).toThrow("SettingsCommandsProvider manquant");
     spy.mockRestore();
   });
 

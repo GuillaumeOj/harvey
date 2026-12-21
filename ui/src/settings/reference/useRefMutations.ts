@@ -18,9 +18,9 @@ export interface RefCreateInput {
   code: string | null;
 }
 
-export type RefPatchInput = { label: string } | { color: RefColor } | { code: string } | { is_default: true };
+type RefPatchInput = { label: string } | { color: RefColor } | { code: string } | { is_default: true };
 
-export interface RefMutations {
+interface RefMutations {
   create(input: RefCreateInput): Promise<RefValue>;
   update(id: string, patch: RefPatchInput): Promise<RefValue>;
   reorder(ids: string[]): Promise<RefValue[]>;
@@ -94,11 +94,11 @@ export function useRefMutations(list: RefList): RefMutations {
         }
         return guarded(async () => {
           const updated = await unwrap(commands.refUpdate(id, patch));
-          replace(updated);
           if (updated.is_default)
             client.setQueryData<RefValue[]>(key, (values) =>
-              values?.map((v) => (v.id !== id && v.is_default ? { ...v, is_default: false } : v)),
+              values?.map((v) => (v.id === id ? updated : v.is_default ? { ...v, is_default: false } : v)),
             );
+          else replace(updated);
           return updated;
         }, previous);
       },

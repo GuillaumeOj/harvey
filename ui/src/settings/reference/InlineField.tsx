@@ -6,7 +6,7 @@ import { FieldError } from "./FieldError";
 import { LABEL_MAX } from "./model";
 
 /** The counter shows from this many characters (as #43). */
-export const COUNTER_FROM = 80;
+const COUNTER_FROM = 80;
 
 export interface InlineFieldProps {
   kind: "label" | "code";
