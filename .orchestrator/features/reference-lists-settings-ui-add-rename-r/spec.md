@@ -22,6 +22,14 @@ variables, the Brand guide components and the #42 / #43 settings frames. `ui` ex
 in both themes). I check the design, then you validate it, and only then does the front task start. `back` does not
 depend on the design and starts at once.
 
+## Revision after the user's design review (#330)
+
+The French copy in `design/reference-lists-ux.md › §0` supersedes the strings quoted below. The section label is
+« Listes de choix » (id `reference_lists` unchanged; the #42 sidebar label changes with it). « Sens système » becomes
+« Équivaut à » (noun « équivalence »). The issue's delete reason now reads « Harvey s’appuie sur cette valeur : vous
+pouvez la renommer ou la désactiver, mais pas la supprimer. ». The practice-area code stays optional and is never
+described as used automatically: it reaches a matter number only through `{AREA}` in the user's own pattern (#72).
+
 ## Decisions
 
 1. **Capabilities: "one command, one capability".** Today all six `ref_*` sit in `capabilities/main.json` (the
