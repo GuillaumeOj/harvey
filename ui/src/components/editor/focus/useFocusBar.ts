@@ -44,7 +44,12 @@ export function useFocusBar({ active, layer, bar, held }: Options): boolean {
   useEffect(() => {
     const layerEl = layer.current;
     const barEl = bar.current;
-    if (!active || !layerEl || !barEl) return;
+    if (!active) {
+      // Back to visible on exit, so the next entry does not paint one frame with the bar still hidden from the last one.
+      setShown(true);
+      return;
+    }
+    if (!layerEl || !barEl) return;
     setShown(true);
     let typed = false;
     let inZone = false;
