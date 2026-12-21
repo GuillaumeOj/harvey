@@ -187,6 +187,22 @@ describe("container: keyboard", () => {
     expect(fireEvent.keyDown(window, { key: "k", code: "KeyK", metaKey: true })).toBe(false);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("editor focus mode (#53) cannot start: ⇧⌘↩ is swallowed and is not ⌘↩; so are ⌘1…9, ⌘N and ⌃⌘S", async () => {
+    const backend = mockOnboarding();
+    renderFlow(backend);
+    const heading = await h1("Bienvenue dans Harvey");
+    await waitFor(() => expect(heading).toHaveFocus());
+    // No editor is mounted behind the container, so no `focus_mode` handler exists; the chord is still taken.
+    expect(fireEvent.keyDown(window, { key: "Enter", code: "Enter", metaKey: true, shiftKey: true })).toBe(false);
+    expect(fireEvent.keyDown(window, { key: "1", code: "Digit1", metaKey: true })).toBe(false);
+    expect(fireEvent.keyDown(window, { key: "n", code: "KeyN", metaKey: true })).toBe(false);
+    expect(fireEvent.keyDown(window, { key: "s", code: "KeyS", metaKey: true, ctrlKey: true })).toBe(false);
+    await act(async () => {});
+    // None of them continued the step (only a plain ⌘↩ does) and nothing was sent.
+    expect(screen.getByRole("heading", { level: 1, name: "Bienvenue dans Harvey" })).toBeInTheDocument();
+    expect(backend.calls).toEqual([]);
+  });
 });
 
 describe("container: saving and failures", () => {

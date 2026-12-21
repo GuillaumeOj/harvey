@@ -3,6 +3,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CalendarClockIcon, HashIcon } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useShortcutHandler, useShortcutListener } from "@/app/shortcuts";
 import { OnboardingGate } from "./OnboardingGate";
 import { registerOnboardingStep, type StepProps } from "./registry";
 import { info, makeState, mockOnboarding, renderWithClient } from "./testing";
@@ -13,6 +14,13 @@ function App() {
       <h1 tabIndex={-1}>Tableau de bord</h1>
     </main>
   );
+}
+
+/** What the shell and a mounted `FocusMode` do: the one keydown listener and the page-scoped `⇧⌘↩` handler. */
+function AppWithEditor({ onToggle }: { onToggle: () => void }) {
+  useShortcutListener();
+  useShortcutHandler("focus_mode", onToggle, "page");
+  return <App />;
 }
 
 const renderGate = () => renderWithClient(<OnboardingGate>{<App />}</OnboardingGate>);
@@ -178,6 +186,30 @@ describe("new steps prompt", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(backend.calls).toEqual([{ step: "calendar", payload: { kind: "skip" } }]);
+  });
+
+  it("focus mode (#53) cannot start from behind the dialog, and Échap stays « Plus tard »", async () => {
+    const user = userEvent.setup();
+    const toggled = vi.fn();
+    const backend = mockOnboarding(newSteps("calendar"));
+    renderWithClient(
+      <OnboardingGate>
+        <AppWithEditor onToggle={toggled} />
+      </OnboardingGate>,
+    );
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Configurer maintenant" })).toHaveFocus());
+    await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+    expect(toggled).not.toHaveBeenCalled();
+    // The dialog kept the focus and the key did not press its focused button either.
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(backend.calls).toEqual([]);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(backend.calls).toEqual([{ step: "calendar", payload: { kind: "skip" } }]);
+    // Closed: the handler is live again.
+    await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+    expect(toggled).toHaveBeenCalledTimes(1);
   });
 
   it("a failed skip keeps the dialog with the error slot; the retry goes on", async () => {
