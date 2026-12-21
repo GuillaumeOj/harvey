@@ -46,7 +46,9 @@ export function StripCell({ label, control, children, busy }: StripCellProps) {
 export function StripFigure({ figure, secondary, mono }: { figure: ReactNode; secondary?: ReactNode; mono?: boolean }) {
   return (
     <p className="flex flex-wrap items-baseline gap-x-2">
-      <span className={cn("titre-section text-foreground tabular-nums", mono && "font-mono")}>{figure}</span>
+      <span className={cn("titre-section text-foreground tabular-nums", mono && "font-mono [font-weight:500]")}>
+        {figure}
+      </span>
       {secondary !== undefined && <span className="corps text-muted-foreground">{secondary}</span>}
     </p>
   );

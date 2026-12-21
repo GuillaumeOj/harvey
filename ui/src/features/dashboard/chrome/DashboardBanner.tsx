@@ -44,7 +44,7 @@ export function BannerRegion({ defs, data }: { defs: AnyCardDef[]; data: Dashboa
       render={(def, { state, content, retry }) => {
         if (state === "loading") {
           return (
-            <FramedRow className="min-h-14 flex-col items-stretch justify-center gap-y-2.5">
+            <FramedRow className="min-h-14 flex-col items-stretch justify-center gap-y-2">
               <Bar className="h-2.5 w-3/5 rounded-full" />
               <Bar className="h-2.5 w-[30%] rounded-full" />
             </FramedRow>

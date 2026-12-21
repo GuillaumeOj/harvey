@@ -6,6 +6,7 @@ import {
   type RefObject,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -57,11 +58,19 @@ class ElementBoundary extends Component<{ onError: () => void; children: ReactNo
 }
 
 /**
- * Tracks whether keyboard focus is inside an element, including when the focused node is removed (no `blur` then,
- * or a `blur` whose target is gone): `inside` stays true, so the owner can move focus somewhere sensible.
+ * Tracks whether keyboard focus is inside `root`, including when the focused node is removed (no `blur` then, or a
+ * `blur` whose target is gone): `inside` stays true, so the owner can move focus somewhere sensible. Focus landing
+ * anywhere outside `root` (the page moving it to the `h1`, the user moving on) clears it.
  */
-export function useFocusWithin() {
+export function useFocusWithin(root: RefObject<HTMLElement | null>) {
   const inside = useRef(false);
+  useEffect(() => {
+    const onFocusIn = (e: globalThis.FocusEvent) => {
+      if (!(e.target instanceof Node && root.current?.contains(e.target))) inside.current = false;
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, [root]);
   const onFocus = useCallback(() => {
     inside.current = true;
   }, []);
@@ -106,7 +115,7 @@ function DashboardElement({
   const ctx = useDashboardContext();
   const root = useRef<HTMLDivElement>(null);
   const retryButton = useRef<HTMLButtonElement>(null);
-  const focus = useFocusWithin();
+  const focus = useFocusWithin(root);
   // The payload a component threw on: it stays in Error for that payload only, so new data (a successful refetch)
   // mounts a fresh boundary. `null` once « Réessayer » succeeded.
   const [crashedOn, setCrashedOn] = useState<Dashboard | undefined | null>(null);
@@ -147,6 +156,8 @@ function DashboardElement({
     // The refetch may resolve before its data renders: wait for the element to leave Error.
     if (!focusHeadingAfterRetry.current || state === "error") return;
     focusHeadingAfterRetry.current = false;
+    // Only when focus is still on « Réessayer », or was lost with it: never pull it back from where the user went.
+    if (!lost && active !== retryButton.current) return;
     // The element's heading; an element without one (a chip) sends focus to the page title.
     const heading = el?.querySelector<HTMLElement>("h2, h3");
     if (heading) heading.focus();

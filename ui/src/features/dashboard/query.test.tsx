@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IpcError } from "@/lib/ipc";
 import {
+  DAY_CHECK_MS,
   dashboardQuery,
   formatDashboardDate,
   formatDashboardMonth,
@@ -65,7 +66,7 @@ describe("useMidnightRefresh", () => {
     vi.setSystemTime(new Date(2026, 11, 21, 23, 59, 30));
     const client = new QueryClient();
     const spy = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
-    const { unmount } = renderHook(() => useMidnightRefresh(), { wrapper: wrapper(client) });
+    const { unmount } = renderHook(() => useMidnightRefresh(undefined), { wrapper: wrapper(client) });
 
     act(() => vi.advanceTimersByTime(29_999));
     expect(spy).not.toHaveBeenCalled();
@@ -80,6 +81,25 @@ describe("useMidnightRefresh", () => {
     expect(vi.getTimerCount()).toBe(0);
     act(() => vi.advanceTimersByTime(48 * HOUR));
     expect(spy).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("useMidnightRefresh after a sleep", () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  it("refetches within a minute once the payload's today is no longer today, and stops on unmount", () => {
+    vi.setSystemTime(new Date(2026, 11, 18, 23, 0));
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
+    const { unmount } = renderHook(() => useMidnightRefresh("2026-12-18"), { wrapper: wrapper(client) });
+    act(() => vi.advanceTimersByTime(DAY_CHECK_MS));
+    expect(spy).not.toHaveBeenCalled();
+    // The Mac slept through midnight: the timer did not fire, the clock jumped.
+    vi.setSystemTime(new Date(2026, 11, 19, 7, 30));
+    act(() => vi.advanceTimersByTime(DAY_CHECK_MS));
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["dashboard"] });
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
@@ -102,6 +122,19 @@ describe("useDashboardFocusRefresh", () => {
     renderHook(() => useDashboardFocusRefresh("2026-12-18"), { wrapper: wrapper(client) });
     window.dispatchEvent(new Event("focus"));
     expect(spy).toHaveBeenCalledWith({ queryKey: ["dashboard"] }, { cancelRefetch: true });
+  });
+
+  it("invalidates when the page becomes visible again, not when it is hidden", () => {
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
+    renderHook(() => useDashboardFocusRefresh("2026-12-18"), { wrapper: wrapper(client) });
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(spy).not.toHaveBeenCalled();
+    visibility.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(spy).toHaveBeenCalledTimes(1);
+    visibility.mockRestore();
   });
 
   it("stops listening on unmount", () => {

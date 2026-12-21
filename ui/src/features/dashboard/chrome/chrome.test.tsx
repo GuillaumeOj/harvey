@@ -70,7 +70,7 @@ describe("KpiBand and KpiTile", () => {
     const tiles = within(band).getAllByRole("listitem");
     expect(tiles).toHaveLength(4);
     const bar = (tile: HTMLElement) => tile.querySelector<HTMLElement>("[aria-hidden='true']");
-    expect(bar(tiles[0] as HTMLElement)).toHaveClass("w-20");
+    expect(bar(tiles[0] as HTMLElement)).toHaveClass("min-w-10", "flex-1");
     expect(bar(tiles[0] as HTMLElement)?.firstElementChild).toHaveStyle({ width: "62%" });
     expect(bar(tiles[1] as HTMLElement)).toHaveClass("basis-full");
     expect(bar(tiles[1] as HTMLElement)?.firstElementChild).toHaveStyle({ width: "100%" });

@@ -39,12 +39,15 @@ export function KpiTile({ label, figure, context, progress, accent }: KpiTilePro
           {progress !== undefined && (
             <div
               aria-hidden="true"
-              className={cn("h-1 overflow-hidden rounded-full bg-surface-separateur", reached ? "basis-full" : "w-20")}
+              className={cn(
+                "h-1 overflow-hidden rounded-full bg-surface-separateur",
+                reached ? "basis-full" : "min-w-10 flex-1",
+              )}
             >
               <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(progress, 100)}%` }} />
             </div>
           )}
-          {context}
+          {progress !== undefined && !reached ? <span className="shrink-0">{context}</span> : context}
         </div>
       )}
     </li>
@@ -53,7 +56,7 @@ export function KpiTile({ label, figure, context, progress, accent }: KpiTilePro
 
 function TileSkeleton() {
   return (
-    <li className={cn(TILE, "gap-2.5")}>
+    <li className={cn(TILE, "gap-2.5 py-4")}>
       <Bar className="h-2.5 w-1/2 rounded-full" />
       <Bar className="h-5 w-[70%] rounded-full" />
       <Bar className="h-2.5 w-[85%] rounded-full" />

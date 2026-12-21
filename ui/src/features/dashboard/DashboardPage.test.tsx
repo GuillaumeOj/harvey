@@ -329,17 +329,45 @@ describe("DashboardPage", () => {
 
   it("keeps the page error up, once, through background refetches", async () => {
     setup();
+    const pendingRefetch = deferred<Dashboard>();
+    let call = 0;
     const calls = mockDashboard(() => {
-      throw { kind: "internal" };
+      call += 1;
+      if (call === 1) throw { kind: "internal" };
+      return pendingRefetch.promise;
     });
     renderDashboard();
     const alert = await screen.findByRole("alert");
+    // A background refetch puts the query back to `pending` with no error while it runs.
     act(() => {
       window.dispatchEvent(new Event("focus"));
     });
     await waitFor(() => expect(calls.count).toBe(2));
     expect(screen.getByRole("alert")).toBe(alert);
     expect(screen.queryByRole("group", { name: "Agenda" })).not.toBeInTheDocument();
+    pendingRefetch.reject({ kind: "internal" });
+    await waitFor(() => expect(calls.count).toBe(2));
+    expect(screen.getByRole("alert")).toBe(alert);
+  });
+
+  it("leaves focus where the user moved it while a retry was pending", async () => {
+    setup([fixtureDef("agenda", "cards", 50)]);
+    const user = userEvent.setup();
+    const second = deferred<Dashboard>();
+    let call = 0;
+    mockDashboard(() => {
+      call += 1;
+      return call === 1 ? payload({}, ["agenda"]) : second.promise;
+    });
+    renderDashboard();
+    await user.click(await screen.findByRole("button", { name: "Réessayer" }));
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    second.resolve(payload({ agenda: { text: "Agenda body" } }));
+    await screen.findByText("Agenda body");
+    expect(elsewhere).toHaveFocus();
+    elsewhere.remove();
   });
 
   it("does not pull focus back into an element the user has left", async () => {

@@ -12,8 +12,9 @@ export const dashboardQuery = queryOptions<Dashboard, IpcError>({
 });
 
 /**
- * Window `focus` → invalidate `["dashboard"]` (TanStack's focus manager listens to `visibilitychange`, which a Tauri
- * window switch does not fire). A payload for another day than today is refetched at once, even mid-flight.
+ * Window `focus` (and the page becoming visible again) → invalidate `["dashboard"]`. TanStack's focus manager only
+ * listens to `visibilitychange`, which a Tauri window switch does not fire, and the global `refetchOnWindowFocus` is
+ * off. A payload for another day than today is refetched at once, even mid-flight.
  */
 export function useDashboardFocusRefresh(today: string | undefined): void {
   const client = useQueryClient();
@@ -22,8 +23,15 @@ export function useDashboardFocusRefresh(today: string | undefined): void {
       const stale = today !== undefined && today !== todayLocalDate();
       void client.invalidateQueries({ queryKey: DASHBOARD_KEY }, { cancelRefetch: stale });
     };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") onFocus();
+    };
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [client, today]);
 }
 
@@ -33,9 +41,23 @@ export function msUntilNextMidnight(now: Date = new Date()): number {
   return next.getTime() - now.getTime();
 }
 
-/** While mounted: invalidate `["dashboard"]` at every local midnight, so « today » never goes stale overnight. */
-export function useMidnightRefresh(): void {
+/** How often the day is checked against the payload's `today`, to catch a midnight slept through. */
+export const DAY_CHECK_MS = 60_000;
+
+/**
+ * While mounted: invalidate `["dashboard"]` at every local midnight, so « today » never goes stale overnight. Timers
+ * pause while the Mac sleeps and a focused window gets no `focus` on wake, so a minute check also refetches a payload
+ * whose `today` is no longer today.
+ */
+export function useMidnightRefresh(today: string | undefined): void {
   const client = useQueryClient();
+  useEffect(() => {
+    if (today === undefined) return;
+    const check = setInterval(() => {
+      if (today !== todayLocalDate()) void client.invalidateQueries({ queryKey: DASHBOARD_KEY });
+    }, DAY_CHECK_MS);
+    return () => clearInterval(check);
+  }, [client, today]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const arm = () => {
