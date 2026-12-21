@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { escapeLeavesFocus, OVERLAY_SELECTOR } from "./escape";
-import { inertAround, KEEP_ATTRIBUTE } from "./shell-inert";
+import { inertAround } from "./shell-inert";
 import { addFocusTarget, pickFocusTarget } from "./targets";
 
 afterEach(() => {
@@ -37,16 +37,16 @@ describe("escapeLeavesFocus", () => {
 });
 
 describe("inertAround", () => {
-  it("inerts the siblings up to the shell root, keeps what it must, and restores the previous attributes", () => {
+  it("inerts the siblings up to the shell root, leaves what is next to the shell, and restores the previous attributes", () => {
     document.body.innerHTML = `
       <div id="outside"></div>
       <div data-app-shell>
         <a id="skip" href="#main">skip</a>
         <nav id="nav" aria-hidden="false"></nav>
-        <div id="kept" ${KEEP_ATTRIBUTE}></div>
         <div id="already" inert></div>
         <main><h1 id="heading">Page</h1><section><div id="layer"></div><script></script></section></main>
-      </div>`;
+      </div>
+      <div id="kept"></div>`;
     const byId = (id: string) => document.getElementById(id) as HTMLElement;
     const undo = inertAround(byId("layer"));
     for (const id of ["skip", "nav", "heading"]) {

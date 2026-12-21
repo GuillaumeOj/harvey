@@ -48,7 +48,7 @@ export function buildInputs(mode: string): Record<string, string> {
 export default defineConfig(({ mode }) => ({
   // The production bundle must not contain a module of `ui/spike/`, of the dev-only `ui/playground/` (served by
   // `vite dev` at /playground/editor.html, never an input of the build) or of the e2e pages `ui/e2e-pages/`.
-  plugins: [react(), tailwindcss(), ...(mode === "spike" ? [] : [forbidSpikeModules(forbiddenDirs(mode))])],
+  plugins: [react(), tailwindcss(), forbidSpikeModules(forbiddenDirs(mode))],
   resolve: {
     alias: { "@": here("./src") },
   },

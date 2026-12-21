@@ -12,9 +12,9 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 export const HIDE_AFTER_TYPING_MS = 1000;
 export const HIDE_AFTER_LEAVE_MS = 800;
 /** Top of the layer, full width, the bar's own area included. */
-export const REVEAL_ZONE_PX = 64;
+const REVEAL_ZONE_PX = 64;
 /** Pointer movement below this distance is jitter, not a reveal. */
-export const POINTER_JITTER_PX = 4;
+const POINTER_JITTER_PX = 4;
 
 const EDITING_KEYS = new Set(["Backspace", "Delete", "Enter"]);
 
@@ -57,14 +57,18 @@ export function useFocusBar({ active, layer, bar, held }: Options): boolean {
       clearTimeout(timer);
       timer = undefined;
     };
-    cancelHide.current = () => {
+    const cancel = () => {
       stop();
       typed = false;
     };
+    cancelHide.current = cancel;
     const show = () => {
-      stop();
-      typed = false;
+      cancel();
       setShown(true);
+    };
+    const leaveZone = () => {
+      inZone = false;
+      hideLater(HIDE_AFTER_LEAVE_MS, true);
     };
     /** Hides after `ms` unless something holds the bar then; `afterTyping`: only if the user typed since it showed. */
     const hideLater = (ms: number, afterTyping: boolean) => {
@@ -88,20 +92,16 @@ export function useFocusBar({ active, layer, bar, held }: Options): boolean {
       const first = last === null;
       last = { x: event.clientX, y: event.clientY };
       if (first) return;
-      const nowInZone = event.clientY - layerEl.getBoundingClientRect().top < REVEAL_ZONE_PX;
+      // The active layer is fixed at the top of the window: no layout read on the pointer path.
+      const nowInZone = event.clientY < REVEAL_ZONE_PX;
       if (nowInZone && !inZone) {
         inZone = true;
         show();
-      } else if (!nowInZone && inZone) {
-        inZone = false;
-        hideLater(HIDE_AFTER_LEAVE_MS, true);
-      }
+      } else if (!nowInZone && inZone) leaveZone();
     };
     const onLayerLeave = () => {
       last = null;
-      if (!inZone) return;
-      inZone = false;
-      hideLater(HIDE_AFTER_LEAVE_MS, true);
+      if (inZone) leaveZone();
     };
     const onBarEnter = () => {
       overBar = true;

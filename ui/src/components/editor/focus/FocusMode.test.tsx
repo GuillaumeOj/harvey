@@ -1,8 +1,7 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { Selection, TextSelection } from "prosemirror-state";
-import type { EditorView } from "prosemirror-view";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { TextSelection } from "prosemirror-state";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   dispatchShortcut,
   type ShortcutId,
@@ -11,10 +10,10 @@ import {
   useShortcutListener,
 } from "@/app/shortcuts";
 import { events } from "@/bindings";
+import { typeAtEnd, viewOf } from "@/test/editor";
 import type { RichTextEditorHandle } from "../RichTextEditor";
 import type { EditorDocument, HarveyBlock } from "../schema";
 import { FocusMode, type FocusModeProps, FULLSCREEN_SETTLE_TIMEOUT_MS } from "./FocusMode";
-import { KEEP_ATTRIBUTE } from "./shell-inert";
 
 const para = (text: string, id: string) =>
   ({
@@ -31,13 +30,6 @@ const OFF = "Mode concentration désactivé.";
 
 let fullscreenCalls: boolean[] = [];
 let fullscreenReply: (enter: boolean) => unknown = (enter) => ({ fullscreen: enter });
-
-beforeAll(() => {
-  // ProseMirror's scrollIntoView and BlockNote's floating UI measure; jsdom has no layout.
-  Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
-  Range.prototype.getBoundingClientRect = () => new DOMRect();
-});
 
 beforeEach(() => {
   fullscreenCalls = [];
@@ -77,34 +69,30 @@ function Modal({ open }: { open: boolean }) {
   return null;
 }
 
-/** The ProseMirror view behind the textbox (tiptap keeps its editor on the DOM node). */
-function viewOf(box: HTMLElement): EditorView {
-  return (box as unknown as { editor: { view: EditorView } }).editor.view;
-}
-
-function typeAtEnd(box: HTMLElement, text: string) {
-  const view = viewOf(box);
-  act(() => {
-    view.dispatch(view.state.tr.insertText(text, Selection.atEnd(view.state.doc).from));
-  });
-}
-
 function setup(props: Partial<FocusModeProps> = {}) {
   const onChange = vi.fn();
   const utils = render(
-    <div data-app-shell="">
-      <Listener />
-      <nav aria-label="Navigation">
-        <a href="/x">Lien</a>
-      </nav>
-      <div role="status" {...{ [KEEP_ATTRIBUTE]: "" }}>
-        toasts
+    <>
+      <div data-app-shell="">
+        <Listener />
+        <nav aria-label="Navigation">
+          <a href="/x">Lien</a>
+        </nav>
+        <main>
+          <h1>Page</h1>
+          <FocusMode
+            value={DOC}
+            onChange={onChange}
+            ariaLabel="Note"
+            title="Audience du 12"
+            status="saved"
+            {...props}
+          />
+        </main>
       </div>
-      <main>
-        <h1>Page</h1>
-        <FocusMode value={DOC} onChange={onChange} ariaLabel="Note" title="Audience du 12" status="saved" {...props} />
-      </main>
-    </div>,
+      {/* The toaster sits next to the shell, as in AppShell. */}
+      <div role="status">toasts</div>
+    </>,
   );
   return { ...utils, onChange };
 }
@@ -196,12 +184,12 @@ describe("FocusMode: toggling", () => {
     expect(isOn(container)).toBe(false);
   });
 
-  it("makes the shell inert and hidden from VoiceOver while on, kept elements excepted, and restores it", async () => {
+  it("makes the shell inert and hidden from VoiceOver while on, not what is next to it, and restores it", async () => {
     const { container } = setup();
     await screen.findByRole("textbox");
     const nav = container.querySelector("nav") as HTMLElement;
     const heading = container.querySelector("h1") as HTMLElement;
-    const kept = container.querySelector(`[${KEEP_ATTRIBUTE}]`) as HTMLElement;
+    const kept = screen.getByText("toasts");
     fireEvent.click(enterButton());
     for (const element of [nav, heading]) {
       expect(element).toHaveAttribute("inert");

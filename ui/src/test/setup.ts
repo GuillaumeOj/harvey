@@ -11,6 +11,9 @@ if (typeof Element !== "undefined") {
   Element.prototype.hasPointerCapture ??= () => false;
   Element.prototype.releasePointerCapture ??= () => {};
   Element.prototype.scrollIntoView ??= () => {};
+  // ProseMirror's scrollIntoView and BlockNote's floating UI measure ranges; jsdom has no layout for them.
+  Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 }
 
 // BlockNote's suggestion menu serialises the caret rectangle with `toJSON()`; jsdom's rectangles have none.

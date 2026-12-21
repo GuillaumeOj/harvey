@@ -15,8 +15,7 @@ import { chordOf, type ShortcutId, useShortcutHandler, useSuppressedShortcuts } 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
 import { ICON, ICON_BUTTON } from "@/lib/controlClasses";
-import { isAppError } from "@/lib/errors";
-import { commands, events, listenWhileActive } from "@/lib/ipc";
+import { commands, events, IpcError, listenWhileActive, unwrap } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { SaveStatus } from "../autosave/SaveStatus";
 import type { AutosaveStatus } from "../autosave/session";
@@ -58,19 +57,18 @@ let lastRequest: Promise<unknown> = Promise.resolve();
  * window is in or heading to and whether the call started a transition, `null` on failure.
  */
 function requestNativeFullscreen(enter: boolean): Promise<FullscreenReply | null> {
-  const request = lastRequest.then(async (): Promise<FullscreenReply | null> => {
-    try {
-      const result = await commands.windowFocusFullscreen(enter);
-      if (result.status === "ok") {
-        const { fullscreen, transition } = result.data as { fullscreen: boolean; transition?: boolean };
+  const request = lastRequest.then(() =>
+    unwrap(commands.windowFocusFullscreen(enter)).then(
+      (data): FullscreenReply => {
+        const { fullscreen, transition } = data as { fullscreen: boolean; transition?: boolean };
         return { fullscreen, transition: transition ?? false };
-      }
-      console.warn(`window_focus_fullscreen: ${isAppError(result.error) ? result.error.kind : "internal"}`);
-    } catch {
-      console.warn("window_focus_fullscreen: internal");
-    }
-    return null;
-  });
+      },
+      (error: unknown) => {
+        console.warn(`window_focus_fullscreen: ${error instanceof IpcError ? error.error.kind : "internal"}`);
+        return null;
+      },
+    ),
+  );
   lastRequest = request;
   return request;
 }
@@ -80,8 +78,6 @@ function revealCaret(): void {
   const selection = document.getSelection();
   if (!selection || selection.rangeCount === 0) return;
   const range = selection.getRangeAt(0);
-  // jsdom has no layout for ranges.
-  if (typeof range.getBoundingClientRect !== "function") return;
   const rect = range.getBoundingClientRect();
   const element = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
   if (!element || (rect.top === 0 && rect.bottom === 0)) return;

@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import { TextSelection } from "prosemirror-state";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RichTextEditor } from "@/components/editor/RichTextEditor";
 import type { EditorDocument } from "@/components/editor/schema";
 import { createLatencyApi, findView } from "./api";
@@ -13,12 +13,6 @@ const DOC = [
   { ...para("deux"), children: [para("deux bis")] },
   para("trois"),
 ] as unknown as EditorDocument;
-
-beforeAll(() => {
-  Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
-  Range.prototype.getBoundingClientRect = () => new DOMRect();
-});
 
 afterEach(() => vi.unstubAllGlobals());
 

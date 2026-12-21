@@ -26,7 +26,7 @@ export function summarise(samples: readonly number[]): LatencySummary {
 }
 
 /** A hidden window never paints (no animation frames): give up after this long rather than hang. */
-export const PAINT_TIMEOUT_MS = 1000;
+const PAINT_TIMEOUT_MS = 1000;
 
 /**
  * Runs `callback` as a new task. A MessageChannel message is not clamped like a nested `setTimeout(0)` (4 ms) and is

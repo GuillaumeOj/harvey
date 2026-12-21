@@ -269,15 +269,13 @@ export function Toaster() {
 
   return (
     <>
-      {/* `data-focus-mode-keep`: toasts stay live and reachable over the editor focus mode (#53), which inerts the shell. */}
-      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only" data-focus-mode-keep="">
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {/* The same text twice in a row is only spoken again if the node changes. */}
         {announced.text}
         {announced.n % 2 === 0 ? "" : "\u00a0"}
       </div>
       {displayed.length > 0 && (
         <section
-          data-focus-mode-keep=""
           aria-label={t("toast.region", { chord: chordOf("toasts") })}
           // A live region (off: the announcer speaks) is kept out of a modal's aria-hidden lock.
           aria-live="off"
