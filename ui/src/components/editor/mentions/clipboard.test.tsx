@@ -42,6 +42,21 @@ describe("copy and paste", () => {
     ]);
   });
 
+  it("an internal paste with forged chip props is repaired: a bad mention becomes @label, a bad date goes", async () => {
+    const html = await internalHtmlOf([mentionItem("person", ID_A, "Jean"), text(" "), dateItem("2026-11-27")]);
+    const forged = html.replace(ID_A, "not-an-id").replace("2026-11-27", "2026-13-45");
+    const target = setup({ provider: createFakeMentionProvider({}), value: null });
+    const box = await screen.findByRole("textbox", { name: "Note" });
+    act(() => {
+      dispatchTransfer(box, "paste", { "blocknote/html": forged, "text/plain": "a" });
+    });
+    await waitFor(() => expect(target.onChange).toHaveBeenCalled());
+    expect(box.querySelector('[data-chip="mention"]')).toBeNull();
+    expect(box.querySelector('[data-chip="date"]')).toBeNull();
+    expect(chipsOf(target.onChange.mock.calls.at(-1)?.[0])).toEqual([]);
+    expect(box.textContent).toContain("@Jean");
+  });
+
   it("external HTML never creates a chip", async () => {
     const target = setup({ provider: createFakeMentionProvider({}), value: null });
     const box = await screen.findByRole("textbox", { name: "Note" });

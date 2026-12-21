@@ -12,13 +12,26 @@ const ENTITIES: readonly unknown[] = ["person", "company", "matter"];
 const MAX_LABEL_CHARS = 200;
 const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-const isValidDate = (value: unknown): boolean => {
+export const isValidDate = (value: unknown): boolean => {
   const m = typeof value === "string" ? LOCAL_DATE.exec(value) : null;
   // Rust accepts years 0001-9999 only.
   return m !== null && Number(m[1]) >= 1 && isRealDate(Number(m[1]), Number(m[2]), Number(m[3]));
 };
 
-const textOf = (label: unknown): JsonObject[] =>
+/** Whether `props` (id compared lower-cased, like the Rust parser) make a mention Rust accepts. */
+export function isValidMention(props: { entity?: unknown; id?: unknown; label?: unknown }): boolean {
+  const { label } = props;
+  const id = typeof props.id === "string" ? props.id.toLowerCase() : "";
+  return (
+    ENTITIES.includes(props.entity) &&
+    isMentionId(id) &&
+    typeof label === "string" &&
+    label !== "" &&
+    [...label].length <= MAX_LABEL_CHARS
+  );
+}
+
+export const textOf = (label: unknown): JsonObject[] =>
   typeof label === "string" && label !== "" ? [{ type: "text", text: `@${label}`, styles: {} }] : [];
 
 /** `item` as it stays: itself, a replacement run (`@label`), or `null` when it must go. */
@@ -27,15 +40,8 @@ function sanitizeItem(item: unknown): unknown {
   const props = isObject(item.props) ? item.props : {};
   if (item.type === "date") return isValidDate(props.date) ? item : null;
   if (item.type !== "mention") return item;
-  const label = props.label;
   const id = typeof props.id === "string" ? props.id.toLowerCase() : "";
-  const valid =
-    ENTITIES.includes(props.entity) &&
-    isMentionId(id) &&
-    typeof label === "string" &&
-    label !== "" &&
-    [...label].length <= MAX_LABEL_CHARS;
-  if (!valid) return textOf(label);
+  if (!isValidMention(props)) return textOf(props.label);
   return id === props.id ? item : { ...item, props: { ...props, id } };
 }
 

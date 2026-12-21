@@ -2,8 +2,11 @@ import { useBlockNoteEditor } from "@blocknote/react";
 import { NodeSelection } from "prosemirror-state";
 import { useEffect } from "react";
 import { asLocalDate } from "@/lib/format";
+import { harveyFr } from "../locale/fr";
 import type { HarveyEditor } from "../schema";
 import { useDatePicker } from "./DatePickerContext";
+import { longDateLabel } from "./dates";
+import { announce } from "./MentionMenu";
 import { openMention } from "./open-mention";
 import type { MentionEntity } from "./provider";
 
@@ -42,7 +45,10 @@ export function ChipKeyboard() {
         picker.open({
           anchor: chip,
           date,
-          onPick: (next) => editor.transact((tr) => tr.setNodeMarkup(from, undefined, { ...node.attrs, date: next })),
+          onPick: (next) => {
+            editor.transact((tr) => tr.setNodeMarkup(from, undefined, { ...node.attrs, date: next }));
+            announce(editor, harveyFr.mentions.announce.dateChanged(longDateLabel(next)));
+          },
           restoreFocus: () => editor.focus(),
         });
       }

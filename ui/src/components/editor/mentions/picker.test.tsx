@@ -117,6 +117,15 @@ describe("DatePickerView", () => {
     expect(onPick).not.toHaveBeenCalled();
   });
 
+  it("the header arrows keep one tabbable day in the new grid", () => {
+    const { grid } = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Mois suivant" }));
+    const tabbable = within(grid)
+      .getAllByRole("gridcell")
+      .filter((cell) => cell.getAttribute("tabindex") === "0");
+    expect(tabbable.map((cell) => cell.getAttribute("data-date"))).toEqual(["2027-01-19"]);
+  });
+
   it("the quick choices pick Aujourd'hui, Demain and Lundi prochain, computed when clicked", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);

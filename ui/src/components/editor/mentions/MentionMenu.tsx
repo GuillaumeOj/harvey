@@ -304,9 +304,15 @@ export function MentionSuggestionMenu() {
         const next = moveActive(current, key, event.key === "ArrowDown" ? 1 : -1);
         if (next !== null) setMoved({ key: next });
       } else if ((event.key === "Enter" || event.key === "Tab") && !event.isComposing) {
-        take();
         const row = current.selectable.find((candidate) => candidate.key === key);
-        if (row) choose(row);
+        if (row) {
+          take();
+          choose(row);
+        } else {
+          // Nothing to pick (loading, no result, error): the menu steps aside with the text kept; the next ↩ is the note's.
+          take();
+          suggestion.closeMenu();
+        }
       } else if (event.key.toLowerCase() === "a" && event.shiftKey && (event.metaKey || event.ctrlKey)) {
         take();
         controller.setIncludeArchived(!controller.getState().includeArchived);
@@ -315,7 +321,7 @@ export function MentionSuggestionMenu() {
     };
     element.addEventListener("keydown", onKeyDown, true);
     return () => element.removeEventListener("keydown", onKeyDown, true);
-  }, [element, controller, editor]);
+  }, [element, controller, editor, suggestion]);
 
   // The active option carries the id BlockNote's wrapper already points `aria-activedescendant` at; keep it in view.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `active` is the trigger

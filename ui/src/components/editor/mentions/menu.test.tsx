@@ -226,11 +226,17 @@ describe("keyboard and insertion", () => {
     );
   });
 
-  it("↩ in « Aucun résultat » does nothing and keeps the text; Échap closes and keeps @query", async () => {
+  it("↩ in « Aucun résultat » closes the menu and keeps the text; Échap closes and keeps @query", async () => {
     const { box } = await open("zzz");
     await waitFor(() => expect(screen.getByText("Aucun résultat")).toBeDefined());
     key(box, "Enter");
+    await waitFor(() => expect(screen.queryByRole("listbox", { name: "Mention", hidden: true })).toBeNull());
     expect(box.textContent).toContain("@zzz");
+  });
+
+  it("Échap closes and keeps @query", async () => {
+    const { box } = await open("zzz");
+    await waitFor(() => expect(screen.getByText("Aucun résultat")).toBeDefined());
     key(box, "Escape");
     await waitFor(() => expect(screen.queryByRole("listbox", { name: "Mention", hidden: true })).toBeNull());
     expect(box.textContent).toContain("@zzz");

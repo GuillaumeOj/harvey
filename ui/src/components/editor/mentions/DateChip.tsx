@@ -11,6 +11,7 @@ import { harveyFr } from "../locale/fr";
 import type { HarveyEditor } from "../schema";
 import { useDatePicker } from "./DatePickerContext";
 import { longDateLabel } from "./dates";
+import { announce } from "./MentionMenu";
 import { useChipSelection } from "./useChipSelection";
 
 export type DateChipProps = {
@@ -37,7 +38,15 @@ export function DateChip({ date, editor, getPos, onChange }: DateChipProps) {
 
   const openPicker = () => {
     if (!editable || !ref.current) return;
-    picker.open({ anchor: ref.current, date: local, onPick: onChange, restoreFocus: () => editor.focus() });
+    picker.open({
+      anchor: ref.current,
+      date: local,
+      onPick: (next) => {
+        onChange(next);
+        announce(editor, harveyFr.mentions.announce.dateChanged(longDateLabel(next)));
+      },
+      restoreFocus: () => editor.focus(),
+    });
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Enter") openPicker();

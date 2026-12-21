@@ -5,6 +5,7 @@
 import { SyntaxHighlightingExtension } from "@blocknote/core/extensions";
 import { createLinkGuard, isValidLinkValue } from "./links";
 import { blockNoteFr } from "./locale/fr";
+import { createChipGuard } from "./mentions/guard";
 import { createPasteGuard, createPasteHandler, type OnSanitised } from "./paste/handler";
 import { createPropGuard } from "./prop-guard";
 import { harveySchema } from "./schema";
@@ -42,6 +43,8 @@ export function createEditorOptions(handlers: EditorOptionsHandlers = {}) {
       createLinkGuard(handlers.onLinkRejected),
       // Props outside their values (a forged `data-variant`, `data-level`) go back to their default.
       createPropGuard(harveySchema.blockSchema),
+      // A mention or date with props Rust refuses (a forged internal paste) becomes `@label` or goes.
+      createChipGuard(),
       // Shiki with the css-variables theme; BlockNote calls this the first time it meets a code block.
       SyntaxHighlightingExtension({
         createHighlighter: () => import("./code-highlighter").then((module) => module.createHarveyHighlighter()),

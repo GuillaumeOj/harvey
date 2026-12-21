@@ -90,6 +90,9 @@ export function DatePickerView({ selected, now, onPick, onClose }: DatePickerVie
     );
     setAnnounced(monthTitle(year, m));
     setMonth({ year, month: m });
+    // The roving tab stop follows the month: a focused day outside the new grid would leave no tabbable day.
+    focusOnRender.current = false;
+    setFocused(addMonths(focused, delta));
   };
 
   const dayLabel = (d: LocalDate) => {
