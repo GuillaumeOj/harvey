@@ -14,7 +14,7 @@ autosave. And we have evidence, in the real WKWebView, that typing in a 50-page 
 
 | Piece | State | What this feature does |
 | --- | --- | --- |
-| `ui/tests/fixtures/long-note-50p.json` + `ui/scripts/gen-long-note.ts` | **exist** (#49, decision 10): seed 29, 1 640 top-level blocks / 2 270 in all, ~26 000 words of generated French, every block type, mentions, dates, links; byte-identical regeneration checked by `ui/tests/long-note.test.ts` | Kept as is. Not regenerated. |
+| `ui/tests/fixtures/long-note-50p.json` + `ui/scripts/gen-long-note.ts` | **exist** (#49, decision 10): seed 29, 1 640 top-level blocks / 2 275 in all (nested included; the spike's 2 270 predates the generator port), ~26 000 words of generated French, every block type, mentions, dates, links; byte-identical regeneration checked by `ui/tests/long-note.test.ts` | Kept as is. Not regenerated. |
 | Rust validation of the fixture | **exists**: `crates/harvey-core/tests/richtext.rs` (`fixture_validates_and_is_byte_identical`, `fixture_validates_within_budget` < 50 ms release) reading `../../ui/tests/fixtures/long-note-50p.json` | Kept. That path is the one #118 (`harvey-bench`) reads: documented, no copy. |
 | `RichTextEditor` variant `document` (#50) | exists; product schema has text + link inline only (`mention` / `date` come with #51, in progress) | Wrapped by `FocusMode`. Until #51 lands, loading the fixture drops its mention/date nodes (load sanitiser); the measurement then covers them automatically when #51 merges. |
 | `useRichTextAutosave`, `SaveStatus` (#52) | exist | Untouched: focus mode never remounts the editor, so the host's autosave keeps running. |
@@ -39,8 +39,12 @@ autosave. And we have evidence, in the real WKWebView, that typing in a 50-page 
    same editor instance and DOM node across enter/exit, and that content typed just before the toggle is still there
    and emitted through `onChange`.
 3. **Shortcut.** `focus_mode` = `⇧⌘↩` (`Shift+Mod+Enter`), registered by each mounted `FocusMode` in **page** scope
-   with `allowInEditable: true`; it toggles. With several `FocusMode` on one page, the one containing the focus (else
-   the first registered) wins. Suspended while a modal is open (registry rule). Shown in the help sheet (group
+   with `allowInEditable: true`; it toggles. The registry runs only the **most recently registered** page handler of an
+   id (`findLast`), so with several `FocusMode` on one page each registers through a small shared list and the handler
+   it gives the registry picks the target: the `FocusMode` containing the focus, else the first mounted. Suspended
+   while a modal is open (registry rule). While focus mode is on, `go.*` and `toggle_sidebar` (global handlers acting on
+   the inert shell) must do nothing; `useModalOpen` cannot do that (it would suspend `focus_mode` itself and `⌘K`), so
+   the registry gains a small suppression hook, `useSuppressedShortcuts(ids)`, used by `FocusMode`. Shown in the help sheet (group
    `page`) and in the entry button's tooltip. No native menu item in this feature (no host page yet; the menu item
    comes with the first page that hosts a long note).
 4. **`Échap` exits** — only when the keystroke was not already used: not during an IME composition (`isComposing`),
@@ -53,7 +57,8 @@ autosave. And we have evidence, in the real WKWebView, that typing in a 50-page 
    `design/ux-notes.md`.
 6. **Accessibility (NFR-07).** Entry button and exit button are real buttons with French labels and the shortcut in
    their accessible description; entering and leaving are announced (« Mode concentration activé » / « … désactivé »,
-   final copy by ux) through the editor's announcer; reading column width in `ch`/`rem` so text size scales the measure;
+   final copy by ux) through the editor's announcer (private to `RichTextEditor` today: it
+   exposes an `announce` callback, e.g. through its ref, for `FocusMode`); reading column width in `ch`/`rem` so text size scales the measure;
    visible focus ring; contrast in light and dark.
 7. **Status placement.** The host passes its save status to `FocusMode`, not to the editor: `FocusMode` shows it next
    to the entry button normally and in the top bar in focus mode (one element, one live region, never two).
@@ -64,7 +69,8 @@ autosave. And we have evidence, in the real WKWebView, that typing in a 50-page 
    `ui/e2e-pages`, and the release verify step asserts the page is absent. The spec reaches it by navigating the main
    window to the page (same app origin, allowed by the navigation lock-down).
 9. **Latency measurement.** `e2e/specs/editor-latency.e2e.ts`: load the page, enter focus mode, wait for the fixture to
-   render, then type 200 characters (French, accents included, through WebDriver key input) at the **middle** and at
+   render **and for the native full-screen transition to settle** (`focus_fullscreen_changed`, or a timeout when the
+   native call is refused), so the ~0.5 s animation and the resize do not pollute the first samples, then type 200 characters (French, accents included, through WebDriver key input) at the **middle** and at
    the **end** of the document. Per keystroke, in the page: `performance.mark` on `keydown`, end after the next painted
    frame (rAF + task), plus the processing time (as ADR-006). Report p50 / p95 / max per position, frame interval, the
    machine, and write `e2e/artifacts/editor-latency/results.json` (format in `api-contract.md` §3, reused by #118).
@@ -91,7 +97,7 @@ dates (#51); a host page for notes (#77/#78) and its native menu item; regenerat
 | 1 | ux | Focus mode flows, states, copy, timings, a11y; confirm or overturn decision 1 (native full screen). `design/ux-notes.md`. | — |
 | 2 | ui | Hi-fi frames in Harvey.figcraft (light + dark): focus mode, entry button + tooltip, exit and hover-revealed chrome, reduced motion; exports + `design/ui-notes.md`. | 1 |
 | 3 | back | `window_focus_fullscreen` command (main window only, remembers whether it entered full screen), capability, bindings; e2e build: `tauri.e2e.conf.json` → `ui/dist-e2e`, `build:app` script, release verify asserts no `e2e-pages`; CI `e2e` job sets `PERF_BUDGET_FACTOR` and uploads `editor-latency` artifacts; doc of the fixture path for #118. | — |
-| 4 | front | `FocusMode` + entry button + top bar, `focus_mode` shortcut, `Échap`, announcements; e2e page, promoted latency instrument, `editor-latency.e2e.ts`; vitest (toggle, shortcut scoping, `Échap` rules, content/undo/autosave preserved, fixture smoke), coverage ≥ 90 %; `docs/performance.md` section. | 2, 3 |
+| 4 | front | `FocusMode` + entry button + top bar, `focus_mode` shortcut, `useSuppressedShortcuts` for `go.*` / `toggle_sidebar`, `focus_fullscreen_changed` listener (top bar layout), `formatChord` `Enter` → `↩`, `Échap`, announcements; e2e page, promoted latency instrument, `editor-latency.e2e.ts`; vitest (toggle, shortcut scoping, `Échap` rules, content/undo/autosave preserved, fixture smoke), coverage ≥ 90 %; `docs/performance.md` section. | 2, 3 |
 
 The user (or lead, on the reference MacBook Air M1) runs `bun run --cwd e2e test -- --spec specs/editor-latency.e2e.ts`
 before the PR; the p95 goes in the PR body.
