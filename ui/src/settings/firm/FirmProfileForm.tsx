@@ -115,6 +115,8 @@ interface FieldHandlers {
   onEdit: (field: FirmField) => void;
   onCommit: (field: FirmField) => void;
   onRevert: (field: FirmField) => boolean;
+  /** The field that has focus, or `null` once it loses it. */
+  onFocusChange: (field: FirmField | null) => void;
 }
 
 function FeedbackSlot({ state }: { state: Feedback | undefined }) {
@@ -207,6 +209,7 @@ function FirmControl({ field, handlers, conflict }: { field: FirmField; handlers
   };
 
   const onBlur = () => {
+    handlers.onFocusChange(null);
     const formatted = reformat(field, rhf.value);
     if (formatted !== rhf.value) rhf.onChange(formatted);
     rhf.onBlur();
@@ -222,6 +225,7 @@ function FirmControl({ field, handlers, conflict }: { field: FirmField; handlers
     autoComplete: "off",
     spellCheck: isIdentifier(field) ? false : undefined,
     onKeyDown,
+    onFocus: () => handlers.onFocusChange(field),
     onBlur,
     className: cn(
       WIDTH[field],
@@ -399,6 +403,8 @@ export function FirmProfileForm({
   const profileRef = useRef(profile);
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
+  /** The field being edited: a section switch by shortcut unmounts it with no blur, so the unmount saves it. */
+  const focused = useRef<FirmField | null>(null);
   const debounces = useRef<Partial<Record<FirmField, ReturnType<typeof setTimeout>>>>({});
   const feedbackTimers = useRef<Partial<Record<FirmField, ReturnType<typeof setTimeout>[]>>>({});
 
@@ -576,16 +582,31 @@ export function FirmProfileForm({
     mapAppErrorToForm(serverError, form);
   }, [serverError, clearErrors, form]);
 
-  // Leaving the section saves what waits for its debounce (a section switch by shortcut has no blur).
+  // Leaving the section saves what waits for its debounce, and the focused field as its blur would (a section switch
+  // by shortcut has no blur; an identifier has no debounce).
   useEffect(
     () => () => {
-      for (const f of FIRM_FIELDS) if (debounces.current[f] !== undefined) commitRef.current(f);
+      const editing = focused.current;
+      for (const f of FIRM_FIELDS) if (debounces.current[f] !== undefined || f === editing) commitRef.current(f);
       for (const timers of Object.values(feedbackTimers.current)) for (const timer of timers ?? []) clearTimeout(timer);
     },
     [],
   );
 
-  const handlers: FieldHandlers = { variant, disabled, notes, feedback, onEdit, onCommit: commit, onRevert };
+  const onFocusChange = (field: FirmField | null) => {
+    focused.current = field;
+  };
+
+  const handlers: FieldHandlers = {
+    variant,
+    disabled,
+    notes,
+    feedback,
+    onEdit,
+    onCommit: commit,
+    onRevert,
+    onFocusChange,
+  };
   const text = (field: FirmField) => <FirmTextField field={field} handlers={handlers} />;
 
   return (

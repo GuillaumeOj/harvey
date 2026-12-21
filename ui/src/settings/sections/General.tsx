@@ -42,7 +42,10 @@ function GeneralSkeleton() {
 /** Settings › Général: the firm's identity, autosaved field by field (spec decisions 7–9). */
 export function General() {
   const maintenance = useMaintenanceContext();
-  const query = useFirmProfile({ throwOnError: showsErrorBlock });
+  // Only a first read failure shows the error block: a failed refetch keeps the form, and what the user typed in it.
+  const query = useFirmProfile({
+    throwOnError: (error, q) => showsErrorBlock(error) && q.state.data === undefined,
+  });
   const save = useSaveFirmProfile();
   useReportMaintenanceRead(query.error);
   const { markActive } = maintenance;

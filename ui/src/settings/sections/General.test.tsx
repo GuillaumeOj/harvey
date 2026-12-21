@@ -314,6 +314,15 @@ describe("Général: autosave", () => {
     view.unmount();
     await waitFor(() => expect(updates[0]?.patch).toEqual({ city: "Lyon" }));
   });
+
+  it("saves the focused identifier when the section unmounts with no blur", async () => {
+    const view = renderGeneral();
+    await ready();
+    act(() => field("SIREN").focus());
+    typeInto("SIREN", "552081317");
+    view.unmount();
+    await waitFor(() => expect(updates[0]?.patch).toEqual({ siren: "552081317" }));
+  });
 });
 
 describe("Général: identifiers saved together", () => {
@@ -473,6 +482,22 @@ describe("Général: freshness", () => {
     await act(() => events.entityChanged.emit({ entity: "firm_profile", ids: ["firm"], source: "app" }));
     await waitFor(() => expect(gets).toBeGreaterThan(before));
     await waitFor(() => expect(field("Ville")).toHaveValue("Lyon"));
+    expect(field("SIREN")).toHaveValue("552081317");
+  });
+  it("keeps the form and the typed value when a refetch fails", async () => {
+    const { client } = renderGeneral();
+    await ready();
+    typeInto("SIREN", "552081317");
+    mockIPC((cmd) => {
+      if (cmd === "firm_profile_get") {
+        gets += 1;
+        throw { kind: "storage" };
+      }
+    });
+    const before = gets;
+    await act(() => client.invalidateQueries({ queryKey: ["firm_profile"] }));
+    await waitFor(() => expect(gets).toBeGreaterThan(before));
+    expect(screen.queryByText("Impossible d’afficher cette section")).toBeNull();
     expect(field("SIREN")).toHaveValue("552081317");
   });
 });

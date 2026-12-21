@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type Query, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import type {
   FirmProfile_Serialize as FirmProfile,
@@ -10,7 +10,9 @@ import { commands, IpcError, unwrap } from "@/lib/ipc";
 export const firmProfileQueryKey = ["firm_profile"] as const;
 
 /** Reads the firm profile. */
-export function useFirmProfile(options: { throwOnError?: (error: IpcError) => boolean } = {}) {
+export function useFirmProfile(
+  options: { throwOnError?: (error: IpcError, query: Query<FirmProfile, IpcError>) => boolean } = {},
+) {
   return useQuery<FirmProfile, IpcError>({
     queryKey: firmProfileQueryKey,
     queryFn: () => unwrap(commands.firmProfileGet()),
@@ -22,7 +24,9 @@ export function useFirmProfile(options: { throwOnError?: (error: IpcError) => bo
  * Saves a patch of the firm profile. Saves run one at a time (one mutation scope): each sends the `updated_at` of the
  * cached profile when it starts, so the next save uses the version the previous one returned and the window never
  * conflicts with itself. The response replaces the cache. A `Conflict` (another window wrote meanwhile) refetches the
- * profile, so the next save goes against the fresh version.
+ * profile, so the next save goes against the fresh version. A refetch still in flight when a save returns (an
+ * `entity_changed` of the previous save) is cancelled first: it may have read the row before this save, and would put
+ * the older version back in the cache.
  */
 export function useSaveFirmProfile(): (patch: FirmProfilePatch) => Promise<FirmProfile> {
   const client = useQueryClient();
@@ -34,7 +38,10 @@ export function useSaveFirmProfile(): (patch: FirmProfilePatch) => Promise<FirmP
       if (!current) throw new IpcError({ kind: "internal" });
       return unwrap(commands.firmProfileUpdate(patch, current.updated_at));
     },
-    onSuccess: (profile) => client.setQueryData(firmProfileQueryKey, profile),
+    onSuccess: async (profile) => {
+      await client.cancelQueries({ queryKey: firmProfileQueryKey });
+      client.setQueryData(firmProfileQueryKey, profile);
+    },
     onError: (error) => {
       if (error.error.kind === "conflict") void client.invalidateQueries({ queryKey: firmProfileQueryKey });
     },
