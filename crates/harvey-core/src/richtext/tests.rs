@@ -256,7 +256,7 @@ fn code_blocks_lose_their_styles_and_keep_newlines() {
 
 #[test]
 fn mentions_are_checked() {
-    let id = "0B7E5C1A-0000-4000-8000-000000000001";
+    let id = "0B7E5C1A-0000-7000-8000-000000000001";
     let mention = |props: Value| para(&json!([{ "type": "mention", "props": props }]));
     let good = ok(&mention(
         json!({ "entity": "person", "id": id, "label": "Camille\nFictive" }),
@@ -270,7 +270,8 @@ fn mentions_are_checked() {
     for props in [
         json!({ "entity": "user", "id": id, "label": "x" }),
         json!({ "entity": "person", "id": "not-a-uuid", "label": "x" }),
-        json!({ "entity": "person", "id": "0b7e5c1a-0000-4000-8000-00000000000g", "label": "x" }),
+        json!({ "entity": "person", "id": "0b7e5c1a-0000-4000-8000-000000000001", "label": "x" }),
+        json!({ "entity": "person", "id": "0b7e5c1a-0000-7000-8000-00000000000g", "label": "x" }),
         json!({ "entity": "person", "id": id, "label": "" }),
         json!({ "entity": "person", "id": id, "label": "\u{1}" }),
         json!({ "entity": "person", "id": id, "label": "é".repeat(201) }),
@@ -659,7 +660,7 @@ fn append_drops_trailing_blanks_and_reassigns_colliding_ids() {
 #[test]
 fn markdown_in() {
     let md = "# Un\n\n#### Quatre\n\nTexte **gras** _ital_ ~~barré~~ `code` [lien](https://a.test) [mal](javascript:x) \
-              [@Camille](harvey://person/0b7e5c1a-0000-4000-8000-000000000001) ![alt](https://a.test/i.png) <b>html</b>\n\
+              [@Camille](harvey://person/0b7e5c1a-0000-7000-8000-000000000001) ![alt](https://a.test/i.png) <b>html</b>\n\
               ligne\\\nsuite\n\n- a\n  - b\n\n  para\n- [x] fait\n- [ ] à faire\n\n3. trois\n4. quatre\n\n\
               > cite un\n>\n> cite deux\n\n> [!WARNING]\n> attention\n> - liste\n\n```Rust extra\nfn x() {}\n```\n\n    indenté\n\n\
               | h1 | h2 |\n| --- | --- |\n| a | b | c |\n| d |\n\n---\n\n<div>bloc html</div>\n";
@@ -872,7 +873,7 @@ fn markdown_writes_mentions_dates_and_toggles() {
     let doc = ok(&json!([
         { "type": "toggleListItem", "content": [text("replié")], "children": [{ "type": "paragraph", "content": [text("dedans")] }] },
         { "type": "paragraph", "content": [
-            { "type": "mention", "props": { "entity": "matter", "id": "0b7e5c1a-0000-4000-8000-000000000015", "label": "A [b]" } },
+            { "type": "mention", "props": { "entity": "matter", "id": "0b7e5c1a-0000-7000-8000-000000000015", "label": "A [b]" } },
             text(" le "),
             { "type": "date", "props": { "date": "2027-03-12" } },
             { "type": "text", "text": " souligné", "styles": { "underline": true, "textColor": "red" } }
@@ -881,7 +882,7 @@ fn markdown_writes_mentions_dates_and_toggles() {
     ]));
     assert_eq!(
         doc.to_markdown(),
-        "- replié\n\n  dedans\n\n[@A \\[b\\]](harvey://matter/0b7e5c1a-0000-4000-8000-000000000015) le 12/03/2027 souligné\n\n> enfant\n"
+        "- replié\n\n  dedans\n\n[@A \\[b\\]](harvey://matter/0b7e5c1a-0000-7000-8000-000000000015) le 12/03/2027 souligné\n\n> enfant\n"
     );
     assert_eq!(RichText::empty().to_markdown(), "");
 }
@@ -893,7 +894,7 @@ fn debug_prints_counts_only() {
         { "type": "paragraph", "content": [
             text(marker),
             { "type": "link", "href": format!("https://{marker}.test"), "content": [text(marker)] },
-            { "type": "mention", "props": { "entity": "person", "id": "0b7e5c1a-0000-4000-8000-000000000001", "label": marker } },
+            { "type": "mention", "props": { "entity": "person", "id": "0b7e5c1a-0000-7000-8000-000000000001", "label": marker } },
             { "type": "date", "props": { "date": "2027-01-01" } }
         ] },
         { "type": "codeBlock", "props": { "language": "secret-marker" }, "content": [text(marker)] },

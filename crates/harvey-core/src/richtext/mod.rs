@@ -11,6 +11,7 @@
 //! The TypeScript mirror is `ui/src/lib/richtext/document.ts`: `cargo test -p harvey-core export_richtext_types`.
 
 mod markdown;
+mod mentions;
 mod model;
 mod normalise;
 mod parse;
@@ -19,6 +20,10 @@ mod text;
 use std::collections::HashSet;
 use std::fmt;
 
+pub use mentions::{
+    DELETED_MENTION_LABEL, MAX_RESOLVE_TARGETS, MentionFuture, MentionLabel, MentionRegistry,
+    MentionResolver, MentionSource, MentionTarget, Resolution, mentions,
+};
 pub use model::{
     Block, BlockKind, CalloutProps, CalloutVariant, CheckListItemProps, CodeBlockProps, Colour,
     DateProps, DividerProps, Document, HeadingProps, InlineContent, Link, LinkText, MentionEntity,

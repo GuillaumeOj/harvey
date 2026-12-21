@@ -99,23 +99,26 @@ function sanitizeInline(content: readonly unknown[]): readonly unknown[] {
   return changed ? out : content;
 }
 
+/** Rewrites inline content: returns the same array when nothing changed. */
+export type InlineMapper = (content: readonly unknown[]) => readonly unknown[];
+
 /** A table cell is either inline content or `{ type: "tableCell", content, … }`. */
-function sanitizeCell(cell: unknown): unknown {
-  if (Array.isArray(cell)) return sanitizeInline(cell);
+function mapCell(cell: unknown, map: InlineMapper): unknown {
+  if (Array.isArray(cell)) return map(cell);
   if (isObject(cell) && Array.isArray(cell.content)) {
-    const content = sanitizeInline(cell.content);
+    const content = map(cell.content);
     return content === cell.content ? cell : { ...cell, content };
   }
   return cell;
 }
 
-function sanitizeContent(content: unknown): unknown {
-  if (Array.isArray(content)) return sanitizeInline(content);
+function mapContent(content: unknown, map: InlineMapper): unknown {
+  if (Array.isArray(content)) return map(content);
   if (isObject(content) && content.type === "tableContent" && Array.isArray(content.rows)) {
     let changed = false;
     const rows = content.rows.map((row: unknown) => {
       if (!isObject(row) || !Array.isArray(row.cells)) return row;
-      const cells = row.cells.map(sanitizeCell);
+      const cells = row.cells.map((cell: unknown) => mapCell(cell, map));
       if (cells.every((cell, i) => cell === (row.cells as unknown[])[i])) return row;
       changed = true;
       return { ...row, cells };
@@ -125,21 +128,26 @@ function sanitizeContent(content: unknown): unknown {
   return content;
 }
 
-function sanitizeBlock<T>(block: T): T {
+function mapBlock<T>(block: T, map: InlineMapper): T {
   if (!isObject(block)) return block;
-  const content = "content" in block ? sanitizeContent(block.content) : block.content;
-  const children = Array.isArray(block.children) ? sanitizeDocumentLinks(block.children) : block.children;
+  const content = "content" in block ? mapContent(block.content, map) : block.content;
+  const children = Array.isArray(block.children) ? mapDocumentInline(block.children, map) : block.children;
   if (content === block.content && children === block.children) return block;
   return { ...block, content, children } as T;
 }
 
 /**
- * Returns `doc` with every link whose href fails `isAllowedHref` turned into its text, in block content, table cells
- * and children. Pure; returns the same array when nothing had to change, so callers can tell a no-op cheaply.
+ * `doc` with `map` applied to every inline content array (block content, table cells, children). Pure; returns the
+ * same array when nothing changed, so callers can tell a no-op cheaply.
  */
-export function sanitizeDocumentLinks<T>(doc: readonly T[]): T[] {
-  const out = doc.map(sanitizeBlock);
+export function mapDocumentInline<T>(doc: readonly T[], map: InlineMapper): T[] {
+  const out = doc.map((block) => mapBlock(block, map));
   return out.every((block, i) => block === doc[i]) ? (doc as T[]) : out;
+}
+
+/** Returns `doc` with every link whose href fails `isAllowedHref` turned into its text, in block content, table cells and children. */
+export function sanitizeDocumentLinks<T>(doc: readonly T[]): T[] {
+  return mapDocumentInline(doc, sanitizeInline);
 }
 
 // --- Transactions: the API guard --------------------------------------------------------------------------------

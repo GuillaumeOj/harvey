@@ -170,7 +170,7 @@ export type MentionEntity = "person" | "company" | "matter";
 export type MentionProps = {
 	/**  The entity type. */
 	entity: MentionEntity,
-	/**  The entity id, a UUID in lower-case hyphenated text. */
+	/**  The entity id, a UUIDv7 in lower-case hyphenated text. */
 	id: string,
 	/**  The label shown, 1–200 chars. */
 	label: string,

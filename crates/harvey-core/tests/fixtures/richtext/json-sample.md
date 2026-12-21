@@ -1,6 +1,6 @@
 # Note de dossier — exemple
 
-Texte **gras**, *italique*, souligné, ~~barré~~, `code`, couleur et [un lien](https://exemple.test/dossier). Avec [@Camille Fictive](harvey://person/0b7e5c1a-0000-4000-8000-000000000001), [@Société Alpha Fictive](harvey://company/0b7e5c1a-0000-4000-8000-00000000000b) et [@Lambert c/ Orpheline](harvey://matter/0b7e5c1a-0000-4000-8000-000000000015), audience le 12/03/2027.
+Texte **gras**, *italique*, souligné, ~~barré~~, `code`, couleur et [un lien](https://exemple.test/dossier). Avec [@Camille Fictive](harvey://person/0b7e5c1a-0000-7000-8000-000000000001), [@Société Alpha Fictive](harvey://company/0b7e5c1a-0000-7000-8000-00000000000b) et [@Lambert c/ Orpheline](harvey://matter/0b7e5c1a-0000-7000-8000-000000000015), audience le 12/03/2027.
 
 ## Listes
 

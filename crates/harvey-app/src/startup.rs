@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use harvey_core::migrate::{self, NoopHooks};
 use harvey_core::reference::ReferenceService;
+use harvey_core::richtext::MentionRegistry;
 use harvey_core::settings::{REGISTRY, SettingsService};
 use harvey_core::{Actor, Clock, Ctx, Db, SystemClock};
 use harvey_db::{
@@ -73,6 +74,7 @@ pub struct AppState {
     clock: Arc<dyn Clock>,
     feed: ChangeFeed,
     settings: SettingsService,
+    mentions: Arc<MentionRegistry>,
 }
 
 impl AppState {
@@ -94,6 +96,11 @@ impl AppState {
     /// The typed settings: `Shared` ones in the database, `Device` ones in `local.json`.
     pub fn settings(&self) -> &SettingsService {
         &self.settings
+    }
+
+    /// The mention sources (#51). Empty until the entity issues register theirs in [`mention_registry`].
+    pub fn mentions(&self) -> &Arc<MentionRegistry> {
+        &self.mentions
     }
 }
 
@@ -134,6 +141,14 @@ impl Startup {
     pub async fn services(&self) -> Result<&AppState, AppError> {
         self.result.wait().await.as_ref().map_err(Clone::clone)
     }
+}
+
+/// The mention sources (#51). Each entity issue adds one line here, next to its repository:
+/// `registry.register(Arc::new(PersonMentionSource));` (a second source for one entity panics at startup).
+fn mention_registry() -> Arc<MentionRegistry> {
+    #[allow(unused_mut, reason = "the entity issues register their sources here")]
+    let mut registry = MentionRegistry::default();
+    Arc::new(registry)
 }
 
 /// Opens the database in the App role, migrates it, builds the settings service over the `local_settings` file and
@@ -202,6 +217,7 @@ where
         .await
         .map_err(startup)?;
     Ok(AppState {
+        mentions: mention_registry(),
         db,
         managed,
         clock,

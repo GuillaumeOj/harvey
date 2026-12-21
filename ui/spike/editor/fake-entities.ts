@@ -3,7 +3,8 @@ export type MentionEntity = "person" | "company" | "matter";
 
 export type FakeEntity = { entity: MentionEntity; id: string; label: string };
 
-const id = (n: number) => `0b7e5c1a-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+// UUIDv7 text: `mention_resolve` and the Rust parser accept no other version.
+const id = (n: number) => `0b7e5c1a-0000-7000-8000-${n.toString(16).padStart(12, "0")}`;
 
 export const FAKE_ENTITIES: readonly FakeEntity[] = [
   { entity: "person", id: id(1), label: "Camille Fictive" },

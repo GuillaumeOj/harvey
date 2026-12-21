@@ -29,8 +29,8 @@ describe("harveySchema", () => {
     }
   });
 
-  it("has text and link inline content only, and BlockNote's styles", () => {
-    expect(Object.keys(harveySchema.inlineContentSchema).sort()).toEqual(["link", "text"]);
+  it("has text, link, mention and date inline content, and BlockNote's styles", () => {
+    expect(Object.keys(harveySchema.inlineContentSchema).sort()).toEqual(["date", "link", "mention", "text"]);
     expect(Object.keys(harveySchema.styleSchema).sort()).toEqual(
       ["backgroundColor", "bold", "code", "italic", "strike", "textColor", "underline"].sort(),
     );

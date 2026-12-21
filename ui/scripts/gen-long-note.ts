@@ -7,7 +7,8 @@
  * is stale. Outside the coverage scope like the spike folder (dev tooling, never shipped).
  *
  * Block ids are random v4 UUIDs in BlockNote: they are replaced by ids drawn from a seeded random, so two runs give
- * identical bytes. Every other field stays exactly as the editor writes it.
+ * identical bytes. Mention ids are canonical UUIDv7 (the Rust parser refuses anything else): the spike's seeded
+ * entity ids are v4-shaped, so their version nibble becomes 7. Every other field stays exactly as the editor writes it.
  */
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -39,6 +40,20 @@ function reassignIds(blocks: Node[], random: () => number, seen = new Set<string
   }
 }
 
+/** Sets the version nibble of every mention id (anywhere in `node`) to 7: the id stays unique and deterministic. */
+function mentionIdsToV7(node: unknown): void {
+  if (Array.isArray(node)) {
+    for (const item of node) mentionIdsToV7(item);
+  } else if (node !== null && typeof node === "object") {
+    const record = node as Record<string, unknown>;
+    const props = record.props as { id?: unknown } | undefined;
+    if (record.type === "mention" && typeof props?.id === "string") {
+      props.id = `${props.id.slice(0, 14)}7${props.id.slice(15)}`;
+    }
+    for (const value of Object.values(record)) mentionIdsToV7(value);
+  }
+}
+
 /** The fixture's compact JSON, trailing newline included. */
 export function buildLongNoteJson(): string {
   const { blocks } = generateFixture();
@@ -46,6 +61,7 @@ export function buildLongNoteJson(): string {
   const document = structuredClone(editor.document) as Node[];
   // A separate stream, so the ids never shift the generated content.
   reassignIds(document, seededRandom(FIXTURE_SEED ^ 0x5eed1d));
+  mentionIdsToV7(document);
   return `${JSON.stringify(document)}\n`;
 }
 

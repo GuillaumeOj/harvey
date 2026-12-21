@@ -1,7 +1,8 @@
 /**
  * What a `value` becomes before it is editor content (spec §3.9, ADR-006 review finding): the editor never throws on
  * stored content, whatever the API guarantees.
- * - refused links turn into text;
+ * - refused links turn into text; an invalid mention (unknown entity, id not a canonical UUIDv7, empty label) turns into
+ *   the text `@label`, an invalid date is dropped (`mentions/sanitise.ts`);
  * - a block prop outside its allowed values (an unknown code language, a `variant: "pirate"`, `level: 9`) goes back to
  *   its default, and a prop the block does not have is dropped;
  * - a block whose type is not in the schema (a later version's block, a hand-edited row) becomes a paragraph when it
@@ -11,6 +12,7 @@
  * logs). The transaction guards enforce the same rules on everything the user or the API does afterwards.
  */
 import { isObject, type JsonObject, sanitizeDocumentLinks } from "./links";
+import { sanitizeDocumentMentions } from "./mentions/sanitise";
 import { harveySchema } from "./schema";
 
 type PropSpec = { default?: unknown; values?: readonly unknown[] };
@@ -83,5 +85,5 @@ function normaliseBlock(block: unknown): unknown {
 }
 
 export function sanitizeLoadedDocument<T>(doc: readonly T[]): T[] {
-  return normaliseList(sanitizeDocumentLinks(doc)) as T[];
+  return normaliseList(sanitizeDocumentMentions(sanitizeDocumentLinks(doc))) as T[];
 }

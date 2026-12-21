@@ -243,6 +243,49 @@ export const harveyFr = {
       copyFailed: "Impossible de copier la version.",
     },
   },
+  /** `@` mentions and dates (#51, ux-notes). */
+  mentions: {
+    menuLabel: "Mention",
+    hint: "Tapez un nom, une société ou un dossier…",
+    noResult: "Aucun résultat",
+    unavailable: "Recherche indisponible",
+    loading: "Recherche en cours…",
+    includeArchived: "Inclure les archivés",
+    archivedWord: "archivé",
+    archivedToggleHint: "⌘⇧A",
+    types: { person: "Personne", company: "Société", matter: "Dossier" },
+    deleted: "élément supprimé",
+    /** Accessible name of a mention chip: « Jean Dupont, Personne ». */
+    chipName: (label: string, type: string, archived: boolean) => `${label}, ${type}${archived ? ", archivé" : ""}`,
+    chipTooltip: (type: string, archived: boolean) => (archived ? `${type} · archivé` : type),
+    /** Accessible name of a menu option: « Jean Dupont, Personne, 1 sur 5 ». */
+    option: (label: string, type: string, archived: boolean, index: number, total: number) =>
+      `${label}, ${type}${archived ? ", archivé" : ""}, ${index} sur ${total}`,
+    dateOption: (label: string, longDate: string | null, index: number, total: number) =>
+      `${label}${longDate ? `, ${longDate}` : ""}, Date, ${index} sur ${total}`,
+    picker: {
+      label: "Choisir une date",
+      previousMonth: "Mois précédent",
+      nextMonth: "Mois suivant",
+      today: "Aujourd'hui",
+      tomorrow: "Demain",
+      nextMonday: "Lundi prochain",
+      todayDay: (longDate: string) => `aujourd'hui, ${longDate}`,
+      selectedDay: (longDate: string) => `${longDate}, sélectionné`,
+      chipButton: (longDate: string) => `${longDate}, sélecteur de date`,
+    },
+    announce: {
+      open: (count: number) => `Mention, ${count} suggestion${count > 1 ? "s" : ""}`,
+      results: (count: number) => `${count} résultat${count > 1 ? "s" : ""}`,
+      unavailable: (group: string) => `Recherche indisponible : ${group}`,
+      archivedOn: "Archivés inclus",
+      archivedOff: "Archivés exclus",
+      mentionInserted: (label: string) => `Mention insérée : ${label}`,
+      dateInserted: (longDate: string) => `Date insérée : ${longDate}`,
+      dateChanged: (longDate: string) => `Date modifiée : ${longDate}`,
+      month: (title: string) => title,
+    },
+  },
   announcements: {
     noResults: "Aucun résultat",
     blockMoved: (position: number, total: number) => `Bloc déplacé, position ${position} sur ${total}`,

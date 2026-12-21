@@ -34,14 +34,16 @@ import { LinkPopover } from "./LinkPopover";
 import { useLiveRegion } from "./live-region";
 import { sanitizeLoadedDocument } from "./load";
 import { blockNoteFr, harveyFr, pasteNoticeText } from "./locale/fr";
+import { ChipKeyboard } from "./mentions/ChipKeyboard";
+import { DatePickerProvider } from "./mentions/DatePicker";
+import { MENTION_MENU_PLACEHOLDER, MentionSuggestionMenu } from "./mentions/MentionMenu";
+import { canOpenMentionMenu } from "./mentions/menu-open";
 import { PasteNotice } from "./PasteNotice";
 import { HarveySideMenu } from "./SideMenu";
 import { SlashMenu, type SlashMenuItem, withCalloutIcon } from "./SlashMenu";
 import type { EditorDocument, HarveyBlock, HarveyEditor, HarveyPartialBlock } from "./schema";
 import { editorScopeProps, isKey, markEditorPortal } from "./shortcut-scope";
 import { filterSlashMenuItems, getSlashMenuItems } from "./slash-menu";
-
-export type MentionSearch = (query: string, types: ("person" | "company" | "matter")[]) => Promise<unknown[]>;
 
 /**
  * What a `ref` on the editor exposes: `focus` for react-hook-form's `shouldFocusError` (`field.ref`), and the two
@@ -80,8 +82,6 @@ export type RichTextEditorProps = {
   ariaLabelledBy?: string;
   ariaDescribedBy?: string;
   ariaInvalid?: boolean;
-  /** The #51 slot: accepted, unused here. */
-  onMentionSearch?: MentionSearch;
   onBlur?: () => void;
   /**
    * The autosave status (#52, `SaveStatus`): compact, right-aligned in the row under the frame, next to the paste
@@ -317,7 +317,11 @@ function RichTextEditorInner(props: RichTextEditorProps) {
     const isOwn = (target: EventTarget | null) => {
       if (!(target instanceof Node)) return false;
       const element = target instanceof Element ? target : target.parentElement;
-      return root.contains(target) || (element !== null && editor.isWithinEditor(element));
+      // The date picker is a Radix portal, not one of BlockNote's.
+      return (
+        root.contains(target) ||
+        (element !== null && (editor.isWithinEditor(element) || element.closest(".harvey-picker") !== null))
+      );
     };
     const onFocusOut = (event: FocusEvent) => {
       if (isOwn(event.relatedTarget)) return;
@@ -384,44 +388,62 @@ function RichTextEditorInner(props: RichTextEditorProps) {
     >
       {variant === "document" && noticeSlot}
       {variant === "document" && status !== undefined && <div className="harvey-editor-status-row">{status}</div>}
-      <BlockNoteView
-        editor={editor}
-        editable={editable}
-        slashMenu={false}
-        applyThemedRoot={markEditorPortal}
-        sideMenu={false}
-        formattingToolbar={false}
-        linkToolbar={false}
-        tableHandles={editable}
-        emojiPicker={false}
-        filePanel={false}
-        onChange={handleChange}
-      >
-        {editable && variant === "document" && <SideMenuController sideMenu={HarveySideMenu} />}
-        {editable && <LinkPopover />}
-        {editable && <FormattingToolbarController formattingToolbar={HarveyFormattingToolbar} />}
-        {editable && (
-          <SuggestionMenuController
-            triggerCharacter="/"
-            // Not in a code block (a `/` there is code), and not in a table cell (BlockNote's own rule, which this prop
-            // replaces: the menu inserts blocks, and a cell holds inline content only).
-            shouldOpen={(state) => {
-              const parent = state.selection.$from.parent.type;
-              return parent.name !== "codeBlock" && !parent.isInGroup("tableContent");
-            }}
-            getItems={async (query): Promise<DefaultReactSuggestionItem[]> =>
-              withCalloutIcon(
-                filterSlashMenuItems(
-                  getSlashMenuItems(editor, getDefaultReactSlashMenuItems(editor) as DefaultSuggestionItem[]),
-                  query,
-                ),
-              ) as unknown as DefaultReactSuggestionItem[]
-            }
-            suggestionMenuComponent={SlashMenu}
-            onItemClick={(item) => (item as unknown as SlashMenuItem).onItemClick()}
-          />
-        )}
-      </BlockNoteView>
+      <DatePickerProvider>
+        <BlockNoteView
+          editor={editor}
+          editable={editable}
+          slashMenu={false}
+          applyThemedRoot={markEditorPortal}
+          sideMenu={false}
+          formattingToolbar={false}
+          linkToolbar={false}
+          tableHandles={editable}
+          emojiPicker={false}
+          filePanel={false}
+          onChange={handleChange}
+        >
+          {editable && variant === "document" && <SideMenuController sideMenu={HarveySideMenu} />}
+          <ChipKeyboard />
+          {editable && <LinkPopover />}
+          {editable && <FormattingToolbarController formattingToolbar={HarveyFormattingToolbar} />}
+          {editable && (
+            <SuggestionMenuController
+              triggerCharacter="/"
+              // Not in a code block (a `/` there is code), and not in a table cell (BlockNote's own rule, which this prop
+              // replaces: the menu inserts blocks, and a cell holds inline content only).
+              shouldOpen={(state) => {
+                const parent = state.selection.$from.parent.type;
+                return parent.name !== "codeBlock" && !parent.isInGroup("tableContent");
+              }}
+              getItems={async (query): Promise<DefaultReactSuggestionItem[]> =>
+                withCalloutIcon(
+                  filterSlashMenuItems(
+                    getSlashMenuItems(editor, getDefaultReactSlashMenuItems(editor) as DefaultSuggestionItem[]),
+                    query,
+                  ),
+                ) as unknown as DefaultReactSuggestionItem[]
+              }
+              suggestionMenuComponent={SlashMenu}
+              onItemClick={(item) => (item as unknown as SlashMenuItem).onItemClick()}
+            />
+          )}
+          {editable && (
+            <SuggestionMenuController
+              triggerCharacter="@"
+              // Not in a code block, not in the middle of a word (`a@b.fr`). The menu's real rows live in the component.
+              shouldOpen={(state) => {
+                const { $from } = state.selection;
+                if ($from.parent.type.name === "codeBlock") return false;
+                const before = $from.parent.textBetween(0, $from.parentOffset, undefined, "\ufffc");
+                return canOpenMentionMenu(before);
+              }}
+              getItems={async () => [MENTION_MENU_PLACEHOLDER]}
+              suggestionMenuComponent={MentionSuggestionMenu as never}
+              onItemClick={() => {}}
+            />
+          )}
+        </BlockNoteView>
+      </DatePickerProvider>
       {variant === "compact" && status !== undefined ? (
         <div className="harvey-editor-footer">
           {pasteNotice}

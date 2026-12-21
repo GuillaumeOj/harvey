@@ -569,7 +569,7 @@ impl LinkText {
 }
 
 /// The entity a mention points at.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Type)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, serde::Deserialize, Type)]
 #[serde(rename_all = "lowercase")]
 #[allow(missing_docs)]
 pub enum MentionEntity {
@@ -603,7 +603,7 @@ impl MentionEntity {
 pub struct MentionProps {
     /// The entity type.
     pub entity: MentionEntity,
-    /// The entity id, a UUID in lower-case hyphenated text.
+    /// The entity id, a UUIDv7 in lower-case hyphenated text.
     pub id: String,
     /// The label shown, 1–200 chars.
     pub label: String,
