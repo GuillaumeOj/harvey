@@ -19,13 +19,13 @@ harvey-swift-bridge = { path = "crates/harvey-swift-bridge" }
 paste = "=1.0.15"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
-specta = { version = "=2.0.0-rc.28", features = ["derive", "function"] }
-specta-typescript = "=0.0.15"
+specta = { version = "=2.0.0-rc.29", features = ["derive", "function"] }
+specta-typescript = "=0.0.16"
 # Applies serde attributes to the specta types (harvey-core's `document.ts` export test). Same release tauri-specta uses.
-specta-serde = "=0.0.15"
+specta-serde = "=0.0.16"
 tauri = { version = "=2.12.7", features = ["macos-private-api"] }
 tauri-build = "=2.7.6"
-tauri-specta = "=2.0.0-rc.29"
+tauri-specta = "=2.0.0-rc.30"
 # e2e test build only (harvey-app feature `e2e`, ADR-005): embedded W3C WebDriver server. Exact pin.
 tauri-plugin-wdio-webdriver = "=1.5.1"
 # FFI (harvey-ffi). Exact pins.
