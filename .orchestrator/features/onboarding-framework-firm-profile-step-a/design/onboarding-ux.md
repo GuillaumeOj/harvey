@@ -92,10 +92,17 @@ sit in it, as the shell) is a drag region and holds nothing.
 
 - Steps follow the server's `steps` order; an available step with no registered component is skipped (spec 8).
 - **Retour**: UI-only, shows the previous available step; hidden on the first; a step already completed or skipped
-  shows its form again (profile: the server profile). `⌘[`.
+  shows its form again (profile: the server profile). `⌘[`. Like « Passer cette étape » (D15), leaving a dirty profile
+  form through « Retour » drops the typed values: the button carries the same hint
+  (`onboarding.action.back.dirty`, tooltip on hover and focus + `aria-describedby`) while the form is dirty. `⌘[` from
+  a dirty form behaves the same (no confirm).
+- **Which step shows**: the container keeps its own current-step index, initialised from the server's `current` when it
+  mounts; later refetches (`entity_changed` after a save) update the step data but never move the index, otherwise
+  « Retour » would be undone by the next refetch.
 - **Passer cette étape**: sends `skip`, then moves on; on the last-before-done step it lands on done.
 - **Continuer**: welcome → `complete`; profile → `firm_profile { patch, expected_updated_at }` (an empty patch is valid).
-  While in flight the three buttons are disabled; after 400 ms « Continuer » shows `loader` + « Enregistrement… »
+  While in flight the three buttons are `aria-disabled="true"` and ignore activation (never the `disabled` attribute: a disabled
+  focused button loses focus, which would break « focus stays on the pressed button », §2.4); after 400 ms « Continuer » shows `loader` + « Enregistrement… »
   (spinner stops under reduced motion). The label returns on completion.
 
 ### 2.4 Loading and failures
@@ -309,7 +316,10 @@ appearance (the preference is not stored yet), like the rest of the app.
 keeps its tint and is the more important one on a fresh base), as a section `onboarding_reminder` (order 5) fed by
 `onboarding_state.reminder`. It shows only on the dashboard (the landing page); no other page carries it (D17).
 `front` reads the reminder from `onboarding_state`, not from the dashboard payload (the dashboard's `Option<…>`
-payload sections are not touched).
+payload sections are not touched). **This needs a small change to the #45 framework** (dashboard-ux §11: the `banner`
+region is « one slot » and a section's `select` reads the dashboard payload): the `banner` region must accept several
+sections stacked (8 px apart, `order` sorts them) and a section may source its data from another query. Both are
+listed for `lead` in §14 and are `front`'s to implement in the dashboard module.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────┐
@@ -363,6 +373,7 @@ Keys proposed by `ux`; `front` may adjust a name and updates this page. Plurals 
 | `onboarding.action.back` | Retour |
 | `onboarding.action.skip` | Passer cette étape |
 | `onboarding.action.skip.dirty` | Les informations saisies ne seront pas enregistrées. |
+| `onboarding.action.back.dirty` | Les informations saisies ne seront pas enregistrées. |
 | `onboarding.action.continue` | Continuer |
 | `onboarding.action.finish` | Terminer |
 | `onboarding.action.start` | Commencer |
@@ -529,10 +540,14 @@ Tokens named here: `--fond`, `--surface`, `--bordure`, `--separateur`, `--primai
 
 - **No change to the API**: everything uses `onboarding_state`, `onboarding_complete_step`,
   `onboarding_dismiss_reminder`, `settings_window_open(section)` as in `api-contract.md`.
-- **Done list** is derived client-side: `state = skipped && needs_attention && settings_section != null`.
+- **Done list** is derived client-side: `state = skipped && needs_attention && settings_section != null` (the server
+  already never sets `needs_attention` for `welcome` / `done`; the reminder entries of §9.2 exist only for steps with a
+  section).
 - **New-steps container** filters the server's `steps` to those `pending` at prompt time (§7.2); `done` is already
   completed in that mode.
 - **Reminder host**: a new dashboard banner-region section `onboarding_reminder` fed from `onboarding_state`; the
-  dashboard payload is unchanged.
+  dashboard payload is unchanged. Framework impact (#45 §11): the `banner` region stacks several sections instead of
+  one slot, and a section can take its data from a query other than the dashboard payload; `lead` to confirm before
+  task 4.
 - **#43 §9 and `↩`**: confirmed unchanged (inert in fields); `⌘↩` is the container's addition (D10).
 - **Gate flicker**: the first-run gate must not render the shell before `onboarding_state` resolves (§2.4), or the dashboard flashes under the container.
