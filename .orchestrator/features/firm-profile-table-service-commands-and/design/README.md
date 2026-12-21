@@ -31,7 +31,7 @@ PNG exports are at 2×, and there is one file per frame and theme: `general-NN-<
 | 09b | `general-09b-text-200` | Larger text 200 %: everything stacks, labels and help wrap, and values truncate inside their control. |
 | 10a | `general-10a-onboarding-empty` | Onboarding « Profil du cabinet », empty. |
 | 10b | `general-10b-onboarding-filled` | Onboarding, filled. |
-| 10c | `general-10c-onboarding-errors` | Onboarding after « Continuer »: SIREN invalid and TVA mismatch, with the focus moved to SIREN. |
+| 10c | `general-10c-onboarding-errors` | Design sheet for onboarding after « Continuer »: SIREN invalid and TVA mismatch drawn together, with the focus moved to SIREN. The server returns only the first failure, so the app shows one error at a time (here SIREN invalid first). |
 
 The onboarding frames (D13) have no cards. Each group is a plain heading with a hairline, and the fields save on
 « Continuer » only, so they show no saving/saved feedback. The wizard progress and the Retour / Passer cette étape /
@@ -92,7 +92,9 @@ The spacing steps 1/2/3/4/6/8 are 4/8/12/16/24/32 px. Type uses the brand utilit
 2. **The onboarding h1 is Inter `titre-page`**, not Newsreader. The other shell page titles are Inter `titre-page`,
    and Newsreader is kept for note content.
 3. **At 640 the card interior is 336 px**, so postal code and city stay side by side (the city still has ≥ 160 px).
-   They stack only under a 360 px interior, which in practice means larger text (09a/09b).
+   They stack only when the interior cannot hold postal code + gap + the 160 px city minimum (112 + 12 + 160 =
+   284 px), which in practice means larger text (09a/09b). This replaces the « below 360 px » rule of
+   `general-ux.md` §2, which would stack them at 640.
 4. **The larger-text frames are an approximation**: content laid out at the logical width and scaled ×1.5 / ×2, so
    stroke weights and paddings scale too. At 200 % long labels can break inside a word (« intracommunaut-aire »). In
    the app that is the browser's line breaking: add `hyphens-auto` on labels (with `lang="fr"`).

@@ -265,6 +265,9 @@ re-enable at once. A `Maintenance` error from an update shows the banner and rol
 
 Focus is never moved by a save or an error: it stays on the field the user is in. After a failed blur-save the user
 is already in the next field; the error shows under the failed one and is announced (`role="alert"`).
+`front`: the kit's `mapAppErrorToForm` calls `form.setFocus` on the errored field, so the settings variant must not
+use it as is: resolve the message with `validationMessageKey` and call `setError` only. The onboarding variant (§9)
+does move focus, so it can use it.
 
 ## 8. Accessibility
 
@@ -295,15 +298,17 @@ Mounted by #46 in the main window. `ui` draws only the container needed to place
     24 px between groups. No `--surface` fill. (A wizard step is a page, not a panel.)
   - **No « Enregistré », no autosave, no 600 ms debounce, no « Enregistrement… », no held note, no conflict notice.**
     Values live in the form; `onChange` reports them to #46, which sends one patch on « Continuer ».
-  - **Validation on « Continuer »:** server errors (same catalog) appear under their fields, focus moves to the
-    first invalid field, live region « 2 champs à corriger » (`form.errors_summary`). Fixing a field clears its
-    error. « Passer cette étape » discards nothing and sends nothing.
+  - **Validation on « Continuer »:** the server error (same catalog) appears under its field and focus moves to
+    it. `firm_profile_update` returns only the first failure (`api-contract.md`), so one error shows at a time:
+    the next « Continuer » reveals the next one. The live region still uses `form.errors_summary` (« 1 champ à
+    corriger »). Fixing a field clears its error. « Passer cette étape » discards nothing and sends nothing.
   - The group description of Identifiants stays (it explains the mismatch errors).
   - `Échap` does nothing here (the step has no window to close); `↩` moves nothing and sends nothing (a stray `↩`
     must not skip the step): this is the one place `↩` is inert.
   - Identifiers still display grouped on blur.
 - **Maintenance / loading / error:** owned by #46; the form only needs `disabled` and a skeleton.
-- Frames: empty, filled (same firm as 6.2) and with errors (SIREN invalid + TVA mismatch), light and dark, in a
+- Frames: empty, filled (same firm as 6.2) and with errors (a design sheet: SIREN invalid + TVA mismatch drawn
+  together, though the app shows one at a time), light and dark, in a
   760 × 600 main-window outline.
 
 ## 10. What `ui` draws (summary)
