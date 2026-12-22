@@ -184,8 +184,7 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
                 .register_by_default(state.settings(), &state.ctx())
                 .await;
         } else {
-            // The window may have been closed (hidden) during a long migration: the error must be seen.
-            main_window::show_main_window(&app);
+            main_window::show_startup_error(&app);
         }
     });
 }

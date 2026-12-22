@@ -104,11 +104,35 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Startup failed: the window shows the error, so it must be visible if it was closed during a long migration. Never
+/// builds it: a quick failure comes before `setup` did, and two windows cannot share a label.
+pub(crate) fn show_startup_error<R: Runtime>(app: &AppHandle<R>) {
+    app.state::<HideAfterFullscreen>().cancel();
+    let hidden = app
+        .get_webview_window(MAIN_WINDOW)
+        .is_some_and(|window| !window.is_visible().unwrap_or(true));
+    if hidden {
+        show_main_window(app);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Instant;
 
-    use super::{CloseAction, HideAfterFullscreen, LEAVE_FULLSCREEN, close_action};
+    use tauri::Manager;
+
+    use super::{
+        CloseAction, HideAfterFullscreen, LEAVE_FULLSCREEN, close_action, show_startup_error,
+    };
+
+    #[test]
+    fn a_quick_startup_failure_builds_no_window() {
+        let app = tauri::test::mock_app();
+        app.manage(HideAfterFullscreen::default());
+        show_startup_error(app.handle());
+        assert!(app.webview_windows().is_empty());
+    }
 
     #[test]
     fn closing_hides_and_quits_only_when_startup_failed() {
