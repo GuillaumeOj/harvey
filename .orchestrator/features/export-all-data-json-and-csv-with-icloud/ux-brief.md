@@ -51,9 +51,14 @@ backups as if they already existed.
 
 ## Rules for `ui` (from the user's past reviews)
 
-- Work in the shared `Harvey.figcraft` on Google Drive, on a new page `Settings · Sauvegarde`. Never a repo `.figcraft`.
-  Other teams are editing that file, one of them refactoring it: open it right before editing, check that it has not
-  changed before saving, and touch no page other than yours, except to add a missing master to `Components`.
+- Work in the shared `Harvey.figcraft` on Google Drive, on a new page `Settings · Backup`, in the **Settings window**
+  group between Choice lists and Startup (FR-141 order). Never a repo `.figcraft`. Follow [`docs/design-file.md`](../../../docs/design-file.md):
+  frames in sections, light on the left and dark on the right, named `NN · State · size · light` / `dark`.
+- Register the page as that guide asks: its page table, the Read me page of the file, `GROUPS` in
+  `scripts/check-design-file.ts` and `PAGES` in `scripts/check-design-file.test.ts`. Then run
+  `bun scripts/check-design-file.ts <file>`: your page must add no error.
+- Other teams edit the file: read it again right before saving and save at once. Touch no page other than yours, except
+  Read me (the index line) and `Components` (a missing master).
 - Page and layer names in English, UI copy in French.
 - Reuse the masters of the `Components` page (icons, buttons, rows, dialog) as instances. Icons are Lucide.
 - Use the `Harvey · Couleurs` / `Harvey · Dimensions` variables, never raw values.

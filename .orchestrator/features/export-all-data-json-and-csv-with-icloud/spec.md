@@ -2,7 +2,7 @@
 
 Spec refs: FR-129, NFR-09, NFR-02, §6.4 (layering), §6.10 (no path from the webview), §10 `export_all(format)`.
 Depends on #34 (`harvey-core` skeleton) and #42 (settings window), both merged. The integration branch starts at
-`667f072`. Companion files: [`api-contract.md`](api-contract.md) (commands, event, errors, file formats) and
+`08e3e21`. Companion files: [`api-contract.md`](api-contract.md) (commands, event, errors, file formats) and
 [`ux-brief.md`](ux-brief.md).
 
 ## Goal
@@ -94,10 +94,11 @@ for an explicit confirmation when the destination is in iCloud Drive or in a syn
 | 5 | front | Sauvegarde section, export block, confirmation flow, catalog | 2, 4 (design validated by you first) |
 
 Ownership: `back` owns `crates/**`, `docs/**`, `Cargo.*` and the generated `ui/src/bindings.ts`; `front` owns the rest of
-`ui/**`; `ux` and `ui` write only under this folder's `design/`.
+`ui/**`; `ux` and `ui` write only under this folder's `design/`. One exception: `ui` registers the new design page in
+`docs/design-file.md` and `scripts/check-design-file{,.test}.ts`.
 
-Running in parallel: #62 (`harvey-backup`, `core/backup/`), #47 (commands list, `settings.json`, settings UI) and the
-figcraft file refactor. I bring `main` in before the PR and have the result re-tested.
+Running in parallel: #62 (`harvey-backup`, `core/backup/`) and #47 (commands list, `settings.json`, settings UI). I bring
+`main` in before the PR and have the result re-tested.
 
 ## Acceptance criteria
 
