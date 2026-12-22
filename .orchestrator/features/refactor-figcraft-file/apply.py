@@ -5,7 +5,8 @@
 
 A sha is the SHA-1 that `shasum` prints. Stops without touching the file if one is not the expected one, or if there is
 already a backup of another version. The new bytes go into the existing file, which keeps its identity in Google Drive
-(a rename over it is refused there). That is not atomic: if the write fails, the old bytes are written back.
+(a rename over it is refused there). That is not atomic: if the write fails, the old bytes are written back. If the write
+succeeds but the file then holds something else, somebody may have saved it: it is left as it is.
 """
 
 import hashlib
@@ -28,11 +29,9 @@ def write(file, data):
 
 
 def overwrite(path, data):
-    """Put the bytes in the existing file and read it back."""
+    """Put the bytes in the existing file."""
     with open(path, "r+b") as file:
         write(file, data)
-    if path.read_bytes() != data:
-        raise OSError("the file read back is not the one written")
 
 
 def apply(expected, target, new_sha, source):
@@ -45,7 +44,11 @@ def apply(expected, target, new_sha, source):
         sys.exit(f"apply: {target} is {sha(current)}, not {expected}, nothing done")
     if not backup.exists():
         with open(backup, "xb") as file:
-            write(file, current)
+            try:
+                write(file, current)
+            except BaseException:
+                backup.unlink()  # half a backup would look like a good one, and block the next run
+                raise
     if sha(backup.read_bytes()) != expected:
         sys.exit(f"apply: {backup} is not a copy of {expected}, {target} not touched")
     print(f"backup: {expected}  {backup}")
@@ -61,9 +64,18 @@ def apply(expected, target, new_sha, source):
     except BaseException as error:
         try:
             overwrite(target, current)
+            if target.read_bytes() != current:
+                raise OSError("the file read back is not the one written")
         except BaseException as second:
             sys.exit(f"apply: write failed ({error!r}) AND restore failed ({second!r}): {target} is damaged, use {backup}")
         sys.exit(f"apply: write failed ({error!r}); the old version is back in {target}")
+    try:
+        found = sha(target.read_bytes())
+    except OSError as error:
+        sys.exit(f"apply: {target} was written but cannot be read back ({error!r}): check it, the old version is {backup}")
+    if found != new_sha:
+        sys.exit(f"apply: {target} was written but is now {found}, not {new_sha}: somebody may have saved it, so it is "
+                 f"left as it is. The old version is {backup}")
     print(f"saved:  {new_sha}  {target}")
 
 

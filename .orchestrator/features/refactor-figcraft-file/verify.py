@@ -15,7 +15,9 @@ Shifting only these layers in the original file gives the same PNGs as the reorg
 import collections
 import hashlib
 import json
+import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -158,6 +160,7 @@ def export(cli, path, ids, folder):
     """Export the layers in JOBS processes, each of which loads the file once. Returns {id: hash}."""
     folder.mkdir(parents=True, exist_ok=True)
     source = pathlib.Path(path).resolve()
+    cli = os.path.abspath(shutil.which(cli) or cli)  # the processes run in another folder
 
     def job(n):
         steps = [{"command": "file.export", "params": {"ids": [i], "format": "png", "scale": 1, "path": f"{i}.png"}}
