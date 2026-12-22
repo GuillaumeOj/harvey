@@ -49,8 +49,9 @@ for an explicit confirmation when the destination is in iCloud Drive or in a syn
 9. **CSV dialect**: comma, CRLF, UTF-8 with BOM, RFC 4180 quoting. `NULL` is an empty field and an empty string is `""`,
    so the two stay distinct. Values are never altered, not even those starting with `=`, `+`, `-` or `@`, which a
    spreadsheet may read as formulas: the export must be lossless, and `docs/export-format.md` says so.
-10. **No new crate in `Cargo.lock`.** CSV and the JSON envelope are written by hand over `serde_json`. `base64` and
-    `objc2-app-kit` become direct dependencies at a version Tauri already pulls in.
+10. **No new crate in `Cargo.lock`.** CSV and the JSON envelope are written by hand over `serde_json`. `base64`
+    (0.22.1, already in core through sqlx), `futures-util` and `objc2-app-kit` become direct dependencies at a version
+    already locked.
 
 ### App: `crates/harvey-app/src/export/`
 
