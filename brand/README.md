@@ -4,6 +4,8 @@ Direction: **Bordeaux & Pierre** — oxblood primary, muted sage accent, limesto
 
 The full style guide (voice, colour, type, icons, components, tokens) lives on the **Brand guide** page of the project's figcraft file, where colours are variables (`Harvey · Couleurs`, modes Clair / Sombre) and sizes are `Harvey · Dimensions`. Logo and app icon are not defined yet (dedicated work, spec §8.2).
 
+How the figcraft file is organised, and where new screens and components go: [docs/design-file.md](../docs/design-file.md).
+
 ## Files
 
 | File | What |

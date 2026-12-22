@@ -30,6 +30,7 @@ PAGES = [
     ("Main window", [
         ("APP_SHELL", 1021, "App shell", "Window, sidebar, toolbar, search, shortcuts"),
         ("DASHBOARD", 29467, "Dashboard", "Cards, widgets, page states, onboarding reminder"),
+        ("LINKS", 107839, "Links", "External links and the error toast"),
     ]),
     ("Editor", [
         ("EDITOR_WRITING", 12882, "Editor · Writing", "Compact and document, slash menu, toolbar, links"),
@@ -156,6 +157,15 @@ SECTIONS = {
             (103163, 103263),  # 07b · Reminder · three entries (6-step fixture)
             (103363, 103455),  # 07c · Reminder · stacked under the welcome banner
             (103547, 103700),  # 07d · Reminder · narrow wrap · 1100 × 700 at 150 % (drawn ÷1.5, export
+        ]),
+    ],
+    "LINKS": [
+        ("External link", [
+            (107840, 107963),  # 01 · ExternalLink · states
+            (107904, 108027),  # 02 · ExternalLink · in context
+        ]),
+        ("Error toast", [
+            (107928, 108051),  # 03 · Error toast · refused, malformed, not opened
         ]),
     ],
     "EDITOR_WRITING": [
@@ -446,16 +456,17 @@ CHOICE_LISTS = 60957
 EDITOR = 44723
 ONBOARDING = 97291
 APP_ICON = 1019
-# The Forms section has no master left. Its layer becomes the Archive section, since the frames there are #43's too.
-FORMS, FORMS_TITLE = 46562, 46563
+# Sections named after an issue whose masters and note all go elsewhere: section -> its title. Both layers are removed,
+# the only ones this script removes, and only once the section holds nothing else.
+EMPTIED_SECTIONS = {46562: 46563, 107768: 107769}  # Forms · Général (#43), Links (#48)
 
 # Sections of the Components page, top to bottom: (section id, name, name prefixes).
 MASTER_SECTIONS = [
     (ICONS, "Icons · Lucide", ["Icon /"]),
     (APP_ICON, "App icon", ["Icône Harvey /"]),
     (CONTROLS, "Controls and forms",
-     ["Control /", "Button /", "Checkbox", "Radio", "Icon button", "Keycap", "Form /"]),
-    (MENUS, "Menus, tooltips and pickers", ["Menu /", "Tooltip", "Date picker /"]),
+     ["Control /", "Button /", "Checkbox", "Radio", "Icon button", "Keycap", "Form /", "Link /"]),
+    (MENUS, "Menus, tooltips, toasts and pickers", ["Menu /", "Tooltip", "Toast /", "Date picker /"]),
     (TABLES, "Tables, badges and illustrations", ["Table row", "Status badge", "Illustration /"]),
     (SETTINGS, "Window and settings", ["Window /", "Settings /"]),
     (CHOICE_LISTS, "Choice lists", ["Ref /"]),
@@ -474,10 +485,12 @@ MASTER_ROWS = {
         [(61190, [61211])],
         [(None, [29153])],
         [(None, [46567]), (None, [46604]), (None, [51456]), (None, [46590]), (None, [46595])],
+        [(107771, [107815])],
     ],
     MENUS: [
         [(61212, [61225, 61242]), (None, [46080]), (None, [46114]), (None, [46062]), (None, [46064]), (None, [46068])],
         [(None, [46123]), (None, [46060]), (61243, [61244])],
+        [(107837, [107838])],
     ],
     TABLES: [
         [(None, [19446]), (None, [19537])],
@@ -509,7 +522,7 @@ MASTER_ROWS = {
 # Section id -> title layer, note layers. None: the script writes one.
 HEADERS = {
     APP_ICON: (None, []),
-    CONTROLS: (29098, [29099, 46564]),
+    CONTROLS: (29098, [29099, 46564, 107770]),
     MENUS: (45992, [46136]),
     TABLES: (29465, [29466]),
     SETTINGS: (29198, [29199]),
@@ -529,15 +542,16 @@ NOTE_EDITS = {
             ("« Mentions (#51) · hi-fi »", "« Editor · Mentions and dates »")],
     60959: [("« Settings · Listes de choix »", "« Settings · Choice lists »")],
     46564: [("Stacked form fields", "Forms (#43): stacked form fields")],
+    107770: [("Masters of the page « Links ».", "Links (#48), page « Links ».")],
 }
 
 RULES = [
     "A page is a product area, never an issue. No issue number in a page name.",
     "A new screen goes in the group of its window. Main window pages follow the sidebar: Dashboard, Clients, Prospects, "
     "Matters, People, Companies, Time, Billing, Calendar, then Claude approvals. A new settings section is "
-    "« Settings · <Section> », in the order of FR-141.",
+    "« Settings · <Section> », in the order of FR\u2011141.",
     "A frame goes on the page of the surface it shows. A modal or overlay goes with the flow that opens it.",
-    "Group frames in sections. Light left, dark right. Name them « NN · State · size · light » or « dark ».",
+    "Group frames in sections. Light left, dark right. Name them «\u00a0NN · State · size · light\u00a0» or «\u00a0dark\u00a0».",
     "Every shared master is on Components, in the section of its name prefix. Add a new prefix to the table first.",
     "Low-fi work goes on a « Low-fi · <Area> » page. A superseded frame moves to Archive.",
     "Page, section and layer names are in English. UI copy is in French.",
@@ -680,13 +694,8 @@ def arrange_pages(doc):
     for page in known:
         if doc[page]["type"] != "page":
             die(f"layer {page} is not a page")
-    names = {doc[p]["name"] for p in doc.data["pages"]}
-    if "Read me" in names:
+    if any(doc[p]["name"] == "Read me" for p in doc.data["pages"]):
         die("the file has a Read me page already: it was reorganised before")
-    others = [p for p in doc.data["pages"] if p not in known]
-    links = [p for p in others if re.match(r"Links\b", doc[p]["name"]) and "low-fi" not in doc[p]["name"].lower()]
-    if len(links) > 1:
-        die(f"several Links pages: {links}")
 
     order, ids = [], {}
     for group, pages in PAGES:
@@ -697,13 +706,8 @@ def arrange_pages(doc):
             doc[page]["name"] = name
             ids[key] = page
             order.append(page)
-        if group == "Main window" and links:
-            doc.report.append(f"page {links[0]} « {doc[links[0]]['name']} » goes in Main window as « Links »")
-            doc[links[0]]["name"] = "Links"
-            ids["LINKS"] = links[0]
-            order.append(links[0])
-    for page in others:
-        if page not in links:
+    for page in doc.data["pages"]:
+        if page not in known:
             doc.report.append(f"unknown page {page} « {doc[page]['name']} » is kept, at the end")
             order.append(page)
     doc.data["pages"] = order
@@ -716,8 +720,6 @@ def arrange_pages(doc):
 
 def arrange_screens(doc, ids):
     sections = {key: list(SECTIONS[key]) for key in SECTIONS}
-    if "LINKS" in ids:
-        sections["LINKS"] = []
     listed = {frame for page in sections.values() for _, rows in page for row in rows for frame in row}
     before = {frame: doc.page_of(frame) for frame in sorted(listed)}
 
@@ -737,7 +739,7 @@ def arrange_screens(doc, ids):
             for i in range(max(len(lights), len(darks))):
                 rows.append((lights[i] if i < len(lights) else None, darks[i] if i < len(darks) else None))
         if rows:
-            page_sections.append(("Links" if key == "LINKS" else "Not sorted yet", rows))
+            page_sections.append(("Not sorted yet", rows))
 
     for key, page_sections in sections.items():
         page = ids[key]
@@ -748,18 +750,8 @@ def arrange_screens(doc, ids):
         width = dark_x + max(darks) + PAD if darks else dark_x - GAP + PAD
         y = 0.0
         for name, rows in page_sections:
-            if key == "ARCHIVE" and name == SECTIONS["ARCHIVE"][0][0]:
-                section = FORMS
-                doc[section]["name"] = name
-                doc.move(section, page)
-                doc.move(FORMS_TITLE, section)
-                title = doc[FORMS_TITLE]
-                title["style"]["font_size"], title["style"]["line_height"]["value"] = 48.0, 60.0
-                doc.set_text(FORMS_TITLE, name)
-                doc.place(FORMS_TITLE, PAD, TITLE_Y)
-            else:
-                section = doc.add_section(page, name)
-                doc.add_text(section, "title", name, (48, 60), PAD, TITLE_Y, text_width(name, 48), height=60)
+            section = doc.add_section(page, name)
+            doc.add_text(section, "title", name, (48, 60), PAD, TITLE_Y, text_width(name, 48), height=60)
             inner = CONTENT_Y
             for light, dark in rows:
                 height = 0.0
@@ -803,6 +795,7 @@ def arrange_components(doc, page):
 
     # Masters the tables don't know: by prefix, at the end of the section.
     rows = {section: [list(row) for row in blocks] for section, blocks in MASTER_ROWS.items()}
+    names = {section: name for section, name, _ in MASTER_SECTIONS}
     new_icons = []
     for layer, node in list(doc.nodes.items()):
         layer = int(layer)
@@ -816,11 +809,11 @@ def arrange_components(doc, page):
                 doc.report.append(f"new icon master {layer} « {node['name']} » goes in Icons · Lucide")
                 new_icons.append(layer)
         else:
-            doc.report.append(f"new master {layer} « {node['name']} » goes in « {doc[section]['name']} »")
+            doc.report.append(f"new master {layer} « {node['name']} » goes in « {names[section]} »")
             rows[section].append([(find_caption(doc, layer), [layer])])
 
     known = {section for section, _, _ in MASTER_SECTIONS}
-    unknown = [c for c in doc.children(page) if c not in known and c != FORMS]
+    unknown = [c for c in doc.children(page) if c not in known and c not in EMPTIED_SECTIONS]
 
     if new_icons:
         bottom = max(doc.position(c)[1] + doc[c]["height"] for c in doc.children(ICONS))
@@ -854,9 +847,12 @@ def arrange_components(doc, page):
         doc.place(section, 0, y)
         y += doc[section]["height"] + SECTION_GAP
 
-    forms_left = [c for c in doc.children(FORMS) if c != FORMS_TITLE]
-    if forms_left:
-        die(f"section Forms · Général still holds layers this script does not know: {forms_left}")
+    for section, title in EMPTIED_SECTIONS.items():
+        left = [c for c in doc.children(section) if c != title]
+        if left:
+            die(f"section {section} « {doc[section]['name']} » still holds layers this script does not know: {left}")
+        doc[page]["children"].remove(section)
+        del doc.nodes[str(section)], doc.nodes[str(title)]
 
 
 def layout_masters(doc, section, name, rows):
@@ -888,7 +884,8 @@ def layout_masters(doc, section, name, rows):
         for caption, masters in row:
             if caption is None:
                 label = doc[masters[0]]["name"]
-                caption = doc.add_text(section, "caption", label, "S:6", 0, 0, text_width(label, 11), colour=7, height=14)
+                caption = doc.add_text(section, "caption", label, "S:6", 0, 0, text_width(label, 14), colour=7, height=14)
+                doc[caption]["style"] = copy.deepcopy(doc[60960]["style"])  # as the captions that exist
             block = max(doc[caption]["width"], sum(doc[m]["width"] for m in masters) + BLOCK_GAP * (len(masters) - 1))
             if x > MASTER_X and x + block > MASTER_WIDTH - MASTER_X:
                 x, y = MASTER_X, row_bottom + ROW_GAP
@@ -930,12 +927,11 @@ def write_readme(doc, ids):
                "S:4", 80, y + 12, 1280, 7, "intro") + 56
 
     y = text("Pages", "S:2", 80, top, 560, name="heading") + 24
-    links = "LINKS" in ids
     for group, pages in PAGES:
         if not group:
             continue
         y = text(group, "S:5", 80, y, 560, 8, "group") + 8
-        for _, _, name, what in pages + ([("LINKS", None, "Links", "Links between records")] if links and group == "Main window" else []):
+        for _, _, name, what in pages:
             text(name, "S:4", 80, y, 232, name="page")
             y = text(what, "S:4", 328, y, 392, 7, "description") + 6
         y += 22
