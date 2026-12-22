@@ -41,9 +41,19 @@ pub static USAGES: &[RefUsage] = &[RefUsage {
 
 /// A database at the latest schema plus the migration `name`, its clock at [`T0`] and a context acting as the app.
 pub async fn migrated_with(name: &str, sql: &str) -> (tempfile::TempDir, FakeClock, Ctx) {
+    ctx_with(MIGRATIONS.len(), name, sql).await
+}
+
+/// A database with the first `released` migrations, then `sql` as one more named `name`; the clock at [`T0`], and the
+/// app as the actor. The folder is deleted when the `TempDir` is dropped.
+pub async fn ctx_with(
+    released: usize,
+    name: &str,
+    sql: &str,
+) -> (tempfile::TempDir, FakeClock, Ctx) {
     let tmp = tempfile::tempdir().unwrap();
-    let version = MIGRATIONS.last().unwrap().version + 1;
-    let mut migrations: Vec<Migration<'_>> = MIGRATIONS.to_vec();
+    let mut migrations: Vec<Migration<'_>> = MIGRATIONS[..released].to_vec();
+    let version = migrations.last().map_or(0, |m| m.version) + 1;
     migrations.push(Migration { version, name, sql });
     let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
     let db = Arc::new(migrated_to(dir, version, &migrations).await.unwrap());

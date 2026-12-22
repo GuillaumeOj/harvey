@@ -1,4 +1,5 @@
 //! `write` and `read`: short transactions with a bounded retry on `BUSY`, so a user never sees "database locked".
+//! `read_stream`: one long read that is never re-run.
 
 use std::cell::Cell;
 use std::future::Future;
@@ -7,7 +8,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use sqlx::{Connection, SqliteConnection, SqlitePool};
+use sqlx::{Connection, Sqlite, SqliteConnection, SqlitePool, Transaction};
 
 use crate::connect::Db;
 use crate::error::DbError;
@@ -91,6 +92,16 @@ impl RetryPolicy {
         let factor = 1.0 + self.jitter.ratio * (2.0 * unit - 1.0);
         // `Duration::mul_f64` panics on overflow or NaN; the fields are public, so degrade to the base delay instead.
         Duration::try_from_secs_f64(base.as_secs_f64() * factor.max(0.0)).unwrap_or(base)
+    }
+
+    /// Counts one more retry and waits for its delay. `false`, at once, when the retries are spent.
+    async fn wait(&self, retries: &mut u32) -> bool {
+        if *retries >= self.max_retries {
+            return false;
+        }
+        tokio::time::sleep(self.delay(*retries)).await;
+        *retries += 1;
+        true
     }
 }
 
@@ -182,6 +193,57 @@ where
     run(&db.reader, "BEGIN", None, &db.retry, f).await
 }
 
+/// Runs `f` once in a deferred transaction on one reader connection, for a caller that streams rows out while the
+/// transaction is open (the full export of harvey-core).
+///
+/// Unlike [`read`], `f` **may await a channel** (it holds its reader, one of the pool's, meanwhile) and **runs at
+/// most once**. The snapshot is taken before `f` is called; only that step (acquire, `BEGIN`, a first `SELECT` on
+/// `sqlite_schema`, since a deferred `BEGIN` takes no snapshot) is retried on `BUSY` / `LOCKED`, with the `Db`'s retry
+/// policy, then fails with `DbError::Busy`. Once `f` has started nothing is retried: any error of `f`, a busy one
+/// included, rolls back and is returned unchanged.
+///
+/// `f` still does no blocking I/O itself: it would stall an async worker. While it runs, the WAL cannot be fully
+/// checkpointed; writers are not blocked. The connection is `query_only`: a write fails.
+///
+/// Dropping the future rolls the transaction back and returns the connection to the pool.
+pub async fn read_stream<'env, T, E, F>(db: &Db, f: F) -> Result<T, E>
+where
+    F: for<'c> FnOnce(&'c mut SqliteConnection) -> TxFuture<'env, 'c, Result<T, E>> + Send,
+    T: Send,
+    E: From<DbError> + Send,
+{
+    let mut retries = 0;
+    let mut tx = loop {
+        match snapshot(&db.reader).await {
+            Ok(tx) => break tx,
+            Err(e) if !e.is_busy() => return Err(e.into()),
+            Err(_) if db.retry.wait(&mut retries).await => {}
+            Err(_) => return Err(DbError::Busy.into()),
+        }
+    };
+    // Nothing was written, so ending the transaction cannot lose anything: `COMMIT` and `ROLLBACK` are the same here.
+    // When it fails, the drop of the transaction queues another rollback before the pool reuses the connection.
+    match f(&mut tx).await {
+        Ok(value) => {
+            tx.commit().await.map_err(DbError::from)?;
+            Ok(value)
+        }
+        Err(e) => {
+            let _ = tx.rollback().await;
+            Err(e)
+        }
+    }
+}
+
+/// A deferred transaction whose snapshot is taken: the first read is done.
+async fn snapshot(pool: &SqlitePool) -> Result<Transaction<'static, Sqlite>, DbError> {
+    let mut tx = pool.begin_with("BEGIN").await?;
+    sqlx::query("SELECT 1 FROM sqlite_schema LIMIT 1")
+        .fetch_optional(&mut *tx)
+        .await?;
+    Ok(tx)
+}
+
 async fn run<'env, T, E, F>(
     pool: &SqlitePool,
     begin: &'static str,
@@ -198,10 +260,7 @@ where
     loop {
         match attempt(pool, begin, faults, &mut f).await {
             Ok(value) => return Ok(value),
-            Err(Failed { retry: true, .. }) if retries < retry.max_retries => {
-                tokio::time::sleep(retry.delay(retries)).await;
-                retries += 1;
-            }
+            Err(Failed { retry: true, .. }) if retry.wait(&mut retries).await => {}
             Err(Failed { retry: true, .. }) => return Err(DbError::Busy.into()),
             Err(Failed { error, .. }) => return Err(error),
         }

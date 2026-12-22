@@ -76,6 +76,20 @@ pub async fn refused(c: &mut SqliteConnection, sql: &str) -> String {
     }
 }
 
+/// Opens a fresh file, trying again when it is busy.
+pub async fn open_retrying(config: DbConfig) -> Db {
+    // With the short busy_timeouts some tests need, opening a fresh file can itself hit Busy on a loaded runner
+    // (CI ubuntu under llvm-cov; reproduced locally with 8 parallel runs). Nothing else holds this file yet, so
+    // retrying the open is safe and keeps the timeouts the tests are about.
+    let mut attempts = 0;
+    loop {
+        match Db::open(config.clone()).await {
+            Err(DbError::Busy) if attempts < 10 => attempts += 1,
+            other => return other.unwrap(),
+        }
+    }
+}
+
 /// Creates a WAL database file with the given `user_version` (and its directory).
 pub async fn seed(root: &Path, user_version: u32) {
     let dir = data_dir(root);

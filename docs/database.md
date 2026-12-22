@@ -66,6 +66,15 @@ connection for `'c` and may borrow the caller's data for `'env` (`reference: &st
 futures are `Send` and run in `tokio::spawn`, a Tauri command or an rmcp handler. Since the closure may run more than
 once, the `async move` block must not move a captured value out: capture references or `Copy` values instead.
 
+### `read_stream`
+
+`read_stream` is for the one caller that sends rows out while its transaction is open: the full export
+([`export-format.md`](export-format.md)). It takes one connection of the reader pool, opens a deferred transaction and
+takes the snapshot with a first `SELECT`. Only that part is retried on `BUSY` / `LOCKED`. The closure then runs **at most
+once** (`FnOnce`): any later error, a busy one included, rolls back and is returned as is. The closure may await a
+channel, but does no blocking I/O. Writers are not blocked; the WAL cannot be fully checkpointed until it ends.
+Dropping the future rolls back and frees the reader. Everything else uses `read`.
+
 ## Errors and privacy
 
 `DbError` keeps the SQLite extended code, and for `UNIQUE` / `NOT NULL` / `PRIMARY KEY` / `CHECK` failures the column
