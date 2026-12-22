@@ -34,7 +34,7 @@ function findings(fileName: string, text: string): string[] {
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node)) {
       const callee = node.expression.getText(file).replace(/\?\./g, ".");
-      if (/^(?:window|globalThis|self)(?:\.open|\[["']open["']\])$/.test(callee)) report(node, "window.open");
+      if (/^(?:window|globalThis|self)(?:\.open|\.?\[["']open["']\])$/.test(callee)) report(node, "window.open");
     }
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       // A spread may carry an `href`.
@@ -52,7 +52,7 @@ function findings(fileName: string, text: string): string[] {
 describe("the source guard", () => {
   it("catches window.open and raw anchors, and lets the rest through", () => {
     const scan = (code: string) => findings("x.tsx", code);
-    expect(scan("window.open(url); globalThis?.open(url); window['open'](url);")).toHaveLength(3);
+    expect(scan("window.open(url); globalThis?.open(url); window['open'](url); self?.['open'](url);")).toHaveLength(4);
     expect(scan('const a = <a onClick={() => go()} href="https://x.test">x</a>;')).toEqual(["1: <a href>"]);
     expect(scan("const a = <a {...props} />;")).toEqual(["1: <a href>"]);
     expect(scan('dialog.open(); open(); const a = <Link to="/x" />; const b = <a name="x" />;')).toEqual([]);
