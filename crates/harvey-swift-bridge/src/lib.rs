@@ -1,7 +1,7 @@
-//! swift-rs bridge for the app (WidgetCenter, SMAppService).
+//! swift-rs bridge for the app (WidgetCenter, SMAppService, `applicationShouldTerminate:`).
 //!
 //! Only `harvey-app` may depend on this crate. The Swift side is the package under `swift/`, built by `build.rs`; its
-//! C ABI carries integers only.
+//! C ABI carries integers, and one function pointer that Swift calls back ([`terminate`]).
 //!
 //! Allowed workspace dependencies: none.
 

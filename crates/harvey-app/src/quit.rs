@@ -1,6 +1,7 @@
 //! Quitting for real (#47, #52): the windows save their editors, then the on-quit hooks run, then the app ends.
 //!
-//! Every user-initiated quit goes through [`QuitHold`]. The first request emits [`QuitRequested`] with a token to every
+//! Every user-initiated quit goes through [`QuitHold`]: ⌘Q and the « Quitter Harvey » items call [`request_quit`], Dock
+//! › Quitter and a logout arrive through AppKit ([`install_terminate_handler`]). The first request emits [`QuitRequested`] with a token to every
 //! webview and waits until each open window called `app_quit_ready({ token })`, or [`HOLD`] elapsed; then the
 //! [`OnQuitHooks`] run. Insisting (a second ⌘Q) ends at once. The end is reached once only, whichever of the timer, the
 //! last answer, the hooks or the user gets there first.
@@ -11,7 +12,7 @@ use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use harvey_swift_bridge::terminate::TerminateReply;
+use harvey_swift_bridge::terminate::{self, TerminateReply};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_specta::Event;
@@ -211,6 +212,28 @@ pub fn quit_now<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Dock › Quitter, logout and shutdown call `terminate:`, which skips `ExitRequested`: answer AppKit ourselves. Main
+/// thread only. If it cannot be installed, these paths end the process at once, without flush or hooks.
+pub fn install_terminate_handler<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    let installed = terminate::install(move || {
+        if app.state::<Startup>().has_failed() {
+            return TerminateReply::Now;
+        }
+        let windows = app.webview_windows().into_keys();
+        let (reply, step) = app.state::<QuitHold>().appkit_request(windows);
+        if let Some(step) = step {
+            // AppKit starts waiting once this returns: nothing here may need the event loop.
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move { act(&app, step) });
+        }
+        reply
+    });
+    if let Err(e) = installed {
+        tracing::error!(error = ?e, "Dock quit and logout will not wait for the editors");
+    }
+}
+
 /// Carries out a step of the sequence.
 pub(crate) fn act<R: Runtime>(app: &AppHandle<R>, step: Step) {
     let app = app.clone();
@@ -241,7 +264,8 @@ pub(crate) fn act<R: Runtime>(app: &AppHandle<R>, step: Step) {
 
 fn finish<R: Runtime>(app: &AppHandle<R>, ending: Ending) {
     match ending {
-        Ending::Exit | Ending::ReplyToAppKit => app.exit(0),
+        Ending::Exit => app.exit(0),
+        Ending::ReplyToAppKit => terminate::reply(),
     }
 }
 

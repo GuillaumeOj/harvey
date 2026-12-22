@@ -22,3 +22,10 @@ pub fn unregister() -> isize {
 }
 
 pub fn open_settings() {}
+
+/// There is no AppKit to ask anything.
+pub fn install_should_terminate(_callback: extern "C" fn() -> isize) -> isize {
+    0
+}
+
+pub fn reply_should_terminate() {}

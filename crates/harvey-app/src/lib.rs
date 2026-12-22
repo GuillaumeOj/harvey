@@ -94,6 +94,7 @@ pub fn run() {
             app.manage(main_window::HideAfterFullscreen::default());
             app.manage(focus_fullscreen::FocusFullscreen::default());
             app.manage(login_item::LoginItems::system(&app.config().identifier));
+            quit::install_terminate_handler(app.handle());
             menu::install(app.handle())?;
             // Not fatal: the Dock icon still brings the window back.
             if let Err(e) = tray::install(app.handle()) {

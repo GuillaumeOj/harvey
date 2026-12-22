@@ -13,5 +13,6 @@ fn main() {
             .with_package("HarveySwiftBridge", "swift")
             .link();
         println!("cargo:rustc-link-lib=framework=ServiceManagement");
+        println!("cargo:rustc-link-lib=framework=AppKit");
     }
 }
