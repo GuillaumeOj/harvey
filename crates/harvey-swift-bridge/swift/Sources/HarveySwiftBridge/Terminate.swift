@@ -22,8 +22,8 @@ public func harveyInstallShouldTerminate(_ callback: @convention(c) @Sendable ()
 }
 
 /// Tells AppKit, which waits since `callback` answered « later », to end the process. Any thread. Runs in every common
-/// run-loop mode (AppKit waits in the modal panel one) and on a turn of its own, outside tao's event handler:
-/// `applicationWillTerminate:` takes the lock that handler holds.
+/// run-loop mode (AppKit waits in the modal panel one) and on a turn of its own, outside tao's event
+/// handler: `applicationWillTerminate:` takes the lock that handler holds.
 @_cdecl("harvey_reply_should_terminate")
 public func harveyReplyShouldTerminate() {
     let main = CFRunLoopGetMain()

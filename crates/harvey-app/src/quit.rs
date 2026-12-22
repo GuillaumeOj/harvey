@@ -1,10 +1,10 @@
 //! Quitting for real (#47, #52): the windows save their editors, then the on-quit hooks run, then the app ends.
 //!
-//! Every user-initiated quit goes through [`QuitHold`]: ⌘Q and the « Quitter Harvey » items call [`request_quit`], Dock
-//! › Quitter and a logout arrive through AppKit ([`install_terminate_handler`]). The first request emits [`QuitRequested`] with a token to every
-//! webview and waits until each open window called `app_quit_ready({ token })`, or [`HOLD`] elapsed; then the
-//! [`OnQuitHooks`] run. Insisting (a second ⌘Q) ends at once. The end is reached once only, whichever of the timer, the
-//! last answer, the hooks or the user gets there first.
+//! Every user-initiated quit goes through [`QuitHold`]: ⌘Q and the « Quitter Harvey » items call [`request_quit`],
+//! Dock › Quitter and a logout arrive through AppKit ([`install_terminate_handler`]). The first request emits
+//! [`QuitRequested`] with a token to every webview and waits until each open window called
+//! `app_quit_ready({ token })`, or [`HOLD`] elapsed; then the [`OnQuitHooks`] run. Insisting (a second ⌘Q) ends at
+//! once. The end is reached once only, whichever of the timer, the last answer, the hooks or the user gets there first.
 //!
 //! [`QuitHold`] is the pure state machine; the functions below it do the emitting, the timer and the exit.
 

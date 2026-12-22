@@ -45,6 +45,13 @@ impl HideAfterFullscreen {
         *self.asked() = Some(now);
     }
 
+    /// Whether the window is still leaving full screen to be hidden. tao says « not full screen » as soon as it is asked
+    /// to leave, so this is what tells a second close that the transition is under way.
+    fn pending(&self, now: Instant) -> bool {
+        self.asked()
+            .is_some_and(|at| now.saturating_duration_since(at) <= LEAVE_FULLSCREEN)
+    }
+
     /// The window is shown again: it stays.
     fn cancel(&self) {
         *self.asked() = None;
@@ -63,6 +70,10 @@ pub(crate) fn on_close<R: Runtime>(app: &AppHandle<R>) {
         return;
     };
     let failed = app.state::<Startup>().has_failed();
+    // A second ⌘W while leaving full screen: hiding now would leave the black Space the first one avoids.
+    if !failed && app.state::<HideAfterFullscreen>().pending(Instant::now()) {
+        return;
+    }
     let done = match close_action(failed, window.is_fullscreen().unwrap_or(false)) {
         CloseAction::Quit => {
             quit::quit_now(app);
@@ -92,6 +103,12 @@ pub(crate) fn on_fullscreen_settled<R: Runtime>(window: &WebviewWindow<R>, fulls
 /// Brings the main window to the front, building it again if it is gone.
 pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     app.state::<HideAfterFullscreen>().cancel();
+    // The menu bar icon does not activate the app, and after « Masquer Harvey » (⌘H) no window counts as visible, so
+    // `set_focus` would not activate it either: unhide it first.
+    #[cfg(target_os = "macos")]
+    if let Err(e) = app.show() {
+        tracing::warn!(error = %e, "the app could not be unhidden");
+    }
     let shown = match app.get_webview_window(MAIN_WINDOW) {
         Some(window) => window
             .unminimize()
@@ -152,6 +169,20 @@ mod tests {
         hide.ask(now);
         assert!(hide.settled(false, now + LEAVE_FULLSCREEN));
         assert!(!hide.settled(false, now), "once only");
+    }
+
+    #[test]
+    fn a_close_is_ignored_while_the_window_leaves_full_screen() {
+        let (hide, now) = (HideAfterFullscreen::default(), Instant::now());
+        assert!(!hide.pending(now), "nobody closed it");
+        hide.ask(now);
+        assert!(hide.pending(now + LEAVE_FULLSCREEN));
+        assert!(!hide.pending(now + LEAVE_FULLSCREEN * 2), "macOS refused");
+        assert!(
+            hide.settled(false, now),
+            "asking does not spend the request"
+        );
+        assert!(!hide.pending(now), "hidden");
     }
 
     #[test]

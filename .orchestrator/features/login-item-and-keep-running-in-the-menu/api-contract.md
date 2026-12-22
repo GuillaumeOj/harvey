@@ -41,7 +41,7 @@ it on mount and when the settings window regains focus.
 ### `login_item_open_settings() -> Result<null, AppError>`
 
 Opens System Settings › Général › Ouverture (`SMAppService.openSystemSettingsLoginItems()`), through the bridge (no
-`shell` plugin, no URL). Returns at once. On a non-macOS / fake build, records the call (tests) and returns `null`.
+`shell` plugin, no URL). Returns at once. On a non-macOS / fake build, does nothing and returns `null` (tests use a fake `LoginItem`).
 
 ## Events
 
