@@ -1,0 +1,146 @@
+//! The main window (#47): closing it hides it, because Harvey keeps running in the menu bar (FR-151), and it comes
+//! back from the Dock, the menu bar icon or the app menu.
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
+
+use crate::startup::Startup;
+use crate::{MAIN_WINDOW, create_main_window, quit};
+
+/// How long leaving full screen may take. Later than this, macOS refused and the user moved on: do not hide the window
+/// under them.
+const LEAVE_FULLSCREEN: Duration = Duration::from_secs(3);
+
+/// What the close button (or ⌘W) of the main window does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseAction {
+    Hide,
+    /// Hiding a full-screen window leaves a black Space behind: leave full screen first, hide once that settled.
+    LeaveFullscreenThenHide,
+    /// Startup failed: there is nothing to keep running, and a hidden instance would keep the app lock.
+    Quit,
+}
+
+/// Decides what closing the main window does.
+pub fn close_action(startup_failed: bool, fullscreen: bool) -> CloseAction {
+    match (startup_failed, fullscreen) {
+        (true, _) => CloseAction::Quit,
+        (false, true) => CloseAction::LeaveFullscreenThenHide,
+        (false, false) => CloseAction::Hide,
+    }
+}
+
+/// Remembers that the main window must be hidden once it has left full screen. Managed by the app.
+#[derive(Debug, Default)]
+pub struct HideAfterFullscreen(Mutex<Option<Instant>>);
+
+impl HideAfterFullscreen {
+    fn asked(&self) -> MutexGuard<'_, Option<Instant>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn ask(&self, now: Instant) {
+        *self.asked() = Some(now);
+    }
+
+    /// The window is shown again: it stays.
+    fn cancel(&self) {
+        *self.asked() = None;
+    }
+
+    /// The full-screen state settled. Whether to hide the window now. Spends the request.
+    fn settled(&self, fullscreen: bool, now: Instant) -> bool {
+        let asked = self.asked().take();
+        !fullscreen
+            && asked.is_some_and(|at| now.saturating_duration_since(at) <= LEAVE_FULLSCREEN)
+    }
+}
+
+/// The user closed the main window. The caller prevented the close.
+pub(crate) fn on_close<R: Runtime>(app: &AppHandle<R>) {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+        return;
+    };
+    let failed = app.state::<Startup>().has_failed();
+    let done = match close_action(failed, window.is_fullscreen().unwrap_or(false)) {
+        CloseAction::Quit => {
+            quit::quit_now(app);
+            Ok(())
+        }
+        CloseAction::Hide => window.hide(),
+        CloseAction::LeaveFullscreenThenHide => {
+            app.state::<HideAfterFullscreen>().ask(Instant::now());
+            window.set_fullscreen(false)
+        }
+    };
+    if done.is_err() {
+        tracing::warn!("the main window could not be hidden");
+    }
+}
+
+/// The full-screen state of the main window settled: hides it if it was closed in full screen.
+pub(crate) fn on_fullscreen_settled<R: Runtime>(window: &WebviewWindow<R>, fullscreen: bool) {
+    let hide = window
+        .state::<HideAfterFullscreen>()
+        .settled(fullscreen, Instant::now());
+    if hide && window.hide().is_err() {
+        tracing::warn!("the main window could not be hidden");
+    }
+}
+
+/// Brings the main window to the front, building it again if it is gone.
+pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
+    app.state::<HideAfterFullscreen>().cancel();
+    let shown = match app.get_webview_window(MAIN_WINDOW) {
+        Some(window) => window
+            .unminimize()
+            .and_then(|()| window.show())
+            .and_then(|()| window.set_focus()),
+        None => create_main_window(app),
+    };
+    if let Err(e) = shown {
+        tracing::warn!(error = %e, "the main window could not be shown again");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use super::{CloseAction, HideAfterFullscreen, LEAVE_FULLSCREEN, close_action};
+
+    #[test]
+    fn closing_hides_and_quits_only_when_startup_failed() {
+        assert_eq!(close_action(false, false), CloseAction::Hide);
+        assert_eq!(
+            close_action(false, true),
+            CloseAction::LeaveFullscreenThenHide
+        );
+        assert_eq!(close_action(true, false), CloseAction::Quit);
+        assert_eq!(close_action(true, true), CloseAction::Quit);
+    }
+
+    #[test]
+    fn the_window_hides_once_it_left_full_screen() {
+        let (hide, now) = (HideAfterFullscreen::default(), Instant::now());
+        assert!(!hide.settled(false, now), "nobody closed it");
+        hide.ask(now);
+        assert!(hide.settled(false, now + LEAVE_FULLSCREEN));
+        assert!(!hide.settled(false, now), "once only");
+    }
+
+    #[test]
+    fn the_window_stays_when_macos_refused_or_it_was_shown_again() {
+        let (hide, now) = (HideAfterFullscreen::default(), Instant::now());
+        hide.ask(now);
+        assert!(!hide.settled(true, now));
+        assert!(!hide.settled(false, now), "the refusal spent the request");
+        hide.ask(now);
+        assert!(!hide.settled(false, now + LEAVE_FULLSCREEN * 2));
+        hide.ask(now);
+        hide.cancel();
+        assert!(!hide.settled(false, now));
+    }
+}
