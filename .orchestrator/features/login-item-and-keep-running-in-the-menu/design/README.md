@@ -38,20 +38,22 @@ The window, section list, header and column are those of the
 | Intro | text | `corps text-muted-foreground`, 16 above the card |
 | Card | frame | `SettingGroup` with `ariaLabel`, no title: `rounded-(--rayon-moyen) border border-border bg-card` |
 | Row | `Settings / Row` (toggle) | `ROW_BASE`; its `gap-y-2` gives the 8 above the status block |
+| Label column, switch column | | `min-w-0 flex-1`; `relative ml-auto shrink-0 self-start`, as wide as the switch. Not `SettingRow`'s `min-w-40` and 128 px minimum control column: they push « Enregistré » away from the switch, wrap the help at 760 and drop the switch under the label in larger text |
 | Label | | `corps-fort text-foreground` |
 | Help | | `mt-0.5 text-[0.75rem]/[1rem] text-muted-foreground` |
 | Switch | `Control / Toggle` | 36 × 20; on `bg-primary`, off `bg-input`, knob `bg-card` |
-| Switch, busy or unavailable | `State=disabled` | `opacity-50`, from `aria-disabled` (not `disabled`) |
-| « Enregistré » | `Settings / Saved feedback` | as `SettingRow`: `check` 14 `text-statut-succes`, 12 left of the switch |
+| Switch, busy (after 300 ms) or unavailable | `State=disabled` | `opacity-50 cursor-not-allowed`, set by the state. Not `disabled:` (the attribute is not used) nor `aria-disabled:` (it would dim at once: the lock sets `aria-disabled` from the start, UX §2.1) |
+| « Enregistré » | `Settings / Saved feedback` | as `SettingRow`: `check` 14 `text-statut-succes`, 12 left of the switch, at 640 too (it fits beside the label). Do not take `SettingRow`'s `@max-[25.5rem]:` classes: they put it above the switch, across the card's top edge. When larger text leaves no room, under the switch, right-aligned (#42 UX §3.2) |
 | « Modification… » | same master, check hidden | same slot and text classes, no icon |
 | Status block | frame | full width (`basis-full`), column, `items-start`, 12 (`gap-3`) between text and button |
 | Notice | frame | `flex gap-2.5 rounded-(--rayon-moyen) border p-3 border-statut-attention/35 bg-statut-attention-fond`, as `MaintenanceBanner` without its `mb-6` |
 | Notice icon | `Icon / info` | 16, `mt-px text-statut-attention` |
 | Notice title, body | text | `corps-fort`, `corps`, both `text-foreground` |
-| Notice button | `Button / Secondary` (hug) | `Button variant="outline"`, 12 (`mt-3`) under the body, aligned with the text, not the icon |
+| Notice button | `Button / Secondary` (hug) | `<button>` with `ON_TINT_SECONDARY_BUTTON` (`ui-kit/buttons.ts`): 32 high, `bg-card`, hover visible on the tint; 12 (`mt-3`) under the body, aligned with the text, not the icon |
 | Error (04a, 04b) | `Settings / Inline error` | `flex items-start gap-1.5 text-[0.75rem]/[1rem] text-destructive`, left-aligned, no max width |
 | Error icon | `Icon / circle-alert` | 14, `mt-px` |
-| Error button | `Button / Secondary` (hug) | `Button variant="outline"`, aligned with the icon (row's left edge) |
+| Error button | `Button / Secondary` (hug) | `Button variant="outline"` with `SECONDARY_BUTTON` (`ui-kit/buttons.ts`; the bare variant is 36 high on `bg-background`), aligned with the icon (row's left edge) |
+| Both buttons, larger text | | add `h-auto min-h-(--coque-controle) max-w-full whitespace-normal`, so the label can wrap at 200 % (UX §7) instead of leaving the card |
 | Unavailable text | text | `text-[0.75rem]/[1rem] text-muted-foreground` |
 | Loading | `Settings / Row` (loading) | `SkeletonRow` in the group |
 | Read error | `Settings / Placeholder` (error) | `ReadError`, through `SectionBoundary` |
@@ -104,10 +106,8 @@ None in content or behaviour. Two choices the spec left open:
 The `Settings / Banner` master has 16 side padding and 2 between title and body. The shipped `MaintenanceBanner` has 12
 and 0; the notice follows the code.
 
-## Open points
+## Settled with the lead
 
-1. **« ⌘ Q »**: drawn with the no-break space the spec asks for. macOS writes « ⌘Q » without a space; I suggest
-   dropping it.
-2. **« Réglages Système »** breaks between its two words at 640. A no-break space there would keep the name whole.
-3. **Notice master**: the notice is built on this page (frames 03 and 09), because this task was limited to its own
-   page. If it is reused, it should become a variant with a button of `Settings / Banner` on the Components page.
+- « ⌘Q » has no space, and « Réglages Système » takes a no-break space in every string (UX §8). The frames follow.
+- The notice (frames 03 and 09) is built on this page, not as a master. A variant of `Settings / Banner` with a button
+  is not part of this task.

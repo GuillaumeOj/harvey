@@ -132,7 +132,8 @@ A failed change is not sent to that region: its error line has `role="alert"`.
 ## 8. Strings
 
 Vouvoiement, no exclamation mark. In `fr.json`: U+00A0 before `:` `;` `?` `!` and inside « », `’` U+2019, `…` U+2026,
-and U+00A0 around `›` and between `⌘` and `Q` (tables show normal spaces).
+U+00A0 around `›`, and U+00A0 between « Réglages » and « Système » in every string (tables show normal spaces). No
+space in « ⌘Q », like « ⌘K » elsewhere in the app.
 
 | Key | French |
 |-----|--------|
