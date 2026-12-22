@@ -35,6 +35,7 @@ app: main window, editor, settings window (section order of FR-141), onboarding.
 | | UI kit | `UI kit (#41)` |
 | **Main window** | App shell | `App shell (#40)` |
 | | Dashboard | same, plus `Onboarding` 07a–07d (reminder banner) |
+| | Links | same (added by #48 on 2026-12-22, after this spec was written) |
 | **Editor** | Editor · Writing | `Editor (#50) · hi-fi` |
 | | Editor · Mentions and dates | `Mentions (#51) · hi-fi` |
 | | Editor · Autosave | `Autosave (#52) · hi-fi` |
@@ -51,8 +52,8 @@ app: main window, editor, settings window (section order of FR-141), onboarding.
 
 - Renamed pages keep their id. New ids are needed only for Read me, Settings · About, Archive, the dividers and the sections.
 - No empty pages for future screens. Section 5 says where each one goes when it is designed.
-- **#48 (links) is being designed now** and will add a page `Links` and masters. If they are in the file when we apply, `Links` goes in the
-  Main window group and its masters in the matching section. Any other page we don't know is kept, untouched, and reported.
+- #48 (links) added the page `Links` and the masters `Link / External` and `Toast / Error` while we worked, and may save again. Any other page
+  we don't know is kept, untouched, and reported.
 
 ## 4. Inside the pages
 
@@ -78,8 +79,8 @@ so every instance stays linked.
 | --- | --- |
 | Icons · Lucide | `Icon /` |
 | App icon | `Icône Harvey /` |
-| Controls and forms | `Control /`, `Button /`, `Checkbox`, `Radio`, `Icon button`, `Keycap`, `Form /` |
-| Menus, tooltips and pickers | `Menu /`, `Tooltip`, `Date picker /` |
+| Controls and forms | `Control /`, `Button /`, `Checkbox`, `Radio`, `Icon button`, `Keycap`, `Form /`, `Link /` |
+| Menus, tooltips, toasts and pickers | `Menu /`, `Tooltip`, `Toast /`, `Date picker /` |
 | Tables, badges and illustrations | `Table row`, `Status badge`, `Illustration /` |
 | Window and settings | `Window /`, `Settings /` |
 | Choice lists | `Ref /` |
