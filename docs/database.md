@@ -16,8 +16,9 @@ The home directory comes from the password database, never `$HOME`. A directory 
 (`~/Library/Mobile Documents`, also through a symlink) is refused with `DbError::DataDirInICloud` (FR-129).
 `DataDir::from_path` applies the same checks to an explicit path (the widget's App Group URL, tests).
 The Team ID and `dev-ids` are explained in [`dev-setup.md`](dev-setup.md). Next to `harvey.sqlite` the type gives the paths of
-`maintenance.lock`, `harvey-app.lock`, `snapshots/` and `high-water-mark.json`. Only `maintenance.lock` is created
-so far, by the [maintenance holder](#maintenance-lock-and-generation); nothing creates the others yet.
+`maintenance.lock`, `harvey-app.lock`, `snapshots/`, `tmp/` (work files of `harvey-backup`) and `high-water-mark.json`. `maintenance.lock` is created by the
+[maintenance holder](#maintenance-lock-and-generation) and `tmp/` by the first backup; nothing creates `snapshots/` and
+`high-water-mark.json` yet.
 `LocalDir` (`HARVEY_LOCAL_DIR`, else `~/Library/Application Support/com.harvey[.dev]/`) holds device-local settings: `local.json` ([Settings](#settings)).
 
 ## Opening it

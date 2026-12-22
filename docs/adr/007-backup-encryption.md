@@ -577,7 +577,8 @@ Follow-ups:
 
 ## Evidence (spike results, measurements, links to prototype code)
 
-- Prototype: `crates/harvey-backup/examples/encryption_spike.rs` and
+- Prototype (deleted by #62, last present in commit `fbd41d5`):
+  `crates/harvey-backup/examples/encryption_spike.rs` and
   `crates/harvey-backup/examples/encryption_spike/` (options A and B behind
   one CLI; `opt_a.rs` has the `harvey-v1` stanza recipient, `container.rs`
   the ustar archive and manifest, `recovery.rs` B's recovery key,
