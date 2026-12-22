@@ -24,6 +24,12 @@ const isOff = (status: LoginItemStatus) => status === "not_registered" || status
 const read = () => unwrap(commands.loginItemStatus());
 
 /**
+ * For every read of the status: macOS owns the value, so none is kept from an earlier visit. `fetchQuery` needs them
+ * too: query-core keeps the largest `gcTime` it was ever given, and its default is 5 minutes.
+ */
+const STATUS_QUERY = { queryKey: LOGIN_ITEM_KEY, queryFn: read, gcTime: 0, staleTime: 0 };
+
+/**
  * The login item of this Mac: the status, read again each time the window comes back (the user approves it in System
  * Settings), and the change, never optimistic.
  */
@@ -32,10 +38,7 @@ export function useLoginItem() {
   const announce = useAnnounce();
   const { saved, showSaved, clearSaved } = useSavedFeedback();
   const query = useQuery<LoginItemStatus, IpcError>({
-    queryKey: LOGIN_ITEM_KEY,
-    queryFn: read,
-    // macOS owns the value: never show one kept from an earlier visit.
-    gcTime: 0,
+    ...STATUS_QUERY,
     throwOnError: (error, q) => showsErrorBlock(error) && q.state.data === undefined,
   });
   const [busy, setBusy] = useState(false);
@@ -46,7 +49,11 @@ export function useLoginItem() {
   const mounted = useRef(true);
   /** The last status taken into account: what a new one is compared with. */
   const seen = useRef<LoginItemStatus | undefined>(undefined);
-  seen.current ??= query.data;
+
+  // Also follows a read this hook did not ask for (after a change left pending by an earlier visit).
+  useEffect(() => {
+    if (query.data !== undefined && !query.isFetching) seen.current = query.data;
+  }, [query.data, query.isFetching]);
 
   useEffect(() => {
     mounted.current = true;
@@ -62,7 +69,7 @@ export function useLoginItem() {
   useWindowReturn(() => {
     if (busyRef.current || seen.current === undefined) return;
     // A change that starts meanwhile cancels this read, so it cannot overwrite the result.
-    client.fetchQuery({ queryKey: LOGIN_ITEM_KEY, queryFn: read, staleTime: 0 }).then(
+    client.fetchQuery(STATUS_QUERY).then(
       (next) => {
         const previous = seen.current;
         if (!mounted.current || previous === undefined || next === previous) return;
@@ -96,12 +103,13 @@ export function useLoginItem() {
       failure = formatAppError(e);
       next = await read().catch(() => previous);
     }
-    await client.cancelQueries({ queryKey: LOGIN_ITEM_KEY });
+    if (mounted.current) await client.cancelQueries({ queryKey: LOGIN_ITEM_KEY });
+    // The section was left: writing would rebuild the query with the default `gcTime`. A section opened again reads.
+    if (!mounted.current) return void client.invalidateQueries({ queryKey: LOGIN_ITEM_KEY });
     client.setQueryData(LOGIN_ITEM_KEY, next);
 
     clearTimeout(slowTimer.current);
     busyRef.current = false;
-    if (!mounted.current) return;
     seen.current = next;
     setBusy(false);
     setSlow(false);

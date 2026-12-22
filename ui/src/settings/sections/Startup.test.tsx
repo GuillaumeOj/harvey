@@ -1,8 +1,10 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginItemStatus } from "@/bindings";
+import { createQueryClient } from "@/lib/query/client";
 import { AnnounceContext, MaintenanceContext } from "../context";
 import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SavedFeedback";
 import { BUSY_VISIBLE_AFTER_MS } from "../startup/useLoginItem";
@@ -70,7 +72,7 @@ const ready = () => screen.findByRole("switch", { name: LABEL });
 const button = () => screen.queryByRole("button", { name: OPEN });
 const focusWindow = () => act(async () => void window.dispatchEvent(new Event("focus")));
 
-function renderStartup({ maintenance = false } = {}) {
+function renderStartup({ maintenance = false, client }: { maintenance?: boolean; client?: QueryClient } = {}) {
   return renderSettings(
     <MaintenanceContext value={{ active: maintenance, markActive: () => {} }}>
       <AnnounceContext value={(message) => announced.push(message)}>
@@ -79,6 +81,7 @@ function renderStartup({ maintenance = false } = {}) {
         </SectionBoundary>
       </AnnounceContext>
     </MaintenanceContext>,
+    client,
   );
 }
 
@@ -373,5 +376,51 @@ describe("Démarrage: coming back to the window", () => {
     await waitFor(() => expect(toggle()).not.toBeChecked());
     await late.release("enabled");
     expect(toggle()).not.toBeChecked();
+  });
+});
+
+describe("Démarrage: coming back to the section", () => {
+  /** What leaving the section lasts at least: a `gcTime` of 0 removes the query on the next timer. */
+  const leave = async (view: { unmount: () => void }) => {
+    view.unmount();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  };
+
+  it("reads again after a focus read, and never shows the old status", async () => {
+    const client = createQueryClient();
+    const view = renderStartup({ client });
+    await ready();
+    await focusWindow();
+    await waitFor(() => expect(reads()).toBe(2));
+    await leave(view);
+
+    status = "not_registered"; // turned off in System Settings
+    renderStartup({ client });
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(await ready()).not.toBeChecked();
+    expect(reads()).toBe(3);
+  });
+
+  it("shows the result of a change that was still running when the section was left", async () => {
+    const answer = deferred();
+    set = () => answer.promise;
+    status = "enabled";
+    const client = createQueryClient();
+    const view = renderStartup({ client });
+    await userEvent.click(await ready());
+    await waitFor(() => expect(sets()).toHaveLength(1));
+    await leave(view);
+
+    renderStartup({ client });
+    expect(await ready()).toBeChecked(); // the change is not done yet
+    status = "not_registered";
+    await answer.release("not_registered");
+    await waitFor(() => expect(toggle()).not.toBeChecked());
+
+    // The new status is the one later reads are compared with: nothing to announce.
+    const before = reads();
+    await focusWindow();
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    expect(announced).toEqual([]);
   });
 });
