@@ -69,7 +69,8 @@ Activating « Exporter… » calls `export_all(format, false)`.
 - Focus: macOS moves it into the sheet and returns it to « Exporter… » when the sheet closes. `front` restores it if
   WebKit does not.
 - VoiceOver: the native sheet announces itself; the webview announces nothing.
-- The `export_progress` listener is subscribed **before** the command is invoked.
+- The `export_progress` listener is subscribed **before** the command is invoked. Events that arrive after the command
+  has answered are ignored (events and the answer are not ordered), so a late one cannot bring the progress back.
 
 ## 4. Native panel strings (for `back`)
 
@@ -91,7 +92,9 @@ These live in Rust (like the menu labels) and are **not** added to `fr.json`. Th
 
 ## 5. Warning dialog
 
-Shown on `needs_confirmation`. The kit `ConfirmDialog` with one addition for `front`: an optional third button.
+Shown on `needs_confirmation`. The kit `ConfirmDialog`, which `front` extends: an optional third button; a secondary
+style for the confirm button (today it is `destructive`, or primary with `neutral`); the order and the stacked layout
+below (today one right-aligned row that does not wrap); and a text that scrolls under larger text (§11).
 
 ```
  ┌──────────────────────────────────────────────────────────────────┐
@@ -118,7 +121,8 @@ Shown on `needs_confirmation`. The kit `ConfirmDialog` with one addition for `fr
   leading edge: possible, deliberate, not encouraged. When they do not fit on one line, they stack full width in this
   order: « Choisir un autre emplacement », « Annuler », « Exporter quand même ».
 - « Annuler » (`confirm.cancel`, existing) has the **initial focus**, so `↩` cancels. `Échap` and a click outside cancel.
-- `Tab` order follows the screen: « Exporter quand même » → « Annuler » → « Choisir un autre emplacement », trapped.
+- `Tab` order follows the screen in both layouts, trapped: side by side, « Exporter quand même » → « Annuler » →
+  « Choisir un autre emplacement »; stacked, the reverse. The DOM order changes with the layout, not only the CSS order.
 - Every button **closes the dialog at once**. The dialog is never busy: `onConfirm` must not return the export's
   promise; progress and errors show in the block.
 
@@ -171,7 +175,8 @@ Result area, replacing progress:
   the result area into view if needed (`block: "nearest"`).
 - **Keyboard:** `↩` / `Espace` on the button calls `export_reveal`.
 - **VoiceOver:** the window live region says « Export terminé. {summary} », also when another section is shown. The
-  result area itself is not a live region.
+  result area itself is not a live region. Activating « Exporter… » empties the live region (silently): a short export
+  says no « Export en cours », and a second identical summary would otherwise not be read.
 
 ## 8. Errors
 
@@ -198,8 +203,8 @@ title (« L’export a échoué » would be wrong for some of them): each messag
 
 **Reveal not found.** The success stays. Under the « Afficher dans le Finder » button, the message in `legende`,
 `--destructive`, with `circle-alert` 14 px, `role="alert"`. The button stays enabled (the user may put the file back)
-and keeps focus; `aria-describedby` points to the message. A successful reveal or a new export clears it. Any other
-reveal error shows `error.<kind>` in the same place.
+and keeps focus; `aria-describedby` points to the message. Activating the button again, or a new export, clears it, so
+a repeated failure is read again. Any other reveal error shows `error.<kind>` in the same place.
 
 ## 9. Cancelled
 
