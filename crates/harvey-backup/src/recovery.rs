@@ -55,17 +55,20 @@ impl BackupKey {
     }
 
     /// Reads a typed key, a pasted display text or a pasted identity file. Comment (`#`) and blank lines are skipped, the
-    /// case does not matter, and spaces, dashes and line breaks after the prefix are ignored.
+    /// case does not matter, and spaces, dashes and line breaks after the prefix are ignored. The dashes of the prefix may be
+    /// typographic ones.
     pub fn parse_recovery_key(text: &str) -> Result<Self, BackupError> {
         let mut chars = text
+            .trim_start_matches('\u{feff}') // The byte order mark some editors save.
             .lines()
             .map(str::trim)
             .filter(|line| !line.starts_with('#'))
             .flat_map(str::chars);
-        if !PREFIX
-            .chars()
-            .all(|p| chars.next().is_some_and(|c| c.to_ascii_uppercase() == p))
-        {
+        if !PREFIX.chars().all(|p| {
+            chars
+                .next()
+                .is_some_and(|c| c.to_ascii_uppercase() == p || (p == '-' && is_dash(c)))
+        }) {
             return Err(BackupError::RecoveryKeyInvalid);
         }
         // Never grows either: a longer text is refused as soon as it is too long.
@@ -81,9 +84,14 @@ impl BackupKey {
     }
 }
 
-/// White space (the non-breaking kind included) and dashes, typographic ones included: editors substitute them.
+/// White space (the non-breaking kind included) and dashes.
 fn is_separator(c: char) -> bool {
-    c.is_whitespace() || matches!(c, '-' | '\u{2010}'..='\u{2015}')
+    c.is_whitespace() || is_dash(c)
+}
+
+/// Typographic dashes included: editors substitute them.
+fn is_dash(c: char) -> bool {
+    matches!(c, '-' | '\u{2010}'..='\u{2015}')
 }
 
 #[cfg(test)]
@@ -142,6 +150,9 @@ mod tests {
             display.replace(' ', " \u{2013} "),
             display.replace('\n', " "),
             display.replace('\n', "\n\n"),
+            display.replace('-', "\u{2011}"),
+            bare.replace('-', "\u{2013}"),
+            format!("\u{feff}{file}"),
         ] {
             assert_eq!(parse(&text).unwrap().id(), key.id());
         }

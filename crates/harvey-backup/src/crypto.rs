@@ -172,7 +172,9 @@ pub fn open_backup(
         keys,
         outcome: Cell::new(Err(BackupError::NO_MATCHING_KEY)),
     };
-    let plain = Decryptor::new_buffered(BufReader::with_capacity(BUFFER, input))
+    // Not `new_buffered`: it reads up to a line break before it looks at anything, so a large file without one (a backup
+    // zeroed by a failing disk) would end up in memory.
+    let plain = Decryptor::new(BufReader::with_capacity(BUFFER, input))
         .and_then(|d| d.decrypt(std::iter::once(&picker as &dyn age::Identity)));
     let plain = match plain {
         Ok(plain) => plain,

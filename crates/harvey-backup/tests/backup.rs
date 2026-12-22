@@ -268,6 +268,29 @@ async fn an_unreadable_input_is_an_io_error() {
     assert_eq!(error, BackupError::Io(std::io::ErrorKind::TimedOut));
 }
 
+/// A backup zeroed by a failing disk, or any large file without a line break, must not be read into memory.
+#[tokio::test]
+async fn a_large_file_that_is_no_backup_is_refused_early() {
+    struct Counting<R>(R, u64);
+    impl<R: std::io::Read> std::io::Read for Counting<R> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.0.read(buf)?;
+            self.1 += n as u64;
+            Ok(n)
+        }
+    }
+    let fx = Fixture::new().await;
+    let key = BackupKey::generate();
+    for start in [&b""[..], b"age-encryption.org/v1\n-> X25519 "] {
+        let zeros = std::io::Read::take(std::io::repeat(0), 32 * 1024 * 1024);
+        let mut input = Counting(std::io::Read::chain(start, zeros), 0);
+        let error =
+            harvey_backup::open_backup(&fx.dir, &mut input, KeySource::Key(&key)).unwrap_err();
+        assert_eq!(error, BackupError::DecryptFailed(DecryptFailure::Damaged));
+        assert!(input.1 <= 1024 * 1024, "{} bytes read", input.1);
+    }
+}
+
 #[tokio::test]
 async fn which_stored_key_opens_a_file() {
     let fx = Fixture::new().await;
