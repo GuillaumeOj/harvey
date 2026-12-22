@@ -1,0 +1,4 @@
+# TEST ONLY: never use for real data. The public throwaway key of these test vectors.
+# created: 2026-12-01T09:30:45Z
+# public key: age1dnmmz6ge327dzxf56yz8uepfdy8af602rsptzxph804jnd3pcvys6jnztl
+AGE-SECRET-KEY-159ZLMTWRAUWCSTX0HCMNLRTP4PFRGH4Z9KM7UH8R390CW0UNXSVQ6XFUQR

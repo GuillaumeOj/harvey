@@ -1,0 +1,17 @@
+{
+  "format_version": 1,
+  "app_version": "0.1.0",
+  "schema_version": 3,
+  "created_at": "2026-12-01T09:30:45Z",
+  "db_sha256": "a7c369919e9de70bc212baa9fa27ce3a93db7ddb50316adb6b0ab0072243c724",
+  "record_counts": {
+    "change_log": 5,
+    "firm_profile": 1,
+    "maintenance": 1,
+    "ref_value": 0,
+    "sample": 150,
+    "settings": 0,
+    "user": 1
+  },
+  "last_change_log_id": 5
+}

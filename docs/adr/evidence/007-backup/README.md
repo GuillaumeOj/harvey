@@ -1,6 +1,7 @@
 # ADR-007 evidence: backup encryption spike (#30)
 
-Spike: `crates/harvey-backup/examples/encryption_spike*` (README there). Option A = `age` 0.11.5 (X25519 +
+Spike: `crates/harvey-backup/examples/encryption_spike*` (README there), deleted by #62; the commands below need commit
+`fbd41d5`. Option A = `age` 0.11.5 (X25519 +
 STREAM ChaCha20-Poly1305, 64 KiB chunks). Option B = RustCrypto `aes-gcm` 0.10.3 with `aead::stream::StreamBE32`
 (64 KiB segments, 7-byte nonce prefix ‖ u32 BE counter ‖ last flag). Both wrap the same ustar container
 (`manifest.json`, then `harvey.sqlite`).

@@ -375,7 +375,9 @@ These checks are part of **#62's acceptance** (4 when #117 can sign).
   (A placeholder: this is not a key.)
 - **Re-entry rules**:
   - leading and trailing whitespace is ignored;
-  - the `AGE-SECRET-KEY-1` prefix is matched case-insensitively;
+  - the `AGE-SECRET-KEY-1` prefix is matched case-insensitively, and its
+    dashes may be typographic ones (editors substitute them);
+  - a leading byte order mark is ignored;
   - after the prefix, spaces, tabs, dashes and line breaks are ignored;
   - the result is upper-cased and parsed by age
     (`x25519::Identity::from_str`);
@@ -577,7 +579,8 @@ Follow-ups:
 
 ## Evidence (spike results, measurements, links to prototype code)
 
-- Prototype: `crates/harvey-backup/examples/encryption_spike.rs` and
+- Prototype (deleted by #62, last present in commit `fbd41d5`):
+  `crates/harvey-backup/examples/encryption_spike.rs` and
   `crates/harvey-backup/examples/encryption_spike/` (options A and B behind
   one CLI; `opt_a.rs` has the `harvey-v1` stanza recipient, `container.rs`
   the ustar archive and manifest, `recovery.rs` B's recovery key,

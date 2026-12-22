@@ -16,8 +16,9 @@ The home directory comes from the password database, never `$HOME`. A directory 
 (`~/Library/Mobile Documents`, also through a symlink) is refused with `DbError::DataDirInICloud` (FR-129).
 `DataDir::from_path` applies the same checks to an explicit path (the widget's App Group URL, tests).
 The Team ID and `dev-ids` are explained in [`dev-setup.md`](dev-setup.md). Next to `harvey.sqlite` the type gives the paths of
-`maintenance.lock`, `harvey-app.lock`, `snapshots/` and `high-water-mark.json`. Only `maintenance.lock` is created
-so far, by the [maintenance holder](#maintenance-lock-and-generation); nothing creates the others yet.
+`maintenance.lock`, `harvey-app.lock`, `snapshots/`, `tmp/` (work files of `harvey-backup`) and `high-water-mark.json`. `maintenance.lock` is created by the
+[maintenance holder](#maintenance-lock-and-generation) and `tmp/` by the first backup; nothing creates `snapshots/` and
+`high-water-mark.json` yet.
 `LocalDir` (`HARVEY_LOCAL_DIR`, else `~/Library/Application Support/com.harvey[.dev]/`) holds device-local settings: `local.json` ([Settings](#settings)).
 
 ## Opening it
@@ -33,7 +34,8 @@ There is one writer connection and a pool of readers (default 4). Every connecti
 `foreign_keys=ON`, `synchronous=NORMAL` and `busy_timeout` (default 5 s). Readers are opened read-write with
 `query_only=ON` (a read-only WAL connection still creates `-wal` / `-shm` and fails the same way on a non-writable
 directory). At start-up the writer checks that WAL is active and that FTS5 and JSON1 work.
-The options are built in one function: it is where a future SQLCipher `PRAGMA key` goes.
+Every connection's options, the backup snapshot's included (`snapshot_options`: read-only, no
+switch to WAL, temporary data in memory), start from one base function: it is where a future SQLCipher `PRAGMA key` goes.
 
 ## The write rule
 

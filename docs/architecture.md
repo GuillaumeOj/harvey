@@ -45,7 +45,8 @@ mod fake; // fake implementation
 ```
 
 macOS code is gated by `target_os`, never by the feature alone, so `--all-features` on Linux pulls
-none of it. Other crates forward the feature to their workspace dependencies. Linux CI builds with the fakes.
+none of it. Other crates forward the feature to their workspace dependencies.
+`harvey-backup` also has `test-util` (dev-dependencies only), which adds the fake next to the real implementation. Linux CI builds with the fakes.
 
 `harvey-swift-bridge/build.rs` follows the same condition: only the real macOS build runs `swift build` (through
 `swift-rs`) and links the package under `swift/`. Linux and `fake-platform` builds never invoke Swift. The C ABI
