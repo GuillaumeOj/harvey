@@ -7,9 +7,9 @@ use objc2_core_foundation::{
     CFArray, CFBoolean, CFData, CFDictionary, CFIndex, CFMutableData, CFRetained, CFString, CFType,
 };
 use objc2_security::{
-    SecItemAdd, SecItemCopyMatching, SecItemDelete, errSecAllocate, errSecDecode, errSecSuccess,
-    kSecAttrAccount, kSecAttrLabel, kSecAttrService, kSecAttrSynchronizable, kSecClass,
-    kSecClassGenericPassword, kSecMatchLimit, kSecMatchLimitAll, kSecMatchLimitOne,
+    SecItemAdd, SecItemCopyMatching, SecItemDelete, SecItemUpdate, errSecAllocate, errSecDecode,
+    errSecSuccess, kSecAttrAccount, kSecAttrLabel, kSecAttrService, kSecAttrSynchronizable,
+    kSecClass, kSecClassGenericPassword, kSecMatchLimit, kSecMatchLimitAll, kSecMatchLimitOne,
     kSecReturnAttributes, kSecReturnData, kSecValueData,
 };
 use zeroize::{Zeroize, Zeroizing};
@@ -64,6 +64,18 @@ impl Items for SecItems {
         });
         // SAFETY: the keys are `CFString`s with values of the documented types; a null `result` is allowed.
         check(unsafe { SecItemAdd(item.as_opaque(), ptr::null_mut()) })
+    }
+
+    fn update(&self, account: &str, secret: &[u8]) -> Result<(), i32> {
+        let account = CFString::from_str(account);
+        let secret = SecretData::new(secret)?;
+        // SAFETY: constant, as in `attributes`.
+        let item = self.attributes(&unsafe { [(kSecAttrAccount, &account)] });
+        // SAFETY: constant, as in `attributes`.
+        let changes: CFRetained<CFDictionary<CFString, CFType>> =
+            CFDictionary::from_slices(&[unsafe { kSecValueData }], &[secret.0.as_ref()]);
+        // SAFETY: both have `CFString` keys with values of the documented types.
+        check(unsafe { SecItemUpdate(item.as_opaque(), changes.as_opaque()) })
     }
 
     fn read(&self, account: &str) -> Result<Zeroizing<Vec<u8>>, i32> {

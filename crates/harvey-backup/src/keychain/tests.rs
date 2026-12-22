@@ -13,6 +13,7 @@ struct State {
     failure: Option<i32>,
     /// `add` finds a duplicate that is gone at the next call.
     vanishing_duplicate: bool,
+    update_failure: Option<i32>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -44,6 +45,17 @@ impl Items for MemoryItems {
                 return Err(status::DUPLICATE_ITEM);
             }
             s.items.insert(account.to_owned(), secret.to_vec());
+            Ok(())
+        })
+    }
+
+    fn update(&self, account: &str, secret: &[u8]) -> Result<(), i32> {
+        self.with(|s| {
+            if let Some(code) = s.update_failure {
+                return Err(code);
+            }
+            let item = s.items.get_mut(account).ok_or(status::ITEM_NOT_FOUND)?;
+            *item = secret.to_vec();
             Ok(())
         })
     }
@@ -169,17 +181,58 @@ fn storing_the_same_key_again_succeeds() {
     );
 }
 
+/// Values that hold no key at all.
+const GARBAGE: [&[u8]; 3] = [b"not a key", b"\xff\xfe", b""];
+
 #[test]
-fn another_value_under_the_same_id_is_never_overwritten() {
+fn another_key_under_the_same_id_is_never_overwritten() {
     let key = test_key();
     let id = key.id();
     let other = BackupKey::generate().to_identity();
-    for value in [other.expose().as_bytes(), b"not a key", b"\xff\xfe", b""] {
+    let pasted = format!("{}\n", other.expose().to_lowercase());
+    for value in [other.expose(), &pasted] {
         let (store, items) = memory_store();
-        items.put(id.as_str(), value);
+        items.put(id.as_str(), value.as_bytes());
         assert_eq!(store.store(&key), Err(KeyStoreError::Invalid));
         assert_eq!(store.load(&id).unwrap_err(), KeyStoreError::Invalid);
-        assert_eq!(items.get(id.as_str()).unwrap(), value);
+        assert_eq!(items.get(id.as_str()).unwrap(), value.as_bytes());
+    }
+}
+
+#[test]
+fn an_item_that_holds_no_key_is_replaced() {
+    let key = test_key();
+    let id = key.id();
+    let other_form = format!("{}\n", test_identity());
+    for value in GARBAGE.into_iter().chain([other_form.as_bytes()]) {
+        let (store, items) = memory_store();
+        items.put(id.as_str(), value);
+        assert_eq!(store.load(&id).unwrap_err(), KeyStoreError::Invalid);
+        store.store(&key).unwrap();
+        assert_eq!(items.get(id.as_str()).unwrap(), test_identity().as_bytes());
+        assert_eq!(store.load(&id).unwrap().id(), id);
+    }
+}
+
+#[test]
+fn a_refused_repair_leaves_the_item() {
+    let key = test_key();
+    let id = key.id();
+    for (code, error) in [
+        (status::USER_CANCELED, KeyStoreError::AccessDenied),
+        (status::INTERACTION_NOT_ALLOWED, KeyStoreError::Locked),
+        (
+            status::ITEM_NOT_FOUND,
+            KeyStoreError::Other {
+                code: status::ITEM_NOT_FOUND,
+            },
+        ),
+    ] {
+        let (store, items) = memory_store();
+        items.put(id.as_str(), b"not a key");
+        items.0.lock().unwrap().update_failure = Some(code);
+        assert_eq!(store.store(&key), Err(error));
+        assert_eq!(items.get(id.as_str()).unwrap(), b"not a key");
     }
 }
 
@@ -187,7 +240,7 @@ fn another_value_under_the_same_id_is_never_overwritten() {
 fn a_duplicate_that_vanishes_is_not_reported_as_missing() {
     let (store, items) = memory_store();
     items.0.lock().unwrap().vanishing_duplicate = true;
-    let code = status::DUPLICATE_ITEM;
+    let code = status::ITEM_NOT_FOUND;
     assert_eq!(store.store(&test_key()), Err(KeyStoreError::Other { code }));
 }
 
@@ -258,7 +311,7 @@ mod real {
     #[test]
     #[ignore = "uses the real login keychain: run it by hand, see docs/keychain-check.md"]
     fn login_keychain_round_trip() {
-        let store = KeychainKeyStore::new(SERVICE);
+        let store = KeychainKeyStore::with_service(SERVICE.to_owned());
         let cleanup = Cleanup(&store);
         let (a, b) = (test_key(), BackupKey::generate());
 
@@ -279,11 +332,18 @@ mod real {
         assert_eq!(store.load(&b.id()).unwrap_err(), KeyStoreError::Missing);
         assert_eq!(store.delete(&b.id()), Err(KeyStoreError::Missing));
 
-        // Another value under the id of `b`: refused, and left as it was.
-        store.items.add(b.id().as_str(), b"not a key").unwrap();
+        // Another key under the id of `b`: refused, and left as it was.
+        let other = a.to_identity();
+        let other = other.expose().as_bytes();
+        store.items.add(b.id().as_str(), other).unwrap();
         assert_eq!(store.store(&b), Err(KeyStoreError::Invalid));
-        let kept = store.items.read(b.id().as_str()).unwrap();
-        assert_eq!(kept.as_slice(), b"not a key");
+        // Not `assert_eq!`, as above.
+        assert!(store.items.read(b.id().as_str()).unwrap().as_slice() == other);
+        // An item that holds no key is repaired.
+        store.items.update(b.id().as_str(), b"not a key").unwrap();
+        assert_eq!(store.load(&b.id()).unwrap_err(), KeyStoreError::Invalid);
+        store.store(&b).unwrap();
+        assert_eq!(store.load(&b.id()).unwrap().id(), b.id());
         store.delete(&b.id()).unwrap();
         assert_eq!(store.list(), Ok(vec![a.id()]));
 

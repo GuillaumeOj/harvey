@@ -44,6 +44,6 @@ pub use fake::FakeKeyStore;
 pub use key::{BackupKey, KeyId, KeyIdInvalid, SecretText};
 pub use key_store::{KeyStore, KeyStoreError};
 #[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
-pub use keychain::{KeychainKeyStore, backup_key_service};
+pub use keychain::KeychainKeyStore;
 pub use snapshot::{LiveDb, Snapshot, snapshot};
 pub use temp::clean_temp_files;

@@ -18,8 +18,7 @@ use crate::key_store::{KeyStore, KeyStoreError};
 /// The Keychain service of the backup keys.
 ///
 /// Fixed for good once released: under another name, Harvey would not find the keys it stored.
-#[must_use]
-pub fn backup_key_service(channel: Channel) -> String {
+fn backup_key_service(channel: Channel) -> String {
     format!("{}.backup-key", channel.suffix())
 }
 
@@ -32,11 +31,16 @@ pub struct KeychainKeyStore {
 
 #[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
 impl KeychainKeyStore {
-    /// `service` is [`backup_key_service`], or a throwaway name in a test.
+    /// The store of `channel`'s keys.
     #[must_use]
-    pub fn new(service: impl Into<String>) -> Self {
+    pub fn new(channel: Channel) -> Self {
+        Self::with_service(backup_key_service(channel))
+    }
+
+    /// Any service name: for the test against the real keychain, which must not use a channel's.
+    fn with_service(service: String) -> Self {
         Self {
-            items: Box::new(sec_item::SecItems::new(service.into())),
+            items: Box::new(sec_item::SecItems::new(service)),
         }
     }
 }
@@ -45,10 +49,42 @@ impl KeychainKeyStore {
 trait Items: Send + Sync + fmt::Debug {
     /// Fails with [`status::DUPLICATE_ITEM`] when the account exists.
     fn add(&self, account: &str, secret: &[u8]) -> Result<(), i32>;
+    /// Replaces the secret of an existing item, in one step.
+    fn update(&self, account: &str, secret: &[u8]) -> Result<(), i32>;
     fn read(&self, account: &str) -> Result<Zeroizing<Vec<u8>>, i32>;
     /// Reads no secret, so it never prompts.
     fn accounts(&self) -> Result<Vec<String>, i32>;
     fn remove(&self, account: &str) -> Result<(), i32>;
+}
+
+impl KeychainKeyStore {
+    /// For an `id` whose item already exists. An item that holds no key is replaced: nothing is lost, and it could not
+    /// be repaired otherwise. One that holds another key is never overwritten, as it may be the only copy of that key.
+    fn store_over(&self, id: &KeyId, identity: &str) -> Result<(), KeyStoreError> {
+        let stored = self.items.read(id.as_str()).map_err(not_stored)?;
+        // Read leniently, so that a key saved in another text form is not taken for garbage.
+        let held = std::str::from_utf8(&stored)
+            .ok()
+            .and_then(|text| BackupKey::parse_recovery_key(text).ok());
+        match held {
+            Some(held) if held.to_identity().expose() != identity => Err(KeyStoreError::Invalid),
+            // The same key, in the form that `load` reads.
+            _ if stored.as_slice() == identity.as_bytes() => Ok(()),
+            _ => self
+                .items
+                .update(id.as_str(), identity.as_bytes())
+                .map_err(not_stored),
+        }
+    }
+}
+
+/// A failure of `store` on an item that was there a moment ago. Were it deleted in between, "missing" would be a lie
+/// about the request.
+fn not_stored(code: i32) -> KeyStoreError {
+    match status::to_error(code) {
+        KeyStoreError::Missing => KeyStoreError::Other { code },
+        error => error,
+    }
 }
 
 impl KeyStore for KeychainKeyStore {
@@ -66,14 +102,7 @@ impl KeyStore for KeychainKeyStore {
         let identity = key.to_identity();
         match self.items.add(id.as_str(), identity.expose().as_bytes()) {
             Ok(()) => Ok(()),
-            // Never overwritten: what is there may be the only copy of a key.
-            Err(status::DUPLICATE_ITEM) => match self.load(&id) {
-                Ok(stored) if stored.to_identity().expose() == identity.expose() => Ok(()),
-                Ok(_) => Err(KeyStoreError::Invalid),
-                // Deleted in between: the key is not stored, and "missing" would be a lie about the request.
-                Err(KeyStoreError::Missing) => Err(status::to_error(status::DUPLICATE_ITEM)),
-                Err(e) => Err(e),
-            },
+            Err(status::DUPLICATE_ITEM) => self.store_over(&id, identity.expose()),
             Err(code) => Err(status::to_error(code)),
         }
     }
