@@ -28,8 +28,8 @@ mod temp;
     feature = "test-util"
 ))]
 mod fake;
-// Real implementation; gated by `target_os`, never by the feature alone.
-#[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
+// Real implementation; gated by `target_os`, never by the feature alone. Its rules are also tested elsewhere.
+#[cfg(any(test, all(target_os = "macos", not(feature = "fake-platform"))))]
 mod keychain;
 
 pub use archive::{FORMAT_VERSION, Manifest};
@@ -43,5 +43,7 @@ pub use error::{BackupError, DecryptFailure};
 pub use fake::FakeKeyStore;
 pub use key::{BackupKey, KeyId, KeyIdInvalid, SecretText};
 pub use key_store::{KeyStore, KeyStoreError};
+#[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
+pub use keychain::KeychainKeyStore;
 pub use snapshot::{LiveDb, Snapshot, snapshot};
 pub use temp::clean_temp_files;

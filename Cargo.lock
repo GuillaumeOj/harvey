@@ -1997,6 +1997,8 @@ dependencies = [
  "age-core",
  "harvey-backup",
  "harvey-db",
+ "objc2-core-foundation",
+ "objc2-security",
  "serde",
  "serde_json",
  "sha2 0.11.3",

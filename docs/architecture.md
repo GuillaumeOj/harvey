@@ -53,7 +53,8 @@ none of it. Other crates forward the feature to their workspace dependencies.
 (`@_cdecl`) carries integers and one function pointer, so the package has no dependency; it targets `swift-tools-version: 6.0` because CI
 builds it on `macos-15` (Swift 6.1).
 
-`unsafe_code` is `deny` workspace-wide; FFI crates opt out with a crate-level `#![allow(unsafe_code)]` and a reason.
+`unsafe_code` is `deny` workspace-wide; FFI crates opt out with a crate-level `#![allow(unsafe_code)]` and a reason,
+`harvey-backup` only in its Keychain module, whose real calls are checked by hand ([`keychain-check.md`](keychain-check.md)).
 
 ## Commands
 

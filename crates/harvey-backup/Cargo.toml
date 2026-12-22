@@ -28,6 +28,18 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt"] }
 zeroize = { workspace = true, features = ["alloc"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { workspace = true, features = [
+  "std",
+  "CFArray",
+  "CFBase",
+  "CFData",
+  "CFDictionary",
+  "CFNumber",
+  "CFString",
+] }
+objc2-security = { workspace = true, features = ["std", "SecBase", "SecItem"] }
+
 [dev-dependencies]
 # Self dependency: plain `cargo test -p harvey-backup` gets the fake key store on macOS too.
 harvey-backup = { path = ".", features = ["test-util"] }

@@ -8,7 +8,8 @@ use crate::key::{BackupKey, KeyId};
 pub trait KeyStore: Send + Sync + fmt::Debug {
     /// The key `id`; [`KeyStoreError::Missing`] when there is no such item.
     fn load(&self, id: &KeyId) -> Result<BackupKey, KeyStoreError>;
-    /// Stores `key` under its own id. Storing a key that is already there succeeds.
+    /// Stores `key` under its own id. Storing a key that is already there succeeds, and an item under that id that holds
+    /// no key is replaced. One that holds another key is left as it is: [`KeyStoreError::Invalid`].
     fn store(&self, key: &BackupKey) -> Result<(), KeyStoreError>;
     /// The ids of the stored keys, sorted.
     fn list(&self) -> Result<Vec<KeyId>, KeyStoreError>;
