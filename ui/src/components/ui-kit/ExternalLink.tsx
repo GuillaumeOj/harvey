@@ -17,7 +17,8 @@ export type ExternalLinkProps = {
 /** Glues the icon to a label that is not a plain string. */
 const WORD_JOINER = "\u2060";
 
-const UNDERLINE = "underline group-hover:decoration-2 group-active:decoration-2";
+/** The group is named: rows and toasts have a `group` of their own, whose hover must not reach the link. */
+const UNDERLINE = "underline group-hover/link:decoration-2 group-active/link:decoration-2";
 
 const graphemes = new Intl.Segmenter("fr-FR");
 
@@ -48,7 +49,7 @@ export function ExternalLink({ href, children, truncate = false, className }: Ex
         else event.preventDefault();
       }}
       className={cn(
-        "group rounded-(--rayon-petit) text-marque-primaire active:text-marque-primaire-teinte-texte",
+        "group/link rounded-(--rayon-petit) text-marque-primaire active:text-marque-primaire-teinte-texte",
         truncate ? "inline-flex max-w-full items-center" : "inline wrap-anywhere",
         FOCUS_RING,
         className,
@@ -60,10 +61,17 @@ export function ExternalLink({ href, children, truncate = false, className }: Ex
       {web && (
         <>
           <span className="shrink-0 whitespace-nowrap">
-            {tail ? <span className={UNDERLINE}>{tail}</span> : <span aria-hidden="true">{WORD_JOINER}</span>}
+            {tail ? (
+              <span className={UNDERLINE}>{tail}</span>
+            ) : (
+              <span aria-hidden="true" className="select-none">
+                {WORD_JOINER}
+              </span>
+            )}
             <ExternalLinkIcon aria-hidden="true" className={cn(ICON_14, "ms-1 inline align-middle")} />
           </span>
-          <span className="sr-only">{` ${t("link.external_suffix")}`}</span>
+          {/* Not selectable: a copied URL must stay a URL. */}
+          <span className="sr-only select-none">{` ${t("link.external_suffix")}`}</span>
         </>
       )}
     </a>

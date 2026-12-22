@@ -72,6 +72,24 @@ describe("ExternalLink", () => {
     expect(link).toHaveTextContent("Portail é (ouvre le navigateur)");
   });
 
+  it("thickens its underline on its own hover only, not on the hover of a row around it", () => {
+    render(<ExternalLink href={URL}>Portail</ExternalLink>);
+    const link = screen.getByRole("link");
+    expect(link).toHaveClass("group/link");
+    expect(link).not.toHaveClass("group");
+    expect(link.firstElementChild).toHaveClass("group-hover/link:decoration-2", "group-active/link:decoration-2");
+  });
+
+  it("leaves the screen-reader suffix and the word joiner out of a copy", () => {
+    render(
+      <ExternalLink href={URL}>
+        <em>Portail</em>
+      </ExternalLink>,
+    );
+    expect(screen.getByText("(ouvre le navigateur)")).toHaveClass("select-none");
+    expect(screen.getByRole("link").querySelector('[aria-hidden="true"]:not(svg)')).toHaveClass("select-none");
+  });
+
   it("glues the icon to a label that is not a string", () => {
     render(
       <ExternalLink href={URL}>
