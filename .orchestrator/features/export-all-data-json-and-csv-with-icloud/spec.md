@@ -36,12 +36,16 @@ for an explicit confirmation when the destination is in iCloud Drive or in a syn
 5. **Raw values**: cents, seconds, basis points, UTC instants, local dates, as stored. Rows are ordered by primary key,
    so two exports of the same data are identical apart from their date.
 6. **Streaming**: rows are read and written one by one with bounded memory. Disk writes run off the async workers.
-   `ctx.read` may re-run its closure on a busy database: a re-run starts the output over and never appends to it.
+   This does not fit `ctx.read`: `harvey_db::tx` forbids filesystem I/O and channel awaits in the closure, and re-runs it
+   on a busy database. The export gets its own **streaming read** in `harvey-db`: one reader connection, one deferred
+   transaction, a retry on busy only until the snapshot is taken (before the first byte is written), never after. Any later
+   error, a failed disk write included, aborts the export. `read` and `write` keep their rules unchanged.
 7. **BLOBs**: `file_link.bookmark` is omitted (a constant list of `(table, column)`; the table arrives with a later
    issue). Any other BLOB is base64. Both are declared in the export's own metadata.
 8. **`*_json` columns**: in the JSON export, each is embedded as a JSON value, byte for byte, so nothing is reformatted.
    This covers rich text (`<field>_json` next to `<field>_text`) and also `settings.value_json` and
-   `change_log.before_json` / `after_json`. In CSV they stay text.
+   `change_log.before_json` / `after_json`. In CSV they stay text. Since one bad value would break the whole file, a test
+   on the migrated schema requires a `JSON_VALID` check on every `*_json` column, present and future.
 9. **CSV dialect**: comma, CRLF, UTF-8 with BOM, RFC 4180 quoting. `NULL` is an empty field and an empty string is `""`,
    so the two stay distinct. Values are never altered, not even those starting with `=`, `+`, `-` or `@`, which a
    spreadsheet may read as formulas: the export must be lossless, and `docs/export-format.md` says so.
@@ -56,10 +60,10 @@ for an explicit confirmation when the destination is in iCloud Drive or in a syn
     stays in one macOS module, behind a `DestinationPicker` trait.
 12. **Destination check**, pure logic over a probe trait (home folder, "is this item ubiquitous"), on the resolved path
     (symlinks followed), in this order:
-    1. under `~/Library/Mobile Documents` → `icloud`;
-    2. under `~/Desktop` or `~/Documents` when that folder is itself ubiquitous → `synced_folder`;
+    1. at or under `~/Library/Mobile Documents` → `icloud`;
+    2. at or under `~/Desktop` or `~/Documents` when that folder is itself ubiquitous → `synced_folder`;
     3. the picked folder is ubiquitous (`NSURLIsUbiquitousItemKey`) → `icloud`;
-    4. otherwise no warning. A probe that fails to answer for a folder under Desktop or Documents counts as synced:
+    4. otherwise no warning. A probe that fails to answer for a folder at or under Desktop or Documents counts as synced:
        when in doubt, Harvey warns.
 13. **Two-step command.** `export_all(format, confirm)`. With `confirm: false` it opens the panel, then either exports or
     returns `needs_confirmation`. The picked destination stays in Rust memory. `confirm: true` exports to that destination
@@ -114,8 +118,9 @@ Running in parallel: #62 (`harvey-backup`, `core/backup/`) and #47 (commands lis
 - **Core** (seeded temp DB, in-memory target): JSON and CSV parse back to the same row counts and values; a table added
   by a test migration appears by itself; FTS, `sqlite_*` and `maintenance` do not; quoting (newlines, quotes, `;`, `,`,
   accents, `NULL` against empty); BLOB and bookmark rules; a writer that commits in the middle of an export does not
-  change it and is not blocked; a re-run closure does not duplicate output; non-app actors refused.
-- **App**: destination check with a fake probe (each rule, symlink, probe failure); confirm flow with fakes (cancelled,
+  change it and is not blocked; a busy database is retried before the first write only, and a failed write aborts without a
+  re-run; every `*_json` column has its `JSON_VALID` check; non-app actors refused.
+- **App**: destination check with a fake probe (each rule, Desktop itself, symlink, probe failure); confirm flow with fakes (cancelled,
   needs confirmation, confirm without a pending destination, export in progress, maintenance); disk target (rename,
   cleanup on error, permissions, name collision); capability test on the real files; logs carry no path.
 - **UI** (Vitest, IPC mocked): both formats, cancelled panel, both warnings, confirm and cancel, progress, done and
