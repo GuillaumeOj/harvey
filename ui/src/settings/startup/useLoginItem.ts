@@ -50,11 +50,6 @@ export function useLoginItem() {
   /** The last status taken into account: what a new one is compared with. */
   const seen = useRef<LoginItemStatus | undefined>(undefined);
 
-  // Also follows a read this hook did not ask for (after a change left pending by an earlier visit).
-  useEffect(() => {
-    if (query.data !== undefined && !query.isFetching) seen.current = query.data;
-  }, [query.data, query.isFetching]);
-
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -66,23 +61,27 @@ export function useLoginItem() {
   const announceApproval = () =>
     announce(`${t("settings.startup.approval.title")}. ${t("settings.startup.approval.body")}`);
 
+  // A status that changes outside a change of the switch, whoever read it: the focus read, or another refetch (the
+  // window invalidates every query after a maintenance or on « Réessayer »). `setEnabled` reports its own result.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on a new status only.
+  useEffect(() => {
+    const next = query.data;
+    if (busyRef.current || next === undefined) return;
+    const previous = seen.current;
+    seen.current = next;
+    if (previous === undefined || next === previous) return;
+    setError(null);
+    clearSaved();
+    if (next === "requires_approval") announceApproval();
+    else if (next === "enabled") announce(t("settings.startup.announce.enabled"));
+    else if (isOff(next) && !isOff(previous)) announce(t("settings.startup.announce.disabled"));
+  }, [query.data]);
+
   useWindowReturn(() => {
-    if (busyRef.current || seen.current === undefined) return;
-    // A change that starts meanwhile cancels this read, so it cannot overwrite the result.
-    client.fetchQuery(STATUS_QUERY).then(
-      (next) => {
-        const previous = seen.current;
-        if (!mounted.current || previous === undefined || next === previous) return;
-        seen.current = next;
-        setError(null);
-        clearSaved();
-        if (next === "requires_approval") announceApproval();
-        else if (next === "enabled") announce(t("settings.startup.announce.enabled"));
-        else if (isOff(next) && !isOff(previous)) announce(t("settings.startup.announce.disabled"));
-      },
-      // A failed re-read keeps the last state and says nothing.
-      () => {},
-    );
+    if (busyRef.current || query.data === undefined) return;
+    // A change that starts meanwhile cancels this read, so it cannot overwrite the result. A failed one keeps the
+    // last state and says nothing.
+    client.fetchQuery(STATUS_QUERY).catch(() => {});
   });
 
   const setEnabled = async (enabled: boolean) => {

@@ -47,7 +47,7 @@ export function LoginItemRow({ status, busy, slow, saved, error, setEnabled, ope
 
   return (
     <div className={ROW_BASE}>
-      <div className="mt-[0.0625rem] min-w-0 flex-1">
+      <div className="min-w-0 flex-1">
         <label htmlFor={id} className="corps-fort block text-foreground">
           {t("settings.startup.login.label")}
         </label>

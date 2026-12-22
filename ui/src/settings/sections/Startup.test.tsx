@@ -364,6 +364,17 @@ describe("Démarrage: coming back to the window", () => {
     expect(toggle()).not.toBeChecked();
   });
 
+  it("takes a status read by another refetch into account", async () => {
+    set = throwing("login_item_failed");
+    const { client } = await renderWith("enabled");
+    await userEvent.click(toggle());
+    await screen.findByRole("alert");
+    status = "requires_approval";
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(announced).toEqual([expect.stringMatching(/^En attente/)]);
+  });
+
   it("drops a read started before a change", async () => {
     await renderWith("enabled");
     const late = deferred();
@@ -417,10 +428,10 @@ describe("Démarrage: coming back to the section", () => {
     await answer.release("not_registered");
     await waitFor(() => expect(toggle()).not.toBeChecked());
 
-    // The new status is the one later reads are compared with: nothing to announce.
+    // It arrived after the section was opened again: announced once, and later reads are compared with it.
     const before = reads();
     await focusWindow();
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
-    expect(announced).toEqual([]);
+    expect(announced).toEqual(["Harvey ne s’ouvrira pas à la connexion."]);
   });
 });
