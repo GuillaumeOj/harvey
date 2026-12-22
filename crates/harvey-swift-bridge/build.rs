@@ -14,5 +14,8 @@ fn main() {
             .link();
         println!("cargo:rustc-link-lib=framework=ServiceManagement");
         println!("cargo:rustc-link-lib=framework=AppKit");
+        // `libswift_Concurrency.dylib` is linked through `@rpath`; macOS has it in /usr/lib/swift. A link argument does
+        // not reach dependent crates: `harvey-app/build.rs` has the same line.
+        println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
     }
 }

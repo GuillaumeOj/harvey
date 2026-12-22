@@ -17,6 +17,12 @@ const TRAY_ICON: &str = "../../brand/icon/menubar/harvey-menubarTemplate@2x.png"
 
 fn main() {
     write_tray_icon();
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
+        && env::var_os("CARGO_FEATURE_FAKE_PLATFORM").is_none()
+    {
+        // The Swift runtime libraries harvey-swift-bridge needs (see its build.rs): without it the app does not start.
+        println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
+    }
     if env::var_os("CARGO_FEATURE_E2E").is_some() {
         configure_e2e();
     }
