@@ -1,9 +1,11 @@
 #!/usr/bin/env bun
 // check-design-file: the organisation rules of Harvey.figcraft that a program can check (docs/design-file.md).
 // Contract: .orchestrator/features/refactor-figcraft-file/api-contract.md. Run by hand: the file is not in the repo.
-// Reads only. No third-party dependency (node:path, and `unzip` to read the .figcraft zip).
+// Reads only. No third-party dependency (node built-ins, and `unzip` to read the .figcraft zip).
 
-import { basename, dirname, join, resolve } from "node:path";
+import { mkdtemp, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
 const USAGE = "usage: bun scripts/check-design-file.ts <path to a .figcraft file>";
 
@@ -315,17 +317,30 @@ export function check(doc: Doc): Problem[] {
   return problems;
 }
 
+/**
+ * `unzip` does not only open the name it is given: it reads it as a pattern (`[1]` matches `1`), and tries `<name>.zip`
+ * when it cannot open it. So it gets a link with a plain name, alone in its folder.
+ */
+async function unzipDocument(path: string): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), "check-design-file-link-"));
+  try {
+    const link = join(folder, "design.figcraft");
+    await symlink(resolve(path), link);
+    const unzip = Bun.spawn(["unzip", "-p", link, "document.json"], { stdout: "pipe", stderr: "pipe" });
+    const [text, errors, code] = await Promise.all([
+      new Response(unzip.stdout).text(),
+      new Response(unzip.stderr).text(),
+      unzip.exited,
+    ]);
+    if (code !== 0) throw new Error(`cannot read ${path}: ${errors.trim() || `unzip exit ${code}`}`);
+    return text;
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
 async function readDocument(path: string): Promise<Doc> {
-  // unzip reads the file name as a pattern: `[1]` would open another file. A one-character class matches it literally.
-  const absolute = resolve(path);
-  const file = join(dirname(absolute), basename(absolute).replace(/[[*?]/g, "[$&]"));
-  const unzip = Bun.spawn(["unzip", "-p", file, "document.json"], { stdout: "pipe", stderr: "pipe" });
-  const [text, errors, code] = await Promise.all([
-    new Response(unzip.stdout).text(),
-    new Response(unzip.stderr).text(),
-    unzip.exited,
-  ]);
-  if (code !== 0) throw new Error(`cannot read ${path}: ${errors.trim() || `unzip exit ${code}`}`);
+  const text = await unzipDocument(path);
   const doc = JSON.parse(text) as Partial<Doc> | null;
   if (!Array.isArray(doc?.pages) || typeof doc.nodes !== "object" || doc.nodes === null) {
     throw new Error(`${path}: document.json has no "pages" and "nodes"`);
