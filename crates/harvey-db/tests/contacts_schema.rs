@@ -667,7 +667,15 @@ async fn debug_shows_no_field_value() {
     assert_eq!(found.total, 1);
 
     let text = format!("{row:?} {email:?} {address:?} {q:?} {found:?}");
-    for value in ["ecret", "madame", "1980", "0612345678", "mail.fr", "\"FR\""] {
+    // Whole values only: the ids are hex and can contain a short run of digits such as a year.
+    for value in [
+        "ecret",
+        "madame",
+        "1980-02-29",
+        "0612345678",
+        "mail.fr",
+        "\"FR\"",
+    ] {
         assert!(!text.contains(value), "{value} in {text}");
     }
     assert!(text.contains(&row.id.to_string()), "{text}");

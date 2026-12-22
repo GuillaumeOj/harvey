@@ -16,11 +16,13 @@ const COLUMNS: &str = "id, civility, first_name, last_name, birth_date, birth_pl
                        updated_by";
 
 /// The columns of a list row: never the notes. The email and the phone are the primary one, else the first.
+/// `+c.kind`, here and in [`push_filter`], keeps SQLite off `ix_contact_point_kind_value_key`: a subquery on that index
+/// reads every email or phone of the database for each person.
 const LIST_COLUMNS: &str = "p.id, p.civility, p.first_name, p.last_name, p.profession, p.archived_at, \
     p.created_at, p.updated_at, \
-    (SELECT c.value FROM contact_point AS c WHERE c.person_id = p.id AND c.kind = 'email' \
+    (SELECT c.value FROM contact_point AS c WHERE c.person_id = p.id AND +c.kind = 'email' \
      ORDER BY c.is_primary DESC, c.position, c.id LIMIT 1) AS email, \
-    (SELECT c.value FROM contact_point AS c WHERE c.person_id = p.id AND c.kind = 'phone' \
+    (SELECT c.value FROM contact_point AS c WHERE c.person_id = p.id AND +c.kind = 'phone' \
      ORDER BY c.is_primary DESC, c.position, c.id LIMIT 1) AS phone";
 
 /// One `person` row. `Debug` shows the id only.
@@ -203,7 +205,7 @@ fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &PersonQuery) {
                 .push_bind((*word).clone())
                 .push(
                     ") > 0 OR EXISTS (SELECT 1 FROM contact_point AS c WHERE c.person_id = p.id \
-                     AND c.kind = 'email' AND instr(c.value_key, ",
+                     AND +c.kind = 'email' AND instr(c.value_key, ",
                 )
                 .push_bind((*word).clone())
                 .push(") > 0))");
@@ -215,7 +217,7 @@ fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &PersonQuery) {
             sql.push(" OR ");
         }
         sql.push(
-            "EXISTS (SELECT 1 FROM contact_point AS c WHERE c.person_id = p.id AND c.kind = 'phone' \
+            "EXISTS (SELECT 1 FROM contact_point AS c WHERE c.person_id = p.id AND +c.kind = 'phone' \
              AND instr(c.value_key, ",
         )
         .push_bind(digits.clone())
@@ -345,4 +347,48 @@ pub async fn delete(conn: &mut SqliteConnection, id: Id) -> Result<bool, DbError
         .execute(conn)
         .await?;
     Ok(done.rows_affected() > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use sqlx::Connection;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn search_reads_only_the_points_of_each_person() {
+        let mut conn = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+        sqlx::raw_sql(concat!(
+            "CREATE TABLE user (id TEXT PRIMARY KEY);",
+            include_str!("../../migrations/0004_contacts.sql")
+        ))
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        let query = PersonQuery {
+            words: vec!["a".into()],
+            phone_digits: Some("123".into()),
+            archived: Archived::Exclude,
+            sort: PersonSort::Name,
+            direction: Direction::Asc,
+            offset: 0,
+            limit: 100,
+        };
+        let mut sql =
+            QueryBuilder::<Sqlite>::new("EXPLAIN QUERY PLAN SELECT count(*) FROM person AS p");
+        push_filter(&mut sql, &query);
+        let plan: Vec<String> = sql
+            .build()
+            .fetch_all(&mut conn)
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| row.get("detail"))
+            .collect();
+        let by_person = plan
+            .iter()
+            .filter(|line| line.contains("ix_contact_point_person_id_position (person_id=?)"))
+            .count();
+        assert_eq!(by_person, 2, "{plan:?}");
+    }
 }

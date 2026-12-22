@@ -32,7 +32,7 @@ Every schema issue follows these and updates this page (NFR-09).
 - **No timestamps from SQL**: no `DEFAULT CURRENT_TIMESTAMP`, no timestamp triggers. Services set them from the
   `Clock`, so `FakeClock` controls them in tests.
 - **Search columns**: a text that is searched or sorted without accents or case has a column filled in Rust
-  (`search_name`, `value_key`); SQL never folds text.
+  (`search_name`, `value_key`). SQL never folds text for them: `NOCASE` only folds ASCII case, and no accent.
 - **Constraint names are stable** (`DbError` and the constraint-to-error mapping rely on them):
   `CONSTRAINT ck_<table>_<column>[_<rule>] CHECK (…)`; indexes `ix_<table>_<columns>`; unique indexes
   `ux_<table>_<columns>`. A `UNIQUE` table constraint is written as a named unique index.
