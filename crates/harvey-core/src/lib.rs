@@ -10,7 +10,9 @@
 pub mod actor;
 pub mod ctx;
 pub mod error;
+pub mod fold;
 pub mod harvey_url;
+pub mod linked_data;
 pub mod links;
 pub mod privacy;
 pub mod repo;

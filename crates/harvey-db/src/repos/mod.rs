@@ -19,3 +19,39 @@ pub mod contact_point;
 pub mod firm_profile;
 pub mod person;
 pub mod ref_value;
+pub mod rich_text;
+
+use crate::error::DbError;
+
+/// Refuses a table or column name that is not `[a-z_][a-z0-9_]*`. Names come from registries (code, never input).
+fn check_identifier(name: &str) -> Result<(), DbError> {
+    let mut bytes = name.bytes();
+    let valid = bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_lowercase() || b == b'_')
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    if valid {
+        Ok(())
+    } else {
+        Err(DbError::Other("db.identifier_invalid"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identifiers_are_checked() {
+        for ok in ["a", "ref_holder", "_x", "col_2"] {
+            assert_eq!(check_identifier(ok), Ok(()), "{ok}");
+        }
+        for bad in ["", "2a", "A", "a-b", "a b", "a;drop", "a.b"] {
+            assert_eq!(
+                check_identifier(bad),
+                Err(DbError::Other("db.identifier_invalid")),
+                "{bad}"
+            );
+        }
+    }
+}

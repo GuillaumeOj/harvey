@@ -10,6 +10,7 @@ use harvey_db::repos::contact_point::{self as points, ContactPointRow, Owner};
 use harvey_db::repos::person::{
     self as persons, Archived, Direction, PersonPage, PersonQuery, PersonRow, PersonSort,
 };
+use harvey_db::repos::rich_text;
 use harvey_db::time::UtcInstant;
 use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
 use sqlx::SqliteConnection;
@@ -662,4 +663,99 @@ async fn debug_shows_no_field_value() {
         assert!(!text.contains(value), "{value} in {text}");
     }
     assert!(text.contains(&row.id.to_string()), "{text}");
+}
+
+#[tokio::test]
+async fn logged_ids_finds_removed_points_until_they_are_redacted() {
+    let (_tmp, mut c) = latest().await;
+    let (person, company) = (Id::new(), Id::new());
+    let [created, deleted, redacted, foreign] = [(); 4].map(|()| Id::new());
+    for (id, action, before, after) in [
+        (created, "create", None, Some(("person_id", person))),
+        (created, "update", None, None),
+        (deleted, "delete", Some(("person_id", person)), None),
+        (redacted, "create", None, None),
+        (foreign, "create", None, Some(("company_id", company))),
+    ] {
+        let side =
+            |s: Option<(&str, Id)>| s.map(|(column, id)| format!("{{\"{column}\":\"{id}\"}}"));
+        sqlx::query(
+            "INSERT INTO change_log (entity, entity_id, action, source, user_id, at, before_json, after_json) \
+             VALUES ('contact_point', ?, ?, 'app', ?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(action)
+        .bind(SEEDED_USER_ID)
+        .bind(T0)
+        .bind(side(before))
+        .bind(side(after))
+        .execute(&mut c)
+        .await
+        .unwrap();
+    }
+    let mut want = vec![created, deleted];
+    want.sort();
+    assert_eq!(
+        points::logged_ids(&mut c, Owner::Person(person)).await,
+        Ok(want)
+    );
+    assert_eq!(
+        points::logged_ids(&mut c, Owner::Company(company)).await,
+        Ok(vec![foreign])
+    );
+}
+
+#[tokio::test]
+async fn rich_text_rows_are_found_by_the_id_they_contain() {
+    let (_tmp, mut c) = latest().await;
+    let target = Id::new();
+    let mut with = person("a", "a");
+    with.notes_json = Some(format!("[\"{target}\"]"));
+    with.notes_text = Some("SECRET".into());
+    let mut without = person("b", "b");
+    without.notes_json = Some("[]".into());
+    for row in [&with, &without, &person("c", "c")] {
+        persons::insert(&mut c, row).await.unwrap();
+    }
+    let found = rich_text::rows_containing(&mut c, "person", "notes", target).await;
+    assert_eq!(found, Ok(vec![with.id]));
+    let found = rich_text::rows_containing(&mut c, "company", "notes", target).await;
+    assert_eq!(found, Ok(vec![]));
+
+    let document = rich_text::get(&mut c, "person", "notes", with.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (&document.json, &document.text),
+        (&with.notes_json, &with.notes_text)
+    );
+    assert_eq!(document.updated_at, with.updated_at);
+    assert!(!format!("{document:?}").contains("SECRET"));
+    assert_eq!(
+        rich_text::get(&mut c, "person", "notes", target).await,
+        Ok(None)
+    );
+
+    let refused = DbError::Other("db.identifier_invalid");
+    for (table, stem) in [("person;", "notes"), ("person", "notes_json, id")] {
+        let found = rich_text::rows_containing(&mut c, table, stem, target).await;
+        assert_eq!(found, Err(refused.clone()));
+        let got = rich_text::get(&mut c, table, stem, target).await;
+        assert_eq!(got, Err(refused.clone()));
+    }
+}
+
+#[tokio::test]
+async fn a_restricted_delete_is_a_foreign_key_error() {
+    let (_tmp, mut c) = latest().await;
+    let id = add_person(&mut c, "a").await;
+    add_point(&mut c, point(Owner::Person(id), "other", "x")).await;
+    assert!(
+        persons::delete(&mut c, id)
+            .await
+            .unwrap_err()
+            .is_foreign_key()
+    );
+    assert!(!DbError::Busy.is_foreign_key());
 }

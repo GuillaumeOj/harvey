@@ -1,0 +1,92 @@
+//! `LINKED_DATA` and `RICH_TEXT_COLUMNS` against the real schema (#54): a column that a later migration adds without
+//! registering it fails here.
+
+use std::collections::BTreeSet;
+
+use harvey_core::linked_data::LINKED_DATA;
+use harvey_core::richtext::RICH_TEXT_COLUMNS;
+use harvey_db::MIGRATIONS;
+use sqlx::{Connection, SqliteConnection};
+
+/// The contacts a hard delete removes.
+const TARGETS: [&str; 2] = ["person", "company"];
+
+type Names = BTreeSet<(String, String, String)>;
+
+/// A database at the latest schema, with `extra` on top.
+async fn schema(extra: &'static str) -> SqliteConnection {
+    let mut conn = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    for migration in MIGRATIONS {
+        sqlx::raw_sql(migration.sql)
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+    sqlx::raw_sql(extra).execute(&mut conn).await.unwrap();
+    conn
+}
+
+/// `(target, table, column)` of every foreign key to a contact, but those of `contact_point`, which its owner owns.
+async fn foreign_keys(conn: &mut SqliteConnection) -> Names {
+    let keys: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT lower(fk.\"table\"), t.name, fk.\"from\" FROM sqlite_schema AS t, pragma_foreign_key_list(t.name) AS fk \
+         WHERE t.type = 'table' AND t.name <> 'contact_point'",
+    )
+    .fetch_all(conn)
+    .await
+    .unwrap();
+    keys.into_iter()
+        .filter(|(target, ..)| TARGETS.contains(&target.as_str()))
+        .collect()
+}
+
+/// `(table, stem, "")` of every `<stem>_json` / `<stem>_text` pair.
+async fn rich_text_pairs(conn: &mut SqliteConnection) -> Names {
+    let columns: Vec<(String, String)> = sqlx::query_as(
+        "SELECT t.name, c.name FROM sqlite_schema AS t, pragma_table_info(t.name) AS c WHERE t.type = 'table'",
+    )
+    .fetch_all(conn)
+    .await
+    .unwrap();
+    columns
+        .iter()
+        .filter_map(|(table, column)| {
+            let stem = column.strip_suffix("_json")?;
+            columns
+                .contains(&(table.clone(), format!("{stem}_text")))
+                .then(|| (table.clone(), stem.to_owned(), String::new()))
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn every_foreign_key_to_a_contact_is_registered() {
+    let registered: Names = LINKED_DATA
+        .iter()
+        .map(|l| (l.target.into(), l.table.into(), l.column.into()))
+        .collect();
+    assert_eq!(foreign_keys(&mut schema("").await).await, registered);
+}
+
+#[tokio::test]
+async fn every_rich_text_pair_is_registered() {
+    let registered: Names = RICH_TEXT_COLUMNS
+        .iter()
+        .map(|c| (c.table.into(), c.stem.into(), String::new()))
+        .collect();
+    assert_eq!(rich_text_pairs(&mut schema("").await).await, registered);
+}
+
+#[tokio::test]
+async fn the_scans_see_a_new_column() {
+    let mut conn = schema(
+        "CREATE TABLE deed (id TEXT PRIMARY KEY, buyer_id TEXT REFERENCES person (id), \
+         body_json TEXT, body_text TEXT, value_json TEXT) STRICT;",
+    )
+    .await;
+    let key = ("person".into(), "deed".into(), "buyer_id".into());
+    assert!(foreign_keys(&mut conn).await.contains(&key));
+    let pairs = rich_text_pairs(&mut conn).await;
+    assert!(pairs.contains(&("deed".into(), "body".into(), String::new())));
+    assert!(!pairs.contains(&("deed".into(), "value".into(), String::new())));
+}

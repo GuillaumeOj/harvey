@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{AssertSqlSafe, Row, SqliteConnection};
 
+use super::check_identifier;
 use crate::error::DbError;
 use crate::id::{Id, UserId};
 use crate::time::UtcInstant;
@@ -267,35 +268,12 @@ fn union_sql(columns: &[(&str, &str)]) -> Result<Option<String>, DbError> {
     Ok((!parts.is_empty()).then(|| parts.join(" UNION ")))
 }
 
-fn check_identifier(name: &str) -> Result<(), DbError> {
-    let mut bytes = name.bytes();
-    let valid = bytes
-        .next()
-        .is_some_and(|b| b.is_ascii_lowercase() || b == b'_')
-        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
-    if valid {
-        Ok(())
-    } else {
-        Err(DbError::Other("db.identifier_invalid"))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn identifiers_are_checked() {
-        for ok in ["a", "ref_holder", "_x", "col_2"] {
-            assert_eq!(check_identifier(ok), Ok(()), "{ok}");
-        }
-        for bad in ["", "2a", "A", "a-b", "a b", "a;drop", "a.b"] {
-            assert_eq!(
-                check_identifier(bad),
-                Err(DbError::Other("db.identifier_invalid")),
-                "{bad}"
-            );
-        }
+    fn the_union_checks_its_names() {
         assert_eq!(union_sql(&[]), Ok(None));
         assert_eq!(
             union_sql(&[("t", "c"), ("u", "d")]).unwrap().unwrap(),

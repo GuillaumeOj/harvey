@@ -10,6 +10,8 @@
 //! text), both `NULL` when the document is empty ([`RichText::to_columns`], [`RichText::from_column`]).
 //! The TypeScript mirror is `ui/src/lib/richtext/document.ts`: `cargo test -p harvey-core export_richtext_types`.
 
+mod columns;
+mod ipc;
 mod markdown;
 mod mentions;
 mod model;
@@ -20,6 +22,9 @@ mod text;
 use std::collections::HashSet;
 use std::fmt;
 
+pub(crate) use columns::redact_mentions;
+pub use columns::{RICH_TEXT_COLUMNS, RichTextColumn};
+pub use ipc::RichTextDocument;
 pub use mentions::{
     DELETED_MENTION_LABEL, MAX_RESOLVE_TARGETS, MentionFuture, MentionLabel, MentionRegistry,
     MentionResolver, MentionSource, MentionTarget, Resolution, mentions,

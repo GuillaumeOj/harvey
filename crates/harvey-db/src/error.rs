@@ -76,6 +76,18 @@ impl DbError {
         }
     }
 
+    /// True when a foreign key refused the statement (an `ON DELETE RESTRICT` included).
+    #[must_use]
+    pub fn is_foreign_key(&self) -> bool {
+        matches!(
+            self,
+            Self::Sqlite {
+                code: SQLITE_CONSTRAINT_FOREIGNKEY,
+                ..
+            }
+        )
+    }
+
     /// True for `Io` and for SQLite codes that mean the file cannot be opened, read or written: `PERM`, `READONLY`,
     /// `IOERR`, `CORRUPT`, `FULL`, `CANTOPEN`, `NOTADB` (extended codes included).
     #[must_use]
