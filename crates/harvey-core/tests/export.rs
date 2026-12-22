@@ -1,22 +1,24 @@
 //! The full export (#67) on a real database, into memory.
 
+mod common;
+
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io::{self, ErrorKind, Write};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
+use common::{T0, ctx_with};
 use harvey_core::backup::export::{
     ExportFile, ExportFormat, ExportProgress, ExportService, ExportSummary, ExportTarget,
 };
-use harvey_core::migrate::testing::migrated_to;
 use harvey_core::reference::ReferenceService;
-use harvey_core::{Actor, CoreError, Ctx, Db, FakeClock, UtcInstant};
-use harvey_db::{DataDir, MIGRATIONS, Migration};
+use harvey_core::{Actor, CoreError, Ctx, FakeClock, UtcInstant};
+use harvey_db::MIGRATIONS;
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, Executor};
 
-const T0: UtcInstant = UtcInstant::from_millisecond_unchecked(1_780_000_000_000);
 const VERSION: &str = "0.1.0";
 
 // ---------------------------------------------------------------- database
@@ -30,17 +32,8 @@ struct Fixture {
 impl Fixture {
     /// The first `released` migrations, then `sql` as one more.
     async fn new(released: usize, sql: &str) -> Self {
-        let tmp = tempfile::tempdir().unwrap();
-        let mut migrations: Vec<Migration<'_>> = MIGRATIONS[..released].to_vec();
-        let version = migrations.last().unwrap().version + 1;
-        migrations.push(Migration {
-            version,
-            name: "test",
-            sql,
-        });
-        let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
-        let db: Db = migrated_to(dir, version, &migrations).await.unwrap();
-        let ctx = Ctx::new(Arc::new(db), Arc::new(FakeClock::new(T0)), Actor::app());
+        capture_logs();
+        let (tmp, _, ctx) = ctx_with(released, "test", sql).await;
         let service = ExportService::new(ctx.clone());
         Self {
             _tmp: tmp,
@@ -296,15 +289,7 @@ fn parse_csv(text: &str) -> Vec<Vec<Option<String>>> {
         }
         row.push((quoted || !field.is_empty()).then_some(field));
         match chars.next() {
-            Some(',') => {
-                // A trailing comma is followed by one more, empty, field.
-                if chars.peek() == Some(&'\r') {
-                    row.push(None);
-                    chars.next();
-                    assert_eq!(chars.next(), Some('\n'));
-                    rows.push(std::mem::take(&mut row));
-                }
-            }
+            Some(',') => {}
             Some('\r') => {
                 assert_eq!(chars.next(), Some('\n'));
                 rows.push(std::mem::take(&mut row));
@@ -475,10 +460,8 @@ async fn numbers_and_json_are_exact() {
          (0, NULL, NULL)"#,
     )
     .await;
-    let (text, _) = f.export(ExportFormat::Json).await.1.committed()["export.json"]
-        .split_once("\"t\": [")
-        .map(|(_, t)| (t.to_owned(), ()))
-        .unwrap();
+    let files = f.export(ExportFormat::Json).await.1.committed();
+    let (_, text) = files["export.json"].split_once("\"t\": [").unwrap();
     // A lone surrogate escape is valid JSON for SQLite: it goes through untouched too.
     assert!(
         text.starts_with(
@@ -684,9 +667,15 @@ async fn a_target_failure_aborts_without_a_second_run() {
         field: "destination",
         key: "export.no_space",
     };
-    for call in [Call::Create, Call::Write, Call::Commit] {
+    for (call, kind, expected) in [
+        (Call::Create, ErrorKind::StorageFull, no_space),
+        (Call::Write, ErrorKind::StorageFull, no_space),
+        (Call::Commit, ErrorKind::StorageFull, no_space),
+        // `Storage` means "busy, run again" to `read` and `write`; not here.
+        (Call::Write, ErrorKind::Other, CoreError::Storage),
+    ] {
         for format in BOTH {
-            let memory = Memory::failing(call, ErrorKind::StorageFull);
+            let memory = Memory::failing(call, kind);
             let mut starts = 0;
             let result = f
                 .service
@@ -694,22 +683,11 @@ async fn a_target_failure_aborts_without_a_second_run() {
                     starts += u32::from(p.done == 0);
                 })
                 .await;
-            assert_eq!(result, Err(no_space), "{call:?} {format:?}");
+            assert_eq!(result, Err(expected), "{call:?} {format:?}");
             memory.assert_aborted();
             assert_eq!(starts, 1);
         }
     }
-    // `Storage` means "busy, run again" to `read` and `write`; not here.
-    let memory = Memory::failing(Call::Write, ErrorKind::Other);
-    let mut starts = 0;
-    let result = f
-        .service
-        .export_all(ExportFormat::Json, VERSION, memory.clone(), |p| {
-            starts += u32::from(p.done == 0);
-        })
-        .await;
-    assert_eq!((result, starts), (Err(CoreError::Storage), 1));
-    memory.assert_aborted();
 }
 
 #[tokio::test]
@@ -786,12 +764,16 @@ async fn only_the_app_may_export() {
 
 // ---------------------------------------------------------------- logs
 
-#[derive(Clone, Default)]
-struct Logs(Arc<Mutex<Vec<u8>>>);
+thread_local! {
+    /// What this test logged: each test has its thread, and the service logs from it.
+    static LOGS: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
 
-impl Write for Logs {
+struct ThreadLogs;
+
+impl Write for ThreadLogs {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
+        LOGS.with_borrow_mut(|logs| logs.extend_from_slice(bytes));
         Ok(bytes.len())
     }
 
@@ -800,17 +782,20 @@ impl Write for Logs {
     }
 }
 
-#[tokio::test]
-async fn logs_hold_counts_and_kinds_only() {
-    let logs = Logs::default();
-    let writer = logs.clone();
-    // This thread only: the runtime is single-threaded, and the target logs nothing.
-    let _guard = tracing::subscriber::set_default(
+/// One subscriber for every test, installed before any of them logs. With a subscriber on one thread only, `tracing`
+/// may turn a log line off for good when another test reaches it first.
+fn capture_logs() {
+    static INSTALLED: Once = Once::new();
+    INSTALLED.call_once(|| {
         tracing_subscriber::fmt()
             .with_ansi(false)
-            .with_writer(move || writer.clone())
-            .finish(),
-    );
+            .with_writer(|| ThreadLogs)
+            .init();
+    });
+}
+
+#[tokio::test]
+async fn logs_hold_counts_and_kinds_only() {
     let f = Fixture::base("CREATE TABLE t (name TEXT, body_json TEXT) STRICT;").await;
     f.exec("INSERT INTO t VALUES ('Jeanne Dupont', '\"Jeanne\"')")
         .await;
@@ -826,7 +811,7 @@ async fn logs_hold_counts_and_kinds_only() {
         .await;
     assert!(result.is_err());
 
-    let logs = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    let logs = String::from_utf8(LOGS.take()).unwrap();
     assert_eq!(logs.matches("export done").count(), 2, "{logs}");
     assert_eq!(logs.matches("export failed").count(), 2, "{logs}");
     assert!(

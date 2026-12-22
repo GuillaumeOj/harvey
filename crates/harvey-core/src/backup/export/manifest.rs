@@ -16,7 +16,7 @@ pub(super) struct Manifest<'a> {
     format_version: u32,
     exported_at: UtcInstant,
     app_version: &'a str,
-    schema_version: i64,
+    schema_version: u32,
     row_counts: BTreeMap<&'a str, u64>,
     conventions: Conventions,
 }
@@ -63,7 +63,7 @@ impl<'a> Manifest<'a> {
         format: ExportFormat,
         exported_at: UtcInstant,
         app_version: &'a str,
-        schema_version: i64,
+        schema_version: u32,
         tables: &'a [Table],
     ) -> Self {
         let csv = format == ExportFormat::Csv;

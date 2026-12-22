@@ -15,27 +15,12 @@ async fn one_reader(root: &std::path::Path) -> Db {
     config.reader_connections = 1;
     config.busy_timeout = Duration::from_millis(200);
     config.retry = fast_retry();
-    // Opening a fresh file can hit Busy on a loaded runner (see tests/write.rs).
-    let mut attempts = 0;
-    let db = loop {
-        match Db::open(config.clone()).await {
-            Err(DbError::Busy) if attempts < 10 => attempts += 1,
-            other => break other.unwrap(),
-        }
-    };
-    write::<_, DbError, _>(&db, |c| {
-        Box::pin(async move {
-            sqlx::query("CREATE TABLE t (x INTEGER)")
-                .execute(&mut *c)
-                .await?;
-            Ok(())
-        })
-    })
-    .await
-    .unwrap();
+    let db = open_retrying(config).await;
+    exec(root, "CREATE TABLE t (x INTEGER)").await;
     db
 }
 
+/// Through the `Db`'s own writer.
 async fn insert(db: &Db) {
     write::<_, DbError, _>(db, |c| {
         Box::pin(async move {

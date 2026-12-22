@@ -14,6 +14,11 @@ const CHUNK: usize = 64 * 1024;
 /// Chunks waiting for the target. When they are all taken, the reading waits: memory stays bounded.
 const WAITING: usize = 4;
 
+/// Room for a chunk and the row that crosses its limit.
+fn new_buffer() -> Vec<u8> {
+    Vec::with_capacity(2 * CHUNK)
+}
+
 enum Message {
     Create(ExportFile),
     Chunk(Vec<u8>),
@@ -26,7 +31,7 @@ pub(super) fn start<T: ExportTarget>(target: T) -> (Sink, Writer) {
     let task = tokio::task::spawn_blocking(move || write_all(target, receiver));
     let sink = Sink {
         sender,
-        buffer: Vec::new(),
+        buffer: new_buffer(),
     };
     (sink, Writer(task))
 }
@@ -65,7 +70,7 @@ impl Sink {
         if self.buffer.is_empty() {
             return Ok(());
         }
-        let chunk = std::mem::take(&mut self.buffer);
+        let chunk = std::mem::replace(&mut self.buffer, new_buffer());
         self.send(Message::Chunk(chunk)).await
     }
 

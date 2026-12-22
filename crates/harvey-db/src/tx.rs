@@ -93,6 +93,16 @@ impl RetryPolicy {
         // `Duration::mul_f64` panics on overflow or NaN; the fields are public, so degrade to the base delay instead.
         Duration::try_from_secs_f64(base.as_secs_f64() * factor.max(0.0)).unwrap_or(base)
     }
+
+    /// Counts one more retry and waits for its delay. `false`, at once, when the retries are spent.
+    async fn wait(&self, retries: &mut u32) -> bool {
+        if *retries >= self.max_retries {
+            return false;
+        }
+        tokio::time::sleep(self.delay(*retries)).await;
+        *retries += 1;
+        true
+    }
 }
 
 /// What a transaction closure returns: `Box::pin(async move { … })`, a boxed `Send` future that borrows the
@@ -207,10 +217,7 @@ where
         match snapshot(&db.reader).await {
             Ok(tx) => break tx,
             Err(e) if !e.is_busy() => return Err(e.into()),
-            Err(_) if retries < db.retry.max_retries => {
-                tokio::time::sleep(db.retry.delay(retries)).await;
-                retries += 1;
-            }
+            Err(_) if db.retry.wait(&mut retries).await => {}
             Err(_) => return Err(DbError::Busy.into()),
         }
     };
@@ -253,10 +260,7 @@ where
     loop {
         match attempt(pool, begin, faults, &mut f).await {
             Ok(value) => return Ok(value),
-            Err(Failed { retry: true, .. }) if retries < retry.max_retries => {
-                tokio::time::sleep(retry.delay(retries)).await;
-                retries += 1;
-            }
+            Err(Failed { retry: true, .. }) if retry.wait(&mut retries).await => {}
             Err(Failed { retry: true, .. }) => return Err(DbError::Busy.into()),
             Err(Failed { error, .. }) => return Err(error),
         }

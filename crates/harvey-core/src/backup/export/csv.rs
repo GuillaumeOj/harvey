@@ -4,9 +4,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use sqlx::sqlite::SqliteRow;
 
-use super::ExportError;
 use super::tables::Table;
 use super::value::{self, Value};
+use super::{ExportError, json};
 
 const BOM: &str = "\u{feff}";
 
@@ -29,9 +29,9 @@ pub(super) fn row(out: &mut Vec<u8>, table: &Table, row: &SqliteRow) -> Result<(
         }
         match value::read(row, index, column)? {
             Value::Null => {}
-            Value::Integer(n) => out.extend_from_slice(n.to_string().as_bytes()),
+            Value::Integer(n) => json::compact(out, &n),
             // The same digits as in the JSON export.
-            Value::Real(x) => out.extend_from_slice(serde_json::json!(x).to_string().as_bytes()),
+            Value::Real(x) => json::compact(out, &x),
             Value::Text(value) => text(out, value),
             Value::Blob(bytes) => text(out, &STANDARD.encode(bytes)),
         }

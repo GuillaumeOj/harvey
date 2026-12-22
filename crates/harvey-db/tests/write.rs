@@ -26,16 +26,7 @@ async fn setup(tmp: &std::path::Path, busy_ms: u64) -> Db {
     let mut cfg = app_config(tmp, 1);
     cfg.busy_timeout = Duration::from_millis(busy_ms);
     cfg.retry = fast_retry();
-    // With the short busy_timeouts these tests need, opening a fresh file can itself hit Busy on a loaded runner
-    // (CI ubuntu under llvm-cov; reproduced locally with 8 parallel runs). Nothing else holds this file yet, so
-    // retrying the open is safe and keeps the timeouts the tests are about.
-    let mut attempts = 0;
-    let db = loop {
-        match Db::open(cfg.clone()).await {
-            Err(DbError::Busy) if attempts < 10 => attempts += 1,
-            other => break other.unwrap(),
-        }
-    };
+    let db = open_retrying(cfg).await;
     write::<_, DbError, _>(&db, |c| {
         Box::pin(async move {
             sqlx::query("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT NOT NULL)")

@@ -100,6 +100,7 @@ async fn describe(conn: &mut SqliteConnection, name: String) -> Result<Table, Ex
     primary_key.sort();
     let count = format!("SELECT count(*) FROM main.{}", quoted(&name));
     let rows: i64 = sqlx::query_scalar(AssertSqlSafe(count))
+        .persistent(false)
         .fetch_one(conn)
         .await?;
     Ok(Table {

@@ -201,9 +201,7 @@ async fn stream<P: FnMut(ExportProgress) + Send>(
     sink: &mut Sink,
     progress: &mut P,
 ) -> Result<ExportSummary, ExportError> {
-    let schema_version: i64 = sqlx::query_scalar("PRAGMA user_version")
-        .fetch_one(&mut *conn)
-        .await?;
+    let schema_version = harvey_db::connect::user_version(conn).await?;
     let tables = tables::discover(conn).await?;
     let manifest = Manifest::new(format, exported_at, app_version, schema_version, &tables);
     let mut meter = Meter::start(tables.iter().map(|t| t.rows).sum(), progress);
@@ -221,7 +219,10 @@ async fn stream<P: FnMut(ExportProgress) + Send>(
             }
         }
         let mut first = true;
-        let mut rows = sqlx::query(AssertSqlSafe(table.select())).fetch(&mut *conn);
+        // Not persistent: one-off statements stay out of the reader's statement cache.
+        let mut rows = sqlx::query(AssertSqlSafe(table.select()))
+            .persistent(false)
+            .fetch(&mut *conn);
         while let Some(row) = rows.try_next().await? {
             match format {
                 ExportFormat::Json => json::row(sink.buffer(), first, table, &row)?,
@@ -254,38 +255,37 @@ async fn stream<P: FnMut(ExportProgress) + Send>(
 /// Counts the rows and reports them.
 struct Meter<'a, P> {
     done: u64,
-    reported: u64,
     total: u64,
     progress: &'a mut P,
 }
 
 impl<'a, P: FnMut(ExportProgress)> Meter<'a, P> {
     fn start(total: u64, progress: &'a mut P) -> Self {
-        progress(ExportProgress { done: 0, total });
-        Self {
+        let mut meter = Self {
             done: 0,
-            reported: 0,
             total,
             progress,
-        }
+        };
+        meter.report();
+        meter
     }
 
     fn tick(&mut self) {
         self.done += 1;
-        if self.done - self.reported == PROGRESS_EVERY {
+        if self.done.is_multiple_of(PROGRESS_EVERY) {
             self.report();
         }
     }
 
     fn finish(mut self) -> u64 {
-        if self.done != self.reported {
+        // Else `start` or `tick` reported it.
+        if !self.done.is_multiple_of(PROGRESS_EVERY) {
             self.report();
         }
         self.done
     }
 
     fn report(&mut self) {
-        self.reported = self.done;
         (self.progress)(ExportProgress {
             done: self.done,
             total: self.total,

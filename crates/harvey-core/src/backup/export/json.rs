@@ -12,7 +12,7 @@ use super::tables::Table;
 use super::value::{self, Value};
 
 /// Appends `value`. Writing strings, numbers and structs with string keys to memory cannot fail.
-fn compact<T: Serialize + ?Sized>(out: &mut Vec<u8>, value: &T) {
+pub(super) fn compact<T: Serialize + ?Sized>(out: &mut Vec<u8>, value: &T) {
     serde_json::to_writer(out, value).expect("in-memory JSON");
 }
 
@@ -24,8 +24,8 @@ pub(super) fn pretty<T: Serialize>(out: &mut Vec<u8>, value: &T) {
 /// The metadata and the start of `tables`.
 pub(super) fn open(out: &mut Vec<u8>, manifest: &Manifest<'_>) {
     pretty(out, manifest);
-    // Reopens the object: its last two bytes are a newline and the closing brace.
-    out.truncate(out.len() - 2);
+    let reopened = out.strip_suffix(b"\n}").expect("an indented object").len();
+    out.truncate(reopened);
     out.extend_from_slice(b",\n  \"tables\": {");
 }
 
