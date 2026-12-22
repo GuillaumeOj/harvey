@@ -48,7 +48,7 @@ Notes:
 4. `SettingRow` applies its `@max-[25.5rem]:` classes to every row. On a toggle row they put « Enregistré » across the
    card's top edge: keep them for fields only. When larger text leaves no room, it goes under the switch,
    right-aligned (#42 UX §3.2).
-5. Both buttons need `h-auto min-h-(--coque-controle) max-w-full whitespace-normal`, so the label can wrap at 200 %
+5. Both buttons need `h-auto min-h-(--coque-controle) py-[0.375rem] max-w-full whitespace-normal`, so the label can wrap at 200 %
    (UX §7). One shared constant in `ui-kit/buttons.ts` avoids writing it twice.
 
 ## Contrast (WCAG 2 AA)
