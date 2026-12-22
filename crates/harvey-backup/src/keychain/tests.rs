@@ -5,7 +5,7 @@ use super::*;
 use crate::BackupError;
 
 /// The public throwaway key of the committed test vectors.
-const IDENTITY: &str = "AGE-SECRET-KEY-159ZLMTWRAUWCSTX0HCMNLRTP4PFRGH4Z9KM7UH8R390CW0UNXSVQ6XFUQR";
+const IDENTITY_FILE: &str = include_str!("../../tests/fixtures/backup-v1/test-identity.txt");
 
 #[derive(Debug, Default)]
 struct State {
@@ -75,6 +75,11 @@ impl Items for MemoryItems {
     }
 }
 
+/// The exact text that an item holds.
+fn test_identity() -> &'static str {
+    IDENTITY_FILE.lines().last().unwrap()
+}
+
 fn memory_store() -> (KeychainKeyStore, MemoryItems) {
     let items = MemoryItems::default();
     let store = KeychainKeyStore {
@@ -84,7 +89,7 @@ fn memory_store() -> (KeychainKeyStore, MemoryItems) {
 }
 
 fn test_key() -> BackupKey {
-    BackupKey::from_identity(IDENTITY).unwrap()
+    BackupKey::parse_recovery_key(IDENTITY_FILE).unwrap()
 }
 
 /// Fixed for good after the first release: a failure here means that users lose access to their keys.
@@ -139,9 +144,12 @@ fn keys_are_stored_listed_loaded_and_deleted() {
     let mut ids = vec![a.id(), b.id()];
     ids.sort();
     assert_eq!(store.list(), Ok(ids));
-    assert_eq!(items.get(a.id().as_str()).unwrap(), IDENTITY.as_bytes());
+    assert_eq!(
+        items.get(a.id().as_str()).unwrap(),
+        test_identity().as_bytes()
+    );
     let loaded = store.load(&a.id()).unwrap();
-    assert_eq!(loaded.to_identity().expose(), IDENTITY);
+    assert_eq!(loaded.to_identity().expose(), test_identity());
 
     store.delete(&a.id()).unwrap();
     assert_eq!(store.load(&a.id()).unwrap_err(), KeyStoreError::Missing);
@@ -155,7 +163,10 @@ fn storing_the_same_key_again_succeeds() {
     let key = test_key();
     store.store(&key).unwrap();
     store.store(&key).unwrap();
-    assert_eq!(items.get(key.id().as_str()).unwrap(), IDENTITY.as_bytes());
+    assert_eq!(
+        items.get(key.id().as_str()).unwrap(),
+        test_identity().as_bytes()
+    );
 }
 
 #[test]
