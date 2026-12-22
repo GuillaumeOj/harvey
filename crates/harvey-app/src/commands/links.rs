@@ -215,6 +215,9 @@ mod tests {
 
     /// Everything logged by `run` on this thread, down to `trace`.
     fn logs(run: impl FnOnce()) -> String {
+        // `tracing` caches whether a log call is enabled when a thread first reaches it. A parallel test without a
+        // subscriber would cache "never" while this one captures: a global one that enables everything prevents it.
+        let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
         let captured = Captured::default();
         let writer = captured.clone();
         let subscriber = tracing_subscriber::fmt()
