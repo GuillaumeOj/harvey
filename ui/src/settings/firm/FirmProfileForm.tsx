@@ -22,7 +22,8 @@ import { type MessageKey, t } from "@/i18n";
 import { appErrorOf, formatAppError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { useAnnounce } from "../context";
-import { DEBOUNCE_MS, SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SettingRow";
+import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SavedFeedback";
+import { DEBOUNCE_MS } from "../SettingRow";
 import {
   changedPatch,
   display,

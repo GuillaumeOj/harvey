@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginItemStatus } from "@/bindings";
 import { createQueryClient } from "@/lib/query/client";
+import { deferred } from "@/test/autosave";
 import { AnnounceContext, MaintenanceContext } from "../context";
 import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SavedFeedback";
 import { BUSY_VISIBLE_AFTER_MS } from "../startup/useLoginItem";
@@ -56,21 +57,17 @@ afterEach(() => {
 const throwing = (kind: string) => () => {
   throw { kind };
 };
-/** An answer the test releases when it wants. */
-function deferred() {
-  let release: (value: unknown) => void = () => {};
-  const promise = new Promise((resolve) => {
-    release = resolve;
-  });
-  return { promise, release: (value: unknown) => act(async () => release(value)) };
-}
-
 const reads = () => calls.filter(([cmd]) => cmd === "login_item_status").length;
 const sets = () => calls.filter(([cmd]) => cmd === "login_item_set").map(([, args]) => args);
 const toggle = () => screen.getByRole("switch", { name: LABEL });
 const ready = () => screen.findByRole("switch", { name: LABEL });
 const button = () => screen.queryByRole("button", { name: OPEN });
 const focusWindow = () => act(async () => void window.dispatchEvent(new Event("focus")));
+const focusAndRead = async () => {
+  const before = reads();
+  await focusWindow();
+  await waitFor(() => expect(reads()).toBe(before + 1));
+};
 
 function renderStartup({ maintenance = false, client }: { maintenance?: boolean; client?: QueryClient } = {}) {
   return renderSettings(
@@ -179,7 +176,7 @@ describe("Démarrage: changing", () => {
   });
 
   it("is not optimistic and locks the switch; the busy text comes after 300 ms, then « Enregistré » fades", async () => {
-    const answer = deferred();
+    const answer = deferred<unknown>();
     set = () => answer.promise;
     await renderWith("not_registered");
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -197,7 +194,7 @@ describe("Démarrage: changing", () => {
     expect(screen.getByText("Modification…")).toBeInTheDocument();
     expect(toggle()).toHaveClass("opacity-50");
 
-    await answer.release("enabled");
+    await act(async () => answer.resolve("enabled"));
     await waitFor(() => expect(toggle()).toBeChecked());
     expect(screen.queryByText("Modification…")).toBeNull();
     expect(toggle()).not.toHaveAttribute("aria-disabled");
@@ -332,9 +329,7 @@ describe("Démarrage: coming back to the window", () => {
     await renderWith("enabled");
     for (const next of ["not_registered", "not_found", "requires_approval", "not_found"] as const) {
       status = next;
-      const before = reads();
-      await focusWindow();
-      await waitFor(() => expect(reads()).toBeGreaterThan(before));
+      await focusAndRead();
       await waitFor(() =>
         next === "requires_approval"
           ? expect(button()).not.toBeNull()
@@ -377,7 +372,7 @@ describe("Démarrage: coming back to the window", () => {
 
   it("drops a read started before a change", async () => {
     await renderWith("enabled");
-    const late = deferred();
+    const late = deferred<unknown>();
     mockIPC((cmd) => {
       if (cmd === "login_item_status") return late.promise;
       if (cmd === "login_item_set") return "not_registered";
@@ -385,7 +380,7 @@ describe("Démarrage: coming back to the window", () => {
     await focusWindow();
     await userEvent.click(toggle());
     await waitFor(() => expect(toggle()).not.toBeChecked());
-    await late.release("enabled");
+    await act(async () => late.resolve("enabled"));
     expect(toggle()).not.toBeChecked();
   });
 });
@@ -401,8 +396,7 @@ describe("Démarrage: coming back to the section", () => {
     const client = createQueryClient();
     const view = renderStartup({ client });
     await ready();
-    await focusWindow();
-    await waitFor(() => expect(reads()).toBe(2));
+    await focusAndRead();
     await leave(view);
 
     status = "not_registered"; // turned off in System Settings
@@ -413,7 +407,7 @@ describe("Démarrage: coming back to the section", () => {
   });
 
   it("shows the result of a change that was still running when the section was left", async () => {
-    const answer = deferred();
+    const answer = deferred<unknown>();
     set = () => answer.promise;
     status = "enabled";
     const client = createQueryClient();
@@ -425,13 +419,11 @@ describe("Démarrage: coming back to the section", () => {
     renderStartup({ client });
     expect(await ready()).toBeChecked(); // the change is not done yet
     status = "not_registered";
-    await answer.release("not_registered");
+    await act(async () => answer.resolve("not_registered"));
     await waitFor(() => expect(toggle()).not.toBeChecked());
 
     // It arrived after the section was opened again: announced once, and later reads are compared with it.
-    const before = reads();
-    await focusWindow();
-    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await focusAndRead();
     expect(announced).toEqual(["Harvey ne s’ouvrira pas à la connexion."]);
   });
 });

@@ -39,6 +39,11 @@ export function LoginItemRow({ status, busy, slow, saved, error, setEnabled, ope
       if (button && document.activeElement === button) refocus.current = true;
     };
   }, []);
+  const openButton = {
+    ref: buttonRef,
+    onClick: () => void openSettings(),
+    children: t("settings.startup.open_settings"),
+  };
   useLayoutEffect(() => {
     if (!refocus.current) return;
     refocus.current = false;
@@ -61,7 +66,7 @@ export function LoginItemRow({ status, busy, slow, saved, error, setEnabled, ope
           <SavedFeedback
             label={t(slow ? "settings.startup.busy" : "settings.saved")}
             check={!slow}
-            fading={!slow && saved === "fading"}
+            fading={saved === "fading"}
             className="absolute top-0 right-full bottom-0 mr-3 @max-[20rem]:static @max-[20rem]:mr-0"
           />
         )}
@@ -87,16 +92,9 @@ export function LoginItemRow({ status, busy, slow, saved, error, setEnabled, ope
             titleId={titleId}
             bodyId={bodyId}
           >
-            <button
-              ref={buttonRef}
-              type="button"
-              className={cn(ON_TINT_SECONDARY_BUTTON, WRAPPING_BUTTON, "mt-3")}
-              onClick={() => void openSettings()}
-            >
-              {t("settings.startup.open_settings")}
-            </button>
+            <button type="button" className={cn(ON_TINT_SECONDARY_BUTTON, WRAPPING_BUTTON, "mt-3")} {...openButton} />
           </Notice>
-          {shownError?.kind === "failed" && <InlineError id={errorId} message={shownError.message} />}
+          {shownError && <InlineError id={errorId} message={shownError.message} />}
         </div>
       )}
       {!approval && shownError && (
@@ -106,16 +104,9 @@ export function LoginItemRow({ status, busy, slow, saved, error, setEnabled, ope
             className="mt-0"
             // Turning on ending in `not_found` is announced through the live region.
             alert={shownError.kind === "failed"}
-            message={shownError.kind === "failed" ? shownError.message : t("settings.startup.not_found")}
+            message={shownError.message}
           />
-          <Button
-            ref={buttonRef}
-            variant="outline"
-            className={cn(SECONDARY_BUTTON, WRAPPING_BUTTON)}
-            onClick={() => void openSettings()}
-          >
-            {t("settings.startup.open_settings")}
-          </Button>
+          <Button variant="outline" className={cn(SECONDARY_BUTTON, WRAPPING_BUTTON)} {...openButton} />
         </div>
       )}
       {unavailable && (

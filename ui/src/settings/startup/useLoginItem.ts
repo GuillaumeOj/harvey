@@ -17,7 +17,7 @@ export type LoginItemError =
   /** A call failed, or ended in another state than asked. */
   | { kind: "failed"; message: string }
   /** Turning on ended in `not_found`. */
-  | { kind: "not_found" };
+  | { kind: "not_found"; message: string };
 
 const isOff = (status: LoginItemStatus) => status === "not_registered" || status === "not_found";
 
@@ -41,8 +41,8 @@ export function useLoginItem() {
     ...STATUS_QUERY,
     throwOnError: (error, q) => showsErrorBlock(error) && q.state.data === undefined,
   });
-  const [busy, setBusy] = useState(false);
-  const [slow, setSlow] = useState(false);
+  /** A change is running; `slow` once it has lasted long enough to show. */
+  const [pending, setPending] = useState<"busy" | "slow" | null>(null);
   const [error, setError] = useState<LoginItemError | null>(null);
   const busyRef = useRef(false);
   const slowTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -88,10 +88,10 @@ export function useLoginItem() {
     const previous = seen.current;
     if (busyRef.current || previous === undefined || previous === "unavailable") return;
     busyRef.current = true;
-    setBusy(true);
+    setPending("busy");
     setError(null);
     clearSaved();
-    slowTimer.current = setTimeout(() => setSlow(true), BUSY_VISIBLE_AFTER_MS);
+    slowTimer.current = setTimeout(() => setPending("slow"), BUSY_VISIBLE_AFTER_MS);
     await client.cancelQueries({ queryKey: LOGIN_ITEM_KEY });
 
     let next: LoginItemStatus;
@@ -110,8 +110,7 @@ export function useLoginItem() {
     clearTimeout(slowTimer.current);
     busyRef.current = false;
     seen.current = next;
-    setBusy(false);
-    setSlow(false);
+    setPending(null);
 
     const asked = enabled ? next === "enabled" : isOff(next);
     if (next === "requires_approval" && previous !== next) announceApproval();
@@ -121,7 +120,7 @@ export function useLoginItem() {
       showSaved();
       announce(t("settings.saved_announce", { label: t("settings.startup.login.label") }));
     } else if (enabled && next === "not_found") {
-      setError({ kind: "not_found" });
+      setError({ kind: "not_found", message: t("settings.startup.not_found") });
       announce(t("settings.startup.not_found"));
     } else if (next !== "unavailable" && !(enabled && next === "requires_approval")) {
       setError({ kind: "failed", message: t("error.login_item_failed") });
@@ -133,5 +132,13 @@ export function useLoginItem() {
       if (mounted.current) setError({ kind: "failed", message: formatAppError(e) });
     });
 
-  return { status: query.data, busy, slow, saved, error, setEnabled, openSettings };
+  return {
+    status: query.data,
+    busy: pending !== null,
+    slow: pending === "slow",
+    saved,
+    error,
+    setEnabled,
+    openSettings,
+  };
 }

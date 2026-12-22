@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IpcError } from "@/lib/ipc";
 import { AnnounceContext, MaintenanceContext } from "./context";
-import { DEBOUNCE_MS, SAVED_FADE_MS, SAVED_VISIBLE_MS, SettingRow, writeErrorMessage } from "./SettingRow";
+import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "./SavedFeedback";
+import { DEBOUNCE_MS, SettingRow, writeErrorMessage } from "./SettingRow";
 import { renderSettings } from "./testing";
 
 const KEY = "widget.reference_only";

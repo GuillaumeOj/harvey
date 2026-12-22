@@ -362,16 +362,12 @@ describe("SettingsApp: settings_navigate", () => {
 
 describe("SettingsApp: announcements", () => {
   it("says the same message again when it is repeated", async () => {
-    let answers = 0;
     mockIPC(
       (cmd) => {
         if (cmd === "settings_get") return { "ui.settings_section": "startup" };
         if (cmd === "maintenance_status") return { active: false };
         if (cmd === "login_item_status") return "not_registered";
-        if (cmd === "login_item_set") {
-          answers += 1;
-          return "not_found";
-        }
+        if (cmd === "login_item_set") return "not_found";
       },
       { shouldMockEvents: true },
     );
@@ -379,16 +375,17 @@ describe("SettingsApp: announcements", () => {
     const toggle = await screen.findByRole("switch");
     const region = document.querySelector("[role=status].sr-only") as HTMLElement;
     const texts: string[] = [];
-    const observer = new MutationObserver(() => texts.push(region.textContent ?? ""));
+    const observer = new MutationObserver(() => {
+      if (region.textContent) texts.push(region.textContent);
+    });
     observer.observe(region, { childList: true });
 
     for (const turn of [1, 2]) {
       await userEvent.click(toggle);
-      await waitFor(() => expect(texts.filter(Boolean)).toHaveLength(turn));
+      await waitFor(() => expect(texts).toHaveLength(turn));
     }
     observer.disconnect();
-    expect(answers).toBe(2);
-    expect(texts.filter(Boolean)[1]).toBe(texts.filter(Boolean)[0]);
-    expect(texts.filter(Boolean)[0]).toMatch(/macOS ne parvient pas à vérifier/);
+    expect(texts[1]).toBe(texts[0]);
+    expect(texts[0]).toMatch(/macOS ne parvient pas à vérifier/);
   });
 });

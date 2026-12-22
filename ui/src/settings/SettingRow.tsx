@@ -12,7 +12,6 @@ import { ROW_BASE } from "./SettingGroup";
 
 /** A text field saves this long after the last keystroke (spec decision 9). */
 export const DEBOUNCE_MS = 600;
-export { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "./SavedFeedback";
 
 /** What the control of a row receives. */
 export interface RowControl<V> {

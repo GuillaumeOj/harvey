@@ -420,6 +420,7 @@ async fn save_frame<R: Runtime>(app: &AppHandle<R>, frame: WindowFrame) {
 
 /// Opens the window from a place that cannot wait for it (the menu handler).
 pub fn spawn_open<R: Runtime>(app: AppHandle<R>) {
+    crate::main_window::unhide_app(&app);
     tauri::async_runtime::spawn(async move {
         if let Err(e) = open(&TauriWindows::new(app), None).await {
             tracing::warn!(kind = %e, "the settings window did not open");

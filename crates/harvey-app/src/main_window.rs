@@ -107,7 +107,7 @@ pub(crate) fn on_fullscreen_settled<R: Runtime>(window: &WebviewWindow<R>, fulls
     }
 }
 
-/// Call before showing a window for a menu item. The menu bar icon does not activate the app, and after
+/// Call before showing a window from a menu. The menu bar icon does not activate the app, and after
 /// « Masquer Harvey » (⌘H) no window counts as visible, so `set_focus` would not activate it either.
 pub(crate) fn unhide_app<R: Runtime>(app: &AppHandle<R>) {
     #[cfg(target_os = "macos")]
