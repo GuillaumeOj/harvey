@@ -1,28 +1,14 @@
 //! Real macOS implementation: the `@_cdecl` functions of `swift/Sources/HarveySwiftBridge/`.
 
-// Swift `Int` is `isize`. Keep in sync with `LoginItem.swift`.
+// SAFETY: the signatures match `LoginItem.swift` (Swift `Int` is `isize`). The functions are `safe`: they take no
+// argument, return an integer or nothing, share no memory with Rust and catch their Swift errors.
 unsafe extern "C" {
-    fn harvey_login_item_status() -> isize;
-    fn harvey_login_item_register() -> isize;
-    fn harvey_login_item_unregister() -> isize;
-    fn harvey_open_login_items_settings();
-}
-
-// SAFETY, for every call below: the function takes no argument, returns an integer or nothing, shares no memory with
-// Rust and catches its Swift errors.
-
-pub fn status() -> isize {
-    unsafe { harvey_login_item_status() }
-}
-
-pub fn register() -> isize {
-    unsafe { harvey_login_item_register() }
-}
-
-pub fn unregister() -> isize {
-    unsafe { harvey_login_item_unregister() }
-}
-
-pub fn open_settings() {
-    unsafe { harvey_open_login_items_settings() }
+    #[link_name = "harvey_login_item_status"]
+    pub safe fn status() -> isize;
+    #[link_name = "harvey_login_item_register"]
+    pub safe fn register() -> isize;
+    #[link_name = "harvey_login_item_unregister"]
+    pub safe fn unregister() -> isize;
+    #[link_name = "harvey_open_login_items_settings"]
+    pub safe fn open_settings();
 }
