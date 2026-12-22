@@ -143,4 +143,6 @@ The lead looks at the overviews of task 2 before task 3 starts. The reorganisati
 
 - The Drive file has the pages of section 3, in that order, and opens on Read me in FigCraft.
 - The proof of section 6 passes on the saved file, and `check-design-file` reports no error.
-- No master is outside Components, no top-level layers overlap, and nothing was deleted.
+- No master is outside Components, and no top-level layers overlap.
+- Nothing drawn was deleted. The only layers removed are two empty section boxes of Components and their titles, once their masters and notes
+  had moved: `Forms · Général (#43)` and `Links (#48)`.
