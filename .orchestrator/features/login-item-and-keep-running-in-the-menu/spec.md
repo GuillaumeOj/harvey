@@ -104,8 +104,8 @@ not depend on the design: the native tray menu's items and labels are fixed belo
 11. **Démarrage section** (`ui/src/settings/sections/Startup.tsx`, registered for `startup` with
     `interactive: true`; parts under `ui/src/settings/startup/`). Reads `login_item_status` with TanStack Query,
     refetches when the settings window regains focus (the user may have approved in System Settings); no
-    `entity_changed` listener (no DB entity). No optimistic update: the switch is disabled while `login_item_set`
-    runs, then shows the returned status. States and copy come from `design/login-item-ux.md`. Maintenance mode
+    `entity_changed` listener (no DB entity). No optimistic update: the switch is locked while `login_item_set`
+    runs (how: `design/login-item-ux.md` §2.1), then shows the returned status. States and copy come from `design/login-item-ux.md`. Maintenance mode
     does not disable this section (no DB write).
 12. **Manual checklist.** New `docs/manual-checklist.md` (the §11 « Manual » row has no file yet), with a
     « Login item » and a « Menu bar » section: login item survives a reboot; toggle off removes it from System

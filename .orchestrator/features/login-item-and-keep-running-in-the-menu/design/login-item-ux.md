@@ -16,7 +16,8 @@ Section `startup`, `interactive: true`, inside the #42 panel (column 600 px max)
    - under it, only in some states, a **status block** across the full width of the row (8 px above it): notice, error
      or unavailable text, with its button. Text first, button under it, both left-aligned.
 
-The row is not a `SettingRow` (that one is bound to a settings key); it reuses `ROW_BASE` and `SettingGroup`.
+The row is not a `SettingRow` (that one is bound to a settings key); it reuses `ROW_BASE` and `SettingGroup`. Do not
+copy its « Enregistré » slot, saved timers or inline error: extract them from `SettingRow.tsx` and use them in both.
 
 ## 2. States
 
@@ -36,12 +37,16 @@ The row is not a `SettingRow` (that one is bound to a settings key); it reuses `
 
 **Notice (3)** is not an error: warning tint as the maintenance banner (`--statut-attention-fond` and its border),
 `info` icon 16 px in `--statut-attention`, title in `corps-fort`, body in `corps`, foreground text. The secondary
-(`outline`) button « Ouvrir les Réglages Système » is inside the tinted block.
+(`outline`) button « Ouvrir les Réglages Système » is inside the tinted block. Share the notice markup with
+`MaintenanceBanner` (`SettingsApp.tsx`) instead of copying it.
 
 **Errors (4a, 4b)** use the #42 inline error look (`circle-alert` 14 px, 12 px `--destructive` text), left-aligned
 across the row, then the same `outline` button. The switch gets no invalid border: nothing typed is wrong.
 
 **Unavailable (5)**: 12 px muted text, no icon, no tint.
+
+**Read error (8)** is the existing `SectionBoundary` / `ReadError` (`sections/ReadError.tsx`), reached with
+`throwOnError: showsErrorBlock` (`loading.ts`) while there is no data yet. Do not render `ReadError` by hand.
 
 **Only one block shows.** A failed change (4a) replaces the `not_found` text. Exception: if the status is still
 `requires_approval` after a failure, the notice stays, the error line goes under it, and there is one button only.
@@ -67,9 +72,9 @@ there when they come back.
 
 ## 3. Focus refresh
 
-- On mount and on every `window` `focus` event, read `login_item_status` again. Use the DOM event, as
-  `maintenance.ts` does; do not rely on the query library's default focus detection, which may not fire when only the
-  window focus changes.
+- On mount and on every `window` `focus` event, read `login_item_status` again. Follow `useDashboardFocusRefresh`
+  (`features/dashboard/query.ts`), sharing the hook rather than writing another listener; the query library's default
+  focus refetch is off in this app (`lib/query/client.ts`).
 - Silent: keep showing the current state while reading. No skeleton, no dimming, no « Enregistré ». Same status:
   nothing moves, nothing is announced.
 - A failed re-read keeps the last state and says nothing.
