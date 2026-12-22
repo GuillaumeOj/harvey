@@ -5,7 +5,7 @@ use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use harvey_core::backup::export::{ExportFile, ExportFormat, ExportTarget};
 
@@ -16,8 +16,8 @@ const MAX_NAMES: u32 = 1000;
 
 /// Writes an export to a [`Destination`].
 ///
-/// JSON: the final name is the one the user picked; the panel asked before replacing a file, which stays untouched until
-/// the new one is complete. CSV: a new folder, never an existing one: `-2`, `-3`, … is appended when the name is taken.
+/// JSON: the final name is the one the user picked. A file that the panel asked to replace stays untouched until the new
+/// one is complete. CSV: a new folder. Nothing else is ever replaced: `-2`, `-3`, … is appended when the name is taken.
 /// An existing `.partial` (left by a crash) is never written to.
 pub struct DiskTarget {
     destination: Destination,
@@ -92,12 +92,12 @@ impl DiskTarget {
 
     /// Gives the partial its final name.
     fn publish(&self, partial: &Path) -> io::Result<PathBuf> {
-        if self.destination.format == ExportFormat::Json {
+        if self.destination.replace {
             let path = self.path(&self.destination.name);
             fs::rename(partial, &path)?;
             return Ok(path);
         }
-        // The name was free when the export started: look again.
+        // The name was free when it was picked, or when the export started: look again.
         for n in 1..=MAX_NAMES {
             let path = self.path(&numbered(&self.destination.name, n));
             if !exists(&path)? {
@@ -150,6 +150,53 @@ impl ExportTarget for DiskTarget {
         };
         if let Err(e) = removed {
             tracing::warn!(kind = ?e.kind(), "a partial export could not be deleted");
+        }
+    }
+}
+
+/// The [`DiskTarget`] of the running export, shared with the app: a quit kills the writing thread, so it calls
+/// [`abort`](ExportTarget::abort) on its own clone first. A clone is the same target.
+///
+/// Every call holds the lock to its end. An abort from another thread therefore waits for the write, the commit or the
+/// abort under way, and after it nothing more is written. After a commit it deletes nothing.
+#[derive(Debug, Clone)]
+pub struct SharedTarget(Arc<Mutex<Option<DiskTarget>>>);
+
+impl SharedTarget {
+    pub fn new(target: DiskTarget) -> Self {
+        Self(Arc::new(Mutex::new(Some(target))))
+    }
+
+    /// `None` once aborted.
+    fn target(&self) -> MutexGuard<'_, Option<DiskTarget>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn run(&self, call: impl FnOnce(&mut DiskTarget) -> io::Result<()>) -> io::Result<()> {
+        match self.target().as_mut() {
+            Some(target) => call(target),
+            None => Err(io::Error::other("aborted")),
+        }
+    }
+}
+
+impl ExportTarget for SharedTarget {
+    fn create(&mut self, file: &ExportFile) -> io::Result<()> {
+        self.run(|target| target.create(file))
+    }
+
+    fn write(&mut self, chunk: &[u8]) -> io::Result<()> {
+        self.run(|target| target.write(chunk))
+    }
+
+    fn commit(&mut self) -> io::Result<()> {
+        self.run(DiskTarget::commit)
+    }
+
+    fn abort(&mut self) {
+        let mut slot = self.target();
+        if let Some(mut target) = slot.take() {
+            target.abort();
         }
     }
 }
@@ -216,6 +263,7 @@ mod tests {
                 ExportFormat::Csv => "x".into(),
             },
             format,
+            replace: format == ExportFormat::Json,
         })
     }
 
@@ -272,6 +320,20 @@ mod tests {
         t.commit().unwrap();
         assert_eq!(names(tmp.path()), ["x.json"]);
         assert_eq!(fs::read(&path).unwrap(), b"new");
+    }
+
+    #[test]
+    fn a_json_that_appeared_after_the_panel_is_not_replaced() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut t, written) = target(&tmp, ExportFormat::Json);
+        t.destination.replace = false;
+        t.create(&ExportFile::Json).unwrap();
+        t.write(b"new").unwrap();
+        fs::write(tmp.path().join("x.json"), "other").unwrap();
+        t.commit().unwrap();
+        assert_eq!(names(tmp.path()), ["x-2.json", "x.json"]);
+        assert_eq!(fs::read(tmp.path().join("x.json")).unwrap(), b"other");
+        assert_eq!(written.get(), Some(&tmp.path().join("x-2.json")));
     }
 
     #[test]
@@ -356,6 +418,43 @@ mod tests {
             assert!(names(tmp.path()).is_empty(), "{format:?}");
             assert_eq!(written.get(), None);
         }
+    }
+
+    #[test]
+    fn an_abort_from_the_app_deletes_the_partial_and_stops_the_writer() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (format, file) in [
+            (ExportFormat::Json, ExportFile::Json),
+            (ExportFormat::Csv, table("a")),
+        ] {
+            let (t, written) = target(&tmp, format);
+            let mut writer = SharedTarget::new(t);
+            let mut app = writer.clone();
+            writer.create(&file).unwrap();
+            writer.write(b"x").unwrap();
+            assert_eq!(names(tmp.path()).len(), 1);
+            app.abort();
+            assert!(names(tmp.path()).is_empty(), "{format:?}");
+            // The writer goes on until the process ends: it must not start again.
+            assert!(writer.write(b"x").is_err());
+            assert!(writer.create(&file).is_err());
+            assert!(writer.commit().is_err());
+            writer.abort();
+            assert!(names(tmp.path()).is_empty(), "{format:?}");
+            assert_eq!(written.get(), None);
+        }
+    }
+
+    #[test]
+    fn an_abort_from_the_app_keeps_a_committed_export() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (t, _) = target(&tmp, ExportFormat::Json);
+        let mut writer = SharedTarget::new(t);
+        let mut app = writer.clone();
+        writer.create(&ExportFile::Json).unwrap();
+        writer.commit().unwrap();
+        app.abort();
+        assert_eq!(names(tmp.path()), ["x.json"]);
     }
 
     #[test]

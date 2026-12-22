@@ -98,6 +98,9 @@ pub struct Destination {
     /// The file (JSON) or the folder (CSV) to create in it.
     pub name: String,
     pub format: ExportFormat,
+    /// Whether `name` was taken when the user picked it (JSON): the panel asked, so it may be replaced. A file that
+    /// comes later may not.
+    pub replace: bool,
 }
 
 impl fmt::Debug for Destination {
@@ -154,6 +157,7 @@ mod tests {
             folder: "/Users/dupont".into(),
             name: "secret.json".into(),
             format: ExportFormat::Json,
+            replace: false,
         };
         assert_eq!(
             format!("{destination:?}"),

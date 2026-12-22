@@ -22,14 +22,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use harvey_core::Ctx;
-use harvey_core::backup::export::{ExportFormat, ExportService};
+use harvey_core::backup::export::{ExportFormat, ExportService, ExportTarget};
 use harvey_db::ManagedDb;
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
 pub use self::destination::{CloudProbe, SyncReason};
 pub use self::picker::{Destination, DestinationPicker, PanelRequest, PickFuture, Revealer};
-use self::target::DiskTarget;
+use self::target::{DiskTarget, SharedTarget};
 use crate::commands::maintenance_state;
 use crate::error::AppError;
 use crate::events::ExportProgress;
@@ -74,6 +74,9 @@ struct Memory {
     pending: Option<Destination>,
     /// The last complete export.
     last: Option<PathBuf>,
+    /// The target of the export started last, for [`Exporter::abort_running`]. Once that export ended, aborting it does
+    /// nothing.
+    running: Option<SharedTarget>,
 }
 
 impl fmt::Debug for Exporter {
@@ -183,6 +186,16 @@ impl Exporter {
         .await?
     }
 
+    /// Stops the running export, if any, and deletes its partial, which is not encrypted. For the end of the process,
+    /// which would kill the writing thread and leave the partial behind. It may wait for one write; an export that is
+    /// being committed completes instead.
+    pub fn abort_running(&self) {
+        let running = self.memory().running.take();
+        if let Some(mut target) = running {
+            target.abort();
+        }
+    }
+
     /// Opens the panel, then checks the picked folder. `None` when the user cancelled.
     async fn pick(
         &self,
@@ -210,10 +223,13 @@ impl Exporter {
             // What is checked is what is written to, so later changes to a symlink have no effect.
             let folder = probe.resolve(&folder).map_err(|_| not_writable())?;
             let warning = destination::check(&folder, &*probe);
+            let replace = format == ExportFormat::Json
+                && std::fs::symlink_metadata(folder.join(&name)).is_ok();
             let destination = Destination {
                 folder,
                 name,
                 format,
+                replace,
             };
             Ok(Some((destination, warning)))
         })
@@ -231,6 +247,8 @@ impl Exporter {
     {
         let format = destination.format;
         let (target, written) = DiskTarget::new(destination);
+        let target = SharedTarget::new(target);
+        self.memory().running = Some(target.clone());
         let mut throttle = Throttle::default();
         let summary = ExportService::new(session.ctx)
             .export_all(format, session.app_version, target, |progress| {

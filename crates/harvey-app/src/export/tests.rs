@@ -235,6 +235,27 @@ async fn a_synced_destination_is_written_once_confirmed_without_a_second_panel()
 }
 
 #[tokio::test]
+async fn only_a_file_that_was_there_at_the_pick_is_replaced() {
+    let env = Env::new().await;
+    env.synced(true);
+    let file = env.out.join("mon export.json");
+    env.will_pick(Some(&env.out));
+    assert_eq!(env.export(ExportFormat::Json, false).await, Ok(ICLOUD));
+    // Synced from another Mac while the warning is on screen: the panel never asked about it.
+    std::fs::write(&file, "other").unwrap();
+    env.export(ExportFormat::Json, true).await.unwrap();
+    assert_eq!(env.files(), ["mon export-2.json", "mon export.json"]);
+    assert_eq!(std::fs::read(&file).unwrap(), b"other");
+
+    // Picked again, now that it exists: the panel asked.
+    env.will_pick(Some(&env.out));
+    assert_eq!(env.export(ExportFormat::Json, false).await, Ok(ICLOUD));
+    env.export(ExportFormat::Json, true).await.unwrap();
+    assert_eq!(env.files(), ["mon export-2.json", "mon export.json"]);
+    assert_ne!(std::fs::read(&file).unwrap(), b"other");
+}
+
+#[tokio::test]
 async fn a_confirmation_needs_a_destination_of_the_same_format() {
     let env = Env::new().await;
     assert_eq!(
@@ -366,6 +387,26 @@ async fn a_symlinked_destination_is_checked_and_written_where_it_points() {
     std::fs::remove_file(&link).unwrap();
     std::os::unix::fs::symlink("/nonexistent", &link).unwrap();
     env.export(ExportFormat::Json, true).await.unwrap();
+    assert_eq!(env.files(), ["mon export.json"]);
+}
+
+#[tokio::test]
+async fn quitting_stops_the_running_export_and_leaves_no_file() {
+    let env = Env::new().await;
+    // Nothing runs yet.
+    env.exporter.abort_running();
+    for format in [ExportFormat::Json, ExportFormat::Csv] {
+        env.will_pick(Some(&env.out));
+        let outcome = env
+            .export_with(format, false, |_| env.exporter.abort_running())
+            .await;
+        assert_eq!(outcome, Err(AppError::Storage), "{format:?}");
+        assert!(env.files().is_empty(), "{format:?}");
+    }
+    // A complete export stays.
+    env.will_pick(Some(&env.out));
+    env.export(ExportFormat::Json, false).await.unwrap();
+    env.exporter.abort_running();
     assert_eq!(env.files(), ["mon export.json"]);
 }
 

@@ -404,9 +404,10 @@ a managed state, runs the flow: native panel, iCloud check, confirmation, write.
   confirmation stays in Rust memory, is used once, and is forgotten by the next panel. `export_reveal` takes no argument.
 - **iCloud check** (`destination.rs`): on the folder with its symlinks followed, which is also the one written to. It
   warns when in doubt.
-- **Files** (`target.rs`): `<name>.partial` (0600, folders 0700) next to the final name, then a rename. An error deletes
-  the partial. One left by a crash is never reused: the next partial gets `-2`, `-3`, …, as does a CSV folder whose name
-  is taken. A JSON file that the user agreed to replace is replaced by the rename.
+- **Files** (`target.rs`): `<name>.partial` (0600, folders 0700) next to the final name, then a rename. An error
+  deletes the partial, and so does a quit (`RunEvent::Exit`). One left by a crash is never reused: the next partial gets
+  `-2`, `-3`, …, as does a CSV folder whose name is taken. A JSON file that the user agreed to replace is replaced by the
+  rename; one that appeared after the panel is kept, and the export gets a number.
 - One export at a time, panel included; none during maintenance.
 - `macos.rs` holds the only `unsafe` code. Logs carry counts, durations and error kinds only (`tests/export_logs.rs`).
 
