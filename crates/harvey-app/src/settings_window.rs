@@ -1,10 +1,10 @@
 //! The settings window (#42): one instance, opened on demand, restored where it was, and closing it never quits.
 //!
-//! The logic (single instance, placement, the exit guard, the save debounce) is plain code behind the
+//! The logic (single instance, placement, the save debounce) is plain code behind the
 //! [`WindowManager`] trait, so unit tests run it with a fake. [`TauriWindows`] is the real one.
 
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use harvey_core::settings::{
@@ -176,25 +176,6 @@ fn fit_in(frame: WindowFrame, monitor: WindowFrame) -> WindowFrame {
         y: clamp_i32(i64::from(frame.y).clamp(i64::from(monitor.y), m_bottom - i64::from(height))),
         width,
         height,
-    }
-}
-
-/// Keeps the app running when the settings window was the last one to close (spec decision 13).
-///
-/// The window's `CloseRequested` arms it; the `ExitRequested` that follows is then prevented. An exit with a code
-/// (`app.exit`, ⌘Q through the menu) is never prevented.
-#[derive(Debug, Default)]
-pub struct ExitGuard(AtomicBool);
-
-impl ExitGuard {
-    /// The settings window is closing: remember whether the app would now have no window.
-    pub fn settings_closing(&self, last_window: bool) {
-        self.0.store(last_window, Ordering::SeqCst);
-    }
-
-    /// Whether an `ExitRequested` with `code` must be prevented. Consumes the arming.
-    pub fn prevents_exit(&self, code: Option<i32>) -> bool {
-        self.0.swap(false, Ordering::SeqCst) && code.is_none()
     }
 }
 
@@ -391,8 +372,7 @@ fn to_points(value: f64) -> u32 {
     value.max(0.0).round() as u32
 }
 
-/// Saves the frame when the window moves or resizes (debounced) and when it closes, and arms the [`ExitGuard`] when
-/// it is the last window.
+/// Saves the frame when the window moves or resizes (debounced) and when it closes.
 fn watch_frame<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
     let debounce = std::sync::Arc::new(Debounce::default());
     let handle = app.clone();
@@ -414,9 +394,6 @@ fn watch_frame<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
         WindowEvent::CloseRequested { .. } => {
             // Cancels a pending save: this one is the last and the freshest.
             debounce.ticket();
-            handle
-                .state::<ExitGuard>()
-                .settings_closing(handle.webview_windows().len() <= 1);
             if let Some(frame) = frame_of(&watched) {
                 let handle = handle.clone();
                 tauri::async_runtime::spawn(async move { save_frame(&handle, frame).await });
@@ -742,33 +719,6 @@ mod tests {
             Err(AppError::Internal)
         );
         assert_eq!(windows.calls(), ["store General", "reveal"]);
-    }
-
-    #[test]
-    fn closing_the_last_window_keeps_the_app_alive_once() {
-        let guard = ExitGuard::default();
-        // Nothing armed: an implicit exit (⌘Q reaching the app) goes through.
-        assert!(!guard.prevents_exit(None));
-        guard.settings_closing(true);
-        assert!(guard.prevents_exit(None));
-        // Consumed: the next implicit exit is a real one.
-        assert!(!guard.prevents_exit(None));
-    }
-
-    #[test]
-    fn an_explicit_exit_is_never_prevented_and_clears_the_guard() {
-        let guard = ExitGuard::default();
-        guard.settings_closing(true);
-        assert!(!guard.prevents_exit(Some(0)));
-        assert!(!guard.prevents_exit(None));
-    }
-
-    #[test]
-    fn closing_settings_with_another_window_open_arms_nothing() {
-        let guard = ExitGuard::default();
-        guard.settings_closing(true);
-        guard.settings_closing(false);
-        assert!(!guard.prevents_exit(None));
     }
 
     #[test]
