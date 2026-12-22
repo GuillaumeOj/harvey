@@ -1,4 +1,3 @@
-import { CheckIcon, CircleAlertIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { catalogs, type MessageKey, t } from "@/i18n";
 import { formatAppError } from "@/lib/errors";
@@ -6,14 +5,14 @@ import type { IpcError } from "@/lib/ipc";
 import { type SettingKey, type SettingUpdate, type SettingValue, useSetting, useUpdateSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { useAnnounce, useMaintenanceContext } from "./context";
+import { InlineError } from "./InlineError";
 import { showsErrorBlock, useReportMaintenanceRead } from "./loading";
+import { SavedFeedback, useSavedFeedback } from "./SavedFeedback";
 import { ROW_BASE } from "./SettingGroup";
 
 /** A text field saves this long after the last keystroke (spec decision 9). */
 export const DEBOUNCE_MS = 600;
-/** « Enregistré » stays this long, then fades (ux §3.2). */
-export const SAVED_VISIBLE_MS = 2000;
-export const SAVED_FADE_MS = 150;
+export { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "./SavedFeedback";
 
 /** What the control of a row receives. */
 export interface RowControl<V> {
@@ -58,8 +57,6 @@ export function writeErrorMessage(error: IpcError): string {
   return formatAppError(error);
 }
 
-type Saved = "shown" | "fading" | null;
-
 /**
  * One setting: label, help text and a control, bound to `settingKey`. It reads with `useSetting`, writes with
  * `useUpdateSetting`, shows « Enregistré » after a write, the catalog message under the control when the write fails
@@ -82,10 +79,8 @@ export function SettingRow<K extends SettingKey>({
   const update = useUpdateSetting();
   const [draft, setDraft] = useState<{ value: SettingValue<K> } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<Saved>(null);
-  const timers = useRef<{ debounce?: ReturnType<typeof setTimeout>; saved: ReturnType<typeof setTimeout>[] }>({
-    saved: [],
-  });
+  const { saved, showSaved, clearSaved } = useSavedFeedback();
+  const debounce = useRef<ReturnType<typeof setTimeout>>(undefined);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   // Counts the user's edits: a save that settles after a newer keystroke must not wipe that keystroke.
@@ -93,23 +88,8 @@ export function SettingRow<K extends SettingKey>({
 
   useReportMaintenanceRead(query.error);
 
-  const clearSaved = () => {
-    for (const timer of timers.current.saved) clearTimeout(timer);
-    timers.current.saved = [];
-    setSaved(null);
-  };
-
-  const showSaved = () => {
-    clearSaved();
-    setSaved("shown");
-    timers.current.saved = [
-      setTimeout(() => setSaved("fading"), SAVED_VISIBLE_MS),
-      setTimeout(() => setSaved(null), SAVED_VISIBLE_MS + SAVED_FADE_MS),
-    ];
-  };
-
   const save = (value: SettingValue<K>) => {
-    clearTimeout(timers.current.debounce);
+    clearTimeout(debounce.current);
     const edit = edits.current;
     update.mutate({ key: settingKey, value } as SettingUpdate, {
       onSuccess: () => {
@@ -133,8 +113,8 @@ export function SettingRow<K extends SettingKey>({
     edits.current += 1;
     if (mode === "instant") return save(value);
     setDraft({ value });
-    clearTimeout(timers.current.debounce);
-    timers.current.debounce = setTimeout(() => {
+    clearTimeout(debounce.current);
+    debounce.current = setTimeout(() => {
       if (draftRef.current) save(draftRef.current.value);
     }, DEBOUNCE_MS);
   };
@@ -147,19 +127,13 @@ export function SettingRow<K extends SettingKey>({
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on the change of `maintenance.active` only.
   useEffect(() => {
     if (!maintenance.active) return;
-    clearTimeout(timers.current.debounce);
+    clearTimeout(debounce.current);
     setDraft(null);
     setError(null);
     clearSaved();
   }, [maintenance.active]);
 
-  useEffect(
-    () => () => {
-      clearTimeout(timers.current.debounce);
-      for (const timer of timers.current.saved) clearTimeout(timer);
-    },
-    [],
-  );
+  useEffect(() => () => clearTimeout(debounce.current), []);
 
   if (query.isPending || query.data === undefined) return <SkeletonRow />;
 
@@ -196,16 +170,16 @@ export function SettingRow<K extends SettingKey>({
       >
         <div className={cn("relative flex justify-end", field && "@max-[25.5rem]:justify-start")}>
           {saved && (
-            <span
-              aria-hidden="true"
+            <SavedFeedback
+              label={t("settings.saved")}
+              check
+              fading={saved === "fading"}
               className={cn(
-                "absolute top-0 right-full bottom-0 mr-3 @max-[25.5rem]:top-auto @max-[25.5rem]:right-0 @max-[25.5rem]:bottom-full @max-[25.5rem]:mb-2 @max-[25.5rem]:mr-0 flex items-center gap-1 whitespace-nowrap text-[0.75rem]/[1rem] text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none",
-                saved === "fading" && "opacity-0",
+                "absolute top-0 right-full bottom-0 mr-3",
+                field &&
+                  "@max-[25.5rem]:top-auto @max-[25.5rem]:right-0 @max-[25.5rem]:bottom-full @max-[25.5rem]:mr-0 @max-[25.5rem]:mb-2",
               )}
-            >
-              <CheckIcon className="size-[0.875rem] text-statut-succes" strokeWidth={1.5} />
-              {t("settings.saved")}
-            </span>
+            />
           )}
           {children({
             id,
@@ -218,14 +192,11 @@ export function SettingRow<K extends SettingKey>({
           })}
         </div>
         {error && (
-          <p
+          <InlineError
             id={errorId}
-            role="alert"
-            className="mt-1.5 ml-auto flex max-w-(--reglages-message-largeur-max) items-start justify-end gap-1.5 text-[0.75rem]/[1rem] text-destructive"
-          >
-            <CircleAlertIcon className="mt-px size-[0.875rem] shrink-0" strokeWidth={1.5} aria-hidden="true" />
-            <span>{error}</span>
-          </p>
+            message={error}
+            className="ml-auto max-w-(--reglages-message-largeur-max) justify-end"
+          />
         )}
       </div>
     </div>

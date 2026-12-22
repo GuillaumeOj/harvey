@@ -18,3 +18,5 @@ export const GHOST_BUTTON = `${BASE} text-foreground hover:bg-surface-separateur
  * there, so it hovers to `--marque-accent-teinte` (ui-notes #52).
  */
 export const ON_TINT_SECONDARY_BUTTON = `${BASE} inline-flex shrink-0 items-center justify-center border border-surface-bordure-controle bg-card corps-fort text-foreground hover:bg-marque-accent-teinte`;
+/** Lets a button's label wrap in large text; merge after a look above. */
+export const WRAPPING_BUTTON = "h-auto min-h-(--coque-controle) max-w-full whitespace-normal";

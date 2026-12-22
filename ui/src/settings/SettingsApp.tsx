@@ -11,6 +11,7 @@ import { useSetting, useUpdateSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { AnnounceContext, MaintenanceContext } from "./context";
 import { type MaintenancePhase, useMaintenance } from "./maintenance";
+import { Notice } from "./Notice";
 import { SECTIONS, type SectionDef, sectionById } from "./sections";
 import { SectionBoundary } from "./sections/ReadError";
 
@@ -98,26 +99,16 @@ function SectionList({
 function MaintenanceBanner({ phase }: { phase: MaintenancePhase }) {
   if (phase === "off") return null;
   const on = phase === "on";
-  const Icon = on ? Wrench : Check;
   return (
-    <div
+    <Notice
       role="status"
       aria-live="polite"
-      className={cn(
-        "mb-6 flex gap-2.5 rounded-(--rayon-moyen) border p-3",
-        on ? "border-statut-attention/35 bg-statut-attention-fond" : "border-statut-succes/35 bg-statut-succes-fond",
-      )}
-    >
-      <Icon
-        className={cn(ICON, "mt-px", on ? "text-statut-attention" : "text-statut-succes")}
-        strokeWidth={1.5}
-        aria-hidden="true"
-      />
-      <div className="text-foreground">
-        <p className="corps-fort">{t(on ? "settings.maintenance.on.title" : "settings.maintenance.off.title")}</p>
-        <p className="corps">{t(on ? "settings.maintenance.on.body" : "settings.maintenance.off.body")}</p>
-      </div>
-    </div>
+      className="mb-6"
+      tone={on ? "attention" : "success"}
+      icon={on ? Wrench : Check}
+      title={t(on ? "settings.maintenance.on.title" : "settings.maintenance.off.title")}
+      body={t(on ? "settings.maintenance.on.body" : "settings.maintenance.off.body")}
+    />
   );
 }
 
