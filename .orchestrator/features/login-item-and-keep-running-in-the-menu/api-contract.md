@@ -32,7 +32,9 @@ it on mount and when the settings window regains focus.
 - `unavailable` → no-op, returns `"unavailable"`.
 - Registering may return `"requires_approval"`: that is success.
 - Idempotent: enabling an enabled item or disabling an unregistered one returns the current status.
-- SMAppService error → `{ kind: "login_item_failed" }`.
+- SMAppService error → `{ kind: "login_item_failed" }`, unless the status read afterwards is already the wanted one
+  (`enabled` or `requires_approval` for `true`; `not_registered` or `not_found` for `false`). `register()` throws on
+  an item already registered or refused by the user in System Settings, and `unregister()` on one not registered.
 
 ### `login_item_open_settings() -> Result<null, AppError>`
 

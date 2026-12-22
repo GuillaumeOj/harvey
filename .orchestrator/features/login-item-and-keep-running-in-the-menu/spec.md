@@ -32,8 +32,15 @@ not depend on the design: the native tray menu's items and labels are fixed belo
    hidden window is still in `webview_windows()`). The close-hold path for `main` (`QuitHold::request_close`,
    `Target::Window`) becomes unused: remove it with its tests unless something else still uses it. ⌘W on `main`
    hides too. The settings window's close behaviour and `ExitGuard` are unchanged.
+   - In full screen, leave full screen first and hide once the transition ends: hiding a full-screen window leaves a
+     black Space behind.
+   - Set `"backgroundThrottling": "disabled"` on `main` in `tauri.conf.json`: by default macOS 14+ may suspend a
+     hidden webview after a few minutes, and it could then not answer the flush hold on quit.
+   - Exception: if startup failed (the blocking error screen), closing `main` still quits, as
+     `startup-states.md` says. There are no services, and a hidden instance would keep the app lock.
 3. **Showing the main window.** One `show_main_window(app)` (no longer macOS-only): unminimize, show, focus, and
    rebuild it if it is gone. Called by the Dock click (`RunEvent::Reopen`), the tray « Ouvrir Harvey » item, and
+   by the app menu handler before it emits `menu_action` (so ⌘N, ⌘T or ⌘K never act on a hidden window), and
    left in place for #86.
 4. **Quitting for real runs the on-quit hooks.** A new `OnQuitHooks` registry (`harvey-app/src/quit.rs` or a sibling
    module), managed state:
@@ -43,12 +50,18 @@ not depend on the design: the native tray menu's items and labels are fixed belo
    - Order on a user-initiated quit (⌘Q, app menu « Quitter Harvey », tray « Quitter Harvey », Dock › Quitter,
      logout / shutdown): the existing flush hold first (windows save their editors), **then** the hooks (so the #63
      backup sees the last edits), then `app.exit(0)`.
+   - These paths do **not** emit `ExitRequested` today. The predefined « Quitter » item, Dock › Quitter and logout
+     call `terminate:`, and `tao` has no `applicationShouldTerminate:`, so the process exits at once. So: the app
+     menu « Quitter Harvey » becomes a Rust item with ⌘Q (not `Native::Quit`), it and the tray item call one
+     `request_quit(app)` (hold → hooks → exit), and Dock › Quitter and logout / shutdown need
+     `applicationShouldTerminate:` added to the app delegate without cancelling the logout.
    - A second quit request while the hooks run exits at once (same « the user insisted » rule as the flush hold).
    - `app_quit` (the startup-error screen's « Quitter ») keeps exiting at once without hooks: there are no services.
    - No hook is registered by this feature; #63 registers the backup. Tests use test hooks.
 5. **Tray icon.** New module `harvey-app/src/tray/` (#86 extends it). `TrayIconBuilder` with
-   `brand/icon/menubar/harvey-menubarTemplate.png` / `@2x` embedded at compile time, `icon_as_template(true)`, no
-   title, tooltip « Harvey ». Native menu, French labels in Rust like `menu.rs`:
+   `brand/icon/menubar/harvey-menubarTemplate@2x.png` embedded at compile time (the tray takes one image and shows
+   it 18 pt high, so the 1x file would be blurry on Retina), `icon_as_template(true)`, no title, tooltip « Harvey ».
+   Native menu, French labels in Rust like `menu.rs`:
    « Ouvrir Harvey », « Réglages… » (opens the settings window through the existing `settings_window::open`),
    separator, « Quitter Harvey » (the quit path of decision 4). Menu-model building is a pure function, unit-tested
    (item ids, labels, order, the ellipsis character). Enable the needed `tauri` features (`tray-icon`, an image
@@ -65,15 +78,16 @@ not depend on the design: the native tray menu's items and labels are fixed belo
      `NSError` code, logged as a number only),
    - `harvey_open_login_items_settings()` (`SMAppService.openSystemSettingsLoginItems()`).
    With no dependency, `exact:` pinning and `Package.resolved` have nothing to pin; the rule (`exact:` +
-   committed `Package.resolved`) applies the day a dependency is added, and the PR says so. `.build/` stays
-   git-ignored. `swift-format` clean (`scripts/swift-format.sh lint`). Safe Rust wrappers in `macos.rs`; the
+   committed `Package.resolved`) applies the day a dependency is added, and the PR says so. Add
+   `crates/harvey-swift-bridge/swift/.build/` to `.gitignore` (only the swift-format pin's `.build/` is ignored
+   today). `swift-format` clean (`scripts/swift-format.sh lint`). Safe Rust wrappers in `macos.rs`; the
    `fake` module (non-macOS or `fake-platform`) keeps an in-memory status.
 7. **`LoginItem` trait in `harvey-app`.** `trait LoginItem: Send + Sync` with `status()`, `register()`,
    `unregister()`, `open_settings()`; a macOS impl over the bridge and a fake (scriptable: next status, next error)
    under `fake-platform` / tests. Managed as `Arc<dyn LoginItem>`. Every call runs on
    `tauri::async_runtime::spawn_blocking`: never on the main thread.
 8. **Availability.** The login item is available only for the production build installed in `/Applications`:
-   `BuildChannel::Prod` (identifier `com.harvey`; the brief's `com.fusily.harvey.dev` is the old name, the real dev
+   `BuildChannel::Release` (identifier `com.harvey`; the brief's `com.fusily.harvey.dev` is the old name, the real dev
    identifier is `com.harvey.dev`) **and** the bundle path starts with `/Applications/`. Otherwise the status is
    `unavailable`, `login_item_set` is a no-op returning `unavailable`, and no first-launch registration happens. A
    pure `availability(channel, bundle_path)` function is unit-tested.
@@ -96,7 +110,8 @@ not depend on the design: the native tray menu's items and labels are fixed belo
 12. **Manual checklist.** New `docs/manual-checklist.md` (the §11 « Manual » row has no file yet), with a
     « Login item » and a « Menu bar » section: login item survives a reboot; toggle off removes it from System
     Settings › Général › Ouverture; requires-approval path; closing the window keeps the tray icon; Dock click and
-    « Ouvrir Harvey » reopen; ⌘Q and « Quitter Harvey » quit; icon legible on light and dark menu bars. Linked from
+    « Ouvrir Harvey » reopen; ⌘Q, « Quitter Harvey », Dock › Quitter and logout quit after the editors are saved;
+    icon legible on light and dark menu bars. Linked from
     `docs/testing-e2e.md` › Limitations.
 
 ## Tasks

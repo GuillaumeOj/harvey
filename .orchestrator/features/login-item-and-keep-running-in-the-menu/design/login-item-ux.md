@@ -12,7 +12,7 @@ Section `startup`, `interactive: true`, inside the #42 panel (column 600 px max)
    card because it is true whether the switch is on or off.
 2. **One group**, no title, `ariaLabel` « Ouverture de Harvey », with **one row**:
    - line 1: label « Ouvrir Harvey à la connexion » and its help text on the left, the switch on the right
-     (`controlKind="toggle"`: the switch never drops under the label);
+     (as a `SettingRow` with `controlKind="toggle"`: the switch never drops under the label);
    - under it, only in some states, a **status block** across the full width of the row (8 px above it): notice, error
      or unavailable text, with its button. Text first, button under it, both left-aligned.
 
@@ -55,7 +55,7 @@ across the row, then the same `outline` button. The switch gets no invalid borde
 - Success where the result matches the request (`true` → `enabled`, `false` → `not_registered`): the #42
   « Enregistré » (2 s, then fade) and the announcement « Ouvrir Harvey à la connexion : enregistré ».
 - `true` → `requires_approval`: success, but no « Enregistré »; the notice is the feedback.
-- `true` → `not_found`: state 4b. `unavailable`: state 5. Any other mismatch: show the 4a error.
+- `not_found` (after either request): state 4b. `unavailable`: state 5. Any other mismatch: show the 4a error.
 - A starting change clears the previous error and « Enregistré ».
 - Errors other than `login_item_failed` use the catalog message of their kind (`formatAppError`), same place and button.
 
@@ -118,8 +118,8 @@ A failed change is not sent to that region: its error line has `role="alert"`.
 
 ## 7. Narrow width and larger text
 
-- Minimum window 640 × 460 (column 392 px): the intro and help wrap; the switch stays top right; the status block is
-  full width; the button keeps its label on one line. The body scrolls if needed.
+- Minimum window 640 × 460 (column 368 px: 640 − 224 sidebar − 2 × 24): the intro and help wrap; the switch stays
+  top right; the status block is full width; the button keeps its label on one line. The body scrolls if needed.
 - 150 % and 200 % text: same rules, everything wraps, nothing truncates; the button label may wrap at 200 %. No
   dedicated frame (#42 covers the pattern).
 - Reduced motion: « Enregistré » without fade, static skeleton.
@@ -164,7 +164,7 @@ Wording **confirmed**, no change:
 
 - Native `NSMenu`: no icons, no keyboard equivalents shown, no custom styling. A click on the icon opens the menu.
 - Tooltip and accessible name of the status item: « Harvey » (check with VoiceOver in the manual checklist).
-- Icon: `harvey-menubarTemplate(@2x).png` as a template image; macOS tints it. No title.
+- Icon: `harvey-menubarTemplate@2x.png` (36 × 36 px, shown at 18 pt) as a template image; macOS tints it. No title.
 - #86 inserts its timer section **above** « Ouvrir Harvey », followed by a separator. The three items keep their order
   at the bottom.
 
