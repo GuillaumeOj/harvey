@@ -353,6 +353,17 @@ describe("command line", () => {
     expect(stdout).toEndWith("check-design-file: 3000 errors, 0 warnings\n");
   });
 
+  test.each([
+    ["brackets [1].figcraft", "brackets 1.figcraft"],
+    ["star *.figcraft", "star 1.figcraft"],
+    ["mark ?.figcraft", "mark 1.figcraft"],
+  ])("reads %s, not the file its name matches as a pattern", (name, other) => {
+    file(other, "not a zip");
+    const { code, stdout } = cli(figcraft(name, build().doc));
+    expect(stdout).toBe("check-design-file: 0 errors, 0 warnings\n");
+    expect(code).toBe(0);
+  });
+
   test("exit 2 without an argument", () => {
     const { code, stderr } = cli();
     expect(stderr).toStartWith("usage: ");

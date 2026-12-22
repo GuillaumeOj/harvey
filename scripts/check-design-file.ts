@@ -3,7 +3,7 @@
 // Contract: .orchestrator/features/refactor-figcraft-file/api-contract.md. Run by hand: the file is not in the repo.
 // Reads only. No third-party dependency (node:path, and `unzip` to read the .figcraft zip).
 
-import { resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 const USAGE = "usage: bun scripts/check-design-file.ts <path to a .figcraft file>";
 
@@ -316,7 +316,9 @@ export function check(doc: Doc): Problem[] {
 }
 
 async function readDocument(path: string): Promise<Doc> {
-  const file = resolve(path);
+  // unzip reads the file name as a pattern: `[1]` would open another file. A one-character class matches it literally.
+  const absolute = resolve(path);
+  const file = join(dirname(absolute), basename(absolute).replace(/[[*?]/g, "[$&]"));
   const unzip = Bun.spawn(["unzip", "-p", file, "document.json"], { stdout: "pipe", stderr: "pipe" });
   const [text, errors, code] = await Promise.all([
     new Response(unzip.stdout).text(),
