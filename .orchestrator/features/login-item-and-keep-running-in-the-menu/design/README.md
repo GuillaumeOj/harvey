@@ -10,55 +10,46 @@ copied colours) and instances of the **Components** page masters. The PNGs are 2
 
 ## Files
 
-Each name has a `-light.png` and a `-dark.png`.
+The 13 frames are listed in [UX §10](login-item-ux.md#10-frames-for-ui). Each has a `-light.png` and a `-dark.png`.
+At 640 × 460 the longest state (09) fits without scrolling.
 
-| File | Shows |
-|---|---|
-| `login-item-01-enabled` | Switch on |
-| `login-item-02-disabled` | Switch off |
-| `login-item-03-requires-approval` | Switch on, notice and button |
-| `login-item-04a-error-change-failed` | `error.login_item_failed`, button |
-| `login-item-04b-error-not-found` | Turning the switch on ended in `not_found`: its text, button. Any other `not_found` looks like 02 |
-| `login-item-05-unavailable` | Switch off and locked, neutral text |
-| `login-item-06a-busy` | After 300 ms, turning on: previous position dimmed, « Modification… » |
-| `login-item-06b-saved` | Switch on, « Enregistré » |
-| `login-item-07-loading` | Intro and one skeleton row |
-| `login-item-08-read-error` | #42 error block (Storage), no intro |
-| `login-item-09-minimum-640` | 640 × 460, requires approval: everything fits without scrolling |
-| `login-item-10-menu-bar-icon` | Template icon in a light and a dark menu bar |
-| `login-item-11-menu-open` | Open native menu under the icon |
+## Element → component, token or class
 
-## Element → token or class
+The window, section list, header, column, intro, card, row label and help text are those of the
+[#42 README](../../settings-window-sections-skeleton-own-ca/design/README.md), unchanged. The card is a `SettingGroup`
+with an `ariaLabel`, the row uses `ROW_BASE` (its `gap-y-2` gives the 8 above the status block).
 
-The window, section list, header and column are those of the
-[#42 README](../../settings-window-sections-skeleton-own-ca/design/README.md), unchanged.
-
-| Element | Figcraft | Classes / tokens |
+| Element | Figcraft | In code |
 |---|---|---|
-| Intro | text | `corps text-muted-foreground`, 16 above the card |
-| Card | frame | `SettingGroup` with `ariaLabel`, no title: `rounded-(--rayon-moyen) border border-border bg-card` |
-| Row | `Settings / Row` (toggle) | `ROW_BASE`; its `gap-y-2` gives the 8 above the status block |
-| Label column, switch column | | `min-w-0 flex-1`; `relative ml-auto shrink-0 self-start`, as wide as the switch. Not `SettingRow`'s `min-w-40` and 128 px minimum control column: they push « Enregistré » away from the switch, wrap the help at 760 and drop the switch under the label in larger text |
-| Label | | `corps-fort text-foreground` |
-| Help | | `mt-0.5 text-[0.75rem]/[1rem] text-muted-foreground` |
-| Switch | `Control / Toggle` | 36 × 20; on `bg-primary`, off `bg-input`, knob `bg-card` |
-| Switch, busy (after 300 ms) or unavailable | `State=disabled` | `opacity-50 cursor-not-allowed`, set by the state. Not `disabled:` (the attribute is not used) nor `aria-disabled:` (it would dim at once: the lock sets `aria-disabled` from the start, UX §2.1) |
-| « Enregistré » | `Settings / Saved feedback` | as `SettingRow`: `check` 14 `text-statut-succes`, 12 left of the switch, at 640 too (it fits beside the label). Do not take `SettingRow`'s `@max-[25.5rem]:` classes: they put it above the switch, across the card's top edge. When larger text leaves no room, under the switch, right-aligned (#42 UX §3.2) |
-| « Modification… » | same master, check hidden | same slot and text classes, no icon |
-| Status block | frame | full width (`basis-full`), column, `items-start`, 12 (`gap-3`) between text and button |
-| Notice | frame | `flex gap-2.5 rounded-(--rayon-moyen) border p-3 border-statut-attention/35 bg-statut-attention-fond`, as `MaintenanceBanner` without its `mb-6` |
-| Notice icon | `Icon / info` | 16, `mt-px text-statut-attention` |
-| Notice title, body | text | `corps-fort`, `corps`, both `text-foreground` |
-| Notice button | `Button / Secondary` (hug) | `<button>` with `ON_TINT_SECONDARY_BUTTON` (`ui-kit/buttons.ts`): 32 high, `bg-card`, hover visible on the tint; 12 (`mt-3`) under the body, aligned with the text, not the icon |
-| Error (04a, 04b) | `Settings / Inline error` | `flex items-start gap-1.5 text-[0.75rem]/[1rem] text-destructive`, left-aligned, no max width |
-| Error icon | `Icon / circle-alert` | 14, `mt-px` |
-| Error button | `Button / Secondary` (hug) | `Button variant="outline"` with `SECONDARY_BUTTON` (`ui-kit/buttons.ts`; the bare variant is 36 high on `bg-background`), aligned with the icon (row's left edge) |
-| Both buttons, larger text | | add `h-auto min-h-(--coque-controle) max-w-full whitespace-normal`, so the label can wrap at 200 % (UX §7) instead of leaving the card |
-| Unavailable text | text | `text-[0.75rem]/[1rem] text-muted-foreground` |
+| Label column | | `min-w-0 flex-1` (note 1) |
+| Switch column | | `relative ml-auto shrink-0 self-start`, as wide as the switch (note 1) |
+| Switch | `Control / Toggle` | `Switch` (`components/ui/switch.tsx`), size as shipped: 32 × 18 (note 2) |
+| Switch, busy after 300 ms or unavailable | `State=disabled` | `opacity-50 cursor-not-allowed`, set by the state, not by `disabled:` or `aria-disabled:` (note 3) |
+| « Enregistré » | `Settings / Saved feedback` | extracted from `SettingRow`; 12 left of the switch, at 640 too (note 4) |
+| « Modification… » | same master, check hidden | same slot, without the icon |
+| Status block | frame | `basis-full`, column, `items-start`, `gap-3` between text and button |
+| Notice (03, 09) | frame | box, icon and text extracted from `MaintenanceBanner`; its `mb-6` and live region stay with the banner. Tone attention, icon `info` |
+| Notice button | `Button / Secondary` (hug) | `<button>` with `ON_TINT_SECONDARY_BUTTON` (`ui-kit/buttons.ts`), `mt-3`, aligned with the text, not the icon (note 5) |
+| Error (04a, 04b) | `Settings / Inline error` | extracted from `SettingRow`; here left-aligned, no max width |
+| Error button | `Button / Secondary` (hug) | `Button variant="outline"` with `SECONDARY_BUTTON` (`ui-kit/buttons.ts`), at the row's left edge (note 5) |
+| Unavailable text | text | same classes as the help text |
 | Loading | `Settings / Row` (loading) | `SkeletonRow` in the group |
 | Read error | `Settings / Placeholder` (error) | `ReadError`, through `SectionBoundary` |
 
 Icons: Lucide, stroke 1.5, `aria-hidden`. No new token.
+
+Notes:
+
+1. `SettingRow`'s 160 px label minimum and 128 px control column suit fields. On a toggle row they wrap the help at 760,
+   push « Enregistré » away from the switch and drop the switch under the label in larger text. If the row layout is
+   shared with `SettingRow`, apply them only when `controlKind` is `field`.
+2. The frames use the #42 master, 36 × 20. The app's `Switch` wins, so this toggle matches the others.
+3. The lock sets `aria-disabled` as soon as the call starts (UX §2.1), so `aria-disabled:` would dim at once.
+4. `SettingRow` applies its `@max-[25.5rem]:` classes to every row. On a toggle row they put « Enregistré » across the
+   card's top edge: keep them for fields only. When larger text leaves no room, it goes under the switch,
+   right-aligned (#42 UX §3.2).
+5. Both buttons need `h-auto min-h-(--coque-controle) max-w-full whitespace-normal`, so the label can wrap at 200 %
+   (UX §7). One shared constant in `ui-kit/buttons.ts` avoids writing it twice.
 
 ## Contrast (WCAG 2 AA)
 
@@ -96,18 +87,12 @@ macOS draws the bar and the menu; nothing in 10 and 11 is to be styled in code. 
 - Approximations: colours are raw values, text is Inter instead of San Francisco, and the search and Control Centre
   items are Lucide stand-ins.
 
-## Deviations from the UX spec
+## Choices and deviations
 
-None in content or behaviour. Two choices the spec left open:
+No deviation from the UX spec in content or behaviour.
 
-- 12 between the text and its button, in the notice and under the errors.
-- The notice keeps the banner's radius (10) inside the card, so its markup can be shared.
-
-The `Settings / Banner` master has 16 side padding and 2 between title and body. The shipped `MaintenanceBanner` has 12
-and 0; the notice follows the code.
-
-## Settled with the lead
-
-- « ⌘Q » has no space, and « Réglages Système » takes a no-break space in every string (UX §8). The frames follow.
-- The notice (frames 03 and 09) is built on this page, not as a master. A variant of `Settings / Banner` with a button
-  is not part of this task.
+- The switch is drawn 4 px wider and 2 px taller than the app's (note 2).
+- The notice keeps the banner's radius (10) inside the card, so the markup can be shared. Its padding is 12 with no gap
+  between title and body, as in the shipped `MaintenanceBanner` (the `Settings / Banner` master has 16 and 2).
+- The notice is built on this page, not as a master. A `Settings / Banner` variant with a button is not part of this
+  task (settled with the lead).
