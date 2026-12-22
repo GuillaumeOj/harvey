@@ -19,9 +19,14 @@ fn accepted_is_canonical(text: &str) -> Result<(), TestCaseError> {
     Ok(())
 }
 
+/// Any characters, controls included: `any::<String>()` never draws them.
+fn any_text() -> impl Strategy<Value = String> {
+    prop::collection::vec(any::<char>(), 0..64).prop_map(String::from_iter)
+}
+
 proptest! {
     #[test]
-    fn any_string_is_parsed_without_panic(text in any::<String>(), tail in any::<String>()) {
+    fn any_string_is_parsed_without_panic(text in any_text(), tail in any_text()) {
         accepted_is_canonical(&text)?;
         // Random text alone rarely gets past the scheme.
         accepted_is_canonical(&format!("harvey://{tail}"))?;

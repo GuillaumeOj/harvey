@@ -258,19 +258,20 @@ mod tests {
 
     #[test]
     fn a_reason_prints_as_its_log_value() {
-        for reason in [
-            UrlRejected::TooLong,
-            UrlRejected::Characters,
-            UrlRejected::Scheme,
-            UrlRejected::Userinfo,
-            UrlRejected::Port,
-            UrlRejected::Query,
-            UrlRejected::Fragment,
-            UrlRejected::Path,
-            UrlRejected::Entity,
-            UrlRejected::Id,
+        for (reason, value) in [
+            (UrlRejected::TooLong, "too_long"),
+            (UrlRejected::Characters, "characters"),
+            (UrlRejected::Scheme, "scheme"),
+            (UrlRejected::Userinfo, "userinfo"),
+            (UrlRejected::Port, "port"),
+            (UrlRejected::Query, "query"),
+            (UrlRejected::Fragment, "fragment"),
+            (UrlRejected::Path, "path"),
+            (UrlRejected::Entity, "entity"),
+            (UrlRejected::Id, "id"),
         ] {
-            assert_eq!(reason.to_string(), reason.as_str());
+            assert_eq!(reason.as_str(), value);
+            assert_eq!(reason.to_string(), value);
         }
     }
 }
