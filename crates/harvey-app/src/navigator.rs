@@ -17,7 +17,7 @@ use crate::main_window::show_main_window;
 use crate::{BuildChannel, MAIN_WINDOW};
 
 /// The scheme a dev bundle registers (`scripts/release/lib.sh`), so it never captures production links.
-pub const HARVEY_DEV_SCHEME: &str = "harvey-dev";
+const HARVEY_DEV_SCHEME: &str = "harvey-dev";
 
 /// The page to show. The UI owns the routes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
@@ -114,13 +114,12 @@ pub fn navigate<R: Runtime>(app: &AppHandle<R>, target: NavigationTarget) {
 fn parse_opened(url: &str, channel: BuildChannel) -> Result<HarveyUrl, UrlRejected> {
     match channel {
         BuildChannel::Release => HarveyUrl::parse(url),
-        BuildChannel::Dev => {
-            let rest = url
-                .strip_prefix(HARVEY_DEV_SCHEME)
-                .filter(|rest| rest.starts_with("://"))
-                .ok_or(UrlRejected::Scheme)?;
-            HarveyUrl::parse(&format!("{HARVEY_SCHEME}{rest}"))
-        }
+        BuildChannel::Dev => match url.split_once("://") {
+            Some((HARVEY_DEV_SCHEME, rest)) => {
+                HarveyUrl::parse(&format!("{HARVEY_SCHEME}://{rest}"))
+            }
+            _ => Err(UrlRejected::Scheme),
+        },
     }
 }
 
@@ -173,6 +172,7 @@ pub(crate) mod tests {
         }];
         let app = mock_builder()
             .manage(Navigator::default())
+            .manage(HideAfterFullscreen::default())
             .build(context)
             .unwrap();
         tauri_specta::Builder::<MockRuntime>::new()
@@ -186,7 +186,6 @@ pub(crate) mod tests {
 
     /// What `setup` leaves for the navigator. The window is not built, as if it had been closed since.
     pub fn finish_setup(app: &App<MockRuntime>) {
-        app.manage(HideAfterFullscreen::default());
         app.state::<Navigator>().set_ready();
     }
 
@@ -198,6 +197,10 @@ pub(crate) mod tests {
             app.listen_any(name, move |_| sink.lock().unwrap().push(name));
         }
         seen
+    }
+
+    fn open_url(app: &App<MockRuntime>, url: &str) {
+        open_urls(app.handle(), [url]);
     }
 
     fn take(app: &App<MockRuntime>) -> Option<NavigationTarget> {
@@ -234,7 +237,7 @@ pub(crate) mod tests {
         finish_setup(&app);
         let seen = record(&app);
         notify_maintenance(app.handle(), true);
-        open_urls(app.handle(), [format!("harvey://matter/{ID}").as_str()]);
+        open_url(&app, &format!("harvey://matter/{ID}"));
         assert_eq!(take(&app), None);
         notify_maintenance(app.handle(), false);
         let (maintenance, navigation) = (MaintenanceChanged::NAME, NavigationRequested::NAME);
@@ -252,7 +255,7 @@ pub(crate) mod tests {
     fn before_setup_a_url_is_only_stored() {
         let app = app("com.harvey");
         let seen = record(&app);
-        open_urls(app.handle(), [format!("harvey://person/{ID}").as_str()]);
+        open_url(&app, &format!("harvey://person/{ID}"));
         assert!(app.get_webview_window(MAIN_WINDOW).is_none());
         assert!(seen.lock().unwrap().is_empty());
         // `setup` can still build its window, and the UI finds the target when it mounts.
@@ -267,10 +270,10 @@ pub(crate) mod tests {
         finish_setup(&app);
         let seen = record(&app);
         let url = format!("harvey://company/{ID}");
-        open_urls(app.handle(), [url.as_str()]);
+        open_url(&app, &url);
         assert!(app.get_webview_window(MAIN_WINDOW).is_some());
         // Again with the window open: shown, not built twice.
-        open_urls(app.handle(), [url.as_str()]);
+        open_url(&app, &url);
         assert_eq!(app.webview_windows().len(), 1);
         assert_eq!(*seen.lock().unwrap(), [NavigationRequested::NAME; 2]);
         assert_eq!(take(&app), Some(target(HarveyEntity::Company, ID)));
@@ -302,9 +305,9 @@ pub(crate) mod tests {
         finish_setup(&app);
         let hide = app.state::<HideAfterFullscreen>();
         hide.ask(Instant::now());
-        open_urls(app.handle(), ["harvey://matter/42"]);
+        open_url(&app, "harvey://matter/42");
         assert!(hide.pending(Instant::now()));
-        open_urls(app.handle(), [format!("harvey://matter/{ID}").as_str()]);
+        open_url(&app, &format!("harvey://matter/{ID}"));
         assert!(!hide.pending(Instant::now()));
     }
 
@@ -336,9 +339,9 @@ pub(crate) mod tests {
     #[test]
     fn the_channel_comes_from_the_identifier() {
         let app = app("com.harvey.dev");
-        open_urls(app.handle(), [format!("harvey://matter/{ID}").as_str()]);
+        open_url(&app, &format!("harvey://matter/{ID}"));
         assert_eq!(take(&app), None);
-        open_urls(app.handle(), [format!("harvey-dev://matter/{ID}").as_str()]);
+        open_url(&app, &format!("harvey-dev://matter/{ID}"));
         assert_eq!(take(&app), Some(target(HarveyEntity::Matter, ID)));
     }
 

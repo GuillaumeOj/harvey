@@ -95,25 +95,22 @@ mod tests {
 
     /// Links `link_open` must refuse, with their error.
     fn refused() -> Vec<(String, AppError)> {
-        let mut cases: Vec<(String, AppError)> = [
-            "",
-            "secret.test",
-            "//secret.test/",
-            "http://secret.test/",
-            "file:///secret",
-            "javascript:secret()",
-            "data:text/html,secret",
-            "ftp://secret.test/",
-            "ssh://secret.test/",
-            "x-apple.systempreferences:secret",
-            " https://secret.test/",
-            "httpss://secret.test/",
-        ]
-        .into_iter()
-        .map(|url| (url.to_owned(), scheme_not_allowed()))
-        .collect();
-        cases.push((format!("harvey-dev://matter/{ID}"), scheme_not_allowed()));
-        for url in [
+        let not_allowed = [
+            "".to_owned(),
+            "secret.test".to_owned(),
+            "//secret.test/".to_owned(),
+            "http://secret.test/".to_owned(),
+            "file:///secret".to_owned(),
+            "javascript:secret()".to_owned(),
+            "data:text/html,secret".to_owned(),
+            "ftp://secret.test/".to_owned(),
+            "ssh://secret.test/".to_owned(),
+            "x-apple.systempreferences:secret".to_owned(),
+            " https://secret.test/".to_owned(),
+            "httpss://secret.test/".to_owned(),
+            format!("harvey-dev://matter/{ID}"),
+        ];
+        let malformed = [
             "https:".to_owned(),
             "https://".to_owned(),
             "https:///secret".to_owned(),
@@ -127,10 +124,10 @@ mod tests {
             format!("harvey://secret/{ID}"),
             format!("harvey://matter/{ID}?secret=1"),
             format!("HARVEY://matter/{ID}"),
-        ] {
-            cases.push((url, invalid()));
-        }
-        cases
+        ];
+        let not_allowed = not_allowed.map(|url| (url, scheme_not_allowed()));
+        let malformed = malformed.map(|url| (url, invalid()));
+        not_allowed.into_iter().chain(malformed).collect()
     }
 
     #[test]

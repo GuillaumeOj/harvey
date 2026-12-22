@@ -416,7 +416,7 @@ answers; `show_main_window` also cancels a hide that waits for the end of full s
 
 **Cold start.** macOS can deliver the URL before Tauri's `setup` ran. So `Navigator` is managed on the `Builder`, and until
 `setup` has built the main window a URL is only stored: showing the window earlier would build a second `main` and make
-`setup` panic. Code reached from `RunEvent::Opened` must not read state that `setup` manages.
+`setup` panic. State that run events read is managed on the `Builder` too, never in `setup`.
 
 **`harvey-dev`.** A dev bundle registers `harvey-dev` instead of `harvey` (`scripts/release/lib.sh`), so it never takes
 production links. Each channel accepts only its own scheme from macOS: a dev build turns the exact prefix `harvey-dev://`
@@ -436,7 +436,8 @@ has no bundle, so macOS cannot send it links: see
   `create: false`: `run()` builds it from its config entry to attach the navigation handlers.
 - Navigation lock-down (`src/navigation.rs`): `on_navigation` allows only the app origin (`tauri://localhost`,
   `http(s)://tauri.localhost`) and, in dev builds only (`tauri::is_dev()`), the exact `devUrl` origin. `on_new_window` denies every
-  `window.open`. Both windows are built by `guarded_window`, which sets these handlers; `tests/window_guard.rs` fails on any
-  other window builder and on a config window without `create: false`. Links go through `link_open` (below).
+  `window.open`. Both windows are built by `guarded_window`, which sets these handlers; tests fail on any other window
+  builder (`tests/window_guard.rs`) and on a config window without `create: false` (`tests/window_config.rs`). Links go
+  through `link_open` (above).
 - No `devtools` feature. Debug and dev builds (`debug_assertions` or `tauri::is_dev()`) refuse to start unless the identifier ends in `.dev` (`com.harvey.dev`), so
   development never touches production data (`bun run dev` applies `tauri.dev.conf.json`).
