@@ -14,8 +14,12 @@ export type ExternalLinkProps = {
   className?: string;
 };
 
-/** Stops the icon from starting a line on its own. */
+/** Glues the icon to a label that is not a plain string. */
 const WORD_JOINER = "\u2060";
+
+const UNDERLINE = "underline group-hover:decoration-2 group-active:decoration-2";
+
+const graphemes = new Intl.Segmenter("fr-FR");
 
 /**
  * The only `<a href>` of the app (#48, design/README.md): every activation (click, ⌘-click, Enter, middle click) goes
@@ -24,6 +28,10 @@ const WORD_JOINER = "\u2060";
  */
 export function ExternalLink({ href, children, truncate = false, className }: ExternalLinkProps) {
   const web = /^\s*https:/i.test(href);
+  const label = children ?? href;
+  // The icon must not start a line: in running text the label's last character stays with it, unbreakable.
+  const tail =
+    web && !truncate && typeof label === "string" ? ([...graphemes.segment(label)].at(-1)?.segment ?? "") : "";
   const open = (event: MouseEvent) => {
     event.preventDefault();
     void openLink(href);
@@ -46,16 +54,14 @@ export function ExternalLink({ href, children, truncate = false, className }: Ex
         className,
       )}
     >
-      <span
-        className={cn("underline group-hover:decoration-2 group-active:decoration-2", truncate && "min-w-0 truncate")}
-      >
-        {children ?? href}
+      <span className={cn(UNDERLINE, truncate && "min-w-0 truncate")}>
+        {tail ? (label as string).slice(0, -tail.length) : label}
       </span>
       {web && (
         <>
-          <span aria-hidden="true" className="shrink-0 whitespace-nowrap">
-            {WORD_JOINER}
-            <ExternalLinkIcon className={cn(ICON_14, "ms-1 inline align-middle")} />
+          <span className="shrink-0 whitespace-nowrap">
+            {tail ? <span className={UNDERLINE}>{tail}</span> : <span aria-hidden="true">{WORD_JOINER}</span>}
+            <ExternalLinkIcon aria-hidden="true" className={cn(ICON_14, "ms-1 inline align-middle")} />
           </span>
           <span className="sr-only">{` ${t("link.external_suffix")}`}</span>
         </>

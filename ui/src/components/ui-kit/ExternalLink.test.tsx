@@ -56,11 +56,29 @@ describe("ExternalLink", () => {
   it("an https link carries a hidden icon and says it opens the browser; the URL is its default text", () => {
     render(<ExternalLink href={URL} />);
     const link = screen.getByRole("link", { name: /dossier\s*\(ouvre le navigateur\)$/ });
-    expect(link).toHaveTextContent(`${URL}\u2060 (ouvre le navigateur)`, { normalizeWhitespace: false });
+    expect(link).toHaveTextContent(`${URL} (ouvre le navigateur)`, { normalizeWhitespace: false });
     expect(link).toHaveAttribute("href", URL);
     expect(link).not.toHaveAttribute("title");
     expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(link).toHaveClass("inline", "wrap-anywhere");
+  });
+
+  it("keeps the last character of a text label on the icon's line", () => {
+    render(<ExternalLink href={URL}>Portail é</ExternalLink>);
+    const link = screen.getByRole("link");
+    const together = link.querySelector("svg")?.parentElement;
+    expect(together).toHaveClass("whitespace-nowrap");
+    expect(together?.textContent).toBe("é");
+    expect(link).toHaveTextContent("Portail é (ouvre le navigateur)");
+  });
+
+  it("glues the icon to a label that is not a string", () => {
+    render(
+      <ExternalLink href={URL}>
+        <em>Portail</em>
+      </ExternalLink>,
+    );
+    expect(screen.getByRole("link").querySelector("svg")?.parentElement?.textContent).toBe("\u2060");
   });
 
   it.each(["mailto:contact@exemple.test", "tel:+33199001234", "harvey://matter/x"])("%s has no icon", (href) => {
