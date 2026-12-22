@@ -13,7 +13,7 @@ HARVEY_CHANNEL=dev scripts/release/build.sh     # dist/Harvey Dev.app, com.harve
 ```
 
 It works from any directory. It needs macOS (on Linux it stops with "macOS only"), the prerequisites in
-`docs/dev-setup.md` (Xcode Command Line Tools, rustup, bun) and `jq` (shipped with macOS 15). A clean build takes a few
+`docs/dev-setup.md` (Xcode, rustup, bun) and `jq` (shipped with macOS 15). A clean build takes a few
 minutes. `build.sh` deletes `dist/` and creates it again, then runs steps 10 → 50. You can also run one step on its own,
 for example `scripts/release/40-verify.sh` after editing the bundle by hand. A step whose input is missing says which
 step to run first.

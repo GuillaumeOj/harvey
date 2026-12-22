@@ -298,7 +298,8 @@ called on the main thread. Three commands, settings window only: `login_item_sta
 - `requires_approval` is a status, never an error. After an SMAppService error the status decides: already as wanted
   is a success, anything else is `login_item_failed`. Only the numeric `NSError` code is logged.
 - **First launch**: the device-local internal setting `startup.login_item_defaulted` is set, then the app registers.
-  The flag is written first: if it cannot be saved nothing is registered, so turning it off is never undone.
+  The flag is written first: if it cannot be saved nothing is registered, so turning it off is not undone. Known
+  limit: a corrupt `local.json` reads as empty, so the flag is lost and the next launch registers again.
 - Tests never register a real login item: on macOS they only read the status.
 
 ### Change detection

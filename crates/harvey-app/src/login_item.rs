@@ -213,7 +213,8 @@ impl LoginItems {
 }
 
 /// `true` the first time on this Mac. The flag is written before registering: if it cannot be saved nothing is
-/// registered, so a later launch can never register again over the user's choice.
+/// registered, so a later launch does not register again over the user's choice. Known limit: a corrupt `local.json`
+/// is moved aside and read as empty, which loses the flag with every other device setting.
 async fn claim_default(settings: &SettingsService, ctx: &Ctx) -> Result<bool, CoreError> {
     if settings.get(ctx, STARTUP_LOGIN_ITEM_DEFAULTED).await? {
         return Ok(false);
