@@ -17,28 +17,61 @@ fn files(dir: &Path, extension: &str) -> Vec<PathBuf> {
     found
 }
 
+/// Where `source` makes a window or webview builder: `WebviewWindowBuilder::new`, `Window::builder`, and the like.
+fn window_builders(source: &str) -> Vec<usize> {
+    let mut found: Vec<usize> = ["Builder::", "::builder("]
+        .iter()
+        .flat_map(|needle| source.match_indices(needle))
+        .map(|(at, _)| at)
+        .filter(|&at| {
+            let name = source[..at]
+                .rsplit(|c: char| !c.is_alphanumeric())
+                .next()
+                .unwrap_or_default();
+            name.ends_with("Window") || name.ends_with("Webview")
+        })
+        .collect();
+    found.sort_unstable();
+    found
+}
+
+#[test]
+fn every_way_to_build_a_window_is_seen() {
+    for source in [
+        "WebviewWindowBuilder::new(app, label, url)",
+        "WebviewWindowBuilder::from_config(app, config)",
+        "WindowBuilder::new(app, label)",
+        "WebviewBuilder::new(label, url)",
+        "tauri::WebviewWindow::builder(app, label, url)",
+        "Window::builder(app, label)",
+        "Webview::builder(label, url)",
+    ] {
+        assert_eq!(window_builders(source).len(), 1, "{source}");
+    }
+    for source in [
+        "tauri::Builder::default()",
+        "SubmenuBuilder::new(app, title)",
+        "specta::Builder::<R>::new()",
+    ] {
+        assert!(window_builders(source).is_empty(), "{source}");
+    }
+}
+
 #[test]
 fn only_guarded_window_makes_a_window_builder() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut calls = Vec::new();
     for path in files(&root.join("src"), "rs") {
         let source = fs::read_to_string(&path).expect("read source");
-        // Covers `WebviewWindowBuilder::`, `WindowBuilder::` and `WebviewBuilder::`, whatever the constructor.
-        for (at, _) in source.match_indices("Builder::") {
-            let name = source[..at]
-                .rsplit(|c: char| !c.is_alphanumeric())
+        for at in window_builders(&source) {
+            let function = source[..at]
+                .rmatch_indices("fn ")
                 .next()
-                .unwrap_or_default();
-            if name.ends_with("Window") || name.ends_with("Webview") {
-                let function = source[..at]
-                    .rmatch_indices("fn ")
-                    .next()
-                    .map(|(start, _)| source[start + 3..].split(['<', '(']).next().unwrap());
-                calls.push((
-                    path.strip_prefix(root).unwrap().display().to_string(),
-                    function.unwrap_or_default().to_owned(),
-                ));
-            }
+                .map(|(start, _)| source[start + 3..].split(['<', '(']).next().unwrap());
+            calls.push((
+                path.strip_prefix(root).unwrap().display().to_string(),
+                function.unwrap_or_default().to_owned(),
+            ));
         }
     }
     assert_eq!(
