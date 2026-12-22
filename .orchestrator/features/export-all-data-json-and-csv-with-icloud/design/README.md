@@ -30,7 +30,8 @@ Each file exists as `-light.png` and `-dark.png`. The window is 760 × 540 unles
    option help, the row counts and the « introuvable » message use the 12/16 of `SettingRow`:
    `text-[0.75rem]/[1rem]`. It has no brand utility.
 2. **Column width.** It is 488 px in the default window and 368 px at the minimum (24 px of padding on each side), not
-   the 536 and 392 of the spec. Nothing else changes.
+   the 536 and 392 of the spec. At 200 % in the minimum window it is 144 px, not about 190 (not drawn): long words must
+   break there, see « Larger text ».
 3. **Inert controls are dimmed during progress** (50 %), from the moment the result area appears, not before: a short
    export and the open panel must not flash. The spec asks for `aria-disabled` and says nothing about the look.
 4. **Full-width buttons start under 18rem of card width** (`@max-[18rem]`), a value the spec left open. The minimum
@@ -76,8 +77,9 @@ Sizes in rem follow the text size; `gap-*`, `px-*` and `p-*` steps are fixed px.
 | Focus ring | `FOCUS_RING` (`outline-2 outline-offset-2 outline-ring`) |
 | Disabled or inert | `opacity-50` on the radio circles and on the button; labels, help and note unchanged |
 
-`PRIMARY_BUTTON` has no `aria-disabled:opacity-50` yet (`SECONDARY_BUTTON` does), and `RadioGroupItem` has no disabled look:
-both need one, for `disabled` and for `aria-disabled`.
+`RadioGroupItem` has no disabled look yet: it needs `disabled:opacity-50`, as `Button` has. For the inert state, set
+`opacity-50` from the « result area shows progress » state, **not** with an `aria-disabled:` variant: the controls are
+`aria-disabled` as soon as the panel opens, and must not dim then (departure 3).
 
 ### Result area
 
@@ -108,12 +110,17 @@ Numbers use the `fr-FR` formatter, whose thousands separator is the narrow no-br
 | Paragraphs | `corps text-foreground`, `gap-2` |
 | Buttons | `flex shrink-0 flex-col gap-2`, each `w-full`: `PRIMARY_BUTTON`, `SECONDARY_BUTTON`, `SECONDARY_BUTTON` |
 
-The scrolling text part must not clip a focus ring; none of its content takes focus today.
+None of the text part's content takes focus, so the keyboard could not scroll it: while it overflows, the text part
+itself has `tabIndex={0}` and `FOCUS_RING`, and `↑` / `↓` scroll it. It is not a tab stop otherwise. Initial focus stays
+on « Annuler ».
 
 ### Larger text
 
 Buttons grow and wrap: `h-auto min-h-(--coque-controle) py-1.5 whitespace-normal` in place of the fixed height. At 100 % they
 stay 32 px high.
+
+The card and the dialog have `wrap-anywhere` (inherited by labels, texts and buttons): in the minimum window at 200 %,
+« Exporter… » alone is wider than its button.
 
 ## Contrast (WCAG 2.2 AA)
 
