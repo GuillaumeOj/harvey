@@ -6,6 +6,10 @@
 
 The first form compares the JSON of the two files. The second exports every top-level frame and every master of both files
 as PNG, in a few parallel processes, and compares the hashes. Exit code 1 with the list of differences, 0 without.
+
+The PNG result depends on the FigCraft version. 0.12.1 finds no difference. 0.21.0 draws a few pixels differently depending on
+where a layer sits on the canvas, so 8 layers differ by 3 to 54 pixels: 57072, 57344, 57616, 45997, 46590, 46655, 61211, 61940.
+Shifting only these layers in the original file gives the same PNGs as the reorganised file: the design data is unchanged.
 """
 
 import collections
