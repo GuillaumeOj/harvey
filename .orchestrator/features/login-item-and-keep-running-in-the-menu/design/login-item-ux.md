@@ -26,10 +26,10 @@ copy its « Enregistré » slot, saved timers or inline error: extract them from
 | # | State | When | Switch | Under the row |
 |---|-------|------|--------|---------------|
 | 1 | Enabled | `enabled` | on | nothing |
-| 2 | Disabled | `not_registered` | off | nothing |
+| 2 | Disabled | `not_registered`, or `not_found` other than in 4b (macOS may report it for an item that is simply not registered) | off | nothing |
 | 3 | Requires approval | `requires_approval` | **on**, usable (turning it off unregisters) | notice + button |
 | 4a | Change failed | `login_item_set` returns `login_item_failed` | the status read again after the failure, usable | error + button |
-| 4b | Not found | `not_found` | off, usable (turning it on retries) | error + button |
+| 4b | Not found | turning the switch **on** ends in `not_found` | off, usable (turning it on retries) | error + button |
 | 5 | Unavailable | `unavailable` | off, `aria-disabled` | neutral text, no button |
 | 6 | Busy | `login_item_set` running | previous position, locked | see §2.1 |
 | 7 | Loading | first read pending | — | intro + one #42 `SkeletonRow` in the group |
@@ -48,7 +48,7 @@ across the row, then the same `outline` button. The switch gets no invalid borde
 **Read error (8)** is the existing `SectionBoundary` / `ReadError` (`sections/ReadError.tsx`), reached with
 `throwOnError: showsErrorBlock` (`loading.ts`) while there is no data yet. Do not render `ReadError` by hand.
 
-**Only one block shows.** A failed change (4a) replaces the `not_found` text. Exception: if the status is still
+**Only one block shows.** After a failed change (4a), a `not_found` status adds no text. Exception: if the status is still
 `requires_approval` after a failure, the notice stays, the error line goes under it, and there is one button only.
 
 ### 2.1 Saving, busy and « Enregistré »
@@ -60,7 +60,8 @@ across the row, then the same `outline` button. The switch gets no invalid borde
 - Success where the result matches the request (`true` → `enabled`, `false` → `not_registered`): the #42
   « Enregistré » (2 s, then fade) and the announcement « Ouvrir Harvey à la connexion : enregistré ».
 - `true` → `requires_approval`: success, but no « Enregistré »; the notice is the feedback.
-- `not_found` (after either request): state 4b. `unavailable`: state 5. Any other mismatch: show the 4a error.
+- `false` → `not_found`: success too, state 2 with « Enregistré » and its announcement.
+- `true` → `not_found`: state 4b. `unavailable`: state 5. Any other mismatch: show the 4a error.
 - A starting change clears the previous error and « Enregistré ».
 - Errors other than `login_item_failed` use the catalog message of their kind (`formatAppError`), same place and button.
 
@@ -116,8 +117,8 @@ with its own live role is often not read. Announce **only on a change**, never o
 | Toggle succeeded (§2.1) | « Ouvrir Harvey à la connexion : enregistré » |
 | Now `requires_approval` | notice title, then body |
 | Now `enabled` after a focus read | « Harvey s’ouvrira à la connexion. » |
-| Now `not_registered` after a focus read | « Harvey ne s’ouvrira pas à la connexion. » |
-| Now `not_found` | the `not_found` message |
+| Now `not_registered` or `not_found` after a focus read (a move between these two is not announced) | « Harvey ne s’ouvrira pas à la connexion. » |
+| Turning on ended in `not_found` (4b) | the `not_found` message |
 
 A failed change is not sent to that region: its error line has `role="alert"`.
 
@@ -185,7 +186,7 @@ Page `Settings · Démarrage` of `Harvey.figcraft`. Each frame in light **and** 
 | `login-item-02-disabled` | 760 × 540 | switch off |
 | `login-item-03-requires-approval` | 760 × 540 | switch on, notice and button |
 | `login-item-04a-error-change-failed` | 760 × 540 | switch off, `error.login_item_failed`, button |
-| `login-item-04b-error-not-found` | 760 × 540 | switch off, `not_found` text, button |
+| `login-item-04b-error-not-found` | 760 × 540 | after turning the switch on: switch off, `not_found` text, button |
 | `login-item-05-unavailable` | 760 × 540 | switch off and disabled, neutral text |
 | `login-item-06a-busy` | 760 × 540 | after 300 ms: dimmed switch, « Modification… » |
 | `login-item-06b-saved` | 760 × 540 | switch on, « Enregistré » |

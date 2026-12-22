@@ -18,7 +18,7 @@ Each name has a `-light.png` and a `-dark.png`.
 | `login-item-02-disabled` | Switch off |
 | `login-item-03-requires-approval` | Switch on, notice and button |
 | `login-item-04a-error-change-failed` | `error.login_item_failed`, button |
-| `login-item-04b-error-not-found` | `not_found` text, button |
+| `login-item-04b-error-not-found` | Turning the switch on ended in `not_found`: its text, button. Any other `not_found` looks like 02 |
 | `login-item-05-unavailable` | Switch off and locked, neutral text |
 | `login-item-06a-busy` | After 300 ms, turning on: previous position dimmed, « Modification… » |
 | `login-item-06b-saved` | Switch on, « Enregistré » |
