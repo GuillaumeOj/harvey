@@ -49,8 +49,9 @@ for an explicit confirmation when the destination is in iCloud Drive or in a syn
 9. **CSV dialect**: comma, CRLF, UTF-8 with BOM, RFC 4180 quoting. `NULL` is an empty field and an empty string is `""`,
    so the two stay distinct. Values are never altered, not even those starting with `=`, `+`, `-` or `@`, which a
    spreadsheet may read as formulas: the export must be lossless, and `docs/export-format.md` says so.
-10. **No new crate in `Cargo.lock`.** CSV and the JSON envelope are written by hand over `serde_json`. `base64` and
-    `objc2-app-kit` become direct dependencies at a version Tauri already pulls in.
+10. **No new crate in `Cargo.lock`.** CSV and the JSON envelope are written by hand over `serde_json`. `base64`
+    (0.22.1, already in core through sqlx), `futures-util` and `objc2-app-kit` become direct dependencies at a version
+    already locked.
 
 ### App: `crates/harvey-app/src/export/`
 
@@ -84,8 +85,8 @@ for an explicit confirmation when the destination is in iCloud Drive or in a syn
 21. `ui/src/settings/sections/Backup.tsx` replaces the placeholder of the `backup` section and stays a shell.
     The export block lives in `ui/src/settings/backup/`, so #66 can add its content around it.
 22. The block: format choice (JSON by default, kept while the window is open, not persisted), the "not encrypted"
-    explanation, « Exporter… », then progress, done and error states in place. The confirmation reuses the #41
-    `ConfirmDialog`. Exact layout and copy come from `ux`.
+    explanation, « Exporter… », then progress, done and error states in place. The confirmation has three
+    buttons, so it is built on the kit's `alert-dialog` primitive. Exact layout and copy: `design/export-ux.md`.
 
 ## Tasks (after approval)
 
