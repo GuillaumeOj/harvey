@@ -6,17 +6,15 @@ use std::fs;
 use std::os::unix::fs::FileExt;
 use std::time::{Duration, Instant};
 
-use common::{CLIENT, Fixture, clock, connect, find, listing, mode};
+use common::{CLIENT, DAMAGED, Fixture, NO_MATCHING_KEY, clock, connect, find, listing, mode};
 use harvey_backup::{
-    BackupError, BackupKey, DecryptFailure, FakeKeyStore, KeySource, KeyStore, KeyStoreError,
-    LiveDb, clean_temp_files,
+    BackupError, BackupKey, FakeKeyStore, KeySource, KeyStore, KeyStoreError, LiveDb,
+    clean_temp_files,
 };
 use harvey_db::DbError;
 use sha2::{Digest, Sha256};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, Connection};
-
-const NO_MATCHING_KEY: BackupError = BackupError::DecryptFailed(DecryptFailure::NoMatchingKey);
 
 fn sha256(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -286,7 +284,7 @@ async fn a_large_file_that_is_no_backup_is_refused_early() {
         let mut input = Counting(std::io::Read::chain(start, zeros), 0);
         let error =
             harvey_backup::open_backup(&fx.dir, &mut input, KeySource::Key(&key)).unwrap_err();
-        assert_eq!(error, BackupError::DecryptFailed(DecryptFailure::Damaged));
+        assert_eq!(error, DAMAGED);
         assert!(input.1 <= 1024 * 1024, "{} bytes read", input.1);
     }
 }

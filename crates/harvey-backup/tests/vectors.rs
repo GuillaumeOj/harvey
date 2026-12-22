@@ -5,11 +5,9 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 
-use common::{Fixture, find};
-use harvey_backup::{BackupError, BackupKey, DecryptFailure, KeySource, Manifest};
+use common::{DAMAGED, Fixture, NO_MATCHING_KEY, find};
+use harvey_backup::{BackupError, BackupKey, KeySource, Manifest};
 
-const NO_MATCHING_KEY: BackupError = BackupError::DecryptFailed(DecryptFailure::NoMatchingKey);
-const DAMAGED: BackupError = BackupError::DecryptFailed(DecryptFailure::Damaged);
 /// An encrypted payload chunk: 64 KiB and a 16-byte tag.
 const CHUNK: usize = 64 * 1024 + 16;
 

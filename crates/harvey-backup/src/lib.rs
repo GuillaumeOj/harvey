@@ -23,7 +23,6 @@ mod temp;
 
 // Fake implementation, also used by tests.
 #[cfg(any(
-    test,
     not(target_os = "macos"),
     feature = "fake-platform",
     feature = "test-util"
@@ -37,7 +36,6 @@ pub use archive::{FORMAT_VERSION, Manifest};
 pub use crypto::{EncryptedBackup, KeySource, VerifiedSnapshot, open_backup};
 pub use error::{BackupError, DecryptFailure};
 #[cfg(any(
-    test,
     not(target_os = "macos"),
     feature = "fake-platform",
     feature = "test-util"

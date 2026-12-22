@@ -5,7 +5,7 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{self, BufWriter, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Read, Write};
 
 use harvey_db::time::UtcInstant;
 use serde::{Deserialize, Serialize};
@@ -62,10 +62,7 @@ impl Manifest {
 
 /// `YYYY-MM-DDTHH:MM:SSZ`.
 pub(crate) fn rfc3339_seconds(at: UtcInstant) -> String {
-    let mut text = at.to_string();
-    text.truncate("YYYY-MM-DDTHH:MM:SS".len());
-    text.push('Z');
-    text
+    format!("{:.0}", at.as_timestamp()) // jiff truncates.
 }
 
 /// Writes the archive of `snapshot` to `out` and returns `out` and the manifest. The snapshot is read twice, to hash it
@@ -109,7 +106,7 @@ fn write_entries<W: Write>(
     archive.append(&header(MANIFEST_NAME, json_size)?, json.as_slice())?;
     let mut db = Hashing::new(db.take(db_size));
     archive.append(&header(DB_NAME, db_size)?, &mut db)?;
-    if db.finish() != (manifest.db_sha256.clone(), db_size) {
+    if db.finish().0 != manifest.db_sha256 {
         return Err(BackupError::ChecksumMismatch);
     }
     Ok(archive.into_inner()?)
@@ -169,7 +166,8 @@ pub(crate) fn read(plain: impl Read, db_out: &File) -> Result<Manifest, BackupEr
     let manifest = Manifest::parse(&json)?;
 
     let mut entry = next(DB_NAME)?;
-    let mut out = Hashing::new(BufWriter::with_capacity(BUFFER, db_out));
+    let mut out = Hashing::new(db_out);
+    // Not `io::copy`: a write error (a full disk) must not pass for a damaged backup.
     let mut buffer = vec![0; BUFFER];
     loop {
         let n = match entry.read(&mut buffer) {
@@ -180,8 +178,6 @@ pub(crate) fn read(plain: impl Read, db_out: &File) -> Result<Manifest, BackupEr
         };
         out.write_all(&buffer[..n])?;
     }
-    out.flush()?;
-    let expected_size = entry.size();
 
     match entries.next() {
         None => {}
@@ -190,10 +186,7 @@ pub(crate) fn read(plain: impl Read, db_out: &File) -> Result<Manifest, BackupEr
     }
     io::copy(&mut archive.into_inner(), &mut io::sink()).map_err(cause)?;
 
-    let (sha256, size) = out.finish();
-    if size != expected_size {
-        return Err(BackupError::DAMAGED);
-    }
+    let (sha256, _) = out.finish();
     if sha256 != manifest.db_sha256 {
         return Err(BackupError::ChecksumMismatch);
     }

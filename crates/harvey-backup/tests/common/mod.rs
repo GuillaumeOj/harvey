@@ -13,6 +13,9 @@ use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, Executor, SqliteConnection};
 use tempfile::TempDir;
 
+pub const NO_MATCHING_KEY: BackupError =
+    BackupError::DecryptFailed(harvey_backup::DecryptFailure::NoMatchingKey);
+pub const DAMAGED: BackupError = BackupError::DecryptFailed(harvey_backup::DecryptFailure::Damaged);
 pub const VERSION: &str = "0.1.0";
 pub const NOW: &str = "2026-12-01T09:30:45.123Z";
 /// A value stored in the test rows: it must never show up in clear anywhere.

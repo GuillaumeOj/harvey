@@ -1,6 +1,7 @@
 //! A verified copy of the live database, made without ever holding the writer.
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::Arc;
@@ -29,13 +30,23 @@ pub enum LiveDb {
 }
 
 /// A checked plaintext copy of the live database, in a private temp file deleted on drop.
-#[derive(Debug)]
 pub struct Snapshot {
     pub(crate) file: TempFile,
-    pub(crate) data_dir: DataDirRef,
+    pub(crate) data_dir: DataDir,
     pub(crate) created_at: UtcInstant,
     pub(crate) live_db: LiveDb,
     pub(crate) facts: Facts,
+}
+
+/// No path.
+impl fmt::Debug for Snapshot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Snapshot")
+            .field("created_at", &self.created_at)
+            .field("live_db", &self.live_db)
+            .field("facts", &self.facts)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What the manifest says about the copy, read from the copy itself.
@@ -79,7 +90,7 @@ pub async fn snapshot(data_dir: &DataDir, clock: &dyn Clock) -> Result<Snapshot,
         let facts = inspect(file.path(), &cancelled).await?;
         Ok(Snapshot {
             file,
-            data_dir: DataDirRef(data_dir),
+            data_dir,
             created_at,
             live_db,
             facts,
@@ -89,15 +100,6 @@ pub async fn snapshot(data_dir: &DataDir, clock: &dyn Clock) -> Result<Snapshot,
         .unwrap_or(Err(BackupError::Database(DbError::Other(
             "backup.snapshot_task",
         ))))
-}
-
-/// The data directory, without its path in `Debug`.
-pub(crate) struct DataDirRef(pub(crate) DataDir);
-
-impl std::fmt::Debug for DataDirRef {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("DataDir")
-    }
 }
 
 #[derive(Default)]
@@ -221,7 +223,7 @@ mod tests {
 
     use super::*;
 
-    /// The file of a small database, closed, with its page size.
+    /// The file of a small database, closed.
     async fn database(dir: &Path) -> std::path::PathBuf {
         let path = dir.join("copy.sqlite");
         let mut conn = SqliteConnectOptions::new()

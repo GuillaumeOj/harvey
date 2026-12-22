@@ -15,7 +15,7 @@ use crate::archive::{self, FORMAT_VERSION, Manifest};
 use crate::error::BackupError;
 use crate::hash::Hashing;
 use crate::key::{BackupKey, KeyId};
-use crate::key_store::{KeyStore, KeyStoreError};
+use crate::key_store::KeyStore;
 use crate::snapshot::{LiveDb, Snapshot};
 use crate::temp::TempFile;
 
@@ -73,7 +73,7 @@ impl Snapshot {
         key: &BackupKey,
         app_version: &str,
     ) -> Result<EncryptedBackup, BackupError> {
-        let file = TempFile::create(&self.data_dir.0)?;
+        let file = TempFile::create(&self.data_dir)?;
         let key_id = key.id();
         let recipient = key.identity().to_public();
         let stanza = HarveyStanza(key_id.clone());
@@ -232,11 +232,11 @@ impl KeyPicker<'_> {
         stanzas: &[Stanza],
     ) -> Result<(KeyId, Result<FileKey, DecryptError>), BackupError> {
         // Not authenticated yet: a hint to refuse early and to try the right key first.
-        let harvey = stanzas.iter().find(|s| s.tag == STANZA_TAG);
-        if harvey
-            .and_then(|s| s.args.get(1))
-            .is_some_and(|version| is_newer(version))
-        {
+        let args = stanzas
+            .iter()
+            .find(|s| s.tag == STANZA_TAG)
+            .map_or(&[][..], |s| &s.args);
+        if args.get(1).is_some_and(|version| is_newer(version)) {
             return Err(BackupError::UnsupportedFormat);
         }
         let attempt = |key: &BackupKey| {
@@ -248,35 +248,31 @@ impl KeyPicker<'_> {
             KeySource::Store(store) => store,
         };
 
-        let named: Option<KeyId> = harvey
-            .and_then(|s| s.args.first())
-            .and_then(|id| id.parse().ok());
+        let open = |id: &KeyId| attempt(&store.load(id)?).ok_or(BackupError::NO_MATCHING_KEY);
+        let named: Option<KeyId> = args.first().and_then(|id| id.parse().ok());
         // What to answer when no key opens the file.
         let mut failure = BackupError::KeyMissing;
         if let Some(id) = &named {
-            match store.load(id) {
-                Ok(key) => match attempt(&key) {
-                    Some(found) => return Ok(found),
-                    None => failure = BackupError::NO_MATCHING_KEY,
-                },
-                Err(KeyStoreError::Missing | KeyStoreError::Invalid) => {}
-                Err(e) => return Err(e.into()),
+            match open(id) {
+                Err(BackupError::KeyAccessDenied) => return Err(BackupError::KeyAccessDenied),
+                Err(e) => failure = e,
+                found => return found,
             }
         }
         for id in store.list()? {
             if Some(&id) == named.as_ref() {
                 continue;
             }
-            match store.load(&id) {
-                Ok(key) => match attempt(&key) {
-                    Some(found) => return Ok(found),
-                    None if named.is_none() && failure == BackupError::KeyMissing => {
-                        failure = BackupError::NO_MATCHING_KEY;
-                    }
-                    None => {}
-                },
-                Err(KeyStoreError::Missing | KeyStoreError::Invalid) => {}
-                Err(e) => failure = e.into(),
+            match open(&id) {
+                Err(BackupError::KeyAccessDenied) => failure = BackupError::KeyAccessDenied,
+                // That another key does not match says nothing when the file names its own.
+                Err(BackupError::DecryptFailed(_))
+                    if named.is_none() && failure == BackupError::KeyMissing =>
+                {
+                    failure = BackupError::NO_MATCHING_KEY;
+                }
+                Err(_) => {}
+                found => return found,
             }
         }
         Err(failure)
