@@ -3,6 +3,7 @@
 Brief: [`../ux-brief.md`](../ux-brief.md). Design file: the shared **Harvey.figcraft** on Google Drive, page **Links**.
 Masters `Link / External` and `Toast / Error` are on the **Components** page, section **Links (#48)**. The toast is the
 existing #41 toast, copied without a change. Icons are Lucide 1.82.0 instances. PNGs are 2×, each in light and dark.
+Two drawing-tool artefacts to ignore: the « … » is not underlined, and a wrapped line's trailing space is.
 
 | File stem | Shows |
 | --- | --- |
@@ -16,33 +17,34 @@ existing #41 toast, copied without a change. Icons are Lucide 1.82.0 instances. 
   screen-reader suffix. `mailto`, `tel` and `harvey` links have no icon.
 - **Always underlined**, as in the editor (`theme.css`, `.harvey-editor a`), so colour is never the only sign. Links inside
   the editor keep their own style and get no icon.
-- **Hover thickens the underline** and keeps the colour. **Pressed** also changes the colour.
+- **Hover** changes the thickness of the underline, not the colour. **Pressed** changes both.
 - There is no visited or disabled state.
 
 ## Element → token or class
 
+One structure for both layouts: the link holds the label span, then the icon (`https` only), then the `sr-only` suffix.
+
 | Element | Token | Class |
 | --- | --- | --- |
-| Link text | inherits the type style around it (`corps` in the frames); `--marque-primaire` | `text-marque-primaire underline` |
-| Hover | underline 2 px | `hover:decoration-2` |
-| Pressed | `--marque-primaire-teinte-texte`, underline 2 px | `active:text-marque-primaire-teinte-texte active:decoration-2` |
-| Focus-visible | 2 px `--ring`, offset 2, `--rayon-petit` | `rounded-(--rayon-petit)` + `FOCUS_RING` |
-| Icon (`https`) | 14 px at 100 %, colour of the text, `aria-hidden` | `size-[0.875rem] shrink-0` |
-| Gap text to icon | `--espace-1` | `gap-1` when truncated, `ms-1` in body text |
-| Toast | unchanged | `toast.error("title\ndetail")` |
+| Link | inherits the type style around it (`corps` in the frames); `--marque-primaire` | `group text-marque-primaire` |
+| Link, pressed | `--marque-primaire-teinte-texte` | `active:text-marque-primaire-teinte-texte` |
+| Link, focus-visible | 2 px `--ring`, offset 2, `--rayon-petit` | `rounded-(--rayon-petit)` + `FOCUS_RING` |
+| Label span | underline, 2 px on hover and pressed | `underline group-hover:decoration-2 group-active:decoration-2` |
+| Icon (`https`) | 14 px at 100 %, colour of the text, `--espace-1` before it, `aria-hidden` | `ms-1 size-[0.875rem] shrink-0` |
+| Toast | unchanged | `toast.error(…)`, with `\ndetail` only for `link.scheme_not_allowed` |
+
+`size-[0.875rem] shrink-0` is already written in several files: an exported `ICON_14` next to `ICON` in
+`lib/controlClasses.ts` would be the place for it.
 
 ## Layout
 
-- **In body text**: the link is `inline` and wraps with the sentence. The icon is `inline`, aligned to the middle of the text,
-  and must not start a line on its own: put the last few characters of the text (not the whole last word) and the icon in one
-  `whitespace-nowrap` span. When the text is a bare URL, the last word is the whole URL: it must still be able to wrap, so the
-  link also has `wrap-anywhere`. The underline runs under the text, not under the icon.
-- **Alone, on one line** (detail field): `inline-flex max-w-full items-center gap-1`, the text in a `min-w-0 truncate` span.
-  The end of the text is cut, never the icon. Put `underline` on that span: an underline set on the flex parent is not
-  reliable there. Use `group` on the link for the hover and pressed thickness.
-- A truncated link has the full URL as its `title`. The accessible name is always the full text.
-- In the frames the « … » is not underlined and a wrapped line's trailing space is. Both come from the drawing tool: leave
-  them to the browser.
+- **In body text**: the link is `inline` with `wrap-anywhere`, so it wraps with the sentence and a bare URL can break. The icon
+  is `inline`, aligned to the middle of the text, and must not start a line on its own. Suggested: leave the label whole and
+  follow it with a `whitespace-nowrap` span that holds a word joiner (U+2060) and the icon. Not tested: check it in the app
+  with a long bare URL, where `wrap-anywhere` may still break before the icon.
+- **Alone, on one line** (detail field): add `inline-flex max-w-full items-center` to the link and `min-w-0 truncate` to the
+  label span. The end of the text is cut, never the icon. The link has the full URL as its `title`.
+- The accessible name is the full, uncut text, plus the suffix below for `https`.
 - The focus ring sits 4 px out, so in a sentence it comes very close to the neighbouring words. This is the app's ring,
   kept as it is.
 
