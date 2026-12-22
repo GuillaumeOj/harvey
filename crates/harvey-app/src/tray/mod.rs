@@ -87,7 +87,7 @@ mod tests {
 
     #[test]
     fn the_icon_is_a_black_template_with_a_shape() {
-        let pixels: Vec<_> = ICON.chunks_exact(4).collect();
+        let pixels: Vec<_> = ICON.as_chunks::<4>().0.iter().collect();
         assert_eq!(pixels.len(), (ICON_SIZE * ICON_SIZE) as usize);
         // macOS tints a template: only the alpha counts.
         assert!(pixels.iter().any(|p| p[3] == 255));

@@ -31,7 +31,7 @@ not depend on the design: the native tray menu's items and labels are fixed belo
    at once (no flush hold: the webview stays alive, its editors keep their state and still flush on quit, since a
    hidden window is still in `webview_windows()`). The close-hold path for `main` (`QuitHold::request_close`,
    `Target::Window`) becomes unused: remove it with its tests unless something else still uses it. ⌘W on `main`
-   hides too. The settings window's close behaviour and `ExitGuard` are unchanged.
+   hides too. Closing the settings window never quits; `ExitGuard` is removed, since `main` is never destroyed.
    - In full screen, leave full screen first and hide once the transition ends: hiding a full-screen window leaves a
      black Space behind.
    - Set `"backgroundThrottling": "disabled"` on `main` in `tauri.conf.json`: by default macOS 14+ may suspend a
@@ -70,7 +70,7 @@ not depend on the design: the native tray menu's items and labels are fixed belo
    (item ids, labels, order, the ellipsis character). Enable the needed `tauri` features (`tray-icon`, an image
    feature for the PNG) in the workspace pin; `cargo deny` and `osv-scanner` stay green. Tray actions run in Rust:
    no IPC, no capability change.
-6. **Bridge: `harvey-swift-bridge` with a primitives-only ABI.** A Swift package under
+6. **Bridge: `harvey-swift-bridge` with a minimal C ABI.** A Swift package under
    `crates/harvey-swift-bridge/swift/` (`Package.swift`, macOS 14, `swift-tools-version` matching the toolchain CI
    uses), linked by `swift-rs` (`SwiftLinker` in `build.rs`, macOS only; `swift-rs` is already in `Cargo.lock`
    through `tauri` — pin it `=` in the workspace). The four `@_cdecl` functions take and return only integers and
@@ -80,6 +80,10 @@ not depend on the design: the native tray menu's items and labels are fixed belo
    - `harvey_login_item_register() -> Int` / `harvey_login_item_unregister() -> Int` (0 = ok, otherwise the
      `NSError` code, logged as a number only),
    - `harvey_open_login_items_settings()` (`SMAppService.openSystemSettingsLoginItems()`).
+   Task 735 adds two for Dock › Quitter and logout (decision 4), with one function pointer as the only non-integer:
+   - `harvey_install_should_terminate(callback: () -> Int) -> Int` (adds `applicationShouldTerminate:` to the app
+     delegate's class; the callback returns the raw `TerminateReply`; 0 = installed),
+   - `harvey_reply_should_terminate()` (`reply(toApplicationShouldTerminate: true)`).
    With no dependency, `exact:` pinning and `Package.resolved` have nothing to pin; the rule (`exact:` +
    committed `Package.resolved`) applies the day a dependency is added, and the PR says so. Add
    `crates/harvey-swift-bridge/swift/.build/` to `.gitignore` (only the swift-format pin's `.build/` is ignored

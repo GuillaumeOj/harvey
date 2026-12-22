@@ -49,7 +49,7 @@ none of it. Other crates forward the feature to their workspace dependencies. Li
 
 `harvey-swift-bridge/build.rs` follows the same condition: only the real macOS build runs `swift build` (through
 `swift-rs`) and links the package under `swift/`. Linux and `fake-platform` builds never invoke Swift. The C ABI
-(`@_cdecl`) carries integers only, so the package has no dependency; it targets `swift-tools-version: 6.0` because CI
+(`@_cdecl`) carries integers and one function pointer, so the package has no dependency; it targets `swift-tools-version: 6.0` because CI
 builds it on `macos-15` (Swift 6.1).
 
 `unsafe_code` is `deny` workspace-wide; FFI crates opt out with a crate-level `#![allow(unsafe_code)]` and a reason.
@@ -301,6 +301,34 @@ called on the main thread. Three commands, settings window only: `login_item_sta
   The flag is written first: if it cannot be saved nothing is registered, so turning it off is not undone. Known
   limit: a corrupt `local.json` reads as empty, so the flag is lost and the next launch registers again.
 - Tests never register a real login item: on macOS they only read the status.
+
+### Keep running and quit
+
+Harvey runs until the user quits it (FR-151), so queued work and backups happen with no window on screen (#47).
+
+- **Closing `main` hides it** (`src/main_window.rs`), after leaving full screen if needed. Its webview stays alive:
+  `backgroundThrottling` is `disabled`, so it can still save its editors on quit. When startup failed, closing `main` quits.
+  If startup fails while `main` is hidden, it is shown with the error.
+- **`show_main_window`** brings it back: Dock click, menu bar icon, and any app menu item that acts on the page.
+- **Menu bar icon** (`src/tray/`): a native menu made of `menu.rs` entries, run by the one menu handler. #86 extends it.
+- Having no window left never quits (`quit::keeps_running`).
+
+**Quit sequence** (`src/quit.rs`; `QuitHold` is the pure state machine): `quit_requested` asks every window to flush its
+editors (2 s at most), then the on-quit hooks run, then the process ends. The end is reached once only.
+
+| Path | How it enters | How it ends |
+| --- | --- | --- |
+| ⌘Q, « Quitter Harvey » | Rust menu items, `request_quit` | `app.exit(0)` |
+| Dock › Quitter, logout, shutdown | AppKit's `applicationShouldTerminate:`, added to tao's app delegate by `harvey-swift-bridge`; it answers « later » | reply to AppKit, which ends the process |
+| Startup-error screen (`app_quit`, or closing `main`) | `quit_now` | at once, without flush or hooks |
+
+- A second ⌘Q ends at once. A Dock quit or a logout during a ⌘Q joins the sequence instead: a logout must not cut a
+  backup short. Harvey never cancels a logout.
+- **On-quit hooks** (`src/on_quit.rs`): `app.state::<OnQuitHooks>().register(name, timeout, hook)`. They run in
+  registration order, 10 s for all of them together; a timeout or a panic is logged by name and the next one runs. The
+  module doc has the rules for a hook, above all: leave nothing half-written if the process ends. None is registered
+  yet; #63 adds the backup.
+- What needs a real Mac is in the [manual checklist](manual-checklist.md).
 
 ### Change detection
 

@@ -51,8 +51,10 @@ fn write_tray_icon() {
         "{TRAY_ICON}: expected 36 x 36, 8-bit grey + alpha"
     );
     let rgba: Vec<u8> = pixels
-        .chunks_exact(2)
-        .flat_map(|pixel| [pixel[0], pixel[0], pixel[0], pixel[1]])
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .flat_map(|&[grey, alpha]| [grey, grey, grey, alpha])
         .collect();
     let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR")).join("tray-icon.rgba");
     fs::write(out, rgba).expect("cannot write the menu bar icon");
