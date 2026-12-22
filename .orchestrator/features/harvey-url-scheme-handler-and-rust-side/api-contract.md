@@ -67,6 +67,6 @@ pending. A `null` answer is normal.
 | --- | --- |
 | `openLink(url: string): Promise<void>` (`ui/src/lib/open-link.ts`) | Trims, calls `linkOpen`. Never throws, never logs. On error: an error toast. No allowlist check of its own: Rust decides. |
 | `<ExternalLink href>` (`ui/src/components/ui-kit`) | An `<a href>`. Click, ⌘-click, middle click and Enter call `openLink`; default navigation is always prevented. |
-| `useHarveyNavigation()` (`ui/src/app/`) | Mounted once in `AppShell`. Takes on listener ready and on each event. |
+| `useHarveyNavigation()` (`ui/src/app/`) | Mounted once in `AppShell`. Takes on listener ready, on each event and when the last modal closes; never while a modal is open. |
 
 Routes: `person` → `/personnes/$id`, `company` → `/societes/$id`, `client` → `/clients/$id`, `matter` → `/dossiers/$id`.
