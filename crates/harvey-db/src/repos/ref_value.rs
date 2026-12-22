@@ -4,7 +4,6 @@
 //! Lists, colours and semantics are passed and returned as their stored text: the typed enums live in `harvey-core`.
 
 use std::collections::HashSet;
-use std::fmt;
 
 use sqlx::sqlite::SqliteRow;
 use sqlx::{AssertSqlSafe, Row, SqliteConnection};
@@ -34,14 +33,7 @@ pub struct RefValueRow {
     pub updated_by: UserId,
 }
 
-impl fmt::Debug for RefValueRow {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("RefValueRow")
-            .field("id", &self.id)
-            .field("list", &self.list)
-            .finish_non_exhaustive()
-    }
-}
+redacted_debug!(RefValueRow { id, list });
 
 impl RefValueRow {
     fn from_row(row: &SqliteRow) -> Result<Self, DbError> {

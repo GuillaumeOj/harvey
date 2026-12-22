@@ -8,16 +8,7 @@ use harvey_db::migrate::{MigrationOutcome, NoopHooks, run, testing};
 use harvey_db::repos::firm_profile::{self as repo, FirmProfileRow};
 use harvey_db::time::UtcInstant;
 use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
-use sqlx::{AssertSqlSafe, SqliteConnection};
-
-async fn latest() -> (tempfile::TempDir, SqliteConnection) {
-    let tmp = tempfile::tempdir().unwrap();
-    let db = open_app(tmp.path(), LATEST_SCHEMA_VERSION).await;
-    run(&db, &NoopHooks).await.unwrap();
-    db.close().await;
-    let conn = raw_conn(tmp.path()).await;
-    (tmp, conn)
-}
+use sqlx::AssertSqlSafe;
 
 #[tokio::test]
 async fn upgrades_from_schema_v2_with_one_seeded_row() {
@@ -71,14 +62,6 @@ async fn migrating_from_empty_seeds_exactly_one_row() {
         .await
         .unwrap();
     assert_eq!(n, 1);
-}
-
-/// The SQLite message of a refused statement.
-async fn refused(c: &mut SqliteConnection, sql: &str) -> String {
-    match sqlx::query(AssertSqlSafe(sql.to_owned())).execute(c).await {
-        Err(sqlx::Error::Database(e)) => e.message().to_owned(),
-        other => panic!("not refused: {sql}: {other:?}"),
-    }
 }
 
 #[tokio::test]
