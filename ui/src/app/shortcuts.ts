@@ -150,16 +150,36 @@ let modalDepth = 0;
 /** How many mounted `useSuppressedShortcuts` hold each id: a held id runs no handler, whatever the scope. */
 const suppressed = new Map<ShortcutId, number>();
 const lastKeyboardDispatch = new Map<ShortcutId, number>();
+const modalsClosedListeners = new Set<() => void>();
+
+function changeModalDepth(delta: 1 | -1): void {
+  modalDepth += delta;
+  if (modalDepth > 0) return;
+  // After the commit: one modal replacing another closes the first before it opens the second.
+  queueMicrotask(() => {
+    if (modalDepth === 0) for (const listener of modalsClosedListeners) listener();
+  });
+}
+
+export function isModalOpen(): boolean {
+  return modalDepth > 0;
+}
+
+/** Calls `listener` each time the last open modal closes; returns the unsubscribe. */
+export function onModalsClosed(listener: () => void): () => void {
+  modalsClosedListeners.add(listener);
+  return () => modalsClosedListeners.delete(listener);
+}
 
 function register(entry: Registration): () => void {
   registrations.push(entry);
-  if (entry.scope === "modal") modalDepth += 1;
+  if (entry.scope === "modal") changeModalDepth(1);
   return () => {
     const at = registrations.indexOf(entry);
     // Already removed: the modal count must not drop twice.
     if (at < 0) return;
     registrations.splice(at, 1);
-    if (entry.scope === "modal") modalDepth -= 1;
+    if (entry.scope === "modal") changeModalDepth(-1);
   };
 }
 
@@ -205,10 +225,8 @@ export function useShortcutHandler(id: ShortcutId, handler: () => void, scope: S
 export function useModalOpen(open: boolean): void {
   useEffect(() => {
     if (!open) return;
-    modalDepth += 1;
-    return () => {
-      modalDepth -= 1;
-    };
+    changeModalDepth(1);
+    return () => changeModalDepth(-1);
   }, [open]);
 }
 

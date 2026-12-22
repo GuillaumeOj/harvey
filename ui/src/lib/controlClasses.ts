@@ -22,3 +22,6 @@ export const ICON_BUTTON_HELD = "bg-surface-bordure text-foreground hover:bg-sur
 
 /** A 16 px icon at 100 % that grows with the text size. */
 export const ICON = "size-[1rem] shrink-0";
+
+/** The 14 px icon at 100 %. */
+export const ICON_14 = "size-[0.875rem] shrink-0";

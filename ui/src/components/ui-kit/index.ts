@@ -10,6 +10,7 @@ export type {
 } from "./data-table/types";
 export { useTableSort } from "./data-table/useTableSort";
 export { type EmptyIllustration, EmptyState, type EmptyStateProps } from "./EmptyState";
+export { ExternalLink, type ExternalLinkProps } from "./ExternalLink";
 export { Field, type FieldBase } from "./form/Field";
 export { Form } from "./form/Form";
 export { mapAppErrorToForm } from "./form/mapAppErrorToForm";
