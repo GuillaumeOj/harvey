@@ -34,8 +34,9 @@ existing #41 toast, copied without a change. Icons are Lucide 1.82.0 instances. 
 ## Layout
 
 - **In body text**: the link is `inline` and wraps with the sentence. The icon is `inline`, aligned to the middle of the text,
-  and must not start a line on its own: keep it with the last word (for instance the last word and the icon in one
-  `whitespace-nowrap` span). The underline runs under the text, not under the icon.
+  and must not start a line on its own: put the last few characters of the text (not the whole last word) and the icon in one
+  `whitespace-nowrap` span. When the text is a bare URL, the last word is the whole URL: it must still be able to wrap, so the
+  link also has `wrap-anywhere`. The underline runs under the text, not under the icon.
 - **Alone, on one line** (detail field): `inline-flex max-w-full items-center gap-1`, the text in a `min-w-0 truncate` span.
   The end of the text is cut, never the icon. Put `underline` on that span: an underline set on the flex parent is not
   reliable there. Use `group` on the link for the hover and pressed thickness.
