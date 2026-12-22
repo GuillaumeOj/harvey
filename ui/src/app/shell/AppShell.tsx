@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { NAV_ITEMS, type NavItem } from "../nav";
 import { openSettings } from "../settingsWindow";
 import { useMenuActions, useShortcutHandler, useShortcutListener } from "../shortcuts";
+import { useHarveyNavigation } from "../useHarveyNavigation";
 import { SearchPalette, ShortcutsHelp, useShellDialog } from "./dialogs";
 import { Sidebar } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
@@ -117,6 +118,8 @@ export function AppShell() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [overlay, closeOverlay]);
+
+  useHarveyNavigation(() => closeOverlay(false));
 
   const go = (item: NavItem) => {
     closeOverlay(false);

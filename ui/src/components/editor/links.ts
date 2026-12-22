@@ -14,15 +14,11 @@ import { createExtension } from "@blocknote/core";
 import type { Mark, Node as PmNode } from "prosemirror-model";
 import { Plugin, PluginKey, type Transaction } from "prosemirror-state";
 import { AddMarkStep } from "prosemirror-transform";
+import { ALLOWED_LINK_SCHEMES } from "@/lib/richtext/document";
 import { changedRanges } from "./transaction-ranges";
 
-/**
- * Link schemes a document may hold, compared case-insensitively and without the `:`.
- *
- * Mirror of the `ALLOWED_LINK_SCHEMES` constant of `harvey-core` (rich-text model #49, used by the link opener #48).
- * Keep both lists equal; when #49 exports its TS types, import the constant from there instead.
- */
-export const ALLOWED_LINK_SCHEMES = ["https", "mailto", "tel", "harvey"] as const;
+/** Link schemes a document may hold (`harvey-core`), compared case-insensitively and without the `:`. */
+export { ALLOWED_LINK_SCHEMES };
 
 export type AllowedLinkScheme = (typeof ALLOWED_LINK_SCHEMES)[number];
 
