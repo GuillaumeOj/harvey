@@ -67,6 +67,7 @@
   "error.calendar_unavailable": "Le calendrier n’est pas accessible.",
   "error.conflict": "Cet élément a été modifié entre-temps.",
   "error.internal": "Une erreur inattendue est survenue.",
+  "error.login_item_failed": "macOS n’a pas pu modifier ce réglage. Réessayez, ou passez par les Réglages Système.",
   "error.maintenance": "Harvey est en maintenance. Réessayez dans un instant.",
   "error.migration_failed": "La mise à jour de la base de données a échoué. Vos données n’ont pas été modifiées. Harvey ne peut pas démarrer.",
   "error.not_found": "Élément introuvable.",

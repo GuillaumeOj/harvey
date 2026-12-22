@@ -23,7 +23,7 @@ build on any of them. Lockfiles are committed and every install is frozen.
 | --- | --- |
 | Rust | Add `name = "=x.y.z"` to `[workspace.dependencies]` in the root `Cargo.toml`, then `name = { workspace = true }` in the crate. Commit `Cargo.lock`. |
 | bun | `bun add --exact <package>` (add `--dev` for dev dependencies). CI installs with `bun install --frozen-lockfile`. |
-| Swift | `exact: "x.y.z"` in `Package.swift`, then update `Package.resolved` (see `tools/swift-format-pin/Package.swift`). |
+| Swift | `exact: "x.y.z"` in `Package.swift`, then update `Package.resolved` (see `tools/swift-format-pin/Package.swift`). `crates/harvey-swift-bridge/swift/` has no dependency, so no `Package.resolved`. |
 | GitHub Actions | `uses: owner/action@<full 40-character SHA>  # vX.Y.Z`. Never a tag or branch. |
 | Python tools | Add the name with `==x.y.z` to `requirements-dev.in`, then regenerate `requirements-dev.txt` with hashes: `uv pip compile --generate-hashes --python-version 3.10 requirements-dev.in -o requirements-dev.txt`. |
 

@@ -21,6 +21,7 @@ pub mod error;
 pub mod events;
 pub mod filevault;
 pub mod focus_fullscreen;
+pub mod login_item;
 pub mod menu;
 pub mod navigation;
 pub mod quit;
@@ -88,6 +89,7 @@ pub fn run() {
             app.manage(settings_window::ExitGuard::default());
             app.manage(quit::QuitHold::default());
             app.manage(focus_fullscreen::FocusFullscreen::default());
+            app.manage(login_item::LoginItems::system(&app.config().identifier));
             menu::install(app.handle())?;
             if let Some((data_dir, local_dir)) = data_dir {
                 spawn_boot(app.handle().clone(), data_dir, local_dir);
@@ -219,7 +221,8 @@ fn prepare_startup() -> (Startup, Option<(DataDir, LocalDir)>) {
 }
 
 /// Runs [`startup::boot`] on the Tauri async runtime and stores its result in the managed [`Startup`]. A panic in
-/// the sequence is stored as `Internal`, so `app_ready` never waits forever.
+/// the sequence is stored as `Internal`, so `app_ready` never waits forever. Then, once per Mac, Harvey is set to open
+/// at login ([`login_item::LoginItems::register_by_default`]); nothing waits for that.
 fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
     tauri::async_runtime::spawn(async move {
         let emitter = app.clone();
@@ -244,6 +247,10 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
         // Warms the FileVault cache, so the first-run window's `onboarding_state` does not wait for `fdesetup`.
         if let Ok(state) = startup.services().await {
             state.filevault().status().await;
+            // After it, not before: the first-run window waits for the FileVault status, nothing waits for this.
+            app.state::<login_item::LoginItems>()
+                .register_by_default(state.settings(), &state.ctx())
+                .await;
         }
     });
 }

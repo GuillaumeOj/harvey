@@ -51,6 +51,8 @@ pub enum AppError {
     /// A database migration failed and was rolled back (or its snapshot failed): the app cannot start.
     MigrationFailed,
     Storage,
+    /// macOS refused to change whether Harvey opens at login.
+    LoginItemFailed,
     Internal,
 }
 
@@ -87,6 +89,7 @@ impl AppError {
             Self::SchemaMismatch => "error.schema_mismatch",
             Self::MigrationFailed => "error.migration_failed",
             Self::Storage => "error.storage",
+            Self::LoginItemFailed => "error.login_item_failed",
             Self::Internal => "error.internal",
         }
     }
@@ -106,6 +109,7 @@ impl fmt::Display for AppError {
             Self::SchemaMismatch => f.write_str("SchemaMismatch"),
             Self::MigrationFailed => f.write_str("MigrationFailed"),
             Self::Storage => f.write_str("Storage"),
+            Self::LoginItemFailed => f.write_str("LoginItemFailed"),
             Self::Internal => f.write_str("Internal"),
         }
     }
@@ -221,6 +225,12 @@ mod tests {
                 "Storage",
             ),
             (
+                AppError::LoginItemFailed,
+                json!({ "kind": "login_item_failed" }),
+                "error.login_item_failed",
+                "LoginItemFailed",
+            ),
+            (
                 AppError::Internal,
                 json!({ "kind": "internal" }),
                 "error.internal",
@@ -230,8 +240,8 @@ mod tests {
     }
 
     #[test]
-    fn covers_the_ten_variants() {
-        assert_eq!(cases().len(), 10);
+    fn covers_the_eleven_variants() {
+        assert_eq!(cases().len(), 11);
     }
 
     #[test]

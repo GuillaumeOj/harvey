@@ -4,7 +4,8 @@ Harvey targets macOS 14+ on Apple silicon (NFR-06). Linux is used by CI only, wi
 
 ## Prerequisites
 
-- Xcode Command Line Tools: `xcode-select --install`.
+- Xcode Command Line Tools: `xcode-select --install`. Cargo also runs `swift build` for `harvey-swift-bridge` (Swift
+  6.0 or later), except with `--features fake-platform`.
 - [rustup](https://rustup.rs). The toolchain is pinned in `rust-toolchain.toml` and installs itself on the first
   `cargo` call. `scripts/fmt.sh` uses the nightly pinned in `rustfmt-nightly.toolchain`.
 - [bun](https://bun.sh), the version in the root `package.json` (`packageManager`).

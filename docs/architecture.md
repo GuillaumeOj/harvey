@@ -11,7 +11,7 @@ See `SPEC.md` §6.3, §6.4, §12.1 and §12.2 for the rationale.
 | `harvey-calendar` | lib | `CalendarProvider` trait, EventKit actor (macOS) and a fake. |
 | `harvey-backup` | lib | Snapshot, encryption, retention, restore. Owns `KeyStore` (Keychain on macOS, and a fake). |
 | `harvey-ffi` | lib + staticlib | UniFFI surface for the widget (timer only). |
-| `harvey-swift-bridge` | lib | swift-rs bridge for the app (WidgetCenter, SMAppService). Only `harvey-app` may depend on it. |
+| `harvey-swift-bridge` | lib | swift-rs bridge for the app (SMAppService; WidgetCenter later). Swift package in `swift/`. Only `harvey-app` may depend on it. |
 | `harvey-mcp` | bin | MCP server over stdio. `main` writes nothing but protocol messages to stdout. |
 | `harvey-bench` | bin | Dataset seeder and performance harness. |
 | `harvey-app` | bin + lib | Tauri 2 shell: windows, typed commands, capabilities, §6.10 hardening. Thin adapters over `harvey-core`. |
@@ -46,6 +46,11 @@ mod fake; // fake implementation
 
 macOS code is gated by `target_os`, never by the feature alone, so `--all-features` on Linux pulls
 none of it. Other crates forward the feature to their workspace dependencies. Linux CI builds with the fakes.
+
+`harvey-swift-bridge/build.rs` follows the same condition: only the real macOS build runs `swift build` (through
+`swift-rs`) and links the package under `swift/`. Linux and `fake-platform` builds never invoke Swift. The C ABI
+(`@_cdecl`) carries integers only, so the package has no dependency; it targets `swift-tools-version: 6.0` because CI
+builds it on `macos-15` (Swift 6.1).
 
 `unsafe_code` is `deny` workspace-wide; FFI crates opt out with a crate-level `#![allow(unsafe_code)]` and a reason.
 
@@ -252,7 +257,7 @@ capability file, regenerate the bindings.
 
 `src/error.rs`, one enum for every command, tagged on `kind` (snake_case): `not_found`, `validation { field, key }`,
 `conflict { key }`, `permission_denied { resource }`, `calendar_unavailable`, `maintenance`, `schema_mismatch`,
-`migration_failed`, `storage`, `internal`.
+`migration_failed`, `storage`, `login_item_failed`, `internal`.
 
 - `field`, `key` and `resource` are identifiers (`"siren"`, `"validation.siren.invalid"`, `"calendar"`), never user
   values, personal-data ids, paths or SQL (NFR-02). The payload fields are an `Ident` newtype with a private field, so only the `&'static str` constructors can build one.
@@ -278,6 +283,23 @@ capability file, regenerate the bindings.
 
 Commands reach the services through `Startup::services().await?`, which waits for the result: no command reads a
 half-initialised state. `app_ready` returns the same result to the UI, which shows a loading state until then.
+
+After a successful boot, the same task registers Harvey as a login item, once per Mac (below). Nothing waits for it.
+
+### Login item
+
+`src/login_item.rs` (#47). The managed `LoginItems` holds an `Arc<dyn LoginItem>` (`BridgeLoginItem` over
+`harvey-swift-bridge`, a scriptable fake in the tests) and runs every call on `spawn_blocking`: SMAppService is never
+called on the main thread. Three commands, settings window only: `login_item_status`, `login_item_set(enabled)`,
+`login_item_open_settings`.
+
+- **Availability**: only the production build (`BuildChannel::Release`) whose bundle is in `/Applications`. Otherwise
+  the status is `unavailable`, `login_item_set` does nothing and the first-launch default is left for later.
+- `requires_approval` is a status, never an error. After an SMAppService error the status decides: already as wanted
+  is a success, anything else is `login_item_failed`. Only the numeric `NSError` code is logged.
+- **First launch**: the device-local internal setting `startup.login_item_defaulted` is set, then the app registers.
+  The flag is written first: if it cannot be saved nothing is registered, so turning it off is never undone.
+- Tests never register a real login item: on macOS they only read the status.
 
 ### Change detection
 

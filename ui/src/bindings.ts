@@ -88,6 +88,12 @@ export const commands = {
 	onboardingCompleteStep: (step: OnboardingStep, payload: OnboardingPayload_Deserialize, options?: InvokeOptions) => typedError<OnboardingState_Serialize, AppError>(__TAURI_INVOKE("onboarding_complete_step", { step, payload }, options)),
 	/**  Hides the skipped-steps reminder until a step is skipped later; returns the new state. */
 	onboardingDismissReminder: (options?: InvokeOptions) => typedError<OnboardingState_Serialize, AppError>(__TAURI_INVOKE("onboarding_dismiss_reminder", undefined, options)),
+	/**  Whether Harvey opens at login. `requires_approval` and `unavailable` are statuses, not errors. */
+	loginItemStatus: (options?: InvokeOptions) => typedError<LoginItemStatus, AppError>(__TAURI_INVOKE("login_item_status", undefined, options)),
+	/**  Turns opening at login on or off, then returns the status read afterwards. */
+	loginItemSet: (enabled: boolean, options?: InvokeOptions) => typedError<LoginItemStatus, AppError>(__TAURI_INVOKE("login_item_set", { enabled }, options)),
+	/**  Opens System Settings › Général › Ouverture, where the user approves the login item. */
+	loginItemOpenSettings: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("login_item_open_settings", undefined, options)),
 };
 
 /** Events */
@@ -115,7 +121,9 @@ export type AboutInfo = {
 /**  Every command error. Tagged on `kind`; `field`, `key` and `resource` are identifiers, never user values. */
 export type AppError = { kind: "not_found" } | { kind: "validation"; field: string; key: string } | { kind: "conflict"; key: string } | { kind: "permission_denied"; resource: string } | { kind: "calendar_unavailable" } | { kind: "maintenance" } | { kind: "schema_mismatch" } | 
 /**  A database migration failed and was rolled back (or its snapshot failed): the app cannot start. */
-{ kind: "migration_failed" } | { kind: "storage" } | { kind: "internal" };
+{ kind: "migration_failed" } | { kind: "storage" } | 
+/**  macOS refused to change whether Harvey opens at login. */
+{ kind: "login_item_failed" } | { kind: "internal" };
 
 export type AppInfo = {
 	version: string,
@@ -327,6 +335,19 @@ export type FocusFullscreenState = {
  *  service checks the type of each key anyway, so TypeScript sees `unknown`.
  */
 export type JsonValue = unknown;
+
+/**  `SMAppService.mainApp`'s status, plus `unavailable` when this build cannot be a login item. */
+export type LoginItemStatus = 
+/**  Opens at login. */
+"enabled" | 
+/**  Does not open at login. */
+"not_registered" | 
+/**  Registered, waiting for the user in System Settings › Général › Ouverture. */
+"requires_approval" | 
+/**  macOS cannot find the app's login item. */
+"not_found" | 
+/**  A dev build, or not installed in `/Applications`. */
+"unavailable";
 
 /**  The maintenance state changed. The payload is the new [`MaintenanceState`], flat (`{ active }`). */
 export type MaintenanceChanged = MaintenanceState;

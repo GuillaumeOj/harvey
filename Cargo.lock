@@ -2146,6 +2146,9 @@ dependencies = [
 [[package]]
 name = "harvey-swift-bridge"
 version = "0.1.0"
+dependencies = [
+ "swift-rs",
+]
 
 [[package]]
 name = "hashbrown"

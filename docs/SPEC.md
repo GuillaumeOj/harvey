@@ -656,7 +656,7 @@ All commands typed with `specta`; bindings generated into `ui/src/bindings.ts`; 
 | Search | `search(query, types?, include_archived?)` |
 | Dashboard | `dashboard_get` |
 | Backup | `backup_status`, `backup_pick_folder` (native picker), `backup_now`, `backup_list`, `backup_restore_prepare(id)`, `backup_restore_commit`, `backup_recovery_key_export`, `export_all(format)` (destination picked natively) |
-| Settings | `settings_get/update`, `firm_profile_get/update`, `onboarding_state/complete_step`, `login_item_set` |
+| Settings | `settings_get/update`, `firm_profile_get/update`, `onboarding_state/complete_step`, `login_item_status/set/open_settings` |
 | MCP | `mcp_consent_accept/revoke`, `mcp_permissions_update`, `mcp_exclusion_set`, `mcp_approvals_list`, `mcp_approval_decide`, `mcp_activity_list`, `mcp_undo(change_id)`, `mcp_install_extension`, `mcp_config_snippet` |
 
 Events: `entity_changed { entity, ids, source }`, `timer_changed`, `calendar_sync_changed`, `backup_finished`, `mcp_approval_pending`, `maintenance_changed`.
