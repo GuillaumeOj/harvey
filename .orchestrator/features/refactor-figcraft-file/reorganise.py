@@ -9,6 +9,7 @@ The JSON is edited directly, because the engine re-lays out instances when it sa
 """
 
 import copy
+import itertools
 import json
 import math
 import os
@@ -520,9 +521,8 @@ MASTER_ROWS = {
     ],
 }
 
-# Section id -> title layer, note layers. None: the script writes one.
+# Section id -> title layer, note layers. App icon has none: the script writes them.
 HEADERS = {
-    APP_ICON: (None, []),
     CONTROLS: (29098, [29099, 46564, 107770]),
     MENUS: (45992, [46136]),
     TABLES: (29465, [29466]),
@@ -579,6 +579,11 @@ def text_width(characters, size):
     return float(math.ceil(len(characters) * size * 0.68))
 
 
+def text_height(characters, size, line, width):
+    """Of a wrapped text, from an average glyph width of half the font size."""
+    return len(textwrap.wrap(characters, int(width / (size * 0.5)))) * line
+
+
 def section_of_prefix(name):
     for section, _, prefixes in MASTER_SECTIONS:
         for prefix in prefixes:
@@ -592,7 +597,6 @@ class Document:
         self.data = data
         self.nodes = data["nodes"]
         self.report = []
-        self.moved_page = 0
 
     def __getitem__(self, layer):
         node = self.nodes.get(str(layer))
@@ -603,21 +607,16 @@ class Document:
     def children(self, layer):
         return self[layer].get("children", [])
 
-    def page_of(self, layer):
-        node = self[layer]
-        while node["type"] != "page":
-            node = self[node["parent"]]
-        return node["id"]
-
     def position(self, layer):
         return tuple(self[layer].get("transform", [1, 0, 0, 1, 0.0, 0.0])[4:])
 
     def place(self, layer, x, y):
         node = self[layer]
-        if x == 0 and y == 0 and node.get("transform", [1, 0, 0, 1])[:4] == [1, 0, 0, 1]:
+        matrix = node.get("transform", [1.0, 0.0, 0.0, 1.0])[:4]
+        if x == 0 and y == 0 and matrix == [1, 0, 0, 1]:
             node.pop("transform", None)
         else:
-            node["transform"] = node.get("transform", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0])[:4] + [float(x), float(y)]
+            node["transform"] = matrix + [float(x), float(y)]
 
     def move(self, layer, parent):
         """Append a layer to a parent."""
@@ -643,30 +642,29 @@ class Document:
         fields = {k: copy.deepcopy(v) for k, v in self[CONTROLS].items() if k not in ("id", "children", "parent", "transform")}
         fields["name"] = name
         # Three editor pages have the background of our sections: use the background of the other pages there.
-        if abs(self[page]["background"]["r"] - fields["fills"][0]["color"]["r"]) < 0.02:
+        if self[page]["background"] == fields["fills"][0]["color"]:
             fields["fills"][0]["color"] = copy.deepcopy(self[29059]["background"])
         return self.add(fields, page)
 
-    def add_text(self, parent, name, characters, style, x, y, width, colour=6, height=None):
-        """`style` is a text style id, or (size, line height) in Inter Semi Bold."""
+    def add_text(self, parent, name, characters, style, x, y, width, colour=6, height=None, font=None):
+        """`style` is a text style id, or (size, line height) in Inter Semi Bold. `font` replaces the font it gives."""
         ref = None
         if isinstance(style, str):
             ref = style
             source = next((s for s in self.data["styles"] if s["id"] == style), None) or die(f"no text style {style}")
-            font = {**copy.deepcopy(source["style"]), "style_id": style}
+            font = font or {**copy.deepcopy(source["style"]), "style_id": style}
         else:
-            font = copy.deepcopy(self[29098]["style"])
+            font = font or copy.deepcopy(self[29098]["style"])
             font["font_size"], font["line_height"]["value"] = map(float, style)
         if height is None:
-            per_line = int(width / (font["font_size"] * 0.5))
-            height = len(textwrap.wrap(characters, per_line)) * font["line_height"]["value"]
+            height = text_height(characters, font["font_size"], font["line_height"]["value"], width)
         variable = next(v for v in self.data["variables"]["variables"] if v["id"] == f"VariableID:{colour}")
         light = next(iter(variable["values"].values()))["value"]
         layer = self.add({
             "name": name, "type": "text", "characters": characters, "style": font, "auto_resize": "height",
             "blend": "normal", "width": float(width), "height": float(height),
             "fills": [{"type": "solid", "color": copy.deepcopy(light), "opacity": 1.0, "visible": True, "blend": "normal"}],
-            "child_layout": {**copy.deepcopy(self[29099]["child_layout"])},
+            "child_layout": copy.deepcopy(self[29099]["child_layout"]),
             "bound": {"fill": f"VariableID:{colour}"},
             **({"styles": {"fill": None, "stroke": None, "effect": None, "grid": None, "text": ref}} if ref else {}),
         }, parent)
@@ -684,7 +682,7 @@ class Document:
             node["width"] = text_width(characters, size)
             node["height"] = line
         else:
-            node["height"] = len(textwrap.wrap(characters, int(node["width"] / (size * 0.5)))) * line
+            node["height"] = text_height(characters, size, line, node["width"])
 
 
 # --- Pages -----------------------------------------------------------------------------------------------------------
@@ -722,7 +720,6 @@ def arrange_pages(doc):
 def arrange_screens(doc, ids):
     sections = {key: list(SECTIONS[key]) for key in SECTIONS}
     listed = {frame for page in sections.values() for _, rows in page for row in rows for frame in row}
-    before = {frame: doc.page_of(frame) for frame in sorted(listed)}
 
     # A frame the tables don't know stays on its page, in a last section, beside its twin.
     for key, page_sections in sections.items():
@@ -737,8 +734,7 @@ def arrange_screens(doc, ids):
         rows = []
         for pair in twins.values():
             lights, darks = pair.get("light", []), pair.get("dark", [])
-            for i in range(max(len(lights), len(darks))):
-                rows.append((lights[i] if i < len(lights) else None, darks[i] if i < len(darks) else None))
+            rows += itertools.zip_longest(lights, darks)
         if rows:
             page_sections.append(("Not sorted yet", rows))
 
@@ -770,8 +766,6 @@ def arrange_screens(doc, ids):
             doc.place(section, 0, y)
             y += doc[section]["height"] + SECTION_GAP
 
-    doc.moved_page = sum(doc.page_of(frame) != page for frame, page in before.items())
-
 
 # --- Components ------------------------------------------------------------------------------------------------------
 
@@ -795,7 +789,7 @@ def arrange_components(doc, page):
             die(f"layer {master} is not a master")
 
     # Masters the tables don't know: by prefix, at the end of the section.
-    rows = {section: [list(row) for row in blocks] for section, blocks in MASTER_ROWS.items()}
+    rows = {section: list(blocks) for section, blocks in MASTER_ROWS.items()}
     names = {section: name for section, name, _ in MASTER_SECTIONS}
     new_icons = []
     for layer, node in list(doc.nodes.items()):
@@ -829,21 +823,24 @@ def arrange_components(doc, page):
 
     # Every block changes section before the leftovers of a section are looked at.
     for section, blocks in rows.items():
-        title, notes = HEADERS[section]
+        title, notes = HEADERS.get(section, (None, []))
         for layer in [title, *notes, *(c for row in blocks for c, _ in row), *(m for row in blocks for _, ms in row for m in ms)]:
             if layer:
                 doc.move(layer, section)
 
+    note_font = copy.deepcopy(doc[29099]["style"])
+    icon_title = doc.add_text(APP_ICON, "title", names[APP_ICON], (20, 24), 0, 0, text_width(names[APP_ICON], 20), height=24)
+    icon_note = doc.add_text(APP_ICON, "note", APP_ICON_NOTE, (13, 18), 0, 0, 920, colour=7, font=note_font)
+    headers = {**HEADERS, APP_ICON: (icon_title, [icon_note])}
     for section, name, _ in MASTER_SECTIONS:
         doc[section]["name"] = name
         if section != ICONS:
-            layout_masters(doc, section, name, rows[section])
+            layout_masters(doc, section, name, headers[section], rows[section])
 
     # Looked at only now: a new master directly on the page has gone to its section.
-    known = {section for section, _, _ in MASTER_SECTIONS}
-    unknown = [c for c in doc.children(page) if c not in known and c not in EMPTIED_SECTIONS]
+    unknown = [c for c in doc.children(page) if c not in names and c not in EMPTIED_SECTIONS]
     y = 0.0
-    for section in [s for s, _, _ in MASTER_SECTIONS] + unknown:
+    for section in [*names, *unknown]:
         if section in unknown:
             doc.report.append(f"unknown layer {section} « {doc[section]['name']} » on Components is kept, under the others")
         doc.move(section, page)
@@ -858,15 +855,10 @@ def arrange_components(doc, page):
         del doc.nodes[str(section)], doc.nodes[str(title)]
 
 
-def layout_masters(doc, section, name, rows):
-    title, notes = HEADERS[section]
+def layout_masters(doc, section, name, header, rows):
+    title, notes = header
     placed = set()
-    if title is None:
-        title = doc.add_text(section, "title", name, (20, 24), 0, 0, text_width(name, 20), height=24)
-        notes = [doc.add_text(section, "note", APP_ICON_NOTE, (13, 18), 0, 0, 920, colour=7)]
-        doc[notes[0]]["style"]["font_style"] = "Regular"
-    else:
-        doc.set_text(title, name)
+    doc.set_text(title, name)
     for note in notes:
         for old, new in NOTE_EDITS.get(note, []):
             characters = doc[note]["characters"]
@@ -887,8 +879,8 @@ def layout_masters(doc, section, name, rows):
         for caption, masters in row:
             if caption is None:
                 label = doc[masters[0]]["name"]
-                caption = doc.add_text(section, "caption", label, "S:6", 0, 0, text_width(label, 14), colour=7, height=14)
-                doc[caption]["style"] = copy.deepcopy(doc[60960]["style"])  # as the captions that exist
+                caption = doc.add_text(section, "caption", label, "S:6", 0, 0, text_width(label, 14), colour=7, height=14,
+                                       font=copy.deepcopy(doc[60960]["style"]))  # as the captions that exist
             block = max(doc[caption]["width"], sum(doc[m]["width"] for m in masters) + BLOCK_GAP * (len(masters) - 1))
             if x > MASTER_X and x + block > MASTER_WIDTH - MASTER_X:
                 x, y = MASTER_X, row_bottom + ROW_GAP
@@ -973,14 +965,14 @@ def main():
         die("write to a copy, not over the input")
     with zipfile.ZipFile(source) as archive:
         entries = [(info, archive.read(info)) for info in archive.infolist()]
-    doc = reorganise(json.loads(dict((i.filename, b) for i, b in entries)["document.json"]))
+        doc = reorganise(json.loads(archive.read("document.json")))
     payload = json.dumps(doc.data, ensure_ascii=False, separators=(",", ":")).encode()
     with zipfile.ZipFile(target, "w") as archive:
         for info, body in entries:
             archive.writestr(info, payload if info.filename == "document.json" else body)
     for line in doc.report:
         print(f"note: {line}")
-    print(f"{len(doc.nodes)} layers, {len(doc.data['pages'])} pages, {doc.moved_page} frames moved to another page")
+    print(f"{len(doc.nodes)} layers, {len(doc.data['pages'])} pages")
 
 
 if __name__ == "__main__":

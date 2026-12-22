@@ -38,6 +38,10 @@ def is_top(nodes, node):
     return node["type"] != "page" and nodes[str(node["parent"])]["type"] in CONTAINERS
 
 
+def top_layers(nodes, *types):
+    return [n["id"] for n in nodes.values() if n["type"] in types and is_top(nodes, n)]
+
+
 def moved(node, allowed):
     """The layer without the fields that may change; the transform keeps its matrix, not its position."""
     kept = {k: v for k, v in node.items() if k not in allowed}
@@ -47,18 +51,12 @@ def moved(node, allowed):
     return kept
 
 
-def edited_texts():
-    titles = {title: name for section, name, _ in r.MASTER_SECTIONS if section in r.HEADERS
-              for title in [r.HEADERS[section][0]] if title}
-    return titles, r.NOTE_EDITS
-
-
 def verify(before, after, files_before, files_after):
     errors = []
     old, new = before["nodes"], after["nodes"]
-    titles, notes = edited_texts()
     page_names = {page: name for _, pages in r.PAGES for _, page, name, _ in pages if page}
     section_names = {section: name for section, name, _ in r.MASTER_SECTIONS}
+    titles = {title: section_names[section] for section, (title, _) in r.HEADERS.items()}
     names = {**page_names, **section_names, **r.FRAME_NAMES}
     removed = {layer for pair in r.EMPTIED_SECTIONS.items() for layer in pair}
 
@@ -88,10 +86,10 @@ def verify(before, after, files_before, files_after):
             allowed.add("name")
             if now["name"] != names[layer]:
                 errors.append(f"layer {key} is named « {now['name']} », not « {names[layer]} »")
-        if layer in titles or layer in notes:
+        if layer in titles or layer in r.NOTE_EDITS:
             allowed |= {"characters", "width", "height", "auto_resize", "child_layout"}
             expected = titles.get(layer, node["characters"])
-            for a, b in notes.get(layer, []):
+            for a, b in r.NOTE_EDITS.get(layer, []):
                 expected = expected.replace(a, b)
             if now["characters"] != expected:
                 errors.append(f"text {key} does not have the expected words")
@@ -99,10 +97,6 @@ def verify(before, after, files_before, files_after):
         if a != b:
             fields = sorted(k for k in {*a, *b} if a.get(k) != b.get(k))
             errors.append(f"layer {key} « {node['name']} » changed: {', '.join(fields)}")
-    for section, title in r.EMPTIED_SECTIONS.items():
-        for child in old[str(section)]["children"]:
-            if child != title and str(child) not in new:
-                errors.append(f"layer {child} went away with section {section}")
 
     # What is new: only pages, sections, texts and the Read me frame, never inside an existing frame.
     added = [node for key, node in new.items() if key not in old]
@@ -142,10 +136,10 @@ def verify(before, after, files_before, files_after):
             if new.get(str(node["component"]), {}).get("type") != "component":
                 errors.append(f"instance {node['id']} lost its master {node['component']}")
 
-    top = [k for k, n in old.items() if n["type"] == "frame" and is_top(old, n)]
+    top = top_layers(old, "frame")
     print(f"layers: {len(old)} before, {len(new)} after ({len(added)} added, {len(old.keys() - new.keys())} removed)")
     print(f"pages: {len(before['pages'])} before, {len(after['pages'])} after; {instances} instances checked")
-    print(f"top-level frames: {len(top)}, on another page: {sum(page(old, k) != page(new, k) for k in top if k in new)}")
+    print(f"top-level frames: {len(top)}, on another page: {sum(page(old, k) != page(new, k) for k in top if str(k) in new)}")
     return errors
 
 
@@ -179,8 +173,8 @@ def export(cli, path, ids, folder):
 
 def verify_png(cli, work, before_path, after_path, before, after):
     nodes = before["nodes"]
-    frames = [n["id"] for n in nodes.values() if n["type"] == "frame" and is_top(nodes, n)]
-    masters = [n["id"] for n in nodes.values() if n["type"] in r.MASTER_TYPES and is_top(nodes, n)]
+    frames = top_layers(nodes, "frame")
+    masters = top_layers(nodes, *r.MASTER_TYPES)
     missing = [i for i in frames + masters if str(i) not in after["nodes"]]
     if missing:
         return [f"layer {i} is not in the second file" for i in missing]
