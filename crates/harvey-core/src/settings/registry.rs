@@ -400,6 +400,22 @@ fn validate_table_sorts(sorts: &BTreeMap<String, TableSort>) -> Result<(), CoreE
     }
 }
 
+/// `backup.key_ref`: the 16 lower-case hex characters of a key id. Anything else reads as "no active key".
+#[allow(clippy::ref_option)] // The signature of `Validator`.
+fn validate_key_ref(id: &Option<String>) -> Result<(), CoreError> {
+    let valid = id.as_ref().is_none_or(|id| {
+        id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    });
+    if valid {
+        Ok(())
+    } else {
+        Err(CoreError::Validation {
+            field: "backup.key_ref",
+            key: "settings.invalid_value",
+        })
+    }
+}
+
 settings! {
     registry: REGISTRY, values: SettingsValues;
     ui {
@@ -434,6 +450,15 @@ settings! {
         /// The settings window's last frame (device-local, Rust only): saved on move, resize and close.
         UI_SETTINGS_WINDOW_STATE: WindowState = "ui.settings_window_state" {
             scope: Device, default: WindowState::default(),
+        },
+        /// The id of this Mac's active backup key (#62), which is in the Keychain. Written by `BackupService` only.
+        BACKUP_KEY_REF: Option<String> = "backup.key_ref" {
+            scope: Device, default: None, validate: validate_key_ref,
+        },
+        /// When the user confirmed that the recovery key of the active backup key is saved. Per Mac, as the key is:
+        /// a restored database says nothing about this Mac's key.
+        BACKUP_RECOVERY_KEY_SAVED_AT: Option<UtcInstant> = "backup.recovery_key_saved_at" {
+            scope: Device, default: None,
         },
         /// The finished onboarding steps (#46), by step name; a step absent is pending. Written by
         /// `OnboardingService` only.

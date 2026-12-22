@@ -9,13 +9,16 @@ publish.workspace = true
 workspace = true
 
 [features]
-fake-platform = ["harvey-calendar/fake-platform", "harvey-backup/fake-platform"]
+fake-platform = ["harvey-calendar/fake-platform", "harvey-backup?/fake-platform"]
 dev-ids = ["harvey-db/dev-ids"]
 # The migration runner, re-exported as `harvey_core::migrate`. Enabled by harvey-app only (tests/migrate_gate.rs in
 # harvey-db checks that harvey-mcp, harvey-ffi and harvey-bench never get it).
 migrate = ["harvey-db/migrate"]
-# `FakeClock`, for the tests of every crate. Never in a shipped build.
-test-util = ["harvey-db/test-util"]
+# `harvey_core::backup`: encryption and the Keychain. Enabled by harvey-app only (tests/backup_gate.rs checks that
+# harvey-mcp, harvey-ffi and harvey-bench never link them).
+backup = ["dep:harvey-backup", "tokio/rt"]
+# `FakeClock` and `FakeKeyStore`, for the tests of every crate. Never in a shipped build.
+test-util = ["harvey-db/test-util", "harvey-backup?/test-util"]
 # The multi-process concurrency harness (#38): the `concurrency` test target and the `harvey-writer` bin. Off unless
 # asked for, so plain `cargo test` and the coverage run never build or run it; CI runs it in its own step.
 concurrency-harness = ["test-util", "migrate"]
@@ -23,7 +26,7 @@ concurrency-harness = ["test-util", "migrate"]
 [dependencies]
 harvey-db = { workspace = true }
 harvey-calendar = { workspace = true }
-harvey-backup = { workspace = true }
+harvey-backup = { workspace = true, optional = true }
 pulldown-cmark = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -38,11 +41,11 @@ tracing-subscriber = { workspace = true }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
-harvey-core = { path = ".", features = ["test-util", "migrate"] }
+harvey-core = { path = ".", features = ["test-util", "migrate", "backup"] }
 proptest = { workspace = true }
 specta-serde = { workspace = true }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["rt", "macros"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }
 
 # The multi-process concurrency harness (#38, docs/testing-concurrency.md): the test target and its writer process.
 # Test code under tests/, built only with `--features concurrency-harness`.

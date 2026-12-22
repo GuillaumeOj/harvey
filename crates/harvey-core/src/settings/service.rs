@@ -79,7 +79,7 @@ impl SettingsService {
     ) -> Result<T, CoreError> {
         let stored = match setting.scope {
             Scope::Shared => shared_value(ctx, setting.key).await?,
-            Scope::Device => self.device_value(ctx, setting.key).await?,
+            Scope::Device => self.device_value(setting.key, ctx.clock().now()).await?,
         };
         // `effective` already decoded and validated it (the registry test checks every default does too).
         setting.decode(&effective(&setting, stored)?)
@@ -233,31 +233,72 @@ impl SettingsService {
                 }
                 write_shared(ctx, entry.key(), &new).await
             }
-            Scope::Device => {
-                let mut cache = self.cache.lock().await;
-                let values = load_cached(&mut cache, self.device.as_ref(), ctx.clock().now())?;
-                if effective(entry, values.get(entry.key()).cloned())? == new {
-                    return Ok(());
-                }
-                let mut next = values.clone();
-                next.insert(entry.key().to_owned(), new);
-                // TODO(window-frame saving): a synchronous write under the lock is fine for rare settings; saving the
-                // window frame on every move needs `spawn_blocking` and a debounce.
-                self.device.save(&next)?;
-                *cache = Some(next);
-                Ok(())
-            }
+            Scope::Device => self.write_device(entry, new, ctx.clock().now()).await,
         }
     }
 
-    /// The device value of `key`, loading the values on first use.
-    async fn device_value(&self, ctx: &Ctx, key: &str) -> Result<Option<Value>, CoreError> {
+    async fn write_device(
+        &self,
+        entry: &dyn ErasedSetting,
+        new: Value,
+        now: UtcInstant,
+    ) -> Result<(), CoreError> {
         let mut cache = self.cache.lock().await;
-        Ok(
-            load_cached(&mut cache, self.device.as_ref(), ctx.clock().now())?
-                .get(key)
-                .cloned(),
-        )
+        let values = load_cached(&mut cache, self.device.as_ref(), now)?;
+        if effective(entry, values.get(entry.key()).cloned())? == new {
+            return Ok(());
+        }
+        let mut next = values.clone();
+        next.insert(entry.key().to_owned(), new);
+        // TODO(window-frame saving): a synchronous write under the lock is fine for rare settings; saving the
+        // window frame on every move needs `spawn_blocking` and a debounce.
+        self.device.save(&next)?;
+        *cache = Some(next);
+        Ok(())
+    }
+
+    /// [`get`](Self::get) for a `Device` setting, without a database: for a service that also runs before the
+    /// migrations.
+    ///
+    /// # Errors
+    ///
+    /// A device store read error.
+    #[cfg(feature = "backup")]
+    pub(crate) async fn device_get<T: SettingValue>(
+        &self,
+        setting: Setting<T>,
+        now: UtcInstant,
+    ) -> Result<T, CoreError> {
+        debug_assert_eq!(setting.scope, Scope::Device, "{}", setting.key);
+        let stored = self.device_value(setting.key, now).await?;
+        setting.decode(&effective(&setting, stored)?)
+    }
+
+    /// [`update_internal`](Self::update_internal) for a `Device` setting, without a database. The caller checks the
+    /// actor.
+    ///
+    /// # Errors
+    ///
+    /// The validator's refusal; `Storage` when the device store cannot be written.
+    #[cfg(feature = "backup")]
+    pub(crate) async fn device_set<T: SettingValue>(
+        &self,
+        setting: Setting<T>,
+        value: &T,
+        now: UtcInstant,
+    ) -> Result<(), CoreError> {
+        debug_assert_eq!(setting.scope, Scope::Device, "{}", setting.key);
+        setting.check(value)?;
+        self.write_device(&setting, setting.encode(value)?, now)
+            .await
+    }
+
+    /// The device value of `key`, loading the values on first use.
+    async fn device_value(&self, key: &str, now: UtcInstant) -> Result<Option<Value>, CoreError> {
+        let mut cache = self.cache.lock().await;
+        Ok(load_cached(&mut cache, self.device.as_ref(), now)?
+            .get(key)
+            .cloned())
     }
 
     /// A copy of the device values, loading them on first use.

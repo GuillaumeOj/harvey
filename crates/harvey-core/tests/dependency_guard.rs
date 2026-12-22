@@ -12,6 +12,9 @@ fn cargo_tree() -> Option<String> {
             "tree",
             "-p",
             "harvey-core",
+            // Off by default, and it brings the Keychain bindings (through `harvey-backup`).
+            "--features",
+            "backup",
             "-e",
             "normal",
             // Every platform: this test runs on the ubuntu CI leg, where the default (host) filter would hide the

@@ -1,0 +1,348 @@
+//! [`BackupService`]: the backup key, its recovery key, and encrypted backups.
+
+use std::fmt;
+use std::io::Read;
+use std::sync::Arc;
+
+use harvey_backup::{
+    BackupError, BackupKey, EncryptedBackup, KeyId, KeySource, KeyStore, KeyStoreError, SecretText,
+    VerifiedSnapshot,
+};
+use harvey_db::DataDir;
+use tokio::sync::Mutex;
+
+use super::error::KEY_UNAVAILABLE;
+use crate::settings::{BACKUP_KEY_REF, BACKUP_RECOVERY_KEY_SAVED_AT, SettingsService};
+use crate::{Actor, Clock, CoreError, Db, Source, UtcInstant};
+
+const DENIED: CoreError = CoreError::PermissionDenied { resource: "backup" };
+
+const ALREADY_SAVED: CoreError = CoreError::Conflict {
+    key: "backup.recovery_key_already_saved",
+};
+
+/// This Mac's backup key, its recovery key, and encrypted backups (#62). Cloning it shares the same service.
+///
+/// It holds no [`Db`], so it also works before the migrations. Every call takes the [`Actor`]: anyone but
+/// [`Source::App`] gets `PermissionDenied { resource: "backup" }`. Keychain calls, encryption and decryption run on
+/// Tokio's blocking threads. Needs a Tokio runtime.
+///
+/// Calls that read or change the active key run one at a time, and to their end even when the caller drops the future:
+/// a key is never stored without being made active because a window was closed.
+#[derive(Clone)]
+pub struct BackupService(Arc<Inner>);
+
+struct Inner {
+    data_dir: DataDir,
+    keys: Arc<dyn KeyStore>,
+    settings: Arc<SettingsService>,
+    clock: Arc<dyn Clock>,
+    app_version: String,
+    /// Held while the active key is read, chosen or changed.
+    active_key: Mutex<()>,
+}
+
+/// No path.
+impl fmt::Debug for BackupService {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BackupService")
+            .field("app_version", &self.0.app_version)
+            .finish_non_exhaustive()
+    }
+}
+
+impl BackupService {
+    /// `data_dir` is where the temp files go. `settings` must be the app's only [`SettingsService`]: it caches
+    /// `local.json`, so a second one would write over its changes. `app_version` goes into the manifests.
+    #[must_use]
+    pub fn new(
+        data_dir: DataDir,
+        keys: Arc<dyn KeyStore>,
+        settings: Arc<SettingsService>,
+        clock: Arc<dyn Clock>,
+        app_version: impl Into<String>,
+    ) -> Self {
+        Self(Arc::new(Inner {
+            data_dir,
+            keys,
+            settings,
+            clock,
+            app_version: app_version.into(),
+            active_key: Mutex::new(()),
+        }))
+    }
+
+    /// This Mac's backup key, created on first use. It never replaces a key: when the active one is missing, or when
+    /// several are stored and none is active, the user must enter the recovery key
+    /// ([`import_recovery_key`](Self::import_recovery_key)).
+    ///
+    /// # Errors
+    ///
+    /// `PermissionDenied { resource: "backup_key" }`: the key is missing, or the key store refused access; `Storage`:
+    /// the settings cannot be read or written.
+    pub async fn ensure_key(&self, actor: Actor) -> Result<BackupKey, CoreError> {
+        self.exclusive(actor, |inner| async move { inner.ensure_key().await })
+            .await
+    }
+
+    /// The recovery key to show on screen, grouped in lines. Creates the key if there is none.
+    ///
+    /// # Errors
+    ///
+    /// `Conflict { key: "backup.recovery_key_already_saved" }` once the user confirmed that it is saved: it is shown
+    /// at setup only. Otherwise as [`ensure_key`](Self::ensure_key).
+    pub async fn recovery_key_text(&self, actor: Actor) -> Result<SecretText, CoreError> {
+        self.exclusive(actor, |inner| async move {
+            // First, so that a refusal never shows a Keychain prompt.
+            if inner.saved_at().await?.is_some() {
+                return Err(ALREADY_SAVED);
+            }
+            Ok(inner.ensure_key().await?.recovery_key_display())
+        })
+        .await
+    }
+
+    /// The content of the exported recovery key file (an age identity file). Creates the key if there is none. Always
+    /// available, unlike [`recovery_key_text`](Self::recovery_key_text).
+    ///
+    /// # Errors
+    ///
+    /// As [`ensure_key`](Self::ensure_key).
+    pub async fn recovery_key_file(&self, actor: Actor) -> Result<SecretText, CoreError> {
+        let key = self.ensure_key(actor).await?;
+        Ok(key.recovery_key_file(self.0.clock.now()))
+    }
+
+    /// When the user confirmed that the active key's recovery key is saved; `None` without an active key.
+    ///
+    /// # Errors
+    ///
+    /// `Storage` when the settings cannot be read.
+    pub async fn recovery_key_saved_at(
+        &self,
+        actor: Actor,
+    ) -> Result<Option<UtcInstant>, CoreError> {
+        self.exclusive(actor, |inner| async move { inner.saved_at().await })
+            .await
+    }
+
+    /// Records that the user saved the active key's recovery key. A second call keeps the first date.
+    ///
+    /// # Errors
+    ///
+    /// `PermissionDenied { resource: "backup_key" }` without an active key; `Storage`.
+    pub async fn confirm_recovery_key_saved(&self, actor: Actor) -> Result<(), CoreError> {
+        self.exclusive(actor, |inner| async move {
+            if inner.active_id().await?.is_none() {
+                return Err(KEY_UNAVAILABLE);
+            }
+            inner.mark_saved().await
+        })
+        .await
+    }
+
+    /// Reads a typed or pasted recovery key, to open a backup with it. Nothing is stored.
+    ///
+    /// # Errors
+    ///
+    /// `Validation { field: "recovery_key", key: "backup.recovery_key_invalid" }`.
+    pub fn parse_recovery_key(&self, actor: Actor, text: &str) -> Result<BackupKey, CoreError> {
+        ensure_app(actor)?;
+        Ok(BackupKey::parse_recovery_key(text)?)
+    }
+
+    /// Makes a typed or pasted recovery key this Mac's backup key, already marked as saved: the user has just shown
+    /// that they hold it. The other keys stay in the key store, for the backups they encrypted.
+    ///
+    /// # Errors
+    ///
+    /// As [`parse_recovery_key`](Self::parse_recovery_key); `PermissionDenied { resource: "backup_key" }` when the key
+    /// store refuses; `Storage`.
+    pub async fn import_recovery_key(&self, actor: Actor, text: &str) -> Result<KeyId, CoreError> {
+        let key = self.parse_recovery_key(actor, text)?;
+        self.exclusive(actor, |inner| async move {
+            let id = key.id();
+            inner.with_keys(move |keys| keys.store(&key)).await?;
+            inner.activate(&id).await?;
+            inner.mark_saved().await?;
+            Ok(id)
+        })
+        .await
+    }
+
+    /// Makes one encrypted backup of `db`, whatever its schema version, with the active key (created if there is none).
+    /// Writers go on meanwhile. The result is a private temp file, deleted on drop.
+    ///
+    /// # Errors
+    ///
+    /// As [`ensure_key`](Self::ensure_key), before anything is copied; `Validation { field: "backup", key }` with
+    /// `backup.integrity_failed`, `backup.too_large` or `backup.damaged` (the copy changed on disk while it was
+    /// encrypted); `Storage`; a database error.
+    pub async fn snapshot_encrypted(
+        &self,
+        actor: Actor,
+        db: &Db,
+    ) -> Result<EncryptedBackup, CoreError> {
+        let key = self.ensure_key(actor).await?;
+        let snapshot = harvey_backup::snapshot(db.data_dir(), self.0.clock.as_ref()).await?;
+        let inner = Arc::clone(&self.0);
+        blocking(move || Ok(snapshot.encrypt(&key, &inner.app_version)?)).await
+    }
+
+    /// Decrypts and verifies a backup, with `key` (a recovery key) or else with the stored keys. The result is a private
+    /// plaintext temp file, deleted on drop; its `integrity_check` and schema version are the caller's to check.
+    ///
+    /// # Errors
+    ///
+    /// `Validation { field: "backup", key }` with `backup.wrong_key_or_damaged` or `backup.damaged`; `SchemaMismatch`:
+    /// written by a newer Harvey; `PermissionDenied { resource: "backup_key" }`: ask for the recovery key; `Storage`.
+    pub async fn open_backup(
+        &self,
+        actor: Actor,
+        reader: impl Read + Send + 'static,
+        key: Option<BackupKey>,
+    ) -> Result<VerifiedSnapshot, CoreError> {
+        ensure_app(actor)?;
+        let inner = Arc::clone(&self.0);
+        blocking(move || {
+            let keys = key
+                .as_ref()
+                .map_or(KeySource::Store(inner.keys.as_ref()), KeySource::Key);
+            Ok(harvey_backup::open_backup(&inner.data_dir, reader, keys)?)
+        })
+        .await
+    }
+
+    /// Deletes what a crash left in the temp directory. At startup only, under the app lock: it also deletes files in
+    /// use.
+    ///
+    /// # Errors
+    ///
+    /// `Storage` when something could not be deleted; the rest is deleted all the same.
+    pub async fn clean_temp_files(&self, actor: Actor) -> Result<(), CoreError> {
+        ensure_app(actor)?;
+        let inner = Arc::clone(&self.0);
+        blocking(move || Ok(harvey_backup::clean_temp_files(&inner.data_dir)?)).await
+    }
+
+    /// Runs `f` alone, on its own task: it goes on when the caller is dropped.
+    async fn exclusive<T, F, Fut>(&self, actor: Actor, f: F) -> Result<T, CoreError>
+    where
+        T: Send + 'static,
+        F: FnOnce(Arc<Inner>) -> Fut + Send + 'static,
+        Fut: Future<Output = Result<T, CoreError>> + Send,
+    {
+        ensure_app(actor)?;
+        let inner = Arc::clone(&self.0);
+        let task = tokio::spawn(async move {
+            let _alone = inner.active_key.lock().await;
+            f(Arc::clone(&inner)).await
+        });
+        task.await.unwrap_or_else(|_| Err(task_failed()))
+    }
+}
+
+/// Everything here runs with `active_key` held.
+impl Inner {
+    async fn ensure_key(&self) -> Result<BackupKey, CoreError> {
+        if let Some(id) = self.active_id().await? {
+            return self.with_keys(move |keys| keys.load(&id)).await;
+        }
+        // `local.json` is new, or it was lost.
+        let key = self
+            .with_keys(|keys| match keys.list()?.as_slice() {
+                [] => {
+                    let key = BackupKey::generate();
+                    keys.store(&key)?;
+                    Ok(key)
+                }
+                [id] => keys.load(id),
+                // Which one is this Mac's? Only the user can tell.
+                _ => Err(KeyStoreError::Missing),
+            })
+            .await?;
+        self.activate(&key.id()).await?;
+        Ok(key)
+    }
+
+    async fn active_id(&self) -> Result<Option<KeyId>, CoreError> {
+        let id = self
+            .settings
+            .device_get(BACKUP_KEY_REF, self.clock.now())
+            .await?;
+        // The setting's validator lets key ids through only.
+        Ok(id.and_then(|id| id.parse().ok()))
+    }
+
+    async fn activate(&self, id: &KeyId) -> Result<(), CoreError> {
+        if self.active_id().await?.as_ref() == Some(id) {
+            return Ok(());
+        }
+        let now = self.clock.now();
+        // In this order: a crash in between must not leave the new key marked as saved.
+        self.settings
+            .device_set(BACKUP_RECOVERY_KEY_SAVED_AT, &None, now)
+            .await?;
+        self.settings
+            .device_set(BACKUP_KEY_REF, &Some(id.to_string()), now)
+            .await
+    }
+
+    /// A date without an active key belongs to no key.
+    async fn saved_at(&self) -> Result<Option<UtcInstant>, CoreError> {
+        if self.active_id().await?.is_none() {
+            return Ok(None);
+        }
+        self.settings
+            .device_get(BACKUP_RECOVERY_KEY_SAVED_AT, self.clock.now())
+            .await
+    }
+
+    async fn mark_saved(&self) -> Result<(), CoreError> {
+        if self.saved_at().await?.is_some() {
+            return Ok(());
+        }
+        let now = self.clock.now();
+        self.settings
+            .device_set(BACKUP_RECOVERY_KEY_SAVED_AT, &Some(now), now)
+            .await
+    }
+
+    /// Runs `f` on a blocking thread: the store may show a system prompt.
+    async fn with_keys<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&dyn KeyStore) -> Result<T, KeyStoreError> + Send + 'static,
+    ) -> Result<T, CoreError> {
+        let keys = Arc::clone(&self.keys);
+        blocking(move || {
+            f(keys.as_ref()).map_err(|e| {
+                // The kind and the platform's status code: the caller only learns that the key is unavailable.
+                tracing::warn!(error = %e, "backup key unavailable");
+                BackupError::from(e).into()
+            })
+        })
+        .await
+    }
+}
+
+fn ensure_app(actor: Actor) -> Result<(), CoreError> {
+    if actor.source == Source::App {
+        Ok(())
+    } else {
+        Err(DENIED)
+    }
+}
+
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, CoreError> + Send + 'static,
+) -> Result<T, CoreError> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .unwrap_or_else(|_| Err(task_failed()))
+}
+
+/// The task panicked (the panic hook logged it), or the runtime is shutting down.
+fn task_failed() -> CoreError {
+    tracing::error!("backup task did not finish");
+    CoreError::Internal
+}

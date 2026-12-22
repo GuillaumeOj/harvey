@@ -19,8 +19,9 @@ dev-ids = ["harvey-core/dev-ids"]
 e2e = ["fake-platform", "tauri/custom-protocol", "dep:tauri-plugin-wdio-webdriver"]
 
 [dependencies]
-# `migrate`: only Harvey.app runs the migration runner (harvey-db tests/migrate_gate.rs).
-harvey-core = { workspace = true, features = ["migrate"] }
+# Only Harvey.app runs the migration runner (`migrate`, harvey-db tests/migrate_gate.rs) and holds the backup key
+# (`backup`, harvey-core tests/backup_gate.rs).
+harvey-core = { workspace = true, features = ["migrate", "backup"] }
 # `read_only_pool`, `DataDir` and `DbError` for the change feed and the startup sequence.
 harvey-db = { workspace = true }
 harvey-swift-bridge = { workspace = true }
