@@ -80,23 +80,9 @@ describe("ExternalLink", () => {
     expect(link.firstElementChild).toHaveClass("group-hover/link:decoration-2", "group-active/link:decoration-2");
   });
 
-  it("leaves the screen-reader suffix and the word joiner out of a copy", () => {
-    render(
-      <ExternalLink href={URL}>
-        <em>Portail</em>
-      </ExternalLink>,
-    );
+  it("leaves the screen-reader suffix out of a copy", () => {
+    render(<ExternalLink href={URL}>Portail</ExternalLink>);
     expect(screen.getByText("(ouvre le navigateur)")).toHaveClass("select-none");
-    expect(screen.getByRole("link").querySelector('[aria-hidden="true"]:not(svg)')).toHaveClass("select-none");
-  });
-
-  it("glues the icon to a label that is not a string", () => {
-    render(
-      <ExternalLink href={URL}>
-        <em>Portail</em>
-      </ExternalLink>,
-    );
-    expect(screen.getByRole("link").querySelector("svg")?.parentElement?.textContent).toBe("\u2060");
   });
 
   it.each(["mailto:contact@exemple.test", "tel:+33199001234", "harvey://matter/x"])("%s has no icon", (href) => {

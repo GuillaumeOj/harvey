@@ -1,12 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import type { HarveyEntity, NavigationTarget } from "@/bindings";
 import { appErrorOf } from "@/lib/errors";
 import { commands, events, listenWhileActive, unwrap } from "@/lib/ipc";
 import { isModalOpen, onModalsClosed } from "./shortcuts";
 
 /** Where each entity of a `harvey://` link is shown; a new entity does not compile until it has a route. */
-export const ENTITY_ROUTES = {
+const ENTITY_ROUTES = {
   person: "/personnes/$id",
   company: "/societes/$id",
   client: "/clients/$id",
@@ -18,11 +18,10 @@ export const ENTITY_ROUTES = {
  * (cold start, onboarding, a rebuilt window), on each `navigation_requested` and when the last modal closes. Never
  * behind an open modal, which could throw away what the user typed. Mounted once, in `AppShell`.
  */
-export function useHarveyNavigation(onNavigate?: () => void): void {
+export function useHarveyNavigation(): void {
   const navigate = useNavigate();
-  const latest = useRef({ navigate, onNavigate });
-  useEffect(() => {
-    latest.current = { navigate, onNavigate };
+  const goTo = useEffectEvent(({ entity, id }: NavigationTarget) => {
+    void navigate({ to: ENTITY_ROUTES[entity], params: { id } });
   });
 
   useEffect(() => {
@@ -31,10 +30,8 @@ export function useHarveyNavigation(onNavigate?: () => void): void {
 
     const show = () => {
       if (!held || isModalOpen()) return;
-      const { entity, id } = held;
+      goTo(held);
       held = null;
-      latest.current.onNavigate?.();
-      void latest.current.navigate({ to: ENTITY_ROUTES[entity], params: { id } });
     };
 
     const take = async () => {
@@ -47,13 +44,9 @@ export function useHarveyNavigation(onNavigate?: () => void): void {
       show();
     };
 
-    const offModals = onModalsClosed(() => void take());
-    const offEvent = listenWhileActive(
-      events.navigationRequested,
-      "navigation-requested",
-      () => void take(),
-      () => void take(),
-    );
+    const retake = () => void take();
+    const offModals = onModalsClosed(retake);
+    const offEvent = listenWhileActive(events.navigationRequested, "navigation-requested", retake, retake);
     return () => {
       offModals();
       offEvent();

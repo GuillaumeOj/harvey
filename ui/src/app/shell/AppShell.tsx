@@ -95,19 +95,24 @@ export function AppShell() {
   useShortcutHandler("settings", () => openSettings());
   useShortcutHandler("toggle_sidebar", sidebar.toggle);
 
+  useHarveyNavigation();
+
   const focusHeading = useCallback(() => mainRef.current?.querySelector<HTMLElement>("h1")?.focus(), []);
 
-  // Focus the new page's heading once it has rendered after a navigation, not on the first load (shell-ux.md §5.2).
+  // After a navigation, not on the first load: the narrow window's overlay closes (a `harvey://` link may have asked
+  // for the page) and the new page's heading takes the focus once rendered (shell-ux.md §5.2).
+  const { overlay, closeOverlay } = sidebar;
   useEffect(
     () =>
       router.subscribe("onRendered", (event) => {
-        if (event.fromLocation && event.pathChanged) focusHeading();
+        if (!event.fromLocation || !event.pathChanged) return;
+        closeOverlay(false);
+        focusHeading();
       }),
-    [router, focusHeading],
+    [router, focusHeading, closeOverlay],
   );
 
   // The overlay: focus the current section when it opens; Esc closes it and returns focus to the toggle.
-  const { overlay, closeOverlay } = sidebar;
   useEffect(() => {
     if (!overlay) return;
     const links = sidebarRef.current?.querySelectorAll<HTMLElement>("nav a");
@@ -118,8 +123,6 @@ export function AppShell() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [overlay, closeOverlay]);
-
-  useHarveyNavigation(() => closeOverlay(false));
 
   const go = (item: NavItem) => {
     closeOverlay(false);

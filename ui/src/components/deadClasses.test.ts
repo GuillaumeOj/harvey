@@ -1,8 +1,9 @@
 // @vitest-environment node
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { sourceFiles } from "@/test/sources";
 
 /**
  * globals.css resets `--text-*` and `--font-weight-*`, so Tailwind's `text-xs`, `text-sm`, `text-base` and
@@ -11,14 +12,6 @@ import { describe, expect, it } from "vitest";
  */
 const ROOTS = ["../components", "../app"].map((dir) => fileURLToPath(new URL(dir, import.meta.url)));
 const DEAD = /(?<![\w-])(?:[a-z-]+:)*(?:text-(?:xs|sm|base)|font-(?:medium|semibold|normal))(?![\w-])/g;
-
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return sourceFiles(path);
-    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
-  });
-}
 
 describe("dead type utilities", () => {
   it("the matcher catches the classes and variants it should, and nothing else", () => {

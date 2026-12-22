@@ -1,9 +1,10 @@
 // @vitest-environment node
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { readFileSync } from "node:fs";
+import { relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { sourceFiles } from "@/test/sources";
 
 /**
  * The webview never leaves the app (#48): no `window.open`, and no `<a href>` but `<ExternalLink>`, whose activation
@@ -16,14 +17,6 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
 const EXCEPTIONS: Readonly<Record<string, string>> = {
   "components/ui-kit/ExternalLink.tsx": "the one anchor: every activation is prevented and goes through openLink",
 };
-
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return sourceFiles(path);
-    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
-  });
-}
 
 function findings(fileName: string, text: string): string[] {
   const file = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);

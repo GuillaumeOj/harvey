@@ -23,7 +23,6 @@ import { teardownTauriMocks } from "@/test/tauri";
 import { createAppRouter } from "./routes";
 import { AppShell } from "./shell/AppShell";
 import { dispatchShortcut } from "./shortcuts";
-import { ENTITY_ROUTES } from "./useHarveyNavigation";
 
 const ID = "01928f3a-7c1e-7b2a-9c4d-5e6f7a8b9c0d";
 
@@ -99,15 +98,6 @@ async function arrive(entity: HarveyEntity) {
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 describe("useHarveyNavigation", () => {
-  it("maps every entity to its page", () => {
-    expect(ENTITY_ROUTES).toEqual({
-      person: "/personnes/$id",
-      company: "/societes/$id",
-      client: "/clients/$id",
-      matter: "/dossiers/$id",
-    });
-  });
-
   it("takes a target that was waiting before the shell mounted", async () => {
     pending = { entity: "client", id: ID };
     const router = await renderApp();
@@ -167,6 +157,16 @@ describe("useHarveyNavigation", () => {
     takeAnswer = () => null;
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await waitFor(() => expect(router.state.location.pathname).toBe(`/personnes/${ID}`));
+  });
+
+  it("closes the narrow window's sidebar overlay on the way", async () => {
+    window.innerWidth = 800;
+    await renderApp();
+    await waitFor(() => expect(takes).toBe(1));
+    act(() => void dispatchShortcut("toggle_sidebar", "keyboard"));
+    expect(screen.getByTestId("sidebar-scrim")).toBeInTheDocument();
+    await arrive("client");
+    await waitFor(() => expect(screen.queryByTestId("sidebar-scrim")).not.toBeInTheDocument());
   });
 
   it("is not mounted during onboarding: the target waits in Rust", async () => {
