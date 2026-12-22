@@ -2,6 +2,7 @@
 //!
 //! The menu is an [`Entry`] list like the app menu's, so one handler (`menu.rs`) runs the items of both.
 
+use tauri::image::Image;
 use tauri::menu::Menu;
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Runtime};
@@ -9,6 +10,10 @@ use tauri::{AppHandle, Runtime};
 use crate::menu::{self, Entry, RustAction};
 
 const TRAY_ID: &str = "main";
+
+/// `brand/icon/menubar/harvey-menubarTemplate@2x.png` as RGBA pixels, decoded by `build.rs`.
+const ICON: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tray-icon.rgba"));
+const ICON_SIZE: u32 = 36;
 
 static LAYOUT: [Entry; 4] = [
     Entry::Rust {
@@ -44,10 +49,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         tray_menu.append(menu::item(app, *entry)?.as_ref())?;
     }
     TrayIconBuilder::with_id(TRAY_ID)
-        // The 2x file: the tray takes one image and shows it 18 pt high. Decoded at compile time.
-        .icon(tauri::include_image!(
-            "../../brand/icon/menubar/harvey-menubarTemplate@2x.png"
-        ))
+        .icon(Image::new(ICON, ICON_SIZE, ICON_SIZE))
         .icon_as_template(true)
         .tooltip("Harvey")
         .menu(&tray_menu)
@@ -57,7 +59,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, RustAction, layout};
+    use super::{Entry, ICON, ICON_SIZE, RustAction, layout};
 
     #[test]
     fn the_menu_is_the_french_contract() {
@@ -84,8 +86,12 @@ mod tests {
     }
 
     #[test]
-    fn the_icon_is_the_retina_file() {
-        let icon = tauri::include_image!("../../brand/icon/menubar/harvey-menubarTemplate@2x.png");
-        assert_eq!((icon.width(), icon.height()), (36, 36));
+    fn the_icon_is_a_black_template_with_a_shape() {
+        let pixels: Vec<_> = ICON.chunks_exact(4).collect();
+        assert_eq!(pixels.len(), (ICON_SIZE * ICON_SIZE) as usize);
+        // macOS tints a template: only the alpha counts.
+        assert!(pixels.iter().any(|p| p[3] == 255));
+        assert!(pixels.iter().any(|p| p[3] == 0));
+        assert!(pixels.iter().all(|p| p[3] == 0 || p[..3] == [0, 0, 0]));
     }
 }

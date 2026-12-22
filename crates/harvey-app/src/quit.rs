@@ -132,8 +132,8 @@ impl QuitHold {
             return (TerminateReply::Now, None);
         }
         state.appkit_waiting = true;
-        let step = matches!(state.phase, Phase::Idle)
-            .then(|| state.start(windows.into_iter().collect()));
+        let step =
+            matches!(state.phase, Phase::Idle).then(|| state.start(windows.into_iter().collect()));
         (TerminateReply::Later, step)
     }
 

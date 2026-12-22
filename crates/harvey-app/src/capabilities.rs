@@ -409,7 +409,11 @@ mod tests {
             by_label
         };
         let base = windows("tauri.conf.json");
-        for overlay in ["tauri.dev.conf.json", "tauri.spike.conf.json"] {
+        for overlay in [
+            "tauri.dev.conf.json",
+            "tauri.e2e.conf.json",
+            "tauri.spike.conf.json",
+        ] {
             assert_eq!(
                 windows(overlay),
                 base,

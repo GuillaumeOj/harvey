@@ -53,8 +53,7 @@ impl HideAfterFullscreen {
     /// The full-screen state settled. Whether to hide the window now. Spends the request.
     fn settled(&self, fullscreen: bool, now: Instant) -> bool {
         let asked = self.asked().take();
-        !fullscreen
-            && asked.is_some_and(|at| now.saturating_duration_since(at) <= LEAVE_FULLSCREEN)
+        !fullscreen && asked.is_some_and(|at| now.saturating_duration_since(at) <= LEAVE_FULLSCREEN)
     }
 }
 

@@ -68,6 +68,11 @@ fn editor_windows_disable_the_native_drag_drop_handler() {
                     Value::Bool(false),
                     "{name}: window `{label}` hosts the editor and needs `dragDropEnabled: false` (ADR-006)"
                 );
+                // Closing `main` hides it (#47): a suspended webview could not save its editors on quit.
+                assert_eq!(
+                    window["backgroundThrottling"], "disabled",
+                    "{name}: window `{label}` hosts the editor and needs `backgroundThrottling: disabled`"
+                );
             }
         }
     }

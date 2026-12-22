@@ -15,8 +15,8 @@ export const commands = {
 	 */
 	appQuit: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("app_quit", undefined, options)),
 	/**
-	 *  A window flushed its editors after `QuitRequested { token }`. The app exits when every window answered; an
-	 *  unknown token (a late answer, a second quit) is ignored.
+	 *  A window flushed its editors after `QuitRequested { token }`. Once every window answered, the
+	 *  on-quit hooks run and the app exits; an unknown token or a late answer is ignored.
 	 */
 	appQuitReady: (token: number, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("app_quit_ready", { token }, options)),
 	settingsAppQuitReady: (token: number, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings__app_quit_ready", { token }, options)),

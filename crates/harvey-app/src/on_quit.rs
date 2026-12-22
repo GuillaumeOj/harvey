@@ -128,7 +128,13 @@ mod tests {
     }
 
     /// Registers a hook that writes its name after `delay`.
-    fn logs(hooks: &OnQuitHooks, name: &'static str, timeout: Duration, delay: Duration, log: &Log) {
+    fn logs(
+        hooks: &OnQuitHooks,
+        name: &'static str,
+        timeout: Duration,
+        delay: Duration,
+        log: &Log,
+    ) {
         let log = log.clone();
         hooks.register(name, timeout, move || {
             let log = log.clone();
@@ -188,10 +194,7 @@ mod tests {
         hooks.register("first", LONG, move || {
             let hold = insisting.clone();
             async move {
-                assert_eq!(
-                    hold.request(Vec::new()),
-                    Some(Step::Finish(Ending::Exit))
-                );
+                assert_eq!(hold.request(Vec::new()), Some(Step::Finish(Ending::Exit)));
             }
         });
         logs(&hooks, "later", LONG, Duration::ZERO, &log);

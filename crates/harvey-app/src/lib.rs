@@ -29,6 +29,7 @@ pub mod on_quit;
 pub mod quit;
 pub mod settings_window;
 pub mod startup;
+pub mod tray;
 
 pub use commands::BuildChannel;
 pub use error::AppError;
@@ -94,6 +95,10 @@ pub fn run() {
             app.manage(focus_fullscreen::FocusFullscreen::default());
             app.manage(login_item::LoginItems::system(&app.config().identifier));
             menu::install(app.handle())?;
+            // Not fatal: the Dock icon still brings the window back.
+            if let Err(e) = tray::install(app.handle()) {
+                tracing::error!(error = %e, "the menu bar icon could not be added");
+            }
             if let Some((data_dir, local_dir)) = data_dir {
                 spawn_boot(app.handle().clone(), data_dir, local_dir);
             }
