@@ -5,10 +5,12 @@
 //! - The key itself is in a [`KeyStore`] (the login keychain on macOS). Which one is active, and whether its recovery
 //!   key is saved, are two `Device`, `Internal` settings: [`BACKUP_KEY_REF`](crate::settings::BACKUP_KEY_REF) and
 //!   [`BACKUP_RECOVERY_KEY_SAVED_AT`](crate::settings::BACKUP_RECOVERY_KEY_SAVED_AT).
+//! - [`export`]: every table as JSON or CSV, not encrypted (FR-129, #67).
 //!
 //! No key and no path is ever in an error, a `Debug` or a log (NFR-02).
 
 mod error;
+pub mod export;
 mod service;
 
 #[cfg(any(
