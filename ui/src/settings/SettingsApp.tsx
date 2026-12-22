@@ -3,6 +3,7 @@ import { Check, Wrench } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useWindowInactiveAttribute } from "@/app/shell/windowInactive";
 import type { SettingsSection } from "@/bindings";
+import { useLiveRegion } from "@/components/editor/live-region";
 import { t } from "@/i18n";
 import { FOCUS_RING, ICON } from "@/lib/controlClasses";
 import { events, listenWhileActive } from "@/lib/ipc";
@@ -11,6 +12,7 @@ import { useSetting, useUpdateSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { AnnounceContext, MaintenanceContext } from "./context";
 import { type MaintenancePhase, useMaintenance } from "./maintenance";
+import { Notice } from "./Notice";
 import { SECTIONS, type SectionDef, sectionById } from "./sections";
 import { SectionBoundary } from "./sections/ReadError";
 
@@ -98,26 +100,16 @@ function SectionList({
 function MaintenanceBanner({ phase }: { phase: MaintenancePhase }) {
   if (phase === "off") return null;
   const on = phase === "on";
-  const Icon = on ? Wrench : Check;
   return (
-    <div
+    <Notice
       role="status"
       aria-live="polite"
-      className={cn(
-        "mb-6 flex gap-2.5 rounded-(--rayon-moyen) border p-3",
-        on ? "border-statut-attention/35 bg-statut-attention-fond" : "border-statut-succes/35 bg-statut-succes-fond",
-      )}
-    >
-      <Icon
-        className={cn(ICON, "mt-px", on ? "text-statut-attention" : "text-statut-succes")}
-        strokeWidth={1.5}
-        aria-hidden="true"
-      />
-      <div className="text-foreground">
-        <p className="corps-fort">{t(on ? "settings.maintenance.on.title" : "settings.maintenance.off.title")}</p>
-        <p className="corps">{t(on ? "settings.maintenance.on.body" : "settings.maintenance.off.body")}</p>
-      </div>
-    </div>
+      className="mb-6"
+      tone={on ? "attention" : "success"}
+      icon={on ? Wrench : Check}
+      title={t(on ? "settings.maintenance.on.title" : "settings.maintenance.off.title")}
+      body={t(on ? "settings.maintenance.on.body" : "settings.maintenance.off.body")}
+    />
   );
 }
 
@@ -128,7 +120,7 @@ export function SettingsApp() {
   const root = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const [scrolled, setScrolled] = useState(false);
-  const [announcement, setAnnouncement] = useState("");
+  const { ref: liveRegion, announce } = useLiveRegion<HTMLDivElement>();
   const stored = useSetting("ui.settings_section");
   const update = useUpdateSetting();
   const maintenance = useMaintenance();
@@ -206,7 +198,7 @@ export function SettingsApp() {
 
   return (
     <MaintenanceContext value={{ active: maintenance.phase === "on", markActive: maintenance.markActive }}>
-      <AnnounceContext value={setAnnouncement}>
+      <AnnounceContext value={announce}>
         <div
           ref={root}
           className="grid h-screen grid-cols-[var(--reglages-barre-laterale-largeur)_minmax(0,1fr)] bg-background text-foreground"
@@ -250,9 +242,7 @@ export function SettingsApp() {
               </div>
             </main>
           </div>
-          <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-            {announcement}
-          </div>
+          <div ref={liveRegion} role="status" aria-live="polite" aria-atomic="true" className="sr-only" />
         </div>
       </AnnounceContext>
     </MaintenanceContext>

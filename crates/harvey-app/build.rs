@@ -12,7 +12,17 @@ const PLACEHOLDER_PAGE: &str = "<!doctype html><html lang=\"fr\"><head><meta cha
 </title></head><body><p>UI not built: run <code>bun run --cwd ui build --mode e2e</code>, then rebuild the e2e app.</p></body>\
 </html>\n";
 
+/// The menu bar icon: the 2x file, since the tray takes one image and shows it 18 pt high.
+const TRAY_ICON: &str = "../../brand/icon/menubar/harvey-menubarTemplate@2x.png";
+
 fn main() {
+    write_tray_icon();
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
+        && env::var_os("CARGO_FEATURE_FAKE_PLATFORM").is_none()
+    {
+        // The Swift runtime libraries harvey-swift-bridge needs (see its build.rs): without it the app does not start.
+        println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
+    }
     if env::var_os("CARGO_FEATURE_E2E").is_some() {
         configure_e2e();
     }
@@ -21,6 +31,33 @@ fn main() {
             .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),
     )
     .expect("failed to run tauri-build");
+}
+
+/// Writes the menu bar icon as raw RGBA pixels to `OUT_DIR/tray-icon.rgba` (`src/tray/mod.rs` embeds it). The brand file
+/// is grey + alpha, which `tauri::include_image!` refuses.
+fn write_tray_icon() {
+    println!("cargo:rerun-if-changed={TRAY_ICON}");
+    let file = fs::File::open(TRAY_ICON).expect("cannot open the menu bar icon");
+    let mut reader = png::Decoder::new(std::io::BufReader::new(file))
+        .read_info()
+        .expect("the menu bar icon is not a PNG");
+    let mut pixels = vec![0; reader.output_buffer_size().expect("icon size")];
+    let info = reader
+        .next_frame(&mut pixels)
+        .expect("cannot decode the menu bar icon");
+    assert_eq!(
+        (info.width, info.height, info.color_type, info.bit_depth),
+        (36, 36, png::ColorType::GrayscaleAlpha, png::BitDepth::Eight),
+        "{TRAY_ICON}: expected 36 x 36, 8-bit grey + alpha"
+    );
+    let rgba: Vec<u8> = pixels
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .flat_map(|&[grey, alpha]| [grey, grey, grey, alpha])
+        .collect();
+    let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR")).join("tray-icon.rgba");
+    fs::write(out, rgba).expect("cannot write the menu bar icon");
 }
 
 /// The `e2e` test build: merges `tauri.e2e.conf.json` into the config tauri-build and `generate_context!` read (through

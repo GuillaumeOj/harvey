@@ -21,11 +21,15 @@ pub mod error;
 pub mod events;
 pub mod filevault;
 pub mod focus_fullscreen;
+pub mod login_item;
+pub mod main_window;
 pub mod menu;
 pub mod navigation;
+pub mod on_quit;
 pub mod quit;
 pub mod settings_window;
 pub mod startup;
+pub mod tray;
 
 pub use commands::BuildChannel;
 pub use error::AppError;
@@ -85,10 +89,17 @@ pub fn run() {
         .manage(startup)
         .setup(move |app| {
             specta.mount_events(app);
-            app.manage(settings_window::ExitGuard::default());
             app.manage(quit::QuitHold::default());
+            app.manage(on_quit::OnQuitHooks::default());
+            app.manage(main_window::HideAfterFullscreen::default());
             app.manage(focus_fullscreen::FocusFullscreen::default());
+            app.manage(login_item::LoginItems::system(&app.config().identifier));
+            quit::install_terminate_handler(app.handle());
             menu::install(app.handle())?;
+            // Not fatal: the Dock icon still brings the window back.
+            if let Err(e) = tray::install(app.handle()) {
+                tracing::error!(error = %e, "the menu bar icon could not be added");
+            }
             if let Some((data_dir, local_dir)) = data_dir {
                 spawn_boot(app.handle().clone(), data_dir, local_dir);
             }
@@ -101,94 +112,17 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// Closing the settings window never quits (spec decision 13), a Dock click brings `main` back, and a user-initiated
-/// quit waits for the windows to flush their editors ([`quit::QuitHold`]).
+/// No window left does not quit ([`quit::keeps_running`]), and a Dock click brings `main` back.
 fn on_run_event(app: &AppHandle, event: RunEvent) {
     match event {
         RunEvent::ExitRequested { code, api, .. }
-            if app
-                .state::<settings_window::ExitGuard>()
-                .prevents_exit(code) =>
+            if quit::keeps_running(code, app.state::<Startup>().has_failed()) =>
         {
             api.prevent_exit();
         }
-        // An explicit code (`app_quit`, the hold's own `exit(0)`) exits at once.
-        RunEvent::ExitRequested {
-            code: None, api, ..
-        } => {
-            let windows = app.webview_windows().into_keys();
-            match app.state::<quit::QuitHold>().request(windows) {
-                quit::QuitDecision::Hold { token } => {
-                    api.prevent_exit();
-                    hold_quit(app, token);
-                }
-                quit::QuitDecision::Exit => {}
-            }
-        }
         #[cfg(target_os = "macos")]
-        RunEvent::Reopen { .. } => {
-            if let Err(e) = show_main_window(app) {
-                tracing::warn!(error = %e, "the main window could not be shown again");
-            }
-        }
+        RunEvent::Reopen { .. } => main_window::show_main_window(app),
         _ => {}
-    }
-}
-
-/// Asks every window to flush, and exits after [`quit::HOLD`] if some never answer.
-fn hold_quit<R: Runtime>(app: &AppHandle<R>, token: u32) {
-    if (quit::QuitRequested { token }).emit(app).is_err() {
-        tracing::warn!("quit_requested could not be emitted");
-    }
-    spawn_hold_timer(app, token);
-}
-
-/// Asks `window` (alone) to flush before it closes, and closes it after [`quit::HOLD`] if it never answers.
-fn hold_close<R: Runtime>(app: &AppHandle<R>, window: &str, token: u32) {
-    if (quit::QuitRequested { token })
-        .emit_to(app, window)
-        .is_err()
-    {
-        tracing::warn!("quit_requested could not be emitted");
-    }
-    spawn_hold_timer(app, token);
-}
-
-fn spawn_hold_timer<R: Runtime>(app: &AppHandle<R>, token: u32) {
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(quit::HOLD).await;
-        if let Some(target) = app.state::<quit::QuitHold>().expired(token) {
-            finish_hold(&app, target);
-        }
-    });
-}
-
-/// The hold is over: exit the app, or destroy the window (a destroy skips `CloseRequested`, so no second hold).
-pub(crate) fn finish_hold<R: Runtime>(app: &AppHandle<R>, target: quit::Target) {
-    match target {
-        quit::Target::App => app.exit(0),
-        quit::Target::Window(label) => {
-            if let Some(window) = app.get_webview_window(&label)
-                && window.destroy().is_err()
-            {
-                tracing::warn!("a window could not be closed after the flush");
-            }
-        }
-    }
-}
-
-/// Brings `main` to the front, building it again if it was closed. Only the macOS Dock click (`RunEvent::Reopen`)
-/// calls it, so it is not compiled elsewhere (an unused function fails clippy on the Linux lint job).
-#[cfg(target_os = "macos")]
-fn show_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    match app.get_webview_window(MAIN_WINDOW) {
-        Some(window) => {
-            window.unminimize()?;
-            window.show()?;
-            window.set_focus()
-        }
-        None => create_main_window(app),
     }
 }
 
@@ -219,7 +153,8 @@ fn prepare_startup() -> (Startup, Option<(DataDir, LocalDir)>) {
 }
 
 /// Runs [`startup::boot`] on the Tauri async runtime and stores its result in the managed [`Startup`]. A panic in
-/// the sequence is stored as `Internal`, so `app_ready` never waits forever.
+/// the sequence is stored as `Internal`, so `app_ready` never waits forever. Then, once per Mac, Harvey is set to open
+/// at login ([`login_item::LoginItems::register_by_default`]); nothing waits for that.
 fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
     tauri::async_runtime::spawn(async move {
         let emitter = app.clone();
@@ -244,6 +179,12 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
         // Warms the FileVault cache, so the first-run window's `onboarding_state` does not wait for `fdesetup`.
         if let Ok(state) = startup.services().await {
             state.filevault().status().await;
+            // After it, not before: the first-run window waits for the FileVault status, nothing waits for this.
+            app.state::<login_item::LoginItems>()
+                .register_by_default(state.settings(), &state.ctx())
+                .await;
+        } else {
+            main_window::show_startup_error(&app);
         }
     });
 }
@@ -295,6 +236,7 @@ fn watch_fullscreen<R: Runtime>(app: &AppHandle<R>) {
         {
             tracing::warn!("focus_fullscreen_changed could not be emitted");
         }
+        main_window::on_fullscreen_settled(&window, fullscreen);
     });
 }
 
@@ -309,17 +251,11 @@ fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .ok_or(tauri::Error::WindowNotFound)?
         .clone();
     let window = guarded_window(app, &config)?.build()?;
-    // The close button destroys the window (the app may keep running for the settings window): flush the editors
-    // first, like a quit.
     let handle = app.clone();
     window.on_window_event(move |event| match event {
         tauri::WindowEvent::CloseRequested { api, .. } => {
-            if let quit::QuitDecision::Hold { token } =
-                handle.state::<quit::QuitHold>().request_close(MAIN_WINDOW)
-            {
-                api.prevent_close();
-                hold_close(&handle, MAIN_WINDOW, token);
-            }
+            api.prevent_close();
+            main_window::on_close(&handle);
         }
         tauri::WindowEvent::Resized(_) => watch_fullscreen(&handle),
         tauri::WindowEvent::Destroyed => handle

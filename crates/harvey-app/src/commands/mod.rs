@@ -5,6 +5,7 @@ mod alias;
 mod app;
 mod dashboard;
 mod firm_profile;
+mod login_item;
 mod mention;
 mod names;
 mod onboarding;
@@ -60,7 +61,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 window::window_focus_fullscreen,
                 onboarding::onboarding_state,
                 onboarding::onboarding_complete_step,
-                onboarding::onboarding_dismiss_reminder
+                onboarding::onboarding_dismiss_reminder,
+                login_item::login_item_status,
+                login_item::login_item_set,
+                login_item::login_item_open_settings
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -267,6 +271,22 @@ mod tests {
             "export type DashboardCards = ",
             "export type DashboardSection = ",
             "export type Welcome = ",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_login_item_commands_and_status() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "loginItemStatus: ",
+            "loginItemSet: (enabled: boolean",
+            "loginItemOpenSettings: ",
+            "export type LoginItemStatus = ",
+            "\"requires_approval\"",
+            "\"unavailable\"",
+            "{ kind: \"login_item_failed\" }",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

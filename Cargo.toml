@@ -23,11 +23,15 @@ specta = { version = "=2.0.0-rc.28", features = ["derive", "function"] }
 specta-typescript = "=0.0.15"
 # Applies serde attributes to the specta types (harvey-core's `document.ts` export test). Same release tauri-specta uses.
 specta-serde = "=0.0.15"
-tauri = { version = "=2.12.7", features = ["macos-private-api"] }
+tauri = { version = "=2.12.7", features = ["macos-private-api", "tray-icon"] }
 tauri-build = "=2.7.6"
+# Decodes the menu bar icon in harvey-app's build script. Same release tray-icon uses.
+png = "=0.18.1"
 tauri-specta = "=2.0.0-rc.29"
 # e2e test build only (harvey-app feature `e2e`, ADR-005): embedded W3C WebDriver server. Exact pin.
 tauri-plugin-wdio-webdriver = "=1.5.1"
+# Builds and links the Swift package of harvey-swift-bridge (build script, macOS only). Same release tauri uses.
+swift-rs = { version = "=1.0.9", default-features = false, features = ["build"] }
 # FFI (harvey-ffi). Exact pins.
 uniffi = { version = "=0.33.0" }
 sqlx = { version = "=0.9.1", default-features = false, features = ["sqlite-bundled", "runtime-tokio"] }

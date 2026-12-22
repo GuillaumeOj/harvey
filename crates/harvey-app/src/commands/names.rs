@@ -30,4 +30,7 @@ pub const COMMANDS: &[&str] = &[
     "onboarding_state",
     "onboarding_complete_step",
     "onboarding_dismiss_reminder",
+    "login_item_status",
+    "login_item_set",
+    "login_item_open_settings",
 ];

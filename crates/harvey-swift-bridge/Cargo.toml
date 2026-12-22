@@ -10,3 +10,7 @@ workspace = true
 
 [features]
 fake-platform = []
+
+# macOS hosts only: Linux never compiles it. The crate itself needs nothing at run time (plain `extern "C"`).
+[target.'cfg(target_os = "macos")'.build-dependencies]
+swift-rs = { workspace = true }

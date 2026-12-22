@@ -11,7 +11,7 @@ See `SPEC.md` §6.3, §6.4, §12.1 and §12.2 for the rationale.
 | `harvey-calendar` | lib | `CalendarProvider` trait, EventKit actor (macOS) and a fake. |
 | `harvey-backup` | lib | Snapshot, encryption, retention, restore. Owns `KeyStore` (Keychain on macOS, and a fake). |
 | `harvey-ffi` | lib + staticlib | UniFFI surface for the widget (timer only). |
-| `harvey-swift-bridge` | lib | swift-rs bridge for the app (WidgetCenter, SMAppService). Only `harvey-app` may depend on it. |
+| `harvey-swift-bridge` | lib | swift-rs bridge for the app (SMAppService; WidgetCenter later). Swift package in `swift/`. Only `harvey-app` may depend on it. |
 | `harvey-mcp` | bin | MCP server over stdio. `main` writes nothing but protocol messages to stdout. |
 | `harvey-bench` | bin | Dataset seeder and performance harness. |
 | `harvey-app` | bin + lib | Tauri 2 shell: windows, typed commands, capabilities, §6.10 hardening. Thin adapters over `harvey-core`. |
@@ -46,6 +46,11 @@ mod fake; // fake implementation
 
 macOS code is gated by `target_os`, never by the feature alone, so `--all-features` on Linux pulls
 none of it. Other crates forward the feature to their workspace dependencies. Linux CI builds with the fakes.
+
+`harvey-swift-bridge/build.rs` follows the same condition: only the real macOS build runs `swift build` (through
+`swift-rs`) and links the package under `swift/`. Linux and `fake-platform` builds never invoke Swift. The C ABI
+(`@_cdecl`) carries integers and one function pointer, so the package has no dependency; it targets `swift-tools-version: 6.0` because CI
+builds it on `macos-15` (Swift 6.1).
 
 `unsafe_code` is `deny` workspace-wide; FFI crates opt out with a crate-level `#![allow(unsafe_code)]` and a reason.
 
@@ -252,7 +257,7 @@ capability file, regenerate the bindings.
 
 `src/error.rs`, one enum for every command, tagged on `kind` (snake_case): `not_found`, `validation { field, key }`,
 `conflict { key }`, `permission_denied { resource }`, `calendar_unavailable`, `maintenance`, `schema_mismatch`,
-`migration_failed`, `storage`, `internal`.
+`migration_failed`, `storage`, `login_item_failed`, `internal`.
 
 - `field`, `key` and `resource` are identifiers (`"siren"`, `"validation.siren.invalid"`, `"calendar"`), never user
   values, personal-data ids, paths or SQL (NFR-02). The payload fields are an `Ident` newtype with a private field, so only the `&'static str` constructors can build one.
@@ -278,6 +283,52 @@ capability file, regenerate the bindings.
 
 Commands reach the services through `Startup::services().await?`, which waits for the result: no command reads a
 half-initialised state. `app_ready` returns the same result to the UI, which shows a loading state until then.
+
+After a successful boot, the same task registers Harvey as a login item, once per Mac (below). Nothing waits for it.
+
+### Login item
+
+`src/login_item.rs` (#47). The managed `LoginItems` holds an `Arc<dyn LoginItem>` (`BridgeLoginItem` over
+`harvey-swift-bridge`, a scriptable fake in the tests) and runs every call on `spawn_blocking`: SMAppService is never
+called on the main thread. Three commands, settings window only: `login_item_status`, `login_item_set(enabled)`,
+`login_item_open_settings`.
+
+- **Availability**: only the production build (`BuildChannel::Release`) whose bundle is in `/Applications`. Otherwise
+  the status is `unavailable`, `login_item_set` does nothing and the first-launch default is left for later.
+- `requires_approval` is a status, never an error. After an SMAppService error the status decides: already as wanted
+  is a success, anything else is `login_item_failed`. Only the numeric `NSError` code is logged.
+- **First launch**: the device-local internal setting `startup.login_item_defaulted` is set, then the app registers.
+  The flag is written first: if it cannot be saved nothing is registered, so turning it off is not undone. Known
+  limit: a corrupt `local.json` reads as empty, so the flag is lost and the next launch registers again.
+- Tests never register a real login item: on macOS they only read the status.
+
+### Keep running and quit
+
+Harvey runs until the user quits it (FR-151), so queued work and backups happen with no window on screen (#47).
+
+- **Closing `main` hides it** (`src/main_window.rs`), after leaving full screen if needed. Its webview stays alive:
+  `backgroundThrottling` is `disabled`, so it can still save its editors on quit. When startup failed, closing `main` quits.
+  If startup fails while `main` is hidden, it is shown with the error.
+- **`show_main_window`** brings it back: Dock click, menu bar icon, and any app menu item that acts on the page.
+- **Menu bar icon** (`src/tray/`): a native menu made of `menu.rs` entries, run by the one menu handler. #86 extends it.
+- Having no window left never quits (`quit::keeps_running`).
+
+**Quit sequence** (`src/quit.rs`; `QuitHold` is the pure state machine): `quit_requested` asks every window to flush its
+editors (2 s at most), then the on-quit hooks run, then the process ends. The end is reached once only.
+
+| Path | How it enters | How it ends |
+| --- | --- | --- |
+| ⌘Q, « Quitter Harvey » | Rust menu items, `request_quit` | `app.exit(0)` |
+| Dock › Quitter, logout, shutdown | AppKit's `applicationShouldTerminate:`, added to tao's app delegate by `harvey-swift-bridge`; it answers « later » | reply to AppKit, which ends the process |
+| Startup-error screen (`app_quit`, or closing `main`) | `quit_now` | at once, without flush or hooks |
+
+- A second ⌘Q ends at once. A Dock quit or a logout during a ⌘Q joins the sequence instead: a logout must not cut a
+  backup short. Harvey never cancels a logout.
+- **On-quit hooks** (`src/on_quit.rs`): `app.state::<OnQuitHooks>().register(name, timeout, hook)`. They run in
+  registration order, 10 s for all of them together; a timeout or a panic is logged by name and the next one runs. The
+  module doc has the rules for a hook, above all: leave nothing half-written if the process ends. None is registered
+  yet; #63 adds the backup.
+- What needs a real Mac is in the [manual checklist](manual-checklist.md).
 
 ### Change detection
 
