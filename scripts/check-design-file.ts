@@ -9,35 +9,45 @@ const USAGE = "usage: bun scripts/check-design-file.ts <path to a .figcraft file
 
 const DIVIDER_PREFIX = "--- ";
 
-/** The pages in their order. A `--- <Group>` entry is a divider: it opens the group of the pages that follow it. */
-const PAGES: readonly string[] = [
-  "Read me",
-  "--- Foundations",
-  "Brand guide",
-  "App icon",
-  "Components",
-  "UI kit",
-  "--- Main window",
-  "App shell",
-  "Dashboard",
-  "--- Editor",
-  "Editor · Writing",
-  "Editor · Mentions and dates",
-  "Editor · Autosave",
-  "Editor · Focus mode",
-  "--- Settings window",
-  "Settings · Window",
-  "Settings · General",
-  "Settings · Choice lists",
-  "Settings · Startup",
-  "Settings · About",
-  "--- Onboarding",
-  "Onboarding",
-  "--- Drafts and archive",
-  "Low-fi · Editor",
-  "Low-fi · Mentions and dates",
-  "Archive",
+/**
+ * The pages in their order, by group. In the file, a `--- <Group>` divider page opens each named group. On the pages of a
+ * `screen` group, every top-level layer is a section and frames come in light/dark pairs.
+ */
+const GROUPS: readonly { name?: string; screen?: true; pages: readonly string[] }[] = [
+  { pages: ["Read me"] },
+  { name: "Foundations", pages: ["Brand guide", "App icon", "Components", "UI kit"] },
+  { name: "Main window", screen: true, pages: ["App shell", "Dashboard"] },
+  {
+    name: "Editor",
+    screen: true,
+    pages: ["Editor · Writing", "Editor · Mentions and dates", "Editor · Autosave", "Editor · Focus mode"],
+  },
+  {
+    name: "Settings window",
+    screen: true,
+    pages: [
+      "Settings · Window",
+      "Settings · General",
+      "Settings · Choice lists",
+      "Settings · Startup",
+      "Settings · About",
+    ],
+  },
+  { name: "Onboarding", screen: true, pages: ["Onboarding"] },
+  { name: "Drafts and archive", pages: ["Low-fi · Editor", "Low-fi · Mentions and dates", "Archive"] },
 ];
+
+const PAGES: readonly string[] = GROUPS.flatMap(({ name, pages }) =>
+  name ? [`${DIVIDER_PREFIX}${name}`, ...pages] : pages,
+);
+const SCREEN_GROUPS: ReadonlySet<string> = new Set(
+  GROUPS.flatMap(({ name, screen }) => (screen && name ? [name] : [])),
+);
+/** The pages of the screen groups, and UI kit, which follows the same rules. */
+const SCREEN_PAGES: ReadonlySet<string> = new Set([
+  "UI kit",
+  ...GROUPS.flatMap(({ screen, pages }) => (screen ? pages : [])),
+]);
 
 const COMPONENTS_PAGE = "Components";
 
@@ -56,10 +66,6 @@ const SECTIONS: Readonly<Record<string, readonly string[]>> = {
   Editor: ["Editor /", "Chip /"],
   Onboarding: ["Onboarding /"],
 };
-
-/** Screen pages, where every top-level layer is a section and frames come in light/dark pairs. */
-const SCREEN_GROUPS: readonly string[] = ["Main window", "Editor", "Settings window", "Onboarding"];
-const SCREEN_PAGES: readonly string[] = ["UI kit"];
 
 export interface Layer {
   id: number;
@@ -109,28 +115,18 @@ export interface Result {
   stderr: string;
 }
 
-type Report = (rule: Rule, page: string, layer: Layer | string, message: string) => void;
+type Report = (rule: Rule, page: string, layer: { name: string; id?: number }, message: string) => void;
 
 interface Page {
   layer: Layer;
-  group: string | undefined;
+  screen: boolean;
 }
 
-const childrenOf = (doc: Doc, layer: Layer): Layer[] =>
-  (layer.children ?? []).flatMap((id) => {
-    const child = doc.nodes[id];
-    return child ? [child] : [];
-  });
+const childrenOf = (doc: Doc, layer: Layer): Layer[] => (layer.children ?? []).flatMap((id) => doc.nodes[id] ?? []);
 
 const isMaster = (layer: Layer): boolean => layer.type === "component" || layer.type === "componentSet";
 
 const isDivider = (page: Layer): boolean => page.name.startsWith("-") && !page.children?.length;
-
-/** Group of a known page, from the list (not from the file, where the page may be misplaced). */
-function listedGroup(name: string): string | undefined {
-  const before = PAGES.slice(0, PAGES.indexOf(name) + 1);
-  return before.findLast((entry) => entry.startsWith(DIVIDER_PREFIX))?.slice(DIVIDER_PREFIX.length);
-}
 
 /** A longest increasing subsequence of distinct `values`: the listed pages that are already in order. */
 function longestIncreasing(values: readonly number[]): Set<number> {
@@ -148,12 +144,14 @@ function longestIncreasing(values: readonly number[]): Set<number> {
   return new Set(best);
 }
 
-/** Page rules. Returns each page with its group: the listed one, or for an unknown page the divider above it. */
+/**
+ * Page rules. Returns each page and whether it is a screen page: by the list for a known page (it may be misplaced in the
+ * file), by the divider above it for an unknown one.
+ */
 function checkPages(doc: Doc, report: Report): Page[] {
   const pages: Page[] = [];
-  const seen = new Set<string>();
-  /** The first occurrence of each listed page, in the order of the file. */
-  const listed: { layer: Layer; index: number }[] = [];
+  /** The first occurrence of each listed page, by its place in the list, in the order of the file. */
+  const listed = new Map<number, Layer>();
   let group: string | undefined;
   for (const id of doc.pages) {
     const layer = doc.nodes[id];
@@ -161,34 +159,34 @@ function checkPages(doc: Doc, report: Report): Page[] {
     const { name } = layer;
     const index = PAGES.indexOf(name);
     const divider = isDivider(layer);
+    const listedDivider = index !== -1 && name.startsWith(DIVIDER_PREFIX);
     // A listed divider opens its group even with layers on it, which is reported below.
-    if (divider || (index !== -1 && name.startsWith(DIVIDER_PREFIX))) group = name.replace(/^-+\s*/, "");
+    if (divider || listedDivider) group = name.replace(/^-+\s*/, "");
     if (/#\d+/.test(name)) report("page-name", name, layer, "the name holds an issue number");
 
     if (index === -1) {
       report("page-unknown", name, layer, "not in the page list: add it there and to docs/design-file.md");
       if (!divider && group === undefined) report("page-order", name, layer, "not inside a group");
-      pages.push({ layer, group });
+      pages.push({ layer, screen: SCREEN_GROUPS.has(group ?? "") });
       continue;
     }
-    pages.push({ layer, group: name.startsWith(DIVIDER_PREFIX) ? undefined : listedGroup(name) });
-    if (seen.has(name)) {
+    pages.push({ layer, screen: SCREEN_PAGES.has(name) });
+    if (listed.has(index)) {
       report("page-order", name, layer, "present more than once");
       continue;
     }
-    seen.add(name);
-    if (name.startsWith(DIVIDER_PREFIX) && !divider) report("page-order", name, layer, "a divider must be empty");
-    listed.push({ layer, index });
+    if (listedDivider && !divider) report("page-order", name, layer, "a divider must be empty");
+    listed.set(index, layer);
   }
   // One moved page is one problem, not one for every page it jumped over.
-  const ordered = longestIncreasing(listed.map(({ index }) => index));
-  for (const { layer, index } of listed) {
+  const ordered = longestIncreasing([...listed.keys()]);
+  for (const [index, layer] of listed) {
     if (ordered.has(index)) continue;
     const place = index === 0 ? "it must be the first page" : `it goes after "${PAGES[index - 1]}"`;
     report("page-order", layer.name, layer, `out of order: ${place}`);
   }
-  for (const name of PAGES) {
-    if (!seen.has(name)) report("page-order", name, name, "missing");
+  for (const [index, name] of PAGES.entries()) {
+    if (!listed.has(index)) report("page-order", name, { name }, "missing");
   }
   return pages;
 }
@@ -199,20 +197,22 @@ function expectedSection(name: string): string | undefined {
   return Object.keys(SECTIONS).find((section) => SECTIONS[section]?.some(matches));
 }
 
+/** What is wrong with the place of a master, given the sections around it. */
+function masterProblem(page: string, master: string, sections: readonly string[]): [Rule, string] | undefined {
+  if (page !== COMPONENTS_PAGE) return ["master-place", `a master must be on the ${COMPONENTS_PAGE} page`];
+  const expected = expectedSection(master);
+  if (expected === undefined) return ["master-section", "unknown name prefix"];
+  if (!sections.includes(expected)) return ["master-section", `belongs in the section "${expected}"`];
+  return undefined;
+}
+
 /** Master and instance rules, over every layer of a page. */
 function checkLinks(doc: Doc, page: Layer, reachable: Set<number>, report: Report): void {
   const visit = (layer: Layer, parent: Layer, sections: readonly string[]): void => {
     // The variants of a set go where the set goes: only the set is reported.
     if (isMaster(layer) && parent.type !== "componentSet") {
-      if (page.name !== COMPONENTS_PAGE) {
-        report("master-place", page.name, layer, `a master must be on the ${COMPONENTS_PAGE} page`);
-      } else {
-        const expected = expectedSection(layer.name);
-        if (expected === undefined) report("master-section", page.name, layer, "unknown name prefix");
-        else if (!sections.includes(expected)) {
-          report("master-section", page.name, layer, `belongs in the section "${expected}"`);
-        }
-      }
+      const problem = masterProblem(page.name, layer.name, sections);
+      if (problem) report(problem[0], page.name, layer, problem[1]);
     }
     if (layer.type === "instance") {
       const master = layer.component;
@@ -296,15 +296,12 @@ function reachableIds(doc: Doc): Set<number> {
 export function check(doc: Doc): Problem[] {
   const problems: Problem[] = [];
   const report: Report = (rule, page, layer, message) => {
-    const name = typeof layer === "string" ? layer : layer.name;
-    const id = typeof layer === "string" ? undefined : layer.id;
     const level = WARNINGS.has(rule) ? "warning" : "error";
-    problems.push({ level, rule, page, layer: name, id, message });
+    problems.push({ level, rule, page, layer: layer.name, id: layer.id, message });
   };
   const pages = checkPages(doc, report);
   const reachable = reachableIds(doc);
-  for (const { layer: page, group } of pages) {
-    const screen = SCREEN_PAGES.includes(page.name) || (group !== undefined && SCREEN_GROUPS.includes(group));
+  for (const { layer: page, screen } of pages) {
     const top = childrenOf(doc, page);
     checkLinks(doc, page, reachable, report);
     if (screen) {
