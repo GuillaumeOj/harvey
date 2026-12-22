@@ -26,6 +26,7 @@ const PAGES = [
   "Settings · Window",
   "Settings · General",
   "Settings · Choice lists",
+  "Settings · Backup",
   "Settings · Startup",
   "Settings · About",
   "--- Onboarding",
