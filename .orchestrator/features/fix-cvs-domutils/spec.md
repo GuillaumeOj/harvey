@@ -21,8 +21,11 @@ ignored.
 
 - **Where it comes from**: only `e2e` -> `webdriverio` 10.2.0 -> `cheerio` 1.2.0, directly and through `cheerio-select`,
   `css-select` and `htmlparser2`. It is a dev dependency of the test harness and is not shipped in the app.
-- **Exposure**: `webdriverio` loads `cheerio` in one place, on demand, for `getHTML()`. No file in the repository calls
-  `getHTML()` or imports `cheerio`, `htmlparser2` or `domutils`.
+- **Exposure**: `webdriverio` loads `cheerio` in one place, on demand, inside `getHTML()` and only on a WebDriver BiDi
+  session. No file in the repository calls `getHTML()`, but `webdriverio` does so itself to describe an element that did
+  not become interactable. Our embedded server (`tauri-plugin-wdio-webdriver` 1.5.1) returns no `webSocketUrl`, so the
+  session is never BiDi and `cheerio` is never loaded. (Corrected after approval: the approved text missed the internal
+  call. The conclusion is unchanged.)
 - **No upgrade available**: `webdriverio` 10.2.0 and `cheerio` 1.2.0 are the latest releases, and `cheerio` requires
   `domutils ^3.2.2`.
 - **An override breaks `cheerio`**: `deps-exact` accepts an exact override, so `"domutils": "4.1.2"` was tried in a
@@ -31,7 +34,8 @@ ignored.
 
 ## Decision
 
-Add six time-boxed entries to `osv-scanner.toml`, as `docs/dependencies.md` prescribes when there is no usable fix.
+Add six time-boxed entries to `osv-scanner.toml`. `docs/dependencies.md` allows this when no fixed version exists; here
+4.1.0 exists but `cheerio` cannot use it, the same case as the existing `css-what` and `parse5` entries.
 
 - One `[[IgnoredVulns]]` per advisory, at the end of the `# --- bun.lock ---` section.
 - `ignoreUntil = 2027-03-21`: within the 90-day cap, and the same date as the `parse5` entry, which waits for the same
