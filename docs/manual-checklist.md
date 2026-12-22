@@ -22,7 +22,9 @@ unavailable elsewhere), on macOS 14 and on the latest macOS.
 - [ ] Close the main window (red button, then ⌘W): it disappears at once, the icon and the Dock icon stay.
 - [ ] A Dock click and « Ouvrir Harvey » each bring it back as it was (page, text being typed).
 - [ ] With the main window hidden, ⌘N, ⌘K and ⌘T show it and act.
-- [ ] Close it in full screen: Harvey leaves full screen, then hides. No black Space is left.
+- [ ] Close it in full screen: Harvey leaves full screen, then hides. No black Space is left. The same with ⌘W
+  pressed twice in a row.
+- [ ] Hide Harvey with ⌘H, then « Ouvrir Harvey » in the menu bar menu: the window comes back in front.
 - [ ] Close Réglages with the main window hidden: Harvey keeps running.
 - [ ] Startup failure (for example a database from a newer version) with Réglages open: closing the main window quits, and
   Harvey can be launched again.
