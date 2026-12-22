@@ -132,19 +132,37 @@ function listedGroup(name: string): string | undefined {
   return before.findLast((entry) => entry.startsWith(DIVIDER_PREFIX))?.slice(DIVIDER_PREFIX.length);
 }
 
+/** A longest increasing subsequence of distinct `values`: the listed pages that are already in order. */
+function longestIncreasing(values: readonly number[]): Set<number> {
+  const runs: number[][] = [];
+  let best: number[] = [];
+  for (const value of values) {
+    let head: number[] = [];
+    for (const run of runs) {
+      if ((run.at(-1) ?? value) < value && run.length > head.length) head = run;
+    }
+    const run = [...head, value];
+    runs.push(run);
+    if (run.length > best.length) best = run;
+  }
+  return new Set(best);
+}
+
 /** Page rules. Returns each page with its group: the listed one, or for an unknown page the divider above it. */
 function checkPages(doc: Doc, report: Report): Page[] {
   const pages: Page[] = [];
   const seen = new Set<string>();
+  /** The first occurrence of each listed page, in the order of the file. */
+  const listed: { layer: Layer; index: number }[] = [];
   let group: string | undefined;
-  let last = -1;
   for (const id of doc.pages) {
     const layer = doc.nodes[id];
     if (!layer) throw new Error(`page ${id} is not in "nodes"`);
     const { name } = layer;
     const index = PAGES.indexOf(name);
     const divider = isDivider(layer);
-    if (divider) group = name.replace(/^-+\s*/, "");
+    // A listed divider opens its group even with layers on it, which is reported below.
+    if (divider || (index !== -1 && name.startsWith(DIVIDER_PREFIX))) group = name.replace(/^-+\s*/, "");
     if (/#\d+/.test(name)) report("page-name", name, layer, "the name holds an issue number");
 
     if (index === -1) {
@@ -160,8 +178,14 @@ function checkPages(doc: Doc, report: Report): Page[] {
     }
     seen.add(name);
     if (name.startsWith(DIVIDER_PREFIX) && !divider) report("page-order", name, layer, "a divider must be empty");
-    if (index < last) report("page-order", name, layer, `must come before "${PAGES[last]}"`);
-    else last = index;
+    listed.push({ layer, index });
+  }
+  // One moved page is one problem, not one for every page it jumped over.
+  const ordered = longestIncreasing(listed.map(({ index }) => index));
+  for (const { layer, index } of listed) {
+    if (ordered.has(index)) continue;
+    const place = index === 0 ? "it must be the first page" : `it goes after "${PAGES[index - 1]}"`;
+    report("page-order", layer.name, layer, `out of order: ${place}`);
   }
   for (const name of PAGES) {
     if (!seen.has(name)) report("page-order", name, name, "missing");
@@ -177,7 +201,7 @@ function expectedSection(name: string): string | undefined {
 
 /** Master and instance rules, over every layer of a page. */
 function checkLinks(doc: Doc, page: Layer, reachable: Set<number>, report: Report): void {
-  const visit = (layer: Layer, parent: Layer, section: string | undefined): void => {
+  const visit = (layer: Layer, parent: Layer, sections: readonly string[]): void => {
     // The variants of a set go where the set goes: only the set is reported.
     if (isMaster(layer) && parent.type !== "componentSet") {
       if (page.name !== COMPONENTS_PAGE) {
@@ -185,7 +209,7 @@ function checkLinks(doc: Doc, page: Layer, reachable: Set<number>, report: Repor
       } else {
         const expected = expectedSection(layer.name);
         if (expected === undefined) report("master-section", page.name, layer, "unknown name prefix");
-        else if (section !== expected) {
+        else if (!sections.includes(expected)) {
           report("master-section", page.name, layer, `belongs in the section "${expected}"`);
         }
       }
@@ -196,10 +220,10 @@ function checkLinks(doc: Doc, page: Layer, reachable: Set<number>, report: Repor
         report("instance-link", page.name, layer, `its master (${master ?? "none"}) is not a component of the file`);
       }
     }
-    const inside = layer.type === "section" ? layer.name : section;
+    const inside = layer.type === "section" ? [...sections, layer.name] : sections;
     for (const child of childrenOf(doc, layer)) visit(child, layer, inside);
   };
-  for (const child of childrenOf(doc, page)) visit(child, page, undefined);
+  for (const child of childrenOf(doc, page)) visit(child, page, []);
 }
 
 interface Box {
@@ -310,8 +334,11 @@ async function readDocument(path: string): Promise<Doc> {
   return doc as Doc;
 }
 
-/** Names may hold line breaks: one problem stays on one line. */
-const oneLine = (text: string): string => text.replace(/\s*[\r\n\u2028\u2029]+\s*/g, " ");
+/**
+ * Names come from a shared file and may hold line breaks or terminal escape sequences: one problem stays on one line,
+ * and no control character reaches the terminal.
+ */
+const oneLine = (text: string): string => text.replace(/\s*[\r\n\u2028\u2029]+\s*/g, " ").replace(/\p{Cc}/gu, "\uFFFD");
 
 function format({ level, rule, page, layer, id, message }: Problem): string {
   return oneLine(`${level}  ${rule}  ${page} › ${layer} (${id ?? "-"})  ${message}`);

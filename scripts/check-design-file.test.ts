@@ -91,6 +91,11 @@ describe("page rules", () => {
     expect(problems).toEqual(["error page-order Read me › Read me"]);
   });
 
+  test("page-order: a page moved to the front is the only one reported", () => {
+    const problems = found(({ doc }) => doc.pages.unshift(doc.pages.pop() as number));
+    expect(problems).toEqual(["error page-order Archive › Archive"]);
+  });
+
   test("page-order: a page present twice", () => {
     expect(found(({ doc, add }) => doc.pages.push(add("page", "Archive").id))).toEqual([
       "error page-order Archive › Archive",
@@ -100,6 +105,20 @@ describe("page rules", () => {
   test("page-order: a divider with layers", () => {
     expect(found(({ box, page }) => box("frame", "Note", page("--- Editor"), 0))).toEqual([
       "error page-order --- Editor › --- Editor",
+    ]);
+  });
+
+  test("page-order: a divider with layers still opens its group", () => {
+    const problems = found(({ doc, add, box, page }) => {
+      box("frame", "Note", page("--- Main window"), 0);
+      const links = add("page", "Links");
+      box("frame", "Loose", links, 0);
+      doc.pages.splice(7, 0, links.id);
+    });
+    expect(problems).toEqual([
+      "error page-order --- Main window › --- Main window",
+      "warning page-unknown Links › Links",
+      "error loose-frame Links › Loose",
     ]);
   });
 
@@ -137,6 +156,14 @@ describe("master and instance rules", () => {
     expect(found(({ box, controls }) => box("component", "Icon / users", controls, 200))).toEqual([
       "error master-section Components › Icon / users",
     ]);
+  });
+
+  test("master-section: a sub-section of the right section is fine", () => {
+    const problems = found(({ box, controls }) => {
+      const inner = box("section", "Radios", controls, 200);
+      box("component", "Radio / Large", inner, 0);
+    });
+    expect(problems).toEqual([]);
   });
 
   test("master-section: an unknown prefix", () => {
@@ -297,6 +324,14 @@ describe("command line", () => {
       "",
     ]);
     expect(code).toBe(1);
+  });
+
+  test("control characters of a name do not reach the terminal", () => {
+    const { doc, box, page } = build();
+    box("frame", "a\u001b[2Kb", page("UI kit"), 0);
+    const { stdout } = cli(figcraft("escape.figcraft", doc));
+    expect(stdout).toContain("UI kit › a\uFFFD[2Kb (");
+    expect(stdout).not.toContain("\u001b");
   });
 
   test("a long report is not cut when piped", () => {
