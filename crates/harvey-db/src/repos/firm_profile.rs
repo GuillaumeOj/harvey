@@ -1,8 +1,6 @@
 //! SQL of the `firm_profile` singleton (#43). The rules live in `harvey_core::settings`; these functions only read and
 //! write the row `firm`, inside the caller's transaction.
 
-use std::fmt;
-
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 
@@ -38,13 +36,7 @@ pub struct FirmProfileRow {
     pub updated_by: UserId,
 }
 
-impl fmt::Debug for FirmProfileRow {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("FirmProfileRow")
-            .field("id", &self.id)
-            .finish_non_exhaustive()
-    }
-}
+redacted_debug!(FirmProfileRow { id });
 
 impl FirmProfileRow {
     fn from_row(row: &SqliteRow) -> Result<Self, DbError> {

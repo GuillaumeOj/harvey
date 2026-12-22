@@ -195,22 +195,18 @@ fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &PersonQuery) {
         return;
     }
     sql.push(" AND (");
-    if !words.is_empty() {
-        sql.push("(");
-        for (i, word) in words.iter().enumerate() {
-            if i > 0 {
-                sql.push(" AND ");
-            }
-            sql.push("(instr(p.search_name, ")
-                .push_bind((*word).clone())
-                .push(
-                    ") > 0 OR EXISTS (SELECT 1 FROM contact_point AS c WHERE c.person_id = p.id \
-                     AND +c.kind = 'email' AND instr(c.value_key, ",
-                )
-                .push_bind((*word).clone())
-                .push(") > 0))");
+    for (i, word) in words.iter().enumerate() {
+        if i > 0 {
+            sql.push(" AND ");
         }
-        sql.push(")");
+        sql.push("(instr(p.search_name, ")
+            .push_bind((*word).clone())
+            .push(
+                ") > 0 OR EXISTS (SELECT 1 FROM contact_point AS c WHERE c.person_id = p.id \
+                 AND +c.kind = 'email' AND instr(c.value_key, ",
+            )
+            .push_bind((*word).clone())
+            .push(") > 0))");
     }
     if let Some(digits) = phone {
         if !words.is_empty() {
@@ -358,13 +354,12 @@ mod tests {
     #[tokio::test]
     async fn search_reads_only_the_points_of_each_person() {
         let mut conn = SqliteConnection::connect("sqlite::memory:").await.unwrap();
-        sqlx::raw_sql(concat!(
-            "CREATE TABLE user (id TEXT PRIMARY KEY);",
-            include_str!("../../migrations/0004_contacts.sql")
-        ))
-        .execute(&mut conn)
-        .await
-        .unwrap();
+        for migration in crate::MIGRATIONS {
+            sqlx::raw_sql(migration.sql)
+                .execute(&mut conn)
+                .await
+                .unwrap();
+        }
         let query = PersonQuery {
             words: vec!["a".into()],
             phone_digits: Some("123".into()),
@@ -374,21 +369,26 @@ mod tests {
             offset: 0,
             limit: 100,
         };
-        let mut sql =
-            QueryBuilder::<Sqlite>::new("EXPLAIN QUERY PLAN SELECT count(*) FROM person AS p");
-        push_filter(&mut sql, &query);
-        let plan: Vec<String> = sql
-            .build()
-            .fetch_all(&mut conn)
-            .await
-            .unwrap()
-            .iter()
-            .map(|row| row.get("detail"))
-            .collect();
-        let by_person = plan
-            .iter()
-            .filter(|line| line.contains("ix_contact_point_person_id_position (person_id=?)"))
-            .count();
-        assert_eq!(by_person, 2, "{plan:?}");
+        // The two search subqueries, then the email and phone of a list row.
+        for columns in ["count(*)", LIST_COLUMNS] {
+            let mut sql = QueryBuilder::<Sqlite>::new(format!(
+                "EXPLAIN QUERY PLAN SELECT {columns} FROM person AS p"
+            ));
+            push_filter(&mut sql, &query);
+            let plan: Vec<String> = sql
+                .build()
+                .fetch_all(&mut conn)
+                .await
+                .unwrap()
+                .iter()
+                .map(|row| row.get("detail"))
+                .collect();
+            let by_person = plan
+                .iter()
+                .filter(|line| line.contains("ix_contact_point_person_id_position (person_id=?)"))
+                .count();
+            let expected = if columns == LIST_COLUMNS { 4 } else { 2 };
+            assert_eq!(by_person, expected, "{plan:?}");
+        }
     }
 }

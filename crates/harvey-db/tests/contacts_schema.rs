@@ -12,21 +12,12 @@ use harvey_db::repos::person::{
 };
 use harvey_db::time::UtcInstant;
 use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
-use sqlx::{AssertSqlSafe, SqliteConnection};
+use sqlx::SqliteConnection;
 
 const T0: &str = "2026-01-01T00:00:00.000Z";
 
 fn at(text: &str) -> UtcInstant {
     text.parse().unwrap()
-}
-
-async fn latest() -> (tempfile::TempDir, SqliteConnection) {
-    let tmp = tempfile::tempdir().unwrap();
-    let db = open_app(tmp.path(), LATEST_SCHEMA_VERSION).await;
-    run(&db, &NoopHooks).await.unwrap();
-    db.close().await;
-    let conn = raw_conn(tmp.path()).await;
-    (tmp, conn)
 }
 
 fn person(last_name: &str, search_name: &str) -> PersonRow {
@@ -101,14 +92,6 @@ async fn add_point(c: &mut SqliteConnection, row: ContactPointRow) -> Id {
     row.id
 }
 
-/// The SQLite message of a refused statement.
-async fn refused(c: &mut SqliteConnection, sql: &str) -> String {
-    match sqlx::query(AssertSqlSafe(sql.to_owned())).execute(c).await {
-        Err(sqlx::Error::Database(e)) => e.message().to_owned(),
-        other => panic!("not refused: {sql}: {other:?}"),
-    }
-}
-
 fn code(result: Result<impl std::fmt::Debug, DbError>) -> i32 {
     match result {
         Err(DbError::Sqlite { code, .. }) => code,
@@ -146,10 +129,10 @@ async fn migrating_from_empty_creates_the_tables_and_indexes() {
         "person",
         "company",
         "contact_point",
-        "ix_person_search_name",
-        "ix_person_created_at",
-        "ix_person_updated_at",
-        "ix_company_search_name",
+        "ix_person_search_name_id",
+        "ix_person_created_at_id",
+        "ix_person_updated_at_id",
+        "ix_company_search_name_id",
         "ux_contact_point_person_id_kind",
         "ux_contact_point_company_id_kind",
         "ix_contact_point_person_id_position",

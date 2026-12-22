@@ -249,7 +249,8 @@ here because `contact_point` references it; its service is #55.
 | `notes_json`, `notes_text` | `TEXT NULL` | Rich text. |
 | `search_name` | `TEXT NOT NULL` | Folded `last_name first_name`. |
 
-Indexes: `ix_person_search_name`, `ix_person_created_at`, `ix_person_updated_at`.
+Indexes: `ix_person_search_name_id`, `ix_person_created_at_id`, `ix_person_updated_at_id`: one per sort, each ending
+on `id` like the list order.
 
 `company` (audit columns and `archived_at` included):
 
@@ -264,7 +265,7 @@ Indexes: `ix_person_search_name`, `ix_person_created_at`, `ix_person_updated_at`
 | `notes_json`, `notes_text` | `TEXT NULL` | Rich text. |
 | `search_name` | `TEXT NOT NULL` | Folded `name`. |
 
-Index: `ix_company_search_name`. No unique index: duplicates are #60.
+Index: `ix_company_search_name_id`. No unique index: duplicates are #60.
 
 `contact_point` (audit columns included):
 

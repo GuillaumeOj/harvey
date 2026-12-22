@@ -30,9 +30,10 @@ CREATE TABLE person (
     CONSTRAINT ck_person_notes_json CHECK (JSON_VALID(notes_json))
 ) STRICT;
 
-CREATE INDEX ix_person_search_name ON person (search_name);
-CREATE INDEX ix_person_created_at ON person (created_at);
-CREATE INDEX ix_person_updated_at ON person (updated_at);
+-- A list ends its order on `id`: with it in the index, a page is read in order, without a sort.
+CREATE INDEX ix_person_search_name_id ON person (search_name, id);
+CREATE INDEX ix_person_created_at_id ON person (created_at, id);
+CREATE INDEX ix_person_updated_at_id ON person (updated_at, id);
 
 CREATE TABLE company (
     id TEXT NOT NULL PRIMARY KEY,
@@ -66,7 +67,7 @@ CREATE TABLE company (
     CONSTRAINT ck_company_notes_json CHECK (JSON_VALID(notes_json))
 ) STRICT;
 
-CREATE INDEX ix_company_search_name ON company (search_name);
+CREATE INDEX ix_company_search_name_id ON company (search_name, id);
 
 CREATE TABLE contact_point (
     id TEXT NOT NULL PRIMARY KEY,

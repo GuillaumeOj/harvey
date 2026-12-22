@@ -32,16 +32,6 @@ fn row(list: &str, label: &str) -> RefValueRow {
     }
 }
 
-/// A database at the latest version, as a writer connection for the test.
-async fn latest() -> (tempfile::TempDir, SqliteConnection) {
-    let tmp = tempfile::tempdir().unwrap();
-    let db = open_app(tmp.path(), LATEST_SCHEMA_VERSION).await;
-    run(&db, &NoopHooks).await.unwrap();
-    db.close().await;
-    let conn = raw_conn(tmp.path()).await;
-    (tmp, conn)
-}
-
 /// The SQLite message of a refused insert.
 async fn refused(c: &mut SqliteConnection, r: &RefValueRow) -> String {
     match repo::insert(c, r).await {
