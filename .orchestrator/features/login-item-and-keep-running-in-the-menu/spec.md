@@ -35,9 +35,11 @@ not depend on the design: the native tray menu's items and labels are fixed belo
    - In full screen, leave full screen first and hide once the transition ends: hiding a full-screen window leaves a
      black Space behind.
    - Set `"backgroundThrottling": "disabled"` on `main` in `tauri.conf.json`: by default macOS 14+ may suspend a
-     hidden webview after a few minutes, and it could then not answer the flush hold on quit.
+     hidden webview after a few minutes, and it could then not answer the flush hold on quit. The dev, e2e and spike
+     overlays replace the whole `windows` array, so they repeat it.
    - Exception: if startup failed (the blocking error screen), closing `main` still quits, as
-     `startup-states.md` says. There are no services, and a hidden instance would keep the app lock.
+     `startup-states.md` says. There are no services, and a hidden instance would keep the app lock. If startup fails
+     while `main` is already hidden (closed during a long migration), show `main` with the error screen.
 3. **Showing the main window.** One `show_main_window(app)` (no longer macOS-only): unminimize, show, focus, and
    rebuild it if it is gone. Called by the Dock click (`RunEvent::Reopen`), the tray « Ouvrir Harvey » item, and
    by the app menu handler before it emits `menu_action` (so ⌘N, ⌘T or ⌘K never act on a hidden window), and
@@ -54,7 +56,8 @@ not depend on the design: the native tray menu's items and labels are fixed belo
      call `terminate:`, and `tao` has no `applicationShouldTerminate:`, so the process exits at once. So: the app
      menu « Quitter Harvey » becomes a Rust item with ⌘Q (not `Native::Quit`), it and the tray item call one
      `request_quit(app)` (hold → hooks → exit), and Dock › Quitter and logout / shutdown need
-     `applicationShouldTerminate:` added to the app delegate without cancelling the logout.
+     `applicationShouldTerminate:` added to the app delegate without cancelling the logout. If it answers
+     « later », these two paths must end by replying to AppKit: `app.exit(0)` only stops the event loop.
    - A second quit request while the hooks run exits at once (same « the user insisted » rule as the flush hold).
    - `app_quit` (the startup-error screen's « Quitter ») keeps exiting at once without hooks: there are no services.
    - No hook is registered by this feature; #63 registers the backup. Tests use test hooks.
@@ -98,7 +101,7 @@ not depend on the design: the native tray menu's items and labels are fixed belo
    `error.login_item_failed`, added to `ui/src/lib/errors.ts` and the catalog).
 10. **First launch registers by default.** After boot, once, off the main thread: if available and the device-local
     internal setting `startup.login_item_defaulted` (new `Device`, Rust-only key in the `internal` block of the
-    registry, default `false`) is `false`, call `register()` and set it to `true` whatever the outcome
+    registry, default `false`) is `false`, set it to `true` first, then call `register()` only if that save worked
     (`requires_approval` is fine; a failure is logged, not retried). A later toggle-off is therefore never undone.
     Device-local because a login item belongs to this Mac and a restore must not change it.
 11. **Démarrage section** (`ui/src/settings/sections/Startup.tsx`, registered for `startup` with
