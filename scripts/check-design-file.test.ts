@@ -364,6 +364,17 @@ describe("command line", () => {
     expect(code).toBe(0);
   });
 
+  test.each([
+    ["missing", undefined],
+    ["damaged", "not a zip"],
+  ])("exit 2 for a %s file, even with a good <name>.zip beside it", (name, content) => {
+    figcraft(`${name}.figcraft.zip`, build().doc);
+    const path = content === undefined ? join(dir, `${name}.figcraft`) : file(`${name}.figcraft`, content);
+    const { code, stdout } = cli(path);
+    expect(stdout).toBe("");
+    expect(code).toBe(2);
+  });
+
   test("exit 2 without an argument", () => {
     const { code, stderr } = cli();
     expect(stderr).toStartWith("usage: ");
