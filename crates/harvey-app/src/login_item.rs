@@ -10,6 +10,8 @@ use std::sync::Arc;
 use harvey_core::settings::{STARTUP_LOGIN_ITEM_DEFAULTED, SettingsService};
 use harvey_core::{CoreError, Ctx};
 use harvey_swift_bridge::login_item as bridge;
+/// A refused register or unregister: the `NSError` code, nothing else (its text may name paths).
+pub use harvey_swift_bridge::login_item::ErrorCode as LoginItemError;
 use serde::Serialize;
 
 use crate::commands::BuildChannel;
@@ -33,12 +35,12 @@ pub enum LoginItemStatus {
 
 impl LoginItemStatus {
     /// Whether the user's choice (`enabled`) is already in place. `RequiresApproval` counts as on: the rest is up to
-    /// the user.
+    /// the user; so does `NotFound` as off, which macOS may report for an item never registered.
     fn satisfies(self, enabled: bool) -> bool {
         match self {
             Self::Enabled | Self::RequiresApproval => enabled,
-            Self::NotRegistered => !enabled,
-            Self::NotFound | Self::Unavailable => false,
+            Self::NotRegistered | Self::NotFound => !enabled,
+            Self::Unavailable => false,
         }
     }
 }
@@ -51,18 +53,6 @@ impl From<bridge::Status> for LoginItemStatus {
             bridge::Status::RequiresApproval => Self::RequiresApproval,
             bridge::Status::NotFound => Self::NotFound,
         }
-    }
-}
-
-/// A refused register or unregister: the `NSError` code, nothing else (its text may name paths).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LoginItemError {
-    pub code: isize,
-}
-
-impl From<bridge::ErrorCode> for LoginItemError {
-    fn from(bridge::ErrorCode(code): bridge::ErrorCode) -> Self {
-        Self { code }
     }
 }
 
@@ -85,11 +75,11 @@ impl LoginItem for BridgeLoginItem {
     }
 
     fn register(&self) -> Result<(), LoginItemError> {
-        bridge::register().map_err(Into::into)
+        bridge::register()
     }
 
     fn unregister(&self) -> Result<(), LoginItemError> {
-        bridge::unregister().map_err(Into::into)
+        bridge::unregister()
     }
 
     fn open_settings(&self) {
@@ -102,9 +92,9 @@ impl LoginItem for BridgeLoginItem {
 pub fn availability(channel: BuildChannel, bundle_path: Option<&Path>) -> bool {
     // `Path::starts_with` compares whole components: `/Applications2` does not match.
     channel == BuildChannel::Release
-        && bundle_path
-            .and_then(|path| path.strip_prefix("/Applications").ok())
-            .is_some_and(|rest| !rest.as_os_str().is_empty())
+        && bundle_path.is_some_and(|path| {
+            path.starts_with("/Applications") && path != Path::new("/Applications")
+        })
 }
 
 /// The `.app` bundle holding `executable` (`<bundle>.app/Contents/MacOS/<name>`), `None` outside a bundle.
@@ -121,8 +111,8 @@ fn current_executable() -> Option<PathBuf> {
     std::env::current_exe().ok()?.canonicalize().ok()
 }
 
-/// The login item as the app uses it (managed state). Cheap to clone.
-#[derive(Debug, Clone)]
+/// The login item as the app uses it (managed state).
+#[derive(Debug)]
 pub struct LoginItems {
     item: Arc<dyn LoginItem>,
     available: bool,
@@ -236,21 +226,15 @@ fn apply(item: &dyn LoginItem, enabled: bool) -> Result<LoginItemStatus, AppErro
         item.unregister()
     };
     let after = item.status();
-    match result {
-        // `register()` also throws on an item already registered or refused by the user in System Settings, and
-        // `unregister()` on one not registered (which macOS may report as not found): the status decides.
-        Err(error)
-            if !(after.satisfies(enabled) || (!enabled && after == LoginItemStatus::NotFound)) =>
-        {
-            tracing::warn!(
-                code = error.code,
-                enabled,
-                "SMAppService refused the login item change"
-            );
-            Err(AppError::LoginItemFailed)
-        }
-        _ => Ok(after),
+    // `register()` also throws on an item already registered or refused by the user in System Settings, and
+    // `unregister()` on one not registered: the status decides.
+    if let Err(LoginItemError(code)) = result
+        && !after.satisfies(enabled)
+    {
+        tracing::warn!(code, enabled, "SMAppService refused the login item change");
+        return Err(AppError::LoginItemFailed);
     }
+    Ok(after)
 }
 
 #[cfg(test)]
@@ -262,10 +246,9 @@ mod tests {
     use harvey_core::settings::{
         DeviceStore, MemoryDeviceStore, REGISTRY, STARTUP_LOGIN_ITEM_DEFAULTED, SettingsService,
     };
-    use harvey_core::{Actor, CoreError, Ctx, Db, SystemClock, UtcInstant};
+    use harvey_core::{Actor, Ctx, Db, SystemClock};
     use harvey_db::{DataDir, DbConfig, LATEST_SCHEMA_VERSION, OpenRole};
     use harvey_swift_bridge::login_item as bridge;
-    use serde_json::{Map, Value};
     use tempfile::TempDir;
 
     use super::{
@@ -304,11 +287,8 @@ mod tests {
             next: Option<LoginItemStatus>,
             error: Option<isize>,
         ) -> Arc<Self> {
-            {
-                let mut script = self.0.lock().unwrap();
-                script.next = next;
-                script.error = error;
-            }
+            self.0.lock().unwrap().next = next;
+            self.0.lock().unwrap().error = error;
             self
         }
 
@@ -325,16 +305,15 @@ mod tests {
             let mut script = self.0.lock().unwrap();
             script.calls.push(call);
             script.threads.push(std::thread::current().id());
-            match script.error {
-                Some(code) => {
-                    script.status = script.next.unwrap_or(script.status);
-                    Err(LoginItemError { code })
-                }
-                None => {
-                    script.status = script.next.unwrap_or(default);
-                    Ok(())
-                }
-            }
+            let unscripted = if script.error.is_some() {
+                script.status
+            } else {
+                default
+            };
+            script.status = script.next.unwrap_or(unscripted);
+            script
+                .error
+                .map_or(Ok(()), |code| Err(LoginItemError(code)))
         }
     }
 
@@ -397,10 +376,6 @@ mod tests {
         ] {
             assert_eq!(LoginItemStatus::from(status), expected);
         }
-        assert_eq!(
-            LoginItemError::from(bridge::ErrorCode(10)),
-            LoginItemError { code: 10 }
-        );
     }
 
     /// Read only: a test must never register a real login item. The test binary is not in a bundle.
@@ -652,23 +627,14 @@ mod tests {
         }
     }
 
-    /// Reads as empty and refuses every write.
-    struct ReadOnlyStore;
-
-    impl DeviceStore for ReadOnlyStore {
-        fn load(&self, _: UtcInstant) -> Result<Map<String, Value>, CoreError> {
-            Ok(Map::new())
-        }
-
-        fn save(&self, _: &Map<String, Value>) -> Result<(), CoreError> {
-            Err(CoreError::Storage)
-        }
-    }
-
     /// Otherwise the next launch would register again, over a toggle-off.
     #[tokio::test]
     async fn nothing_is_registered_when_the_flag_cannot_be_saved() {
-        let env = Env::new(Arc::new(ReadOnlyStore)).await;
+        let store = Arc::new(MemoryDeviceStore::new());
+        let env = Env::new(Arc::clone(&store) as Arc<dyn DeviceStore>).await;
+        // Loads and caches the settings, so only the write fails.
+        assert!(!env.defaulted().await);
+        store.set_failing(true);
         let item = FakeLoginItem::new(LoginItemStatus::NotRegistered);
         env.launch(&available(&item)).await;
         assert!(item.calls().is_empty());
