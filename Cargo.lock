@@ -2014,6 +2014,9 @@ dependencies = [
  "harvey-core",
  "harvey-db",
  "harvey-swift-bridge",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "paste",
  "png",
  "serde",
@@ -2028,6 +2031,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

@@ -93,15 +93,23 @@ impl tauri_specta::Event for MaintenanceChanged {
     const NAME: &'static str = "maintenance-changed";
 }
 
-/// Tells every window that maintenance started (`active`) or ended. The restore engine (#65) calls it; nothing
+/// Tells every window that maintenance started (`active`) or ended, and the main window that a `harvey://` target it
+/// held can now be taken. The restore engine (#65) calls it; nothing
 /// produces the event yet.
 pub fn notify_maintenance<R: tauri::Runtime>(app: &tauri::AppHandle<R>, active: bool) {
+    use tauri::Manager;
     use tauri_specta::Event;
+    let target_waits = app
+        .state::<crate::navigator::Navigator>()
+        .set_maintenance(active);
     if MaintenanceChanged(MaintenanceState { active })
         .emit(app)
         .is_err()
     {
         tracing::warn!(active, "maintenance_changed could not be emitted");
+    }
+    if target_waits {
+        crate::navigator::emit_requested(app);
     }
 }
 
@@ -169,6 +177,7 @@ mod tests {
     #[test]
     fn notify_maintenance_emits_the_new_state() {
         let app = tauri::test::mock_app();
+        tauri::Manager::manage(&app, crate::navigator::Navigator::default());
         tauri_specta::Builder::<tauri::test::MockRuntime>::new()
             .events(tauri_specta::collect_events![MaintenanceChanged])
             .mount_events(&app);

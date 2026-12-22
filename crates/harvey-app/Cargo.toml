@@ -39,10 +39,18 @@ tokio = { workspace = true, features = ["time", "sync", "rt", "macros"] }
 sqlx = { workspace = true }
 tracing = { workspace = true }
 
+# `NSWorkspace.openURL` (src/link_opener.rs). Already in the tree through tao.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { workspace = true, features = ["std"] }
+objc2-app-kit = { workspace = true, features = ["std", "NSWorkspace"] }
+objc2-foundation = { workspace = true, features = ["std", "NSString", "NSURL"] }
+
 [dev-dependencies]
 # `MemoryDeviceStore` for the settings command tests.
 harvey-core = { workspace = true, features = ["migrate", "test-util"] }
 tempfile = { workspace = true }
+# Captures the logs, to test that no URL is in them.
+tracing-subscriber = { workspace = true }
 # `tauri::test::mock_app`, to test the helpers that emit events.
 tauri = { workspace = true, features = ["test"] }
 # Bindings are exported by a test only, never at app start-up.

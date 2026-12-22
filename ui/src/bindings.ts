@@ -94,6 +94,16 @@ export const commands = {
 	loginItemSet: (enabled: boolean, options?: InvokeOptions) => typedError<LoginItemStatus, AppError>(__TAURI_INVOKE("login_item_set", { enabled }, options)),
 	/**  Opens System Settings › Général › Ouverture, where the user approves the login item. */
 	loginItemOpenSettings: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("login_item_open_settings", undefined, options)),
+	/**
+	 *  Opens a link: `harvey://` in the main window, `https`, `mailto` and `tel` in the default macOS app, nothing else.
+	 *  Not `async`, so Tauri runs it on the main thread, which AppKit and the window calls need.
+	 */
+	linkOpen: (url: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("link_open", { url }, options)),
+	/**
+	 *  The page a `harvey://` link asked for, once. `null` when none waits, or during maintenance (it then stays pending).
+	 *  Does not wait for startup.
+	 */
+	navigationTake: (options?: InvokeOptions) => typedError<NavigationTarget | null, AppError>(__TAURI_INVOKE("navigation_take", undefined, options)),
 };
 
 /** Events */
@@ -102,6 +112,7 @@ export const events = {
 	focusFullscreenChanged: makeEvent<FocusFullscreenChanged, FocusFullscreenChanged>("focus-fullscreen-changed"),
 	maintenanceChanged: makeEvent<MaintenanceChanged, MaintenanceChanged>("maintenance-changed"),
 	menuAction: makeEvent<MenuAction, MenuAction>("menu-action"),
+	navigationRequested: makeEvent<NavigationRequested, NavigationRequested>("navigation-requested"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
 	settingsNavigate: makeEvent<SettingsNavigate, SettingsNavigate>("settings-navigate"),
 };
@@ -330,6 +341,17 @@ export type FocusFullscreenState = {
 	transition: boolean,
 };
 
+/**  What a URL may point at. Closed: a new entity is a reviewed change. */
+export type HarveyEntity = 
+/**  A person. */
+"person" | 
+/**  A company. */
+"company" | 
+/**  A client. */
+"client" | 
+/**  A matter. */
+"matter";
+
 /**
  *  A JSON value from the webview. `serde_json::Value` cannot be exported (its numbers include `i64`), and the
  *  service checks the type of each key anyway, so TypeScript sees `unknown`.
@@ -390,6 +412,15 @@ export type MenuActionKind =
 "toggle_sidebar" | 
 /**  ⌘/ */
 "shortcuts_help";
+
+/**  A target may be waiting: call `navigation_take`. No payload; a `null` answer is normal. Emitted to `main` only. */
+export type NavigationRequested = null;
+
+/**  The page to show. The UI owns the routes. */
+export type NavigationTarget = {
+	entity: HarveyEntity,
+	id: string,
+};
 
 /**  What the main window shows. */
 export type OnboardingMode = 

@@ -23,6 +23,8 @@
     "allow-window-focus-fullscreen",
     "allow-onboarding-state",
     "allow-onboarding-complete-step",
-    "allow-onboarding-dismiss-reminder"
+    "allow-onboarding-dismiss-reminder",
+    "allow-link-open",
+    "allow-navigation-take"
   ]
 }
