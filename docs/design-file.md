@@ -41,7 +41,7 @@ A group is a divider: an empty page named `--- <Group>`.
 7. Page, section and layer names are in English. UI copy is in French.
 8. Other people edit the file. Read it again just before saving, save at once, then run the check.
 
-When you add a page, add it to the list above, to the Read me page and to `GROUPS` in `scripts/check-design-file.ts`.
+When you add a page, add it to the list above, to the Read me page, to `GROUPS` in `scripts/check-design-file.ts` and to `PAGES` in `scripts/check-design-file.test.ts` (CI runs that test).
 
 ## Components page
 

@@ -11,6 +11,7 @@ The JSON is edited directly, because the engine re-lays out instances when it sa
 import copy
 import json
 import math
+import os
 import re
 import sys
 import textwrap
@@ -802,7 +803,9 @@ def arrange_components(doc, page):
         if node["type"] not in MASTER_TYPES or layer in listed or doc[node["parent"]]["type"] == "componentSet":
             continue
         section = section_of_prefix(node["name"])
-        if section is None:
+        if doc[node["parent"]]["type"] not in ("page", "section"):
+            doc.report.append(f"master {layer} « {node['name']} » is inside layer {node['parent']}: left there, move it by hand")
+        elif section is None:
             doc.report.append(f"master {layer} « {node['name']} » has an unknown prefix: left where it is")
         elif section == ICONS:
             if node["parent"] != ICONS:
@@ -811,9 +814,6 @@ def arrange_components(doc, page):
         else:
             doc.report.append(f"new master {layer} « {node['name']} » goes in « {names[section]} »")
             rows[section].append([(find_caption(doc, layer), [layer])])
-
-    known = {section for section, _, _ in MASTER_SECTIONS}
-    unknown = [c for c in doc.children(page) if c not in known and c not in EMPTIED_SECTIONS]
 
     if new_icons:
         bottom = max(doc.position(c)[1] + doc[c]["height"] for c in doc.children(ICONS))
@@ -839,6 +839,9 @@ def arrange_components(doc, page):
         if section != ICONS:
             layout_masters(doc, section, name, rows[section])
 
+    # Looked at only now: a new master directly on the page has gone to its section.
+    known = {section for section, _, _ in MASTER_SECTIONS}
+    unknown = [c for c in doc.children(page) if c not in known and c not in EMPTIED_SECTIONS]
     y = 0.0
     for section in [s for s, _, _ in MASTER_SECTIONS] + unknown:
         if section in unknown:
@@ -966,7 +969,7 @@ def main():
     if len(sys.argv) != 3:
         die("usage: reorganise.py <in.figcraft> <out.figcraft>")
     source, target = sys.argv[1:]
-    if source == target:
+    if os.path.exists(target) and os.path.samefile(source, target):
         die("write to a copy, not over the input")
     with zipfile.ZipFile(source) as archive:
         entries = [(info, archive.read(info)) for info in archive.infolist()]
