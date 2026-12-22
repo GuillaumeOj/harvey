@@ -8,9 +8,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use harvey_db::connect::{snapshot_options, user_version};
 use harvey_db::time::{Clock, UtcInstant};
 use harvey_db::{DataDir, DbError};
-use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, SqliteConnection};
 
 use crate::archive::MAX_ENTRY_SIZE;
@@ -142,11 +142,7 @@ async fn copy(live: &Path, out: &Path, cancelled: &Arc<AtomicBool>) -> Result<Li
 async fn inspect(copy: &Path, cancelled: &Arc<AtomicBool>) -> Result<Facts, BackupError> {
     let mut conn = open(copy, true, cancelled).await?;
     check_integrity(&mut conn).await?;
-    let version: i64 = sqlx::query_scalar("PRAGMA user_version")
-        .fetch_one(&mut conn)
-        .await?;
-    let schema_version = u32::try_from(version)
-        .map_err(|_| BackupError::Database(DbError::Other("db.user_version_range")))?;
+    let schema_version = user_version(&mut conn).await?;
     // `table` leaves out views, virtual tables (FTS) and their shadow tables.
     let tables: Vec<String> = sqlx::query_scalar(
         r"SELECT name FROM pragma_table_list
@@ -178,22 +174,13 @@ async fn inspect(copy: &Path, cancelled: &Arc<AtomicBool>) -> Result<Facts, Back
     })
 }
 
-/// A read-only connection. SQLite keeps its own temporary data in memory, so no plaintext reaches `$TMPDIR`. `immutable`
-/// is for the copy, which nobody else opens: no lock, no `-wal`, no `-shm`.
+/// A [`snapshot_options`] connection that stops when `cancelled` is set. `immutable` is for the copy.
 async fn open(
     path: &Path,
     immutable: bool,
     cancelled: &Arc<AtomicBool>,
 ) -> Result<SqliteConnection, BackupError> {
-    let mut conn = SqliteConnectOptions::new()
-        .filename(path)
-        .create_if_missing(false)
-        .read_only(true)
-        .immutable(immutable)
-        .busy_timeout(BUSY_TIMEOUT)
-        .pragma("temp_store", "MEMORY")
-        // sqlx logs slow statements as warnings, and a long VACUUM is not news.
-        .disable_statement_logging()
+    let mut conn = snapshot_options(path, BUSY_TIMEOUT, immutable)
         .connect()
         .await?;
     let cancelled = Arc::clone(cancelled);
@@ -219,7 +206,8 @@ async fn check_integrity(conn: &mut SqliteConnection) -> Result<(), BackupError>
 
 #[cfg(test)]
 mod tests {
-    use sqlx::Executor;
+    use sqlx::sqlite::SqliteConnectOptions;
+    use sqlx::{ConnectOptions, Executor};
 
     use super::*;
 

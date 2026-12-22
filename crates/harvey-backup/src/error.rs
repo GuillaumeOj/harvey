@@ -59,19 +59,20 @@ impl From<io::Error> for BackupError {
     }
 }
 
-/// SQLite saying that the file is corrupt (`CORRUPT`, `NOTADB`) is [`IntegrityFailed`](Self::IntegrityFailed).
+/// SQLite saying that the file is corrupt is [`IntegrityFailed`](Self::IntegrityFailed).
+impl From<DbError> for BackupError {
+    fn from(e: DbError) -> Self {
+        if e.is_corrupt() {
+            Self::IntegrityFailed
+        } else {
+            Self::Database(e)
+        }
+    }
+}
+
 impl From<sqlx::Error> for BackupError {
     fn from(e: sqlx::Error) -> Self {
-        const SQLITE_CORRUPT: i32 = 11;
-        const SQLITE_NOTADB: i32 = 26;
-        match DbError::from(e) {
-            DbError::Sqlite { code, .. }
-                if matches!(code & 0xff, SQLITE_CORRUPT | SQLITE_NOTADB) =>
-            {
-                Self::IntegrityFailed
-            }
-            e => Self::Database(e),
-        }
+        DbError::from(e).into()
     }
 }
 

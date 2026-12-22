@@ -34,7 +34,8 @@ There is one writer connection and a pool of readers (default 4). Every connecti
 `foreign_keys=ON`, `synchronous=NORMAL` and `busy_timeout` (default 5 s). Readers are opened read-write with
 `query_only=ON` (a read-only WAL connection still creates `-wal` / `-shm` and fails the same way on a non-writable
 directory). At start-up the writer checks that WAL is active and that FTS5 and JSON1 work.
-The options are built in one function: it is where a future SQLCipher `PRAGMA key` goes.
+Every connection's options, the backup snapshot's included (`snapshot_options`: read-only, no
+switch to WAL, temporary data in memory), start from one base function: it is where a future SQLCipher `PRAGMA key` goes.
 
 ## The write rule
 
