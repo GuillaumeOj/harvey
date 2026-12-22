@@ -6,18 +6,17 @@
 //!
 //! A path never leaves this module: not in a result, an error, an event or a log line.
 
-pub mod destination;
+mod destination;
 // Tests use it too.
 #[cfg(any(test, not(target_os = "macos"), feature = "fake-platform"))]
-pub mod fake;
+mod fake;
 #[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
 mod macos;
-pub mod picker;
-pub mod target;
+mod picker;
+mod target;
 
 use std::fmt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -28,9 +27,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
 pub use self::destination::{CloudProbe, SyncReason};
-pub use self::picker::{Destination, DestinationPicker, PanelRequest, PickFuture, Revealer};
+use self::picker::Destination;
+pub use self::picker::{DestinationPicker, PanelRequest, PickFuture, Revealer};
 use self::target::{DiskTarget, SharedTarget};
-use crate::commands::maintenance_state;
 use crate::error::AppError;
 use crate::events::ExportProgress;
 
@@ -63,8 +62,8 @@ pub struct Exporter {
     picker: Arc<dyn DestinationPicker>,
     probe: Arc<dyn CloudProbe>,
     revealer: Arc<dyn Revealer>,
-    /// A panel is open or an export runs.
-    busy: AtomicBool,
+    /// Held while a panel is open or an export runs.
+    busy: tokio::sync::Mutex<()>,
     memory: Mutex<Memory>,
 }
 
@@ -85,15 +84,6 @@ impl fmt::Debug for Exporter {
     }
 }
 
-/// Frees [`Exporter::busy`] when dropped, whatever ended the call.
-struct Busy<'a>(&'a AtomicBool);
-
-impl Drop for Busy<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
-    }
-}
-
 impl Exporter {
     /// An exporter over `platform`.
     pub fn new<P>(platform: P) -> Self
@@ -105,7 +95,7 @@ impl Exporter {
             picker: platform.clone(),
             probe: platform.clone(),
             revealer: platform,
-            busy: AtomicBool::new(false),
+            busy: tokio::sync::Mutex::default(),
             memory: Mutex::default(),
         }
     }
@@ -141,17 +131,16 @@ impl Exporter {
     where
         E: FnMut(ExportProgress) + Send,
     {
-        if self.busy.swap(true, Ordering::Acquire) {
-            return Err(AppError::conflict("export.in_progress"));
-        }
-        let _busy = Busy(&self.busy);
+        let _busy = self
+            .busy
+            .try_lock()
+            .map_err(|_| AppError::conflict("export.in_progress"))?;
         // Used once by a confirmation, replaced by a new pick.
         let pending = self.memory().pending.take();
         let destination = if confirm {
-            let pending = pending.filter(|p| p.format == format);
-            let pending = pending.ok_or(AppError::conflict("export.nothing_to_confirm"))?;
-            refuse_maintenance(session.db).await?;
             pending
+                .filter(|p| p.format == format)
+                .ok_or(AppError::conflict("export.nothing_to_confirm"))?
         } else {
             refuse_maintenance(session.db).await?;
             let Some((destination, warning)) = self.pick(&session.ctx, format).await? else {
@@ -161,10 +150,10 @@ impl Exporter {
                 self.memory().pending = Some(destination);
                 return Ok(ExportOutcome::NeedsConfirmation { reason });
             }
-            // The panel may have been open for long.
-            refuse_maintenance(session.db).await?;
             destination
         };
+        // The panel or the warning may have been open for long.
+        refuse_maintenance(session.db).await?;
         self.write(session, destination, emit).await
     }
 
@@ -246,18 +235,17 @@ impl Exporter {
         E: FnMut(ExportProgress) + Send,
     {
         let format = destination.format;
-        let (target, written) = DiskTarget::new(destination);
-        let target = SharedTarget::new(target);
+        let target = SharedTarget::new(DiskTarget::new(destination));
         self.memory().running = Some(target.clone());
         let mut throttle = Throttle::default();
         let summary = ExportService::new(session.ctx)
-            .export_all(format, session.app_version, target, |progress| {
+            .export_all(format, session.app_version, target.clone(), |progress| {
                 if throttle.admits(Instant::now()) {
                     emit(progress.into());
                 }
             })
             .await?;
-        self.memory().last = written.get().cloned();
+        self.memory().last = target.written();
         Ok(ExportOutcome::Done {
             tables: summary.tables,
             rows: u32::try_from(summary.rows).unwrap_or(u32::MAX),
@@ -287,10 +275,8 @@ impl Throttle {
 }
 
 async fn refuse_maintenance(db: &ManagedDb) -> Result<(), AppError> {
-    if maintenance_state(db).await?.active {
-        return Err(AppError::Maintenance);
-    }
-    Ok(())
+    let checked = db.check().await;
+    checked.map(drop).map_err(|e| AppError::from_startup(&e))
 }
 
 fn not_writable() -> AppError {

@@ -1,11 +1,10 @@
 //! The export on disk: written next to its final name as `<name>.partial`, renamed once complete.
 
-use std::fmt;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use harvey_core::backup::export::{ExportFile, ExportFormat, ExportTarget};
 
@@ -22,72 +21,57 @@ const MAX_NAMES: u32 = 1000;
 pub struct DiskTarget {
     destination: Destination,
     /// The final path, set by `commit`.
-    written: Arc<OnceLock<PathBuf>>,
+    written: Option<PathBuf>,
     /// What this target created and has not renamed yet.
     partial: Option<PathBuf>,
     /// The file being written.
     file: Option<File>,
 }
 
-impl fmt::Debug for DiskTarget {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("DiskTarget").finish_non_exhaustive()
-    }
-}
-
 impl DiskTarget {
-    /// The target, and where to read the final path once the export is complete.
-    pub fn new(destination: Destination) -> (Self, Arc<OnceLock<PathBuf>>) {
-        let written = Arc::new(OnceLock::new());
-        let target = Self {
+    pub fn new(destination: Destination) -> Self {
+        Self {
             destination,
-            written: Arc::clone(&written),
+            written: None,
             partial: None,
             file: None,
-        };
-        (target, written)
+        }
     }
 
     fn path(&self, name: &str) -> PathBuf {
         self.destination.folder.join(name)
     }
 
-    /// The partial JSON file.
-    fn create_file(&mut self) -> io::Result<()> {
+    /// The first of `x`, `x-2`, `x-3`, … that `attempt` accepts: it answers `AlreadyExists` for a name that is taken.
+    fn first_free<T>(&self, attempt: impl Fn(&str) -> io::Result<T>) -> io::Result<T> {
         for n in 1..=MAX_NAMES {
-            let path = self.path(&partial(&numbered(&self.destination.name, n)));
-            match new_file(&path) {
-                Ok(file) => {
-                    self.partial = Some(path);
-                    self.file = Some(file);
-                    return Ok(());
-                }
+            match attempt(&numbered(&self.destination.name, n)) {
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-                Err(e) => return Err(e),
+                result => return result,
             }
         }
         Err(ErrorKind::AlreadyExists.into())
+    }
+
+    /// The partial JSON file.
+    fn create_file(&mut self) -> io::Result<()> {
+        let (path, file) = self.first_free(|name| {
+            let path = self.path(&partial(name));
+            new_file(&path).map(|file| (path, file))
+        })?;
+        self.partial = Some(path);
+        self.file = Some(file);
+        Ok(())
     }
 
     /// The partial CSV folder, at the first name that is free with and without `.partial`.
     fn create_folder(&self) -> io::Result<PathBuf> {
-        for n in 1..=MAX_NAMES {
-            let name = numbered(&self.destination.name, n);
-            if exists(&self.path(&name))? {
-                continue;
-            }
-            let path = self.path(&partial(&name));
-            match DirBuilder::new().mode(0o700).create(&path) {
-                Ok(()) => return Ok(path),
-                Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-                Err(e) => return Err(e),
-            }
-        }
-        Err(ErrorKind::AlreadyExists.into())
-    }
-
-    fn complete_file(&mut self) -> io::Result<()> {
-        self.file.take().map_or(Ok(()), |file| sync(&file))
+        self.first_free(|name| {
+            refuse_existing(&self.path(name))?;
+            let path = self.path(&partial(name));
+            DirBuilder::new().mode(0o700).create(&path)?;
+            Ok(path)
+        })
     }
 
     /// Gives the partial its final name.
@@ -98,20 +82,18 @@ impl DiskTarget {
             return Ok(path);
         }
         // The name was free when it was picked, or when the export started: look again.
-        for n in 1..=MAX_NAMES {
-            let path = self.path(&numbered(&self.destination.name, n));
-            if !exists(&path)? {
-                fs::rename(partial, &path)?;
-                return Ok(path);
-            }
-        }
-        Err(ErrorKind::AlreadyExists.into())
+        self.first_free(|name| {
+            let path = self.path(name);
+            refuse_existing(&path)?;
+            fs::rename(partial, &path)?;
+            Ok(path)
+        })
     }
 }
 
 impl ExportTarget for DiskTarget {
     fn create(&mut self, file: &ExportFile) -> io::Result<()> {
-        self.complete_file()?;
+        self.file = None;
         let Some(name) = file.file_name() else {
             return self.create_file();
         };
@@ -131,11 +113,18 @@ impl ExportTarget for DiskTarget {
     }
 
     fn commit(&mut self) -> io::Result<()> {
-        self.complete_file()?;
+        self.file = None;
         let partial = self.partial.as_ref().ok_or(ErrorKind::InvalidInput)?;
-        let path = self.publish(partial)?;
+        // Flushed here, not file by file: by now the database snapshot is released.
+        if self.destination.format == ExportFormat::Csv {
+            for entry in fs::read_dir(partial)? {
+                sync(&entry?.path())?;
+            }
+        } else {
+            sync(partial)?;
+        }
+        self.written = Some(self.publish(partial)?);
         self.partial = None;
-        let _ = self.written.set(path);
         Ok(())
     }
 
@@ -159,12 +148,17 @@ impl ExportTarget for DiskTarget {
 ///
 /// Every call holds the lock to its end. An abort from another thread therefore waits for the write, the commit or the
 /// abort under way, and after it nothing more is written. After a commit it deletes nothing.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SharedTarget(Arc<Mutex<Option<DiskTarget>>>);
 
 impl SharedTarget {
     pub fn new(target: DiskTarget) -> Self {
         Self(Arc::new(Mutex::new(Some(target))))
+    }
+
+    /// Where the complete export is; `None` before the commit.
+    pub fn written(&self) -> Option<PathBuf> {
+        self.target().as_ref()?.written.clone()
     }
 
     /// `None` once aborted.
@@ -209,18 +203,18 @@ fn new_file(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
-/// Whether something has this name, a broken symlink included.
-fn exists(path: &Path) -> io::Result<bool> {
+/// `AlreadyExists` when something has this name, a broken symlink included.
+fn refuse_existing(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {
-        Ok(_) => Ok(true),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Ok(_) => Err(ErrorKind::AlreadyExists.into()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
     }
 }
 
-/// Flushes `file` to the disk. Some network volumes have no such call: the file is then as safe as it can be.
-fn sync(file: &File) -> io::Result<()> {
-    match file.sync_all() {
+/// Flushes the file at `path` to the disk. Some network volumes have no such call: the file is then as safe as it can be.
+fn sync(path: &Path) -> io::Result<()> {
+    match File::open(path)?.sync_all() {
         Err(e) if unsupported(&e) => Ok(()),
         result => result,
     }
@@ -255,7 +249,7 @@ mod tests {
 
     use super::*;
 
-    fn target(tmp: &TempDir, format: ExportFormat) -> (DiskTarget, Arc<OnceLock<PathBuf>>) {
+    fn target(tmp: &TempDir, format: ExportFormat) -> DiskTarget {
         DiskTarget::new(Destination {
             folder: tmp.path().to_owned(),
             name: match format {
@@ -287,16 +281,16 @@ mod tests {
     #[test]
     fn json_is_partial_then_renamed_and_private() {
         let tmp = tempfile::tempdir().unwrap();
-        let (mut t, written) = target(&tmp, ExportFormat::Json);
+        let mut t = target(&tmp, ExportFormat::Json);
         t.create(&ExportFile::Json).unwrap();
         t.write(b"{").unwrap();
         t.write(b"}").unwrap();
         assert_eq!(names(tmp.path()), ["x.json.partial"]);
-        assert_eq!(written.get(), None);
+        assert_eq!(t.written, None);
         t.commit().unwrap();
         assert_eq!(names(tmp.path()), ["x.json"]);
         let path = tmp.path().join("x.json");
-        assert_eq!(written.get(), Some(&path));
+        assert_eq!(t.written, Some(path.clone()));
         assert_eq!(fs::read(&path).unwrap(), b"{}");
         assert_eq!(mode(&path), 0o600);
     }
@@ -306,7 +300,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("x.json");
         fs::write(&path, "old").unwrap();
-        let (mut t, _) = target(&tmp, ExportFormat::Json);
+        let mut t = target(&tmp, ExportFormat::Json);
         t.create(&ExportFile::Json).unwrap();
         t.write(b"new").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"old");
@@ -314,7 +308,7 @@ mod tests {
         assert_eq!(names(tmp.path()), ["x.json"]);
         assert_eq!(fs::read(&path).unwrap(), b"old");
 
-        let (mut t, _) = target(&tmp, ExportFormat::Json);
+        let mut t = target(&tmp, ExportFormat::Json);
         t.create(&ExportFile::Json).unwrap();
         t.write(b"new").unwrap();
         t.commit().unwrap();
@@ -325,7 +319,7 @@ mod tests {
     #[test]
     fn a_json_that_appeared_after_the_panel_is_not_replaced() {
         let tmp = tempfile::tempdir().unwrap();
-        let (mut t, written) = target(&tmp, ExportFormat::Json);
+        let mut t = target(&tmp, ExportFormat::Json);
         t.destination.replace = false;
         t.create(&ExportFile::Json).unwrap();
         t.write(b"new").unwrap();
@@ -333,14 +327,14 @@ mod tests {
         t.commit().unwrap();
         assert_eq!(names(tmp.path()), ["x-2.json", "x.json"]);
         assert_eq!(fs::read(tmp.path().join("x.json")).unwrap(), b"other");
-        assert_eq!(written.get(), Some(&tmp.path().join("x-2.json")));
+        assert_eq!(t.written, Some(tmp.path().join("x-2.json")));
     }
 
     #[test]
     fn a_partial_left_by_a_crash_is_kept() {
         let tmp = tempfile::tempdir().unwrap();
         fs::write(tmp.path().join("x.json.partial"), "crash").unwrap();
-        let (mut t, _) = target(&tmp, ExportFormat::Json);
+        let mut t = target(&tmp, ExportFormat::Json);
         t.create(&ExportFile::Json).unwrap();
         assert_eq!(names(tmp.path()), ["x-2.json.partial", "x.json.partial"]);
         t.commit().unwrap();
@@ -354,7 +348,7 @@ mod tests {
     #[test]
     fn csv_is_a_private_folder_renamed_at_the_end() {
         let tmp = tempfile::tempdir().unwrap();
-        let (mut t, written) = target(&tmp, ExportFormat::Csv);
+        let mut t = target(&tmp, ExportFormat::Csv);
         t.create(&table("a")).unwrap();
         t.write(b"1").unwrap();
         t.create(&ExportFile::Manifest).unwrap();
@@ -363,7 +357,7 @@ mod tests {
         t.commit().unwrap();
         assert_eq!(names(tmp.path()), ["x"]);
         let folder = tmp.path().join("x");
-        assert_eq!(written.get(), Some(&folder));
+        assert_eq!(t.written, Some(folder.clone()));
         assert_eq!(names(&folder), ["a.csv", "manifest.json"]);
         assert_eq!(fs::read(folder.join("a.csv")).unwrap(), b"1");
         assert_eq!(mode(&folder), 0o700);
@@ -375,7 +369,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         fs::create_dir(tmp.path().join("x")).unwrap();
         fs::create_dir(tmp.path().join("x-2.partial")).unwrap();
-        let (mut t, _) = target(&tmp, ExportFormat::Csv);
+        let mut t = target(&tmp, ExportFormat::Csv);
         t.create(&table("a")).unwrap();
         assert_eq!(names(tmp.path()), ["x", "x-2.partial", "x-3.partial"]);
         // Taken while the export ran.
@@ -387,13 +381,13 @@ mod tests {
     #[test]
     fn a_csv_name_taken_during_the_export_is_not_replaced() {
         let tmp = tempfile::tempdir().unwrap();
-        let (mut t, written) = target(&tmp, ExportFormat::Csv);
+        let mut t = target(&tmp, ExportFormat::Csv);
         t.create(&table("a")).unwrap();
         fs::create_dir(tmp.path().join("x")).unwrap();
         t.commit().unwrap();
         assert_eq!(names(tmp.path()), ["x", "x-2"]);
         assert!(names(&tmp.path().join("x")).is_empty());
-        assert_eq!(written.get(), Some(&tmp.path().join("x-2")));
+        assert_eq!(t.written, Some(tmp.path().join("x-2")));
     }
 
     #[test]
@@ -401,9 +395,9 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         for format in [ExportFormat::Json, ExportFormat::Csv] {
             // Before any file: nothing to delete.
-            let (mut t, _) = target(&tmp, format);
+            let mut t = target(&tmp, format);
             t.abort();
-            let (mut t, written) = target(&tmp, format);
+            let mut t = target(&tmp, format);
             match format {
                 ExportFormat::Json => t.create(&ExportFile::Json).unwrap(),
                 ExportFormat::Csv => {
@@ -416,7 +410,7 @@ mod tests {
             // A partial that is already gone is not an error.
             t.abort();
             assert!(names(tmp.path()).is_empty(), "{format:?}");
-            assert_eq!(written.get(), None);
+            assert_eq!(t.written, None);
         }
     }
 
@@ -427,7 +421,7 @@ mod tests {
             (ExportFormat::Json, ExportFile::Json),
             (ExportFormat::Csv, table("a")),
         ] {
-            let (t, written) = target(&tmp, format);
+            let t = target(&tmp, format);
             let mut writer = SharedTarget::new(t);
             let mut app = writer.clone();
             writer.create(&file).unwrap();
@@ -441,18 +435,19 @@ mod tests {
             assert!(writer.commit().is_err());
             writer.abort();
             assert!(names(tmp.path()).is_empty(), "{format:?}");
-            assert_eq!(written.get(), None);
+            assert_eq!(writer.written(), None);
         }
     }
 
     #[test]
     fn an_abort_from_the_app_keeps_a_committed_export() {
         let tmp = tempfile::tempdir().unwrap();
-        let (t, _) = target(&tmp, ExportFormat::Json);
+        let t = target(&tmp, ExportFormat::Json);
         let mut writer = SharedTarget::new(t);
         let mut app = writer.clone();
         writer.create(&ExportFile::Json).unwrap();
         writer.commit().unwrap();
+        assert_eq!(app.written(), Some(tmp.path().join("x.json")));
         app.abort();
         assert_eq!(names(tmp.path()), ["x.json"]);
     }
@@ -462,12 +457,12 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         // A folder cannot be replaced by a file.
         fs::create_dir(tmp.path().join("x.json")).unwrap();
-        let (mut t, written) = target(&tmp, ExportFormat::Json);
+        let mut t = target(&tmp, ExportFormat::Json);
         t.create(&ExportFile::Json).unwrap();
         assert!(t.commit().is_err());
         t.abort();
         assert_eq!(names(tmp.path()), ["x.json"]);
-        assert_eq!(written.get(), None);
+        assert_eq!(t.written, None);
     }
 
     #[test]
@@ -477,7 +472,7 @@ mod tests {
             (ExportFormat::Json, ExportFile::Json),
             (ExportFormat::Csv, table("a")),
         ] {
-            let (mut t, _) = target(&tmp, format);
+            let mut t = target(&tmp, format);
             t.destination.folder = tmp.path().join("absent");
             assert_eq!(t.create(&file).unwrap_err().kind(), ErrorKind::NotFound);
         }
@@ -486,10 +481,9 @@ mod tests {
     #[test]
     fn calls_out_of_order_are_errors_not_panics() {
         let tmp = tempfile::tempdir().unwrap();
-        let (mut t, _) = target(&tmp, ExportFormat::Json);
+        let mut t = target(&tmp, ExportFormat::Json);
         assert_eq!(t.write(b"x").unwrap_err().kind(), ErrorKind::InvalidInput);
         assert_eq!(t.commit().unwrap_err().kind(), ErrorKind::InvalidInput);
-        assert_eq!(format!("{t:?}"), "DiskTarget { .. }");
     }
 
     #[test]

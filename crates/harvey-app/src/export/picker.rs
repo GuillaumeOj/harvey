@@ -46,22 +46,14 @@ pub struct PanelRequest {
 impl PanelRequest {
     /// The panel for `format`, with a name made from the local date and time of `now`.
     pub fn new(format: ExportFormat, now: UtcInstant, tz: &TimeZone) -> Self {
-        let local = tz.to_datetime(now.as_timestamp());
+        let stamp = tz.to_datetime(now.as_timestamp()).strftime("%Y%m%d-%H%M%S");
         let extension = match format {
             ExportFormat::Json => ".json",
             ExportFormat::Csv => "",
         };
         Self {
             format,
-            name: format!(
-                "Harvey-export-{:04}{:02}{:02}-{:02}{:02}{:02}{extension}",
-                local.year(),
-                local.month(),
-                local.day(),
-                local.hour(),
-                local.minute(),
-                local.second()
-            ),
+            name: format!("Harvey-export-{stamp}{extension}"),
         }
     }
 

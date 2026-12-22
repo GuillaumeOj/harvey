@@ -23,7 +23,6 @@ mod window;
 pub use app::{AppInfo, BuildChannel};
 pub use backup::{PanelSlot, RECOVERY_KEY_FILE_NAME, RecoveryKeyExport, RecoveryKeyExportMode};
 pub use names::COMMANDS;
-pub(crate) use settings_window::maintenance_state;
 #[cfg(test)]
 use specta::datatype::Function;
 pub use startup::app_ready;

@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use harvey_core::migrate::{self, NoopHooks};
 use harvey_core::{Actor, Db, SystemClock};

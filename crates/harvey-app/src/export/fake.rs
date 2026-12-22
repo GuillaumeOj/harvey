@@ -22,18 +22,11 @@ pub const HOME_ENV: &str = "HARVEY_FAKE_EXPORT_HOME";
 pub const UBIQUITOUS_ENV: &str = "HARVEY_FAKE_EXPORT_UBIQUITOUS";
 
 /// The panels, the iCloud probe and the Finder, with fixed answers.
-#[derive(Clone)]
 pub struct FakePlatform {
     /// What every panel answers; `None` cancels it.
     pub folder: Option<PathBuf>,
     pub home: Option<PathBuf>,
     pub ubiquitous: Option<bool>,
-}
-
-impl std::fmt::Debug for FakePlatform {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FakePlatform").finish_non_exhaustive()
-    }
 }
 
 impl FakePlatform {
@@ -106,8 +99,6 @@ mod tests {
     #[test]
     fn the_environment_gives_a_home() {
         // The variables are unset in tests, or set by whoever runs them.
-        let fake = FakePlatform::from_env();
-        assert!(fake.home().is_some());
-        assert_eq!(format!("{fake:?}"), "FakePlatform { .. }");
+        assert!(FakePlatform::from_env().home().is_some());
     }
 }

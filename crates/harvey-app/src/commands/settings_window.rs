@@ -91,7 +91,7 @@ async fn schema_version(ctx: &Ctx) -> Result<u32, CoreError> {
     .await
 }
 
-pub(crate) async fn maintenance_state(db: &ManagedDb) -> Result<MaintenanceState, AppError> {
+async fn maintenance_state(db: &ManagedDb) -> Result<MaintenanceState, AppError> {
     let status = db.status().await.map_err(|e| AppError::from_startup(&e))?;
     Ok(MaintenanceState {
         active: matches!(status, MaintenanceStatus::Held(_)),
