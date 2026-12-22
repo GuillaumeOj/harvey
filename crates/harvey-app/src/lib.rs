@@ -19,6 +19,7 @@ mod e2e_config;
 pub mod e2e_guard;
 pub mod error;
 pub mod events;
+pub mod export;
 pub mod filevault;
 pub mod focus_fullscreen;
 pub mod link_opener;
@@ -101,6 +102,7 @@ pub fn run() {
             specta.mount_events(app);
             app.manage(login_item::LoginItems::system(&app.config().identifier));
             quit::install_terminate_handler(app.handle());
+            app.manage(export::Exporter::platform(app.handle()));
             menu::install(app.handle())?;
             // Not fatal: the Dock icon still brings the window back.
             if let Err(e) = tray::install(app.handle()) {

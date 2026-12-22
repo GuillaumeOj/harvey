@@ -1970,6 +1970,7 @@ dependencies = [
  "harvey-core",
  "harvey-db",
  "harvey-swift-bridge",
+ "jiff 1.0.3",
  "libc",
  "objc2",
  "objc2-app-kit",

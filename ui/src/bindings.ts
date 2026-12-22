@@ -125,11 +125,19 @@ export const commands = {
 	backupRecoveryKeyExport: (mode: RecoveryKeyExportMode, options?: InvokeOptions) => typedError<RecoveryKeyExport, AppError>(__TAURI_INVOKE("backup_recovery_key_export", { mode }, options)),
 	/**  Records that the user saved the recovery key of this Mac's active key. A second call keeps the first date. */
 	backupRecoveryKeyConfirmSaved: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("backup_recovery_key_confirm_saved", undefined, options)),
+	/**
+	 *  Exports every table. `confirm: false` opens the native panel; `confirm: true` exports to the destination that the
+	 *  last call kept when it answered `needs_confirmation`.
+	 */
+	exportAll: (format: ExportFormat, confirm: boolean, options?: InvokeOptions) => typedError<ExportOutcome, AppError>(__TAURI_INVOKE("export_all", { format, confirm }, options)),
+	/**  Selects the last export of this session in the Finder. */
+	exportReveal: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("export_reveal", undefined, options)),
 };
 
 /** Events */
 export const events = {
 	entityChanged: makeEvent<EntityChanged, EntityChanged>("entity-changed"),
+	exportProgress: makeEvent<ExportProgress, ExportProgress>("export-progress"),
 	focusFullscreenChanged: makeEvent<FocusFullscreenChanged, FocusFullscreenChanged>("focus-fullscreen-changed"),
 	maintenanceChanged: makeEvent<MaintenanceChanged, MaintenanceChanged>("maintenance-changed"),
 	menuAction: makeEvent<MenuAction, MenuAction>("menu-action"),
@@ -347,6 +355,31 @@ export type EntityChanged = {
 
 /**  The `change_log.source` of a change: who made it. */
 export type EntitySource = "app" | "mcp" | "widget";
+
+/**  The two output formats. */
+export type ExportFormat = 
+/**  One JSON file. */
+"json" | 
+/**  One CSV file per table, and `manifest.json`. */
+"csv";
+
+/**  How `export_all` ended. */
+export type ExportOutcome = 
+/**  The user closed the panel. */
+{ status: "cancelled" } | 
+/**  iCloud syncs the destination: nothing is written until `export_all` is called with `confirm`. */
+{ status: "needs_confirmation"; reason: SyncReason } | 
+/**  The export is complete on disk. */
+{ status: "done"; tables: number; rows: number };
+
+/**
+ *  How far the running export is, in rows. Emitted to the settings window only. The first one (`done: 0`) says that the
+ *  export started; the end is the result of `export_all`, not an event.
+ */
+export type ExportProgress = {
+	done: number,
+	total: number,
+};
 
 /**  Whether FileVault protects the startup disk (NFR-02). Checked by the app; a warning when off, never a blocker. */
 export type FileVaultStatus = 
@@ -1222,6 +1255,13 @@ export type StepState =
 "completed" | 
 /**  Passed over; it may still need attention. */
 "skipped";
+
+/**  Why an export needs a confirmation. */
+export type SyncReason = 
+/**  In iCloud Drive. */
+"icloud" | 
+/**  In a Desktop or Documents folder that iCloud syncs. */
+"synced_folder";
 
 /**  The persisted sort of one list view. */
 export type TableSort = {

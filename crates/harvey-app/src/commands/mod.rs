@@ -5,6 +5,7 @@ mod alias;
 mod app;
 mod backup;
 mod dashboard;
+mod export;
 mod firm_profile;
 mod links;
 mod login_item;
@@ -22,6 +23,7 @@ mod window;
 pub use app::{AppInfo, BuildChannel};
 pub use backup::{PanelSlot, RECOVERY_KEY_FILE_NAME, RecoveryKeyExport, RecoveryKeyExportMode};
 pub use names::COMMANDS;
+pub(crate) use settings_window::maintenance_state;
 #[cfg(test)]
 use specta::datatype::Function;
 pub use startup::app_ready;
@@ -79,13 +81,16 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 person::person_restore,
                 person::person_delete,
                 backup::backup_recovery_key_export,
-                backup::backup_recovery_key_confirm_saved
+                backup::backup_recovery_key_confirm_saved,
+                export::export_all,
+                export::export_reveal
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
                 crate::events::MenuAction,
                 crate::events::MaintenanceChanged,
                 crate::events::SettingsNavigate,
+                crate::events::ExportProgress,
                 crate::quit::QuitRequested,
                 crate::focus_fullscreen::FocusFullscreenChanged,
                 crate::navigator::NavigationRequested
@@ -358,6 +363,23 @@ mod tests {
             "kind: \"displayed\"",
             "kind: \"saved\"",
             "kind: \"cancelled\"",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_export_commands_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "exportAll: (format: ExportFormat, confirm: boolean",
+            "exportReveal: (",
+            "export type ExportFormat = ",
+            "export type ExportOutcome = ",
+            "\"needs_confirmation\"",
+            "\"synced_folder\"",
+            "export type ExportProgress = ",
+            "exportProgress: makeEvent<ExportProgress, ExportProgress>(\"export-progress\")",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }
