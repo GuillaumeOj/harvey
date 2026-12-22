@@ -16,6 +16,7 @@ const PAGES = [
   "--- Main window",
   "App shell",
   "Dashboard",
+  "Links",
   "--- Editor",
   "Editor · Writing",
   "Editor · Mentions and dates",
@@ -111,34 +112,34 @@ describe("page rules", () => {
   test("page-order: a divider with layers still opens its group", () => {
     const problems = found(({ doc, add, box, page }) => {
       box("frame", "Note", page("--- Main window"), 0);
-      const links = add("page", "Links");
+      const links = add("page", "Templates");
       box("frame", "Loose", links, 0);
       doc.pages.splice(7, 0, links.id);
     });
     expect(problems).toEqual([
       "error page-order --- Main window › --- Main window",
-      "warning page-unknown Links › Links",
-      "error loose-frame Links › Loose",
+      "warning page-unknown Templates › Templates",
+      "error loose-frame Templates › Loose",
     ]);
   });
 
   test("page-unknown: an added page is a warning and keeps the order valid", () => {
-    const problems = found(({ doc, add }) => doc.pages.splice(9, 0, add("page", "Links").id));
-    expect(problems).toEqual(["warning page-unknown Links › Links"]);
+    const problems = found(({ doc, add }) => doc.pages.splice(9, 0, add("page", "Templates").id));
+    expect(problems).toEqual(["warning page-unknown Templates › Templates"]);
   });
 
   test("page-unknown: a page outside every group is also an error", () => {
-    expect(found(({ doc, add }) => doc.pages.unshift(add("page", "Links").id))).toEqual([
-      "warning page-unknown Links › Links",
-      "error page-order Links › Links",
+    expect(found(({ doc, add }) => doc.pages.unshift(add("page", "Templates").id))).toEqual([
+      "warning page-unknown Templates › Templates",
+      "error page-order Templates › Templates",
     ]);
   });
 
   test("page-name: an issue number", () => {
-    const problems = found(({ doc, add }) => doc.pages.push(add("page", "Links (#48)").id));
+    const problems = found(({ doc, add }) => doc.pages.push(add("page", "Templates (#48)").id));
     expect(problems).toEqual([
-      "error page-name Links (#48) › Links (#48)",
-      "warning page-unknown Links (#48) › Links (#48)",
+      "error page-name Templates (#48) › Templates (#48)",
+      "warning page-unknown Templates (#48) › Templates (#48)",
     ]);
   });
 });
@@ -170,6 +171,17 @@ describe("master and instance rules", () => {
     expect(found(({ box, controls }) => box("component", "Icon buttons", controls, 200))).toEqual([
       "error master-section Components › Icon buttons",
     ]);
+  });
+
+  test.each([
+    ["Link / External", "Controls and forms"],
+    ["Toast / Error", "Menus, tooltips, toasts and pickers"],
+  ])("master-section: %s goes in %s", (name, section) => {
+    const problems = found(({ box, page }) => {
+      const parent = box("section", section, page("Components"), 200);
+      box("component", name, parent, 200);
+    });
+    expect(problems).toEqual([]);
   });
 
   test("master-section: a bare prefix covers its sub-names", () => {
@@ -207,11 +219,11 @@ describe("layout rules", () => {
 
   test("loose-frame: an unknown page takes the group of the divider above it", () => {
     const problems = found(({ doc, add, box }) => {
-      const links = add("page", "Links");
+      const links = add("page", "Templates");
       box("frame", "Loose", links, 0);
       doc.pages.splice(9, 0, links.id);
     });
-    expect(problems).toEqual(["warning page-unknown Links › Links", "error loose-frame Links › Loose"]);
+    expect(problems).toEqual(["warning page-unknown Templates › Templates", "error loose-frame Templates › Loose"]);
   });
 
   test("loose-frame: not on the other pages", () => {

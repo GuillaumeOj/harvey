@@ -16,7 +16,7 @@ const DIVIDER_PREFIX = "--- ";
 const GROUPS: readonly { name?: string; screen?: true; pages: readonly string[] }[] = [
   { pages: ["Read me"] },
   { name: "Foundations", pages: ["Brand guide", "App icon", "Components", "UI kit"] },
-  { name: "Main window", screen: true, pages: ["App shell", "Dashboard"] },
+  { name: "Main window", screen: true, pages: ["App shell", "Dashboard", "Links"] },
   {
     name: "Editor",
     screen: true,
@@ -58,8 +58,8 @@ const COMPONENTS_PAGE = "Components";
 const SECTIONS: Readonly<Record<string, readonly string[]>> = {
   "Icons · Lucide": ["Icon /"],
   "App icon": ["Icône Harvey /"],
-  "Controls and forms": ["Control /", "Button /", "Checkbox", "Radio", "Icon button", "Keycap", "Form /"],
-  "Menus, tooltips and pickers": ["Menu /", "Tooltip", "Date picker /"],
+  "Controls and forms": ["Control /", "Button /", "Checkbox", "Radio", "Icon button", "Keycap", "Form /", "Link /"],
+  "Menus, tooltips, toasts and pickers": ["Menu /", "Tooltip", "Toast /", "Date picker /"],
   "Tables, badges and illustrations": ["Table row", "Status badge", "Illustration /"],
   "Window and settings": ["Window /", "Settings /"],
   "Choice lists": ["Ref /"],
