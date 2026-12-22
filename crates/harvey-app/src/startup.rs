@@ -150,6 +150,11 @@ impl Startup {
         }
     }
 
+    /// Whether startup finished with an error: the window shows it and there are no services. `false` while it runs.
+    pub fn has_failed(&self) -> bool {
+        matches!(self.result.get(), Some(Err(_)))
+    }
+
     /// Waits for startup to finish, then returns the services or the error that stopped it. Every call returns the
     /// same result.
     pub async fn services(&self) -> Result<&AppState, AppError> {

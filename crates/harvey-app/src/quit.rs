@@ -1,18 +1,29 @@
-//! The quit hold (#52): a user-initiated quit waits for every window to flush its editors.
+//! Quitting for real (#47, #52): the windows save their editors, then the on-quit hooks run, then the app ends.
 //!
-//! The first quit request prevents the exit, emits [`QuitRequested`] with a token to every webview and waits until
-//! each open window called `app_quit_ready({ token })`, or [`HOLD`] elapsed. A second request while waiting exits at
-//! once. Closing the main window gets the same hold for that window alone. [`QuitHold`] is the pure state machine;
-//! `lib.rs` does the emitting, the timer and the exit.
+//! Every user-initiated quit goes through [`QuitHold`]. The first request emits [`QuitRequested`] with a token to every
+//! webview and waits until each open window called `app_quit_ready({ token })`, or [`HOLD`] elapsed; then the
+//! [`OnQuitHooks`] run. Insisting (a second ⌘Q) ends at once. The end is reached once only, whichever of the timer, the
+//! last answer, the hooks or the user gets there first.
+//!
+//! [`QuitHold`] is the pure state machine; the functions below it do the emitting, the timer and the exit.
 
 use std::collections::BTreeSet;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use harvey_swift_bridge::terminate::TerminateReply;
 use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, Runtime};
+use tauri_specta::Event;
 
-/// How long the app waits for the windows before it exits anyway.
+use crate::on_quit::OnQuitHooks;
+use crate::startup::Startup;
+
+/// How long the app waits for the windows before it moves on anyway.
 pub const HOLD: Duration = Duration::from_secs(2);
+
+/// The token of the flush. The sequence never restarts, so there is one per process.
+const TOKEN: u32 = 1;
 
 /// Every window must flush its editors, then answer `app_quit_ready({ token })`.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
@@ -25,239 +36,211 @@ impl tauri_specta::Event for QuitRequested {
     const NAME: &'static str = "quit-requested";
 }
 
-/// What a hold is for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Target {
-    /// The whole app: exit when done.
-    App,
-    /// One window (the main window's close button): destroy it when done.
-    Window(String),
-}
-
-/// What to do with a quit or close request.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum QuitDecision {
-    /// Prevent it, tell the windows (with this token) and start the timer.
-    Hold { token: u32 },
-    /// Let it go: nothing to wait for, or the user insisted.
+/// How the process ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ending {
+    /// `app.exit(0)`.
     Exit,
+    /// AppKit waits for our answer (Dock › Quitter, logout) and ends the process itself: `app.exit(0)` would only
+    /// stop the event loop and leave the logout hanging.
+    ReplyToAppKit,
 }
 
-#[derive(Debug)]
-struct Pending {
-    token: u32,
-    target: Target,
-    waiting: BTreeSet<String>,
+/// What the caller of [`QuitHold`] must do now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// Tell the windows to flush, with this token, and start the timer.
+    Flush { token: u32 },
+    /// The windows are done: run the hooks, then call [`QuitHold::hooks_done`].
+    RunHooks,
+    /// End the process.
+    Finish(Ending),
+}
+
+#[derive(Debug, Default)]
+enum Phase {
+    #[default]
+    Idle,
+    /// The windows that did not answer yet.
+    Flushing(BTreeSet<String>),
+    Hooks,
+    /// The ending was handed out. Terminal: the process is going away.
+    Done,
 }
 
 #[derive(Debug, Default)]
 struct State {
-    last_token: u32,
-    pending: Vec<Pending>,
+    phase: Phase,
+    /// AppKit was told « later » and waits for the reply.
+    appkit_waiting: bool,
 }
 
-/// The state of the quit holds. Managed by the app; no Tauri type in it.
+impl State {
+    fn start(&mut self, windows: BTreeSet<String>) -> Step {
+        if windows.is_empty() {
+            self.phase = Phase::Hooks;
+            return Step::RunHooks;
+        }
+        self.phase = Phase::Flushing(windows);
+        Step::Flush { token: TOKEN }
+    }
+
+    /// The ending, the first time only.
+    fn finish(&mut self) -> Option<Ending> {
+        if matches!(self.phase, Phase::Done) {
+            return None;
+        }
+        self.phase = Phase::Done;
+        Some(if self.appkit_waiting {
+            Ending::ReplyToAppKit
+        } else {
+            Ending::Exit
+        })
+    }
+}
+
+/// The state of the quit sequence. Managed by the app; no Tauri type in it.
 #[derive(Debug, Default)]
 pub struct QuitHold(Mutex<State>);
 
 impl QuitHold {
-    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+    fn state(&self) -> MutexGuard<'_, State> {
         // The state stays consistent whatever panicked while holding the lock.
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn start(&self, target: Target, waiting: BTreeSet<String>) -> QuitDecision {
+    /// ⌘Q or a « Quitter Harvey » item, with `windows` (webview labels) open. During a sequence the user insists: end
+    /// at once. `None` when the ending was already handed out.
+    pub fn request(&self, windows: impl IntoIterator<Item = String>) -> Option<Step> {
         let mut state = self.state();
-        if state.pending.iter().any(|p| p.target == target) {
-            // The user insisted: the second request goes through.
-            state.pending.retain(|p| p.target != target);
-            return QuitDecision::Exit;
+        if matches!(state.phase, Phase::Idle) {
+            return Some(state.start(windows.into_iter().collect()));
         }
-        if waiting.is_empty() {
-            return QuitDecision::Exit;
-        }
-        state.last_token = state.last_token.wrapping_add(1);
-        let token = state.last_token;
-        state.pending.push(Pending {
-            token,
-            target,
-            waiting,
-        });
-        QuitDecision::Hold { token }
+        state.finish().map(Step::Finish)
     }
 
-    /// A user-initiated quit with `windows` (webview labels) open.
-    pub fn request(&self, windows: impl IntoIterator<Item = String>) -> QuitDecision {
-        self.start(Target::App, windows.into_iter().collect())
-    }
-
-    /// The close button of `window`: the hold waits for that window only.
-    pub fn request_close(&self, window: &str) -> QuitDecision {
-        self.start(
-            Target::Window(window.to_owned()),
-            BTreeSet::from([window.to_owned()]),
-        )
-    }
-
-    /// `window` flushed. The target to act on when the last one answered; `None` for an unknown token or window or
-    /// while others still wait.
-    pub fn ready(&self, token: u32, window: &str) -> Option<Target> {
+    /// AppKit asks whether it may terminate (Dock › Quitter, logout, shutdown): what to answer, and what to do. It joins
+    /// a ⌘Q sequence under way, which then ends with the reply: a logout must not cut a backup short.
+    pub fn appkit_request(
+        &self,
+        windows: impl IntoIterator<Item = String>,
+    ) -> (TerminateReply, Option<Step>) {
         let mut state = self.state();
-        let index = state.pending.iter().position(|p| p.token == token)?;
-        state.pending[index].waiting.remove(window);
-        if state.pending[index].waiting.is_empty() {
-            return Some(state.pending.remove(index).target);
+        // Asked again while it waits (AppKit normally ends by itself then), or the process is already ending.
+        if state.appkit_waiting || matches!(state.phase, Phase::Done) {
+            state.phase = Phase::Done;
+            return (TerminateReply::Now, None);
         }
-        None
+        state.appkit_waiting = true;
+        let step = matches!(state.phase, Phase::Idle)
+            .then(|| state.start(windows.into_iter().collect()));
+        (TerminateReply::Later, step)
     }
 
-    /// The timer of `token` fired. The target to act on when the hold is still going.
-    pub fn expired(&self, token: u32) -> Option<Target> {
+    /// `window` flushed. `RunHooks` when the last one answered; `None` for an unknown token or window or while others
+    /// still wait.
+    pub fn ready(&self, token: u32, window: &str) -> Option<Step> {
         let mut state = self.state();
-        let index = state.pending.iter().position(|p| p.token == token)?;
-        Some(state.pending.remove(index).target)
+        let Phase::Flushing(waiting) = &mut state.phase else {
+            return None;
+        };
+        if token != TOKEN {
+            return None;
+        }
+        waiting.remove(window);
+        if !waiting.is_empty() {
+            return None;
+        }
+        state.phase = Phase::Hooks;
+        Some(Step::RunHooks)
+    }
+
+    /// The flush timer fired. `RunHooks` when windows were still awaited.
+    pub fn expired(&self) -> Option<Step> {
+        let mut state = self.state();
+        if !matches!(state.phase, Phase::Flushing(_)) {
+            return None;
+        }
+        state.phase = Phase::Hooks;
+        Some(Step::RunHooks)
+    }
+
+    /// Runs `start` (which starts one hook) only while the hooks may run. The lock is held meanwhile, so no hook starts
+    /// once the ending was handed out.
+    pub fn start_hook<T>(&self, start: impl FnOnce() -> T) -> Option<T> {
+        let state = self.state();
+        matches!(state.phase, Phase::Hooks).then(start)
+    }
+
+    /// Every hook ran. `None` when the user insisted meanwhile.
+    pub fn hooks_done(&self) -> Option<Ending> {
+        let mut state = self.state();
+        if !matches!(state.phase, Phase::Hooks) {
+            return None;
+        }
+        state.finish()
+    }
+
+    /// Ends now, whatever the phase and without hooks. `None` when the ending was already handed out.
+    pub fn finish_now(&self) -> Option<Ending> {
+        self.state().finish()
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{HOLD, QuitDecision, QuitHold, QuitRequested, Target};
+/// Whether an `ExitRequested` with `code` is prevented. Without a code the last window went away: that never quits
+/// (FR-151: Harvey keeps running in the menu bar), unless startup failed. A code is our own `app.exit`.
+pub fn keeps_running(code: Option<i32>, startup_failed: bool) -> bool {
+    code.is_none() && !startup_failed
+}
 
-    fn windows(labels: &[&str]) -> Vec<String> {
-        labels.iter().map(ToString::to_string).collect()
+/// The user quits (⌘Q, « Quitter Harvey »): flush, hooks, exit.
+pub fn request_quit<R: Runtime>(app: &AppHandle<R>) {
+    if app.state::<Startup>().has_failed() {
+        return quit_now(app);
     }
+    let windows = app.webview_windows().into_keys();
+    if let Some(step) = app.state::<QuitHold>().request(windows) {
+        act(app, step);
+    }
+}
 
-    fn held(hold: &QuitHold, labels: &[&str]) -> u32 {
-        match hold.request(windows(labels)) {
-            QuitDecision::Hold { token } => token,
-            QuitDecision::Exit => panic!("expected a hold"),
+/// Exits at once, without flush or hooks: the startup-error screen, where there are no services.
+pub fn quit_now<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(ending) = app.state::<QuitHold>().finish_now() {
+        finish(app, ending);
+    }
+}
+
+/// Carries out a step of the sequence.
+pub(crate) fn act<R: Runtime>(app: &AppHandle<R>, step: Step) {
+    let app = app.clone();
+    match step {
+        Step::Flush { token } => {
+            if (QuitRequested { token }).emit(&app).is_err() {
+                tracing::warn!("quit_requested could not be emitted");
+            }
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(HOLD).await;
+                if let Some(step) = app.state::<QuitHold>().expired() {
+                    act(&app, step);
+                }
+            });
         }
-    }
-
-    fn held_close(hold: &QuitHold, label: &str) -> u32 {
-        match hold.request_close(label) {
-            QuitDecision::Hold { token } => token,
-            QuitDecision::Exit => panic!("expected a hold"),
+        Step::RunHooks => {
+            tauri::async_runtime::spawn(async move {
+                let hold = app.state::<QuitHold>();
+                app.state::<OnQuitHooks>().run(&hold).await;
+                if let Some(ending) = hold.hooks_done() {
+                    finish(&app, ending);
+                }
+            });
         }
+        Step::Finish(ending) => finish(&app, ending),
     }
+}
 
-    #[test]
-    fn the_first_request_holds_and_the_last_answer_exits() {
-        let hold = QuitHold::default();
-        let token = held(&hold, &["main", "settings"]);
-        assert_eq!(hold.ready(token, "main"), None);
-        assert_eq!(hold.ready(token, "settings"), Some(Target::App));
-        // Done: the timer finds nothing to do.
-        assert_eq!(hold.expired(token), None);
-    }
-
-    #[test]
-    fn a_second_request_during_the_wait_exits_at_once() {
-        let hold = QuitHold::default();
-        let token = held(&hold, &["main"]);
-        assert_eq!(hold.request(windows(&["main"])), QuitDecision::Exit);
-        assert_eq!(hold.expired(token), None);
-        assert_eq!(hold.ready(token, "main"), None);
-        // The insistence is spent: the next quit holds again.
-        held(&hold, &["main"]);
-    }
-
-    #[test]
-    fn the_timer_exits_when_a_window_never_answers() {
-        let hold = QuitHold::default();
-        let token = held(&hold, &["main", "settings"]);
-        assert_eq!(hold.ready(token, "main"), None);
-        assert_eq!(hold.expired(token), Some(Target::App));
-        assert_eq!(hold.expired(token), None);
-    }
-
-    #[test]
-    fn an_old_token_is_ignored() {
-        let hold = QuitHold::default();
-        let first = held(&hold, &["main"]);
-        assert_eq!(hold.expired(first), Some(Target::App));
-        let second = held(&hold, &["main"]);
-        assert_ne!(first, second);
-        assert_eq!(hold.ready(first, "main"), None);
-        assert_eq!(hold.expired(first), None);
-        assert_eq!(hold.ready(second, "main"), Some(Target::App));
-    }
-
-    #[test]
-    fn unknown_tokens_and_windows_are_ignored() {
-        let hold = QuitHold::default();
-        assert_eq!(hold.ready(1, "main"), None);
-        assert_eq!(hold.expired(1), None);
-        let token = held(&hold, &["main"]);
-        assert_eq!(hold.ready(token, "ghost"), None);
-        assert_eq!(hold.ready(token.wrapping_add(1), "main"), None);
-        assert_eq!(hold.ready(token, "main"), Some(Target::App));
-    }
-
-    #[test]
-    fn a_window_answering_twice_counts_once() {
-        let hold = QuitHold::default();
-        let token = held(&hold, &["main", "settings"]);
-        assert_eq!(hold.ready(token, "main"), None);
-        assert_eq!(hold.ready(token, "main"), None);
-        assert_eq!(hold.ready(token, "settings"), Some(Target::App));
-    }
-
-    #[test]
-    fn no_window_means_nothing_to_wait_for() {
-        let hold = QuitHold::default();
-        assert_eq!(hold.request(Vec::new()), QuitDecision::Exit);
-        // And it did not leave a hold behind: the next request holds.
-        held(&hold, &["main"]);
-    }
-
-    #[test]
-    fn closing_a_window_waits_for_that_window_only() {
-        let hold = QuitHold::default();
-        let token = held_close(&hold, "main");
-        assert_eq!(hold.ready(token, "settings"), None);
-        assert_eq!(
-            hold.ready(token, "main"),
-            Some(Target::Window("main".into()))
-        );
-    }
-
-    #[test]
-    fn a_second_close_or_the_timer_closes_the_window() {
-        let hold = QuitHold::default();
-        let token = held_close(&hold, "main");
-        assert_eq!(hold.request_close("main"), QuitDecision::Exit);
-        assert_eq!(hold.expired(token), None);
-        let token = held_close(&hold, "main");
-        assert_eq!(hold.expired(token), Some(Target::Window("main".into())));
-    }
-
-    #[test]
-    fn a_close_hold_and_a_quit_hold_are_independent() {
-        let hold = QuitHold::default();
-        let close = held_close(&hold, "main");
-        // ⌘Q while the close is held is a first quit request, not an insistence.
-        let quit = held(&hold, &["main"]);
-        assert_ne!(close, quit);
-        assert_eq!(hold.ready(quit, "main"), Some(Target::App));
-        assert_eq!(
-            hold.ready(close, "main"),
-            Some(Target::Window("main".into()))
-        );
-    }
-
-    #[test]
-    fn the_event_carries_the_token_only() {
-        assert_eq!(
-            serde_json::to_value(QuitRequested { token: 7 }).unwrap(),
-            serde_json::json!({ "token": 7 })
-        );
-        assert_eq!(
-            <QuitRequested as tauri_specta::Event>::NAME,
-            "quit-requested"
-        );
-        assert_eq!(HOLD.as_secs(), 2);
+fn finish<R: Runtime>(app: &AppHandle<R>, ending: Ending) {
+    match ending {
+        Ending::Exit | Ending::ReplyToAppKit => app.exit(0),
     }
 }

@@ -8,6 +8,7 @@
 #![allow(unsafe_code)] // reason: swift-rs calls cross the Swift/Rust FFI boundary.
 
 pub mod login_item;
+pub mod terminate;
 
 // Fake implementation, also used by tests.
 #[cfg(any(not(target_os = "macos"), feature = "fake-platform"))]
