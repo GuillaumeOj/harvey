@@ -387,6 +387,43 @@ gets its own wrapper command `<window>__<base>` (double underscore): `settings__
 - Frontend: `forWindow(base)` in `ui/src/lib/ipc.ts` picks the wrapper from the current window label, so components
   call one function. Onboarding runs in `main` and uses base commands.
 
+### Links and `harvey://` (#48)
+
+The webview never opens a link itself. There are two ways in, and one `Navigator` (`src/navigator.rs`) behind them:
+
+- **From macOS**: `RunEvent::Opened { urls }` → `navigator::open_urls`. No plugin and no capability. If several URLs
+  arrive, the last valid one wins.
+- **From the app**: `link_open(url)` checks the scheme with `harvey_core::links::check_href`. `harvey` goes to the
+  `Navigator`; `https`, `mailto` and `tel` go to the `LinkOpener` (`src/link_opener.rs`): `NSWorkspace.openURL` on
+  macOS, a fake elsewhere and with `fake-platform`, so the e2e app opens nothing. It is a sync command, so it runs on
+  the main thread.
+
+| Refusal | Error | Log |
+| --- | --- | --- |
+| Scheme missing or not allowed | `validation { url, link.scheme_not_allowed }` | `link_open.rejected` |
+| Allowed scheme, malformed link (also when `NSURL` cannot read it) | `validation { url, link.invalid }` | `link_open.rejected` |
+| `openURL` returned false | `internal` | `link_open.failed` |
+| URL from macOS outside the grammar, or another channel's scheme | none | `harvey_url.rejected` |
+
+The two `rejected` lines carry a `reason` field. No line holds any part of the URL, at any level.
+
+The `Navigator` holds one pending target: the last one wins and it is taken once. A valid URL is stored, the main window
+is shown (or built again if it is gone) and `navigation_requested` is emitted to it. The event has no payload: the UI
+answers with `navigation_take`, and also calls it when its listener mounts, so nothing is lost while the window loads or
+onboarding runs. During maintenance `navigation_take` returns `null` and the target stays; `notify_maintenance` emits the
+event again when maintenance ends. Closing `main` only hides it, so its UI still
+answers; `show_main_window` also cancels a hide that waits for the end of full screen. A pending quit of the app goes on.
+
+**Cold start.** macOS can deliver the URL before Tauri's `setup` ran. So `Navigator` is managed on the `Builder`, and until
+`setup` has built the main window a URL is only stored: showing the window earlier would build a second `main` and make
+`setup` panic. Code reached from `RunEvent::Opened` must not read state that `setup` manages.
+
+**`harvey-dev`.** A dev bundle registers `harvey-dev` instead of `harvey` (`scripts/release/lib.sh`), so it never takes
+production links. Each channel accepts only its own scheme from macOS: a dev build turns the exact prefix `harvey-dev://`
+into `harvey://` before parsing. Links inside the app and in documents are always `harvey://`, in dev too. `bun run dev`
+has no bundle, so macOS cannot send it links: see
+[dev-setup.md](dev-setup.md#check-harvey-links-by-hand).
+
 ### Webview hardening (§6.10)
 
 - Capabilities are never declared inline: a test fails if `app.security.capabilities` in `tauri.conf.json` or the dev
@@ -399,6 +436,7 @@ gets its own wrapper command `<window>__<base>` (double underscore): `settings__
   `create: false`: `run()` builds it from its config entry to attach the navigation handlers.
 - Navigation lock-down (`src/navigation.rs`): `on_navigation` allows only the app origin (`tauri://localhost`,
   `http(s)://tauri.localhost`) and, in dev builds only (`tauri::is_dev()`), the exact `devUrl` origin. `on_new_window` denies every
-  `window.open`. External links go through the Rust-side opener (#48).
+  `window.open`. Both windows are built by `guarded_window`, which sets these handlers; `tests/window_guard.rs` fails on any
+  other window builder and on a config window without `create: false`. Links go through `link_open` (below).
 - No `devtools` feature. Debug and dev builds (`debug_assertions` or `tauri::is_dev()`) refuse to start unless the identifier ends in `.dev` (`com.harvey.dev`), so
   development never touches production data (`bun run dev` applies `tauri.dev.conf.json`).

@@ -33,4 +33,6 @@ pub const COMMANDS: &[&str] = &[
     "login_item_status",
     "login_item_set",
     "login_item_open_settings",
+    "link_open",
+    "navigation_take",
 ];
