@@ -5,8 +5,10 @@
 //! scheme of a `harvey:` link is checked here, as stored documents rely on it: the strict grammar
 //! ([`HarveyUrl`](crate::harvey_url::HarveyUrl)) applies when the link is opened.
 
+use crate::harvey_url::HARVEY_SCHEME;
+
 /// The schemes a stored link may use, lower case.
-pub const ALLOWED_LINK_SCHEMES: [&str; 4] = ["https", "mailto", "tel", "harvey"];
+pub const ALLOWED_LINK_SCHEMES: [&str; 4] = ["https", "mailto", "tel", HARVEY_SCHEME];
 
 /// The longest href kept, in bytes.
 pub const MAX_HREF_BYTES: usize = 2048;
@@ -46,18 +48,17 @@ pub enum LinkRejected {
 /// [`LinkRejected::Invalid`] otherwise.
 pub fn check_href(href: &str) -> Result<LinkScheme, LinkRejected> {
     let (scheme, rest) = href.split_once(':').ok_or(LinkRejected::SchemeNotAllowed)?;
-    let allowed = ALLOWED_LINK_SCHEMES
-        .iter()
-        .find(|s| s.eq_ignore_ascii_case(scheme))
+    // In the order of the list: a name added without its variant is left out by `zip`, so refused.
+    let (_, scheme) = ALLOWED_LINK_SCHEMES
+        .into_iter()
+        .zip([
+            LinkScheme::Https,
+            LinkScheme::Mailto,
+            LinkScheme::Tel,
+            LinkScheme::Harvey,
+        ])
+        .find(|(name, _)| name.eq_ignore_ascii_case(scheme))
         .ok_or(LinkRejected::SchemeNotAllowed)?;
-    let scheme = match *allowed {
-        "https" => LinkScheme::Https,
-        "mailto" => LinkScheme::Mailto,
-        "tel" => LinkScheme::Tel,
-        "harvey" => LinkScheme::Harvey,
-        // A scheme added to the list without its variant stays refused (and fails the tests).
-        _ => return Err(LinkRejected::SchemeNotAllowed),
-    };
     // A backslash is not a URL character, and browsers read it as `/` in an `https` URL: `https://evil.test\@good.test`
     // has the host `good.test` for RFC 3986 and `evil.test` for a browser.
     if href.len() > MAX_HREF_BYTES

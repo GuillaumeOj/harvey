@@ -43,13 +43,9 @@ impl HarveyEntity {
     }
 
     fn parse(s: &str) -> Option<Self> {
-        match s {
-            "person" => Some(Self::Person),
-            "company" => Some(Self::Company),
-            "client" => Some(Self::Client),
-            "matter" => Some(Self::Matter),
-            _ => None,
-        }
+        [Self::Person, Self::Company, Self::Client, Self::Matter]
+            .into_iter()
+            .find(|entity| entity.as_str() == s)
     }
 }
 
@@ -100,16 +96,14 @@ impl HarveyUrl {
             .and_then(|r| r.strip_prefix(':'))
             .ok_or(UrlRejected::Scheme)?;
         let rest = rest.strip_prefix("//").ok_or(UrlRejected::Path)?;
-        if let Some(at) = rest.find(['?', '#']) {
-            return Err(if rest[at..].starts_with('?') {
+        if let Some(mark) = rest.chars().find(|c| matches!(c, '?' | '#')) {
+            return Err(if mark == '?' {
                 UrlRejected::Query
             } else {
                 UrlRejected::Fragment
             });
         }
-        let (authority, path) = rest
-            .split_once('/')
-            .map_or((rest, None), |(a, p)| (a, Some(p)));
+        let (authority, id) = rest.split_once('/').unwrap_or((rest, ""));
         if authority.contains('@') {
             return Err(UrlRejected::Userinfo);
         }
@@ -117,9 +111,9 @@ impl HarveyUrl {
             return Err(UrlRejected::Port);
         }
         let entity = HarveyEntity::parse(authority).ok_or(UrlRejected::Entity)?;
-        let id = path
-            .filter(|p| !p.is_empty() && !p.contains('/'))
-            .ok_or(UrlRejected::Path)?;
+        if id.is_empty() || id.contains('/') {
+            return Err(UrlRejected::Path);
+        }
         let id = id.parse().map_err(|_| UrlRejected::Id)?;
         Ok(Self { entity, id })
     }
