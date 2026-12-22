@@ -1,11 +1,12 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FirmProfile_Serialize as FirmProfile } from "@/bindings";
 import { events } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { EMPTY_PROFILE, FILLED_PROFILE } from "@/test/firm";
+import { teardownTauriMocks } from "@/test/tauri";
 import { AnnounceContext, MaintenanceContext } from "../context";
 import { SAVING_VISIBLE_AFTER_MS } from "../firm/FirmProfileForm";
 import { DEBOUNCE_MS, SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SettingRow";
@@ -60,9 +61,8 @@ beforeEach(() => {
     { shouldMockEvents: true },
   );
 });
-afterEach(() => {
-  cleanup();
-  clearMocks();
+afterEach(async () => {
+  await teardownTauriMocks();
   vi.useRealTimers();
 });
 

@@ -78,11 +78,12 @@ export function registerDashboardCard<K extends DashboardSection, S = Section<K>
 
 /** Region order, then `order`, then `id`. */
 export function compareDefs(a: AnyCardDef, b: AnyCardDef): number {
-  return (
-    REGIONS.indexOf(a.region) - REGIONS.indexOf(b.region) ||
-    a.order - b.order ||
-    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-  );
+  return REGIONS.indexOf(a.region) - REGIONS.indexOf(b.region) || compareOrderId(a, b);
+}
+
+/** `order`, then `id`: the order inside a region. */
+export function compareOrderId(a: { order: number; id: string }, b: { order: number; id: string }): number {
+  return a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 /** The registered elements grouped by region, each group sorted. Every region is present, possibly empty. */
@@ -93,3 +94,23 @@ export function groupByRegion(defs: readonly AnyCardDef[]): Record<Region, AnyCa
 }
 
 export const useDashboardDefs = registry.useEntries;
+
+/**
+ * An element of region `banner` (the only region that takes them) that takes its data from its own query, not from
+ * `dashboard_get` (spec 9): no `DashboardSection`, no `failed` handling. Its component renders `null` while it has
+ * nothing to show (loading, error, empty) and stacks with the payload banners by `order`.
+ */
+export interface DashboardExtraDef {
+  id: string;
+  order: number;
+  component: ComponentType;
+}
+
+const extras = createRegistry<DashboardExtraDef>();
+
+/** Adds a self-fed banner element at import time; returns its remover (tests). */
+export function registerDashboardExtra(def: DashboardExtraDef): () => void {
+  return extras.add(def);
+}
+
+export const useDashboardExtras = extras.useEntries;

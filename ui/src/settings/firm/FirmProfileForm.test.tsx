@@ -11,10 +11,9 @@ const field = (name: string) => screen.getByRole("textbox", { name });
 afterEach(() => vi.useRealTimers());
 
 describe("FirmProfileForm, onboarding variant", () => {
-  it("renders the step's title, intro and the three plain groups, with no card and no feedback", () => {
+  it("renders the three plain groups, with no card and no feedback; the onboarding container owns the title", () => {
     render(<FirmProfileForm variant="onboarding" profile={EMPTY_PROFILE} />);
-    expect(screen.getByRole("heading", { level: 1, name: "Profil du cabinet" })).toBeInTheDocument();
-    expect(screen.getByText(/Vous pourrez les compléter ou les modifier plus tard/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
     for (const name of ["Cabinet", "Adresse", "Identifiants"]) {
       expect(screen.getByRole("heading", { level: 2, name })).toHaveClass("corps-fort");
       expect(screen.getByRole("group", { name })).not.toHaveClass("bg-surface-surface");

@@ -42,9 +42,12 @@ export const commands = {
 	settingsUpdate: (key: string, value: JsonValue, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings_update", { key, value }, options)),
 	mainSettingsGet: (keys: string[] | null, options?: InvokeOptions) => typedError<SettingsValues_Serialize, AppError>(__TAURI_INVOKE("main__settings_get", { keys }, options)),
 	mainSettingsUpdate: (key: string, value: JsonValue, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("main__settings_update", { key, value }, options)),
-	/**  Opens the settings window, or brings it to the front (single instance). The menu item calls the same function. */
-	settingsWindowOpen: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings_window_open", undefined, options)),
-	/**  Version, build channel and schema version. Waits for startup like the other service commands. */
+	/**
+	 *  Opens the settings window, or brings it to the front (single instance), at `section` when given (the onboarding's
+	 *  done step and reminder). The menu item calls the same function with none.
+	 */
+	settingsWindowOpen: (section: SettingsSection | null, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings_window_open", { section }, options)),
+	/**  Version, build channel, schema version and FileVault status. Waits for startup like the other service commands. */
 	settingsAbout: (options?: InvokeOptions) => typedError<AboutInfo, AppError>(__TAURI_INVOKE("settings_about", undefined, options)),
 	/**  Whether a migration or a restore holds the database. */
 	maintenanceStatus: (options?: InvokeOptions) => typedError<MaintenanceState, AppError>(__TAURI_INVOKE("maintenance_status", undefined, options)),
@@ -79,6 +82,12 @@ export const commands = {
 	 *  caller's job: the UI chains its calls. Granted to the main window only.
 	 */
 	windowFocusFullscreen: (enter: boolean, options?: InvokeOptions) => typedError<FocusFullscreenState, AppError>(__TAURI_INVOKE("window_focus_fullscreen", { enter }, options)),
+	/**  The onboarding, derived: what the main window shows, the steps and the reminder. */
+	onboardingState: (options?: InvokeOptions) => typedError<OnboardingState_Serialize, AppError>(__TAURI_INVOKE("onboarding_state", undefined, options)),
+	/**  Completes or skips `step` with `payload`; returns the new state. */
+	onboardingCompleteStep: (step: OnboardingStep, payload: OnboardingPayload_Deserialize, options?: InvokeOptions) => typedError<OnboardingState_Serialize, AppError>(__TAURI_INVOKE("onboarding_complete_step", { step, payload }, options)),
+	/**  Hides the skipped-steps reminder until a step is skipped later; returns the new state. */
+	onboardingDismissReminder: (options?: InvokeOptions) => typedError<OnboardingState_Serialize, AppError>(__TAURI_INVOKE("onboarding_dismiss_reminder", undefined, options)),
 };
 
 /** Events */
@@ -88,6 +97,7 @@ export const events = {
 	maintenanceChanged: makeEvent<MaintenanceChanged, MaintenanceChanged>("maintenance-changed"),
 	menuAction: makeEvent<MenuAction, MenuAction>("menu-action"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
+	settingsNavigate: makeEvent<SettingsNavigate, SettingsNavigate>("settings-navigate"),
 };
 
 /* Types */
@@ -98,6 +108,8 @@ export type AboutInfo = {
 	build_channel: BuildChannel,
 	/**  `PRAGMA user_version` of the open database. */
 	schema_version: number,
+	/**  Whether FileVault protects the disk (#46). */
+	filevault: FileVaultStatus,
 };
 
 /**  Every command error. Tagged on `kind`; `field`, `key` and `resource` are identifiers, never user values. */
@@ -185,6 +197,15 @@ export type EntityChanged = {
 
 /**  The `change_log.source` of a change: who made it. */
 export type EntitySource = "app" | "mcp" | "widget";
+
+/**  Whether FileVault protects the startup disk (NFR-02). Checked by the app; a warning when off, never a blocker. */
+export type FileVaultStatus = 
+/**  On. */
+"active" | 
+/**  Off. */
+"inactive" | 
+/**  The check failed or timed out. */
+"unknown";
 
 /**  The firm profile, as the UI reads it. Every optional field is `None` until set. */
 export type FirmProfile = FirmProfile_Serialize | FirmProfile_Deserialize;
@@ -348,6 +369,130 @@ export type MenuActionKind =
 "toggle_sidebar" | 
 /**  ⌘/ */
 "shortcuts_help";
+
+/**  What the main window shows. */
+export type OnboardingMode = 
+/**  The onboarding was never finished: the full-window flow. */
+"first_run" | 
+/**  It was finished, and a later build added a step: the one-time « Nouvelles étapes » prompt. */
+"new_steps" | 
+/**  Nothing: the app. */
+"none";
+
+/**  What `onboarding_complete_step` does with its step. `Debug` prints no profile value (the patch redacts its own). */
+export type OnboardingPayload = OnboardingPayload_Serialize | OnboardingPayload_Deserialize;
+
+/**  What `onboarding_complete_step` does with its step. `Debug` prints no profile value (the patch redacts its own). */
+export type OnboardingPayload_Deserialize = 
+/**  Pass the step over. Any available step except `done`. */
+{ kind: "skip" } | 
+/**  Complete a step that takes no data: `welcome`, `done`. */
+{ kind: "complete" } | 
+/**  Save the firm profile, then complete `firm_profile`. An empty patch is a valid « Continuer ». */
+{ kind: "firm_profile"; 
+/**  The fields typed (#43). */
+patch: FirmProfilePatch_Deserialize; 
+/**  The `updated_at` of the profile the form was filled from. */
+expected_updated_at: string };
+
+/**  What `onboarding_complete_step` does with its step. `Debug` prints no profile value (the patch redacts its own). */
+export type OnboardingPayload_Serialize = 
+/**  Pass the step over. Any available step except `done`. */
+{ kind: "skip" } | 
+/**  Complete a step that takes no data: `welcome`, `done`. */
+{ kind: "complete" } | 
+/**  Save the firm profile, then complete `firm_profile`. An empty patch is a valid « Continuer ». */
+{ kind: "firm_profile"; 
+/**  The fields typed (#43). */
+patch: FirmProfilePatch_Serialize; 
+/**  The `updated_at` of the profile the form was filled from. */
+expected_updated_at: string };
+
+/**  What `onboarding_state` returns: derived on every call, never stored. */
+export type OnboardingState = OnboardingState_Serialize | OnboardingState_Deserialize;
+
+/**  What `onboarding_state` returns: derived on every call, never stored. */
+export type OnboardingState_Deserialize = {
+	/**  What the main window shows. */
+	mode: OnboardingMode,
+	/**  The available steps, in FR-150 order; `done` is last. */
+	steps: OnboardingStepInfo_Deserialize[],
+	/**  The first pending available step, else `done`. */
+	current: OnboardingStep,
+	/**  FileVault, for the welcome step. */
+	filevault: FileVaultStatus,
+	/**  The steps the main-window reminder lists (empty: no reminder). */
+	reminder: OnboardingStep[],
+	/**
+	 *  The firm profile, while the `firm_profile` step is available (the main window cannot call
+	 *  `firm_profile_get`).
+	 */
+	firm_profile?: FirmProfile_Deserialize | null,
+};
+
+/**  What `onboarding_state` returns: derived on every call, never stored. */
+export type OnboardingState_Serialize = {
+	/**  What the main window shows. */
+	mode: OnboardingMode,
+	/**  The available steps, in FR-150 order; `done` is last. */
+	steps: OnboardingStepInfo_Serialize[],
+	/**  The first pending available step, else `done`. */
+	current: OnboardingStep,
+	/**  FileVault, for the welcome step. */
+	filevault: FileVaultStatus,
+	/**  The steps the main-window reminder lists (empty: no reminder). */
+	reminder: OnboardingStep[],
+	/**
+	 *  The firm profile, while the `firm_profile` step is available (the main window cannot call
+	 *  `firm_profile_get`).
+	 */
+	firm_profile: FirmProfile_Serialize | null,
+};
+
+/**
+ *  An onboarding step (FR-150), in FR-150 order. Every step is declared, shipped or not; [`super::STEPS`] says which
+ *  ones this build offers.
+ */
+export type OnboardingStep = 
+/**  Welcome, with the FileVault status. */
+"welcome" | 
+/**  The firm profile (#43). */
+"firm_profile" | 
+/**  The backup folder (#66). */
+"backup" | 
+/**  Calendar access (#102). */
+"calendar" | 
+/**  The numbering preset (#72). */
+"numbering" | 
+/**  The summary; completing it ends the onboarding. */
+"done";
+
+/**  One available step, as the UI shows it. */
+export type OnboardingStepInfo = OnboardingStepInfo_Serialize | OnboardingStepInfo_Deserialize;
+
+/**  One available step, as the UI shows it. */
+export type OnboardingStepInfo_Deserialize = {
+	/**  The step. */
+	step: OnboardingStep,
+	/**  Its state. */
+	state: StepState,
+	/**  Where the step lives later; `None` for welcome and done. */
+	settings_section?: SettingsSection | null,
+	/**  Skipped, and not done elsewhere meanwhile. */
+	needs_attention: boolean,
+};
+
+/**  One available step, as the UI shows it. */
+export type OnboardingStepInfo_Serialize = {
+	/**  The step. */
+	step: OnboardingStep,
+	/**  Its state. */
+	state: StepState,
+	/**  Where the step lives later; `None` for welcome and done. */
+	settings_section: SettingsSection | null,
+	/**  Skipped, and not done elsewhere meanwhile. */
+	needs_attention: boolean,
+};
 
 /**  Every window must flush its editors, then answer `app_quit_ready({ token })`. */
 export type QuitRequested = {
@@ -586,6 +731,14 @@ archived: boolean } |
 export type RichTextDocument = unknown;
 
 /**
+ *  Show this section: emitted to the settings window only, when `settings_window_open(section)` finds it already
+ *  open (a closed window reads `ui.settings_section` when it opens).
+ */
+export type SettingsNavigate = {
+	section: SettingsSection,
+};
+
+/**
  *  A section of the settings window, in display order (the settings webview's registry has one entry per variant,
  *  in the same order).
  */
@@ -644,6 +797,15 @@ export type SortDirection =
 "asc" | 
 /**  Descending. */
 "desc";
+
+/**  Where a step stands. */
+export type StepState = 
+/**  Not done yet (absent from `onboarding.steps`). */
+"pending" | 
+/**  Done. */
+"completed" | 
+/**  Passed over; it may still need attention. */
+"skipped";
 
 /**  The persisted sort of one list view. */
 export type TableSort = {

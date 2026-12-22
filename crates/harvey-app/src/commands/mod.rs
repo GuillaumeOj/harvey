@@ -7,6 +7,7 @@ mod dashboard;
 mod firm_profile;
 mod mention;
 mod names;
+mod onboarding;
 mod reference;
 mod rich_text;
 mod settings;
@@ -56,12 +57,16 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 firm_profile::firm_profile_get,
                 firm_profile::firm_profile_update,
                 dashboard::dashboard_get,
-                window::window_focus_fullscreen
+                window::window_focus_fullscreen,
+                onboarding::onboarding_state,
+                onboarding::onboarding_complete_step,
+                onboarding::onboarding_dismiss_reminder
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
                 crate::events::MenuAction,
                 crate::events::MaintenanceChanged,
+                crate::events::SettingsNavigate,
                 crate::quit::QuitRequested,
                 crate::focus_fullscreen::FocusFullscreenChanged
             ]),

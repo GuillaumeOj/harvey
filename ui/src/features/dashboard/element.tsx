@@ -78,6 +78,33 @@ export function useLostFocus(root: RefObject<HTMLElement | null>): () => Element
   }, []);
 }
 
+/**
+ * A self-fed element (`registerDashboardExtra`): it draws itself or nothing. A focused control of it that goes away
+ * with it (« Masquer ») sends focus to the page title, as for the payload elements (§13); the page does not re-render
+ * when only this element's query changes, so the check watches the element's DOM.
+ */
+export function ExtraElement({ id, children }: { id: string; children: ReactNode }) {
+  const ctx = useDashboardContext();
+  const root = useRef<HTMLDivElement>(null);
+  const lostFocus = useLostFocus(root);
+  const { focusTitle } = ctx;
+  useEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    const observer = new MutationObserver(() => {
+      if (lostFocus()) focusTitle();
+    });
+    observer.observe(node, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [lostFocus, focusTitle]);
+  return (
+    <div ref={root} className="contents" data-dashboard-element={id}>
+      {/* A throwing extra hides itself (the registry's « hides on error »); it must not take the dashboard down. */}
+      <ElementBoundary onError={() => console.warn(`dashboard: element ${id} failed`)}>{children}</ElementBoundary>
+    </div>
+  );
+}
+
 /** What a region chrome needs to draw one element. */
 export interface ElementView {
   state: ElementState;

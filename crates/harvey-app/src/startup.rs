@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use harvey_core::migrate::{self, NoopHooks};
+use harvey_core::onboarding::OnboardingService;
 use harvey_core::reference::ReferenceService;
 use harvey_core::richtext::MentionRegistry;
 use harvey_core::settings::{REGISTRY, SettingsService};
@@ -24,6 +25,7 @@ use tokio::sync::SetOnce;
 use crate::change_feed::{ChangeFeed, PoolChangeLog};
 use crate::error::AppError;
 use crate::events::EntityChanged;
+use crate::filevault::FileVaultCheck;
 
 /// The exclusive `flock` on `harvey-app.lock`: one Harvey.app per data directory. Released when dropped (or when the
 /// process exits).
@@ -75,6 +77,8 @@ pub struct AppState {
     feed: ChangeFeed,
     settings: SettingsService,
     mentions: Arc<MentionRegistry>,
+    onboarding: OnboardingService,
+    filevault: FileVaultCheck,
 }
 
 impl AppState {
@@ -96,6 +100,16 @@ impl AppState {
     /// The typed settings: `Shared` ones in the database, `Device` ones in `local.json`.
     pub fn settings(&self) -> &SettingsService {
         &self.settings
+    }
+
+    /// The onboarding (#46), over the production step registry.
+    pub fn onboarding(&self) -> &OnboardingService {
+        &self.onboarding
+    }
+
+    /// The FileVault status, cached (#46).
+    pub fn filevault(&self) -> &FileVaultCheck {
+        &self.filevault
     }
 
     /// The mention sources (#51). Empty until the entity issues register theirs in [`mention_registry`].
@@ -223,6 +237,8 @@ where
         clock,
         feed,
         settings: SettingsService::new(&REGISTRY, Arc::new(LocalSettingsFile::new(local_settings))),
+        onboarding: OnboardingService::default(),
+        filevault: FileVaultCheck::platform(),
     })
 }
 

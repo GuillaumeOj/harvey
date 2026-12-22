@@ -15,6 +15,19 @@ describe("openSettings", () => {
     await vi.waitFor(() => expect(cmd).toHaveBeenCalledWith("settings_window_open"));
   });
 
+  it("passes the section to open at, or null", async () => {
+    const args = vi.fn();
+    mockIPC((name, payload) => {
+      if (name === "settings_window_open") args(payload);
+      return null;
+    });
+    openSettings("general");
+    openSettings();
+    await vi.waitFor(() => expect(args).toHaveBeenCalledTimes(2));
+    expect(args).toHaveBeenNthCalledWith(1, { section: "general" });
+    expect(args).toHaveBeenNthCalledWith(2, { section: null });
+  });
+
   it("does not throw when the window cannot be built", async () => {
     const seen = vi.fn();
     mockIPC((name) => {

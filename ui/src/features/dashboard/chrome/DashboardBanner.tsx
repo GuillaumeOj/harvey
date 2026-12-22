@@ -1,8 +1,8 @@
-import { type ReactNode, useId } from "react";
+import { Fragment, type ReactNode, useId } from "react";
 import type { Dashboard } from "@/bindings";
 import { t } from "@/i18n";
-import { RegionElements } from "../element";
-import type { AnyCardDef } from "../registry";
+import { type ElementView, ExtraElement, RegionElements } from "../element";
+import { type AnyCardDef, compareOrderId, type DashboardExtraDef } from "../registry";
 import { Bar, ErrorMessage, FramedRow, RetryButton } from "./shared";
 
 export interface DashboardBannerProps {
@@ -35,34 +35,68 @@ export function DashboardBanner({ title, children, actions }: DashboardBannerPro
   );
 }
 
-/** Region `banner`: the section component renders its `DashboardBanner`; loading and error are drawn here. */
-export function BannerRegion({ defs, data }: { defs: AnyCardDef[]; data: Dashboard | undefined }) {
+/** A payload banner's loading and error chrome; its content is the section component's `DashboardBanner`. */
+function renderBanner(def: AnyCardDef, { state, content, retry }: ElementView): ReactNode {
+  if (state === "loading") {
+    return (
+      <FramedRow className="min-h-14 flex-col items-stretch justify-center gap-y-2">
+        <Bar className="h-2.5 w-3/5 rounded-full" />
+        <Bar className="h-2.5 w-[30%] rounded-full" />
+      </FramedRow>
+    );
+  }
+  if (state === "error") {
+    return (
+      <FramedRow className="min-h-14">
+        <h2 tabIndex={-1} className="sr-only">
+          {t(def.titleKey)}
+        </h2>
+        <ErrorMessage />
+        <RetryButton {...retry} />
+      </FramedRow>
+    );
+  }
+  return content;
+}
+
+/**
+ * Region `banner`: the payload banners (loading and error drawn here) and the self-fed ones (`registerDashboardExtra`,
+ * which draw themselves or nothing), stacked 8 px apart by `order`, then `id`. A stack whose elements all render
+ * nothing is hidden, so it leaves no gap.
+ */
+export function BannerRegion({
+  defs,
+  extras = [],
+  data,
+}: {
+  defs: AnyCardDef[];
+  extras?: readonly DashboardExtraDef[];
+  data: Dashboard | undefined;
+}) {
+  const items = [
+    ...defs.map((def) => ({
+      key: `section:${def.id}`,
+      id: def.id as string,
+      order: def.order,
+      node: <RegionElements defs={[def]} data={data} render={renderBanner} />,
+    })),
+    ...extras.map((extra) => ({
+      key: `extra:${extra.id}`,
+      id: extra.id,
+      order: extra.order,
+      node: (
+        <ExtraElement id={extra.id}>
+          <extra.component />
+        </ExtraElement>
+      ),
+    })),
+  ].sort(compareOrderId);
+  // Shown only when something inside draws a box: the element wrappers are `display: contents`.
   return (
-    <RegionElements
-      defs={defs}
-      data={data}
-      render={(def, { state, content, retry }) => {
-        if (state === "loading") {
-          return (
-            <FramedRow className="min-h-14 flex-col items-stretch justify-center gap-y-2">
-              <Bar className="h-2.5 w-3/5 rounded-full" />
-              <Bar className="h-2.5 w-[30%] rounded-full" />
-            </FramedRow>
-          );
-        }
-        if (state === "error") {
-          return (
-            <FramedRow className="min-h-14">
-              <h2 tabIndex={-1} className="sr-only">
-                {t(def.titleKey)}
-              </h2>
-              <ErrorMessage />
-              <RetryButton {...retry} />
-            </FramedRow>
-          );
-        }
-        return content;
-      }}
-    />
+    <div className="hidden flex-col gap-2 has-[:not(.contents)]:flex">
+      {items.map((item) => (
+        <Fragment key={item.key}>{item.node}</Fragment>
+      ))}
+    </div>
   );
 }

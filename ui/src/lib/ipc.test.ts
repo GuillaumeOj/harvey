@@ -1,8 +1,8 @@
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppError } from "@/bindings";
 import fr from "@/i18n/fr.json";
-import { commands, forWindow, IpcError, unwrap } from "@/lib/ipc";
+import { commands, forWindow, IpcError, listenWhileActive, unwrap } from "@/lib/ipc";
 
 afterEach(() => clearMocks());
 
@@ -90,5 +90,41 @@ describe("forWindow", () => {
     mockWindows("settings");
     expect(() => forWindow("appInfo")).toThrow(IpcError);
     expect(() => forWindow("appInfo", {})).toThrowError(fr["error.internal"]);
+  });
+});
+
+describe("listenWhileActive", () => {
+  it("ignores an unlisten that throws after deactivation", async () => {
+    const unlisten = vi.fn(() => {
+      throw new TypeError("unregisterListener is not a function");
+    });
+    const off = listenWhileActive({ listen: () => Promise.resolve(unlisten) }, "late", () => {});
+    off(); // before registration completes: the unlisten runs once the promise resolves
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(unlisten).toHaveBeenCalledOnce();
+  });
+
+  it("ignores an unlisten whose promise rejects", async () => {
+    const unlisten = vi.fn(() => Promise.reject(new TypeError("unregisterListener is not a function")));
+    const off = listenWhileActive(
+      { listen: () => Promise.resolve(unlisten as unknown as () => void) },
+      "late",
+      () => {},
+    );
+    off();
+    await new Promise((resolve) => setTimeout(resolve, 0)); // an unhandled rejection would fail the run
+    expect(unlisten).toHaveBeenCalledOnce();
+  });
+
+  it("ignores an unlisten that throws when called after registration", async () => {
+    const unlisten = vi.fn(() => {
+      throw new Error("gone");
+    });
+    const onListening = vi.fn();
+    const off = listenWhileActive({ listen: () => Promise.resolve(unlisten) }, "live", () => {}, onListening);
+    await vi.waitFor(() => expect(onListening).toHaveBeenCalled());
+    expect(() => off()).not.toThrow();
+    expect(unlisten).toHaveBeenCalledOnce();
   });
 });

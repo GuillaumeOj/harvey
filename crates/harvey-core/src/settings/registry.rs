@@ -11,7 +11,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::CoreError;
+use crate::onboarding::StepRecords;
+use crate::{CoreError, UtcInstant};
 
 /// Where a setting is stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -427,6 +428,19 @@ settings! {
         /// The settings window's last frame (device-local, Rust only): saved on move, resize and close.
         UI_SETTINGS_WINDOW_STATE: WindowState = "ui.settings_window_state" {
             scope: Device, default: WindowState::default(),
+        },
+        /// The finished onboarding steps (#46), by step name; a step absent is pending. Written by
+        /// `OnboardingService` only.
+        ONBOARDING_STEPS: StepRecords = "onboarding.steps" {
+            scope: Shared, default: StepRecords::new(),
+        },
+        /// When `done` was first completed; `None` while the onboarding was never finished.
+        ONBOARDING_COMPLETED_AT: Option<UtcInstant> = "onboarding.completed_at" {
+            scope: Shared, default: None,
+        },
+        /// When the user hid the skipped-steps reminder; a step skipped after it brings it back.
+        ONBOARDING_REMINDER_DISMISSED_AT: Option<UtcInstant> = "onboarding.reminder_dismissed_at" {
+            scope: Shared, default: None,
         },
     }
 }

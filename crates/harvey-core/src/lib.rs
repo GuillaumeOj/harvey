@@ -27,6 +27,7 @@ pub mod matters;
 pub mod mcp_policy;
 pub mod notes;
 pub mod numbering;
+pub mod onboarding;
 pub mod reference;
 pub mod richtext;
 pub mod search;

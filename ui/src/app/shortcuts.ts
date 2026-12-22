@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef } from "react";
 import type { MessageKey } from "@/i18n";
+import { events, listenWhileActive } from "@/lib/ipc";
 import { NAV_IDS, type NavId } from "./nav";
 
 /**
@@ -280,6 +281,14 @@ function onKeyDown(event: KeyboardEvent): void {
   lastKeyboardDispatch.set(def.id, Date.now());
   if (event.repeat || (isEditableTarget(event.target) && !def.allowInEditable)) return;
   dispatchShortcut(def.id, "keyboard");
+}
+
+/** `menu_action` from the native menu runs the same registry action as the keystroke. Mounted with the listener. */
+export function useMenuActions(): void {
+  useEffect(
+    () => listenWhileActive(events.menuAction, "menu_action", ({ action }) => dispatchShortcut(action, "menu")),
+    [],
+  );
 }
 
 /** Listens to keydown on `window` while mounted. The app shell calls it once. */

@@ -116,6 +116,18 @@ impl tauri_specta::Event for MenuAction {
     const NAME: &'static str = "menu-action";
 }
 
+/// Show this section: emitted to the settings window only, when `settings_window_open(section)` finds it already
+/// open (a closed window reads `ui.settings_section` when it opens).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+pub struct SettingsNavigate {
+    pub section: harvey_core::settings::SettingsSection,
+}
+
+/// Written by hand, like [`EntityChanged`]'s.
+impl tauri_specta::Event for SettingsNavigate {
+    const NAME: &'static str = "settings-navigate";
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -123,8 +135,23 @@ mod tests {
 
     use super::{
         EntityChanged, EntitySource, MaintenanceChanged, MaintenanceState, MenuAction,
-        MenuActionKind, notify_maintenance,
+        MenuActionKind, SettingsNavigate, notify_maintenance,
     };
+
+    #[test]
+    fn settings_navigate_carries_the_section() {
+        let event = SettingsNavigate {
+            section: harvey_core::settings::SettingsSection::General,
+        };
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            json!({ "section": "general" })
+        );
+        assert_eq!(
+            <SettingsNavigate as tauri_specta::Event>::NAME,
+            "settings-navigate"
+        );
+    }
 
     #[test]
     fn maintenance_changed_is_the_flat_state() {

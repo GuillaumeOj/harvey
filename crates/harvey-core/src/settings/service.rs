@@ -5,12 +5,13 @@ use std::sync::Arc;
 
 use harvey_db::repos::firm_profile as firm_repo;
 use serde_json::{Map, Value, json};
+use sqlx::SqliteConnection;
 use tokio::sync::Mutex;
 
 use super::device::DeviceStore;
 use super::firm::{FirmProfile, FirmProfilePatch};
 use super::registry::{ErasedSetting, Exposure, Registry, Scope, Setting, SettingValue};
-use crate::{Change, CoreError, Ctx, EntityKey, Source, UtcInstant, ensure_version};
+use crate::{Change, CoreError, Ctx, EntityKey, Source, UtcInstant, WriteTx, ensure_version};
 
 /// The `change_log` entity of a shared setting; its id is the key.
 const ENTITY: &str = "settings";
@@ -192,30 +193,12 @@ impl SettingsService {
         if ctx.actor().source != Source::App {
             return Err(FIRM_DENIED);
         }
-        let entity_id = EntityKey::text(FIRM_ID)?;
         let done = ctx
             .write(|tx| {
-                let entity_id = entity_id.clone();
                 Box::pin(async move {
-                    let mut row = firm_repo::get(tx.conn()).await?.ok_or(FIRM_MISSING)?;
-                    let before = FirmProfile::from_row(&row)?;
-                    ensure_version(before.updated_at, expected_updated_at)?;
-                    let after = before.merged(patch)?;
-                    if after.same_fields(&before) {
-                        return Err(NOTHING_TO_DO);
-                    }
-                    after.write_to(&mut row);
-                    row.updated_at = tx.touch(before.updated_at);
-                    row.updated_by = tx.actor().user_id;
-                    firm_repo::update(tx.conn(), &row).await?;
-                    tx.record(Change::update(
-                        FIRM_ENTITY,
-                        entity_id,
-                        before.change_json(),
-                        after.change_json(),
-                    ))
-                    .await?;
-                    FirmProfile::from_row(&row)
+                    firm_profile_apply(tx, patch, expected_updated_at)
+                        .await?
+                        .ok_or(NOTHING_TO_DO)
                 })
             })
             .await;
@@ -295,7 +278,8 @@ fn load_cached<'c>(
     Ok(cache.get_or_insert_default())
 }
 
-fn ensure_app(ctx: &Ctx) -> Result<(), CoreError> {
+/// Settings writes, the onboarding's included, are the app's only.
+pub(crate) fn ensure_app(ctx: &Ctx) -> Result<(), CoreError> {
     if ctx.actor().source == Source::App {
         Ok(())
     } else {
@@ -325,19 +309,26 @@ fn parse_stored(text: &str) -> Value {
 }
 
 async fn shared_value(ctx: &Ctx, key: &'static str) -> Result<Option<Value>, CoreError> {
-    let text: Option<String> = ctx
-        .read(|c| {
-            Box::pin(async move {
-                Ok(
-                    sqlx::query_scalar("SELECT value_json FROM settings WHERE key = ?")
-                        .bind(key)
-                        .fetch_optional(c)
-                        .await?,
-                )
-            })
-        })
+    let row = ctx
+        .read(|c| Box::pin(async move { stored_row(c, key).await }))
         .await?;
-    Ok(text.as_deref().map(parse_stored))
+    Ok(row.map(|(text, _)| parse_stored(&text)))
+}
+
+/// A `settings` row: `(value_json, updated_at)`.
+type StoredRow = (String, UtcInstant);
+
+/// The row of `key`, read on `conn`: the one query every shared read and write goes through.
+async fn stored_row(
+    conn: &mut SqliteConnection,
+    key: &str,
+) -> Result<Option<StoredRow>, CoreError> {
+    Ok(
+        sqlx::query_as("SELECT value_json, updated_at FROM settings WHERE key = ?")
+            .bind(key)
+            .fetch_optional(conn)
+            .await?,
+    )
 }
 
 async fn shared_values(ctx: &Ctx) -> Result<HashMap<String, Value>, CoreError> {
@@ -358,44 +349,140 @@ async fn shared_values(ctx: &Ctx) -> Result<HashMap<String, Value>, CoreError> {
 
 /// Upserts the row and records the change, sides `{"value": …}`.
 async fn write_shared(ctx: &Ctx, key: &'static str, new: &Value) -> Result<(), CoreError> {
-    let entity_id = EntityKey::text(key)?;
-    let text = new.to_string();
     ctx.write(|tx| {
-        let (entity_id, text) = (entity_id.clone(), text.as_str());
         Box::pin(async move {
-            let row: Option<(String, UtcInstant)> =
-                sqlx::query_as("SELECT value_json, updated_at FROM settings WHERE key = ?")
-                    .bind(key)
-                    .fetch_optional(tx.conn())
-                    .await?;
-            let (now, user) = (tx.now(), tx.actor().user_id);
-            let updated_at = row.as_ref().map_or(now, |(_, prev)| tx.touch(*prev));
-            sqlx::query(
-                "INSERT INTO settings (key, value_json, created_at, updated_at, created_by, updated_by) \
-                 VALUES (?, ?, ?, ?, ?, ?) \
-                 ON CONFLICT(key) DO UPDATE SET \
-                 value_json = excluded.value_json, updated_at = excluded.updated_at, \
-                 updated_by = excluded.updated_by",
-            )
-            .bind(key)
-            .bind(text)
-            .bind(now)
-            .bind(updated_at)
-            .bind(user)
-            .bind(user)
-            .execute(tx.conn())
-            .await?;
-            let change = match row {
-                None => Change::create(ENTITY, entity_id, json!({ "value": new })),
-                Some((old, _)) => Change::update(
-                    ENTITY,
-                    entity_id,
-                    json!({ "value": parse_stored(&old) }),
-                    json!({ "value": new }),
-                ),
-            };
-            tx.record(change).await
+            let row = stored_row(tx.conn(), key).await?;
+            upsert_shared(tx, key, new, row).await
         })
     })
     .await
+}
+
+/// [`write_shared`]'s body, inside an open write transaction; `row` is the key's current row, already read there.
+async fn upsert_shared(
+    tx: &mut WriteTx<'_>,
+    key: &'static str,
+    new: &Value,
+    row: Option<StoredRow>,
+) -> Result<(), CoreError> {
+    let entity_id = EntityKey::text(key)?;
+    let (now, user) = (tx.now(), tx.actor().user_id);
+    let updated_at = row.as_ref().map_or(now, |(_, prev)| tx.touch(*prev));
+    sqlx::query(
+        "INSERT INTO settings (key, value_json, created_at, updated_at, created_by, updated_by) \
+         VALUES (?, ?, ?, ?, ?, ?) \
+         ON CONFLICT(key) DO UPDATE SET \
+         value_json = excluded.value_json, updated_at = excluded.updated_at, \
+         updated_by = excluded.updated_by",
+    )
+    .bind(key)
+    .bind(new.to_string())
+    .bind(now)
+    .bind(updated_at)
+    .bind(user)
+    .bind(user)
+    .execute(tx.conn())
+    .await?;
+    let change = match row {
+        None => Change::create(ENTITY, entity_id, json!({ "value": new })),
+        Some((old, _)) => Change::update(
+            ENTITY,
+            entity_id,
+            json!({ "value": parse_stored(&old) }),
+            json!({ "value": new }),
+        ),
+    };
+    tx.record(change).await
+}
+
+/// The value in effect of a `Shared` setting, read on `conn` (a read transaction's, or [`WriteTx::conn`]), for a
+/// service that reads and writes several keys in one transaction.
+///
+/// # Errors
+///
+/// A database error.
+pub(crate) async fn shared_get_in<T: SettingValue>(
+    conn: &mut SqliteConnection,
+    setting: Setting<T>,
+) -> Result<T, CoreError> {
+    debug_assert_eq!(
+        setting.scope,
+        Scope::Shared,
+        "{} is not shared",
+        setting.key
+    );
+    let stored = stored_row(conn, setting.key).await?;
+    setting.decode(&effective(
+        &setting,
+        stored.map(|(text, _)| parse_stored(&text)),
+    )?)
+}
+
+/// Writes a `Shared` setting inside an open write transaction, unless `value` is the value already in effect.
+/// Returns whether it wrote (and recorded) anything. The caller checks the actor.
+///
+/// # Errors
+///
+/// The validator's refusal; a database error.
+pub(crate) async fn shared_set_in<T: SettingValue>(
+    tx: &mut WriteTx<'_>,
+    setting: Setting<T>,
+    value: &T,
+) -> Result<bool, CoreError> {
+    debug_assert_eq!(
+        setting.scope,
+        Scope::Shared,
+        "{} is not shared",
+        setting.key
+    );
+    setting.check(value)?;
+    let new = setting.encode(value)?;
+    let row = stored_row(tx.conn(), setting.key).await?;
+    let stored = row.as_ref().map(|(text, _)| parse_stored(text));
+    if effective(&setting, stored)? == new {
+        return Ok(false);
+    }
+    upsert_shared(tx, setting.key, &new, row).await?;
+    Ok(true)
+}
+
+/// The firm profile, read on `conn`: [`SettingsService::firm_profile_get`] inside a caller's transaction.
+///
+/// # Errors
+///
+/// As [`SettingsService::firm_profile_get`].
+pub(crate) async fn firm_profile_in(conn: &mut SqliteConnection) -> Result<FirmProfile, CoreError> {
+    FirmProfile::from_row(&firm_repo::get(conn).await?.ok_or(FIRM_MISSING)?)
+}
+
+/// [`SettingsService::firm_profile_update`]'s body, inside an open write transaction: `Ok(None)` when the patch
+/// changes nothing (nothing written). The caller checks the actor.
+///
+/// # Errors
+///
+/// As [`SettingsService::firm_profile_update`], without `PermissionDenied`.
+pub(crate) async fn firm_profile_apply(
+    tx: &mut WriteTx<'_>,
+    patch: &FirmProfilePatch,
+    expected_updated_at: UtcInstant,
+) -> Result<Option<FirmProfile>, CoreError> {
+    let mut row = firm_repo::get(tx.conn()).await?.ok_or(FIRM_MISSING)?;
+    let before = FirmProfile::from_row(&row)?;
+    ensure_version(before.updated_at, expected_updated_at)?;
+    let after = before.merged(patch)?;
+    if after.same_fields(&before) {
+        return Ok(None);
+    }
+    after.write_to(&mut row);
+    row.updated_at = tx.touch(before.updated_at);
+    row.updated_by = tx.actor().user_id;
+    firm_repo::update(tx.conn(), &row).await?;
+    tx.record(Change::update(
+        FIRM_ENTITY,
+        EntityKey::text(FIRM_ID)?,
+        before.change_json(),
+        after.change_json(),
+    ))
+    .await?;
+    FirmProfile::from_row(&row).map(Some)
 }
