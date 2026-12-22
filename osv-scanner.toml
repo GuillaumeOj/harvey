@@ -103,7 +103,7 @@ reason = "parse5 7.3.0 DoS (low-surrogate pairing): test-only e2e dependency via
 [[IgnoredVulns]]
 id = "GHSA-42h4-gpjh-8xhf"
 ignoreUntil = 2027-03-21
-reason = "domutils 3.2.2 removeSubsets() takes quadratic time on deeply nested or wide documents (DoS, fixed in 4.1.0, no 3.x backport): dev-only, e2e harness (webdriverio 10.2.0 -> cheerio 1.2.0, both latest; cheerio requires domutils ^3.2.2), never shipped; webdriverio only loads cheerio for getHTML(), which we never call; an exact override to 4.1.2 was tried and breaks cheerio; waiting for a cheerio release on domutils >= 4.1.0, tracked in #22"
+reason = "domutils 3.2.2 removeSubsets() takes quadratic time on deeply nested or wide documents (DoS, fixed in 4.1.0, no 3.x backport): dev-only, e2e harness (webdriverio 10.2.0 -> cheerio 1.2.0, both latest; cheerio requires domutils ^3.2.2), never shipped; webdriverio only imports cheerio inside getHTML() on a WebDriver BiDi session, and our embedded server (tauri-plugin-wdio-webdriver) returns no webSocketUrl, so it is never loaded; an exact override to 4.1.2 was tried and breaks cheerio; waiting for a cheerio release on domutils >= 4.1.0, tracked in #22"
 
 [[IgnoredVulns]]
 id = "GHSA-67qx-9g9r-35qr"
