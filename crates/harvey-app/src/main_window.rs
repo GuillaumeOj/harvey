@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
+use crate::focus_fullscreen::FocusFullscreen;
 use crate::startup::Startup;
 use crate::{MAIN_WINDOW, create_main_window, quit};
 
@@ -74,7 +75,13 @@ pub(crate) fn on_close<R: Runtime>(app: &AppHandle<R>) {
     if !failed && app.state::<HideAfterFullscreen>().pending(Instant::now()) {
         return;
     }
-    let done = match close_action(failed, window.is_fullscreen().unwrap_or(false)) {
+    // When focus mode just asked to leave full screen, tao already says « not full screen » while the window still
+    // animates out: hiding it now would leave the black Space too.
+    let fullscreen = window.is_fullscreen().unwrap_or(false)
+        || app
+            .state::<FocusFullscreen>()
+            .leaving_fullscreen(MAIN_WINDOW);
+    let done = match close_action(failed, fullscreen) {
         CloseAction::Quit => {
             quit::quit_now(app);
             Ok(())
@@ -100,15 +107,21 @@ pub(crate) fn on_fullscreen_settled<R: Runtime>(window: &WebviewWindow<R>, fulls
     }
 }
 
-/// Brings the main window to the front, building it again if it is gone.
-pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
-    app.state::<HideAfterFullscreen>().cancel();
-    // The menu bar icon does not activate the app, and after « Masquer Harvey » (⌘H) no window counts as visible, so
-    // `set_focus` would not activate it either: unhide it first.
+/// Call before showing a window for a menu item. The menu bar icon does not activate the app, and after
+/// « Masquer Harvey » (⌘H) no window counts as visible, so `set_focus` would not activate it either.
+pub(crate) fn unhide_app<R: Runtime>(app: &AppHandle<R>) {
     #[cfg(target_os = "macos")]
     if let Err(e) = app.show() {
         tracing::warn!(error = %e, "the app could not be unhidden");
     }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
+/// Brings the main window to the front, building it again if it is gone.
+pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
+    app.state::<HideAfterFullscreen>().cancel();
+    unhide_app(app);
     let shown = match app.get_webview_window(MAIN_WINDOW) {
         Some(window) => window
             .unminimize()

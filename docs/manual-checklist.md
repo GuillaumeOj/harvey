@@ -24,7 +24,9 @@ unavailable elsewhere), on macOS 14 and on the latest macOS.
 - [ ] With the main window hidden, ⌘N, ⌘K and ⌘T show it and act.
 - [ ] Close it in full screen: Harvey leaves full screen, then hides. No black Space is left. The same with ⌘W
   pressed twice in a row.
+- [ ] In focus mode in full screen, leave focus mode and press ⌘W at once: same result.
 - [ ] Hide Harvey with ⌘H, then « Ouvrir Harvey » in the menu bar menu: the window comes back in front.
+- [ ] The same with « Réglages… », with Réglages open and with it closed: the settings window comes in front.
 - [ ] Close Réglages with the main window hidden: Harvey keeps running.
 - [ ] Startup failure (for example a database from a newer version) with Réglages open: closing the main window quits, and
   Harvey can be launched again.

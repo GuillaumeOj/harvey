@@ -307,7 +307,10 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     app.on_menu_event(|app, event| {
         match rust_action_for(event.id().as_ref()) {
             Some(RustAction::OpenMain) => main_window::show_main_window(app),
-            Some(RustAction::OpenSettings) => settings_window::spawn_open(app.clone()),
+            Some(RustAction::OpenSettings) => {
+                main_window::unhide_app(app);
+                settings_window::spawn_open(app.clone());
+            }
             Some(RustAction::Quit) => quit::request_quit(app),
             None => {}
         }
