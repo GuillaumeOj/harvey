@@ -240,3 +240,22 @@ pub async fn delete(conn: &mut SqliteConnection, owner: Owner, id: Id) -> Result
         .await?;
     Ok(done.rows_affected() > 0)
 }
+
+/// Every point `owner` has or had: removed points included. Read from the `create` and `delete` rows of
+/// `change_log`, the ones that hold the owner id; rows already redacted by a hard delete hold nothing and are not found.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn logged_ids(conn: &mut SqliteConnection, owner: Owner) -> Result<Vec<Id>, DbError> {
+    let (column, owner_id) = owner.column();
+    let sql = format!(
+        "SELECT DISTINCT entity_id FROM change_log WHERE entity = 'contact_point' AND action IN ('create', 'delete') \
+         AND (json_extract(before_json, '$.{column}') = ?1 OR json_extract(after_json, '$.{column}') = ?1) \
+         ORDER BY entity_id"
+    );
+    Ok(sqlx::query_scalar(AssertSqlSafe(sql))
+        .bind(owner_id)
+        .fetch_all(conn)
+        .await?)
+}

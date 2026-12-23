@@ -1,3 +1,23 @@
-//! Owned by SPEC §3.1 Contacts: will hold persons, companies, clients and prospects.
+//! Persons, companies and their contact points (SPEC §3.1, #54).
 //!
-//! Empty on purpose until that epic lands.
+//! - [`ContactService`]: persons today; #55 adds companies to it.
+//! - `points`: the contact-point rules, written on an owner so that both use them.
+//!
+//! Everything here is personal data: no type derives `Debug`, and errors and logs carry ids, field names and keys only
+//! (NFR-02).
+
+mod person;
+mod points;
+mod service;
+mod types;
+
+pub use service::ContactService;
+pub use types::{
+    ArchivedFilter, Civility, CivilityPatch, ContactPoint, ContactPointInput, ContactPointKind,
+    Person, PersonCreate, PersonListFilter, PersonPage, PersonPatch, PersonRow, PersonSort,
+};
+
+/// The `change_log.entity` of a person.
+pub const PERSON: &str = "person";
+/// The `change_log.entity` of a contact point.
+pub const CONTACT_POINT: &str = "contact_point";

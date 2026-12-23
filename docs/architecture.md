@@ -82,6 +82,8 @@ and `harvey-ffi` are thin adapters over it.
 | `error` | `CoreError`, `From<DbError>`, `From<sqlx::Error>` | #34 |
 | `units` | `Cents`, `Seconds`, `RateCents`, `Milli`, `BasisPoints`, `round_half_up` | #34 |
 | `privacy`, `telemetry` | `Redacted<T>`, `redacted_debug!`, `telemetry::init`, `install_panic_hook` | #34 |
+| `fold` | `fold` (search and name-sort text), `phone_key`, `phone_query` | #54 |
+| `linked_data` | `LINKED_DATA`: the foreign keys that refuse a person's or company's hard delete | #54 |
 | `contacts`, `reference`, `matters`, `numbering`, `richtext`, `notes`, `files`, `time` | domain services | SPEC §3.1–§3.8 |
 | `billing`, `calendar`, `dashboard`, `search`, `backup`, `settings`, `mcp_policy` | domain services | SPEC §3.10–§3.15, §4 |
 
@@ -216,8 +218,11 @@ entity type). When an entity is **hard-deleted** (FR-08) its label must not surv
   target with `DELETED_MENTION_LABEL` (« élément supprimé »), derives the plain text again and returns whether
   anything changed.
 - **Who calls it**: the hard-delete implementation of each entity (#54, #55, #70), on every rich-text column that
-  mentions the entity (`RichText::mentions()` tells which targets a document holds). Finding those documents, by
-  scan or index, is theirs to choose.
+  mentions the entity. `richtext::redact_mentions(tx, target)` does it: it scans every column of
+  `richtext::RICH_TEXT_COLUMNS`, rewrites the documents that mention the target, moves their `updated_at` and logs an
+  `update` on each.
+- **New columns**: a migration that adds a rich-text field appends it to `RICH_TEXT_COLUMNS`; one that adds a foreign
+  key to `person` or `company` appends it to `linked_data::LINKED_DATA`. `tests/schema_registries.rs` fails otherwise.
 - **When**: in the delete transaction, with the column rewritten (`to_columns`) in the same `WriteTx`, so a failed
   delete leaves every snapshot as it was and FTS (#81) never indexes the deleted label.
 - **Registering a source**: implement `MentionSource` next to the entity repository, then add one line in

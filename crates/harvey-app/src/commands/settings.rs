@@ -194,6 +194,7 @@ mod tests {
                 "ui.sidebar_collapsed": false,
                 "ui.settings_section": "general",
                 "ui.table_sorts": {},
+                "contacts.person_identity_fields_enabled": false,
             })
         );
     }

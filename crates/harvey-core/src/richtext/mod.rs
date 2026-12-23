@@ -10,6 +10,8 @@
 //! text), both `NULL` when the document is empty ([`RichText::to_columns`], [`RichText::from_column`]).
 //! The TypeScript mirror is `ui/src/lib/richtext/document.ts`: `cargo test -p harvey-core export_richtext_types`.
 
+mod columns;
+mod ipc;
 mod markdown;
 mod mentions;
 mod model;
@@ -20,6 +22,9 @@ mod text;
 use std::collections::HashSet;
 use std::fmt;
 
+pub(crate) use columns::redact_mentions;
+pub use columns::{RICH_TEXT_COLUMNS, RichTextColumn};
+pub use ipc::RichTextDocument;
 pub use mentions::{
     DELETED_MENTION_LABEL, MAX_RESOLVE_TARGETS, MentionFuture, MentionLabel, MentionRegistry,
     MentionResolver, MentionSource, MentionTarget, Resolution, mentions,
@@ -176,6 +181,19 @@ impl RichText {
                     .and_then(|d| Self::from_document(d, MAX_STORED_JSON_BYTES))
             },
         )
+    }
+
+    /// [`RichText::from_column`] for a service: a column of the row `id` of `table` that does not parse is `Internal`,
+    /// logged with the row and the key only.
+    pub(crate) fn from_stored(
+        table: &'static str,
+        id: crate::Id,
+        json: Option<&str>,
+    ) -> Result<Self, CoreError> {
+        Self::from_column(json).map_err(|e| {
+            tracing::error!(table, %id, key = e.key(), "stored document invalid");
+            CoreError::Internal
+        })
     }
 
     /// The canonical JSON: compact, keys in BlockNote's order, byte-stable (`from_json(to_json(x)) == x`).

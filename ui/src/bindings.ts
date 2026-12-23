@@ -777,8 +777,9 @@ archived: boolean } |
 { status: "unknown" };
 
 /**
- *  A BlockNote document crossing IPC. `serde_json::Value` cannot be exported, and core validates the shape, so
- *  TypeScript sees `unknown` (the UI types it as `EditorDocument`, `ui/src/lib/richtext/document.ts`).
+ *  A BlockNote document crossing IPC: the block array, or `null` for an empty one. `serde_json::Value` cannot be
+ *  exported and [`RichText`] validates the shape, so TypeScript sees `unknown` (the UI types it as `EditorDocument`,
+ *  `ui/src/lib/richtext/document.ts`). `Debug` prints nothing of it.
  */
 export type RichTextDocument = unknown;
 
@@ -829,6 +830,11 @@ export type SettingsValues_Deserialize = {
 	"ui.settings_section"?: SettingsSection | null,
 	/**  Sort of each list view, by view id (device-local, FR-142). */
 	"ui.table_sorts"?: { [key in string]: TableSort } | null,
+	/**
+	 *  The person form shows birth date, birth place and nationality (#58). The backend stores and returns them
+	 *  either way.
+	 */
+	"contacts.person_identity_fields_enabled"?: boolean | null,
 };
 
 /**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
@@ -841,6 +847,11 @@ export type SettingsValues_Serialize = {
 	"ui.settings_section"?: SettingsSection,
 	/**  Sort of each list view, by view id (device-local, FR-142). */
 	"ui.table_sorts"?: { [key in string]: TableSort },
+	/**
+	 *  The person form shows birth date, birth place and nationality (#58). The backend stores and returns them
+	 *  either way.
+	 */
+	"contacts.person_identity_fields_enabled"?: boolean,
 };
 
 /**  Sort direction of a list column. */

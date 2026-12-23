@@ -151,13 +151,13 @@ impl Direction {
 }
 
 /// What [`list`] returns. A person matches the search when every word is in `search_name` or in an email key, or
-/// when `phone_digits` is in a phone key. No word and no digits is no search. `Debug` leaves the search terms out.
+/// when one of `phone_digits` is in a phone key. No word and no digits is no search. `Debug` leaves the search terms out.
 #[derive(Clone, PartialEq, Eq)]
 pub struct PersonQuery {
     /// Folded search words; empty ones are ignored.
     pub words: Vec<String>,
-    /// The query read as one phone number, when it is one.
-    pub phone_digits: Option<String>,
+    /// The query read as one phone number, when it is one: each way to read it. Empty ones are ignored.
+    pub phone_digits: Vec<String>,
     pub archived: Archived,
     pub sort: PersonSort,
     pub direction: Direction,
@@ -190,8 +190,12 @@ fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &PersonQuery) {
         Archived::Only => " WHERE p.archived_at IS NOT NULL",
     });
     let words: Vec<&String> = query.words.iter().filter(|w| !w.is_empty()).collect();
-    let phone = query.phone_digits.as_ref().filter(|d| !d.is_empty());
-    if words.is_empty() && phone.is_none() {
+    let phones: Vec<&String> = query
+        .phone_digits
+        .iter()
+        .filter(|d| !d.is_empty())
+        .collect();
+    if words.is_empty() && phones.is_empty() {
         return;
     }
     sql.push(" AND (");
@@ -208,8 +212,8 @@ fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &PersonQuery) {
             .push_bind((*word).clone())
             .push(") > 0))");
     }
-    if let Some(digits) = phone {
-        if !words.is_empty() {
+    for (i, digits) in phones.into_iter().enumerate() {
+        if i > 0 || !words.is_empty() {
             sql.push(" OR ");
         }
         sql.push(
@@ -362,7 +366,7 @@ mod tests {
         }
         let query = PersonQuery {
             words: vec!["a".into()],
-            phone_digits: Some("123".into()),
+            phone_digits: vec!["123".into()],
             archived: Archived::Exclude,
             sort: PersonSort::Name,
             direction: Direction::Asc,

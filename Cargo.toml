@@ -54,6 +54,9 @@ tracing-subscriber = { version = "=0.3.23", default-features = false, features =
 # Markdown parser (harvey-core richtext, #49). Exact pin; no default features (no binary, no HTML renderer).
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 
+# Accent folding for search and name sorts (harvey-core fold, #54). Exact pin, the version other crates already lock.
+unicode-normalization = { version = "=0.1.26" }
+
 # Async runtime. Exact pin; features are chosen per crate.
 tokio = { version = "=1.54.1", default-features = false }
 

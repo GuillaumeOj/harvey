@@ -37,7 +37,7 @@ use std::fmt;
 use sqlx::{QueryBuilder, Sqlite};
 
 use crate::repo::check_name;
-use crate::richtext::RichText;
+use crate::richtext::{RichText, RichTextColumns};
 use crate::{CoreError, Id, UtcInstant, WriteTx};
 
 /// The columns a [`Patch`] may not name: the row's identity and the ones the helper sets itself (`created_*` too).
@@ -145,8 +145,17 @@ impl Patch {
     /// Sets the two columns of the rich-text field `stem`, `<stem>_json` and `<stem>_text`, from
     /// [`RichText::to_columns`]: both `NULL` for an empty document.
     #[must_use]
-    pub fn rich_text(mut self, stem: &'static str, value: &RichText) -> Self {
-        let columns = value.to_columns();
+    pub fn rich_text(self, stem: &'static str, value: &RichText) -> Self {
+        self.rich_text_columns(stem, value.to_columns())
+    }
+
+    /// [`rich_text`](Self::rich_text) from columns already derived.
+    #[must_use]
+    pub(crate) fn rich_text_columns(
+        mut self,
+        stem: &'static str,
+        columns: RichTextColumns,
+    ) -> Self {
         self.columns
             .push((format!("{stem}_json"), columns.json.into()));
         self.columns
