@@ -4,8 +4,8 @@
 //! - [`PersonMentionSource`]: the current label of a mentioned person.
 //! - `points`: the contact-point rules, written on an owner so that both use them.
 //!
-//! Everything here is personal data: no type derives `Debug`, and errors and logs carry ids, field names and keys only
-//! (NFR-02).
+//! This is personal data: no `Debug` prints a value of a record or a search, and errors and logs carry ids, field names
+//! and keys only (NFR-02).
 
 mod mentions;
 mod person;
