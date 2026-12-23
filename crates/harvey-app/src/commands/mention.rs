@@ -40,6 +40,7 @@ mod tests {
         boot(
             dir,
             root.join("Local").join("local.json"),
+            crate::startup::platform_key_store(),
             Duration::from_millis(10),
             |_| {},
         )

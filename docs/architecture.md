@@ -310,7 +310,10 @@ capability file, regenerate the bindings.
    process logs `another instance holds the app lock` and exits with code 0 before any window exists. The lock is
    held by the managed `Startup` for the life of the process, even when startup fails.
 4. `setup` manages `Startup`, spawns `boot` on the Tauri async runtime and creates the main window at once.
-5. `boot`: `Db::open` in the App role, `migrate::run` (`NoopHooks` until #35; no snapshot until #64), then the
+5. `boot`: build the settings service and the `BackupService` over it (the login keychain under
+   `com.harvey[.dev].backup-key`, the in-memory store with `fake-platform`; building it reads nothing, so no prompt
+   appears at launch), empty `<data dir>/tmp/` (what a crash left of a backup; a failure is logged by kind and does not
+   stop startup), `Db::open` in the App role, `migrate::run` (`NoopHooks` until #35; no snapshot until #64), then the
    change feed. The result is stored in `Startup`: `AppState` (the `Db`, the `SystemClock`, the feed; `ctx()` acts as
    `Actor::app()`), or an `AppError` logged by kind only (`AppError::from_startup`: a newer `user_version` is
    `schema_mismatch`, a failed run or snapshot `migration_failed`, an unusable directory `storage`). A panic is stored
@@ -364,6 +367,13 @@ editors (2 s at most), then the on-quit hooks run, then the process ends. The en
   module doc has the rules for a hook, above all: leave nothing half-written if the process ends. None is registered
   yet; #63 adds the backup.
 - What needs a real Mac is in the [manual checklist](manual-checklist.md).
+
+### Recovery key commands
+
+`src/commands/backup.rs`, settings window only (#62): `backup_recovery_key_export(display | file)` and
+`backup_recovery_key_confirm_saved`, thin adapters over `BackupService`. In `file` mode, `src/save_panel.rs` shows an
+`NSSavePanel` sheet from Rust (behind the `SavePanel` trait, faked in tests), one at a time, then writes the file 0600
+through a temp file of the chosen folder and a rename. The path never reaches the webview or a log.
 
 ### Change detection
 

@@ -42,4 +42,6 @@ pub const COMMANDS: &[&str] = &[
     "person_archive",
     "person_restore",
     "person_delete",
+    "backup_recovery_key_export",
+    "backup_recovery_key_confirm_saved",
 ];

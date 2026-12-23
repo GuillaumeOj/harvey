@@ -43,7 +43,9 @@ async fn harness(seed: &[(&str, &str, &str)]) -> Harness {
     insert(&other, seed).await;
 
     let (tx, events) = unbounded_channel();
-    let state = boot(dir, tmp.path().join("local.json"), PERIOD, move |e| {
+    let keys = harvey_app::startup::platform_key_store();
+    let local = tmp.path().join("local.json");
+    let state = boot(dir, local, keys, PERIOD, move |e| {
         let _ = tx.send(e);
     })
     .await

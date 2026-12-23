@@ -3,6 +3,7 @@
 
 mod alias;
 mod app;
+mod backup;
 mod dashboard;
 mod firm_profile;
 mod links;
@@ -19,6 +20,7 @@ mod startup;
 mod window;
 
 pub use app::{AppInfo, BuildChannel};
+pub use backup::{PanelSlot, RECOVERY_KEY_FILE_NAME, RecoveryKeyExport, RecoveryKeyExportMode};
 pub use names::COMMANDS;
 #[cfg(test)]
 use specta::datatype::Function;
@@ -75,7 +77,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 person::person_update,
                 person::person_archive,
                 person::person_restore,
-                person::person_delete
+                person::person_delete,
+                backup::backup_recovery_key_export,
+                backup::backup_recovery_key_confirm_saved
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -338,6 +342,22 @@ mod tests {
             "export type HarveyEntity = ",
             "export type NavigationRequested = null",
             "navigationRequested: makeEvent<NavigationRequested, NavigationRequested>(\"navigation-requested\")",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_recovery_key_commands_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "backupRecoveryKeyExport: ",
+            "backupRecoveryKeyConfirmSaved: ",
+            "export type RecoveryKeyExportMode = ",
+            "export type RecoveryKeyExport = ",
+            "kind: \"displayed\"",
+            "kind: \"saved\"",
+            "kind: \"cancelled\"",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

@@ -237,6 +237,11 @@ length-prefixed format was not needed.
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     },
+    "last_change_log_id": {
+      "description": "Optional. Highest change_log id in the snapshot (0 when empty).",
+      "type": "integer",
+      "minimum": 0
+    },
     "record_counts": {
       "description": "Row count per table, keyed by table name.",
       "type": "object",
@@ -249,6 +254,11 @@ length-prefixed format was not needed.
 
 Rules:
 
+- **`db_sha256` is the hash of the plaintext snapshot**, the bytes of the
+  `harvey.sqlite` entry before encryption. It is not the hash of the
+  `.harvey-backup` file.
+- `last_change_log_id` is optional: it was added by #62 without a
+  `format_version` bump (see the next rule).
 - **Unknown fields are ignored on read** (`additionalProperties: true`, and
   the Rust struct does not deny unknown fields). A later minor change may
   add fields without a version bump.
@@ -267,7 +277,8 @@ Rules:
     "schema_version": 12,
     "created_at": "2026-12-01T09:30:45Z",
     "db_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-    "record_counts": { "contact": 0, "invoice": 0, "matter": 0 }
+    "record_counts": { "contact": 0, "invoice": 0, "matter": 0 },
+    "last_change_log_id": 0
   }
   ```
 
@@ -290,7 +301,7 @@ Rules:
 | --- | --- |
 | Keychain | the **file-based login keychain** (no `kSecUseDataProtectionKeychain`) |
 | Class | `kSecClassGenericPassword` |
-| Service (`kSecAttrService`) | `com.fusily.harvey.backup-key`; dev builds `com.fusily.harvey.dev.backup-key` |
+| Service (`kSecAttrService`) | `com.harvey.backup-key`; dev builds `com.harvey.dev.backup-key`. Fixed for good once released: under another name Harvey would not find the stored keys |
 | Account (`kSecAttrAccount`) | the key id (16 hex characters, as in the stanza) |
 | Label (`kSecAttrLabel`) | `Harvey – clé de sauvegarde` |
 | Data (`kSecValueData`) | the identity string `AGE-SECRET-KEY-1…`, UTF-8 (74 bytes) |
@@ -325,10 +336,10 @@ is weaker in one way: another binary asking for the item gets a user prompt
 
 **How `harvey-mcp` and the widget are kept out.**
 
-- The `KeyStore` trait lives in `harvey-core`; its Security-framework
-  implementation lives only in a crate or module that **only Harvey.app
-  links**. `harvey-mcp` and `harvey-ffi` (the widget) link `harvey-core`
-  without any `KeyStore` implementation. #62 adds a test that fails if
+- The `KeyStore` trait and its Security-framework implementation live in
+  `harvey-backup`, which **only Harvey.app links** (through the feature
+  `backup` of `harvey-core`). `harvey-mcp` and `harvey-ffi` (the widget) link
+  `harvey-core` without it. #62 adds a test that fails if
   `cargo tree -p harvey-mcp` or `cargo tree -p harvey-ffi` contains
   `objc2-security` (or the implementation crate).
 - The widget is sandboxed with no keychain access group: it cannot read
@@ -410,7 +421,9 @@ These checks are part of **#62's acceptance** (4 when #117 can sign).
   - shown on screen **once**, at setup; afterwards Settings › Sauvegarde
     offers only the export to a file (`backup_recovery_key_export`), never a
     second on-screen display (whether the export asks for the Mac password
-    is #66's call);
+    is #66's call). Rust enforces it: once
+    `backup_recovery_key_confirm_saved` recorded the confirmation,
+    `backup_recovery_key_export("display")` is refused;
   - backups stay off until the user **confirms explicitly** that the key is
     saved (printed or exported); the persistent warning stays until then;
   - **never logged**, never in an error payload, a crash report or the
