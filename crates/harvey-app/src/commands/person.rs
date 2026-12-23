@@ -99,9 +99,10 @@ mod tests {
     /// An app over a temporary database, so that the commands are called as they are, and the events of its change
     /// feed.
     struct Fixture {
-        _tmp: tempfile::TempDir,
         app: App<MockRuntime>,
         events: Arc<Mutex<Vec<EntityChanged>>>,
+        /// Last: fields drop in order, and the database must close before its directory goes.
+        _tmp: tempfile::TempDir,
     }
 
     impl Fixture {
@@ -121,9 +122,9 @@ mod tests {
             let app = mock_app();
             app.manage(startup);
             Self {
-                _tmp: tmp,
                 app,
                 events,
+                _tmp: tmp,
             }
         }
 
