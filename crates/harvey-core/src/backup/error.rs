@@ -37,6 +37,12 @@ impl From<BackupError> for CoreError {
                 tracing::error!(?kind, "backup i/o error");
                 Self::Storage
             }
+            // `DbError`'s own mapping makes these `Internal`, so that a write transaction is not retried. Nothing retries
+            // a backup, and `VACUUM INTO` is what meets a full disk first.
+            BackupError::Database(e) if e.is_storage_unavailable() => {
+                tracing::error!(error = %e, "backup database i/o error");
+                Self::Storage
+            }
             BackupError::Database(e) => e.into(),
             // `BackupError` is `non_exhaustive`: a new kind needs its own line here.
             other => {
@@ -54,6 +60,13 @@ mod tests {
     use harvey_db::DbError;
 
     use super::*;
+
+    fn sqlite(code: i32) -> BackupError {
+        BackupError::Database(DbError::Sqlite {
+            code,
+            constraint: None,
+        })
+    }
 
     #[test]
     fn mapping_table() {
@@ -91,6 +104,11 @@ mod tests {
             (BackupError::KeyAccessDenied, denied),
             (BackupError::Io(ErrorKind::StorageFull), CoreError::Storage),
             (BackupError::Database(DbError::Busy), CoreError::Storage),
+            // FULL, IOERR_WRITE, CANTOPEN, then a code that says nothing about the disk.
+            (sqlite(13), CoreError::Storage),
+            (sqlite(778), CoreError::Storage),
+            (sqlite(14), CoreError::Storage),
+            (sqlite(1), CoreError::Internal),
             (
                 BackupError::Database(DbError::Maintenance),
                 CoreError::Maintenance,

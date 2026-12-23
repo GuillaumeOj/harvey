@@ -466,6 +466,17 @@ async fn a_backup_opens_with_the_stored_key_or_the_recovery_key() {
 }
 
 #[tokio::test]
+async fn a_database_that_cannot_be_opened_is_a_storage_error() {
+    let fx = Fixture::new();
+    let db = migrated(&fx, LATEST_SCHEMA_VERSION).await;
+    db.close().await;
+    fs::remove_file(fx.dir.database()).unwrap();
+    let error = fx.svc.snapshot_encrypted(APP, &db).await.unwrap_err();
+    assert_eq!(error, CoreError::Storage);
+    assert_eq!(fx.temp_files(), 0);
+}
+
+#[tokio::test]
 async fn crash_leftovers_are_deleted() {
     let fx = Fixture::new();
     // Nothing there yet.

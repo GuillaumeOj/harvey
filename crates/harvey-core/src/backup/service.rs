@@ -177,7 +177,7 @@ impl BackupService {
     ///
     /// As [`ensure_key`](Self::ensure_key), before anything is copied; `Validation { field: "backup", key }` with
     /// `backup.integrity_failed`, `backup.too_large` or `backup.damaged` (the copy changed on disk while it was
-    /// encrypted); `Storage`; a database error.
+    /// encrypted); `Storage` (a full disk included); another database error.
     pub async fn snapshot_encrypted(
         &self,
         actor: Actor,
