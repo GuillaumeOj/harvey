@@ -433,7 +433,7 @@ async fn contact_points_are_scoped_to_their_owner() {
 fn query(words: &[&str]) -> PersonQuery {
     PersonQuery {
         words: words.iter().map(|w| (*w).to_owned()).collect(),
-        phone_digits: None,
+        phone_digits: Vec::new(),
         archived: Archived::Exclude,
         sort: PersonSort::Name,
         direction: Direction::Asc,
@@ -591,13 +591,18 @@ async fn search_needs_every_word_or_the_whole_number() {
         assert!(names(&mut c, &query(words)).await.is_empty(), "{words:?}");
     }
     let phone = |words: &[&str], digits: &str| PersonQuery {
-        phone_digits: Some(digits.into()),
+        phone_digits: vec![digits.into()],
         ..query(words)
     };
     for q in [phone(&["06", "12", "34"], "061234"), phone(&[], "345678")] {
         assert_eq!(names(&mut c, &q).await, ["dupont elodie"]);
     }
     assert!(names(&mut c, &phone(&[], "99")).await.is_empty());
+    let either = PersonQuery {
+        phone_digits: vec!["99".into(), "345678".into()],
+        ..query(&[])
+    };
+    assert_eq!(names(&mut c, &either).await, ["dupont elodie"]);
     assert_eq!(page(&mut c, &phone(&[], "")).await.total, 2);
     assert_eq!(page(&mut c, &query(&[""])).await.total, 2);
 }
@@ -644,7 +649,7 @@ async fn debug_shows_no_field_value() {
         ..point(Owner::Person(row.id), "address", "Secretstreet")
     };
     let q = PersonQuery {
-        phone_digits: Some("0612345678".into()),
+        phone_digits: vec!["0612345678".into()],
         ..query(&["secret"])
     };
     let found = page(&mut c, &q).await;

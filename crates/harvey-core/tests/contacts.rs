@@ -996,6 +996,23 @@ async fn search() {
 }
 
 #[tokio::test]
+async fn a_part_of_a_phone_that_starts_with_00_is_found_as_typed() {
+    let f = Fixture::new().await;
+    for (last, phone) in [("Zéros", "06 12 00 33 45"), ("Autre", "06 98 76 54 31")] {
+        let person = PersonCreate {
+            contact_points: vec![point(Phone, phone)],
+            ..new_person(last)
+        };
+        f.svc.person_create(person).await.unwrap();
+    }
+    // Not only `045`, the number that `0033 45` starts when `00` is the international prefix.
+    assert_eq!(f.search("00 33 45").await, ["Zéros"]);
+    // Not `3`, which is in both.
+    assert_eq!(f.search("003").await, ["Zéros"]);
+    assert_eq!(f.search("0033 6 98").await, ["Autre"]);
+}
+
+#[tokio::test]
 async fn list_filters_sorts_and_pages() {
     let f = Fixture::new().await;
     let mut ids = Vec::new();

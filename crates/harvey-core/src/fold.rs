@@ -55,19 +55,29 @@ pub fn phone_key(text: &str) -> String {
     }
 }
 
-/// The [`phone_key`] of a search query that can only be a phone number: digits and `+ . - ( ) /` or spaces, with at
-/// least three digits.
+/// What to look for in the phone keys, any of them, when a search query can only be a phone number: digits and
+/// `+ . - ( ) /` or spaces, with at least three digits. Nothing for another query.
+///
+/// It is the [`phone_key`] of the query. A leading `00` can be the international prefix or the middle of a number
+/// (`00 33 45` in `06 12 00 33 45`): the digits as typed are searched too, and the key only if it is not too short.
 #[must_use]
-pub fn phone_query(query: &str) -> Option<String> {
-    let mut digits = 0;
-    for c in query.chars() {
-        if c.is_ascii_digit() {
-            digits += 1;
-        } else if !(c.is_whitespace() || matches!(c, '+' | '.' | '-' | '(' | ')' | '/')) {
-            return None;
-        }
+pub fn phone_query(query: &str) -> Vec<String> {
+    let is_phone = |c: char| {
+        c.is_ascii_digit() || c.is_whitespace() || matches!(c, '+' | '.' | '-' | '(' | ')' | '/')
+    };
+    let digits: String = query.chars().filter(char::is_ascii_digit).collect();
+    if digits.len() < MIN_PHONE_QUERY_DIGITS || !query.chars().all(is_phone) {
+        return Vec::new();
     }
-    (digits >= MIN_PHONE_QUERY_DIGITS).then(|| phone_key(query))
+    let key = phone_key(query);
+    if key == digits || !digits.starts_with("00") {
+        return vec![key];
+    }
+    let mut terms = vec![digits];
+    if key.len() >= MIN_PHONE_QUERY_DIGITS {
+        terms.push(key);
+    }
+    terms
 }
 
 #[cfg(test)]
@@ -118,11 +128,20 @@ mod tests {
 
     #[test]
     fn phone_queries() {
-        assert_eq!(phone_query("06 12 34").as_deref(), Some("061234"));
-        assert_eq!(phone_query("+33 6.12").as_deref(), Some("0612"));
-        assert_eq!(phone_query("(0)6-1/2").as_deref(), Some("0612"));
+        for (query, want) in [
+            ("06 12 34", vec!["061234"]),
+            ("+33 6.12", vec!["0612"]),
+            ("(0)6-1/2", vec!["0612"]),
+            ("0033 6 12", vec!["0033612", "0612"]),
+            ("00 33 45", vec!["003345", "045"]),
+            ("0032 2", vec!["00322", "322"]),
+            ("003", vec!["003"]),
+            ("000", vec!["000"]),
+        ] {
+            assert_eq!(phone_query(query), want, "{query:?}");
+        }
         for not in ["", "06", "+33", "061a", "rue 123", "12_3", "+ -"] {
-            assert_eq!(phone_query(not), None, "{not:?}");
+            assert!(phone_query(not).is_empty(), "{not:?}");
         }
     }
 
