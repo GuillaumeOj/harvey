@@ -72,8 +72,8 @@ impl CoreError {
 impl From<DbError> for CoreError {
     fn from(e: DbError) -> Self {
         // Only busy/locked is `Storage` among the SQLite codes: `TxError::is_busy` retries `Storage`, and a full disk
-        // or a corrupt file must run once. Those codes fall to `from_sqlite` (logged, `Internal`); startup maps them
-        // to `Storage` itself (`AppError::from_startup`).
+        // or a corrupt file must run once. Those codes fall to `from_sqlite` (logged, `Internal`); startup and
+        // backups, which nothing retries, map them to `Storage` (`AppError::from_startup`, `backup/error.rs`).
         if e.is_busy() {
             return Self::Storage;
         }

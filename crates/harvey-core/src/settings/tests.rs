@@ -768,7 +768,7 @@ fn the_production_registry_is_sound() {
     );
     assert_eq!(
         format!("{REGISTRY:?}"),
-        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "contacts.person_identity_fields_enabled", "ui.window_state", "ui.settings_window_state", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at", "startup.login_item_defaulted"]"#
+        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "contacts.person_identity_fields_enabled", "ui.window_state", "ui.settings_window_state", "backup.key_ref", "backup.recovery_key_saved_at", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at", "startup.login_item_defaulted"]"#
     );
     for key in [
         ONBOARDING_STEPS.key,
@@ -781,6 +781,15 @@ fn the_production_registry_is_sound() {
             (Scope::Shared, Exposure::Internal),
             "{key}"
         );
+    }
+    for key in [BACKUP_KEY_REF.key, BACKUP_RECOVERY_KEY_SAVED_AT.key] {
+        let entry = REGISTRY.get(key).unwrap();
+        assert_eq!(
+            (entry.scope(), entry.exposure()),
+            (Scope::Device, Exposure::Internal),
+            "{key}"
+        );
+        assert_eq!(entry.default_json().unwrap(), Value::Null, "{key}");
     }
     assert!(ONBOARDING_STEPS.default_value().is_empty());
     assert_eq!(ONBOARDING_COMPLETED_AT.default_value(), None);

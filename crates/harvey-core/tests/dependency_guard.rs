@@ -1,19 +1,19 @@
 //! Layering guard (SPEC §6.4): `harvey-core` must not reach Tauri, nor the Objective-C bindings except through the
-//! crates that own the platform traits (`harvey-calendar`, `harvey-backup`).
+//! crates that own the platform traits (`harvey-calendar`, `harvey-backup`). ADR-001 and ADR-007: only Harvey.app links
+//! the backup encryption and the Keychain. Read with `cargo tree` from each package's own graph, because a workspace
+//! build unifies features.
 
 use std::process::Command;
 
 const OBJC_OWNERS: [&str; 2] = ["harvey-calendar", "harvey-backup"];
 
-fn cargo_tree() -> Option<String> {
+const APP_ONLY: [&str; 3] = ["harvey-backup", "age", "objc2-security"];
+
+fn cargo_tree(args: &[&str]) -> Option<String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let out = Command::new(cargo)
         .args([
             "tree",
-            "-p",
-            "harvey-core",
-            "-e",
-            "normal",
             // Every platform: this test runs on the ubuntu CI leg, where the default (host) filter would hide the
             // `cfg(target_os = "macos")` dependencies that carry the Objective-C bindings.
             "--target",
@@ -23,6 +23,7 @@ fn cargo_tree() -> Option<String> {
             "--no-dedupe",
             "--locked",
         ])
+        .args(args)
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
         .ok()?;
@@ -63,7 +64,9 @@ fn violations(tree: &str) -> Vec<String> {
 
 #[test]
 fn core_does_not_depend_on_tauri_or_unowned_objc() {
-    let Some(tree) = cargo_tree() else {
+    // `backup` is off by default, and it brings the Keychain bindings (through `harvey-backup`).
+    let args = ["-p", "harvey-core", "--features", "backup", "-e", "normal"];
+    let Some(tree) = cargo_tree(&args) else {
         eprintln!("skipped: cargo is not on PATH");
         return;
     };
@@ -81,4 +84,24 @@ fn guard_flags_what_it_should() {
     assert_eq!(violations(bad).len(), 2);
     let sibling = "0harvey-core v0.1.0\n1harvey-calendar v0.1.0\n1block2 v0.6.2\n";
     assert_eq!(violations(sibling).len(), 1);
+}
+
+#[test]
+fn only_the_app_links_the_backup_crates() {
+    for package in ["harvey-app", "harvey-mcp", "harvey-ffi", "harvey-bench"] {
+        // Normal and build edges: what ships.
+        let tree = cargo_tree(&["-p", package, "-e", "normal,build"]).expect("run cargo tree");
+        let names: Vec<&str> = parse(&tree).into_iter().map(|(_, name)| name).collect();
+        assert!(
+            names[0] == package && names.contains(&"harvey-core"),
+            "{package}: unexpected graph"
+        );
+        for name in APP_ONLY {
+            assert_eq!(
+                names.contains(&name),
+                package == "harvey-app",
+                "{name} in the graph of {package}"
+            );
+        }
+    }
 }

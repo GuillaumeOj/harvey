@@ -28,6 +28,10 @@ harvey-bench┘
 harvey-app ───> harvey-swift-bridge   (no workspace deps; used by harvey-app only)
 ```
 
+`harvey-core` reaches `harvey-backup` through its feature `backup` only, which only `harvey-app` enables: the graphs of
+`harvey-mcp`, `harvey-ffi` and `harvey-bench` contain neither the encryption nor the Keychain code
+(`crates/harvey-core/tests/dependency_guard.rs`). The feature `migrate` follows the same rule.
+
 Dependencies are declared once in `[workspace.dependencies]` and used with `{ workspace = true }`.
 Traits live in the crate that owns the capability (`CalendarProvider` in calendar, `KeyStore` in backup,
 `FileResolver` and `Repository` in core). Third-party dependencies are pinned exactly (`=x.y.z`).
@@ -87,7 +91,8 @@ and `harvey-ffi` are thin adapters over it.
 | `fold` | `fold` (search and name-sort text), `phone_key`, `phone_query` | #54 |
 | `linked_data` | `LINKED_DATA`: the foreign keys that refuse a person's or company's hard delete | #54 |
 | `contacts`, `reference`, `matters`, `numbering`, `richtext`, `notes`, `files`, `time` | domain services | SPEC §3.1–§3.8 |
-| `billing`, `calendar`, `dashboard`, `search`, `backup`, `settings`, `mcp_policy` | domain services | SPEC §3.10–§3.15, §4 |
+| `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups | #62 |
+| `billing`, `calendar`, `dashboard`, `search`, `settings`, `mcp_policy` | domain services | SPEC §3.10–§3.15, §4 |
 
 A domain module is empty until its feature issue. `time` is time tracking; the clock is `harvey_db::time`,
 re-exported at the crate root with `Id`, `EntityId`, `UserId`, `SEEDED_USER_ID`, `UtcInstant`, `LocalDate`, `Clock`,

@@ -2,6 +2,7 @@
 //! creates, opens or locks a file.
 
 use std::ffi::{OsStr, OsString};
+use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::error::DbError;
@@ -87,10 +88,17 @@ impl Env {
 }
 
 /// The live database directory and the files that sit next to it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DataDir {
     dir: PathBuf,
     container_root: PathBuf,
+}
+
+/// No path (NFR-02), so whatever holds a `DataDir` can derive `Debug`.
+impl fmt::Debug for DataDir {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DataDir").finish_non_exhaustive()
+    }
 }
 
 impl DataDir {

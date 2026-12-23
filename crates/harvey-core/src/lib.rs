@@ -3,7 +3,7 @@
 //! No Tauri, no EventKit, no direct filesystem access. Owns the `FileResolver`
 //! and the `Repository` unit-of-work traits.
 //!
-//! Allowed workspace dependencies: `harvey-db`, `harvey-calendar`, `harvey-backup`.
+//! Allowed workspace dependencies: `harvey-db`, `harvey-calendar`, `harvey-backup` (feature `backup`, Harvey.app only).
 
 #![warn(missing_docs)]
 
@@ -21,6 +21,7 @@ pub mod telemetry;
 pub mod units;
 pub mod versioned;
 
+#[cfg(feature = "backup")]
 pub mod backup;
 pub mod billing;
 pub mod calendar;

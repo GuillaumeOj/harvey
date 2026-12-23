@@ -435,6 +435,15 @@ settings! {
         UI_SETTINGS_WINDOW_STATE: WindowState = "ui.settings_window_state" {
             scope: Device, default: WindowState::default(),
         },
+        /// The id of this Mac's active backup key (#62), which is in the Keychain. Written by `BackupService` only.
+        BACKUP_KEY_REF: Option<String> = "backup.key_ref" {
+            scope: Device, default: None,
+        },
+        /// When the user confirmed that the recovery key of the active backup key is saved. Per Mac, as the key is:
+        /// a restored database says nothing about this Mac's key.
+        BACKUP_RECOVERY_KEY_SAVED_AT: Option<UtcInstant> = "backup.recovery_key_saved_at" {
+            scope: Device, default: None,
+        },
         /// The finished onboarding steps (#46), by step name; a step absent is pending. Written by
         /// `OnboardingService` only.
         ONBOARDING_STEPS: StepRecords = "onboarding.steps" {

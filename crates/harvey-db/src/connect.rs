@@ -59,6 +59,7 @@ pub enum OpenStatus {
 /// One writer connection and a small pool of read-only connections on the same file.
 #[derive(Debug)]
 pub struct Db {
+    data_dir: DataDir,
     pub(crate) writer: SqlitePool,
     pub(crate) reader: SqlitePool,
     pub(crate) retry: RetryPolicy,
@@ -104,6 +105,7 @@ impl Db {
 
         match check(&writer, config.role).await {
             Ok(status) => Ok(Self {
+                data_dir: config.data_dir,
                 writer,
                 reader,
                 retry: config.retry,
@@ -133,6 +135,12 @@ impl Db {
             .status
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = status;
+    }
+
+    /// Where the database is: a backup snapshot opens its own connection there.
+    #[must_use]
+    pub fn data_dir(&self) -> &DataDir {
+        &self.data_dir
     }
 
     #[must_use]
