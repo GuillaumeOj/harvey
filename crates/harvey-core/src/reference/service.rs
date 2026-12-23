@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use harvey_db::repos::ref_value as repo;
 use harvey_db::repos::ref_value::RefValueRow;
+use harvey_db::repos::references::{is_referenced, referenced_ids};
 use serde_json::{Value, json};
 use sqlx::SqliteConnection;
 
@@ -222,7 +223,7 @@ impl ReferenceService {
                         return Err(validation("is_default", "ref.default_not_deletable"));
                     }
                     let list = list_of(&before)?;
-                    if repo::is_referenced(tx.conn(), id, &columns_of(usages, list)).await? {
+                    if is_referenced(tx.conn(), id, &columns_of(usages, list)).await? {
                         return Err(CoreError::Conflict { key: "ref.in_use" });
                     }
                     repo::delete(tx.conn(), id).await?;
@@ -429,7 +430,7 @@ async fn value_of(
 ) -> Result<RefValue, CoreError> {
     let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
     let mut value = to_value(row, false)?;
-    value.in_use = repo::is_referenced(conn, id, &columns_of(usages, value.list)).await?;
+    value.in_use = is_referenced(conn, id, &columns_of(usages, value.list)).await?;
     Ok(value)
 }
 
@@ -439,7 +440,7 @@ async fn list_values(
     list: RefList,
     usages: &[RefUsage],
 ) -> Result<Vec<RefValue>, CoreError> {
-    let used = repo::referenced_ids(conn, &columns_of(usages, list)).await?;
+    let used = referenced_ids(conn, &columns_of(usages, list)).await?;
     repo::list(conn, list.as_str())
         .await?
         .into_iter()

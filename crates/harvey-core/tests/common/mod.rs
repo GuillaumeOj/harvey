@@ -39,6 +39,19 @@ pub static USAGES: &[RefUsage] = &[RefUsage {
     list: RefList::PracticeArea,
 }];
 
+/// A database at the latest schema plus the migration `name`, its clock at [`T0`] and a context acting as the app.
+pub async fn migrated_with(name: &str, sql: &str) -> (tempfile::TempDir, FakeClock, Ctx) {
+    let tmp = tempfile::tempdir().unwrap();
+    let version = MIGRATIONS.last().unwrap().version + 1;
+    let mut migrations: Vec<Migration<'_>> = MIGRATIONS.to_vec();
+    migrations.push(Migration { version, name, sql });
+    let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
+    let db = Arc::new(migrated_to(dir, version, &migrations).await.unwrap());
+    let clock = FakeClock::new(T0);
+    let ctx = Ctx::new(db, Arc::new(clock.clone()), Actor::app());
+    (tmp, clock, ctx)
+}
+
 pub struct Fixture {
     _tmp: tempfile::TempDir,
     pub clock: FakeClock,
@@ -49,18 +62,7 @@ pub struct Fixture {
 impl Fixture {
     /// Migrated, with `ref_holder`, not seeded.
     pub async fn empty() -> Self {
-        let tmp = tempfile::tempdir().unwrap();
-        let version = MIGRATIONS.last().unwrap().version + 1;
-        let mut migrations: Vec<Migration<'_>> = MIGRATIONS.to_vec();
-        migrations.push(Migration {
-            version,
-            name: "ref_holder_triggers",
-            sql: HOLDER_SQL,
-        });
-        let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
-        let db = Arc::new(migrated_to(dir, version, &migrations).await.unwrap());
-        let clock = FakeClock::new(T0);
-        let ctx = Ctx::new(db, Arc::new(clock.clone()), Actor::app());
+        let (tmp, clock, ctx) = migrated_with("ref_holder_triggers", HOLDER_SQL).await;
         let svc = ReferenceService::with_usages(ctx.clone(), USAGES);
         Self {
             _tmp: tmp,

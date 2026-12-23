@@ -2,20 +2,19 @@
 
 use harvey_db::repos::contact_point::{self as point_repo, Owner};
 use harvey_db::repos::person::{self as repo, PersonQuery};
-use harvey_db::repos::ref_value::is_referenced;
 use sqlx::SqliteConnection;
 
 use super::person::{merged, parse_notes, row_json};
 use super::types::{Person, PersonCreate, PersonListFilter, PersonPage, PersonPatch};
-use super::{PERSON, delete_refused, invalid, points};
+use super::{PERSON, points};
+use crate::fields::invalid;
 use crate::fold::{fold, phone_query};
-use crate::linked_data::{LINKED_DATA, LinkedData, columns_of};
-use crate::richtext::{MentionEntity, MentionTarget, redact_mentions};
-use crate::settings::SortDirection;
-use crate::{
-    Action, Change, CoreError, Ctx, Id, Source, UtcInstant, WriteTx, ensure_version,
-    redact_change_log,
+use crate::linked_data::{
+    LINKED_DATA, LinkedData, delete_refused, finish_hard_delete, prepare_hard_delete,
 };
+use crate::richtext::{MentionEntity, MentionTarget};
+use crate::settings::SortDirection;
+use crate::{Action, Change, CoreError, Ctx, Id, Source, UtcInstant, WriteTx, ensure_version};
 
 /// The longest search, in characters.
 const MAX_QUERY: usize = 200;
@@ -118,12 +117,12 @@ impl ContactService {
                     let blank = blank_row(tx);
                     let row = merged(&blank, patch, notes, today)?;
                     let wanted = patch.contact_points.as_deref().unwrap_or_default();
-                    let points = points::plan(tx.conn(), Owner::Person(row.id), wanted).await?;
+                    let points = points::plan(tx, Owner::Person(row.id), wanted).await?;
                     repo::insert(tx.conn(), &row).await?;
                     tx.record(Change::create(PERSON, row.id, row_json(&row)).rich_text(&["notes"]))
                         .await?;
                     points.apply(tx).await?;
-                    load(tx.conn(), row.id).await
+                    with_points(tx.conn(), row).await
                 })
             })
             .await
@@ -154,20 +153,18 @@ impl ContactService {
                     ensure_version(before.updated_at, expected_updated_at)?;
                     let after = merged(&before, patch, notes, today)?;
                     let points = match &patch.contact_points {
-                        Some(wanted) => {
-                            Some(points::plan(tx.conn(), Owner::Person(id), wanted).await?)
-                        }
+                        Some(wanted) => Some(points::plan(tx, Owner::Person(id), wanted).await?),
                         None => None,
                     }
                     .filter(|plan| !plan.is_empty());
                     if after == before && points.is_none() {
                         return Err(NOTHING_TO_DO);
                     }
-                    save(tx, &before, after, Action::UPDATE).await?;
+                    let row = save(tx, &before, after, Action::UPDATE).await?;
                     if let Some(points) = points {
                         points.apply(tx).await?;
                     }
-                    load(tx.conn(), id).await
+                    with_points(tx.conn(), row).await
                 })
             })
             .await;
@@ -204,27 +201,21 @@ impl ContactService {
         if self.ctx.actor().source != Source::App {
             return Err(DENIED);
         }
-        let links = &columns_of(self.links, PERSON);
+        let links = self.links;
         self.ctx
             .write(|tx| {
                 Box::pin(async move {
                     repo::get(tx.conn(), id).await?.ok_or(NOT_FOUND)?;
-                    if is_referenced(tx.conn(), id, links).await? {
-                        return Err(CoreError::Conflict {
-                            key: HAS_LINKED_DATA,
-                        });
-                    }
                     let target = MentionTarget {
                         entity: MentionEntity::Person,
                         id,
                     };
-                    redact_mentions(tx, target).await?;
+                    prepare_hard_delete(tx, target, links, HAS_LINKED_DATA).await?;
                     points::hard_delete(tx, Owner::Person(id), HAS_LINKED_DATA).await?;
                     repo::delete(tx.conn(), id)
                         .await
                         .map_err(|e| delete_refused(e, HAS_LINKED_DATA))?;
-                    redact_change_log(tx, PERSON, id).await?;
-                    tx.record(Change::hard_delete(PERSON, id)).await
+                    finish_hard_delete(tx, PERSON, id).await
                 })
             })
             .await
@@ -246,8 +237,8 @@ impl ContactService {
                     } else {
                         Action::RESTORE
                     };
-                    save(tx, &before, after, action).await?;
-                    load(tx.conn(), id).await
+                    let row = save(tx, &before, after, action).await?;
+                    with_points(tx.conn(), row).await
                 })
             })
             .await;
@@ -270,17 +261,26 @@ impl ContactService {
 /// The person `id` with their points.
 async fn load(conn: &mut SqliteConnection, id: Id) -> Result<Person, CoreError> {
     let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
-    let points = point_repo::list(conn, Owner::Person(id)).await?;
+    with_points(conn, row).await
+}
+
+/// The person of `row` with their points.
+async fn with_points(
+    conn: &mut SqliteConnection,
+    row: repo::PersonRow,
+) -> Result<Person, CoreError> {
+    let points = point_repo::list(conn, Owner::Person(row.id)).await?;
     Person::from_rows(row, points)
 }
 
-/// Writes `after` over `before` (stamping `updated_at` / `updated_by`) and records the change as `action`.
+/// Writes `after` over `before` (stamping `updated_at` / `updated_by`) and records the change as `action`. Returns the
+/// row written.
 async fn save(
     tx: &mut WriteTx<'_>,
     before: &repo::PersonRow,
     mut after: repo::PersonRow,
     action: Action,
-) -> Result<(), CoreError> {
+) -> Result<repo::PersonRow, CoreError> {
     after.updated_at = tx.touch(before.updated_at);
     after.updated_by = tx.actor().user_id;
     repo::update(tx.conn(), &after).await?;
@@ -289,7 +289,8 @@ async fn save(
             .with_action(action)
             .rich_text(&["notes"]),
     )
-    .await
+    .await?;
+    Ok(after)
 }
 
 /// A new row with a new id and nothing filled in: what a creation patches.

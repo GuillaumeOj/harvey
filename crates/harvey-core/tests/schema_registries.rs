@@ -11,7 +11,8 @@ use sqlx::{Connection, SqliteConnection};
 /// The contacts a hard delete removes.
 const TARGETS: [&str; 2] = ["person", "company"];
 
-type Names = BTreeSet<(String, String, String)>;
+type Keys = BTreeSet<(String, String, String)>;
+type Pairs = BTreeSet<(String, String)>;
 
 /// A database at the latest schema, with `extra` on top.
 async fn schema(extra: &'static str) -> SqliteConnection {
@@ -27,7 +28,7 @@ async fn schema(extra: &'static str) -> SqliteConnection {
 }
 
 /// `(target, table, column)` of every foreign key to a contact, but those of `contact_point`, which its owner owns.
-async fn foreign_keys(conn: &mut SqliteConnection) -> Names {
+async fn foreign_keys(conn: &mut SqliteConnection) -> Keys {
     let keys: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT lower(fk.\"table\"), t.name, fk.\"from\" FROM sqlite_schema AS t, pragma_foreign_key_list(t.name) AS fk \
          WHERE t.type = 'table' AND t.name <> 'contact_point'",
@@ -40,8 +41,8 @@ async fn foreign_keys(conn: &mut SqliteConnection) -> Names {
         .collect()
 }
 
-/// `(table, stem, "")` of every `<stem>_json` / `<stem>_text` pair.
-async fn rich_text_pairs(conn: &mut SqliteConnection) -> Names {
+/// `(table, stem)` of every `<stem>_json` / `<stem>_text` pair.
+async fn rich_text_pairs(conn: &mut SqliteConnection) -> Pairs {
     let columns: Vec<(String, String)> = sqlx::query_as(
         "SELECT t.name, c.name FROM sqlite_schema AS t, pragma_table_info(t.name) AS c WHERE t.type = 'table'",
     )
@@ -54,14 +55,14 @@ async fn rich_text_pairs(conn: &mut SqliteConnection) -> Names {
             let stem = column.strip_suffix("_json")?;
             columns
                 .contains(&(table.clone(), format!("{stem}_text")))
-                .then(|| (table.clone(), stem.to_owned(), String::new()))
+                .then(|| (table.clone(), stem.to_owned()))
         })
         .collect()
 }
 
 #[tokio::test]
 async fn every_foreign_key_to_a_contact_is_registered() {
-    let registered: Names = LINKED_DATA
+    let registered: Keys = LINKED_DATA
         .iter()
         .map(|l| (l.target.into(), l.table.into(), l.column.into()))
         .collect();
@@ -70,9 +71,9 @@ async fn every_foreign_key_to_a_contact_is_registered() {
 
 #[tokio::test]
 async fn every_rich_text_pair_is_registered() {
-    let registered: Names = RICH_TEXT_COLUMNS
+    let registered: Pairs = RICH_TEXT_COLUMNS
         .iter()
-        .map(|c| (c.table.into(), c.stem.into(), String::new()))
+        .map(|c| (c.table.into(), c.stem.into()))
         .collect();
     assert_eq!(rich_text_pairs(&mut schema("").await).await, registered);
 }
@@ -87,6 +88,6 @@ async fn the_scans_see_a_new_column() {
     let key = ("person".into(), "deed".into(), "buyer_id".into());
     assert!(foreign_keys(&mut conn).await.contains(&key));
     let pairs = rich_text_pairs(&mut conn).await;
-    assert!(pairs.contains(&("deed".into(), "body".into(), String::new())));
-    assert!(!pairs.contains(&("deed".into(), "value".into(), String::new())));
+    assert!(pairs.contains(&("deed".into(), "body".into())));
+    assert!(!pairs.contains(&("deed".into(), "value".into())));
 }

@@ -53,16 +53,13 @@ pub(crate) async fn redact_mentions(
                 json: stored.json,
                 text: stored.text,
             };
-            let mut document = RichText::from_column(before.json.as_deref()).map_err(|e| {
-                tracing::error!(table, %id, key = e.key(), "stored document invalid");
-                CoreError::Internal
-            })?;
+            let mut document = RichText::from_stored(table, id, before.json.as_deref())?;
             if !document.redact_mention(target) {
                 continue;
             }
-            let patch = Patch::new().rich_text(stem, &document);
-            let updated_at = update_if_unmodified(tx, table, id, version, &patch).await?;
             let after = document.to_columns();
+            let patch = Patch::new().rich_text_columns(stem, after.clone());
+            let updated_at = update_if_unmodified(tx, table, id, version, &patch).await?;
             tx.record(
                 Change::update(
                     table,

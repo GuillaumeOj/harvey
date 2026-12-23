@@ -4,7 +4,7 @@ use harvey_db::repos::person::PersonRow;
 use serde_json::{Value, json};
 
 use super::types::PersonPatch;
-use super::{clean, invalid, is_over};
+use crate::fields::{clean, invalid, is_over};
 use crate::fold::fold;
 use crate::richtext::{RichTextColumns, RichTextError};
 use crate::{CoreError, LocalDate};

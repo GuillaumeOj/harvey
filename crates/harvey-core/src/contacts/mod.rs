@@ -21,28 +21,3 @@ pub use types::{
 pub const PERSON: &str = "person";
 /// The `change_log.entity` of a contact point.
 pub const CONTACT_POINT: &str = "contact_point";
-
-const fn invalid(field: &'static str, key: &'static str) -> crate::CoreError {
-    crate::CoreError::Validation { field, key }
-}
-
-/// `text` trimmed; nothing when that leaves it empty.
-fn clean(text: &str) -> Option<String> {
-    let text = text.trim();
-    (!text.is_empty()).then(|| text.to_owned())
-}
-
-/// Whether `value` is over `max` characters.
-fn is_over(value: Option<&str>, max: usize) -> bool {
-    value.is_some_and(|text| text.chars().count() > max)
-}
-
-/// The error of a refused hard delete: `Conflict { key: linked }` when a foreign key refuses it, so a column missing
-/// from [`LINKED_DATA`](crate::linked_data::LINKED_DATA) still gives the right message.
-fn delete_refused(error: harvey_db::DbError, linked: &'static str) -> crate::CoreError {
-    if error.is_foreign_key() {
-        crate::CoreError::Conflict { key: linked }
-    } else {
-        error.into()
-    }
-}

@@ -6,12 +6,13 @@ use std::collections::{HashMap, HashSet};
 
 use harvey_db::repos::contact_point::{self as repo, ContactPointRow, Owner};
 use serde_json::{Value, json};
-use sqlx::SqliteConnection;
 
+use super::CONTACT_POINT;
 use super::types::{ContactPointInput, ContactPointKind};
-use super::{CONTACT_POINT, clean, delete_refused, invalid, is_over};
 use crate::error::intern;
+use crate::fields::{clean, invalid, is_country, is_over};
 use crate::fold::{fold, phone_key};
+use crate::linked_data::{delete_refused, finish_hard_delete};
 use crate::{Change, CoreError, Id, WriteTx, redact_change_log};
 
 /// The most points of one owner. It also bounds the interned field paths.
@@ -43,14 +44,7 @@ pub(super) struct Plan {
     deleted: Vec<ContactPointRow>,
     /// `(before, after)`, only those that differ.
     updated: Vec<(ContactPointRow, ContactPointRow)>,
-    created: Vec<NewPoint>,
-}
-
-struct NewPoint {
-    kind: ContactPointKind,
-    fields: Fields,
-    is_primary: bool,
-    position: i64,
+    created: Vec<ContactPointRow>,
 }
 
 /// Checks `wanted`, the whole list, and compares it with the stored points of `owner`. Nothing is written.
@@ -60,11 +54,11 @@ struct NewPoint {
 /// `Validation` (see `api-contract.md`), `NotFound { entity: "contact_point" }` for an `id` that is not one of the
 /// owner's points, a database error.
 pub(super) async fn plan(
-    conn: &mut SqliteConnection,
+    tx: &mut WriteTx<'_>,
     owner: Owner,
     wanted: &[ContactPointInput],
 ) -> Result<Plan, CoreError> {
-    let stored = repo::list(conn, owner).await?;
+    let stored = repo::list(tx.conn(), owner).await?;
     let checked = check(wanted, &stored)?;
     let mut stored: HashMap<Id, ContactPointRow> = stored.into_iter().map(|r| (r.id, r)).collect();
     let mut plan = Plan {
@@ -74,16 +68,10 @@ pub(super) async fn plan(
         created: Vec::new(),
     };
     for ((input, (fields, is_primary)), position) in wanted.iter().zip(checked).zip(0_i64..) {
-        let Some(id) = input.id else {
-            plan.created.push(NewPoint {
-                kind: input.kind,
-                fields,
-                is_primary,
-                position,
-            });
-            continue;
-        };
-        let before = stored.remove(&id).ok_or(NOT_FOUND)?;
+        let before = input
+            .id
+            .map(|id| stored.remove(&id).ok_or(NOT_FOUND))
+            .transpose()?;
         let after = ContactPointRow {
             kind: input.kind.as_str().to_owned(),
             label: fields.label,
@@ -96,10 +84,12 @@ pub(super) async fn plan(
             country: fields.country,
             is_primary,
             position,
-            ..before.clone()
+            ..before.clone().unwrap_or_else(|| blank_row(tx, owner))
         };
-        if after != before {
-            plan.updated.push((before, after));
+        match before {
+            None => plan.created.push(after),
+            Some(before) if after != before => plan.updated.push((before, after)),
+            Some(_) => {}
         }
     }
     plan.deleted = stored.into_values().collect();
@@ -144,31 +134,36 @@ impl Plan {
             ))
             .await?;
         }
-        for new in self.created {
-            let row = ContactPointRow {
-                id: Id::new(),
-                owner: self.owner,
-                kind: new.kind.as_str().to_owned(),
-                label: new.fields.label,
-                value: new.fields.value,
-                value_key: new.fields.value_key,
-                address_line1: new.fields.address_line1,
-                address_line2: new.fields.address_line2,
-                postal_code: new.fields.postal_code,
-                city: new.fields.city,
-                country: new.fields.country,
-                is_primary: new.is_primary,
-                position: new.position,
-                created_at: tx.now(),
-                updated_at: tx.now(),
-                created_by: user,
-                updated_by: user,
-            };
+        for row in self.created {
             repo::insert(tx.conn(), &row).await?;
             tx.record(Change::create(CONTACT_POINT, row.id, row_json(&row)))
                 .await?;
         }
         Ok(())
+    }
+}
+
+/// A new row with a new id and nothing filled in.
+fn blank_row(tx: &WriteTx<'_>, owner: Owner) -> ContactPointRow {
+    let (now, user) = (tx.now(), tx.actor().user_id);
+    ContactPointRow {
+        id: Id::new(),
+        owner,
+        kind: String::new(),
+        label: None,
+        value: None,
+        value_key: None,
+        address_line1: None,
+        address_line2: None,
+        postal_code: None,
+        city: None,
+        country: None,
+        is_primary: false,
+        position: 0,
+        created_at: now,
+        updated_at: now,
+        created_by: user,
+        updated_by: user,
     }
 }
 
@@ -188,21 +183,15 @@ pub(super) async fn hard_delete(
         .iter()
         .map(|row| row.id)
         .collect();
-    let mut ever: HashSet<Id> = repo::logged_ids(tx.conn(), owner)
-        .await?
-        .into_iter()
-        .collect();
-    ever.extend(&deleted);
-    for id in &deleted {
-        repo::delete(tx.conn(), owner, *id)
-            .await
-            .map_err(|e| delete_refused(e, linked))?;
-    }
-    for id in ever {
+    // Read before the diffs that hold the owner id are nulled.
+    for id in repo::logged_ids(tx.conn(), owner).await? {
         redact_change_log(tx, CONTACT_POINT, id).await?;
     }
     for id in deleted {
-        tx.record(Change::hard_delete(CONTACT_POINT, id)).await?;
+        repo::delete(tx.conn(), owner, id)
+            .await
+            .map_err(|e| delete_refused(e, linked))?;
+        finish_hard_delete(tx, CONTACT_POINT, id).await?;
     }
     Ok(())
 }
@@ -282,16 +271,16 @@ fn normalised(point: &ContactPointInput) -> Result<Fields, (&'static str, &'stat
     let label = text(&point.label);
     ensure("label", &label, 100)?;
     if point.kind == ContactPointKind::Address {
+        let country = text(&point.country).map_or_else(
+            || DEFAULT_COUNTRY.to_owned(),
+            |country| country.to_ascii_uppercase(),
+        );
         let fields = Fields {
             label,
             address_line1: text(&point.address_line1),
             address_line2: text(&point.address_line2),
             postal_code: text(&point.postal_code),
             city: text(&point.city),
-            country: Some(text(&point.country).map_or_else(
-                || DEFAULT_COUNTRY.to_owned(),
-                |country| country.to_ascii_uppercase(),
-            )),
             ..Fields::default()
         };
         if fields.address_line1.is_none() && fields.postal_code.is_none() && fields.city.is_none() {
@@ -301,35 +290,34 @@ fn normalised(point: &ContactPointInput) -> Result<Fields, (&'static str, &'stat
         ensure("address_line2", &fields.address_line2, 200)?;
         ensure("postal_code", &fields.postal_code, 20)?;
         ensure("city", &fields.city, 100)?;
-        if !fields.country.as_deref().is_some_and(is_country) {
+        if !is_country(&country) {
             return Err(("country", "contact_point.country_invalid"));
         }
-        return Ok(fields);
+        return Ok(Fields {
+            country: Some(country),
+            ..fields
+        });
     }
 
     let value = text(&point.value).ok_or(("value", "contact_point.value_required"))?;
-    let (value, value_key, max) = match point.kind {
+    let (value, value_key, max, refused) = match point.kind {
         ContactPointKind::Email => {
             let value = lower_domain(&value);
+            let refused = (!is_email(&value)).then_some("contact_point.email_invalid");
             let key = fold(&value);
-            (value, Some(key), 254)
+            (value, Some(key), 254, refused)
         }
         ContactPointKind::Phone => {
             let key = phone_key(&value);
-            (value, Some(key), 50)
+            let refused = key.is_empty().then_some("contact_point.phone_invalid");
+            (value, Some(key), 50, refused)
         }
-        ContactPointKind::Address | ContactPointKind::Other => (value, None, 500),
+        ContactPointKind::Address | ContactPointKind::Other => (value, None, 500, None),
     };
     let value = Some(value);
     ensure("value", &value, max)?;
-    match point.kind {
-        ContactPointKind::Email if !value.as_deref().is_some_and(is_email) => {
-            return Err(("value", "contact_point.email_invalid"));
-        }
-        ContactPointKind::Phone if value_key.as_deref().is_none_or(str::is_empty) => {
-            return Err(("value", "contact_point.phone_invalid"));
-        }
-        _ => {}
+    if let Some(key) = refused {
+        return Err(("value", key));
     }
     Ok(Fields {
         label,
@@ -357,10 +345,6 @@ fn is_email(text: &str) -> bool {
         && (1..=64).contains(&local.chars().count())
         && domain.contains('.')
         && domain.split('.').all(|label| !label.is_empty())
-}
-
-fn is_country(text: &str) -> bool {
-    text.len() == 2 && text.bytes().all(|b| b.is_ascii_uppercase())
 }
 
 /// A row as a `change_log` side: every column. The owner id lets [`hard_delete`] find a removed point again.

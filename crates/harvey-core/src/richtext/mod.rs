@@ -183,6 +183,19 @@ impl RichText {
         )
     }
 
+    /// [`RichText::from_column`] for a service: a column of the row `id` of `table` that does not parse is `Internal`,
+    /// logged with the row and the key only.
+    pub(crate) fn from_stored(
+        table: &'static str,
+        id: crate::Id,
+        json: Option<&str>,
+    ) -> Result<Self, CoreError> {
+        Self::from_column(json).map_err(|e| {
+            tracing::error!(table, %id, key = e.key(), "stored document invalid");
+            CoreError::Internal
+        })
+    }
+
     /// The canonical JSON: compact, keys in BlockNote's order, byte-stable (`from_json(to_json(x)) == x`).
     pub fn to_json(&self) -> String {
         // Serialising plain structs, strings, bools and finite numbers into a `Vec` cannot fail.

@@ -19,6 +19,7 @@ pub mod contact_point;
 pub mod firm_profile;
 pub mod person;
 pub mod ref_value;
+pub mod references;
 pub mod rich_text;
 
 use crate::error::DbError;

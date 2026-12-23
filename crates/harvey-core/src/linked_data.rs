@@ -1,4 +1,14 @@
-//! The linked-data registry (#54): the columns that keep a person or a company from being hard-deleted (FR-08).
+//! The linked-data registry (#54): the columns that keep a person or a company from being hard-deleted (FR-08), and the
+//! steps every hard delete shares.
+//!
+//! In one write transaction: [`prepare_hard_delete`], the entity's own `DELETE`s (errors through [`delete_refused`]),
+//! then [`finish_hard_delete`].
+
+use harvey_db::DbError;
+use harvey_db::repos::references::is_referenced;
+
+use crate::richtext::{MentionTarget, redact_mentions};
+use crate::{Change, CoreError, EntityKey, WriteTx, redact_change_log};
 
 /// A column that references a contact through a foreign key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,10 +26,53 @@ pub struct LinkedData {
 pub const LINKED_DATA: &[LinkedData] = &[];
 
 /// The `(table, column)` pairs of `links` that reference `target`.
-pub(crate) fn columns_of(links: &[LinkedData], target: &str) -> Vec<(&'static str, &'static str)> {
+fn columns_of(links: &[LinkedData], target: &str) -> Vec<(&'static str, &'static str)> {
     links
         .iter()
         .filter(|l| l.target == target)
         .map(|l| (l.table, l.column))
         .collect()
+}
+
+/// Refuses when a column of `links` references `target` (`Conflict { key: linked }`), then redacts its mentions.
+///
+/// # Errors
+///
+/// See above; those of [`redact_mentions`]; a database error.
+pub(crate) async fn prepare_hard_delete(
+    tx: &mut WriteTx<'_>,
+    target: MentionTarget,
+    links: &[LinkedData],
+    linked: &'static str,
+) -> Result<(), CoreError> {
+    let columns = columns_of(links, target.entity.name());
+    if is_referenced(tx.conn(), target.id, &columns).await? {
+        return Err(CoreError::Conflict { key: linked });
+    }
+    redact_mentions(tx, target).await
+}
+
+/// The error of a refused `DELETE`: `Conflict { key: linked }` when a foreign key refuses it, so a column missing from
+/// [`LINKED_DATA`] still gives the right message.
+pub(crate) fn delete_refused(error: DbError, linked: &'static str) -> CoreError {
+    if error.is_foreign_key() {
+        CoreError::Conflict { key: linked }
+    } else {
+        error.into()
+    }
+}
+
+/// Nulls the diffs of the deleted row and records its content-free `hard_delete`.
+///
+/// # Errors
+///
+/// A database error.
+pub(crate) async fn finish_hard_delete(
+    tx: &mut WriteTx<'_>,
+    entity: &'static str,
+    id: impl Into<EntityKey>,
+) -> Result<(), CoreError> {
+    let id = id.into();
+    redact_change_log(tx, entity, id.clone()).await?;
+    tx.record(Change::hard_delete(entity, id)).await
 }

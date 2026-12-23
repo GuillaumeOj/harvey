@@ -1,24 +1,20 @@
 //! `ContactService` on a temporary database (#54): the rules of `api-contract.md`, nested contact points, versions,
 //! the search, and the hard delete.
 
-use std::sync::Arc;
+mod common;
 
 use ContactPointKind::{Address, Email, Other, Phone};
+use common::{T0, migrated_with};
 use harvey_core::contacts::{
     ArchivedFilter, Civility, CivilityPatch, ContactPointInput, ContactPointKind, ContactService,
     Person, PersonCreate, PersonListFilter, PersonPatch, PersonSort,
 };
 use harvey_core::linked_data::LinkedData;
-use harvey_core::migrate::testing::migrated_to;
 use harvey_core::richtext::{DELETED_MENTION_LABEL, RichTextDocument};
 use harvey_core::settings::SortDirection;
 use harvey_core::{Actor, CoreError, Ctx, FakeClock, Id, UtcInstant};
-use harvey_db::{DataDir, MIGRATIONS, Migration};
 use serde_json::{Value, json};
 use sqlx::AssertSqlSafe;
-
-/// 2026-05-28 in Paris.
-const T0: UtcInstant = UtcInstant::from_millisecond_unchecked(1_780_000_000_000);
 
 const HOLDER_SQL: &str = "CREATE TABLE holder (id TEXT NOT NULL PRIMARY KEY, \
     person_id TEXT NULL REFERENCES person (id) ON DELETE RESTRICT) STRICT;";
@@ -39,18 +35,7 @@ struct Fixture {
 impl Fixture {
     /// The latest schema plus `holder`, whose `person_id` is registered as linked data.
     async fn new() -> Self {
-        let tmp = tempfile::tempdir().unwrap();
-        let version = MIGRATIONS.last().unwrap().version + 1;
-        let mut migrations: Vec<Migration<'_>> = MIGRATIONS.to_vec();
-        migrations.push(Migration {
-            version,
-            name: "holder",
-            sql: HOLDER_SQL,
-        });
-        let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
-        let db = Arc::new(migrated_to(dir, version, &migrations).await.unwrap());
-        let clock = FakeClock::new(T0);
-        let ctx = Ctx::new(db, Arc::new(clock.clone()), Actor::app());
+        let (tmp, clock, ctx) = migrated_with("holder", HOLDER_SQL).await;
         let svc = ContactService::with_links(ctx.clone(), LINKS);
         Self {
             _tmp: tmp,

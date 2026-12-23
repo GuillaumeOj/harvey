@@ -214,15 +214,9 @@ impl Person {
         row: repo::PersonRow,
         points: Vec<ContactPointRow>,
     ) -> Result<Self, CoreError> {
-        let notes = match &row.notes_json {
+        let notes = match row.notes_json.as_deref() {
             None => None,
-            Some(json) => {
-                let notes = RichText::from_column(Some(json)).map_err(|e| {
-                    tracing::error!(id = %row.id, key = e.key(), "stored person notes invalid");
-                    CoreError::Internal
-                })?;
-                Some(RichTextDocument::try_from(&notes)?)
-            }
+            json => Some((&RichText::from_stored(super::PERSON, row.id, json)?).try_into()?),
         };
         Ok(Self {
             id: row.id,
