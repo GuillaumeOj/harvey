@@ -1,16 +1,19 @@
 //! Persons, companies and their contact points (SPEC §3.1, #54).
 //!
 //! - [`ContactService`]: persons today; #55 adds companies to it.
+//! - [`PersonMentionSource`]: the current label of a mentioned person.
 //! - `points`: the contact-point rules, written on an owner so that both use them.
 //!
 //! Everything here is personal data: no type derives `Debug`, and errors and logs carry ids, field names and keys only
 //! (NFR-02).
 
+mod mentions;
 mod person;
 mod points;
 mod service;
 mod types;
 
+pub use mentions::PersonMentionSource;
 pub use service::ContactService;
 pub use types::{
     ArchivedFilter, Civility, CivilityPatch, ContactPoint, ContactPointInput, ContactPointKind,

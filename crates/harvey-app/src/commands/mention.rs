@@ -27,8 +27,10 @@ mod tests {
     use std::time::Duration;
 
     use harvey_core::Id;
+    use harvey_core::contacts::ContactService;
     use harvey_core::richtext::{MAX_RESOLVE_TARGETS, MentionEntity};
     use harvey_db::DataDir;
+    use serde_json::json;
 
     use super::*;
     use crate::startup::boot;
@@ -47,18 +49,56 @@ mod tests {
 
     fn target() -> MentionTarget {
         MentionTarget {
-            entity: MentionEntity::Person,
+            entity: MentionEntity::Matter,
             id: Id::new(),
         }
     }
 
+    fn person(id: Id) -> MentionTarget {
+        MentionTarget {
+            entity: MentionEntity::Person,
+            id,
+        }
+    }
+
     #[tokio::test]
-    async fn the_empty_registry_resolves_everything_to_unknown() {
+    async fn an_entity_without_a_source_is_unknown() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state(tmp.path()).await;
         let got = resolve(&state, &[target(), target()]).await.unwrap();
         assert_eq!(got, vec![Resolution::Unknown, Resolution::Unknown]);
         assert!(resolve(&state, &[]).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn persons_resolve_to_their_current_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path()).await;
+        let contacts = ContactService::new(state.ctx());
+        let create = async |input: serde_json::Value| {
+            let input = serde_json::from_value(input).unwrap();
+            contacts.person_create(input).await.unwrap().id
+        };
+        let live = create(json!({ "first_name": "Élodie", "last_name": "Dupont" })).await;
+        let archived = create(json!({ "last_name": "Martin" })).await;
+        contacts.person_archive(archived).await.unwrap();
+        let deleted = create(json!({ "last_name": "Durand" })).await;
+        contacts.person_delete(deleted).await.unwrap();
+
+        let got = resolve(&state, &[person(live), person(archived), person(deleted)])
+            .await
+            .unwrap();
+        let present = |label: &str, archived| Resolution::Present {
+            label: label.into(),
+            archived,
+        };
+        assert!(
+            got == [
+                present("Élodie Dupont", false),
+                present("Martin", true),
+                Resolution::Deleted
+            ]
+        );
     }
 
     #[tokio::test]

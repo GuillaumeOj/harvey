@@ -10,6 +10,7 @@ mod login_item;
 mod mention;
 mod names;
 mod onboarding;
+mod person;
 mod reference;
 mod rich_text;
 mod settings;
@@ -67,7 +68,14 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 login_item::login_item_set,
                 login_item::login_item_open_settings,
                 links::link_open,
-                links::navigation_take
+                links::navigation_take,
+                person::person_list,
+                person::person_get,
+                person::person_create,
+                person::person_update,
+                person::person_archive,
+                person::person_restore,
+                person::person_delete
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -243,6 +251,30 @@ mod tests {
             "status: \"present\"",
             "status: \"deleted\"",
             "status: \"unknown\"",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_person_commands_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "personList: ",
+            "personGet: ",
+            "personCreate: ",
+            "personUpdate: ",
+            "personArchive: ",
+            "personRestore: ",
+            "personDelete: ",
+            "export type Person = ",
+            "export type PersonCreate = ",
+            "export type PersonPatch = ",
+            "export type PersonListFilter = ",
+            "export type PersonPage = ",
+            "export type PersonRow = ",
+            "export type ContactPoint = ",
+            "export type ContactPointInput = ",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

@@ -35,4 +35,11 @@ pub const COMMANDS: &[&str] = &[
     "login_item_open_settings",
     "link_open",
     "navigation_take",
+    "person_list",
+    "person_get",
+    "person_create",
+    "person_update",
+    "person_archive",
+    "person_restore",
+    "person_delete",
 ];

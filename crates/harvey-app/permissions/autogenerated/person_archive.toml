@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-person-archive"
+description = "Enables the person_archive command without any pre-configured scope."
+commands.allow = ["person_archive"]
+
+[[permission]]
+identifier = "deny-person-archive"
+description = "Denies the person_archive command without any pre-configured scope."
+commands.deny = ["person_archive"]

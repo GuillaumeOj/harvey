@@ -25,6 +25,13 @@
     "allow-onboarding-complete-step",
     "allow-onboarding-dismiss-reminder",
     "allow-link-open",
-    "allow-navigation-take"
+    "allow-navigation-take",
+    "allow-person-list",
+    "allow-person-get",
+    "allow-person-create",
+    "allow-person-update",
+    "allow-person-archive",
+    "allow-person-restore",
+    "allow-person-delete"
   ]
 }

@@ -272,6 +272,49 @@ pub async fn get(conn: &mut SqliteConnection, id: Id) -> Result<Option<PersonRow
         .transpose()
 }
 
+/// What names a person in a list of references to them. `Debug` shows the id only.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PersonName {
+    pub id: Id,
+    pub first_name: Option<String>,
+    pub last_name: String,
+    pub archived_at: Option<UtcInstant>,
+}
+
+redacted_debug!(PersonName { id });
+
+/// The names of the persons among `ids` that exist, in no order.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn names(conn: &mut SqliteConnection, ids: &[Id]) -> Result<Vec<PersonName>, DbError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut sql = QueryBuilder::<Sqlite>::new(
+        "SELECT id, first_name, last_name, archived_at FROM person WHERE id IN (",
+    );
+    let mut list = sql.separated(", ");
+    for id in ids {
+        list.push_bind(*id);
+    }
+    sql.push(")");
+    sql.build()
+        .fetch_all(conn)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok(PersonName {
+                id: row.try_get("id")?,
+                first_name: row.try_get("first_name")?,
+                last_name: row.try_get("last_name")?,
+                archived_at: row.try_get("archived_at")?,
+            })
+        })
+        .collect()
+}
+
 /// Inserts `row` as is (the caller sets every column).
 ///
 /// # Errors
