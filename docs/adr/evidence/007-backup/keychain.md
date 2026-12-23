@@ -1,5 +1,8 @@
 # ADR-007 evidence: Keychain probe
 
+> **Superseded** by [`docs/keychain-check.md`](../../../keychain-check.md), which is the runbook to use. The probe below
+> was deleted with the spike by #62; this file is kept as the record of what was observed.
+
 Probe: `encryption_spike keychain-probe` (`crates/harvey-backup/examples/encryption_spike/keychain.rs`, macOS only).
 It stores 32 random bytes as a generic password (`kSecClassGenericPassword`, service
 `com.fusily.harvey.dev.backup-key`, account `encryption-spike-probe`, `kSecAttrSynchronizable = false`), reads it

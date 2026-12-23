@@ -147,6 +147,7 @@ async fn an_invalid_item_is_refused_until_the_recovery_key_repairs_it() {
         .unwrap();
     assert_eq!(fx.svc.ensure_key(APP).await.unwrap().id(), key.id());
     assert_eq!(fx.keys.list().unwrap(), [key.id()]);
+    assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(Some(T0)));
 }
 
 #[tokio::test]

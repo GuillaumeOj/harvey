@@ -2,8 +2,8 @@
 //!
 //! In `run()`, before any window: the panic hook, logging, [`DataDir::resolve`] and the app lock ([`take_app_lock`]).
 //! Then `setup` manages a [`Startup`], opens the window at once and spawns [`boot`] on the Tauri async runtime: open
-//! the database in the App role (after emptying the backup temp directory), migrate it, start the change feed. Commands wait for the result through
-//! [`Startup::services`]; `app_ready` returns it to the UI.
+//! the database in the App role (after emptying the backup temp directory), migrate it, start the change feed. Commands
+//! wait for the result through [`Startup::services`]; `app_ready` returns it to the UI.
 
 use std::fs::{DirBuilder, File, OpenOptions, TryLockError};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -202,8 +202,7 @@ fn mention_registry() -> Arc<MentionRegistry> {
 
 /// Builds the settings service over the `local_settings` file and the backup service over `keys`, empties the backup
 /// temp directory (the caller holds the app lock), opens the database in the App role, migrates it and starts the
-/// change feed, which polls every `period` and passes its events to `emit`. A failure is logged by kind
-/// only.
+/// change feed, which polls every `period` and passes its events to `emit`. A failure is logged by kind only.
 pub async fn boot<E>(
     data_dir: DataDir,
     local_settings: PathBuf,

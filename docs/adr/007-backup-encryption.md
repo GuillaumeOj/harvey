@@ -354,9 +354,9 @@ production item, and tests use the fake `KeyStore`.
 
 **TO VERIFY** (the agent sandbox denies `~/Library/Keychains`, so the
 file-based keychain returned `-60008`, which says nothing about Harvey).
-Runbook in [`keychain.md`](evidence/007-backup/keychain.md):
+Runbook: [`docs/keychain-check.md`](../keychain-check.md) (checks 1 to 3):
 
-1. The spike binary stores, reads back and deletes the item in the login
+1. `KeychainKeyStore` stores, reads back and deletes the item in the login
    keychain (`SecItemAdd` / `SecItemCopyMatching` / `SecItemDelete` → 0).
 2. With the item kept, `security find-generic-password -w` (another binary)
    triggers a prompt, and fails after "Deny".
@@ -612,7 +612,8 @@ Follow-ups:
   cannot be mixed.
 - [`evidence/007-backup/keychain.md`](evidence/007-backup/keychain.md):
   `-34018` on the data-protection keychain, the sandbox-blocked login
-  keychain, and the TO VERIFY runbook.
+  keychain, and the spike's first runbook, superseded by
+  [`docs/keychain-check.md`](../keychain-check.md).
 - [`evidence/007-backup/cargo-deny.txt`](evidence/007-backup/cargo-deny.txt)
   and
   [`proposed-advisory-ignores.md`](evidence/007-backup/proposed-advisory-ignores.md):
@@ -625,8 +626,8 @@ Follow-ups:
   moves to `curve25519-dalek` >= 5.1.
 - **Keychain behaviour** (login keychain store and read, prompt for another
   binary, prompt after an ad-hoc rebuild, no prompt after a same-identity
-  update): TO VERIFY with the runbook, in #62's acceptance (the update check
-  once #117 signs).
+  update): TO VERIFY with [`docs/keychain-check.md`](../keychain-check.md),
+  in #62's acceptance (the update check once #117 signs).
 - **`rage`**: not installable in the agent sandbox, so its handling of the
   `harvey-v1` stanza is untested. The age spec requires skipping unknown
   stanzas; confirmed by #62's CLI cross-check on the test vector.
