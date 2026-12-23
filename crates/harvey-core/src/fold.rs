@@ -43,14 +43,15 @@ pub fn phone_key(text: &str) -> String {
     let international = if plus {
         Some(digits.as_str())
     } else {
-        digits.strip_prefix("00")
+        // `00` alone is no prefix: its digits stay.
+        digits.strip_prefix("00").filter(|rest| !rest.is_empty())
     };
     let Some(international) = international else {
         return digits;
     };
     match international.strip_prefix(FRANCE) {
-        // Nothing after the country code: not a number yet.
-        None | Some("") => international.to_owned(),
+        // Nothing after the country code but perhaps the trunk zero: not a number yet.
+        None | Some("" | "0") => international.to_owned(),
         Some(national) => format!("0{}", national.strip_prefix('0').unwrap_or(national)),
     }
 }
@@ -119,6 +120,9 @@ mod tests {
             ("33612345678", "33612345678"),
             ("06 12 34 56 78 +33", "061234567833"),
             ("+33", "33"),
+            ("+33 (0)", "330"),
+            ("0033 0", "330"),
+            ("00", "00"),
             ("17", "17"),
             ("", ""),
         ] {
@@ -131,6 +135,7 @@ mod tests {
         for (query, want) in [
             ("06 12 34", vec!["061234"]),
             ("+33 6.12", vec!["0612"]),
+            ("+33 (0)", vec!["330"]),
             ("(0)6-1/2", vec!["0612"]),
             ("0033 6 12", vec!["0033612", "0612"]),
             ("00 33 45", vec!["003345", "045"]),
