@@ -13,9 +13,10 @@ use tokio::sync::Mutex;
 
 use super::error::KEY_UNAVAILABLE;
 use crate::settings::{BACKUP_KEY_REF, BACKUP_RECOVERY_KEY_SAVED_AT, SettingsService};
-use crate::{Actor, Clock, CoreError, Db, Source, UtcInstant};
+use crate::{Actor, Clock, CoreError, Db, UtcInstant};
 
-const DENIED: CoreError = CoreError::PermissionDenied { resource: "backup" };
+/// What an actor other than the app is refused.
+const RESOURCE: &str = "backup";
 
 const ALREADY_SAVED: CoreError = CoreError::Conflict {
     key: "backup.recovery_key_already_saved",
@@ -24,10 +25,10 @@ const ALREADY_SAVED: CoreError = CoreError::Conflict {
 /// This Mac's backup key, its recovery key, and encrypted backups (#62). Cloning it shares the same service.
 ///
 /// It holds no [`Db`], so it also works before the migrations. Every call takes the [`Actor`]: anyone but
-/// [`Source::App`] gets `PermissionDenied { resource: "backup" }`. Keychain calls, encryption and decryption run on
+/// [`Source::App`](crate::Source::App) gets `PermissionDenied { resource: "backup" }`. Keychain calls, encryption and decryption run on
 /// Tokio's blocking threads. Needs a Tokio runtime.
 ///
-/// Calls that read or change the active key run one at a time, and to their end even when the caller drops the future:
+/// Calls that use or change the active key run one at a time, and to their end even when the caller drops the future:
 /// a key is never stored without being made active because a window was closed.
 #[derive(Clone)]
 pub struct BackupService(Arc<Inner>);
@@ -122,8 +123,10 @@ impl BackupService {
         &self,
         actor: Actor,
     ) -> Result<Option<UtcInstant>, CoreError> {
-        self.exclusive(actor, |inner| async move { inner.saved_at().await })
-            .await
+        actor.require_app(RESOURCE)?;
+        // Not `exclusive`: a status must not wait behind a Keychain prompt. A key change clears the date before it
+        // writes the new id, so the old key's date never shows for the new key.
+        self.0.saved_at().await
     }
 
     /// Records that the user saved the active key's recovery key. A second call keeps the first date.
@@ -147,7 +150,7 @@ impl BackupService {
     ///
     /// `Validation { field: "recovery_key", key: "backup.recovery_key_invalid" }`.
     pub fn parse_recovery_key(&self, actor: Actor, text: &str) -> Result<BackupKey, CoreError> {
-        ensure_app(actor)?;
+        actor.require_app(RESOURCE)?;
         Ok(BackupKey::parse_recovery_key(text)?)
     }
 
@@ -202,7 +205,7 @@ impl BackupService {
         reader: impl Read + Send + 'static,
         key: Option<BackupKey>,
     ) -> Result<VerifiedSnapshot, CoreError> {
-        ensure_app(actor)?;
+        actor.require_app(RESOURCE)?;
         let inner = Arc::clone(&self.0);
         blocking(move || {
             let keys = key
@@ -220,7 +223,7 @@ impl BackupService {
     ///
     /// `Storage` when something could not be deleted; the rest is deleted all the same.
     pub async fn clean_temp_files(&self, actor: Actor) -> Result<(), CoreError> {
-        ensure_app(actor)?;
+        actor.require_app(RESOURCE)?;
         let inner = Arc::clone(&self.0);
         blocking(move || Ok(harvey_backup::clean_temp_files(&inner.data_dir)?)).await
     }
@@ -232,7 +235,7 @@ impl BackupService {
         F: FnOnce(Arc<Inner>) -> Fut + Send + 'static,
         Fut: Future<Output = Result<T, CoreError>> + Send,
     {
-        ensure_app(actor)?;
+        actor.require_app(RESOURCE)?;
         let inner = Arc::clone(&self.0);
         let task = tokio::spawn(async move {
             let _alone = inner.active_key.lock().await;
@@ -242,7 +245,7 @@ impl BackupService {
     }
 }
 
-/// Everything here runs with `active_key` held.
+/// Everything here runs with `active_key` held, except a `saved_at` that only reads.
 impl Inner {
     async fn ensure_key(&self) -> Result<BackupKey, CoreError> {
         if let Some(id) = self.active_id().await? {
@@ -270,8 +273,12 @@ impl Inner {
             .settings
             .device_get(BACKUP_KEY_REF, self.clock.now())
             .await?;
-        // The setting's validator lets key ids through only.
-        Ok(id.and_then(|id| id.parse().ok()))
+        // An unreadable id is a lost one.
+        Ok(id.and_then(|id| {
+            id.parse()
+                .inspect_err(|_| tracing::warn!("stored backup key id invalid"))
+                .ok()
+        }))
     }
 
     async fn activate(&self, id: &KeyId) -> Result<(), CoreError> {
@@ -322,14 +329,6 @@ impl Inner {
             })
         })
         .await
-    }
-}
-
-fn ensure_app(actor: Actor) -> Result<(), CoreError> {
-    if actor.source == Source::App {
-        Ok(())
-    } else {
-        Err(DENIED)
     }
 }
 

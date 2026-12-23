@@ -4,17 +4,26 @@
 
 use std::sync::{Arc, Mutex};
 
-use harvey_core::backup::{BackupService, FakeKeyStore, KeyStore};
+use harvey_core::backup::{BackupService, FakeKeyStore, KeyStore, KeyStoreError};
+use harvey_core::migrate::testing::migrated_to;
 use harvey_core::settings::{DeviceStore, REGISTRY, SettingsService};
-use harvey_core::{Actor, CoreError, FakeClock, UtcInstant};
-use harvey_db::DataDir;
+use harvey_core::{Actor, CoreError, Db, FakeClock, UtcInstant};
+use harvey_db::{DataDir, MIGRATIONS};
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
 pub const T0: UtcInstant = UtcInstant::from_millisecond_unchecked(1_780_000_000_000);
+pub const T1: UtcInstant = UtcInstant::from_millisecond_unchecked(1_780_000_001_000);
 pub const APP: Actor = Actor::app();
 pub const KEY_REF: &str = "backup.key_ref";
 pub const SAVED_AT: &str = "backup.recovery_key_saved_at";
+
+/// Every way a key store refuses, as opposed to having no key.
+pub const REFUSALS: [KeyStoreError; 3] = [
+    KeyStoreError::AccessDenied,
+    KeyStoreError::Locked,
+    KeyStoreError::Other { code: -25_300 },
+];
 
 /// `local.json` in memory, with the history of its saves.
 #[derive(Default)]
@@ -92,6 +101,12 @@ impl Fixture {
             clock,
             svc,
         }
+    }
+
+    pub async fn migrated(&self, version: u32) -> Db {
+        migrated_to(self.dir.clone(), version, MIGRATIONS)
+            .await
+            .unwrap()
     }
 
     pub fn stored(&self, key: &str) -> Value {

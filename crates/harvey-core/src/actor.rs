@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{SEEDED_USER_ID, UserId};
+use crate::{CoreError, SEEDED_USER_ID, UserId};
 
 /// The channel a change came from. Matches the `change_log.source` CHECK.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -54,6 +54,19 @@ impl Actor {
     #[must_use]
     pub const fn widget() -> Self {
         Self::seeded(Source::Widget)
+    }
+
+    /// Refuses everyone but the main app.
+    ///
+    /// # Errors
+    ///
+    /// `PermissionDenied { resource }`.
+    pub(crate) fn require_app(self, resource: &'static str) -> Result<(), CoreError> {
+        if self.source == Source::App {
+            Ok(())
+        } else {
+            Err(CoreError::PermissionDenied { resource })
+        }
     }
 
     const fn seeded(source: Source) -> Self {

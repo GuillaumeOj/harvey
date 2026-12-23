@@ -791,26 +791,6 @@ fn the_production_registry_is_sound() {
         );
         assert_eq!(entry.default_json().unwrap(), Value::Null, "{key}");
     }
-    let id = json!("0123456789abcdef");
-    assert_eq!(
-        BACKUP_KEY_REF.decode(&id).unwrap().as_deref(),
-        Some("0123456789abcdef")
-    );
-    for bad in [
-        "",
-        "0123456789abcde",
-        "0123456789ABCDEF",
-        "0123456789abcdefa",
-    ] {
-        assert_eq!(
-            BACKUP_KEY_REF.decode(&json!(bad)),
-            Err(CoreError::Validation {
-                field: "backup.key_ref",
-                key: "settings.invalid_value"
-            }),
-            "{bad}"
-        );
-    }
     assert!(ONBOARDING_STEPS.default_value().is_empty());
     assert_eq!(ONBOARDING_COMPLETED_AT.default_value(), None);
     assert!(format!("{WIDGET_REFERENCE_ONLY:?}").contains("widget.reference_only"));

@@ -1,5 +1,5 @@
 //! Backups and their key (SPEC §3.14, ADR-007, #62), behind the feature `backup`: only Harvey.app links the encryption
-//! and the Keychain (`tests/backup_gate.rs`).
+//! and the Keychain (`tests/dependency_guard.rs`).
 //!
 //! - [`BackupService`]: this Mac's backup key, its recovery key, and encrypted backups.
 //! - The key itself is in a [`KeyStore`] (the login keychain on macOS). Which one is active, and whether its recovery

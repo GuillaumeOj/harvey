@@ -6,11 +6,10 @@ mod backup_common;
 use std::io::{Cursor, Write};
 use std::sync::{Arc, Mutex};
 
-use backup_common::{APP, Fixture};
-use harvey_core::backup::{BackupKey, KeyStoreError};
-use harvey_core::migrate::testing::migrated_to;
+use backup_common::{APP, Fixture, REFUSALS};
+use harvey_core::backup::BackupKey;
 use harvey_core::{Actor, CoreError, Ctx};
-use harvey_db::{LATEST_SCHEMA_VERSION, MIGRATIONS};
+use harvey_db::LATEST_SCHEMA_VERSION;
 use tracing_subscriber::fmt::MakeWriter;
 
 #[derive(Clone, Default)]
@@ -44,9 +43,7 @@ async fn nothing_secret_is_printed() {
 
     let fx = Fixture::new();
     let svc = &fx.svc;
-    let db = migrated_to(fx.dir.clone(), LATEST_SCHEMA_VERSION, MIGRATIONS)
-        .await
-        .unwrap();
+    let db = fx.migrated(LATEST_SCHEMA_VERSION).await;
     let mut printed = vec![format!("{svc:?} {db:?}")];
     let mut errors: Vec<CoreError> = Vec::new();
 
@@ -74,11 +71,7 @@ async fn nothing_secret_is_printed() {
     errors.push(open(&bytes[..900], None).await.unwrap_err());
     let other = BackupKey::generate();
     errors.push(open(&bytes, Some(other)).await.unwrap_err());
-    for failure in [
-        KeyStoreError::AccessDenied,
-        KeyStoreError::Locked,
-        KeyStoreError::Other { code: -25_300 },
-    ] {
+    for failure in REFUSALS {
         fx.keys.set_failure(Some(failure));
         errors.push(svc.ensure_key(APP).await.unwrap_err());
         errors.push(svc.snapshot_encrypted(APP, &db).await.unwrap_err());

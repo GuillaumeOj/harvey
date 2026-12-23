@@ -1,6 +1,5 @@
 //! The connection factory: the one way Harvey.app, `harvey-mcp` and the widget open the live database.
 
-use std::fmt;
 use std::fs::{DirBuilder, OpenOptions};
 use std::io::ErrorKind;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -58,6 +57,7 @@ pub enum OpenStatus {
 }
 
 /// One writer connection and a small pool of read-only connections on the same file.
+#[derive(Debug)]
 pub struct Db {
     data_dir: DataDir,
     pub(crate) writer: SqlitePool,
@@ -68,17 +68,6 @@ pub struct Db {
     /// Interior: the migration runner turns `NeedsMigration` into `Ready`.
     status: Mutex<OpenStatus>,
     role: OpenRole,
-}
-
-/// No path.
-impl fmt::Debug for Db {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Db")
-            .field("role", &self.role)
-            .field("status", &self.status())
-            .field("closed", &self.is_closed())
-            .finish_non_exhaustive()
-    }
 }
 
 impl Db {

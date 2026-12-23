@@ -14,7 +14,7 @@ dev-ids = ["harvey-db/dev-ids"]
 # The migration runner, re-exported as `harvey_core::migrate`. Enabled by harvey-app only (tests/migrate_gate.rs in
 # harvey-db checks that harvey-mcp, harvey-ffi and harvey-bench never get it).
 migrate = ["harvey-db/migrate"]
-# `harvey_core::backup`: encryption and the Keychain. Enabled by harvey-app only (tests/backup_gate.rs checks that
+# `harvey_core::backup`: encryption and the Keychain. Enabled by harvey-app only (tests/dependency_guard.rs checks that
 # harvey-mcp, harvey-ffi and harvey-bench never link them).
 backup = ["dep:harvey-backup", "tokio/rt"]
 # `FakeClock` and `FakeKeyStore`, for the tests of every crate. Never in a shipped build.

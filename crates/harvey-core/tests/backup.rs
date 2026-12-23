@@ -8,18 +8,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use backup_common::{APP, Fixture, KEY_REF, SAVED_AT, T0, active};
+use backup_common::{APP, Fixture, KEY_REF, REFUSALS, SAVED_AT, T0, T1, active};
 use harvey_core::backup::{
     BackupKey, BackupService, EncryptedBackup, FakeKeyStore, KeyId, KeyStore, KeyStoreError, LiveDb,
 };
-use harvey_core::migrate::testing::migrated_to;
 use harvey_core::migrate::{self, HookFuture, MigrationHooks, MigrationOutcome, NoopHooks};
-use harvey_core::{Actor, Clock, CoreError, Db, UtcInstant};
-use harvey_db::connect::DbConfig;
+use harvey_core::{Actor, Clock, CoreError, Db};
+use harvey_db::connect::{DbConfig, snapshot_options, user_version};
 use harvey_db::maintenance::MaintenanceHooks;
-use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS, OpenRole};
+use harvey_db::{DbError, LATEST_SCHEMA_VERSION, OpenRole};
 use serde_json::{Map, Value, json};
-use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, Connection};
 
 const NO_KEY: CoreError = CoreError::PermissionDenied {
@@ -28,12 +26,6 @@ const NO_KEY: CoreError = CoreError::PermissionDenied {
 const ALREADY_SAVED: CoreError = CoreError::Conflict {
     key: "backup.recovery_key_already_saved",
 };
-const REFUSALS: [KeyStoreError; 3] = [
-    KeyStoreError::AccessDenied,
-    KeyStoreError::Locked,
-    KeyStoreError::Other { code: -1 },
-];
-
 fn key_in(store: &FakeKeyStore) -> BackupKey {
     let key = BackupKey::generate();
     store.store(&key).unwrap();
@@ -254,9 +246,7 @@ async fn changing_the_active_key_clears_the_saved_date_first() {
     fx.device.saves.lock().unwrap().clear();
 
     let new = BackupKey::generate();
-    fx.clock.set(UtcInstant::from_millisecond_unchecked(
-        T0.as_millisecond() + 1000,
-    ));
+    fx.clock.set(T1);
     let id = fx
         .svc
         .import_recovery_key(APP, new.recovery_key_display().expose())
@@ -326,9 +316,7 @@ async fn the_recovery_key_is_shown_until_it_is_confirmed() {
     fx.keys.set_failure(None);
 
     // The file stays available, and a second confirmation keeps the first date.
-    fx.clock.set(UtcInstant::from_millisecond_unchecked(
-        T0.as_millisecond() + 1000,
-    ));
+    fx.clock.set(T1);
     fx.svc.confirm_recovery_key_saved(APP).await.unwrap();
     assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(Some(T0)));
     let file = fx.svc.recovery_key_file(APP).await.unwrap();
@@ -375,9 +363,7 @@ async fn parsing_stores_nothing_and_importing_activates_and_marks_saved() {
     assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(Some(T0)));
 
     // Importing the active key again keeps its date.
-    fx.clock.set(UtcInstant::from_millisecond_unchecked(
-        T0.as_millisecond() + 1000,
-    ));
+    fx.clock.set(T1);
     fx.svc
         .import_recovery_key(APP, text.expose())
         .await
@@ -411,16 +397,10 @@ async fn a_recovery_key_that_cannot_be_read_or_stored_changes_nothing() {
 
 // ---- Backups (decisions 21 to 23) ----
 
-async fn migrated(fx: &Fixture, version: u32) -> Db {
-    migrated_to(fx.dir.clone(), version, MIGRATIONS)
-        .await
-        .unwrap()
-}
-
 #[tokio::test]
 async fn a_backup_opens_with_the_stored_key_or_the_recovery_key() {
     let fx = Fixture::new();
-    let db = migrated(&fx, LATEST_SCHEMA_VERSION).await;
+    let db = fx.migrated(LATEST_SCHEMA_VERSION).await;
     // The first backup creates the key.
     let backup = fx.svc.snapshot_encrypted(APP, &db).await.unwrap();
     let key = fx.svc.ensure_key(APP).await.unwrap();
@@ -468,7 +448,7 @@ async fn a_backup_opens_with_the_stored_key_or_the_recovery_key() {
 #[tokio::test]
 async fn a_database_that_cannot_be_opened_is_a_storage_error() {
     let fx = Fixture::new();
-    let db = migrated(&fx, LATEST_SCHEMA_VERSION).await;
+    let db = fx.migrated(LATEST_SCHEMA_VERSION).await;
     db.close().await;
     fs::remove_file(fx.dir.database()).unwrap();
     let error = fx.svc.snapshot_encrypted(APP, &db).await.unwrap_err();
@@ -493,7 +473,7 @@ async fn crash_leftovers_are_deleted() {
 #[tokio::test]
 async fn only_the_app_may_call_the_service() {
     let fx = Fixture::new();
-    let db = migrated(&fx, LATEST_SCHEMA_VERSION).await;
+    let db = fx.migrated(LATEST_SCHEMA_VERSION).await;
     let svc = &fx.svc;
     let text = BackupKey::generate().to_identity();
     for actor in [Actor::mcp(), Actor::widget()] {
@@ -548,7 +528,7 @@ impl MigrationHooks for SnapshotHook {
 
 /// The database of version 1, reopened by a build that knows the latest version.
 async fn outdated(fx: &Fixture) -> Db {
-    migrated(fx, 1).await.close().await;
+    fx.migrated(1).await.close().await;
     let role = OpenRole::App {
         latest_version: LATEST_SCHEMA_VERSION,
     };
@@ -575,17 +555,11 @@ async fn the_migration_runner_can_back_up_the_older_database_first() {
     assert_eq!(backup.manifest().schema_version, 1);
     let file = fs::File::open(backup.path()).unwrap();
     let opened = fx.svc.open_backup(APP, file, None).await.unwrap();
-    let mut conn = SqliteConnectOptions::new()
-        .filename(opened.path())
-        .read_only(true)
-        .immutable(true)
+    let mut conn = snapshot_options(opened.path(), Duration::from_secs(5), true)
         .connect()
         .await
         .unwrap();
-    let version: u32 = sqlx::query_scalar("PRAGMA user_version")
-        .fetch_one(&mut conn)
-        .await
-        .unwrap();
+    let version = user_version(&mut conn).await.unwrap();
     let integrity: String = sqlx::query_scalar("PRAGMA integrity_check")
         .fetch_one(&mut conn)
         .await
