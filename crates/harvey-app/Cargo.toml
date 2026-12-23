@@ -25,6 +25,8 @@ harvey-core = { workspace = true, features = ["migrate", "backup"] }
 # `read_only_pool`, `DataDir` and `DbError` for the change feed and the startup sequence.
 harvey-db = { workspace = true }
 harvey-swift-bridge = { workspace = true }
+# The errno names of `save_panel`.
+libc = { workspace = true }
 paste = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

@@ -97,7 +97,7 @@ mod tests {
         boot(
             dir,
             root.join("Local").join("local.json"),
-            crate::startup::platform_key_store(),
+            std::sync::Arc::new(harvey_core::backup::FakeKeyStore::new()),
             Duration::from_millis(10),
             |_| {},
         )

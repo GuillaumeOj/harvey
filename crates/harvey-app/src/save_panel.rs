@@ -141,8 +141,8 @@ pub fn write_private_file(path: &Path, content: &[u8]) -> io::Result<()> {
 /// Lets through a step that the volume cannot do: on macOS `sync_all` is `F_FULLFSYNC`, which network shares refuse,
 /// and the key must still be savable there. Every other failure stays one.
 fn if_supported(step: io::Result<()>) -> io::Result<()> {
-    // macOS: EINVAL, ENOTTY, ENOTSUP, EOPNOTSUPP. Raw codes, as std gives ENOTTY and ENOTSUP no `ErrorKind`.
-    const UNSUPPORTED: [i32; 4] = [22, 25, 45, 102];
+    // Raw codes, as std gives ENOTTY and ENOTSUP no `ErrorKind`. ENOTSUP and EOPNOTSUPP differ on macOS only.
+    const UNSUPPORTED: [i32; 4] = [libc::EINVAL, libc::ENOTTY, libc::ENOTSUP, libc::EOPNOTSUPP];
     match step {
         Err(e)
             if e.raw_os_error()
@@ -206,11 +206,10 @@ mod tests {
     #[test]
     fn only_an_unsupported_step_is_let_through() {
         let failed = |code| if_supported(Err(io::Error::from_raw_os_error(code)));
-        for code in [22, 25, 45, 102] {
+        for code in [libc::EINVAL, libc::ENOTTY, libc::ENOTSUP, libc::EOPNOTSUPP] {
             assert!(failed(code).is_ok(), "{code}");
         }
-        // EPERM, EIO, ENOSPC.
-        for code in [1, 5, 28] {
+        for code in [libc::EPERM, libc::EIO, libc::ENOSPC] {
             assert_eq!(failed(code).unwrap_err().raw_os_error(), Some(code));
         }
         assert!(if_supported(Ok(())).is_ok());

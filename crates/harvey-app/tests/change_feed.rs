@@ -2,6 +2,7 @@
 //! widget) writing `change_log`.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use harvey_app::events::{EntityChanged, EntitySource};
@@ -43,7 +44,7 @@ async fn harness(seed: &[(&str, &str, &str)]) -> Harness {
     insert(&other, seed).await;
 
     let (tx, events) = unbounded_channel();
-    let keys = harvey_app::startup::platform_key_store();
+    let keys = Arc::new(harvey_core::backup::FakeKeyStore::new());
     let local = tmp.path().join("local.json");
     let state = boot(dir, local, keys, PERIOD, move |e| {
         let _ = tx.send(e);
