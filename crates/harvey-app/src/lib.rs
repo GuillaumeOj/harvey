@@ -29,6 +29,7 @@ pub mod navigation;
 pub mod navigator;
 pub mod on_quit;
 pub mod quit;
+pub mod save_panel;
 pub mod settings_window;
 pub mod startup;
 pub mod tray;
@@ -177,6 +178,7 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
         let booted = tauri::async_runtime::spawn(startup::boot(
             data_dir,
             local_dir.local_settings(),
+            startup::platform_key_store(),
             change_feed::PERIOD,
             emit,
         ))
