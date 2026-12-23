@@ -238,7 +238,7 @@ length-prefixed format was not needed.
       "pattern": "^[0-9a-f]{64}$"
     },
     "last_change_log_id": {
-      "description": "Optional. Highest change_log id in the snapshot (0 when empty).",
+      "description": "Optional. Highest change_log id in the snapshot; absent when there is no change log or it is empty.",
       "type": "integer",
       "minimum": 0
     },
@@ -278,7 +278,7 @@ Rules:
     "created_at": "2026-12-01T09:30:45Z",
     "db_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
     "record_counts": { "contact": 0, "invoice": 0, "matter": 0 },
-    "last_change_log_id": 0
+    "last_change_log_id": 1
   }
   ```
 

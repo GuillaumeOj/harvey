@@ -133,6 +133,23 @@ async fn a_missing_active_key_is_never_replaced() {
 }
 
 #[tokio::test]
+async fn an_invalid_item_is_refused_until_the_recovery_key_repairs_it() {
+    let fx = Fixture::new();
+    let key = fx.svc.ensure_key(APP).await.unwrap();
+    fx.keys.set_invalid(&key.id());
+    assert_eq!(fx.svc.ensure_key(APP).await.unwrap_err(), NO_KEY);
+    assert_eq!(fx.stored(KEY_REF), json!(key.id().as_str()));
+
+    let text = key.to_identity();
+    fx.svc
+        .import_recovery_key(APP, text.expose())
+        .await
+        .unwrap();
+    assert_eq!(fx.svc.ensure_key(APP).await.unwrap().id(), key.id());
+    assert_eq!(fx.keys.list().unwrap(), [key.id()]);
+}
+
+#[tokio::test]
 async fn several_keys_and_none_active_is_for_the_user_to_settle() {
     let fx = Fixture::new();
     let key = key_in(&fx.keys);

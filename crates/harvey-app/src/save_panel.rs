@@ -126,14 +126,32 @@ pub fn write_private_file(path: &Path, content: &[u8]) -> io::Result<()> {
         .prefix(".harvey-")
         .suffix(".tmp")
         .tempfile_in(folder)?;
-    // Whatever the umask.
-    file.as_file()
-        .set_permissions(Permissions::from_mode(0o600))?;
+    // Whatever the umask. The temp file was created private, so a volume without modes loses nothing here.
+    if_supported(
+        file.as_file()
+            .set_permissions(Permissions::from_mode(0o600)),
+    )?;
     file.write_all(content)?;
-    file.as_file().sync_all()?;
+    if_supported(file.as_file().sync_all())?;
     // A failed rename gives the temp file back inside the error, and dropping it removes it.
     file.persist(path).map_err(|e| e.error)?;
     Ok(())
+}
+
+/// Lets through a step that the volume cannot do: on macOS `sync_all` is `F_FULLFSYNC`, which network shares refuse,
+/// and the key must still be savable there. Every other failure stays one.
+fn if_supported(step: io::Result<()>) -> io::Result<()> {
+    // macOS: EINVAL, ENOTTY, ENOTSUP, EOPNOTSUPP. Raw codes, as std gives ENOTTY and ENOTSUP no `ErrorKind`.
+    const UNSUPPORTED: [i32; 4] = [22, 25, 45, 102];
+    match step {
+        Err(e)
+            if e.raw_os_error()
+                .is_some_and(|code| UNSUPPORTED.contains(&code)) =>
+        {
+            Ok(())
+        }
+        step => step,
+    }
 }
 
 #[cfg(test)]
@@ -183,6 +201,19 @@ mod tests {
         assert!(write_private_file(&path, b"secret").is_err());
         assert_eq!(entries(folder.path()), ["key.txt"]);
         assert!(entries(&path).is_empty());
+    }
+
+    #[test]
+    fn only_an_unsupported_step_is_let_through() {
+        let failed = |code| if_supported(Err(io::Error::from_raw_os_error(code)));
+        for code in [22, 25, 45, 102] {
+            assert!(failed(code).is_ok(), "{code}");
+        }
+        // EPERM, EIO, ENOSPC.
+        for code in [1, 5, 28] {
+            assert_eq!(failed(code).unwrap_err().raw_os_error(), Some(code));
+        }
+        assert!(if_supported(Ok(())).is_ok());
     }
 
     #[test]

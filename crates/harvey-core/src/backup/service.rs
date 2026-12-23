@@ -261,7 +261,10 @@ impl Inner {
                 }
                 [id] => keys.load(id),
                 // Which one is this Mac's? Only the user can tell.
-                _ => Err(KeyStoreError::Missing),
+                _ => {
+                    tracing::warn!("several backup keys are stored and none is active");
+                    Err(KeyStoreError::Missing)
+                }
             })
             .await?;
         self.activate(&key.id()).await?;
