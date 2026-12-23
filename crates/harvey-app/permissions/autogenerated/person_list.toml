@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-person-list"
+description = "Enables the person_list command without any pre-configured scope."
+commands.allow = ["person_list"]
+
+[[permission]]
+identifier = "deny-person-list"
+description = "Denies the person_list command without any pre-configured scope."
+commands.deny = ["person_list"]

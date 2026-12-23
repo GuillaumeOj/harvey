@@ -1,8 +1,8 @@
 //! Mentions (#51, FR-42, FR-08): extracting the entities a document points at, resolving them to their current
 //! label, and redacting them when the entity is hard-deleted.
 //!
-//! Each entity type has one [`MentionSource`], registered in a [`MentionRegistry`] (empty until the entity issues
-//! #54, #55 and #70 land). The registry groups a call's targets per entity and reads each source once. Nothing here
+//! Each entity type has one [`MentionSource`], registered in a [`MentionRegistry`] (persons since #54; companies with
+//! #55 and matters with #70). The registry groups a call's targets per entity and reads each source once. Nothing here
 //! logs, and no `Debug` prints a label or an id (NFR-02).
 
 use std::collections::{HashMap, HashSet};
@@ -88,7 +88,7 @@ impl fmt::Debug for Resolution {
     }
 }
 
-/// Looks entities of one type up. Implemented next to the entity's repository and registered in `AppState`.
+/// Looks entities of one type up. Implemented next to the entity's service and registered in `AppState`.
 pub trait MentionSource: Send + Sync {
     /// The entity type this source serves.
     fn entity(&self) -> MentionEntity;

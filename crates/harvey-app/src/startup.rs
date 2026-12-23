@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use harvey_core::contacts::PersonMentionSource;
 use harvey_core::migrate::{self, NoopHooks};
 use harvey_core::onboarding::OnboardingService;
 use harvey_core::reference::ReferenceService;
@@ -112,7 +113,7 @@ impl AppState {
         &self.filevault
     }
 
-    /// The mention sources (#51). Empty until the entity issues register theirs in [`mention_registry`].
+    /// The mention sources (#51): the entities registered in [`mention_registry`]; the others resolve to `unknown`.
     pub fn mentions(&self) -> &Arc<MentionRegistry> {
         &self.mentions
     }
@@ -162,11 +163,11 @@ impl Startup {
     }
 }
 
-/// The mention sources (#51). Each entity issue adds one line here, next to its repository:
-/// `registry.register(Arc::new(PersonMentionSource));` (a second source for one entity panics at startup).
+/// The mention sources (#51). Each entity issue adds one line here (a second source for one entity panics at
+/// startup).
 fn mention_registry() -> Arc<MentionRegistry> {
-    #[allow(unused_mut, reason = "the entity issues register their sources here")]
     let mut registry = MentionRegistry::default();
+    registry.register(Arc::new(PersonMentionSource));
     Arc::new(registry)
 }
 
