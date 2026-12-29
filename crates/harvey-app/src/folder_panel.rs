@@ -6,9 +6,7 @@ use std::path::PathBuf;
 
 use tauri::{Runtime, WebviewWindow};
 
-#[cfg(target_os = "macos")]
-use crate::panel_sheet;
-use crate::save_panel::PanelFailed;
+use crate::native_panel::PanelFailed;
 
 /// Asks the user for a folder.
 pub trait FolderPanel: Send + Sync {
@@ -30,7 +28,7 @@ impl<R: Runtime> FolderPanel for NativeFolderPanel<R> {
         use objc2_app_kit::NSOpenPanel;
         use objc2_foundation::{NSURL, ns_string};
 
-        panel_sheet::ask(&self.0, move |mtm| {
+        crate::native_panel::ask(&self.0, move |mtm| {
             let panel = NSOpenPanel::openPanel(mtm);
             panel.setCanChooseDirectories(true);
             panel.setCanChooseFiles(false);

@@ -28,15 +28,16 @@ pub mod link_opener;
 pub mod login_item;
 pub mod main_window;
 pub mod menu;
+pub mod native_panel;
 pub mod navigation;
 pub mod navigator;
 pub mod on_quit;
-#[cfg(target_os = "macos")]
-mod panel_sheet;
 pub mod quit;
 pub mod save_panel;
 pub mod settings_window;
 pub mod startup;
+#[cfg(test)]
+mod test_logs;
 pub mod tray;
 
 pub use commands::BuildChannel;

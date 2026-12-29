@@ -44,12 +44,10 @@ const fn refused(key: &'static str) -> CoreError {
     }
 }
 
-/// [`FakePlatform`], with writes and bookmarks that the test holds back.
+/// [`FakePlatform`], with bookmarks that the test holds back and writes that panic.
 #[derive(Debug, Default)]
 struct Platform {
     fake: FakePlatform,
-    /// The next coordinated write tells the first, then waits for the second.
-    gate: Mutex<Option<(Sender<()>, Receiver<()>)>>,
     /// The next bookmark waits for it.
     stuck: Mutex<Option<Receiver<()>>>,
     panics: Mutex<bool>,
@@ -63,11 +61,6 @@ impl DestinationPlatform for Platform {
         write: CoordinatedWrite<'_>,
     ) -> Result<(), CoordinationError> {
         assert!(!*self.panics.lock().unwrap(), "expected by the test");
-        let gate = self.gate.lock().unwrap().take();
-        if let Some((entered, open)) = gate {
-            entered.send(()).unwrap();
-            let _ = open.recv();
-        }
         self.fake.coordinate_writing(folder, limit, write)
     }
     fn create_bookmark(&self, folder: &Path) -> Option<Vec<u8>> {
@@ -204,9 +197,7 @@ impl App {
 
     /// A manual backup that has started to write.
     async fn held(&self) -> Held {
-        let (entered, is_entered) = channel();
-        let (open, is_open) = channel();
-        *self.platform.gate.lock().unwrap() = Some((entered, is_open));
+        let (is_entered, open) = self.platform.fake.hold_next_write();
         let (runner, ctx) = (self.runner.clone(), self.ctx.clone());
         let task = tokio::spawn(async move { runner.back_up_now(&ctx).await });
         tokio::task::spawn_blocking(move || is_entered.recv().unwrap())

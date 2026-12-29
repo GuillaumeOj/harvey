@@ -27,10 +27,10 @@ use harvey_db::{
 use tokio::sync::SetOnce;
 
 use crate::change_feed::{ChangeFeed, PoolChangeLog};
-use crate::commands::PanelSlot;
 use crate::error::AppError;
 use crate::events::EntityChanged;
 use crate::filevault::FileVaultCheck;
+use crate::native_panel::PanelSlot;
 
 /// The exclusive `flock` on `harvey-app.lock`: one Harvey.app per data directory. Released when dropped (or when the
 /// process exits).
@@ -339,17 +339,15 @@ pub(crate) mod testing {
 
     use harvey_core::backup::{BackupOutcome, FakeKeyStore, FakePlatform};
     use harvey_db::{DataDir, LocalDir};
+    use tauri::test::{MockRuntime, mock_app};
+    use tauri::{App, Manager};
 
-    use super::{AppState, Platform, boot};
+    use super::{AppState, Platform, Startup, boot, take_app_lock};
     use crate::error::AppError;
     use crate::events::EntityChanged;
 
     pub(crate) fn data_dir(root: &Path) -> DataDir {
         DataDir::from_path(root.join("Harvey")).unwrap()
-    }
-
-    pub(crate) fn local_dir(root: &Path) -> LocalDir {
-        LocalDir::from_path(root.join("Local")).unwrap()
     }
 
     pub(crate) fn fake_platform() -> Platform {
@@ -366,16 +364,28 @@ pub(crate) mod testing {
         emit: impl Fn(EntityChanged) + Send + 'static,
         on_backup: impl Fn(BackupOutcome) + Send + Sync + 'static,
     ) -> Result<AppState, AppError> {
-        let period = Duration::from_millis(10);
         boot(
             data_dir(root),
-            local_dir(root),
+            LocalDir::from_path(root.join("Local")).unwrap(),
             platform,
-            period,
+            Duration::from_millis(10),
             emit,
             on_backup,
         )
         .await
+    }
+
+    /// A mock app over a [`Startup`] that booted in `root`, so that the commands are called as they are.
+    pub(crate) async fn booted_app(
+        root: &Path,
+        platform: Platform,
+        emit: impl Fn(EntityChanged) + Send + 'static,
+    ) -> App<MockRuntime> {
+        let startup = Startup::pending(take_app_lock(&data_dir(root)).unwrap());
+        startup.finish(boot_in(root, platform, emit, |_| {}).await);
+        let app = mock_app();
+        app.manage(startup);
+        app
     }
 
     /// Boots in `root`, and nobody listens.

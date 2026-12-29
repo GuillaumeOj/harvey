@@ -32,10 +32,6 @@ mod tests {
     use super::*;
     use crate::startup::testing::boot_quietly;
 
-    async fn state(root: &std::path::Path) -> AppState {
-        boot_quietly(root).await.unwrap()
-    }
-
     fn target() -> MentionTarget {
         MentionTarget {
             entity: MentionEntity::Matter,
@@ -53,7 +49,7 @@ mod tests {
     #[tokio::test]
     async fn an_entity_without_a_source_is_unknown() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = state(tmp.path()).await;
+        let state = boot_quietly(tmp.path()).await.unwrap();
         let got = resolve(&state, &[target(), target()]).await.unwrap();
         assert_eq!(got, vec![Resolution::Unknown, Resolution::Unknown]);
         assert!(resolve(&state, &[]).await.unwrap().is_empty());
@@ -62,7 +58,7 @@ mod tests {
     #[tokio::test]
     async fn persons_resolve_to_their_current_name() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = state(tmp.path()).await;
+        let state = boot_quietly(tmp.path()).await.unwrap();
         let contacts = ContactService::new(state.ctx());
         let create = async |input: serde_json::Value| {
             let input = serde_json::from_value(input).unwrap();
@@ -93,7 +89,7 @@ mod tests {
     #[tokio::test]
     async fn a_company_is_present_then_deleted() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = state(tmp.path()).await;
+        let state = boot_quietly(tmp.path()).await.unwrap();
         let contacts = ContactService::new(state.ctx());
         let input = serde_json::from_value(json!({ "name": "Acme" })).unwrap();
         let id = contacts.company_create(input).await.unwrap().id;
@@ -123,7 +119,7 @@ mod tests {
     #[tokio::test]
     async fn too_many_targets_reach_app_error_with_their_key() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = state(tmp.path()).await;
+        let state = boot_quietly(tmp.path()).await.unwrap();
         let err = resolve(&state, &vec![target(); MAX_RESOLVE_TARGETS + 1])
             .await
             .unwrap_err();

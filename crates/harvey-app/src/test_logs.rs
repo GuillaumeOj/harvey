@@ -27,12 +27,13 @@ pub(crate) struct CapturedLogs(#[allow(dead_code, reason = "a guard")] DefaultGu
 
 impl CapturedLogs {
     pub(crate) fn start() -> Self {
-        // As in `links`: without a global subscriber, a test running beside this one can reach a log statement first
-        // and leave it disabled. Whichever test comes first sets it.
+        // `tracing` caches whether a log call is enabled when a thread first reaches it. A parallel test without a
+        // subscriber would cache "never" while this one captures: a global one that enables everything prevents it.
         let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
         LOGS.take();
         let subscriber = tracing_subscriber::fmt()
             .with_max_level(tracing::Level::TRACE)
+            .with_ansi(false)
             .with_writer(|| ThreadLogs)
             .finish();
         Self(tracing::subscriber::set_default(subscriber))

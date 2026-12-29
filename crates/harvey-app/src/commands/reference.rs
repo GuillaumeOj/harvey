@@ -89,10 +89,6 @@ mod tests {
     use super::*;
     use crate::startup::testing::boot_quietly;
 
-    async fn state(root: &std::path::Path) -> AppState {
-        boot_quietly(root).await.unwrap()
-    }
-
     #[test]
     fn main_wrapper_has_the_base_signature() {
         let functions = crate::commands::collected(&crate::commands::specta_builder());
@@ -111,7 +107,7 @@ mod tests {
     #[tokio::test]
     async fn every_command_round_trips() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = state(tmp.path()).await;
+        let state = boot_quietly(tmp.path()).await.unwrap();
         let svc = service_of(&state);
 
         let list = svc.list(RefList::NoteType).await.unwrap();
@@ -165,7 +161,7 @@ mod tests {
     #[tokio::test]
     async fn a_rule_error_reaches_app_error_with_its_key() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = state(tmp.path()).await;
+        let state = boot_quietly(tmp.path()).await.unwrap();
         let err = AppError::from(
             service_of(&state)
                 .create(&RefCreate {

@@ -10,12 +10,7 @@ use std::path::{Path, PathBuf};
 use harvey_core::backup::{if_supported, sync_file};
 use tauri::{Runtime, WebviewWindow};
 
-#[cfg(target_os = "macos")]
-use crate::panel_sheet;
-
-/// The panel could not be shown, or gave no usable file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PanelFailed;
+use crate::native_panel::PanelFailed;
 
 /// Asks the user where to save a file.
 pub trait SavePanel: Send + Sync {
@@ -36,7 +31,7 @@ impl<R: Runtime> SavePanel for NativeSavePanel<R> {
         use objc2_app_kit::NSSavePanel;
         use objc2_foundation::NSString;
 
-        panel_sheet::ask(&self.0, move |mtm| {
+        crate::native_panel::ask(&self.0, move |mtm| {
             let panel = NSSavePanel::savePanel(mtm);
             panel.setNameFieldStringValue(&NSString::from_str(default_name));
             panel

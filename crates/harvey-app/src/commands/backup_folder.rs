@@ -8,9 +8,9 @@ use harvey_core::backup::{BackupFile, BackupOutcome, BackupRunner, BackupStatus}
 use serde::Serialize;
 use tauri::{State, WebviewWindow};
 
-use super::backup::PanelSlot;
 use crate::error::AppError;
 use crate::folder_panel::{FolderPanel, NativeFolderPanel};
+use crate::native_panel::PanelSlot;
 use crate::startup::Startup;
 
 /// What `backup_pick_folder` did.
@@ -92,14 +92,14 @@ mod tests {
 
     use harvey_core::backup::{BackupFolderState, FakePlatform};
     use serde_json::json;
-    use tauri::test::{MockRuntime, mock_app};
+    use tauri::test::MockRuntime;
     use tauri::{App, Manager};
 
-    use super::super::test_logs::CapturedLogs;
     use super::*;
-    use crate::save_panel::PanelFailed;
-    use crate::startup::testing::{boot_in, data_dir, fake_platform};
-    use crate::startup::{AppState, Platform, take_app_lock};
+    use crate::native_panel::PanelFailed;
+    use crate::startup::testing::{booted_app, data_dir, fake_platform};
+    use crate::startup::{AppState, Platform};
+    use crate::test_logs::CapturedLogs;
 
     /// Answers with `answer`, and notes where it was asked to open.
     struct FakePanel {
@@ -147,10 +147,7 @@ mod tests {
                 folders: Arc::clone(&platform) as _,
                 ..fake_platform()
             };
-            let startup = Startup::pending(take_app_lock(&data_dir(root.path())).unwrap());
-            startup.finish(boot_in(root.path(), parts, |_| {}, |_| {}).await);
-            let app = mock_app();
-            app.manage(startup);
+            let app = booted_app(root.path(), parts, |_| {}).await;
             Self {
                 app,
                 platform,

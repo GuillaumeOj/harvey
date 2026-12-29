@@ -64,15 +64,11 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU32, Ordering};
-    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::sync::mpsc::Sender;
     use std::sync::{Arc, Mutex};
 
-    use harvey_core::backup::{
-        BackupHistory, BackupScheduler, BackupTrigger, CoordinatedWrite, CoordinationError,
-        DestinationPlatform, DownloadState, FakePlatform, FolderKind, ResolvedBookmark,
-    };
+    use harvey_core::backup::{BackupHistory, BackupScheduler, BackupTrigger, FakePlatform};
     use harvey_core::{Actor, Clock, FakeClock};
     use jiff::SignedDuration;
     use tempfile::TempDir;
@@ -181,52 +177,10 @@ mod tests {
         task.abort();
     }
 
-    /// [`FakePlatform`], with one write that the test holds back.
-    #[derive(Debug, Default)]
-    struct GatedPlatform {
-        fake: FakePlatform,
-        /// The next coordinated write tells the first, then waits for the second.
-        gate: Mutex<Option<(Sender<()>, Receiver<()>)>>,
-    }
-
-    impl DestinationPlatform for GatedPlatform {
-        fn coordinate_writing(
-            &self,
-            folder: &Path,
-            limit: Duration,
-            write: CoordinatedWrite<'_>,
-        ) -> Result<(), CoordinationError> {
-            let gate = self.gate.lock().unwrap().take();
-            if let Some((entered, open)) = gate {
-                entered.send(()).unwrap();
-                let _ = open.recv();
-            }
-            self.fake.coordinate_writing(folder, limit, write)
-        }
-        fn create_bookmark(&self, folder: &Path) -> Option<Vec<u8>> {
-            self.fake.create_bookmark(folder)
-        }
-        fn resolve_bookmark(&self, bookmark: &[u8]) -> Option<ResolvedBookmark> {
-            self.fake.resolve_bookmark(bookmark)
-        }
-        fn available_space(&self, folder: &Path) -> Option<u64> {
-            self.fake.available_space(folder)
-        }
-        fn folder_kind(&self, folder: &Path) -> FolderKind {
-            self.fake.folder_kind(folder)
-        }
-        fn icloud_drive(&self) -> Option<PathBuf> {
-            self.fake.icloud_drive()
-        }
-        fn download_state(&self, file: &Path) -> DownloadState {
-            self.fake.download_state(file)
-        }
-    }
-
     /// A started app whose hook is registered, during its quit.
     struct App {
         state: AppState,
-        platform: Arc<GatedPlatform>,
+        platform: Arc<FakePlatform>,
         outcomes: Arc<Mutex<Vec<BackupOutcome>>>,
         hooks: OnQuitHooks,
         hold: QuitHold,
@@ -237,7 +191,7 @@ mod tests {
     impl App {
         async fn quitting() -> Self {
             let root = tempfile::tempdir().unwrap();
-            let platform = Arc::new(GatedPlatform::default());
+            let platform = Arc::new(FakePlatform::new());
             let outcomes = Arc::new(Mutex::new(Vec::new()));
             let sink = Arc::clone(&outcomes);
             let parts = Platform {
@@ -271,9 +225,7 @@ mod tests {
 
         /// A manual backup in the middle of its write, until the sender is dropped.
         async fn hold_a_backup(&self) -> Sender<()> {
-            let (entered, is_entered) = channel();
-            let (open, is_open) = channel();
-            *self.platform.gate.lock().unwrap() = Some((entered, is_open));
+            let (is_entered, open) = self.platform.hold_next_write();
             let (runner, ctx) = (self.state.backup_runner().clone(), self.state.ctx());
             tokio::spawn(async move { runner.back_up_now(&ctx).await });
             tokio::task::spawn_blocking(move || is_entered.recv().unwrap())

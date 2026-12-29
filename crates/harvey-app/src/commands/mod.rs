@@ -21,13 +21,11 @@ mod settings;
 mod settings_window;
 mod startup;
 #[cfg(test)]
-pub(crate) mod test_logs;
-#[cfg(test)]
 mod test_support;
 mod window;
 
 pub use app::{AppInfo, BuildChannel};
-pub use backup::{PanelSlot, RECOVERY_KEY_FILE_NAME, RecoveryKeyExport, RecoveryKeyExportMode};
+pub use backup::{RECOVERY_KEY_FILE_NAME, RecoveryKeyExport, RecoveryKeyExportMode};
 pub use backup_folder::BackupFolderChoice;
 pub use names::COMMANDS;
 #[cfg(test)]

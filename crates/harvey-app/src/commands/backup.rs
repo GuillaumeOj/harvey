@@ -4,14 +4,13 @@
 //! The key text goes to the webview in `display` mode only (spec decision 19). It is never in a log, an error or an
 //! event, and the path of the saved file never leaves Rust.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use harvey_core::Actor;
 use harvey_core::backup::{BackupService, SecretText};
 use serde::{Deserialize, Serialize, Serializer};
 use tauri::{State, WebviewWindow};
 
 use crate::error::AppError;
+use crate::native_panel::PanelSlot;
 use crate::save_panel::{NativeSavePanel, SavePanel, write_private_file};
 use crate::startup::Startup;
 
@@ -48,28 +47,6 @@ pub struct KeyText(#[specta(type = String)] SecretText);
 impl Serialize for KeyText {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(self.0.expose())
-    }
-}
-
-/// One native panel at a time, whichever it is.
-#[derive(Debug, Default)]
-pub struct PanelSlot(AtomicBool);
-
-/// The slot, taken until dropped.
-pub(super) struct OpenPanel<'a>(&'a AtomicBool);
-
-impl PanelSlot {
-    pub(super) fn take(&self) -> Result<OpenPanel<'_>, AppError> {
-        if self.0.swap(true, Ordering::AcqRel) {
-            return Err(AppError::conflict("backup.save_panel_open"));
-        }
-        Ok(OpenPanel(&self.0))
-    }
-}
-
-impl Drop for OpenPanel<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
     }
 }
 
@@ -167,9 +144,9 @@ mod tests {
     use tempfile::TempDir;
     use tokio::sync::Notify;
 
-    use super::super::test_logs::CapturedLogs;
     use super::*;
-    use crate::save_panel::PanelFailed;
+    use crate::native_panel::PanelFailed;
+    use crate::test_logs::CapturedLogs;
 
     struct Env {
         tmp: TempDir,
