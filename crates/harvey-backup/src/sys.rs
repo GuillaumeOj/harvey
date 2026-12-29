@@ -7,8 +7,8 @@ use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
-/// Lets through a step that the volume cannot do: on macOS `sync_all` is `F_FULLFSYNC`, which network shares refuse,
-/// and Harvey must still be able to write there. Every other failure stays one.
+/// Lets through a step that the volume cannot do, such as a mode on a volume without modes: Harvey must still be able to
+/// write there. Every other failure stays one. To flush a file, use [`sync_file`].
 ///
 /// # Errors
 ///
@@ -29,7 +29,11 @@ fn is_unsupported(e: &io::Error) -> bool {
 
 /// Sends what was written to `file` to its volume, as far as the volume can. Where macOS refuses `F_FULLFSYNC`, `sync_all`
 /// has flushed nothing at all: a plain `fsync` then does what a network share allows.
-pub(crate) fn sync_file(file: &File) -> io::Result<()> {
+///
+/// # Errors
+///
+/// Any failure but "not supported".
+pub fn sync_file(file: &File) -> io::Result<()> {
     or_plain_sync(file.sync_all(), file)
 }
 

@@ -149,11 +149,12 @@ mod tests {
             assert_eq!(answer, None);
             assert_eq!(asked.elapsed(), Duration::ZERO);
         }
-        assert_eq!(started.load(Ordering::SeqCst), 1);
 
-        // The volume answers at last.
+        // The volume answers at last. On the real clock: the paused one would run out before a thread answers.
+        tokio::time::resume();
         release.send(()).unwrap();
         drop(probe.slot.lock().await);
+        assert_eq!(started.load(Ordering::SeqCst), 1);
         assert_eq!(probe.run(|| 2).await, Some(2));
     }
 }

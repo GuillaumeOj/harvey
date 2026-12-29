@@ -7,7 +7,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use harvey_core::backup::if_supported;
+use harvey_core::backup::{if_supported, sync_file};
 use tauri::{Runtime, WebviewWindow};
 
 /// The panel could not be shown, or gave no usable file.
@@ -133,7 +133,7 @@ pub fn write_private_file(path: &Path, content: &[u8]) -> io::Result<()> {
             .set_permissions(Permissions::from_mode(0o600)),
     )?;
     file.write_all(content)?;
-    if_supported(file.as_file().sync_all())?;
+    sync_file(file.as_file())?;
     // A failed rename gives the temp file back inside the error, and dropping it removes it.
     file.persist(path).map_err(|e| e.error)?;
     Ok(())

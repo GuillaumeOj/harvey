@@ -4,11 +4,11 @@
 //! Format: `{ "version": 1, "entries": [ … ] }`, oldest first, replaced whole through a temp file. It holds no path and
 //! no folder name; the backups' own file names are in it, but never in a log line or a `Debug`.
 
+use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::{fmt, mem};
 
 use harvey_db::DataDir;
 use harvey_db::time::UtcInstant;
@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::destination::{DestinationError, WrittenBackup};
 use crate::snapshot::LiveDb;
-use crate::sys::if_supported;
+use crate::sys::sync_file;
 
 const VERSION: u32 = 1;
 /// Entries without a file that are kept. Those with one go away with their file (#64).
@@ -208,9 +208,9 @@ impl BackupLogEntry {
     }
 }
 
-/// The attempt that [`BackupLog::start`] opened, to complete it. Not `Clone`: an attempt ends once.
+/// The attempt that [`BackupLog::start`] opened, the last entry, to complete it. Not `Clone`: an attempt ends once.
 #[derive(Debug)]
-pub struct LogEntryId(BackupLogEntry);
+pub struct OpenAttempt(());
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Document {
@@ -224,14 +224,14 @@ struct Document {
 /// a warning. A backup matters more than its record. Calls do short file work on the local disk.
 pub struct BackupLog {
     path: PathBuf,
-    entries: Vec<BackupLogEntry>,
+    document: Document,
 }
 
 /// No path.
 impl fmt::Debug for BackupLog {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("BackupLog")
-            .field("entries", &self.entries)
+            .field("entries", &self.document.entries)
             .finish_non_exhaustive()
     }
 }
@@ -260,62 +260,61 @@ impl BackupLog {
                 .outcome
                 .get_or_insert(BackupOutcome::Failed(BackupFailure::Interrupted));
         }
-        Self { path, entries }
+        Self {
+            path,
+            document: Document {
+                version: VERSION,
+                entries,
+            },
+        }
     }
 
     /// Oldest first. The last one is open while an attempt runs.
     #[must_use]
     pub fn entries(&self) -> &[BackupLogEntry] {
-        &self.entries
+        &self.document.entries
     }
 
-    /// Records that an attempt starts, so that a crash leaves a trace.
-    pub fn start(&mut self, trigger: BackupTrigger, now: UtcInstant) -> LogEntryId {
+    /// Records that an attempt starts, so that a crash leaves a trace. One at a time: complete it before the next.
+    pub fn start(&mut self, trigger: BackupTrigger, now: UtcInstant) -> OpenAttempt {
         let entry = BackupLogEntry::started(trigger, now);
-        self.entries.push(entry.clone());
+        self.document.entries.push(entry);
         self.save();
-        LogEntryId(entry)
+        OpenAttempt(())
     }
 
-    /// Records the end of an attempt. `fill` sets what is known about it besides its dates and its outcome.
+    /// Records the end of the attempt. `fill` sets what is known about it besides its dates and its outcome.
+    #[allow(clippy::needless_pass_by_value)] // Used up: an attempt ends once.
     pub fn complete(
         &mut self,
-        id: LogEntryId,
+        _attempt: OpenAttempt,
         outcome: BackupOutcome,
         now: UtcInstant,
         fill: impl FnOnce(&mut BackupLogEntry),
     ) {
-        let LogEntryId(mut entry) = id;
-        // Taken out and put back last: the order is the one of the ends.
-        if let Some(open) = self.entries.iter().rposition(|e| *e == entry) {
-            self.entries.remove(open);
+        if let Some(entry) = self.document.entries.last_mut() {
+            fill(entry);
+            entry.finished_at = Some(now);
+            entry.outcome = Some(outcome);
         }
-        fill(&mut entry);
-        entry.finished_at = Some(now);
-        entry.outcome = Some(outcome);
-        self.entries.push(entry);
         self.save();
     }
 
     fn save(&mut self) {
         self.drop_oldest_without_file();
-        let document = Document {
-            version: VERSION,
-            entries: mem::take(&mut self.entries),
-        };
-        let written = serde_json::to_vec_pretty(&document)
+        let written = serde_json::to_vec_pretty(&self.document)
             .map_err(io::Error::from)
             .and_then(|json| replace(&self.path, &json));
-        self.entries = document.entries;
         if let Err(e) = written {
             tracing::warn!(kind = ?e.kind(), "backup log not written");
         }
     }
 
     fn drop_oldest_without_file(&mut self) {
-        let without_file = self.entries.iter().filter(|e| e.file.is_none()).count();
+        let entries = &mut self.document.entries;
+        let without_file = entries.iter().filter(|e| e.file.is_none()).count();
         let mut excess = without_file.saturating_sub(MAX_WITHOUT_FILE);
-        self.entries.retain(|entry| {
+        entries.retain(|entry| {
             let dropped = excess > 0 && entry.file.is_none();
             excess -= usize::from(dropped);
             !dropped
@@ -358,7 +357,7 @@ fn replace(path: &Path, content: &[u8]) -> io::Result<()> {
         .open(&temp)
         .and_then(|mut file| {
             file.write_all(content)?;
-            if_supported(file.sync_all())
+            sync_file(&file)
         })
         .and_then(|()| fs::rename(&temp, path));
     if written.is_err() {
@@ -466,7 +465,7 @@ mod tests {
     fn an_open_entry_was_interrupted() {
         let (_root, dir) = data_dir();
         let mut log = BackupLog::load(&dir, at("09:00:00"));
-        drop(log.start(BackupTrigger::Quit, at("09:30:00")));
+        log.start(BackupTrigger::Quit, at("09:30:00"));
         let log = BackupLog::load(&dir, at("10:00:00"));
         let [entry] = log.entries() else {
             panic!("one entry");
@@ -538,8 +537,8 @@ mod tests {
         };
         for i in 0..250 {
             other.last_change_log_id = Some(i);
-            log.entries.push(other.clone());
-            log.entries.push(with_file.clone());
+            log.document.entries.push(other.clone());
+            log.document.entries.push(with_file.clone());
         }
         let id = log.start(BackupTrigger::Quit, at("09:30:00"));
         let kept = |log: &BackupLog| {

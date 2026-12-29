@@ -4,11 +4,11 @@ use std::ffi::OsStr;
 use std::fmt;
 use std::str::FromStr;
 
+use harvey_db::id::Id;
 use harvey_db::time::UtcInstant;
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 const PREFIX: &str = "Harvey-";
 const SUFFIX: &str = ".harvey-backup";
@@ -148,27 +148,17 @@ impl fmt::Debug for BackupName {
     }
 }
 
-/// `.Harvey-<uuid>.partial`: a file being written, or the leftover of a crash.
-pub(super) struct PartialName(Uuid);
+/// A new `.Harvey-<uuid>.partial`: the name of a file being written, or of the leftover of a crash.
+pub(super) fn random_partial_name() -> String {
+    format!("{PARTIAL_PREFIX}{}{PARTIAL_SUFFIX}", Id::new())
+}
 
-impl PartialName {
-    pub(super) fn random() -> Self {
-        Self(Uuid::now_v7())
-    }
-
-    pub(super) fn file_name(&self) -> String {
-        format!("{PARTIAL_PREFIX}{}{PARTIAL_SUFFIX}", self.0.hyphenated())
-    }
-
-    /// Only what [`file_name`](Self::file_name) gives: `Uuid` alone also reads upper case, braces and no hyphens.
-    pub(super) fn from_os(name: &OsStr) -> Option<Self> {
-        let name = name.to_str()?;
-        let id = name
-            .strip_prefix(PARTIAL_PREFIX)?
-            .strip_suffix(PARTIAL_SUFFIX)?;
-        let parsed = Self(Uuid::try_parse(id).ok()?);
-        (parsed.file_name() == name).then_some(parsed)
-    }
+/// Exactly the names of [`random_partial_name`]: an [`Id`] has one text form.
+pub(super) fn is_partial_name(name: &OsStr) -> bool {
+    name.to_str()
+        .and_then(|name| name.strip_prefix(PARTIAL_PREFIX))
+        .and_then(|name| name.strip_suffix(PARTIAL_SUFFIX))
+        .is_some_and(|id| id.parse::<Id>().is_ok())
 }
 
 #[cfg(test)]
@@ -280,10 +270,12 @@ mod tests {
 
     #[test]
     fn partial_names_are_strict() {
-        let name = PartialName::random().file_name();
-        assert!(PartialName::from_os(OsStr::new(&name)).is_some());
+        let name = random_partial_name();
+        assert!(is_partial_name(OsStr::new(&name)));
         let id = "0190a5c0-0000-7000-8000-00000000000a";
-        assert!(PartialName::from_os(OsStr::new(&format!(".Harvey-{id}.partial"))).is_some());
+        assert!(is_partial_name(OsStr::new(&format!(
+            ".Harvey-{id}.partial"
+        ))));
         for text in [
             ".Harvey-.partial".to_owned(),
             ".Harvey-x.partial".to_owned(),
@@ -293,7 +285,7 @@ mod tests {
             format!(".Harvey-{}.partial", id.replace('-', "")),
             format!(".Harvey-{{{id}}}.partial"),
         ] {
-            assert!(PartialName::from_os(OsStr::new(&text)).is_none(), "{text}");
+            assert!(!is_partial_name(OsStr::new(&text)), "{text}");
         }
     }
 }

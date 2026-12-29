@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
     feature = "test-util"
 ))]
 pub use self::fake::FakePlatform;
-use self::name::PartialName;
+use self::name::random_partial_name;
 pub use self::name::{BackupName, BackupNameInvalid};
 pub use self::platform::{CoordinationError, DestinationPlatform, DownloadState, FolderKind};
 pub use self::probe::{FolderProbe, PROBE_LIMIT};
@@ -295,7 +295,7 @@ fn is_in_trash(folder: &Path) -> bool {
 
 fn write_test_file(folder: &Path) -> io::Result<()> {
     // The name of a partial, so that a crash here leaves nothing that the next backup does not delete.
-    let file = folder.join(PartialName::random().file_name());
+    let file = folder.join(random_partial_name());
     OpenOptions::new()
         .write(true)
         .create_new(true)

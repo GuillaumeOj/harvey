@@ -117,7 +117,7 @@ async fn nothing_secret_is_printed() {
     // The log cannot be written, nor moved aside.
     fs::remove_file(fx.dir.backup_log()).unwrap();
     fs::create_dir_all(fx.dir.backup_log().join("x")).unwrap();
-    drop(log.start(BackupTrigger::Quit, now));
+    log.start(BackupTrigger::Quit, now);
     let bad_name = "Harvey-x.harvey-backup".parse::<BackupName>();
     printed.push(format!("{bad_name:?} {}", bad_name.clone().unwrap_err()));
     let mut refused = vec![

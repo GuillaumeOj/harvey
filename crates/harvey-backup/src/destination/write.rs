@@ -6,10 +6,10 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use super::DestinationError;
-use super::name::{BackupName, PartialName};
+use super::name::{BackupName, is_partial_name, random_partial_name};
 use super::platform::DestinationPlatform;
 use crate::hash::Hashing;
-use crate::sys::{bypass_cache, if_supported, rename_exclusive, sync_file};
+use crate::sys::{bypass_cache, rename_exclusive, sync_file};
 
 const BUFFER: usize = 256 * 1024;
 /// Names tried for one backup. Two in the same second are rare: so many taken names mean that something is wrong.
@@ -51,27 +51,29 @@ pub(super) fn write(
     {
         return Err(DestinationError::DiskFull);
     }
-    let failed = |e: &io::Error| classify(e, folder);
+    let failed = |e: io::Error| classify(&e, folder);
 
     let mut input = File::open(source.path).map_err(|_| DestinationError::SourceUnreadable)?;
-    let partial = folder.join(PartialName::random().file_name());
+    let partial = folder.join(random_partial_name());
     let mut output = OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
         .open(&partial)
-        .map_err(|e| failed(&e))?;
+        .map_err(failed)?;
     let mut written = DeleteOnDrop(Some(partial.clone()));
     // Else `read_back` would compare what is still in memory, not what the volume holds.
     bypass_cache(&output);
     copy(&mut input, &mut output, folder)?;
-    sync_file(&output).map_err(|e| failed(&e))?;
+    sync_file(&output).map_err(failed)?;
     drop(output);
     observer(Step::Copied, &partial);
 
-    let (name, path) = rename(&partial, folder, name).map_err(|e| failed(&e))?;
+    let (name, path) = rename(&partial, folder, name).map_err(failed)?;
     written.0 = Some(path.clone());
-    if_supported(File::open(folder).and_then(|f| f.sync_all())).map_err(|e| failed(&e))?;
+    File::open(folder)
+        .and_then(|f| sync_file(&f))
+        .map_err(failed)?;
     observer(Step::Renamed, &path);
 
     match read_back(&path) {
@@ -102,8 +104,7 @@ fn delete_leftovers(folder: &Path) {
         return;
     };
     for entry in entries.flatten() {
-        if PartialName::from_os(&entry.file_name()).is_some()
-            && entry.file_type().is_ok_and(|kind| kind.is_file())
+        if is_partial_name(&entry.file_name()) && entry.file_type().is_ok_and(|kind| kind.is_file())
         {
             let _ = fs::remove_file(entry.path());
         }

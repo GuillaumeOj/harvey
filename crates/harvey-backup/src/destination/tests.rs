@@ -129,7 +129,7 @@ fn the_steps_of_a_write() {
     // Never a valid name before the content is complete.
     assert_eq!(seen[0].0, Step::Copied);
     assert_eq!(seen[0].1.len(), 1);
-    assert!(PartialName::from_os(seen[0].1[0].as_ref()).is_some());
+    assert!(name::is_partial_name(seen[0].1[0].as_ref()));
     assert_eq!(seen[1], (Step::Renamed, vec![NAME.to_owned()]));
     assert_eq!(fx.entries(), [NAME]);
 }

@@ -40,7 +40,7 @@ mod keychain;
 
 pub use archive::{FORMAT_VERSION, Manifest};
 pub use backup_log::{
-    BackupFailure, BackupLog, BackupLogEntry, BackupOutcome, BackupTrigger, LogEntryId,
+    BackupFailure, BackupLog, BackupLogEntry, BackupOutcome, BackupTrigger, OpenAttempt,
     OutcomeInvalid,
 };
 pub use crypto::{EncryptedBackup, KeySource, VerifiedSnapshot, open_backup};
@@ -67,5 +67,5 @@ pub use key_store::{KeyStore, KeyStoreError};
 #[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
 pub use keychain::KeychainKeyStore;
 pub use snapshot::{LiveDb, Snapshot, snapshot};
-pub use sys::if_supported;
+pub use sys::{if_supported, sync_file};
 pub use temp::clean_temp_files;
