@@ -11,10 +11,11 @@ use std::{fmt, io};
 pub trait DestinationPlatform: Send + Sync + fmt::Debug {
     /// Runs `write` while no other program that coordinates its file access (iCloud's included) uses `folder`.
     ///
-    /// `write` gets the folder's current path, and must do its renames through the [`Renamer`]. `Ok`: it ran exactly once, and has returned. `Err`: it did not run and
-    /// never will. `limit` is for the wait before `write` starts, not for `write` itself: past it, the implementation
-    /// cancels its request and returns [`CoordinationError::TimedOut`]. Never call it on the main thread: it is refused
-    /// there.
+    /// `write` gets the folder's current path, and must do its renames through the [`Renamer`]. `Ok`: it ran exactly
+    /// once, and has returned. `Err`: it did not run and never will. `limit` is for the wait before `write` starts, not
+    /// for `write` itself: past it, the implementation cancels its request and returns [`CoordinationError::TimedOut`].
+    ///
+    /// Never call it on the main thread: it is refused there.
     fn coordinate_writing(
         &self,
         folder: &Path,
