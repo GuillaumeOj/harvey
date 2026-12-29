@@ -13,6 +13,7 @@ pub mod error;
 mod fields;
 pub mod fold;
 pub mod harvey_url;
+mod identifiers;
 pub mod linked_data;
 pub mod links;
 pub mod privacy;
