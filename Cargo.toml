@@ -29,7 +29,7 @@ tauri-build = "=2.7.6"
 png = "=0.18.1"
 tauri-specta = "=2.0.0-rc.29"
 # e2e test build only (harvey-app feature `e2e`, ADR-005): embedded W3C WebDriver server. Exact pin.
-tauri-plugin-wdio-webdriver = "=1.5.1"
+tauri-plugin-wdio-webdriver = "=2.0.0"
 # Builds and links the Swift package of harvey-swift-bridge (build script, macOS only). Same release tauri uses.
 swift-rs = { version = "=1.0.9", default-features = false, features = ["build"] }
 # FFI (harvey-ffi). Exact pins.
