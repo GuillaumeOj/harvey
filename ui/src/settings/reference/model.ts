@@ -1,7 +1,7 @@
 import type { RefColor, RefList, RefSemantic, RefValue_Serialize as RefValue } from "@/bindings";
 import { LIST_PALETTE } from "@/components/ui-kit/listPalette";
-import { catalogs, type MessageKey, t } from "@/i18n";
-import { appErrorOf } from "@/lib/errors";
+import { type MessageKey, t } from "@/i18n";
+import { appErrorOf, keyMessage } from "@/lib/errors";
 
 /** What a list shows besides the common cells (spec decision 5). */
 type CodeKind = "editable" | "readonly" | null;
@@ -180,9 +180,7 @@ const FIELD_OF_KEY: Record<string, "label" | "code" | "semantic"> = {
 
 /** The catalog message of a server key: `validation.<key>` / `conflict.<key>` when the catalog has it, else `error.<kind>`. */
 export function refErrorMessage(kind: string, key: string | null): string {
-  const candidate = key === null ? null : `${kind}.${key}`;
-  if (candidate && Object.hasOwn(catalogs.fr, candidate)) return t(candidate as MessageKey);
-  return t(`error.${kind}` as MessageKey);
+  return (key === null ? undefined : keyMessage(kind, key)) ?? t(`error.${kind}` as MessageKey);
 }
 
 /** Maps anything a `ref_*` command may throw to where and how it shows. */

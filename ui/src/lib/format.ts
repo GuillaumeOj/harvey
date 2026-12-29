@@ -88,6 +88,12 @@ function requireInteger(n: number, what: string): void {
   if (!Number.isSafeInteger(n)) throw new RangeError(`${what} must be a safe integer, got ${n}`);
 }
 
+/** « 1 284 » (U+202F groups). */
+export function formatInteger(n: number): string {
+  requireInteger(n, "n");
+  return grouped.format(n);
+}
+
 /** « 1 234,56 € » (U+202F groups, U+00A0 before €), « −1 234,56 € » for a debit. `cents` must be an integer. */
 export function formatMoney(cents: number): string {
   requireInteger(cents, "cents");

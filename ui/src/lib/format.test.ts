@@ -5,6 +5,7 @@ import {
   formatDate,
   formatDateTime,
   formatDuration,
+  formatInteger,
   formatMoney,
   formatPercentBp,
   formatTime,
@@ -97,6 +98,14 @@ describe("dates and times", () => {
   it("shows midnight as 00:xx, never 24:xx", () => {
     const midnight = new Date(2026, 10, 27, 0, 7).toISOString();
     expect(formatTime(asUtcInstant(midnight))).toBe("00:07");
+  });
+});
+
+describe("formatInteger", () => {
+  it("groups thousands with a narrow no-break space and refuses a fraction", () => {
+    expect(formatInteger(1284)).toBe("1\u202f284");
+    expect(formatInteger(0)).toBe("0");
+    expect(() => formatInteger(1.5)).toThrow(RangeError);
   });
 });
 

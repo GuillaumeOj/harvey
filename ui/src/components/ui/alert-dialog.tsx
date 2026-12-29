@@ -27,7 +27,7 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 flex w-(--kit-confirmation-largeur) max-w-[90vw] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-(--rayon-grand) border border-border bg-card p-6 text-card-foreground shadow-flottant outline-none",
+          "fixed top-1/2 left-1/2 z-50 flex w-(--kit-confirmation-largeur) max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] overflow-y-auto wrap-anywhere -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-(--rayon-grand) border border-border bg-card p-6 text-card-foreground shadow-flottant outline-none",
           className,
         )}
         {...props}

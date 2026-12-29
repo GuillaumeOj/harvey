@@ -25,3 +25,6 @@ export const ICON = "size-[1rem] shrink-0";
 
 /** The 14 px icon at 100 %. */
 export const ICON_14 = "size-[0.875rem] shrink-0";
+
+/** Centres an icon or a radio on the first line of the `corps` text beside it. */
+export const ICON_SLOT = "flex h-[1.125rem] shrink-0 items-center";
