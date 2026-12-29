@@ -88,6 +88,12 @@ impl DbError {
         )
     }
 
+    /// True for SQLite `CORRUPT` and `NOTADB` (extended codes included): the file is damaged, or is not a database.
+    #[must_use]
+    pub fn is_corrupt(&self) -> bool {
+        matches!(self, Self::Sqlite { code, .. } if matches!(code & 0xff, SQLITE_CORRUPT | SQLITE_NOTADB))
+    }
+
     /// True for `Io` and for SQLite codes that mean the file cannot be opened, read or written: `PERM`, `READONLY`,
     /// `IOERR`, `CORRUPT`, `FULL`, `CANTOPEN`, `NOTADB` (extended codes included).
     #[must_use]
@@ -313,6 +319,22 @@ mod tests {
         assert!(DbError::Busy.is_busy());
         assert!(!DbError::Maintenance.is_busy());
         assert!(!DbError::Io(ErrorKind::NotFound).is_busy());
+    }
+
+    #[test]
+    fn corruption_detection() {
+        let sqlite = |code| DbError::Sqlite {
+            code,
+            constraint: None,
+        };
+        // CORRUPT, CORRUPT_VTAB, CORRUPT_INDEX, NOTADB.
+        for code in [11, 267, 779, 26] {
+            assert!(sqlite(code).is_corrupt(), "{code}");
+        }
+        for code in [1, 5, 10, 14, 19, 0] {
+            assert!(!sqlite(code).is_corrupt(), "{code}");
+        }
+        assert!(!DbError::Io(ErrorKind::InvalidData).is_corrupt());
     }
 
     #[test]

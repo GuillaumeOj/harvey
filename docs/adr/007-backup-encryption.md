@@ -237,6 +237,11 @@ length-prefixed format was not needed.
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     },
+    "last_change_log_id": {
+      "description": "Optional. Highest change_log id in the snapshot; absent when there is no change log or it is empty.",
+      "type": "integer",
+      "minimum": 0
+    },
     "record_counts": {
       "description": "Row count per table, keyed by table name.",
       "type": "object",
@@ -249,6 +254,11 @@ length-prefixed format was not needed.
 
 Rules:
 
+- **`db_sha256` is the hash of the plaintext snapshot**, the bytes of the
+  `harvey.sqlite` entry before encryption. It is not the hash of the
+  `.harvey-backup` file.
+- `last_change_log_id` is optional: it was added by #62 without a
+  `format_version` bump (see the next rule).
 - **Unknown fields are ignored on read** (`additionalProperties: true`, and
   the Rust struct does not deny unknown fields). A later minor change may
   add fields without a version bump.
@@ -267,7 +277,8 @@ Rules:
     "schema_version": 12,
     "created_at": "2026-12-01T09:30:45Z",
     "db_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-    "record_counts": { "contact": 0, "invoice": 0, "matter": 0 }
+    "record_counts": { "contact": 0, "invoice": 0, "matter": 0 },
+    "last_change_log_id": 1
   }
   ```
 
@@ -290,7 +301,7 @@ Rules:
 | --- | --- |
 | Keychain | the **file-based login keychain** (no `kSecUseDataProtectionKeychain`) |
 | Class | `kSecClassGenericPassword` |
-| Service (`kSecAttrService`) | `com.fusily.harvey.backup-key`; dev builds `com.fusily.harvey.dev.backup-key` |
+| Service (`kSecAttrService`) | `com.harvey.backup-key`; dev builds `com.harvey.dev.backup-key`. Fixed for good once released: under another name Harvey would not find the stored keys |
 | Account (`kSecAttrAccount`) | the key id (16 hex characters, as in the stanza) |
 | Label (`kSecAttrLabel`) | `Harvey – clé de sauvegarde` |
 | Data (`kSecValueData`) | the identity string `AGE-SECRET-KEY-1…`, UTF-8 (74 bytes) |
@@ -325,10 +336,10 @@ is weaker in one way: another binary asking for the item gets a user prompt
 
 **How `harvey-mcp` and the widget are kept out.**
 
-- The `KeyStore` trait lives in `harvey-core`; its Security-framework
-  implementation lives only in a crate or module that **only Harvey.app
-  links**. `harvey-mcp` and `harvey-ffi` (the widget) link `harvey-core`
-  without any `KeyStore` implementation. #62 adds a test that fails if
+- The `KeyStore` trait and its Security-framework implementation live in
+  `harvey-backup`, which **only Harvey.app links** (through the feature
+  `backup` of `harvey-core`). `harvey-mcp` and `harvey-ffi` (the widget) link
+  `harvey-core` without it. #62 adds a test that fails if
   `cargo tree -p harvey-mcp` or `cargo tree -p harvey-ffi` contains
   `objc2-security` (or the implementation crate).
 - The widget is sandboxed with no keychain access group: it cannot read
@@ -343,9 +354,9 @@ production item, and tests use the fake `KeyStore`.
 
 **TO VERIFY** (the agent sandbox denies `~/Library/Keychains`, so the
 file-based keychain returned `-60008`, which says nothing about Harvey).
-Runbook in [`keychain.md`](evidence/007-backup/keychain.md):
+Runbook: [`docs/keychain-check.md`](../keychain-check.md) (checks 1 to 3):
 
-1. The spike binary stores, reads back and deletes the item in the login
+1. `KeychainKeyStore` stores, reads back and deletes the item in the login
    keychain (`SecItemAdd` / `SecItemCopyMatching` / `SecItemDelete` → 0).
 2. With the item kept, `security find-generic-password -w` (another binary)
    triggers a prompt, and fails after "Deny".
@@ -375,7 +386,9 @@ These checks are part of **#62's acceptance** (4 when #117 can sign).
   (A placeholder: this is not a key.)
 - **Re-entry rules**:
   - leading and trailing whitespace is ignored;
-  - the `AGE-SECRET-KEY-1` prefix is matched case-insensitively;
+  - the `AGE-SECRET-KEY-1` prefix is matched case-insensitively, and its
+    dashes may be typographic ones (editors substitute them);
+  - a leading byte order mark is ignored;
   - after the prefix, spaces, tabs, dashes and line breaks are ignored;
   - the result is upper-cased and parsed by age
     (`x25519::Identity::from_str`);
@@ -408,7 +421,9 @@ These checks are part of **#62's acceptance** (4 when #117 can sign).
   - shown on screen **once**, at setup; afterwards Settings › Sauvegarde
     offers only the export to a file (`backup_recovery_key_export`), never a
     second on-screen display (whether the export asks for the Mac password
-    is #66's call);
+    is #66's call). Rust enforces it: once
+    `backup_recovery_key_confirm_saved` recorded the confirmation,
+    `backup_recovery_key_export("display")` is refused;
   - backups stay off until the user **confirms explicitly** that the key is
     saved (printed or exported); the persistent warning stays until then;
   - **never logged**, never in an error payload, a crash report or the
@@ -577,7 +592,8 @@ Follow-ups:
 
 ## Evidence (spike results, measurements, links to prototype code)
 
-- Prototype: `crates/harvey-backup/examples/encryption_spike.rs` and
+- Prototype (deleted by #62, last present in commit `fbd41d5`):
+  `crates/harvey-backup/examples/encryption_spike.rs` and
   `crates/harvey-backup/examples/encryption_spike/` (options A and B behind
   one CLI; `opt_a.rs` has the `harvey-v1` stanza recipient, `container.rs`
   the ustar archive and manifest, `recovery.rs` B's recovery key,
@@ -596,7 +612,8 @@ Follow-ups:
   cannot be mixed.
 - [`evidence/007-backup/keychain.md`](evidence/007-backup/keychain.md):
   `-34018` on the data-protection keychain, the sandbox-blocked login
-  keychain, and the TO VERIFY runbook.
+  keychain, and the spike's first runbook, superseded by
+  [`docs/keychain-check.md`](../keychain-check.md).
 - [`evidence/007-backup/cargo-deny.txt`](evidence/007-backup/cargo-deny.txt)
   and
   [`proposed-advisory-ignores.md`](evidence/007-backup/proposed-advisory-ignores.md):
@@ -609,8 +626,8 @@ Follow-ups:
   moves to `curve25519-dalek` >= 5.1.
 - **Keychain behaviour** (login keychain store and read, prompt for another
   binary, prompt after an ad-hoc rebuild, no prompt after a same-identity
-  update): TO VERIFY with the runbook, in #62's acceptance (the update check
-  once #117 signs).
+  update): TO VERIFY with [`docs/keychain-check.md`](../keychain-check.md),
+  in #62's acceptance (the update check once #117 signs).
 - **`rage`**: not installable in the agent sandbox, so its handling of the
   `harvey-v1` stanza is untested. The age spec requires skipping unknown
   stanzas; confirmed by #62's CLI cross-check on the test vector.

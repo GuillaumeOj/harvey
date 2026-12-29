@@ -113,8 +113,9 @@ mod tests {
             let events = Arc::new(Mutex::new(Vec::new()));
             let sink = Arc::clone(&events);
             let local = tmp.path().join("Local").join("local.json");
+            let keys = Arc::new(harvey_core::backup::FakeKeyStore::new());
             startup.finish(
-                boot(dir, local, Duration::from_millis(10), move |event| {
+                boot(dir, local, keys, Duration::from_millis(10), move |event| {
                     sink.lock().unwrap().push(event);
                 })
                 .await,

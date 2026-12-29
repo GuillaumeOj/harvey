@@ -28,6 +28,10 @@ harvey-bench┘
 harvey-app ───> harvey-swift-bridge   (no workspace deps; used by harvey-app only)
 ```
 
+`harvey-core` reaches `harvey-backup` through its feature `backup` only, which only `harvey-app` enables: the graphs of
+`harvey-mcp`, `harvey-ffi` and `harvey-bench` contain neither the encryption nor the Keychain code
+(`crates/harvey-core/tests/dependency_guard.rs`). The feature `migrate` follows the same rule.
+
 Dependencies are declared once in `[workspace.dependencies]` and used with `{ workspace = true }`.
 Traits live in the crate that owns the capability (`CalendarProvider` in calendar, `KeyStore` in backup,
 `FileResolver` and `Repository` in core). Third-party dependencies are pinned exactly (`=x.y.z`).
@@ -45,14 +49,16 @@ mod fake; // fake implementation
 ```
 
 macOS code is gated by `target_os`, never by the feature alone, so `--all-features` on Linux pulls
-none of it. Other crates forward the feature to their workspace dependencies. Linux CI builds with the fakes.
+none of it. Other crates forward the feature to their workspace dependencies.
+`harvey-backup` also has `test-util` (dev-dependencies only), which adds the fake next to the real implementation. Linux CI builds with the fakes.
 
 `harvey-swift-bridge/build.rs` follows the same condition: only the real macOS build runs `swift build` (through
 `swift-rs`) and links the package under `swift/`. Linux and `fake-platform` builds never invoke Swift. The C ABI
 (`@_cdecl`) carries integers and one function pointer, so the package has no dependency; it targets `swift-tools-version: 6.0` because CI
 builds it on `macos-15` (Swift 6.1).
 
-`unsafe_code` is `deny` workspace-wide; FFI crates opt out with a crate-level `#![allow(unsafe_code)]` and a reason.
+`unsafe_code` is `deny` workspace-wide; FFI crates opt out with a crate-level `#![allow(unsafe_code)]` and a reason,
+`harvey-backup` only in its Keychain module, whose real calls are checked by hand ([`keychain-check.md`](keychain-check.md)).
 
 ## Commands
 
@@ -85,7 +91,8 @@ and `harvey-ffi` are thin adapters over it.
 | `fold` | `fold` (search and name-sort text), `phone_key`, `phone_query` | #54 |
 | `linked_data` | `LINKED_DATA`: the foreign keys that refuse a person's or company's hard delete | #54 |
 | `contacts`, `reference`, `matters`, `numbering`, `richtext`, `notes`, `files`, `time` | domain services | SPEC §3.1–§3.8 |
-| `billing`, `calendar`, `dashboard`, `search`, `backup`, `settings`, `mcp_policy` | domain services | SPEC §3.10–§3.15, §4 |
+| `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups | #62 |
+| `billing`, `calendar`, `dashboard`, `search`, `settings`, `mcp_policy` | domain services | SPEC §3.10–§3.15, §4 |
 
 A domain module is empty until its feature issue. `time` is time tracking; the clock is `harvey_db::time`,
 re-exported at the crate root with `Id`, `EntityId`, `UserId`, `SEEDED_USER_ID`, `UtcInstant`, `LocalDate`, `Clock`,
@@ -303,7 +310,10 @@ capability file, regenerate the bindings.
    process logs `another instance holds the app lock` and exits with code 0 before any window exists. The lock is
    held by the managed `Startup` for the life of the process, even when startup fails.
 4. `setup` manages `Startup`, spawns `boot` on the Tauri async runtime and creates the main window at once.
-5. `boot`: `Db::open` in the App role, `migrate::run` (`NoopHooks` until #35; no snapshot until #64), then the
+5. `boot`: build the settings service and the `BackupService` over it (the login keychain under
+   `com.harvey[.dev].backup-key`, the in-memory store with `fake-platform`; building it reads nothing, so no prompt
+   appears at launch), empty `<data dir>/tmp/` (what a crash left of a backup; a failure is logged by kind and does not
+   stop startup), `Db::open` in the App role, `migrate::run` (`NoopHooks` until #35; no snapshot until #64), then the
    change feed. The result is stored in `Startup`: `AppState` (the `Db`, the `SystemClock`, the feed; `ctx()` acts as
    `Actor::app()`), or an `AppError` logged by kind only (`AppError::from_startup`: a newer `user_version` is
    `schema_mismatch`, a failed run or snapshot `migration_failed`, an unusable directory `storage`). A panic is stored
@@ -357,6 +367,13 @@ editors (2 s at most), then the on-quit hooks run, then the process ends. The en
   module doc has the rules for a hook, above all: leave nothing half-written if the process ends. None is registered
   yet; #63 adds the backup.
 - What needs a real Mac is in the [manual checklist](manual-checklist.md).
+
+### Recovery key commands
+
+`src/commands/backup.rs`, settings window only (#62): `backup_recovery_key_export(display | file)` and
+`backup_recovery_key_confirm_saved`, thin adapters over `BackupService`. In `file` mode, `src/save_panel.rs` shows an
+`NSSavePanel` sheet from Rust (behind the `SavePanel` trait, faked in tests), one at a time, then writes the file 0600
+through a temp file of the chosen folder and a rename. The path never reaches the webview or a log.
 
 ### Change detection
 

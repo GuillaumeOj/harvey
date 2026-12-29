@@ -9,7 +9,7 @@ use std::sync::atomic::AtomicU32;
 use std::time::Duration;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
-use sqlx::{Row, SqlitePool};
+use sqlx::{ConnectOptions, Row, SqlitePool};
 
 use crate::error::DbError;
 use crate::paths::DataDir;
@@ -59,6 +59,7 @@ pub enum OpenStatus {
 /// One writer connection and a small pool of read-only connections on the same file.
 #[derive(Debug)]
 pub struct Db {
+    data_dir: DataDir,
     pub(crate) writer: SqlitePool,
     pub(crate) reader: SqlitePool,
     pub(crate) retry: RetryPolicy,
@@ -104,6 +105,7 @@ impl Db {
 
         match check(&writer, config.role).await {
             Ok(status) => Ok(Self {
+                data_dir: config.data_dir,
                 writer,
                 reader,
                 retry: config.retry,
@@ -133,6 +135,12 @@ impl Db {
             .status
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = status;
+    }
+
+    /// Where the database is: a backup snapshot opens its own connection there.
+    #[must_use]
+    pub fn data_dir(&self) -> &DataDir {
+        &self.data_dir
     }
 
     #[must_use]
@@ -174,16 +182,40 @@ pub async fn read_only_pool(
         .await?)
 }
 
-/// The single place that builds connection options. A future SQLCipher `PRAGMA key` (§1.4) goes here, as the
-/// first pragma, so every connection of both pools gets it.
-fn connect_options(path: &Path, busy_timeout: Duration) -> SqliteConnectOptions {
+/// The single place that builds connection options: every constructor in this module starts from here. A future
+/// SQLCipher `PRAGMA key` (§1.4) goes here, as the first pragma, so that every connection gets it: both pools and the
+/// backup snapshot.
+fn base_options(path: &Path, busy_timeout: Duration) -> SqliteConnectOptions {
     SqliteConnectOptions::new()
         .filename(path)
         .create_if_missing(false)
+        .busy_timeout(busy_timeout)
+}
+
+/// The pool options: [`base_options`] in WAL mode.
+fn connect_options(path: &Path, busy_timeout: Duration) -> SqliteConnectOptions {
+    base_options(path, busy_timeout)
         .journal_mode(SqliteJournalMode::Wal)
         .foreign_keys(true)
         .synchronous(SqliteSynchronous::Normal)
-        .busy_timeout(busy_timeout)
+}
+
+/// The options of a backup snapshot's own connection (`harvey-backup`): read-only, so it never takes the writer, and
+/// without the switch to WAL. SQLite keeps its temporary data in memory, so no plaintext reaches `$TMPDIR`. No
+/// statement logging: sqlx warns about slow statements, and a long `VACUUM` is not news.
+///
+/// `immutable` is only for a file that nothing else opens or changes (the copy): no lock, no `-wal`, no `-shm`.
+#[must_use]
+pub fn snapshot_options(
+    path: &Path,
+    busy_timeout: Duration,
+    immutable: bool,
+) -> SqliteConnectOptions {
+    base_options(path, busy_timeout)
+        .read_only(true)
+        .immutable(immutable)
+        .pragma("temp_store", "MEMORY")
+        .disable_statement_logging()
 }
 
 /// The reader options: [`connect_options`] with `query_only`, so a write through them fails.
@@ -243,7 +275,8 @@ async fn check(writer: &SqlitePool, role: OpenRole) -> Result<OpenStatus, DbErro
     version_status(role, found)
 }
 
-pub(crate) async fn user_version(conn: &mut sqlx::SqliteConnection) -> Result<u32, DbError> {
+/// `PRAGMA user_version`: the schema version. A negative one is an error (`db.user_version_range`).
+pub async fn user_version(conn: &mut sqlx::SqliteConnection) -> Result<u32, DbError> {
     let raw: i64 = sqlx::query("PRAGMA user_version")
         .fetch_one(conn)
         .await?

@@ -2,6 +2,7 @@
 //! creates, opens or locks a file.
 
 use std::ffi::{OsStr, OsString};
+use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::error::DbError;
@@ -15,6 +16,8 @@ pub const DATABASE_FILE: &str = "harvey.sqlite";
 pub const MAINTENANCE_LOCK_FILE: &str = "maintenance.lock";
 pub const APP_LOCK_FILE: &str = "harvey-app.lock";
 pub const SNAPSHOTS_DIR: &str = "snapshots";
+/// Work files of `harvey-backup` (plaintext snapshots): always inside the local container, never `$TMPDIR`.
+pub const TMP_DIR: &str = "tmp";
 pub const HIGH_WATER_MARK_FILE: &str = "high-water-mark.json";
 pub const LOCAL_SETTINGS_FILE: &str = "local.json";
 
@@ -85,10 +88,17 @@ impl Env {
 }
 
 /// The live database directory and the files that sit next to it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DataDir {
     dir: PathBuf,
     container_root: PathBuf,
+}
+
+/// No path (NFR-02), so whatever holds a `DataDir` can derive `Debug`.
+impl fmt::Debug for DataDir {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DataDir").finish_non_exhaustive()
+    }
 }
 
 impl DataDir {
@@ -147,6 +157,11 @@ impl DataDir {
     #[must_use]
     pub fn snapshots_dir(&self) -> PathBuf {
         self.dir.join(SNAPSHOTS_DIR)
+    }
+
+    #[must_use]
+    pub fn tmp_dir(&self) -> PathBuf {
+        self.dir.join(TMP_DIR)
     }
 
     #[must_use]
@@ -387,6 +402,7 @@ mod tests {
         assert_eq!(d.maintenance_lock(), Path::new("/data/h/maintenance.lock"));
         assert_eq!(d.app_lock(), Path::new("/data/h/harvey-app.lock"));
         assert_eq!(d.snapshots_dir(), Path::new("/data/h/snapshots"));
+        assert_eq!(d.tmp_dir(), Path::new("/data/h/tmp"));
         assert_eq!(
             d.high_water_mark(),
             Path::new("/data/h/high-water-mark.json")

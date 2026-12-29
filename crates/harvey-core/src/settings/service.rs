@@ -11,7 +11,7 @@ use tokio::sync::Mutex;
 use super::device::DeviceStore;
 use super::firm::{FirmProfile, FirmProfilePatch};
 use super::registry::{ErasedSetting, Exposure, Registry, Scope, Setting, SettingValue};
-use crate::{Change, CoreError, Ctx, EntityKey, Source, UtcInstant, WriteTx, ensure_version};
+use crate::{Change, CoreError, Ctx, EntityKey, UtcInstant, WriteTx, ensure_version};
 
 /// The `change_log` entity of a shared setting; its id is the key.
 const ENTITY: &str = "settings";
@@ -32,10 +32,6 @@ const FIRM_MISSING: CoreError = CoreError::NotFound {
 
 const DENIED: CoreError = CoreError::PermissionDenied {
     resource: "settings",
-};
-
-const FIRM_DENIED: CoreError = CoreError::PermissionDenied {
-    resource: FIRM_ENTITY,
 };
 
 /// Reads and writes settings: `Shared` ones in the `settings` table (with `change_log`), `Device` ones in a
@@ -79,7 +75,7 @@ impl SettingsService {
     ) -> Result<T, CoreError> {
         let stored = match setting.scope {
             Scope::Shared => shared_value(ctx, setting.key).await?,
-            Scope::Device => self.device_value(ctx, setting.key).await?,
+            Scope::Device => return self.device_get(setting, ctx.clock().now()).await,
         };
         // `effective` already decoded and validated it (the registry test checks every default does too).
         setting.decode(&effective(&setting, stored)?)
@@ -190,9 +186,7 @@ impl SettingsService {
         patch: &FirmProfilePatch,
         expected_updated_at: UtcInstant,
     ) -> Result<FirmProfile, CoreError> {
-        if ctx.actor().source != Source::App {
-            return Err(FIRM_DENIED);
-        }
+        ctx.actor().require_app(FIRM_ENTITY)?;
         let done = ctx
             .write(|tx| {
                 Box::pin(async move {
@@ -233,31 +227,71 @@ impl SettingsService {
                 }
                 write_shared(ctx, entry.key(), &new).await
             }
-            Scope::Device => {
-                let mut cache = self.cache.lock().await;
-                let values = load_cached(&mut cache, self.device.as_ref(), ctx.clock().now())?;
-                if effective(entry, values.get(entry.key()).cloned())? == new {
-                    return Ok(());
-                }
-                let mut next = values.clone();
-                next.insert(entry.key().to_owned(), new);
-                // TODO(window-frame saving): a synchronous write under the lock is fine for rare settings; saving the
-                // window frame on every move needs `spawn_blocking` and a debounce.
-                self.device.save(&next)?;
-                *cache = Some(next);
-                Ok(())
-            }
+            Scope::Device => self.write_device(entry, new, ctx.clock().now()).await,
         }
     }
 
-    /// The device value of `key`, loading the values on first use.
-    async fn device_value(&self, ctx: &Ctx, key: &str) -> Result<Option<Value>, CoreError> {
+    async fn write_device(
+        &self,
+        entry: &dyn ErasedSetting,
+        new: Value,
+        now: UtcInstant,
+    ) -> Result<(), CoreError> {
         let mut cache = self.cache.lock().await;
-        Ok(
-            load_cached(&mut cache, self.device.as_ref(), ctx.clock().now())?
-                .get(key)
-                .cloned(),
-        )
+        let values = load_cached(&mut cache, self.device.as_ref(), now)?;
+        if effective(entry, values.get(entry.key()).cloned())? == new {
+            return Ok(());
+        }
+        let mut next = values.clone();
+        next.insert(entry.key().to_owned(), new);
+        // TODO(window-frame saving): a synchronous write under the lock is fine for rare settings; saving the
+        // window frame on every move needs `spawn_blocking` and a debounce.
+        self.device.save(&next)?;
+        *cache = Some(next);
+        Ok(())
+    }
+
+    /// [`get`](Self::get) for a `Device` setting, without a database: for a service that also runs before the
+    /// migrations.
+    ///
+    /// # Errors
+    ///
+    /// A device store read error.
+    pub(crate) async fn device_get<T: SettingValue>(
+        &self,
+        setting: Setting<T>,
+        now: UtcInstant,
+    ) -> Result<T, CoreError> {
+        debug_assert_eq!(setting.scope, Scope::Device, "{}", setting.key);
+        let stored = self.device_value(setting.key, now).await?;
+        setting.decode(&effective(&setting, stored)?)
+    }
+
+    /// [`update_internal`](Self::update_internal) for a `Device` setting, without a database. The caller checks the
+    /// actor.
+    ///
+    /// # Errors
+    ///
+    /// The validator's refusal; `Storage` when the device store cannot be written.
+    #[cfg(feature = "backup")]
+    pub(crate) async fn device_set<T: SettingValue>(
+        &self,
+        setting: Setting<T>,
+        value: &T,
+        now: UtcInstant,
+    ) -> Result<(), CoreError> {
+        debug_assert_eq!(setting.scope, Scope::Device, "{}", setting.key);
+        setting.check(value)?;
+        self.write_device(&setting, setting.encode(value)?, now)
+            .await
+    }
+
+    /// The device value of `key`, loading the values on first use.
+    async fn device_value(&self, key: &str, now: UtcInstant) -> Result<Option<Value>, CoreError> {
+        let mut cache = self.cache.lock().await;
+        Ok(load_cached(&mut cache, self.device.as_ref(), now)?
+            .get(key)
+            .cloned())
     }
 
     /// A copy of the device values, loading them on first use.
@@ -280,11 +314,7 @@ fn load_cached<'c>(
 
 /// Settings writes, the onboarding's included, are the app's only.
 pub(crate) fn ensure_app(ctx: &Ctx) -> Result<(), CoreError> {
-    if ctx.actor().source == Source::App {
-        Ok(())
-    } else {
-        Err(DENIED)
-    }
+    ctx.actor().require_app("settings")
 }
 
 /// The value in effect: the stored one when it decodes and validates, else the default.

@@ -19,11 +19,14 @@ dev-ids = ["harvey-core/dev-ids"]
 e2e = ["fake-platform", "tauri/custom-protocol", "dep:tauri-plugin-wdio-webdriver"]
 
 [dependencies]
-# `migrate`: only Harvey.app runs the migration runner (harvey-db tests/migrate_gate.rs).
-harvey-core = { workspace = true, features = ["migrate"] }
+# Only Harvey.app runs the migration runner (`migrate`, harvey-db tests/migrate_gate.rs) and holds the backup key
+# (`backup`, harvey-core tests/dependency_guard.rs).
+harvey-core = { workspace = true, features = ["migrate", "backup"] }
 # `read_only_pool`, `DataDir` and `DbError` for the change feed and the startup sequence.
 harvey-db = { workspace = true }
 harvey-swift-bridge = { workspace = true }
+# The errno names of `save_panel`.
+libc = { workspace = true }
 paste = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -34,22 +37,33 @@ specta-typescript = { workspace = true }
 tauri = { workspace = true }
 tauri-plugin-wdio-webdriver = { workspace = true, optional = true }
 tauri-specta = { workspace = true }
-# Change feed (interval, pause gate) and the startup result.
+# The private file written where the save panel says.
+tempfile = { workspace = true }
+# Change feed (interval, pause gate), the startup result and the save panel's answer.
 tokio = { workspace = true, features = ["time", "sync", "rt", "macros"] }
 sqlx = { workspace = true }
 tracing = { workspace = true }
 
-# `NSWorkspace.openURL` (src/link_opener.rs). Already in the tree through tao.
+# `NSWorkspace.openURL` (`src/link_opener.rs`) and the native save panel (`src/save_panel.rs`).
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = { workspace = true, features = ["std"] }
 objc2 = { workspace = true, features = ["std"] }
-objc2-app-kit = { workspace = true, features = ["std", "NSWorkspace"] }
+objc2-app-kit = { workspace = true, features = [
+  "std",
+  "block2",
+  "NSApplication",
+  "NSPanel",
+  "NSResponder",
+  "NSSavePanel",
+  "NSWindow",
+  "NSWorkspace",
+] }
 objc2-foundation = { workspace = true, features = ["std", "NSString", "NSURL"] }
 
 [dev-dependencies]
 # `MemoryDeviceStore` for the settings command tests.
 harvey-core = { workspace = true, features = ["migrate", "test-util"] }
-tempfile = { workspace = true }
-# Captures the logs, to test that no URL is in them.
+# Log capture, to check that no URL, no key and no path is logged.
 tracing-subscriber = { workspace = true }
 # `tauri::test::mock_app`, to test the helpers that emit events.
 tauri = { workspace = true, features = ["test"] }

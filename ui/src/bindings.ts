@@ -118,6 +118,13 @@ export const commands = {
 	personRestore: (id: string, options?: InvokeOptions) => typedError<Person_Serialize, AppError>(__TAURI_INVOKE("person_restore", { id }, options)),
 	/**  Hard-deletes the person `id`, which no other data may reference. */
 	personDelete: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("person_delete", { id }, options)),
+	/**
+	 *  Shows this Mac's recovery key (`display`, until the user confirmed that it is saved) or saves it to a file
+	 *  (`file`, through the native save panel). Creates the key if there is none.
+	 */
+	backupRecoveryKeyExport: (mode: RecoveryKeyExportMode, options?: InvokeOptions) => typedError<RecoveryKeyExport, AppError>(__TAURI_INVOKE("backup_recovery_key_export", { mode }, options)),
+	/**  Records that the user saved the recovery key of this Mac's active key. A second call keeps the first date. */
+	backupRecoveryKeyConfirmSaved: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("backup_recovery_key_confirm_saved", undefined, options)),
 };
 
 /** Events */
@@ -884,6 +891,21 @@ export type QuitRequested = {
 
 /**  What to do with the local document after a stale save. Same shape as [`Rebase`], documents as JSON. */
 export type RebaseOutcome = { kind: "same" } | { kind: "rebased"; document: RichTextDocument; appended: number } | { kind: "reload" };
+
+/**  What `backup_recovery_key_export` did. */
+export type RecoveryKeyExport = 
+/**  `text` is ready to show in a monospace block or to print. Never cache it, log it or put it in a query cache. */
+{ kind: "displayed"; text: string } | 
+/**  The file is written. */
+{ kind: "saved" } | 
+/**  The panel was closed: nothing was written. */
+{ kind: "cancelled" };
+
+export type RecoveryKeyExportMode = 
+/**  Return the key, to show or print it. Refused once the user confirmed that it is saved. */
+"display" | 
+/**  Save it to a file chosen in the native save panel. */
+"file";
 
 /**  The colour of a value: one of the 10 `liste` tokens of the design system, in palette order. */
 export type RefColor = 

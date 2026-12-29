@@ -2,8 +2,8 @@
 //!
 //! In `run()`, before any window: the panic hook, logging, [`DataDir::resolve`] and the app lock ([`take_app_lock`]).
 //! Then `setup` manages a [`Startup`], opens the window at once and spawns [`boot`] on the Tauri async runtime: open
-//! the database in the App role, migrate it, start the change feed. Commands wait for the result through
-//! [`Startup::services`]; `app_ready` returns it to the UI.
+//! the database in the App role (after emptying the backup temp directory), migrate it, start the change feed. Commands
+//! wait for the result through [`Startup::services`]; `app_ready` returns it to the UI.
 
 use std::fs::{DirBuilder, File, OpenOptions, TryLockError};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use harvey_core::backup::{BackupService, KeyStore};
 use harvey_core::contacts::PersonMentionSource;
 use harvey_core::migrate::{self, NoopHooks};
 use harvey_core::onboarding::OnboardingService;
@@ -24,6 +25,7 @@ use harvey_db::{
 use tokio::sync::SetOnce;
 
 use crate::change_feed::{ChangeFeed, PoolChangeLog};
+use crate::commands::PanelSlot;
 use crate::error::AppError;
 use crate::events::EntityChanged;
 use crate::filevault::FileVaultCheck;
@@ -67,6 +69,21 @@ pub fn take_app_lock(data_dir: &DataDir) -> Result<AppLock, LockError> {
     }
 }
 
+/// The backup keys of this build: the login keychain, under the channel's own service name. Building it reads
+/// nothing, so no system prompt appears at launch.
+#[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
+pub fn platform_key_store() -> Arc<dyn KeyStore> {
+    Arc::new(harvey_core::backup::KeychainKeyStore::new(
+        harvey_db::Channel::current(),
+    ))
+}
+
+/// The backup keys of this build: in memory (`fake-platform`, every other OS).
+#[cfg(any(not(target_os = "macos"), feature = "fake-platform"))]
+pub fn platform_key_store() -> Arc<dyn KeyStore> {
+    Arc::new(harvey_core::backup::FakeKeyStore::new())
+}
+
 /// The services, once startup succeeded.
 #[derive(Debug)]
 pub struct AppState {
@@ -76,7 +93,9 @@ pub struct AppState {
     managed: ManagedDb,
     clock: Arc<dyn Clock>,
     feed: ChangeFeed,
-    settings: SettingsService,
+    settings: Arc<SettingsService>,
+    backup: BackupService,
+    save_panel: PanelSlot,
     mentions: Arc<MentionRegistry>,
     onboarding: OnboardingService,
     filevault: FileVaultCheck,
@@ -101,6 +120,16 @@ impl AppState {
     /// The typed settings: `Shared` ones in the database, `Device` ones in `local.json`.
     pub fn settings(&self) -> &SettingsService {
         &self.settings
+    }
+
+    /// Backups and their key (#62). Built over [`AppState::settings`], the only settings service.
+    pub fn backup(&self) -> &BackupService {
+        &self.backup
+    }
+
+    /// Held while the save panel is open.
+    pub fn save_panel(&self) -> &PanelSlot {
+        &self.save_panel
     }
 
     /// The onboarding (#46), over the production step registry.
@@ -171,19 +200,20 @@ fn mention_registry() -> Arc<MentionRegistry> {
     Arc::new(registry)
 }
 
-/// Opens the database in the App role, migrates it, builds the settings service over the `local_settings` file and
-/// starts the change feed, which polls every `period` and passes its events to `emit`. A failure is logged by kind
-/// only.
+/// Builds the settings service over the `local_settings` file and the backup service over `keys`, empties the backup
+/// temp directory (the caller holds the app lock), opens the database in the App role, migrates it and starts the
+/// change feed, which polls every `period` and passes its events to `emit`. A failure is logged by kind only.
 pub async fn boot<E>(
     data_dir: DataDir,
     local_settings: PathBuf,
+    keys: Arc<dyn KeyStore>,
     period: Duration,
     emit: E,
 ) -> Result<AppState, AppError>
 where
     E: Fn(EntityChanged) + Send + 'static,
 {
-    boot_db(data_dir, local_settings, period, emit)
+    boot_db(data_dir, local_settings, keys, period, emit)
         .await
         .inspect_err(|error| {
             tracing::error!(kind = %error, "startup failed");
@@ -193,12 +223,29 @@ where
 async fn boot_db<E>(
     data_dir: DataDir,
     local_settings: PathBuf,
+    keys: Arc<dyn KeyStore>,
     period: Duration,
     emit: E,
 ) -> Result<AppState, AppError>
 where
     E: Fn(EntityChanged) + Send + 'static,
 {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let settings = Arc::new(SettingsService::new(
+        &REGISTRY,
+        Arc::new(LocalSettingsFile::new(local_settings)),
+    ));
+    let backup = BackupService::new(
+        data_dir.clone(),
+        keys,
+        Arc::clone(&settings),
+        Arc::clone(&clock),
+        env!("CARGO_PKG_VERSION"),
+    );
+    // What a crash left, plaintext included. Before the migrations, and a failure does not stop them.
+    if let Err(e) = backup.clean_temp_files(Actor::app()).await {
+        tracing::warn!(kind = %AppError::from(e), "backup temp files not cleaned");
+    }
     let config = DbConfig::new(
         data_dir.clone(),
         OpenRole::App {
@@ -220,7 +267,6 @@ where
     ))
     .await
     .map_err(startup)?;
-    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     // Before the change feed starts, so the seed emits no event.
     ReferenceService::new(Ctx::new(Arc::clone(&db), Arc::clone(&clock), Actor::app()))
         .seed_defaults_if_empty()
@@ -242,7 +288,9 @@ where
         managed,
         clock,
         feed,
-        settings: SettingsService::new(&REGISTRY, Arc::new(LocalSettingsFile::new(local_settings))),
+        settings,
+        backup,
+        save_panel: PanelSlot::default(),
         onboarding: OnboardingService::default(),
         filevault: FileVaultCheck::platform(),
     })
@@ -253,6 +301,8 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use harvey_core::Actor;
+    use harvey_core::backup::{FakeKeyStore, KeyStore, KeyStoreError};
     use harvey_db::{DataDir, DbError, LATEST_SCHEMA_VERSION, OpenStatus};
     use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
     use sqlx::{AssertSqlSafe, ConnectOptions};
@@ -269,6 +319,64 @@ mod tests {
     }
 
     const PERIOD: Duration = Duration::from_millis(10);
+
+    fn fake_keys() -> Arc<dyn KeyStore> {
+        Arc::new(FakeKeyStore::new())
+    }
+
+    /// What a crash during a backup leaves in `tmp/`: a plaintext copy of the database.
+    fn leftover(dir: &DataDir) -> std::path::PathBuf {
+        std::fs::create_dir_all(dir.tmp_dir()).unwrap();
+        let path = dir.tmp_dir().join("backup-crash.tmp");
+        std::fs::write(&path, "plaintext").unwrap();
+        path
+    }
+
+    #[tokio::test]
+    async fn boot_removes_the_leftovers_of_a_backup() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = data_dir(tmp.path());
+        let left = leftover(&dir);
+        boot(dir, local_settings(tmp.path()), fake_keys(), PERIOD, |_| {})
+            .await
+            .unwrap();
+        assert!(!left.exists());
+    }
+
+    #[tokio::test]
+    async fn boot_goes_on_when_the_cleanup_fails() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = data_dir(tmp.path());
+        std::fs::create_dir_all(dir.dir()).unwrap();
+        // A file where the directory should be: it cannot be emptied.
+        std::fs::write(dir.tmp_dir(), "x").unwrap();
+        boot(dir, local_settings(tmp.path()), fake_keys(), PERIOD, |_| {})
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn boot_never_touches_the_key_store() {
+        let tmp = tempfile::tempdir().unwrap();
+        let keys = Arc::new(FakeKeyStore::new());
+        // Any call would fail, and be logged: none may be made, so nothing can prompt at launch.
+        keys.set_failure(Some(KeyStoreError::AccessDenied));
+        let state = boot(
+            data_dir(tmp.path()),
+            local_settings(tmp.path()),
+            Arc::clone(&keys) as Arc<dyn KeyStore>,
+            PERIOD,
+            |_| {},
+        )
+        .await
+        .unwrap();
+        keys.set_failure(None);
+        assert!(keys.list().unwrap().is_empty());
+        assert_eq!(
+            state.backup().recovery_key_saved_at(Actor::app()).await,
+            Ok(None)
+        );
+    }
 
     #[test]
     fn the_app_lock_is_exclusive() {
@@ -304,7 +412,7 @@ mod tests {
             let startup = Arc::clone(&startup);
             tokio::spawn(async move { startup.services().await.map(|_| ()) })
         };
-        startup.finish(boot(dir, local_settings(tmp.path()), PERIOD, |_| {}).await);
+        startup.finish(boot(dir, local_settings(tmp.path()), fake_keys(), PERIOD, |_| {}).await);
         assert_eq!(waiter.await.unwrap(), Ok(()));
 
         let state = startup.services().await.unwrap();
@@ -321,7 +429,9 @@ mod tests {
         let count = |dir: DataDir| {
             let settings = settings.clone();
             async move {
-                let state = boot(dir, settings, PERIOD, |_| {}).await.unwrap();
+                let state = boot(dir, settings, fake_keys(), PERIOD, |_| {})
+                    .await
+                    .unwrap();
                 let n: i64 = state
                     .ctx()
                     .read(|c| {
@@ -376,7 +486,7 @@ mod tests {
         .unwrap();
         drop(conn);
 
-        let result = boot(dir, local_settings(tmp.path()), PERIOD, |_| {}).await;
+        let result = boot(dir, local_settings(tmp.path()), fake_keys(), PERIOD, |_| {}).await;
         assert_eq!(result.unwrap_err(), AppError::SchemaMismatch);
     }
 
@@ -387,6 +497,7 @@ mod tests {
         let result = boot(
             data_dir(tmp.path()),
             local_settings(tmp.path()),
+            fake_keys(),
             PERIOD,
             |_| {},
         )
