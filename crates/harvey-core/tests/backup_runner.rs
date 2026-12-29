@@ -676,6 +676,8 @@ async fn a_folder_that_never_answers_is_unreachable() {
     tokio::time::pause();
     let unreachable = refused("backup.folder_unreachable");
     assert_eq!(app.runner.list(APP).await, Err(unreachable));
+    // Past what a backup gives a sleeping disk too.
+    tokio::time::advance(Duration::from_secs(30)).await;
     tokio::time::resume();
     // Still stuck: the answers come at once, and an attempt does not hang.
     let status = app.status().await;
