@@ -5,20 +5,26 @@
 //! - [`open_backup`] decrypts and verifies such a file;
 //! - [`BackupKey`] is the key, [`KeyStore`] where it is kept (Keychain on macOS, plus a fake), and its text form is the
 //!   recovery key;
-//! - [`clean_temp_files`] removes what a crash left behind.
+//! - [`clean_temp_files`] removes what a crash left behind;
+//! - [`Destination`] is the folder the user chose: it writes, verifies and lists the backups there, through a
+//!   [`DestinationPlatform`] for what only macOS can answer. [`FolderProbe`] keeps a dead volume from blocking a status;
+//! - [`BackupLog`] remembers the attempts, outside the database.
 //!
-//! Plaintext exists only in `DataDir::tmp_dir()`. No error, `Debug` or log holds a key, a path or a value (NFR-02).
+//! Plaintext exists only in `DataDir::tmp_dir()`. No error, `Debug` or log holds a key, a path, a file name or a value (NFR-02).
 //!
 //! Allowed workspace dependencies: `harvey-db`.
 
 mod archive;
+mod backup_log;
 mod crypto;
+mod destination;
 mod error;
 mod hash;
 mod key;
 mod key_store;
 mod recovery;
 mod snapshot;
+mod sys;
 mod temp;
 
 // Fake implementation, also used by tests.
@@ -33,7 +39,22 @@ mod fake;
 mod keychain;
 
 pub use archive::{FORMAT_VERSION, Manifest};
+pub use backup_log::{
+    BackupFailure, BackupLog, BackupLogEntry, BackupOutcome, BackupTrigger, LogEntryId,
+    OutcomeInvalid,
+};
 pub use crypto::{EncryptedBackup, KeySource, VerifiedSnapshot, open_backup};
+#[cfg(any(
+    not(target_os = "macos"),
+    feature = "fake-platform",
+    feature = "test-util"
+))]
+pub use destination::FakePlatform;
+pub use destination::{
+    BackupName, BackupNameInvalid, COORDINATION_LIMIT, CoordinationError, Destination,
+    DestinationError, DestinationPlatform, DownloadState, FolderHealth, FolderKind, FolderProbe,
+    ListedBackup, PROBE_LIMIT, WrittenBackup,
+};
 pub use error::{BackupError, DecryptFailure};
 #[cfg(any(
     not(target_os = "macos"),
@@ -46,4 +67,5 @@ pub use key_store::{KeyStore, KeyStoreError};
 #[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
 pub use keychain::KeychainKeyStore;
 pub use snapshot::{LiveDb, Snapshot, snapshot};
+pub use sys::if_supported;
 pub use temp::clean_temp_files;

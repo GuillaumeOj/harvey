@@ -18,6 +18,9 @@ test-util = []
 harvey-db = { workspace = true }
 age = { workspace = true }
 age-core = { workspace = true }
+jiff = { workspace = true }
+# `renamex_np` / `renameat2`, `access` and errno names.
+libc = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
@@ -25,7 +28,9 @@ sqlx = { workspace = true }
 tar = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
 zeroize = { workspace = true, features = ["alloc"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -44,6 +49,11 @@ objc2-security = { workspace = true, features = ["std", "SecBase", "SecItem"] }
 # Self dependency: plain `cargo test -p harvey-backup` gets the fake key store on macOS too.
 harvey-backup = { path = ".", features = ["test-util"] }
 harvey-db = { workspace = true, features = ["migrate", "test-util"] }
-tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }
-tracing = { workspace = true }
+tokio = { workspace = true, features = [
+  "rt",
+  "rt-multi-thread",
+  "macros",
+  "test-util",
+  "time",
+] }
 tracing-subscriber = { workspace = true }

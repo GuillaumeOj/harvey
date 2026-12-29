@@ -1,4 +1,4 @@
-//! NFR-02: no key, row content or path in any `Debug`, `Display`, error or log. One test, alone in its process: it
+//! NFR-02: no key, row content, path or file name in any `Debug`, `Display`, error or log. One test, alone in its process: it
 //! captures the logs of every thread.
 
 mod common;
@@ -9,8 +9,10 @@ use std::sync::{Arc, Mutex};
 
 use common::{CLIENT, Fixture};
 use harvey_backup::{
-    BackupError, BackupKey, FakeKeyStore, KeySource, KeyStore, KeyStoreError, clean_temp_files,
+    BackupError, BackupKey, BackupLog, BackupName, BackupOutcome, BackupTrigger, FakeKeyStore,
+    FakePlatform, KeySource, KeyStore, KeyStoreError, clean_temp_files,
 };
+use harvey_db::time::fixtures::paris;
 use tracing_subscriber::fmt::MakeWriter;
 
 #[derive(Clone, Default)]
@@ -93,6 +95,40 @@ async fn nothing_secret_is_printed() {
         BackupError::ChecksumMismatch,
         BackupError::UnsupportedFormat,
     ]);
+
+    // The destination and the backup log.
+    let folder = fx.root.path().join("Sauvegardes privees");
+    fs::create_dir(&folder).unwrap();
+    let platform = FakePlatform::new();
+    platform.set_moved(&folder, &folder);
+    let destination = common::destination(&fx, &folder).unwrap();
+    let written = destination.write(&backup, &paris()).unwrap();
+    let listed = destination.list().unwrap();
+    printed.push(format!(
+        "{platform:?} {destination:?} {written:?} {listed:?}"
+    ));
+    let now = common::NOW.parse().unwrap();
+    fs::write(fx.dir.backup_log(), folder.to_str().unwrap()).unwrap();
+    let mut log = BackupLog::load(&fx.dir, now);
+    let id = log.start(BackupTrigger::Manual, now);
+    printed.push(format!("{id:?}"));
+    log.complete(id, BackupOutcome::Ok, now, |e| e.file = Some(written));
+    printed.push(format!("{log:?}"));
+    // The log cannot be written, nor moved aside.
+    fs::remove_file(fx.dir.backup_log()).unwrap();
+    fs::create_dir_all(fx.dir.backup_log().join("x")).unwrap();
+    drop(log.start(BackupTrigger::Quit, now));
+    let bad_name = "Harvey-x.harvey-backup".parse::<BackupName>();
+    printed.push(format!("{bad_name:?} {}", bad_name.clone().unwrap_err()));
+    let mut refused = vec![
+        common::destination(&fx, fx.dir.dir()).unwrap_err(),
+        common::destination(&fx, &folder.join("missing")).unwrap_err(),
+    ];
+    fs::remove_dir_all(&folder).unwrap();
+    refused.push(destination.write(&backup, &paris()).unwrap_err());
+    refused.push(destination.list().unwrap_err());
+    printed.extend(refused.iter().map(|e| format!("{e} {e:?}")));
+
     drop((backup, opened));
     clean_temp_files(&fx.dir).unwrap();
     fx.close().await;
@@ -106,6 +142,7 @@ async fn nothing_secret_is_printed() {
 
     let logs = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
     assert!(logs.contains("capture works"));
+    assert!(logs.contains("backup log unreadable") && logs.contains("backup log not written"));
     printed.push(logs);
 
     let identity = key.to_identity();
@@ -122,6 +159,11 @@ async fn nothing_secret_is_printed() {
         "a b%20",
         ".tmp",
         "harvey.sqlite",
+        "Sauvegardes",
+        ".harvey-backup",
+        "Harvey-2",
+        ".partial",
+        "backup-log",
     ];
     for text in &printed {
         for f in forbidden {

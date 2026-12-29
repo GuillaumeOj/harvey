@@ -23,6 +23,6 @@ pub use harvey_backup::FakeKeyStore;
 pub use harvey_backup::KeychainKeyStore;
 pub use harvey_backup::{
     BackupKey, EncryptedBackup, KeyId, KeyStore, KeyStoreError, LiveDb, Manifest, SecretText,
-    VerifiedSnapshot,
+    VerifiedSnapshot, if_supported,
 };
 pub use service::BackupService;
