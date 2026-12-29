@@ -1,19 +1,26 @@
 //! Persons, companies and their contact points (SPEC §3.1, #54).
 //!
-//! - [`ContactService`]: persons today; #55 adds companies to it.
-//! - [`PersonMentionSource`]: the current label of a mentioned person.
-//! - `points`: the contact-point rules, written on an owner so that both use them.
+//! - [`ContactService`]: `service` has its person part, `company_service` its company part.
+//! - [`PersonMentionSource`], [`CompanyMentionSource`]: the current label of a mentioned person or company.
+//! - `points`: the contact-point rules, written on an owner so that both use them; `shared`: the rest they share.
 //!
 //! This is personal data: no `Debug` prints a value of a record or a search, and errors and logs carry ids, field names
 //! and keys only (NFR-02).
 
+mod company;
+mod company_service;
+mod company_types;
 mod mentions;
 mod person;
 mod points;
 mod service;
+mod shared;
 mod types;
 
-pub use mentions::PersonMentionSource;
+pub use company_types::{
+    Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch, CompanyRow, CompanySort,
+};
+pub use mentions::{CompanyMentionSource, PersonMentionSource};
 pub use service::ContactService;
 pub use types::{
     ArchivedFilter, Civility, CivilityPatch, ContactPoint, ContactPointInput, ContactPointKind,
@@ -22,5 +29,7 @@ pub use types::{
 
 /// The `change_log.entity` of a person.
 pub const PERSON: &str = "person";
+/// The `change_log.entity` of a company.
+pub const COMPANY: &str = "company";
 /// The `change_log.entity` of a contact point.
 pub const CONTACT_POINT: &str = "contact_point";

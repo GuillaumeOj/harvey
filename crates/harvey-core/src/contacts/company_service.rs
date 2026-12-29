@@ -1,0 +1,279 @@
+//! The company part of [`ContactService`] (spec #55).
+
+use harvey_db::repos::company::{self as repo, CompanyQuery};
+use harvey_db::repos::contact_point::{self as point_repo, Owner};
+use sqlx::SqliteConnection;
+
+use super::company::{merged, row_json};
+use super::company_types::{Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch};
+use super::service::ContactService;
+use super::shared::{NOTHING_TO_DO, list_text, parse_notes, search_words};
+use super::{COMPANY, points};
+use crate::fold::phone_query;
+use crate::identifiers::number_query;
+use crate::linked_data::{delete_refused, finish_hard_delete, prepare_hard_delete};
+use crate::richtext::{MentionEntity, MentionTarget};
+use crate::{Action, Change, CoreError, Id, Source, UtcInstant, WriteTx, ensure_version};
+
+const NOT_FOUND: CoreError = CoreError::NotFound { entity: COMPANY };
+
+const DENIED: CoreError = CoreError::PermissionDenied { resource: COMPANY };
+
+/// The conflict of a hard delete that other data prevents.
+const HAS_LINKED_DATA: &str = "company.has_linked_data";
+
+impl ContactService {
+    /// One page of companies, and how many match. Never reads the notes.
+    ///
+    /// Every word of the query must be in the name, in an email or, from 3 digits, in the SIREN or the SIRET, in any
+    /// order, without case or accents. A query that can only be a phone number also matches the phones, and one of
+    /// digits and spaces the SIREN and the SIRET as a single number.
+    ///
+    /// # Errors
+    ///
+    /// `Validation`: `query` (`company.too_long`), `limit` (`company.limit_invalid`). A database error.
+    pub async fn company_list(&self, filter: &CompanyListFilter) -> Result<CompanyPage, CoreError> {
+        let text = list_text(
+            filter.query.as_deref(),
+            filter.limit,
+            "company.too_long",
+            "company.limit_invalid",
+        )?;
+        let query = &CompanyQuery {
+            words: search_words(text),
+            phone_digits: phone_query(text),
+            number: number_query(text),
+            legal_forms: filter.legal_forms.clone(),
+            archived: filter.archived.into(),
+            sort: filter.sort.into(),
+            direction: filter.direction.into(),
+            offset: filter.offset,
+            limit: filter.limit,
+        };
+        self.ctx
+            .read(|c| Box::pin(async move { repo::list(c, query).await?.try_into() }))
+            .await
+    }
+
+    /// The company `id`, archived or not.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound { entity: "company" }`; a database error.
+    pub async fn company_get(&self, id: Id) -> Result<Company, CoreError> {
+        self.ctx.read(|c| Box::pin(load(c, id))).await
+    }
+
+    /// Adds a company and its contact points.
+    ///
+    /// # Errors
+    ///
+    /// `Validation { field, key }`: see the table of `api-contract.md`. `NotFound { entity: "contact_point" }` for a
+    /// point with an `id`. A database error.
+    pub async fn company_create(&self, input: CompanyCreate) -> Result<Company, CoreError> {
+        let patch = &CompanyPatch::from(input);
+        let notes = &parse_notes(patch.notes.as_ref());
+        self.ctx
+            .write(|tx| {
+                Box::pin(async move {
+                    let blank = blank_row(tx);
+                    let row = merged(&blank, patch, notes)?;
+                    let wanted = patch.contact_points.as_deref().unwrap_or_default();
+                    let points = points::plan(tx, Owner::Company(row.id), wanted).await?;
+                    repo::insert(tx.conn(), &row).await?;
+                    tx.record(
+                        Change::create(COMPANY, row.id, row_json(&row)).rich_text(&["notes"]),
+                    )
+                    .await?;
+                    points.apply(tx).await?;
+                    with_points(tx.conn(), row).await
+                })
+            })
+            .await
+    }
+
+    /// Applies `patch` to the company `id`, archived or not, and returns the result. `patch.contact_points` is the
+    /// whole wanted list. Any effective change, one of the points alone included, gives the company a new `updated_at`;
+    /// a patch that changes nothing writes nothing.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound` for the company or for a point that is not its own; `Conflict { key: "conflict.stale" }` when
+    /// `expected_updated_at` is not the stored version; `Validation { field, key }`: see the table of
+    /// `api-contract.md`. Nothing is written then. A database error.
+    pub async fn company_update(
+        &self,
+        id: Id,
+        patch: &CompanyPatch,
+        expected_updated_at: UtcInstant,
+    ) -> Result<Company, CoreError> {
+        let notes = &parse_notes(patch.notes.as_ref());
+        let done = self
+            .ctx
+            .write(|tx| {
+                Box::pin(async move {
+                    let before = repo::get(tx.conn(), id).await?.ok_or(NOT_FOUND)?;
+                    ensure_version(before.updated_at, expected_updated_at)?;
+                    let after = merged(&before, patch, notes)?;
+                    let points = match &patch.contact_points {
+                        Some(wanted) => Some(points::plan(tx, Owner::Company(id), wanted).await?),
+                        None => None,
+                    }
+                    .filter(|plan| !plan.is_empty());
+                    if after == before && points.is_none() {
+                        return Err(NOTHING_TO_DO);
+                    }
+                    let row = save(tx, &before, after, Action::UPDATE).await?;
+                    if let Some(points) = points {
+                        points.apply(tx).await?;
+                    }
+                    with_points(tx.conn(), row).await
+                })
+            })
+            .await;
+        self.company_or_unchanged(id, done).await
+    }
+
+    /// Archives the company `id`; one already archived is returned as it is.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound { entity: "company" }`; a database error.
+    pub async fn company_archive(&self, id: Id) -> Result<Company, CoreError> {
+        self.set_company_archived(id, true).await
+    }
+
+    /// Restores the archived company `id`; a live one is returned as it is.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound { entity: "company" }`; a database error.
+    pub async fn company_restore(&self, id: Id) -> Result<Company, CoreError> {
+        self.set_company_archived(id, false).await
+    }
+
+    /// Hard-deletes the company `id` (FR-08): the company and its points go, mentions of it read « élément
+    /// supprimé », and no `change_log` diff of the company or of any point it ever had keeps a value.
+    ///
+    /// # Errors
+    ///
+    /// `PermissionDenied { resource: "company" }` for an actor other than the app (FR-169); `NotFound`;
+    /// `Conflict { key: "company.has_linked_data" }` when other data references the company. Nothing is changed then. A
+    /// database error.
+    pub async fn company_delete(&self, id: Id) -> Result<(), CoreError> {
+        if self.ctx.actor().source != Source::App {
+            return Err(DENIED);
+        }
+        let links = self.links;
+        self.ctx
+            .write(|tx| {
+                Box::pin(async move {
+                    repo::get(tx.conn(), id).await?.ok_or(NOT_FOUND)?;
+                    let target = MentionTarget {
+                        entity: MentionEntity::Company,
+                        id,
+                    };
+                    prepare_hard_delete(tx, target, links, HAS_LINKED_DATA).await?;
+                    points::hard_delete(tx, Owner::Company(id), HAS_LINKED_DATA).await?;
+                    repo::delete(tx.conn(), id)
+                        .await
+                        .map_err(|e| delete_refused(e, HAS_LINKED_DATA))?;
+                    finish_hard_delete(tx, COMPANY, id).await
+                })
+            })
+            .await
+    }
+
+    async fn set_company_archived(&self, id: Id, archived: bool) -> Result<Company, CoreError> {
+        let done = self
+            .ctx
+            .write(|tx| {
+                Box::pin(async move {
+                    let before = repo::get(tx.conn(), id).await?.ok_or(NOT_FOUND)?;
+                    if before.archived_at.is_some() == archived {
+                        return Err(NOTHING_TO_DO);
+                    }
+                    let mut after = before.clone();
+                    after.archived_at = archived.then(|| tx.now());
+                    let action = if archived {
+                        Action::ARCHIVE
+                    } else {
+                        Action::RESTORE
+                    };
+                    let row = save(tx, &before, after, action).await?;
+                    with_points(tx.conn(), row).await
+                })
+            })
+            .await;
+        self.company_or_unchanged(id, done).await
+    }
+
+    /// `done`, or the stored company when the write found nothing to change.
+    async fn company_or_unchanged(
+        &self,
+        id: Id,
+        done: Result<Company, CoreError>,
+    ) -> Result<Company, CoreError> {
+        match done {
+            Err(e) if e == NOTHING_TO_DO => self.company_get(id).await,
+            done => done,
+        }
+    }
+}
+
+/// The company `id` with its points.
+async fn load(conn: &mut SqliteConnection, id: Id) -> Result<Company, CoreError> {
+    let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
+    with_points(conn, row).await
+}
+
+/// The company of `row` with its points.
+async fn with_points(
+    conn: &mut SqliteConnection,
+    row: repo::CompanyRow,
+) -> Result<Company, CoreError> {
+    let points = point_repo::list(conn, Owner::Company(row.id)).await?;
+    Company::from_rows(row, points)
+}
+
+/// Writes `after` over `before` (stamping `updated_at` / `updated_by`) and records the change as `action`. Returns the
+/// row written.
+async fn save(
+    tx: &mut WriteTx<'_>,
+    before: &repo::CompanyRow,
+    mut after: repo::CompanyRow,
+    action: Action,
+) -> Result<repo::CompanyRow, CoreError> {
+    after.updated_at = tx.touch(before.updated_at);
+    after.updated_by = tx.actor().user_id;
+    repo::update(tx.conn(), &after).await?;
+    tx.record(
+        Change::update(COMPANY, after.id, row_json(before), row_json(&after))
+            .with_action(action)
+            .rich_text(&["notes"]),
+    )
+    .await?;
+    Ok(after)
+}
+
+/// A new row with a new id and nothing filled in: what a creation patches.
+fn blank_row(tx: &WriteTx<'_>) -> repo::CompanyRow {
+    let (now, user) = (tx.now(), tx.actor().user_id);
+    repo::CompanyRow {
+        id: Id::new(),
+        name: String::new(),
+        legal_form: None,
+        siren: None,
+        siret: None,
+        vat_number: None,
+        website: None,
+        notes_json: None,
+        notes_text: None,
+        search_name: String::new(),
+        archived_at: None,
+        created_at: now,
+        updated_at: now,
+        created_by: user,
+        updated_by: user,
+    }
+}

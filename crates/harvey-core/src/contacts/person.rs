@@ -3,23 +3,11 @@
 use harvey_db::repos::person::PersonRow;
 use serde_json::{Value, json};
 
+use super::shared::{NotesPatch, set_notes, set_text};
 use super::types::PersonPatch;
 use crate::fields::{clean, invalid, is_over};
 use crate::fold::fold;
-use crate::richtext::{RichTextColumns, RichTextError};
 use crate::{CoreError, LocalDate};
-
-/// The notes of a patch, parsed before the write transaction: `None` leaves the stored ones. The error waits for its
-/// turn in the order of the rules.
-pub(super) type NotesPatch = Option<Result<RichTextColumns, RichTextError>>;
-
-/// Parses the notes of `patch`.
-pub(super) fn parse_notes(patch: &PersonPatch) -> NotesPatch {
-    patch
-        .notes
-        .as_ref()
-        .map(|notes| notes.to_rich_text().map(|n| n.to_columns()))
-}
 
 /// `row` with `patch` applied and normalised, checked in the order of the table of `api-contract.md`. The audit
 /// columns are left to the caller.
@@ -62,11 +50,7 @@ pub(super) fn merged(
     ensure_length("birth_place", next.birth_place.as_deref(), 200)?;
     ensure_length("profession", next.profession.as_deref(), 200)?;
     ensure_length("nationality", next.nationality.as_deref(), 100)?;
-    if let Some(notes) = notes {
-        let columns = notes.as_ref().map_err(|e| e.for_field("notes"))?;
-        next.notes_json.clone_from(&columns.json);
-        next.notes_text.clone_from(&columns.text);
-    }
+    set_notes(&mut next.notes_json, &mut next.notes_text, notes)?;
     next.search_name = search_name(&next);
     Ok(next)
 }
@@ -75,13 +59,6 @@ pub(super) fn merged(
 fn search_name(row: &PersonRow) -> String {
     let first_name = row.first_name.as_deref().unwrap_or_default();
     fold(&format!("{} {first_name}", row.last_name))
-}
-
-/// Applies a patch field: `None` leaves `slot`.
-fn set_text(slot: &mut Option<String>, patch: Option<&str>) {
-    if let Some(text) = patch {
-        *slot = clean(text);
-    }
 }
 
 fn ensure_length(field: &'static str, value: Option<&str>, max: usize) -> Result<(), CoreError> {

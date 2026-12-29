@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use harvey_db::repos::company::REGISTERED_ADDRESS_LABEL;
 use harvey_db::repos::contact_point::{self as repo, ContactPointRow, Owner};
 use serde_json::{Value, json};
 
@@ -59,7 +60,7 @@ pub(super) async fn plan(
     wanted: &[ContactPointInput],
 ) -> Result<Plan, CoreError> {
     let stored = repo::list(tx.conn(), owner).await?;
-    let checked = check(wanted, &stored)?;
+    let checked = check(owner, wanted, &stored)?;
     let mut stored: HashMap<Id, ContactPointRow> = stored.into_iter().map(|r| (r.id, r)).collect();
     let mut plan = Plan {
         owner,
@@ -198,6 +199,7 @@ pub(super) async fn hard_delete(
 
 /// The normalised fields and the primary flag of each wanted point, in order.
 fn check(
+    owner: Owner,
     wanted: &[ContactPointInput],
     stored: &[ContactPointRow],
 ) -> Result<Vec<(Fields, bool)>, CoreError> {
@@ -212,8 +214,8 @@ fn check(
         .iter()
         .enumerate()
         .map(|(index, point)| {
-            let fields =
-                normalised(point).map_err(|(field, key)| invalid(path(index, field), key))?;
+            let fields = normalised(owner, point)
+                .map_err(|(field, key)| invalid(path(index, field), key))?;
             let is_primary = keeps_primary(index, wanted, stored)
                 .map_err(|key| invalid(path(index, "is_primary"), key))?;
             Ok((fields, is_primary))
@@ -256,8 +258,22 @@ fn keeps_primary(
     }
 }
 
+/// The label to store on an address: any case or accent variant of « Siège social » on a company's is written the one
+/// way, so that it can be compared as it is.
+fn address_label(owner: Owner, label: Option<String>) -> Option<String> {
+    match (owner, label) {
+        (Owner::Company(_), Some(label)) if fold(&label) == fold(REGISTERED_ADDRESS_LABEL) => {
+            Some(REGISTERED_ADDRESS_LABEL.to_owned())
+        }
+        (_, label) => label,
+    }
+}
+
 /// The columns of `point`, or the first refused field and its key.
-fn normalised(point: &ContactPointInput) -> Result<Fields, (&'static str, &'static str)> {
+fn normalised(
+    owner: Owner,
+    point: &ContactPointInput,
+) -> Result<Fields, (&'static str, &'static str)> {
     const TOO_LONG: &str = "contact_point.too_long";
     let text = |value: &Option<String>| value.as_deref().and_then(clean);
     let ensure = |field, value: &Option<String>, max| {
@@ -276,7 +292,7 @@ fn normalised(point: &ContactPointInput) -> Result<Fields, (&'static str, &'stat
             |country| country.to_ascii_uppercase(),
         );
         let fields = Fields {
-            label,
+            label: address_label(owner, label),
             address_line1: text(&point.address_line1),
             address_line2: text(&point.address_line2),
             postal_code: text(&point.postal_code),

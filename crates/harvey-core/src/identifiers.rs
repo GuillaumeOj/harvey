@@ -1,6 +1,13 @@
 //! French company identifiers (SIREN, SIRET, VAT number): one normalisation and one set of rules for the firm profile
 //! and the companies. Each entity keeps its own error keys.
 
+use harvey_db::repos::company::MIN_IDENTIFIER_DIGITS;
+
+/// The SIREN of La Poste, whose SIRETs have a rule of their own.
+const LA_POSTE: &str = "356000000";
+/// The SIRET of La Poste's head office, the one that follows Luhn.
+const LA_POSTE_HEAD_OFFICE: &str = "35600000000048";
+
 /// Identifiers: every whitespace character goes (ASCII, no-break, narrow no-break). Nothing left is `None`.
 pub(crate) fn compact(text: &str) -> Option<String> {
     let text: String = text.chars().filter(|c| !c.is_whitespace()).collect();
@@ -40,12 +47,12 @@ pub(crate) fn valid_siren(siren: &str) -> bool {
     all_digits(siren, 9) && luhn(siren)
 }
 
-/// 14 digits and Luhn; La Poste (SIREN `356000000`) fails Luhn: its digit sum is a multiple of 5 instead.
+/// 14 digits and Luhn. The SIRETs of La Poste have a digit sum that is a multiple of 5 instead, but for its head office.
 pub(crate) fn valid_siret(siret: &str) -> bool {
     if !all_digits(siret, 14) {
         return false;
     }
-    if siret.starts_with("356000000") {
+    if siret.starts_with(LA_POSTE) && siret != LA_POSTE_HEAD_OFFICE {
         let sum: u32 = siret.bytes().map(|b| u32::from(b - b'0')).sum();
         return sum.is_multiple_of(5);
     }
@@ -66,16 +73,19 @@ pub(crate) fn vat_siren(vat: &str) -> Option<&str> {
 
 /// The format of a VAT number of another prefix than `FR`: `^[A-Z]{2}[A-Z0-9]{2,12}$`. The country is not checked
 /// against a list. An `FR` number needs [`vat_siren`] instead.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by the company rules (#55, task 2)")
-)]
 pub(crate) fn valid_vat_format(vat: &str) -> bool {
     (4..=14).contains(&vat.len())
         && vat
             .bytes()
             .enumerate()
             .all(|(i, b)| b.is_ascii_uppercase() || (i >= 2 && b.is_ascii_digit()))
+}
+
+/// A search query read as one SIREN or SIRET, or a part of one: digits and whitespace only, with enough digits.
+pub(crate) fn number_query(query: &str) -> Option<String> {
+    compact(query).filter(|number| {
+        number.len() >= MIN_IDENTIFIER_DIGITS && number.bytes().all(|b| b.is_ascii_digit())
+    })
 }
 
 #[cfg(test)]
@@ -125,6 +135,8 @@ mod tests {
             "73282932000074",
             // La Poste: digit sum 15, Luhn fails.
             "35600000000001",
+            // Its head office: Luhn, digit sum 26.
+            "35600000000048",
         ] {
             assert!(valid_siret(ok), "{ok}");
         }
@@ -135,11 +147,29 @@ mod tests {
             "732829320000740",
             "7328293200007A",
             "35600000000002",
+            // Luhn, but not the head office.
+            "35600000000014",
             // A digit sum of 40 elsewhere than at La Poste is not enough.
             "73282932000013",
             "７３２８２９３２００００７４",
         ] {
             assert!(!valid_siret(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn number_queries() {
+        for (query, want) in [
+            ("732 829 320", Some("732829320")),
+            (" 73\u{a0}2 ", Some("732")),
+            ("7 3", None),
+            ("73", None),
+            ("", None),
+            ("732-829", None),
+            ("732a", None),
+            ("７３２", None),
+        ] {
+            assert_eq!(number_query(query).as_deref(), want, "{query:?}");
         }
     }
 
