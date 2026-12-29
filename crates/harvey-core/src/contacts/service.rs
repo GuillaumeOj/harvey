@@ -13,11 +13,9 @@ use crate::linked_data::{
     LINKED_DATA, LinkedData, delete_refused, finish_hard_delete, prepare_hard_delete,
 };
 use crate::richtext::{MentionEntity, MentionTarget};
-use crate::{Action, Change, CoreError, Ctx, Id, Source, UtcInstant, WriteTx, ensure_version};
+use crate::{Action, Change, CoreError, Ctx, Id, UtcInstant, WriteTx, ensure_version};
 
 const NOT_FOUND: CoreError = CoreError::NotFound { entity: PERSON };
-
-const DENIED: CoreError = CoreError::PermissionDenied { resource: PERSON };
 
 /// The conflict of a hard delete that other data prevents.
 const HAS_LINKED_DATA: &str = "person.has_linked_data";
@@ -180,9 +178,7 @@ impl ContactService {
     /// `Conflict { key: "person.has_linked_data" }` when other data references the person. Nothing is changed then. A
     /// database error.
     pub async fn person_delete(&self, id: Id) -> Result<(), CoreError> {
-        if self.ctx.actor().source != Source::App {
-            return Err(DENIED);
-        }
+        self.ctx.actor().require_app(PERSON)?;
         let links = self.links;
         self.ctx
             .write(|tx| {

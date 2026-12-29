@@ -14,11 +14,9 @@ use crate::fold::phone_query;
 use crate::identifiers::compact;
 use crate::linked_data::{delete_refused, finish_hard_delete, prepare_hard_delete};
 use crate::richtext::{MentionEntity, MentionTarget};
-use crate::{Action, Change, CoreError, Id, Source, UtcInstant, WriteTx, ensure_version};
+use crate::{Action, Change, CoreError, Id, UtcInstant, WriteTx, ensure_version};
 
 const NOT_FOUND: CoreError = CoreError::NotFound { entity: COMPANY };
-
-const DENIED: CoreError = CoreError::PermissionDenied { resource: COMPANY };
 
 /// The conflict of a hard delete that other data prevents.
 const HAS_LINKED_DATA: &str = "company.has_linked_data";
@@ -159,9 +157,7 @@ impl ContactService {
     /// `Conflict { key: "company.has_linked_data" }` when other data references the company. Nothing is changed then. A
     /// database error.
     pub async fn company_delete(&self, id: Id) -> Result<(), CoreError> {
-        if self.ctx.actor().source != Source::App {
-            return Err(DENIED);
-        }
+        self.ctx.actor().require_app(COMPANY)?;
         let links = self.links;
         self.ctx
             .write(|tx| {
