@@ -129,8 +129,13 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
         {
             api.prevent_exit();
         }
-        // The process ends right after this: an export still running would leave its partial, in plain text.
-        RunEvent::Exit => app.state::<export::Exporter>().abort_running(),
+        // The process ends right after this: an export still running would leave its partial, in plain text. None before
+        // `setup`.
+        RunEvent::Exit => {
+            if let Some(exporter) = app.try_state::<export::Exporter>() {
+                exporter.abort_running();
+            }
+        }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => main_window::show_main_window(app),
         // May come before `setup`.
