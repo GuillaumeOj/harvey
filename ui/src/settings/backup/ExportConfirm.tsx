@@ -36,10 +36,15 @@ export function ExportConfirm() {
       }}
       confirmLabel={t("settings.backup.export.confirm.anyway")}
       onConfirm={() => void start(true)}
-      // « Exporter… », or the selected section of the list when another section is shown.
-      onReturnFocus={() =>
-        (buttonRef.current ?? document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus()
-      }
+      // « Exporter… », or the selected section of the list when another section is shown or maintenance disables it.
+      onReturnFocus={() => {
+        const button = buttonRef.current;
+        const target =
+          button && !button.disabled
+            ? button
+            : document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+        target?.focus();
+      }}
     />
   );
 }

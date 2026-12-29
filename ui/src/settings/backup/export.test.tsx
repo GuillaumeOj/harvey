@@ -444,6 +444,19 @@ describe("maintenance", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("cancelling the warning gives focus to the selected section, as « Exporter… » is disabled", async () => {
+    exportAll = () => ({ status: "needs_confirmation", reason: "icloud" });
+    const { user, button } = await open();
+    await user.click(button);
+    await screen.findByRole("alertdialog");
+    maintenance = true;
+    await change(true);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(button).toBeDisabled();
+    expect(screen.getByRole("tab", { name: "Sauvegarde" })).toHaveFocus();
+  });
+
   it("a `maintenance` answer raises the banner, with no inline error", async () => {
     exportAll = fail({ kind: "maintenance" });
     maintenance = false;

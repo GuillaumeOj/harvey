@@ -1,5 +1,5 @@
 import { CircleAlert, LoaderCircle } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useModalOpen } from "@/app/shortcuts";
 import {
   AlertDialog,
@@ -105,6 +105,9 @@ export function ConfirmDialog({
     return () => observer.disconnect();
   }, [textNode]);
 
+  // The error is the last line of the part that scrolls: without this it can appear out of view.
+  const showError = useCallback((node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" }), []);
+
   const stacked = alternative !== undefined;
   const buttonLayout = stacked ? cn(WRAPPING_BUTTON, "w-full") : undefined;
 
@@ -154,7 +157,7 @@ export function ConfirmDialog({
             <div className="flex flex-col gap-4">
               {consequences}
               {error && (
-                <p role="alert" className="flex items-start gap-2 corps text-destructive">
+                <p ref={showError} role="alert" className="flex items-start gap-2 corps text-destructive">
                   <CircleAlert className="mt-0.5 size-[1rem] shrink-0" aria-hidden="true" />
                   {error}
                 </p>
