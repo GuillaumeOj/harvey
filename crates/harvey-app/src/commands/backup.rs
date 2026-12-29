@@ -157,7 +157,7 @@ mod tests {
     use std::cell::RefCell;
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
-    use std::sync::{Arc, Mutex, Once};
+    use std::sync::{Arc, Mutex};
     use std::{fs, io};
 
     use harvey_core::SystemClock;
@@ -474,23 +474,23 @@ mod tests {
         }
     }
 
-    /// Captures this thread's log lines from now on. A global subscriber, installed once: with a scoped one, a test
-    /// running beside this one can reach a log statement first and leave it disabled.
-    fn capture_logs() {
-        static INSTALL: Once = Once::new();
-        INSTALL.call_once(|| {
-            tracing_subscriber::fmt()
-                .with_max_level(tracing::Level::TRACE)
-                .with_writer(|| ThreadLogs)
-                .init();
-        });
+    /// Captures this thread's log lines until the guard is dropped.
+    fn capture_logs() -> tracing::subscriber::DefaultGuard {
+        // As in `links`: without a global subscriber, a test running beside this one can reach a log statement first
+        // and leave it disabled. Whichever test comes first sets it.
+        let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
         LOGS.take();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(|| ThreadLogs)
+            .finish();
+        tracing::subscriber::set_default(subscriber)
     }
 
     /// The command's own logs, on this thread (`harvey-core`'s `backup_leaks` covers the service's).
     #[tokio::test]
     async fn no_key_and_no_path_in_logs_or_errors() {
-        capture_logs();
+        let _capture = capture_logs();
 
         let env = env();
         let text = env.display().await.unwrap();
