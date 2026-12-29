@@ -62,7 +62,7 @@ type CompanyPatch = {
 
 type CompanyListFilter = {
   query?: string | null;
-  legal_forms?: string[];                        // any of them, ASCII case ignored; default [] = all
+  legal_forms?: string[];                        // any of them, ASCII case ignored; blank ones dropped; [] = all
   archived?: "exclude" | "include" | "only";     // default "exclude"
   sort?: "name" | "created" | "updated";         // default "name"
   direction?: "asc" | "desc";                    // default "asc"
