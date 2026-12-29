@@ -284,7 +284,12 @@ impl Destination {
         let platform = self.platform.as_ref();
         platform
             .coordinate_writing(&self.folder, COORDINATION_LIMIT, &mut |folder, renamer| {
-                result = write::write(folder, source, name, platform, renamer, observer);
+                // Where the folder is now: it may have been moved during the wait.
+                result = if leads_to_trash(folder) {
+                    Err(DestinationError::FolderUnreachable)
+                } else {
+                    write::write(folder, source, name, platform, renamer, observer)
+                };
             })
             .map_err(|e| match e {
                 CoordinationError::TimedOut => DestinationError::Busy,
@@ -304,10 +309,15 @@ fn check_place(
     if data_dir.contains(folder) || local_dir.contains(folder) {
         return Err(DestinationError::FolderInContainer);
     }
-    if is_in_trash(folder) || folder.canonicalize().is_ok_and(|real| is_in_trash(&real)) {
+    if leads_to_trash(folder) {
         return Err(DestinationError::FolderInTrash);
     }
     Ok(())
+}
+
+/// Also through a link.
+fn leads_to_trash(folder: &Path) -> bool {
+    is_in_trash(folder) || folder.canonicalize().is_ok_and(|real| is_in_trash(&real))
 }
 
 /// `~/.Trash`, iCloud Drive's `.Trash`, and `.Trashes` of the other volumes.
@@ -326,7 +336,11 @@ fn write_test_file(folder: &Path) -> io::Result<()> {
         .create_new(true)
         .mode(0o600)
         .open(&file)?;
-    fs::remove_file(&file)
+    match fs::remove_file(&file) {
+        // A backup that runs now, from this Mac or another, took it for a leftover: it was written all the same.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        removed => removed,
+    }
 }
 
 #[cfg(test)]

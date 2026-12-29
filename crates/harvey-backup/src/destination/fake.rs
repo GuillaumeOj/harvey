@@ -75,7 +75,7 @@ impl fmt::Debug for FakePlatform {
 }
 
 /// Nobody to tell.
-struct PlainRenamer;
+pub(super) struct PlainRenamer;
 
 impl Renamer for PlainRenamer {
     fn rename(

@@ -104,7 +104,7 @@ impl Drop for DeleteOnDrop {
 /// The partial may be one that another Mac is writing to the same folder right now. That is accepted: both must write
 /// within the same seconds, no finished backup is lost, and that Mac's next interval makes up for it. Waiting for a
 /// partial to be old would instead leave a full-size file behind each crash.
-fn delete_leftovers(folder: &Path) {
+pub(super) fn delete_leftovers(folder: &Path) {
     let Ok(entries) = fs::read_dir(folder) else {
         return;
     };
