@@ -1,6 +1,6 @@
 //! The company part of [`ContactService`] (spec #55).
 
-use harvey_db::repos::company::{self as repo, CompanyQuery};
+use harvey_db::repos::company::{self as repo, CompanyQuery, MIN_IDENTIFIER_DIGITS};
 use harvey_db::repos::contact_point::{self as point_repo, Owner};
 use sqlx::SqliteConnection;
 
@@ -10,7 +10,7 @@ use super::service::ContactService;
 use super::shared::{NOTHING_TO_DO, list_text, parse_notes, search_words};
 use super::{COMPANY, points};
 use crate::fold::phone_query;
-use crate::identifiers::number_query;
+use crate::identifiers::compact;
 use crate::linked_data::{delete_refused, finish_hard_delete, prepare_hard_delete};
 use crate::richtext::{MentionEntity, MentionTarget};
 use crate::{Action, Change, CoreError, Id, Source, UtcInstant, WriteTx, ensure_version};
@@ -115,11 +115,8 @@ impl ContactService {
                     let before = repo::get(tx.conn(), id).await?.ok_or(NOT_FOUND)?;
                     ensure_version(before.updated_at, expected_updated_at)?;
                     let after = merged(&before, patch, notes)?;
-                    let points = match &patch.contact_points {
-                        Some(wanted) => Some(points::plan(tx, Owner::Company(id), wanted).await?),
-                        None => None,
-                    }
-                    .filter(|plan| !plan.is_empty());
+                    let wanted = patch.contact_points.as_deref();
+                    let points = points::plan_change(tx, Owner::Company(id), wanted).await?;
                     if after == before && points.is_none() {
                         return Err(NOTHING_TO_DO);
                     }
@@ -275,5 +272,33 @@ fn blank_row(tx: &WriteTx<'_>) -> repo::CompanyRow {
         updated_at: now,
         created_by: user,
         updated_by: user,
+    }
+}
+
+/// A search query read as one SIREN or SIRET, or a part of one: digits and whitespace only, with enough digits.
+fn number_query(query: &str) -> Option<String> {
+    compact(query).filter(|number| {
+        number.len() >= MIN_IDENTIFIER_DIGITS && number.bytes().all(|b| b.is_ascii_digit())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn number_queries() {
+        for (query, want) in [
+            ("732 829 320", Some("732829320")),
+            (" 73\u{a0}2 ", Some("732")),
+            ("7 3", None),
+            ("73", None),
+            ("", None),
+            ("732-829", None),
+            ("732a", None),
+            ("７３２", None),
+        ] {
+            assert_eq!(number_query(query).as_deref(), want, "{query:?}");
+        }
     }
 }

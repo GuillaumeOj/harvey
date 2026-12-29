@@ -4,13 +4,11 @@ use harvey_db::repos::company::CompanyRow;
 use serde_json::{Value, json};
 
 use super::company_types::CompanyPatch;
-use super::shared::{NotesPatch, set_notes, set_text};
+use super::shared::{NotesPatch, set_notes};
 use crate::CoreError;
-use crate::fields::{invalid, is_over};
+use crate::fields::{clean, invalid, is_over, set_text};
 use crate::fold::fold;
-use crate::identifiers::{
-    compact, compact_vat, valid_siren, valid_siret, valid_vat_format, vat_siren,
-};
+use crate::identifiers::{compact, compact_vat, valid_siren, valid_siret, valid_vat, vat_siren};
 use crate::links::{LinkScheme, check_href};
 
 /// `row` with `patch` applied and normalised, checked in the order of the table of `api-contract.md`. The audit
@@ -30,17 +28,11 @@ pub(super) fn merged(
     if let Some(name) = &patch.name {
         name.trim().clone_into(&mut next.name);
     }
-    set_text(&mut next.legal_form, patch.legal_form.as_deref());
-    if let Some(siren) = &patch.siren {
-        next.siren = compact(siren);
-    }
-    if let Some(siret) = &patch.siret {
-        next.siret = compact(siret);
-    }
-    if let Some(vat_number) = &patch.vat_number {
-        next.vat_number = compact_vat(vat_number);
-    }
-    set_text(&mut next.website, patch.website.as_deref());
+    set_text(&mut next.legal_form, &patch.legal_form, clean);
+    set_text(&mut next.siren, &patch.siren, compact);
+    set_text(&mut next.siret, &patch.siret, compact);
+    set_text(&mut next.vat_number, &patch.vat_number, compact_vat);
+    set_text(&mut next.website, &patch.website, clean);
 
     if next.name.is_empty() {
         return Err(invalid("name", "company.name_required"));
@@ -77,16 +69,10 @@ fn check_identifiers(row: &CompanyRow) -> Result<(), CoreError> {
         }
     }
     if let Some(vat) = &row.vat_number {
-        let embedded = vat_siren(vat);
-        let valid = if vat.starts_with("FR") {
-            embedded.is_some()
-        } else {
-            valid_vat_format(vat)
-        };
-        if !valid {
+        if !valid_vat(vat) {
             return Err(invalid("vat_number", "company.vat_number_invalid"));
         }
-        if let (Some(embedded), Some(siren)) = (embedded, siren)
+        if let (Some(embedded), Some(siren)) = (vat_siren(vat), siren)
             && embedded != siren
         {
             return Err(invalid("vat_number", "company.vat_siren_mismatch"));

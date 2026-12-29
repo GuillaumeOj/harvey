@@ -12,6 +12,17 @@ pub(crate) fn clean(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
+/// Applies a patch field: `None` leaves `slot`, anything else is normalised by `f` (`None` = cleared).
+pub(crate) fn set_text(
+    slot: &mut Option<String>,
+    patch: &Option<String>,
+    f: fn(&str) -> Option<String>,
+) {
+    if let Some(text) = patch {
+        *slot = f(text);
+    }
+}
+
 /// Whether `value` is over `max` characters.
 pub(crate) fn is_over(value: Option<&str>, max: usize) -> bool {
     value.is_some_and(|text| text.chars().count() > max)

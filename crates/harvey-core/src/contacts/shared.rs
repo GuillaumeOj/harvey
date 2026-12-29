@@ -1,11 +1,11 @@
-//! What persons and companies share besides their points: the notes and texts of a patch, the search and the page of a
+//! What persons and companies share besides their points: the notes of a patch, the search and the page of a
 //! list.
 
 use harvey_db::repos::contact_point::ContactPointRow;
 use harvey_db::repos::person::{Archived, Direction};
 
 use super::types::{ArchivedFilter, ContactPoint};
-use crate::fields::{clean, invalid};
+use crate::fields::invalid;
 use crate::fold::fold;
 use crate::richtext::{RichText, RichTextColumns, RichTextDocument, RichTextError};
 use crate::settings::SortDirection;
@@ -47,13 +47,6 @@ pub(super) fn set_notes(
         text.clone_from(&columns.text);
     }
     Ok(())
-}
-
-/// Applies a text field of a patch: `None` leaves `slot`.
-pub(super) fn set_text(slot: &mut Option<String>, patch: Option<&str>) {
-    if let Some(text) = patch {
-        *slot = clean(text);
-    }
 }
 
 /// The notes of the stored record `id` of `entity`; `None` when empty.

@@ -60,7 +60,7 @@ pub(super) async fn plan(
     wanted: &[ContactPointInput],
 ) -> Result<Plan, CoreError> {
     let stored = repo::list(tx.conn(), owner).await?;
-    let checked = check(owner, wanted, &stored)?;
+    let checked = check(wanted, &stored)?;
     let mut stored: HashMap<Id, ContactPointRow> = stored.into_iter().map(|r| (r.id, r)).collect();
     let mut plan = Plan {
         owner,
@@ -75,7 +75,7 @@ pub(super) async fn plan(
             .transpose()?;
         let after = ContactPointRow {
             kind: input.kind.as_str().to_owned(),
-            label: fields.label,
+            label: stored_label(owner, input.kind, fields.label),
             value: fields.value,
             value_key: fields.value_key,
             address_line1: fields.address_line1,
@@ -98,9 +98,26 @@ pub(super) async fn plan(
     Ok(plan)
 }
 
+/// The [`plan`] of a patch: `None` when it leaves the points out, or when they are the stored ones.
+///
+/// # Errors
+///
+/// Those of [`plan`].
+pub(super) async fn plan_change(
+    tx: &mut WriteTx<'_>,
+    owner: Owner,
+    wanted: Option<&[ContactPointInput]>,
+) -> Result<Option<Plan>, CoreError> {
+    let Some(wanted) = wanted else {
+        return Ok(None);
+    };
+    let plan = plan(tx, owner, wanted).await?;
+    Ok((!plan.is_empty()).then_some(plan))
+}
+
 impl Plan {
     /// Whether the wanted list is the stored one.
-    pub(super) fn is_empty(&self) -> bool {
+    fn is_empty(&self) -> bool {
         self.deleted.is_empty() && self.updated.is_empty() && self.created.is_empty()
     }
 
@@ -199,7 +216,6 @@ pub(super) async fn hard_delete(
 
 /// The normalised fields and the primary flag of each wanted point, in order.
 fn check(
-    owner: Owner,
     wanted: &[ContactPointInput],
     stored: &[ContactPointRow],
 ) -> Result<Vec<(Fields, bool)>, CoreError> {
@@ -214,8 +230,8 @@ fn check(
         .iter()
         .enumerate()
         .map(|(index, point)| {
-            let fields = normalised(owner, point)
-                .map_err(|(field, key)| invalid(path(index, field), key))?;
+            let fields =
+                normalised(point).map_err(|(field, key)| invalid(path(index, field), key))?;
             let is_primary = keeps_primary(index, wanted, stored)
                 .map_err(|key| invalid(path(index, "is_primary"), key))?;
             Ok((fields, is_primary))
@@ -258,22 +274,21 @@ fn keeps_primary(
     }
 }
 
-/// The label to store on an address: any case or accent variant of « Siège social » on a company's is written the one
-/// way, so that it can be compared as it is.
-fn address_label(owner: Owner, label: Option<String>) -> Option<String> {
-    match (owner, label) {
-        (Owner::Company(_), Some(label)) if fold(&label) == fold(REGISTERED_ADDRESS_LABEL) => {
+/// The label to store: any case or accent variant of « Siège social » on a company's address is written the one way, so
+/// that it can be compared as it is.
+fn stored_label(owner: Owner, kind: ContactPointKind, label: Option<String>) -> Option<String> {
+    match (owner, kind, label) {
+        (Owner::Company(_), ContactPointKind::Address, Some(label))
+            if fold(&label) == fold(REGISTERED_ADDRESS_LABEL) =>
+        {
             Some(REGISTERED_ADDRESS_LABEL.to_owned())
         }
-        (_, label) => label,
+        (_, _, label) => label,
     }
 }
 
 /// The columns of `point`, or the first refused field and its key.
-fn normalised(
-    owner: Owner,
-    point: &ContactPointInput,
-) -> Result<Fields, (&'static str, &'static str)> {
+fn normalised(point: &ContactPointInput) -> Result<Fields, (&'static str, &'static str)> {
     const TOO_LONG: &str = "contact_point.too_long";
     let text = |value: &Option<String>| value.as_deref().and_then(clean);
     let ensure = |field, value: &Option<String>, max| {
@@ -292,7 +307,7 @@ fn normalised(
             |country| country.to_ascii_uppercase(),
         );
         let fields = Fields {
-            label: address_label(owner, label),
+            label,
             address_line1: text(&point.address_line1),
             address_line2: text(&point.address_line2),
             postal_code: text(&point.postal_code),

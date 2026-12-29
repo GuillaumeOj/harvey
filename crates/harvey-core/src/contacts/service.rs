@@ -137,11 +137,8 @@ impl ContactService {
                     let before = repo::get(tx.conn(), id).await?.ok_or(NOT_FOUND)?;
                     ensure_version(before.updated_at, expected_updated_at)?;
                     let after = merged(&before, patch, notes, today)?;
-                    let points = match &patch.contact_points {
-                        Some(wanted) => Some(points::plan(tx, Owner::Person(id), wanted).await?),
-                        None => None,
-                    }
-                    .filter(|plan| !plan.is_empty());
+                    let wanted = patch.contact_points.as_deref();
+                    let points = points::plan_change(tx, Owner::Person(id), wanted).await?;
                     if after == before && points.is_none() {
                         return Err(NOTHING_TO_DO);
                     }

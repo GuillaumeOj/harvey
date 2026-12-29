@@ -9,7 +9,7 @@ use harvey_db::repos::firm_profile::FirmProfileRow;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::fields::{clean, invalid, is_country, is_over};
+use crate::fields::{clean, invalid, is_country, is_over, set_text};
 use crate::identifiers::{compact, compact_vat, valid_siren, valid_siret, vat_siren};
 use crate::{CoreError, UtcInstant};
 
@@ -316,13 +316,6 @@ impl FirmProfile {
             return Err(invalid("late_rate_bp", "firm.late_rate_invalid"));
         }
         Ok(())
-    }
-}
-
-/// Applies a patch field: `None` leaves `slot`, anything else is normalised by `f` (`None` = cleared).
-fn set_text(slot: &mut Option<String>, patch: &Option<String>, f: fn(&str) -> Option<String>) {
-    if let Some(text) = patch {
-        *slot = f(text);
     }
 }
 

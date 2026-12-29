@@ -1,8 +1,6 @@
 //! French company identifiers (SIREN, SIRET, VAT number): one normalisation and one set of rules for the firm profile
 //! and the companies. Each entity keeps its own error keys.
 
-use harvey_db::repos::company::MIN_IDENTIFIER_DIGITS;
-
 /// The SIREN of La Poste, whose SIRETs have a rule of their own.
 const LA_POSTE: &str = "356000000";
 /// The SIRET of La Poste's head office, the one that follows Luhn.
@@ -71,21 +69,17 @@ pub(crate) fn vat_siren(vat: &str) -> Option<&str> {
     (key == (12 + 3 * (siren_number % 97)) % 97).then_some(siren)
 }
 
-/// The format of a VAT number of another prefix than `FR`: `^[A-Z]{2}[A-Z0-9]{2,12}$`. The country is not checked
-/// against a list. An `FR` number needs [`vat_siren`] instead.
-pub(crate) fn valid_vat_format(vat: &str) -> bool {
+/// A VAT number of any country: an `FR` one as in [`vat_siren`], another `^[A-Z]{2}[A-Z0-9]{2,12}$`. The country is not
+/// checked against a list.
+pub(crate) fn valid_vat(vat: &str) -> bool {
+    if vat.starts_with("FR") {
+        return vat_siren(vat).is_some();
+    }
     (4..=14).contains(&vat.len())
         && vat
             .bytes()
             .enumerate()
             .all(|(i, b)| b.is_ascii_uppercase() || (i >= 2 && b.is_ascii_digit()))
-}
-
-/// A search query read as one SIREN or SIRET, or a part of one: digits and whitespace only, with enough digits.
-pub(crate) fn number_query(query: &str) -> Option<String> {
-    compact(query).filter(|number| {
-        number.len() >= MIN_IDENTIFIER_DIGITS && number.bytes().all(|b| b.is_ascii_digit())
-    })
 }
 
 #[cfg(test)]
@@ -158,22 +152,6 @@ mod tests {
     }
 
     #[test]
-    fn number_queries() {
-        for (query, want) in [
-            ("732 829 320", Some("732829320")),
-            (" 73\u{a0}2 ", Some("732")),
-            ("7 3", None),
-            ("73", None),
-            ("", None),
-            ("732-829", None),
-            ("732a", None),
-            ("７３２", None),
-        ] {
-            assert_eq!(number_query(query).as_deref(), want, "{query:?}");
-        }
-    }
-
-    #[test]
     fn french_vat_keys_and_their_siren() {
         for (vat, siren) in [
             ("FR44732829320", Some("732829320")),
@@ -193,7 +171,7 @@ mod tests {
     }
 
     #[test]
-    fn other_vat_formats() {
+    fn vat_numbers_of_any_country() {
         for ok in [
             "DE123456789",
             "BE0123456789",
@@ -202,8 +180,9 @@ mod tests {
             "ATU12345678",
             "XI12",
             "ZZAB",
+            "FR44732829320",
         ] {
-            assert!(valid_vat_format(ok), "{ok}");
+            assert!(valid_vat(ok), "{ok}");
         }
         for bad in [
             "",
@@ -217,8 +196,10 @@ mod tests {
             "DE-123",
             "DEé12",
             "DE１２",
+            "FR45732829320",
+            "FR12",
         ] {
-            assert!(!valid_vat_format(bad), "{bad}");
+            assert!(!valid_vat(bad), "{bad}");
         }
     }
 }

@@ -3,9 +3,9 @@
 use harvey_db::repos::person::PersonRow;
 use serde_json::{Value, json};
 
-use super::shared::{NotesPatch, set_notes, set_text};
+use super::shared::{NotesPatch, set_notes};
 use super::types::PersonPatch;
-use crate::fields::{clean, invalid, is_over};
+use crate::fields::{clean, invalid, is_over, set_text};
 use crate::fold::fold;
 use crate::{CoreError, LocalDate};
 
@@ -28,10 +28,10 @@ pub(super) fn merged(
     if let Some(last_name) = &patch.last_name {
         last_name.trim().clone_into(&mut next.last_name);
     }
-    set_text(&mut next.first_name, patch.first_name.as_deref());
-    set_text(&mut next.birth_place, patch.birth_place.as_deref());
-    set_text(&mut next.nationality, patch.nationality.as_deref());
-    set_text(&mut next.profession, patch.profession.as_deref());
+    set_text(&mut next.first_name, &patch.first_name, clean);
+    set_text(&mut next.birth_place, &patch.birth_place, clean);
+    set_text(&mut next.nationality, &patch.nationality, clean);
+    set_text(&mut next.profession, &patch.profession, clean);
 
     if next.last_name.is_empty() {
         return Err(invalid("last_name", "person.last_name_required"));
