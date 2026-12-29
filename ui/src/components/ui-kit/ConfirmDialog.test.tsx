@@ -150,6 +150,36 @@ describe("ConfirmDialog", () => {
     expect(screen.getByRole("button", { name: "Abandonner" })).toHaveClass("bg-primary");
   });
 
+  it("with an alternative: stacked buttons, the alternative closes and runs, the confirmation is secondary", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const onClosed = vi.fn();
+    render(<Host alternative={{ label: "Ailleurs", onSelect }} confirmLabel="Quand même" onClosed={onClosed} />);
+    const dialog = await screen.findByRole("alertdialog");
+    const names = [...dialog.querySelectorAll("button")].map((button) => button.textContent);
+    expect(names).toEqual(["Ailleurs", "Annuler", "Quand même"]);
+    expect(screen.getByRole("button", { name: "Ailleurs" })).toHaveClass("bg-primary", "w-full");
+    expect(screen.getByRole("button", { name: "Quand même" })).toHaveClass("bg-card", "w-full");
+    await user.click(screen.getByRole("button", { name: "Ailleurs" }));
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(onClosed).toHaveBeenCalledOnce();
+  });
+
+  it("the text is a tab stop only while it overflows", async () => {
+    const text = () => document.querySelector('[data-slot="confirm-dialog-text"]') as HTMLElement;
+    const { unmount } = render(<Host />);
+    await screen.findByRole("alertdialog");
+    expect(text()).not.toHaveAttribute("tabindex");
+    unmount();
+    const height = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(500);
+    render(<Host />);
+    await screen.findByRole("alertdialog");
+    await waitFor(() => expect(text()).toHaveAttribute("tabindex", "0"));
+    // Initial focus stays on « Annuler ».
+    await waitFor(() => expect(screen.getByRole("button", { name: "Annuler" })).toHaveFocus());
+    height.mockRestore();
+  });
+
   it("has no axe violation (default, typed)", async () => {
     const { baseElement, rerender } = render(<Host />);
     await screen.findByRole("alertdialog");

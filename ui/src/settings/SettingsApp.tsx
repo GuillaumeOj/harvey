@@ -10,6 +10,7 @@ import { events, listenWhileActive } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { useSetting, useUpdateSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
+import { ExportProvider } from "./backup/ExportProvider";
 import { AnnounceContext, MaintenanceContext } from "./context";
 import { type MaintenancePhase, useMaintenance } from "./maintenance";
 import { Notice } from "./Notice";
@@ -199,51 +200,53 @@ export function SettingsApp() {
   return (
     <MaintenanceContext value={{ active: maintenance.phase === "on", markActive: maintenance.markActive }}>
       <AnnounceContext value={announce}>
-        <div
-          ref={root}
-          className="grid h-screen grid-cols-[var(--reglages-barre-laterale-largeur)_minmax(0,1fr)] bg-background text-foreground"
-        >
-          <div className="flex min-h-0 flex-col border-r border-sidebar-border bg-translucide-barre-laterale reduced-transparency:bg-sidebar">
-            <div data-tauri-drag-region className="h-(--coque-barre-outils-hauteur) shrink-0" />
-            <SectionList selected={selected} onSelect={select} />
-          </div>
-          <div className="flex min-h-0 min-w-0 flex-col">
-            <header
-              data-tauri-drag-region
-              className={cn(
-                "flex h-(--coque-barre-outils-hauteur) shrink-0 items-center border-b px-6",
-                scrolled ? "border-border" : "border-transparent",
-              )}
-            >
-              <h1 className="titre-carte truncate text-foreground">{t(selected.labelKey)}</h1>
-            </header>
-            <main
-              ref={mainRef}
-              onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
-              className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-8"
-            >
-              <div className="mx-auto w-full max-w-(--reglages-colonne-largeur-max)">
-                <MaintenanceBanner phase={maintenance.phase} />
-                <div
-                  role="tabpanel"
-                  id={PANEL_ID}
-                  aria-labelledby={tabId(selected.id)}
-                  tabIndex={selected.interactive ? undefined : 0}
-                  className="rounded-(--rayon-petit) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  <SectionBoundary
-                    resetKey={selected.id}
-                    onReset={errors.reset}
-                    onRetry={() => void client.invalidateQueries()}
+        <ExportProvider>
+          <div
+            ref={root}
+            className="grid h-screen grid-cols-[var(--reglages-barre-laterale-largeur)_minmax(0,1fr)] bg-background text-foreground"
+          >
+            <div className="flex min-h-0 flex-col border-r border-sidebar-border bg-translucide-barre-laterale reduced-transparency:bg-sidebar">
+              <div data-tauri-drag-region className="h-(--coque-barre-outils-hauteur) shrink-0" />
+              <SectionList selected={selected} onSelect={select} />
+            </div>
+            <div className="flex min-h-0 min-w-0 flex-col">
+              <header
+                data-tauri-drag-region
+                className={cn(
+                  "flex h-(--coque-barre-outils-hauteur) shrink-0 items-center border-b px-6",
+                  scrolled ? "border-border" : "border-transparent",
+                )}
+              >
+                <h1 className="titre-carte truncate text-foreground">{t(selected.labelKey)}</h1>
+              </header>
+              <main
+                ref={mainRef}
+                onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
+                className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-8"
+              >
+                <div className="mx-auto w-full max-w-(--reglages-colonne-largeur-max)">
+                  <MaintenanceBanner phase={maintenance.phase} />
+                  <div
+                    role="tabpanel"
+                    id={PANEL_ID}
+                    aria-labelledby={tabId(selected.id)}
+                    tabIndex={selected.interactive ? undefined : 0}
+                    className="rounded-(--rayon-petit) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
-                    <Section section={selected} />
-                  </SectionBoundary>
+                    <SectionBoundary
+                      resetKey={selected.id}
+                      onReset={errors.reset}
+                      onRetry={() => void client.invalidateQueries()}
+                    >
+                      <Section section={selected} />
+                    </SectionBoundary>
+                  </div>
                 </div>
-              </div>
-            </main>
+              </main>
+            </div>
+            <div ref={liveRegion} role="status" aria-live="polite" aria-atomic="true" className="sr-only" />
           </div>
-          <div ref={liveRegion} role="status" aria-live="polite" aria-atomic="true" className="sr-only" />
-        </div>
+        </ExportProvider>
       </AnnounceContext>
     </MaintenanceContext>
   );

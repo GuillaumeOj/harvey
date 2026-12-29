@@ -5,13 +5,68 @@ import { cn } from "@/lib/utils";
 import { Field, type FieldBase, useFieldControl } from "./Field";
 import type { SelectOption } from "./SelectField";
 
+export interface RadioOption extends SelectOption {
+  /** A line under the label, read as the radio's description. */
+  help?: string;
+}
+
+/**
+ * The radios of a `RadioGroup` with their labels; also used outside a form. An option with a `help` line has no fixed
+ * height, and its label and help are one click target.
+ */
+export function RadioOptions({
+  id,
+  options,
+  itemClassName,
+}: {
+  /** Prefix of the radios' ids. */
+  id: string | undefined;
+  options: readonly RadioOption[];
+  itemClassName?: string | undefined;
+}) {
+  return options.map((option) => {
+    const itemId = `${id}-${option.value}`;
+    if (option.help === undefined) {
+      return (
+        <div key={option.value} className="flex h-7 items-center gap-2">
+          <RadioGroupItem id={itemId} value={option.value} className={itemClassName} />
+          <Label htmlFor={itemId} className="corps">
+            {option.label}
+          </Label>
+        </div>
+      );
+    }
+    return (
+      <div key={option.value} className="flex items-start gap-2">
+        <span className="flex h-[1.125rem] items-center">
+          <RadioGroupItem
+            id={itemId}
+            value={option.value}
+            aria-labelledby={`${itemId}-label`}
+            aria-describedby={`${itemId}-help`}
+            className={itemClassName}
+          />
+        </span>
+        <label htmlFor={itemId} className="min-w-0 flex-1">
+          <span id={`${itemId}-label`} className="corps block text-foreground">
+            {option.label}
+          </span>
+          <span id={`${itemId}-help`} className="mt-0.5 block text-[0.75rem]/[1rem] text-muted-foreground">
+            {option.help}
+          </span>
+        </label>
+      </div>
+    );
+  });
+}
+
 function RadioControl({
   name,
   options,
   orientation,
 }: {
   name: string;
-  options: readonly SelectOption[];
+  options: readonly RadioOption[];
   orientation: "horizontal" | "vertical";
 }) {
   const { control } = useFormContext<FieldValues>();
@@ -32,14 +87,7 @@ function RadioControl({
       ref={field.ref}
       className={cn(orientation === "horizontal" ? "flex-row gap-4" : "gap-1")}
     >
-      {options.map((option) => (
-        <div key={option.value} className="flex h-7 items-center gap-2">
-          <RadioGroupItem id={`${id}-${option.value}`} value={option.value} />
-          <Label htmlFor={`${id}-${option.value}`} className="corps">
-            {option.label}
-          </Label>
-        </div>
-      ))}
+      <RadioOptions id={id} options={options} />
     </RadioGroup>
   );
 }
@@ -49,7 +97,7 @@ export function RadioGroupField({
   options,
   orientation = "vertical",
   ...base
-}: FieldBase & { options: readonly SelectOption[]; orientation?: "horizontal" | "vertical" }) {
+}: FieldBase & { options: readonly RadioOption[]; orientation?: "horizontal" | "vertical" }) {
   return (
     <Field {...base} layout="group">
       <RadioControl name={base.name} options={options} orientation={orientation} />

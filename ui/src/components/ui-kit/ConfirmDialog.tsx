@@ -1,5 +1,5 @@
 import { CircleAlert, LoaderCircle } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { useModalOpen } from "@/app/shortcuts";
 import {
   AlertDialog,
@@ -12,8 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { t } from "@/i18n";
+import { FOCUS_RING } from "@/lib/controlClasses";
 import { formatAppError } from "@/lib/errors";
-import { DESTRUCTIVE_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON } from "./buttons";
+import { cn } from "@/lib/utils";
+import { DESTRUCTIVE_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON, WRAPPING_BUTTON } from "./buttons";
 
 /** Trimmed, spaces collapsed, accents and case ignored: « societe  durand » confirms « Société Durand » (kit-ux.md §4.3). */
 export function normalizeConfirmText(text: string): string {
@@ -33,6 +35,13 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   /** `neutral` for a confirmation that destroys nothing (« Abandonner la saisie ? »). Default `destructive`. */
   tone?: "destructive" | "neutral";
+  /**
+   * A third, safer way out, shown as the primary button. The buttons are then stacked at full width: this one,
+   * « Annuler », and the confirmation, which is not encouraged (secondary, whatever `tone`). It closes the dialog.
+   */
+  alternative?: { label: string; onSelect: () => void };
+  /** Where focus goes when the dialog closes (there is no Radix trigger to return to). */
+  returnFocusRef?: RefObject<HTMLElement | null>;
   /** Busy while pending; a rejection keeps the dialog open with the error under the consequences. */
   onConfirm: () => void | Promise<void>;
 }
@@ -47,6 +56,8 @@ export function ConfirmDialog({
   confirmText,
   cancelLabel,
   tone = "destructive",
+  alternative,
+  returnFocusRef,
   onConfirm,
 }: ConfirmDialogProps) {
   useModalOpen(open);
@@ -82,6 +93,21 @@ export function ConfirmDialog({
     }
   };
 
+  // While the text overflows it is a tab stop, so that the arrow keys can scroll it.
+  const [textNode, setTextNode] = useState<HTMLDivElement | null>(null);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    if (!textNode) return;
+    const measure = () => setOverflows(textNode.scrollHeight > textNode.clientHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(textNode);
+    return () => observer.disconnect();
+  }, [textNode]);
+
+  const stacked = alternative !== undefined;
+  const buttonLayout = stacked ? cn(WRAPPING_BUTTON, "w-full") : undefined;
+
   const close = (next: boolean) => {
     if (!next && busy) return;
     onOpenChange(next);
@@ -93,28 +119,44 @@ export function ConfirmDialog({
         aria-busy={busy || undefined}
         onOverlayClick={() => close(false)}
         onEscapeKeyDown={(event) => busy && event.preventDefault()}
+        onCloseAutoFocus={(event) => {
+          if (!returnFocusRef) return;
+          event.preventDefault();
+          returnFocusRef.current?.focus();
+        }}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           (typedRequired ? fieldRef : cancelRef).current?.focus();
         }}
       >
-        <AlertDialogTitle>{title}</AlertDialogTitle>
-        {/* One polite region: « En cours… » once while onConfirm is pending (the spinner alone is silent), else, in the
+        <div
+          ref={setTextNode}
+          data-slot="confirm-dialog-text"
+          tabIndex={overflows ? 0 : undefined}
+          className={cn("flex min-h-0 flex-col gap-4 overflow-y-auto", FOCUS_RING)}
+        >
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          {/* One polite region: « En cours… » once while onConfirm is pending (the spinner alone is silent), else, in the
             typed variant, that the button is now available. */}
-        <span role="status" className="sr-only">
-          {busy ? t("confirm.busy") : typedRequired && matched ? t("confirm.typed.ready", { label: confirmLabel }) : ""}
-        </span>
-        <AlertDialogDescription asChild>
-          <div className="flex flex-col gap-4">
-            {consequences}
-            {error && (
-              <p role="alert" className="flex items-start gap-2 corps text-destructive">
-                <CircleAlert className="mt-0.5 size-[1rem] shrink-0" aria-hidden="true" />
-                {error}
-              </p>
-            )}
-          </div>
-        </AlertDialogDescription>
+          <span role="status" className="sr-only">
+            {busy
+              ? t("confirm.busy")
+              : typedRequired && matched
+                ? t("confirm.typed.ready", { label: confirmLabel })
+                : ""}
+          </span>
+          <AlertDialogDescription asChild>
+            <div className="flex flex-col gap-4">
+              {consequences}
+              {error && (
+                <p role="alert" className="flex items-start gap-2 corps text-destructive">
+                  <CircleAlert className="mt-0.5 size-[1rem] shrink-0" aria-hidden="true" />
+                  {error}
+                </p>
+              )}
+            </div>
+          </AlertDialogDescription>
+        </div>
         {typedRequired && (
           <div className="flex flex-col gap-1">
             <Label htmlFor={typedId}>{t("confirm.typed.label", { text: confirmText })}</Label>
@@ -134,12 +176,23 @@ export function ConfirmDialog({
             />
           </div>
         )}
-        <div className="flex justify-end gap-2">
+        <div className={cn("flex shrink-0 gap-2", stacked ? "flex-col" : "justify-end")}>
+          {alternative && (
+            <Button
+              className={cn(PRIMARY_BUTTON, buttonLayout)}
+              onClick={() => {
+                onOpenChange(false);
+                alternative.onSelect();
+              }}
+            >
+              {alternative.label}
+            </Button>
+          )}
           <AlertDialogCancel asChild>
             <Button
               ref={cancelRef}
               variant="outline"
-              className={SECONDARY_BUTTON}
+              className={cn(SECONDARY_BUTTON, buttonLayout)}
               aria-disabled={busy || undefined}
               onClick={(event) => busy && event.preventDefault()}
             >
@@ -147,7 +200,11 @@ export function ConfirmDialog({
             </Button>
           </AlertDialogCancel>
           <Button
-            className={tone === "neutral" ? PRIMARY_BUTTON : DESTRUCTIVE_BUTTON}
+            variant={stacked ? "outline" : "default"}
+            className={cn(
+              stacked ? SECONDARY_BUTTON : tone === "neutral" ? PRIMARY_BUTTON : DESTRUCTIVE_BUTTON,
+              buttonLayout,
+            )}
             disabled={!matched}
             aria-busy={busy || undefined}
             aria-disabled={busy || undefined}
