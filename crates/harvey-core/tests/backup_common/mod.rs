@@ -2,7 +2,7 @@
 
 #![allow(dead_code)]
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use harvey_core::backup::{
@@ -12,8 +12,7 @@ use harvey_core::backup::{
 use harvey_core::migrate::testing::migrated_to;
 use harvey_core::settings::{DeviceStore, REGISTRY, SettingsService};
 use harvey_core::{Actor, CoreError, Db, FakeClock, UtcInstant};
-use harvey_db::paths::{Channel, Env, Os, resolve_local_with};
-use harvey_db::{DataDir, MIGRATIONS};
+use harvey_db::{DataDir, LocalDir, MIGRATIONS};
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
@@ -122,11 +121,7 @@ impl Fixture {
         platform: Arc<dyn DestinationPlatform>,
         on_finished: impl Fn(BackupOutcome) + Send + Sync + 'static,
     ) -> BackupRunner {
-        let env = Env {
-            data_dir: None,
-            local_dir: Some(self.root.path().join("local").into()),
-        };
-        let local = resolve_local_with(&env, Path::new("/"), Channel::Dev, Os::Other).unwrap();
+        let local = LocalDir::from_path(self.root.path().join("local")).unwrap();
         BackupRunner::new(self.svc.clone(), platform, local, on_finished)
     }
 

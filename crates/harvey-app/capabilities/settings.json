@@ -26,6 +26,10 @@
     "allow-backup-recovery-key-export",
     "allow-backup-recovery-key-confirm-saved",
     "allow-export-all",
-    "allow-export-reveal"
+    "allow-export-reveal",
+    "allow-backup-status",
+    "allow-backup-now",
+    "allow-backup-list",
+    "allow-backup-pick-folder"
   ]
 }

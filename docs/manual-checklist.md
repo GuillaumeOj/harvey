@@ -31,6 +31,48 @@ unavailable elsewhere), on macOS 14 and on the latest macOS.
 - [ ] Startup failure (for example a database from a newer version) with Réglages open: closing the main window quits, and
   Harvey can be launched again.
 
+## Backup
+
+Until the backup settings screen exists (#66), call the commands from the web inspector, in a dev build:
+
+1. `bun run dev`, then open Réglages with ⌘,. Dev data only: never the production database.
+2. Right-click in the settings window (not the main one: only the settings window may call these commands) and choose
+   Inspect Element, then the Console tab.
+3. Paste the calls below. A refused call prints an error such as `{ kind: "validation", field: "folder", key: "…" }`.
+
+```js
+const call = (command) => window.__TAURI_INTERNALS__.invoke(command).then(console.log, console.error);
+call("backup_pick_folder"); // the folder panel; { kind: "chosen" } or { kind: "cancelled" }
+call("backup_now"); // { kind: "ok" }, or { kind: "failed", key: "…" }
+call("backup_status");
+call("backup_list");
+```
+
+To see the event of each attempt, once per opened window:
+
+```js
+window.__TAURI_INTERNALS__.invoke("plugin:event|listen", {
+  event: "backup-finished",
+  target: { kind: "Any" },
+  handler: window.__TAURI_INTERNALS__.transformCallback((event) => console.log("backup-finished", event.payload)),
+});
+```
+
+- [ ] iCloud Drive: `backup_pick_folder` opens a sheet on the settings window, in iCloud Drive, with a New Folder button
+  and French text. Choose iCloud Drive itself: a `Harvey Backups` folder appears in it. `backup_now` answers `ok`, a
+  `Harvey-YYYYMMDD-HHMMSS.harvey-backup` file is in the folder in Finder, and then on iCloud (icloud.com or another
+  device). `backup_status` says `folder_state: "ok"` and `kind: "icloud_drive"`.
+- [ ] Cancel the panel: `cancelled`, and `backup_status` shows the same folder. While it is open, a second
+  `backup_pick_folder` is refused with `backup.save_panel_open`.
+- [ ] External disk: choose a folder on it, `backup_now`, then eject and unplug the disk. `backup_status` says
+  `folder_state: "unreachable"`, `backup_now` answers `failed` with `backup.folder_unreachable`, and no folder appears in
+  its place in `/Volumes`. Plug it in again: `backup_now` answers `ok`.
+- [ ] Rename the chosen folder in Finder, then move it to another place: after each, `backup_status` shows its new name and
+  `backup_now` writes into it. Move it to the Trash: `unreachable`, and nothing is written there.
+- [ ] Quit with ⌘Q after an edit (a contact, for example): a new backup file is in the folder. Relaunch, wait a minute and
+  quit without an edit: no new file.
+- [ ] The same edit, then log out from the Apple menu: a new file is there and the logout was not interrupted.
+
 ## Quitting
 
 Do each step for all four: ⌘Q, « Quitter Harvey » in the menu bar menu, Dock › Quitter, and logging out from the Apple

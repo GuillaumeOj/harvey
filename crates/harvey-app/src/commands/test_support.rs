@@ -4,14 +4,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use harvey_core::{CoreError, Id};
-use harvey_db::DataDir;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tauri::test::{MockRuntime, mock_app};
 use tauri::{App, Manager, State};
 
 use crate::events::EntityChanged;
-use crate::startup::{Startup, boot, take_app_lock};
+use crate::startup::testing::{boot_in, data_dir, fake_platform};
+use crate::startup::{Startup, take_app_lock};
 
 /// An app over a temporary database, so that the commands are called as they are, and the events of its change feed.
 pub(super) struct Fixture {
@@ -24,16 +24,16 @@ pub(super) struct Fixture {
 impl Fixture {
     pub(super) async fn new() -> Self {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
-        let startup = Startup::pending(take_app_lock(&dir).unwrap());
+        let startup = Startup::pending(take_app_lock(&data_dir(tmp.path())).unwrap());
         let events = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&events);
-        let local = tmp.path().join("Local").join("local.json");
-        let keys = Arc::new(harvey_core::backup::FakeKeyStore::new());
         startup.finish(
-            boot(dir, local, keys, Duration::from_millis(10), move |event| {
-                sink.lock().unwrap().push(event);
-            })
+            boot_in(
+                tmp.path(),
+                fake_platform(),
+                move |event| sink.lock().unwrap().push(event),
+                |_| {},
+            )
             .await,
         );
         let app = mock_app();

@@ -51,15 +51,15 @@ impl Serialize for KeyText {
     }
 }
 
-/// One save panel at a time.
+/// One native panel at a time, whichever it is.
 #[derive(Debug, Default)]
 pub struct PanelSlot(AtomicBool);
 
 /// The slot, taken until dropped.
-struct OpenPanel<'a>(&'a AtomicBool);
+pub(super) struct OpenPanel<'a>(&'a AtomicBool);
 
 impl PanelSlot {
-    fn take(&self) -> Result<OpenPanel<'_>, AppError> {
+    pub(super) fn take(&self) -> Result<OpenPanel<'_>, AppError> {
         if self.0.swap(true, Ordering::AcqRel) {
             return Err(AppError::conflict("backup.save_panel_open"));
         }
@@ -85,7 +85,7 @@ pub async fn backup_recovery_key_export(
     let state = startup.services().await?;
     export(
         state.backup(),
-        state.save_panel(),
+        state.panel_slot(),
         &NativeSavePanel(window),
         mode,
     )
@@ -154,11 +154,10 @@ async fn confirm_saved(backup: &BackupService) -> Result<(), AppError> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
-    use std::{fs, io};
 
     use harvey_core::SystemClock;
     use harvey_core::backup::{BackupKey, FakeKeyStore, KeyStore, KeyStoreError};
@@ -168,6 +167,7 @@ mod tests {
     use tempfile::TempDir;
     use tokio::sync::Notify;
 
+    use super::super::test_logs::CapturedLogs;
     use super::*;
     use crate::save_panel::PanelFailed;
 
@@ -457,40 +457,10 @@ mod tests {
         }
     }
 
-    thread_local! {
-        static LOGS: RefCell<Vec<u8>> = RefCell::default();
-    }
-
-    struct ThreadLogs;
-
-    impl io::Write for ThreadLogs {
-        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            LOGS.with_borrow_mut(|logs| logs.extend_from_slice(buf));
-            Ok(buf.len())
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    /// Captures this thread's log lines until the guard is dropped.
-    fn capture_logs() -> tracing::subscriber::DefaultGuard {
-        // As in `links`: without a global subscriber, a test running beside this one can reach a log statement first
-        // and leave it disabled. Whichever test comes first sets it.
-        let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
-        LOGS.take();
-        let subscriber = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .with_writer(|| ThreadLogs)
-            .finish();
-        tracing::subscriber::set_default(subscriber)
-    }
-
     /// The command's own logs, on this thread (`harvey-core`'s `backup_leaks` covers the service's).
     #[tokio::test]
     async fn no_key_and_no_path_in_logs_or_errors() {
-        let _capture = capture_logs();
+        let logs = CapturedLogs::start();
 
         let env = env();
         let text = env.display().await.unwrap();
@@ -504,7 +474,7 @@ mod tests {
             errors.push_str(&format!("{error} {error:?}"));
         }
 
-        let logs = String::from_utf8(LOGS.take()).unwrap();
+        let logs = logs.finish();
         assert!(
             logs.contains("the recovery key file could not be written"),
             "{logs}"

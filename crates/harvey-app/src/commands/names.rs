@@ -53,4 +53,8 @@ pub const COMMANDS: &[&str] = &[
     "company_archive",
     "company_restore",
     "company_delete",
+    "backup_status",
+    "backup_now",
+    "backup_list",
+    "backup_pick_folder",
 ];

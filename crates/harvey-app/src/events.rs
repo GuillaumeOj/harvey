@@ -159,14 +159,25 @@ impl tauri_specta::Event for ExportProgress {
     const NAME: &'static str = "export-progress";
 }
 
+/// A backup attempt ended, skipped ones included: read `backup_status` and `backup_list` again. To every window.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+pub struct BackupFinished {
+    pub outcome: harvey_core::backup::BackupOutcome,
+}
+
+/// Written by hand, like [`EntityChanged`]'s.
+impl tauri_specta::Event for BackupFinished {
+    const NAME: &'static str = "backup-finished";
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
     use tauri::Listener;
 
     use super::{
-        EntityChanged, EntitySource, ExportProgress, MaintenanceChanged, MaintenanceState,
-        MenuAction, MenuActionKind, SettingsNavigate, notify_maintenance,
+        BackupFinished, EntityChanged, EntitySource, ExportProgress, MaintenanceChanged,
+        MaintenanceState, MenuAction, MenuActionKind, SettingsNavigate, notify_maintenance,
     };
 
     #[test]
@@ -181,6 +192,34 @@ mod tests {
         assert_eq!(
             <SettingsNavigate as tauri_specta::Event>::NAME,
             "settings-navigate"
+        );
+    }
+
+    /// The whole payload: no path, no folder name and no file name.
+    #[test]
+    fn backup_finished_carries_the_outcome_only() {
+        use harvey_core::backup::{BackupFailure, BackupOutcome};
+        for (outcome, want) in [
+            (BackupOutcome::Ok, json!({ "kind": "ok" })),
+            (
+                BackupOutcome::SkippedNoChange,
+                json!({ "kind": "skipped_no_change" }),
+            ),
+            (
+                BackupOutcome::Failed {
+                    key: BackupFailure::FolderUnreachable,
+                },
+                json!({ "kind": "failed", "key": "backup.folder_unreachable" }),
+            ),
+        ] {
+            assert_eq!(
+                serde_json::to_value(BackupFinished { outcome }).unwrap(),
+                json!({ "outcome": want })
+            );
+        }
+        assert_eq!(
+            <BackupFinished as tauri_specta::Event>::NAME,
+            "backup-finished"
         );
     }
 

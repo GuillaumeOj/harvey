@@ -1,10 +1,15 @@
-//! Work to do when the user quits (#47), after the editors are saved and before the process ends. #63 registers the
-//! backup here:
+//! Work to do when the user quits (#47), after the editors are saved and before the process ends. The backup
+//! ([`backup_schedule::register_on_quit`](crate::backup_schedule::register_on_quit), #63) is registered once startup
+//! succeeded:
 //!
 //! ```ignore
-//! app.state::<OnQuitHooks>().register("backup", Duration::from_secs(8), move || {
-//!     let backups = backups.clone();
-//!     async move { backups.run_on_quit().await }
+//! hooks.register("backup", Duration::from_secs(8), move || {
+//!     let (runner, ctx) = (runner.clone(), ctx.clone());
+//!     async move {
+//!         if let Err(e) = runner.back_up_on_quit(&ctx).await {
+//!             tracing::warn!(kind = %AppError::from(e), "no backup on quit");
+//!         }
+//!     }
 //! });
 //! ```
 //!

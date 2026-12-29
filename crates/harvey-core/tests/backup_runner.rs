@@ -590,6 +590,25 @@ async fn a_refused_folder_keeps_the_previous_one() {
 }
 
 #[tokio::test]
+async fn the_panel_opens_in_the_current_folder_else_in_icloud_drive() {
+    let app = App::new().await;
+    let panel = || async { app.runner.panel_folder(APP).await.unwrap() };
+    assert_eq!(panel().await, None);
+    let root = app.fx.folder("iCloud");
+    app.platform.fake.set_icloud_drive(&root);
+    assert_eq!(panel().await, Some(root.clone()));
+    // Asking created nothing.
+    assert!(files(&root).is_empty());
+    let subfolder = app.fx.folder("iCloud/Harvey Backups");
+    assert_eq!(panel().await, Some(subfolder.clone()));
+
+    app.choose(&app.folder).await.unwrap();
+    assert_eq!(panel().await, Some(app.folder.clone()));
+    fs::remove_dir(&app.folder).unwrap();
+    assert_eq!(panel().await, Some(subfolder));
+}
+
+#[tokio::test]
 async fn icloud_drive_itself_means_its_subfolder() {
     let app = App::new().await;
     let root = app.fx.folder("CloudDocs");
@@ -765,9 +784,10 @@ async fn only_the_app_may_call_the_runner() {
             runner.back_up_on_quit(&ctx).await.err(),
             runner.status(&ctx).await.err(),
             runner.list(actor).await.err(),
+            runner.panel_folder(actor).await.err(),
             runner.choose_folder(actor, &app.folder).await.err(),
         ];
-        assert_eq!(errors, [Some(denied); 6]);
+        assert_eq!(errors, [Some(denied); 7]);
     }
     assert!(app.log().is_empty());
     assert!(app.files().is_empty());

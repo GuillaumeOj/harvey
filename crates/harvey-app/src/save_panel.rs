@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 use harvey_core::backup::{if_supported, sync_file};
 use tauri::{Runtime, WebviewWindow};
 
+#[cfg(target_os = "macos")]
+use crate::panel_sheet;
+
 /// The panel could not be shown, or gave no usable file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PanelFailed;
@@ -30,13 +33,15 @@ pub struct NativeSavePanel<R: Runtime>(pub WebviewWindow<R>);
 #[cfg(target_os = "macos")]
 impl<R: Runtime> SavePanel for NativeSavePanel<R> {
     async fn choose(&self, default_name: &'static str) -> Result<Option<PathBuf>, PanelFailed> {
-        let (answer, answered) = tokio::sync::oneshot::channel();
-        let window = self.0.clone();
-        self.0
-            .run_on_main_thread(move || macos::begin_sheet(&window, default_name, answer))
-            .map_err(|_| PanelFailed)?;
-        // No answer: the window was destroyed with its sheet.
-        answered.await.unwrap_or(Ok(None))
+        use objc2_app_kit::NSSavePanel;
+        use objc2_foundation::NSString;
+
+        panel_sheet::ask(&self.0, move |mtm| {
+            let panel = NSSavePanel::savePanel(mtm);
+            panel.setNameFieldStringValue(&NSString::from_str(default_name));
+            panel
+        })
+        .await
     }
 }
 
@@ -44,74 +49,6 @@ impl<R: Runtime> SavePanel for NativeSavePanel<R> {
 impl<R: Runtime> SavePanel for NativeSavePanel<R> {
     async fn choose(&self, _default_name: &'static str) -> Result<Option<PathBuf>, PanelFailed> {
         Err(PanelFailed)
-    }
-}
-
-#[cfg(target_os = "macos")]
-mod macos {
-    use std::cell::Cell;
-    use std::path::PathBuf;
-
-    use block2::RcBlock;
-    use objc2::MainThreadMarker;
-    use objc2::rc::Retained;
-    use objc2_app_kit::{
-        NSModalResponse, NSModalResponseCancel, NSModalResponseOK, NSSavePanel, NSWindow,
-    };
-    use objc2_foundation::NSString;
-    use tauri::{Runtime, WebviewWindow};
-    use tokio::sync::oneshot;
-
-    use super::PanelFailed;
-
-    type Answer = oneshot::Sender<Result<Option<PathBuf>, PanelFailed>>;
-
-    /// Opens the sheet and returns at once: `answer` is sent when the user closes it. Main thread only.
-    pub(super) fn begin_sheet<R: Runtime>(
-        window: &WebviewWindow<R>,
-        default_name: &str,
-        answer: Answer,
-    ) {
-        let (Some(mtm), Ok(ns_window)) = (MainThreadMarker::new(), window.ns_window()) else {
-            let _ = answer.send(Err(PanelFailed));
-            return;
-        };
-        // SAFETY: `ns_window` is the `NSWindow` of `window`, which is alive: we hold its handle, and windows are only
-        // destroyed on the main thread, where this runs.
-        #[allow(unsafe_code, reason = "Tauri hands out the NSWindow as a raw pointer")]
-        let Some(ns_window) = (unsafe { ns_window.cast::<NSWindow>().as_ref() }) else {
-            let _ = answer.send(Err(PanelFailed));
-            return;
-        };
-        let panel = NSSavePanel::savePanel(mtm);
-        panel.setNameFieldStringValue(&NSString::from_str(default_name));
-        let handler = completion_handler(panel.clone(), answer);
-        panel.beginSheetModalForWindow_completionHandler(ns_window, &handler);
-    }
-
-    fn completion_handler(
-        panel: Retained<NSSavePanel>,
-        answer: Answer,
-    ) -> RcBlock<dyn Fn(NSModalResponse)> {
-        let answer = Cell::new(Some(answer));
-        RcBlock::new(move |response: NSModalResponse| {
-            let Some(answer) = answer.take() else {
-                return;
-            };
-            let chosen = if response == NSModalResponseOK {
-                panel
-                    .URL()
-                    .and_then(|url| url.path())
-                    .map(|path| Some(PathBuf::from(path.to_string())))
-                    .ok_or(PanelFailed)
-            } else if response == NSModalResponseCancel {
-                Ok(None)
-            } else {
-                // `NSModalResponseAbort`: the panel could not be displayed.
-                Err(PanelFailed)
-            };
-            let _ = answer.send(chosen);
-        })
     }
 }
 

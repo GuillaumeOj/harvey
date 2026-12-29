@@ -6,8 +6,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use harvey_app::events::{EntityChanged, EntitySource};
-use harvey_app::startup::{AppState, boot};
-use harvey_db::{DataDir, Db, DbConfig, DbError, LATEST_SCHEMA_VERSION, OpenRole, write};
+use harvey_app::startup::{AppState, Platform, boot};
+use harvey_core::backup::{FakeKeyStore, FakePlatform};
+use harvey_db::{DataDir, Db, DbConfig, DbError, LATEST_SCHEMA_VERSION, LocalDir, OpenRole, write};
 use sqlx::AssertSqlSafe;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
@@ -44,13 +45,17 @@ async fn harness(seed: &[(&str, &str, &str)]) -> Harness {
     insert(&other, seed).await;
 
     let (tx, events) = unbounded_channel();
-    let keys = Arc::new(harvey_core::backup::FakeKeyStore::new());
-    let local = tmp.path().join("local.json");
-    let state = boot(dir, local, keys, PERIOD, move |e| {
+    let platform = Platform {
+        keys: Arc::new(FakeKeyStore::new()),
+        folders: Arc::new(FakePlatform::new()),
+    };
+    let local = LocalDir::from_path(tmp.path().join("Local")).unwrap();
+    let emit = move |e| {
         let _ = tx.send(e);
-    })
-    .await
-    .unwrap();
+    };
+    let state = boot(dir, local, platform, PERIOD, emit, |_| {})
+        .await
+        .unwrap();
     Harness {
         _tmp: tmp,
         _state: state,

@@ -200,6 +200,13 @@ impl LocalDir {
         )
     }
 
+    /// An explicit directory (tests). It must be an absolute path, as an override.
+    pub fn from_path(dir: impl Into<PathBuf>) -> Result<Self, DbError> {
+        Ok(Self {
+            dir: checked_dir(dir.into().as_os_str())?,
+        })
+    }
+
     #[must_use]
     pub fn dir(&self) -> &Path {
         &self.dir
@@ -251,9 +258,7 @@ pub fn resolve_local_with(
     os: Os,
 ) -> Result<LocalDir, DbError> {
     if let Some(over) = non_empty(env.local_dir.as_deref()) {
-        return Ok(LocalDir {
-            dir: checked_dir(over)?,
-        });
+        return LocalDir::from_path(over);
     }
     if os != Os::MacOs {
         return Err(DbError::DataDirInvalid);
