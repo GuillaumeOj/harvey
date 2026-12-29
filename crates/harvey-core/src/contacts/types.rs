@@ -7,7 +7,8 @@ use harvey_db::repos::person as repo;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::richtext::{RichText, RichTextDocument};
+use super::shared::{contact_points, stored_notes};
+use crate::richtext::RichTextDocument;
 use crate::settings::SortDirection;
 use crate::{CoreError, Id, LocalDate, UtcInstant, redacted_debug};
 
@@ -214,10 +215,6 @@ impl Person {
         row: repo::PersonRow,
         points: Vec<ContactPointRow>,
     ) -> Result<Self, CoreError> {
-        let notes = match row.notes_json.as_deref() {
-            None => None,
-            json => Some((&RichText::from_stored(super::PERSON, row.id, json)?).try_into()?),
-        };
         Ok(Self {
             id: row.id,
             civility: civility(row.civility.as_deref())?,
@@ -227,11 +224,8 @@ impl Person {
             birth_place: row.birth_place,
             nationality: row.nationality,
             profession: row.profession,
-            notes,
-            contact_points: points
-                .into_iter()
-                .map(ContactPoint::try_from)
-                .collect::<Result<_, _>>()?,
+            notes: stored_notes(super::PERSON, row.id, row.notes_json.as_deref())?,
+            contact_points: contact_points(points)?,
             archived_at: row.archived_at,
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -337,16 +331,6 @@ pub enum ArchivedFilter {
     Only,
 }
 
-impl From<ArchivedFilter> for repo::Archived {
-    fn from(filter: ArchivedFilter) -> Self {
-        match filter {
-            ArchivedFilter::Exclude => Self::Exclude,
-            ArchivedFilter::Include => Self::Include,
-            ArchivedFilter::Only => Self::Only,
-        }
-    }
-}
-
 /// What a person list is sorted by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
@@ -393,11 +377,11 @@ pub struct PersonListFilter {
     pub limit: u32,
 }
 
-const fn ascending() -> SortDirection {
+pub(super) const fn ascending() -> SortDirection {
     SortDirection::Asc
 }
 
-const fn default_limit() -> u32 {
+pub(super) const fn default_limit() -> u32 {
     100
 }
 

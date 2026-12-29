@@ -3,6 +3,8 @@
 
 #![allow(dead_code)]
 
+pub mod contacts;
+
 use std::sync::Arc;
 
 use harvey_core::migrate::testing::migrated_to;

@@ -19,7 +19,7 @@ use crate::time::UtcInstant;
 pub const REGISTERED_ADDRESS_LABEL: &str = "Siège social";
 
 /// The fewest digits a search word needs to be looked for in the SIREN and the SIRET.
-const MIN_IDENTIFIER_DIGITS: usize = 3;
+pub const MIN_IDENTIFIER_DIGITS: usize = 3;
 
 const COLUMNS: &str = "id, name, legal_form, siren, siret, vat_number, website, notes_json, notes_text, \
                        search_name, archived_at, created_at, updated_at, created_by, updated_by";

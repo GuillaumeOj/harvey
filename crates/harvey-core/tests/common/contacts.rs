@@ -1,0 +1,237 @@
+//! What the person tests (`contacts.rs`) and the company tests (`companies.rs`) share: the database, the audit rows, the
+//! contact points.
+
+use ContactPointKind::Address;
+use harvey_core::contacts::{ContactPoint, ContactPointInput, ContactPointKind, ContactService};
+use harvey_core::linked_data::LinkedData;
+use harvey_core::richtext::RichTextDocument;
+use harvey_core::{CoreError, Ctx, FakeClock, Id};
+use serde_json::{Value, json};
+use sqlx::AssertSqlSafe;
+
+use super::migrated_with;
+
+const HOLDER_SQL: &str = "CREATE TABLE holder (id TEXT NOT NULL PRIMARY KEY, \
+    person_id TEXT NULL REFERENCES person (id) ON DELETE RESTRICT, \
+    company_id TEXT NULL REFERENCES company (id) ON DELETE RESTRICT) STRICT;";
+
+static LINKS: &[LinkedData] = &[
+    LinkedData {
+        target: "person",
+        table: "holder",
+        column: "person_id",
+    },
+    LinkedData {
+        target: "company",
+        table: "holder",
+        column: "company_id",
+    },
+];
+
+pub struct Fixture {
+    _tmp: tempfile::TempDir,
+    pub clock: FakeClock,
+    pub ctx: Ctx,
+    pub svc: ContactService,
+}
+
+impl Fixture {
+    /// The latest schema plus `holder`, whose two columns are registered as linked data.
+    pub async fn new() -> Self {
+        let (tmp, clock, ctx) = migrated_with("holder", HOLDER_SQL).await;
+        let svc = ContactService::with_links(ctx.clone(), LINKS);
+        Self {
+            _tmp: tmp,
+            clock,
+            ctx,
+            svc,
+        }
+    }
+
+    /// Runs `sql` with `binds`, behind the service's back.
+    pub async fn exec(&self, sql: &'static str, binds: &[&str]) {
+        harvey_db::write(self.ctx.db(), |c| {
+            Box::pin(async move {
+                let mut query = sqlx::query(sql);
+                for bind in binds {
+                    query = query.bind((*bind).to_owned());
+                }
+                query.execute(c).await?;
+                Ok::<_, CoreError>(())
+            })
+        })
+        .await
+        .unwrap();
+    }
+
+    pub async fn log(&self) -> Vec<Log> {
+        self.ctx
+            .read(|c| {
+                Box::pin(async move {
+                    let rows: Vec<LogRow> =
+                        sqlx::query_as(
+                            "SELECT entity, entity_id, action, before_json, after_json FROM change_log ORDER BY id",
+                        )
+                        .fetch_all(c)
+                        .await?;
+                    Ok(rows)
+                })
+            })
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|(entity, id, action, before, after)| Log {
+                what: format!("{entity} {action}"),
+                id,
+                before: before.map(|b| serde_json::from_str(&b).unwrap()),
+                after: after.map(|a| serde_json::from_str(&a).unwrap()),
+            })
+            .collect()
+    }
+
+    /// The `entity action` of the rows after the first `skip`.
+    pub async fn logged(&self, skip: usize) -> Vec<String> {
+        self.log()
+            .await
+            .into_iter()
+            .skip(skip)
+            .map(|l| l.what)
+            .collect()
+    }
+
+    /// Every text of every table, one string.
+    pub async fn dump(&self) -> String {
+        let mut out = String::new();
+        for (table, columns) in [
+            (
+                "person",
+                "concat_ws('|', id, first_name, last_name, birth_date, birth_place, nationality, profession, \
+                 notes_json, notes_text, search_name)",
+            ),
+            (
+                "company",
+                "concat_ws('|', id, name, legal_form, siren, siret, vat_number, website, notes_json, notes_text, \
+                 search_name)",
+            ),
+            (
+                "contact_point",
+                "concat_ws('|', id, person_id, company_id, label, value, value_key, address_line1, city)",
+            ),
+            (
+                "change_log",
+                "concat_ws('|', entity, action, before_json, after_json)",
+            ),
+        ] {
+            let sql = format!("SELECT {columns} FROM {table}");
+            let rows: Vec<String> = self
+                .ctx
+                .read(|c| {
+                    let sql = sql.clone();
+                    Box::pin(async move {
+                        Ok(sqlx::query_scalar(AssertSqlSafe(sql)).fetch_all(c).await?)
+                    })
+                })
+                .await
+                .unwrap();
+            out.push_str(&rows.join("\n"));
+            out.push('\n');
+        }
+        out
+    }
+}
+
+/// `(entity, entity_id, action, before_json, after_json)`.
+type LogRow = (String, String, String, Option<String>, Option<String>);
+
+pub struct Log {
+    pub what: String,
+    pub id: String,
+    pub before: Option<Value>,
+    pub after: Option<Value>,
+}
+
+pub fn point(kind: ContactPointKind, value: &str) -> ContactPointInput {
+    ContactPointInput {
+        id: None,
+        kind,
+        label: None,
+        value: (kind != Address).then(|| value.into()),
+        address_line1: (kind == Address).then(|| value.into()),
+        address_line2: None,
+        postal_code: None,
+        city: None,
+        country: None,
+        is_primary: false,
+    }
+}
+
+pub fn primary(kind: ContactPointKind, value: &str) -> ContactPointInput {
+    ContactPointInput {
+        is_primary: true,
+        ..point(kind, value)
+    }
+}
+
+/// The stored points as a client sends them back.
+pub fn sent_back(points: &[ContactPoint]) -> Vec<ContactPointInput> {
+    points
+        .iter()
+        .map(|p| ContactPointInput {
+            id: Some(p.id),
+            kind: p.kind,
+            label: p.label.clone(),
+            value: p.value.clone(),
+            address_line1: p.address_line1.clone(),
+            address_line2: p.address_line2.clone(),
+            postal_code: p.postal_code.clone(),
+            city: p.city.clone(),
+            country: p.country.clone(),
+            is_primary: p.is_primary,
+        })
+        .collect()
+}
+
+pub fn values(points: &[ContactPoint]) -> Vec<&str> {
+    points
+        .iter()
+        .map(|p| {
+            p.value
+                .as_deref()
+                .or(p.address_line1.as_deref())
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+pub fn primaries(points: &[ContactPoint]) -> Vec<&str> {
+    let flags = points.iter().map(|p| p.is_primary);
+    values(points)
+        .into_iter()
+        .zip(flags)
+        .filter_map(|(value, is_primary)| is_primary.then_some(value))
+        .collect()
+}
+
+pub fn text_doc(text: &str) -> RichTextDocument {
+    RichTextDocument(json!([
+        { "type": "paragraph", "content": [{ "type": "text", "text": text }] }
+    ]))
+}
+
+pub fn mention_doc(entity: &str, id: Id, label: &str) -> RichTextDocument {
+    RichTextDocument(json!([{ "type": "paragraph", "content": [
+        { "type": "text", "text": "Voir " },
+        { "type": "mention", "props": { "entity": entity, "id": id.to_string(), "label": label } }
+    ] }]))
+}
+
+pub fn invalid(field: &'static str, key: &'static str) -> CoreError {
+    CoreError::Validation { field, key }
+}
+
+pub const STALE: CoreError = CoreError::Conflict {
+    key: "conflict.stale",
+};
+pub const NO_POINT: CoreError = CoreError::NotFound {
+    entity: "contact_point",
+};

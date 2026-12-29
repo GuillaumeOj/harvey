@@ -1,6 +1,11 @@
 //! French company identifiers (SIREN, SIRET, VAT number): one normalisation and one set of rules for the firm profile
 //! and the companies. Each entity keeps its own error keys.
 
+/// The SIREN of La Poste, whose SIRETs have a rule of their own.
+const LA_POSTE: &str = "356000000";
+/// The SIRET of La Poste's head office, the one that follows Luhn.
+const LA_POSTE_HEAD_OFFICE: &str = "35600000000048";
+
 /// Identifiers: every whitespace character goes (ASCII, no-break, narrow no-break). Nothing left is `None`.
 pub(crate) fn compact(text: &str) -> Option<String> {
     let text: String = text.chars().filter(|c| !c.is_whitespace()).collect();
@@ -40,12 +45,12 @@ pub(crate) fn valid_siren(siren: &str) -> bool {
     all_digits(siren, 9) && luhn(siren)
 }
 
-/// 14 digits and Luhn; La Poste (SIREN `356000000`) fails Luhn: its digit sum is a multiple of 5 instead.
+/// 14 digits and Luhn. The SIRETs of La Poste have a digit sum that is a multiple of 5 instead, but for its head office.
 pub(crate) fn valid_siret(siret: &str) -> bool {
     if !all_digits(siret, 14) {
         return false;
     }
-    if siret.starts_with("356000000") {
+    if siret.starts_with(LA_POSTE) && siret != LA_POSTE_HEAD_OFFICE {
         let sum: u32 = siret.bytes().map(|b| u32::from(b - b'0')).sum();
         return sum.is_multiple_of(5);
     }
@@ -64,13 +69,12 @@ pub(crate) fn vat_siren(vat: &str) -> Option<&str> {
     (key == (12 + 3 * (siren_number % 97)) % 97).then_some(siren)
 }
 
-/// The format of a VAT number of another prefix than `FR`: `^[A-Z]{2}[A-Z0-9]{2,12}$`. The country is not checked
-/// against a list. An `FR` number needs [`vat_siren`] instead.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by the company rules (#55, task 2)")
-)]
-pub(crate) fn valid_vat_format(vat: &str) -> bool {
+/// A VAT number of any country: an `FR` one as in [`vat_siren`], another `^[A-Z]{2}[A-Z0-9]{2,12}$`. The country is not
+/// checked against a list.
+pub(crate) fn valid_vat(vat: &str) -> bool {
+    if vat.starts_with("FR") {
+        return vat_siren(vat).is_some();
+    }
     (4..=14).contains(&vat.len())
         && vat
             .bytes()
@@ -125,6 +129,8 @@ mod tests {
             "73282932000074",
             // La Poste: digit sum 15, Luhn fails.
             "35600000000001",
+            // Its head office: Luhn, digit sum 26.
+            "35600000000048",
         ] {
             assert!(valid_siret(ok), "{ok}");
         }
@@ -135,6 +141,8 @@ mod tests {
             "732829320000740",
             "7328293200007A",
             "35600000000002",
+            // Luhn, but not the head office.
+            "35600000000014",
             // A digit sum of 40 elsewhere than at La Poste is not enough.
             "73282932000013",
             "７３２８２９３２００００７４",
@@ -163,7 +171,7 @@ mod tests {
     }
 
     #[test]
-    fn other_vat_formats() {
+    fn vat_numbers_of_any_country() {
         for ok in [
             "DE123456789",
             "BE0123456789",
@@ -172,8 +180,9 @@ mod tests {
             "ATU12345678",
             "XI12",
             "ZZAB",
+            "FR44732829320",
         ] {
-            assert!(valid_vat_format(ok), "{ok}");
+            assert!(valid_vat(ok), "{ok}");
         }
         for bad in [
             "",
@@ -187,8 +196,10 @@ mod tests {
             "DE-123",
             "DEé12",
             "DE１２",
+            "FR45732829320",
+            "FR12",
         ] {
-            assert!(!valid_vat_format(bad), "{bad}");
+            assert!(!valid_vat(bad), "{bad}");
         }
     }
 }
