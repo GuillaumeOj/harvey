@@ -40,7 +40,7 @@ pub use self::platform::{
     CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FolderKind, Renamer,
     ResolvedBookmark,
 };
-pub use self::probe::{FolderProbe, PROBE_LIMIT};
+pub use self::probe::{FolderProbe, PROBE_LIMIT, WAKE_LIMIT};
 use self::write::Source;
 use crate::crypto::EncryptedBackup;
 use crate::key::KeyId;

@@ -10,11 +10,14 @@ use tokio::time::{Instant, timeout_at};
 /// How long a status waits for the folder.
 pub const PROBE_LIMIT: Duration = Duration::from_secs(5);
 
+/// How long a backup waits for it: a disk that sleeps takes several seconds to answer again.
+pub const WAKE_LIMIT: Duration = Duration::from_secs(30);
+
 /// Runs blocking checks of the backup folder one at a time, each on a thread of its own, and gives up on one that does
-/// not answer within [`PROBE_LIMIT`]. Clones share the same slot; the app needs one.
+/// not answer in time. Clones share the same slot; the app needs one.
 ///
-/// A system call on a dead network volume cannot be interrupted, so the thread stays. While it does, no other is
-/// started and every question is answered `None` at once.
+/// A system call on a dead network volume cannot be interrupted, so the thread stays. Once it has for [`PROBE_LIMIT`], no
+/// other is started and every new question is answered `None` at once.
 #[derive(Debug, Clone, Default)]
 pub struct FolderProbe {
     /// Held by the running check until it ends, even when nobody waits for it any more.
@@ -29,16 +32,25 @@ impl FolderProbe {
         Self::default()
     }
 
-    /// The answer of `check`, or `None` when it takes too long: the folder is unreachable. Waits for a check that is
-    /// already running, within the same limit. Needs a Tokio runtime with its timer.
+    /// [`run_within`](Self::run_within) [`PROBE_LIMIT`].
     pub async fn run<T: Send + 'static>(
         &self,
+        check: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<T> {
+        self.run_within(PROBE_LIMIT, check).await
+    }
+
+    /// The answer of `check`, or `None` when it takes longer than `limit`: the folder is unreachable. Waits for a check
+    /// that is already running, within the same limit. Needs a Tokio runtime with its timer.
+    pub async fn run_within<T: Send + 'static>(
+        &self,
+        limit: Duration,
         check: impl FnOnce() -> T + Send + 'static,
     ) -> Option<T> {
         if self.is_stuck() {
             return None;
         }
-        let deadline = Instant::now() + PROBE_LIMIT;
+        let deadline = Instant::now() + limit;
         let slot = timeout_at(deadline, Arc::clone(&self.slot).lock_owned())
             .await
             .ok()?;
@@ -123,6 +135,21 @@ mod tests {
         release.send(()).unwrap();
         assert_eq!(first.await.unwrap(), Some(true));
         assert_eq!(second.await.unwrap(), Some(2));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_disk_answers_a_longer_limit() {
+        let probe = FolderProbe::new();
+        let (release, blocked) = mpsc::channel::<()>();
+        let slow = probe.run_within(WAKE_LIMIT, move || blocked.recv().is_ok());
+        let wake = async {
+            tokio::time::sleep(PROBE_LIMIT * 2).await;
+            assert_eq!(probe.run(|| 2).await, None);
+            // On the real clock: the paused one would run out before the thread answers.
+            tokio::time::resume();
+            release.send(()).unwrap();
+        };
+        assert_eq!(tokio::join!(slow, wake).0, Some(true));
     }
 
     #[tokio::test(start_paused = true)]

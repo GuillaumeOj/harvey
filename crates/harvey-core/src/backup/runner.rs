@@ -3,12 +3,12 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use harvey_backup::{
     BackupFailure, BackupLog, BackupLogEntry, BackupOutcome as LoggedOutcome, BackupTrigger,
     Destination, DestinationError, DestinationPlatform, FolderHealth, FolderKind, FolderProbe,
-    ListedBackup, LiveDb, WrittenBackup,
+    ListedBackup, LiveDb, PROBE_LIMIT, WAKE_LIMIT, WrittenBackup,
 };
 use harvey_db::maintenance::read_state;
 use harvey_db::{DataDir, LocalDir, MaintenanceStatus};
@@ -22,7 +22,7 @@ use super::types::{
     BackupAttempt, BackupFile, BackupFolderInfo, BackupFolderState, BackupOutcome, BackupStatus,
     LiveDbIntegrity,
 };
-use crate::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BackupFolder};
+use crate::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BACKUP_KEY_REF, BackupFolder};
 use crate::{Actor, CoreError, Ctx};
 
 const NOT_SET: CoreError = CoreError::Validation {
@@ -365,7 +365,12 @@ impl Inner {
             // A damaged database is backed up all the same, if it can be copied.
             Err(e) => tracing::warn!(error = %e, "backup: database generation unknown"),
         }
-        let (destination, files) = self.open_folder(&folder).await?;
+        // A quit has no time to wait for a disk that sleeps.
+        let limit = match trigger {
+            BackupTrigger::Quit => PROBE_LIMIT,
+            BackupTrigger::Launch | BackupTrigger::Interval | BackupTrigger::Manual => WAKE_LIMIT,
+        };
+        let (destination, files) = self.open_folder(&folder, limit).await?;
         if trigger != BackupTrigger::Manual
             && let Some(id) = self.unchanged(ctx, facts.generation, &files).await
         {
@@ -396,11 +401,12 @@ impl Inner {
     async fn open_folder(
         &self,
         folder: &BackupFolder,
+        limit: Duration,
     ) -> Result<(Destination, Vec<ListedBackup>), BackupFailure> {
         let place = self.place();
         let (destination, files, moved) = self
             .probe
-            .run({
+            .run_within(limit, {
                 let folder = folder.clone();
                 move || {
                     let destination = place.resolve(&folder)?;
@@ -437,7 +443,7 @@ impl Inner {
         Ok(())
     }
 
-    /// The last change, if the last good backup has it too and is still among `files`.
+    /// The last change, if the last good backup has it too, opens with the active key, and is still among `files`.
     async fn unchanged(
         &self,
         ctx: &Ctx,
@@ -455,11 +461,18 @@ impl Inner {
             })
             .await
             .ok()?;
+        let active_key = self
+            .service
+            .settings()
+            .device_get(BACKUP_KEY_REF, self.service.now())
+            .await
+            .ok()??;
         let log = self.log();
         let last = log.entries().iter().rev().find(|entry| is_success(entry))?;
         let written = last.file.as_ref()?;
         (last.generation == Some(generation)
             && last.last_change_log_id == current
+            && written.key_id.to_string() == active_key
             && files.iter().any(|file| is_file(written, file)))
         .then_some(current)
     }

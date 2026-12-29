@@ -17,7 +17,7 @@ use harvey_backup::{
 };
 use harvey_core::backup::{
     BackupAttempt, BackupDownload, BackupFailure, BackupFile, BackupFolderKind, BackupFolderState,
-    BackupOutcome, BackupRunner, BackupStatus, KeyStoreError, LiveDbIntegrity,
+    BackupKey, BackupOutcome, BackupRunner, BackupStatus, KeyStoreError, LiveDbIntegrity,
 };
 use harvey_core::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BackupFolder};
 use harvey_core::{Actor, Clock, CoreError, Ctx, UtcInstant};
@@ -294,6 +294,17 @@ async fn a_restore_is_a_change_even_with_the_same_last_id() {
     assert_eq!(app.quit().await, OK);
     app.sql("UPDATE maintenance SET generation = generation + 1")
         .await;
+    assert_eq!(app.quit().await, OK);
+    assert_eq!(app.quit().await, SKIPPED);
+}
+
+#[tokio::test]
+async fn another_key_is_a_change() {
+    let app = App::with_folder().await;
+    assert_eq!(app.quit().await, OK);
+    let key = BackupKey::generate().recovery_key_display();
+    let imported = app.fx.svc.import_recovery_key(APP, key.expose()).await;
+    imported.unwrap();
     assert_eq!(app.quit().await, OK);
     assert_eq!(app.quit().await, SKIPPED);
 }
