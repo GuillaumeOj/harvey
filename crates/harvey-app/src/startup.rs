@@ -301,12 +301,11 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use harvey_core::Actor;
+    use harvey_core::backup::{FakeKeyStore, KeyStore, KeyStoreError};
     use harvey_db::{DataDir, DbError, LATEST_SCHEMA_VERSION, OpenStatus};
     use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
     use sqlx::{AssertSqlSafe, ConnectOptions};
-
-    use harvey_core::Actor;
-    use harvey_core::backup::{FakeKeyStore, KeyStore, KeyStoreError};
 
     use super::{LockError, Startup, boot, take_app_lock};
     use crate::error::AppError;

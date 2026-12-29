@@ -155,11 +155,10 @@ async fn confirm_saved(backup: &BackupService) -> Result<(), AppError> {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
-    use std::fs;
-    use std::io;
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex, Once};
+    use std::{fs, io};
 
     use harvey_core::SystemClock;
     use harvey_core::backup::{BackupKey, FakeKeyStore, KeyStore, KeyStoreError};
