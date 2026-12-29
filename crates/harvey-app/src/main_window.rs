@@ -1,5 +1,5 @@
 //! The main window (#47): closing it hides it, because Harvey keeps running in the menu bar (FR-151), and it comes
-//! back from the Dock, the menu bar icon or the app menu.
+//! back from the Dock, the menu bar icon, the app menu or a `harvey://` link.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -42,13 +42,13 @@ impl HideAfterFullscreen {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn ask(&self, now: Instant) {
+    pub(crate) fn ask(&self, now: Instant) {
         *self.asked() = Some(now);
     }
 
     /// Whether the window is still leaving full screen to be hidden. tao says « not full screen » as soon as it is asked
     /// to leave, so this is what tells a second close that the transition is under way.
-    fn pending(&self, now: Instant) -> bool {
+    pub(crate) fn pending(&self, now: Instant) -> bool {
         self.asked()
             .is_some_and(|at| now.saturating_duration_since(at) <= LEAVE_FULLSCREEN)
     }

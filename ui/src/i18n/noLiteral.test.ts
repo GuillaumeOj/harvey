@@ -1,9 +1,10 @@
 // @vitest-environment node
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { readFileSync } from "node:fs";
+import { relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { sourceFiles } from "@/test/sources";
 
 /**
  * No visible French (or English) literal outside the catalog (spec decision 10): JSX text with a letter, and string
@@ -13,14 +14,6 @@ import { describe, expect, it } from "vitest";
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const ATTRIBUTES = new Set(["aria-label", "title", "placeholder", "alt", "aria-description"]);
 const HAS_LETTER = /\p{L}/u;
-
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return sourceFiles(path);
-    return entry.name.endsWith(".tsx") && !entry.name.endsWith(".test.tsx") ? [path] : [];
-  });
-}
 
 /** The visible-literal findings of one source text, as `line: text`. */
 function findLiterals(fileName: string, text: string): string[] {
@@ -84,7 +77,7 @@ describe("findLiterals", () => {
 });
 
 describe("no visible literal outside the catalog", () => {
-  const files = sourceFiles(SRC).map((path) => [relative(SRC, path).split(sep).join("/"), path] as const);
+  const files = sourceFiles(SRC, /\.tsx$/).map((path) => [relative(SRC, path).split(sep).join("/"), path] as const);
 
   it("scans the component sources, the vendored ones included", () => {
     const names = files.map(([name]) => name);

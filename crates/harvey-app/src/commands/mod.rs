@@ -5,6 +5,7 @@ mod alias;
 mod app;
 mod dashboard;
 mod firm_profile;
+mod links;
 mod login_item;
 mod mention;
 mod names;
@@ -64,7 +65,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 onboarding::onboarding_dismiss_reminder,
                 login_item::login_item_status,
                 login_item::login_item_set,
-                login_item::login_item_open_settings
+                login_item::login_item_open_settings,
+                links::link_open,
+                links::navigation_take
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -72,7 +75,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 crate::events::MaintenanceChanged,
                 crate::events::SettingsNavigate,
                 crate::quit::QuitRequested,
-                crate::focus_fullscreen::FocusFullscreenChanged
+                crate::focus_fullscreen::FocusFullscreenChanged,
+                crate::navigator::NavigationRequested
             ]),
     )
 }
@@ -287,6 +291,21 @@ mod tests {
             "\"requires_approval\"",
             "\"unavailable\"",
             "{ kind: \"login_item_failed\" }",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_link_commands_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "linkOpen: ",
+            "navigationTake: ",
+            "export type NavigationTarget = ",
+            "export type HarveyEntity = ",
+            "export type NavigationRequested = null",
+            "navigationRequested: makeEvent<NavigationRequested, NavigationRequested>(\"navigation-requested\")",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

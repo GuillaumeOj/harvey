@@ -19,6 +19,7 @@ import { Field, useFieldControl } from "@/components/ui-kit/form/Field";
 import { mapAppErrorToForm, validationMessageKey } from "@/components/ui-kit/form/mapAppErrorToForm";
 import { blocksTyping, counterText } from "@/components/ui-kit/form/TextField";
 import { type MessageKey, t } from "@/i18n";
+import { ICON_14 } from "@/lib/controlClasses";
 import { appErrorOf, formatAppError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { useAnnounce } from "../context";
@@ -88,8 +89,6 @@ const WIDTH: Record<FirmField, string> = {
   siret: "w-56",
   vat_number: "w-56",
 };
-
-const ICON_14 = "size-[0.875rem] shrink-0";
 
 /** The settings group's title and card, shared with the section's loading skeleton. */
 export const GROUP_TITLE = "legende text-texte-secondaire uppercase";

@@ -77,3 +77,20 @@ fn editor_windows_disable_the_native_drag_drop_handler() {
         }
     }
 }
+
+/// Tauri itself builds a window declared without `create: false`, and it would have no navigation guard
+/// (`guarded_window`, see `window_guard.rs`).
+#[test]
+fn tauri_never_builds_a_window_itself() {
+    for (name, text) in CONFIGS {
+        let config: Value = serde_json::from_str(text).unwrap_or_else(|e| panic!("{name}: {e}"));
+        for window in windows(&config) {
+            assert_eq!(
+                window["create"],
+                Value::Bool(false),
+                "{name}: window {} needs `create: false`",
+                window["label"]
+            );
+        }
+    }
+}

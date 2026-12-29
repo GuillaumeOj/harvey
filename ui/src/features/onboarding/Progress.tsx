@@ -1,6 +1,7 @@
 import { CheckIcon, MinusIcon } from "lucide-react";
 import type { StepState } from "@/bindings";
 import { t } from "@/i18n";
+import { ICON_14 } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 
 export type ProgressState = StepState | "current";
@@ -11,7 +12,6 @@ export interface ProgressItem {
 }
 
 const CIRCLE = "inline-flex size-[1.5rem] shrink-0 items-center justify-center rounded-full etiquette";
-const ICON_14 = "size-[0.875rem]";
 
 const LOOK: Record<ProgressState, string> = {
   completed: "bg-marque-primaire-teinte text-marque-primaire",

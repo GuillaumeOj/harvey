@@ -143,6 +143,36 @@ ls -d ~/Library/WebKit/com.harvey* ~/Library/Caches/com.harvey* 2>/dev/null
 The command prints nothing when no WebKit data exists. If a folder does exist, it must hold no cache, cookie or
 `LocalStorage` files (`find ~/Library/WebKit/com.harvey* -type f`).
 
+## Check `harvey://` links by hand
+
+`bun run dev` has no bundle, so use a dev bundle, whose scheme is `harvey-dev`:
+
+```sh
+HARVEY_CHANNEL=dev scripts/release/build.sh
+open "dist/Harvey Dev.app"   # once, so macOS registers the scheme; finish the onboarding
+URL="harvey-dev://matter/0190a5c0-0000-7000-8000-00000000000a"
+```
+
+Run `open "$URL"` in each state. Each time, one main window comes to the front on the matter page (the id does not have to
+exist).
+
+1. The app is closed (⌘Q first).
+2. The app is open, behind another app.
+3. The main window is minimised.
+4. Only Réglages is open (open it with ⌘, then close the main window).
+
+Then the refusals. The app may come to the front, since macOS activates it, but the page must not change:
+
+```sh
+open "harvey-dev://matter/42"
+open "harvey-dev://invoice/0190a5c0-0000-7000-8000-00000000000a"
+open "$URL?x=1"
+```
+
+To see the log, quit the app and start it from a terminal with
+`"dist/Harvey Dev.app/Contents/MacOS/harvey-app"`, then open the URLs from another one. Each refusal prints `harvey_url.rejected` with
+a `reason`, and no part of the URL.
+
 ## Linux (CI)
 
 Tauri needs the WebKitGTK stack on Ubuntu runners (#21):

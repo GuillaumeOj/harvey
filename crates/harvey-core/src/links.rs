@@ -1,52 +1,87 @@
 //! The link allowlist, shared by the rich-text model (#49) and the opener (#48).
 //!
 //! A link is kept only when [`is_allowed_href`] accepts it: an absolute URL whose scheme is one of
-//! [`ALLOWED_LINK_SCHEMES`]. Relative links, `javascript:`, `data:`, `file:` and plain `http:` are refused. The
-//! `harvey:` grammar (`HarveyUrl`) is #48's: only the scheme is checked here.
+//! [`ALLOWED_LINK_SCHEMES`]. Relative links, `javascript:`, `data:`, `file:` and plain `http:` are refused. Only the
+//! scheme of a `harvey:` link is checked here, as stored documents rely on it: the strict grammar
+//! ([`HarveyUrl`](crate::harvey_url::HarveyUrl)) applies when the link is opened.
+
+use crate::harvey_url::HARVEY_SCHEME;
 
 /// The schemes a stored link may use, lower case.
-pub const ALLOWED_LINK_SCHEMES: [&str; 4] = ["https", "mailto", "tel", "harvey"];
+pub const ALLOWED_LINK_SCHEMES: [&str; 4] = ["https", "mailto", "tel", HARVEY_SCHEME];
 
 /// The longest href kept, in bytes.
 pub const MAX_HREF_BYTES: usize = 2048;
 
-/// Whether `href` may be stored and opened.
+/// The scheme of an accepted href: one per [`ALLOWED_LINK_SCHEMES`] entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkScheme {
+    /// `https:`
+    Https,
+    /// `mailto:`
+    Mailto,
+    /// `tel:`
+    Tel,
+    /// `harvey:`
+    Harvey,
+}
+
+/// Why [`check_href`] refused an href. Holds no input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkRejected {
+    /// No scheme, or one that is not in [`ALLOWED_LINK_SCHEMES`].
+    SchemeNotAllowed,
+    /// An allowed scheme, but the rest of the link is not.
+    Invalid,
+}
+
+/// Whether `href` may be stored and opened, and with which scheme.
 ///
-/// Rules: at most [`MAX_HREF_BYTES`] bytes; no control character, whitespace or backslash anywhere (so ` javascript:` and
-/// `java\tscript:` are refused, not trimmed); an RFC 3986 scheme (`ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )`)
-/// followed by `:`, compared case-insensitively with [`ALLOWED_LINK_SCHEMES`]; `https` must be followed by `//` and a
-/// non-empty host.
-pub fn is_allowed_href(href: &str) -> bool {
-    if href.is_empty() || href.len() > MAX_HREF_BYTES {
-        return false;
-    }
+/// Rules: an RFC 3986 scheme followed by `:`, compared case-insensitively with [`ALLOWED_LINK_SCHEMES`]; at most
+/// [`MAX_HREF_BYTES`] bytes; no control character, whitespace or backslash anywhere (so ` javascript:` and
+/// `java\tscript:` are refused, not trimmed); `https` must be followed by `//` and a non-empty host, the other schemes
+/// by something.
+///
+/// # Errors
+///
+/// [`LinkRejected::SchemeNotAllowed`] for a missing or unknown scheme, whatever else is wrong with the text,
+/// [`LinkRejected::Invalid`] otherwise.
+pub fn check_href(href: &str) -> Result<LinkScheme, LinkRejected> {
+    let (scheme, rest) = href.split_once(':').ok_or(LinkRejected::SchemeNotAllowed)?;
+    // In the order of the list: a name added without its variant is left out by `zip`, so refused.
+    let (_, scheme) = ALLOWED_LINK_SCHEMES
+        .into_iter()
+        .zip([
+            LinkScheme::Https,
+            LinkScheme::Mailto,
+            LinkScheme::Tel,
+            LinkScheme::Harvey,
+        ])
+        .find(|(name, _)| name.eq_ignore_ascii_case(scheme))
+        .ok_or(LinkRejected::SchemeNotAllowed)?;
     // A backslash is not a URL character, and browsers read it as `/` in an `https` URL: `https://evil.test\@good.test`
     // has the host `good.test` for RFC 3986 and `evil.test` for a browser.
-    if href
-        .chars()
-        .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+    if href.len() > MAX_HREF_BYTES
+        || href
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
     {
-        return false;
+        return Err(LinkRejected::Invalid);
     }
-    let Some((scheme, rest)) = href.split_once(':') else {
-        return false;
+    let well_formed = match scheme {
+        LinkScheme::Https => rest.strip_prefix("//").is_some_and(has_host),
+        LinkScheme::Mailto | LinkScheme::Tel | LinkScheme::Harvey => !rest.is_empty(),
     };
-    let mut chars = scheme.chars();
-    let valid_scheme = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
-    if !valid_scheme {
-        return false;
+    if well_formed {
+        Ok(scheme)
+    } else {
+        Err(LinkRejected::Invalid)
     }
-    let Some(allowed) = ALLOWED_LINK_SCHEMES
-        .iter()
-        .find(|s| s.eq_ignore_ascii_case(scheme))
-    else {
-        return false;
-    };
-    match *allowed {
-        "https" => rest.strip_prefix("//").is_some_and(has_host),
-        _ => !rest.is_empty(),
-    }
+}
+
+/// Whether `href` may be stored and opened: [`check_href`] without the reason.
+pub fn is_allowed_href(href: &str) -> bool {
+    check_href(href).is_ok()
 }
 
 /// The authority (up to the first `/`, `?` or `#`) has a non-empty host once userinfo and port are removed.
@@ -66,7 +101,64 @@ fn has_host(after_slashes: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_HREF_BYTES, is_allowed_href};
+    use super::{
+        ALLOWED_LINK_SCHEMES, LinkRejected, LinkScheme, MAX_HREF_BYTES, check_href, is_allowed_href,
+    };
+
+    #[test]
+    fn each_allowed_scheme_has_its_variant() {
+        let found: Vec<&str> = ALLOWED_LINK_SCHEMES
+            .iter()
+            .map(|name| {
+                let scheme = check_href(&format!("{name}://exemple.test")).expect("allowed");
+                match scheme {
+                    LinkScheme::Https => "https",
+                    LinkScheme::Mailto => "mailto",
+                    LinkScheme::Tel => "tel",
+                    LinkScheme::Harvey => "harvey",
+                }
+            })
+            .collect();
+        assert_eq!(found, ALLOWED_LINK_SCHEMES);
+    }
+
+    #[test]
+    fn says_why_a_link_is_refused() {
+        let long = format!("https://exemple.test/{}", "a".repeat(MAX_HREF_BYTES));
+        let long_http = format!("http://exemple.test/{}", "a".repeat(MAX_HREF_BYTES));
+        for href in [
+            "",
+            "exemple.test",
+            ":x",
+            "http://exemple.test",
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            " https://exemple.test",
+            "java\tscript:alert(1)",
+            "http://exemple.test/ a",
+            long_http.as_str(),
+        ] {
+            assert_eq!(
+                check_href(href),
+                Err(LinkRejected::SchemeNotAllowed),
+                "{href:?}"
+            );
+        }
+        for href in [
+            "https:",
+            "https://",
+            "https:exemple.test",
+            "https://exemple.test/ a",
+            "https://exemple.test\\@evil.test/",
+            "mailto:",
+            "TEL:",
+            "harvey://matter/\n",
+            long.as_str(),
+        ] {
+            assert_eq!(check_href(href), Err(LinkRejected::Invalid), "{href:?}");
+        }
+        assert_eq!(check_href("HTTPS://exemple.test"), Ok(LinkScheme::Https));
+    }
 
     #[test]
     fn accepts_the_allowed_schemes() {

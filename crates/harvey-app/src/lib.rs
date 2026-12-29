@@ -21,10 +21,12 @@ pub mod error;
 pub mod events;
 pub mod filevault;
 pub mod focus_fullscreen;
+pub mod link_opener;
 pub mod login_item;
 pub mod main_window;
 pub mod menu;
 pub mod navigation;
+pub mod navigator;
 pub mod on_quit;
 pub mod quit;
 pub mod settings_window;
@@ -87,12 +89,15 @@ pub fn run() {
     builder
         .invoke_handler(specta.invoke_handler())
         .manage(startup)
+        // Not in `setup`: macOS can deliver a `harvey://` URL before it.
+        .manage(quit::QuitHold::default())
+        .manage(on_quit::OnQuitHooks::default())
+        .manage(main_window::HideAfterFullscreen::default())
+        .manage(focus_fullscreen::FocusFullscreen::default())
+        .manage(navigator::Navigator::default())
+        .manage(link_opener::platform())
         .setup(move |app| {
             specta.mount_events(app);
-            app.manage(quit::QuitHold::default());
-            app.manage(on_quit::OnQuitHooks::default());
-            app.manage(main_window::HideAfterFullscreen::default());
-            app.manage(focus_fullscreen::FocusFullscreen::default());
             app.manage(login_item::LoginItems::system(&app.config().identifier));
             quit::install_terminate_handler(app.handle());
             menu::install(app.handle())?;
@@ -105,6 +110,7 @@ pub fn run() {
             }
             // At once: migrations may take a while, the UI shows a loading state until `app_ready` answers.
             create_main_window(app.handle())?;
+            app.state::<navigator::Navigator>().set_ready();
             Ok(())
         })
         .build(context)
@@ -122,6 +128,11 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
         }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => main_window::show_main_window(app),
+        // May come before `setup`.
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => {
+            navigator::open_urls(app, urls.iter().map(tauri::Url::as_str));
+        }
         _ => {}
     }
 }
