@@ -185,13 +185,13 @@ enum WholeQuery<'a> {
     Identifier(&'a str),
 }
 
-/// Whether `term` is in the SIREN or the SIRET: two conditions joined by `OR`.
+/// Whether `term` is in the SIREN or the SIRET.
 fn push_identifier_match(sql: &mut QueryBuilder<Sqlite>, term: &str) {
-    sql.push("instr(co.siren, ")
+    sql.push("(instr(co.siren, ")
         .push_bind(term.to_owned())
         .push(") > 0 OR instr(co.siret, ")
         .push_bind(term.to_owned())
-        .push(") > 0");
+        .push(") > 0)");
 }
 
 /// The `WHERE` clause of `query`. Every term is searched with `instr`, so no character of theirs is special.

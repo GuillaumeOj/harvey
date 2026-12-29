@@ -103,7 +103,7 @@ pub(super) fn push_point_match(
 }
 
 /// The list column `kind`: the value of the primary point of that kind, else of the first.
-pub(super) fn point_column(owner: &str, kind: &str) -> String {
+pub(super) fn point_column(owner: &'static str, kind: &'static str) -> String {
     format!(
         "(SELECT c.value FROM contact_point AS c WHERE {owner} AND +c.kind = '{kind}' \
          ORDER BY c.is_primary DESC, c.position, c.id LIMIT 1) AS {kind}"
