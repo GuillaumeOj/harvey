@@ -55,7 +55,7 @@ pub use destination::MacPlatform;
 pub use destination::{
     BackupName, BackupNameInvalid, COORDINATION_LIMIT, CoordinatedWrite, CoordinationError,
     Destination, DestinationError, DestinationPlatform, DownloadState, FolderHealth, FolderKind,
-    FolderProbe, ListedBackup, PROBE_LIMIT, Renamer, ResolvedBookmark, WrittenBackup,
+    FolderProbe, ListedBackup, PROBE_LIMIT, Renamer, ResolvedBookmark, WAKE_LIMIT, WrittenBackup,
 };
 pub use error::{BackupError, DecryptFailure};
 #[cfg(any(

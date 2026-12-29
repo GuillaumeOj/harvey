@@ -2051,6 +2051,7 @@ dependencies = [
  "harvey-calendar",
  "harvey-core",
  "harvey-db",
+ "jiff 1.0.3",
  "proptest",
  "pulldown-cmark",
  "serde",

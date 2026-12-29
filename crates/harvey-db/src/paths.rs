@@ -297,6 +297,14 @@ fn normalize(p: &Path) -> PathBuf {
     out
 }
 
+/// The folder that Finder shows as iCloud Drive. It need not exist.
+#[must_use]
+pub fn icloud_drive_root(home: &Path) -> PathBuf {
+    home.join("Library")
+        .join("Mobile Documents")
+        .join("com~apple~CloudDocs")
+}
+
 /// Whether `path` is where macOS keeps the iCloud Drive of `home`, or under it, also through a link. It need not exist.
 #[must_use]
 pub fn is_in_icloud_drive(path: &Path, home: &Path) -> bool {
@@ -495,6 +503,8 @@ mod tests {
 
     #[test]
     fn icloud_lexical() {
+        let home = Path::new("/Users/test");
+        assert!(is_in_icloud_drive(&icloud_drive_root(home), home));
         let md = "/Users/test/Library/Mobile Documents";
         for p in [
             md.to_owned(),

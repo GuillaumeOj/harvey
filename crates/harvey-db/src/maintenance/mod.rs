@@ -19,7 +19,7 @@
 use std::fs::{File, TryLockError};
 use std::io::ErrorKind;
 
-use sqlx::{Row as _, SqliteExecutor};
+use sqlx::{Row as _, SqliteConnection, SqliteExecutor};
 
 use crate::error::DbError;
 use crate::paths::DataDir;
@@ -93,6 +93,14 @@ pub(crate) struct Row {
     pub generation: Generation,
 }
 
+impl Row {
+    /// What a missing row stands for: the holder inserts it again.
+    const NEVER_RUN: Self = Self {
+        status: MaintenanceStatus::Idle,
+        generation: Generation(0),
+    };
+}
+
 /// Reads the row in one query; `None` when it is missing.
 pub(crate) async fn read_row<'e>(conn: impl SqliteExecutor<'e>) -> Result<Option<Row>, DbError> {
     let Some(row) = sqlx::query("SELECT state, generation FROM maintenance WHERE id = 1")
@@ -106,6 +114,15 @@ pub(crate) async fn read_row<'e>(conn: impl SqliteExecutor<'e>) -> Result<Option
         status: MaintenanceStatus::from_state(&state)?,
         generation: Generation(row.try_get(1)?),
     }))
+}
+
+/// The row as `conn` sees it: what runs, and the generation. A missing row is idle at generation 0. It says nothing about
+/// the lock, and never reconnects: to run operations, use [`ManagedDb`].
+pub async fn read_state(
+    conn: &mut SqliteConnection,
+) -> Result<(MaintenanceStatus, Generation), DbError> {
+    let row = read_row(conn).await?.unwrap_or(Row::NEVER_RUN);
+    Ok((row.status, row.generation))
 }
 
 /// Opens the lock file for the holder, creating it (`0600`) if missing. `O_CLOEXEC` is std's default on Unix, so the

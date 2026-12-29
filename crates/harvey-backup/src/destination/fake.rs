@@ -14,7 +14,7 @@ use super::platform::{
 };
 
 /// Says yes to everything until told otherwise: coordination is a direct call, a bookmark is the path itself, the space
-/// is unknown, folders are [`FolderKind::Local`] and files [`DownloadState::Local`].
+/// is unknown, folders are [`FolderKind::Local`], files [`DownloadState::Local`], and there is no iCloud Drive.
 #[derive(Default)]
 pub struct FakePlatform(Mutex<State>);
 
@@ -25,6 +25,7 @@ struct State {
     stale: bool,
     available_space: Option<u64>,
     kind: Option<FolderKind>,
+    icloud_drive: Option<PathBuf>,
     downloads: BTreeMap<OsString, DownloadState>,
 }
 
@@ -55,6 +56,11 @@ impl FakePlatform {
 
     pub fn set_folder_kind(&self, kind: FolderKind) {
         self.lock().kind = Some(kind);
+    }
+
+    /// Makes `root` the root of iCloud Drive. The kinds of folders do not change.
+    pub fn set_icloud_drive(&self, root: impl Into<PathBuf>) {
+        self.lock().icloud_drive = Some(root.into());
     }
 
     /// The state of every file named `file_name`, in any folder.
@@ -116,6 +122,10 @@ impl DestinationPlatform for FakePlatform {
 
     fn folder_kind(&self, _folder: &Path) -> FolderKind {
         self.lock().kind.unwrap_or(FolderKind::Local)
+    }
+
+    fn icloud_drive(&self) -> Option<PathBuf> {
+        self.lock().icloud_drive.clone()
     }
 
     fn download_state(&self, file: &Path) -> DownloadState {

@@ -7,7 +7,8 @@ use std::io::{Cursor, Write};
 use std::sync::{Arc, Mutex};
 
 use backup_common::{APP, Fixture, REFUSALS};
-use harvey_core::backup::BackupKey;
+use harvey_core::backup::{BackupKey, FakePlatform};
+use harvey_core::settings::BACKUP_FOLDER;
 use harvey_core::{Actor, CoreError, Ctx};
 use harvey_db::LATEST_SCHEMA_VERSION;
 use tracing_subscriber::fmt::MakeWriter;
@@ -30,6 +31,43 @@ impl<'a> MakeWriter<'a> for Logs {
     fn make_writer(&'a self) -> Self {
         self.clone()
     }
+}
+
+/// What [`BackupRunner`](harvey_core::backup::BackupRunner) and its answers print, working and failing.
+async fn backups_to_a_folder(fx: &Fixture, ctx: &Ctx) -> Vec<String> {
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let runner = fx.runner(Arc::new(FakePlatform::new()), {
+        let events = Arc::clone(&events);
+        move |outcome| events.lock().unwrap().push(outcome)
+    });
+    let folder = fx.folder("Dossier secret");
+    let mut printed = vec![format!("{runner:?}")];
+    runner.choose_folder(APP, &folder).await.unwrap();
+    for step in 0..3 {
+        match step {
+            0 => {}
+            1 => std::fs::write(
+                folder.join("Harvey-20250101-000000.harvey-backup"),
+                "foreign",
+            )
+            .unwrap(),
+            _ => std::fs::remove_dir_all(&folder).unwrap(),
+        }
+        printed.push(format!(
+            "{:?} {:?} {:?} {:?}",
+            runner.back_up_now(ctx).await,
+            runner.back_up_on_quit(ctx).await,
+            runner.status(ctx).await,
+            runner.list(APP).await,
+        ));
+    }
+    let refused = runner.choose_folder(APP, folder).await.unwrap_err();
+    let inside = runner.choose_folder(APP, fx.dir.tmp_dir()).await;
+    printed.push(format!("{refused} {refused:?} {inside:?}"));
+    let setting = fx.settings.get(ctx, BACKUP_FOLDER).await;
+    printed.push(format!("{setting:?} {:?}", events.lock().unwrap()));
+    assert_eq!(events.lock().unwrap().len(), 6);
+    printed
 }
 
 #[tokio::test]
@@ -86,6 +124,7 @@ async fn nothing_secret_is_printed() {
     drop((backup, opened));
     let ctx = Ctx::new(Arc::new(db), Arc::new(fx.clock.clone()), APP);
     printed.push(format!("{ctx:?}"));
+    printed.extend(backups_to_a_folder(&fx, &ctx).await);
     ctx.db().close().await;
     // No temp file can be made any more, then no database either.
     std::fs::remove_dir_all(fx.dir.tmp_dir()).unwrap();
@@ -100,6 +139,7 @@ async fn nothing_secret_is_printed() {
     let logs = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
     assert!(logs.contains("backup key unavailable"));
     assert!(logs.contains("backup i/o error"));
+    assert!(logs.contains("backup attempt finished"));
     printed.push(logs);
 
     let secret = &identity.expose()["AGE-SECRET-KEY-1".len()..];
@@ -112,6 +152,9 @@ async fn nothing_secret_is_printed() {
         root,
         ".tmp",
         "harvey.sqlite",
+        "Dossier",
+        ".harvey-backup",
+        ".partial",
     ];
     for text in &printed {
         for (i, f) in forbidden.iter().enumerate() {

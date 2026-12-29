@@ -40,7 +40,7 @@ pub use self::platform::{
     CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FolderKind, Renamer,
     ResolvedBookmark,
 };
-pub use self::probe::{FolderProbe, PROBE_LIMIT};
+pub use self::probe::{FolderProbe, PROBE_LIMIT, WAKE_LIMIT};
 use self::write::Source;
 use crate::crypto::EncryptedBackup;
 use crate::key::KeyId;
@@ -48,6 +48,9 @@ use crate::sys::is_folder_usable;
 
 /// How long a backup waits for the other programs that use the folder, iCloud included.
 pub const COORDINATION_LIMIT: Duration = Duration::from_secs(60);
+
+/// Where the backups go when the user chooses iCloud Drive itself.
+const ICLOUD_SUBFOLDER: &str = "Harvey Backups";
 
 /// Why a folder is refused, or a backup is not in it. Fixed kinds only (NFR-02).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -129,6 +132,9 @@ impl Destination {
     /// The folder that the user just chose. A test file is created there and deleted, which also brings up the system's
     /// access prompt while the user is there to answer it.
     ///
+    /// The root of iCloud Drive means its subfolder `Harvey Backups`, which is created if it is missing. Any other folder
+    /// is taken as it is.
+    ///
     /// # Errors
     ///
     /// [`DestinationError::FolderInContainer`], [`DestinationError::FolderInTrash`],
@@ -139,8 +145,17 @@ impl Destination {
         local_dir: &LocalDir,
         platform: Arc<dyn DestinationPlatform>,
     ) -> Result<Self, DestinationError> {
-        let folder = folder.into();
+        let mut folder = folder.into();
+        let is_icloud_root = platform
+            .icloud_drive()
+            .is_some_and(|root| is_same_folder(&folder, &root));
+        if is_icloud_root {
+            folder.push(ICLOUD_SUBFOLDER);
+        }
         check_place(&folder, data_dir, local_dir)?;
+        if is_icloud_root {
+            fs::create_dir_all(&folder).map_err(|_| DestinationError::FolderNotWritable)?;
+        }
         write_test_file(&folder).map_err(|_| DestinationError::FolderNotWritable)?;
         Ok(Self {
             folder,
@@ -313,6 +328,13 @@ fn check_place(
         return Err(DestinationError::FolderInTrash);
     }
     Ok(())
+}
+
+/// Also through a link.
+fn is_same_folder(a: &Path, b: &Path) -> bool {
+    a == b
+        || a.canonicalize()
+            .is_ok_and(|a| b.canonicalize().is_ok_and(|b| a == b))
 }
 
 /// Also through a link.

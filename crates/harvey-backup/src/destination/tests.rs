@@ -379,6 +379,10 @@ impl DestinationPlatform for Odd {
         FolderKind::External
     }
 
+    fn icloud_drive(&self) -> Option<PathBuf> {
+        None
+    }
+
     fn download_state(&self, _: &Path) -> DownloadState {
         DownloadState::Local
     }
@@ -437,6 +441,35 @@ fn a_folder_is_chosen() {
     let missing = fx.choose(fx.path("missing")).unwrap_err();
     assert_eq!(missing, DestinationError::FolderNotWritable);
     assert!(!fx.path("missing").exists());
+}
+
+#[test]
+fn icloud_drive_itself_means_its_subfolder() {
+    let fx = Fixture::new();
+    let root = fx.path("CloudDocs");
+    let subfolder = root.join("Harvey Backups");
+    fs::create_dir(&root).unwrap();
+    symlink(&root, fx.path("link")).unwrap();
+    fx.platform.set_icloud_drive(&root);
+    // Created the first time, then found, also through a link.
+    for _ in 0..2 {
+        assert_eq!(fx.choose(root.clone()).unwrap().path(), subfolder);
+        assert_eq!(entries(&root), ["Harvey Backups"]);
+        assert!(entries(&subfolder).is_empty());
+    }
+    let through_link = fx.choose(fx.path("link")).unwrap();
+    assert_eq!(through_link.path(), fx.path("link/Harvey Backups"));
+
+    // Another folder there is taken as it is.
+    fs::create_dir(root.join("Mine")).unwrap();
+    let mine = fx.choose(root.join("Mine")).unwrap();
+    assert_eq!(mine.path(), root.join("Mine"));
+
+    // Something else has the name.
+    fs::remove_dir(&subfolder).unwrap();
+    fs::write(&subfolder, "a file").unwrap();
+    let refused = fx.choose(root).unwrap_err();
+    assert_eq!(refused, DestinationError::FolderNotWritable);
 }
 
 #[test]

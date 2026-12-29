@@ -238,7 +238,17 @@ impl SettingsService {
         now: UtcInstant,
     ) -> Result<(), CoreError> {
         let mut cache = self.cache.lock().await;
-        let values = load_cached(&mut cache, self.device.as_ref(), now)?;
+        self.write_cached(&mut cache, entry, new, now)
+    }
+
+    fn write_cached(
+        &self,
+        cache: &mut Option<Map<String, Value>>,
+        entry: &dyn ErasedSetting,
+        new: Value,
+        now: UtcInstant,
+    ) -> Result<(), CoreError> {
+        let values = load_cached(cache, self.device.as_ref(), now)?;
         if effective(entry, values.get(entry.key()).cloned())? == new {
             return Ok(());
         }
@@ -284,6 +294,31 @@ impl SettingsService {
         setting.check(value)?;
         self.write_device(&setting, setting.encode(value)?, now)
             .await
+    }
+
+    /// [`device_set`](Self::device_set), unless the value in effect is no longer `old`: it then changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`device_set`](Self::device_set).
+    #[cfg(feature = "backup")]
+    pub(crate) async fn device_replace<T: SettingValue>(
+        &self,
+        setting: Setting<T>,
+        old: &T,
+        new: &T,
+        now: UtcInstant,
+    ) -> Result<(), CoreError> {
+        debug_assert_eq!(setting.scope, Scope::Device, "{}", setting.key);
+        setting.check(new)?;
+        let mut cache = self.cache.lock().await;
+        let stored = load_cached(&mut cache, self.device.as_ref(), now)?
+            .get(setting.key)
+            .cloned();
+        if effective(&setting, stored)? != setting.encode(old)? {
+            return Ok(());
+        }
+        self.write_cached(&mut cache, &setting, setting.encode(new)?, now)
     }
 
     /// The device value of `key`, loading the values on first use.
