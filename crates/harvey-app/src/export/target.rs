@@ -1,4 +1,5 @@
-//! The export on disk: written next to its final name as `<name>.partial`, renamed once complete.
+//! The export on disk: written next to its final name as `<name>.partial`, renamed once complete. A name too long for
+//! that suffix is shortened in the partial only.
 
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
@@ -13,10 +14,13 @@ use super::picker::Destination;
 /// How many names are tried (`-2`, `-3`, …) before giving up.
 const MAX_NAMES: u32 = 1000;
 
+/// A name of this many bytes is accepted by the usual file systems. APFS counts characters, so it takes longer ones.
+const NAME_MAX: usize = 255;
+
 /// Writes an export to a [`Destination`].
 ///
 /// JSON: the final name is the one the user picked. A file that the panel asked to replace stays untouched until the new
-/// one is complete. CSV: a new folder. Nothing else is ever replaced: `-2`, `-3`, … is appended when the name is taken.
+/// one is complete. CSV: a new folder. Nothing else is ever replaced: `-2`, `-3`, … is added when the name is taken.
 /// An existing `.partial` (left by a crash) is never written to.
 pub struct DiskTarget {
     destination: Destination,
@@ -42,10 +46,36 @@ impl DiskTarget {
         self.destination.folder.join(name)
     }
 
-    /// The first of `x`, `x-2`, `x-3`, … that `attempt` accepts: it answers `AlreadyExists` for a name that is taken.
-    fn first_free<T>(&self, attempt: impl Fn(&str) -> io::Result<T>) -> io::Result<T> {
+    /// The `n`th final path, when nothing has it: `AlreadyExists` otherwise. The first name is the picked one; a
+    /// numbered one that the file system finds too long loses the end of its stem.
+    fn free_final_path(&self, n: u32) -> io::Result<PathBuf> {
+        let (stem, suffix) = numbered(&self.destination.name, n);
+        let mut stem = stem.to_owned();
+        loop {
+            let path = self.path(&format!("{stem}{suffix}"));
+            match refuse_existing(&path) {
+                Err(e)
+                    if e.kind() == ErrorKind::InvalidFilename && n > 1 && stem.pop().is_some() => {}
+                result => return result.map(|()| path),
+            }
+        }
+    }
+
+    /// The `n`th partial path. Its name is at most [`NAME_MAX`] bytes, whatever the length of the picked one.
+    fn partial_path(&self, n: u32) -> PathBuf {
+        let (stem, suffix) = numbered(&self.destination.name, n);
+        let suffix = format!("{suffix}.partial");
+        let mut end = stem.len().min(NAME_MAX.saturating_sub(suffix.len()));
+        while !stem.is_char_boundary(end) {
+            end -= 1;
+        }
+        self.path(&format!("{}{suffix}", &stem[..end]))
+    }
+
+    /// The first `n` that `attempt` accepts: it answers `AlreadyExists` for a name that is taken.
+    fn first_free<T>(&self, attempt: impl Fn(u32) -> io::Result<T>) -> io::Result<T> {
         for n in 1..=MAX_NAMES {
-            match attempt(&numbered(&self.destination.name, n)) {
+            match attempt(n) {
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
                 result => return result,
             }
@@ -55,8 +85,8 @@ impl DiskTarget {
 
     /// The partial JSON file.
     fn create_file(&mut self) -> io::Result<()> {
-        let (path, file) = self.first_free(|name| {
-            let path = self.path(&partial(name));
+        let (path, file) = self.first_free(|n| {
+            let path = self.partial_path(n);
             new_file(&path).map(|file| (path, file))
         })?;
         self.partial = Some(path);
@@ -66,9 +96,9 @@ impl DiskTarget {
 
     /// The partial CSV folder, at the first name that is free with and without `.partial`.
     fn create_folder(&self) -> io::Result<PathBuf> {
-        self.first_free(|name| {
-            refuse_existing(&self.path(name))?;
-            let path = self.path(&partial(name));
+        self.first_free(|n| {
+            self.free_final_path(n)?;
+            let path = self.partial_path(n);
             DirBuilder::new().mode(0o700).create(&path)?;
             Ok(path)
         })
@@ -82,9 +112,8 @@ impl DiskTarget {
             return Ok(path);
         }
         // The name was free when it was picked, or when the export started: look again.
-        self.first_free(|name| {
-            let path = self.path(name);
-            refuse_existing(&path)?;
+        self.first_free(|n| {
+            let path = self.free_final_path(n)?;
             fs::rename(partial, &path)?;
             Ok(path)
         })
@@ -120,11 +149,14 @@ impl ExportTarget for DiskTarget {
             for entry in fs::read_dir(partial)? {
                 sync(&entry?.path())?;
             }
+            sync_folder(partial);
         } else {
             sync(partial)?;
         }
         self.written = Some(self.publish(partial)?);
         self.partial = None;
+        // So that the new name is on the disk too.
+        sync_folder(&self.destination.folder);
         Ok(())
     }
 
@@ -220,25 +252,33 @@ fn sync(path: &Path) -> io::Result<()> {
     }
 }
 
+/// [`sync`] for the list of names in a folder. Best effort: the files are already flushed.
+fn sync_folder(path: &Path) {
+    if let Err(e) = sync(path) {
+        tracing::warn!(kind = ?e.kind(), "export.folder_not_synced");
+    }
+}
+
 fn unsupported(e: &io::Error) -> bool {
     e.raw_os_error().is_some_and(|code| {
         [libc::ENOTSUP, libc::EOPNOTSUPP, libc::ENOTTY, libc::EINVAL].contains(&code)
     })
 }
 
-fn partial(name: &str) -> String {
-    format!("{name}.partial")
-}
-
-/// `name` for `n` = 1, else `-n` before the `.json` extension or at the end.
-fn numbered(name: &str, n: u32) -> String {
-    if n == 1 {
-        return name.to_owned();
-    }
-    match name.strip_suffix(".json") {
-        Some(stem) => format!("{stem}-{n}.json"),
-        None => format!("{name}-{n}"),
-    }
+/// The `n`th variant of `name`, as a stem and what follows it: `-n` (for `n` over 1), then the `.json` extension of
+/// `name`, whatever its case, when it has one.
+fn numbered(name: &str, n: u32) -> (&str, String) {
+    let cut = name.len().saturating_sub(".json".len());
+    let (stem, extension) = match name.split_at_checked(cut) {
+        Some((stem, extension)) if extension.eq_ignore_ascii_case(".json") => (stem, extension),
+        _ => (name, ""),
+    };
+    let number = if n == 1 {
+        String::new()
+    } else {
+        format!("-{n}")
+    };
+    (stem, format!("{number}{extension}"))
 }
 
 #[cfg(test)]
@@ -476,6 +516,155 @@ mod tests {
             t.destination.folder = tmp.path().join("absent");
             assert_eq!(t.create(&file).unwrap_err().kind(), ErrorKind::NotFound);
         }
+    }
+
+    fn json_named(tmp: &TempDir, name: &str) -> DiskTarget {
+        let mut t = target(tmp, ExportFormat::Json);
+        t.destination.name = name.into();
+        t.destination.replace = false;
+        t
+    }
+
+    fn export(t: &mut DiskTarget) -> PathBuf {
+        t.create(&ExportFile::Json).unwrap();
+        t.commit().unwrap();
+        t.written.clone().unwrap()
+    }
+
+    /// A `.json` name of `bytes` bytes, made of `unit`, padded with `x`.
+    fn long_name(unit: &str, bytes: usize) -> String {
+        let room = bytes - ".json".len();
+        let stem = unit.repeat(room / unit.len());
+        format!("{stem}{}.json", "x".repeat(room % unit.len()))
+    }
+
+    #[test]
+    fn a_long_name_is_shortened_in_the_partial_only() {
+        // `é` is two bytes, so some cuts fall inside one.
+        for unit in ["a", "é"] {
+            for bytes in [NAME_MAX - ".partial".len() + 1, NAME_MAX - 1, NAME_MAX] {
+                let tmp = tempfile::tempdir().unwrap();
+                let name = long_name(unit, bytes);
+                assert_eq!(name.len(), bytes);
+                let mut t = json_named(&tmp, &name);
+                t.create(&ExportFile::Json).unwrap();
+                let partials = names(tmp.path());
+                assert!(partials[0].ends_with(".json.partial"), "{unit} {bytes}");
+                assert!(partials[0].len() <= NAME_MAX);
+                assert!(partials[0].len() >= NAME_MAX - 1);
+                t.commit().unwrap();
+                assert_eq!(names(tmp.path()), [name]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_number_shortens_a_long_name() {
+        for unit in ["a", "é"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let name = long_name(unit, NAME_MAX);
+            fs::write(tmp.path().join(&name), "other").unwrap();
+            let written = export(&mut json_named(&tmp, &name));
+            let second = written.file_name().unwrap().to_str().unwrap();
+            assert!(second.ends_with("-2.json"), "{second}");
+            assert!(second.len() <= NAME_MAX || cfg!(target_os = "macos"));
+            assert_eq!(fs::read(tmp.path().join(&name)).unwrap(), b"other");
+            assert_eq!(names(tmp.path()).len(), 2);
+        }
+    }
+
+    #[test]
+    fn a_name_over_the_limit_fails_and_leaves_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut t = json_named(&tmp, &long_name("a", NAME_MAX + 1));
+        t.create(&ExportFile::Json).unwrap();
+        assert_eq!(t.commit().unwrap_err().kind(), ErrorKind::InvalidFilename);
+        t.abort();
+        assert!(names(tmp.path()).is_empty());
+    }
+
+    /// The save panel accepts 255 characters, however many bytes they take.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_accented_name_of_255_characters_is_kept_whole() {
+        let tmp = tempfile::tempdir().unwrap();
+        let name = format!("{}.json", "é".repeat(250));
+        let mut t = json_named(&tmp, &name);
+        t.create(&ExportFile::Json).unwrap();
+        assert!(names(tmp.path())[0].len() <= NAME_MAX);
+        t.commit().unwrap();
+        assert_eq!(names(tmp.path()), [name.as_str()]);
+
+        // Taken: the number takes the place of the last two characters.
+        let written = export(&mut json_named(&tmp, &name));
+        let second = format!("{}-2.json", "é".repeat(248));
+        assert_eq!(written, tmp.path().join(second));
+    }
+
+    #[test]
+    fn long_names_with_the_same_start_have_their_own_partial() {
+        let tmp = tempfile::tempdir().unwrap();
+        let start = "a".repeat(NAME_MAX - ".json".len() - 1);
+        let mut first = json_named(&tmp, &format!("{start}b.json"));
+        let mut second = json_named(&tmp, &format!("{start}c.json"));
+        first.create(&ExportFile::Json).unwrap();
+        first.write(b"b").unwrap();
+        second.create(&ExportFile::Json).unwrap();
+        second.write(b"c").unwrap();
+        assert_eq!(names(tmp.path()).len(), 2);
+        first.commit().unwrap();
+        second.commit().unwrap();
+        assert_eq!(
+            names(tmp.path()),
+            [format!("{start}b.json"), format!("{start}c.json")]
+        );
+        assert_eq!(fs::read(first.written.unwrap()).unwrap(), b"b");
+        assert_eq!(fs::read(second.written.unwrap()).unwrap(), b"c");
+    }
+
+    #[test]
+    fn the_number_goes_before_the_extension_in_any_case() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join("x.JSON"), "other").unwrap();
+        let written = export(&mut json_named(&tmp, "x.JSON"));
+        assert_eq!(written, tmp.path().join("x-2.JSON"));
+        for (name, numbered_twice) in [
+            ("x.Json", "x-2.Json"),
+            ("x.json.txt", "x.json.txt-2"),
+            ("json", "json-2"),
+            (".json", "-2.json"),
+            ("ééé", "ééé-2"),
+        ] {
+            let (stem, suffix) = numbered(name, 2);
+            assert_eq!(format!("{stem}{suffix}"), numbered_twice);
+        }
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_synced_does_not_fail_the_export() {
+        for (format, file, expected) in [
+            (ExportFormat::Json, ExportFile::Json, "x.json"),
+            (ExportFormat::Csv, table("a"), "x"),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let set_mode = |mode| {
+                fs::set_permissions(tmp.path(), fs::Permissions::from_mode(mode)).unwrap();
+            };
+            // Writable but not readable: files are created and renamed, the folder cannot be opened to sync it.
+            set_mode(0o300);
+            let synced = sync(tmp.path());
+            let mut t = target(&tmp, format);
+            let exported = t.create(&file).and_then(|()| t.commit());
+            set_mode(0o700);
+            assert_eq!(synced.unwrap_err().kind(), ErrorKind::PermissionDenied);
+            exported.unwrap();
+            assert_eq!(names(tmp.path()), [expected]);
+        }
+    }
+
+    #[test]
+    fn a_folder_can_be_synced() {
+        sync(tempfile::tempdir().unwrap().path()).unwrap();
     }
 
     #[test]
