@@ -24,7 +24,7 @@ use sqlx::{AssertSqlSafe, SqliteConnection};
 use self::manifest::Manifest;
 use self::sink::Sink;
 pub use self::target::{ExportFile, ExportTarget};
-use crate::{CoreError, Ctx, Source, UtcInstant};
+use crate::{CoreError, Ctx, UtcInstant};
 
 /// Rows between two progress reports.
 const PROGRESS_EVERY: u64 = 100;
@@ -135,9 +135,7 @@ impl ExportService {
         T: ExportTarget,
         P: FnMut(ExportProgress) + Send,
     {
-        if self.ctx.actor().source != Source::App {
-            return Err(CoreError::PermissionDenied { resource: "export" });
-        }
+        self.ctx.actor().require_app("export")?;
         let started = Instant::now();
         let result = self.run(format, app_version, target, progress).await;
         let duration_ms = started.elapsed().as_millis();
