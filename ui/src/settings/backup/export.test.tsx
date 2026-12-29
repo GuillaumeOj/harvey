@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -300,6 +300,47 @@ describe("the warning", () => {
     expect(calls[1]).toEqual({ format: "json", confirm: false });
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(button).toHaveFocus();
+  });
+});
+
+describe("the warning when the section changes", () => {
+  const tab = (name: string) => screen.getByRole("tab", { name, hidden: true });
+  const change = () =>
+    act(async () => {
+      fireEvent.keyDown(window, { code: "BracketRight", metaKey: true, shiftKey: true });
+    });
+
+  it("stays open, then gives focus to the selected section and does not come back", async () => {
+    exportAll = () => ({ status: "needs_confirmation", reason: "icloud" });
+    const { user, button } = await open();
+    await user.click(button);
+    await screen.findByRole("alertdialog");
+    await change();
+    expect(tab("Connecteur Claude")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(tab("Connecteur Claude")).toHaveFocus();
+    await user.click(tab("Sauvegarde"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(calls).toEqual([{ format: "json", confirm: false }]);
+  });
+
+  it("opens over another section when the panel answers there, and can export", async () => {
+    const command = held();
+    const { user, button } = await open();
+    await user.click(button);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await act(() => events.settingsNavigate.emit({ section: "about" }));
+    await command.resolve({ status: "needs_confirmation", reason: "synced_folder" });
+    await screen.findByRole("alertdialog");
+    expect(calls).toHaveLength(1);
+    exportAll = () => DONE;
+    await user.click(screen.getByRole("button", { name: "Exporter quand même" }));
+    await waitFor(() => expect(calls[1]).toEqual({ format: "json", confirm: true }));
+    expect(tab("À propos")).toHaveFocus();
+    await user.click(tab("Sauvegarde"));
+    expect(screen.getByText("Export terminé")).toBeInTheDocument();
   });
 });
 

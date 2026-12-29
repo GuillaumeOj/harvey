@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useRef, useState } from "react";
+import { createContext, type ReactNode, type RefObject, useContext, useRef, useState } from "react";
 import { catalogs, type MessageKey, t, tn } from "@/i18n";
 import { appErrorOf, formatAppError } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
@@ -35,6 +35,8 @@ export interface ExportController {
   /** The destination needs a confirmation: the dialog is open. */
   confirm: ConfirmReason | null;
   dismissConfirm: () => void;
+  /** « Exporter… », `null` while another section is shown. */
+  buttonRef: RefObject<HTMLButtonElement | null>;
   /** Counts the commands that have answered. */
   settled: number;
   /** `confirmed`: export to the destination kept by the last call, with no panel. */
@@ -75,6 +77,7 @@ export function ExportProvider({ children }: { children: ReactNode }) {
   const [revealError, setRevealError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmReason | null>(null);
   const [settled, setSettled] = useState(0);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const busy = useRef(false);
   // Counts the exports: a reveal that answers after a newer one started is dropped.
   const generation = useRef(0);
@@ -159,6 +162,7 @@ export function ExportProvider({ children }: { children: ReactNode }) {
         revealError,
         confirm,
         dismissConfirm: () => setConfirm(null),
+        buttonRef,
         settled,
         start,
         reveal,

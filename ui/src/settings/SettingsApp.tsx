@@ -10,6 +10,7 @@ import { events, listenWhileActive } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { useSetting, useUpdateSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
+import { ExportConfirm } from "./backup/ExportConfirm";
 import { ExportProvider } from "./backup/ExportProvider";
 import { AnnounceContext, MaintenanceContext } from "./context";
 import { type MaintenancePhase, useMaintenance } from "./maintenance";
@@ -246,6 +247,7 @@ export function SettingsApp() {
             </div>
             <div ref={liveRegion} role="status" aria-live="polite" aria-atomic="true" className="sr-only" />
           </div>
+          <ExportConfirm />
         </ExportProvider>
       </AnnounceContext>
     </MaintenanceContext>

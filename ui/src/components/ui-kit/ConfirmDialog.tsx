@@ -1,5 +1,5 @@
 import { CircleAlert, LoaderCircle } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useModalOpen } from "@/app/shortcuts";
 import {
   AlertDialog,
@@ -40,8 +40,8 @@ export interface ConfirmDialogProps {
    * « Annuler », and the confirmation, which is not encouraged (secondary, whatever `tone`). It closes the dialog.
    */
   alternative?: { label: string; onSelect: () => void };
-  /** Where focus goes when the dialog closes (there is no Radix trigger to return to). */
-  returnFocusRef?: RefObject<HTMLElement | null>;
+  /** Moves focus when the dialog closes (there is no Radix trigger to return to). */
+  onReturnFocus?: () => void;
   /** Busy while pending; a rejection keeps the dialog open with the error under the consequences. */
   onConfirm: () => void | Promise<void>;
 }
@@ -57,7 +57,7 @@ export function ConfirmDialog({
   cancelLabel,
   tone = "destructive",
   alternative,
-  returnFocusRef,
+  onReturnFocus,
   onConfirm,
 }: ConfirmDialogProps) {
   useModalOpen(open);
@@ -120,9 +120,9 @@ export function ConfirmDialog({
         onOverlayClick={() => close(false)}
         onEscapeKeyDown={(event) => busy && event.preventDefault()}
         onCloseAutoFocus={(event) => {
-          if (!returnFocusRef) return;
+          if (!onReturnFocus) return;
           event.preventDefault();
-          returnFocusRef.current?.focus();
+          onReturnFocus();
         }}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -133,7 +133,12 @@ export function ConfirmDialog({
           ref={setTextNode}
           data-slot="confirm-dialog-text"
           tabIndex={overflows ? 0 : undefined}
-          className={cn("flex min-h-0 flex-col gap-4 overflow-y-auto", FOCUS_RING)}
+          // The bottom line says the text goes on: under a large text size only the title may show.
+          className={cn(
+            "flex min-h-0 flex-col gap-4 overflow-y-auto rounded-(--rayon-petit)",
+            overflows && "border-b border-border",
+            FOCUS_RING,
+          )}
         >
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {/* One polite region: « En cours… » once while onConfirm is pending (the spinner alone is silent), else, in the

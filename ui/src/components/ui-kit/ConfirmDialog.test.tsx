@@ -170,11 +170,13 @@ describe("ConfirmDialog", () => {
     const { unmount } = render(<Host />);
     await screen.findByRole("alertdialog");
     expect(text()).not.toHaveAttribute("tabindex");
+    expect(text()).not.toHaveClass("border-b");
     unmount();
     const height = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(500);
     render(<Host />);
     await screen.findByRole("alertdialog");
     await waitFor(() => expect(text()).toHaveAttribute("tabindex", "0"));
+    expect(text()).toHaveClass("border-b");
     // Initial focus stays on « Annuler ».
     await waitFor(() => expect(screen.getByRole("button", { name: "Annuler" })).toHaveFocus());
     height.mockRestore();
