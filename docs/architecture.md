@@ -94,7 +94,7 @@ and `harvey-ffi` are thin adapters over it.
 | `identifiers` | SIREN, SIRET and VAT number rules, shared by the firm profile and companies | #55 |
 | `linked_data` | `LINKED_DATA`: the foreign keys that refuse a person's or company's hard delete | #54 |
 | `contacts`, `reference`, `matters`, `numbering`, `richtext`, `notes`, `files`, `time` | domain services | SPEC §3.1–§3.8 |
-| `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups | #62 |
+| `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups; `BackupRunner`: backups to the chosen folder, when they are due, their status and list | #62, #63 |
 | `billing`, `calendar`, `dashboard`, `search`, `settings`, `mcp_policy` | domain services | SPEC §3.10–§3.15, §4 |
 
 A domain module is empty until its feature issue. `time` is time tracking; the clock is `harvey_db::time`,

@@ -16,7 +16,7 @@ use crate::settings::{BACKUP_KEY_REF, BACKUP_RECOVERY_KEY_SAVED_AT, SettingsServ
 use crate::{Actor, Clock, CoreError, Db, UtcInstant};
 
 /// What an actor other than the app is refused.
-const RESOURCE: &str = "backup";
+pub(super) const RESOURCE: &str = "backup";
 
 const ALREADY_SAVED: CoreError = CoreError::Conflict {
     key: "backup.recovery_key_already_saved",
@@ -228,6 +228,22 @@ impl BackupService {
         blocking(move || Ok(harvey_backup::clean_temp_files(&inner.data_dir)?)).await
     }
 
+    pub(super) fn data_dir(&self) -> &DataDir {
+        &self.0.data_dir
+    }
+
+    pub(super) fn settings(&self) -> &SettingsService {
+        &self.0.settings
+    }
+
+    pub(super) fn clock(&self) -> &dyn Clock {
+        self.0.clock.as_ref()
+    }
+
+    pub(super) fn now(&self) -> UtcInstant {
+        self.0.clock.now()
+    }
+
     /// Runs `f` alone, on its own task: it goes on when the caller is dropped.
     async fn exclusive<T, F, Fut>(&self, actor: Actor, f: F) -> Result<T, CoreError>
     where
@@ -335,7 +351,7 @@ impl Inner {
     }
 }
 
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, CoreError> + Send + 'static,
 ) -> Result<T, CoreError> {
     tokio::task::spawn_blocking(f)
@@ -344,7 +360,7 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// The task panicked (the panic hook logged it), or the runtime is shutting down.
-fn task_failed() -> CoreError {
+pub(super) fn task_failed() -> CoreError {
     tracing::error!("backup task did not finish");
     CoreError::Internal
 }

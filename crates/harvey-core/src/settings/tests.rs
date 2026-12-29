@@ -712,7 +712,8 @@ fn the_production_registry_is_sound() {
             "ui.sidebar_collapsed",
             "ui.settings_section",
             "ui.table_sorts",
-            "contacts.person_identity_fields_enabled"
+            "contacts.person_identity_fields_enabled",
+            "backup.interval_hours"
         ]
     );
     // Every Ui key of the values struct, filled from the defaults, round-trips through the struct.
@@ -768,7 +769,7 @@ fn the_production_registry_is_sound() {
     );
     assert_eq!(
         format!("{REGISTRY:?}"),
-        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "contacts.person_identity_fields_enabled", "ui.window_state", "ui.settings_window_state", "backup.key_ref", "backup.recovery_key_saved_at", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at", "startup.login_item_defaulted"]"#
+        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "contacts.person_identity_fields_enabled", "backup.interval_hours", "ui.window_state", "ui.settings_window_state", "backup.key_ref", "backup.recovery_key_saved_at", "backup.folder", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at", "startup.login_item_defaulted"]"#
     );
     for key in [
         ONBOARDING_STEPS.key,
@@ -782,7 +783,11 @@ fn the_production_registry_is_sound() {
             "{key}"
         );
     }
-    for key in [BACKUP_KEY_REF.key, BACKUP_RECOVERY_KEY_SAVED_AT.key] {
+    for key in [
+        BACKUP_KEY_REF.key,
+        BACKUP_RECOVERY_KEY_SAVED_AT.key,
+        BACKUP_FOLDER.key,
+    ] {
         let entry = REGISTRY.get(key).unwrap();
         assert_eq!(
             (entry.scope(), entry.exposure()),
@@ -794,6 +799,41 @@ fn the_production_registry_is_sound() {
     assert!(ONBOARDING_STEPS.default_value().is_empty());
     assert_eq!(ONBOARDING_COMPLETED_AT.default_value(), None);
     assert!(format!("{WIDGET_REFERENCE_ONLY:?}").contains("widget.reference_only"));
+}
+
+#[test]
+fn the_backup_interval_is_one_hour_to_one_week() {
+    let setting = BACKUP_INTERVAL_HOURS;
+    assert_eq!(
+        (setting.scope, setting.exposure),
+        (Scope::Shared, Exposure::Ui)
+    );
+    assert_eq!(setting.default_value(), 4);
+    for hours in [1, 4, 168] {
+        assert_eq!(setting.decode(&json!(hours)), Ok(hours));
+    }
+    for hours in [-1, 0, 169] {
+        let refused = CoreError::Validation {
+            field: "backup.interval_hours",
+            key: "settings.invalid_value",
+        };
+        assert_eq!(setting.decode(&json!(hours)), Err(refused));
+    }
+}
+
+#[test]
+fn the_backup_folder_round_trips_and_hides_its_path() {
+    let folder = Some(BackupFolder {
+        path: "/Users/test/Dossier secret".into(),
+        bookmark: Some(vec![0, 255]),
+    });
+    let json = BACKUP_FOLDER.encode(&folder).unwrap();
+    assert_eq!(
+        json,
+        json!({ "path": "/Users/test/Dossier secret", "bookmark": [0, 255] })
+    );
+    assert_eq!(BACKUP_FOLDER.decode(&json).unwrap(), folder);
+    assert_eq!(format!("{folder:?}"), "Some(BackupFolder { .. })");
 }
 
 #[test]

@@ -3,10 +3,10 @@
 mod coordination;
 
 use std::env;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use harvey_db::paths::is_in_icloud_drive;
+use harvey_db::paths::{icloud_drive_root, is_in_icloud_drive};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::Bool;
 use objc2::{DowncastTarget, MainThreadMarker};
@@ -117,6 +117,12 @@ impl DestinationPlatform for MacPlatform {
                 FolderKind::External
             }
         })
+    }
+
+    fn icloud_drive(&self) -> Option<PathBuf> {
+        env::home_dir()
+            .map(|home| icloud_drive_root(&home))
+            .filter(|root| root.is_dir())
     }
 
     fn download_state(&self, file: &Path) -> DownloadState {

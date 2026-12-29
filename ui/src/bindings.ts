@@ -1462,6 +1462,8 @@ export type SettingsValues_Deserialize = {
 	 *  either way.
 	 */
 	"contacts.person_identity_fields_enabled"?: boolean | null,
+	/**  Hours between two automatic backups, from 1 to 168 (#63). */
+	"backup.interval_hours"?: number | null,
 };
 
 /**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
@@ -1479,6 +1481,8 @@ export type SettingsValues_Serialize = {
 	 *  either way.
 	 */
 	"contacts.person_identity_fields_enabled"?: boolean,
+	/**  Hours between two automatic backups, from 1 to 168 (#63). */
+	"backup.interval_hours"?: number,
 };
 
 /**  Sort direction of a list column. */

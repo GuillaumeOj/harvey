@@ -190,10 +190,7 @@ impl ManagedDb {
 
 /// One query on the reader pool. A missing row counts as idle at generation 0 (the holder re-inserts it).
 async fn current_row(db: &Db) -> Result<Row, DbError> {
-    Ok(read_row(&db.reader).await?.unwrap_or(Row {
-        status: MaintenanceStatus::Idle,
-        generation: Generation(0),
-    }))
+    Ok(read_row(&db.reader).await?.unwrap_or(Row::NEVER_RUN))
 }
 
 /// True when `db` can serve the next operation: the row is idle at the generation it was opened at. False when the

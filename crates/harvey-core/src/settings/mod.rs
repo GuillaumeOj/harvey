@@ -20,12 +20,13 @@ pub use device::MemoryDeviceStore;
 pub use device::{DeviceStore, LocalSettingsFile};
 pub use firm::{FirmProfile, FirmProfilePatch, VatRegime};
 pub use registry::{
-    BACKUP_KEY_REF, BACKUP_RECOVERY_KEY_SAVED_AT, CONTACTS_PERSON_IDENTITY_FIELDS_ENABLED,
-    ErasedSetting, Exposure, ONBOARDING_COMPLETED_AT, ONBOARDING_REMINDER_DISMISSED_AT,
-    ONBOARDING_STEPS, REGISTRY, Registry, STARTUP_LOGIN_ITEM_DEFAULTED, Scope, Setting,
-    SettingValue, SettingsSection, SettingsValues, SortDirection, TableSort, UI_SETTINGS_SECTION,
-    UI_SETTINGS_WINDOW_STATE, UI_SIDEBAR_COLLAPSED, UI_TABLE_SORTS, UI_WINDOW_STATE, Validator,
-    WIDGET_REFERENCE_ONLY, WindowFrame, WindowState,
+    BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BACKUP_KEY_REF, BACKUP_RECOVERY_KEY_SAVED_AT,
+    BackupFolder, CONTACTS_PERSON_IDENTITY_FIELDS_ENABLED, ErasedSetting, Exposure,
+    ONBOARDING_COMPLETED_AT, ONBOARDING_REMINDER_DISMISSED_AT, ONBOARDING_STEPS, REGISTRY,
+    Registry, STARTUP_LOGIN_ITEM_DEFAULTED, Scope, Setting, SettingValue, SettingsSection,
+    SettingsValues, SortDirection, TableSort, UI_SETTINGS_SECTION, UI_SETTINGS_WINDOW_STATE,
+    UI_SIDEBAR_COLLAPSED, UI_TABLE_SORTS, UI_WINDOW_STATE, Validator, WIDGET_REFERENCE_ONLY,
+    WindowFrame, WindowState,
 };
 pub use service::SettingsService;
 pub(crate) use service::{

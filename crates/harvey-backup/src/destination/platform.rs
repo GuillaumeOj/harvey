@@ -37,6 +37,9 @@ pub trait DestinationPlatform: Send + Sync + fmt::Debug {
 
     fn folder_kind(&self, folder: &Path) -> FolderKind;
 
+    /// The root of this user's iCloud Drive, as the system's folder panel gives it; `None` when it is not there.
+    fn icloud_drive(&self) -> Option<PathBuf>;
+
     /// Never starts a download. [`DownloadState::Local`] outside iCloud, and when unknown.
     fn download_state(&self, file: &Path) -> DownloadState;
 }

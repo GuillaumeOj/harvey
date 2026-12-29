@@ -195,6 +195,7 @@ mod tests {
                 "ui.settings_section": "general",
                 "ui.table_sorts": {},
                 "contacts.person_identity_fields_enabled": false,
+                "backup.interval_hours": 4,
             })
         );
     }
