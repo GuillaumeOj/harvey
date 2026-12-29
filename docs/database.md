@@ -15,11 +15,13 @@ One SQLite file in WAL mode, opened the same way by Harvey.app, `harvey-mcp` and
 The home directory comes from the password database, never `$HOME`. A directory on iCloud Drive
 (`~/Library/Mobile Documents`, also through a symlink) is refused with `DbError::DataDirInICloud` (FR-129).
 `DataDir::from_path` applies the same checks to an explicit path (the widget's App Group URL, tests).
-The Team ID and `dev-ids` are explained in [`dev-setup.md`](dev-setup.md). Next to `harvey.sqlite` the type gives the paths of
-`maintenance.lock`, `harvey-app.lock`, `snapshots/`, `tmp/` (work files of `harvey-backup`) and `high-water-mark.json`. `maintenance.lock` is created by the
-[maintenance holder](#maintenance-lock-and-generation) and `tmp/` (0700) by the first backup; Harvey.app empties `tmp/` at each
-startup, under the app lock and before the migrations. Nothing creates `snapshots/` or
-`high-water-mark.json` yet.
+The Team ID and `dev-ids` are explained in [`dev-setup.md`](dev-setup.md).
+Next to `harvey.sqlite` the type gives the paths of `maintenance.lock`, `harvey-app.lock`, `snapshots/`, `tmp/` (work
+files of `harvey-backup`), `backup-log.json` and `high-water-mark.json`. `maintenance.lock` is created by the
+[maintenance holder](#maintenance-lock-and-generation) and `tmp/` (0700) by the first backup; Harvey.app empties `tmp/`
+at each startup, under the app lock and before the migrations. `backup-log.json` (0600) has one entry per backup
+attempt, without path or folder name; it is outside the database, so a restore does not touch it, and an unreadable one
+is moved aside. Nothing creates `snapshots/` or `high-water-mark.json` yet.
 `LocalDir` (`HARVEY_LOCAL_DIR`, else `~/Library/Application Support/com.harvey[.dev]/`) holds device-local settings: `local.json` ([Settings](#settings)).
 
 ## Opening it
@@ -331,6 +333,10 @@ whose key is not declared are ignored and left in place.
 `{"value": …}`: `Change::create` for the first write, `Change::update` after. Writing the value already in effect
 (the stored one, or the default when there is no row) is a no-op: no row, no `change_log`, no event. The comparison
 runs before the transaction, because a write transaction must record a change. Defaults are never written.
+
+**Backup settings.** `backup.interval_hours` is `Shared`, `Ui` (1 to 168, default 4). `backup.folder` (path and
+bookmark together), `backup.key_ref` and `backup.recovery_key_saved_at` are `Device`, `Internal`: they belong to one Mac,
+and the path never reaches the webview.
 
 **`local.json`.** `harvey_db::LocalSettingsFile` does the I/O, `harvey-core` implements `DeviceStore` on it.
 

@@ -164,6 +164,15 @@ impl Destination {
         })
     }
 
+    /// Where the folder panel opens when no folder answers: `Harvey Backups` in iCloud Drive if it is there, else iCloud
+    /// Drive itself. `None` without iCloud Drive. It creates nothing.
+    #[must_use]
+    pub fn suggested(platform: &dyn DestinationPlatform) -> Option<PathBuf> {
+        let root = platform.icloud_drive()?;
+        let subfolder = root.join(ICLOUD_SUBFOLDER);
+        Some(if subfolder.is_dir() { subfolder } else { root })
+    }
+
     /// The folder chosen earlier: where `bookmark` leads now, else `stored`. That it exists is for
     /// [`health`](Self::health) and [`write`](Self::write) to say.
     ///

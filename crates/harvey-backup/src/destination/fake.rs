@@ -5,6 +5,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -21,6 +22,8 @@ pub struct FakePlatform(Mutex<State>);
 #[derive(Default)]
 struct State {
     coordination: Option<CoordinationError>,
+    /// The next coordinated write tells the first, then waits for the second.
+    gate: Option<(Sender<()>, Receiver<()>)>,
     moved: BTreeMap<PathBuf, PathBuf>,
     stale: bool,
     available_space: Option<u64>,
@@ -38,6 +41,16 @@ impl FakePlatform {
     /// Makes every coordinated write fail at once with `error`, until it is set to `None`.
     pub fn set_coordination_error(&self, error: Option<CoordinationError>) {
         self.lock().coordination = error;
+    }
+
+    /// Holds back the next coordinated write: the receiver hears when it starts, and it goes on once the sender is
+    /// dropped.
+    #[must_use]
+    pub fn hold_next_write(&self) -> (Receiver<()>, Sender<()>) {
+        let (entered, is_entered) = channel();
+        let (open, is_open) = channel();
+        self.lock().gate = Some((entered, is_open));
+        (is_entered, open)
     }
 
     /// Makes the bookmarks of `from` lead to `to`. The folder itself is the test's to move.
@@ -92,7 +105,14 @@ impl DestinationPlatform for FakePlatform {
         _limit: Duration,
         write: CoordinatedWrite<'_>,
     ) -> Result<(), CoordinationError> {
-        let error = self.lock().coordination;
+        let (error, gate) = {
+            let mut state = self.lock();
+            (state.coordination, state.gate.take())
+        };
+        if let Some((entered, is_open)) = gate {
+            let _ = entered.send(());
+            let _ = is_open.recv();
+        }
         match error {
             Some(error) => Err(error),
             None => {

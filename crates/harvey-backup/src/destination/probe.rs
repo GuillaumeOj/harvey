@@ -16,8 +16,8 @@ pub const WAKE_LIMIT: Duration = Duration::from_secs(30);
 /// Runs blocking checks of the backup folder one at a time, each on a thread of its own, and gives up on one that does
 /// not answer in time. Clones share the same slot; the app needs one.
 ///
-/// A system call on a dead network volume cannot be interrupted, so the thread stays. Once it has for [`PROBE_LIMIT`], no
-/// other is started and every new question is answered `None` at once.
+/// A system call on a dead network volume cannot be interrupted, so the thread stays, and no other is started
+/// meanwhile. Once it has stayed for the limit of a new question, that question is answered `None` at once.
 #[derive(Debug, Clone, Default)]
 pub struct FolderProbe {
     /// Held by the running check until it ends, even when nobody waits for it any more.
@@ -47,7 +47,7 @@ impl FolderProbe {
         limit: Duration,
         check: impl FnOnce() -> T + Send + 'static,
     ) -> Option<T> {
-        if self.is_stuck() {
+        if self.is_stuck_for(limit) {
             return None;
         }
         let deadline = Instant::now() + limit;
@@ -69,11 +69,12 @@ impl FolderProbe {
         timeout_at(deadline, answered).await.ok()?.ok()
     }
 
-    fn is_stuck(&self) -> bool {
+    /// By the limit of who asks: a disk too slow for a status may still wake up in time for a backup.
+    fn is_stuck_for(&self, limit: Duration) -> bool {
         self.started
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .is_some_and(|started| started.elapsed() >= PROBE_LIMIT)
+            .is_some_and(|started| started.elapsed() >= limit)
     }
 }
 
@@ -150,6 +151,22 @@ mod tests {
             release.send(()).unwrap();
         };
         assert_eq!(tokio::join!(slow, wake).0, Some(true));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_longer_limit_waits_for_a_slow_check() {
+        let probe = FolderProbe::new();
+        let (release, blocked) = mpsc::channel::<()>();
+        assert_eq!(probe.run(move || blocked.recv().is_ok()).await, None);
+        // A status gave up on the sleeping disk. A backup still has time to see it wake up.
+        let backup = probe.run_within(WAKE_LIMIT, || 2);
+        let wake = async {
+            tokio::time::sleep(PROBE_LIMIT).await;
+            // On the real clock: the paused one would run out before the thread answers.
+            tokio::time::resume();
+            release.send(()).unwrap();
+        };
+        assert_eq!(tokio::join!(backup, wake).0, Some(2));
     }
 
     #[tokio::test(start_paused = true)]

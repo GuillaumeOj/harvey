@@ -146,10 +146,22 @@ export const commands = {
 	companyRestore: (id: string, options?: InvokeOptions) => typedError<Company_Serialize, AppError>(__TAURI_INVOKE("company_restore", { id }, options)),
 	/**  Hard-deletes the company `id`, which no other data may reference. */
 	companyDelete: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("company_delete", { id }, options)),
+	/**
+	 *  The state of the backups: the folder, the last attempt, the next one. It answers within a few seconds, even when the
+	 *  folder does not.
+	 */
+	backupStatus: (options?: InvokeOptions) => typedError<BackupStatus_Serialize, AppError>(__TAURI_INVOKE("backup_status", undefined, options)),
+	/**  Makes a backup, even if nothing changed, and returns how it ended. It goes on if the window closes. */
+	backupNow: (options?: InvokeOptions) => typedError<BackupOutcome, AppError>(__TAURI_INVOKE("backup_now", undefined, options)),
+	/**  The backups in the folder, newest first. */
+	backupList: (options?: InvokeOptions) => typedError<BackupFile[], AppError>(__TAURI_INVOKE("backup_list", undefined, options)),
+	/**  Lets the user choose the backup folder in the native panel. A refused folder keeps the previous one. */
+	backupPickFolder: (options?: InvokeOptions) => typedError<BackupFolderChoice, AppError>(__TAURI_INVOKE("backup_pick_folder", undefined, options)),
 };
 
 /** Events */
 export const events = {
+	backupFinished: makeEvent<BackupFinished, BackupFinished>("backup-finished"),
 	entityChanged: makeEvent<EntityChanged, EntityChanged>("entity-changed"),
 	exportProgress: makeEvent<ExportProgress, ExportProgress>("export-progress"),
 	focusFullscreenChanged: makeEvent<FocusFullscreenChanged, FocusFullscreenChanged>("focus-fullscreen-changed"),
@@ -192,6 +204,164 @@ export type ArchivedFilter =
 "include" | 
 /**  Archived ones only. */
 "only";
+
+/**  One attempt that ended. */
+export type BackupAttempt = {
+	/**  When it ended, or started if it was interrupted. */
+	at: string,
+	/**  How it ended. */
+	outcome: BackupOutcome,
+};
+
+/**  Whether the content of a backup is on this Mac. Always `Local` outside iCloud. */
+export type BackupDownload = 
+/**  On this Mac. */
+"local" | 
+/**  On its way. */
+"downloading" | 
+/**  In iCloud only. */
+"evicted";
+
+/**  Why an attempt failed. The text is the message key. */
+export type BackupFailure = 
+/**  Missing, unmounted, or moved to the Trash. */
+"backup.folder_unreachable" | 
+/**  The folder refuses files. */
+"backup.folder_not_writable" | 
+/**  The disk of the folder. */
+"backup.disk_full" | 
+/**  Other programs kept the folder for a minute. */
+"backup.destination_busy" | 
+/**  The file could not be written. */
+"backup.write_failed" | 
+/**  What was read back was different. The file was deleted. */
+"backup.verification_failed" | 
+/**  The Keychain has no key, or refused it. */
+"backup.key_unavailable" | 
+/**  The copy of the database is corrupt. */
+"backup.integrity_failed" | 
+/**  The database is too large for a backup. */
+"backup.too_large" | 
+/**  The local disk, or a database that is busy or in maintenance. */
+"backup.snapshot_failed" | 
+/**  The app ended during the attempt. */
+"backup.interrupted" | 
+/**  Anything else. */
+"backup.failed";
+
+/**  A backup in the folder. `Debug` hides the id, which is a file name. */
+export type BackupFile = {
+	/**  Opaque for a screen; back in Rust, [`parse_id`](Self::parse_id) reads it. */
+	id: string,
+	/**  From the backup log, else from the name in the current time zone. */
+	created_at: string,
+	/**  In bytes. */
+	size: number,
+	/**  This Mac wrote it and read it back, and it still has that size. */
+	verified: boolean,
+	/**  Whether its content is on this Mac. */
+	download: BackupDownload,
+};
+
+/**  A backup attempt ended, skipped ones included: read `backup_status` and `backup_list` again. To every window. */
+export type BackupFinished = {
+	outcome: BackupOutcome,
+};
+
+/**  What `backup_pick_folder` did. */
+export type BackupFolderChoice = 
+/**  The folder is the backup folder now. Nothing is written there yet. */
+{ kind: "chosen" } | 
+/**  The panel was closed: the previous folder stays. */
+{ kind: "cancelled" };
+
+/**  What a screen may show of the backup folder: never its path. `Debug` hides the name. */
+export type BackupFolderInfo = {
+	/**  The folder's own name. */
+	name: string,
+	/**  Where it is. */
+	kind: BackupFolderKind,
+};
+
+/**  Where the backup folder is. */
+export type BackupFolderKind = 
+/**  In iCloud Drive. */
+"icloud_drive" | 
+/**  On an internal disk of this Mac. */
+"local" | 
+/**  On a removable disk or a network volume. */
+"external";
+
+/**  Whether the backup folder answers. */
+export type BackupFolderState = 
+/**  It is there and writable. */
+"ok" | 
+/**  Missing, unmounted, read-only, in the Trash, or it does not answer. */
+"unreachable" | 
+/**  The user chose none yet. */
+"not_set";
+
+/**  How an attempt ended. */
+export type BackupOutcome = 
+/**  A verified file is in the folder. */
+{ kind: "ok" } | 
+/**  Nothing changed since the last good backup, which is still in the folder. */
+{ kind: "skipped_no_change" } | 
+/**  Nothing was written. */
+{ kind: "failed"; 
+/**  The message key. */
+key: BackupFailure };
+
+/**  The state of the backups on this Mac. */
+export type BackupStatus = BackupStatus_Serialize | BackupStatus_Deserialize;
+
+/**  The state of the backups on this Mac. */
+export type BackupStatus_Deserialize = {
+	/**  The user chose a folder. */
+	folder_configured: boolean,
+	/**  Whether a backup could be written there now. */
+	folder_state: BackupFolderState,
+	/**  `None` when not set. */
+	folder?: BackupFolderInfo | null,
+	/**  An attempt is running. */
+	in_progress: boolean,
+	/**  The end of the last attempt that wrote a file. */
+	last_success_at?: string | null,
+	/**  The last attempt that ended. */
+	last_attempt?: BackupAttempt | null,
+	/**  `None` without a folder; may be slightly past. */
+	next_scheduled_at?: string | null,
+	/**  Always true: there is no other kind of backup. */
+	encrypted: boolean,
+	/**  What the last attempt that checked the live database found. */
+	live_db_integrity: LiveDbIntegrity,
+	/**  When the user confirmed that the recovery key is saved. */
+	recovery_key_saved_at?: string | null,
+};
+
+/**  The state of the backups on this Mac. */
+export type BackupStatus_Serialize = {
+	/**  The user chose a folder. */
+	folder_configured: boolean,
+	/**  Whether a backup could be written there now. */
+	folder_state: BackupFolderState,
+	/**  `None` when not set. */
+	folder: BackupFolderInfo | null,
+	/**  An attempt is running. */
+	in_progress: boolean,
+	/**  The end of the last attempt that wrote a file. */
+	last_success_at: string | null,
+	/**  The last attempt that ended. */
+	last_attempt: BackupAttempt | null,
+	/**  `None` without a folder; may be slightly past. */
+	next_scheduled_at: string | null,
+	/**  Always true: there is no other kind of backup. */
+	encrypted: boolean,
+	/**  What the last attempt that checked the live database found. */
+	live_db_integrity: LiveDbIntegrity,
+	/**  When the user confirmed that the recovery key is saved. */
+	recovery_key_saved_at: string | null,
+};
 
 /**
  *  Which data the app touches: `Dev` for the `.dev` bundle identifier, `Release` otherwise. It names the data set,
@@ -762,6 +932,15 @@ export type HarveyEntity =
  *  service checks the type of each key anyway, so TypeScript sees `unknown`.
  */
 export type JsonValue = unknown;
+
+/**  What is known about the live database file. */
+export type LiveDbIntegrity = 
+/**  Sound. */
+"ok" | 
+/**  Damaged. */
+"failed" | 
+/**  Never checked, or replaced since by a restore. */
+"unknown";
 
 /**  `SMAppService.mainApp`'s status, plus `unavailable` when this build cannot be a login item. */
 export type LoginItemStatus = 

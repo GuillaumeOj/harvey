@@ -1,7 +1,6 @@
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::sync::Mutex;
 
-use harvey_db::paths::{Channel, Env, Os, resolve_local_with};
 use tempfile::TempDir;
 
 use super::fake::PlainRenamer;
@@ -28,13 +27,9 @@ impl Fixture {
             fs::create_dir(root.path().join(dir)).unwrap();
         }
         fs::write(root.path().join("source"), CONTENT).unwrap();
-        let env = Env {
-            data_dir: None,
-            local_dir: Some(root.path().join("local").into()),
-        };
         Self {
             data: DataDir::from_path(root.path().join("data")).unwrap(),
-            local: resolve_local_with(&env, Path::new("/"), Channel::Dev, Os::Other).unwrap(),
+            local: LocalDir::from_path(root.path().join("local")).unwrap(),
             root,
             platform: Arc::new(FakePlatform::new()),
         }

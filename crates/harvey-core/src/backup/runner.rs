@@ -2,13 +2,14 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use harvey_backup::{
     BackupFailure, BackupLog, BackupLogEntry, BackupOutcome as LoggedOutcome, BackupTrigger,
-    Destination, DestinationError, DestinationPlatform, FolderKind, FolderProbe, ListedBackup,
-    LiveDb, PROBE_LIMIT, WAKE_LIMIT, WrittenBackup,
+    Destination, DestinationError, DestinationPlatform, FolderHealth, FolderKind, FolderProbe,
+    ListedBackup, LiveDb, PROBE_LIMIT, WAKE_LIMIT, WrittenBackup,
 };
 use harvey_db::maintenance::read_state;
 use harvey_db::{DataDir, LocalDir, MaintenanceStatus};
@@ -42,6 +43,11 @@ const IN_PROGRESS: CoreError = CoreError::Conflict {
 /// entry in the backup log, and is announced to `on_finished`. Every call is for
 /// [`Source::App`](crate::Source::App) only: anyone else gets `PermissionDenied { resource: "backup" }`. Needs a Tokio
 /// runtime with its timer.
+///
+/// Known limit: a write has no timeout. If a network volume stops answering in the middle of one, that attempt goes on
+/// until macOS gives up on the volume or the app ends. Meanwhile `back_up_now` is a conflict, nothing else runs, and the
+/// status says that the folder is unreachable. A second writer beside a blocked one would be worse. The blocked thread
+/// does not hold up the end of the process.
 #[derive(Clone)]
 pub struct BackupRunner(Arc<Inner>);
 
@@ -50,6 +56,8 @@ struct Inner {
     platform: Arc<dyn DestinationPlatform>,
     local_dir: LocalDir,
     probe: FolderProbe,
+    /// The last read of the interval failed, and the warning is logged.
+    interval_unreadable: AtomicBool,
     /// Never held across an `await`, as `scheduler`.
     log: Mutex<BackupLog>,
     scheduler: Mutex<BackupScheduler>,
@@ -85,6 +93,7 @@ impl BackupRunner {
             platform,
             local_dir,
             probe: FolderProbe::new(),
+            interval_unreadable: AtomicBool::new(false),
             slot: Arc::new(Semaphore::new(1)),
             on_finished: Box::new(on_finished),
         }))
@@ -93,13 +102,20 @@ impl BackupRunner {
     /// Makes the backup that is due now, if any, and returns its outcome. Call it every minute. `None`: nothing is due,
     /// no folder is set, or another attempt is running.
     ///
+    /// An interval that cannot be read counts as the default one.
+    ///
     /// # Errors
     ///
-    /// `Storage` when the settings cannot be read.
+    /// `Maintenance` during a restore or a migration: nothing is attempted or logged. `Storage` when the folder setting
+    /// cannot be read.
     pub async fn run_due(&self, ctx: &Ctx) -> Result<Option<BackupOutcome>, CoreError> {
         ctx.actor().require_app(RESOURCE)?;
         let inner = &self.0;
-        // Before the scheduler, which decides about the launch once.
+        // Both before the scheduler, which decides about the launch once. A database that cannot say is backed up all
+        // the same (see `back_up`).
+        if let Ok((MaintenanceStatus::Held(_), _)) = maintenance(ctx).await {
+            return Err(CoreError::Maintenance);
+        }
         let interval = inner.interval(ctx).await?;
         let folder = inner.folder().await?;
         let history = history(inner.log().entries());
@@ -148,6 +164,33 @@ impl BackupRunner {
         Ok(Some(
             self.attempt(ctx, BackupTrigger::Quit, folder, slot).await,
         ))
+    }
+
+    /// Where the folder panel should open: the current folder if it answers, else the one to suggest in iCloud Drive.
+    /// `None`: where macOS decides. For the panel only: never log it, and never send it to a webview.
+    ///
+    /// # Errors
+    ///
+    /// `Storage` when the settings cannot be read.
+    pub async fn panel_folder(&self, actor: Actor) -> Result<Option<PathBuf>, CoreError> {
+        actor.require_app(RESOURCE)?;
+        let inner = &self.0;
+        if let Some(folder) = inner.folder().await? {
+            let place = inner.place();
+            let current = inner
+                .probe
+                .run(move || {
+                    let found = place.resolve(&folder).ok()?;
+                    (found.health() == FolderHealth::Ok).then(|| found.path().to_owned())
+                })
+                .await
+                .flatten();
+            if current.is_some() {
+                return Ok(current);
+            }
+        }
+        let platform = Arc::clone(&inner.platform);
+        blocking(move || Ok(Destination::suggested(platform.as_ref()))).await
     }
 
     /// Makes `folder` the backup folder; the root of iCloud Drive means its subfolder `Harvey Backups`. A refusal keeps
@@ -489,11 +532,25 @@ impl Inner {
     }
 
     async fn interval(&self, ctx: &Ctx) -> Result<SignedDuration, CoreError> {
-        let hours = self
+        let read = self
             .service
             .settings()
             .get(ctx, BACKUP_INTERVAL_HOURS)
-            .await?;
+            .await;
+        let hours = match read {
+            Ok(hours) => {
+                self.interval_unreadable.store(false, Ordering::Relaxed);
+                hours
+            }
+            // A damaged database is `Internal` (`From<DbError>`), and it is when a backup matters most.
+            Err(e @ (CoreError::Storage | CoreError::Internal)) => {
+                if !self.interval_unreadable.swap(true, Ordering::Relaxed) {
+                    tracing::warn!(error = %e, "backup interval unreadable; using default");
+                }
+                BACKUP_INTERVAL_HOURS.default_value()
+            }
+            Err(e) => return Err(e),
+        };
         Ok(SignedDuration::from_hours(hours.into()))
     }
 

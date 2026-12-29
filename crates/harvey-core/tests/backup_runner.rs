@@ -44,12 +44,10 @@ const fn refused(key: &'static str) -> CoreError {
     }
 }
 
-/// [`FakePlatform`], with writes and bookmarks that the test holds back.
+/// [`FakePlatform`], with bookmarks that the test holds back and writes that panic.
 #[derive(Debug, Default)]
 struct Platform {
     fake: FakePlatform,
-    /// The next coordinated write tells the first, then waits for the second.
-    gate: Mutex<Option<(Sender<()>, Receiver<()>)>>,
     /// The next bookmark waits for it.
     stuck: Mutex<Option<Receiver<()>>>,
     panics: Mutex<bool>,
@@ -63,11 +61,6 @@ impl DestinationPlatform for Platform {
         write: CoordinatedWrite<'_>,
     ) -> Result<(), CoordinationError> {
         assert!(!*self.panics.lock().unwrap(), "expected by the test");
-        let gate = self.gate.lock().unwrap().take();
-        if let Some((entered, open)) = gate {
-            entered.send(()).unwrap();
-            let _ = open.recv();
-        }
         self.fake.coordinate_writing(folder, limit, write)
     }
     fn create_bookmark(&self, folder: &Path) -> Option<Vec<u8>> {
@@ -204,9 +197,7 @@ impl App {
 
     /// A manual backup that has started to write.
     async fn held(&self) -> Held {
-        let (entered, is_entered) = channel();
-        let (open, is_open) = channel();
-        *self.platform.gate.lock().unwrap() = Some((entered, is_open));
+        let (is_entered, open) = self.platform.fake.hold_next_write();
         let (runner, ctx) = (self.runner.clone(), self.ctx.clone());
         let task = tokio::spawn(async move { runner.back_up_now(&ctx).await });
         tokio::task::spawn_blocking(move || is_entered.recv().unwrap())
@@ -560,6 +551,92 @@ async fn without_a_folder_nothing_runs() {
     );
 }
 
+/// The warnings of this thread until the guard is dropped.
+fn warnings() -> (Arc<Mutex<Vec<u8>>>, tracing::subscriber::DefaultGuard) {
+    #[derive(Clone)]
+    struct Sink(Arc<Mutex<Vec<u8>>>);
+    impl std::io::Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    // A test running beside this one, without a subscriber, would else leave a log statement disabled.
+    let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
+    let bytes = Arc::new(Mutex::new(Vec::new()));
+    let sink = Sink(Arc::clone(&bytes));
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::WARN)
+        .with_ansi(false)
+        .with_writer(move || sink.clone())
+        .finish();
+    (bytes, tracing::subscriber::set_default(subscriber))
+}
+
+fn fallbacks(log: &Mutex<Vec<u8>>) -> usize {
+    let log = String::from_utf8(log.lock().unwrap().clone()).unwrap();
+    log.matches("backup interval unreadable; using default")
+        .count()
+}
+
+/// A settings table that cannot be read is a real `Internal`, as a damaged database is.
+#[tokio::test]
+async fn an_unreadable_interval_counts_as_the_default_and_warns_once() {
+    let app = App::with_folder().await;
+    let (log, _guard) = warnings();
+    app.sql("ALTER TABLE settings RENAME TO damaged").await;
+    let unreadable = app.fx.settings.get(&app.ctx, BACKUP_INTERVAL_HOURS).await;
+    assert_eq!(unreadable, Err(CoreError::Internal));
+
+    assert_eq!(app.tick(SignedDuration::from_secs(30)).await, Some(OK));
+    assert_eq!(app.tick(hours(3)).await, None);
+    // Nothing changed since the launch backup.
+    let unchanged = Some(BackupOutcome::SkippedNoChange);
+    assert_eq!(app.tick(hours(1)).await, unchanged);
+    let triggers: Vec<_> = app.log().iter().map(|e| e["trigger"].clone()).collect();
+    assert_eq!(triggers, ["launch", "interval"]);
+    assert_eq!(fallbacks(&log), 1);
+
+    // It works, then fails again: a second warning.
+    app.sql("ALTER TABLE damaged RENAME TO settings").await;
+    assert_eq!(app.tick(hours(1)).await, None);
+    app.sql("ALTER TABLE settings RENAME TO damaged").await;
+    assert_eq!(app.tick(hours(1)).await, None);
+    assert_eq!(app.tick(hours(1)).await, None);
+    assert_eq!(fallbacks(&log), 2);
+}
+
+#[tokio::test]
+async fn an_invalid_stored_interval_counts_as_the_default() {
+    let app = App::with_folder().await;
+    app.change().await;
+    app.sql("UPDATE settings SET value_json = '0' WHERE key = 'backup.interval_hours'")
+        .await;
+    assert_eq!(app.tick(SignedDuration::from_secs(30)).await, Some(OK));
+    assert_eq!(app.tick(hours(3)).await, None);
+    // Nothing changed since the launch backup.
+    let unchanged = Some(BackupOutcome::SkippedNoChange);
+    assert_eq!(app.tick(hours(1)).await, unchanged);
+}
+
+#[tokio::test]
+async fn nothing_is_scheduled_during_maintenance() {
+    let app = App::with_folder().await;
+    app.sql("UPDATE maintenance SET state = 'restoring'").await;
+    app.fx.clock.advance(hours(5));
+    let due = app.runner.run_due(&app.ctx).await;
+    assert_eq!(due, Err(CoreError::Maintenance));
+    assert!(app.log().is_empty());
+
+    // The launch backup is still to come.
+    app.sql("UPDATE maintenance SET state = 'idle'").await;
+    assert_eq!(app.tick(SignedDuration::ZERO).await, Some(OK));
+    assert_eq!(app.log()[0]["trigger"], "launch");
+}
+
 // ---- The folder ----
 
 #[tokio::test]
@@ -587,6 +664,25 @@ async fn a_refused_folder_keeps_the_previous_one() {
     *app.fx.device.refuse.lock().unwrap() = Some("backup.folder");
     assert_eq!(app.choose(&other).await, Err(CoreError::Storage));
     assert_eq!(app.setting().await, before);
+}
+
+#[tokio::test]
+async fn the_panel_opens_in_the_current_folder_else_in_icloud_drive() {
+    let app = App::new().await;
+    let panel = || async { app.runner.panel_folder(APP).await.unwrap() };
+    assert_eq!(panel().await, None);
+    let root = app.fx.folder("iCloud");
+    app.platform.fake.set_icloud_drive(&root);
+    assert_eq!(panel().await, Some(root.clone()));
+    // Asking created nothing.
+    assert!(files(&root).is_empty());
+    let subfolder = app.fx.folder("iCloud/Harvey Backups");
+    assert_eq!(panel().await, Some(subfolder.clone()));
+
+    app.choose(&app.folder).await.unwrap();
+    assert_eq!(panel().await, Some(app.folder.clone()));
+    fs::remove_dir(&app.folder).unwrap();
+    assert_eq!(panel().await, Some(subfolder));
 }
 
 #[tokio::test]
@@ -657,6 +753,8 @@ async fn a_folder_that_never_answers_is_unreachable() {
     tokio::time::pause();
     let unreachable = refused("backup.folder_unreachable");
     assert_eq!(app.runner.list(APP).await, Err(unreachable));
+    // Past what a backup gives a sleeping disk too.
+    tokio::time::advance(Duration::from_secs(30)).await;
     tokio::time::resume();
     // Still stuck: the answers come at once, and an attempt does not hang.
     let status = app.status().await;
@@ -765,9 +863,10 @@ async fn only_the_app_may_call_the_runner() {
             runner.back_up_on_quit(&ctx).await.err(),
             runner.status(&ctx).await.err(),
             runner.list(actor).await.err(),
+            runner.panel_folder(actor).await.err(),
             runner.choose_folder(actor, &app.folder).await.err(),
         ];
-        assert_eq!(errors, [Some(denied); 6]);
+        assert_eq!(errors, [Some(denied); 7]);
     }
     assert!(app.log().is_empty());
     assert!(app.files().is_empty());

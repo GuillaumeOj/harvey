@@ -9,6 +9,7 @@ compile_error!(
      with `bun run --cwd ui build --mode e2e && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e`."
 );
 
+pub mod backup_schedule;
 pub mod capabilities;
 pub mod change_feed;
 pub mod commands;
@@ -22,10 +23,12 @@ pub mod events;
 pub mod export;
 pub mod filevault;
 pub mod focus_fullscreen;
+pub mod folder_panel;
 pub mod link_opener;
 pub mod login_item;
 pub mod main_window;
 pub mod menu;
+pub mod native_panel;
 pub mod navigation;
 pub mod navigator;
 pub mod on_quit;
@@ -33,6 +36,8 @@ pub mod quit;
 pub mod save_panel;
 pub mod settings_window;
 pub mod startup;
+#[cfg(test)]
+mod test_logs;
 pub mod tray;
 
 pub use commands::BuildChannel;
@@ -45,7 +50,7 @@ use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindowBuilder};
 use tauri_specta::Event;
 
-use crate::events::EntityChanged;
+use crate::events::{BackupFinished, EntityChanged};
 
 /// Label of the main window (`tauri.conf.json`, `capabilities/main.json`).
 pub const MAIN_WINDOW: &str = "main";
@@ -174,8 +179,9 @@ fn prepare_startup() -> (Startup, Option<(DataDir, LocalDir)>) {
 }
 
 /// Runs [`startup::boot`] on the Tauri async runtime and stores its result in the managed [`Startup`]. A panic in
-/// the sequence is stored as `Internal`, so `app_ready` never waits forever. Then, once per Mac, Harvey is set to open
-/// at login ([`login_item::LoginItems::register_by_default`]); nothing waits for that.
+/// the sequence is stored as `Internal`, so `app_ready` never waits forever. Then the backups are scheduled
+/// ([`backup_schedule`]) and, once per Mac, Harvey is set to open at login
+/// ([`login_item::LoginItems::register_by_default`]); nothing waits for that.
 fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
     tauri::async_runtime::spawn(async move {
         let emitter = app.clone();
@@ -184,12 +190,19 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
                 tracing::warn!("entity_changed could not be emitted");
             }
         };
+        let emitter = app.clone();
+        let on_backup = move |outcome| {
+            if (BackupFinished { outcome }).emit(&emitter).is_err() {
+                tracing::warn!("backup_finished could not be emitted");
+            }
+        };
         let booted = tauri::async_runtime::spawn(startup::boot(
             data_dir,
-            local_dir.local_settings(),
-            startup::platform_key_store(),
+            local_dir,
+            startup::Platform::current(),
             change_feed::PERIOD,
             emit,
+            on_backup,
         ))
         .await;
         let result = booted.unwrap_or_else(|_| {
@@ -198,8 +211,15 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
         });
         let startup = app.state::<Startup>();
         startup.finish(result);
-        // Warms the FileVault cache, so the first-run window's `onboarding_state` does not wait for `fdesetup`.
         if let Ok(state) = startup.services().await {
+            let runner = state.backup_runner();
+            backup_schedule::register_on_quit(
+                &app.state::<on_quit::OnQuitHooks>(),
+                runner.clone(),
+                state.ctx(),
+            );
+            tauri::async_runtime::spawn(backup_schedule::run(runner.clone(), state.ctx()));
+            // Warms the cache, so the first-run window's `onboarding_state` does not wait for `fdesetup`.
             state.filevault().status().await;
             // After it, not before: the first-run window waits for the FileVault status, nothing waits for this.
             app.state::<login_item::LoginItems>()

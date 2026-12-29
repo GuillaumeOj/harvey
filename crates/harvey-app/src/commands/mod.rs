@@ -4,6 +4,7 @@
 mod alias;
 mod app;
 mod backup;
+mod backup_folder;
 mod company;
 mod dashboard;
 mod export;
@@ -24,7 +25,8 @@ mod test_support;
 mod window;
 
 pub use app::{AppInfo, BuildChannel};
-pub use backup::{PanelSlot, RECOVERY_KEY_FILE_NAME, RecoveryKeyExport, RecoveryKeyExportMode};
+pub use backup::{RECOVERY_KEY_FILE_NAME, RecoveryKeyExport, RecoveryKeyExportMode};
+pub use backup_folder::BackupFolderChoice;
 pub use names::COMMANDS;
 #[cfg(test)]
 use specta::datatype::Function;
@@ -92,7 +94,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 company::company_update,
                 company::company_archive,
                 company::company_restore,
-                company::company_delete
+                company::company_delete,
+                backup_folder::backup_status,
+                backup_folder::backup_now,
+                backup_folder::backup_list,
+                backup_folder::backup_pick_folder
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -102,7 +108,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 crate::events::ExportProgress,
                 crate::quit::QuitRequested,
                 crate::focus_fullscreen::FocusFullscreenChanged,
-                crate::navigator::NavigationRequested
+                crate::navigator::NavigationRequested,
+                crate::events::BackupFinished
             ]),
     )
 }
@@ -412,6 +419,27 @@ mod tests {
             "\"synced_folder\"",
             "export type ExportProgress = ",
             "exportProgress: makeEvent<ExportProgress, ExportProgress>(\"export-progress\")",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_backup_commands_types_and_event() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "backupStatus: ",
+            "backupNow: ",
+            "backupList: ",
+            "backupPickFolder: ",
+            "export type BackupStatus = ",
+            "export type BackupOutcome = ",
+            "export type BackupFailure = ",
+            "\"backup.folder_unreachable\"",
+            "export type BackupFile = ",
+            "size: number",
+            "export type BackupFolderChoice = ",
+            "backupFinished: makeEvent<BackupFinished, BackupFinished>(\"backup-finished\")",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

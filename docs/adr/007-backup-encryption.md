@@ -111,7 +111,8 @@ aarch64, so the flag is safe on every Apple Silicon Mac.
   use `created_at` from the backup log, never the name. If the name exists,
   #63 adds `-2`, `-3`, … before the extension, and never overwrites.
 - **Temp name** while writing: hidden, in the destination folder,
-  `.harvey-backup-<random>.tmp`; renamed after `fsync` (FR-132).
+  `.Harvey-<uuid>.partial`; renamed after `fsync` (FR-132). The next backup
+  deletes the leftovers, and only files with exactly such a name.
 - **Content**: a **plain age v1 file**, no outer Harvey header:
 
   ```text

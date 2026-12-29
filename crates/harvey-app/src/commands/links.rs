@@ -75,8 +75,6 @@ pub fn navigation_take(
 
 #[cfg(test)]
 mod tests {
-    use std::io;
-    use std::sync::{Arc, Mutex};
 
     use harvey_core::harvey_url::HarveyEntity;
     use tauri::Manager;
@@ -84,6 +82,7 @@ mod tests {
     use super::*;
     use crate::link_opener::FakeOpener;
     use crate::navigator::tests::{ID, app, finish_setup, record, target};
+    use crate::test_logs::CapturedLogs;
 
     fn scheme_not_allowed() -> AppError {
         AppError::validation("url", "link.scheme_not_allowed")
@@ -196,54 +195,23 @@ mod tests {
         }
     }
 
-    #[derive(Clone, Default)]
-    struct Captured(Arc<Mutex<Vec<u8>>>);
-
-    impl io::Write for Captured {
-        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    /// Everything logged by `run` on this thread, down to `trace`.
-    fn logs(run: impl FnOnce()) -> String {
-        // `tracing` caches whether a log call is enabled when a thread first reaches it. A parallel test without a
-        // subscriber would cache "never" while this one captures: a global one that enables everything prevents it.
-        let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
-        let captured = Captured::default();
-        let writer = captured.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .with_ansi(false)
-            .with_writer(move || writer.clone())
-            .finish();
-        tracing::subscriber::with_default(subscriber, run);
-        let bytes = captured.0.lock().unwrap().clone();
-        String::from_utf8(bytes).unwrap()
-    }
-
     #[test]
     fn logs_hold_the_reason_and_no_part_of_the_url() {
         let app = app("com.harvey");
         finish_setup(&app);
-        let log = logs(|| {
-            let opener = FakeOpener::default();
-            for (url, _) in refused() {
-                let _ = open(app.handle(), &opener, &url);
-                navigator::open_urls(app.handle(), [url.as_str()]);
-            }
-            for failure in [OpenError::Malformed, OpenError::Failed] {
-                let opener = FakeOpener::failing(failure);
-                let _ = open(app.handle(), &opener, "https://secret.test/");
-            }
+        let logs = CapturedLogs::start();
+        let opener = FakeOpener::default();
+        for (url, _) in refused() {
+            let _ = open(app.handle(), &opener, &url);
+            navigator::open_urls(app.handle(), [url.as_str()]);
+        }
+        for failure in [OpenError::Malformed, OpenError::Failed] {
+            let opener = FakeOpener::failing(failure);
             let _ = open(app.handle(), &opener, "https://secret.test/");
-            let _ = open(app.handle(), &opener, &format!("harvey://matter/{ID}"));
-        });
+        }
+        let _ = open(app.handle(), &opener, "https://secret.test/");
+        let _ = open(app.handle(), &opener, &format!("harvey://matter/{ID}"));
+        let log = logs.finish();
         for line in [
             r#"link_open.rejected reason="scheme_not_allowed""#,
             r#"link_open.rejected reason="invalid""#,
