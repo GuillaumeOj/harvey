@@ -5,6 +5,7 @@ import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogs } from "@/i18n";
 import { events } from "@/lib/ipc";
+import { deferred } from "@/test/autosave";
 import { teardownTauriMocks } from "@/test/tauri";
 import { SettingsApp } from "../SettingsApp";
 import { renderSettings } from "../testing";
@@ -53,12 +54,7 @@ afterEach(async () => {
 
 /** A command that answers when the test says so. */
 function held() {
-  let resolve: (value: unknown) => void = () => {};
-  let reject: (error: unknown) => void = () => {};
-  const promise = new Promise((ok, ko) => {
-    resolve = ok;
-    reject = ko;
-  });
+  const { promise, resolve, reject } = deferred<unknown>();
   exportAll = () => promise;
   return {
     resolve: (value: unknown) => act(async () => resolve(value)),

@@ -12,7 +12,7 @@ const CONFIRM_COPY = {
  * The warning before an export to iCloud. It is shown whatever the section: the shortcuts and `settings_navigate` can
  * change it while the dialog or the native panel is open.
  */
-export function ExportConfirm() {
+export function ExportConfirm({ focusSection }: { focusSection: () => void }) {
   const { confirm, dismissConfirm, start, buttonRef } = useExport();
   // Kept while the dialog closes, so that its text does not change under the eyes.
   const reason = useRef<ConfirmReason>("icloud");
@@ -39,11 +39,8 @@ export function ExportConfirm() {
       // « Exporter… », or the selected section of the list when another section is shown or maintenance disables it.
       onReturnFocus={() => {
         const button = buttonRef.current;
-        const target =
-          button && !button.disabled
-            ? button
-            : document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-        target?.focus();
+        if (button && !button.disabled) button.focus();
+        else focusSection();
       }}
     />
   );

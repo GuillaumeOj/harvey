@@ -3,15 +3,13 @@ import { type Ref, useEffect, useId, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { SECONDARY_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
+import { ICON_SLOT } from "@/lib/controlClasses";
 import { formatInteger } from "@/lib/format";
 import type { ExportProgress } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { useExport } from "./ExportProvider";
 
 const SMALL = "text-[0.75rem]/[1rem]";
-
-/** An icon centred on the first line of the text beside it. */
-export const ICON_SLOT = "flex h-[1.125rem] shrink-0 items-center";
 
 function Progress({ done, total }: ExportProgress) {
   const title = t("settings.backup.export.progress.title");
@@ -77,10 +75,9 @@ function Done({ summary }: { summary: string }) {
   );
 }
 
-/** The last row of the card: progress, then success or error. Nothing at rest. */
+/** The last row of the card: progress, then success or error. Not rendered at rest. */
 export function ResultArea({ ref }: { ref: Ref<HTMLDivElement> }) {
   const { progress, result } = useExport();
-  if (!progress && !result) return null;
   return (
     <div ref={ref} className="px-4 py-(--reglages-ligne-padding-y)">
       {progress ? (

@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, type RefObject, useContext, useRef, useState } from "react";
-import { catalogs, type MessageKey, t, tn } from "@/i18n";
-import { appErrorOf, formatAppError } from "@/lib/errors";
+import { t, tn } from "@/i18n";
+import { appErrorOf, formatAppError, keyMessage } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
 import {
   type AppError,
@@ -55,8 +55,8 @@ export function useExport(): ExportController {
 /** A `conflict` or `validation` with its own catalog message says it all; anything else gets its kind's message. */
 function errorResult(error: AppError): ExportResult {
   if (error.kind === "conflict" || error.kind === "validation") {
-    const key = `${error.kind}.${error.key}`;
-    if (Object.hasOwn(catalogs.fr, key)) return { kind: "error", message: t(key as MessageKey), hint: undefined };
+    const message = keyMessage(error.kind, error.key);
+    if (message) return { kind: "error", message, hint: undefined };
   }
   const hint = error.kind === "storage" ? undefined : t("settings.backup.export.error.retry_hint");
   return { kind: "error", message: formatAppError(error), hint };

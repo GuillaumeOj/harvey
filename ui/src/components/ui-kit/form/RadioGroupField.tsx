@@ -1,6 +1,7 @@
 import { type FieldValues, useController, useFormContext } from "react-hook-form";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ICON_SLOT } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import { Field, type FieldBase, useFieldControl } from "./Field";
 import type { SelectOption } from "./SelectField";
@@ -38,7 +39,7 @@ export function RadioOptions({
     }
     return (
       <div key={option.value} className="flex items-start gap-2">
-        <span className="flex h-[1.125rem] items-center">
+        <span className={ICON_SLOT}>
           <RadioGroupItem
             id={itemId}
             value={option.value}
@@ -87,7 +88,8 @@ function RadioControl({
       ref={field.ref}
       className={cn(orientation === "horizontal" ? "flex-row gap-4" : "gap-1")}
     >
-      <RadioOptions id={id} options={options} />
+      {/* The radios never dim by themselves here: `Field` dims a disabled group, and a read-only one stays plain. */}
+      <RadioOptions id={id} options={options} itemClassName="disabled:opacity-100" />
     </RadioGroup>
   );
 }

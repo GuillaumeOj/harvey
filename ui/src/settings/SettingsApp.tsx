@@ -247,7 +247,7 @@ export function SettingsApp() {
             </div>
             <div ref={liveRegion} role="status" aria-live="polite" aria-atomic="true" className="sr-only" />
           </div>
-          <ExportConfirm />
+          <ExportConfirm focusSection={() => document.getElementById(tabId(selected.id))?.focus()} />
         </ExportProvider>
       </AnnounceContext>
     </MaintenanceContext>

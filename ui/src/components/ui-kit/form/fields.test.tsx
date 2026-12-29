@@ -566,6 +566,24 @@ describe("server errors", () => {
   });
 });
 
+describe("RadioGroupField dimming", () => {
+  it.each([
+    ["readOnly", false],
+    ["disabled", true],
+  ] as const)("%s: dimmed %s, and only once", (state, dimmed) => {
+    render(
+      <Harness defaults={{ kind: "a" }}>
+        <RadioGroupField name="kind" label="Type" options={[{ value: "a", label: "A" }]} {...{ [state]: true }} />
+      </Harness>,
+    );
+    const radio = screen.getByRole("radio", { name: "A" });
+    expect(radio).toBeDisabled();
+    expect(radio).toHaveClass("disabled:opacity-100");
+    expect(radio).not.toHaveClass("disabled:opacity-50");
+    expect(screen.getByRole("group").classList.contains("opacity-50")).toBe(dimmed);
+  });
+});
+
 describe("accessibility (axe)", () => {
   it("every field, at rest and with errors", async () => {
     const user = userEvent.setup();
