@@ -2000,6 +2000,8 @@ dependencies = [
  "age-core",
  "harvey-backup",
  "harvey-db",
+ "jiff 1.0.3",
+ "libc",
  "objc2-core-foundation",
  "objc2-security",
  "serde",

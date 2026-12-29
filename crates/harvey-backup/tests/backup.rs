@@ -9,9 +9,10 @@ use std::time::{Duration, Instant};
 use common::{CLIENT, DAMAGED, Fixture, NO_MATCHING_KEY, clock, connect, find, listing, mode};
 use harvey_backup::{
     BackupError, BackupKey, FakeKeyStore, KeySource, KeyStore, KeyStoreError, LiveDb,
-    clean_temp_files,
+    WrittenBackup, clean_temp_files,
 };
 use harvey_db::DbError;
+use harvey_db::time::fixtures::paris;
 use sha2::{Digest, Sha256};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, Connection};
@@ -427,4 +428,45 @@ async fn nothing_is_written_outside_tmp() {
         .filter(|name| name != "tmp")
         .collect();
     assert_eq!(after, before);
+}
+
+#[tokio::test]
+async fn a_backup_written_to_a_folder_opens_again() {
+    let fx = Fixture::new().await;
+    fx.seed(20).await;
+    let key = BackupKey::generate();
+    let backup = fx.backup(&key).await;
+    let folder = fx.root.path().join("backups");
+    fs::create_dir(&folder).unwrap();
+    let destination = common::destination(&fx, &folder).unwrap();
+
+    let written = destination.write(&backup, &paris()).unwrap();
+    assert_eq!(
+        written,
+        WrittenBackup {
+            name: "Harvey-20261201-103045.harvey-backup".parse().unwrap(),
+            created_at: common::NOW.parse().unwrap(),
+            key_id: key.id(),
+            size: backup.size(),
+            sha256: backup.sha256().to_owned(),
+            verified: true,
+        }
+    );
+    let again = destination.write(&backup, &paris()).unwrap();
+    assert_eq!(
+        again.name.file_name(),
+        "Harvey-20261201-103045-2.harvey-backup"
+    );
+
+    let listed = destination.list().unwrap();
+    assert_eq!(listed.len(), 2);
+    for file in listed {
+        assert_eq!(file.size, backup.size());
+        let path = folder.join(file.name.file_name());
+        assert_eq!(mode(&path), 0o600);
+        let opened = fx
+            .open(&fs::read(path).unwrap(), KeySource::Key(&key))
+            .unwrap();
+        assert_eq!(opened.manifest(), backup.manifest());
+    }
 }

@@ -27,7 +27,7 @@ harvey-db = { workspace = true }
 harvey-swift-bridge = { workspace = true }
 # Local date and time in the default name of an export.
 jiff = { workspace = true }
-# The errno names of `save_panel` and `export/target.rs`.
+# The errno names of `export/target.rs`.
 libc = { workspace = true }
 paste = { workspace = true }
 serde = { workspace = true }
