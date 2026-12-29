@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use harvey_core::backup::{BackupService, KeyStore};
-use harvey_core::contacts::PersonMentionSource;
+use harvey_core::contacts::{CompanyMentionSource, PersonMentionSource};
 use harvey_core::migrate::{self, NoopHooks};
 use harvey_core::onboarding::OnboardingService;
 use harvey_core::reference::ReferenceService;
@@ -197,6 +197,7 @@ impl Startup {
 fn mention_registry() -> Arc<MentionRegistry> {
     let mut registry = MentionRegistry::default();
     registry.register(Arc::new(PersonMentionSource));
+    registry.register(Arc::new(CompanyMentionSource));
     Arc::new(registry)
 }
 

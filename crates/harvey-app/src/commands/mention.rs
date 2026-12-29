@@ -103,6 +103,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_company_is_present_then_deleted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path()).await;
+        let contacts = ContactService::new(state.ctx());
+        let input = serde_json::from_value(json!({ "name": "Acme" })).unwrap();
+        let id = contacts.company_create(input).await.unwrap().id;
+        let company = MentionTarget {
+            entity: MentionEntity::Company,
+            id,
+        };
+        let present = |archived| Resolution::Present {
+            label: "Acme".into(),
+            archived,
+        };
+
+        let got = resolve(&state, std::slice::from_ref(&company))
+            .await
+            .unwrap();
+        assert!(got == [present(false)]);
+        contacts.company_archive(id).await.unwrap();
+        let got = resolve(&state, std::slice::from_ref(&company))
+            .await
+            .unwrap();
+        assert!(got == [present(true)]);
+        contacts.company_delete(id).await.unwrap();
+        let got = resolve(&state, &[company]).await.unwrap();
+        assert!(got == [Resolution::Deleted]);
+    }
+
+    #[tokio::test]
     async fn too_many_targets_reach_app_error_with_their_key() {
         let tmp = tempfile::tempdir().unwrap();
         let state = state(tmp.path()).await;

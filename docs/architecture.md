@@ -89,6 +89,7 @@ and `harvey-ffi` are thin adapters over it.
 | `units` | `Cents`, `Seconds`, `RateCents`, `Milli`, `BasisPoints`, `round_half_up` | #34 |
 | `privacy`, `telemetry` | `Redacted<T>`, `redacted_debug!`, `telemetry::init`, `install_panic_hook` | #34 |
 | `fold` | `fold` (search and name-sort text), `phone_key`, `phone_query` | #54 |
+| `identifiers` | SIREN, SIRET and VAT number rules, shared by the firm profile and companies | #55 |
 | `linked_data` | `LINKED_DATA`: the foreign keys that refuse a person's or company's hard delete | #54 |
 | `contacts`, `reference`, `matters`, `numbering`, `richtext`, `notes`, `files`, `time` | domain services | SPEC §3.1–§3.8 |
 | `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups | #62 |
@@ -224,7 +225,7 @@ entity type). When an entity is **hard-deleted** (FR-08) its label must not surv
 - **The hook**: `RichText::redact_mention(MentionTarget) -> bool` replaces the `label` of every mention of that
   target with `DELETED_MENTION_LABEL` (« élément supprimé »), derives the plain text again and returns whether
   anything changed.
-- **Who calls it**: the hard-delete implementation of each entity (persons since #54; #55 and #70 to come), on every
+- **Who calls it**: the hard-delete implementation of each entity (persons since #54, companies since #55; #70 to come), on every
   rich-text column that mentions the entity. `richtext::redact_mentions(tx, target)` does it: it scans every column of
   `richtext::RICH_TEXT_COLUMNS`, rewrites the documents that mention the target, moves their `updated_at` and logs an
   `update` on each.
@@ -233,29 +234,33 @@ entity type). When an entity is **hard-deleted** (FR-08) its label must not surv
 - **When**: in the delete transaction, with the column rewritten (`to_columns`) in the same `WriteTx`, so a failed
   delete leaves every snapshot as it was and FTS (#81) never indexes the deleted label.
 - **Registering a source**: implement `MentionSource` next to the entity's service (`contacts::PersonMentionSource`,
-  label « Prénom Nom »), then add one line in `harvey-app` `startup::mention_registry()`. A second source for the same
-  entity panics at startup. An entity without a source resolves to `unknown` and the UI shows the snapshot (companies
-  until #55, matters until #70).
+  label « Prénom Nom »; `contacts::CompanyMentionSource`, the name), then add one line in `harvey-app`
+  `startup::mention_registry()`. A second source for the same entity panics at startup. An entity without a source
+  resolves to `unknown` and the UI shows the snapshot (matters until #70).
 - **Size**: the label grows by at most about 16 bytes per mention. `from_column` reads back up to twice
   `MAX_JSON_BYTES`, so a hard delete never fails on size.
 - Nothing in this path logs a label or an id.
 
-### Contacts (`contacts`, #54)
+### Contacts (`contacts`, #54, #55)
 
-`contacts::ContactService` holds persons and their contact points; the `person_*` commands are its adapters. A person
-and their points are one record: one version (`person.updated_at`), and `person_update` takes the whole wanted list of
-points. The point rules (`contacts::points`) are written on an owner, `Person` or `Company`, so #55 adds companies to
-the same service.
+`contacts::ContactService` holds persons, companies and their contact points; the `person_*` and `company_*` commands
+are its adapters. A record and its points are one: one version (`updated_at` of the person or company), and
+`person_update` / `company_update` take the whole wanted list of points. The point rules (`contacts::points`) are
+written on an owner, `Person` or `Company`.
 
-`person_delete` is app-only and, in one transaction: refuses a referenced person
-(`Conflict { key: "person.has_linked_data" }`), redacts their mentions, deletes the points and the person, nulls the
-`change_log` diffs of both (points removed earlier included) and records the `hard_delete` rows.
+A company's registered address is an ordinary `address` contact point labelled « Siège social »: any case or accent
+variant of that label on a company's address is stored as written here. Its SIREN, SIRET and VAT number follow
+`identifiers`, checked on the merged record (stored + patch).
+
+`person_delete` and `company_delete` are app-only and, in one transaction: refuse a referenced record
+(`Conflict { key: "person.has_linked_data" }` or `"company.has_linked_data"`), redact its mentions, delete the points
+and the record, null the `change_log` diffs of both (points removed earlier included) and record the `hard_delete`
+rows.
 
 Later issues plug into two registries, without changing the delete:
 
 | Issue | Adds | Registers |
 | --- | --- | --- |
-| #55 companies | the `company` service | `company.notes` is already in `RICH_TEXT_COLUMNS`; a `MentionSource` |
 | #56 affiliations | keys to `person` and `company` | `LINKED_DATA` |
 | #57 clients | keys to `person` and `company`, its rich-text fields | `LINKED_DATA`, `RICH_TEXT_COLUMNS` |
 | #71 matter roles | keys to `person` and `company`, its rich-text fields | `LINKED_DATA`, `RICH_TEXT_COLUMNS` |

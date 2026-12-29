@@ -9,6 +9,7 @@ use super::company_types::{Company, CompanyCreate, CompanyListFilter, CompanyPag
 use super::service::ContactService;
 use super::shared::{NOTHING_TO_DO, list_text, parse_notes, search_words};
 use super::{COMPANY, points};
+use crate::fields::clean;
 use crate::fold::phone_query;
 use crate::identifiers::compact;
 use crate::linked_data::{delete_refused, finish_hard_delete, prepare_hard_delete};
@@ -43,7 +44,7 @@ impl ContactService {
             words: search_words(text),
             phone_digits: phone_query(text),
             number: number_query(text),
-            legal_forms: filter.legal_forms.clone(),
+            legal_forms: filter.legal_forms.iter().filter_map(|f| clean(f)).collect(),
             archived: filter.archived.into(),
             sort: filter.sort.into(),
             direction: filter.direction.into(),

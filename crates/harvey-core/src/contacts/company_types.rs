@@ -173,7 +173,7 @@ pub struct CompanyListFilter {
     /// Words to find in the name, an email, the SIREN or the SIRET, or a phone number; empty is no search.
     #[serde(default)]
     pub query: Option<String>,
-    /// Companies of any of these legal forms, ASCII case ignored; empty is all.
+    /// Companies of any of these legal forms, ASCII case ignored. Blank entries are dropped; none left is all.
     #[serde(default)]
     pub legal_forms: Vec<String>,
     /// Live ones by default.
