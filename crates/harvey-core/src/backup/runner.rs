@@ -7,13 +7,14 @@ use std::time::{Duration, Instant};
 
 use harvey_backup::{
     BackupFailure, BackupLog, BackupLogEntry, BackupOutcome as LoggedOutcome, BackupTrigger,
-    Destination, DestinationError, DestinationPlatform, FolderHealth, FolderKind, FolderProbe,
-    ListedBackup, LiveDb, PROBE_LIMIT, WAKE_LIMIT, WrittenBackup,
+    Destination, DestinationError, DestinationPlatform, FolderKind, FolderProbe, ListedBackup,
+    LiveDb, PROBE_LIMIT, WAKE_LIMIT, WrittenBackup,
 };
 use harvey_db::maintenance::read_state;
 use harvey_db::{DataDir, LocalDir, MaintenanceStatus};
 use jiff::SignedDuration;
-use tokio::sync::{Mutex as AsyncMutex, OwnedSemaphorePermit, Semaphore};
+use jiff::tz::TimeZone;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use super::error::{folder_refused, snapshot_failure};
 use super::scheduler::{BackupHistory, BackupScheduler};
@@ -22,7 +23,7 @@ use super::types::{
     BackupAttempt, BackupFile, BackupFolderInfo, BackupFolderState, BackupOutcome, BackupStatus,
     LiveDbIntegrity,
 };
-use crate::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BACKUP_KEY_REF, BackupFolder};
+use crate::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BackupFolder};
 use crate::{Actor, CoreError, Ctx};
 
 const NOT_SET: CoreError = CoreError::Validation {
@@ -54,8 +55,6 @@ struct Inner {
     scheduler: Mutex<BackupScheduler>,
     /// One permit, held by the running attempt.
     slot: Arc<Semaphore>,
-    /// Held while the folder setting is replaced.
-    folder_change: AsyncMutex<()>,
     on_finished: Box<dyn Fn(BackupOutcome) + Send + Sync>,
 }
 
@@ -87,7 +86,6 @@ impl BackupRunner {
             local_dir,
             probe: FolderProbe::new(),
             slot: Arc::new(Semaphore::new(1)),
-            folder_change: AsyncMutex::new(()),
             on_finished: Box::new(on_finished),
         }))
     }
@@ -171,21 +169,18 @@ impl BackupRunner {
         let task = tokio::spawn(async move {
             let place = inner.place();
             let chosen = blocking(move || {
-                let Place {
-                    data_dir,
-                    local_dir,
-                    platform,
-                } = place;
-                let chosen = Destination::choose(folder, &data_dir, &local_dir, platform)
-                    .map_err(folder_refused)?;
+                let chosen = place.choose(folder).map_err(folder_refused)?;
                 Ok(BackupFolder {
                     path: chosen.path().to_owned(),
                     bookmark: chosen.bookmark(),
                 })
             })
             .await?;
-            let _alone = inner.folder_change.lock().await;
-            inner.set_folder(chosen).await
+            inner
+                .service
+                .settings()
+                .device_set(BACKUP_FOLDER, &Some(chosen), inner.service.now())
+                .await
         });
         task.await.unwrap_or_else(|_| Err(task_failed()))
     }
@@ -263,26 +258,8 @@ impl BackupRunner {
         let time_zone = inner.service.clock().time_zone();
         let log = inner.log();
         let mut files: Vec<BackupFile> = listed
-            .into_iter()
-            .map(|file| {
-                let logged = log
-                    .entries()
-                    .iter()
-                    .rev()
-                    .filter_map(|entry| entry.file.as_ref())
-                    .find(|logged| logged.name == file.name);
-                BackupFile {
-                    created_at: logged.map_or_else(
-                        || file.name.created_at(&time_zone),
-                        |logged| logged.created_at,
-                    ),
-                    verified: logged
-                        .is_some_and(|logged| logged.verified && is_file(logged, &file)),
-                    id: file.name.file_name(),
-                    size: file.size,
-                    download: file.download.into(),
-                }
-            })
+            .iter()
+            .map(|file| backup_file(file, log.entries(), &time_zone))
             .collect();
         // Stable: two files of the same instant stay in the order of their names.
         files.sort_by_key(|file| std::cmp::Reverse(file.created_at));
@@ -371,10 +348,7 @@ impl Inner {
             BackupTrigger::Launch | BackupTrigger::Interval | BackupTrigger::Manual => WAKE_LIMIT,
         };
         let (destination, files) = self.open_folder(&folder, limit).await?;
-        if trigger != BackupTrigger::Manual
-            && let Some(id) = self.unchanged(ctx, facts.generation, &files).await
-        {
-            facts.last_change_log_id = id;
+        if trigger != BackupTrigger::Manual && self.is_unchanged(ctx, facts, &files).await {
             return Ok(LoggedOutcome::SkippedNoChange);
         }
 
@@ -436,22 +410,17 @@ impl Inner {
 
     /// Stores `new` unless the user chose another folder since `old` was read.
     async fn replace_folder(&self, old: &BackupFolder, new: BackupFolder) -> Result<(), CoreError> {
-        let _alone = self.folder_change.lock().await;
-        if self.folder().await?.as_ref() == Some(old) {
-            self.set_folder(new).await?;
-        }
-        Ok(())
+        let (old, new) = (Some(old.clone()), Some(new));
+        self.service
+            .settings()
+            .device_replace(BACKUP_FOLDER, &old, &new, self.service.now())
+            .await
     }
 
-    /// The last change, if the last good backup has it too, opens with the active key, and is still among `files`.
-    async fn unchanged(
-        &self,
-        ctx: &Ctx,
-        generation: Option<i64>,
-        files: &[ListedBackup],
-    ) -> Option<Option<i64>> {
-        let generation = generation?;
-        let current = ctx
+    /// Whether the last good backup has the last change too, opens with the active key, and is still among `files`. Then
+    /// the last change is in `facts`. A doubt is a change.
+    async fn is_unchanged(&self, ctx: &Ctx, facts: &mut Facts, files: &[ListedBackup]) -> bool {
+        let last_change = ctx
             .read(|conn| {
                 Box::pin(async move {
                     Ok(sqlx::query_scalar("SELECT max(id) FROM change_log")
@@ -459,22 +428,27 @@ impl Inner {
                         .await?)
                 })
             })
-            .await
-            .ok()?;
-        let active_key = self
-            .service
-            .settings()
-            .device_get(BACKUP_KEY_REF, self.service.now())
-            .await
-            .ok()??;
+            .await;
+        let (Some(generation), Ok(last_change), Ok(Some(active_key))) = (
+            facts.generation,
+            last_change,
+            self.service.active_key_id().await,
+        ) else {
+            return false;
+        };
         let log = self.log();
-        let last = log.entries().iter().rev().find(|entry| is_success(entry))?;
-        let written = last.file.as_ref()?;
-        (last.generation == Some(generation)
-            && last.last_change_log_id == current
-            && written.key_id.to_string() == active_key
-            && files.iter().any(|file| is_file(written, file)))
-        .then_some(current)
+        let last_good = log.entries().iter().rev().find(|entry| is_success(entry));
+        let is_unchanged = last_good.is_some_and(|last| {
+            last.generation == Some(generation)
+                && last.last_change_log_id == last_change
+                && last.file.as_ref().is_some_and(|written| {
+                    written.key_id == active_key && files.iter().any(|file| is_file(written, file))
+                })
+        });
+        if is_unchanged {
+            facts.last_change_log_id = last_change;
+        }
+        is_unchanged
     }
 
     async fn look_at(&self, folder: &BackupFolder) -> (BackupFolderState, BackupFolderInfo) {
@@ -484,43 +458,33 @@ impl Inner {
             .run({
                 let folder = folder.clone();
                 move || match place.resolve(&folder) {
-                    Ok(found) => (found.health(), found.kind(), folder_name(found.path())),
-                    Err(_) => (
-                        FolderHealth::Unreachable,
-                        place.platform.folder_kind(&folder.path),
-                        folder_name(&folder.path),
+                    Ok(found) => (
+                        found.health().into(),
+                        folder_info(found.path(), found.kind()),
                     ),
+                    Err(_) => {
+                        let kind = place.platform.folder_kind(&folder.path);
+                        (
+                            BackupFolderState::Unreachable,
+                            folder_info(&folder.path, kind),
+                        )
+                    }
                 }
             })
             .await;
         // Only a network volume never answers.
-        let (health, kind, name) = answer.unwrap_or_else(|| {
+        answer.unwrap_or_else(|| {
             (
-                FolderHealth::Unreachable,
-                FolderKind::External,
-                folder_name(&folder.path),
+                BackupFolderState::Unreachable,
+                folder_info(&folder.path, FolderKind::External),
             )
-        });
-        let state = match health {
-            FolderHealth::Ok => BackupFolderState::Ok,
-            FolderHealth::Unreachable => BackupFolderState::Unreachable,
-        };
-        let kind = kind.into();
-        (state, BackupFolderInfo { name, kind })
+        })
     }
 
     async fn folder(&self) -> Result<Option<BackupFolder>, CoreError> {
         self.service
             .settings()
             .device_get(BACKUP_FOLDER, self.service.now())
-            .await
-    }
-
-    /// With `folder_change` held.
-    async fn set_folder(&self, folder: BackupFolder) -> Result<(), CoreError> {
-        self.service
-            .settings()
-            .device_set(BACKUP_FOLDER, &Some(folder), self.service.now())
             .await
     }
 
@@ -560,6 +524,10 @@ struct Place {
 }
 
 impl Place {
+    fn choose(self, folder: PathBuf) -> Result<Destination, DestinationError> {
+        Destination::choose(folder, &self.data_dir, &self.local_dir, self.platform)
+    }
+
     fn resolve(&self, folder: &BackupFolder) -> Result<Destination, DestinationError> {
         Destination::resolve(
             &folder.path,
@@ -607,10 +575,33 @@ fn live_db_integrity(entries: &[BackupLogEntry], generation: i64) -> LiveDbInteg
         .map_or(LiveDbIntegrity::Unknown, Into::into)
 }
 
-fn folder_name(folder: &Path) -> String {
-    folder
-        .file_name()
-        .unwrap_or(folder.as_os_str())
-        .to_string_lossy()
-        .into_owned()
+fn folder_info(folder: &Path, kind: FolderKind) -> BackupFolderInfo {
+    let name = folder.file_name().unwrap_or(folder.as_os_str());
+    BackupFolderInfo {
+        name: name.to_string_lossy().into_owned(),
+        kind: kind.into(),
+    }
+}
+
+/// `file`, with what the log knows about it.
+fn backup_file(
+    file: &ListedBackup,
+    entries: &[BackupLogEntry],
+    time_zone: &TimeZone,
+) -> BackupFile {
+    let logged = entries
+        .iter()
+        .rev()
+        .filter_map(|entry| entry.file.as_ref())
+        .find(|logged| logged.name == file.name);
+    BackupFile {
+        created_at: logged.map_or_else(
+            || file.name.created_at(time_zone),
+            |logged| logged.created_at,
+        ),
+        verified: logged.is_some_and(|logged| logged.verified && is_file(logged, file)),
+        id: file.name.file_name(),
+        size: file.size,
+        download: file.download.into(),
+    }
 }

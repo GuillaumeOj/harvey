@@ -228,6 +228,11 @@ impl BackupService {
         blocking(move || Ok(harvey_backup::clean_temp_files(&inner.data_dir)?)).await
     }
 
+    /// The id of the active key, without asking the key store.
+    pub(super) async fn active_key_id(&self) -> Result<Option<KeyId>, CoreError> {
+        self.0.active_id().await
+    }
+
     pub(super) fn data_dir(&self) -> &DataDir {
         &self.0.data_dir
     }
@@ -261,7 +266,7 @@ impl BackupService {
     }
 }
 
-/// Everything here runs with `active_key` held, except a `saved_at` that only reads.
+/// Everything here runs with `active_key` held, except a `saved_at` or an `active_id` that only reads.
 impl Inner {
     async fn ensure_key(&self) -> Result<BackupKey, CoreError> {
         if let Some(id) = self.active_id().await? {

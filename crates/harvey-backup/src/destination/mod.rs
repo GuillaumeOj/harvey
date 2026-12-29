@@ -154,7 +154,7 @@ impl Destination {
         }
         check_place(&folder, data_dir, local_dir)?;
         if is_icloud_root {
-            create_if_missing(&folder).map_err(|_| DestinationError::FolderNotWritable)?;
+            fs::create_dir_all(&folder).map_err(|_| DestinationError::FolderNotWritable)?;
         }
         write_test_file(&folder).map_err(|_| DestinationError::FolderNotWritable)?;
         Ok(Self {
@@ -335,13 +335,6 @@ fn is_same_folder(a: &Path, b: &Path) -> bool {
     a == b
         || a.canonicalize()
             .is_ok_and(|a| b.canonicalize().is_ok_and(|b| a == b))
-}
-
-fn create_if_missing(folder: &Path) -> io::Result<()> {
-    match fs::create_dir(folder) {
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(()),
-        created => created,
-    }
 }
 
 /// Also through a link.

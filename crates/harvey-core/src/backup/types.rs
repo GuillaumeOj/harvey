@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use harvey_backup::{BackupName, DownloadState, FolderKind, LiveDb};
+use harvey_backup::{BackupName, DownloadState, FolderHealth, FolderKind, LiveDb};
 use serde::{Deserialize, Serialize};
 
 use crate::{CoreError, UtcInstant};
@@ -131,6 +131,15 @@ pub enum BackupFolderState {
     Unreachable,
     /// The user chose none yet.
     NotSet,
+}
+
+impl From<FolderHealth> for BackupFolderState {
+    fn from(health: FolderHealth) -> Self {
+        match health {
+            FolderHealth::Ok => Self::Ok,
+            FolderHealth::Unreachable => Self::Unreachable,
+        }
+    }
 }
 
 /// What a screen may show of the backup folder: never its path. `Debug` hides the name.

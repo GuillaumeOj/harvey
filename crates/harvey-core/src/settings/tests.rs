@@ -821,6 +821,17 @@ fn the_backup_interval_is_one_hour_to_one_week() {
     }
 }
 
+#[tokio::test]
+async fn a_device_value_is_replaced_only_while_it_is_the_expected_one() {
+    let store = Arc::new(MemoryDeviceStore::new());
+    let svc = SettingsService::new(&TEST_REGISTRY, store.clone());
+    // From the default, then from a value that is gone.
+    svc.device_replace(DEVICE_COUNT, &7, &8, T0).await.unwrap();
+    svc.device_replace(DEVICE_COUNT, &7, &9, T0).await.unwrap();
+    assert_eq!(svc.device_get(DEVICE_COUNT, T0).await, Ok(8));
+    assert_eq!(store.saves(), 1);
+}
+
 #[test]
 fn the_backup_folder_round_trips_and_hides_its_path() {
     let folder = Some(BackupFolder {

@@ -19,9 +19,8 @@ mod service;
 mod types;
 
 pub use harvey_backup::{
-    BackupKey, BackupName, BackupTrigger, DestinationPlatform, DownloadState, EncryptedBackup,
-    FolderKind, KeyId, KeyStore, KeyStoreError, LiveDb, Manifest, SecretText, VerifiedSnapshot,
-    if_supported, sync_file,
+    BackupKey, BackupName, BackupTrigger, DestinationPlatform, EncryptedBackup, KeyId, KeyStore,
+    KeyStoreError, LiveDb, Manifest, SecretText, VerifiedSnapshot, if_supported, sync_file,
 };
 #[cfg(any(
     not(target_os = "macos"),
