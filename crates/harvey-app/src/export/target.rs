@@ -1,5 +1,5 @@
 //! The export on disk: written next to its final name as `<name>.partial`, renamed once complete. A name too long for
-//! that suffix is shortened in the partial only.
+//! that suffix is shortened in the partial; a numbered name that the file system finds too long is shortened too.
 
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
@@ -65,10 +65,7 @@ impl DiskTarget {
     fn partial_path(&self, n: u32) -> PathBuf {
         let (stem, suffix) = numbered(&self.destination.name, n);
         let suffix = format!("{suffix}.partial");
-        let mut end = stem.len().min(NAME_MAX.saturating_sub(suffix.len()));
-        while !stem.is_char_boundary(end) {
-            end -= 1;
-        }
+        let end = stem.floor_char_boundary(NAME_MAX.saturating_sub(suffix.len()));
         self.path(&format!("{}{suffix}", &stem[..end]))
     }
 
@@ -567,7 +564,7 @@ mod tests {
             let written = export(&mut json_named(&tmp, &name));
             let second = written.file_name().unwrap().to_str().unwrap();
             assert!(second.ends_with("-2.json"), "{second}");
-            assert!(second.len() <= NAME_MAX || cfg!(target_os = "macos"));
+            assert!(second.chars().count() <= NAME_MAX);
             assert_eq!(fs::read(tmp.path().join(&name)).unwrap(), b"other");
             assert_eq!(names(tmp.path()).len(), 2);
         }
