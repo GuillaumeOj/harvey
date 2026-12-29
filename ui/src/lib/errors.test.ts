@@ -14,12 +14,13 @@ const kinds: AppError[] = [
   { kind: "schema_mismatch" },
   { kind: "migration_failed" },
   { kind: "storage" },
+  { kind: "login_item_failed" },
   { kind: "internal" },
 ];
 
 describe("errors", () => {
-  it("has a French catalog message for each of the 10 kinds", () => {
-    expect(Object.keys(fr).filter((key) => key.startsWith("error."))).toHaveLength(10);
+  it("has a French catalog message for each of the 11 kinds", () => {
+    expect(Object.keys(fr).filter((key) => key.startsWith("error."))).toHaveLength(11);
     for (const error of kinds) expect(messageFor(error)).toBe(fr[`error.${error.kind}`]);
   });
 

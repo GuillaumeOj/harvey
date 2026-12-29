@@ -2015,6 +2015,7 @@ dependencies = [
  "harvey-db",
  "harvey-swift-bridge",
  "paste",
+ "png",
  "serde",
  "serde_json",
  "specta",
@@ -2146,6 +2147,9 @@ dependencies = [
 [[package]]
 name = "harvey-swift-bridge"
 version = "0.1.0"
+dependencies = [
+ "swift-rs",
+]
 
 [[package]]
 name = "hashbrown"

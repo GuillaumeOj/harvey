@@ -359,3 +359,33 @@ describe("SettingsApp: settings_navigate", () => {
     expect(writes).toEqual([]);
   });
 });
+
+describe("SettingsApp: announcements", () => {
+  it("says the same message again when it is repeated", async () => {
+    mockIPC(
+      (cmd) => {
+        if (cmd === "settings_get") return { "ui.settings_section": "startup" };
+        if (cmd === "maintenance_status") return { active: false };
+        if (cmd === "login_item_status") return "not_registered";
+        if (cmd === "login_item_set") return "not_found";
+      },
+      { shouldMockEvents: true },
+    );
+    renderSettings(<SettingsApp />);
+    const toggle = await screen.findByRole("switch");
+    const region = document.querySelector("[role=status].sr-only") as HTMLElement;
+    const texts: string[] = [];
+    const observer = new MutationObserver(() => {
+      if (region.textContent) texts.push(region.textContent);
+    });
+    observer.observe(region, { childList: true });
+
+    for (const turn of [1, 2]) {
+      await userEvent.click(toggle);
+      await waitFor(() => expect(texts).toHaveLength(turn));
+    }
+    observer.disconnect();
+    expect(texts[1]).toBe(texts[0]);
+    expect(texts[0]).toMatch(/macOS ne parvient pas à vérifier/);
+  });
+});

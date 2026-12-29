@@ -741,6 +741,10 @@ fn the_production_registry_is_sound() {
         WindowState { frame: None }
     );
 
+    assert_eq!(STARTUP_LOGIN_ITEM_DEFAULTED.scope, Scope::Device);
+    assert_eq!(STARTUP_LOGIN_ITEM_DEFAULTED.exposure, Exposure::Internal);
+    assert!(!STARTUP_LOGIN_ITEM_DEFAULTED.default_value());
+
     assert_eq!(WIDGET_REFERENCE_ONLY.scope, Scope::Shared);
     assert_eq!(UI_WINDOW_STATE.scope, Scope::Device);
     assert_eq!(UI_WINDOW_STATE.exposure, Exposure::Internal);
@@ -761,7 +765,7 @@ fn the_production_registry_is_sound() {
     );
     assert_eq!(
         format!("{REGISTRY:?}"),
-        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "ui.window_state", "ui.settings_window_state", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at"]"#
+        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "ui.window_state", "ui.settings_window_state", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at", "startup.login_item_defaulted"]"#
     );
     for key in [
         ONBOARDING_STEPS.key,

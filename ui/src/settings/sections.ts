@@ -18,6 +18,7 @@ import { About } from "./sections/About";
 import { General } from "./sections/General";
 import { Placeholder } from "./sections/Placeholder";
 import { ReferenceLists } from "./sections/ReferenceLists";
+import { Startup } from "./sections/Startup";
 
 export interface SectionDef {
   id: SettingsSection;
@@ -52,7 +53,7 @@ export const SECTIONS: readonly SectionDef[] = [
   section("backup", HardDrive),
   section("claude_connector", Plug),
   section("widget_menu_bar", PanelTop),
-  section("startup", Power),
+  section("startup", Power, Startup, { interactive: true }),
   section("about", Info, About),
 ];
 

@@ -3,12 +3,14 @@
 //! [`MenuAction`](crate::events::MenuAction) to the main window; the Édition items are predefined, so copy and paste
 //! keep working in the webview.
 
-use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu, SubmenuBuilder};
+use tauri::menu::{
+    AboutMetadata, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu, SubmenuBuilder,
+};
 use tauri::{AppHandle, Runtime};
 use tauri_specta::Event;
 
 use crate::events::{MenuAction, MenuActionKind};
-use crate::{MAIN_WINDOW, settings_window};
+use crate::{MAIN_WINDOW, main_window, quit, settings_window, tray};
 
 /// A system-provided item (native behaviour), with its French text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,7 +20,6 @@ pub enum Native {
     Hide,
     HideOthers,
     ShowAll,
-    Quit,
     CloseWindow,
     Undo,
     Redo,
@@ -35,8 +36,12 @@ pub enum Native {
 /// What a Rust-handled item does. It never reaches the webview, so it works whichever window has focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RustAction {
+    /// Bring the main window back.
+    OpenMain,
     /// ⌘, : open or focus the settings window.
     OpenSettings,
+    /// ⌘Q: save the editors, run the on-quit hooks, exit. Not the system's own item: it calls `terminate:`.
+    Quit,
 }
 
 /// One row of a menu.
@@ -49,7 +54,7 @@ pub enum Entry {
     Rust {
         id: &'static str,
         label: &'static str,
-        accelerator: &'static str,
+        accelerator: Option<&'static str>,
         action: RustAction,
     },
     /// An item that emits `menu_action`. `id` is the Tauri menu id.
@@ -98,7 +103,7 @@ static LAYOUT: [Menus; 6] = [
             Entry::Rust {
                 id: "settings",
                 label: "Réglages…",
-                accelerator: "CmdOrCtrl+,",
+                accelerator: Some("CmdOrCtrl+,"),
                 action: RustAction::OpenSettings,
             },
             Sep,
@@ -108,7 +113,12 @@ static LAYOUT: [Menus; 6] = [
             N(Native::HideOthers, "Masquer les autres"),
             N(Native::ShowAll, "Tout afficher"),
             Sep,
-            N(Native::Quit, "Quitter Harvey"),
+            Entry::Rust {
+                id: "quit",
+                label: "Quitter Harvey",
+                accelerator: Some("CmdOrCtrl+Q"),
+                action: RustAction::Quit,
+            },
         ],
     },
     Menus {
@@ -192,11 +202,12 @@ pub fn action_for(id: &str) -> Option<MenuActionKind> {
         })
 }
 
-/// The Rust action of a menu item id, `None` for any other item.
+/// The Rust action of an item id of the app menu or of the menu bar icon's menu, `None` for any other item.
 pub fn rust_action_for(id: &str) -> Option<RustAction> {
     layout()
         .iter()
         .flat_map(|menu| menu.entries)
+        .chain(tray::layout())
         .find_map(|entry| match entry {
             Entry::Rust {
                 id: item, action, ..
@@ -224,7 +235,6 @@ fn native<R: Runtime>(
         Native::Hide => PredefinedMenuItem::hide(app, text),
         Native::HideOthers => PredefinedMenuItem::hide_others(app, text),
         Native::ShowAll => PredefinedMenuItem::show_all(app, text),
-        Native::Quit => PredefinedMenuItem::quit(app, text),
         Native::CloseWindow => PredefinedMenuItem::close_window(app, text),
         Native::Undo => PredefinedMenuItem::undo(app, text),
         Native::Redo => PredefinedMenuItem::redo(app, text),
@@ -239,30 +249,43 @@ fn native<R: Runtime>(
     }
 }
 
+/// The native item of `entry`.
+pub(crate) fn item<R: Runtime>(
+    app: &AppHandle<R>,
+    entry: Entry,
+) -> tauri::Result<Box<dyn IsMenuItem<R>>> {
+    let (id, label, accelerator) = match entry {
+        Entry::Separator => return Ok(Box::new(PredefinedMenuItem::separator(app)?)),
+        Entry::Native(kind, text) => return Ok(Box::new(native(app, kind, text)?)),
+        Entry::Custom {
+            id,
+            label,
+            accelerator,
+            ..
+        } => (id, label, Some(accelerator)),
+        Entry::Rust {
+            id,
+            label,
+            accelerator,
+            ..
+        } => (id, label, accelerator),
+    };
+    Ok(Box::new(MenuItem::with_id(
+        app,
+        id,
+        label,
+        true,
+        accelerator,
+    )?))
+}
+
 /// Builds the menu bar from [`layout`].
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let menu = Menu::new(app)?;
     for spec in layout() {
         let submenu: Submenu<R> = SubmenuBuilder::new(app, spec.label).build()?;
         for entry in spec.entries {
-            match *entry {
-                Entry::Separator => submenu.append(&PredefinedMenuItem::separator(app)?)?,
-                Entry::Native(kind, text) => submenu.append(&native(app, kind, text)?)?,
-                Entry::Custom {
-                    id,
-                    label,
-                    accelerator,
-                    ..
-                }
-                | Entry::Rust {
-                    id,
-                    label,
-                    accelerator,
-                    ..
-                } => {
-                    submenu.append(&MenuItem::with_id(app, id, label, true, Some(accelerator))?)?;
-                }
-            }
+            submenu.append(item(app, *entry)?.as_ref())?;
         }
         menu.append(&submenu)?;
         // The labels are French, so macOS cannot recognise these two menus by title: tell it which they are
@@ -277,17 +300,21 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     Ok(menu)
 }
 
-/// Installs the menu bar. Rust items run here; the other custom items go to the main window as `menu_action`.
+/// Installs the menu bar. Rust items (the menu bar icon's too: Tauri has one handler for every menu) run here; the
+/// other custom items go to the main window as `menu_action`, once it is visible.
 pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     app.set_menu(build(app)?)?;
     app.on_menu_event(|app, event| {
         match rust_action_for(event.id().as_ref()) {
+            Some(RustAction::OpenMain) => main_window::show_main_window(app),
             Some(RustAction::OpenSettings) => settings_window::spawn_open(app.clone()),
+            Some(RustAction::Quit) => quit::request_quit(app),
             None => {}
         }
         let Some(action) = action_for(event.id().as_ref()) else {
             return;
         };
+        main_window::show_main_window(app);
         let event = MenuAction { action };
         if event.emit_to(app, MAIN_WINDOW).is_err() {
             tracing::warn!(?action, "menu_action could not be emitted");
@@ -316,7 +343,7 @@ mod tests {
             .collect()
     }
 
-    fn rust_items() -> Vec<(&'static str, &'static str, &'static str, RustAction)> {
+    fn rust_items() -> Vec<(&'static str, &'static str, Option<&'static str>, RustAction)> {
         layout()
             .iter()
             .flat_map(|menu| menu.entries)
@@ -337,7 +364,6 @@ mod tests {
         assert_eq!(rust_action_for("settings"), Some(RustAction::OpenSettings));
         assert_eq!(action_for("settings"), None);
         assert_eq!(rust_action_for("new"), None);
-        assert_eq!(rust_action_for("quit"), None);
         // It sits in the Harvey menu, right after « À propos ».
         let harvey = layout()[0];
         assert!(matches!(
@@ -362,12 +388,21 @@ mod tests {
         );
         assert_eq!(
             rust_items(),
-            [(
-                "settings",
-                "Réglages…",
-                "CmdOrCtrl+,",
-                RustAction::OpenSettings
-            )]
+            [
+                (
+                    "settings",
+                    "Réglages…",
+                    Some("CmdOrCtrl+,"),
+                    RustAction::OpenSettings
+                ),
+                // A Rust item: the system's own would end the process without saving the editors.
+                (
+                    "quit",
+                    "Quitter Harvey",
+                    Some("CmdOrCtrl+Q"),
+                    RustAction::Quit
+                ),
+            ]
         );
         assert_eq!(
             customs(),
@@ -436,12 +471,28 @@ mod tests {
             .iter()
             .map(|i| i.0)
             .chain(rust_items().into_iter().map(|r| r.0))
+            .chain(tray::layout().iter().filter_map(|entry| match entry {
+                Entry::Rust { id, .. } => Some(*id),
+                _ => None,
+            }))
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 7);
+        assert_eq!(ids.len(), 11);
         assert_eq!(action_for("quit"), None);
         assert_eq!(action_for(""), None);
+    }
+
+    #[test]
+    fn the_items_of_the_menu_bar_icon_run_in_the_same_handler() {
+        for (id, action) in [
+            ("tray.open", RustAction::OpenMain),
+            ("tray.settings", RustAction::OpenSettings),
+            ("tray.quit", RustAction::Quit),
+        ] {
+            assert_eq!(rust_action_for(id), Some(action));
+            assert_eq!(action_for(id), None);
+        }
     }
 
     #[test]

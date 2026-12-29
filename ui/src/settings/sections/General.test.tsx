@@ -9,7 +9,8 @@ import { EMPTY_PROFILE, FILLED_PROFILE } from "@/test/firm";
 import { teardownTauriMocks } from "@/test/tauri";
 import { AnnounceContext, MaintenanceContext } from "../context";
 import { SAVING_VISIBLE_AFTER_MS } from "../firm/FirmProfileForm";
-import { DEBOUNCE_MS, SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SettingRow";
+import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SavedFeedback";
+import { DEBOUNCE_MS } from "../SettingRow";
 import { renderSettings } from "../testing";
 import { General } from "./General";
 

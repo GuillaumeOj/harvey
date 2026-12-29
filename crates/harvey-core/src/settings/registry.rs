@@ -442,5 +442,10 @@ settings! {
         ONBOARDING_REMINDER_DISMISSED_AT: Option<UtcInstant> = "onboarding.reminder_dismissed_at" {
             scope: Shared, default: None,
         },
+        /// Harvey already registered itself once to open at login on this Mac (Rust only). Device-local: a login item
+        /// belongs to the Mac, so a restore must not change it.
+        STARTUP_LOGIN_ITEM_DEFAULTED: bool = "startup.login_item_defaulted" {
+            scope: Device, default: false,
+        },
     }
 }

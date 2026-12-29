@@ -114,7 +114,7 @@ let installed: (() => void) | null = null;
 
 /**
  * Installs the window's flush triggers, once: `pagehide`, `visibilitychange → hidden`, and `QuitRequested`, which
- * flushes then answers `app_quit_ready({ token })` (the app exits on every window's answer or after 2 s). A window
+ * flushes then answers `app_quit_ready({ token })` (the app moves on once every window answered, or after 2 s). A window
  * without editors answers at once. Returns the uninstall (tests).
  */
 export function installFlushListeners(deps: FlushListenerDeps = {}): () => void {

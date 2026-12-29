@@ -18,7 +18,7 @@ import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { type MessageKey, t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useAnnounce } from "../context";
-import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SettingRow";
+import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SavedFeedback";
 import { AddRow } from "./AddRow";
 import { DeleteDialog } from "./DeleteDialog";
 import { draftCommit, listName, REF_LISTS, type RefErrorTarget, refErrorTarget } from "./model";

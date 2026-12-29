@@ -14,6 +14,7 @@ const KINDS: Record<AppError["kind"], true> = {
   schema_mismatch: true,
   migration_failed: true,
   storage: true,
+  login_item_failed: true,
   internal: true,
 };
 

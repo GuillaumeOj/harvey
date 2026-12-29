@@ -62,12 +62,12 @@ pub fn app_info(app: AppHandle) -> Result<AppInfo, AppError> {
     reason = "Tauri passes injected arguments by value"
 )]
 pub fn app_quit(app: AppHandle) -> Result<(), AppError> {
-    app.exit(0);
+    crate::quit::quit_now(&app);
     Ok(())
 }
 
-/// A window flushed its editors after `QuitRequested { token }`. The app exits when every window answered; an
-/// unknown token (a late answer, a second quit) is ignored.
+/// A window flushed its editors after `QuitRequested { token }`. Once every window answered, the
+/// on-quit hooks run and the app exits; an unknown token or a late answer is ignored.
 #[tauri::command]
 #[specta::specta]
 #[allow(
@@ -80,8 +80,8 @@ pub fn app_quit_ready(
     quit: State<'_, QuitHold>,
     token: u32,
 ) -> Result<(), AppError> {
-    if let Some(target) = quit.ready(token, window.label()) {
-        crate::finish_hold(&app, target);
+    if let Some(step) = quit.ready(token, window.label()) {
+        crate::quit::act(&app, step);
     }
     Ok(())
 }

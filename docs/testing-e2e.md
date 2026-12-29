@@ -92,7 +92,7 @@ failing with "UI not built" (the frontend was not built with `--mode e2e` before
 
 ## Limitations
 
-The embedded driver sees only the web content. Not drivable, hence on the manual checklist: native menus, tray icon and
-menu, native file pickers, drag from Finder, EventKit and TCC prompts, notifications, login item. `POST /window/new` is
+The embedded driver sees only the web content. Not drivable, hence on the [manual checklist](manual-checklist.md): native menus, tray icon and
+menu, native file pickers, drag from Finder, EventKit and TCC prompts, notifications, login item, quitting. Closing `main` through the driver hides it. `POST /window/new` is
 unsupported, and navigation to non-app URLs is refused by the app's own navigation guard. See [ADR-005](adr/005-macos-e2e.md) and
 `docs/adr/evidence/005-e2e/plugin-evaluation.md` for the command matrix.

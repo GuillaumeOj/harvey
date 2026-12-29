@@ -20,6 +20,7 @@ const kinds: AppError[] = [
   { kind: "schema_mismatch" },
   { kind: "migration_failed" },
   { kind: "storage" },
+  { kind: "login_item_failed" },
   { kind: "internal" },
 ];
 

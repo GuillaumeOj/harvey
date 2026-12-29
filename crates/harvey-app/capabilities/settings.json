@@ -19,6 +19,9 @@
     "allow-ref-update",
     "allow-ref-reorder",
     "allow-ref-deactivate",
-    "allow-ref-delete"
+    "allow-ref-delete",
+    "allow-login-item-status",
+    "allow-login-item-set",
+    "allow-login-item-open-settings"
   ]
 }

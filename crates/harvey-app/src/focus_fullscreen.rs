@@ -189,6 +189,14 @@ impl FocusFullscreen {
         true
     }
 
+    /// Whether focus mode asked to leave a full screen the window had settled in, and the exit has not settled yet.
+    /// A full screen never reached does not count: its exit may never resize the window, so it would never end.
+    pub fn leaving_fullscreen(&self, label: &str) -> bool {
+        self.windows()
+            .get(label)
+            .is_some_and(|state| state.leaving && state.settled)
+    }
+
     /// The window closed.
     pub fn forget(&self, label: &str) {
         self.windows().remove(label);
@@ -410,9 +418,12 @@ mod tests {
         focus.request(MAIN, true, &window).unwrap();
         let entered = focus.resized(MAIN);
         assert!(focus.settle(MAIN, entered, true));
+        assert!(!focus.leaving_fullscreen(MAIN));
         focus.request(MAIN, false, &window).unwrap();
+        assert!(focus.leaving_fullscreen(MAIN));
         let left = focus.resized(MAIN);
         assert!(focus.settle(MAIN, left, false));
+        assert!(!focus.leaving_fullscreen(MAIN));
         // Settled out: a full screen read now is the user's.
         window.fullscreen.set(true);
         assert_eq!(focus.request(MAIN, true, &window), full(true, false));
@@ -426,6 +437,8 @@ mod tests {
         window.animating = true;
         focus.request(MAIN, true, &window).unwrap();
         focus.request(MAIN, false, &window).unwrap();
+        // Closing the window must not wait for this exit.
+        assert!(!focus.leaving_fullscreen(MAIN));
         // The window never got to full screen: the settle reads `false` with nothing settled before.
         let resize = focus.resized(MAIN);
         assert!(!focus.settle(MAIN, resize, false));

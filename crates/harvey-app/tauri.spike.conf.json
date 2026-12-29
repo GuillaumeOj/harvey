@@ -23,6 +23,7 @@
         "transparent": true,
         "windowEffects": { "effects": ["sidebar"], "state": "followsWindowActiveState" },
         "dragDropEnabled": false,
+        "backgroundThrottling": "disabled",
         "create": false
       },
       {
