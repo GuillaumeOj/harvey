@@ -58,7 +58,9 @@ none of it. Other crates forward the feature to their workspace dependencies.
 builds it on `macos-15` (Swift 6.1).
 
 `unsafe_code` is `deny` workspace-wide; FFI crates opt out with a crate-level `#![allow(unsafe_code)]` and a reason,
-`harvey-backup` only in its Keychain module, whose real calls are checked by hand ([`keychain-check.md`](keychain-check.md)).
+`harvey-backup` only in its Keychain module, whose real calls are checked by hand ([`keychain-check.md`](keychain-check.md)),
+and call by call where it asks the file system or Foundation something (`sys.rs`, `destination/macos`). The tests of
+`destination/macos` that coordinate files need the system's `filecoordinationd`, which an agent sandbox hides.
 
 ## Commands
 

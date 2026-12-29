@@ -324,7 +324,7 @@ impl DestinationPlatform for Odd {
         &self,
         folder: &Path,
         limit: Duration,
-        _write: &mut (dyn FnMut(&Path) + Send),
+        _write: CoordinatedWrite<'_>,
     ) -> Result<(), CoordinationError> {
         assert_eq!(limit, Duration::from_secs(60));
         if self.unplug {
@@ -338,7 +338,7 @@ impl DestinationPlatform for Odd {
         None
     }
 
-    fn resolve_bookmark(&self, _: &[u8]) -> Option<PathBuf> {
+    fn resolve_bookmark(&self, _: &[u8]) -> Option<ResolvedBookmark> {
         None
     }
 
@@ -369,6 +369,7 @@ fn a_write_that_never_ran_is_a_failure() {
     ] {
         let destination = Destination {
             folder: fx.backups(),
+            bookmark_is_stale: false,
             platform: Arc::new(Odd { unplug }),
         };
         let result = destination.write_source(&source, &NAME.parse().unwrap(), &|_, _| {});
@@ -442,12 +443,21 @@ fn a_moved_folder_is_followed_but_not_to_the_trash() {
         .set_moved(fx.backups(), fx.path(".Trash/renamed"));
     assert_eq!(resolved(&fx), Err(DestinationError::FolderUnreachable));
 
+    // Found, but the data is to be replaced.
+    fs::rename(fx.path(".Trash/renamed"), fx.path("renamed")).unwrap();
+    fx.platform.set_moved(fx.backups(), fx.path("renamed"));
+    assert!(!fx.resolve(Some(&bookmark)).unwrap().bookmark_is_stale());
+    fx.platform.set_stale_bookmarks(true);
+    assert!(fx.resolve(Some(&bookmark)).unwrap().bookmark_is_stale());
+    assert!(!fx.resolve(None).unwrap().bookmark_is_stale());
+
     // The bookmark leads nowhere: the stored path, missing or not.
     fx.platform.set_moved(fx.backups(), fx.path("gone"));
     let destination = fx.resolve(Some(&bookmark)).unwrap();
     assert_eq!(destination.path(), fx.backups());
     assert_eq!(destination.health(), FolderHealth::Unreachable);
     assert_eq!(destination.bookmark(), None);
+    assert!(!destination.bookmark_is_stale());
 }
 
 #[test]
