@@ -24,6 +24,8 @@
     "allow-login-item-set",
     "allow-login-item-open-settings",
     "allow-backup-recovery-key-export",
-    "allow-backup-recovery-key-confirm-saved"
+    "allow-backup-recovery-key-confirm-saved",
+    "allow-export-all",
+    "allow-export-reveal"
   ]
 }

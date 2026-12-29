@@ -311,7 +311,7 @@ fn canonical_with_tail(p: &Path) -> PathBuf {
 /// The user's real home directory from the password database, never `$HOME` (a sandboxed widget's `$HOME` is its
 /// extension container; ADR-004).
 #[allow(unsafe_code)] // The one FFI call of this module; the workspace rule (#17) denies unsafe elsewhere.
-fn real_home() -> Result<PathBuf, DbError> {
+pub fn real_home() -> Result<PathBuf, DbError> {
     use std::os::unix::ffi::OsStringExt;
 
     let mut buf = vec![0u8; 1024];

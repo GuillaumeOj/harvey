@@ -136,14 +136,37 @@ impl tauri_specta::Event for SettingsNavigate {
     const NAME: &'static str = "settings-navigate";
 }
 
+/// How far the running export is, in rows. Emitted to the settings window only. The first one (`done: 0`) says that the
+/// export started; the end is the result of `export_all`, not an event.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+pub struct ExportProgress {
+    pub done: u32,
+    pub total: u32,
+}
+
+impl From<harvey_core::backup::export::ExportProgress> for ExportProgress {
+    fn from(p: harvey_core::backup::export::ExportProgress) -> Self {
+        let rows = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+        Self {
+            done: rows(p.done),
+            total: rows(p.total),
+        }
+    }
+}
+
+/// Written by hand, like [`EntityChanged`]'s.
+impl tauri_specta::Event for ExportProgress {
+    const NAME: &'static str = "export-progress";
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
     use tauri::Listener;
 
     use super::{
-        EntityChanged, EntitySource, MaintenanceChanged, MaintenanceState, MenuAction,
-        MenuActionKind, SettingsNavigate, notify_maintenance,
+        EntityChanged, EntitySource, ExportProgress, MaintenanceChanged, MaintenanceState,
+        MenuAction, MenuActionKind, SettingsNavigate, notify_maintenance,
     };
 
     #[test]
@@ -158,6 +181,22 @@ mod tests {
         assert_eq!(
             <SettingsNavigate as tauri_specta::Event>::NAME,
             "settings-navigate"
+        );
+    }
+
+    #[test]
+    fn export_progress_counts_rows() {
+        let event = ExportProgress::from(harvey_core::backup::export::ExportProgress {
+            done: 3,
+            total: u64::MAX,
+        });
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            json!({ "done": 3, "total": u32::MAX })
+        );
+        assert_eq!(
+            <ExportProgress as tauri_specta::Event>::NAME,
+            "export-progress"
         );
     }
 

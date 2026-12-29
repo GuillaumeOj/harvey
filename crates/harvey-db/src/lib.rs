@@ -30,8 +30,8 @@ pub use maintenance::{Generation, MaintenanceOp, MaintenanceStatus, ManagedDb};
 #[cfg(feature = "maintenance-holder")]
 pub use maintenance::{MaintenanceGuard, Recovery, recover};
 pub use migration::{LATEST_SCHEMA_VERSION, MIGRATIONS, Migration};
-pub use paths::{Channel, DataDir, LocalDir};
-pub use tx::{Jitter, RetryPolicy, ScopedFuture, TxError, TxFuture, read, write};
+pub use paths::{Channel, DataDir, LocalDir, real_home};
+pub use tx::{Jitter, RetryPolicy, ScopedFuture, TxError, TxFuture, read, read_stream, write};
 
 /// The crate's stderr log (migration runner, maintenance holder, `ManagedDb` reconnects), prefixed `harvey-db:`.
 /// Callers pass versions, operation names, generation numbers and error keys only: `DbError`'s `Display` holds no SQL,

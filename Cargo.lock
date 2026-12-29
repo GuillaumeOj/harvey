@@ -1970,6 +1970,7 @@ dependencies = [
  "harvey-core",
  "harvey-db",
  "harvey-swift-bridge",
+ "jiff 1.0.3",
  "libc",
  "objc2",
  "objc2-app-kit",
@@ -2039,6 +2040,8 @@ dependencies = [
 name = "harvey-core"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "futures-util",
  "harvey-backup",
  "harvey-calendar",
  "harvey-core",

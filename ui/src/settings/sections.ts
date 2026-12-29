@@ -15,6 +15,7 @@ import type { ComponentType } from "react";
 import type { SettingsSection } from "@/bindings";
 import type { MessageKey } from "@/i18n";
 import { About } from "./sections/About";
+import { Backup } from "./sections/Backup";
 import { General } from "./sections/General";
 import { Placeholder } from "./sections/Placeholder";
 import { ReferenceLists } from "./sections/ReferenceLists";
@@ -50,7 +51,7 @@ export const SECTIONS: readonly SectionDef[] = [
   section("numbering", Hash),
   section("calendar", CalendarClock),
   section("time_billing", Receipt),
-  section("backup", HardDrive),
+  section("backup", HardDrive, Backup, { interactive: true }),
   section("claude_connector", Plug),
   section("widget_menu_bar", PanelTop),
   section("startup", Power, Startup, { interactive: true }),

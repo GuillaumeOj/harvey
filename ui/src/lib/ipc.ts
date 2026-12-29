@@ -58,14 +58,15 @@ function safeUnlisten(unlisten: () => void): void {
 
 /**
  * Subscribes to `event`; returns the unsubscribe, which is safe to call before the listener is registered (it then
- * unlistens as soon as registration completes). `onListening` runs once the listener is live. Only a failing
- * registration is logged, as `<name>: listen failed`.
+ * unlistens as soon as registration completes). `onListening` runs once the listener is live, `onFailed` if it never
+ * will be. Only a failing registration is logged, as `<name>: listen failed`.
  */
 export function listenWhileActive<T>(
   event: Listenable<T>,
   name: string,
   listener: (payload: T) => void,
   onListening?: () => void,
+  onFailed?: () => void,
 ): () => void {
   let active = true;
   let off: (() => void) | null = null;
@@ -78,7 +79,10 @@ export function listenWhileActive<T>(
         onListening?.();
       },
       // Only the registration failing is a listen failure: an error thrown by `onListening` is not swallowed here.
-      () => console.error(`${name}: listen failed`),
+      () => {
+        console.error(`${name}: listen failed`);
+        onFailed?.();
+      },
     );
   return () => {
     active = false;
