@@ -40,9 +40,9 @@ allowlist. The webview itself never leaves the app.
    when its listener mounts. That listener lives in `AppShell`, which mounts only after startup and onboarding, so
    cold start, migration, first-run onboarding and a closed window are all covered by the same path.
    This replaces the issue's `navigate { route }` example: an event with a payload is lost if nobody listens yet.
-   - **Main window closing.** Closing `main` waits up to 2 s for its editors to flush (`quit.rs`). A valid link that arrives
-     then cancels that close, so the window stays and shows the page. A whole-app quit in progress is not cancelled: the
-     link is dropped with the app.
+   - **Main window closing.** Since #47, closing `main` only hides it, so a link shows it again. Closed in full screen, it
+     hides once the animation ends; a valid link that arrives before that cancels the hide. A refused link does not. A
+     pending quit of the app goes on.
    - **Open modal.** A link never changes the page behind an open modal, which could throw away what the user typed. The
      UI does not call `navigation_take` until the last modal closes; the target waits in Rust.
 6. **Maintenance.** While maintenance is active `navigation_take` returns nothing. When it ends, `notify_maintenance`

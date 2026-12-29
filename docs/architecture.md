@@ -411,8 +411,8 @@ The `Navigator` holds one pending target: the last one wins and it is taken once
 is shown (or built again if it is gone) and `navigation_requested` is emitted to it. The event has no payload: the UI
 answers with `navigation_take`, and also calls it when its listener mounts, so nothing is lost while the window loads or
 onboarding runs. During maintenance `navigation_take` returns `null` and the target stays; `notify_maintenance` emits the
-event again when maintenance ends. Closing `main` only hides it, so its UI still
-answers; `show_main_window` also cancels a hide that waits for the end of full screen. A pending quit of the app goes on.
+event again when maintenance ends. Closing `main` only hides it, so its UI still answers; `show_main_window` also cancels a
+hide that waits for the end of full screen. A pending quit of the app goes on.
 
 **Cold start.** macOS can deliver the URL before Tauri's `setup` ran. So `Navigator` is managed on the `Builder`, and until
 `setup` has built the main window a URL is only stored: showing the window earlier would build a second `main` and make
