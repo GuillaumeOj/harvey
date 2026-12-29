@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::fields::{clean, invalid, is_country, is_over};
+use crate::identifiers::{compact, compact_vat, valid_siren, valid_siret, vat_siren};
 use crate::{CoreError, UtcInstant};
 
 /// The VAT regime of the firm (FR-94).
@@ -256,9 +257,9 @@ impl FirmProfile {
         if let Some(country) = &patch.country {
             next.country = country.trim().to_ascii_uppercase();
         }
-        set_text(&mut next.siren, &patch.siren, digits_text);
-        set_text(&mut next.siret, &patch.siret, digits_text);
-        set_text(&mut next.vat_number, &patch.vat_number, vat_text);
+        set_text(&mut next.siren, &patch.siren, compact);
+        set_text(&mut next.siret, &patch.siret, compact);
+        set_text(&mut next.vat_number, &patch.vat_number, compact_vat);
         set_text(&mut next.bar, &patch.bar, clean);
         if let Some(regime) = patch.vat_regime {
             next.vat_regime = regime;
@@ -325,72 +326,11 @@ fn set_text(slot: &mut Option<String>, patch: &Option<String>, f: fn(&str) -> Op
     }
 }
 
-/// Identifiers: every whitespace character goes (ASCII, no-break, narrow no-break).
-fn digits_text(text: &str) -> Option<String> {
-    let text: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    (!text.is_empty()).then_some(text)
-}
-
-fn vat_text(text: &str) -> Option<String> {
-    digits_text(text).map(|text| text.to_ascii_uppercase())
-}
-
 fn too_long(field: &'static str, value: &Option<String>, max: usize) -> Result<(), CoreError> {
     if is_over(value.as_deref(), max) {
         return Err(invalid(field, "firm.too_long"));
     }
     Ok(())
-}
-
-fn all_digits(text: &str, len: usize) -> bool {
-    text.len() == len && text.bytes().all(|b| b.is_ascii_digit())
-}
-
-/// The Luhn sum check of an all-digit string.
-fn luhn(digits: &str) -> bool {
-    let sum: u32 = digits
-        .bytes()
-        .rev()
-        .enumerate()
-        .map(|(i, b)| {
-            let d = u32::from(b - b'0');
-            if i % 2 == 1 {
-                let d = d * 2;
-                if d > 9 { d - 9 } else { d }
-            } else {
-                d
-            }
-        })
-        .sum();
-    sum.is_multiple_of(10)
-}
-
-fn valid_siren(siren: &str) -> bool {
-    all_digits(siren, 9) && luhn(siren)
-}
-
-/// 14 digits and Luhn; La Poste (SIREN `356000000`) fails Luhn: its digit sum is a multiple of 5 instead.
-fn valid_siret(siret: &str) -> bool {
-    if !all_digits(siret, 14) {
-        return false;
-    }
-    if siret.starts_with("356000000") {
-        let sum: u32 = siret.bytes().map(|b| u32::from(b - b'0')).sum();
-        return sum.is_multiple_of(5);
-    }
-    luhn(siret)
-}
-
-/// The 9 digits embedded in a valid French VAT number (`FR` + key + SIREN), `None` when it is not valid.
-fn vat_siren(vat: &str) -> Option<&str> {
-    let rest = vat.strip_prefix("FR")?;
-    if !all_digits(rest, 11) {
-        return None;
-    }
-    let (key, siren) = rest.split_at(2);
-    let key: u32 = key.parse().ok()?;
-    let siren_number: u32 = siren.parse().ok()?;
-    (key == (12 + 3 * (siren_number % 97)) % 97).then_some(siren)
 }
 
 #[cfg(test)]

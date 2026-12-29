@@ -7,6 +7,10 @@
 use sqlx::sqlite::SqliteRow;
 use sqlx::{AssertSqlSafe, QueryBuilder, Row, Sqlite, SqliteConnection};
 
+pub use super::list_query::{Archived, Direction};
+use super::list_query::{
+    non_empty, point_column, push_archived, push_page, push_point_match, push_search,
+};
 use crate::error::DbError;
 use crate::id::{Id, UserId};
 use crate::time::{LocalDate, UtcInstant};
@@ -15,15 +19,18 @@ const COLUMNS: &str = "id, civility, first_name, last_name, birth_date, birth_pl
                        notes_json, notes_text, search_name, archived_at, created_at, updated_at, created_by, \
                        updated_by";
 
+/// How a contact-point subquery finds the points of the person `p`.
+const OWNER: &str = "c.person_id = p.id";
+
 /// The columns of a list row: never the notes. The email and the phone are the primary one, else the first.
-/// `+c.kind`, here and in [`push_filter`], keeps SQLite off `ix_contact_point_kind_value_key`: a subquery on that index
-/// reads every email or phone of the database for each person.
-const LIST_COLUMNS: &str = "p.id, p.civility, p.first_name, p.last_name, p.profession, p.archived_at, \
-    p.created_at, p.updated_at, \
-    (SELECT c.value FROM contact_point AS c WHERE c.person_id = p.id AND +c.kind = 'email' \
-     ORDER BY c.is_primary DESC, c.position, c.id LIMIT 1) AS email, \
-    (SELECT c.value FROM contact_point AS c WHERE c.person_id = p.id AND +c.kind = 'phone' \
-     ORDER BY c.is_primary DESC, c.position, c.id LIMIT 1) AS phone";
+fn list_columns() -> String {
+    format!(
+        "p.id, p.civility, p.first_name, p.last_name, p.profession, p.archived_at, p.created_at, p.updated_at, \
+         {}, {}",
+        point_column(OWNER, "email"),
+        point_column(OWNER, "phone")
+    )
+}
 
 /// One `person` row. `Debug` shows the id only.
 #[derive(Clone, PartialEq, Eq)]
@@ -105,15 +112,6 @@ impl PersonListRow {
     }
 }
 
-/// Which persons a list keeps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Archived {
-    #[default]
-    Exclude,
-    Include,
-    Only,
-}
-
 /// The column a list is sorted by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PersonSort {
@@ -130,22 +128,6 @@ impl PersonSort {
             Self::Name => "p.search_name",
             Self::Created => "p.created_at",
             Self::Updated => "p.updated_at",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Direction {
-    #[default]
-    Asc,
-    Desc,
-}
-
-impl Direction {
-    const fn keyword(self) -> &'static str {
-        match self {
-            Self::Asc => "ASC",
-            Self::Desc => "DESC",
         }
     }
 }
@@ -184,46 +166,22 @@ redacted_debug!(PersonPage { rows, total });
 
 /// The `WHERE` clause of `query`. Words and digits are searched with `instr`, so no character of theirs is special.
 fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &PersonQuery) {
-    sql.push(match query.archived {
-        Archived::Exclude => " WHERE p.archived_at IS NULL",
-        Archived::Include => " WHERE TRUE",
-        Archived::Only => " WHERE p.archived_at IS NOT NULL",
-    });
-    let words: Vec<&String> = query.words.iter().filter(|w| !w.is_empty()).collect();
-    let phones: Vec<&String> = query
-        .phone_digits
-        .iter()
-        .filter(|d| !d.is_empty())
-        .collect();
-    if words.is_empty() && phones.is_empty() {
-        return;
-    }
-    sql.push(" AND (");
-    for (i, word) in words.iter().enumerate() {
-        if i > 0 {
-            sql.push(" AND ");
-        }
-        sql.push("(instr(p.search_name, ")
-            .push_bind((*word).clone())
-            .push(
-                ") > 0 OR EXISTS (SELECT 1 FROM contact_point AS c WHERE c.person_id = p.id \
-                 AND +c.kind = 'email' AND instr(c.value_key, ",
-            )
-            .push_bind((*word).clone())
-            .push(") > 0))");
-    }
-    for (i, digits) in phones.into_iter().enumerate() {
-        if i > 0 || !words.is_empty() {
-            sql.push(" OR ");
-        }
-        sql.push(
-            "EXISTS (SELECT 1 FROM contact_point AS c WHERE c.person_id = p.id AND +c.kind = 'phone' \
-             AND instr(c.value_key, ",
-        )
-        .push_bind(digits.clone())
-        .push(") > 0)");
-    }
-    sql.push(")");
+    push_archived(sql, "p", query.archived);
+    let words = non_empty(&query.words);
+    let phones = non_empty(&query.phone_digits);
+    push_search(
+        sql,
+        &words,
+        &phones,
+        |sql, word| {
+            sql.push("(instr(p.search_name, ")
+                .push_bind(word.to_owned())
+                .push(") > 0 OR ");
+            push_point_match(sql, OWNER, "email", word);
+            sql.push(")");
+        },
+        |sql, digits| push_point_match(sql, OWNER, "phone", digits),
+    );
 }
 
 /// The page of `query` and the total. Call it in one read transaction so both see the same data. The order ends on
@@ -237,15 +195,17 @@ pub async fn list(conn: &mut SqliteConnection, query: &PersonQuery) -> Result<Pe
     push_filter(&mut count, query);
     let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
 
-    let mut page = QueryBuilder::<Sqlite>::new(format!("SELECT {LIST_COLUMNS} FROM person AS p"));
+    let columns = list_columns();
+    let mut page = QueryBuilder::<Sqlite>::new(format!("SELECT {columns} FROM person AS p"));
     push_filter(&mut page, query);
-    let (column, direction) = (query.sort.column(), query.direction.keyword());
-    page.push(format!(
-        " ORDER BY {column} {direction}, p.id {direction} LIMIT "
-    ))
-    .push_bind(i64::from(query.limit))
-    .push(" OFFSET ")
-    .push_bind(i64::from(query.offset));
+    push_page(
+        &mut page,
+        "p",
+        query.sort.column(),
+        query.direction,
+        query.offset,
+        query.limit,
+    );
     let rows = page
         .build()
         .fetch_all(conn)
@@ -417,7 +377,8 @@ mod tests {
             limit: 100,
         };
         // The two search subqueries, then the email and phone of a list row.
-        for columns in ["count(*)", LIST_COLUMNS] {
+        let list_columns = list_columns();
+        for columns in ["count(*)", &list_columns] {
             let mut sql = QueryBuilder::<Sqlite>::new(format!(
                 "EXPLAIN QUERY PLAN SELECT {columns} FROM person AS p"
             ));
@@ -434,7 +395,7 @@ mod tests {
                 .iter()
                 .filter(|line| line.contains("ix_contact_point_person_id_position (person_id=?)"))
                 .count();
-            let expected = if columns == LIST_COLUMNS { 4 } else { 2 };
+            let expected = if columns == list_columns { 4 } else { 2 };
             assert_eq!(by_person, expected, "{plan:?}");
         }
     }
