@@ -19,7 +19,8 @@ The native panels, the iCloud probe and the Finder cannot run in CI. Use a build
 8. **First export to Desktop, Documents or a USB disk**: the macOS folder-access prompt. Refuse it: the « ne peut pas
    écrire » error.
 9. **With the panel open**, try to close the settings window and to quit, then export again: no stuck « déjà en cours ».
-10. **Quit during a large export** (a USB disk is best) with ⌘Q: the app quits and no `.partial` is left.
+10. **Quit during a large export** (a USB disk is best), once with ⌘Q and once with Dock › Quitter: the app quits and no
+    `.partial` is left.
 
 The screen itself, in the real app (WebKit, focus after the native panel and VoiceOver cannot be tested in CI either):
 

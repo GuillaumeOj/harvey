@@ -76,6 +76,12 @@ const progress = (done: number, total: number) => act(() => events.exportProgres
 const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 const liveRegion = () =>
   screen.getAllByRole("status").find((node) => node.getAttribute("aria-atomic") === "true") as HTMLElement;
+/** The live region is written a moment after the call, so both of these wait. */
+const announced = (text: string) => waitFor(() => expect(liveRegion()).toHaveTextContent(text));
+const nothingAnnounced = async () => {
+  await wait(100);
+  expect(liveRegion()).toBeEmptyDOMElement();
+};
 
 describe("the export block at rest", () => {
   it("is a titled group with JSON selected, help on each format and the warning read with the button", async () => {
@@ -130,7 +136,7 @@ describe("exporting", () => {
     expect(await screen.findByText("Export terminé")).toBeInTheDocument();
     expect(screen.getByText("1 284 lignes dans 14 tables.")).toBeInTheDocument();
     expect(calls).toEqual([{ format, confirm: false }]);
-    expect(liveRegion()).toHaveTextContent("Export terminé. 1 284 lignes dans 14 tables.");
+    await announced("Export terminé. 1 284 lignes dans 14 tables.");
     expect(button).toHaveFocus();
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
@@ -140,10 +146,11 @@ describe("exporting", () => {
     const { user, button } = await open();
     await user.click(button);
     await screen.findByText("1 ligne dans 1 table.");
+    await announced("Export terminé. 1 ligne dans 1 table.");
     const first = liveRegion().firstChild;
     await user.click(button);
     await waitFor(() => expect(liveRegion().firstChild).not.toBe(first));
-    expect(liveRegion()).toHaveTextContent("Export terminé. 1 ligne dans 1 table.");
+    await announced("Export terminé. 1 ligne dans 1 table.");
   });
 
   it("is inert while the panel is open, and silent when it is cancelled", async () => {
@@ -164,7 +171,7 @@ describe("exporting", () => {
     expect(button).not.toHaveAttribute("aria-disabled");
     expect(button).toHaveFocus();
     expect(screen.queryByText("Export terminé")).toBeNull();
-    expect(liveRegion()).toHaveTextContent("");
+    await nothingAnnounced();
   });
 
   it("clears the previous result as soon as another export starts", async () => {
@@ -199,7 +206,7 @@ describe("exporting", () => {
     await progress(0, 2000);
     const bar = await screen.findByRole("progressbar", { name: "Export en cours…" });
     expect(bar).toHaveAttribute("aria-valuemax", "2000");
-    expect(liveRegion()).toHaveTextContent("Export en cours…");
+    await announced("Export en cours…");
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(button).toHaveClass("opacity-50");
     expect(radio(/^JSON/)).toHaveClass("opacity-50");
@@ -268,7 +275,7 @@ describe("the warning", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(button).toHaveFocus();
     expect(calls).toEqual([{ format: "json", confirm: false }]);
-    expect(liveRegion()).toHaveTextContent("");
+    await nothingAnnounced();
   });
 
   it("« Exporter quand même » closes at once and exports to the kept destination, in the same format", async () => {
