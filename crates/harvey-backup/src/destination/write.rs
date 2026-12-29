@@ -1,7 +1,7 @@
 //! Writing one file so that a half-written one never looks like a backup (decision 8 of #63).
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, BufReader, ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
@@ -9,7 +9,7 @@ use super::DestinationError;
 use super::name::{BackupName, PartialName};
 use super::platform::DestinationPlatform;
 use crate::hash::Hashing;
-use crate::sys::{if_supported, rename_exclusive};
+use crate::sys::{bypass_cache, if_supported, rename_exclusive, sync_file};
 
 const BUFFER: usize = 256 * 1024;
 /// Names tried for one backup. Two in the same second are rare: so many taken names mean that something is wrong.
@@ -62,8 +62,10 @@ pub(super) fn write(
         .open(&partial)
         .map_err(|e| failed(&e))?;
     let mut written = DeleteOnDrop(Some(partial.clone()));
+    // Else `read_back` would compare what is still in memory, not what the volume holds.
+    bypass_cache(&output);
     copy(&mut input, &mut output, folder)?;
-    if_supported(output.sync_all()).map_err(|e| failed(&e))?;
+    sync_file(&output).map_err(|e| failed(&e))?;
     drop(output);
     observer(Step::Copied, &partial);
 
@@ -137,8 +139,14 @@ fn rename(partial: &Path, folder: &Path, first: &BackupName) -> io::Result<(Back
 }
 
 fn read_back(path: &Path) -> io::Result<(String, u64)> {
-    let mut hashing = Hashing::new(File::open(path)?);
-    io::copy(&mut hashing, &mut io::sink())?;
+    let file = File::open(path)?;
+    bypass_cache(&file);
+    let mut hashing = Hashing::new(file);
+    // Large reads: without the cache, each one goes to the volume.
+    io::copy(
+        &mut BufReader::with_capacity(BUFFER, &mut hashing),
+        &mut io::sink(),
+    )?;
     Ok(hashing.finish())
 }
 

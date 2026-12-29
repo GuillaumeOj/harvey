@@ -1,8 +1,9 @@
 //! The file system calls that std lacks, and the errors of volumes that lack some calls.
 
 use std::ffi::CString;
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, ErrorKind};
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
@@ -24,6 +25,23 @@ fn is_unsupported(e: &io::Error) -> bool {
     const UNSUPPORTED: [i32; 4] = [libc::EINVAL, libc::ENOTTY, libc::ENOTSUP, libc::EOPNOTSUPP];
     e.raw_os_error()
         .is_some_and(|code| UNSUPPORTED.contains(&code))
+}
+
+/// Sends what was written to `file` to its volume, as far as the volume can. Where macOS refuses `F_FULLFSYNC`, `sync_all`
+/// has flushed nothing at all: a plain `fsync` then does what a network share allows.
+pub(crate) fn sync_file(file: &File) -> io::Result<()> {
+    or_plain_sync(file.sync_all(), file)
+}
+
+#[allow(unsafe_code)] // std has no plain `fsync` on macOS.
+fn or_plain_sync(full: io::Result<()>, file: &File) -> io::Result<()> {
+    match full {
+        // SAFETY: the descriptor is open for as long as `file` is borrowed.
+        Err(e) if is_unsupported(&e) => {
+            if_supported(outcome(unsafe { libc::fsync(file.as_raw_fd()) }))
+        }
+        done => done,
+    }
 }
 
 /// Renames `from` to `to`, and fails with [`ErrorKind::AlreadyExists`] instead of replacing `to`.
@@ -78,6 +96,18 @@ pub(crate) fn is_folder_usable(folder: &Path) -> bool {
     status == 0
 }
 
+/// Keeps what is read from or written to `file` out of the system's cache, so that a later read comes from the volume and
+/// not from memory. The writer needs it too: a cached page is served from the cache whatever the reader asks. Best
+/// effort: a volume that refuses goes on with its cache. Does nothing outside macOS.
+#[cfg_attr(target_os = "macos", allow(unsafe_code))] // std has no `F_NOCACHE`.
+pub(crate) fn bypass_cache(file: &File) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: the descriptor is open for as long as `file` is borrowed, and this command takes an integer.
+    let _ = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_NOCACHE, 1) };
+    #[cfg(not(target_os = "macos"))]
+    let _ = file;
+}
+
 fn outcome(status: libc::c_int) -> io::Result<()> {
     if status == 0 {
         Ok(())
@@ -110,6 +140,15 @@ mod tests {
             assert_eq!(e.raw_os_error(), Some(code));
         }
         assert!(if_supported(Ok(())).is_ok());
+    }
+
+    #[test]
+    fn a_refused_full_sync_becomes_a_plain_one() {
+        let file = tempfile::tempfile().unwrap();
+        assert!(sync_file(&file).is_ok());
+        assert!(or_plain_sync(failed(libc::ENOTSUP), &file).is_ok());
+        let e = or_plain_sync(failed(libc::EIO), &file).unwrap_err();
+        assert_eq!(e.raw_os_error(), Some(libc::EIO));
     }
 
     #[test]
