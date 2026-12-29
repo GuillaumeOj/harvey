@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fmt, io};
 
+use crate::sys::rename_exclusive;
+
 /// File coordination, bookmarks, and facts about volumes and iCloud: Foundation on macOS, and `FakePlatform`.
 ///
 /// Every call may block, for good on a dead network volume: keep them off the async runtime. None shows a window. None
@@ -44,17 +46,14 @@ pub type CoordinatedWrite<'a> = &'a mut (dyn FnMut(&Path, &dyn Renamer) + Send);
 
 /// Renames inside a coordinated write, so that the programs that watch the folder follow the file.
 pub trait Renamer {
-    /// Runs `rename`, which moves `from` to `to`, and announces it when it succeeded.
+    /// Renames `from` to `to`, and never replaces `to`. Without an implementation of its own, it tells nobody.
     ///
     /// # Errors
     ///
-    /// The one of `rename`.
-    fn rename(
-        &self,
-        from: &Path,
-        to: &Path,
-        rename: &mut dyn FnMut() -> io::Result<()>,
-    ) -> io::Result<()>;
+    /// [`io::ErrorKind::AlreadyExists`] when `to` exists; else the failure of the rename.
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        rename_exclusive(from, to)
+    }
 }
 
 /// A bookmark that still leads somewhere. `Debug` hides the path.

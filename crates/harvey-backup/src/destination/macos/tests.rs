@@ -1,6 +1,7 @@
 //! Against the real Foundation, on temp folders. iCloud Drive and external disks are for the manual checklist.
 
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Instant;
 use std::{fs, thread};
@@ -15,12 +16,11 @@ use objc2_foundation::{
 use tempfile::TempDir;
 
 use super::*;
-use crate::destination::write::{Source, Step};
-use crate::destination::{BackupName, Destination, DestinationError};
+use crate::destination::tests::{CONTENT, NAME, entries, write_content};
+use crate::destination::write::Step;
+use crate::destination::{Destination, DestinationError};
 use crate::hash::sha256_hex;
 
-const CONTENT: &[u8] = b"an encrypted backup";
-const NAME: &str = "Harvey-20261202-003045.harvey-backup";
 /// Long enough for a loaded machine.
 const PATIENT: Duration = Duration::from_secs(30);
 
@@ -92,23 +92,13 @@ impl Backups {
     }
 
     fn write(&self, observer: &(dyn Fn(Step, &Path) + Sync)) -> Result<String, DestinationError> {
-        let path = self.root.path().join("source");
+        let source = self.root.path().join("source");
         let sha256 = sha256_hex(CONTENT);
-        let source = Source {
-            path: &path,
-            size: CONTENT.len() as u64,
-            sha256: &sha256,
-        };
-        let name: BackupName = NAME.parse().unwrap();
-        off_main(|| self.destination.write_source(&source, &name, observer))
-            .map(|name| name.file_name())
+        off_main(|| write_content(&self.destination, &source, &sha256, observer))
     }
 
     fn entries(&self) -> Vec<String> {
-        fs::read_dir(self.folder())
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect()
+        entries(self.folder())
     }
 }
 
@@ -246,13 +236,13 @@ fn a_program_that_watches_the_folder_learns_the_final_name() {
     let presenter = ProtocolObject::from_ref(&*watcher);
     NSFileCoordinator::addFilePresenter(presenter);
     let written = backups.write(&|_, _| {});
-    let seen = moved.recv_timeout(PATIENT);
+    let seen = written.is_ok().then(|| moved.recv_timeout(PATIENT));
     NSFileCoordinator::removeFilePresenter(presenter);
 
     // One move only: the first name was taken.
     let written = written.unwrap();
     assert_eq!(written, "Harvey-20261202-003045-2.harvey-backup");
-    let [from, to] = seen.unwrap();
+    let [from, to] = seen.unwrap().unwrap();
     assert!(from.extension().is_some_and(|e| e == "partial"));
     assert_eq!(to.file_name().unwrap(), written.as_str());
     assert!(moved.try_recv().is_err());
@@ -321,22 +311,6 @@ fn unknown_space_stays_unknown() {
     assert_eq!(larger_space(None, Some(0)), Some(0));
     assert_eq!(larger_space(Some(9), Some(7)), Some(9));
     assert_eq!(larger_space(Some(9), None), Some(9));
-}
-
-#[test]
-fn icloud_drive_is_a_place() {
-    let home = tempfile::tempdir().unwrap();
-    let drive = home.path().join("Library/Mobile Documents");
-    let folder = drive.join("com~apple~CloudDocs/Harvey Backups");
-    fs::create_dir_all(&folder).unwrap();
-    let link = home.path().join("link");
-    std::os::unix::fs::symlink(&folder, &link).unwrap();
-    for inside in [&folder, &drive, &link, &folder.join("gone")] {
-        assert!(is_in_icloud_drive(inside, home.path()));
-    }
-    for outside in ["Library", "Library/Mobile Documents 2", "gone"] {
-        assert!(!is_in_icloud_drive(&home.path().join(outside), home.path()));
-    }
 }
 
 #[test]

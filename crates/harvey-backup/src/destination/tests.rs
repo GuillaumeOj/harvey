@@ -9,8 +9,8 @@ use super::write::Step;
 use super::*;
 use crate::hash::sha256_hex;
 
-const CONTENT: &[u8] = b"an encrypted backup";
-const NAME: &str = "Harvey-20261202-003045.harvey-backup";
+pub(super) const CONTENT: &[u8] = b"an encrypted backup";
+pub(super) const NAME: &str = "Harvey-20261202-003045.harvey-backup";
 const SECOND: &str = "Harvey-20261202-003045-2.harvey-backup";
 const LEFTOVER: &str = ".Harvey-0190a5c0-0000-7000-8000-00000000000a.partial";
 
@@ -88,15 +88,7 @@ impl Fixture {
         sha256: &str,
         observer: write::Observer<'_>,
     ) -> Result<String, DestinationError> {
-        let path = self.path("source");
-        let source = Source {
-            path: &path,
-            size: CONTENT.len() as u64,
-            sha256,
-        };
-        self.destination()
-            .write_source(&source, &NAME.parse().unwrap(), observer)
-            .map(|name| name.file_name())
+        write_content(&self.destination(), &self.path("source"), sha256, observer)
     }
 
     fn entries(&self) -> Vec<String> {
@@ -104,7 +96,24 @@ impl Fixture {
     }
 }
 
-fn entries(folder: &Path) -> Vec<String> {
+/// Writes `source`, which holds [`CONTENT`], under [`NAME`] and returns the file name used.
+pub(super) fn write_content(
+    destination: &Destination,
+    source: &Path,
+    sha256: &str,
+    observer: write::Observer<'_>,
+) -> Result<String, DestinationError> {
+    let source = Source {
+        path: source,
+        size: CONTENT.len() as u64,
+        sha256,
+    };
+    destination
+        .write_source(&source, &NAME.parse().unwrap(), observer)
+        .map(|name| name.file_name())
+}
+
+pub(super) fn entries(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(folder)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -397,18 +406,15 @@ fn a_write_that_never_ran_is_a_failure() {
 #[test]
 fn a_folder_moved_during_the_wait_is_followed_but_not_to_the_trash() {
     let fx = Fixture::new();
-    let path = fx.path("source");
-    let sha256 = sha256_hex(CONTENT);
-    let source = Source {
-        path: &path,
-        size: CONTENT.len() as u64,
-        sha256: &sha256,
-    };
-    let name: BackupName = NAME.parse().unwrap();
     fs::create_dir(fx.path(".Trash")).unwrap();
     let write_moved = |to: &str| {
-        fx.odd_destination(Odd::MoveTo(fx.path(to)))
-            .write_source(&source, &name, &|_, _| {})
+        let destination = fx.odd_destination(Odd::MoveTo(fx.path(to)));
+        write_content(
+            &destination,
+            &fx.path("source"),
+            &sha256_hex(CONTENT),
+            &|_, _| {},
+        )
     };
 
     let refused = write_moved(".Trash/backups");
@@ -416,7 +422,7 @@ fn a_folder_moved_during_the_wait_is_followed_but_not_to_the_trash() {
     assert!(entries(&fx.path(".Trash/backups")).is_empty());
 
     fs::create_dir(fx.backups()).unwrap();
-    assert_eq!(write_moved("renamed"), Ok(name.clone()));
+    assert_eq!(write_moved("renamed"), Ok(NAME.to_owned()));
     assert_eq!(entries(&fx.path("renamed")), [NAME]);
 }
 

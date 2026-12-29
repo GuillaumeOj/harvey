@@ -9,7 +9,7 @@ use super::DestinationError;
 use super::name::{BackupName, is_partial_name, random_partial_name};
 use super::platform::{DestinationPlatform, Renamer};
 use crate::hash::Hashing;
-use crate::sys::{bypass_cache, rename_exclusive, sync_file};
+use crate::sys::{bypass_cache, sync_file};
 
 const BUFFER: usize = 256 * 1024;
 /// Names tried for one backup. Two in the same second are rare: so many taken names mean that something is wrong.
@@ -140,7 +140,7 @@ fn rename(
     let names = std::iter::successors(Some(first.clone()), |name| Some(name.next()));
     for name in names.take(MAX_NAMES) {
         let path = folder.join(name.file_name());
-        match renamer.rename(partial, &path, &mut || rename_exclusive(partial, &path)) {
+        match renamer.rename(partial, &path) {
             Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
             Ok(()) => return Ok((name, path)),
@@ -178,6 +178,7 @@ fn classify(e: &io::Error, folder: &Path) -> DestinationError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::destination::fake::PlainRenamer;
 
     #[test]
     fn write_errors_have_a_kind() {
@@ -197,19 +198,6 @@ mod tests {
         }
     }
 
-    struct Direct;
-
-    impl Renamer for Direct {
-        fn rename(
-            &self,
-            _: &Path,
-            _: &Path,
-            rename: &mut dyn FnMut() -> io::Result<()>,
-        ) -> io::Result<()> {
-            rename()
-        }
-    }
-
     #[test]
     fn the_names_run_out() {
         let folder = tempfile::tempdir().unwrap();
@@ -221,7 +209,7 @@ mod tests {
             File::create(folder.path().join(name.file_name())).unwrap();
             name = name.next();
         }
-        let e = rename(&partial, folder.path(), &first, &Direct).unwrap_err();
+        let e = rename(&partial, folder.path(), &first, &PlainRenamer).unwrap_err();
         assert_eq!(e.kind(), ErrorKind::AlreadyExists);
         assert!(partial.exists());
     }

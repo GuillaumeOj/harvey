@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
+use std::fmt;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
-use std::{fmt, io};
 
 use super::platform::{
     CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FolderKind, Renamer,
@@ -77,16 +77,7 @@ impl fmt::Debug for FakePlatform {
 /// Nobody to tell.
 pub(super) struct PlainRenamer;
 
-impl Renamer for PlainRenamer {
-    fn rename(
-        &self,
-        _from: &Path,
-        _to: &Path,
-        rename: &mut dyn FnMut() -> io::Result<()>,
-    ) -> io::Result<()> {
-        rename()
-    }
-}
+impl Renamer for PlainRenamer {}
 
 impl DestinationPlatform for FakePlatform {
     fn coordinate_writing(

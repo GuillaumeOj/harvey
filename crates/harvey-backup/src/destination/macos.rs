@@ -3,12 +3,10 @@
 mod coordination;
 
 use std::env;
-use std::ffi::CString;
-use std::mem::MaybeUninit;
-use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
+use harvey_db::paths::is_in_icloud_drive;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::Bool;
 use objc2::{DowncastTarget, MainThreadMarker};
@@ -24,9 +22,7 @@ use super::platform::{
     CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FolderKind,
     ResolvedBookmark,
 };
-
-/// Where macOS keeps iCloud Drive, in the home folder.
-const ICLOUD_DRIVE: &str = "Library/Mobile Documents";
+use crate::sys::free_space;
 
 /// The real thing. It keeps nothing between two calls, so every answer is a fresh one.
 #[derive(Debug, Clone, Copy, Default)]
@@ -172,30 +168,6 @@ fn flag(url: &NSURL, key: &NSURLResourceKey) -> bool {
 /// `for_backups` also counts what macOS would delete to make room, but is 0 on volumes that do not know it.
 fn larger_space(for_backups: Option<u64>, free: Option<u64>) -> Option<u64> {
     for_backups.filter(|&bytes| bytes > 0).max(free)
-}
-
-/// Not `statvfs`: on macOS its block counts have 32 bits, too few for a large disk.
-fn free_space(folder: &Path) -> Option<u64> {
-    let folder = CString::new(folder.as_os_str().as_bytes()).ok()?;
-    let mut stats = MaybeUninit::<libc::statfs>::uninit();
-    // SAFETY: a NUL-terminated string and a buffer of the right type, which both outlive the call.
-    #[allow(unsafe_code, reason = "std does not know the free space")]
-    let status = unsafe { libc::statfs(folder.as_ptr(), stats.as_mut_ptr()) };
-    if status != 0 {
-        return None;
-    }
-    // SAFETY: the call succeeded, so it filled the whole structure.
-    #[allow(unsafe_code, reason = "filled by the call above")]
-    let stats = unsafe { stats.assume_init() };
-    // No blocks at all: a volume that does not say.
-    (stats.f_blocks > 0).then(|| stats.f_bavail.saturating_mul(stats.f_bsize.into()))
-}
-
-/// Also through a link. A folder that is gone is judged by its path alone.
-fn is_in_icloud_drive(folder: &Path, home: &Path) -> bool {
-    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| PathBuf::from(path));
-    let drive = home.join(ICLOUD_DRIVE);
-    folder.starts_with(&drive) || real(folder).starts_with(real(&drive))
 }
 
 #[cfg(test)]

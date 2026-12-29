@@ -14,6 +14,7 @@ use objc2::rc::Retained;
 use objc2_foundation::{NSError, NSFileCoordinator, NSFileCoordinatorWritingOptions, NSURL};
 
 use crate::destination::platform::{CoordinatedWrite, CoordinationError, Renamer};
+use crate::sys::rename_exclusive;
 
 const CANCEL_AGAIN: Duration = Duration::from_millis(100);
 
@@ -55,9 +56,11 @@ pub(super) fn write(
             .spawn_scoped(scope, move || {
                 if turn.expire_after(limit) {
                     // Again until it returns: Apple only promises to cancel a request that is already active.
-                    canceller.cancel();
-                    while !turn.has_ended_within(CANCEL_AGAIN) {
+                    loop {
                         canceller.cancel();
+                        if turn.has_ended_within(CANCEL_AGAIN) {
+                            break;
+                        }
                     }
                 }
             })
@@ -110,17 +113,12 @@ impl Canceller<'_> {
 struct AnnouncedRename<'a>(&'a NSFileCoordinator);
 
 impl Renamer for AnnouncedRename<'_> {
-    fn rename(
-        &self,
-        from: &Path,
-        to: &Path,
-        rename: &mut dyn FnMut() -> io::Result<()>,
-    ) -> io::Result<()> {
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
         let urls = NSURL::from_file_path(from).zip(NSURL::from_file_path(to));
         if let Some((from, to)) = &urls {
             self.0.itemAtURL_willMoveToURL(from, to);
         }
-        rename()?;
+        rename_exclusive(from, to)?;
         if let Some((from, to)) = &urls {
             self.0.itemAtURL_didMoveToURL(from, to);
         }
