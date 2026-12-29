@@ -31,6 +31,8 @@ Every schema issue follows these and updates this page (NFR-09).
   spec closes the set.
 - **No timestamps from SQL**: no `DEFAULT CURRENT_TIMESTAMP`, no timestamp triggers. Services set them from the
   `Clock`, so `FakeClock` controls them in tests.
+- **Search columns**: a text that is searched or sorted without accents or case has a column filled in Rust
+  (`search_name`, `value_key`). SQL never folds text for them: `NOCASE` only folds ASCII case, and no accent.
 - **Constraint names are stable** (`DbError` and the constraint-to-error mapping rely on them):
   `CONSTRAINT ck_<table>_<column>[_<rule>] CHECK (…)`; indexes `ix_<table>_<columns>`; unique indexes
   `ux_<table>_<columns>`. A `UNIQUE` table constraint is written as a named unique index.
@@ -225,6 +227,65 @@ first line.
 
 Seed: `('firm', country 'FR', vat_regime 'cash', every optional column NULL, timestamps '2026-01-01T00:00:00.000Z',
 the seeded user)`. An empty text is stored as `NULL`, which is why the length `CHECK`s start at 1.
+
+### `person`, `company`, `contact_point`
+
+Contacts (SPEC §7.2, #54), from `0004_contacts.sql`. The rules (trimming, formats, primary switching, hard delete,
+`change_log`) live in `harvey_core` services; the SQL in `harvey_db::repos::person` and
+`harvey_db::repos::contact_point`. The `CHECK`s mirror the service rules and are a safety net. `company` is created
+here because `contact_point` references it; its service is #55.
+
+`person` (audit columns and `archived_at` included):
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key, UUIDv7. |
+| `civility` | `TEXT NULL` | `ck_person_civility`: `monsieur` or `madame`. |
+| `first_name` | `TEXT NULL` | 1 to 100 characters. |
+| `last_name` | `TEXT NOT NULL` | 1 to 100 characters. |
+| `birth_date` | `TEXT NULL` | `YYYY-MM-DD` shape; the service checks that the date exists and is not in the future. |
+| `birth_place`, `profession` | `TEXT NULL` | 1 to 200 characters. |
+| `nationality` | `TEXT NULL` | 1 to 100 characters. |
+| `notes_json`, `notes_text` | `TEXT NULL` | Rich text. |
+| `search_name` | `TEXT NOT NULL` | Folded `last_name first_name`. |
+
+Indexes: `ix_person_search_name_id`, `ix_person_created_at_id`, `ix_person_updated_at_id`: one per sort, each ending
+on `id` like the list order.
+
+`company` (audit columns and `archived_at` included):
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key, UUIDv7. |
+| `name` | `TEXT NOT NULL` | 1 to 200 characters. |
+| `legal_form` | `TEXT NULL` | 1 to 100 characters. |
+| `siren`, `siret` | `TEXT NULL` | 9 and 14 digits (no checksum in SQL). |
+| `vat_number` | `TEXT NULL` | Two letters then 2 to 12 of `[A-Z0-9]`. |
+| `website` | `TEXT NULL` | 1 to 2048 characters. |
+| `notes_json`, `notes_text` | `TEXT NULL` | Rich text. |
+| `search_name` | `TEXT NOT NULL` | Folded `name`. |
+
+Index: `ix_company_search_name_id`. No unique index: duplicates are #60.
+
+`contact_point` (audit columns included):
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key, UUIDv7. |
+| `person_id`, `company_id` | `TEXT NULL` | Owner: exactly one (`ck_contact_point_owner`), both `ON DELETE RESTRICT`. |
+| `kind` | `TEXT NOT NULL` | `email`, `phone`, `address` or `other`. |
+| `label` | `TEXT NULL` | 1 to 100 characters. |
+| `value` | `TEXT NULL` | Required unless `address`: email up to 254 characters, phone 50, other 500. |
+| `value_key` | `TEXT NULL` | Normalised email or phone, for search; `NULL` on the other kinds. |
+| `address_line1`, `address_line2` | `TEXT NULL` | 1 to 200 characters; `address` only. |
+| `postal_code`, `city` | `TEXT NULL` | 1 to 20 and 1 to 100 characters; `address` only. |
+| `country` | `TEXT NULL` | Two uppercase letters; required on `address`, `NULL` elsewhere. No default. |
+| `is_primary` | `INTEGER NOT NULL` | `0` or `1`. |
+| `position` | `INTEGER NOT NULL` | `>= 0`; the order within the owner. |
+
+`ck_contact_point_shape` ties the address columns and `value` to `kind`. Indexes:
+`ux_contact_point_person_id_kind` and `ux_contact_point_company_id_kind` (one primary per owner and kind),
+`ix_contact_point_person_id_position`, `ix_contact_point_company_id_position`, `ix_contact_point_kind_value_key`.
 
 ## Writing a migration
 

@@ -711,7 +711,8 @@ fn the_production_registry_is_sound() {
             "widget.reference_only",
             "ui.sidebar_collapsed",
             "ui.settings_section",
-            "ui.table_sorts"
+            "ui.table_sorts",
+            "contacts.person_identity_fields_enabled"
         ]
     );
     // Every Ui key of the values struct, filled from the defaults, round-trips through the struct.
@@ -746,6 +747,8 @@ fn the_production_registry_is_sound() {
     assert!(!STARTUP_LOGIN_ITEM_DEFAULTED.default_value());
 
     assert_eq!(WIDGET_REFERENCE_ONLY.scope, Scope::Shared);
+    assert_eq!(values.contacts_person_identity_fields_enabled, Some(false));
+    assert_eq!(CONTACTS_PERSON_IDENTITY_FIELDS_ENABLED.scope, Scope::Shared);
     assert_eq!(UI_WINDOW_STATE.scope, Scope::Device);
     assert_eq!(UI_WINDOW_STATE.exposure, Exposure::Internal);
     assert_eq!(UI_WINDOW_STATE.default_value(), WindowState { frame: None });
@@ -765,7 +768,7 @@ fn the_production_registry_is_sound() {
     );
     assert_eq!(
         format!("{REGISTRY:?}"),
-        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "ui.window_state", "ui.settings_window_state", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at", "startup.login_item_defaulted"]"#
+        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "contacts.person_identity_fields_enabled", "ui.window_state", "ui.settings_window_state", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at", "startup.login_item_defaulted"]"#
     );
     for key in [
         ONBOARDING_STEPS.key,

@@ -9,6 +9,7 @@ use harvey_db::repos::firm_profile::FirmProfileRow;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::fields::{clean, invalid, is_country, is_over};
 use crate::{CoreError, UtcInstant};
 
 /// The VAT regime of the firm (FR-94).
@@ -317,40 +318,28 @@ impl FirmProfile {
     }
 }
 
-const fn invalid(field: &'static str, key: &'static str) -> CoreError {
-    CoreError::Validation { field, key }
-}
-
-/// Applies a patch field: `None` leaves `slot`, anything else is normalised by `f` (`None` result = cleared).
-fn set_text(slot: &mut Option<String>, patch: &Option<String>, f: fn(&str) -> String) {
+/// Applies a patch field: `None` leaves `slot`, anything else is normalised by `f` (`None` = cleared).
+fn set_text(slot: &mut Option<String>, patch: &Option<String>, f: fn(&str) -> Option<String>) {
     if let Some(text) = patch {
-        let text = f(text);
-        *slot = (!text.is_empty()).then_some(text);
+        *slot = f(text);
     }
-}
-
-fn clean(text: &str) -> String {
-    text.trim().to_owned()
 }
 
 /// Identifiers: every whitespace character goes (ASCII, no-break, narrow no-break).
-fn digits_text(text: &str) -> String {
-    text.chars().filter(|c| !c.is_whitespace()).collect()
+fn digits_text(text: &str) -> Option<String> {
+    let text: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    (!text.is_empty()).then_some(text)
 }
 
-fn vat_text(text: &str) -> String {
-    digits_text(text).to_ascii_uppercase()
+fn vat_text(text: &str) -> Option<String> {
+    digits_text(text).map(|text| text.to_ascii_uppercase())
 }
 
 fn too_long(field: &'static str, value: &Option<String>, max: usize) -> Result<(), CoreError> {
-    match value {
-        Some(text) if text.chars().count() > max => Err(invalid(field, "firm.too_long")),
-        _ => Ok(()),
+    if is_over(value.as_deref(), max) {
+        return Err(invalid(field, "firm.too_long"));
     }
-}
-
-fn is_country(text: &str) -> bool {
-    text.len() == 2 && text.bytes().all(|b| b.is_ascii_uppercase())
+    Ok(())
 }
 
 fn all_digits(text: &str, len: usize) -> bool {

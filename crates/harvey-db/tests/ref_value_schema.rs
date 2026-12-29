@@ -7,6 +7,7 @@ use common::*;
 use harvey_db::id::{Id, SEEDED_USER_ID};
 use harvey_db::migrate::{MigrationOutcome, NoopHooks, run, testing};
 use harvey_db::repos::ref_value::{self as repo, RefValueRow};
+use harvey_db::repos::references;
 use harvey_db::time::UtcInstant;
 use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
 use sqlx::SqliteConnection;
@@ -30,16 +31,6 @@ fn row(list: &str, label: &str) -> RefValueRow {
         created_by: SEEDED_USER_ID,
         updated_by: SEEDED_USER_ID,
     }
-}
-
-/// A database at the latest version, as a writer connection for the test.
-async fn latest() -> (tempfile::TempDir, SqliteConnection) {
-    let tmp = tempfile::tempdir().unwrap();
-    let db = open_app(tmp.path(), LATEST_SCHEMA_VERSION).await;
-    run(&db, &NoopHooks).await.unwrap();
-    db.close().await;
-    let conn = raw_conn(tmp.path()).await;
-    (tmp, conn)
 }
 
 /// The SQLite message of a refused insert.
@@ -280,19 +271,33 @@ async fn repo_functions() {
         .unwrap();
     let cols = [("holder", "status_id")];
     assert_eq!(
-        repo::referenced_ids(&mut c, &cols).await.unwrap(),
+        references::referenced_ids(&mut c, &cols).await.unwrap(),
         [b.id].into_iter().collect()
     );
-    assert!(repo::referenced_ids(&mut c, &[]).await.unwrap().is_empty());
-    assert_eq!(repo::is_referenced(&mut c, b.id, &cols).await, Ok(true));
-    assert_eq!(repo::is_referenced(&mut c, a.id, &cols).await, Ok(false));
-    assert_eq!(repo::is_referenced(&mut c, a.id, &[]).await, Ok(false));
+    assert!(
+        references::referenced_ids(&mut c, &[])
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
-        repo::is_referenced(&mut c, a.id, &[("holder", "status_id; --")]).await,
+        references::is_referenced(&mut c, b.id, &cols).await,
+        Ok(true)
+    );
+    assert_eq!(
+        references::is_referenced(&mut c, a.id, &cols).await,
+        Ok(false)
+    );
+    assert_eq!(
+        references::is_referenced(&mut c, a.id, &[]).await,
+        Ok(false)
+    );
+    assert_eq!(
+        references::is_referenced(&mut c, a.id, &[("holder", "status_id; --")]).await,
         Err(DbError::Other("db.identifier_invalid"))
     );
     assert_eq!(
-        repo::referenced_ids(&mut c, &[("Holder", "status_id")]).await,
+        references::referenced_ids(&mut c, &[("Holder", "status_id")]).await,
         Err(DbError::Other("db.identifier_invalid"))
     );
 

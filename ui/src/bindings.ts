@@ -104,6 +104,20 @@ export const commands = {
 	 *  Does not wait for startup.
 	 */
 	navigationTake: (options?: InvokeOptions) => typedError<NavigationTarget | null, AppError>(__TAURI_INVOKE("navigation_take", undefined, options)),
+	/**  One page of persons matching `filter`, and how many match. */
+	personList: (filter: PersonListFilter_Deserialize, options?: InvokeOptions) => typedError<PersonPage_Serialize, AppError>(__TAURI_INVOKE("person_list", { filter }, options)),
+	/**  The person `id` with their contact points, archived or not. */
+	personGet: (id: string, options?: InvokeOptions) => typedError<Person_Serialize, AppError>(__TAURI_INVOKE("person_get", { id }, options)),
+	/**  Adds a person and their contact points. */
+	personCreate: (input: PersonCreate_Deserialize, options?: InvokeOptions) => typedError<Person_Serialize, AppError>(__TAURI_INVOKE("person_create", { input }, options)),
+	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the person. */
+	personUpdate: (id: string, patch: PersonPatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<Person_Serialize, AppError>(__TAURI_INVOKE("person_update", { id, patch, expectedUpdatedAt }, options)),
+	/**  Archives the person `id`. */
+	personArchive: (id: string, options?: InvokeOptions) => typedError<Person_Serialize, AppError>(__TAURI_INVOKE("person_archive", { id }, options)),
+	/**  Restores the archived person `id`. */
+	personRestore: (id: string, options?: InvokeOptions) => typedError<Person_Serialize, AppError>(__TAURI_INVOKE("person_restore", { id }, options)),
+	/**  Hard-deletes the person `id`, which no other data may reference. */
+	personDelete: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("person_delete", { id }, options)),
 };
 
 /** Events */
@@ -141,11 +155,121 @@ export type AppInfo = {
 	build_channel: BuildChannel,
 };
 
+/**  Which records a list keeps. */
+export type ArchivedFilter = 
+/**  Live ones only. */
+"exclude" | 
+/**  All. */
+"include" | 
+/**  Archived ones only. */
+"only";
+
 /**
  *  Which data the app touches: `Dev` for the `.dev` bundle identifier, `Release` otherwise. It names the data set,
  *  not the cargo profile (a release build of the dev bundle is still `Dev`).
  */
 export type BuildChannel = "dev" | "release";
+
+/**  A person's civility. */
+export type Civility = 
+/**  « Monsieur ». */
+"monsieur" | 
+/**  « Madame ». */
+"madame";
+
+/**  A change of civility: one of [`Civility`], or none. */
+export type CivilityPatch = 
+/**  « Monsieur ». */
+"monsieur" | 
+/**  « Madame ». */
+"madame" | 
+/**  Clears it. */
+"none";
+
+/**  A contact point of a person or a company. `Debug` shows the id only. */
+export type ContactPoint = ContactPoint_Serialize | ContactPoint_Deserialize;
+
+/**  A wanted contact point, always sent whole: a field left out is empty. `Debug` shows the id only. */
+export type ContactPointInput = ContactPointInput_Serialize | ContactPointInput_Deserialize;
+
+/**  A wanted contact point, always sent whole: a field left out is empty. `Debug` shows the id only. */
+export type ContactPointInput_Deserialize = {
+	/**  The stored point to change; `None` adds one. */
+	id?: string | null,
+	kind: ContactPointKind,
+	label?: string | null,
+	/**  Ignored on an address. */
+	value?: string | null,
+	/**  Ignored, like the other address fields, on anything but an address. */
+	address_line1?: string | null,
+	address_line2?: string | null,
+	postal_code?: string | null,
+	city?: string | null,
+	/**  `"FR"` on an address when left out or empty. */
+	country?: string | null,
+	is_primary?: boolean,
+};
+
+/**  A wanted contact point, always sent whole: a field left out is empty. `Debug` shows the id only. */
+export type ContactPointInput_Serialize = {
+	/**  The stored point to change; `None` adds one. */
+	id: string | null,
+	kind: ContactPointKind,
+	label: string | null,
+	/**  Ignored on an address. */
+	value: string | null,
+	/**  Ignored, like the other address fields, on anything but an address. */
+	address_line1: string | null,
+	address_line2: string | null,
+	postal_code: string | null,
+	city: string | null,
+	/**  `"FR"` on an address when left out or empty. */
+	country: string | null,
+	is_primary: boolean,
+};
+
+/**  What a contact point is. */
+export type ContactPointKind = 
+/**  An email address. */
+"email" | 
+/**  A phone number. */
+"phone" | 
+/**  A postal address. */
+"address" | 
+/**  Anything else, as free text. */
+"other";
+
+/**  A contact point of a person or a company. `Debug` shows the id only. */
+export type ContactPoint_Deserialize = {
+	id: string,
+	kind: ContactPointKind,
+	label?: string | null,
+	/**  The email, the phone or the text; `None` on an address. */
+	value?: string | null,
+	address_line1?: string | null,
+	address_line2?: string | null,
+	postal_code?: string | null,
+	city?: string | null,
+	/**  ISO 3166-1 alpha-2 on an address, else `None`. */
+	country?: string | null,
+	is_primary: boolean,
+};
+
+/**  A contact point of a person or a company. `Debug` shows the id only. */
+export type ContactPoint_Serialize = {
+	id: string,
+	kind: ContactPointKind,
+	label: string | null,
+	/**  The email, the phone or the text; `None` on an address. */
+	value: string | null,
+	address_line1: string | null,
+	address_line2: string | null,
+	postal_code: string | null,
+	city: string | null,
+	/**  ISO 3166-1 alpha-2 on an address, else `None`. */
+	country: string | null,
+	is_primary: boolean,
+};
 
 /**  What `dashboard_get` returns. */
 export type Dashboard = Dashboard_Serialize | Dashboard_Deserialize;
@@ -546,6 +670,213 @@ export type OnboardingStepInfo_Serialize = {
 	needs_attention: boolean,
 };
 
+/**  A person with their contact points, by position. `Debug` shows the id only. */
+export type Person = Person_Serialize | Person_Deserialize;
+
+/**  A new person. `Debug` shows no field. */
+export type PersonCreate = PersonCreate_Serialize | PersonCreate_Deserialize;
+
+/**  A new person. `Debug` shows no field. */
+export type PersonCreate_Deserialize = {
+	civility?: Civility | null,
+	first_name?: string | null,
+	last_name: string,
+	/**  `YYYY-MM-DD`. */
+	birth_date?: string | null,
+	birth_place?: string | null,
+	nationality?: string | null,
+	profession?: string | null,
+	notes?: RichTextDocument | null,
+	/**  An `id` here is refused: the person has no point yet. */
+	contact_points?: ContactPointInput_Deserialize[],
+};
+
+/**  A new person. `Debug` shows no field. */
+export type PersonCreate_Serialize = {
+	civility: Civility | null,
+	first_name: string | null,
+	last_name: string,
+	/**  `YYYY-MM-DD`. */
+	birth_date: string | null,
+	birth_place: string | null,
+	nationality: string | null,
+	profession: string | null,
+	notes: RichTextDocument | null,
+	/**  An `id` here is refused: the person has no point yet. */
+	contact_points: ContactPointInput_Serialize[],
+};
+
+/**  The search, filter, order and page of a person list. `Debug` leaves the query out. */
+export type PersonListFilter = PersonListFilter_Serialize | PersonListFilter_Deserialize;
+
+/**  The search, filter, order and page of a person list. `Debug` leaves the query out. */
+export type PersonListFilter_Deserialize = {
+	/**  Words to find in the name or an email, or a phone number; empty is no search. */
+	query?: string | null,
+	/**  Live ones by default. */
+	archived?: ArchivedFilter,
+	/**  By name by default. */
+	sort?: PersonSort,
+	/**  Ascending by default. */
+	direction?: SortDirection,
+	/**  Rows to skip. */
+	offset?: number,
+	/**  The size of the page, 1 to 500; 100 by default. */
+	limit?: number,
+};
+
+/**  The search, filter, order and page of a person list. `Debug` leaves the query out. */
+export type PersonListFilter_Serialize = {
+	/**  Words to find in the name or an email, or a phone number; empty is no search. */
+	query: string | null,
+	/**  Live ones by default. */
+	archived: ArchivedFilter,
+	/**  By name by default. */
+	sort: PersonSort,
+	/**  Ascending by default. */
+	direction: SortDirection,
+	/**  Rows to skip. */
+	offset: number,
+	/**  The size of the page, 1 to 500; 100 by default. */
+	limit: number,
+};
+
+/**  One page of a person list. `Debug` shows the ids only. */
+export type PersonPage = PersonPage_Serialize | PersonPage_Deserialize;
+
+/**  One page of a person list. `Debug` shows the ids only. */
+export type PersonPage_Deserialize = {
+	/**  The persons of the page. */
+	rows: PersonRow_Deserialize[],
+	/**  The persons that match, all pages. */
+	total: number,
+};
+
+/**  One page of a person list. `Debug` shows the ids only. */
+export type PersonPage_Serialize = {
+	/**  The persons of the page. */
+	rows: PersonRow_Serialize[],
+	/**  The persons that match, all pages. */
+	total: number,
+};
+
+/**  A change to a person. `None` leaves a field as it is, `Some("")` clears it. `Debug` shows no field. */
+export type PersonPatch = PersonPatch_Serialize | PersonPatch_Deserialize;
+
+/**  A change to a person. `None` leaves a field as it is, `Some("")` clears it. `Debug` shows no field. */
+export type PersonPatch_Deserialize = {
+	civility?: CivilityPatch | null,
+	first_name?: string | null,
+	/**  `Some("")` is refused. */
+	last_name?: string | null,
+	birth_date?: string | null,
+	birth_place?: string | null,
+	nationality?: string | null,
+	profession?: string | null,
+	/**  `[]` clears the notes. */
+	notes?: RichTextDocument | null,
+	/**  The whole wanted list: a stored point that is missing is deleted, the order gives the positions. */
+	contact_points?: ContactPointInput_Deserialize[] | null,
+};
+
+/**  A change to a person. `None` leaves a field as it is, `Some("")` clears it. `Debug` shows no field. */
+export type PersonPatch_Serialize = {
+	civility: CivilityPatch | null,
+	first_name: string | null,
+	/**  `Some("")` is refused. */
+	last_name: string | null,
+	birth_date: string | null,
+	birth_place: string | null,
+	nationality: string | null,
+	profession: string | null,
+	/**  `[]` clears the notes. */
+	notes: RichTextDocument | null,
+	/**  The whole wanted list: a stored point that is missing is deleted, the order gives the positions. */
+	contact_points: ContactPointInput_Serialize[] | null,
+};
+
+/**  One line of a person list. `Debug` shows the id only. */
+export type PersonRow = PersonRow_Serialize | PersonRow_Deserialize;
+
+/**  One line of a person list. `Debug` shows the id only. */
+export type PersonRow_Deserialize = {
+	id: string,
+	civility?: Civility | null,
+	first_name?: string | null,
+	last_name: string,
+	profession?: string | null,
+	/**  The primary email, else the first one. */
+	email?: string | null,
+	/**  The primary phone, else the first one. */
+	phone?: string | null,
+	archived_at?: string | null,
+	created_at: string,
+	updated_at: string,
+};
+
+/**  One line of a person list. `Debug` shows the id only. */
+export type PersonRow_Serialize = {
+	id: string,
+	civility: Civility | null,
+	first_name: string | null,
+	last_name: string,
+	profession: string | null,
+	/**  The primary email, else the first one. */
+	email: string | null,
+	/**  The primary phone, else the first one. */
+	phone: string | null,
+	archived_at: string | null,
+	created_at: string,
+	updated_at: string,
+};
+
+/**  What a person list is sorted by. */
+export type PersonSort = 
+/**  Last name, then first name, without case or accents. */
+"name" | 
+/**  Creation date. */
+"created" | 
+/**  Last change. */
+"updated";
+
+/**  A person with their contact points, by position. `Debug` shows the id only. */
+export type Person_Deserialize = {
+	id: string,
+	civility?: Civility | null,
+	first_name?: string | null,
+	last_name: string,
+	birth_date?: string | null,
+	birth_place?: string | null,
+	nationality?: string | null,
+	profession?: string | null,
+	/**  `None` when empty. */
+	notes?: RichTextDocument | null,
+	contact_points: ContactPoint_Deserialize[],
+	archived_at?: string | null,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**  A person with their contact points, by position. `Debug` shows the id only. */
+export type Person_Serialize = {
+	id: string,
+	civility: Civility | null,
+	first_name: string | null,
+	last_name: string,
+	birth_date: string | null,
+	birth_place: string | null,
+	nationality: string | null,
+	profession: string | null,
+	/**  `None` when empty. */
+	notes: RichTextDocument | null,
+	contact_points: ContactPoint_Serialize[],
+	archived_at: string | null,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
 /**  Every window must flush its editors, then answer `app_quit_ready({ token })`. */
 export type QuitRequested = {
 	token: number,
@@ -777,8 +1108,9 @@ archived: boolean } |
 { status: "unknown" };
 
 /**
- *  A BlockNote document crossing IPC. `serde_json::Value` cannot be exported, and core validates the shape, so
- *  TypeScript sees `unknown` (the UI types it as `EditorDocument`, `ui/src/lib/richtext/document.ts`).
+ *  A BlockNote document crossing IPC: the block array, or `null` for an empty one. `serde_json::Value` cannot be
+ *  exported and [`RichText`] validates the shape, so TypeScript sees `unknown` (the UI types it as `EditorDocument`,
+ *  `ui/src/lib/richtext/document.ts`). `Debug` prints nothing of it.
  */
 export type RichTextDocument = unknown;
 
@@ -829,6 +1161,11 @@ export type SettingsValues_Deserialize = {
 	"ui.settings_section"?: SettingsSection | null,
 	/**  Sort of each list view, by view id (device-local, FR-142). */
 	"ui.table_sorts"?: { [key in string]: TableSort } | null,
+	/**
+	 *  The person form shows birth date, birth place and nationality (#58). The backend stores and returns them
+	 *  either way.
+	 */
+	"contacts.person_identity_fields_enabled"?: boolean | null,
 };
 
 /**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
@@ -841,6 +1178,11 @@ export type SettingsValues_Serialize = {
 	"ui.settings_section"?: SettingsSection,
 	/**  Sort of each list view, by view id (device-local, FR-142). */
 	"ui.table_sorts"?: { [key in string]: TableSort },
+	/**
+	 *  The person form shows birth date, birth place and nationality (#58). The backend stores and returns them
+	 *  either way.
+	 */
+	"contacts.person_identity_fields_enabled"?: boolean,
 };
 
 /**  Sort direction of a list column. */

@@ -5,7 +5,10 @@ pub mod migrations;
 use std::path::Path;
 use std::time::Duration;
 
-use harvey_db::{DataDir, Db, DbConfig, DbError, Jitter, OpenRole, RetryPolicy};
+use harvey_db::migrate::{NoopHooks, run};
+use harvey_db::{
+    DataDir, Db, DbConfig, DbError, Jitter, LATEST_SCHEMA_VERSION, OpenRole, RetryPolicy,
+};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 use sqlx::{AssertSqlSafe, Connection, Executor, SqliteConnection};
 
@@ -53,6 +56,24 @@ pub fn client_config(root: &Path, expected: u32) -> DbConfig {
 
 pub async fn open_app(root: &Path, latest: u32) -> Db {
     Db::open(app_config(root, latest)).await.unwrap()
+}
+
+/// A database at the latest version, and a plain connection to it.
+pub async fn latest() -> (tempfile::TempDir, SqliteConnection) {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = open_app(tmp.path(), LATEST_SCHEMA_VERSION).await;
+    run(&db, &NoopHooks).await.unwrap();
+    db.close().await;
+    let conn = raw_conn(tmp.path()).await;
+    (tmp, conn)
+}
+
+/// The SQLite message of a refused statement.
+pub async fn refused(c: &mut SqliteConnection, sql: &str) -> String {
+    match sqlx::query(AssertSqlSafe(sql.to_owned())).execute(c).await {
+        Err(sqlx::Error::Database(e)) => e.message().to_owned(),
+        other => panic!("not refused: {sql}: {other:?}"),
+    }
 }
 
 /// Creates a WAL database file with the given `user_version` (and its directory).

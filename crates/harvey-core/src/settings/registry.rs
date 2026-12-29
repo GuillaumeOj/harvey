@@ -419,6 +419,12 @@ settings! {
         UI_TABLE_SORTS / ui_table_sorts: BTreeMap<String, TableSort> = "ui.table_sorts" {
             scope: Device, default: BTreeMap::new(), validate: validate_table_sorts,
         },
+        /// The person form shows birth date, birth place and nationality (#58). The backend stores and returns them
+        /// either way.
+        CONTACTS_PERSON_IDENTITY_FIELDS_ENABLED / contacts_person_identity_fields_enabled: bool
+            = "contacts.person_identity_fields_enabled" {
+            scope: Shared, default: false,
+        },
     }
     internal {
         /// The main window's frame (device-local, Rust only).
