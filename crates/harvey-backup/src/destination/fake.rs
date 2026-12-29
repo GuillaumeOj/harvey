@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use super::platform::{CoordinationError, DestinationPlatform, DownloadState, FolderKind};
+use super::platform::{
+    CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FolderKind, Renamer,
+    ResolvedBookmark,
+};
 
 /// Says yes to everything until told otherwise: coordination is a direct call, a bookmark is the path itself, the space
 /// is unknown, folders are [`FolderKind::Local`] and files [`DownloadState::Local`].
@@ -19,6 +22,7 @@ pub struct FakePlatform(Mutex<State>);
 struct State {
     coordination: Option<CoordinationError>,
     moved: BTreeMap<PathBuf, PathBuf>,
+    stale: bool,
     available_space: Option<u64>,
     kind: Option<FolderKind>,
     downloads: BTreeMap<OsString, DownloadState>,
@@ -38,6 +42,11 @@ impl FakePlatform {
     /// Makes the bookmarks of `from` lead to `to`. The folder itself is the test's to move.
     pub fn set_moved(&self, from: impl Into<PathBuf>, to: impl Into<PathBuf>) {
         self.lock().moved.insert(from.into(), to.into());
+    }
+
+    /// Makes every bookmark that still leads somewhere out of date.
+    pub fn set_stale_bookmarks(&self, stale: bool) {
+        self.lock().stale = stale;
     }
 
     pub fn set_available_space(&self, bytes: Option<u64>) {
@@ -65,18 +74,23 @@ impl fmt::Debug for FakePlatform {
     }
 }
 
+/// Nobody to tell.
+pub(super) struct PlainRenamer;
+
+impl Renamer for PlainRenamer {}
+
 impl DestinationPlatform for FakePlatform {
     fn coordinate_writing(
         &self,
         folder: &Path,
         _limit: Duration,
-        write: &mut (dyn FnMut(&Path) + Send),
+        write: CoordinatedWrite<'_>,
     ) -> Result<(), CoordinationError> {
         let error = self.lock().coordination;
         match error {
             Some(error) => Err(error),
             None => {
-                write(folder);
+                write(folder, &PlainRenamer);
                 Ok(())
             }
         }
@@ -88,10 +102,12 @@ impl DestinationPlatform for FakePlatform {
             .then(|| folder.as_os_str().as_bytes().to_owned())
     }
 
-    fn resolve_bookmark(&self, bookmark: &[u8]) -> Option<PathBuf> {
+    fn resolve_bookmark(&self, bookmark: &[u8]) -> Option<ResolvedBookmark> {
         let path = PathBuf::from(OsString::from_vec(bookmark.to_owned()));
-        let path = self.lock().moved.get(&path).cloned().unwrap_or(path);
-        path.is_dir().then_some(path)
+        let state = self.lock();
+        let path = state.moved.get(&path).cloned().unwrap_or(path);
+        let stale = state.stale;
+        path.is_dir().then_some(ResolvedBookmark { path, stale })
     }
 
     fn available_space(&self, _folder: &Path) -> Option<u64> {

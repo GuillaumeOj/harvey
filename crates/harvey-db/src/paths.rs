@@ -297,9 +297,15 @@ fn normalize(p: &Path) -> PathBuf {
     out
 }
 
-/// FR-129: refuse a directory equal to or under `<home>/Library/Mobile Documents`.
+/// Whether `path` is where macOS keeps the iCloud Drive of `home`, or under it, also through a link. It need not exist.
+#[must_use]
+pub fn is_in_icloud_drive(path: &Path, home: &Path) -> bool {
+    is_inside(path, &home.join("Library").join("Mobile Documents"))
+}
+
+/// FR-129: refuse a directory in iCloud Drive.
 fn refuse_icloud(dir: &Path, home: &Path) -> Result<(), DbError> {
-    if is_inside(dir, &home.join("Library").join("Mobile Documents")) {
+    if is_in_icloud_drive(dir, home) {
         return Err(DbError::DataDirInICloud);
     }
     Ok(())
@@ -532,6 +538,28 @@ mod tests {
         std::fs::create_dir_all(&plain).unwrap();
         let ok = DataDir::from_path_with(&plain.join("Harvey"), &home).unwrap();
         assert_eq!(ok.dir(), plain.join("Harvey"));
+    }
+
+    #[test]
+    fn what_is_in_icloud_drive() {
+        let home = tempfile::tempdir().unwrap();
+        let drive = home.path().join("Library/Mobile Documents");
+        let folder = drive.join("com~apple~CloudDocs/Harvey Backups");
+        std::fs::create_dir_all(&folder).unwrap();
+        let link = home.path().join("link");
+        std::os::unix::fs::symlink(&folder, &link).unwrap();
+        for inside in [
+            &drive,
+            &folder,
+            &folder.join("gone"),
+            &link,
+            &link.join("gone"),
+        ] {
+            assert!(is_in_icloud_drive(inside, home.path()));
+        }
+        for outside in ["Library", "Library/Mobile Documents 2", "gone"] {
+            assert!(!is_in_icloud_drive(&home.path().join(outside), home.path()));
+        }
     }
 
     #[test]

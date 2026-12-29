@@ -4,12 +4,13 @@ use std::sync::Mutex;
 use harvey_db::paths::{Channel, Env, Os, resolve_local_with};
 use tempfile::TempDir;
 
+use super::fake::PlainRenamer;
 use super::write::Step;
 use super::*;
 use crate::hash::sha256_hex;
 
-const CONTENT: &[u8] = b"an encrypted backup";
-const NAME: &str = "Harvey-20261202-003045.harvey-backup";
+pub(super) const CONTENT: &[u8] = b"an encrypted backup";
+pub(super) const NAME: &str = "Harvey-20261202-003045.harvey-backup";
 const SECOND: &str = "Harvey-20261202-003045-2.harvey-backup";
 const LEFTOVER: &str = ".Harvey-0190a5c0-0000-7000-8000-00000000000a.partial";
 
@@ -66,6 +67,14 @@ impl Fixture {
         self.resolve(None).unwrap()
     }
 
+    fn odd_destination(&self, odd: Odd) -> Destination {
+        Destination {
+            folder: self.backups(),
+            bookmark_is_stale: false,
+            platform: Arc::new(odd),
+        }
+    }
+
     fn write(&self) -> Result<String, DestinationError> {
         self.write_observed(&|_, _| {})
     }
@@ -79,15 +88,7 @@ impl Fixture {
         sha256: &str,
         observer: write::Observer<'_>,
     ) -> Result<String, DestinationError> {
-        let path = self.path("source");
-        let source = Source {
-            path: &path,
-            size: CONTENT.len() as u64,
-            sha256,
-        };
-        self.destination()
-            .write_source(&source, &NAME.parse().unwrap(), observer)
-            .map(|name| name.file_name())
+        write_content(&self.destination(), &self.path("source"), sha256, observer)
     }
 
     fn entries(&self) -> Vec<String> {
@@ -95,7 +96,24 @@ impl Fixture {
     }
 }
 
-fn entries(folder: &Path) -> Vec<String> {
+/// Writes `source`, which holds [`CONTENT`], under [`NAME`] and returns the file name used.
+pub(super) fn write_content(
+    destination: &Destination,
+    source: &Path,
+    sha256: &str,
+    observer: write::Observer<'_>,
+) -> Result<String, DestinationError> {
+    let source = Source {
+        path: source,
+        size: CONTENT.len() as u64,
+        sha256,
+    };
+    destination
+        .write_source(&source, &NAME.parse().unwrap(), observer)
+        .map(|name| name.file_name())
+}
+
+pub(super) fn entries(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(folder)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -314,9 +332,13 @@ fn coordination_failures() {
 
 /// Coordination that behaves badly.
 #[derive(Debug)]
-struct Odd {
-    /// Deletes the folder, then fails; else succeeds without writing.
-    unplug: bool,
+enum Odd {
+    /// Succeeds without writing.
+    Skip,
+    /// Deletes the folder, then fails.
+    Unplug,
+    /// Another program moves the folder there during the wait, and the write gets the new path.
+    MoveTo(PathBuf),
 }
 
 impl DestinationPlatform for Odd {
@@ -324,12 +346,19 @@ impl DestinationPlatform for Odd {
         &self,
         folder: &Path,
         limit: Duration,
-        _write: &mut (dyn FnMut(&Path) + Send),
+        write: CoordinatedWrite<'_>,
     ) -> Result<(), CoordinationError> {
         assert_eq!(limit, Duration::from_secs(60));
-        if self.unplug {
-            fs::remove_dir(folder).unwrap();
-            return Err(CoordinationError::Failed);
+        match self {
+            Self::Skip => {}
+            Self::Unplug => {
+                fs::remove_dir(folder).unwrap();
+                return Err(CoordinationError::Failed);
+            }
+            Self::MoveTo(to) => {
+                fs::rename(folder, to).unwrap();
+                write(to, &PlainRenamer);
+            }
         }
         Ok(())
     }
@@ -338,7 +367,7 @@ impl DestinationPlatform for Odd {
         None
     }
 
-    fn resolve_bookmark(&self, _: &[u8]) -> Option<PathBuf> {
+    fn resolve_bookmark(&self, _: &[u8]) -> Option<ResolvedBookmark> {
         None
     }
 
@@ -363,17 +392,38 @@ fn a_write_that_never_ran_is_a_failure() {
         size: 0,
         sha256: "",
     };
-    for (unplug, want) in [
-        (false, DestinationError::WriteFailed),
-        (true, DestinationError::FolderUnreachable),
+    for (odd, want) in [
+        (Odd::Skip, DestinationError::WriteFailed),
+        (Odd::Unplug, DestinationError::FolderUnreachable),
     ] {
-        let destination = Destination {
-            folder: fx.backups(),
-            platform: Arc::new(Odd { unplug }),
-        };
-        let result = destination.write_source(&source, &NAME.parse().unwrap(), &|_, _| {});
+        let result =
+            fx.odd_destination(odd)
+                .write_source(&source, &NAME.parse().unwrap(), &|_, _| {});
         assert_eq!(result, Err(want));
     }
+}
+
+#[test]
+fn a_folder_moved_during_the_wait_is_followed_but_not_to_the_trash() {
+    let fx = Fixture::new();
+    fs::create_dir(fx.path(".Trash")).unwrap();
+    let write_moved = |to: &str| {
+        let destination = fx.odd_destination(Odd::MoveTo(fx.path(to)));
+        write_content(
+            &destination,
+            &fx.path("source"),
+            &sha256_hex(CONTENT),
+            &|_, _| {},
+        )
+    };
+
+    let refused = write_moved(".Trash/backups");
+    assert_eq!(refused, Err(DestinationError::FolderUnreachable));
+    assert!(entries(&fx.path(".Trash/backups")).is_empty());
+
+    fs::create_dir(fx.backups()).unwrap();
+    assert_eq!(write_moved("renamed"), Ok(NAME.to_owned()));
+    assert_eq!(entries(&fx.path("renamed")), [NAME]);
 }
 
 #[test]
@@ -387,6 +437,21 @@ fn a_folder_is_chosen() {
     let missing = fx.choose(fx.path("missing")).unwrap_err();
     assert_eq!(missing, DestinationError::FolderNotWritable);
     assert!(!fx.path("missing").exists());
+}
+
+#[test]
+fn a_folder_is_chosen_while_a_backup_cleans_it() {
+    let fx = Fixture::new();
+    let folder = fx.backups();
+    std::thread::scope(|scope| {
+        let choices = scope.spawn(|| (0..2000).all(|_| fx.choose(fx.backups()).is_ok()));
+        // The test file has the name of a partial, so a backup may delete it first.
+        while !choices.is_finished() {
+            write::delete_leftovers(&folder);
+        }
+        assert!(choices.join().unwrap());
+    });
+    assert!(fx.entries().is_empty());
 }
 
 #[test]
@@ -442,12 +507,21 @@ fn a_moved_folder_is_followed_but_not_to_the_trash() {
         .set_moved(fx.backups(), fx.path(".Trash/renamed"));
     assert_eq!(resolved(&fx), Err(DestinationError::FolderUnreachable));
 
+    // Found, but the data is to be replaced.
+    fs::rename(fx.path(".Trash/renamed"), fx.path("renamed")).unwrap();
+    fx.platform.set_moved(fx.backups(), fx.path("renamed"));
+    assert!(!fx.resolve(Some(&bookmark)).unwrap().bookmark_is_stale());
+    fx.platform.set_stale_bookmarks(true);
+    assert!(fx.resolve(Some(&bookmark)).unwrap().bookmark_is_stale());
+    assert!(!fx.resolve(None).unwrap().bookmark_is_stale());
+
     // The bookmark leads nowhere: the stored path, missing or not.
     fx.platform.set_moved(fx.backups(), fx.path("gone"));
     let destination = fx.resolve(Some(&bookmark)).unwrap();
     assert_eq!(destination.path(), fx.backups());
     assert_eq!(destination.health(), FolderHealth::Unreachable);
     assert_eq!(destination.bookmark(), None);
+    assert!(!destination.bookmark_is_stale());
 }
 
 #[test]

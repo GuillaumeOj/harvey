@@ -1,8 +1,10 @@
 //! What only the system can answer about a backup folder.
 
-use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use std::{fmt, io};
+
+use crate::sys::rename_exclusive;
 
 /// File coordination, bookmarks, and facts about volumes and iCloud: Foundation on macOS, and `FakePlatform`.
 ///
@@ -11,22 +13,24 @@ use std::time::Duration;
 pub trait DestinationPlatform: Send + Sync + fmt::Debug {
     /// Runs `write` while no other program that coordinates its file access (iCloud's included) uses `folder`.
     ///
-    /// `write` gets the folder's current path. `Ok`: it ran exactly once, and has returned. `Err`: it did not run and
-    /// never will. `limit` is for the wait before `write` starts, not for `write` itself: past it, the implementation
-    /// cancels its request and returns [`CoordinationError::TimedOut`].
+    /// `write` gets the folder's current path, and must do its renames through the [`Renamer`]. `Ok`: it ran exactly
+    /// once, and has returned. `Err`: it did not run and never will. `limit` is for the wait before `write` starts, not
+    /// for `write` itself: past it, the implementation cancels its request and returns [`CoordinationError::TimedOut`].
+    ///
+    /// Never call it on the main thread: it is refused there.
     fn coordinate_writing(
         &self,
         folder: &Path,
         limit: Duration,
-        write: &mut (dyn FnMut(&Path) + Send),
+        write: CoordinatedWrite<'_>,
     ) -> Result<(), CoordinationError>;
 
     /// Data that finds `folder` again after it was renamed or moved. `None`: it cannot be made, and the path alone is
     /// kept.
     fn create_bookmark(&self, folder: &Path) -> Option<Vec<u8>>;
 
-    /// The folder's current path. Mounts nothing. `None`: the folder is gone, or the data is no bookmark.
-    fn resolve_bookmark(&self, bookmark: &[u8]) -> Option<PathBuf>;
+    /// Where the folder is now. Mounts nothing. `None`: the folder is gone, or the data is no bookmark.
+    fn resolve_bookmark(&self, bookmark: &[u8]) -> Option<ResolvedBookmark>;
 
     /// Bytes that a backup may use on the volume of `folder`; `None` when unknown.
     fn available_space(&self, folder: &Path) -> Option<u64>;
@@ -35,6 +39,38 @@ pub trait DestinationPlatform: Send + Sync + fmt::Debug {
 
     /// Never starts a download. [`DownloadState::Local`] outside iCloud, and when unknown.
     fn download_state(&self, file: &Path) -> DownloadState;
+}
+
+/// What runs inside [`DestinationPlatform::coordinate_writing`].
+pub type CoordinatedWrite<'a> = &'a mut (dyn FnMut(&Path, &dyn Renamer) + Send);
+
+/// Renames inside a coordinated write, so that the programs that watch the folder follow the file.
+pub trait Renamer {
+    /// Renames `from` to `to`, and never replaces `to`. Without an implementation of its own, it tells nobody.
+    ///
+    /// # Errors
+    ///
+    /// [`io::ErrorKind::AlreadyExists`] when `to` exists; else the failure of the rename.
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        rename_exclusive(from, to)
+    }
+}
+
+/// A bookmark that still leads somewhere. `Debug` hides the path.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ResolvedBookmark {
+    pub path: PathBuf,
+    /// The data is out of date: replace it with a new bookmark of `path`.
+    pub stale: bool,
+}
+
+/// No path.
+impl fmt::Debug for ResolvedBookmark {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ResolvedBookmark")
+            .field("stale", &self.stale)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

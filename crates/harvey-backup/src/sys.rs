@@ -112,6 +112,24 @@ pub(crate) fn bypass_cache(file: &File) {
     let _ = file;
 }
 
+/// Bytes that this user may still write on the volume of `folder`. Not `statvfs`: on macOS its block counts
+/// have 32 bits, too few for a large disk.
+#[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
+#[allow(unsafe_code)] // std does not know the free space.
+pub(crate) fn free_space(folder: &Path) -> Option<u64> {
+    let folder = c_path(folder).ok()?;
+    let mut stats = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: a NUL-terminated string and a buffer of the right type, which both outlive the call.
+    let status = unsafe { libc::statfs(folder.as_ptr(), stats.as_mut_ptr()) };
+    if status != 0 {
+        return None;
+    }
+    // SAFETY: the call succeeded, so it filled the whole structure.
+    let stats = unsafe { stats.assume_init() };
+    // No blocks at all: a volume that does not say.
+    (stats.f_blocks > 0).then(|| stats.f_bavail.saturating_mul(stats.f_bsize.into()))
+}
+
 fn outcome(status: libc::c_int) -> io::Result<()> {
     if status == 0 {
         Ok(())

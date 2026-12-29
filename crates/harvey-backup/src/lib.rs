@@ -50,10 +50,12 @@ pub use crypto::{EncryptedBackup, KeySource, VerifiedSnapshot, open_backup};
     feature = "test-util"
 ))]
 pub use destination::FakePlatform;
+#[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
+pub use destination::MacPlatform;
 pub use destination::{
-    BackupName, BackupNameInvalid, COORDINATION_LIMIT, CoordinationError, Destination,
-    DestinationError, DestinationPlatform, DownloadState, FolderHealth, FolderKind, FolderProbe,
-    ListedBackup, PROBE_LIMIT, WrittenBackup,
+    BackupName, BackupNameInvalid, COORDINATION_LIMIT, CoordinatedWrite, CoordinationError,
+    Destination, DestinationError, DestinationPlatform, DownloadState, FolderHealth, FolderKind,
+    FolderProbe, ListedBackup, PROBE_LIMIT, Renamer, ResolvedBookmark, WrittenBackup,
 };
 pub use error::{BackupError, DecryptFailure};
 #[cfg(any(

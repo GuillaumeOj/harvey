@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 
 use super::DestinationError;
 use super::name::{BackupName, is_partial_name, random_partial_name};
-use super::platform::DestinationPlatform;
+use super::platform::{DestinationPlatform, Renamer};
 use crate::hash::Hashing;
-use crate::sys::{bypass_cache, rename_exclusive, sync_file};
+use crate::sys::{bypass_cache, sync_file};
 
 const BUFFER: usize = 256 * 1024;
 /// Names tried for one backup. Two in the same second are rare: so many taken names mean that something is wrong.
@@ -41,6 +41,7 @@ pub(super) fn write(
     source: &Source<'_>,
     name: &BackupName,
     platform: &dyn DestinationPlatform,
+    renamer: &dyn Renamer,
     observer: Observer<'_>,
 ) -> Result<BackupName, DestinationError> {
     delete_leftovers(folder);
@@ -69,7 +70,7 @@ pub(super) fn write(
     drop(output);
     observer(Step::Copied, &partial);
 
-    let (name, path) = rename(&partial, folder, name).map_err(failed)?;
+    let (name, path) = rename(&partial, folder, name, renamer).map_err(failed)?;
     written.0 = Some(path.clone());
     File::open(folder)
         .and_then(|f| sync_file(&f))
@@ -99,7 +100,11 @@ impl Drop for DeleteOnDrop {
 
 /// Deletes what interrupted writes left: regular files with the exact name of a partial, nothing else. A failure is no
 /// reason to skip a backup, and the next steps meet the same trouble if it matters.
-fn delete_leftovers(folder: &Path) {
+///
+/// The partial may be one that another Mac is writing to the same folder right now. That is accepted: both must write
+/// within the same seconds, no finished backup is lost, and that Mac's next interval makes up for it. Waiting for a
+/// partial to be old would instead leave a full-size file behind each crash.
+pub(super) fn delete_leftovers(folder: &Path) {
     let Ok(entries) = fs::read_dir(folder) else {
         return;
     };
@@ -126,11 +131,16 @@ fn copy(input: &mut File, output: &mut File, folder: &Path) -> Result<(), Destin
     }
 }
 
-fn rename(partial: &Path, folder: &Path, first: &BackupName) -> io::Result<(BackupName, PathBuf)> {
+fn rename(
+    partial: &Path,
+    folder: &Path,
+    first: &BackupName,
+    renamer: &dyn Renamer,
+) -> io::Result<(BackupName, PathBuf)> {
     let names = std::iter::successors(Some(first.clone()), |name| Some(name.next()));
     for name in names.take(MAX_NAMES) {
         let path = folder.join(name.file_name());
-        match rename_exclusive(partial, &path) {
+        match renamer.rename(partial, &path) {
             Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
             Ok(()) => return Ok((name, path)),
@@ -168,6 +178,7 @@ fn classify(e: &io::Error, folder: &Path) -> DestinationError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::destination::fake::PlainRenamer;
 
     #[test]
     fn write_errors_have_a_kind() {
@@ -198,7 +209,7 @@ mod tests {
             File::create(folder.path().join(name.file_name())).unwrap();
             name = name.next();
         }
-        let e = rename(&partial, folder.path(), &first).unwrap_err();
+        let e = rename(&partial, folder.path(), &first, &PlainRenamer).unwrap_err();
         assert_eq!(e.kind(), ErrorKind::AlreadyExists);
         assert!(partial.exists());
     }

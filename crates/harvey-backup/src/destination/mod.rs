@@ -7,6 +7,8 @@
     feature = "test-util"
 ))]
 mod fake;
+#[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
+mod macos;
 mod name;
 mod platform;
 mod probe;
@@ -30,9 +32,14 @@ use serde::{Deserialize, Serialize};
     feature = "test-util"
 ))]
 pub use self::fake::FakePlatform;
+#[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
+pub use self::macos::MacPlatform;
 use self::name::random_partial_name;
 pub use self::name::{BackupName, BackupNameInvalid};
-pub use self::platform::{CoordinationError, DestinationPlatform, DownloadState, FolderKind};
+pub use self::platform::{
+    CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FolderKind, Renamer,
+    ResolvedBookmark,
+};
 pub use self::probe::{FolderProbe, PROBE_LIMIT};
 use self::write::Source;
 use crate::crypto::EncryptedBackup;
@@ -107,6 +114,7 @@ pub struct ListedBackup {
 #[derive(Clone)]
 pub struct Destination {
     folder: PathBuf,
+    bookmark_is_stale: bool,
     platform: Arc<dyn DestinationPlatform>,
 }
 
@@ -134,7 +142,11 @@ impl Destination {
         let folder = folder.into();
         check_place(&folder, data_dir, local_dir)?;
         write_test_file(&folder).map_err(|_| DestinationError::FolderNotWritable)?;
-        Ok(Self { folder, platform })
+        Ok(Self {
+            folder,
+            bookmark_is_stale: false,
+            platform,
+        })
     }
 
     /// The folder chosen earlier: where `bookmark` leads now, else `stored`. That it exists is for
@@ -151,12 +163,18 @@ impl Destination {
         local_dir: &LocalDir,
         platform: Arc<dyn DestinationPlatform>,
     ) -> Result<Self, DestinationError> {
-        let folder = bookmark
-            .and_then(|bookmark| platform.resolve_bookmark(bookmark))
-            .unwrap_or_else(|| stored.into());
+        let (folder, bookmark_is_stale) =
+            match bookmark.and_then(|bookmark| platform.resolve_bookmark(bookmark)) {
+                Some(found) => (found.path, found.stale),
+                None => (stored.into(), false),
+            };
         check_place(&folder, data_dir, local_dir)
             .map_err(|_| DestinationError::FolderUnreachable)?;
-        Ok(Self { folder, platform })
+        Ok(Self {
+            folder,
+            bookmark_is_stale,
+            platform,
+        })
     }
 
     /// For the settings only: never log it, and never send it to a webview.
@@ -169,6 +187,13 @@ impl Destination {
     #[must_use]
     pub fn bookmark(&self) -> Option<Vec<u8>> {
         self.platform.create_bookmark(&self.folder)
+    }
+
+    /// The bookmark given to [`resolve`](Self::resolve) found the folder but is out of date: store a new
+    /// [`bookmark`](Self::bookmark), if there is one, with the current [`path`](Self::path).
+    #[must_use]
+    pub fn bookmark_is_stale(&self) -> bool {
+        self.bookmark_is_stale
     }
 
     #[must_use]
@@ -258,8 +283,13 @@ impl Destination {
         let mut result = Err(DestinationError::WriteFailed);
         let platform = self.platform.as_ref();
         platform
-            .coordinate_writing(&self.folder, COORDINATION_LIMIT, &mut |folder| {
-                result = write::write(folder, source, name, platform, observer);
+            .coordinate_writing(&self.folder, COORDINATION_LIMIT, &mut |folder, renamer| {
+                // Where the folder is now: it may have been moved during the wait.
+                result = if leads_to_trash(folder) {
+                    Err(DestinationError::FolderUnreachable)
+                } else {
+                    write::write(folder, source, name, platform, renamer, observer)
+                };
             })
             .map_err(|e| match e {
                 CoordinationError::TimedOut => DestinationError::Busy,
@@ -279,10 +309,15 @@ fn check_place(
     if data_dir.contains(folder) || local_dir.contains(folder) {
         return Err(DestinationError::FolderInContainer);
     }
-    if is_in_trash(folder) || folder.canonicalize().is_ok_and(|real| is_in_trash(&real)) {
+    if leads_to_trash(folder) {
         return Err(DestinationError::FolderInTrash);
     }
     Ok(())
+}
+
+/// Also through a link.
+fn leads_to_trash(folder: &Path) -> bool {
+    is_in_trash(folder) || folder.canonicalize().is_ok_and(|real| is_in_trash(&real))
 }
 
 /// `~/.Trash`, iCloud Drive's `.Trash`, and `.Trashes` of the other volumes.
@@ -301,7 +336,11 @@ fn write_test_file(folder: &Path) -> io::Result<()> {
         .create_new(true)
         .mode(0o600)
         .open(&file)?;
-    fs::remove_file(&file)
+    match fs::remove_file(&file) {
+        // A backup that runs now, from this Mac or another, took it for a leftover: it was written all the same.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        removed => removed,
+    }
 }
 
 #[cfg(test)]
