@@ -664,6 +664,8 @@ async fn list_filters_sorts_and_pages() {
         (vec!["SARL"], vec!["Adam"]),
         (vec!["sas", "SCI"], vec!["Élan", "Zola"]),
         (vec!["SA"], vec![]),
+        (vec!["", " \u{a0} "], vec!["Adam", "Élan", "Zola"]),
+        (vec!["", " SARL "], vec!["Adam"]),
     ] {
         let filter = CompanyListFilter {
             legal_forms: forms.into_iter().map(str::to_owned).collect(),
