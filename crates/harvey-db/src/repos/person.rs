@@ -9,7 +9,7 @@ use sqlx::{AssertSqlSafe, QueryBuilder, Row, Sqlite, SqliteConnection};
 
 pub use super::list_query::{Archived, Direction};
 use super::list_query::{
-    non_empty, point_column, push_archived, push_page, push_point_match, push_search,
+    Window, fetch_page, non_empty, point_column, push_archived, push_point_match, push_search,
 };
 use crate::error::DbError;
 use crate::id::{Id, UserId};
@@ -191,28 +191,21 @@ fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &PersonQuery) {
 ///
 /// A database error.
 pub async fn list(conn: &mut SqliteConnection, query: &PersonQuery) -> Result<PersonPage, DbError> {
-    let mut count = QueryBuilder::<Sqlite>::new("SELECT count(*) FROM person AS p");
-    push_filter(&mut count, query);
-    let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
-
-    let columns = list_columns();
-    let mut page = QueryBuilder::<Sqlite>::new(format!("SELECT {columns} FROM person AS p"));
-    push_filter(&mut page, query);
-    push_page(
-        &mut page,
+    let (rows, total) = fetch_page(
+        conn,
+        "person",
         "p",
-        query.sort.column(),
-        query.direction,
-        query.offset,
-        query.limit,
-    );
-    let rows = page
-        .build()
-        .fetch_all(conn)
-        .await?
-        .iter()
-        .map(PersonListRow::from_row)
-        .collect::<Result<_, _>>()?;
+        &list_columns(),
+        |sql| push_filter(sql, query),
+        Window {
+            column: query.sort.column(),
+            direction: query.direction,
+            offset: query.offset,
+            limit: query.limit,
+        },
+        PersonListRow::from_row,
+    )
+    .await?;
     Ok(PersonPage { rows, total })
 }
 
@@ -354,19 +347,11 @@ pub async fn delete(conn: &mut SqliteConnection, id: Id) -> Result<bool, DbError
 
 #[cfg(test)]
 mod tests {
-    use sqlx::Connection;
-
+    use super::super::list_query::plan_uses;
     use super::*;
 
     #[tokio::test]
     async fn search_reads_only_the_points_of_each_person() {
-        let mut conn = SqliteConnection::connect("sqlite::memory:").await.unwrap();
-        for migration in crate::MIGRATIONS {
-            sqlx::raw_sql(migration.sql)
-                .execute(&mut conn)
-                .await
-                .unwrap();
-        }
         let query = PersonQuery {
             words: vec!["a".into()],
             phone_digits: vec!["123".into()],
@@ -379,22 +364,13 @@ mod tests {
         // The two search subqueries, then the email and phone of a list row.
         let list_columns = list_columns();
         for columns in ["count(*)", &list_columns] {
-            let mut sql = QueryBuilder::<Sqlite>::new(format!(
-                "EXPLAIN QUERY PLAN SELECT {columns} FROM person AS p"
-            ));
-            push_filter(&mut sql, &query);
-            let plan: Vec<String> = sql
-                .build()
-                .fetch_all(&mut conn)
-                .await
-                .unwrap()
-                .iter()
-                .map(|row| row.get("detail"))
-                .collect();
-            let by_person = plan
-                .iter()
-                .filter(|line| line.contains("ix_contact_point_person_id_position (person_id=?)"))
-                .count();
+            let (by_person, plan) = plan_uses(
+                columns,
+                "person AS p",
+                |sql| push_filter(sql, &query),
+                "ix_contact_point_person_id_position (person_id=?)",
+            )
+            .await;
             let expected = if columns == list_columns { 4 } else { 2 };
             assert_eq!(by_person, expected, "{plan:?}");
         }

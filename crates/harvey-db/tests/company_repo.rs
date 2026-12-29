@@ -4,71 +4,26 @@ mod common;
 
 use common::*;
 use harvey_db::DbError;
-use harvey_db::id::{Id, SEEDED_USER_ID};
+use harvey_db::id::Id;
 use harvey_db::repos::company::{
     self as companies, Archived, CompanyPage, CompanyQuery, CompanyRow, CompanySort, Direction,
     REGISTERED_ADDRESS_LABEL,
 };
-use harvey_db::repos::contact_point::{self as points, ContactPointRow, Owner};
-use harvey_db::time::UtcInstant;
+use harvey_db::repos::contact_point::{ContactPointRow, Owner};
 use sqlx::SqliteConnection;
-
-const T0: &str = "2026-01-01T00:00:00.000Z";
-
-fn at(text: &str) -> UtcInstant {
-    text.parse().unwrap()
-}
-
-fn company(name: &str) -> CompanyRow {
-    CompanyRow {
-        id: Id::new(),
-        name: name.into(),
-        legal_form: None,
-        siren: None,
-        siret: None,
-        vat_number: None,
-        website: None,
-        notes_json: None,
-        notes_text: None,
-        search_name: name.into(),
-        archived_at: None,
-        created_at: at(T0),
-        updated_at: at(T0),
-        created_by: SEEDED_USER_ID,
-        updated_by: SEEDED_USER_ID,
-    }
-}
 
 async fn add(c: &mut SqliteConnection, row: CompanyRow) -> Id {
     companies::insert(c, &row).await.unwrap();
     row.id
 }
 
-fn point(owner: Id, kind: &str, value: &str) -> ContactPointRow {
-    let address = kind == "address";
+/// A point of the company `id`; `value` is the city of an address.
+fn point_of(id: Id, kind: &str, value: &str) -> ContactPointRow {
+    let row = point(Owner::Company(id), kind, value);
     ContactPointRow {
-        id: Id::new(),
-        owner: Owner::Company(owner),
-        kind: kind.into(),
-        label: None,
-        value: (!address).then(|| value.into()),
-        value_key: matches!(kind, "email" | "phone").then(|| value.into()),
-        address_line1: None,
-        address_line2: None,
-        postal_code: None,
-        city: address.then(|| value.into()),
-        country: address.then(|| "FR".into()),
-        is_primary: false,
-        position: 0,
-        created_at: at(T0),
-        updated_at: at(T0),
-        created_by: SEEDED_USER_ID,
-        updated_by: SEEDED_USER_ID,
+        city: (kind == "address").then(|| value.into()),
+        ..row
     }
-}
-
-async fn add_point(c: &mut SqliteConnection, row: ContactPointRow) {
-    points::insert(c, &row).await.unwrap();
 }
 
 fn query(words: &[&str]) -> CompanyQuery {
@@ -155,7 +110,7 @@ async fn round_trips_through_get_update_names_and_delete() {
         companies::update(&mut c, &row).await,
         Err(DbError::RowNotFound)
     );
-    add_point(&mut c, point(other, "other", "x")).await;
+    add_point(&mut c, point_of(other, "other", "x")).await;
     assert!(
         companies::delete(&mut c, other)
             .await
@@ -289,9 +244,9 @@ async fn search_matches_names_emails_identifiers_and_phones() {
     )
     .await;
     add(&mut c, company("beta")).await;
-    add_point(&mut c, point(acme, "email", "contact@cabinet42.fr")).await;
-    add_point(&mut c, point(acme, "phone", "0612345678")).await;
-    add_point(&mut c, point(acme, "other", "matrix")).await;
+    add_point(&mut c, point_of(acme, "email", "contact@cabinet42.fr")).await;
+    add_point(&mut c, point_of(acme, "phone", "0612345678")).await;
+    add_point(&mut c, point_of(acme, "other", "matrix")).await;
 
     let words: [(&[&str], bool); 10] = [
         (&["acme", "conseil"], true),
@@ -409,7 +364,7 @@ async fn the_city_is_that_of_the_registered_else_primary_else_first_address() {
                 label: label.map(Into::into),
                 is_primary,
                 position,
-                ..point(id, "address", city)
+                ..point_of(id, "address", city)
             };
             add_point(&mut c, row).await;
         }
@@ -436,7 +391,7 @@ async fn a_list_row_has_the_columns_and_the_primary_else_first_email_and_phone()
         let point = ContactPointRow {
             position,
             is_primary,
-            ..point(id, kind, value)
+            ..point_of(id, kind, value)
         };
         add_point(&mut c, point).await;
     }
@@ -463,10 +418,10 @@ async fn debug_shows_no_field_value() {
     companies::insert(&mut c, &row).await.unwrap();
     let address = ContactPointRow {
         label: Some("Secretlabel".into()),
-        ..point(row.id, "address", "Secretcity")
+        ..point_of(row.id, "address", "Secretcity")
     };
     add_point(&mut c, address).await;
-    add_point(&mut c, point(row.id, "email", "secret@mail.fr")).await;
+    add_point(&mut c, point_of(row.id, "email", "secret@mail.fr")).await;
     let q = CompanyQuery {
         phone_digits: vec!["0612345678".into()],
         number: Some("732829320".into()),

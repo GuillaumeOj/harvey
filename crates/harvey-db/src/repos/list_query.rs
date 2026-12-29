@@ -5,7 +5,10 @@
 //! SQLite off `ix_contact_point_kind_value_key`: a subquery on that index reads every email or phone of the database
 //! for each row of the list.
 
-use sqlx::{QueryBuilder, Sqlite};
+use sqlx::sqlite::SqliteRow;
+use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
+
+use crate::error::DbError;
 
 /// Which rows a list keeps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -110,20 +113,79 @@ pub(super) fn point_column(owner: &'static str, kind: &'static str) -> String {
     )
 }
 
-/// The order and the page. The order ends on `id`, so pages are stable.
-pub(super) fn push_page(
-    sql: &mut QueryBuilder<Sqlite>,
+/// Where a page sits in the sorted matches.
+#[derive(Clone, Copy)]
+pub(super) struct Window {
+    /// The sorted column.
+    pub column: &'static str,
+    pub direction: Direction,
+    pub offset: u32,
+    pub limit: u32,
+}
+
+/// The rows of one page of `table` (aliased `alias`), and how many match `filter` across all pages. The order ends on
+/// `id`, so pages are stable.
+pub(super) async fn fetch_page<R>(
+    conn: &mut SqliteConnection,
+    table: &'static str,
     alias: &'static str,
-    column: &'static str,
-    direction: Direction,
-    offset: u32,
-    limit: u32,
-) {
-    let direction = direction.keyword();
-    sql.push(format!(
+    columns: &str,
+    filter: impl Fn(&mut QueryBuilder<Sqlite>),
+    window: Window,
+    from_row: fn(&SqliteRow) -> Result<R, DbError>,
+) -> Result<(Vec<R>, i64), DbError> {
+    let mut count = QueryBuilder::<Sqlite>::new(format!("SELECT count(*) FROM {table} AS {alias}"));
+    filter(&mut count);
+    let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
+
+    let mut page = QueryBuilder::<Sqlite>::new(format!("SELECT {columns} FROM {table} AS {alias}"));
+    filter(&mut page);
+    let (column, direction) = (window.column, window.direction.keyword());
+    page.push(format!(
         " ORDER BY {column} {direction}, {alias}.id {direction} LIMIT "
     ))
-    .push_bind(i64::from(limit))
+    .push_bind(i64::from(window.limit))
     .push(" OFFSET ")
-    .push_bind(i64::from(offset));
+    .push_bind(i64::from(window.offset));
+    let rows = page
+        .build()
+        .fetch_all(conn)
+        .await?
+        .iter()
+        .map(from_row)
+        .collect::<Result<_, _>>()?;
+    Ok((rows, total))
+}
+
+/// How many steps of the plan of `SELECT {columns} FROM {from}` with `filter`, on the latest schema, use `index`;
+/// and the plan.
+#[cfg(test)]
+pub(super) async fn plan_uses(
+    columns: &str,
+    from: &str,
+    filter: impl Fn(&mut QueryBuilder<Sqlite>),
+    index: &str,
+) -> (usize, Vec<String>) {
+    use sqlx::{Connection, Row};
+
+    let mut conn = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    for migration in crate::MIGRATIONS {
+        sqlx::raw_sql(migration.sql)
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+    let mut sql =
+        QueryBuilder::<Sqlite>::new(format!("EXPLAIN QUERY PLAN SELECT {columns} FROM {from}"));
+    filter(&mut sql);
+    let plan: Vec<String> = sql
+        .build()
+        .fetch_all(&mut conn)
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get("detail"))
+        .collect();
+    let uses = plan.iter().filter(|line| line.contains(index)).count();
+    (uses, plan)
 }

@@ -9,7 +9,7 @@ use sqlx::{AssertSqlSafe, QueryBuilder, Row, Sqlite, SqliteConnection};
 
 pub use super::list_query::{Archived, Direction};
 use super::list_query::{
-    non_empty, point_column, push_archived, push_page, push_point_match, push_search,
+    Window, fetch_page, non_empty, point_column, push_archived, push_point_match, push_search,
 };
 use crate::error::DbError;
 use crate::id::{Id, UserId};
@@ -248,28 +248,21 @@ pub async fn list(
     conn: &mut SqliteConnection,
     query: &CompanyQuery,
 ) -> Result<CompanyPage, DbError> {
-    let mut count = QueryBuilder::<Sqlite>::new("SELECT count(*) FROM company AS co");
-    push_filter(&mut count, query);
-    let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
-
-    let columns = list_columns();
-    let mut page = QueryBuilder::<Sqlite>::new(format!("SELECT {columns} FROM company AS co"));
-    push_filter(&mut page, query);
-    push_page(
-        &mut page,
+    let (rows, total) = fetch_page(
+        conn,
+        "company",
         "co",
-        query.sort.column(),
-        query.direction,
-        query.offset,
-        query.limit,
-    );
-    let rows = page
-        .build()
-        .fetch_all(conn)
-        .await?
-        .iter()
-        .map(CompanyListRow::from_row)
-        .collect::<Result<_, _>>()?;
+        &list_columns(),
+        |sql| push_filter(sql, query),
+        Window {
+            column: query.sort.column(),
+            direction: query.direction,
+            offset: query.offset,
+            limit: query.limit,
+        },
+        CompanyListRow::from_row,
+    )
+    .await?;
     Ok(CompanyPage { rows, total })
 }
 
@@ -406,19 +399,11 @@ pub async fn delete(conn: &mut SqliteConnection, id: Id) -> Result<bool, DbError
 
 #[cfg(test)]
 mod tests {
-    use sqlx::Connection;
-
+    use super::super::list_query::plan_uses;
     use super::*;
 
     #[tokio::test]
     async fn search_reads_only_the_points_of_each_company() {
-        let mut conn = SqliteConnection::connect("sqlite::memory:").await.unwrap();
-        for migration in crate::MIGRATIONS {
-            sqlx::raw_sql(migration.sql)
-                .execute(&mut conn)
-                .await
-                .unwrap();
-        }
         let query = CompanyQuery {
             words: vec!["123".into()],
             phone_digits: vec!["123".into()],
@@ -433,22 +418,13 @@ mod tests {
         // The two search subqueries, then the city, email and phone of a list row.
         let list_columns = list_columns();
         for columns in ["count(*)", &list_columns] {
-            let mut sql = QueryBuilder::<Sqlite>::new(format!(
-                "EXPLAIN QUERY PLAN SELECT {columns} FROM company AS co"
-            ));
-            push_filter(&mut sql, &query);
-            let plan: Vec<String> = sql
-                .build()
-                .fetch_all(&mut conn)
-                .await
-                .unwrap()
-                .iter()
-                .map(|row| row.get("detail"))
-                .collect();
-            let by_company = plan
-                .iter()
-                .filter(|line| line.contains("ix_contact_point_company_id_position (company_id=?)"))
-                .count();
+            let (by_company, plan) = plan_uses(
+                columns,
+                "company AS co",
+                |sql| push_filter(sql, &query),
+                "ix_contact_point_company_id_position (company_id=?)",
+            )
+            .await;
             let expected = if columns == list_columns { 5 } else { 2 };
             assert_eq!(by_company, expected, "{plan:?}");
         }
