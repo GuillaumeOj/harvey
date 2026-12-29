@@ -103,7 +103,7 @@ returned as `Validation { field, key }`. Lengths are in characters.
 | `name` | ≤ 200 | `company.too_long` |
 | `legal_form` | ≤ 100 | `company.too_long` |
 | `siren` | 9 digits, Luhn | `company.siren_invalid` |
-| `siret` | 14 digits, Luhn; for SIREN `356000000`, digit sum multiple of 5 | `company.siret_invalid` |
+| `siret` | 14 digits, Luhn; for SIREN `356000000` (La Poste), digit sum multiple of 5, except the head office `35600000000048`, which passes Luhn | `company.siret_invalid` |
 | `siret` | starts with `siren` when both are set | `company.siret_siren_mismatch` |
 | `vat_number` | `FR`: 2-digit key + SIREN, key = `(12 + 3 × (SIREN mod 97)) mod 97` | `company.vat_number_invalid` |
 | `vat_number` | other prefix: `^[A-Z]{2}[A-Z0-9]{2,12}$` | `company.vat_number_invalid` |

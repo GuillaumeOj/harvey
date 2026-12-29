@@ -32,6 +32,8 @@ shapes and the validation table are in `api-contract.md`.
 1. **One implementation of the SIREN / SIRET / VAT rules.** They exist as private functions in `settings/firm/mod.rs`. They move to
    a crate module `harvey_core::identifiers` (normalisation, Luhn, La Poste, French VAT key, SIREN embedded in a VAT number)
    used by both the firm and companies. The firm's behaviour and `firm.*` keys do not change, and its tests stay as they are.
+   One correction applies to both: La Poste's head office, `35600000000048`, is a real SIRET that passes Luhn but not the
+   digit-sum rule; it was refused and is now accepted.
 2. **Normalisation**: every whitespace character is removed (no-break spaces included); VAT is uppercased. Nothing
    else is guessed: a SIREN is not filled in from a SIRET or a VAT number.
 3. **VAT**: a number that starts with `FR` must have the French form and a right key, and its SIREN must be the `siren`
