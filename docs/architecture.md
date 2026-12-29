@@ -409,6 +409,9 @@ a managed state, runs the flow: native panel, iCloud check, confirmation, write.
   `-2`, `-3`, …, as does a CSV folder whose name is taken. A JSON file that the user agreed to replace is replaced by the
   rename; one that appeared after the panel is kept, and the export gets a number.
 - One export at a time, panel included; none during maintenance.
+- **For restore (#65).** Maintenance is checked before the panel and just before the write, not during it, and nothing in
+  the app starts maintenance after launch today. A restore must hold `Exporter`'s one-at-a-time lock (`busy`) for its
+  whole length, drop the kept destination, and move the export to the reopened database with the other services.
 - `macos.rs` holds the only `unsafe` code. Logs carry counts, durations and error kinds only (`tests/export_logs.rs`).
 
 Without the real platform code (`fake-platform`, Linux), these variables drive the export. They are read at startup:

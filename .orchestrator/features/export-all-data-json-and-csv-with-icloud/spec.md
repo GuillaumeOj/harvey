@@ -70,7 +70,9 @@ for an explicit confirmation when the destination is in iCloud Drive or in a syn
     returns `needs_confirmation`. The picked destination stays in Rust memory. `confirm: true` exports to that destination
     without a new panel. No path crosses IPC in either direction.
 14. **Partial files.** Output goes to `<name>.partial` next to the final name (mode 0600, folder 0700), then is renamed. On
-    an error the partial is deleted. After a crash it stays, with a visible name, and is never mistaken for a full export.
+    an error the partial is deleted, and so it is when the user quits during an export. After a crash it stays, with a visible name,
+    and is never mistaken for a full export. A file is replaced only if the panel asked about it; one that appeared since
+    is kept, and the export takes `-2`, `-3`….
 15. **One export at a time.** A second call answers `conflict { export.in_progress }`. An export is refused while the
     database is in maintenance.
 16. **« Afficher dans le Finder »** is a second command, `export_reveal`, which selects the last export of this session.

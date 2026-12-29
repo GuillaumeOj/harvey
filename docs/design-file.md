@@ -23,6 +23,7 @@ A group is a divider: an empty page named `--- <Group>`.
 | **Settings window** | Settings · Window | Sizes, sidebar, rows, maintenance |
 | | Settings · General | Firm details |
 | | Settings · Choice lists | Rows, rename, reorder, add, delete |
+| | Settings · Backup | Export of all data |
 | | Settings · Startup | Login item and menu bar |
 | | Settings · About | Version, storage, disk encryption |
 | **Onboarding** | Onboarding | First run, firm profile, new steps |

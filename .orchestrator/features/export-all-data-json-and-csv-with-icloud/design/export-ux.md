@@ -122,7 +122,8 @@ destructive ones; `front` chooses between extending it and building on the `aler
   way out, hence added), « Annuler » (secondary), « Exporter quand même » (**secondary**: possible, deliberate, not
   encouraged).
 - « Annuler » (`confirm.cancel`, existing) has the **initial focus**, so `↩` cancels. `Échap` and a click outside cancel.
-- `Tab` order follows the screen, trapped.
+- `Tab` order follows the screen, trapped. While the text overflows (§11), the text part is a tab stop before the buttons,
+  so that the arrow keys can scroll it.
 - Every button **closes the dialog at once**. The dialog is never busy and does not wait for the export: progress and errors show in the block.
 
 | Button | Effect | Focus after |
@@ -145,6 +146,7 @@ Starts with the first `export_progress` (`done: 0`), so never while a panel or d
   and « Lignes exportées : {done} sur {total} » (`legende`, secondary, tabular figures, numbers formatted `fr-FR`).
   `total = 0`: empty bar, no count line. No percentage, no cancel button.
 - The bar moves without transition under reduced motion.
+- When the result area appears, scroll it into view if needed (`block: "nearest"`), once.
 - Radios and button stay `aria-disabled`. Focus stays on « Exporter… ».
 - Progress and result **survive a section change**: coming back shows them.
   Closing the window drops it; if the export still runs after reopening, the block is at rest and starting again shows
@@ -196,12 +198,13 @@ title (« L’export a échoué » would be wrong for some of them): each messag
 - An error replaces the progress. It stays until the next activation of « Exporter… » or the
   window closes, and survives section changes.
 - **Focus:** stays on « Exporter… » (so `↩` retries); if focus is on `body`, move it there. Never to the message.
+- **Scroll** the message into view if needed (`block: "nearest"`): in the minimum window it would show below the fold.
 - **VoiceOver:** the message container is `role="alert"`, so it is read when it appears (both lines). An error that
   arrives while another section is shown is not announced then; it is there on return.
 
 **Reveal not found.** The success stays. Under the « Afficher dans le Finder » button, the message styled as the inline
 error of `SettingRow`, `role="alert"`. The button stays enabled (the user may put the file back)
-and keeps focus; `aria-describedby` points to the message. Activating the button again, or a new export, clears it, so
+and keeps focus; `aria-describedby` points to the message, which is scrolled into view like the other errors. Activating the button again, or a new export, clears it, so
 a repeated failure is read again. Any other reveal error shows `error.<kind>` in the same place.
 
 ## 9. Cancelled
@@ -224,7 +227,7 @@ a repeated failure is read again. Any other reveal error shows `error.<kind>` in
 
 - **640 × 460:** column 392 px. The card text wraps; the footer and result buttons keep their size. The section scrolls
   under the fixed header (success is scrolled into view, §7). The dialog fits.
-- **150 % and 200 %:** type and spacing in rem, the sidebar grows (#42 §8), the column gets narrow (about 190 px at
+- **150 % and 200 %:** type and spacing in rem, the sidebar grows (#42 §8), the column gets narrow (144 px at
   200 % in the minimum window). Nothing truncates and nothing scrolls sideways: texts wrap, long words may break, buttons take the full width, grow in height and wrap their label (`min-height`, not a
   fixed height; the kit button does neither yet). Radio circles stay aligned with the first line of their label.
 - **Dialog under larger text:** width = window minus 2 rem, max height = window minus 2 rem, the text scrolls and the
