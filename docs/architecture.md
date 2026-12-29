@@ -392,11 +392,13 @@ folder is `harvey-backup::destination`'s. `harvey-app` only connects them:
 - **Commands** (`src/commands/backup_folder.rs`, settings window only): `backup_status`, `backup_now`, `backup_list`,
   `backup_pick_folder`. An attempt that failed is a result of `backup_now`; an error means that nothing was attempted.
 - **Folder panel** (`src/folder_panel.rs`): an `NSOpenPanel` sheet behind the `FolderPanel` trait, faked in tests. It
-  opens in the current folder if it answers, else in iCloud Drive. It shares its slot with the save panel (`src/native_panel.rs`): a second one is
-  `conflict { backup.save_panel_open }`. The path goes from the panel to the runner, never to the webview or a log.
+  opens in the current folder if it answers, else in iCloud Drive. It shares its slot with the save panel
+  (`src/native_panel.rs`): a second one is `conflict { backup.save_panel_open }`. The path goes from the panel to the
+  runner, never to the webview or a log.
 - **Loop** (`src/backup_schedule.rs`): 30 s after a successful boot, then every 60 s, it asks `run_due`. Short steps,
-  because a timer does not count the time that the Mac sleeps. An error (settings unreadable) is logged by kind, a panic
-  stays in its task, and the loop goes on.
+  because a timer does not count the time that the Mac sleeps. An interval that cannot be read (a damaged database, an
+  invalid value) counts as the default 4 h, with a warning. Other errors (maintenance, settings unreadable) are logged
+  by kind, a panic stays in its task, and the loop goes on.
 - **On quit**: the hook waits for the running attempt, then backs up what changed since, within its 8 s. Past them the
   process ends under the write, which leaves at worst a hidden `.Harvey-<uuid>.partial` that the next backup deletes.
 - **Event**: `backup-finished` (`BackupFinished { outcome }`) to every window after every attempt, skipped ones included.

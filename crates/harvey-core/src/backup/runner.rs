@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -55,6 +56,8 @@ struct Inner {
     platform: Arc<dyn DestinationPlatform>,
     local_dir: LocalDir,
     probe: FolderProbe,
+    /// The last read of the interval failed, and the warning is logged.
+    interval_unreadable: AtomicBool,
     /// Never held across an `await`, as `scheduler`.
     log: Mutex<BackupLog>,
     scheduler: Mutex<BackupScheduler>,
@@ -90,6 +93,7 @@ impl BackupRunner {
             platform,
             local_dir,
             probe: FolderProbe::new(),
+            interval_unreadable: AtomicBool::new(false),
             slot: Arc::new(Semaphore::new(1)),
             on_finished: Box::new(on_finished),
         }))
@@ -98,13 +102,20 @@ impl BackupRunner {
     /// Makes the backup that is due now, if any, and returns its outcome. Call it every minute. `None`: nothing is due,
     /// no folder is set, or another attempt is running.
     ///
+    /// An interval that cannot be read counts as the default one.
+    ///
     /// # Errors
     ///
-    /// `Storage` when the settings cannot be read.
+    /// `Maintenance` during a restore or a migration: nothing is attempted or logged. `Storage` when the folder setting
+    /// cannot be read.
     pub async fn run_due(&self, ctx: &Ctx) -> Result<Option<BackupOutcome>, CoreError> {
         ctx.actor().require_app(RESOURCE)?;
         let inner = &self.0;
-        // Before the scheduler, which decides about the launch once.
+        // Both before the scheduler, which decides about the launch once. A database that cannot say is backed up all
+        // the same (see `back_up`).
+        if let Ok((MaintenanceStatus::Held(_), _)) = maintenance(ctx).await {
+            return Err(CoreError::Maintenance);
+        }
         let interval = inner.interval(ctx).await?;
         let folder = inner.folder().await?;
         let history = history(inner.log().entries());
@@ -521,11 +532,25 @@ impl Inner {
     }
 
     async fn interval(&self, ctx: &Ctx) -> Result<SignedDuration, CoreError> {
-        let hours = self
+        let read = self
             .service
             .settings()
             .get(ctx, BACKUP_INTERVAL_HOURS)
-            .await?;
+            .await;
+        let hours = match read {
+            Ok(hours) => {
+                self.interval_unreadable.store(false, Ordering::Relaxed);
+                hours
+            }
+            // A damaged database is `Internal` (`From<DbError>`), and it is when a backup matters most.
+            Err(e @ (CoreError::Storage | CoreError::Internal)) => {
+                if !self.interval_unreadable.swap(true, Ordering::Relaxed) {
+                    tracing::warn!(error = %e, "backup interval unreadable; using default");
+                }
+                BACKUP_INTERVAL_HOURS.default_value()
+            }
+            Err(e) => return Err(e),
+        };
         Ok(SignedDuration::from_hours(hours.into()))
     }
 

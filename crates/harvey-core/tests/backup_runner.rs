@@ -551,6 +551,92 @@ async fn without_a_folder_nothing_runs() {
     );
 }
 
+/// The warnings of this thread until the guard is dropped.
+fn warnings() -> (Arc<Mutex<Vec<u8>>>, tracing::subscriber::DefaultGuard) {
+    #[derive(Clone)]
+    struct Sink(Arc<Mutex<Vec<u8>>>);
+    impl std::io::Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    // A test running beside this one, without a subscriber, would else leave a log statement disabled.
+    let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
+    let bytes = Arc::new(Mutex::new(Vec::new()));
+    let sink = Sink(Arc::clone(&bytes));
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::WARN)
+        .with_ansi(false)
+        .with_writer(move || sink.clone())
+        .finish();
+    (bytes, tracing::subscriber::set_default(subscriber))
+}
+
+fn fallbacks(log: &Mutex<Vec<u8>>) -> usize {
+    let log = String::from_utf8(log.lock().unwrap().clone()).unwrap();
+    log.matches("backup interval unreadable; using default")
+        .count()
+}
+
+/// A settings table that cannot be read is a real `Internal`, as a damaged database is.
+#[tokio::test]
+async fn an_unreadable_interval_counts_as_the_default_and_warns_once() {
+    let app = App::with_folder().await;
+    let (log, _guard) = warnings();
+    app.sql("ALTER TABLE settings RENAME TO damaged").await;
+    let unreadable = app.fx.settings.get(&app.ctx, BACKUP_INTERVAL_HOURS).await;
+    assert_eq!(unreadable, Err(CoreError::Internal));
+
+    assert_eq!(app.tick(SignedDuration::from_secs(30)).await, Some(OK));
+    assert_eq!(app.tick(hours(3)).await, None);
+    // Nothing changed since the launch backup.
+    let unchanged = Some(BackupOutcome::SkippedNoChange);
+    assert_eq!(app.tick(hours(1)).await, unchanged);
+    let triggers: Vec<_> = app.log().iter().map(|e| e["trigger"].clone()).collect();
+    assert_eq!(triggers, ["launch", "interval"]);
+    assert_eq!(fallbacks(&log), 1);
+
+    // It works, then fails again: a second warning.
+    app.sql("ALTER TABLE damaged RENAME TO settings").await;
+    assert_eq!(app.tick(hours(1)).await, None);
+    app.sql("ALTER TABLE settings RENAME TO damaged").await;
+    assert_eq!(app.tick(hours(1)).await, None);
+    assert_eq!(app.tick(hours(1)).await, None);
+    assert_eq!(fallbacks(&log), 2);
+}
+
+#[tokio::test]
+async fn an_invalid_stored_interval_counts_as_the_default() {
+    let app = App::with_folder().await;
+    app.change().await;
+    app.sql("UPDATE settings SET value_json = '0' WHERE key = 'backup.interval_hours'")
+        .await;
+    assert_eq!(app.tick(SignedDuration::from_secs(30)).await, Some(OK));
+    assert_eq!(app.tick(hours(3)).await, None);
+    // Nothing changed since the launch backup.
+    let unchanged = Some(BackupOutcome::SkippedNoChange);
+    assert_eq!(app.tick(hours(1)).await, unchanged);
+}
+
+#[tokio::test]
+async fn nothing_is_scheduled_during_maintenance() {
+    let app = App::with_folder().await;
+    app.sql("UPDATE maintenance SET state = 'restoring'").await;
+    app.fx.clock.advance(hours(5));
+    let due = app.runner.run_due(&app.ctx).await;
+    assert_eq!(due, Err(CoreError::Maintenance));
+    assert!(app.log().is_empty());
+
+    // The launch backup is still to come.
+    app.sql("UPDATE maintenance SET state = 'idle'").await;
+    assert_eq!(app.tick(SignedDuration::ZERO).await, Some(OK));
+    assert_eq!(app.log()[0]["trigger"], "launch");
+}
+
 // ---- The folder ----
 
 #[tokio::test]
