@@ -135,7 +135,7 @@ export function ConfirmDialog({
           tabIndex={overflows ? 0 : undefined}
           // The bottom line says the text goes on: under a large text size only the title may show.
           className={cn(
-            "flex min-h-0 flex-col gap-4 overflow-y-auto rounded-(--rayon-petit)",
+            "flex min-h-0 flex-col gap-4 overflow-y-auto focus-visible:rounded-(--rayon-petit)",
             overflows && "border-b border-border",
             FOCUS_RING,
           )}
