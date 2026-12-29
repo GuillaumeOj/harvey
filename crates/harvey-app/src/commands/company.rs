@@ -4,18 +4,13 @@
 //!
 //! The commands belong to the main window (`capabilities/main.json`).
 
-use harvey_core::contacts::{
-    Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch, ContactService,
-};
+use harvey_core::contacts::{Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch};
 use harvey_core::{Id, UtcInstant};
 use tauri::State;
 
+use super::person::service;
 use crate::error::AppError;
 use crate::startup::Startup;
-
-async fn service(startup: &Startup) -> Result<ContactService, AppError> {
-    Ok(ContactService::new(startup.services().await?.ctx()))
-}
 
 /// One page of companies matching `filter`, and how many match.
 #[tauri::command]
