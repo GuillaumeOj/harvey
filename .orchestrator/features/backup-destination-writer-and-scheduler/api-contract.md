@@ -90,3 +90,9 @@ Refetch `backup_status` and `backup_list`.
 - **#66**: call `backup_now` after the first folder choice and once the recovery key is confirmed. No French text exists
   yet for the keys above. If the "local or external" button must open the panel elsewhere than iCloud Drive, add an
   argument to `backup_pick_folder`.
+- **#66, the 48 h banner (FR-139)**: `last_success_at` does not move when a backup is skipped because nothing changed. An
+  old date with `last_attempt.outcome.kind = "skipped_no_change"` means that the last backup is still complete: no
+  warning. Warn when the date is old and the last attempt failed, or when there is no recent attempt.
+- **#66, a stuck write**: if a network volume stops answering in the middle of a write, `in_progress` stays true and
+  `backup_now` answers `Conflict` until macOS gives up on the volume or Harvey restarts. `folder_state` is then
+  `unreachable`: show that first, not an endless progress.
