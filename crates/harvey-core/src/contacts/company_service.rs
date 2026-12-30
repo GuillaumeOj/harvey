@@ -10,7 +10,7 @@ use super::client_service::link_of;
 use super::company::{merged, row_json};
 use super::company_types::{Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch};
 use super::service::ContactService;
-use super::shared::{NOTHING_TO_DO, list_text, parse_notes, search_words};
+use super::shared::{NOTHING_TO_DO, list_text, or_unchanged, parse_notes, search_words};
 use super::{COMPANY, points};
 use crate::fields::clean;
 use crate::fold::phone_query;
@@ -141,7 +141,7 @@ impl ContactService {
                 })
             })
             .await;
-        self.company_or_unchanged(id, done).await
+        or_unchanged(done, self.company_get(id)).await
     }
 
     /// Archives the company `id`; one already archived is returned as it is.
@@ -215,19 +215,7 @@ impl ContactService {
                 })
             })
             .await;
-        self.company_or_unchanged(id, done).await
-    }
-
-    /// `done`, or the stored company when the write found nothing to change.
-    async fn company_or_unchanged(
-        &self,
-        id: Id,
-        done: Result<Company, CoreError>,
-    ) -> Result<Company, CoreError> {
-        match done {
-            Err(e) if e == NOTHING_TO_DO => self.company_get(id).await,
-            done => done,
-        }
+        or_unchanged(done, self.company_get(id)).await
     }
 }
 

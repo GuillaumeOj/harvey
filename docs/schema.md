@@ -195,7 +195,8 @@ END;
   `Validation { field: "trigger", key: "ref.wrong_list" }`. A service that checks first uses
   `reference::ensure_in_list`, which gives `Validation { field: "ref_value", key: "ref.wrong_list" }`. When the user
   chooses the value, it uses `reference::in_tx::ensure_selectable` instead: it names the field, and also refuses a
-  deactivated value that is new or changed (`ref.inactive`).
+  deactivated value that is new or changed (`ref.inactive`). A record with several list columns checks them together
+  with `reference::in_tx::ensure_assignable`, which skips a column that keeps its value.
 - `ON DELETE RESTRICT` keeps a referenced value. SQLite reports that violation as a trigger failure (1811);
   `DbError` maps it back to the foreign-key code (787), so it reaches the services as
   `Validation { field: "foreign_key", key: "validation.reference_missing" }`.

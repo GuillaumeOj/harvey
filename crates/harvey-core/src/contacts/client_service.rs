@@ -3,7 +3,6 @@
 use harvey_db::DbError;
 use harvey_db::repos::client::{self as repo, ClientQuery};
 use harvey_db::repos::contact_point::Owner;
-use harvey_db::time::local_date_of;
 use sqlx::SqliteConnection;
 
 use super::client::{merged, row_json};
@@ -12,13 +11,14 @@ use super::client_types::{
     Client, ClientContact, ClientCreate, ClientLink, ClientListFilter, ClientPage, ClientPatch,
     ClientRow, ClientStage, kind_and_id,
 };
+use super::last_activity::activity_date;
 use super::service::ContactService;
-use super::shared::{NOTHING_TO_DO, contact_points, list_text, search_words};
+use super::shared::{NOTHING_TO_DO, contact_points, list_text, or_unchanged, search_words};
 use super::{CLIENT, ContactKind};
 use crate::fields::invalid;
 use crate::linked_data::{delete_refused, finish_hard_delete, refuse_linked};
 use crate::reference::{ProspectSemantic, RefList, RefTag, in_tx};
-use crate::{Action, Change, Clock, CoreError, Id, LocalDate, UtcInstant, WriteTx, ensure_version};
+use crate::{Action, Change, CoreError, Id, LocalDate, UtcInstant, WriteTx, ensure_version};
 
 const NOT_FOUND: CoreError = CoreError::NotFound { entity: CLIENT };
 
@@ -119,7 +119,7 @@ impl ContactService {
                     let contact = Contact::load(tx.conn(), owner).await?;
                     let blank = blank_row(tx, owner, stage, today).await?;
                     let row = merged(tx.conn(), &blank, patch).await?;
-                    billing::check(&row, &billing::resolve(&row, &contact))?;
+                    billing::check(&row, &contact)?;
                     repo::insert(tx.conn(), &row).await.map_err(write_refused)?;
                     tx.record(Change::create(CLIENT, row.id, row_json(&row)))
                         .await?;
@@ -155,14 +155,14 @@ impl ContactService {
                     }
                     let contact = Contact::load(tx.conn(), before.owner).await?;
                     if billing::is_touched(&before, &after) {
-                        billing::check(&after, &billing::resolve(&after, &contact))?;
+                        billing::check(&after, &contact)?;
                     }
                     let row = save(tx, &before, after, Action::UPDATE).await?;
                     build(tx.conn(), row, contact).await
                 })
             })
             .await;
-        self.client_or_unchanged(id, done).await
+        or_unchanged(done, self.client_get(id)).await
     }
 
     /// Turns the prospect `id` into a client, archived or not: a `converted` prospect status, the default client
@@ -196,7 +196,7 @@ impl ContactService {
                         ..before.clone()
                     };
                     let contact = Contact::load(tx.conn(), before.owner).await?;
-                    billing::check(&after, &billing::resolve(&after, &contact))?;
+                    billing::check(&after, &contact)?;
                     let row = save(tx, &before, after, CONVERT).await?;
                     build(tx.conn(), row, contact).await
                 })
@@ -211,16 +211,7 @@ impl ContactService {
     ///
     /// `NotFound { entity: "client" }`; a database error.
     pub async fn client_archive(&self, id: Id) -> Result<Client, CoreError> {
-        let done = self
-            .ctx
-            .write(|tx| {
-                Box::pin(async move {
-                    let row = archive(tx, id).await?;
-                    with_contact(tx.conn(), row).await
-                })
-            })
-            .await;
-        self.client_or_unchanged(id, done).await
+        self.set_client_archived(id, true).await
     }
 
     /// Restores the archived client or prospect `id`; a live one is returned as it is.
@@ -229,16 +220,7 @@ impl ContactService {
     ///
     /// `NotFound { entity: "client" }`; a database error.
     pub async fn client_restore(&self, id: Id) -> Result<Client, CoreError> {
-        let done = self
-            .ctx
-            .write(|tx| {
-                Box::pin(async move {
-                    let row = set_archived(tx, id, false).await?;
-                    with_contact(tx.conn(), row).await
-                })
-            })
-            .await;
-        self.client_or_unchanged(id, done).await
+        self.set_client_archived(id, false).await
     }
 
     /// Hard-deletes the client or prospect `id` (FR-08), not its person or company. No `change_log` diff of the record
@@ -266,29 +248,26 @@ impl ContactService {
             .await
     }
 
-    /// `done`, or the stored record when the write found nothing to change.
-    async fn client_or_unchanged(
-        &self,
-        id: Id,
-        done: Result<Client, CoreError>,
-    ) -> Result<Client, CoreError> {
-        match done {
-            Err(e) if e == NOTHING_TO_DO => self.client_get(id).await,
-            done => done,
-        }
+    async fn set_client_archived(&self, id: Id, archived: bool) -> Result<Client, CoreError> {
+        let done = self
+            .ctx
+            .write(|tx| {
+                Box::pin(async move {
+                    let row = set_archived(tx, id, archived).await?;
+                    with_contact(tx.conn(), row).await
+                })
+            })
+            .await;
+        or_unchanged(done, self.client_get(id)).await
     }
 }
 
-/// Archives the client `id` in the caller's transaction. The one place that does it: #70 archives the matters of the
-/// client here.
+/// Archives or restores the client `id` in the caller's transaction. The one place that does it: #70 archives the
+/// matters of the client here.
 ///
 /// # Errors
 ///
-/// `NotFound { entity: "client" }`; [`NOTHING_TO_DO`] when it is archived already; a database error.
-async fn archive(tx: &mut WriteTx<'_>, id: Id) -> Result<repo::ClientRow, CoreError> {
-    set_archived(tx, id, true).await
-}
-
+/// `NotFound { entity: "client" }`; [`NOTHING_TO_DO`] when it is so already; a database error.
 async fn set_archived(
     tx: &mut WriteTx<'_>,
     id: Id,
@@ -474,20 +453,5 @@ async fn blank_row(
         updated_at: now,
         created_by: user,
         updated_by: user,
-    })
-}
-
-/// The local date of a value of an activity source: a local date, or a UTC instant read in the user's time zone.
-///
-/// # Errors
-///
-/// `Internal`, logged without the value, for any other text: a bug in a source.
-fn activity_date(raw: &str, clock: &dyn Clock) -> Result<LocalDate, CoreError> {
-    if let Ok(instant) = raw.parse::<UtcInstant>() {
-        return Ok(local_date_of(instant, &clock.time_zone()));
-    }
-    raw.parse().map_err(|_| {
-        tracing::error!("a last-activity source gives neither an instant nor a date");
-        CoreError::Internal
     })
 }

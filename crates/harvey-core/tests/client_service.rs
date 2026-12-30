@@ -680,18 +680,15 @@ async fn status_transitions_by_semantic() {
         };
         f.refs().update(value.id, &patch).await.unwrap();
     }
-    for semantic in [Open, Converted, Lost] {
-        f.add_value(list, &format!("Autre {semantic}"), Some(semantic))
-            .await;
-    }
+    let open_2 = f.add_value(list, "Autre a", Some(Open)).await;
+    let converted_2 = f.add_value(list, "Autre b", Some(Converted)).await;
+    let lost_2 = f.add_value(list, "Autre c", Some(Lost)).await;
     let values = f.refs().list(list).await.unwrap();
-    let id = |semantic, nth: usize| {
-        let mut of = values.iter().filter(|v| v.semantic == Some(semantic));
-        of.nth(nth).unwrap().id
+    let first = |semantic| {
+        let mut values = values.iter();
+        values.find(|v| v.semantic == Some(semantic)).unwrap().id
     };
-    // The last `open` value is the added one.
-    let (open_1, open_2) = (id(Open, 0), id(Open, 4));
-    let (lost_1, lost_2) = (id(Lost, 0), id(Lost, 1));
+    let (open_1, converted_1, lost_1) = (first(Open), first(Converted), first(Lost));
     let required = || Err(invalid("lost_reason", "prospect.lost_reason_required"));
     let convert = || Err(invalid("prospect_status_id", "prospect.convert_required"));
 
@@ -716,8 +713,8 @@ async fn status_transitions_by_semantic() {
         ),
         (open_1, None, lost_1, None, required()),
         (open_1, None, lost_2, Some("  "), required()),
-        (open_1, None, id(Converted, 0), None, convert()),
-        (open_1, None, id(Converted, 1), Some("x"), convert()),
+        (open_1, None, converted_1, None, convert()),
+        (open_1, None, converted_2, Some("x"), convert()),
         (lost_1, Some("Parti"), lost_2, None, ok(Some("Parti"))),
         (
             lost_1,
@@ -736,7 +733,7 @@ async fn status_transitions_by_semantic() {
         (lost_1, Some("Parti"), lost_1, Some(""), required()),
         (lost_1, Some("Parti"), open_2, None, ok(None)),
         (lost_1, Some("Parti"), open_1, Some("ignored"), ok(None)),
-        (lost_1, Some("Parti"), id(Converted, 1), None, convert()),
+        (lost_1, Some("Parti"), converted_2, None, convert()),
     ];
     for (i, (from, reason, to, sent, want)) in cases.into_iter().enumerate() {
         let start = json!({ "prospect_status_id": from, "lost_reason": reason });
@@ -1189,9 +1186,9 @@ async fn four(f: &Fixture) -> [Client; 4] {
     }
     let client = json!({ "company_id": company.id, "stage": "client", "is_professional": false });
     let client = f.create(client).await.unwrap();
-    let old = f.svc.client_archive(all.pop().unwrap().id).await.unwrap();
-    let marc = all.pop().unwrap();
-    [all.pop().unwrap(), marc, client, old]
+    let [elodie, marc, paul]: [Client; 3] = all.try_into().unwrap();
+    let old = f.svc.client_archive(paul.id).await.unwrap();
+    [elodie, marc, client, old]
 }
 
 #[tokio::test]

@@ -8,15 +8,17 @@ use super::{NOT_FOUND, RefColor, RefList, RefSemantic, RefTag, RefValue, StatusS
 use crate::fields::invalid;
 use crate::{CoreError, Ctx, Id};
 
-/// A list value a record newly refers to: see [`in_tx::ensure_assignable`].
+/// A list column of a record that is written: see [`in_tx::ensure_assignable`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RefAssignment {
     /// The caller's field, which an error names.
     pub field: &'static str,
     /// The list the value must be of.
     pub list: RefList,
-    /// The value.
-    pub id: Id,
+    /// The stored value; `None` on a new record.
+    pub before: Option<Id>,
+    /// The value to store.
+    pub after: Option<Id>,
 }
 
 /// The helpers on an open transaction, for a service that reads a list in the middle of its own write.
@@ -73,8 +75,8 @@ pub mod in_tx {
         .try_into()
     }
 
-    /// Checks the values a record newly refers to: each one is of its list, then each one is active. Leave out the
-    /// values the record has already: a deactivated one stays where it is.
+    /// Checks the values a record newly refers to: each one is of its list, then each one is active. A column that
+    /// keeps its value is not checked, so a value that was deactivated since stays where it is.
     ///
     /// # Errors
     ///
@@ -82,10 +84,14 @@ pub mod in_tx {
     /// `NotFound { entity: "ref_value" }` for an unknown id; a database error.
     pub async fn ensure_assignable(
         conn: &mut SqliteConnection,
-        assigned: &[RefAssignment],
+        columns: &[RefAssignment],
     ) -> Result<(), CoreError> {
         let mut inactive = None;
-        for &RefAssignment { field, list, id } in assigned {
+        for column in columns {
+            let (field, list) = (column.field, column.list);
+            let Some(id) = column.after.filter(|_| column.after != column.before) else {
+                continue;
+            };
             let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
             if row.list != list.as_str() {
                 return Err(invalid(field, "ref.wrong_list"));
@@ -128,10 +134,7 @@ pub mod in_tx {
         id: Id,
     ) -> Result<Option<RefSemantic>, CoreError> {
         let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
-        row.semantic
-            .as_deref()
-            .map(|text| RefSemantic::parse(text).ok_or_else(|| out_of_schema(id, "semantic")))
-            .transpose()
+        semantic_in(id, row.semantic.as_deref())
     }
 
     /// Checks that value `id` belongs to `list`, as the referencing-column triggers do.
@@ -240,10 +243,7 @@ pub(super) fn to_value(row: RefValueRow, in_use: bool) -> Result<RefValue, CoreE
     let bad = |column: &'static str| out_of_schema(row.id, column);
     let list = list_of(&row)?;
     let color = RefColor::parse(&row.color).ok_or_else(|| bad("color"))?;
-    let semantic = match row.semantic.as_deref() {
-        Some(text) => Some(RefSemantic::parse(text).ok_or_else(|| bad("semantic"))?),
-        None => None,
-    };
+    let semantic = semantic_in(row.id, row.semantic.as_deref())?;
     let position = u32::try_from(row.position).map_err(|_| bad("position"))?;
     Ok(RefValue {
         id: row.id,
@@ -265,11 +265,7 @@ impl TryFrom<RefTagRow> for RefTag {
     /// `Internal` for a text the table's `CHECK`s forbid.
     fn try_from(row: RefTagRow) -> Result<Self, CoreError> {
         let color = RefColor::parse(&row.color).ok_or_else(|| out_of_schema(row.id, "color"))?;
-        let semantic = row
-            .semantic
-            .as_deref()
-            .map(|text| RefSemantic::parse(text).ok_or_else(|| out_of_schema(row.id, "semantic")))
-            .transpose()?;
+        let semantic = semantic_in(row.id, row.semantic.as_deref())?;
         Ok(Self {
             id: row.id,
             label: row.label,
@@ -278,6 +274,12 @@ impl TryFrom<RefTagRow> for RefTag {
             active: row.active,
         })
     }
+}
+
+/// The semantic of the row `id`, whose column holds `text`.
+fn semantic_in(id: Id, text: Option<&str>) -> Result<Option<RefSemantic>, CoreError> {
+    text.map(|text| RefSemantic::parse(text).ok_or_else(|| out_of_schema(id, "semantic")))
+        .transpose()
 }
 
 /// The list of a row (see [`to_value`] for a parse failure).

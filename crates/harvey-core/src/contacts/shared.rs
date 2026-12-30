@@ -5,7 +5,7 @@ use harvey_db::repos::contact_point::ContactPointRow;
 use harvey_db::repos::person::{Archived, Direction};
 
 use super::types::{ArchivedFilter, ContactPoint};
-use crate::fields::invalid;
+use crate::fields::{clean, invalid};
 use crate::fold::fold;
 use crate::richtext::{RichText, RichTextColumns, RichTextDocument, RichTextError};
 use crate::settings::SortDirection;
@@ -16,14 +16,33 @@ const MAX_QUERY: usize = 200;
 /// The largest page.
 const MAX_LIMIT: u32 = 500;
 
-/// The country of an address that names none.
-pub(super) const DEFAULT_COUNTRY: &str = "FR";
+/// The country of an address as it is stored: upper case, `FR` when the input names none. Its shape is not checked.
+pub(super) fn address_country(country: Option<&str>) -> String {
+    country
+        .and_then(clean)
+        .map_or_else(|| "FR".to_owned(), |country| country.to_ascii_uppercase())
+}
 
 /// Returned by a write closure that finds nothing to change: the caller turns it back into a read. Never leaves the
 /// service.
 pub(super) const NOTHING_TO_DO: CoreError = CoreError::Conflict {
     key: "contact.nothing_to_do",
 };
+
+/// `done`, or what `read` gives when the write found nothing to change.
+///
+/// # Errors
+///
+/// Those of `done` and `read`.
+pub(super) async fn or_unchanged<T>(
+    done: Result<T, CoreError>,
+    read: impl Future<Output = Result<T, CoreError>>,
+) -> Result<T, CoreError> {
+    match done {
+        Err(e) if e == NOTHING_TO_DO => read.await,
+        done => done,
+    }
+}
 
 /// The notes of a patch, parsed before the write transaction: `None` leaves the stored ones. The error waits for its
 /// turn in the order of the rules.

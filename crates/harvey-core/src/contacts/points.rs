@@ -9,7 +9,7 @@ use harvey_db::repos::contact_point::{self as repo, ContactPointRow, Owner};
 use serde_json::{Value, json};
 
 use super::CONTACT_POINT;
-use super::shared::DEFAULT_COUNTRY;
+use super::shared::address_country;
 use super::types::{ContactPointInput, ContactPointKind};
 use crate::error::intern;
 use crate::fields::{clean, invalid, is_country, is_over};
@@ -301,10 +301,7 @@ fn normalised(point: &ContactPointInput) -> Result<Fields, (&'static str, &'stat
     let label = text(&point.label);
     ensure("label", &label, 100)?;
     if point.kind == ContactPointKind::Address {
-        let country = text(&point.country).map_or_else(
-            || DEFAULT_COUNTRY.to_owned(),
-            |country| country.to_ascii_uppercase(),
-        );
+        let country = address_country(point.country.as_deref());
         let fields = Fields {
             label,
             address_line1: text(&point.address_line1),
@@ -379,14 +376,11 @@ fn is_email(text: &str) -> bool {
 
 /// A row as a `change_log` side: every column. The owner id lets [`hard_delete`] find a removed point again.
 fn row_json(row: &ContactPointRow) -> Value {
-    let (person_id, company_id) = match row.owner {
-        Owner::Person(id) => (Some(id.to_string()), None),
-        Owner::Company(id) => (None, Some(id.to_string())),
-    };
+    let (person_id, company_id) = row.owner.ids();
     json!({
         "id": row.id.to_string(),
-        "person_id": person_id,
-        "company_id": company_id,
+        "person_id": person_id.map(|id| id.to_string()),
+        "company_id": company_id.map(|id| id.to_string()),
         "kind": row.kind,
         "label": row.label,
         "value": row.value,

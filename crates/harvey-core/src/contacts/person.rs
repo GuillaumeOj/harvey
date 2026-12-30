@@ -5,9 +5,11 @@ use serde_json::{Value, json};
 
 use super::shared::{NotesPatch, set_notes};
 use super::types::PersonPatch;
-use crate::fields::{clean, invalid, is_over, set_date, set_text};
+use crate::fields::{clean, ensure_length, invalid, set_date, set_text};
 use crate::fold::fold;
 use crate::{CoreError, LocalDate};
+
+const TOO_LONG: &str = "person.too_long";
 
 /// `row` with `patch` applied and normalised, checked in the order of the table of `api-contract.md`. The audit
 /// columns are left to the caller.
@@ -36,8 +38,8 @@ pub(super) fn merged(
     if next.last_name.is_empty() {
         return Err(invalid("last_name", "person.last_name_required"));
     }
-    ensure_length("last_name", Some(&next.last_name), 100)?;
-    ensure_length("first_name", next.first_name.as_deref(), 100)?;
+    ensure_length("last_name", Some(&next.last_name), 100, TOO_LONG)?;
+    ensure_length("first_name", next.first_name.as_deref(), 100, TOO_LONG)?;
     set_date(
         &mut next.birth_date,
         patch.birth_date.as_deref(),
@@ -47,9 +49,9 @@ pub(super) fn merged(
     if next.birth_date.is_some_and(|date| date > today) {
         return Err(invalid("birth_date", "person.birth_date_future"));
     }
-    ensure_length("birth_place", next.birth_place.as_deref(), 200)?;
-    ensure_length("profession", next.profession.as_deref(), 200)?;
-    ensure_length("nationality", next.nationality.as_deref(), 100)?;
+    ensure_length("birth_place", next.birth_place.as_deref(), 200, TOO_LONG)?;
+    ensure_length("profession", next.profession.as_deref(), 200, TOO_LONG)?;
+    ensure_length("nationality", next.nationality.as_deref(), 100, TOO_LONG)?;
     set_notes(&mut next.notes_json, &mut next.notes_text, notes)?;
     next.search_name = search_name(&next);
     Ok(next)
@@ -59,13 +61,6 @@ pub(super) fn merged(
 fn search_name(row: &PersonRow) -> String {
     let first_name = row.first_name.as_deref().unwrap_or_default();
     fold(&format!("{} {first_name}", row.last_name))
-}
-
-fn ensure_length(field: &'static str, value: Option<&str>, max: usize) -> Result<(), CoreError> {
-    if is_over(value, max) {
-        return Err(invalid(field, "person.too_long"));
-    }
-    Ok(())
 }
 
 /// A row as a `change_log` side: every column.

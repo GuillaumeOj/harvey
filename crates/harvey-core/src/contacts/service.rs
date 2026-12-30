@@ -10,7 +10,7 @@ use super::affiliation_service::redact_affiliations;
 use super::client_service::link_of;
 use super::last_activity::LAST_ACTIVITY_SOURCES;
 use super::person::{merged, row_json};
-use super::shared::{NOTHING_TO_DO, list_text, parse_notes, search_words};
+use super::shared::{NOTHING_TO_DO, list_text, or_unchanged, parse_notes, search_words};
 use super::types::{Person, PersonCreate, PersonListFilter, PersonPage, PersonPatch};
 use super::{PERSON, points};
 use crate::fold::phone_query;
@@ -177,7 +177,7 @@ impl ContactService {
                 })
             })
             .await;
-        self.or_unchanged(id, done).await
+        or_unchanged(done, self.person_get(id)).await
     }
 
     /// Archives the person `id`; one already archived is returned as it is.
@@ -251,19 +251,7 @@ impl ContactService {
                 })
             })
             .await;
-        self.or_unchanged(id, done).await
-    }
-
-    /// `done`, or the stored person when the write found nothing to change.
-    async fn or_unchanged(
-        &self,
-        id: Id,
-        done: Result<Person, CoreError>,
-    ) -> Result<Person, CoreError> {
-        match done {
-            Err(e) if e == NOTHING_TO_DO => self.person_get(id).await,
-            done => done,
-        }
+        or_unchanged(done, self.person_get(id)).await
     }
 }
 

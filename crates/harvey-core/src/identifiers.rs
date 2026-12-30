@@ -69,6 +69,11 @@ pub(crate) fn vat_siren(vat: &str) -> Option<&str> {
     (key == (12 + 3 * (siren_number % 97)) % 97).then_some(siren)
 }
 
+/// Whether the VAT number may go with `siren`: a French one contains it, another says nothing about it.
+pub(crate) fn vat_matches_siren(vat: &str, siren: &str) -> bool {
+    vat_siren(vat).is_none_or(|embedded| embedded == siren)
+}
+
 /// A VAT number of any country: an `FR` one as in [`vat_siren`], another `^[A-Z]{2}[A-Z0-9]{2,12}$`. The country is not
 /// checked against a list.
 pub(crate) fn valid_vat(vat: &str) -> bool {

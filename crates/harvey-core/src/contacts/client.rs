@@ -2,20 +2,19 @@
 //! `api-contract.md`. The rules that need the contact are in `client_billing`.
 
 use harvey_db::repos::client::ClientRow;
-use harvey_db::repos::contact_point::Owner;
 use serde_json::{Value, json};
 use sqlx::SqliteConnection;
 
 use super::client_types::{BillingAddress, ClientPatch, ClientStage};
-use super::shared::DEFAULT_COUNTRY;
-use crate::fields::{clean, invalid, is_country, is_over, set_text};
+use super::shared::address_country;
+use crate::fields::{clean, ensure_length, invalid, is_country, set_parsed, set_text};
 use crate::identifiers::{compact, compact_vat, valid_siren, valid_vat};
 use crate::reference::{self, RefAssignment, RefList, RefSemantic, in_tx};
 use crate::{CoreError, Id};
 
+const TOO_LONG: &str = "client.too_long";
+
 /// `row` with `patch` applied and normalised, then checked. The audit columns are left to the caller.
-///
-/// A list value is checked when `row` does not have it already: one that was deactivated since stays on its record.
 ///
 /// # Errors
 ///
@@ -28,12 +27,17 @@ pub(super) async fn merged(
 ) -> Result<ClientRow, CoreError> {
     let mut next = row.clone();
     set_statuses(&mut next, patch)?;
-    set_value(&mut next.source_id, patch.source_id.as_deref())?;
-    set_value(
+    // A text that is not an id names no value.
+    let unknown = CoreError::NotFound {
+        entity: reference::ENTITY,
+    };
+    set_parsed(&mut next.source_id, patch.source_id.as_deref(), unknown)?;
+    set_parsed(
         &mut next.expected_area_id,
         patch.expected_area_id.as_deref(),
+        unknown,
     )?;
-    in_tx::ensure_assignable(conn, &newly_assigned(row, &next)).await?;
+    in_tx::ensure_assignable(conn, &assignments(row, &next)).await?;
 
     let semantic = match next.prospect_status_id {
         Some(id) => in_tx::semantic_of(conn, id).await?,
@@ -48,12 +52,11 @@ pub(super) async fn merged(
         &patch.lost_reason,
         semantic == Some(RefSemantic::Lost),
     )?;
-    if let Some(text) = &patch.first_contact_date {
-        next.first_contact_date = clean(text)
-            .map(|date| date.parse())
-            .transpose()
-            .map_err(|_| invalid("first_contact_date", "client.first_contact_date_invalid"))?;
-    }
+    set_parsed(
+        &mut next.first_contact_date,
+        patch.first_contact_date.as_deref(),
+        invalid("first_contact_date", "client.first_contact_date_invalid"),
+    )?;
     if let Some(text) = &patch.short_code {
         next.short_code = short_code(text)?;
     }
@@ -100,21 +103,8 @@ fn set_statuses(row: &mut ClientRow, patch: &ClientPatch) -> Result<(), CoreErro
     Ok(())
 }
 
-/// Applies the patch of an optional list value: `Some("")` clears it. A text that is not an id names no value.
-fn set_value(slot: &mut Option<Id>, patch: Option<&str>) -> Result<(), CoreError> {
-    if let Some(text) = patch {
-        *slot = clean(text)
-            .map(|id| id.parse())
-            .transpose()
-            .map_err(|_| CoreError::NotFound {
-                entity: reference::ENTITY,
-            })?;
-    }
-    Ok(())
-}
-
-/// The list values of `next` that `row` does not have in the same column.
-fn newly_assigned(row: &ClientRow, next: &ClientRow) -> Vec<RefAssignment> {
+/// The four list columns, from `row` to `next`.
+fn assignments(row: &ClientRow, next: &ClientRow) -> [RefAssignment; 4] {
     [
         (
             "prospect_status_id",
@@ -141,10 +131,12 @@ fn newly_assigned(row: &ClientRow, next: &ClientRow) -> Vec<RefAssignment> {
             next.expected_area_id,
         ),
     ]
-    .into_iter()
-    .filter(|(_, _, before, after)| before != after)
-    .filter_map(|(field, list, _, after)| after.map(|id| RefAssignment { field, list, id }))
-    .collect()
+    .map(|(field, list, before, after)| RefAssignment {
+        field,
+        list,
+        before,
+        after,
+    })
 }
 
 /// A reason goes with a lost status only: any other one clears it and ignores the one sent.
@@ -161,7 +153,7 @@ fn set_lost_reason(
     if slot.is_none() {
         return Err(invalid("lost_reason", "prospect.lost_reason_required"));
     }
-    ensure_length("lost_reason", slot.as_deref(), 500)
+    ensure_length("lost_reason", slot.as_deref(), 500, TOO_LONG)
 }
 
 /// The short code to store: trimmed, upper case, 1 to 10 of `A–Z0–9`; `None` when empty. The whole rule is here
@@ -201,7 +193,7 @@ fn set_billing(row: &mut ClientRow, patch: &ClientPatch) -> Result<(), CoreError
         ("billing_address.postal_code", &row.billing_postal_code, 20),
         ("billing_address.city", &row.billing_city, 100),
     ] {
-        ensure_length(field, value.as_deref(), max)?;
+        ensure_length(field, value.as_deref(), max, TOO_LONG)?;
     }
     if row
         .billing_country
@@ -238,28 +230,13 @@ fn set_address(row: &mut ClientRow, address: &BillingAddress) {
         && row.billing_address_line2.is_none()
         && row.billing_postal_code.is_none()
         && row.billing_city.is_none();
-    row.billing_country = (!is_empty).then(|| {
-        text(&address.country).map_or_else(
-            || DEFAULT_COUNTRY.to_owned(),
-            |country| country.to_ascii_uppercase(),
-        )
-    });
-}
-
-fn ensure_length(field: &'static str, value: Option<&str>, max: usize) -> Result<(), CoreError> {
-    if is_over(value, max) {
-        return Err(invalid(field, "client.too_long"));
-    }
-    Ok(())
+    row.billing_country = (!is_empty).then(|| address_country(address.country.as_deref()));
 }
 
 /// A row as a `change_log` side: every column.
 pub(super) fn row_json(row: &ClientRow) -> Value {
     let id = |id: Option<Id>| id.map(|id| id.to_string());
-    let (person_id, company_id) = match row.owner {
-        Owner::Person(id) => (Some(id), None),
-        Owner::Company(id) => (None, Some(id)),
-    };
+    let (person_id, company_id) = row.owner.ids();
     json!({
         "id": row.id.to_string(),
         "person_id": id(person_id),

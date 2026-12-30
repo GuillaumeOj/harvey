@@ -8,12 +8,15 @@ use harvey_db::repos::{company, person};
 use sqlx::SqliteConnection;
 
 use super::client_types::{BillingAddress, ClientBilling, ClientStage};
-use super::shared::{DEFAULT_COUNTRY, display_name};
+use super::shared::display_name;
 use super::types::ContactPointKind;
 use super::{CLIENT, COMPANY, PERSON};
 use crate::fields::invalid;
-use crate::identifiers::vat_siren;
+use crate::identifiers::vat_matches_siren;
 use crate::{CoreError, Id, UtcInstant};
+
+/// The country whose professional clients must have a SIREN and a VAT number.
+const FRANCE: &str = "FR";
 
 /// What a client shows of its person or company. It has no `Debug`: it is personal data.
 pub(super) struct Contact {
@@ -139,22 +142,23 @@ pub(super) fn is_touched(before: &ClientRow, after: &ClientRow) -> bool {
         || before.billing_vat_number != after.billing_vat_number
 }
 
-/// Checks the resolved profile `billing` of `row`: the French VAT number against the SIREN, then what a professional
+/// Checks the billing profile of `row`, whose contact is `contact`: the French VAT number against the SIREN, then what a professional
 /// client in France must have. Called at the creation, at the conversion and when [`is_touched`], not at other updates:
 /// a company that lost its SIREN must not block a change of status.
 ///
 /// # Errors
 ///
 /// `Validation` on `billing_vat_number` or `billing_siren`: see the last three rows of the table of `api-contract.md`.
-pub(super) fn check(row: &ClientRow, billing: &ClientBilling) -> Result<(), CoreError> {
+pub(super) fn check(row: &ClientRow, contact: &Contact) -> Result<(), CoreError> {
+    let billing = resolve(row, contact);
     let vat_number = billing.vat_number.as_deref();
-    if let (Some(embedded), Some(siren)) = (vat_number.and_then(vat_siren), &billing.siren)
-        && embedded != siren
+    if let (Some(vat_number), Some(siren)) = (vat_number, &billing.siren)
+        && !vat_matches_siren(vat_number, siren)
     {
         return Err(invalid("billing_vat_number", "client.vat_siren_mismatch"));
     }
     let country = billing.address.as_ref().and_then(|a| a.country.as_deref());
-    let in_france = country.is_none_or(|country| country == DEFAULT_COUNTRY);
+    let in_france = country.is_none_or(|country| country == FRANCE);
     if ClientStage::parse(&row.stage)? == ClientStage::Client && row.is_professional && in_france {
         if billing.siren.is_none() {
             return Err(invalid(
