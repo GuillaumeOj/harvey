@@ -821,3 +821,85 @@ async fn values_round_trip_through_serde() {
     let back: Vec<RefValue> = serde_json::from_str(&json).unwrap();
     assert_eq!(back, values);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Choosing a value (#56), and the real registry on `person_company.role_id`.
+
+#[tokio::test]
+async fn a_selectable_value_is_in_the_list_and_active_unless_unchanged() {
+    let f = Fixture::seeded().await;
+    let role = f.id(RefList::AffiliationRole, "Associé").await;
+    let other = f.id(RefList::AffiliationRole, "Gérant").await;
+    let note = f.id(RefList::NoteType, "Note").await;
+    let check = async |id: Id, stored: Option<Id>| {
+        f.ctx
+            .read(|c| {
+                Box::pin(in_tx::ensure_selectable(
+                    c,
+                    id,
+                    RefList::AffiliationRole,
+                    "role_id",
+                    stored,
+                ))
+            })
+            .await
+    };
+
+    assert_eq!(check(role, None).await, Ok(()));
+    assert_eq!(
+        check(note, None).await,
+        Err(validation("role_id", "ref.wrong_list"))
+    );
+    // Holding a value of another list does not excuse it.
+    assert_eq!(
+        check(note, Some(note)).await,
+        Err(validation("role_id", "ref.wrong_list"))
+    );
+    assert_eq!(check(Id::new(), None).await, Err(NOT_FOUND));
+
+    f.svc.deactivate(role, false).await.unwrap();
+    let inactive = Err(validation("role_id", "ref.inactive"));
+    assert_eq!(check(role, None).await, inactive);
+    assert_eq!(check(role, Some(other)).await, inactive);
+    assert_eq!(check(role, Some(role)).await, Ok(()));
+}
+
+#[tokio::test]
+async fn a_role_that_an_affiliation_uses_cannot_be_deleted() {
+    let f = Fixture::seeded().await;
+    let svc = ReferenceService::new(f.ctx.clone());
+    let role = f.id(RefList::AffiliationRole, "Associé").await;
+    harvey_db::write(f.ctx.db(), |c| {
+        Box::pin(async move {
+            for sql in [
+                "INSERT INTO person (id, last_name, search_name, created_at, updated_at, created_by, updated_by) \
+                 SELECT 'p', 'x', 'x', '', '', id, id FROM user",
+                "INSERT INTO company (id, name, search_name, created_at, updated_at, created_by, updated_by) \
+                 SELECT 'c', 'x', 'x', '', '', id, id FROM user",
+            ] {
+                sqlx::query(sql).execute(&mut *c).await?;
+            }
+            sqlx::query(
+                "INSERT INTO person_company (id, person_id, company_id, role_id, is_primary_contact, created_at, \
+                 updated_at, created_by, updated_by) SELECT 'l', 'p', 'c', ?, 0, '', '', id, id FROM user",
+            )
+            .bind(role)
+            .execute(c)
+            .await?;
+            Ok::<_, CoreError>(())
+        })
+    })
+    .await
+    .unwrap();
+
+    let in_use = async || {
+        svc.list(RefList::AffiliationRole)
+            .await
+            .unwrap()
+            .iter()
+            .find(|v| v.id == role)
+            .is_some_and(|v| v.in_use)
+    };
+    assert!(in_use().await);
+    assert_eq!(svc.delete(role).await, Err(conflict("ref.in_use")));
+}
