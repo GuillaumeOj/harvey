@@ -2056,6 +2056,7 @@ dependencies = [
  "pulldown-cmark",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "specta",
  "specta-serde",
  "specta-typescript",

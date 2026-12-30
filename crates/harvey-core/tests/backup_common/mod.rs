@@ -2,7 +2,7 @@
 
 #![allow(dead_code)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use harvey_core::backup::{
@@ -57,8 +57,23 @@ impl DeviceStore for Device {
     }
 }
 
+/// A directory of this test, deleted at the end, or the one of the process that started this one.
+pub enum Root {
+    Own(TempDir),
+    Given(PathBuf),
+}
+
+impl Root {
+    pub fn path(&self) -> &Path {
+        match self {
+            Self::Own(dir) => dir.path(),
+            Self::Given(path) => path,
+        }
+    }
+}
+
 pub struct Fixture {
-    pub root: TempDir,
+    pub root: Root,
     pub dir: DataDir,
     pub keys: Arc<FakeKeyStore>,
     pub device: Arc<Device>,
@@ -83,7 +98,23 @@ impl Fixture {
         keys: Arc<FakeKeyStore>,
         store: Arc<dyn KeyStore>,
     ) -> Self {
-        let root = tempfile::tempdir().unwrap();
+        let root = Root::Own(tempfile::tempdir().unwrap());
+        Self::build_in(root, values, keys, store)
+    }
+
+    /// Over the directory of another process.
+    pub fn at(root: &Path) -> Self {
+        let keys = Arc::new(FakeKeyStore::new());
+        let root = Root::Given(root.to_owned());
+        Self::build_in(root, Map::new(), Arc::clone(&keys), keys)
+    }
+
+    fn build_in(
+        root: Root,
+        values: Map<String, Value>,
+        keys: Arc<FakeKeyStore>,
+        store: Arc<dyn KeyStore>,
+    ) -> Self {
         let dir = DataDir::from_path(root.path().join("Harvey")).unwrap();
         let device = Arc::new(Device {
             values: Mutex::new(values),

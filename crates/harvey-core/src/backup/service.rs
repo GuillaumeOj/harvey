@@ -5,8 +5,8 @@ use std::io::Read;
 use std::sync::Arc;
 
 use harvey_backup::{
-    BackupError, BackupKey, EncryptedBackup, KeyId, KeySource, KeyStore, KeyStoreError, SecretText,
-    VerifiedSnapshot,
+    BackupError, BackupKey, EncryptedBackup, KeyId, KeySource, KeyStore, KeyStoreError, LiveDb,
+    SecretText, VerifiedSnapshot,
 };
 use harvey_db::DataDir;
 use tokio::sync::Mutex;
@@ -21,6 +21,15 @@ pub(super) const RESOURCE: &str = "backup";
 const ALREADY_SAVED: CoreError = CoreError::Conflict {
     key: "backup.recovery_key_already_saved",
 };
+
+/// What [`BackupService::import_recovery_key`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyImport {
+    /// The imported key.
+    pub id: KeyId,
+    /// Whether it is now the key of this Mac's new backups. `false`: stored for older files only.
+    pub active: bool,
+}
 
 /// This Mac's backup key, its recovery key, and encrypted backups (#62). Cloning it shares the same service.
 ///
@@ -154,21 +163,36 @@ impl BackupService {
         Ok(BackupKey::parse_recovery_key(text)?)
     }
 
-    /// Makes a typed or pasted recovery key this Mac's backup key, already marked as saved: the user has just shown
-    /// that they hold it. The other keys stay in the key store, for the backups they encrypted.
+    /// Stores a typed or pasted recovery key, to open the backups it encrypted. It becomes this Mac's backup key only when
+    /// there is no usable one: none is active, or the active one is missing from the key store or unreadable there.
+    /// Opening an old file must not change the key of the new backups without a word (ADR-007). A key made active is
+    /// marked as saved: the user has just shown that they hold it. The other stored items are left as they are.
     ///
     /// # Errors
     ///
     /// As [`parse_recovery_key`](Self::parse_recovery_key); `PermissionDenied { resource: "backup_key" }` when the key
-    /// store refuses; `Storage`.
-    pub async fn import_recovery_key(&self, actor: Actor, text: &str) -> Result<KeyId, CoreError> {
-        let key = self.parse_recovery_key(actor, text)?;
+    /// store refuses, and nothing changed; `Storage`.
+    // By value: the typed text is zeroised as soon as it is read.
+    #[allow(clippy::needless_pass_by_value)]
+    pub async fn import_recovery_key(
+        &self,
+        actor: Actor,
+        text: SecretText,
+    ) -> Result<KeyImport, CoreError> {
+        let key = self.parse_recovery_key(actor, text.expose())?;
+        drop(text);
         self.exclusive(actor, |inner| async move {
             let id = key.id();
+            let active = match inner.active_id().await? {
+                Some(current) if current != id => !inner.is_usable(current).await?,
+                _ => true,
+            };
             inner.with_keys(move |keys| keys.store(&key)).await?;
-            inner.activate(&id).await?;
-            inner.mark_saved().await?;
-            Ok(id)
+            if active {
+                inner.activate(&id).await?;
+                inner.mark_saved().await?;
+            }
+            Ok(KeyImport { id, active })
         })
         .await
     }
@@ -190,6 +214,32 @@ impl BackupService {
         let snapshot = harvey_backup::snapshot(db.data_dir(), self.0.clock.as_ref()).await?;
         let inner = Arc::clone(&self.0);
         blocking(move || Ok(snapshot.encrypt(&key, &inner.app_version)?)).await
+    }
+
+    /// Keeps one encrypted copy of the live database in `snapshots/`, as `<prefix>-YYYYMMDD-HHMMSS.harvey-backup` (local
+    /// time): on the drive when this returns, never replacing another one. For the copy made just before the database is
+    /// replaced or migrated. `key` is a parameter so that the caller can load it, hence maybe show a Keychain prompt,
+    /// before it takes the maintenance lock ([`ensure_key`](Self::ensure_key)).
+    ///
+    /// # Errors
+    ///
+    /// As [`snapshot_encrypted`](Self::snapshot_encrypted), without those of the key.
+    pub async fn save_local_copy(
+        &self,
+        actor: Actor,
+        key: BackupKey,
+        prefix: &'static str,
+    ) -> Result<LiveDb, CoreError> {
+        actor.require_app(RESOURCE)?;
+        let inner = Arc::clone(&self.0);
+        let snapshot = harvey_backup::snapshot(&inner.data_dir, inner.clock.as_ref()).await?;
+        blocking(move || {
+            let backup = snapshot.encrypt(&key, &inner.app_version)?;
+            let live_db = backup.live_db();
+            backup.save_in_snapshots(&inner.data_dir, prefix, inner.clock.as_ref())?;
+            Ok(live_db)
+        })
+        .await
     }
 
     /// Decrypts and verifies a backup, with `key` (a recovery key) or else with the stored keys. The result is a private
@@ -303,6 +353,16 @@ impl Inner {
                 .inspect_err(|_| tracing::warn!("stored backup key id invalid"))
                 .ok()
         }))
+    }
+
+    /// Whether the key store holds the key `id`. A refusal is an error: the key may well be there.
+    async fn is_usable(&self, id: KeyId) -> Result<bool, CoreError> {
+        self.with_keys(move |keys| match keys.load(&id) {
+            Ok(_) => Ok(true),
+            Err(KeyStoreError::Missing | KeyStoreError::Invalid) => Ok(false),
+            Err(e) => Err(e),
+        })
+        .await
     }
 
     async fn activate(&self, id: &KeyId) -> Result<(), CoreError> {

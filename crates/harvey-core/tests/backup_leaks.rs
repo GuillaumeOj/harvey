@@ -7,7 +7,7 @@ use std::io::{Cursor, Write};
 use std::sync::{Arc, Mutex};
 
 use backup_common::{APP, Fixture, REFUSALS};
-use harvey_core::backup::{BackupKey, FakePlatform};
+use harvey_core::backup::{BackupKey, FakePlatform, SecretText};
 use harvey_core::settings::BACKUP_FOLDER;
 use harvey_core::{Actor, CoreError, Ctx};
 use harvey_db::LATEST_SCHEMA_VERSION;
@@ -95,7 +95,7 @@ async fn nothing_secret_is_printed() {
     let opened = open(&bytes, None).await.unwrap();
     let identity = key.to_identity();
     let parsed = svc.parse_recovery_key(APP, identity.expose()).unwrap();
-    let imported = svc.import_recovery_key(APP, identity.expose()).await;
+    let imported = svc.import_recovery_key(APP, identity.clone()).await;
     printed.push(format!(
         "{shown:?} {file:?} {key:?} {backup:?} {opened:?} {parsed:?} {imported:?}"
     ));
@@ -104,7 +104,11 @@ async fn nothing_secret_is_printed() {
     let typo = &identity.expose()[..73];
     errors.push(svc.recovery_key_text(APP).await.unwrap_err());
     errors.push(svc.parse_recovery_key(APP, typo).unwrap_err());
-    errors.push(svc.import_recovery_key(APP, typo).await.unwrap_err());
+    errors.push(
+        svc.import_recovery_key(APP, SecretText::from(typo.to_owned()))
+            .await
+            .unwrap_err(),
+    );
     errors.push(svc.ensure_key(Actor::mcp()).await.unwrap_err());
     errors.push(open(&bytes[..900], None).await.unwrap_err());
     let other = BackupKey::generate();
@@ -118,7 +122,7 @@ async fn nothing_secret_is_printed() {
     fx.keys.set_failure(None);
     fx.keys.set_invalid(&key.id());
     errors.push(svc.ensure_key(APP).await.unwrap_err());
-    svc.import_recovery_key(APP, identity.expose())
+    svc.import_recovery_key(APP, identity.clone())
         .await
         .unwrap();
     drop((backup, opened));
