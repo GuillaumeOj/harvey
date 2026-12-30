@@ -6,13 +6,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use harvey_app::AppError;
+use harvey_app::app_db::AppDb;
 use harvey_app::export::{
     CloudProbe, DestinationPicker, ExportOutcome, Exporter, PanelRequest, PickFuture, Revealer,
     Session,
 };
 use harvey_core::backup::export::ExportFormat;
 use harvey_core::migrate::{self, NoopHooks};
-use harvey_core::{Actor, Ctx, Db, SystemClock};
+use harvey_core::{Db, SystemClock};
 use harvey_db::{DataDir, DbConfig, LATEST_SCHEMA_VERSION, ManagedDb, OpenRole};
 
 #[derive(Clone, Default)]
@@ -82,7 +83,7 @@ async fn logs_and_errors_name_no_path_and_no_value() {
     let db = Db::open(config.clone()).await.unwrap();
     migrate::run(&db, &NoopHooks).await.unwrap();
     let managed = ManagedDb::open(config).await.unwrap();
-    let ctx = Ctx::new(Arc::new(db), Arc::new(SystemClock), Actor::app());
+    let db = AppDb::new(managed, Arc::new(SystemClock));
     // Only the export itself is under test.
     logs.0.lock().unwrap().clear();
 
@@ -91,8 +92,7 @@ async fn logs_and_errors_name_no_path_and_no_value() {
     let exporter = Exporter::new(Picks(folder.clone()));
     let export = async |format| {
         let session = Session {
-            ctx: ctx.clone(),
-            db: &managed,
+            db: &db,
             app_version: "0.1.0",
         };
         exporter.export(session, format, false, |_| {}).await

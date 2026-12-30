@@ -17,7 +17,8 @@ pub(crate) struct TempFile(NamedTempFile);
 impl TempFile {
     /// A new empty file, mode 0600, with a random name.
     pub(crate) fn create(data_dir: &DataDir) -> Result<Self, BackupError> {
-        let dir = private_dir(data_dir)?;
+        let dir = data_dir.tmp_dir();
+        private_dir(&dir)?;
         Ok(Self(
             tempfile::Builder::new()
                 .prefix("backup-")
@@ -52,22 +53,21 @@ impl fmt::Debug for TempFile {
     }
 }
 
-/// Creates `tmp/` if needed and makes sure that it is a real directory (never a link that leads the plaintext out of
-/// the container), open to its owner only.
-fn private_dir(data_dir: &DataDir) -> io::Result<PathBuf> {
-    let dir = data_dir.tmp_dir();
-    match DirBuilder::new().mode(0o700).create(&dir) {
+/// Creates `dir` (`tmp/` or `snapshots/`) if needed and makes sure that it is a real directory (never a link that leads
+/// the files out of the container), open to its owner only.
+pub(crate) fn private_dir(dir: &Path) -> io::Result<()> {
+    match DirBuilder::new().mode(0o700).create(dir) {
         Err(e) if e.kind() != ErrorKind::AlreadyExists => return Err(e),
         _ => {}
     }
-    let meta = fs::symlink_metadata(&dir)?;
+    let meta = fs::symlink_metadata(dir)?;
     if !meta.is_dir() {
         return Err(ErrorKind::NotADirectory.into());
     }
     if meta.permissions().mode() & 0o777 != 0o700 {
-        fs::set_permissions(&dir, Permissions::from_mode(0o700))?;
+        fs::set_permissions(dir, Permissions::from_mode(0o700))?;
     }
-    Ok(dir)
+    Ok(())
 }
 
 /// Empties `DataDir::tmp_dir()`: the leftovers of a crash. Call it at startup, under the app lock and before any backup

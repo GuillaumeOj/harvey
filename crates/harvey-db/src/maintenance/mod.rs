@@ -125,20 +125,31 @@ pub async fn read_state(
     Ok((row.status, row.generation))
 }
 
-/// Opens the lock file for the holder, creating it (`0600`) if missing. `O_CLOEXEC` is std's default on Unix, so the
-/// lock never leaks into a child process.
+/// `Maintenance` unless the row is idle. For a write transaction, once it is open (`BEGIN IMMEDIATE`): the holder marks
+/// the row in a write transaction of its own, so a writer that passed [`ManagedDb::check`] before the lock either
+/// commits before the operation starts or is refused here. A missing row counts as idle, as in [`ManagedDb::check`].
+///
+/// The holder's own writes (`MaintenanceGuard`, `recover`) and the migrations do not call it.
+///
+/// # Errors
+///
+/// `Maintenance`, or the error of the query.
+pub async fn ensure_idle(conn: impl SqliteExecutor<'_>) -> Result<(), DbError> {
+    match read_row(conn).await? {
+        Some(Row {
+            status: MaintenanceStatus::Held(_),
+            ..
+        }) => Err(DbError::Maintenance),
+        _ => Ok(()),
+    }
+}
+
+/// Opens the lock file for the holder, creating it (`0600`) if missing.
 #[cfg(feature = "maintenance-holder")]
 pub(crate) fn open_for_holder(data_dir: &DataDir) -> Result<File, DbError> {
-    use std::fs::OpenOptions;
-    use std::os::unix::fs::OpenOptionsExt;
-
-    Ok(OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o600)
-        .open(data_dir.maintenance_lock())?)
+    Ok(crate::atomic_file::open_lock_file(
+        &data_dir.maintenance_lock(),
+    )?)
 }
 
 /// Opens the lock file read-only for a client; `None` when it does not exist (no maintenance has ever run).
@@ -281,6 +292,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(read_row(&mut c).await.unwrap(), None);
+        assert_eq!(ensure_idle(&mut c).await, Ok(()));
         c.execute("INSERT INTO maintenance VALUES (1, 'restoring', 7)")
             .await
             .unwrap();
@@ -291,6 +303,11 @@ mod tests {
                 generation: Generation(7)
             })
         );
+        assert_eq!(ensure_idle(&mut c).await, Err(DbError::Maintenance));
+        c.execute("UPDATE maintenance SET state = 'idle'")
+            .await
+            .unwrap();
+        assert_eq!(ensure_idle(&mut c).await, Ok(()));
         c.execute("UPDATE maintenance SET state = 'bogus'")
             .await
             .unwrap();

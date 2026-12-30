@@ -94,13 +94,22 @@ impl RetryPolicy {
         Duration::try_from_secs_f64(base.as_secs_f64() * factor.max(0.0)).unwrap_or(base)
     }
 
+    /// Counts one more retry and returns the delay before it; `None` when the retries are spent.
+    pub(crate) fn next_delay(&self, retries: &mut u32) -> Option<Duration> {
+        if *retries >= self.max_retries {
+            return None;
+        }
+        let delay = self.delay(*retries);
+        *retries += 1;
+        Some(delay)
+    }
+
     /// Counts one more retry and waits for its delay. `false`, at once, when the retries are spent.
     async fn wait(&self, retries: &mut u32) -> bool {
-        if *retries >= self.max_retries {
+        let Some(delay) = self.next_delay(retries) else {
             return false;
-        }
-        tokio::time::sleep(self.delay(*retries)).await;
-        *retries += 1;
+        };
+        tokio::time::sleep(delay).await;
         true
     }
 }

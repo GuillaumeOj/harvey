@@ -5,18 +5,20 @@ use std::cell::Cell;
 use std::collections::HashSet;
 use std::io::{self, BufReader, BufWriter, ErrorKind, Read};
 use std::num::IntErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use age::{DecryptError, Decryptor, Encryptor, Identity as _};
 use age_core::format::{FileKey, Stanza};
 use harvey_db::DataDir;
-use harvey_db::time::UtcInstant;
+use harvey_db::time::{Clock, UtcInstant};
 
 use crate::archive::{self, FORMAT_VERSION, Manifest};
 use crate::error::BackupError;
 use crate::hash::Hashing;
 use crate::key::{BackupKey, KeyId};
 use crate::key_store::KeyStore;
+use crate::local_copy;
+use crate::prepared::PreparedCopy;
 use crate::snapshot::{LiveDb, Snapshot};
 use crate::temp::TempFile;
 
@@ -36,6 +38,21 @@ pub struct EncryptedBackup {
 }
 
 impl EncryptedBackup {
+    /// Keeps the backup in the `snapshots/` directory of `data_dir`, the one it was made in, as
+    /// `<prefix>-YYYYMMDD-HHMMSS.harvey-backup` (the user's local time): see `local_copy`.
+    ///
+    /// # Errors
+    ///
+    /// [`BackupError::Io`].
+    pub fn save_in_snapshots(
+        self,
+        data_dir: &DataDir,
+        prefix: &str,
+        clock: &dyn Clock,
+    ) -> Result<PathBuf, BackupError> {
+        local_copy::save(&self.file, data_dir, prefix, clock)
+    }
+
     #[must_use]
     pub fn path(&self) -> &Path {
         self.file.path()
@@ -158,6 +175,15 @@ impl VerifiedSnapshot {
     #[must_use]
     pub fn key_id(&self) -> &KeyId {
         &self.key_id
+    }
+
+    /// Moves the database into a private directory of its own, where it can be migrated and written to.
+    ///
+    /// # Errors
+    ///
+    /// [`BackupError::Io`]; nothing is left behind.
+    pub fn into_prepared(self, data_dir: &DataDir) -> Result<PreparedCopy, BackupError> {
+        PreparedCopy::new(data_dir, &self.file, self.manifest)
     }
 }
 

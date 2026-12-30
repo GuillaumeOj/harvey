@@ -7,12 +7,14 @@
 //! - The key itself is in a [`KeyStore`] (the login keychain on macOS). Which one is active, and whether its recovery
 //!   key is saved, are two `Device`, `Internal` settings: [`BACKUP_KEY_REF`](crate::settings::BACKUP_KEY_REF) and
 //!   [`BACKUP_RECOVERY_KEY_SAVED_AT`](crate::settings::BACKUP_RECOVERY_KEY_SAVED_AT).
+//! - [`restore`]: replaces the content of the live database with a backup (#65).
 //! - [`export`]: every table as JSON or CSV, not encrypted (FR-129, #67).
 //!
 //! No key and no path is ever in an error, a `Debug` or a log (NFR-02).
 
 mod error;
 pub mod export;
+pub mod restore;
 mod runner;
 mod scheduler;
 mod service;
@@ -32,7 +34,7 @@ pub use harvey_backup::{FakeKeyStore, FakePlatform};
 pub use harvey_backup::{KeychainKeyStore, MacPlatform};
 pub use runner::BackupRunner;
 pub use scheduler::{BackupHistory, BackupScheduler};
-pub use service::BackupService;
+pub use service::{BackupService, KeyImport};
 pub use types::{
     BackupAttempt, BackupDownload, BackupFailure, BackupFile, BackupFolderInfo, BackupFolderKind,
     BackupFolderState, BackupOutcome, BackupStatus, LiveDbIntegrity,

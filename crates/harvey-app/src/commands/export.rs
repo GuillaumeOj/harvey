@@ -1,5 +1,7 @@
 //! The full export (#67), for the settings window. The destination is picked natively and never crosses IPC.
 
+use std::sync::Arc;
+
 use harvey_core::backup::export::ExportFormat;
 use tauri::{AppHandle, State};
 use tauri_specta::Event;
@@ -17,14 +19,13 @@ use crate::startup::Startup;
 pub async fn export_all(
     app: AppHandle,
     startup: State<'_, Startup>,
-    exporter: State<'_, Exporter>,
+    exporter: State<'_, Arc<Exporter>>,
     format: ExportFormat,
     confirm: bool,
 ) -> Result<ExportOutcome, AppError> {
     let state = startup.services().await?;
     let session = Session {
-        ctx: state.ctx(),
-        db: state.managed_db(),
+        db: state.db(),
         app_version: &app.package_info().version.to_string(),
     };
     let emit = |progress: ExportProgress| {
@@ -38,6 +39,6 @@ pub async fn export_all(
 /// Selects the last export of this session in the Finder.
 #[tauri::command]
 #[specta::specta]
-pub async fn export_reveal(exporter: State<'_, Exporter>) -> Result<(), AppError> {
+pub async fn export_reveal(exporter: State<'_, Arc<Exporter>>) -> Result<(), AppError> {
     exporter.reveal().await
 }

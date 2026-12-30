@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-backup-recovery-key-import"
+description = "Enables the backup_recovery_key_import command without any pre-configured scope."
+commands.allow = ["backup_recovery_key_import"]
+
+[[permission]]
+identifier = "deny-backup-recovery-key-import"
+description = "Denies the backup_recovery_key_import command without any pre-configured scope."
+commands.deny = ["backup_recovery_key_import"]

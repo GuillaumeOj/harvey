@@ -9,6 +9,7 @@ compile_error!(
      with `bun run --cwd ui build --mode e2e && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e`."
 );
 
+pub mod app_db;
 pub mod backup_schedule;
 pub mod capabilities;
 pub mod change_feed;
@@ -24,6 +25,7 @@ pub mod export;
 pub mod filevault;
 pub mod focus_fullscreen;
 pub mod folder_panel;
+pub mod icloud;
 pub mod link_opener;
 pub mod login_item;
 pub mod main_window;
@@ -32,13 +34,19 @@ pub mod native_panel;
 pub mod navigation;
 pub mod navigator;
 pub mod on_quit;
+pub mod open_panel;
 pub mod quit;
+pub mod restore;
 pub mod save_panel;
 pub mod settings_window;
 pub mod startup;
 #[cfg(test)]
 mod test_logs;
+#[cfg(test)]
+mod test_support;
 pub mod tray;
+
+use std::sync::Arc;
 
 pub use commands::BuildChannel;
 pub use error::AppError;
@@ -50,6 +58,7 @@ use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindowBuilder};
 use tauri_specta::Event;
 
+use crate::backup_schedule::BackupSchedule;
 use crate::events::{BackupFinished, EntityChanged};
 
 /// Label of the main window (`tauri.conf.json`, `capabilities/main.json`).
@@ -107,7 +116,7 @@ pub fn run() {
             specta.mount_events(app);
             app.manage(login_item::LoginItems::system(&app.config().identifier));
             quit::install_terminate_handler(app.handle());
-            app.manage(export::Exporter::platform(app.handle()));
+            app.manage(Arc::new(export::Exporter::platform(app.handle())));
             menu::install(app.handle())?;
             // Not fatal: the Dock icon still brings the window back.
             if let Err(e) = tray::install(app.handle()) {
@@ -134,12 +143,13 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
         {
             api.prevent_exit();
         }
-        // The process ends right after this: an export still running would leave its partial, in plain text. None before
-        // `setup`.
+        // The process ends right after this: an export still running would leave its partial, in plain text, and a
+        // prepared restore its copy of the database. None before `setup`.
         RunEvent::Exit => {
-            if let Some(exporter) = app.try_state::<export::Exporter>() {
+            if let Some(exporter) = app.try_state::<Arc<export::Exporter>>() {
                 exporter.abort_running();
             }
+            restore::on_exit(app);
         }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => main_window::show_main_window(app),
@@ -203,6 +213,7 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
             change_feed::PERIOD,
             emit,
             on_backup,
+            restore::RestoreShell::new(&app),
         ))
         .await;
         let result = booted.unwrap_or_else(|_| {
@@ -212,23 +223,35 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
         let startup = app.state::<Startup>();
         startup.finish(result);
         if let Ok(state) = startup.services().await {
-            let runner = state.backup_runner();
-            backup_schedule::register_on_quit(
-                &app.state::<on_quit::OnQuitHooks>(),
-                runner.clone(),
-                state.ctx(),
-            );
-            tauri::async_runtime::spawn(backup_schedule::run(runner.clone(), state.ctx()));
-            // Warms the cache, so the first-run window's `onboarding_state` does not wait for `fdesetup`.
+            let backups = BackupSchedule::new(state);
+            register_quit_hooks(&app.state::<on_quit::OnQuitHooks>(), state, &backups);
+            tauri::async_runtime::spawn(backups.run());
+            // Warms the FileVault cache, so the first-run window's `onboarding_state` does not wait for `fdesetup`.
             state.filevault().status().await;
             // After it, not before: the first-run window waits for the FileVault status, nothing waits for this.
-            app.state::<login_item::LoginItems>()
-                .register_by_default(state.settings(), &state.ctx())
-                .await;
+            match state.ctx().await {
+                Ok(ctx) => {
+                    app.state::<login_item::LoginItems>()
+                        .register_by_default(state.settings(), &ctx)
+                        .await;
+                }
+                // The next launch tries again.
+                Err(kind) => tracing::warn!(%kind, "the login item default was not checked"),
+            }
         } else {
             main_window::show_startup_error(&app);
         }
     });
+}
+
+/// The restore first: its commit ends, then the backup gets the time that is left, on the restored database.
+fn register_quit_hooks(
+    hooks: &on_quit::OnQuitHooks,
+    state: &startup::AppState,
+    backups: &BackupSchedule,
+) {
+    restore::register_quit_hook(hooks, state.restore());
+    backups.register_on_quit(hooks);
 }
 
 /// A window builder from its config entry (`create: false`, so the config stays the single source of its

@@ -10,7 +10,8 @@ use std::time::Duration;
 
 use backup_common::{APP, Fixture, KEY_REF, REFUSALS, SAVED_AT, T0, T1, active};
 use harvey_core::backup::{
-    BackupKey, BackupService, EncryptedBackup, FakeKeyStore, KeyId, KeyStore, KeyStoreError, LiveDb,
+    BackupKey, BackupService, EncryptedBackup, FakeKeyStore, KeyId, KeyImport, KeyStore,
+    KeyStoreError, LiveDb, SecretText,
 };
 use harvey_core::migrate::{self, HookFuture, MigrationHooks, MigrationOutcome, NoopHooks};
 use harvey_core::{Actor, Clock, CoreError, Db};
@@ -141,10 +142,7 @@ async fn an_invalid_item_is_refused_until_the_recovery_key_repairs_it() {
     assert_eq!(fx.stored(KEY_REF), json!(key.id().as_str()));
 
     let text = key.to_identity();
-    fx.svc
-        .import_recovery_key(APP, text.expose())
-        .await
-        .unwrap();
+    fx.svc.import_recovery_key(APP, text.clone()).await.unwrap();
     assert_eq!(fx.svc.ensure_key(APP).await.unwrap().id(), key.id());
     assert_eq!(fx.keys.list().unwrap(), [key.id()]);
     assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(Some(T0)));
@@ -160,10 +158,7 @@ async fn several_keys_and_none_active_is_for_the_user_to_settle() {
     assert_eq!(fx.keys.list().unwrap().len(), 2);
 
     let text = key.to_identity();
-    fx.svc
-        .import_recovery_key(APP, text.expose())
-        .await
-        .unwrap();
+    fx.svc.import_recovery_key(APP, text.clone()).await.unwrap();
     assert_eq!(fx.svc.ensure_key(APP).await.unwrap().id(), key.id());
 }
 
@@ -257,20 +252,80 @@ async fn a_panic_in_the_key_store_is_an_internal_error() {
 // ---- Settings and recovery key (decisions 14 to 16) ----
 
 #[tokio::test]
-async fn changing_the_active_key_clears_the_saved_date_first() {
+async fn an_import_never_replaces_a_usable_key() {
+    let fx = Fixture::new();
+    let own = fx.svc.ensure_key(APP).await.unwrap();
+    let old = BackupKey::generate();
+    for _ in 0..2 {
+        let import = fx.svc.import_recovery_key(APP, old.to_identity()).await;
+        assert_eq!(
+            import,
+            Ok(KeyImport {
+                id: old.id(),
+                active: false
+            })
+        );
+    }
+    assert_eq!(fx.svc.ensure_key(APP).await.unwrap().id(), own.id());
+    // Its own recovery key is still to be saved; the other one is there for the older files.
+    assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(None));
+    assert!(fx.keys.load(&old.id()).is_ok());
+}
+
+/// The active key cannot be read, but the store takes a new one.
+#[derive(Debug)]
+struct LoadRefused(Arc<FakeKeyStore>);
+
+impl KeyStore for LoadRefused {
+    fn load(&self, _: &KeyId) -> Result<BackupKey, KeyStoreError> {
+        Err(KeyStoreError::AccessDenied)
+    }
+    fn store(&self, key: &BackupKey) -> Result<(), KeyStoreError> {
+        self.0.store(key)
+    }
+    fn list(&self) -> Result<Vec<KeyId>, KeyStoreError> {
+        self.0.list()
+    }
+    fn delete(&self, id: &KeyId) -> Result<(), KeyStoreError> {
+        self.0.delete(id)
+    }
+}
+
+#[tokio::test]
+async fn a_refused_active_key_is_not_a_missing_one() {
+    let keys = Arc::new(FakeKeyStore::new());
+    let own = key_in(&keys);
+    let store = Arc::new(LoadRefused(Arc::clone(&keys)));
+    let fx = Fixture::build(active(own.id().as_str()), keys, store);
+    let other = BackupKey::generate().to_identity();
+    let error = fx.svc.import_recovery_key(APP, other).await.unwrap_err();
+    assert_eq!(error, NO_KEY);
+    assert_eq!(fx.keys.list().unwrap(), [own.id()]);
+    assert!(fx.device.saves.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_import_replaces_an_active_key_that_is_gone_and_clears_the_saved_date_first() {
     let fx = Fixture::new();
     let old = fx.svc.ensure_key(APP).await.unwrap();
     fx.svc.confirm_recovery_key_saved(APP).await.unwrap();
+    fx.keys.set_invalid(&old.id());
     fx.device.saves.lock().unwrap().clear();
 
     let new = BackupKey::generate();
     fx.clock.set(T1);
-    let id = fx
+    let import = fx
         .svc
-        .import_recovery_key(APP, new.recovery_key_display().expose())
+        .import_recovery_key(APP, new.recovery_key_display())
         .await
         .unwrap();
-    assert_eq!(id, new.id());
+    assert_eq!(
+        import,
+        KeyImport {
+            id: new.id(),
+            active: true
+        }
+    );
     let now = json!(fx.clock.now());
     let saves: Vec<(Value, Value)> = fx
         .device
@@ -288,8 +343,8 @@ async fn changing_the_active_key_clears_the_saved_date_first() {
             (json!(new.id().as_str()), now),
         ]
     );
-    // The old key still opens the older files.
-    assert!(fx.keys.load(&old.id()).is_ok());
+    // The item that cannot be read is left alone.
+    assert_eq!(fx.keys.load(&old.id()).unwrap_err(), KeyStoreError::Invalid);
     assert_eq!(fx.svc.ensure_key(APP).await.unwrap().id(), new.id());
 }
 
@@ -298,11 +353,12 @@ async fn a_key_change_cut_short_leaves_no_key_marked_as_saved() {
     let fx = Fixture::new();
     let old = fx.svc.ensure_key(APP).await.unwrap();
     fx.svc.confirm_recovery_key_saved(APP).await.unwrap();
+    fx.keys.delete(&old.id()).unwrap();
     *fx.device.refuse.lock().unwrap() = Some(KEY_REF);
     let new = BackupKey::generate();
     let error = fx
         .svc
-        .import_recovery_key(APP, new.to_identity().expose())
+        .import_recovery_key(APP, new.to_identity())
         .await
         .unwrap_err();
     assert_eq!(error, CoreError::Storage);
@@ -372,20 +428,14 @@ async fn parsing_stores_nothing_and_importing_activates_and_marks_saved() {
     assert!(fx.keys.list().unwrap().is_empty());
     assert!(fx.device.saves.lock().unwrap().is_empty());
 
-    fx.svc
-        .import_recovery_key(APP, text.expose())
-        .await
-        .unwrap();
+    fx.svc.import_recovery_key(APP, text.clone()).await.unwrap();
     assert_eq!(fx.keys.list().unwrap(), [key.id()]);
     assert_eq!(fx.stored(KEY_REF), json!(key.id().as_str()));
     assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(Some(T0)));
 
     // Importing the active key again keeps its date.
     fx.clock.set(T1);
-    fx.svc
-        .import_recovery_key(APP, text.expose())
-        .await
-        .unwrap();
+    fx.svc.import_recovery_key(APP, text.clone()).await.unwrap();
     assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(Some(T0)));
 }
 
@@ -400,12 +450,15 @@ async fn a_recovery_key_that_cannot_be_read_or_stored_changes_nothing() {
     let typo = &key.expose()[..70];
     assert_eq!(fx.svc.parse_recovery_key(APP, typo).unwrap_err(), invalid);
     assert_eq!(
-        fx.svc.import_recovery_key(APP, typo).await.unwrap_err(),
+        fx.svc
+            .import_recovery_key(APP, SecretText::from(typo.to_owned()))
+            .await
+            .unwrap_err(),
         invalid
     );
     for refusal in REFUSALS {
         fx.keys.set_failure(Some(refusal));
-        let error = fx.svc.import_recovery_key(APP, key.expose()).await;
+        let error = fx.svc.import_recovery_key(APP, key.clone()).await;
         assert_eq!(error.unwrap_err(), NO_KEY);
     }
     fx.keys.set_failure(None);
@@ -502,7 +555,7 @@ async fn only_the_app_may_call_the_service() {
             svc.recovery_key_saved_at(actor).await.err(),
             svc.confirm_recovery_key_saved(actor).await.err(),
             svc.parse_recovery_key(actor, text.expose()).err(),
-            svc.import_recovery_key(actor, text.expose()).await.err(),
+            svc.import_recovery_key(actor, text.clone()).await.err(),
             svc.snapshot_encrypted(actor, &db).await.err(),
             svc.open_backup(actor, Cursor::new(Vec::new()), None)
                 .await
@@ -562,7 +615,7 @@ async fn the_migration_runner_can_back_up_the_older_database_first() {
         made: Mutex::default(),
     };
     // Under the real maintenance lock.
-    let hooks = MaintenanceHooks::new(&fx.dir, &db, Arc::new(fx.clock.clone()), &hook);
+    let hooks = MaintenanceHooks::new(&db, Arc::new(fx.clock.clone()), &hook);
     let outcome = migrate::run(&db, &hooks).await.unwrap();
     assert!(matches!(
         outcome,

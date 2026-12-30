@@ -26,6 +26,7 @@ use crate::tx::{RetryPolicy, write_on};
 pub struct MaintenanceGuard {
     /// `None` once `finish` or `Drop` took it.
     held: Option<Held>,
+    data_dir: DataDir,
     op: MaintenanceOp,
     generation_before: Generation,
 }
@@ -69,13 +70,15 @@ impl MaintenanceGuard {
     ///
     /// On a database that has no `maintenance` table yet (version 0, before the first migration), only the lock is
     /// taken: `generation_before` is 0, and no client can open such a database anyway (`NotInitialised`).
+    ///
+    /// The lock file is the one of `db`'s own data directory, so the lock and the row are always about the same
+    /// database.
     pub async fn acquire(
-        data_dir: &DataDir,
         db: &Db,
         op: MaintenanceOp,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, DbError> {
-        let file = open_for_holder(data_dir)?;
+        let file = open_for_holder(db.data_dir())?;
         lock_exclusive(&file).await?;
         let now = clock.now();
         // The guard owns the lock before the row write: if this future is cancelled from here on, its `Drop` writes
@@ -87,6 +90,7 @@ impl MaintenanceGuard {
                 retry: db.retry.clone(),
                 clock,
             }),
+            data_dir: db.data_dir().clone(),
             op,
             generation_before: Generation(0),
         };
@@ -108,6 +112,52 @@ impl MaintenanceGuard {
         self.generation_before
     }
 
+    /// Where the `Db` of this guard is: what `restore` copies to.
+    #[must_use]
+    pub fn data_dir(&self) -> &DataDir {
+        &self.data_dir
+    }
+
+    /// The retry policy of the `Db` of this guard.
+    #[cfg(feature = "restore")]
+    pub(crate) fn retry(&self) -> &RetryPolicy {
+        &self.held().retry
+    }
+
+    /// The writer of the live database, held by this guard.
+    #[cfg(feature = "restore")]
+    pub(crate) fn writer(&self) -> &SqlitePool {
+        &self.held().writer
+    }
+
+    /// Copies the live row, as this guard marked it, over the one of another database: once that database has replaced
+    /// the live one, the row is still held, at the same generation.
+    #[cfg(feature = "restore")]
+    pub(crate) async fn copy_row_to(&self, other: &mut SqliteConnection) -> Result<(), DbError> {
+        let (state, started_at, generation, updated_at): (String, Option<String>, i64, String) =
+            sqlx::query_as(
+                "SELECT state, started_at, generation, updated_at FROM maintenance WHERE id = 1",
+            )
+            .fetch_one(self.writer())
+            .await?;
+        sqlx::query(
+            "INSERT INTO maintenance (id, state, started_at, generation, updated_at) VALUES (1, ?1, ?2, ?3, ?4) \
+             ON CONFLICT (id) DO UPDATE SET state = excluded.state, started_at = excluded.started_at, \
+             generation = excluded.generation, updated_at = excluded.updated_at",
+        )
+        .bind(state)
+        .bind(started_at)
+        .bind(generation)
+        .bind(updated_at)
+        .execute(other)
+        .await?;
+        Ok(())
+    }
+
+    fn held(&self) -> &Held {
+        self.held.as_ref().expect("held until finish or drop")
+    }
+
     /// Writes `generation = max(before, current) + 1`, `state = 'idle'`, `started_at = NULL`, `updated_at = now` as an
     /// upsert (a restored row with an older generation or a non-idle state, or a missing row, is re-asserted), then
     /// releases the lock. Returns the new generation.
@@ -118,8 +168,7 @@ impl MaintenanceGuard {
     /// Cancel-safe: `Held` stays in the guard until the write returns, so a `finish` future dropped half-way falls
     /// back to `Drop` (write, then unlock) instead of freeing the lock with the row still non-idle.
     pub async fn finish(mut self) -> Result<Generation, DbError> {
-        let held = self.held.as_ref().expect("held until finish or drop");
-        let written = held.finish_write(self.generation_before).await;
+        let written = self.held().finish_write(self.generation_before).await;
         self.unlock();
         written
     }
@@ -179,42 +228,50 @@ pub enum Recovery {
     Recovered(MaintenanceOp),
 }
 
-/// App startup, before migrating (#36): takes the exclusive lock without blocking (held → `Maintenance`); if the row
-/// says `migrating` / `restoring`, logs it, resets it to idle and bumps the generation; then releases the lock.
-/// Creates the lock file if missing.
-pub async fn recover(
-    data_dir: &DataDir,
-    db: &Db,
-    clock: Arc<dyn Clock>,
-) -> Result<Recovery, DbError> {
-    let file = open_for_holder(data_dir)?;
+/// App startup, after migrating and before any client opens (#65): takes the exclusive lock of `db`'s data directory
+/// without blocking (held → `Maintenance`); if the row says `migrating` / `restoring`, logs it, resets it to idle and
+/// bumps the generation; then releases the lock. Creates the lock file if missing.
+///
+/// A clean row is only read: an ordinary start neither waits for another process's write nor holds the lock meanwhile.
+pub async fn recover(db: &Db, clock: Arc<dyn Clock>) -> Result<Recovery, DbError> {
+    let file = open_for_holder(db.data_dir())?;
     lock_exclusive(&file).await?;
-    let now = clock.now();
-    let result = crate::tx::write(db, |c| {
-        Box::pin(async move {
-            if !has_table(c).await? {
-                return Ok(Recovery::Clean);
-            }
-            let Some(Row {
-                status: MaintenanceStatus::Held(op),
-                generation: before,
-            }) = read_row(&mut *c).await?
-            else {
-                return Ok(Recovery::Clean);
-            };
-            let after = write_idle(c, before, now).await?;
-            log(&format!(
-                "recovered a stale {} (generation {} to {})",
-                op.name(),
-                before.0,
-                after.0
-            ));
-            Ok(Recovery::Recovered(op))
-        })
-    })
-    .await;
+    let result = recover_locked(db, clock.now()).await;
     let _ = file.unlock();
     result
+}
+
+/// The caller holds the lock, so nobody else changes the row between the read and the write.
+async fn recover_locked(db: &Db, now: UtcInstant) -> Result<Recovery, DbError> {
+    let stale = crate::tx::read(db, |c| {
+        Box::pin(async move {
+            if !has_table(c).await? {
+                return Ok(None);
+            }
+            Ok::<_, DbError>(match read_row(&mut *c).await? {
+                Some(Row {
+                    status: MaintenanceStatus::Held(op),
+                    generation,
+                }) => Some((op, generation)),
+                _ => None,
+            })
+        })
+    })
+    .await?;
+    let Some((op, before)) = stale else {
+        return Ok(Recovery::Clean);
+    };
+    let after = crate::tx::write(db, |c| {
+        Box::pin(async move { write_idle(c, before, now).await })
+    })
+    .await?;
+    log(&format!(
+        "recovered a stale {} (generation {} to {})",
+        op.name(),
+        before.0,
+        after.0
+    ));
+    Ok(Recovery::Recovered(op))
 }
 
 async fn has_table(c: &mut SqliteConnection) -> Result<bool, DbError> {

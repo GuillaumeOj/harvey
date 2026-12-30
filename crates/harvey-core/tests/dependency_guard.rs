@@ -1,13 +1,14 @@
 //! Layering guard (SPEC §6.4): `harvey-core` must not reach Tauri, nor the Objective-C bindings except through the
 //! crates that own the platform traits (`harvey-calendar`, `harvey-backup`). ADR-001 and ADR-007: only Harvey.app links
-//! the backup encryption and the Keychain. Read with `cargo tree` from each package's own graph, because a workspace
+//! the backup encryption and the Keychain, and (#65) `rusqlite`, whose backup API writes a restore into the live
+//! database. Read with `cargo tree` from each package's own graph, because a workspace
 //! build unifies features.
 
 use std::process::Command;
 
 const OBJC_OWNERS: [&str; 2] = ["harvey-calendar", "harvey-backup"];
 
-const APP_ONLY: [&str; 3] = ["harvey-backup", "age", "objc2-security"];
+const APP_ONLY: [&str; 4] = ["harvey-backup", "age", "objc2-security", "rusqlite"];
 
 fn cargo_tree(args: &[&str]) -> Option<String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
@@ -87,7 +88,7 @@ fn guard_flags_what_it_should() {
 }
 
 #[test]
-fn only_the_app_links_the_backup_crates() {
+fn only_the_app_links_the_backup_and_restore_crates() {
     for package in ["harvey-app", "harvey-mcp", "harvey-ffi", "harvey-bench"] {
         // Normal and build edges: what ships.
         let tree = cargo_tree(&["-p", package, "-e", "normal,build"]).expect("run cargo tree");
@@ -103,5 +104,37 @@ fn only_the_app_links_the_backup_crates() {
                 "{name} in the graph of {package}"
             );
         }
+    }
+}
+
+#[test]
+fn no_feature_brings_the_backup_to_the_others() {
+    for package in ["harvey-mcp", "harvey-ffi", "harvey-bench"] {
+        let args = ["-p", package, "--all-features", "-e", "normal,build"];
+        let tree = cargo_tree(&args).expect("run cargo tree");
+        let names: Vec<&str> = parse(&tree).into_iter().map(|(_, name)| name).collect();
+        assert_eq!(names[0], package, "unexpected graph");
+        // Not `rusqlite`: the spike of harvey-ffi has it.
+        assert!(!names.contains(&"harvey-backup"), "{package}");
+    }
+}
+
+#[test]
+fn the_widget_bridge_reaches_no_database_crate() {
+    let args = [
+        "-p",
+        "harvey-swift-bridge",
+        "--all-features",
+        "-e",
+        "normal,build",
+    ];
+    let tree = cargo_tree(&args).expect("run cargo tree");
+    let names: Vec<&str> = parse(&tree).into_iter().map(|(_, name)| name).collect();
+    assert_eq!(names[0], "harvey-swift-bridge", "unexpected graph");
+    for name in APP_ONLY.iter().chain(&["harvey-db", "harvey-core"]) {
+        assert!(
+            !names.contains(name),
+            "{name} in the graph of the widget bridge"
+        );
     }
 }

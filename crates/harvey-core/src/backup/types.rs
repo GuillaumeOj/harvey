@@ -5,6 +5,7 @@ use std::fmt;
 use harvey_backup::{BackupName, DownloadState, FolderHealth, FolderKind, LiveDb};
 use serde::{Deserialize, Serialize};
 
+use super::error::NOT_FOUND;
 use crate::{CoreError, UtcInstant};
 
 /// How an attempt ended.
@@ -238,8 +239,7 @@ impl BackupFile {
     ///
     /// `NotFound { entity: "backup" }`.
     pub fn parse_id(id: &str) -> Result<BackupName, CoreError> {
-        id.parse()
-            .map_err(|_| CoreError::NotFound { entity: "backup" })
+        id.parse().map_err(|_| NOT_FOUND)
     }
 }
 

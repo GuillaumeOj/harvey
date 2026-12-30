@@ -15,9 +15,10 @@ use harvey_backup::{
     CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FakePlatform,
     FolderKind, ResolvedBookmark,
 };
+use harvey_core::backup::restore::BackupLocator;
 use harvey_core::backup::{
     BackupAttempt, BackupDownload, BackupFailure, BackupFile, BackupFolderKind, BackupFolderState,
-    BackupKey, BackupOutcome, BackupRunner, BackupStatus, KeyStoreError, LiveDbIntegrity,
+    BackupKey, BackupOutcome, BackupRunner, BackupStatus, KeyStore, KeyStoreError, LiveDbIntegrity,
 };
 use harvey_core::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BackupFolder};
 use harvey_core::{Actor, Clock, CoreError, Ctx, UtcInstant};
@@ -293,9 +294,13 @@ async fn a_restore_is_a_change_even_with_the_same_last_id() {
 async fn another_key_is_a_change() {
     let app = App::with_folder().await;
     assert_eq!(app.quit().await, OK);
+    // Another key becomes active only once the current one is gone.
+    for id in app.fx.keys.list().unwrap() {
+        app.fx.keys.delete(&id).unwrap();
+    }
     let key = BackupKey::generate().recovery_key_display();
-    let imported = app.fx.svc.import_recovery_key(APP, key.expose()).await;
-    imported.unwrap();
+    let imported = app.fx.svc.import_recovery_key(APP, key).await.unwrap();
+    assert!(imported.active);
     assert_eq!(app.quit().await, OK);
     assert_eq!(app.quit().await, SKIPPED);
 }
@@ -768,6 +773,30 @@ async fn a_folder_that_never_answers_is_unreachable() {
     assert_eq!(app.status().await.folder_state, BackupFolderState::Ok);
     assert_eq!(app.now().await, OK);
     drop(release);
+}
+
+#[tokio::test]
+async fn a_restore_does_not_wait_for_a_folder_that_never_answers() {
+    let app = App::with_folder().await;
+    assert_eq!(app.now().await, OK);
+    let id = app.list().await.remove(0).id;
+    assert_eq!(app.runner.locate(&id).await, Ok(app.folder.join(&id)));
+    let (release, stuck) = channel();
+    *app.platform.stuck.lock().unwrap() = Some(stuck);
+    tokio::time::pause();
+    let unreachable = refused("backup.folder_unreachable");
+    assert_eq!(app.runner.locate(&id).await, Err(unreachable));
+    tokio::time::resume();
+    // Once the stuck check has ended.
+    drop(release);
+    let answers = async {
+        while app.runner.locate(&id).await == Err(unreachable) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let answers = tokio::time::timeout(Duration::from_secs(20), answers);
+    answers.await.unwrap();
+    assert_eq!(app.runner.locate(&id).await, Ok(app.folder.join(&id)));
 }
 
 // ---- What the screens read ----

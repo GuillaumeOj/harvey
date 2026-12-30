@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use harvey_db::migrate::testing;
-use harvey_db::time::{Clock, FakeClock, fixtures};
 use harvey_db::{
     Db, DbError, Generation, LATEST_SCHEMA_VERSION, MIGRATIONS, MaintenanceGuard, MaintenanceOp,
     MaintenanceStatus, ManagedDb, Recovery, recover,
@@ -25,10 +24,6 @@ const LATEST: u32 = LATEST_SCHEMA_VERSION;
 const CHILD_ROLE: &str = "HARVEY_DB_TEST_CHILD_ROLE";
 const CHILD_ROOT: &str = "HARVEY_DB_TEST_CHILD_ROOT";
 const READY: &str = "child-ready";
-
-fn clock() -> Arc<dyn Clock> {
-    Arc::new(FakeClock::new(fixtures::DST_START))
-}
 
 /// A database migrated to the embedded schema, closed again; returns its temp root.
 async fn migrated() -> tempfile::TempDir {
@@ -55,8 +50,8 @@ async fn state(root: &Path) -> (String, i64) {
     row
 }
 
-async fn guard(root: &Path, app: &Db, op: MaintenanceOp) -> Result<MaintenanceGuard, DbError> {
-    MaintenanceGuard::acquire(&data_dir(root), app, op, clock()).await
+async fn guard(app: &Db, op: MaintenanceOp) -> Result<MaintenanceGuard, DbError> {
+    MaintenanceGuard::acquire(app, op, clock()).await
 }
 
 /// The `Db` works: one read on its reader pool and one write.
@@ -182,9 +177,7 @@ async fn child_process_role() {
         "migration" | "migration-new-schema" => MaintenanceOp::Migration,
         other => panic!("unknown role {other}"),
     };
-    let guard = MaintenanceGuard::acquire(&data_dir(root), &db, op, clock())
-        .await
-        .unwrap();
+    let guard = MaintenanceGuard::acquire(&db, op, clock()).await.unwrap();
     if role == "migration-new-schema" {
         harvey_db::write::<_, DbError, _>(&db, |c| {
             Box::pin(async move {
@@ -226,7 +219,7 @@ async fn a_holder_in_another_process_keeps_clients_out_then_they_reconnect() {
     // A second holder (this process) is refused at once.
     let app = open_app(root, LATEST).await;
     assert_eq!(
-        guard(root, &app, MaintenanceOp::Migration).await.err(),
+        guard(&app, MaintenanceOp::Migration).await.err(),
         Some(DbError::Maintenance)
     );
     // A client that starts now stands aside too, and keeps nothing open.
@@ -268,10 +261,7 @@ async fn a_new_schema_after_maintenance_is_a_mismatch_for_an_old_client() {
     assert_eq!(managed.check().await.err(), Some(mismatch.clone()));
     // No Db is kept: the next call tries the reopen again, and the status cannot be read.
     assert_eq!(managed.check().await.err(), Some(mismatch));
-    assert_eq!(
-        managed.status().await,
-        Err(DbError::Other("db.pool_closed"))
-    );
+    assert_eq!(managed.status().await, Err(DbError::PoolClosed));
     assert_eq!(managed.generation(), Generation(0));
     // Back to the expected version (a downgrade restore, say): the client continues.
     exec(root, &format!("PRAGMA user_version = {LATEST}")).await;
@@ -299,7 +289,7 @@ async fn a_killed_holder_leaves_a_stale_row_until_recover() {
 
     let app = open_app(root, LATEST).await;
     assert_eq!(
-        recover(&data_dir(root), &app, clock()).await,
+        recover(&app, clock()).await,
         Ok(Recovery::Recovered(MaintenanceOp::Restore))
     );
     assert_eq!(state(root).await, ("idle".into(), 1));
@@ -334,7 +324,7 @@ async fn the_apps_own_guard_is_maintenance_for_its_managed_db() {
     let root = tmp.path();
     let app = open_app(root, LATEST).await;
     let managed = ManagedDb::open(app_config(root, LATEST)).await.unwrap();
-    let guard = guard(root, &app, MaintenanceOp::Restore).await.unwrap();
+    let guard = guard(&app, MaintenanceOp::Restore).await.unwrap();
     assert_eq!(managed.check().await.err(), Some(DbError::Maintenance));
     assert_eq!(
         managed.status().await,
@@ -354,12 +344,9 @@ async fn lock_held_with_an_unreadable_row_is_a_migration() {
     let managed = client(root).await;
     managed.close().await;
     // No open Db and the lock free: the status cannot be read.
-    assert_eq!(
-        managed.status().await,
-        Err(DbError::Other("db.pool_closed"))
-    );
+    assert_eq!(managed.status().await, Err(DbError::PoolClosed));
     let app = open_app(root, LATEST).await;
-    let guard = guard(root, &app, MaintenanceOp::Restore).await.unwrap();
+    let guard = guard(&app, MaintenanceOp::Restore).await.unwrap();
     assert_eq!(
         managed.status().await,
         Ok(MaintenanceStatus::Held(MaintenanceOp::Migration))

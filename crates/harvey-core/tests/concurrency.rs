@@ -37,7 +37,7 @@ scenarios!(
     three_writers,
     long_reader,
     migration_while_mcp_connected,
-    maintenance_generation,
+    restore_while_mcp_writes,
     crash,
 );
 

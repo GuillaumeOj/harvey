@@ -20,7 +20,7 @@ e2e = ["fake-platform", "tauri/custom-protocol", "dep:tauri-plugin-wdio-webdrive
 
 [dependencies]
 # Only Harvey.app runs the migration runner (`migrate`, harvey-db tests/migrate_gate.rs) and holds the backup key
-# (`backup`, harvey-core tests/dependency_guard.rs).
+# and replaces the live database (`backup`, harvey-core tests/dependency_guard.rs).
 harvey-core = { workspace = true, features = ["migrate", "backup"] }
 # `read_only_pool`, `DataDir` and `DbError` for the change feed and the startup sequence.
 harvey-db = { workspace = true }
@@ -46,8 +46,8 @@ tokio = { workspace = true, features = ["time", "sync", "rt", "macros"] }
 sqlx = { workspace = true }
 tracing = { workspace = true }
 
-# `NSWorkspace.openURL` (`src/link_opener.rs`), the native panels (`src/save_panel.rs`, `src/folder_panel.rs`), and the
-# export's native panels, iCloud probe and « Afficher dans le Finder » (`src/export/macos.rs`).
+# `NSWorkspace.openURL` (`src/link_opener.rs`), the native file panels (`src/native_panel.rs`), the iCloud download
+# (`src/icloud.rs`), and the export's panels, iCloud probe and « Afficher dans le Finder » (`src/export/macos.rs`).
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = { workspace = true, features = ["std"] }
 objc2 = { workspace = true, features = ["std"] }
@@ -62,7 +62,15 @@ objc2-app-kit = { workspace = true, features = [
   "NSWindow",
   "NSWorkspace",
 ] }
-objc2-foundation = { workspace = true, features = ["std", "NSArray", "NSError", "NSString", "NSURL", "NSValue"] }
+objc2-foundation = { workspace = true, features = [
+  "std",
+  "NSArray",
+  "NSError",
+  "NSFileManager",
+  "NSString",
+  "NSURL",
+  "NSValue",
+] }
 
 [dev-dependencies]
 # `MemoryDeviceStore` for the settings command tests.
@@ -73,8 +81,7 @@ tracing-subscriber = { workspace = true }
 tauri = { workspace = true, features = ["test"] }
 # Bindings are exported by a test only, never at app start-up.
 tauri-specta = { workspace = true, features = ["typescript"] }
-
-# `FakeClock` with the backup schedule, on a paused Tokio clock.
+# `FakeClock` with the backup schedule, on a paused Tokio clock, which the iCloud download tests use too.
 jiff = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 

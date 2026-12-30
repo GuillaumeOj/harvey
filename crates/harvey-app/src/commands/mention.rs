@@ -8,7 +8,10 @@ use crate::error::AppError;
 use crate::startup::{AppState, Startup};
 
 async fn resolve(state: &AppState, targets: &[MentionTarget]) -> Result<Vec<Resolution>, AppError> {
-    Ok(state.mentions().resolve(&state.ctx(), targets).await?)
+    Ok(state
+        .mentions()
+        .resolve(&state.ctx().await?, targets)
+        .await?)
 }
 
 /// The current label of each target, aligned with `targets`: `present`, `deleted` (its source no longer finds
@@ -59,7 +62,7 @@ mod tests {
     async fn persons_resolve_to_their_current_name() {
         let tmp = tempfile::tempdir().unwrap();
         let state = boot_quietly(tmp.path()).await.unwrap();
-        let contacts = ContactService::new(state.ctx());
+        let contacts = ContactService::new(state.ctx().await.unwrap());
         let create = async |input: serde_json::Value| {
             let input = serde_json::from_value(input).unwrap();
             contacts.person_create(input).await.unwrap().id
@@ -90,7 +93,7 @@ mod tests {
     async fn a_company_is_present_then_deleted() {
         let tmp = tempfile::tempdir().unwrap();
         let state = boot_quietly(tmp.path()).await.unwrap();
-        let contacts = ContactService::new(state.ctx());
+        let contacts = ContactService::new(state.ctx().await.unwrap());
         let input = serde_json::from_value(json!({ "name": "Acme" })).unwrap();
         let id = contacts.company_create(input).await.unwrap().id;
         let company = MentionTarget {

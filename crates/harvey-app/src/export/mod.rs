@@ -20,18 +20,23 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use harvey_core::Ctx;
 use harvey_core::backup::export::{ExportFormat, ExportService, ExportTarget};
-use harvey_db::ManagedDb;
+use harvey_core::{Clock, CoreError, Ctx};
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
+use tokio::sync::OwnedMutexGuard;
 
 pub use self::destination::{CloudProbe, SyncReason};
 use self::picker::Destination;
 pub use self::picker::{DestinationPicker, PanelRequest, PickFuture, Revealer};
 use self::target::{DiskTarget, SharedTarget};
+use crate::app_db::AppDb;
 use crate::error::AppError;
 use crate::events::ExportProgress;
+
+const IN_PROGRESS: CoreError = CoreError::Conflict {
+    key: "export.in_progress",
+};
 
 /// The shortest time between two progress events.
 const PROGRESS_PERIOD: Duration = Duration::from_millis(100);
@@ -51,9 +56,7 @@ pub enum ExportOutcome {
 /// What one export needs from the running app.
 #[derive(Debug)]
 pub struct Session<'a> {
-    pub ctx: Ctx,
-    /// Tells whether maintenance holds the database.
-    pub db: &'a ManagedDb,
+    pub db: &'a AppDb,
     pub app_version: &'a str,
 }
 
@@ -62,8 +65,8 @@ pub struct Exporter {
     picker: Arc<dyn DestinationPicker>,
     probe: Arc<dyn CloudProbe>,
     revealer: Arc<dyn Revealer>,
-    /// Held while a panel is open or an export runs.
-    busy: tokio::sync::Mutex<()>,
+    /// Held while a panel is open or an export runs, and by [`Exporter::hold`].
+    busy: Arc<tokio::sync::Mutex<()>>,
     memory: Mutex<Memory>,
 }
 
@@ -95,7 +98,7 @@ impl Exporter {
             picker: platform.clone(),
             probe: platform.clone(),
             revealer: platform,
-            busy: tokio::sync::Mutex::default(),
+            busy: Arc::default(),
             memory: Mutex::default(),
         }
     }
@@ -110,6 +113,20 @@ impl Exporter {
     #[cfg(any(not(target_os = "macos"), feature = "fake-platform"))]
     pub fn platform<R: Runtime>(_: &AppHandle<R>) -> Self {
         Self::new(fake::FakePlatform::from_env())
+    }
+
+    /// Keeps every export out for a restore (#65), until the result is dropped, and forgets the destination that waits for
+    /// a confirmation: what the user agreed to export is about to be replaced.
+    ///
+    /// # Errors
+    ///
+    /// `Conflict { key: "export.in_progress" }`: a panel is open or an export runs. Nothing changed.
+    pub fn hold(&self) -> Result<OwnedMutexGuard<()>, CoreError> {
+        let held = Arc::clone(&self.busy)
+            .try_lock_owned()
+            .map_err(|_| IN_PROGRESS)?;
+        self.memory().pending = None;
+        Ok(held)
     }
 
     /// Runs `export_all`. `emit` gets the progress: at once when the export starts, then at most every 100 ms.
@@ -131,10 +148,10 @@ impl Exporter {
     where
         E: FnMut(ExportProgress) + Send,
     {
-        let _busy = self
-            .busy
-            .try_lock()
-            .map_err(|_| AppError::conflict("export.in_progress"))?;
+        let _busy = self.busy.try_lock().map_err(|_| IN_PROGRESS)?;
+        // Refuses during maintenance: before the panel, and before a confirmation uses up its destination. Only the
+        // clock is kept, so that the panel holds no connection.
+        let clock = Arc::clone(session.db.ctx().await?.clock());
         // Used once by a confirmation, replaced by a new pick.
         let pending = self.memory().pending.take();
         let destination = if confirm {
@@ -142,8 +159,7 @@ impl Exporter {
                 .filter(|p| p.format == format)
                 .ok_or(AppError::conflict("export.nothing_to_confirm"))?
         } else {
-            refuse_maintenance(session.db).await?;
-            let Some((destination, warning)) = self.pick(&session.ctx, format).await? else {
+            let Some((destination, warning)) = self.pick(&*clock, format).await? else {
                 return Ok(ExportOutcome::Cancelled);
             };
             if let Some(reason) = warning {
@@ -152,9 +168,10 @@ impl Exporter {
             }
             destination
         };
-        // The panel or the warning may have been open for long.
-        refuse_maintenance(session.db).await?;
-        self.write(session, destination, emit).await
+        // The panel may have been open for long: a restore may have run meanwhile, so this uses the database of now.
+        let ctx = session.db.ctx().await?;
+        self.write(ctx, session.app_version, destination, emit)
+            .await
     }
 
     /// Selects the last export of this session in the Finder.
@@ -188,10 +205,9 @@ impl Exporter {
     /// Opens the panel, then checks the picked folder. `None` when the user cancelled.
     async fn pick(
         &self,
-        ctx: &Ctx,
+        clock: &dyn Clock,
         format: ExportFormat,
     ) -> Result<Option<(Destination, Option<SyncReason>)>, AppError> {
-        let clock = ctx.clock();
         let request = PanelRequest::new(format, clock.now(), &clock.time_zone());
         let default_name = request.name.clone();
         let Some(picked) = self.picker.pick(request).await? else {
@@ -227,7 +243,8 @@ impl Exporter {
 
     async fn write<E>(
         &self,
-        session: Session<'_>,
+        ctx: Ctx,
+        app_version: &str,
         destination: Destination,
         mut emit: E,
     ) -> Result<ExportOutcome, AppError>
@@ -238,8 +255,8 @@ impl Exporter {
         let target = SharedTarget::new(DiskTarget::new(destination));
         self.memory().running = Some(target.clone());
         let mut throttle = Throttle::default();
-        let summary = ExportService::new(session.ctx)
-            .export_all(format, session.app_version, target.clone(), |progress| {
+        let summary = ExportService::new(ctx)
+            .export_all(format, app_version, target.clone(), |progress| {
                 if throttle.admits(Instant::now()) {
                     emit(progress.into());
                 }
@@ -272,11 +289,6 @@ impl Throttle {
         }
         admitted
     }
-}
-
-async fn refuse_maintenance(db: &ManagedDb) -> Result<(), AppError> {
-    let checked = db.check().await;
-    checked.map(drop).map_err(|e| AppError::from_startup(&e))
 }
 
 fn not_writable() -> AppError {

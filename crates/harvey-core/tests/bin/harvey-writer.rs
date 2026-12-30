@@ -8,30 +8,36 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use harvey_core::backup::restore::{
+    AlwaysLocal, Paused, RestoreFuture, RestoreHook, RestoreHost, RestoreParts, RestoreRegistry,
+    RestoreService, RestoreSource,
+};
+use harvey_core::backup::{BackupRunner, BackupService, FakeKeyStore, FakePlatform};
 use harvey_core::migrate::{HookFuture, MigrationHooks, MigrationOutcome, NoopHooks, run_with};
+use harvey_core::settings::{MemoryDeviceStore, REGISTRY, SettingsService};
 use harvey_core::{
     Actor, Change, Clock, CoreError, Ctx, Id, SEEDED_USER_ID, Source, SystemClock, UtcInstant,
 };
 use harvey_db::{
-    DataDir, Db, DbConfig, DbError, Generation, MaintenanceGuard, MaintenanceHooks, MaintenanceOp,
-    ManagedDb, OpenRole,
+    DataDir, Db, DbConfig, DbError, Generation, LocalDir, MaintenanceHooks, ManagedDb, OpenRole,
 };
 use serde_json::json;
-use sqlx::Row as _;
+use sqlx::{Row as _, SqliteConnection};
 
 #[path = "../concurrency/protocol.rs"]
 mod protocol;
 
-use protocol::{IN_TX_FILE, Outcome, ReadHold, Snapshot, Summary};
+use protocol::{IN_TX_FILE, Outcome, ReadHold, SAFETY_DB_FILE, Snapshot, Summary};
 
 const USAGE: &str = "usage: harvey-writer --data-dir <dir> --scenario <mode> [--role app|mcp|widget] \
 [--schema-version <n>] [--ops <n>] [--duration-ms <ms>] [--rate <ops/s>] [--burst <k>] [--seed <u64>] \
-[--writer-id <text>] [--go-file <path>] [--hold-ms <ms>] [--delay-ms <ms>]";
+[--writer-id <text>] [--go-file <path>] [--stop-file <path>] [--hold-ms <ms>] [--delay-ms <ms>] [--gap-ms <ms>]";
 
 /// Sleep after a `Maintenance` refusal before trying the same `seq` again.
 const MAINTENANCE_BACKOFF: Duration = Duration::from_millis(20);
@@ -44,7 +50,7 @@ enum Mode {
     Write,
     ReadHold,
     MaintainMigrate,
-    MaintainRewrite,
+    Restore,
     Crash,
 }
 
@@ -55,7 +61,7 @@ impl Mode {
             "write" => Some(Self::Write),
             "read-hold" => Some(Self::ReadHold),
             "maintain-migrate" => Some(Self::MaintainMigrate),
-            "maintain-rewrite" => Some(Self::MaintainRewrite),
+            "restore" => Some(Self::Restore),
             "crash" => Some(Self::Crash),
             _ => None,
         }
@@ -80,8 +86,10 @@ struct Args {
     seed: u64,
     writer_id: String,
     go_file: Option<PathBuf>,
+    stop_file: Option<PathBuf>,
     hold: Duration,
     delay: Duration,
+    gap: Duration,
 }
 
 impl Args {
@@ -108,7 +116,7 @@ impl Args {
 
 /// Hand-rolled: every flag takes one value; an unknown flag, a missing value or a bad number is a usage error.
 fn parse_args(mut raw: impl Iterator<Item = String>) -> Result<Args, String> {
-    const FLAGS: [&str; 13] = [
+    const FLAGS: [&str; 15] = [
         "--data-dir",
         "--scenario",
         "--role",
@@ -122,6 +130,8 @@ fn parse_args(mut raw: impl Iterator<Item = String>) -> Result<Args, String> {
         "--go-file",
         "--hold-ms",
         "--delay-ms",
+        "--stop-file",
+        "--gap-ms",
     ];
     let mut map = BTreeMap::new();
     while let Some(flag) = raw.next() {
@@ -164,8 +174,10 @@ fn parse_args(mut raw: impl Iterator<Item = String>) -> Result<Args, String> {
         seed: num("--seed")?.unwrap_or(1),
         writer_id: text("--writer-id").unwrap_or_else(|| role.as_str().to_owned()),
         go_file: text("--go-file").map(PathBuf::from),
+        stop_file: text("--stop-file").map(PathBuf::from),
         hold: ms("--hold-ms")?.unwrap_or_default(),
         delay: ms("--delay-ms")?.unwrap_or_default(),
+        gap: ms("--gap-ms")?.unwrap_or_default(),
     })
 }
 
@@ -220,7 +232,7 @@ async fn run(args: &Args, summary: &mut Summary) -> Result<(), String> {
     let started = Instant::now();
     let result = match (args.mode, &managed) {
         (Mode::Setup | Mode::MaintainMigrate, _) => migrate(args, &data_dir, &clock, summary).await,
-        (Mode::MaintainRewrite, _) => maintain_rewrite(args, &data_dir, &clock, summary).await,
+        (Mode::Restore, _) => restore(args, &data_dir, &clock, summary).await,
         (Mode::Write, Some(m)) => {
             write_loop(args, m, &clock, summary).await;
             Ok(())
@@ -297,7 +309,7 @@ async fn migrate(
         summary.saw(g);
     }
     let hooks = HoldHooks {
-        inner: MaintenanceHooks::new(data_dir, &db, Arc::clone(clock), &NoopHooks),
+        inner: MaintenanceHooks::new(&db, Arc::clone(clock), &NoopHooks),
         hold: args.hold,
     };
     let outcome = run_with(&db, &hooks, &protocol::up_to(args.schema_version)).await;
@@ -340,47 +352,120 @@ impl MigrationHooks for HoldHooks<'_> {
     }
 }
 
-/// `maintain-rewrite`: under a `Restore` guard, one transaction copies `concurrency_item` to a scratch table, deletes
-/// every row and inserts them back unchanged (the stand-in for #65's online-backup copy); then holds `--hold-ms` and
-/// finishes (generation + 1). `committed` = the rows rewritten.
-async fn maintain_rewrite(
+/// `restore`: the real restore engine, while the other processes write. A backup of the live database; `--gap-ms`
+/// later, its prepare and its commit, which holds the lock `--hold-ms` between the safety copy and the copy into the
+/// live database (generation + 1). Leaves the safety copy, decrypted, in [`SAFETY_DB_FILE`].
+async fn restore(
     args: &Args,
     data_dir: &DataDir,
     clock: &Arc<dyn Clock>,
     summary: &mut Summary,
 ) -> Result<(), String> {
+    let actor = args.actor();
+    let settings = SettingsService::new(&REGISTRY, Arc::new(MemoryDeviceStore::new()));
+    let backup = BackupService::new(
+        data_dir.clone(),
+        Arc::new(FakeKeyStore::new()),
+        Arc::new(settings),
+        Arc::clone(clock),
+        "0.1.0",
+    );
+    let mut registry = RestoreRegistry::default();
+    registry.register_hook(Arc::new(Hold(args.hold)));
+    // No folder is set: it only stands for the list, which this scenario does not use.
+    let local_dir = LocalDir::from_path(data_dir.dir().join("local")).map_err(|e| e.to_string())?;
+    let platform = Arc::new(FakePlatform::new());
+    let runner = BackupRunner::new(backup.clone(), platform, local_dir, |_| {});
+    let service = RestoreService::new(RestoreParts {
+        config: DbConfig::new(data_dir.clone(), args.open_role()),
+        backup: backup.clone(),
+        clock: Arc::clone(clock),
+        host: Arc::new(Host),
+        locator: Arc::new(runner),
+        cloud: Arc::new(AlwaysLocal),
+        registry,
+    });
+
     let db = open_app(data_dir, args.schema_version).await?;
-    let guard = MaintenanceGuard::acquire(data_dir, &db, MaintenanceOp::Restore, Arc::clone(clock))
+    if let Some(g) = generation(&db).await {
+        summary.saw(g);
+    }
+    let made = backup
+        .snapshot_encrypted(actor, &db)
         .await
-        .map_err(|e| format!("acquire: {e}"))?;
-    summary.saw(guard.generation_before());
-    let rewritten = harvey_db::write(&db, |c| {
-        Box::pin(async move {
-            for sql in [
-                "CREATE TEMP TABLE concurrency_scratch AS SELECT * FROM concurrency_item",
-                "DELETE FROM concurrency_item",
-                "INSERT INTO concurrency_item SELECT * FROM concurrency_scratch",
-            ] {
-                sqlx::query(sql).execute(&mut *c).await?;
-            }
-            let n: i64 = sqlx::query_scalar("SELECT count(*) FROM concurrency_scratch")
-                .fetch_one(&mut *c)
-                .await?;
-            sqlx::query("DROP TABLE concurrency_scratch")
-                .execute(&mut *c)
-                .await?;
-            Ok::<_, DbError>(n)
-        })
-    })
-    .await;
-    tokio::time::sleep(args.hold).await;
-    // Finish on success and on error, so the row is never left non-idle.
-    let after = guard.finish().await.map_err(|e| format!("finish: {e}"))?;
-    let rewritten = rewritten.map_err(|e| format!("rewrite: {e}"))?;
-    summary.committed = u64::try_from(rewritten).unwrap_or_default();
-    summary.saw(after);
+        .map_err(|e| format!("backup: {e}"))?;
+    tokio::time::sleep(args.gap).await;
+    let pick = service
+        .begin_pick(actor)
+        .map_err(|e| format!("pick: {e}"))?;
+    let token = pick.picked(made.path().to_owned());
+    let preview = service
+        .prepare(actor, RestoreSource::Picked { token }, |_| {})
+        .await
+        .map_err(|e| format!("prepare: {e}"))?;
+    summary.committed = preview
+        .record_counts
+        .iter()
+        .find(|r| r.table == "concurrency_item")
+        .map_or(0, |r| u64::from(r.count));
+    service
+        .commit(actor, &preview.prepared_id.to_string())
+        .await
+        .map_err(|e| format!("commit: {e}"))?;
+    if let Some(g) = generation(&db).await {
+        summary.saw(g);
+    }
     db.close().await;
+
+    let mut copies =
+        std::fs::read_dir(data_dir.snapshots_dir()).map_err(|e| format!("snapshots: {e}"))?;
+    let (Some(Ok(copy)), None) = (copies.next(), copies.next()) else {
+        return Err("not exactly one safety copy".to_owned());
+    };
+    let copy = File::open(copy.path()).map_err(|e| format!("safety copy: {e}"))?;
+    let plain = backup
+        .open_backup(actor, copy, None)
+        .await
+        .map_err(|e| format!("open safety copy: {e}"))?;
+    std::fs::copy(plain.path(), args.data_dir.join(SAFETY_DB_FILE))
+        .map_err(|e| format!("keep safety copy: {e}"))?;
     Ok(())
+}
+
+/// Keeps the maintenance going at the point where a write that slipped through would be lost: after the safety copy,
+/// before the copy into the live database.
+struct Hold(Duration);
+
+impl RestoreHook for Hold {
+    fn name(&self) -> &'static str {
+        "hold"
+    }
+
+    fn before_copy<'a>(
+        &'a self,
+        _: &'a mut SqliteConnection,
+        _: &'a mut SqliteConnection,
+    ) -> RestoreFuture<'a, ()> {
+        Box::pin(async {
+            tokio::time::sleep(self.0).await;
+            Ok(())
+        })
+    }
+}
+
+/// The restoring process has no pool, feed nor window of its own.
+struct Host;
+
+impl RestoreHost for Host {
+    fn pause(&self) -> RestoreFuture<'_, Paused> {
+        Box::pin(async { Ok(Box::new(()) as Paused) })
+    }
+
+    fn close_pools(&self) -> RestoreFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn maintenance_changed(&self, _: bool) {}
 }
 
 /// A plain app-role `Db` (the holder side works on one, not on a `ManagedDb`).
@@ -411,8 +496,8 @@ async fn generation(db: &Db) -> Option<Generation> {
     .map(Generation)
 }
 
-/// The writer loop: until `--ops` transactions committed or `--duration-ms` elapsed (whichever comes first; neither
-/// given = one transaction) of `--burst` rows each. `seq` advances only on a commit.
+/// The writer loop: until `--ops` transactions committed, `--duration-ms` elapsed or `--stop-file` exists (whichever
+/// comes first; neither of the first two given = one transaction) of `--burst` rows each. `seq` advances only on a commit.
 async fn write_loop(
     args: &Args,
     managed: &ManagedDb,
@@ -427,7 +512,10 @@ async fn write_loop(
     };
     let mut done = 0u64;
     loop {
-        if ops.is_some_and(|n| done >= n) || args.duration.is_some_and(|d| started.elapsed() >= d) {
+        if ops.is_some_and(|n| done >= n)
+            || args.duration.is_some_and(|d| started.elapsed() >= d)
+            || args.stop_file.as_ref().is_some_and(|f| f.exists())
+        {
             return;
         }
         if args.rate > 0 {

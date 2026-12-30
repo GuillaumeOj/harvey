@@ -17,7 +17,8 @@ use jiff::SignedDuration;
 use jiff::tz::TimeZone;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use super::error::{folder_refused, snapshot_failure};
+use super::error::{IN_PROGRESS, NOT_FOUND, folder_refused, snapshot_failure};
+use super::restore::{BackupLocator, RestoreFuture};
 use super::scheduler::{BackupHistory, BackupScheduler};
 use super::service::{BackupService, RESOURCE, blocking, task_failed};
 use super::types::{
@@ -32,10 +33,6 @@ const NOT_SET: CoreError = CoreError::Validation {
     key: "backup.folder_not_set",
 };
 
-const IN_PROGRESS: CoreError = CoreError::Conflict {
-    key: "backup.in_progress",
-};
-
 /// Backs up to the user's folder: when it is due, on quit, and on demand. Cloning it shares the same runner; the app
 /// needs one.
 ///
@@ -47,7 +44,8 @@ const IN_PROGRESS: CoreError = CoreError::Conflict {
 /// Known limit: a write has no timeout. If a network volume stops answering in the middle of one, that attempt goes on
 /// until macOS gives up on the volume or the app ends. Meanwhile `back_up_now` is a conflict, nothing else runs, and the
 /// status says that the folder is unreachable. A second writer beside a blocked one would be worse. The blocked thread
-/// does not hold up the end of the process.
+/// does not hold up the end of the process, nor a restore: a commit and an attempt exclude each other only while the
+/// attempt reads the live database.
 #[derive(Clone)]
 pub struct BackupRunner(Arc<Inner>);
 
@@ -107,17 +105,21 @@ impl BackupRunner {
     ///
     /// # Errors
     ///
-    /// `Maintenance` during a restore or a migration: nothing is attempted or logged. `Storage` when the folder setting
-    /// cannot be read.
+    /// `Maintenance` during a restore or a migration: nothing is attempted or logged, and the launch backup is still to
+    /// come. `Storage` when the folder setting cannot be read.
     pub async fn run_due(&self, ctx: &Ctx) -> Result<Option<BackupOutcome>, CoreError> {
         ctx.actor().require_app(RESOURCE)?;
         let inner = &self.0;
-        // Both before the scheduler, which decides about the launch once. A database that cannot say is backed up all
-        // the same (see `back_up`).
-        if let Ok((MaintenanceStatus::Held(_), _)) = maintenance(ctx).await {
-            return Err(CoreError::Maintenance);
-        }
-        let interval = inner.interval(ctx).await?;
+        // Before the scheduler, which decides about the launch once. A database that cannot say is backed up all the
+        // same (see `back_up`).
+        let (state, interval) = {
+            let _reading = inner.service.try_read_live_db()?;
+            let state = maintenance(ctx).await;
+            if let Ok((MaintenanceStatus::Held(_), _)) = state {
+                return Err(CoreError::Maintenance);
+            }
+            (state, inner.interval(ctx).await?)
+        };
         let folder = inner.folder().await?;
         let history = history(inner.log().entries());
         let due = inner
@@ -129,7 +131,8 @@ impl BackupRunner {
         let Ok(slot) = Arc::clone(&inner.slot).try_acquire_owned() else {
             return Ok(None);
         };
-        Ok(Some(self.attempt(ctx, trigger, folder, slot).await))
+        let outcome = self.attempt(ctx, trigger, folder, slot, state).await;
+        Ok(Some(outcome))
     }
 
     /// Makes a backup now, even if nothing changed. An attempt that failed is an outcome, not an error.
@@ -137,18 +140,24 @@ impl BackupRunner {
     /// # Errors
     ///
     /// Nothing was attempted: `Validation { field: "folder", key: "backup.folder_not_set" }`;
-    /// `Conflict { key: "backup.in_progress" }`; `Storage`.
+    /// `Conflict { key: "backup.in_progress" }`; `Maintenance` during the commit of a restore; `Storage`.
     pub async fn back_up_now(&self, ctx: &Ctx) -> Result<BackupOutcome, CoreError> {
         ctx.actor().require_app(RESOURCE)?;
         let folder = self.0.folder().await?.ok_or(NOT_SET)?;
         let slot = Arc::clone(&self.0.slot)
             .try_acquire_owned()
             .map_err(|_| IN_PROGRESS)?;
-        Ok(self.attempt(ctx, BackupTrigger::Manual, folder, slot).await)
+        let state = {
+            let _reading = self.0.service.try_read_live_db()?;
+            maintenance(ctx).await
+        };
+        Ok(self
+            .attempt(ctx, BackupTrigger::Manual, folder, slot, state)
+            .await)
     }
 
-    /// The backup of the on-quit hook: waits for the running attempt, then backs up what changed since. The caller sets
-    /// the limit, by dropping the future. `None` when no folder is set.
+    /// The backup of the on-quit hook: waits for the running attempt and for the commit of a restore, then backs up what
+    /// changed since. The caller sets the limit, by dropping the future. `None` when no folder is set.
     ///
     /// # Errors
     ///
@@ -162,8 +171,13 @@ impl BackupRunner {
         let Some(folder) = self.0.folder().await? else {
             return Ok(None);
         };
+        let state = {
+            let _reading = self.0.service.read_live_db().await;
+            maintenance(ctx).await
+        };
         Ok(Some(
-            self.attempt(ctx, BackupTrigger::Quit, folder, slot).await,
+            self.attempt(ctx, BackupTrigger::Quit, folder, slot, state)
+                .await,
         ))
     }
 
@@ -291,13 +305,7 @@ impl BackupRunner {
         let Some(folder) = inner.folder().await? else {
             return Ok(Vec::new());
         };
-        let place = inner.place();
-        let listed = inner
-            .probe_for(&folder)
-            .run(move || place.resolve(&folder)?.list())
-            .await
-            .unwrap_or(Err(DestinationError::FolderUnreachable))
-            .map_err(folder_refused)?;
+        let listed = inner.ask(folder, |found| found.list()).await?;
 
         let time_zone = inner.service.clock().time_zone();
         let log = inner.log();
@@ -310,18 +318,33 @@ impl BackupRunner {
         Ok(files)
     }
 
+    /// The file of the listed backup `id`, looked for in the folder as [`list`](Self::list) does.
+    async fn find(&self, id: &str) -> Result<PathBuf, CoreError> {
+        let name = BackupFile::parse_id(id)?;
+        let folder = self.0.folder().await?.ok_or(NOT_FOUND)?;
+        let found = self.0.ask(folder, move |found| found.find(&name)).await?;
+        found.ok_or(NOT_FOUND)
+    }
+
     async fn attempt(
         &self,
         ctx: &Ctx,
         trigger: BackupTrigger,
         folder: BackupFolder,
         slot: OwnedSemaphorePermit,
+        state: MaintenanceState,
     ) -> BackupOutcome {
         let inner = Arc::clone(&self.0);
-        tokio::spawn(inner.attempt(ctx.clone(), trigger, folder, slot))
+        tokio::spawn(inner.attempt(ctx.clone(), trigger, folder, slot, state))
             .await
             .unwrap_or(LoggedOutcome::Failed(BackupFailure::Unexpected))
             .into()
+    }
+}
+
+impl BackupLocator for BackupRunner {
+    fn locate<'a>(&'a self, id: &'a str) -> RestoreFuture<'a, PathBuf> {
+        Box::pin(self.find(id))
     }
 }
 
@@ -342,6 +365,7 @@ impl Inner {
         trigger: BackupTrigger,
         folder: BackupFolder,
         slot: OwnedSemaphorePermit,
+        state: MaintenanceState,
     ) -> LoggedOutcome {
         let started = Instant::now();
         let open = self.log().start(trigger, self.service.now());
@@ -350,7 +374,9 @@ impl Inner {
             let inner = Arc::clone(&self);
             async move {
                 let mut facts = Facts::default();
-                let result = inner.back_up(&ctx, trigger, folder, &mut facts).await;
+                let result = inner
+                    .back_up(&ctx, trigger, folder, state, &mut facts)
+                    .await;
                 (result, facts)
             }
         });
@@ -377,10 +403,12 @@ impl Inner {
         ctx: &Ctx,
         trigger: BackupTrigger,
         folder: BackupFolder,
+        state: MaintenanceState,
         facts: &mut Facts,
     ) -> Result<LoggedOutcome, BackupFailure> {
-        // Before the snapshot: a restore in between must look like a change to the next attempt.
-        match maintenance(ctx).await {
+        // Read before the snapshot: a restore in between must look like a change to the next attempt. None is held up
+        // meanwhile: the folder may take long to answer, and its write may never end.
+        match state {
             Ok((MaintenanceStatus::Idle, generation)) => facts.generation = Some(generation),
             Ok((MaintenanceStatus::Held(_), _)) => return Err(BackupFailure::SnapshotFailed),
             // A damaged database is backed up all the same, if it can be copied.
@@ -413,6 +441,20 @@ impl Inner {
             tokio::task::spawn_blocking(move || destination.write(&backup, &time_zone)).await;
         facts.file = Some(written.map_err(|_| BackupFailure::Unexpected)??);
         Ok(LoggedOutcome::Ok)
+    }
+
+    /// What `question` finds in the folder, for a screen that waits: no answer within 5 s is an unreachable folder.
+    async fn ask<T: Send + 'static>(
+        &self,
+        folder: BackupFolder,
+        question: impl FnOnce(Destination) -> Result<T, DestinationError> + Send + 'static,
+    ) -> Result<T, CoreError> {
+        let place = self.place();
+        self.probe_for(&folder)
+            .run(move || question(place.resolve(&folder)?))
+            .await
+            .unwrap_or(Err(DestinationError::FolderUnreachable))
+            .map_err(folder_refused)
     }
 
     /// The folder and its backups. A new bookmark is stored when the folder has moved.
@@ -606,8 +648,11 @@ impl Place {
     }
 }
 
-/// What runs on the database, and its generation.
-async fn maintenance(ctx: &Ctx) -> Result<(MaintenanceStatus, i64), CoreError> {
+/// What runs on the database, and its generation. An error: the database cannot say.
+type MaintenanceState = Result<(MaintenanceStatus, i64), CoreError>;
+
+/// Before an attempt, read it under the guard of [`BackupService::read_live_db`]: a commit is then not halfway.
+async fn maintenance(ctx: &Ctx) -> MaintenanceState {
     ctx.read(|conn| {
         Box::pin(async move {
             let (status, generation) = read_state(conn).await?;

@@ -11,11 +11,14 @@ mod export;
 mod firm_profile;
 mod links;
 mod login_item;
+#[cfg(test)]
+mod maintenance_tests;
 mod mention;
 mod names;
 mod onboarding;
 mod person;
 mod reference;
+mod restore;
 mod rich_text;
 mod settings;
 mod settings_window;
@@ -86,6 +89,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 person::person_delete,
                 backup::backup_recovery_key_export,
                 backup::backup_recovery_key_confirm_saved,
+                restore::backup_restore_pick_file,
+                restore::backup_restore_prepare,
+                restore::backup_restore_commit,
+                restore::backup_restore_cancel,
+                restore::backup_recovery_key_import,
                 export::export_all,
                 export::export_reveal,
                 company::company_list,
@@ -106,6 +114,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 crate::events::MaintenanceChanged,
                 crate::events::SettingsNavigate,
                 crate::events::ExportProgress,
+                crate::events::BackupRestoreProgress,
                 crate::quit::QuitRequested,
                 crate::focus_fullscreen::FocusFullscreenChanged,
                 crate::navigator::NavigationRequested,
@@ -402,6 +411,28 @@ mod tests {
             "kind: \"displayed\"",
             "kind: \"saved\"",
             "kind: \"cancelled\"",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_restore_commands_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "backupRestorePickFile: (",
+            "backupRestorePrepare: (source: RestoreSource",
+            "backupRestoreCommit: (preparedId: string",
+            "backupRestoreCancel: (",
+            "backupRecoveryKeyImport: (text: string",
+            "export type PickedBackup = ",
+            "export type RestoreSource = ",
+            "export type RestorePreview = ",
+            "export type RestoreWarning = ",
+            "export type RecoveryKeyImport = ",
+            "\"download\"",
+            "\"migrate\"",
+            "(\"backup-restore-progress\")",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

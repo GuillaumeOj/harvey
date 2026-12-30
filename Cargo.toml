@@ -36,6 +36,8 @@ swift-rs = { version = "=1.0.9", default-features = false, features = ["build"] 
 uniffi = { version = "=0.33.0" }
 sqlx = { version = "=0.9.1", default-features = false, features = ["sqlite-bundled", "runtime-tokio"] }
 thiserror = { version = "=2.0.21" }
+# The spike of harvey-ffi (`spike-sync`), and harvey-db's feature `restore` (SQLite backup API). One `libsqlite3-sys` in
+# the lockfile: bump it together with sqlx.
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
 libc = { version = "=0.2.191" }
 tempfile = { version = "=3.27.0" }

@@ -16,7 +16,10 @@ use crate::startup::Startup;
 #[specta::specta]
 pub async fn firm_profile_get(startup: State<'_, Startup>) -> Result<FirmProfile, AppError> {
     let state = startup.services().await?;
-    Ok(state.settings().firm_profile_get(&state.ctx()).await?)
+    Ok(state
+        .settings()
+        .firm_profile_get(&state.ctx().await?)
+        .await?)
 }
 
 /// Applies `patch` if `expected_updated_at` is the stored version; returns the profile.
@@ -30,6 +33,6 @@ pub async fn firm_profile_update(
     let state = startup.services().await?;
     Ok(state
         .settings()
-        .firm_profile_update(&state.ctx(), &patch, expected_updated_at)
+        .firm_profile_update(&state.ctx().await?, &patch, expected_updated_at)
         .await?)
 }

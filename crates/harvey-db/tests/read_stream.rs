@@ -98,7 +98,7 @@ async fn an_error_before_the_snapshot_that_is_not_busy_is_returned_at_once() {
     let db = one_reader(tmp.path()).await;
     db.close().await;
     let e = read_stream(&db, |c| Box::pin(count(c))).await.unwrap_err();
-    assert_eq!(e, DbError::Other("db.pool_closed"));
+    assert_eq!(e, DbError::PoolClosed);
 }
 
 #[tokio::test]

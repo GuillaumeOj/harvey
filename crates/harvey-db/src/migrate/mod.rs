@@ -34,7 +34,7 @@ pub trait MigrationHooks: Send + Sync {
     fn release_maintenance(&self) -> HookFuture<'_>;
 }
 
-/// Hooks that do nothing: until #35 and #64 land, and for the development database.
+/// Hooks that do nothing: for the tests, the development database, and as the snapshot of `MaintenanceHooks` until #64.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoopHooks;
 

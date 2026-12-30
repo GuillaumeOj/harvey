@@ -90,9 +90,10 @@ Exceptions to the conventions: the key is an integer, and `at` / `user_id` repla
 Indexes: `ix_change_log_entity_entity_id_id (entity, entity_id, id)`, `ix_change_log_at (at)`,
 `ix_change_log_source_id (source, id)`.
 
-> **`id` can go down after a restore.** `AUTOINCREMENT` keeps its counter in `sqlite_sequence`, which a restore
-> brings back with the rest of the file. A consumer that remembers "the last id I saw" (#36, #65) must handle a
-> maximum that is lower than its own.
+> **`max(id)` can go down after a restore, but an id is never used twice.** A restore brings back the rows of the backup,
+> and raises the `AUTOINCREMENT` counter (`sqlite_sequence`) to the live one if that was higher
+> ([Restore copy](database.md#restore-copy)). A consumer that remembers "the last id I saw" (the change feed, #36) must
+> handle a maximum that is lower than its own.
 
 ### `maintenance`
 

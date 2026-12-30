@@ -2,14 +2,17 @@
 //! attempt with its log line, are [`BackupRunner`]'s.
 
 use std::future::Future;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use harvey_core::Ctx;
 use harvey_core::backup::{BackupOutcome, BackupRunner};
-use harvey_core::{CoreError, Ctx};
 use tokio::time::{Instant, MissedTickBehavior, interval_at};
 
+use crate::app_db::AppDb;
 use crate::error::AppError;
 use crate::on_quit::OnQuitHooks;
+use crate::startup::AppState;
 
 /// Before the first question: the launch backup is due 30 s after the start of the app.
 const FIRST_CHECK: Duration = Duration::from_secs(30);
@@ -20,31 +23,71 @@ const PERIOD: Duration = Duration::from_secs(60);
 /// What the backup may take of the time that the on-quit hooks have together.
 const ON_QUIT_LIMIT: Duration = Duration::from_secs(8);
 
-/// Makes the launch and the interval backups. Never returns: spawn it once, after startup succeeded.
-pub async fn run(runner: BackupRunner, ctx: Ctx) {
-    every_minute(|| {
-        let (runner, ctx) = (runner.clone(), ctx.clone());
-        async move { runner.run_due(&ctx).await }
-    })
-    .await;
+/// The backups that the app makes by itself. Clones share the same one.
+#[derive(Debug, Clone)]
+pub struct BackupSchedule {
+    runner: BackupRunner,
+    db: Arc<AppDb>,
+    /// For a database that no longer answers: it is backed up all the same, if it can be copied.
+    last_ctx: Arc<Mutex<Option<Ctx>>>,
 }
 
-/// Registers the backup of the on-quit hooks. It waits for the attempt that is running, if any.
-pub fn register_on_quit(hooks: &OnQuitHooks, runner: BackupRunner, ctx: Ctx) {
-    hooks.register("backup", ON_QUIT_LIMIT, move || {
-        let (runner, ctx) = (runner.clone(), ctx.clone());
-        async move {
-            if let Err(e) = runner.back_up_on_quit(&ctx).await {
-                tracing::warn!(kind = %AppError::from(e), "no backup on quit");
-            }
+impl BackupSchedule {
+    /// Nothing starts before [`run`](Self::run).
+    pub fn new(state: &AppState) -> Self {
+        Self {
+            runner: state.backup_runner().clone(),
+            db: Arc::clone(state.db()),
+            last_ctx: Arc::default(),
         }
-    });
+    }
+
+    /// Makes the launch and the interval backups. Never returns: spawn it once, after startup succeeded.
+    pub async fn run(self) {
+        every_minute(|| {
+            let schedule = self.clone();
+            async move { schedule.check().await }
+        })
+        .await;
+    }
+
+    /// Registers the backup of the on-quit hooks. It waits for the attempt that is running, if any.
+    pub fn register_on_quit(&self, hooks: &OnQuitHooks) {
+        let schedule = self.clone();
+        hooks.register("backup", ON_QUIT_LIMIT, move || {
+            let schedule = schedule.clone();
+            async move {
+                if let Err(kind) = schedule.back_up_on_quit().await {
+                    tracing::warn!(%kind, "no backup on quit");
+                }
+            }
+        });
+    }
+
+    pub(crate) async fn check(&self) -> Result<Option<BackupOutcome>, AppError> {
+        Ok(self.runner.run_due(&self.ctx().await?).await?)
+    }
+
+    async fn back_up_on_quit(&self) -> Result<Option<BackupOutcome>, AppError> {
+        Ok(self.runner.back_up_on_quit(&self.ctx().await?).await?)
+    }
+
+    /// A new one each time: a restore closes the connections of the one before.
+    async fn ctx(&self) -> Result<Ctx, AppError> {
+        let current = self.db.ctx().await;
+        let mut last = self.last_ctx.lock().unwrap_or_else(PoisonError::into_inner);
+        match current {
+            Ok(ctx) => Ok(last.insert(ctx).clone()),
+            Err(AppError::Maintenance) => Err(AppError::Maintenance),
+            Err(kind) => last.clone().ok_or(kind),
+        }
+    }
 }
 
 async fn every_minute<F, Fut>(make_due: F)
 where
     F: Fn() -> Fut,
-    Fut: Future<Output = Result<Option<BackupOutcome>, CoreError>> + Send + 'static,
+    Fut: Future<Output = Result<Option<BackupOutcome>, AppError>> + Send + 'static,
 {
     let mut checks = interval_at(Instant::now() + FIRST_CHECK, PERIOD);
     // An attempt may take longer than a minute.
@@ -54,9 +97,7 @@ where
         // Its own task: a panic stays in it.
         match tokio::spawn(make_due()).await {
             Ok(Ok(_)) => {}
-            Ok(Err(e)) => {
-                tracing::warn!(kind = %AppError::from(e), "backup schedule not checked");
-            }
+            Ok(Err(kind)) => tracing::warn!(%kind, "backup schedule not checked"),
             Err(_) => tracing::error!("backup check panicked"),
         }
     }
@@ -66,17 +107,18 @@ where
 mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::mpsc::Sender;
-    use std::sync::{Arc, Mutex};
 
     use harvey_core::backup::{BackupHistory, BackupScheduler, BackupTrigger, FakePlatform};
     use harvey_core::{Actor, Clock, FakeClock};
     use jiff::SignedDuration;
+    use sqlx::sqlite::SqliteConnectOptions;
+    use sqlx::{ConnectOptions, Connection};
     use tempfile::TempDir;
 
     use super::*;
     use crate::quit::{QuitHold, Step};
-    use crate::startup::testing::{boot_in, fake_platform};
-    use crate::startup::{AppState, Platform};
+    use crate::startup::Platform;
+    use crate::startup::testing::{boot_in, data_dir, fake_platform};
 
     const FOUR_HOURS: SignedDuration = SignedDuration::from_hours(4);
 
@@ -103,7 +145,7 @@ mod tests {
             }
         }
 
-        async fn make_due(self) -> Result<Option<BackupOutcome>, CoreError> {
+        async fn make_due(self) -> Result<Option<BackupOutcome>, AppError> {
             let now = self.clock.now();
             let mut history = self.history.lock().unwrap();
             let due = self
@@ -165,7 +207,7 @@ mod tests {
             let n = count.fetch_add(1, Ordering::SeqCst);
             async move {
                 match n {
-                    0 => Err(CoreError::Storage),
+                    0 => Err(AppError::Storage),
                     1 => panic!("expected by the test"),
                     _ => Ok(None),
                 }
@@ -175,6 +217,31 @@ mod tests {
         assert_eq!(asked.load(Ordering::SeqCst), 4);
         assert!(!task.is_finished());
         task.abort();
+    }
+
+    /// Runs `sql` on the database of `root`, outside the app.
+    async fn sql(root: &TempDir, sql: &'static str) {
+        let options = SqliteConnectOptions::new().filename(data_dir(root.path()).database());
+        let mut conn = options.connect().await.unwrap();
+        sqlx::query(sql).execute(&mut conn).await.unwrap();
+        conn.close().await.unwrap();
+    }
+
+    /// A damaged database cannot say its generation: it is backed up all the same. Before the first good check, the next
+    /// one tries again.
+    #[tokio::test]
+    async fn a_database_that_stops_answering_is_still_backed_up() {
+        let app = App::quitting().await;
+        app.choose_folder().await;
+        let schedule = BackupSchedule::new(&app.state);
+        sql(&app.root, "ALTER TABLE maintenance RENAME TO damaged").await;
+        schedule.check().await.unwrap_err();
+        sql(&app.root, "ALTER TABLE damaged RENAME TO maintenance").await;
+        assert_eq!(schedule.check().await, Ok(None));
+        sql(&app.root, "ALTER TABLE maintenance RENAME TO damaged").await;
+        assert_eq!(schedule.check().await, Ok(None));
+        let outcome = schedule.back_up_on_quit().await;
+        assert_eq!(outcome, Ok(Some(BackupOutcome::Ok)));
     }
 
     /// A started app whose hook is registered, during its quit.
@@ -203,7 +270,7 @@ mod tests {
                 .await
                 .unwrap();
             let hooks = OnQuitHooks::default();
-            register_on_quit(&hooks, state.backup_runner().clone(), state.ctx());
+            BackupSchedule::new(&state).register_on_quit(&hooks);
             let hold = QuitHold::default();
             assert_eq!(hold.request(Vec::new()), Some(Step::RunHooks));
             Self {
@@ -226,7 +293,10 @@ mod tests {
         /// A manual backup in the middle of its write, until the sender is dropped.
         async fn hold_a_backup(&self) -> Sender<()> {
             let (is_entered, open) = self.platform.hold_next_write();
-            let (runner, ctx) = (self.state.backup_runner().clone(), self.state.ctx());
+            let (runner, ctx) = (
+                self.state.backup_runner().clone(),
+                self.state.ctx().await.unwrap(),
+            );
             tokio::spawn(async move { runner.back_up_now(&ctx).await });
             tokio::task::spawn_blocking(move || is_entered.recv().unwrap())
                 .await
