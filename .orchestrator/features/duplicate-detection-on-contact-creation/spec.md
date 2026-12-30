@@ -37,7 +37,7 @@ These settle something the issue leaves open, or differ from it.
    a sorted list of words, so the order and the field each word is in do not matter. Every word must be there: « Dupont »
    is not « Jean Dupont ».
 3. **Company**: a shared SIREN, whatever the name; **or** the same name and a shared email or phone. The name is folded,
-   hyphens and commas as spaces, dots removed (« S.A.S. » = « SAS »), then stripped of legal forms at both ends, never down to
+   hyphens, commas and parentheses as spaces (« Les Tilleuls (SAS) »), dots removed (« S.A.S. » = « SAS »), then stripped of legal forms at both ends, never down to
    nothing. The list of forms is one constant: SA, SAS, SASU, SARL, EURL, SCI, SNC, SCP, SCM, SCS, SCA, SELARL, SELAS,
    SELASU, SELURL, SELAFA, GIE, EI, EIRL. « Association » is not in it: it is usually part of the name.
 4. **SIREN**: that of the draft and the first 9 digits of its SIRET, against the stored SIREN and the first 9 digits of
