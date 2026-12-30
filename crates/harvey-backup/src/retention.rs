@@ -16,6 +16,8 @@ pub struct BackupMeta {
     /// This Mac's log knows the file as written and read back, and its size is still the logged one. `false` keeps the
     /// file for good: it may be another Mac's, or older than a lost log.
     pub verified: bool,
+    /// The log says that the live database was damaged when it was made: it may lack data.
+    pub doubtful: bool,
 }
 
 /// How far back the backups are kept. Any value is safe here; the ranges of the settings are the caller's to check.
@@ -47,6 +49,9 @@ pub struct PrunePlan {
 /// - it is the newest verified one of its local day, and that day is today or one of the `daily_days` before;
 /// - it is the newest verified one of its local month, and that month is this one or one of the `monthly_months` before.
 ///
+/// A doubtful backup never takes the place of a sound one: each day and each month has its newest sound one and its newest
+/// doubtful one.
+///
 /// Days and months are those of `time_zone`. Of two backups with the same date, the one with the greater name is the
 /// newer.
 #[must_use]
@@ -68,8 +73,8 @@ pub fn plan_prune(
         }
         let day = local_date_of(backup.created_at, time_zone);
         // Both, whatever the first one says: newest first, so the first one seen is the newest.
-        let is_newest_of_day = days_seen.insert(day);
-        let is_newest_of_month = months_seen.insert(month_number(day));
+        let is_newest_of_day = days_seen.insert((backup.doubtful, day));
+        let is_newest_of_month = months_seen.insert((backup.doubtful, month_number(day)));
 
         // Negative in the future.
         let age = now

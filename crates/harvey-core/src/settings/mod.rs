@@ -30,8 +30,8 @@ pub use registry::{
     WindowFrame, WindowState,
 };
 pub use service::SettingsService;
-#[cfg(feature = "backup")]
-pub(crate) use service::shared_get_valid_in;
 pub(crate) use service::{
     ensure_app, firm_profile_apply, firm_profile_in, shared_get_in, shared_set_in,
 };
+#[cfg(feature = "backup")]
+pub(crate) use service::{shared_get_valid_in, shared_replace_row_in, shared_valid_row_in};

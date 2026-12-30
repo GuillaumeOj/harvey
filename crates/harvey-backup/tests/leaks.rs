@@ -113,6 +113,7 @@ async fn nothing_secret_is_printed() {
         name: written.name.clone(),
         created_at: written.created_at,
         verified: true,
+        doubtful: false,
     };
     let policy = RetentionPolicy {
         all_hours: 48,

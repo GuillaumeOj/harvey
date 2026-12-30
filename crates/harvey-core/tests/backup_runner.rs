@@ -943,6 +943,20 @@ impl App {
             .set(plus(T0, SignedDuration::from_mins(minutes)));
     }
 
+    /// Damages the live database, checkpointed, so that `integrity_check` sees it and a copy does not carry it over: the
+    /// freelist count of its header. Returns what repairs it.
+    fn damage(&self) -> impl FnOnce() + use<> {
+        let database = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(self.fx.dir.database())
+            .unwrap();
+        let mut sound = [0; 4];
+        database.read_exact_at(&mut sound, 36).unwrap();
+        database.write_all_at(&7u32.to_be_bytes(), 36).unwrap();
+        move || database.write_all_at(&sound, 36).unwrap()
+    }
+
     /// Runs `step` once the next backup is written, before anything is deleted.
     fn once_written(&self, step: impl FnOnce() + Send + 'static) {
         *self.platform.after_next.lock().unwrap() = Some(Box::new(step));
@@ -1072,20 +1086,12 @@ async fn nothing_is_deleted_after_a_failed_or_a_skipped_attempt() {
 async fn nothing_is_deleted_while_the_live_database_is_damaged() {
     let app = App::prunable().await;
     app.sql("PRAGMA wal_checkpoint(TRUNCATE)").await;
-    // The header's freelist count: `integrity_check` sees it, a copy does not carry it over.
-    let database = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(app.fx.dir.database())
-        .unwrap();
-    let mut sound = [0; 4];
-    database.read_exact_at(&mut sound, 36).unwrap();
-    database.write_all_at(&7u32.to_be_bytes(), 36).unwrap();
+    let repair = app.damage();
     app.assert_not_pruned().await;
     let integrity = app.status().await.live_db_integrity;
     assert_eq!(integrity, LiveDbIntegrity::Failed);
 
-    database.write_all_at(&sound, 36).unwrap();
+    repair();
     app.assert_pruned().await;
     assert_eq!(app.status().await.live_db_integrity, LiveDbIntegrity::Ok);
 }
@@ -1222,4 +1228,29 @@ async fn a_last_good_backup_that_was_pruned_is_not_a_backup_any_more() {
     assert_eq!(next.back_up_on_quit(&app.ctx).await, Ok(Some(OK)));
     assert_eq!(next.back_up_on_quit(&app.ctx).await, Ok(Some(SKIPPED)));
     assert_eq!(app.files().len(), 2);
+}
+
+#[tokio::test]
+async fn a_backup_of_a_damaged_database_does_not_replace_the_sound_one_of_its_day() {
+    let app = App::with_folder().await;
+    app.fx.keep_the_least(&app.ctx).await;
+    for minutes in [0, 10] {
+        app.at(minutes);
+        assert_eq!(app.now().await, OK);
+    }
+    let sound = app.files();
+    app.sql("PRAGMA wal_checkpoint(TRUNCATE)").await;
+    let repaired = app.damage();
+    app.at(20);
+    assert_eq!(app.now().await, OK);
+    repaired();
+    let before = app.files();
+
+    app.at(NEXT);
+    assert_eq!(app.now().await, OK);
+    // The older sound one only: the newer is still the sound one of that day, the last is its doubtful one.
+    assert_eq!(app.pruned_entries(), 1);
+    let after = app.files();
+    assert!(!after.contains(&sound[0]));
+    assert!(before[1..].iter().all(|file| after.contains(file)));
 }

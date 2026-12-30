@@ -109,13 +109,17 @@ issue that introduces the table. Services call them inside `ctx.read` / `ctx.wri
 ### Restore hooks
 
 A feature takes part in a [restore](database.md#restore) by adding its line to `registry()` in
-`crates/harvey-app/src/restore.rs`, which builds the `RestoreRegistry` at startup. M1 has one hook, `SeedLists`:
-its `after_restore` seeds the reference lists that an older backup does not have, as a start does.
+`crates/harvey-app/src/restore.rs`, which builds the `RestoreRegistry` at startup. M1 has two hooks:
+
+- `SeedLists`: its `after_restore` seeds the reference lists that an older backup does not have, as a start does;
+- `KeepRetention` (#64, in `harvey-core`): its `before_copy` gives the prepared copy the live rows of the three
+  [retention settings](database.md#settings).
 
 ```rust
 fn registry() -> RestoreRegistry {
     let mut registry = RestoreRegistry::default();
     registry.register_hook(Arc::new(SeedLists));
+    registry.register_hook(Arc::new(KeepRetention));
     registry.register_hook(Arc::new(MatterNumbering));         // a RestoreHook
     registry.register_impact(Arc::new(InvoicesAfterBackup));   // a RestoreImpactProvider
     registry
@@ -507,7 +511,8 @@ folder is `harvey-backup::destination`'s. `harvey-app` only connects them:
 - **Event**: `backup-finished` (`BackupFinished { outcome }`) to every window after every attempt, skipped ones included.
 - **Pruning** (`harvey-core::backup::runner::prune`, #64): the last step of an attempt that ended `ok`, once its entry is
   in the log and before the event, so `in_progress` is still true. `harvey-backup::plan_prune` decides,
-  `Destination::delete` deletes. Nothing is deleted when the live database is damaged, when one of the three retention
+  `Destination::delete` deletes. A backup whose log entry says `live_db: failed` never takes a sound one's place: each
+  day and month keeps its newest of each. Nothing is deleted when the live database is damaged, when one of the three retention
   settings cannot be read, when the folder does not answer, when a new listing does not show the new backup, verified, or
   while a restore prepares a backup, which may be one of the old ones.
   Whatever happens, the outcome stays `ok`: a pruning that did not run is a warning in the logs, and the next backup tries

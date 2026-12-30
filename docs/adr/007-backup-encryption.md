@@ -556,7 +556,9 @@ Follow-ups:
   does not know (another Mac's, or older than a lost log) is never deleted.
   Dates come from the log's `created_at`. It runs only after a good backup,
   and not while the live database is damaged. The log keeps the entry of a
-  deleted file, with `pruned_at`.
+  deleted file, with `pruned_at`. A backup made while the live database was
+  damaged never takes a sound one's place, and a restore keeps the retention
+  settings of the live database.
 - **#116** (release pipeline): no `--cfg` flag needed; see Alternatives for
   the provisioning-profile option.
 

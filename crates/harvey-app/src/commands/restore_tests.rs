@@ -357,6 +357,23 @@ async fn the_steps_of_a_prepare_are_told_in_order() {
 }
 
 #[tokio::test]
+async fn a_restore_keeps_the_retention_settings() {
+    let env = Env::new().await;
+    let id = env.ready().await;
+    let state = env.state().await;
+    let ctx = state.ctx().await.unwrap();
+    let key = "backup.retention.daily_days";
+    let changed = state.settings().update(&ctx, key, json!(365));
+    changed.await.unwrap();
+
+    env.commit(&id).await.unwrap();
+    let ctx = state.ctx().await.unwrap();
+    let keys = [key.to_owned()];
+    let values = state.settings().get_exposed(&ctx, Some(&keys)).await;
+    assert_eq!(values.unwrap()[key], json!(365));
+}
+
+#[tokio::test]
 async fn a_token_lasts_until_the_next_pick() {
     let env = Env::new().await;
     let path = env.backup().await;

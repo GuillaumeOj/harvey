@@ -376,7 +376,7 @@ The copy is deleted by the next prepare, a cancel, a successful commit, after 30
 | 2 | `MaintenanceGuard::acquire(Restore)`, then `maintenance_changed(true)` | nothing changed |
 | 3 | `RestoreHost::close_pools` | 8, then the error |
 | 4 | Safety copy `snapshots/pre-restore-YYYYMMDD-HHMMSS.harvey-backup` (local time), encrypted. None, no restore | same |
-| 5 | `before_copy` hooks, then the live counters go to the [high-water marks](#high-water-marks) | same |
+| 5 | `before_copy` hooks (the [retention settings](#settings)), then the live counters go to the [high-water marks](#high-water-marks) | same |
 | 6 | `raise_counters` hooks, in the prepared copy. One transaction with `before_copy` | same |
 | 7 | `copy_into_live` | same |
 | 8 | `guard.finish()`; if it fails, `recover` once | the row waits for the next start |
@@ -430,7 +430,7 @@ TypeScript. Features add their keys to that table.
 
 | Scope | Stored in | `change_log` | Restored with a backup |
 | --- | --- | --- | --- |
-| `Shared` | the `settings` table (`key`, `value_json`, audit columns) | yes | yes |
+| `Shared` | the `settings` table (`key`, `value_json`, audit columns) | yes | yes, but the retention |
 | `Device` | `local.json` in `LocalDir` | no | no |
 
 `Ui` settings are readable and writable by the webview (`settings_get` / `settings_update`); `Internal` ones by Rust
@@ -462,6 +462,11 @@ The retention (#64) has three more `Shared`, `Ui` settings, whole numbers:
 
 A change deletes nothing by itself: it applies after the next good backup. Before a deletion, and only there, a stored
 value that is not valid does not count as the default: nothing is deleted.
+
+Although `Shared`, the three survive a [restore](#restore), which keeps the live values (`KeepRetention`): with older
+ones, the next backup could delete history that the user chose to keep. A setting at its default, without a row, stays
+so. A live value that cannot be read or is not valid does not stop the restore: the restored one stays, with a warning.
+The row is copied as it is, `updated_by` included, and no `change_log` row is added.
 
 **`local.json`.** `harvey_db::LocalSettingsFile` does the I/O, `harvey-core` implements `DeviceStore` on it.
 

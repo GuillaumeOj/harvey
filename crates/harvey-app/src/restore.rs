@@ -5,8 +5,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use harvey_core::backup::restore::{
-    CloudDownload, Paused, RestoreFuture, RestoreHook, RestoreHost, RestoreParts, RestoreRegistry,
-    RestoreService,
+    CloudDownload, KeepRetention, Paused, RestoreFuture, RestoreHook, RestoreHost, RestoreParts,
+    RestoreRegistry, RestoreService,
 };
 use harvey_core::backup::{BackupRunner, BackupService};
 use harvey_core::reference::ReferenceService;
@@ -55,6 +55,7 @@ impl RestoreShell {
 fn registry() -> RestoreRegistry {
     let mut registry = RestoreRegistry::default();
     registry.register_hook(Arc::new(SeedLists));
+    registry.register_hook(Arc::new(KeepRetention));
     registry
 }
 

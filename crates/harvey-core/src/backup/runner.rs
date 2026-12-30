@@ -743,11 +743,11 @@ fn backup_meta(
     entries: &[BackupLogEntry],
     time_zone: &TimeZone,
 ) -> BackupMeta {
-    let logged = entries
-        .iter()
-        .rev()
-        .filter_map(BackupLogEntry::unpruned_file)
-        .find(|logged| logged.name == file.name);
+    let found = entries.iter().rev().find_map(|entry| {
+        let logged = entry.unpruned_file()?;
+        (logged.name == file.name).then_some((entry, logged))
+    });
+    let logged = found.map(|(_, logged)| logged);
     BackupMeta {
         name: file.name.clone(),
         created_at: logged.map_or_else(
@@ -755,6 +755,7 @@ fn backup_meta(
             |logged| logged.created_at,
         ),
         verified: logged.is_some_and(|logged| logged.verified && is_file(logged, file)),
+        doubtful: found.is_some_and(|(entry, _)| entry.live_db == Some(LiveDb::Failed)),
     }
 }
 

@@ -14,6 +14,7 @@
 mod commit;
 mod hooks;
 mod prepare;
+mod retention;
 mod source;
 mod types;
 
@@ -30,6 +31,7 @@ use tokio::sync::{Notify, watch};
 
 pub use self::commit::AFTER_RESTORE_LIMIT;
 pub use self::hooks::{Paused, RestoreHook, RestoreHost, RestoreImpactProvider, RestoreRegistry};
+pub use self::retention::KeepRetention;
 #[cfg(feature = "test-util")]
 pub use self::source::FakeCloudDownload;
 pub use self::source::{AlwaysLocal, BackupLocator, CloudDownload};

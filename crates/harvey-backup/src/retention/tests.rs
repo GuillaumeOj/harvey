@@ -23,6 +23,14 @@ fn meta(n: usize, created_at: UtcInstant, verified: bool) -> BackupMeta {
         name: name.parse().unwrap(),
         created_at,
         verified,
+        doubtful: false,
+    }
+}
+
+fn doubtful(n: usize, created_at: UtcInstant) -> BackupMeta {
+    BackupMeta {
+        doubtful: true,
+        ..meta(n, created_at, true)
     }
 }
 
@@ -270,6 +278,33 @@ fn unverified_files_are_kept_and_take_no_place() {
 }
 
 #[test]
+fn a_doubtful_backup_takes_no_sound_ones_place() {
+    let now = local("2026-12-20T12:00:00");
+    // One day past the hours, then one of an earlier month.
+    let backups = [
+        doubtful(0, local("2026-12-10T14:00:00")),
+        doubtful(1, local("2026-12-10T13:00:00")),
+        meta(2, local("2026-12-10T10:00:00"), true),
+        meta(3, local("2026-12-10T09:00:00"), true),
+        doubtful(4, local("2026-10-20T14:00:00")),
+        meta(5, local("2026-10-20T10:00:00"), true),
+        doubtful(6, local("2026-10-19T10:00:00")),
+    ];
+    let plan = plan_prune(backups.clone(), now, &paris(), &DEFAULT);
+    let [
+        d,
+        d_older,
+        sound,
+        sound_older,
+        month_d,
+        month_sound,
+        month_d_older,
+    ] = backups;
+    assert_eq!(plan.keep, [d, sound, month_d, month_sound]);
+    assert_eq!(plan.delete, [d_older, sound_older, month_d_older]);
+}
+
+#[test]
 fn extreme_dates_and_policies_do_not_panic() {
     let ends = [UtcInstant::MIN, UtcInstant::MAX];
     let largest = policy(u32::MAX, u32::MAX, u32::MAX);
@@ -289,13 +324,18 @@ fn extreme_dates_and_policies_do_not_panic() {
 }
 
 /// From three days in the future to four years ago, with many on the same days.
-fn backups() -> impl Strategy<Value = Vec<(i64, bool)>> {
+fn backups() -> impl Strategy<Value = Vec<(i64, bool, bool)>> {
     let minutes = prop_oneof![
         -4_320..10_000_i64,
         -4_320..100_000_i64,
         -4_320..2_100_000_i64
     ];
-    prop::collection::vec((minutes, prop::bool::weighted(0.8)), 0..60)
+    let made = (
+        minutes,
+        prop::bool::weighted(0.8),
+        prop::bool::weighted(0.2),
+    );
+    prop::collection::vec(made, 0..60)
 }
 
 fn policies() -> impl Strategy<Value = RetentionPolicy> {
@@ -330,7 +370,10 @@ proptest! {
         let backups: Vec<_> = made
             .iter()
             .enumerate()
-            .map(|(n, (minutes, verified))| meta(n, after(now, -minutes * 60_000), *verified))
+            .map(|(n, (minutes, verified, doubtful))| BackupMeta {
+                doubtful: *doubtful,
+                ..meta(n, after(now, -minutes * 60_000), *verified)
+            })
             .collect();
         let plan = plan_prune(backups.clone(), now, &tz, &policy);
         let keep = names(&plan.keep);
@@ -352,7 +395,7 @@ proptest! {
             let is_newest = |same: &dyn Fn(&BackupMeta) -> bool| {
                 backups
                     .iter()
-                    .filter(|b| b.verified && same(b))
+                    .filter(|b| b.verified && b.doubtful == backup.doubtful && same(b))
                     .all(|b| (b.created_at, &b.name) <= (backup.created_at, &backup.name))
             };
             let day = date(backup);
@@ -364,6 +407,12 @@ proptest! {
             let want = !backup.verified || is_recent || of_day || of_month;
             prop_assert_eq!(keep.contains(&backup.name), want);
         }
+
+        // Without the doubtful ones, the same sound ones are kept.
+        let sound: Vec<_> = backups.iter().filter(|b| !b.doubtful).cloned().collect();
+        let alone = plan_prune(sound, now, &tz, &policy);
+        let kept_sound: Vec<_> = plan.keep.iter().filter(|b| !b.doubtful).cloned().collect();
+        prop_assert_eq!(alone.keep, kept_sound);
 
         // Again: nothing more.
         let again = plan_prune(plan.keep.clone(), now, &tz, &policy);
