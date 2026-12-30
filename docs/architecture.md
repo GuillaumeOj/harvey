@@ -96,6 +96,7 @@ and `harvey-ffi` are thin adapters over it.
 | `linked_data` | `LINKED_DATA`: the foreign keys that refuse a person's or company's hard delete | #54 |
 | `contacts`, `reference`, `matters`, `numbering`, `richtext`, `notes`, `files`, `time` | domain services | SPEC §3.1–§3.8 |
 | `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups; `BackupRunner`: backups to the chosen folder, when they are due, their status and list | #62, #63 |
+| `backup::restore` (feature `backup`) | `RestoreService`, `RestoreHook`, `RestoreImpactProvider` | #65 |
 | `billing`, `calendar`, `dashboard`, `search`, `settings`, `mcp_policy` | domain services | SPEC §3.10–§3.15, §4 |
 
 A domain module is empty until its feature issue. `time` is time tracking; the clock is `harvey_db::time`,
@@ -104,6 +105,21 @@ re-exported at the crate root with `Id`, `EntityId`, `UserId`, `SEEDED_USER_ID`,
 
 Per-entity SQL goes in `harvey_db::repos::<entity>`: functions taking `&mut SqliteConnection`, added by the feature
 issue that introduces the table. Services call them inside `ctx.read` / `ctx.write`.
+
+### Restore hooks
+
+A feature takes part in a [restore](database.md#restore) by registering in the `RestoreRegistry` given to
+`RestoreService` at startup. Both lists are empty in M1.
+
+- `RestoreHook`: `before_copy`, `live_counters` and `raise_counters` run under the maintenance lock, on a read-only live
+  connection and inside one transaction of the prepared copy. Local work only, seconds at most; an error stops the
+  restore. `raise_counters` sets each counter to `max(mark, restored value)`, never to the mark blindly.
+  `after_restore` runs once the user has the answer, for 5 minutes at most, and may never run (a quit).
+- `RestoreImpactProvider`: compares the live database with the prepared copy (both read-only) and returns the typed
+  warnings of the preview.
+- `RestoreHost` is the app's own part of a commit: the export lock, the change feed, the pools, `maintenance_changed`.
+
+A new numbering counter needs a hook: a mark key (`[a-z0-9_.:/-]+`, ids and periods), its live value, and how to raise it.
 
 ### `Ctx`, `Repository`, `WriteTx`
 

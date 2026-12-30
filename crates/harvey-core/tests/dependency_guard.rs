@@ -108,6 +108,18 @@ fn only_the_app_links_the_backup_and_restore_crates() {
 }
 
 #[test]
+fn no_feature_brings_the_backup_to_the_others() {
+    for package in ["harvey-mcp", "harvey-ffi", "harvey-bench"] {
+        let args = ["-p", package, "--all-features", "-e", "normal,build"];
+        let tree = cargo_tree(&args).expect("run cargo tree");
+        let names: Vec<&str> = parse(&tree).into_iter().map(|(_, name)| name).collect();
+        assert_eq!(names[0], package, "unexpected graph");
+        // Not `rusqlite`: the spike of harvey-ffi has it.
+        assert!(!names.contains(&"harvey-backup"), "{package}");
+    }
+}
+
+#[test]
 fn the_widget_bridge_reaches_no_database_crate() {
     let args = [
         "-p",

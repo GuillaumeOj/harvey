@@ -21,8 +21,8 @@ files of `harvey-backup`), `backup-log.json` and `high-water-mark.json`. `mainte
 [maintenance holder](#maintenance-lock-and-generation) and `tmp/` (0700) by the first backup; Harvey.app empties `tmp/`
 at each startup, under the app lock and before the migrations. `backup-log.json` (0600) has one entry per backup
 attempt, without path or folder name; it is outside the database, so a restore does not touch it, and an unreadable one
-is moved aside. Nothing creates `snapshots/` yet. `high-water-mark.json` and `high-water-mark.lock` are created by the
-first [raised mark](#high-water-marks).
+is moved aside. `snapshots/` (0700) is created by the first safety copy of a [restore](#restore).
+`high-water-mark.json` and `high-water-mark.lock` are created by the first [raised mark](#high-water-marks).
 `LocalDir` (`HARVEY_LOCAL_DIR`, else `~/Library/Application Support/com.harvey[.dev]/`) holds device-local settings: `local.json` ([Settings](#settings)).
 
 ## Opening it
@@ -318,7 +318,7 @@ killed inside its transaction. See [testing-concurrency.md](testing-concurrency.
 ## Restore copy
 
 `harvey_db::restore` (#65, feature `restore`) puts a prepared database in place of the live one while `harvey-mcp` and the
-widget may have it open. Only `harvey-app` enables the feature: `tests/migrate_gate.rs` checks that `harvey-mcp`,
+widget may have it open. Only `harvey-app` enables the feature, through `harvey-core/backup`: `tests/migrate_gate.rs` checks that `harvey-mcp`,
 `harvey-ffi` and `harvey-bench` cannot, even with all their features, and `crates/harvey-core/tests/dependency_guard.rs`
 that `rusqlite` is in no other shipped graph. `rusqlite` is there for SQLite's backup API, which sqlx does not have; both
 link the same SQLite library.
@@ -347,6 +347,53 @@ What SQLite guarantees, checked in `tests/restore.rs`:
 - the page sizes must be the same: a WAL database cannot change its own, so the copy fails with `SQLITE_READONLY`.
 
 The copy goes through the `-wal`: count on free space for the size of the prepared file until the next checkpoint.
+
+## Restore
+
+`harvey_core::backup::restore` (#65, feature `backup`, Harvey.app only) builds on the copy above. `RestoreService` has two
+steps, and does one thing at a time: an open panel, a prepare or a commit refuses the others.
+
+**Prepare** works on a private copy, `tmp/restore-…/harvey.sqlite` (0700/0600), and only reads the live database:
+
+1. find the file (the backup list or the open panel), and have iCloud download it if needed;
+2. decrypt it and compare its SHA-256;
+3. `integrity_check`, then the schema version (newer: `SchemaMismatch`; none: damaged), then the page size. It must be the
+   live one: no Harvey build sets it, and SQLite could not copy the file;
+4. migrate an older schema with the migration runner, then `foreign_key_check`;
+5. count the rows and ask each `RestoreImpactProvider` for its warnings.
+
+The copy is deleted by the next prepare, a cancel, a successful commit, after 30 minutes, or by the next start.
+
+**Commit** runs on its own task, to its end:
+
+| # | Step | If it fails |
+| --- | --- | --- |
+| 0 | Load the backup key (a Keychain prompt must not keep others in maintenance), open a `Db` for the guard | nothing changed |
+| 1 | `RestoreHost::pause`: the export's lock, the change feed | nothing changed |
+| 2 | `MaintenanceGuard::acquire(Restore)`, then `maintenance_changed(true)` | nothing changed |
+| 3 | `RestoreHost::close_pools` | 8, then the error |
+| 4 | Safety copy `snapshots/pre-restore-YYYYMMDD-HHMMSS.harvey-backup` (local time), encrypted. None, no restore | same |
+| 5 | `before_copy` hooks, then the live counters go to the [high-water marks](#high-water-marks) | same |
+| 6 | `raise_counters` hooks, in the prepared copy. One transaction with `before_copy` | same |
+| 7 | `copy_into_live` | same |
+| 8 | `guard.finish()`; if it fails, `recover` once | the row waits for the next start |
+| 9 | Resume what step 1 paused, then `maintenance_changed(false)`, delete the prepared copy | logged |
+| 10 | `after_restore` hooks, on a task of their own | logged |
+
+- Until step 7 commits, a failure leaves the live content unchanged; only the generation goes up. The prepared copy is
+  kept for another try.
+- When step 8 fails twice, `maintenance_changed(false)` is **not** sent: the app would still refuse every command. If the
+  copy was made, the commit is a success all the same.
+- A crash is a stale row, whatever the step: the next start recovers it. Before step 7 commits, the content is the old
+  one; after it, the restored one, counters included.
+- A failed try can leave its safety copy in `snapshots/`. Nothing deletes the `pre-restore-…` files.
+
+### Going back by hand
+
+- Harvey starts: restore the `pre-restore-…` file of `snapshots/` like any backup, by choosing the file.
+- Harvey does not start: quit Claude Desktop and Harvey, move `harvey.sqlite` with its `-wal` and `-shm` out of the folder,
+  start Harvey on a new database, then restore the same way. The high-water marks are still there, so no number comes
+  back.
 
 ## High-water marks
 

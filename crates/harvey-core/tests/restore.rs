@@ -7,16 +7,16 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use backup_common::{APP, Fixture};
 use harvey_core::backup::restore::{
-    AlwaysLocal, FakeCloudDownload, RestoreFuture, RestoreImpactProvider, RestorePhase,
-    RestoreProgress, RestoreRegistry, RestoreSource, RestoreWarning, RestoreWarningItem,
-    RestoreWarningKind,
+    AlwaysLocal, FakeCloudDownload, RestoreFuture, RestoreHook, RestoreImpactProvider,
+    RestorePhase, RestoreProgress, RestoreRegistry, RestoreSource, RestoreWarning,
+    RestoreWarningItem, RestoreWarningKind,
 };
 use harvey_core::backup::{BackupKey, KeyStoreError};
 use harvey_core::{Actor, Clock, CoreError};
@@ -57,7 +57,7 @@ const DAMAGED: CoreError = refused("backup.damaged");
 const WRONG_KEY: CoreError = refused("backup.wrong_key_or_damaged");
 const SAFETY: CoreError = refused("backup.safety_copy_failed");
 
-fn mode(path: &std::path::Path) -> u32 {
+fn mode(path: &Path) -> u32 {
     fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
@@ -790,10 +790,10 @@ async fn marks_that_cannot_be_saved_stop_the_commit() {
 }
 
 /// Takes the write lock of the live database from a synchronous callback.
-fn lock_writer(path: PathBuf) -> SqliteConnection {
+fn lock_writer(path: &Path) -> SqliteConnection {
     block_in_place(|| {
         Handle::current().block_on(async {
-            let mut writer = conn(&path).await;
+            let mut writer = conn(path).await;
             writer.execute("BEGIN IMMEDIATE").await.unwrap();
             writer
         })
@@ -814,22 +814,16 @@ async fn a_copy_that_fails_leaves_the_live_database_unchanged() {
     let (env, id, before) = ready().await;
     let writer = Writer::default();
     let (path, slot) = (env.live(), Arc::clone(&writer));
-    let mut first = true;
+    let armed = Arc::clone(&env.clock.armed);
     *env.hook.action.lock().unwrap() = Some(Box::new(move || {
-        if std::mem::take(&mut first) {
-            *slot.lock().unwrap() = Some(lock_writer(path.clone()));
+        // The first commit only.
+        if !armed.swap(true, Ordering::SeqCst) {
+            *slot.lock().unwrap() = Some(lock_writer(&path));
         }
     }));
-    // The copy gives up; then `finish` finds the database free.
+    // The copy gives up; then `finish`, which asks for the time first, finds the database free.
     let slot = Arc::clone(&writer);
     *env.clock.act.lock().unwrap() = Some(Box::new(move || release(&slot)));
-    let armed = Arc::clone(&env.clock.armed);
-    let action = env.hook.action.lock().unwrap().take();
-    let mut action = action.unwrap();
-    *env.hook.action.lock().unwrap() = Some(Box::new(move || {
-        action();
-        armed.store(true, Ordering::SeqCst);
-    }));
     let result = env.commit(&id).await;
     assert!(env.hook.has_run(Step::RaiseCounters));
     assert_nothing_happened(&env, &id, &before, result, CoreError::Storage, "copy").await;
@@ -844,7 +838,7 @@ fn busy_at_the_end(env: &Env, held: u32) -> Writer {
     *env.clock.act.lock().unwrap() = Some(Box::new(move || {
         calls += 1;
         if calls == 1 {
-            *slot.lock().unwrap() = Some(lock_writer(path.clone()));
+            *slot.lock().unwrap() = Some(lock_writer(&path));
         } else if calls > held {
             release(&slot);
         }
@@ -917,6 +911,29 @@ async fn a_live_database_that_is_gone_is_not_created_again() {
 }
 
 // ---- After the restore ----
+
+/// A hook that only has a name.
+struct Bare;
+
+impl RestoreHook for Bare {
+    fn name(&self) -> &'static str {
+        "bare"
+    }
+}
+
+#[tokio::test]
+async fn a_hook_does_nothing_by_default() {
+    let mut registry = RestoreRegistry::default();
+    registry.register_hook(Arc::new(Bare));
+    let env = Env::with(registry, Arc::new(AlwaysLocal)).await;
+    env.hook.quiet.store(true, Ordering::SeqCst);
+    env.exec(&people("old", 1)).await;
+    let path = env.backup().await;
+    let before = content(&env.live()).await;
+    let id = env.prepared(&path).await;
+    env.commit(&id).await.unwrap();
+    assert_eq!(content(&env.live()).await, before);
+}
 
 #[tokio::test]
 async fn a_hook_after_the_restore_changes_nothing_and_keeps_nobody_waiting() {
