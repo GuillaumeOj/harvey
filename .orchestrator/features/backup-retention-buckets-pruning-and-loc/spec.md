@@ -46,8 +46,8 @@ only change under `ui/` is the generated `bindings.ts`.
    | `backup.retention.monthly_months` | 12 | 1 to 120 |
 
    A restore keeps the three values of the live database: with the older ones of the restored database, the next backup
-   could delete history that the user chose to keep. If the live values cannot be read, the restore goes on with the
-   restored ones.
+   could delete history that the user chose to keep. A value never set in the live database (no row, as on a new Mac)
+   leaves the restored one, which is then the user's only choice. So does one that cannot be read: the restore goes on.
 
    The registry allows `domain.name` keys only. The implementer extends its key rule to a third part rather than
    renaming the keys of the issue.
