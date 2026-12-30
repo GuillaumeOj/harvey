@@ -28,6 +28,13 @@ async script through `callAsyncJavaScript`, loopback hard-coded on every platfor
 service). Resolving it with our lock adds only crates.io packages (axum 0.8, matchit, tauri-plugin 2.7.4 as a build
 dependency, objc2 0.3.2 frameworks already in our line, glib/gtk 0.21 sys crates on Linux only).
 
+**Correction (2026-12-30):** « native key and pointer input » / « macOS native key input module » in this document
+is wrong. Read again in the 1.5.1 sources: the macOS platform has no native input. « Send keys » on a contenteditable is
+`document.execCommand('insertText')` run through `evaluateJavaScript` (`insert_text_js`, `src/platform/key_input.rs`),
+with no `keydown`; key and pointer actions dispatch `KeyboardEvent`, `PointerEvent` and `MouseEvent` objects from
+JavaScript. The accented `send keys` line of the matrix therefore checks `insertText`, not typing, and this is no
+longer a difference with the runner-up. The choice is unchanged.
+
 The prerelease 2.0.0-next.0 is not used (prerelease). The upgrade path is the `driver.e2e.ts` spec, which fails on
 a command a new version breaks.
 

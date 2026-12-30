@@ -4,16 +4,22 @@
  * `insert` (the programmatic fallback), `settled` and `fullscreen` (the native full-screen transition).
  */
 import type { EditorView } from "prosemirror-view";
+import { createPacer } from "./pace";
 import { caretRatio, type LatencyPosition, placeCursor } from "./positions";
 import { createRecorder, type PositionReport, type Recorder } from "./recorder";
-import { afterPaint, measureFrameIntervals, randomDelay } from "./stats";
+import { afterPaint, measureFrameIntervals } from "./stats";
+
+export type StartOptions = { spellcheck?: boolean };
 
 export type HarveyLatency = {
   /** Resolves once the editor shows the document and has painted: the number of blocks, nested ones included. */
   ready(): Promise<{ blocks: number }>;
-  /** Puts the caret at `position`, focuses the editor, and starts recording keystrokes. */
-  start(position: LatencyPosition): void;
-  /** Stops recording; the summary of the keystrokes since `start`. */
+  /**
+   * Puts the caret at `position`, focuses the editor, and starts recording inputs. `spellcheck: false` turns the native
+   * spell check off on the editable region; `true` or absent removes the attribute (the app's state).
+   */
+  start(position: LatencyPosition, options?: StartOptions): void;
+  /** Stops recording; the summary of the inputs since `start`. */
   stop(): PositionReport;
   /** Idle frame intervals (a throttled display shows a ~33 ms median). */
   frameInterval(): Promise<{ p50: number; p95: number }>;
@@ -22,8 +28,11 @@ export type HarveyLatency = {
    * and where the caret is, as a fraction of the document, to check the keystrokes landed at the position.
    */
   finish(timeoutMs?: number): Promise<{ report: PositionReport; caret: number }>;
-  /** Fallback: inserts `text` one character at a time through ProseMirror, each insertion timed, after `start`. */
-  insert(text: string): Promise<void>;
+  /**
+   * Fallback, after `start`: inserts `text` one character at a time through ProseMirror, each insertion timed, on the
+   * schedule of `createPacer`.
+   */
+  insert(text: string, cadenceMs: number): Promise<void>;
   /** Settled native full-screen events seen since the page loaded, and the last state. */
   fullscreen(): { events: number; fullscreen: boolean | null };
   /**
@@ -88,8 +97,11 @@ export function createLatencyApi(getView: () => EditorView | null = findView): H
       await afterPaint();
       return { blocks: countBlocks(found) };
     },
-    start(position) {
+    start(position, options) {
       const v = view();
+      // Set before the caret moves and the editor takes focus, so WebKit reads it from the first key.
+      if (options?.spellcheck === false) v.dom.setAttribute("spellcheck", "false");
+      else v.dom.removeAttribute("spellcheck");
       if (!placeCursor(v, position)) throw new Error(`no text block at ${position}`);
       recorderOf(v).start();
     },
@@ -104,11 +116,12 @@ export function createLatencyApi(getView: () => EditorView | null = findView): H
       while (rec.pending() > 0 && performance.now() < deadline) await sleep(POLL_MS);
       return { report: rec.stop(), caret: caretRatio(v) };
     },
-    async insert(text) {
+    async insert(text, cadenceMs) {
       const v = view();
       const rec = recorderOf(v);
+      const nextSlot = createPacer(cadenceMs);
       for (const char of text) {
-        await randomDelay();
+        await nextSlot();
         await rec.measure(() => v.dispatch(v.state.tr.insertText(char)));
       }
     },

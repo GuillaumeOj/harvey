@@ -1,7 +1,8 @@
 /**
  * Keystroke latency recorder (#53, spec decision 9), the measuring core of the spike's live panel (#29,
- * `ui/spike/perf/live.ts`). `keydown` stamps the start; the `beforeinput` that follows confirms the keystroke edits
- * the document (an input without a keydown, such as an IME commit, starts at its `beforeinput`). Two ends per sample:
+ * `ui/spike/perf/live.ts`). A sample is opened by `beforeinput`, which says the input edits the document. It starts
+ * at the `keydown` before it when there is one (typing by hand), else at the `beforeinput` itself: an IME commit, and
+ * the e2e spec's WebDriver keys, which the driver runs as `execCommand('insertText')`. Two ends per sample:
  * - processing: the microtask after the `input` event, by which ProseMirror has read the DOM change and dispatched,
  *   then a forced layout read. A keystroke whose `input` never fires (a cancelled `beforeinput`) ends at the next
  *   animation frame instead, an upper bound;
@@ -18,6 +19,8 @@ export type PositionReport = {
   composing: number;
   /** Keystrokes whose paint never came (hidden window): left out of the percentiles. */
   timedOut: number;
+  /** Recorded samples during which at least one later input arrived before their paint: the keys queued up. */
+  overlapping: number;
 };
 
 export type Recorder = {
@@ -27,7 +30,7 @@ export type Recorder = {
   stop(): PositionReport;
   /** Samples still waiting for their paint. */
   pending(): number;
-  /** Records one programmatic sample (fallback when WebDriver keys are not real keystrokes): `edit` is timed. */
+  /** Records one programmatic sample (fallback when WebDriver keys miss the editor or the caret): `edit` is timed. */
   measure(edit: () => void): Promise<void>;
   detach(): void;
 };
@@ -43,16 +46,24 @@ export function createRecorder(root: HTMLElement): Recorder {
   let keydownAt: number | undefined;
   let composing = 0;
   let timedOut = 0;
-  let inFlight = 0;
+  let overlapping = 0;
+  const unpainted = new Set<Pending>();
+  let latest: Pending | undefined;
   let recording = false;
 
+  const open = (sample: Pending) => {
+    latest = sample;
+    unpainted.add(sample);
+  };
   const record = (sample: Pending, painted: { at: number; timedOut: boolean }) => {
-    inFlight--;
-    if (!recording) return;
+    // Not in the set: a sample that `start()` forgot.
+    if (!unpainted.delete(sample) || !recording) return;
     if (painted.timedOut) timedOut++;
     else {
       processing.push((sample.processedAt ?? painted.at) - sample.start);
       paint.push(painted.at - sample.start);
+      // A later input was opened while this one waited for its paint.
+      if (sample !== latest) overlapping++;
     }
   };
   const processed = (sample: Pending) => {
@@ -82,7 +93,7 @@ export function createRecorder(root: HTMLElement): Recorder {
     keydownAt = undefined;
     awaitingInput.push(sample);
     sample.frame = requestAnimationFrame(() => processedAtFrame(sample));
-    inFlight++;
+    open(sample);
     void afterPaint().then((painted) => record(sample, painted));
   };
   const onInput = () => {
@@ -102,8 +113,10 @@ export function createRecorder(root: HTMLElement): Recorder {
       processing.length = 0;
       paint.length = 0;
       awaitingInput.length = 0;
+      unpainted.clear();
       composing = 0;
       timedOut = 0;
+      overlapping = 0;
       recording = true;
     },
     stop() {
@@ -114,14 +127,15 @@ export function createRecorder(root: HTMLElement): Recorder {
         paint: strip(summarise(paint)),
         composing,
         timedOut,
+        overlapping,
       };
     },
-    pending: () => inFlight,
+    pending: () => unpainted.size,
     async measure(edit) {
       const start = performance.now();
       edit();
       const sample: Pending = { start, processedAt: afterLayout(root) };
-      inFlight++;
+      open(sample);
       record(sample, await afterPaint());
     },
     detach() {

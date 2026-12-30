@@ -14,7 +14,15 @@ const DOC = [
   para("trois"),
 ] as unknown as EditorDocument;
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+/** A frame at once: jsdom paints nothing. */
+const stubImmediateFrames = () =>
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => setTimeout(() => callback(0), 0));
 
 async function mounted() {
   const onChange = vi.fn();
@@ -44,16 +52,28 @@ describe("createLatencyApi", () => {
     const ready = api.ready();
     await mounted();
     // jsdom paints nothing: the paint wait gives up after its timeout.
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => setTimeout(() => callback(0), 0));
+    stubImmediateFrames();
     expect(await ready).toEqual({ blocks: 5 });
   });
 
+  it("turns the native spell check off on the editable region only when asked", async () => {
+    const { view } = await mounted();
+    const api = createLatencyApi();
+    api.start("end", { spellcheck: false });
+    expect(view.dom.getAttribute("spellcheck")).toBe("false");
+    api.start("end", { spellcheck: true });
+    expect(view.dom.hasAttribute("spellcheck")).toBe(false);
+    api.start("middle", { spellcheck: false });
+    api.start("middle");
+    expect(view.dom.hasAttribute("spellcheck")).toBe(false);
+  });
+
   it("inserts text one timed character at a time after start, and reports where the caret is", async () => {
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => setTimeout(() => callback(0), 0));
+    stubImmediateFrames();
     const { view, onChange } = await mounted();
     const api = createLatencyApi();
     api.start("end");
-    await act(() => api.insert("éà"));
+    await act(() => api.insert("éà", 10));
     expect(view.state.selection.$from.parent.textContent).toBe("troiséà");
     const { report, caret } = await api.finish();
     expect(report.samples).toBe(2);
@@ -63,6 +83,34 @@ describe("createLatencyApi", () => {
     act(() => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1))));
     expect(caretRatio(view)).toBeLessThan(0.1);
     expect(api.frameInterval).toBeTypeOf("function");
+  });
+
+  it("inserts on a fixed schedule, and restarts it after a late character", async () => {
+    const { view } = await mounted();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    // No jitter; a frame at once, so a character costs no time unless the test makes it late.
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    stubImmediateFrames();
+    const sent: number[] = [];
+    const dispatch = view.dispatch.bind(view);
+    const origin = performance.now();
+    view.dispatch = (tr) => {
+      // The editor's plugins dispatch transactions of their own: only the insertions change the document.
+      if (tr.docChanged) {
+        sent.push(performance.now() - origin);
+        // The second character takes 250 ms to apply.
+        if (sent.length === 2) vi.advanceTimersByTime(250);
+      }
+      dispatch(tr);
+    };
+    const api = createLatencyApi();
+    api.start("end");
+    const inserted = act(() => api.insert("abcd", 100));
+    await vi.advanceTimersByTimeAsync(1000);
+    await inserted;
+    const gaps = sent.slice(1).map((at, i) => Math.round(at - (sent[i] ?? 0)));
+    // On time, then 250 ms late (sent at once), then 100 ms from there.
+    expect(gaps).toEqual([expect.closeTo(100, -1), expect.closeTo(250, -1), expect.closeTo(100, -1)]);
   });
 
   it("counts the settled full-screen events, and refuses to work without an editor", () => {
