@@ -15,8 +15,8 @@ forms ». Sample data is fictitious.
 | Title | `triangle-alert` 16 in `text-statut-attention` (`ICON`, in `ICON_SLOT`) + `corps-fort text-foreground`, `gap-2` |
 | List | `ul`, one `li` per candidate; hairline `border-surface-bordure-controle` between two rows; row `py-2`, `gap-2` |
 | Kind icon | `user` / `building-2` 16, `text-muted-foreground`, on the first line of the name |
-| Name | `corps-fort text-foreground`, wraps (`overflow-wrap: anywhere`), never cut |
-| « Archivée » | `Record / Pill`, `Kind=archived`, after the name, `gap-2`; goes to the next line when there is no room |
+| Name | `corps-fort text-foreground`, `wrap-anywhere`, never cut |
+| « Archivée » | `Record / Pill`, `Kind=archived`; in code, the classes of the archived pill in `data-table/TableGrid.tsx` (not `StatusBadge`). After the name, `gap-2`; goes to the next line when there is no room |
 | Criteria | `corps text-muted-foreground`, 2 px under the name, joined by « · » |
 | Actions | `ON_TINT_SECONDARY_BUTTON` + `WRAPPING_BUTTON`, 32 px, `gap-2` |
 | Focus ring | `FOCUS_RING` |
@@ -24,9 +24,8 @@ forms ». Sample data is fictitious.
 Placing the actions:
 
 - « Ouvrir la fiche » alone: at the right of the row, centred on it.
-- With « Utiliser ce contact »: both on their own line under the criteria, aligned with the name, « Utiliser ce contact »
-  first.
-- The buttons' indent is the icon plus the gap, `1rem + var(--espace-2)`, so it follows the text size.
+- With « Utiliser ce contact »: both on their own line under the criteria, in the same column as the name, so there is no
+  indent to compute. « Utiliser ce contact » is first.
 - At 150 % the modal grows with the text (30 rem), so the layout is the same. The buttons wrap only if the window is too
   narrow for them.
 
@@ -36,23 +35,25 @@ The row is a master of its own, `Form / Duplicate candidate` (person or company;
 
 | Case | Look |
 | --- | --- |
-| No panel yet, after 200 ms | « Recherche de doublons… », 12 / 16 (`text-[0.75rem]/[1rem]`) `text-muted-foreground` with a 14 px `loader-circle`, placed in the body's 24 px bottom padding, out of the flow: nothing moves |
+| No panel yet, after 200 ms | « Recherche de doublons… », 12 / 16 (`text-[0.75rem]/[1rem]`) `text-muted-foreground`, after a `loader-circle` in `ICON_14`, `gap-2`; under the last field, in the modal's status line (below): nothing moves |
 | Panel on screen, after 200 ms | the panel stays; `loader-circle` takes the place of `triangle-alert`, same box |
 
-The body's bottom padding is `max(var(--espace-6), 1.5rem)`: still 24 px at 100 %, but it grows with the text. With a
-fixed 24 px, the line would fill it at 150 % and overflow above that.
+`loader-circle` turns with `animate-spin motion-reduce:animate-none`, as in `SaveFeedback` (#58).
 
-`loader-circle` turns with `animate-spin`, as in the submit button, and stays still with reduced motion.
+## Modal (`QuickCreateModal`)
 
-## Modal
-
-- Submit button: `PRIMARY_BUTTON`, « Créer quand même » while candidates are shown, « Créer » otherwise.
-- The `↩ Créer` hint of the footer keeps its short label: with the longer button only 6 px are left between the hints and
-  « Annuler », so « Créer quand même » does not fit there too.
+- **Status line**: a new optional slot, drawn over the bottom padding of the body, out of the flow. The modal owns the
+  place, so the panel's code does not depend on the form around it (spec decision 14). The padding becomes `1.5rem`
+  instead of `pb-6`: the same 24 px at 100 %, but it grows with the text, so the line always fits.
+- **Submit button**: « Créer quand même » while candidates are shown, « Créer » otherwise. It needs its own prop, because
+  in #58 the hint follows `submitLabel`.
+- **Footer hint**: it shows the modal's usual verb, « Créer ». A label that changes for a moment changes only the button.
+  With the longer button, 6 px are left between the hints and « Annuler ». This completes the rule of #58
+  (`contacts-ux.md` §13), where the hint follows the submit verb.
 
 ## Copy
 
-Existing keys are reused where there is one. The others are proposals for the catalog.
+Proposals for the catalog. « Créer » is the existing `quick_create.submit`.
 
 | Key | French |
 | --- | --- |
@@ -67,7 +68,10 @@ Existing keys are reused where there is one. The others are proposals for the ca
 | `contacts.duplicates.use.label` | Utiliser ce contact : {name} |
 | `contacts.duplicates.checking` | Recherche de doublons… |
 | `contacts.duplicates.submit` | Créer quand même |
-| `contacts.archived.badge` (#58) | Archivée |
+| `contacts.archived.badge` | Archivée |
+
+`contacts.archived.badge` is planned by #58 (`contacts-ux.md` §12) and not in `fr.json` yet: add it here if #58 has not
+landed.
 
 The `.label` keys are the accessible names. They start with the visible text (WCAG 2.5.3) and are not drawn.
 
@@ -92,21 +96,16 @@ The tint itself is faint on the card (1.20 light, 1.11 dark). It carries no mean
 
 ## Choices the brief left open
 
-1. **The panel can be below the fold.** The modal is at most 85 % of the window height: 680 px in a window of 800. The
-   person modal is already 592, which leaves 88 px, less than the 108 one candidate needs (92 and the 16 px gap). So the body scrolls to show the panel
-   (agreed with `lead`, for the user to look at):
+1. **The panel can be below the fold.** In a window of 800, the person modal has 88 px left and one candidate needs 108.
+   So the body scrolls to show the panel (agreed with `lead`, for the user to look at):
    - only when the panel first appears, not when the candidates change later;
    - the field being typed in stays visible, and focus does not move;
    - if the panel is too tall, its title and first row are enough;
    - no animation with « Réduire les animations ».
-2. **Colour of the hairline**: `surface/bordure-controle`, see above.
-3. **First « checking » state**: « Recherche de doublons… », in the bottom padding of the body, only after about 200 ms
-   (agreed with `lead`, for the user to look at).
-4. **Footer hint**: stays « Créer ». #58 (`contacts-ux.md` §13) wants the hint to follow the submit verb: this is an exception.
-5. **Second master**: the row, `Form / Duplicate candidate`, so the panel's variants share it.
-6. **Open: the form moves when the panel appears or goes away.** The modal is centred, so a taller body moves its top up:
-   44 px between `people-80` and `people-81`, and the focused field 64 px with the scroll. Either this is accepted,
-   or the modal keeps its top while it is open. The frames show the first.
+2. **First « checking » state**: see « Checking » (agreed with `lead`, for the user to look at).
+3. **Open: the modal moves when its content grows.** It is centred, so its top goes up 44 px between `people-80` and
+   `people-81`, and the focused field 64 px with the scroll. The server-error banner already does the same. The question is
+   for every quick-create modal: accept it, as the frames show, or keep the top in place while the modal is open.
 
 ## Files
 
