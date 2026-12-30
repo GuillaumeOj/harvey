@@ -32,7 +32,7 @@ saving, save at once, then run `bun scripts/check-design-file.ts`.
 - **In view**: when the panel first appears and part of it is below the visible area, the body scrolls just enough to show it,
   or its title and first row when it is too tall. The field being typed in stays visible and focus does not move. A later
   change of the candidates does not scroll. No animation with « Réduire les animations ».
-- **Title**: « Un contact semblable existe déjà » / « {n} contacts semblables existent déjà ».
+- **Title**: « Un contact semblable existe déjà » / « {count} contacts semblables existent déjà ».
 - **Row**: icon of the kind, name, criteria (« Même courriel », « Même téléphone », « Même SIREN »), « Archivée » badge as in #58,
   then the actions. A long name wraps; the actions stay reachable.
 - **Actions**: « Ouvrir la fiche »; « Utiliser ce contact » when the caller offers it, and then it is the first of the two.
