@@ -8,6 +8,9 @@ first; #118 (`harvey-bench`, nightly job) extends this file.
 **Budget (NFR-04):** in a 50-page note, a keystroke is painted in under **50 ms** at the 95th percentile (input → next
 painted frame), at the middle and at the end of the document, in the real WKWebView, with the editor in focus mode.
 
+The automated measure of this budget runs with the **native spell check off**. The app keeps it on, and users then get
+slower word endings: see [Spell check](#spell-check).
+
 ### What is measured
 
 - **Document:** `ui/tests/fixtures/long-note-50p.json`, the deterministic 50-page fixture (seed 29, 1 640 top-level
@@ -19,7 +22,8 @@ painted frame), at the middle and at the end of the document, in the real WKWebV
 - **Host:** `ui/e2e-pages/long-note.html`, built only by `bun run --cwd ui build --mode e2e` into `ui/dist-e2e/` (the
   release build forbids `ui/e2e-pages/`). It renders the product `FocusMode` + `RichTextEditor` variant `document` on
   the fixture, autosaved by the product hook (`useRichTextAutosave`) into memory, so the autosave's serialisation runs
-  during the measure as it would in the app.
+  during the measure as it would in the app. The page can turn the spell check off on its own editor
+  (`window.__harveyLatency.start(position, { spellcheck: false })`); no product code or prop does.
 - **Per character** (`ui/e2e-pages/latency/`, the measuring core of the #29 spike, ADR-006): an input is one
   `insertText` of one character, and its sample starts at `beforeinput` (the driver fires no `keydown`, see below);
   *processing* ends after ProseMirror has applied the change (the microtask after `input`,
@@ -39,8 +43,11 @@ painted frame), at the middle and at the end of the document, in the real WKWebV
 - **Flow** (`e2e/specs/editor-latency.e2e.ts`): navigate the main window to the page, enter focus mode by its button,
   wait for the native full-screen transition to settle when one was requested (api-contract §1: the
   `focus_fullscreen_changed` event, or the UI's 2 s refusal rule), then type 200 French characters (accents and `’`
-  included) at the middle, then at the end. Each character is its own WebDriver « send keys » command, sent at the
-  cadence above (about 20 s per position).
+  included) at the middle, then at the end. At each position they are typed twice: with the spell check off (the
+  budgeted measure), then with it on as in the app (reported only). Before touching the attribute, the spec asserts that
+  the product editor has the spell check on, so the editor components cannot turn it off unnoticed (the check sees the
+  e2e page's `FocusMode` and `RichTextEditor`, not the app's screens or `index.html`). Each character is its own
+  WebDriver « send keys » command, sent at the cadence above (4 passes of about 20 s).
 
 ### Run it
 
@@ -79,16 +86,23 @@ The spec writes `e2e/artifacts/editor-latency/results.json` (numbers only, no do
       "paint": { "p50": 0, "p95": 0, "max": 0 },
       "overlapping": 0
     }
-  }
+  },
+  "withSpellcheck": {}
 }
 ```
 
-`fullscreenSettled`, `input`, `cadenceMs` and `overlapping` are additions to the api-contract §3 format (`schema` stays
-1); #118 can ignore them. `overlapping` is reported, not asserted.
+`positions` is measured with the spell check off; `withSpellcheck` has the same shape (left empty above) and types the
+same 200 characters with it on. That second pass follows the first at the same position, in a paragraph about 200 characters
+longer. It only says something about spell checking when `input` is `webdriver-keys`: the programmatic fallback skips
+WebKit's editing command, where the check runs.
+
+`fullscreenSettled`, `input`, `cadenceMs`, `overlapping` and `withSpellcheck` are additions to the api-contract §3
+format (`schema` stays 1); #118 can ignore them. `overlapping` is reported, not asserted.
 
 ### Budget and factor
 
-The spec asserts `paint.p95 < 50 ms × PERF_BUDGET_FACTOR` for each position. `PERF_BUDGET_FACTOR` defaults to 1 (the
+The spec asserts `paint.p95 < 50 ms × PERF_BUDGET_FACTOR` for each position, spell check off. With it on, only the
+sample count is asserted (at least 180 of 200, as in the budgeted measure). `PERF_BUDGET_FACTOR` defaults to 1 (the
 reference Mac); the CI `e2e` job sets it to 5, the repo's CI factor (as `DataTable.perf.test.tsx` does), since hosted
 runners are slower and share their GPU. CI uploads `results.json` on every run, so its numbers are visible even when the
 spec passes. The reference-Mac p95 is the one that answers NFR-04: it goes in the PR body.
@@ -108,12 +122,44 @@ just before the insertion (there is no `beforeinput`) and ends the same way. `re
 position used (`input`: `webdriver-keys` or `programmatic`). The programmatic path skips WebKit's editing command, so it
 reads a little lower.
 
+### Spell check
+
+WebKit's native spell check reads the text when a space or a comma ends a word, inside its own insertion
+(`beforeinput` to `input`, before any page code runs). A bare `contenteditable` without our editor shows the same cost,
+so the app cannot optimise it. The choice (2026-12-30) is to keep it on in the app, for the underlining of mistakes, and
+to leave it out of the budgeted measure.
+
+What users get with it on, measured on the Mac15,3 (M3, 60 Hz), 200 characters per row; « end of word » are the keys
+that end a word:
+
+| Field | Spell check | WebKit insertion, end of word p50 / p95 | Other keys p50 / p95 | Paint p95 |
+| --- | --- | --- | --- | --- |
+| Editor, middle (two runs) | on | 28 / 57 and 29 / 52 ms | 2 / 5 ms | **52** and **52** ms |
+| Editor, middle (two runs) | off | 2 / 5 and 2 / 7 ms | 2 / 4 ms | **23** and **23** ms |
+| Bare field | on | 29 / 53 ms | 1 / 2 ms | 41 ms |
+| Bare field | off | 1 / 2 ms | 1 / 1 ms | 4 ms |
+
+So with the spell check on, typing can exceed 50 ms at p95: the first three acceptance runs on that Mac, all with it on,
+gave paint p95 43 / 42, 48 / **55** and 46 / 39 ms (middle / end).
+
+**Known limit:** the test does not fail if macOS gets slower at spell checking. Only the `withSpellcheck` numbers of
+`results.json` would show it.
+
 ### Results
+
+Budgeted measure, spell check off:
 
 | Machine | Date | Input | Frame interval p50 | Middle paint p50 / p95 / max | End paint p50 / p95 / max |
 | --- | --- | --- | --- | --- | --- |
 | Reference MacBook Air M1 | open: not run yet | | | | |
 | Mac15,3 (M3), 60 Hz | pending the acceptance run | | | | |
+
+Same runs, spell check on as in the app (reported, not asserted):
+
+| Machine | Date | Middle paint p50 / p95 / max | End paint p50 / p95 / max |
+| --- | --- | --- | --- |
+| Reference MacBook Air M1 | open: not run yet | | |
+| Mac15,3 (M3), 60 Hz | pending the acceptance run | | |
 
 NFR-04's reference machine is the MacBook Air M1: a result on the M3 does not prove it there.
 
@@ -124,6 +170,7 @@ processing p95 9–10 ms.
 
 - `RichTextEditor` no longer serialises the whole document on each change: it compares documents by reference and
   serialises only when a different `value` object arrives. About 2 ms at p95 in headless Chromium (a guide to JS cost
-  only); the WKWebView numbers are pending the acceptance run.
-- Left alone: `prosemirror-highlight` (a BlockNote dependency) rebuilds the decorations of every code block on each
-  input, about 5 ms in the same Chromium profile. It is the next step only if the acceptance run misses the budget.
+  only); its gain was not measured on its own in the WKWebView.
+- Not worth optimising: `prosemirror-highlight` (a BlockNote dependency) rebuilds the decorations of every code block on
+  each input, but that takes 1 ms in the real WKWebView (about 5 ms in headless Chromium misled us). Mapping its
+  decorations instead did not change paint p95.

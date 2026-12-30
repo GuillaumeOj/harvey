@@ -9,11 +9,16 @@ import { caretRatio, type LatencyPosition, placeCursor } from "./positions";
 import { createRecorder, type PositionReport, type Recorder } from "./recorder";
 import { afterPaint, measureFrameIntervals } from "./stats";
 
+export type StartOptions = { spellcheck?: boolean };
+
 export type HarveyLatency = {
   /** Resolves once the editor shows the document and has painted: the number of blocks, nested ones included. */
   ready(): Promise<{ blocks: number }>;
-  /** Puts the caret at `position`, focuses the editor, and starts recording inputs. */
-  start(position: LatencyPosition): void;
+  /**
+   * Puts the caret at `position`, focuses the editor, and starts recording inputs. `spellcheck: false` turns the native
+   * spell check off on the editable region; `true` or absent removes the attribute (the app's state).
+   */
+  start(position: LatencyPosition, options?: StartOptions): void;
   /** Stops recording; the summary of the inputs since `start`. */
   stop(): PositionReport;
   /** Idle frame intervals (a throttled display shows a ~33 ms median). */
@@ -92,8 +97,11 @@ export function createLatencyApi(getView: () => EditorView | null = findView): H
       await afterPaint();
       return { blocks: countBlocks(found) };
     },
-    start(position) {
+    start(position, options) {
       const v = view();
+      // Set before the caret moves and the editor takes focus, so WebKit reads it from the first key.
+      if (options?.spellcheck === false) v.dom.setAttribute("spellcheck", "false");
+      else v.dom.removeAttribute("spellcheck");
       if (!placeCursor(v, position)) throw new Error(`no text block at ${position}`);
       recorderOf(v).start();
     },

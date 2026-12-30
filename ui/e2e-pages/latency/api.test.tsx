@@ -56,6 +56,18 @@ describe("createLatencyApi", () => {
     expect(await ready).toEqual({ blocks: 5 });
   });
 
+  it("turns the native spell check off on the editable region only when asked", async () => {
+    const { view } = await mounted();
+    const api = createLatencyApi();
+    api.start("end", { spellcheck: false });
+    expect(view.dom.getAttribute("spellcheck")).toBe("false");
+    api.start("end", { spellcheck: true });
+    expect(view.dom.hasAttribute("spellcheck")).toBe(false);
+    api.start("middle", { spellcheck: false });
+    api.start("middle");
+    expect(view.dom.hasAttribute("spellcheck")).toBe(false);
+  });
+
   it("inserts text one timed character at a time after start, and reports where the caret is", async () => {
     stubImmediateFrames();
     const { view, onChange } = await mounted();
