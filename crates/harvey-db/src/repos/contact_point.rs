@@ -6,6 +6,7 @@
 use sqlx::sqlite::SqliteRow;
 use sqlx::{AssertSqlSafe, Row, SqliteConnection};
 
+pub use super::owner::Owner;
 use crate::error::DbError;
 use crate::id::{Id, UserId};
 use crate::time::UtcInstant;
@@ -13,23 +14,6 @@ use crate::time::UtcInstant;
 const COLUMNS: &str = "id, person_id, company_id, kind, label, value, value_key, address_line1, address_line2, \
                        postal_code, city, country, is_primary, position, created_at, updated_at, created_by, \
                        updated_by";
-
-/// Who a contact point belongs to; also a side of the links of `person_company`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Owner {
-    Person(Id),
-    Company(Id),
-}
-
-impl Owner {
-    /// The foreign-key column and the owner's id.
-    pub(super) const fn column(self) -> (&'static str, Id) {
-        match self {
-            Self::Person(id) => ("person_id", id),
-            Self::Company(id) => ("company_id", id),
-        }
-    }
-}
 
 /// One `contact_point` row. `Debug` shows the ids only.
 #[derive(Clone, PartialEq, Eq)]
@@ -248,14 +232,5 @@ pub async fn delete(conn: &mut SqliteConnection, owner: Owner, id: Id) -> Result
 ///
 /// A database error.
 pub async fn logged_ids(conn: &mut SqliteConnection, owner: Owner) -> Result<Vec<Id>, DbError> {
-    let (column, owner_id) = owner.column();
-    let sql = format!(
-        "SELECT DISTINCT entity_id FROM change_log WHERE entity = 'contact_point' AND action IN ('create', 'delete') \
-         AND (json_extract(before_json, '$.{column}') = ?1 OR json_extract(after_json, '$.{column}') = ?1) \
-         ORDER BY entity_id"
-    );
-    Ok(sqlx::query_scalar(AssertSqlSafe(sql))
-        .bind(owner_id)
-        .fetch_all(conn)
-        .await?)
+    super::owner::logged_ids(conn, "contact_point", owner).await
 }

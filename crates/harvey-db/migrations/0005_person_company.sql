@@ -27,5 +27,6 @@ CREATE TABLE person_company (
 
 CREATE INDEX ix_person_company_person_id ON person_company (person_id);
 CREATE INDEX ix_person_company_company_id ON person_company (company_id);
+CREATE INDEX ix_person_company_role_id ON person_company (role_id);
 CREATE UNIQUE INDEX ux_person_company_company_id ON person_company (company_id)
 WHERE is_primary_contact = 1;

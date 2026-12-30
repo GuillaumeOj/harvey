@@ -14,17 +14,6 @@ use harvey_db::time::LocalDate;
 use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
 use sqlx::SqliteConnection;
 
-const CHECK: i32 = 275;
-const FOREIGN_KEY: i32 = 787;
-const UNIQUE: i32 = 2067;
-
-fn code(result: Result<impl std::fmt::Debug, DbError>) -> i32 {
-    match result {
-        Err(DbError::Sqlite { code, .. }) => code,
-        other => panic!("not refused: {other:?}"),
-    }
-}
-
 fn date(text: &str) -> LocalDate {
     text.parse().unwrap()
 }
@@ -131,6 +120,7 @@ async fn upgrades_from_each_released_schema() {
             "person_company",
             "ix_person_company_person_id",
             "ix_person_company_company_id",
+            "ix_person_company_role_id",
             "ux_person_company_company_id",
             "trg_person_company_role_id_list_insert",
             "trg_person_company_role_id_list_update",

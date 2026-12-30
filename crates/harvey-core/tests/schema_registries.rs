@@ -28,31 +28,34 @@ async fn schema(extra: &'static str) -> SqliteConnection {
     conn
 }
 
-/// `(target, table, column)` of every foreign key to a contact, but those of `contact_point`, which its owner owns.
-async fn foreign_keys(conn: &mut SqliteConnection) -> Keys {
-    let keys: Vec<(String, String, String)> = sqlx::query_as(
+/// `(target, table, column)` of every foreign key.
+async fn all_foreign_keys(conn: &mut SqliteConnection) -> Vec<(String, String, String)> {
+    sqlx::query_as(
         "SELECT lower(fk.\"table\"), t.name, fk.\"from\" FROM sqlite_schema AS t, pragma_foreign_key_list(t.name) AS fk \
-         WHERE t.type = 'table' AND t.name <> 'contact_point'",
+         WHERE t.type = 'table'",
     )
     .fetch_all(conn)
     .await
-    .unwrap();
-    keys.into_iter()
-        .filter(|(target, ..)| TARGETS.contains(&target.as_str()))
+    .unwrap()
+}
+
+/// The foreign keys to a contact, but those of `contact_point`, which its owner owns.
+async fn foreign_keys(conn: &mut SqliteConnection) -> Keys {
+    all_foreign_keys(conn)
+        .await
+        .into_iter()
+        .filter(|(target, table, _)| TARGETS.contains(&target.as_str()) && table != "contact_point")
         .collect()
 }
 
 /// `(table, column)` of every foreign key to `ref_value`.
 async fn ref_value_keys(conn: &mut SqliteConnection) -> Pairs {
-    sqlx::query_as(
-        "SELECT t.name, fk.\"from\" FROM sqlite_schema AS t, pragma_foreign_key_list(t.name) AS fk \
-         WHERE t.type = 'table' AND lower(fk.\"table\") = 'ref_value'",
-    )
-    .fetch_all(conn)
-    .await
-    .unwrap()
-    .into_iter()
-    .collect()
+    all_foreign_keys(conn)
+        .await
+        .into_iter()
+        .filter(|(target, ..)| target == "ref_value")
+        .map(|(_, table, column)| (table, column))
+        .collect()
 }
 
 /// `(table, stem)` of every `<stem>_json` / `<stem>_text` pair.

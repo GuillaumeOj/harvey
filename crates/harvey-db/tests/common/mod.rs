@@ -252,3 +252,15 @@ pub async fn eventually<F: Future<Output = bool>>(mut check: impl FnMut() -> F) 
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
+
+pub const CHECK: i32 = 275;
+pub const FOREIGN_KEY: i32 = 787;
+pub const UNIQUE: i32 = 2067;
+
+/// The SQLite code of a refused call.
+pub fn code(result: Result<impl std::fmt::Debug, DbError>) -> i32 {
+    match result {
+        Err(DbError::Sqlite { code, .. }) => code,
+        other => panic!("not refused: {other:?}"),
+    }
+}

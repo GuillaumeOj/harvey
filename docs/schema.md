@@ -308,7 +308,7 @@ there is no `archived_at`.
 | `is_primary_contact` | `INTEGER NOT NULL` | `0` or `1`. |
 | audit columns | | As above. |
 
-Indexes: `ix_person_company_person_id`, `ix_person_company_company_id` and `ux_person_company_company_id` (partial: one
+Indexes: `ix_person_company_person_id`, `ix_person_company_company_id`, `ix_person_company_role_id` and `ux_person_company_company_id` (partial: one
 primary contact per company). `active` is computed at read time, never stored. No constraint covers the overlap of
 periods: the service checks it, inside a `BEGIN IMMEDIATE` transaction.
 

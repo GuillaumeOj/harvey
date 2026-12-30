@@ -19,6 +19,7 @@ pub mod company;
 pub mod contact_point;
 pub mod firm_profile;
 mod list_query;
+mod owner;
 pub mod person;
 pub mod person_company;
 pub mod ref_value;

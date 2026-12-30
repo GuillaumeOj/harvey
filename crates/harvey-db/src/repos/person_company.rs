@@ -7,7 +7,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{AssertSqlSafe, QueryBuilder, Row, Sqlite, SqliteConnection};
 
 use super::company::CompanyName;
-pub use super::contact_point::Owner;
+pub use super::owner::Owner;
 use super::person::PersonName;
 use crate::error::DbError;
 use crate::id::{Id, UserId};
@@ -89,17 +89,8 @@ impl AffiliationDetailRow {
     fn from_row(row: &SqliteRow) -> Result<Self, DbError> {
         let link = PersonCompanyRow::from_row(row)?;
         Ok(Self {
-            person: PersonName {
-                id: link.person_id,
-                first_name: row.try_get("first_name")?,
-                last_name: row.try_get("last_name")?,
-                archived_at: row.try_get("person_archived_at")?,
-            },
-            company: CompanyName {
-                id: link.company_id,
-                name: row.try_get("name")?,
-                archived_at: row.try_get("company_archived_at")?,
-            },
+            person: PersonName::from_row(row, link.person_id, "person_archived_at")?,
+            company: CompanyName::from_row(row, link.company_id, "company_archived_at")?,
             role: AffiliationRoleRow {
                 id: link.role_id,
                 label: row.try_get("label")?,
@@ -112,10 +103,8 @@ impl AffiliationDetailRow {
 }
 
 /// The select of [`AffiliationDetailRow`], without its `WHERE`.
-const DETAILS: &str = "SELECT pc.id, pc.person_id, pc.company_id, pc.role_id, pc.start_date, pc.end_date, \
-                       pc.is_primary_contact, pc.created_at, pc.updated_at, pc.created_by, pc.updated_by, \
-                       p.first_name, p.last_name, p.archived_at AS person_archived_at, \
-                       co.name, co.archived_at AS company_archived_at, r.label, r.color, r.active \
+const DETAILS: &str = "SELECT pc.*, p.first_name, p.last_name, p.archived_at AS person_archived_at, co.name, \
+                       co.archived_at AS company_archived_at, r.label, r.color, r.active \
                        FROM person_company AS pc \
                        JOIN person AS p ON p.id = pc.person_id \
                        JOIN company AS co ON co.id = pc.company_id \
@@ -272,11 +261,7 @@ pub async fn active_companies(
         .await?
         .iter()
         .map(|row| {
-            let company = CompanyName {
-                id: row.try_get("id")?,
-                name: row.try_get("name")?,
-                archived_at: row.try_get("archived_at")?,
-            };
+            let company = CompanyName::from_row(row, row.try_get("id")?, "archived_at")?;
             Ok((row.try_get("person_id")?, company))
         })
         .collect()
@@ -311,12 +296,7 @@ pub async fn active_persons(
         .await?
         .iter()
         .map(|row| {
-            let person = PersonName {
-                id: row.try_get("id")?,
-                first_name: row.try_get("first_name")?,
-                last_name: row.try_get("last_name")?,
-                archived_at: row.try_get("archived_at")?,
-            };
+            let person = PersonName::from_row(row, row.try_get("id")?, "archived_at")?;
             Ok((row.try_get("company_id")?, person))
         })
         .collect()
@@ -397,14 +377,5 @@ pub async fn delete(conn: &mut SqliteConnection, id: Id) -> Result<bool, DbError
 ///
 /// A database error.
 pub async fn logged_ids(conn: &mut SqliteConnection, owner: Owner) -> Result<Vec<Id>, DbError> {
-    let (column, owner_id) = owner.column();
-    let sql = format!(
-        "SELECT DISTINCT entity_id FROM change_log WHERE entity = 'person_company' AND action IN ('create', 'delete') \
-         AND (json_extract(before_json, '$.{column}') = ?1 OR json_extract(after_json, '$.{column}') = ?1) \
-         ORDER BY entity_id"
-    );
-    Ok(sqlx::query_scalar(AssertSqlSafe(sql))
-        .bind(owner_id)
-        .fetch_all(conn)
-        .await?)
+    super::owner::logged_ids(conn, "person_company", owner).await
 }
