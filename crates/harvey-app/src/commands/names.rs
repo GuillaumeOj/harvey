@@ -73,4 +73,5 @@ pub const COMMANDS: &[&str] = &[
     "client_restore",
     "client_delete",
     "prospect_convert",
+    "contact_find_duplicates",
 ];

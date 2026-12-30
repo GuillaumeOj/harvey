@@ -8,7 +8,7 @@ use harvey_db::repos::{company, person};
 use sqlx::SqliteConnection;
 
 use super::client_types::ContactKind;
-use super::duplicate::{Search, company_name, person_name};
+use super::duplicate::Search;
 use super::duplicate_types::{DuplicateCandidate, DuplicateCriterion, DuplicateDraft};
 use super::service::ContactService;
 use super::shared::display_name;
@@ -84,7 +84,7 @@ async fn candidates(
         found.remove(&id);
     }
     // Without a name, only a SIREN can make a candidate: the other names are not worth reading.
-    if search.name.is_empty() {
+    if !search.has_name() {
         found.retain(|_, criteria| criteria.contains(&DuplicateCriterion::Siren));
     }
 
@@ -110,11 +110,7 @@ async fn candidates(
             let first_name = first_name.as_deref();
             // A SIREN is enough; an email or a phone needs the same name.
             let matches = criteria.contains(&DuplicateCriterion::Siren)
-                || search.name
-                    == match search.kind {
-                        ContactKind::Person => person_name(first_name, &last_name),
-                        ContactKind::Company => company_name(&last_name),
-                    };
+                || search.same_name(first_name, &last_name);
             matches.then(|| DuplicateCandidate {
                 kind: search.kind,
                 id,

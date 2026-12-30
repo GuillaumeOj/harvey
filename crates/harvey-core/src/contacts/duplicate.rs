@@ -25,7 +25,7 @@ pub(super) struct Search {
     pub kind: ContactKind,
     pub exclude_id: Option<Id>,
     /// The words of [`person_name`] or [`company_name`]; empty when there is no name yet.
-    pub name: Vec<String>,
+    name: Vec<String>,
     pub emails: Vec<String>,
     pub phones: Vec<String>,
     pub sirens: Vec<String>,
@@ -69,7 +69,22 @@ impl Search {
     /// Whether any record could be a candidate: a SIREN, or a name with an email or a phone.
     pub(super) fn can_match(&self) -> bool {
         !self.sirens.is_empty()
-            || (!self.name.is_empty() && !(self.emails.is_empty() && self.phones.is_empty()))
+            || (self.has_name() && !(self.emails.is_empty() && self.phones.is_empty()))
+    }
+
+    pub(super) fn has_name(&self) -> bool {
+        !self.name.is_empty()
+    }
+
+    /// Whether a stored record of this kind has the name of the draft. A company has its name as `last_name`. A draft
+    /// without a name has the name of no record, not even of one whose name has no words.
+    pub(super) fn same_name(&self, first_name: Option<&str>, last_name: &str) -> bool {
+        self.has_name()
+            && self.name
+                == match self.kind {
+                    ContactKind::Person => person_name(first_name, last_name),
+                    ContactKind::Company => company_name(last_name),
+                }
     }
 }
 
@@ -91,13 +106,12 @@ fn sirens(siren: Option<&str>, siret: Option<&str>) -> Vec<String> {
         text.and_then(compact)
             .filter(|text| all_digits(text, digits))
     };
-    let mut sirens: Vec<String> = complete(siren, SIREN_DIGITS).into_iter().collect();
-    if let Some(mut siret) = complete(siret, SIRET_DIGITS) {
-        siret.truncate(SIREN_DIGITS);
-        if !sirens.contains(&siret) {
-            sirens.push(siret);
-        }
-    }
+    let of_siret = complete(siret, SIRET_DIGITS).map(|siret| siret[..SIREN_DIGITS].to_owned());
+    let mut sirens: Vec<String> = complete(siren, SIREN_DIGITS)
+        .into_iter()
+        .chain(of_siret)
+        .collect();
+    sirens.dedup();
     sirens
 }
 
