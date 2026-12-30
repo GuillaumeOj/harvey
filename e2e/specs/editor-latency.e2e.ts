@@ -3,9 +3,9 @@
 // transition to settle, then types 200 French characters at the middle and at the end of the note, one every 100 ms.
 // Per character the page times beforeinput → processing and beforeinput → next painted frame (ui/e2e-pages/latency):
 // the driver runs send keys as `execCommand('insertText')`, so there is no keydown, and WebKit's native key path is not
-// measured. Each position is typed twice (spec decision 7): with the native spell check off, where paint p95 must be
-// under 50 ms × PERF_BUDGET_FACTOR, then with it on as in the app, reported only (WebKit's check at the end of a word is
-// macOS's cost, not ours). Writes e2e/artifacts/editor-latency/results.json.
+// measured. Each position is typed twice (fix-e2e-tests-editor-latency/spec.md, decision 7): with the native spell
+// check off, where paint p95 must be under 50 ms × PERF_BUDGET_FACTOR, then with it on as in the app, reported only
+// (WebKit's check at the end of a word is macOS's cost, not ours). Writes e2e/artifacts/editor-latency/results.json.
 //
 // Run: bun run --cwd e2e build:app && bun run --cwd e2e test -- --spec specs/editor-latency.e2e.ts
 

@@ -45,8 +45,9 @@ slower word endings: see [Spell check](#spell-check).
   `focus_fullscreen_changed` event, or the UI's 2 s refusal rule), then type 200 French characters (accents and `’`
   included) at the middle, then at the end. At each position they are typed twice: with the spell check off (the
   budgeted measure), then with it on as in the app (reported only). Before touching the attribute, the spec asserts that
-  the product editor has the spell check on, so the app cannot lose it unnoticed. Each character is its own WebDriver
-  « send keys » command, sent at the cadence above (4 passes of about 20 s).
+  the product editor has the spell check on, so the editor components cannot turn it off unnoticed (the check sees the
+  e2e page's `FocusMode` and `RichTextEditor`, not the app's screens or `index.html`). Each character is its own
+  WebDriver « send keys » command, sent at the cadence above (4 passes of about 20 s).
 
 ### Run it
 
@@ -103,8 +104,10 @@ The spec writes `e2e/artifacts/editor-latency/results.json` (numbers only, no do
 }
 ```
 
-`positions` is measured with the spell check off and is what the budget applies to; `withSpellcheck` is the same measure
-with it on.
+`positions` is measured with the spell check off and is what the budget applies to; `withSpellcheck` types the same 200
+characters with it on. That second pass follows the first at the same position, in a paragraph about 200 characters
+longer. It only says something about spell checking when `input` is `webdriver-keys`: the programmatic fallback skips
+WebKit's editing command, where the check runs.
 
 `fullscreenSettled`, `input`, `cadenceMs`, `overlapping` and `withSpellcheck` are additions to the api-contract §3
 format (`schema` stays 1); #118 can ignore them. `overlapping` and `withSpellcheck` are reported, not asserted against
