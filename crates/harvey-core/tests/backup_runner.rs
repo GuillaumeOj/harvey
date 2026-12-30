@@ -763,6 +763,10 @@ async fn a_folder_that_never_answers_is_unreachable() {
     assert_eq!(folder.name, "backups");
     assert_eq!(folder.kind, BackupFolderKind::External);
     assert_eq!(app.now().await, failed(BackupFailure::FolderUnreachable));
+    // Another folder is not held back by the one that is stuck.
+    app.choose(&app.fx.folder("other")).await.unwrap();
+    assert_eq!(app.status().await.folder_state, BackupFolderState::Ok);
+    assert_eq!(app.now().await, OK);
     drop(release);
 }
 

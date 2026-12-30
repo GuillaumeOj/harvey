@@ -14,7 +14,7 @@ pub const PROBE_LIMIT: Duration = Duration::from_secs(5);
 pub const WAKE_LIMIT: Duration = Duration::from_secs(30);
 
 /// Runs blocking checks of the backup folder one at a time, each on a thread of its own, and gives up on one that does
-/// not answer in time. Clones share the same slot; the app needs one.
+/// not answer in time. Clones share the same slot; use one per folder.
 ///
 /// A system call on a dead network volume cannot be interrupted, so the thread stays, and no other is started
 /// meanwhile. Once it has stayed for the limit of a new question, that question is answered `None` at once.

@@ -11,7 +11,7 @@ use objc2_foundation::{NSFileCoordinator, NSFileCoordinatorWritingOptions};
 use tempfile::TempDir;
 
 use super::*;
-use crate::destination::tests::{CONTENT, NAME, entries, write_content};
+use crate::destination::tests::{CONTENT, NAME, SECOND, entries, write_content};
 use crate::destination::write::Step;
 use crate::destination::{Destination, DestinationError};
 use crate::hash::sha256_hex;
@@ -34,7 +34,7 @@ fn coordinate(
     limit: Duration,
     mut write: impl FnMut(&Path) + Send,
 ) -> Result<(), CoordinationError> {
-    off_main(|| MacPlatform::new().coordinate_writing(folder, limit, &mut |folder| write(folder)))
+    off_main(|| MacPlatform::new().coordinate_writing(folder, limit, &mut write))
 }
 
 /// Runs `during` while another program would be writing to `folder`.
@@ -181,10 +181,10 @@ fn a_taken_name_is_left_alone() {
     let backups = Backups::new();
     fs::write(backups.folder().join(NAME), "older").unwrap();
     let written = backups.write(&|_, _| {}).unwrap();
-    assert_eq!(written, "Harvey-20261202-003045-2.harvey-backup");
+    assert_eq!(written, SECOND);
     assert_eq!(fs::read(backups.folder().join(NAME)).unwrap(), b"older");
     assert_eq!(fs::read(backups.folder().join(&written)).unwrap(), CONTENT);
-    assert_eq!(backups.entries(), [written.as_str(), NAME]);
+    assert_eq!(backups.entries(), [SECOND, NAME]);
 }
 
 #[test]

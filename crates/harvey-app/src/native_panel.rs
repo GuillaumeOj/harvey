@@ -1,5 +1,6 @@
 //! What the native file panels ([`save_panel`](crate::save_panel), [`folder_panel`](crate::folder_panel)) share: one at
-//! a time, one error, and on macOS a sheet of a window with one answer.
+//! a time, one error, and on macOS a sheet of a window with one answer. The export has its own panels
+//! ([`export`](crate::export)).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -9,7 +10,7 @@ use crate::error::AppError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PanelFailed;
 
-/// One native panel at a time, whichever it is.
+/// One of these panels at a time, whichever it is.
 #[derive(Debug, Default)]
 pub struct PanelSlot(AtomicBool);
 

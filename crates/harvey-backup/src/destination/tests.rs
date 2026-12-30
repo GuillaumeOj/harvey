@@ -9,7 +9,7 @@ use crate::hash::sha256_hex;
 
 pub(super) const CONTENT: &[u8] = b"an encrypted backup";
 pub(super) const NAME: &str = "Harvey-20261202-003045.harvey-backup";
-const SECOND: &str = "Harvey-20261202-003045-2.harvey-backup";
+pub(super) const SECOND: &str = "Harvey-20261202-003045-2.harvey-backup";
 const LEFTOVER: &str = ".Harvey-0190a5c0-0000-7000-8000-00000000000a.partial";
 
 struct Fixture {
