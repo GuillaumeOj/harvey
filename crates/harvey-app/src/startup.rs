@@ -11,6 +11,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::sync::Arc;
 use std::time::Duration;
 
+use harvey_core::backup::restore::RestoreService;
 use harvey_core::backup::{
     BackupOutcome, BackupRunner, BackupService, DestinationPlatform, KeyStore,
 };
@@ -33,6 +34,7 @@ use crate::error::AppError;
 use crate::events::EntityChanged;
 use crate::filevault::FileVaultCheck;
 use crate::native_panel::PanelSlot;
+use crate::restore::{self, RestoreShell};
 
 /// The exclusive `flock` on `harvey-app.lock`: one Harvey.app per data directory. Released when dropped (or when the
 /// process exits).
@@ -108,11 +110,12 @@ impl Platform {
 /// The services, once startup succeeded.
 #[derive(Debug)]
 pub struct AppState {
-    db: AppDb,
-    feed: ChangeFeed,
+    db: Arc<AppDb>,
+    feed: Arc<ChangeFeed>,
     settings: Arc<SettingsService>,
     backup: BackupService,
     backup_runner: BackupRunner,
+    restore: RestoreService,
     panel_slot: PanelSlot,
     mentions: Arc<MentionRegistry>,
     onboarding: OnboardingService,
@@ -134,7 +137,7 @@ impl AppState {
         &self.db
     }
 
-    /// The change feed, to pause it during maintenance (#65).
+    /// The change feed.
     pub fn change_feed(&self) -> &ChangeFeed {
         &self.feed
     }
@@ -152,6 +155,11 @@ impl AppState {
     /// The backups to the user's folder (#63), over [`AppState::backup`].
     pub fn backup_runner(&self) -> &BackupRunner {
         &self.backup_runner
+    }
+
+    /// The restore of a backup (#65).
+    pub fn restore(&self) -> &RestoreService {
+        &self.restore
     }
 
     /// Held while a native panel is open.
@@ -231,8 +239,8 @@ fn mention_registry() -> Arc<MentionRegistry> {
 /// Builds the settings service over the `local.json` of `local_dir` and the backup services over `platform`, empties the
 /// backup temp directory (the caller holds the app lock), opens the database in the App role, migrates it, recovers from
 /// a maintenance operation that crashed, seeds the lists and starts the change feed, which polls every `period` and
-/// passes its events to `emit`. `on_backup` gets the outcome of every backup attempt; none starts here. A failure is
-/// logged by kind only.
+/// passes its events to `emit`. `on_backup` gets the outcome of every backup attempt; none starts here. `shell`
+/// is for the restores. A failure is logged by kind only.
 pub async fn boot<E, B>(
     data_dir: DataDir,
     local_dir: LocalDir,
@@ -240,16 +248,19 @@ pub async fn boot<E, B>(
     period: Duration,
     emit: E,
     on_backup: B,
+    shell: RestoreShell,
 ) -> Result<AppState, AppError>
 where
     E: Fn(EntityChanged) + Send + 'static,
     B: Fn(BackupOutcome) + Send + Sync + 'static,
 {
-    boot_db(data_dir, local_dir, platform, period, emit, on_backup)
-        .await
-        .inspect_err(|error| {
-            tracing::error!(kind = %error, "startup failed");
-        })
+    boot_db(
+        data_dir, local_dir, platform, period, emit, on_backup, shell,
+    )
+    .await
+    .inspect_err(|error| {
+        tracing::error!(kind = %error, "startup failed");
+    })
 }
 
 async fn boot_db<E, B>(
@@ -259,6 +270,7 @@ async fn boot_db<E, B>(
     period: Duration,
     emit: E,
     on_backup: B,
+    shell: RestoreShell,
 ) -> Result<AppState, AppError>
 where
     E: Fn(EntityChanged) + Send + 'static,
@@ -292,8 +304,8 @@ where
         .await
         .map_err(startup)?;
     // After the migration (a `ManagedDb` never migrates) and the recovery (it refuses a row that is not idle).
-    let managed = ManagedDb::open(config).await.map_err(startup)?;
-    let db = AppDb::new(managed, clock);
+    let managed = ManagedDb::open(config.clone()).await.map_err(startup)?;
+    let db = Arc::new(AppDb::new(managed, clock));
     // Before the change feed starts, so the seed emits no event.
     ReferenceService::new(db.ctx().await?)
         .seed_defaults_if_empty()
@@ -309,6 +321,14 @@ where
     let feed = ChangeFeed::start(log, period, emit)
         .await
         .map_err(startup)?;
+    let feed = Arc::new(feed);
+    let restore = restore::service(
+        config,
+        backup.clone(),
+        Arc::clone(&db),
+        Arc::clone(&feed),
+        shell,
+    );
     // Last: the launch backup and the interval count from here.
     let backup_runner = BackupRunner::new(backup.clone(), platform.folders, local_dir, on_backup);
     Ok(AppState {
@@ -318,6 +338,7 @@ where
         settings,
         backup,
         backup_runner,
+        restore,
         panel_slot: PanelSlot::default(),
         onboarding: OnboardingService::default(),
         filevault: FileVaultCheck::platform(),
@@ -339,6 +360,9 @@ pub(crate) mod testing {
     use super::{AppState, Platform, Startup, boot, take_app_lock};
     use crate::error::AppError;
     use crate::events::EntityChanged;
+    use crate::export::Exporter;
+    use crate::navigator::Navigator;
+    use crate::restore::RestoreShell;
 
     pub(crate) fn data_dir(root: &Path) -> DataDir {
         DataDir::from_path(root.join("Harvey")).unwrap()
@@ -365,8 +389,22 @@ pub(crate) mod testing {
             Duration::from_millis(10),
             emit,
             on_backup,
+            shell(),
         )
         .await
+    }
+
+    /// The shell of an app of its own, which nobody listens to.
+    pub(crate) fn shell() -> RestoreShell {
+        let app = mock_app();
+        manage_shell(&app);
+        RestoreShell::new(app.handle())
+    }
+
+    /// The states that [`RestoreShell::new`] and its events use.
+    pub(crate) fn manage_shell(app: &App<MockRuntime>) {
+        app.manage(Navigator::default());
+        app.manage(Arc::new(Exporter::platform(app.handle())));
     }
 
     /// A mock app over a [`Startup`] that booted in `root`, so that the commands are called as they are.

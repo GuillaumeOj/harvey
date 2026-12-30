@@ -93,11 +93,11 @@ async fn replace(
     let (guard, result) = under_lock(parts, actor, key, guard, prepared).await;
     // 8. On success and on error.
     let ended = end(guard, db, parts).await;
-    // 9.
-    drop(paused);
+    // 9. In this order: the feed's « refetch everything » must come after the end of the maintenance.
     if ended == Ended::Idle {
         host.maintenance_changed(false);
     }
+    drop(paused);
     result.map(|()| ended)
 }
 

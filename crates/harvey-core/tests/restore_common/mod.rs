@@ -47,8 +47,8 @@ pub const FULL: [Event; 5] = [
     Event::Paused,
     Event::Maintenance(true),
     Event::PoolsClosed,
-    Event::Resumed,
     Event::Maintenance(false),
+    Event::Resumed,
 ];
 
 pub struct FakeHost {

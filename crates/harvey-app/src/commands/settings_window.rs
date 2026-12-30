@@ -3,7 +3,7 @@
 use harvey_core::onboarding::FileVaultStatus;
 use harvey_core::settings::SettingsSection;
 use harvey_core::{CoreError, Ctx};
-use harvey_db::{MaintenanceStatus, ManagedDb};
+use harvey_db::{DbError, ManagedDb};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -91,11 +91,13 @@ async fn schema_version(ctx: &Ctx) -> Result<u32, CoreError> {
     .await
 }
 
+/// With `check`, which reopens the pools that a restore closed: `status` alone could not tell until another command did.
 async fn maintenance_state(db: &ManagedDb) -> Result<MaintenanceState, AppError> {
-    let status = db.status().await.map_err(|e| AppError::from_startup(&e))?;
-    Ok(MaintenanceState {
-        active: matches!(status, MaintenanceStatus::Held(_)),
-    })
+    match db.check().await {
+        Ok(_) => Ok(MaintenanceState { active: false }),
+        Err(DbError::Maintenance) => Ok(MaintenanceState { active: true }),
+        Err(e) => Err(AppError::from_startup(&e)),
+    }
 }
 
 #[cfg(test)]
@@ -195,10 +197,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_closed_database_is_an_error_not_a_false_negative() {
+    async fn a_closed_database_is_reopened_and_a_missing_one_is_an_error() {
         let env = env().await;
         let managed = ManagedDb::open(config(&env.dir)).await.unwrap();
+        // As a restore leaves it.
         managed.close().await;
+        assert_eq!(
+            maintenance_state(&managed).await,
+            Ok(MaintenanceState { active: false })
+        );
+        managed.close().await;
+        env.ctx.db().close().await;
+        std::fs::remove_dir_all(env.dir.dir()).unwrap();
+        std::fs::write(env.dir.dir(), "x").unwrap();
         assert!(maintenance_state(&managed).await.is_err());
     }
 }

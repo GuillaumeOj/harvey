@@ -880,7 +880,9 @@ async fn a_maintenance_that_cannot_end_is_left_to_the_next_start() {
         env.clock.armed.store(false, Ordering::SeqCst);
         // Restored or not, that is the answer; but the app still refuses everything, so no window hears otherwise.
         assert_eq!(result, if fails { Err(FAILED) } else { Ok(()) });
-        assert_eq!(env.take_events(), FULL[..4]);
+        let events = env.take_events();
+        assert_eq!(events[..3], FULL[..3]);
+        assert_eq!(events[3..], [Event::Resumed]);
         assert!(!lock_held(&env.fx.dir));
         release(&writer);
         assert_eq!(env.row().await, ("restoring".into(), 0));

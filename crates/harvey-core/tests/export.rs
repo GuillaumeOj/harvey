@@ -710,7 +710,7 @@ async fn a_database_error_aborts() {
     let f = Fixture::base(BIG).await;
     f.ctx.db().close().await;
     let (result, memory) = f.export(ExportFormat::Json).await;
-    assert_eq!(result, Err(CoreError::Internal));
+    assert_eq!(result, Err(CoreError::Maintenance));
     // Before any `create`.
     memory.assert_aborted();
 }

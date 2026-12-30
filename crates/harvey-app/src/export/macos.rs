@@ -11,7 +11,7 @@ use objc2_app_kit::{
     NSModalResponse, NSModalResponseCancel, NSModalResponseOK, NSOpenPanel, NSSavePanel, NSWindow,
     NSWorkspace,
 };
-use objc2_foundation::{NSArray, NSNumber, NSString, NSURL, NSURLIsUbiquitousItemKey};
+use objc2_foundation::{NSArray, NSString, NSURL};
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 use tokio::sync::oneshot;
 
@@ -145,17 +145,7 @@ impl<R: Runtime> CloudProbe for MacPlatform<R> {
 
 fn is_ubiquitous(path: &Path) -> Option<bool> {
     let url = NSURL::from_directory_path(path)?;
-    let mut value = None;
-    // SAFETY: the key is a constant of Foundation, valid for the life of the process. The call only sets `value`, an
-    // out-parameter that lives through it, and its type is checked below by `downcast`.
-    #[allow(
-        unsafe_code,
-        reason = "an extern static and an untyped out-parameter, both from Foundation"
-    )]
-    let result = unsafe { url.getResourceValue_forKey_error(&mut value, NSURLIsUbiquitousItemKey) };
-    result.ok()?;
-    let answer = value?.downcast::<NSNumber>().ok()?;
-    Some(answer.as_bool())
+    crate::icloud::macos::is_ubiquitous(&url)
 }
 
 impl<R: Runtime> Revealer for MacPlatform<R> {

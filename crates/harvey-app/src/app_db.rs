@@ -33,7 +33,12 @@ impl AppDb {
         Ok(Ctx::new(db, Arc::clone(&self.clock), Actor::app()))
     }
 
-    /// The database as the maintenance client sees it (`maintenance_status`).
+    /// The clock of every [`Ctx`].
+    pub fn clock(&self) -> &Arc<dyn Clock> {
+        &self.clock
+    }
+
+    /// The database as the maintenance client sees it (`maintenance_status`), to close it during a restore.
     pub fn managed(&self) -> &ManagedDb {
         &self.managed
     }
