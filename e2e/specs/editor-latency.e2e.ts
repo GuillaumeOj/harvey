@@ -1,14 +1,16 @@
 // Editor typing latency in the real WKWebView (#53, NFR-04, spec decision 9). Loads the e2e host page with the
 // product FocusMode on the 50-page fixture, enters focus mode by its button, waits for the native full-screen
-// transition to settle, then types 200 French characters at the middle and at the end of the note. Per keystroke the
-// page times keydown → processing and keydown → next painted frame (ui/e2e-pages/latency). Writes
-// e2e/artifacts/editor-latency/results.json (api-contract §3) and asserts paint p95 < 50 ms × PERF_BUDGET_FACTOR.
+// transition to settle, then types 200 French characters at the middle and at the end of the note, one every 100 ms.
+// Per character the page times beforeinput → processing and beforeinput → next painted frame (ui/e2e-pages/latency):
+// the driver runs send keys as `execCommand('insertText')`, so there is no keydown, and WebKit's native key path is not
+// measured. Writes e2e/artifacts/editor-latency/results.json and asserts paint p95 < 50 ms × PERF_BUDGET_FACTOR.
 //
 // Run: bun run --cwd e2e build:app && bun run --cwd e2e test -- --spec specs/editor-latency.e2e.ts
 
 import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { $, browser, expect } from "@wdio/globals";
 import { byRole } from "../support/selectors.ts";
@@ -19,6 +21,14 @@ const FIXTURE = "ui/tests/fixtures/long-note-50p.json";
 const BUDGET_MS = 50;
 const FACTOR = Number(process.env.PERF_BUDGET_FACTOR) || 1;
 const SAMPLES = 200;
+/** Time between two characters: a fast typist. Faster than the screen refreshes, the queue is measured as latency. */
+const CADENCE_MS = 100;
+/**
+ * 200 characters take 20 s per position, much more on a slow runner. The script one stays under WebdriverIO's 120 s
+ * request timeout (the programmatic fallback is one script; the plugin's default is 30 s).
+ */
+const SCRIPT_TIMEOUT_MS = 110_000;
+const TYPING_TIMEOUT_MS = 150_000;
 /** The native full-screen animation is ~0.5 s; Rust emits the settled event after it. Refused → no event. */
 const SETTLE_TIMEOUT_MS = 5_000;
 
@@ -29,8 +39,15 @@ const PROBE = "Ainsi";
 
 type Position = "middle" | "end";
 type Summary = { p50: number; p95: number; max: number };
-type PositionReport = { samples: number; processing: Summary; paint: Summary; composing: number; timedOut: number };
-/** How the characters reached the editor: native WebDriver key input, or the programmatic fallback. */
+type PositionReport = {
+  samples: number;
+  processing: Summary;
+  paint: Summary;
+  composing: number;
+  timedOut: number;
+  overlapping: number;
+};
+/** How the characters reached the editor: WebDriver « send keys » (`insertText`), or the programmatic fallback. */
 type InputMethod = "webdriver-keys" | "programmatic";
 
 /** `window.__harveyLatency` of the page (ui/e2e-pages/latency/api.ts), as the browser scripts below use it. */
@@ -42,7 +59,7 @@ declare global {
       stop(): PositionReport;
       frameInterval(): Promise<{ p50: number; p95: number }>;
       finish(timeoutMs?: number): Promise<{ report: PositionReport; caret: number }>;
-      insert(text: string): Promise<void>;
+      insert(text: string, cadenceMs: number): Promise<void>;
       fullscreen(): { events: number; fullscreen: boolean | null };
       settled(since: number, timeoutMs?: number): Promise<boolean>;
     };
@@ -71,10 +88,20 @@ async function finish(): Promise<{ report: PositionReport; caret: number }> {
   return done;
 }
 
-/** Types `text` one key per command, so keystrokes are paced like typing instead of queued. */
+/**
+ * Types `text` one character per command on a fixed schedule: each is due CADENCE_MS after the previous one, whatever
+ * the command took (it answers before any frame). A late one is sent at once and the schedule restarts from it.
+ */
 async function sendKeys(text: string): Promise<void> {
   const box = $(byRole("textbox", "Note longue"));
-  for (const char of text) await box.addValue(char);
+  let due = performance.now();
+  for (const char of text) {
+    const wait = due - performance.now();
+    if (wait > 0) await sleep(wait);
+    else due = performance.now();
+    due += CADENCE_MS;
+    await box.addValue(char);
+  }
 }
 
 /**
@@ -84,13 +111,13 @@ async function sendKeys(text: string): Promise<void> {
 async function typeAt(position: Position, method: InputMethod): Promise<PositionReport> {
   await startAt(position);
   if (method === "webdriver-keys") await sendKeys(TEXT);
-  else await browser.execute(async (text) => window.__harveyLatency?.insert(text), TEXT);
+  else await browser.execute(async (text, cadence) => window.__harveyLatency?.insert(text, cadence), TEXT, CADENCE_MS);
   return (await finish()).report;
 }
 
 /**
- * Whether WebDriver keys reach the editor as real keystrokes at the caret: a few probe keys at the middle, before
- * the measure, so a driver that does not type for real (or moves the caret) costs 5 keystrokes, not 400.
+ * Whether WebDriver keys reach the editor as inputs at the caret: a few probe keys at the middle, before the measure,
+ * so a driver whose keys edit nothing (or that moves the caret) costs 5 characters, not 400.
  */
 async function probeKeys(): Promise<InputMethod> {
   await startAt("middle");
@@ -113,6 +140,7 @@ describe("editor latency (50-page note, focus mode)", () => {
   let method: InputMethod = "webdriver-keys";
 
   before(async () => {
+    await browser.setTimeout({ script: SCRIPT_TIMEOUT_MS });
     // Same app origin, allowed by the navigation lock-down; a script navigation needs no W3C « navigate to ».
     await browser.execute((url) => window.location.assign(url), PAGE);
     await browser.waitUntil(
@@ -145,13 +173,14 @@ describe("editor latency (50-page note, focus mode)", () => {
       machine: { platform: "macOS", model: machineModel(), ci: Boolean(process.env.CI) },
       budgetMs: BUDGET_MS,
       budgetFactor: FACTOR,
+      cadenceMs: CADENCE_MS,
       frameIntervalMs: frameInterval,
       fullscreenSettled,
       input: inputs,
       positions: Object.fromEntries(
         Object.entries(positions).map(([position, r]) => [
           position,
-          { samples: r.samples, processing: r.processing, paint: r.paint },
+          { samples: r.samples, processing: r.processing, paint: r.paint, overlapping: r.overlapping },
         ]),
       ),
     };
@@ -165,7 +194,8 @@ describe("editor latency (50-page note, focus mode)", () => {
   });
 
   for (const position of ["middle", "end"] as const) {
-    it(`types 200 characters at the ${position} with paint p95 under ${BUDGET_MS} ms × ${FACTOR}`, async () => {
+    it(`types 200 characters at the ${position} with paint p95 under ${BUDGET_MS} ms × ${FACTOR}`, async function () {
+      this.timeout(TYPING_TIMEOUT_MS);
       positions[position] = await typeAt(position, method);
       inputs[position] = method;
       const report = positions[position];

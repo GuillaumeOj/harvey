@@ -80,6 +80,40 @@ describe("createRecorder", () => {
     recorder.detach();
   });
 
+  it("counts the samples that another input joined before their paint, until the next start", async () => {
+    const recorder = createRecorder(root);
+    const type = () => {
+      input("beforeinput");
+      input("input");
+    };
+    recorder.start();
+    type();
+    await paint();
+    type();
+    await paint();
+    expect(recorder.stop().overlapping).toBe(0);
+
+    recorder.start();
+    type();
+    type();
+    await paint();
+    // Two inputs waited together: only the first one saw a later input.
+    expect(recorder.stop()).toMatchObject({ samples: 2, overlapping: 1 });
+
+    recorder.start();
+    type();
+    type();
+    type();
+    const measured = recorder.measure(() => {});
+    await paint();
+    await measured;
+    expect(recorder.stop()).toMatchObject({ samples: 4, overlapping: 3 });
+
+    recorder.start();
+    expect(recorder.stop().overlapping).toBe(0);
+    recorder.detach();
+  });
+
   it("leaves out a sample whose paint never came (hidden window)", async () => {
     // Timers only: the stubbed animation frames never run, as in a hidden window.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -87,9 +121,11 @@ describe("createRecorder", () => {
     recorder.start();
     key();
     input("beforeinput");
+    // A second input before the first one gives up: a timed-out sample is not counted as overlapping either.
+    input("beforeinput");
     await vi.advanceTimersByTimeAsync(1000);
     const report = recorder.stop();
-    expect(report).toMatchObject({ samples: 0, timedOut: 1 });
+    expect(report).toMatchObject({ samples: 0, timedOut: 2, overlapping: 0 });
     recorder.detach();
   });
 
