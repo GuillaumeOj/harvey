@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FirmProfile_Serialize as FirmProfile } from "@/bindings";
 import { AnnounceContext } from "@/components/ui-kit/announce";
-import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@/components/ui-kit/SavedFeedback";
+import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@/components/ui-kit/form/saveTiming";
 import { events } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { EMPTY_PROFILE, FILLED_PROFILE } from "@/test/firm";

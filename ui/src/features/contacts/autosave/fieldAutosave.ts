@@ -5,6 +5,7 @@
  * quit; it keeps everything in memory and logs nothing.
  */
 import { registerFlushable } from "@/components/editor/autosave/registry";
+import type { FieldNote } from "@/components/ui-kit/form/fieldNotes";
 import { validationMessageKey } from "@/components/ui-kit/form/mapAppErrorToForm";
 import type { SaveFeedbackState } from "@/components/ui-kit/form/SaveFeedback";
 import {
@@ -18,8 +19,7 @@ import { appErrorOf, formatAppError } from "@/lib/errors";
 import { ChangedElsewhere } from "../errors";
 import { onForget } from "../gone";
 
-/** A note under a field: held behind a failed one of its group or by maintenance, or the conflict notice. */
-export type FieldNote = "held" | "maintenance" | "conflict";
+export type { FieldNote };
 
 export type FieldDefinitions<R, F extends string> = {
   /** Fields of one group are saved together, on blur or `↩` only; every field is in exactly one group. */
@@ -64,6 +64,8 @@ export type FieldState = {
 export class FieldAutosave<R, F extends string> {
   config: FieldAutosaveConfig<R, F>;
   private record: R;
+  /** The record last given by a caller; `record` may be newer, after a save. */
+  private given: R;
   private disabled = false;
   private edits = new Map<F, Edit>();
   private errors = new Map<F, FieldError>();
@@ -85,6 +87,7 @@ export class FieldAutosave<R, F extends string> {
 
   constructor(record: R, config: FieldAutosaveConfig<R, F>) {
     this.record = record;
+    this.given = record;
     this.config = config;
   }
 
@@ -118,9 +121,13 @@ export class FieldAutosave<R, F extends string> {
     };
   }
 
-  /** A new stored record: untouched fields follow it, edited ones keep their text. */
+  /**
+   * A new stored record: untouched fields follow it, edited ones keep their text. The same one given again is not new:
+   * after a save, a page may render once more with the record from before it.
+   */
   setRecord(record: R): void {
-    if (record === this.record) return;
+    if (record === this.given) return;
+    this.given = record;
     this.record = record;
     let changed = false;
     for (const [field, edit] of this.edits) {

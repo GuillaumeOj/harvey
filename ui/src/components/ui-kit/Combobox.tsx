@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { t, tn } from "@/i18n";
 import { ICON } from "@/lib/controlClasses";
-import { cn } from "@/lib/utils";
+import { assignRef, cn } from "@/lib/utils";
 import { fold } from "./data-table/model";
 
 /** A server search waits this long after the last keystroke (contacts-ux.md §6). */
@@ -108,9 +108,12 @@ export function Combobox(props: ComboboxProps) {
   const text = mode === "free" ? (value as string) : (draft ?? chosen?.label ?? "");
   const query = typed ? text : "";
 
-  const matches = (label: string) => fold(label).includes(fold(query));
-  const list: readonly ComboboxOption[] =
-    mode === "free"
+  const needle = fold(query);
+  const matches = (label: string) => needle === "" || fold(label).includes(needle);
+  // Nothing is filtered while the list is closed.
+  const list: readonly ComboboxOption[] = !open
+    ? []
+    : mode === "free"
       ? (suggestions ?? []).filter(matches).map((label) => ({ value: label, label }))
       : options
         ? options.filter((option) => matches(option.label))
@@ -162,13 +165,15 @@ export function Combobox(props: ComboboxProps) {
 
   // ---- Announcements ------------------------------------------------------------------------------------------
 
+  const status = loading ? "loading" : failed ? "error" : list.length === 0 ? "empty" : "list";
+  // Its own region, inside the field: VoiceOver may not read one outside a modal dialog, such as the window's.
   const { ref: liveRegion, announce } = useLiveRegion<HTMLDivElement>();
   const message =
-    !open || locked || loading
+    !open || locked || status === "loading"
       ? ""
-      : failed
+      : status === "error"
         ? t("combobox.error")
-        : list.length === 0
+        : status === "empty"
           ? t("combobox.empty")
           : tn("combobox.count", list.length);
   useEffect(() => {
@@ -248,8 +253,7 @@ export function Combobox(props: ComboboxProps) {
             {...inputProps}
             ref={(node) => {
               inputRef.current = node;
-              if (typeof ref === "function") return ref(node);
-              if (ref) ref.current = node;
+              return assignRef(ref, node);
             }}
             role="combobox"
             aria-expanded={shown}
@@ -318,19 +322,19 @@ export function Combobox(props: ComboboxProps) {
         // The input's own handler closes the list; this only keeps a dialog underneath open.
         onEscapeKeyDown={(event) => event.preventDefault()}
       >
-        {loading && (
+        {status === "loading" && (
           <p className={cn(STATUS_ROW, "text-muted-foreground")}>
             <LoaderCircle className={cn(ICON, "animate-spin motion-reduce:animate-none")} aria-hidden="true" />
             {t("combobox.loading")}
           </p>
         )}
-        {failed && (
+        {status === "error" && (
           <p className={STATUS_ROW}>
             <CircleAlert className={cn(ICON, "text-destructive")} aria-hidden="true" />
             {t("combobox.error")}
           </p>
         )}
-        {!loading && !failed && list.length === 0 && (
+        {status === "empty" && (
           <div className={cn(STATUS_ROW, "flex-col gap-1")}>
             <p>{emptyText ?? t("combobox.empty")}</p>
             {emptyHint && <p className="text-[0.75rem]/[1rem] text-muted-foreground">{emptyHint}</p>}
@@ -364,7 +368,7 @@ export function Combobox(props: ComboboxProps) {
             );
           })}
         </div>
-        {!loading && !failed && answer?.more && (
+        {status === "list" && answer?.more && (
           <p className="mt-1 border-surface-separateur border-t px-2 py-2 text-[0.75rem]/[1rem] text-muted-foreground">
             {t("combobox.more")}
           </p>

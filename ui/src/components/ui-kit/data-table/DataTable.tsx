@@ -117,12 +117,15 @@ export function DataTable<T>(props: DataTableProps<T>) {
     : filtered && total !== undefined
       ? t("table.count.filtered", { count: formatInteger(shown), total: formatInteger(total), noun: nounFor(total) })
       : t("table.count", { count: formatInteger(shown), noun: nounFor(shown) });
-  // Unknown (server mode, not read yet) is not zero: the list is then neither empty nor only archived.
-  const archived = useMemo(() => {
-    if (!isArchived) return 0;
-    return archivedCount ?? (mode === "client" ? rows.filter(isArchived).length : undefined);
-  }, [archivedCount, mode, rows, isArchived]);
   const noneShown = shown === 0 && !filtered && (totalCount ?? 0) === 0;
+  // Only asked when nothing shows. Unknown (server mode, not read yet) is not « none »: the list is then neither empty
+  // nor only archived.
+  const hasArchived = () => {
+    if (!isArchived) return false;
+    if (archivedCount !== undefined) return archivedCount > 0;
+    return mode === "client" ? rows.some(isArchived) : undefined;
+  };
+  const archived = noneShown ? hasArchived() : undefined;
 
   useEffect(() => {
     if (countTick === 0) return;
@@ -190,7 +193,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const isSortable = (column: ColumnDef<T>) =>
     column.sortValue !== undefined || (mode === "server" && column.sortable === true);
 
-  if (ready && sortReady && noneShown && rows.length === 0 && archived === 0 && empty !== undefined) {
+  if (ready && sortReady && noneShown && archived === false && empty !== undefined) {
     return <div className="flex min-h-0 flex-1 flex-col">{empty}</div>;
   }
 
@@ -223,7 +226,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
           }}
         />
       );
-    } else if (noneShown && !query.showArchived && (archived ?? 0) > 0) {
+    } else if (!query.showArchived && archived) {
       body = (
         <CompactBlock
           title={t("table.empty.archived.title")}

@@ -1,4 +1,5 @@
 import { type ClassValue, clsx } from "clsx";
+import type { Ref } from "react";
 import { extendTailwindMerge } from "tailwind-merge";
 import { font, radius, shadow, text } from "../../../brand/tokens.json";
 
@@ -22,4 +23,10 @@ const twMerge = extendTailwindMerge<"text-style">({
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
+}
+
+/** Gives `value` to a ref of either kind; returns a callback ref's cleanup. */
+export function assignRef<T>(ref: Ref<T> | undefined, value: T) {
+  if (typeof ref === "function") return ref(value);
+  if (ref) ref.current = value;
 }

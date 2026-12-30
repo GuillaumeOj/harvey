@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginItemStatus } from "@/bindings";
 import { AnnounceContext } from "@/components/ui-kit/announce";
-import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@/components/ui-kit/SavedFeedback";
+import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@/components/ui-kit/form/saveTiming";
 import { createQueryClient } from "@/lib/query/client";
 import { deferred } from "@/test/autosave";
 import { MaintenanceContext } from "../context";

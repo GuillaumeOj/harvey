@@ -3,9 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@/components/ui-kit/form/saveTiming";
 import { cn } from "@/lib/utils";
 
-/** « Enregistré » stays this long, then fades (ux §3.2). */
-export { SAVED_FADE_MS, SAVED_VISIBLE_MS };
-
 export type Saved = "shown" | "fading" | null;
 
 /** The state of « Enregistré »: shown, then fading, then gone. */

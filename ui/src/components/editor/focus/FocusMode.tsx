@@ -9,7 +9,7 @@
  * mounted once (decision 7).
  */
 import { Maximize2, Minimize2 } from "lucide-react";
-import { type Ref, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { NAV_IDS } from "@/app/nav";
 import { chordOf, type ShortcutId, useShortcutHandler, useSuppressedShortcuts } from "@/app/shortcuts";
 import type { FocusFullscreenState } from "@/bindings";
@@ -17,7 +17,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { t } from "@/i18n";
 import { ICON, ICON_BUTTON } from "@/lib/controlClasses";
 import { commands, events, IpcError, listenWhileActive, unwrap } from "@/lib/ipc";
-import { cn } from "@/lib/utils";
+import { assignRef, cn } from "@/lib/utils";
 import { SaveStatus } from "../autosave/SaveStatus";
 import type { AutosaveStatus } from "../autosave/session";
 import { RichTextEditor, type RichTextEditorHandle, type RichTextEditorProps } from "../RichTextEditor";
@@ -76,11 +76,6 @@ function revealCaret(): void {
   if (!element || (rect.top === 0 && rect.bottom === 0)) return;
   if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
   element.scrollIntoView({ block: "center" });
-}
-
-function assignRef<T>(ref: Ref<T> | undefined, value: T): void {
-  if (typeof ref === "function") ref(value);
-  else if (ref) ref.current = value;
 }
 
 export function FocusMode(props: FocusModeProps) {

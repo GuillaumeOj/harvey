@@ -104,22 +104,27 @@ export function TableGrid<T>({
   const headerPx = HEADER_REM * fontPx;
 
   // Columns drop by the width of the table, not of the window, so that a larger text behaves the same.
-  const [width, setWidth] = useState(0);
-  const narrowable = declared.some((column) => column.hideBelow !== undefined);
+  const thresholds = declared.flatMap((column) => column.hideBelow ?? []).join(" ");
+  /** The largest `hideBelow` the table is wide enough for: a resize re-renders only when it changes. */
+  const [reach, setReach] = useState(Number.POSITIVE_INFINITY);
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el || !narrowable) return;
-    const measure = () => setWidth(el.clientWidth);
+    if (!el || thresholds === "") return;
+    const measure = () => {
+      const rem = el.clientWidth / fontPx;
+      const reached = thresholds
+        .split(" ")
+        .map(Number)
+        .filter((n) => n <= rem);
+      // A width of 0 is not laid out yet: every column shows.
+      setReach(rem === 0 ? Number.POSITIVE_INFINITY : Math.max(0, ...reached));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [narrowable]);
-  const columns = useMemo(
-    // A width of 0 is not laid out yet: every column shows.
-    () => declared.filter((c) => width === 0 || c.hideBelow === undefined || width >= c.hideBelow * fontPx),
-    [declared, width, fontPx],
-  );
+  }, [thresholds, fontPx]);
+  const columns = useMemo(() => declared.filter((c) => (c.hideBelow ?? 0) <= reach), [declared, reach]);
 
   const ids = useMemo(() => rows.map(getRowId), [rows, getRowId]);
   const indexOf = useMemo(() => new Map(ids.map((id, index) => [id, index])), [ids]);

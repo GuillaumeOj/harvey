@@ -30,13 +30,11 @@ export function SettingGroup({
   );
   return (
     <section className={cn(spaced && "mb-6", className)}>
-      {action ? (
+      {(heading || action) && (
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           {heading}
-          <div className="ml-auto">{action}</div>
+          {action && <div className="ml-auto">{action}</div>}
         </div>
-      ) : (
-        heading && <div className="mb-2">{heading}</div>
       )}
       {/* biome-ignore lint/a11y/useSemanticElements: a fieldset cannot be a rounded card with divided rows. */}
       <div

@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnnounceContext } from "@/components/ui-kit/announce";
-import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@/components/ui-kit/SavedFeedback";
+import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@/components/ui-kit/form/saveTiming";
 import { IpcError } from "@/lib/ipc";
 import { MaintenanceContext } from "./context";
 import { DEBOUNCE_MS, SettingRow, writeErrorMessage } from "./SettingRow";

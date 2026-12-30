@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { acquireFieldAutosave, type FieldAutosaveConfig, type FieldState, register } from "./fieldAutosave";
 
 export type FieldAutosaveOptions<R, F extends string> = FieldAutosaveConfig<R, F> & {
@@ -34,12 +34,9 @@ export function useFieldAutosave<R, F extends string>({
   // The record and the callbacks are read at the key's change only; the effects below keep them current.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
   const controller = useMemo(() => acquireFieldAutosave(key, record, config), [key]);
-  const passed = useRef<R>(undefined);
   useLayoutEffect(() => {
     controller.config = config;
-    // Only a new prop: after a save the controller re-renders its user, which may still pass the record from before.
-    if (passed.current !== record) controller.setRecord(record);
-    passed.current = record;
+    controller.setRecord(record);
     controller.setDisabled(disabled);
   });
   useEffect(() => {
