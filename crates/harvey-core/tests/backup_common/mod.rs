@@ -2,10 +2,16 @@
 
 #![allow(dead_code)]
 
+use std::fmt;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use harvey_backup::{
+    CoordinatedWrite, CoordinationError, DownloadState, FakePlatform, FolderKind, ResolvedBookmark,
+};
 use harvey_core::backup::{
     BackupOutcome, BackupRunner, BackupService, DestinationPlatform, FakeKeyStore, KeyStore,
     KeyStoreError,
@@ -196,6 +202,71 @@ impl Fixture {
             .unwrap_or_default();
         files.sort();
         files
+    }
+}
+
+pub type Step = Box<dyn FnOnce() + Send>;
+
+/// [`FakePlatform`], with bookmarks that the test holds back, writes that panic, and steps around the next coordinated
+/// write. An attempt has one for the new backup, then one for the deletions.
+#[derive(Default)]
+pub struct Platform {
+    pub fake: FakePlatform,
+    /// The next bookmark waits for it.
+    pub stuck: Mutex<Option<Receiver<()>>>,
+    pub panics: Mutex<bool>,
+    pub before_next: Mutex<Option<Step>>,
+    pub after_next: Mutex<Option<Step>>,
+}
+
+impl fmt::Debug for Platform {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Platform").finish_non_exhaustive()
+    }
+}
+
+/// Not held while it runs: a step may set the next one.
+fn run(step: &Mutex<Option<Step>>) {
+    let step = step.lock().unwrap().take();
+    if let Some(step) = step {
+        step();
+    }
+}
+
+impl DestinationPlatform for Platform {
+    fn coordinate_writing(
+        &self,
+        folder: &Path,
+        limit: Duration,
+        write: CoordinatedWrite<'_>,
+    ) -> Result<(), CoordinationError> {
+        assert!(!*self.panics.lock().unwrap(), "expected by the test");
+        run(&self.before_next);
+        let written = self.fake.coordinate_writing(folder, limit, write);
+        run(&self.after_next);
+        written
+    }
+    fn create_bookmark(&self, folder: &Path) -> Option<Vec<u8>> {
+        self.fake.create_bookmark(folder)
+    }
+    fn resolve_bookmark(&self, bookmark: &[u8]) -> Option<ResolvedBookmark> {
+        let stuck = self.stuck.lock().unwrap().take();
+        if let Some(stuck) = stuck {
+            let _ = stuck.recv();
+        }
+        self.fake.resolve_bookmark(bookmark)
+    }
+    fn available_space(&self, folder: &Path) -> Option<u64> {
+        self.fake.available_space(folder)
+    }
+    fn folder_kind(&self, folder: &Path) -> FolderKind {
+        self.fake.folder_kind(folder)
+    }
+    fn icloud_drive(&self) -> Option<PathBuf> {
+        self.fake.icloud_drive()
+    }
+    fn download_state(&self, file: &Path) -> DownloadState {
+        self.fake.download_state(file)
     }
 }
 

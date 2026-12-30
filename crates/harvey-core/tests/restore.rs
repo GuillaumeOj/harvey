@@ -303,6 +303,7 @@ async fn the_recovery_key_opens_the_backup_of_another_mac() {
         let env = Env::new().await;
         if has_key {
             env.fx.svc.ensure_key(APP).await.unwrap();
+            env.fx.svc.confirm_recovery_key_saved(APP).await.unwrap();
         }
         let old = BackupKey::generate();
         let path = env.backup_with(LATEST, &people("old", 1), &old).await;

@@ -1,8 +1,9 @@
 //! `backup-log.json`: what the backup attempts did (decisions 12 to 15 of #63). Outside the database, so that a restore
 //! does not touch it.
 //!
-//! Format: `{ "version": 1, "entries": [ … ] }`, oldest first, replaced whole through a temp file. It holds no path and
-//! no folder name; the backups' own file names are in it, but never in a log line or a `Debug`.
+//! Format: `{ "version": 1, "entries": [ … ], "local_copy": { … } }`, oldest entry first, replaced whole through a temp
+//! file. A field that this version does not know is ignored, so that a downgrade does not lose the log; an optional one
+//! is added without a new version. It holds no path and no folder name; the backups' own file names are in it, but never in a log line or a `Debug`.
 
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
@@ -15,6 +16,7 @@ use harvey_db::time::UtcInstant;
 use serde::{Deserialize, Serialize};
 
 use crate::destination::{BackupName, DestinationError, WrittenBackup};
+use crate::local_copy::LocalCopy;
 use crate::snapshot::LiveDb;
 use crate::sys::sync_file;
 
@@ -226,6 +228,19 @@ pub struct OpenAttempt(());
 struct Document {
     version: u32,
     entries: Vec<BackupLogEntry>,
+    /// The last regular copy in `snapshots/` (#64). It is no backup, so it has no entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    local_copy: Option<LocalCopy>,
+}
+
+impl Default for Document {
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            entries: Vec::new(),
+            local_copy: None,
+        }
+    }
 }
 
 /// The attempts, oldest first, and their file. The app holds one: a second one would write over its changes.
@@ -255,7 +270,7 @@ impl BackupLog {
     #[must_use]
     pub fn load(data_dir: &DataDir, now: UtcInstant) -> Self {
         let path = data_dir.backup_log();
-        let mut entries = read(&path).unwrap_or_else(|kind| {
+        let mut document = read(&path).unwrap_or_else(|kind| {
             tracing::warn!(
                 ?kind,
                 "backup log unreadable; moved aside, starting a new one"
@@ -263,26 +278,32 @@ impl BackupLog {
             if let Err(e) = fs::rename(&path, corrupt_path(&path, now)) {
                 tracing::warn!(kind = ?e.kind(), "backup log cannot be moved aside");
             }
-            Vec::new()
+            Document::default()
         });
-        for entry in &mut entries {
+        for entry in &mut document.entries {
             entry
                 .outcome
                 .get_or_insert(BackupOutcome::Failed(BackupFailure::Interrupted));
         }
-        Self {
-            path,
-            document: Document {
-                version: VERSION,
-                entries,
-            },
-        }
+        Self { path, document }
     }
 
     /// Oldest first. The last one is open while an attempt runs.
     #[must_use]
     pub fn entries(&self) -> &[BackupLogEntry] {
         &self.document.entries
+    }
+
+    /// The last regular copy kept in `snapshots/`, if one was recorded. Its file may be gone.
+    #[must_use]
+    pub fn local_copy(&self) -> Option<&LocalCopy> {
+        self.document.local_copy.as_ref()
+    }
+
+    /// Records `copy`, whose file is in place, instead of the one before. It may be called while an attempt is open.
+    pub fn set_local_copy(&mut self, copy: LocalCopy) {
+        self.document.local_copy = Some(copy);
+        self.save();
     }
 
     /// Records that an attempt starts, so that a crash leaves a trace. One at a time: complete it before the next.
@@ -352,13 +373,13 @@ impl BackupLog {
 }
 
 /// A missing file is an empty log. Errors are kinds only: serde's messages quote the content.
-fn read(path: &Path) -> Result<Vec<BackupLogEntry>, ErrorKind> {
+fn read(path: &Path) -> Result<Document, ErrorKind> {
     let json = match fs::read(path) {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Document::default()),
         json => json.map_err(|e| e.kind())?,
     };
     match serde_json::from_slice::<Document>(&json) {
-        Ok(document) if document.version == VERSION => Ok(document.entries),
+        Ok(document) if document.version == VERSION => Ok(document),
         _ => Err(ErrorKind::InvalidData),
     }
 }
@@ -650,8 +671,60 @@ mod tests {
         let [entry] = log.entries() else {
             panic!("one entry");
         };
-        assert_eq!(entry.pruned_at, None);
+        assert_eq!((entry.pruned_at, log.local_copy()), (None, None));
         assert!(entry.unpruned_file().is_some());
+        assert_eq!(files(&dir), ["backup-log.json"]);
+    }
+
+    #[test]
+    fn the_last_local_copy_is_recorded() {
+        let (_root, dir) = data_dir();
+        let mut log = BackupLog::load(&dir, at("09:00:00"));
+        assert_eq!(log.local_copy(), None);
+        let copy = |time| LocalCopy {
+            name: written().name,
+            created_at: at(time),
+            key_id: written().key_id,
+            size: 1234,
+            last_change_log_id: Some(42),
+            generation: Some(3),
+        };
+        // While an attempt is open: its entry stays open.
+        let id = log.start(BackupTrigger::Launch, at("09:30:00"));
+        log.set_local_copy(copy("09:30:01"));
+        log.set_local_copy(copy("09:30:02"));
+        assert_eq!(log.entries()[0].outcome, None);
+        log.complete(id, BackupOutcome::Ok, at("09:31:00"), |_| {});
+        let json: serde_json::Value =
+            serde_json::from_slice(&fs::read(dir.backup_log()).unwrap()).unwrap();
+        assert_eq!(
+            json["local_copy"],
+            serde_json::json!({
+                "name": "Harvey-20261201-103045.harvey-backup",
+                "created_at": "2026-12-01T09:30:02.000Z",
+                "key_id": "0123456789abcdef",
+                "size": 1234,
+                "last_change_log_id": 42,
+                "generation": 3,
+            })
+        );
+        let again = BackupLog::load(&dir, at("10:00:00"));
+        assert_eq!(again.local_copy(), Some(&copy("09:30:02")));
+        assert_eq!(again.entries(), log.entries());
+    }
+
+    /// As an older Harvey does with the fields of this one.
+    #[test]
+    fn unknown_fields_are_ignored() {
+        let (_root, dir) = data_dir();
+        let json = r#"{"version":1,"later":{"a":1},"entries":[{"trigger":"manual","later":[1],
+            "started_at":"2026-12-01T09:30:44.000Z","outcome":"skipped_no_change"}],"local_copy":{
+            "name":"Harvey-20261201-103045.harvey-backup","created_at":"2026-12-01T09:30:45.000Z",
+            "key_id":"0123456789abcdef","size":1,"later":true}}"#;
+        fs::write(dir.backup_log(), json).unwrap();
+        let log = BackupLog::load(&dir, at("10:00:00"));
+        assert_eq!(log.entries().len(), 1);
+        assert_eq!(log.local_copy().unwrap().generation, None);
         assert_eq!(files(&dir), ["backup-log.json"]);
     }
 

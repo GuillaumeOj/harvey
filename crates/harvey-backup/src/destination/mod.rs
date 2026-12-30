@@ -378,7 +378,7 @@ impl Destination {
 }
 
 /// What has the exact name of a backup in `folder`, as the volume spells it: a file, a link or a folder.
-fn backup_entries(
+pub(crate) fn backup_entries(
     folder: &Path,
 ) -> io::Result<impl Iterator<Item = io::Result<(BackupName, DirEntry)>>> {
     Ok(fs::read_dir(folder)?.filter_map(|entry| {

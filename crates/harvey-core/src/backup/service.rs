@@ -171,8 +171,11 @@ impl BackupService {
     }
 
     /// Stores a typed or pasted recovery key, to open the backups it encrypted. It becomes this Mac's backup key only when
-    /// there is no usable one: none is active, or the active one is missing from the key store or unreadable there.
-    /// Opening an old file must not change the key of the new backups without a word (ADR-007). A key made active is
+    /// there is none to keep: none is active, the user never confirmed that the active one is saved, or it is missing from
+    /// the key store or unreadable there. A key that was never saved is one that Harvey made by itself, for a local copy
+    /// for example: it stays stored, and still opens its own files.
+    ///
+    /// Once a key is saved, opening an old file must not change the key of the new backups without a word (ADR-007). A key made active is
     /// marked as saved: the user has just shown that they hold it. The other stored items are left as they are.
     ///
     /// # Errors
@@ -191,7 +194,10 @@ impl BackupService {
         self.exclusive(actor, |inner| async move {
             let id = key.id();
             let active = match inner.active_id().await? {
-                Some(current) if current != id => !inner.is_usable(current).await?,
+                // The date first: a key that nobody saved needs no Keychain prompt.
+                Some(current) if current != id => {
+                    inner.saved_at().await?.is_none() || !inner.is_usable(current).await?
+                }
                 _ => true,
             };
             inner.with_keys(move |keys| keys.store(&key)).await?;
@@ -249,7 +255,7 @@ impl BackupService {
         blocking(move || {
             let backup = snapshot.encrypt(&key, &inner.app_version)?;
             let live_db = backup.live_db();
-            backup.save_in_snapshots(&inner.data_dir, prefix, inner.clock.as_ref())?;
+            backup.save_in_snapshots(&inner.data_dir, prefix, &inner.clock.time_zone())?;
             Ok(live_db)
         })
         .await

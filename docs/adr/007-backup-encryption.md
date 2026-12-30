@@ -418,6 +418,14 @@ These checks are part of **#62's acceptance** (4 when #117 can sign).
   `age -d -i Harvey-cle-de-recuperation.txt Harvey-….harvey-backup | tar x`
   gives `manifest.json` and `harvey.sqlite`, checkable with
   `shasum -a 256 harvey.sqlite` against `db_sha256`.
+- **Which key an import makes active** (#65, changed by #64): the imported
+  key becomes this Mac's backup key, marked as saved, when there is no active
+  key, when the active one is missing or unreadable, or when the user **never
+  confirmed that the active one is saved**. Harvey makes a key by itself for
+  its first local copy, 30 s after the first launch: without this last case, a
+  user who restores on a new Mac would have a second key to save. The replaced
+  key stays in the Keychain and still opens its own files. A usable key
+  confirmed as saved is never replaced by an import.
 - **UX constraints for #66**:
   - shown on screen **once**, at setup; afterwards Settings › Sauvegarde
     offers only the export to a file (`backup_recovery_key_export`), never a

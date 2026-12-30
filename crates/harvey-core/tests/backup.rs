@@ -252,9 +252,11 @@ async fn a_panic_in_the_key_store_is_an_internal_error() {
 // ---- Settings and recovery key (decisions 14 to 16) ----
 
 #[tokio::test]
-async fn an_import_never_replaces_a_usable_key() {
+async fn an_import_never_replaces_a_usable_key_that_was_saved() {
     let fx = Fixture::new();
     let own = fx.svc.ensure_key(APP).await.unwrap();
+    fx.svc.confirm_recovery_key_saved(APP).await.unwrap();
+    fx.clock.set(T1);
     let old = BackupKey::generate();
     for _ in 0..2 {
         let import = fx.svc.import_recovery_key(APP, old.to_identity()).await;
@@ -267,9 +269,50 @@ async fn an_import_never_replaces_a_usable_key() {
         );
     }
     assert_eq!(fx.svc.ensure_key(APP).await.unwrap().id(), own.id());
-    // Its own recovery key is still to be saved; the other one is there for the older files.
-    assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(None));
+    // The other one is there for the older files.
+    assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(Some(T0)));
     assert!(fx.keys.load(&old.id()).is_ok());
+
+    // Refused by the key store: nothing changes.
+    fx.keys.set_failure(Some(KeyStoreError::Locked));
+    let other = BackupKey::generate().to_identity();
+    let refused = fx.svc.import_recovery_key(APP, other).await;
+    assert_eq!(refused, Err(NO_KEY));
+    fx.keys.set_failure(None);
+    assert_eq!(fx.stored(KEY_REF), json!(own.id().as_str()));
+    assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(Some(T0)));
+}
+
+/// Such as the key that a local copy made on a new Mac (decision 20 of #64).
+#[tokio::test]
+async fn an_import_replaces_a_key_that_was_never_saved() {
+    let fx = Fixture::new();
+    let db = fx.migrated(LATEST_SCHEMA_VERSION).await;
+    let own = fx.svc.ensure_key(APP).await.unwrap();
+    let copy = fx.svc.snapshot_encrypted(APP, &db).await.unwrap();
+    // A store that refuses leaves it in place.
+    let new = BackupKey::generate();
+    fx.keys.set_failure(Some(KeyStoreError::Locked));
+    let refused = fx.svc.import_recovery_key(APP, new.to_identity()).await;
+    assert_eq!(refused, Err(NO_KEY));
+    fx.keys.set_failure(None);
+    assert_eq!(fx.stored(KEY_REF), json!(own.id().as_str()));
+    assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(None));
+
+    let import = fx.svc.import_recovery_key(APP, new.to_identity()).await;
+    assert_eq!(
+        import,
+        Ok(KeyImport {
+            id: new.id(),
+            active: true
+        })
+    );
+    assert_eq!(fx.svc.ensure_key(APP).await.unwrap().id(), new.id());
+    assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(Some(T0)));
+    // The old one still opens its own files.
+    let file = std::fs::File::open(copy.path()).unwrap();
+    let opened = fx.svc.open_backup(APP, file, None).await.unwrap();
+    assert_eq!(*opened.key_id(), own.id());
 }
 
 /// The active key cannot be read, but the store takes a new one.
@@ -296,12 +339,20 @@ async fn a_refused_active_key_is_not_a_missing_one() {
     let keys = Arc::new(FakeKeyStore::new());
     let own = key_in(&keys);
     let store = Arc::new(LoadRefused(Arc::clone(&keys)));
-    let fx = Fixture::build(active(own.id().as_str()), keys, store);
-    let other = BackupKey::generate().to_identity();
-    let error = fx.svc.import_recovery_key(APP, other).await.unwrap_err();
-    assert_eq!(error, NO_KEY);
+    let mut saved = active(own.id().as_str());
+    saved.insert(SAVED_AT.to_owned(), json!(T0));
+    let fx = Fixture::build(saved, Arc::clone(&keys), Arc::clone(&store) as _);
+    let other = BackupKey::generate();
+    let import = fx.svc.import_recovery_key(APP, other.to_identity()).await;
+    assert_eq!(import, Err(NO_KEY));
     assert_eq!(fx.keys.list().unwrap(), [own.id()]);
     assert!(fx.device.saves.lock().unwrap().is_empty());
+
+    // One that nobody saved is not even asked for.
+    let fx = Fixture::build(active(own.id().as_str()), keys, store);
+    let import = fx.svc.import_recovery_key(APP, other.to_identity()).await;
+    assert!(import.unwrap().active);
+    assert_eq!(fx.keys.list().unwrap().len(), 2);
 }
 
 #[tokio::test]

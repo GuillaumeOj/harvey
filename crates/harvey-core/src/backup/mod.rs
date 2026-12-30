@@ -3,7 +3,7 @@
 //!
 //! - [`BackupService`]: this Mac's backup key, its recovery key, and encrypted backups.
 //! - [`BackupRunner`]: the backups to the user's folder (#63): when they run ([`BackupScheduler`]), one attempt at a
-//!   time, the backup log, the status and the list.
+//!   time, the backup log, the status and the list. It also keeps the local copies (#64), with or without a folder.
 //! - The key itself is in a [`KeyStore`] (the login keychain on macOS). Which one is active, and whether its recovery
 //!   key is saved, are two `Device`, `Internal` settings: [`BACKUP_KEY_REF`](crate::settings::BACKUP_KEY_REF) and
 //!   [`BACKUP_RECOVERY_KEY_SAVED_AT`](crate::settings::BACKUP_RECOVERY_KEY_SAVED_AT).

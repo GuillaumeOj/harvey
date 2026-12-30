@@ -9,7 +9,8 @@
 //!   [`DestinationPlatform`] for what only macOS can answer. [`FolderProbe`] keeps a dead volume from blocking a status;
 //! - [`plan_prune`] says which of them to keep, [`Destination::delete`] deletes the others;
 //! - [`BackupLog`] remembers the attempts, outside the database;
-//! - [`EncryptedBackup::save_in_snapshots`] keeps a backup next to the database: a safety copy;
+//! - [`EncryptedBackup::save_in_snapshots`] keeps a backup next to the database: a safety copy. The regular ones
+//!   ([`EncryptedBackup::save_local_copy`]) are rotated by [`rotate_local_copies`];
 //! - [`BackupFile`] reads a backup from the disk, [`PreparedCopy`] is one opened for a restore;
 //! - [`clean_temp_files`] removes what a crash left behind.
 //!
@@ -80,6 +81,7 @@ pub use key::{BackupKey, KeyId, KeyIdInvalid, SecretText};
 pub use key_store::{KeyStore, KeyStoreError};
 #[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
 pub use keychain::KeychainKeyStore;
+pub use local_copy::{LocalCopy, Rotation, rotate_local_copies};
 pub use prepared::PreparedCopy;
 pub use retention::{BackupMeta, PrunePlan, RetentionPolicy, plan_prune};
 pub use snapshot::{LiveDb, Snapshot, snapshot};

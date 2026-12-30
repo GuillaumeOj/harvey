@@ -7,9 +7,10 @@ use std::io::Cursor;
 use std::sync::{Arc, Mutex};
 
 use backup_common::{APP, Fixture, Logs, REFUSALS, assert_none_printed};
+use harvey_backup::BackupLog;
 use harvey_core::backup::{BackupKey, FakePlatform, SecretText};
 use harvey_core::settings::BACKUP_FOLDER;
-use harvey_core::{Actor, CoreError, Ctx};
+use harvey_core::{Actor, Clock, CoreError, Ctx};
 use harvey_db::LATEST_SCHEMA_VERSION;
 use jiff::SignedDuration;
 
@@ -62,6 +63,38 @@ async fn pruned_backups(fx: &Fixture, ctx: &Ctx) -> String {
         runner.back_up_now(ctx).await.unwrap();
     }
     format!("{:?}", runner.list(APP).await)
+}
+
+/// What the local copies without a folder print, working and failing.
+async fn local_copies(fx: &Fixture, ctx: &Ctx) -> String {
+    let runner = fx.runner(Arc::new(FakePlatform::new()), |_| {});
+    let mut printed = String::new();
+    let snapshots = fx.dir.snapshots_dir();
+    for step in 0..3 {
+        match step {
+            0 => {}
+            1 => {
+                std::fs::remove_dir_all(&snapshots).unwrap();
+                std::fs::write(&snapshots, "").unwrap();
+            }
+            _ => fx.keys.set_failure(Some(REFUSALS[0])),
+        }
+        fx.clock.advance(SignedDuration::from_hours(5));
+        printed += &format!(
+            "{:?} {:?} {:?}",
+            runner.run_due(ctx).await,
+            runner.back_up_on_quit(ctx).await,
+            runner.status(ctx).await,
+        );
+    }
+    fx.keys.set_failure(None);
+    std::fs::remove_file(&snapshots).unwrap();
+    assert!(
+        std::fs::read_to_string(fx.dir.backup_log())
+            .unwrap()
+            .contains("local_copy")
+    );
+    printed + &format!("{:?}", BackupLog::load(&fx.dir, fx.clock.now()))
 }
 
 #[tokio::test]
@@ -117,6 +150,8 @@ async fn nothing_secret_is_printed() {
     drop((backup, opened));
     let ctx = Ctx::new(Arc::new(db), Arc::new(fx.clock.clone()), APP);
     printed.push(format!("{ctx:?}"));
+    // First: a folder that is set stays set.
+    printed.push(local_copies(&fx, &ctx).await);
     printed.extend(backups_to_a_folder(&fx, &ctx).await);
     printed.push(pruned_backups(&fx, &ctx).await);
     ctx.db().close().await;
@@ -135,6 +170,9 @@ async fn nothing_secret_is_printed() {
     assert!(logs.contains("backup i/o error"));
     assert!(logs.contains("backup attempt finished"));
     assert!(logs.contains("old backups pruned deleted=1"));
+    assert!(logs.contains("local copy kept deleted=0"));
+    assert!(logs.contains("local copy not kept error="));
+    assert!(logs.contains("local copy not made reason="));
     printed.push(logs);
 
     let secret = &identity.expose()["AGE-SECRET-KEY-1".len()..];

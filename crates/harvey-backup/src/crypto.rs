@@ -5,19 +5,20 @@ use std::cell::Cell;
 use std::collections::HashSet;
 use std::io::{self, BufReader, BufWriter, ErrorKind, Read};
 use std::num::IntErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use age::{DecryptError, Decryptor, Encryptor, Identity as _};
 use age_core::format::{FileKey, Stanza};
 use harvey_db::DataDir;
-use harvey_db::time::{Clock, UtcInstant};
+use harvey_db::time::UtcInstant;
+use jiff::tz::TimeZone;
 
 use crate::archive::{self, FORMAT_VERSION, Manifest};
 use crate::error::BackupError;
 use crate::hash::Hashing;
 use crate::key::{BackupKey, KeyId};
 use crate::key_store::KeyStore;
-use crate::local_copy;
+use crate::local_copy::{self, LocalCopy};
 use crate::prepared::PreparedCopy;
 use crate::snapshot::{LiveDb, Snapshot};
 use crate::temp::TempFile;
@@ -39,18 +40,43 @@ pub struct EncryptedBackup {
 
 impl EncryptedBackup {
     /// Keeps the backup in the `snapshots/` directory of `data_dir`, the one it was made in, as
-    /// `<prefix>-YYYYMMDD-HHMMSS.harvey-backup` (the user's local time): see `local_copy`.
+    /// `<prefix>-YYYYMMDD-HHMMSS.harvey-backup`: its own date, in `time_zone`. See `local_copy`.
     ///
     /// # Errors
     ///
     /// [`BackupError::Io`].
     pub fn save_in_snapshots(
-        self,
+        &self,
         data_dir: &DataDir,
         prefix: &str,
-        clock: &dyn Clock,
-    ) -> Result<PathBuf, BackupError> {
-        local_copy::save(&self.file, data_dir, prefix, clock)
+        time_zone: &TimeZone,
+    ) -> Result<(), BackupError> {
+        local_copy::save(&self.file, data_dir, prefix, self.created_at, time_zone).map(drop)
+    }
+
+    /// [`save_in_snapshots`](Self::save_in_snapshots) as `Harvey-YYYYMMDD-HHMMSS.harvey-backup`: a regular local copy,
+    /// which [`rotate_local_copies`](crate::rotate_local_copies) deletes in its turn. `generation` is the live
+    /// database's, read before the snapshot; `None` when it could not be read.
+    ///
+    /// # Errors
+    ///
+    /// [`BackupError::Io`].
+    pub fn save_local_copy(
+        &self,
+        data_dir: &DataDir,
+        time_zone: &TimeZone,
+        generation: Option<i64>,
+    ) -> Result<LocalCopy, BackupError> {
+        let prefix = local_copy::REGULAR;
+        let name = local_copy::save(&self.file, data_dir, prefix, self.created_at, time_zone)?;
+        Ok(LocalCopy {
+            name,
+            created_at: self.created_at,
+            key_id: self.key_id.clone(),
+            size: self.size,
+            last_change_log_id: self.manifest.last_change_log_id,
+            generation,
+        })
     }
 
     #[must_use]

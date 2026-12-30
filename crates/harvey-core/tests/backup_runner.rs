@@ -3,22 +3,21 @@
 
 mod backup_common;
 
+use std::fs;
 use std::os::unix::fs::{FileExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use std::{fmt, fs};
 
-use backup_common::{APP, Fixture, Logs, T0};
-use harvey_backup::{
-    CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FakePlatform,
-    FolderKind, ResolvedBookmark,
-};
+use backup_common::{APP, Fixture, Logs, Platform, Step, T0};
+use harvey_backup::{CoordinationError, DownloadState, FolderKind};
 use harvey_core::backup::restore::BackupLocator;
 use harvey_core::backup::{
     BackupAttempt, BackupDownload, BackupFailure, BackupFile, BackupFolderKind, BackupFolderState,
-    BackupKey, BackupOutcome, BackupRunner, BackupStatus, KeyStore, KeyStoreError, LiveDbIntegrity,
+    BackupKey, BackupOutcome, BackupRunner, BackupStatus, FakeKeyStore, KeyId, KeyStore,
+    KeyStoreError, LiveDbIntegrity,
 };
 use harvey_core::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BackupFolder};
 use harvey_core::{Actor, Clock, CoreError, Ctx, UtcInstant};
@@ -45,71 +44,6 @@ const fn refused(key: &'static str) -> CoreError {
     }
 }
 
-type Step = Box<dyn FnOnce() + Send>;
-
-/// [`FakePlatform`], with bookmarks that the test holds back, writes that panic, and steps around the next coordinated
-/// write. An attempt has one for the new backup, then one for the deletions.
-#[derive(Default)]
-struct Platform {
-    fake: FakePlatform,
-    /// The next bookmark waits for it.
-    stuck: Mutex<Option<Receiver<()>>>,
-    panics: Mutex<bool>,
-    before_next: Mutex<Option<Step>>,
-    after_next: Mutex<Option<Step>>,
-}
-
-impl fmt::Debug for Platform {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Platform").finish_non_exhaustive()
-    }
-}
-
-/// Not held while it runs: a step may set the next one.
-fn run(step: &Mutex<Option<Step>>) {
-    let step = step.lock().unwrap().take();
-    if let Some(step) = step {
-        step();
-    }
-}
-
-impl DestinationPlatform for Platform {
-    fn coordinate_writing(
-        &self,
-        folder: &Path,
-        limit: Duration,
-        write: CoordinatedWrite<'_>,
-    ) -> Result<(), CoordinationError> {
-        assert!(!*self.panics.lock().unwrap(), "expected by the test");
-        run(&self.before_next);
-        let written = self.fake.coordinate_writing(folder, limit, write);
-        run(&self.after_next);
-        written
-    }
-    fn create_bookmark(&self, folder: &Path) -> Option<Vec<u8>> {
-        self.fake.create_bookmark(folder)
-    }
-    fn resolve_bookmark(&self, bookmark: &[u8]) -> Option<ResolvedBookmark> {
-        let stuck = self.stuck.lock().unwrap().take();
-        if let Some(stuck) = stuck {
-            let _ = stuck.recv();
-        }
-        self.fake.resolve_bookmark(bookmark)
-    }
-    fn available_space(&self, folder: &Path) -> Option<u64> {
-        self.fake.available_space(folder)
-    }
-    fn folder_kind(&self, folder: &Path) -> FolderKind {
-        self.fake.folder_kind(folder)
-    }
-    fn icloud_drive(&self) -> Option<PathBuf> {
-        self.fake.icloud_drive()
-    }
-    fn download_state(&self, file: &Path) -> DownloadState {
-        self.fake.download_state(file)
-    }
-}
-
 /// An attempt that waits in the middle of its write, until this is dropped.
 struct Held {
     task: tokio::task::JoinHandle<Result<BackupOutcome, CoreError>>,
@@ -128,7 +62,10 @@ struct App {
 impl App {
     /// Started, with no folder.
     async fn new() -> Self {
-        let fx = Fixture::new();
+        Self::over(Fixture::new()).await
+    }
+
+    async fn over(fx: Fixture) -> Self {
         let db = fx.migrated(LATEST_SCHEMA_VERSION).await;
         let ctx = Ctx::new(Arc::new(db), Arc::new(fx.clock.clone()), APP);
         let platform = Arc::new(Platform::default());
@@ -316,7 +253,8 @@ async fn a_restore_is_a_change_even_with_the_same_last_id() {
 async fn another_key_is_a_change() {
     let app = App::with_folder().await;
     assert_eq!(app.quit().await, OK);
-    // Another key becomes active only once the current one is gone.
+    // Another key becomes active only once a saved one is gone.
+    app.fx.svc.confirm_recovery_key_saved(APP).await.unwrap();
     for id in app.fx.keys.list().unwrap() {
         app.fx.keys.delete(&id).unwrap();
     }
@@ -552,9 +490,10 @@ async fn the_launch_backup_then_the_interval() {
 }
 
 #[tokio::test]
-async fn without_a_folder_nothing_runs() {
+async fn without_a_folder_only_a_local_copy_is_made() {
     let app = App::new().await;
     assert_eq!(app.tick(hours(5)).await, None);
+    assert_eq!(app.copies().len(), 1);
     let refusal = refused("backup.folder_not_set");
     assert_eq!(app.runner.back_up_now(&app.ctx).await, Err(refusal));
     assert_eq!(app.runner.back_up_on_quit(&app.ctx).await, Ok(None));
@@ -857,7 +796,7 @@ async fn the_list_shows_the_folder_and_what_the_log_knows() {
         .fake
         .set_download_state(foreign, DownloadState::Evicted);
 
-    let name = |path: &Path| path.file_name().unwrap().to_str().unwrap().to_owned();
+    let name = |path: &Path| name(path).to_owned();
     let list = app.list().await;
     assert_eq!(
         list,
@@ -1253,4 +1192,423 @@ async fn a_backup_of_a_damaged_database_does_not_replace_the_sound_one_of_its_da
     let after = app.files();
     assert!(!after.contains(&sound[0]));
     assert!(before[1..].iter().all(|file| after.contains(file)));
+}
+
+// ---- Local copies ----
+
+const HALF_A_MINUTE: SignedDuration = SignedDuration::from_secs(30);
+const MINUTE: SignedDuration = SignedDuration::from_mins(1);
+
+impl App {
+    /// The files of `snapshots/`.
+    fn copies(&self) -> Vec<PathBuf> {
+        self.fx.safety_copies()
+    }
+
+    fn local_record(&self) -> Value {
+        let log = fs::read(self.fx.dir.backup_log()).unwrap();
+        let log: Value = serde_json::from_slice(&log).unwrap();
+        log["local_copy"].clone()
+    }
+
+    async fn quit_without_folder(&self) {
+        assert_eq!(self.runner.back_up_on_quit(&self.ctx).await, Ok(None));
+    }
+
+    /// Writes files to `snapshots/`, as if they were older copies.
+    fn plant(&self, names: &[&str]) {
+        fs::create_dir_all(self.fx.dir.snapshots_dir()).unwrap();
+        for name in names {
+            fs::write(self.fx.dir.snapshots_dir().join(name), "old").unwrap();
+        }
+    }
+}
+
+fn name(path: &Path) -> &str {
+    path.file_name().unwrap().to_str().unwrap()
+}
+
+#[tokio::test]
+async fn a_backup_keeps_a_local_copy_of_the_same_snapshot() {
+    let app = App::with_folder().await;
+    app.change().await;
+    assert_eq!(app.now().await, OK);
+    let [copy] = &app.copies()[..] else {
+        panic!("one copy")
+    };
+    let [file] = &app.files()[..] else {
+        panic!("one file")
+    };
+    assert_eq!(name(copy), name(file));
+    assert_eq!(fs::read(copy).unwrap(), fs::read(file).unwrap());
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(copy), 0o600);
+    assert_eq!(mode(&app.fx.dir.snapshots_dir()), 0o700);
+    let input = fs::File::open(copy).unwrap();
+    let opened = app.fx.svc.open_backup(APP, input, None).await.unwrap();
+    let record = app.local_record();
+    assert_eq!(record["name"], name(copy));
+    assert_eq!(record["generation"], 0);
+    assert_eq!(
+        record["last_change_log_id"],
+        json!(opened.manifest().last_change_log_id)
+    );
+    drop(opened);
+
+    // Unchanged: a second file in the folder, on demand, and no second copy.
+    assert_eq!(app.now().await, OK);
+    assert_eq!((app.files().len(), app.copies().len()), (2, 1));
+    assert_eq!(app.fx.temp_files(), 0);
+}
+
+#[tokio::test]
+async fn a_missing_local_copy_is_made_again_and_the_attempt_stays_skipped() {
+    let app = App::with_folder().await;
+    assert_eq!(app.quit().await, OK);
+    for is_deleted in [true, false] {
+        let copy = app.copies().pop().unwrap();
+        if is_deleted {
+            fs::remove_file(copy).unwrap();
+        } else {
+            fs::write(copy, "cut").unwrap();
+        }
+        assert_eq!(app.quit().await, SKIPPED);
+        let record = app.local_record();
+        let copies = app.copies();
+        let new = copies.iter().find(|path| record["name"] == name(path));
+        assert_eq!(fs::metadata(new.unwrap()).unwrap().len(), record["size"]);
+        assert_eq!(app.quit().await, SKIPPED);
+        assert_eq!(app.copies(), copies);
+    }
+    assert_eq!(app.files().len(), 1);
+
+    // Even when it cannot be made.
+    for copy in app.copies() {
+        fs::remove_file(copy).unwrap();
+    }
+    app.fx.keys.set_failure(Some(KeyStoreError::Locked));
+    assert_eq!(app.quit().await, SKIPPED);
+    assert!(app.copies().is_empty());
+}
+
+#[tokio::test]
+async fn a_failing_folder_does_not_prevent_the_local_copy() {
+    let app = App::with_folder().await;
+    let fake = &app.platform.fake;
+    fake.set_available_space(Some(1));
+    assert_eq!(app.quit().await, failed(BackupFailure::DiskFull));
+    assert_eq!(app.copies().len(), 1);
+    fake.set_available_space(None);
+
+    app.change().await;
+    fs::remove_dir(&app.folder).unwrap();
+    for _ in 0..2 {
+        assert_eq!(app.quit().await, failed(BackupFailure::FolderUnreachable));
+        // Once: nothing changed since.
+        assert_eq!(app.copies().len(), 2);
+    }
+    // The folder is back, with nothing in it.
+    fs::create_dir(&app.folder).unwrap();
+    assert_eq!(app.quit().await, OK);
+    assert_eq!((app.files().len(), app.copies().len()), (1, 2));
+}
+
+#[tokio::test]
+async fn a_folder_that_does_not_answer_does_not_delay_the_local_copy() {
+    let app = App::with_folder().await;
+    let (release, stuck) = channel::<()>();
+    *app.platform.stuck.lock().unwrap() = Some(stuck);
+    let (runner, ctx) = (app.runner.clone(), app.ctx.clone());
+    let quit = tokio::spawn(async move { runner.back_up_on_quit(&ctx).await });
+    let copied = async {
+        while app.copies().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(4), copied)
+        .await
+        .expect("before the limit of the folder");
+    assert!(app.events.lock().unwrap().is_empty());
+    drop(release);
+    assert_eq!(quit.await.unwrap(), Ok(Some(OK)));
+    assert_eq!((app.files().len(), app.copies().len()), (1, 1));
+}
+
+#[tokio::test]
+async fn a_local_copy_that_cannot_be_kept_is_only_a_warning() {
+    let app = App::with_folder().await;
+    // As a full disk would, it stops the copy and not the snapshot.
+    fs::write(app.fx.dir.snapshots_dir(), "").unwrap();
+    assert_eq!(app.quit().await, OK);
+    assert_eq!(app.files().len(), 1);
+    assert_eq!(app.quit().await, SKIPPED);
+    assert!(app.local_record().is_null());
+    fs::remove_file(app.fx.dir.snapshots_dir()).unwrap();
+    assert_eq!(app.quit().await, SKIPPED);
+    assert_eq!(app.copies().len(), 1);
+}
+
+#[tokio::test]
+async fn without_a_folder_copies_are_made_at_launch_then_every_interval_and_on_quit() {
+    let app = App::new().await;
+    assert_eq!(app.tick(SignedDuration::ZERO).await, None);
+    assert!(app.copies().is_empty());
+    assert_eq!(app.tick(HALF_A_MINUTE).await, None);
+    assert_eq!(app.copies().len(), 1);
+    let first = app.local_record();
+    // Due, and nothing changed.
+    app.tick(hours(4)).await;
+    assert_eq!(app.local_record(), first);
+    app.change().await;
+    // From here every 5 h, counted from the last look.
+    app.tick(hours(5) - MINUTE).await;
+    assert_eq!(app.copies().len(), 1);
+    app.tick(MINUTE).await;
+    assert_eq!(app.copies().len(), 2);
+    app.quit_without_folder().await;
+    assert_eq!(app.copies().len(), 2);
+    app.change().await;
+    app.quit_without_folder().await;
+    assert_eq!(app.copies().len(), 3);
+
+    // The next launch: soon after, then a day later.
+    app.change().await;
+    for (later, copies) in [(hours(1), 0), (hours(25), 1)] {
+        app.fx.clock.advance(later);
+        let before = app.local_record();
+        let next = app.fx.runner(Arc::clone(&app.platform) as _, |_| {});
+        app.fx.clock.advance(HALF_A_MINUTE);
+        assert_eq!(next.run_due(&app.ctx).await, Ok(None));
+        assert_eq!(app.local_record() != before, copies == 1);
+    }
+    assert!(app.log().is_empty());
+    assert!(app.events.lock().unwrap().is_empty());
+    let status = app.status().await;
+    assert_eq!(
+        (status.last_attempt, status.next_scheduled_at),
+        (None, None)
+    );
+}
+
+#[tokio::test]
+async fn a_restore_or_another_key_makes_another_local_copy() {
+    let app = App::new().await;
+    app.quit_without_folder().await;
+    app.sql("UPDATE maintenance SET generation = generation + 1")
+        .await;
+    app.quit_without_folder().await;
+    assert_eq!(app.copies().len(), 2);
+    assert_eq!(app.local_record()["generation"], 1);
+    let key = BackupKey::generate().recovery_key_display();
+    let import = app.fx.svc.import_recovery_key(APP, key).await.unwrap();
+    // Nobody saved the one that the first copy made, and it still opens its files.
+    assert!(import.active);
+    app.quit_without_folder().await;
+    let copies = app.copies();
+    assert_eq!(copies.len(), 3);
+    for copy in copies {
+        let input = fs::File::open(copy).unwrap();
+        app.fx.svc.open_backup(APP, input, None).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn an_unknown_generation_is_never_current() {
+    let app = App::new().await;
+    app.sql("ALTER TABLE maintenance RENAME TO damaged").await;
+    for copies in [1, 2] {
+        app.quit_without_folder().await;
+        assert_eq!(app.copies().len(), copies);
+        assert!(app.local_record()["generation"].is_null());
+    }
+    app.sql("ALTER TABLE damaged RENAME TO maintenance").await;
+    app.quit_without_folder().await;
+    assert_eq!(app.copies().len(), 3);
+    app.quit_without_folder().await;
+    assert_eq!(app.copies().len(), 3);
+    // A database in maintenance is left alone.
+    app.change().await;
+    app.sql("UPDATE maintenance SET state = 'restoring'").await;
+    let before = app.local_record();
+    app.quit_without_folder().await;
+    assert_eq!(app.local_record(), before);
+}
+
+#[tokio::test]
+async fn a_failing_local_copy_waits_for_the_next_interval() {
+    let store = Arc::new(CountingStore::default());
+    let fx = Fixture::build(
+        serde_json::Map::new(),
+        Arc::new(FakeKeyStore::new()),
+        Arc::clone(&store) as _,
+    );
+    let app = App::over(fx).await;
+    let asked = || store.asked.load(Ordering::SeqCst);
+    app.tick(HALF_A_MINUTE).await;
+    assert_eq!(asked(), 1);
+    for _ in 0..5 {
+        app.tick(MINUTE).await;
+    }
+    assert_eq!(asked(), 1);
+    app.tick(hours(4)).await;
+    assert_eq!(asked(), 2);
+    app.quit_without_folder().await;
+    assert_eq!(asked(), 3);
+    assert!(app.copies().is_empty());
+    assert!(!app.status().await.in_progress);
+}
+
+/// Refuses every question, and counts them.
+#[derive(Debug, Default)]
+struct CountingStore {
+    asked: AtomicU32,
+}
+
+impl KeyStore for CountingStore {
+    fn load(&self, _: &KeyId) -> Result<BackupKey, KeyStoreError> {
+        Err(KeyStoreError::Locked)
+    }
+    fn store(&self, _: &BackupKey) -> Result<(), KeyStoreError> {
+        Err(KeyStoreError::Locked)
+    }
+    fn list(&self) -> Result<Vec<KeyId>, KeyStoreError> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        Err(KeyStoreError::Locked)
+    }
+    fn delete(&self, _: &KeyId) -> Result<(), KeyStoreError> {
+        Err(KeyStoreError::Locked)
+    }
+}
+
+/// Holds the first copy back when it asks for the key.
+#[derive(Debug)]
+struct HoldingStore {
+    keys: Arc<FakeKeyStore>,
+    gate: Mutex<Option<(Sender<()>, Receiver<()>)>>,
+}
+
+impl KeyStore for HoldingStore {
+    fn load(&self, id: &KeyId) -> Result<BackupKey, KeyStoreError> {
+        self.keys.load(id)
+    }
+    fn store(&self, key: &BackupKey) -> Result<(), KeyStoreError> {
+        self.keys.store(key)
+    }
+    fn list(&self) -> Result<Vec<KeyId>, KeyStoreError> {
+        let gate = self.gate.lock().unwrap().take();
+        if let Some((entered, is_open)) = gate {
+            entered.send(()).unwrap();
+            let _ = is_open.recv();
+        }
+        self.keys.list()
+    }
+    fn delete(&self, id: &KeyId) -> Result<(), KeyStoreError> {
+        self.keys.delete(id)
+    }
+}
+
+#[tokio::test]
+async fn a_backup_on_demand_waits_for_the_local_copy() {
+    let keys = Arc::new(FakeKeyStore::new());
+    let (entered, is_entered) = channel();
+    let (open, is_open) = channel();
+    let store = HoldingStore {
+        keys: Arc::clone(&keys),
+        gate: Mutex::new(Some((entered, is_open))),
+    };
+    let fx = Fixture::build(serde_json::Map::new(), keys, Arc::new(store));
+    let app = App::over(fx).await;
+    app.fx.clock.advance(HALF_A_MINUTE);
+    let (runner, ctx) = (app.runner.clone(), app.ctx.clone());
+    let copying = tokio::spawn(async move { runner.run_due(&ctx).await });
+    tokio::task::spawn_blocking(move || is_entered.recv().unwrap())
+        .await
+        .unwrap();
+    // It goes on without its caller.
+    copying.abort();
+    assert!(copying.await.unwrap_err().is_cancelled());
+    assert!(!app.status().await.in_progress);
+    app.choose(&app.folder).await.unwrap();
+    assert!(!app.status().await.in_progress);
+    // Nothing else starts, nor waits.
+    assert_eq!(app.tick(hours(5)).await, None);
+    assert!(!app.status().await.in_progress);
+
+    let mut now = std::pin::pin!(app.runner.back_up_now(&app.ctx));
+    let waits = tokio::time::timeout(Duration::from_millis(100), &mut now).await;
+    assert!(waits.is_err());
+    assert!(app.status().await.in_progress);
+    let second = app.runner.back_up_now(&app.ctx).await;
+    assert_eq!(second, Err(IN_PROGRESS));
+    // What it finds after the wait counts.
+    let other = app.fx.folder("other");
+    app.choose(&other).await.unwrap();
+    app.sql("UPDATE maintenance SET generation = 7").await;
+    drop(open);
+    assert_eq!(now.await, Ok(OK));
+    assert_eq!((app.files().len(), files(&other).len()), (0, 1));
+    assert_eq!(app.log()[0]["generation"], 7);
+    assert_eq!(app.copies().len(), 2);
+    assert!(!app.status().await.in_progress);
+}
+
+#[tokio::test]
+async fn the_three_newest_copies_are_kept_and_the_others_left_alone() {
+    let app = App::new().await;
+    let others = [
+        "pre-migration-v1-to-v2-20200101-000000.harvey-backup",
+        "pre-restore-20200101-000000.harvey-backup",
+        "harvey-20200101-000000.harvey-backup",
+    ];
+    app.plant(&others);
+    let mut made = Vec::new();
+    for _ in 0..5 {
+        app.fx.clock.advance(MINUTE);
+        app.change().await;
+        app.quit_without_folder().await;
+        made.push(app.local_record()["name"].as_str().unwrap().to_owned());
+    }
+    let mut want: Vec<_> = others.map(str::to_owned).to_vec();
+    want.extend_from_slice(&made[2..]);
+    want.sort();
+    let kept = || {
+        app.copies()
+            .iter()
+            .map(|p| name(p).to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(kept(), want);
+
+    // Set back: the new one has the oldest name, and stays.
+    app.fx.clock.advance(-hours(48));
+    app.change().await;
+    app.quit_without_folder().await;
+    let new = app.local_record()["name"].as_str().unwrap().to_owned();
+    assert!(new < made[0]);
+    want.retain(|name| *name != made[2]);
+    want.push(new);
+    want.sort();
+    assert_eq!(kept(), want);
+}
+
+#[tokio::test]
+async fn no_copy_is_deleted_while_the_live_database_is_damaged() {
+    let app = App::new().await;
+    app.plant(&[
+        "Harvey-20200101-000000.harvey-backup",
+        "Harvey-20200102-000000.harvey-backup",
+        "Harvey-20200103-000000.harvey-backup",
+    ]);
+    app.sql("PRAGMA wal_checkpoint(TRUNCATE)").await;
+    let repair = app.damage();
+    app.quit_without_folder().await;
+    assert_eq!(app.copies().len(), 4);
+    // The contract: without a folder, the status says nothing.
+    let integrity = app.status().await.live_db_integrity;
+    assert_eq!(integrity, LiveDbIntegrity::Unknown);
+
+    repair();
+    app.change().await;
+    app.quit_without_folder().await;
+    assert_eq!(app.copies().len(), 3);
 }

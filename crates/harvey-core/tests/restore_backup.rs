@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::{fs, thread};
 
-use backup_common::{APP, Fixture};
+use backup_common::{APP, Fixture, Platform};
 use harvey_core::backup::restore::{
     AlwaysLocal, CloudDownload, RestoreFuture, RestoreRegistry, RestoreSource,
 };
@@ -214,15 +214,24 @@ async fn a_backup_is_not_pruned_while_a_restore_prepares_it() {
     });
     cloud.started.acquire().await.unwrap().forget();
     env.fx.clock.advance(SignedDuration::from_hours(3));
+    // The user may as well have picked one of the local copies.
+    for day in ["01", "02", "03"] {
+        let old = format!("Harvey-202001{day}-000000.harvey-backup");
+        fs::write(env.fx.dir.snapshots_dir().join(old), "old").unwrap();
+    }
+    env.exec(&people("during", 1)).await;
     let outcome = env.runner.back_up_now(&ctx).await;
     assert_eq!(outcome, Ok(BackupOutcome::Ok));
     assert!(first.exists());
+    assert_eq!(env.fx.safety_copies().len(), 5);
     cloud.done.add_permits(1);
     preparing.await.unwrap().unwrap();
 
     // The next one deletes it.
+    env.exec(&people("after", 1)).await;
     env.runner.back_up_now(&ctx).await.unwrap();
     assert!(!first.exists());
+    assert_eq!(env.fx.safety_copies().len(), 3);
 }
 
 #[tokio::test]
@@ -379,4 +388,31 @@ async fn a_write_that_does_not_end_holds_up_no_restore() {
     // It says nothing about the restored database.
     assert_eq!(both.quit().await, BackupOutcome::Ok);
     assert_eq!(both.quit().await, BackupOutcome::SkippedNoChange);
+}
+
+#[tokio::test]
+async fn a_folder_that_does_not_answer_holds_up_no_restore() {
+    let both = Both::ready().await;
+    let platform = Arc::new(Platform::default());
+    let runner = both.env.fx.runner(Arc::clone(&platform) as _, |_| {});
+    let (release, stuck) = channel::<()>();
+    *platform.stuck.lock().unwrap() = Some(stuck);
+    let backup = tokio::spawn({
+        let ctx = both.ctx.clone();
+        async move { runner.back_up_now(&ctx).await }
+    });
+    let copied = async {
+        while both.env.fx.safety_copies().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    timeout(WAIT, copied).await.unwrap();
+    // Less than the 10 s of a commit that has to wait.
+    let commit = timeout(Duration::from_secs(9), both.env.commit(&both.id));
+    commit.await.unwrap().unwrap();
+    assert_eq!(both.live_people().await, 7);
+
+    drop(release);
+    assert_eq!(backup.await.unwrap(), Ok(BackupOutcome::Ok));
+    assert_eq!(both.saved_people().await, 3);
 }
