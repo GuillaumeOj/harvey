@@ -82,7 +82,9 @@ tests. Agents are told to use it, and not to run the full suites.
 
 ### UI and scripts
 
-- `ui/**` TypeScript changed: `bun run --cwd ui typecheck`. `e2e/**` TypeScript changed: `bun run --cwd e2e typecheck`.
+- `bun run --cwd ui typecheck` when TypeScript or JSON changed under `ui/**` (`fr.json` types the message keys), or
+  `brand/tokens.json`. `bun run --cwd e2e typecheck` when TypeScript or JSON changed under `e2e/**`, or TypeScript under
+  `ui/e2e-pages/**`, which the e2e specs import.
 - `bunx vitest run <test files>` in `ui/`, with `PERF_BUDGET_FACTOR=5`. For a changed source, the first of these that
   finds a test wins:
   1. test files with the same stem (`Foo.test.tsx`, `Foo.dom.test.tsx`) and test files that import it directly;
