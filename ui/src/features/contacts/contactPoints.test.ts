@@ -156,6 +156,11 @@ describe("writes", () => {
     expect(ids(stored())).toEqual(["m1", "m3", "t1"]);
   });
 
+  it("reports nothing removed when the point was removed elsewhere meanwhile", async () => {
+    server.change("p1", { contact_points: [mail, phone] });
+    expect(await removeContactPoint(client, ref, "m2")).toBeNull();
+  });
+
   it("removes, then restores the point as stored when the removal ran", async () => {
     server.change("p1", { contact_points: [mail, { ...other, label: "Bureau" }, phone] });
     const removed = await removeContactPoint(client, ref, "m2");

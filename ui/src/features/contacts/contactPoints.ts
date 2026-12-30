@@ -230,6 +230,8 @@ export function saveHeadOffice(client: QueryClient, id: string, base: ContactPoi
 export async function removeContactPoint(client: QueryClient, ref: RecordRef, id: string): Promise<Removed | null> {
   let removed: Removed | null = null;
   await writeContactPoints(client, ref, (list) => {
+    // Run again after a stale write: the point may be gone by then.
+    removed = null;
     const index = list.findIndex((p) => p.id === id);
     const point = list[index];
     if (point) removed = { point, index, headOffice: ref.entity === "company" && point === headOfficeOf(list) };

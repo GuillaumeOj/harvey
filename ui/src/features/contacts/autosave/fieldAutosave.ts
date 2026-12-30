@@ -51,6 +51,9 @@ export type FieldAutosaveConfig<R, F extends string> = {
 /** A field the user has edited and that is not settled yet. */
 type Edit = { text: string; base: string };
 
+/** A message under a field; a `transient` one (storage busy) does not keep `flush` from sending the text again. */
+type FieldError = { message: string; transient: boolean };
+
 export type FieldState = {
   value: string;
   error: string | undefined;
@@ -63,7 +66,7 @@ export class FieldAutosave<R, F extends string> {
   private record: R;
   private disabled = false;
   private edits = new Map<F, Edit>();
-  private errors = new Map<F, string>();
+  private errors = new Map<F, FieldError>();
   private notes = new Map<F, FieldNote>();
   private feedback = new Map<F, SaveFeedbackState>();
   private feedbackTimers = new Map<F, ReturnType<typeof setTimeout>[]>();
@@ -96,7 +99,7 @@ export class FieldAutosave<R, F extends string> {
     const { stored, display } = this.config.fields;
     return {
       value: this.edits.get(field)?.text ?? display(field, stored(record, field)),
-      error: this.errors.get(field),
+      error: this.errors.get(field)?.message,
       note: this.notes.get(field) ?? null,
       feedback: this.feedback.get(field) ?? null,
     };
@@ -109,6 +112,8 @@ export class FieldAutosave<R, F extends string> {
     return () => {
       this.attached -= 1;
       void this.flush();
+      // With no page, nothing says when maintenance ends: a later flush tries, and the server refuses while it lasts.
+      if (this.attached === 0) this.disabled = false;
       this.release();
     };
   }
@@ -123,10 +128,10 @@ export class FieldAutosave<R, F extends string> {
       const stored = this.config.fields.stored(record, field);
       const mine = this.config.fields.normalize(field, edit.text);
       // Equal to the stored value, or typed back to what it was before another writer changed it: nothing of theirs.
-      if (mine === stored || (mine === edit.base && stored !== edit.base)) {
-        this.clear(field);
-        changed = true;
-      }
+      if (mine === stored) this.accept(field, edit, stored);
+      else if (mine === edit.base && stored !== edit.base) this.clear(field);
+      else continue;
+      changed = true;
     }
     if (changed) this.emit();
   }
@@ -153,6 +158,7 @@ export class FieldAutosave<R, F extends string> {
     this.setFeedback(field, null);
     this.cancelDebounce(field);
     const group = this.groupOf(field);
+    this.clearGroupErrors(group);
     if (this.fieldsOf(group).length === 1 && !this.config.fields.onBlurOnly?.includes(field)) {
       this.debounces.set(
         field,
@@ -185,6 +191,7 @@ export class FieldAutosave<R, F extends string> {
     if (!this.edits.has(field) && !this.errors.has(field) && !this.notes.has(field)) return false;
     this.cancelDebounce(field);
     this.clear(field);
+    this.clearGroupErrors(this.groupOf(field));
     this.emit();
     this.release();
     return true;
@@ -205,11 +212,12 @@ export class FieldAutosave<R, F extends string> {
 
   /**
    * Saves every pending group and resolves when nothing is in flight. A group with a refused or conflicting field is
-   * never sent by this: it waits for the user.
+   * never sent by this: it waits for the user. A save that failed because storage was busy is tried again.
    */
   flush(): Promise<void> {
     this.config.fields.groups.forEach((fields, group) => {
-      if (!fields.some((f) => this.errors.has(f) || this.notes.get(f) === "conflict")) this.commitGroup(group);
+      const waits = (f: F) => this.errors.get(f)?.transient === false || this.notes.get(f) === "conflict";
+      if (!fields.some(waits)) this.commitGroup(group);
     });
     if (this.saving.size === 0) return Promise.resolve();
     return new Promise((resolve) => this.waiters.push(resolve));
@@ -249,7 +257,7 @@ export class FieldAutosave<R, F extends string> {
       if (!edit || !this.isDirty(field)) continue;
       const message = check?.(field, edit.text);
       if (message !== undefined) {
-        this.errors.set(field, message);
+        this.errors.set(field, { message, transient: false });
         invalid = true;
       }
       values[field] = normalize(field, edit.text);
@@ -302,13 +310,14 @@ export class FieldAutosave<R, F extends string> {
       const edit = this.edits.get(field);
       if (!edit) continue;
       if (this.stillSent(field, values)) {
-        this.clear(field);
+        this.accept(field, edit, stored(record, field));
         done.push(field);
       } else {
         // Typed on meanwhile: what was just stored is what the user now edits.
         edit.base = stored(record, field);
       }
     }
+    this.clearGroupErrors(this.groupOf(sent[0] as F));
     const moved = done.filter((f) => stored(before, f) !== stored(record, f));
     for (const field of moved) this.showSaved(field);
     if (moved.length > 0) this.config.onSaved?.(moved);
@@ -327,7 +336,17 @@ export class FieldAutosave<R, F extends string> {
     };
     if (appError?.kind === "not_found") {
       this.drop();
-    } else if (appError?.kind === "maintenance") {
+      return;
+    }
+    // Everything sent was retyped meanwhile: the newer text makes its own save, which answers for itself.
+    const [first] = pending;
+    if (first === undefined) return;
+    // A validation error goes under the field it names, sent or not: the group is checked as a whole.
+    const named =
+      appError?.kind === "validation"
+        ? this.fieldsOf(this.groupOf(first)).find((f) => f === appError.field)
+        : undefined;
+    if (appError?.kind === "maintenance") {
       note(pending, "maintenance");
     } else if (appError?.kind === "conflict") {
       const changed =
@@ -337,13 +356,13 @@ export class FieldAutosave<R, F extends string> {
         pending.filter((f) => !changed.includes(f)),
         "held",
       );
-    } else if (appError?.kind === "validation" && (sent as string[]).includes(appError.field)) {
-      const field = appError.field as F;
-      this.errors.set(field, t(validationMessageKey(appError.key)));
-      hold(field);
+    } else if (appError?.kind === "validation" && named !== undefined) {
+      // Retyped meanwhile: the error is about the old text.
+      if (sent.includes(named) && !pending.includes(named)) return;
+      this.errors.set(named, { message: t(validationMessageKey(appError.key)), transient: false });
+      hold(named);
     } else {
-      const first = sent[0] as F;
-      this.errors.set(first, formatAppError(error));
+      this.errors.set(first, { message: formatAppError(error), transient: appError?.kind === "storage" });
       hold(first);
     }
   }
@@ -397,6 +416,25 @@ export class FieldAutosave<R, F extends string> {
     this.edits.delete(field);
     this.errors.delete(field);
     this.notes.delete(field);
+  }
+
+  /**
+   * `edit` means what is stored: it is forgotten, unless it ends in a space, the start of the next word, which stays
+   * until the blur.
+   */
+  private accept(field: F, edit: Edit, stored: string): void {
+    if (edit.text.trimEnd() === edit.text) {
+      this.clear(field);
+      return;
+    }
+    edit.base = stored;
+    this.errors.delete(field);
+    this.notes.delete(field);
+  }
+
+  /** Drops the errors of the group's fields that have nothing to send: the values they were about have moved on. */
+  private clearGroupErrors(group: number): void {
+    for (const field of this.fieldsOf(group)) if (!this.isDirty(field)) this.errors.delete(field);
   }
 
   private cancelDebounce(field: F): void {

@@ -104,7 +104,8 @@ describe("saving", () => {
     await settle(DEBOUNCE_MS);
     expect(patches()).toEqual([{ profession: "Architecte" }]);
     expect(server.of("person_update")[0]?.expectedUpdatedAt).toBe(person().updated_at);
-    expect(read(view, "profession")).toMatchObject({ value: "Architecte", feedback: "shown", error: undefined });
+    // The trailing space stays as typed until the blur.
+    expect(read(view, "profession")).toMatchObject({ value: "Architecte ", feedback: "shown", error: undefined });
     expect(onSaved).toHaveBeenCalledWith(["profession"]);
     await settle(SAVED_VISIBLE_MS);
     expect(read(view, "profession").feedback).toBe("fading");
@@ -139,6 +140,23 @@ describe("saving", () => {
     await settle();
     expect(read(view, "first_name").value).toBe("Camille");
     expect(patches()).toEqual([]);
+  });
+
+  it("keeps a trailing space typed before a pause, through the save and the refetch", async () => {
+    const view = renderPerson();
+    type(view, "profession", "Chef ");
+    await settle(DEBOUNCE_MS);
+    expect(patches()).toEqual([{ profession: "Chef" }]);
+    expect(read(view, "profession")).toMatchObject({ value: "Chef ", feedback: "shown" });
+    await refetch();
+    expect(read(view, "profession").value).toBe("Chef ");
+    server.change("p1", { birth_place: "Lyon" });
+    await refetch();
+    expect(read(view, "profession").value).toBe("Chef ");
+    blur(view, "profession");
+    await settle();
+    expect(read(view, "profession").value).toBe("Chef");
+    expect(patches()).toHaveLength(1);
   });
 
   it("clears the civility with « none », chosen at once", async () => {
@@ -344,6 +362,37 @@ describe("errors", () => {
     expect(stored().profession).toBe("Architecte");
   });
 
+  it("sends again, on flush, a text that storage was too busy to save", async () => {
+    const view = renderPerson();
+    server.fail("person_update");
+    type(view, "profession", "Architecte");
+    await settle(DEBOUNCE_MS);
+    view.unmount();
+    await act(() => flushAll());
+    expect(stored().profession).toBe("Architecte");
+    expect(fieldAutosaveCount()).toBe(0);
+  });
+
+  it("does not put the error of an old text on the one typed meanwhile", async () => {
+    const view = renderPerson();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.before("person_update", async () => {
+      await held;
+      throw { kind: "storage" };
+    });
+    type(view, "profession", "Ar");
+    await settle(DEBOUNCE_MS);
+    type(view, "profession", "Architecte");
+    await settle(DEBOUNCE_MS);
+    release();
+    await settle();
+    expect(read(view, "profession").error).toBeUndefined();
+    expect(stored().profession).toBe("Architecte");
+  });
+
   it("forgets everything when the record turns out to be deleted", async () => {
     const view = renderPerson();
     server.persons.delete("p1");
@@ -384,6 +433,28 @@ describe("company groups", () => {
     expect(server.of("company_update")).toHaveLength(1);
   });
 
+  it.each(["save", "revert"] as const)(
+    "puts the error under the named field even when it was not sent, until a %s",
+    async (then) => {
+      const view = renderCompany();
+      const field = (name: "siren" | "siret") => view.result.current.field(name);
+      server.fail("company_update", { kind: "validation", field: "siret", key: "company.siret_siren_mismatch" });
+      act(() => field("siren").onChange("732829320"));
+      act(() => field("siren").onBlur());
+      await settle();
+      expect(field("siret").error).toMatch(/SIREN/);
+      expect(field("siren")).toMatchObject({ error: undefined, note: "held" });
+      if (then === "save") {
+        act(() => field("siren").onChange("552081317"));
+        act(() => field("siren").onBlur());
+        await settle();
+      } else {
+        act(() => field("siren").onKeyDown({ key: "Escape", preventDefault: vi.fn() } as never));
+      }
+      expect(field("siret").error).toBeUndefined();
+    },
+  );
+
   it("flags only the identifier changed elsewhere, and holds the others", async () => {
     const view = renderCompany();
     act(() => view.result.current.field("siren").onChange("732829320"));
@@ -419,6 +490,14 @@ describe("company groups", () => {
     expect(server.companies.get("c1")?.website).toBeNull();
   });
 
+  it("adds https to a host typed with a port", async () => {
+    const view = renderCompany();
+    act(() => view.result.current.field("website").onChange("exemple.fr:8443"));
+    act(() => view.result.current.field("website").onBlur());
+    await settle();
+    expect(server.companies.get("c1")?.website).toBe("https://exemple.fr:8443");
+  });
+
   it("does not send a text its check refuses", async () => {
     const save = vi.fn().mockResolvedValue(company());
     const view = renderHook(() =>
@@ -444,6 +523,17 @@ describe("leaving the page and quitting", () => {
     await settle();
     expect(stored().profession).toBe("Architecte");
     expect(fieldAutosaveCount()).toBe(0);
+  });
+
+  it("sends at quit a field held by maintenance whose page left before it ended", async () => {
+    const view = renderPerson();
+    type(view, "profession", "Architecte");
+    view.rerender({ disabled: true });
+    view.unmount();
+    await settle();
+    expect(server.of("person_update")).toHaveLength(0);
+    await act(() => flushAll());
+    expect(stored().profession).toBe("Architecte");
   });
 
   it("answers quit once the pending field has landed", async () => {

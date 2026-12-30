@@ -30,7 +30,7 @@ function normalize(field: CompanyField, text: string): string {
   }
   const trimmed = text.trim();
   // A website typed without a scheme gets `https://` (decision 19); another scheme is left for the server to refuse.
-  if (field !== "website" || trimmed === "" || /^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return trimmed;
+  if (field !== "website" || trimmed === "" || /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(trimmed)) return trimmed;
   return `https://${trimmed}`;
 }
 

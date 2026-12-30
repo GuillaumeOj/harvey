@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import type { Affiliation_Serialize, AffiliationCreate_Deserialize, AffiliationPatch_Deserialize } from "@/bindings";
 import { commands, IpcError, unwrap } from "@/lib/ipc";
 import { ChangedElsewhere, isStale } from "./errors";
-import { type Company, detailKey, type Person, type RecordRef } from "./keys";
+import { type Company, detailKey, type Person, type RecordRef, scopeId } from "./keys";
 import { inScope, reload } from "./writes";
 
 export type Affiliation = Affiliation_Serialize;
@@ -38,7 +38,8 @@ function cached(client: QueryClient, base: Affiliation): Affiliation | undefined
 async function reloadAffiliation(client: QueryClient, base: Affiliation): Promise<Affiliation> {
   const held = sides(base).filter((ref) => client.getQueryData(detailKey(ref)) !== undefined);
   const read = held.length > 0 ? held : sides(base).slice(0, 1);
-  await Promise.all(read.map((ref) => reload(client, ref)));
+  // In each record's scope, so a read never lands over the answer of a write of that record.
+  await Promise.all(read.map((ref) => inScope(client, scopeId(ref), () => reload(client, ref))));
   const fresh = cached(client, base);
   if (!fresh) throw new IpcError({ kind: "not_found" });
   return fresh;
