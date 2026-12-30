@@ -1,6 +1,7 @@
-//! The person or the company that owns rows: contact points, and each side of an affiliation.
+//! The person or the company that owns rows: contact points, client records, and each side of an affiliation.
 
-use sqlx::{AssertSqlSafe, SqliteConnection};
+use sqlx::sqlite::SqliteRow;
+use sqlx::{AssertSqlSafe, Row, SqliteConnection};
 
 use crate::error::DbError;
 use crate::id::Id;
@@ -13,6 +14,22 @@ pub enum Owner {
 }
 
 impl Owner {
+    /// The two foreign-key values: `(person_id, company_id)`.
+    pub(super) const fn ids(self) -> (Option<Id>, Option<Id>) {
+        match self {
+            Self::Person(id) => (Some(id), None),
+            Self::Company(id) => (None, Some(id)),
+        }
+    }
+
+    /// The owner of a row whose `CHECK` guarantees exactly one of `person_id` and `company_id`.
+    pub(super) fn from_row(row: &SqliteRow) -> Result<Self, DbError> {
+        Ok(match row.try_get::<Option<Id>, _>("person_id")? {
+            Some(id) => Self::Person(id),
+            None => Self::Company(row.try_get("company_id")?),
+        })
+    }
+
     /// The foreign-key column and the owner's id.
     pub(super) const fn column(self) -> (&'static str, Id) {
         match self {

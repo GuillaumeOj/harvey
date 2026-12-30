@@ -9,9 +9,11 @@ use std::time::{Duration, Instant};
 
 use harvey_db::id::{Id, SEEDED_USER_ID};
 use harvey_db::migrate::{NoopHooks, run};
+use harvey_db::repos::client::ClientRow;
 use harvey_db::repos::company::CompanyRow;
 use harvey_db::repos::contact_point::{self as points, ContactPointRow, Owner};
-use harvey_db::repos::ref_value::RefValueRow;
+use harvey_db::repos::person::PersonRow;
+use harvey_db::repos::ref_value::{self as ref_values, RefValueRow};
 use harvey_db::time::{Clock, FakeClock, UtcInstant, fixtures};
 use harvey_db::{
     DataDir, Db, DbConfig, DbError, Jitter, LATEST_SCHEMA_VERSION, OpenRole, RetryPolicy,
@@ -285,6 +287,28 @@ pub fn ref_value(list: &str, label: &str) -> RefValueRow {
     }
 }
 
+/// A person with nothing but a last name and a search name.
+pub fn person(last_name: &str, search_name: &str) -> PersonRow {
+    PersonRow {
+        id: Id::new(),
+        civility: None,
+        first_name: None,
+        last_name: last_name.into(),
+        birth_date: None,
+        birth_place: None,
+        nationality: None,
+        profession: None,
+        notes_json: None,
+        notes_text: None,
+        search_name: search_name.into(),
+        archived_at: None,
+        created_at: at(T0),
+        updated_at: at(T0),
+        created_by: SEEDED_USER_ID,
+        updated_by: SEEDED_USER_ID,
+    }
+}
+
 /// A `change_log` row written as is, from the app, at [`T0`].
 pub async fn log_row(
     c: &mut SqliteConnection,
@@ -308,4 +332,62 @@ pub async fn log_row(
     .execute(c)
     .await
     .unwrap();
+}
+
+/// Inserts a value of `list` at `position`, labelled by its id.
+pub async fn add_value(
+    c: &mut SqliteConnection,
+    list: &str,
+    semantic: Option<&str>,
+    position: i64,
+) -> Id {
+    let mut row = ref_value(list, "");
+    row.label = row.id.to_string();
+    row.color = "pin".into();
+    row.position = position;
+    row.semantic = semantic.map(Into::into);
+    ref_values::insert(c, &row).await.unwrap();
+    row.id
+}
+
+/// A client record of `owner` with the client status `status`, and nothing optional.
+pub fn client(owner: Owner, status: Id) -> ClientRow {
+    ClientRow {
+        id: Id::new(),
+        owner,
+        stage: "client".into(),
+        prospect_status_id: None,
+        client_status_id: Some(status),
+        lost_reason: None,
+        source_id: None,
+        expected_area_id: None,
+        first_contact_date: None,
+        converted_at: None,
+        short_code: None,
+        is_professional: false,
+        billing_name: None,
+        billing_address_line1: None,
+        billing_address_line2: None,
+        billing_postal_code: None,
+        billing_city: None,
+        billing_country: None,
+        billing_siren: None,
+        billing_vat_number: None,
+        mcp_excluded: false,
+        archived_at: None,
+        created_at: at(T0),
+        updated_at: at(T0),
+        created_by: SEEDED_USER_ID,
+        updated_by: SEEDED_USER_ID,
+    }
+}
+
+/// A prospect record of `owner` with the prospect status `status`, and nothing optional.
+pub fn prospect(owner: Owner, status: Id) -> ClientRow {
+    ClientRow {
+        stage: "prospect".into(),
+        prospect_status_id: Some(status),
+        client_status_id: None,
+        ..client(owner, status)
+    }
 }

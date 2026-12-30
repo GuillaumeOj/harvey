@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use harvey_db::id::{Id, SEEDED_USER_ID};
+use harvey_db::id::Id;
 use harvey_db::migrate::{MigrationOutcome, NoopHooks, run, testing};
 use harvey_db::repos::company::{self as companies, CompanyRow};
 use harvey_db::repos::contact_point::{self as points, ContactPointRow, Owner};
@@ -14,27 +14,6 @@ use harvey_db::repos::person::{
 use harvey_db::repos::rich_text;
 use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
 use sqlx::SqliteConnection;
-
-fn person(last_name: &str, search_name: &str) -> PersonRow {
-    PersonRow {
-        id: Id::new(),
-        civility: None,
-        first_name: None,
-        last_name: last_name.into(),
-        birth_date: None,
-        birth_place: None,
-        nationality: None,
-        profession: None,
-        notes_json: None,
-        notes_text: None,
-        search_name: search_name.into(),
-        archived_at: None,
-        created_at: at(T0),
-        updated_at: at(T0),
-        created_by: SEEDED_USER_ID,
-        updated_by: SEEDED_USER_ID,
-    }
-}
 
 async fn add_person(c: &mut SqliteConnection, search_name: &str) -> Id {
     let row = person(search_name, search_name);
