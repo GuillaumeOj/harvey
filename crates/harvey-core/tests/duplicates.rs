@@ -60,13 +60,7 @@ impl Fixture {
                 let criteria: Vec<String> = c
                     .criteria
                     .iter()
-                    .map(|c| {
-                        serde_json::to_value(c)
-                            .unwrap()
-                            .as_str()
-                            .unwrap()
-                            .to_owned()
-                    })
+                    .map(|c| format!("{c:?}").to_lowercase())
                     .collect();
                 let archived = if c.archived { " (archived)" } else { "" };
                 format!("{} {}{archived}", c.display_name, criteria.join("+"))
