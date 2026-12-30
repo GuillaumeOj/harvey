@@ -258,7 +258,7 @@ recovers it.
 - `recover(db, clock)` runs at app startup, after the migrations and before the app opens its `ManagedDb` (a pending
   migration already resets a stale row when it releases the lock). It takes the lock without blocking. If
   the row says `migrating` or `restoring`, it logs it, resets the row to idle and bumps the generation
-  (`Recovered(op)`); otherwise it returns `Clean`.
+  (`Recovered(op)`); otherwise it returns `Clean`, after a read only: it does not wait for another process's write.
 - `MaintenanceHooks` (feature `migrate`) holds a guard between the runner's `acquire_maintenance` and
   `release_maintenance`; release calls `finish()`.
 

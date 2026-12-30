@@ -231,35 +231,47 @@ pub enum Recovery {
 /// App startup, after migrating and before any client opens (#65): takes the exclusive lock of `db`'s data directory
 /// without blocking (held → `Maintenance`); if the row says `migrating` / `restoring`, logs it, resets it to idle and
 /// bumps the generation; then releases the lock. Creates the lock file if missing.
+///
+/// A clean row is only read: an ordinary start neither waits for another process's write nor holds the lock meanwhile.
 pub async fn recover(db: &Db, clock: Arc<dyn Clock>) -> Result<Recovery, DbError> {
     let file = open_for_holder(db.data_dir())?;
     lock_exclusive(&file).await?;
-    let now = clock.now();
-    let result = crate::tx::write(db, |c| {
-        Box::pin(async move {
-            if !has_table(c).await? {
-                return Ok(Recovery::Clean);
-            }
-            let Some(Row {
-                status: MaintenanceStatus::Held(op),
-                generation: before,
-            }) = read_row(&mut *c).await?
-            else {
-                return Ok(Recovery::Clean);
-            };
-            let after = write_idle(c, before, now).await?;
-            log(&format!(
-                "recovered a stale {} (generation {} to {})",
-                op.name(),
-                before.0,
-                after.0
-            ));
-            Ok(Recovery::Recovered(op))
-        })
-    })
-    .await;
+    let result = recover_locked(db, clock.now()).await;
     let _ = file.unlock();
     result
+}
+
+/// The caller holds the lock, so nobody else changes the row between the read and the write.
+async fn recover_locked(db: &Db, now: UtcInstant) -> Result<Recovery, DbError> {
+    let stale = crate::tx::read(db, |c| {
+        Box::pin(async move {
+            if !has_table(c).await? {
+                return Ok(None);
+            }
+            Ok::<_, DbError>(match read_row(&mut *c).await? {
+                Some(Row {
+                    status: MaintenanceStatus::Held(op),
+                    generation,
+                }) => Some((op, generation)),
+                _ => None,
+            })
+        })
+    })
+    .await?;
+    let Some((op, before)) = stale else {
+        return Ok(Recovery::Clean);
+    };
+    let after = crate::tx::write(db, |c| {
+        Box::pin(async move { write_idle(c, before, now).await })
+    })
+    .await?;
+    log(&format!(
+        "recovered a stale {} (generation {} to {})",
+        op.name(),
+        before.0,
+        after.0
+    ));
+    Ok(Recovery::Recovered(op))
 }
 
 async fn has_table(c: &mut SqliteConnection) -> Result<bool, DbError> {

@@ -262,6 +262,17 @@ async fn recover_leaves_a_clean_row_alone() {
     assert!(!lock_held(&env.dir));
 }
 
+/// An ordinary start while `harvey-mcp` is writing: the row is only read, so the start does not wait for that write.
+#[tokio::test]
+async fn recover_of_a_clean_row_does_not_wait_for_a_writer() {
+    let env = Env::new().await;
+    let mut writer = raw_conn(env.root()).await;
+    writer.execute("BEGIN IMMEDIATE").await.unwrap();
+    assert_eq!(env.recover().await, Ok(Recovery::Clean));
+    assert!(!lock_held(&env.dir));
+    writer.execute("ROLLBACK").await.unwrap();
+}
+
 #[tokio::test]
 async fn recover_resets_a_stale_row() {
     let env = Env::new().await;
