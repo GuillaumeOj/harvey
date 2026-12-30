@@ -11,6 +11,7 @@ use harvey_core::backup::{BackupKey, FakePlatform, SecretText};
 use harvey_core::settings::BACKUP_FOLDER;
 use harvey_core::{Actor, CoreError, Ctx};
 use harvey_db::LATEST_SCHEMA_VERSION;
+use jiff::SignedDuration;
 
 /// What [`BackupRunner`](harvey_core::backup::BackupRunner) and its answers print, working and failing.
 async fn backups_to_a_folder(fx: &Fixture, ctx: &Ctx) -> Vec<String> {
@@ -47,6 +48,20 @@ async fn backups_to_a_folder(fx: &Fixture, ctx: &Ctx) -> Vec<String> {
     printed.push(format!("{setting:?} {:?}", events.lock().unwrap()));
     assert_eq!(events.lock().unwrap().len(), 6);
     printed
+}
+
+/// What a pruning prints.
+async fn pruned_backups(fx: &Fixture, ctx: &Ctx) -> String {
+    let runner = fx.runner(Arc::new(FakePlatform::new()), |_| {});
+    let folder = fx.folder("Dossier ancien");
+    runner.choose_folder(APP, &folder).await.unwrap();
+    // The first one is deleted after the third: neither recent, nor the last of its day or month.
+    for hours in [0, 49, 49] {
+        fx.clock.advance(SignedDuration::from_hours(hours));
+        runner.back_up_now(ctx).await.unwrap();
+        runner.back_up_now(ctx).await.unwrap();
+    }
+    format!("{:?}", runner.list(APP).await)
 }
 
 #[tokio::test]
@@ -103,6 +118,7 @@ async fn nothing_secret_is_printed() {
     let ctx = Ctx::new(Arc::new(db), Arc::new(fx.clock.clone()), APP);
     printed.push(format!("{ctx:?}"));
     printed.extend(backups_to_a_folder(&fx, &ctx).await);
+    printed.push(pruned_backups(&fx, &ctx).await);
     ctx.db().close().await;
     // No temp file can be made any more, then no database either.
     std::fs::remove_dir_all(fx.dir.tmp_dir()).unwrap();
@@ -118,6 +134,7 @@ async fn nothing_secret_is_printed() {
     assert!(logs.contains("backup key unavailable"));
     assert!(logs.contains("backup i/o error"));
     assert!(logs.contains("backup attempt finished"));
+    assert!(logs.contains("old backups pruned deleted=1"));
     printed.push(logs);
 
     let secret = &identity.expose()["AGE-SECRET-KEY-1".len()..];

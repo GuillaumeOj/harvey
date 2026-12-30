@@ -95,7 +95,7 @@ and `harvey-ffi` are thin adapters over it.
 | `identifiers` | SIREN, SIRET and VAT number rules, shared by the firm profile and companies | #55 |
 | `linked_data` | `LINKED_DATA`: the foreign keys that refuse a person's, company's or client's hard delete | #54 |
 | `contacts`, `reference`, `matters`, `numbering`, `richtext`, `notes`, `files`, `time` | domain services | SPEC §3.1–§3.8 |
-| `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups; `BackupRunner`: backups to the chosen folder, when they are due, their status and list | #62, #63 |
+| `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups; `BackupRunner`: backups to the chosen folder, when they are due, their status and list, the deletion of the old ones | #62, #63, #64 |
 | `backup::restore` (feature `backup`) | `RestoreService`, `RestoreHook`, `RestoreImpactProvider` | #65 |
 | `billing`, `calendar`, `dashboard`, `search`, `settings`, `mcp_policy` | domain services | SPEC §3.10–§3.15, §4 |
 
@@ -505,10 +505,16 @@ folder is `harvey-backup::destination`'s. `harvey-app` only connects them:
 - **On quit**: the hook waits for the running attempt, then backs up what changed since, within its 8 s. Past them the
   process ends under the write, which leaves at worst a hidden `.Harvey-<uuid>.partial` that the next backup deletes.
 - **Event**: `backup-finished` (`BackupFinished { outcome }`) to every window after every attempt, skipped ones included.
-- **Log**: trigger, outcome and duration. No path, folder name or file name.
+- **Pruning** (`harvey-core::backup::runner::prune`, #64): the last step of an attempt that ended `ok`, once its entry is
+  in the log and before the event, so `in_progress` is still true. `harvey-backup::plan_prune` decides,
+  `Destination::delete` deletes. Nothing is deleted when the live database is damaged, when one of the three retention
+  settings cannot be read, when the folder does not answer, or when a new listing does not show the new backup, verified.
+  Whatever happens, the outcome stays `ok`: a pruning that did not run is a warning in the logs, and the next backup tries
+  again.
+- **Log**: trigger, outcome and duration, then how many old backups were deleted. No path, folder name or file name.
 
-**Known limit: a write has no timeout.** Coordination gives up after 60 s and a status after 5 s, but a network volume that
-stops answering in the middle of a write blocks that attempt until macOS gives up on the volume or Harvey ends. Until then
+**Known limit: a write has no timeout**, nor has a deletion. Coordination gives up after 60 s and a status after 5 s, but
+a network volume that stops answering in the middle of a write blocks that attempt until macOS gives up on the volume or Harvey ends. Until then
 `backup_now` is `conflict { backup.in_progress }`, no scheduled backup runs, and `folder_state` is `unreachable`. A second
 writer beside a blocked one would be worse. Quitting does not wait for it: `app.exit(0)` ends
 in `process::exit` and AppKit ends the process itself, and neither shuts the Tokio runtime down.

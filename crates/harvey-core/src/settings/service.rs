@@ -483,6 +483,28 @@ pub(crate) async fn shared_get_in<T: SettingValue>(
     )?)
 }
 
+/// [`shared_get_in`] for a caller that must not take the default for a stored value that is not valid.
+///
+/// # Errors
+///
+/// `Validation` when the stored value does not decode or is refused by the validator; a database error.
+#[cfg(feature = "backup")]
+pub(crate) async fn shared_get_valid_in<T: SettingValue>(
+    conn: &mut SqliteConnection,
+    setting: Setting<T>,
+) -> Result<T, CoreError> {
+    debug_assert_eq!(
+        setting.scope,
+        Scope::Shared,
+        "{} is not shared",
+        setting.key
+    );
+    match stored_row(conn, setting.key).await? {
+        Some((text, _)) => setting.decode(&parse_stored(&text)),
+        None => Ok(setting.default_value()),
+    }
+}
+
 /// Writes a `Shared` setting inside an open write transaction, unless `value` is the value already in effect.
 /// Returns whether it wrote (and recorded) anything. The caller checks the actor.
 ///

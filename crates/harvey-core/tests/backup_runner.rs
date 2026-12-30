@@ -3,12 +3,12 @@
 
 mod backup_common;
 
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{FileExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use std::{fmt, fs};
 
 use backup_common::{APP, Fixture, T0};
 use harvey_backup::{
@@ -45,13 +45,32 @@ const fn refused(key: &'static str) -> CoreError {
     }
 }
 
-/// [`FakePlatform`], with bookmarks that the test holds back and writes that panic.
-#[derive(Debug, Default)]
+type Step = Box<dyn FnOnce() + Send>;
+
+/// [`FakePlatform`], with bookmarks that the test holds back, writes that panic, and steps around the next coordinated
+/// write. An attempt has one for the new backup, then one for the deletions.
+#[derive(Default)]
 struct Platform {
     fake: FakePlatform,
     /// The next bookmark waits for it.
     stuck: Mutex<Option<Receiver<()>>>,
     panics: Mutex<bool>,
+    before_next: Mutex<Option<Step>>,
+    after_next: Mutex<Option<Step>>,
+}
+
+impl fmt::Debug for Platform {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Platform").finish_non_exhaustive()
+    }
+}
+
+/// Not held while it runs: a step may set the next one.
+fn run(step: &Mutex<Option<Step>>) {
+    let step = step.lock().unwrap().take();
+    if let Some(step) = step {
+        step();
+    }
 }
 
 impl DestinationPlatform for Platform {
@@ -62,7 +81,10 @@ impl DestinationPlatform for Platform {
         write: CoordinatedWrite<'_>,
     ) -> Result<(), CoordinationError> {
         assert!(!*self.panics.lock().unwrap(), "expected by the test");
-        self.fake.coordinate_writing(folder, limit, write)
+        run(&self.before_next);
+        let written = self.fake.coordinate_writing(folder, limit, write);
+        run(&self.after_next);
+        written
     }
     fn create_bookmark(&self, folder: &Path) -> Option<Vec<u8>> {
         self.fake.create_bookmark(folder)
@@ -903,4 +925,318 @@ async fn only_the_app_may_call_the_runner() {
     }
     assert!(app.log().is_empty());
     assert!(app.files().is_empty());
+}
+
+// ---- Pruning ----
+
+/// The times of the backups that [`App::prunable`] makes, and of the next one: 00:46 in Paris, the day after.
+const OLD: [i64; 3] = [0, 10, 20];
+const NEXT: i64 = 140;
+
+impl App {
+    /// Three backups of one evening, now over an hour old, with a policy of 1 / 1 / 1. The next good backup deletes the
+    /// first two: the third is the last one of its day.
+    async fn prunable() -> Self {
+        let app = Self::with_folder().await;
+        for key in [
+            "backup.retention.all_hours",
+            "backup.retention.daily_days",
+            "backup.retention.monthly_months",
+        ] {
+            let settings = &app.fx.settings;
+            settings.update(&app.ctx, key, json!(1)).await.unwrap();
+        }
+        for minutes in OLD {
+            app.at(minutes);
+            assert_eq!(app.now().await, OK);
+        }
+        app.at(NEXT);
+        assert_eq!(app.files().len(), 3);
+        app
+    }
+
+    /// Sets the clock to `minutes` after `T0`.
+    fn at(&self, minutes: i64) {
+        self.fx
+            .clock
+            .set(plus(T0, SignedDuration::from_mins(minutes)));
+    }
+
+    /// Runs `step` once the next backup is written, before anything is deleted.
+    fn once_written(&self, step: impl FnOnce() + Send + 'static) {
+        *self.platform.after_next.lock().unwrap() = Some(Box::new(step));
+    }
+
+    fn pruned_entries(&self) -> usize {
+        let log = self.log();
+        log.iter().filter(|e| !e["pruned_at"].is_null()).count()
+    }
+
+    /// The next backup deletes nothing, and is good all the same.
+    async fn assert_not_pruned(&self) {
+        let before = self.files();
+        assert_eq!(self.now().await, OK);
+        let after = self.files();
+        assert_eq!(after.len(), before.len() + 1);
+        assert!(before.iter().all(|file| after.contains(file)));
+        assert_eq!(self.pruned_entries(), 0);
+        assert_eq!(self.events.lock().unwrap().last(), Some(&OK));
+    }
+
+    /// The next backup deletes the two that were due.
+    async fn assert_pruned(&self) {
+        let before = self.files();
+        assert_eq!(self.now().await, OK);
+        assert_eq!(self.pruned_entries(), 2);
+        let after = self.files();
+        assert!(before[..2].iter().all(|file| !after.contains(file)));
+        assert!(before[2..].iter().all(|file| after.contains(file)));
+    }
+}
+
+#[tokio::test]
+async fn a_good_backup_deletes_the_old_ones_and_the_log_remembers_them() {
+    let app = App::prunable().await;
+    app.assert_pruned().await;
+    assert_eq!(app.files().len(), 2);
+    let now = plus(T0, SignedDuration::from_mins(NEXT));
+    let log = app.log();
+    let pruned_at: Vec<_> = log.iter().map(|e| e["pruned_at"].clone()).collect();
+    assert_eq!(
+        pruned_at,
+        [json!(now), json!(now), json!(null), json!(null)]
+    );
+    assert!(
+        log.iter()
+            .all(|e| e["outcome"] == "ok" && e["file"].is_object())
+    );
+    assert!(app.list().await.iter().all(|file| file.verified));
+    assert_eq!(app.status().await.last_success_at, Some(now));
+    // Nothing changed, and the last backup is still there.
+    assert_eq!(app.quit().await, SKIPPED);
+    assert_eq!(app.now().await, OK);
+    assert_eq!(app.files().len(), 3);
+    assert_eq!(app.pruned_entries(), 2);
+}
+
+#[tokio::test]
+async fn the_backup_is_announced_once_the_old_ones_are_deleted() {
+    let app = App::prunable().await;
+    let events = app.events.lock().unwrap().len();
+    let (hold, held) = channel();
+    let platform = Arc::clone(&app.platform);
+    app.once_written(move || hold.send(platform.fake.hold_next_write()).unwrap());
+    let (runner, ctx) = (app.runner.clone(), app.ctx.clone());
+    let task = tokio::spawn(async move { runner.back_up_now(&ctx).await });
+    let open = tokio::task::spawn_blocking(move || {
+        let (is_entered, open) = held.recv().unwrap();
+        is_entered.recv().unwrap();
+        open
+    })
+    .await
+    .unwrap();
+
+    let status = app.status().await;
+    assert!(status.in_progress);
+    // A crash now does not lose the backup.
+    assert_eq!(status.last_attempt.unwrap().outcome, OK);
+    assert_eq!(app.runner.back_up_now(&app.ctx).await, Err(IN_PROGRESS));
+    assert_eq!(app.events.lock().unwrap().len(), events);
+    assert_eq!(app.files().len(), 4);
+    drop(open);
+    assert_eq!(task.await.unwrap(), Ok(OK));
+    assert_eq!(app.events.lock().unwrap().len(), events + 1);
+    assert_eq!(app.files().len(), 2);
+}
+
+#[tokio::test]
+async fn only_this_macs_untouched_backups_are_deleted() {
+    let app = App::prunable().await;
+    let [resized, ..] = &app.files()[..] else {
+        panic!("three files")
+    };
+    fs::write(resized, "resized").unwrap();
+    let foreign = [
+        "Harvey-20200101-000000.harvey-backup",
+        "Harvey-20200101-000000.harvey-backup.bak",
+        "harvey-20200101-000001.harvey-backup",
+        "notes.txt",
+    ]
+    .map(|name| app.folder.join(name));
+    for file in &foreign {
+        fs::write(file, "foreign").unwrap();
+    }
+    assert_eq!(app.now().await, OK);
+    assert_eq!(app.pruned_entries(), 1);
+    assert!(resized.exists());
+    assert!(foreign.iter().all(|file| file.exists()));
+    // The resized one, the last of its day and the new one.
+    assert_eq!(app.files().len(), foreign.len() + 3);
+}
+
+#[tokio::test]
+async fn nothing_is_deleted_after_a_failed_or_a_skipped_attempt() {
+    let app = App::prunable().await;
+    let fake = &app.platform.fake;
+    fake.set_available_space(Some(1));
+    assert_eq!(app.now().await, failed(BackupFailure::DiskFull));
+    fake.set_available_space(None);
+    assert_eq!(app.quit().await, SKIPPED);
+    assert_eq!(app.files().len(), 3);
+    assert_eq!(app.pruned_entries(), 0);
+    app.assert_pruned().await;
+}
+
+#[tokio::test]
+async fn nothing_is_deleted_while_the_live_database_is_damaged() {
+    let app = App::prunable().await;
+    app.sql("PRAGMA wal_checkpoint(TRUNCATE)").await;
+    // The header's freelist count: `integrity_check` sees it, a copy does not carry it over.
+    let database = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(app.fx.dir.database())
+        .unwrap();
+    let mut sound = [0; 4];
+    database.read_exact_at(&mut sound, 36).unwrap();
+    database.write_all_at(&7u32.to_be_bytes(), 36).unwrap();
+    app.assert_not_pruned().await;
+    let integrity = app.status().await.live_db_integrity;
+    assert_eq!(integrity, LiveDbIntegrity::Failed);
+
+    database.write_all_at(&sound, 36).unwrap();
+    app.assert_pruned().await;
+    assert_eq!(app.status().await.live_db_integrity, LiveDbIntegrity::Ok);
+}
+
+#[tokio::test]
+async fn nothing_is_deleted_without_the_three_settings() {
+    let app = App::prunable().await;
+    app.sql("ALTER TABLE settings RENAME TO damaged").await;
+    app.assert_not_pruned().await;
+    app.sql("ALTER TABLE damaged RENAME TO settings").await;
+    // Not the default instead.
+    app.sql("UPDATE settings SET value_json = '0' WHERE key = 'backup.retention.monthly_months'")
+        .await;
+    app.assert_not_pruned().await;
+    app.sql("UPDATE settings SET value_json = '1' WHERE key = 'backup.retention.monthly_months'")
+        .await;
+    app.assert_pruned().await;
+}
+
+#[tokio::test]
+async fn nothing_is_deleted_when_the_folder_goes_away() {
+    let app = App::prunable().await;
+    let aside = app.fx.root.path().join("aside");
+    let (from, to) = (app.folder.clone(), aside.clone());
+    app.once_written(move || fs::rename(from, to).unwrap());
+    assert_eq!(app.now().await, OK);
+    assert_eq!(files(&aside).len(), 4);
+    assert_eq!(app.pruned_entries(), 0);
+    fs::rename(&aside, &app.folder).unwrap();
+
+    // It answers, then refuses the deletion.
+    let platform = Arc::clone(&app.platform);
+    app.once_written(move || {
+        let busy = Some(CoordinationError::TimedOut);
+        platform.fake.set_coordination_error(busy);
+    });
+    app.assert_not_pruned().await;
+    app.platform.fake.set_coordination_error(None);
+    app.assert_pruned().await;
+}
+
+#[tokio::test]
+async fn nothing_is_deleted_unless_the_new_backup_is_listed_whole() {
+    for is_deleted in [true, false] {
+        let app = App::prunable().await;
+        let (folder, old) = (app.folder.clone(), app.files());
+        app.once_written(move || {
+            let new = files(&folder).into_iter().find(|file| !old.contains(file));
+            if is_deleted {
+                fs::remove_file(new.unwrap()).unwrap();
+            } else {
+                fs::write(new.unwrap(), "cut").unwrap();
+            }
+        });
+        assert_eq!(app.now().await, OK);
+        assert_eq!(app.files().len(), 4 - usize::from(is_deleted));
+        assert_eq!(app.pruned_entries(), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_file_that_is_not_deleted_stays_in_the_log_and_the_others_go() {
+    let app = App::prunable().await;
+    let (log, _guard) = warnings();
+    let first = app.files().remove(0);
+    let whole = fs::read(&first).unwrap();
+    // Between the listing and the deletion.
+    let (platform, file) = (Arc::clone(&app.platform), first.clone());
+    app.once_written(move || {
+        let resize: Step = Box::new(move || fs::write(file, "resized").unwrap());
+        *platform.before_next.lock().unwrap() = Some(resize);
+    });
+    assert_eq!(app.now().await, OK);
+    assert!(first.exists());
+    assert_eq!(app.files().len(), 3);
+    assert_eq!(app.pruned_entries(), 1);
+    let log = String::from_utf8(log.lock().unwrap().clone()).unwrap();
+    assert!(log.contains("some old backups not deleted deleted=1 left=1"));
+
+    fs::write(&first, whole).unwrap();
+    assert_eq!(app.now().await, OK);
+    assert!(!first.exists());
+    assert_eq!(app.pruned_entries(), 2);
+}
+
+#[tokio::test]
+async fn a_panic_in_the_deletion_does_not_change_the_outcome() {
+    let app = App::prunable().await;
+    let platform = Arc::clone(&app.platform);
+    app.once_written(move || *platform.panics.lock().unwrap() = true);
+    app.assert_not_pruned().await;
+    assert!(!app.status().await.in_progress);
+    *app.platform.panics.lock().unwrap() = false;
+    app.assert_pruned().await;
+}
+
+#[tokio::test]
+async fn a_lost_log_deletes_nothing() {
+    let app = App::prunable().await;
+    fs::remove_file(app.fx.dir.backup_log()).unwrap();
+    let next = app.fx.runner(Arc::clone(&app.platform) as _, |_| {});
+    assert_eq!(next.back_up_now(&app.ctx).await, Ok(OK));
+    assert_eq!(app.files().len(), 4);
+    assert_eq!(app.pruned_entries(), 0);
+}
+
+/// Years ahead, as soon as the backup is written.
+#[tokio::test]
+async fn a_clock_that_jumps_ahead_does_not_delete_the_new_backup() {
+    let app = App::prunable().await;
+    let clock = app.fx.clock.clone();
+    app.once_written(move || clock.advance(hours(24 * 365 * 3)));
+    app.assert_pruned().await;
+    assert_eq!(app.files().len(), 2);
+}
+
+#[tokio::test]
+async fn a_last_good_backup_that_was_pruned_is_not_a_backup_any_more() {
+    let app = App::with_folder().await;
+    assert_eq!(app.quit().await, OK);
+    let path = app.fx.dir.backup_log();
+    let mut log: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    log["entries"][0]["pruned_at"] = json!(T0);
+    fs::write(&path, log.to_string()).unwrap();
+
+    // Its file is back, from another Mac for example.
+    let next = app.fx.runner(Arc::clone(&app.platform) as _, |_| {});
+    assert!(!next.list(APP).await.unwrap()[0].verified);
+    // It was made all the same: the interval counts from there.
+    let status = next.status(&app.ctx).await.unwrap();
+    assert_eq!(status.last_success_at, Some(T0));
+    assert_eq!(next.back_up_on_quit(&app.ctx).await, Ok(Some(OK)));
+    assert_eq!(next.back_up_on_quit(&app.ctx).await, Ok(Some(SKIPPED)));
+    assert_eq!(app.files().len(), 2);
 }

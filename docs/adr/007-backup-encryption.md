@@ -551,6 +551,12 @@ Follow-ups:
 - **#63** (writer): the backup log records, per file, the name, `created_at`,
   key id, size and **SHA-256 of the encrypted file**, and the writer
   verifies the read-back against it.
+- **#64** (retention): it deletes only a file that this Mac's backup log
+  knows as written and read back, with its logged size. A file that the log
+  does not know (another Mac's, or older than a lost log) is never deleted.
+  Dates come from the log's `created_at`. It runs only after a good backup,
+  and not while the live database is damaged. The log keeps the entry of a
+  deleted file, with `pruned_at`.
 - **#116** (release pipeline): no `--cfg` flag needed; see Alternatives for
   the provisioning-profile option.
 

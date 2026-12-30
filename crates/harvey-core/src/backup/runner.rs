@@ -1,4 +1,7 @@
-//! [`BackupRunner`]: the backups to the folder that the user chose, by themselves or on demand (#63).
+//! [`BackupRunner`]: the backups to the folder that the user chose, by themselves or on demand (#63), and the deletion
+//! of the old ones after each (#64).
+
+mod prune;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -17,6 +20,7 @@ use jiff::SignedDuration;
 use jiff::tz::TimeZone;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+use self::prune::{JustWritten, backup_meta};
 use super::error::{IN_PROGRESS, NOT_FOUND, folder_refused, snapshot_failure};
 use super::restore::{BackupLocator, RestoreFuture};
 use super::scheduler::{BackupHistory, BackupScheduler};
@@ -41,9 +45,12 @@ const NOT_SET: CoreError = CoreError::Validation {
 /// [`Source::App`](crate::Source::App) only: anyone else gets `PermissionDenied { resource: "backup" }`. Needs a Tokio
 /// runtime with its timer.
 ///
-/// Known limit: a write has no timeout. If a network volume stops answering in the middle of one, that attempt goes on
-/// until macOS gives up on the volume or the app ends. Meanwhile `back_up_now` is a conflict, nothing else runs, and the
-/// status says that the folder is unreachable. A second writer beside a blocked one would be worse. The blocked thread
+/// An attempt that wrote a backup then deletes those that the retention settings no longer keep, before it is announced.
+/// Whatever comes of that, the outcome stays `ok`.
+///
+/// Known limit: a write has no timeout, nor has a deletion. If a network volume stops answering in the middle of one,
+/// that attempt goes on until macOS gives up on the volume or the app ends. Meanwhile `back_up_now` is a conflict,
+/// nothing else runs, and the status says that the folder is unreachable. A second writer beside a blocked one would be worse. The blocked thread
 /// does not hold up the end of the process, nor a restore: a commit and an attempt exclude each other only while the
 /// attempt reads the live database.
 #[derive(Clone)]
@@ -355,6 +362,8 @@ struct Facts {
     last_change_log_id: Option<i64>,
     generation: Option<i64>,
     live_db: Option<LiveDb>,
+    /// Set by a backup that was written. Not for the log: for the pruning.
+    destination: Option<Destination>,
 }
 
 impl Inner {
@@ -372,6 +381,7 @@ impl Inner {
         // A task again: a panic must not leave the entry open.
         let work = tokio::spawn({
             let inner = Arc::clone(&self);
+            let (ctx, folder) = (ctx.clone(), folder.clone());
             async move {
                 let mut facts = Facts::default();
                 let result = inner
@@ -384,6 +394,18 @@ impl Inner {
             .await
             .unwrap_or_else(|_| (Err(BackupFailure::Unexpected), Facts::default()));
         let outcome = result.unwrap_or_else(LoggedOutcome::Failed);
+        let just_written = match (outcome, facts.destination, &facts.file, facts.live_db) {
+            (LoggedOutcome::Ok, Some(destination), Some(file), Some(live_db)) => {
+                Some(JustWritten {
+                    folder,
+                    destination,
+                    file: file.clone(),
+                    live_db,
+                    limit: folder_limit(trigger),
+                })
+            }
+            _ => None,
+        };
         self.log()
             .complete(open, outcome, self.service.now(), |entry| {
                 entry.file = facts.file;
@@ -392,10 +414,29 @@ impl Inner {
                 entry.live_db = facts.live_db;
             });
         tracing::info!(?trigger, %outcome, duration = ?started.elapsed(), "backup attempt finished");
+        if let Some(new) = just_written {
+            Arc::clone(&self).prune_and_report(ctx, new).await;
+        }
         // First, so that a screen that refreshes on the announcement does not see it running.
         drop(slot);
         (self.on_finished)(outcome.into());
         outcome
+    }
+
+    /// Only the logs say how it went: the backup itself is good.
+    async fn prune_and_report(self: Arc<Self>, ctx: Ctx, new: JustWritten) {
+        // A task again: a panic must not change the outcome.
+        let pruning = tokio::spawn(async move { self.prune(&ctx, new).await });
+        match pruning.await {
+            Ok(Ok(done)) if done.left > 0 => tracing::warn!(
+                deleted = done.deleted,
+                left = done.left,
+                "some old backups not deleted"
+            ),
+            Ok(Ok(done)) => tracing::info!(deleted = done.deleted, "old backups pruned"),
+            Ok(Err(reason)) => tracing::warn!(%reason, "old backups not pruned"),
+            Err(_) => tracing::warn!("old backups not pruned: the task failed"),
+        }
     }
 
     async fn back_up(
@@ -414,12 +455,7 @@ impl Inner {
             // A damaged database is backed up all the same, if it can be copied.
             Err(e) => tracing::warn!(error = %e, "backup: database generation unknown"),
         }
-        // A quit has no time to wait for a disk that sleeps.
-        let limit = match trigger {
-            BackupTrigger::Quit => PROBE_LIMIT,
-            BackupTrigger::Launch | BackupTrigger::Interval | BackupTrigger::Manual => WAKE_LIMIT,
-        };
-        let (destination, files) = self.open_folder(&folder, limit).await?;
+        let (destination, files) = self.open_folder(&folder, folder_limit(trigger)).await?;
         if trigger != BackupTrigger::Manual && self.is_unchanged(ctx, facts, &files).await {
             return Ok(LoggedOutcome::SkippedNoChange);
         }
@@ -437,9 +473,13 @@ impl Inner {
         facts.live_db = Some(backup.live_db());
         facts.last_change_log_id = backup.manifest().last_change_log_id;
         let time_zone = self.service.clock().time_zone();
-        let written =
-            tokio::task::spawn_blocking(move || destination.write(&backup, &time_zone)).await;
+        let written = tokio::task::spawn_blocking({
+            let destination = destination.clone();
+            move || destination.write(&backup, &time_zone)
+        })
+        .await;
         facts.file = Some(written.map_err(|_| BackupFailure::Unexpected)??);
+        facts.destination = Some(destination);
         Ok(LoggedOutcome::Ok)
     }
 
@@ -527,7 +567,7 @@ impl Inner {
         let is_unchanged = last_good.is_some_and(|last| {
             last.generation == Some(generation)
                 && last.last_change_log_id == last_change
-                && last.file.as_ref().is_some_and(|written| {
+                && last.unpruned_file().is_some_and(|written| {
                     written.key_id == active_key && files.iter().any(|file| is_file(written, file))
                 })
         });
@@ -648,6 +688,14 @@ impl Place {
     }
 }
 
+/// How long an attempt waits for the folder. A quit has no time to wait for a disk that sleeps.
+fn folder_limit(trigger: BackupTrigger) -> Duration {
+    match trigger {
+        BackupTrigger::Quit => PROBE_LIMIT,
+        BackupTrigger::Launch | BackupTrigger::Interval | BackupTrigger::Manual => WAKE_LIMIT,
+    }
+}
+
 /// What runs on the database, and its generation. An error: the database cannot say.
 type MaintenanceState = Result<(MaintenanceStatus, i64), CoreError>;
 
@@ -662,6 +710,7 @@ async fn maintenance(ctx: &Ctx) -> MaintenanceState {
     .await
 }
 
+/// A backup that was pruned since still counts: it was made, and that is what says when the next one is due.
 fn history(entries: &[BackupLogEntry]) -> BackupHistory {
     let last_success = entries.iter().rev().find(|entry| is_success(entry));
     BackupHistory {
@@ -701,19 +750,12 @@ fn backup_file(
     entries: &[BackupLogEntry],
     time_zone: &TimeZone,
 ) -> BackupFile {
-    let logged = entries
-        .iter()
-        .rev()
-        .filter_map(|entry| entry.file.as_ref())
-        .find(|logged| logged.name == file.name);
+    let meta = backup_meta(file, entries, time_zone);
     BackupFile {
-        created_at: logged.map_or_else(
-            || file.name.created_at(time_zone),
-            |logged| logged.created_at,
-        ),
-        verified: logged.is_some_and(|logged| logged.verified && is_file(logged, file)),
-        id: file.name.file_name(),
+        id: meta.name.file_name(),
+        created_at: meta.created_at,
         size: file.size,
+        verified: meta.verified,
         download: file.download.into(),
     }
 }

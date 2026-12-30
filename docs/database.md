@@ -20,8 +20,9 @@ Next to `harvey.sqlite` the type gives the paths of `maintenance.lock`, `harvey-
 files of `harvey-backup`), `backup-log.json` and `high-water-mark.json`. `maintenance.lock` is created by the
 [maintenance holder](#maintenance-lock-and-generation) and `tmp/` (0700) by the first backup; Harvey.app empties `tmp/`
 at each startup, under the app lock and before the migrations. `backup-log.json` (0600) has one entry per backup
-attempt, without path or folder name; it is outside the database, so a restore does not touch it, and an unreadable one
-is moved aside. `snapshots/` (0700) is created by the first safety copy of a [restore](#restore).
+attempt, without path or folder name; the entry of a backup that the retention deleted stays, with `pruned_at`, and the
+last 200 entries without a file are kept. The log is outside the database, so a restore does not touch it, and an
+unreadable one is moved aside. `snapshots/` (0700) is created by the first safety copy of a [restore](#restore).
 `high-water-mark.json` and `high-water-mark.lock` are created by the first [raised mark](#high-water-marks).
 `LocalDir` (`HARVEY_LOCAL_DIR`, else `~/Library/Application Support/com.harvey[.dev]/`) holds device-local settings: `local.json` ([Settings](#settings)).
 
@@ -422,7 +423,7 @@ database, so a restore cannot make a number come back.
 ## Settings
 
 Every setting is declared once in `crates/harvey-core/src/settings/registry.rs`, with the `settings!` macro: a key
-(`domain.name`, `[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*`), a Rust type, a default, a scope, an exposure and an optional
+(`domain.name` or `domain.group.name`, each part `[a-z][a-z0-9_]*`), a Rust type, a default, a scope, an exposure and an optional
 validator. The macro generates a typed handle per key (`WIDGET_REFERENCE_ONLY: Setting<bool>`), the type-erased
 `REGISTRY` and `SettingsValues`: one optional field per `Ui` key, serde-renamed to the dotted key, exported to
 TypeScript. Features add their keys to that table.
@@ -450,6 +451,17 @@ runs before the transaction, because a write transaction must record a change. D
 **Backup settings.** `backup.interval_hours` is `Shared`, `Ui` (1 to 168, default 4). `backup.folder` (path and
 bookmark together), `backup.key_ref` and `backup.recovery_key_saved_at` are `Device`, `Internal`: they belong to one Mac,
 and the path never reaches the webview.
+
+The retention (#64) has three more `Shared`, `Ui` settings, whole numbers:
+
+| Key | Default | Range | Keeps |
+| --- | --- | --- | --- |
+| `backup.retention.all_hours` | 48 | 1 to 8 760 | every backup that is at most this old |
+| `backup.retention.daily_days` | 30 | 1 to 3 650 | the last backup of today and of each of this many days before |
+| `backup.retention.monthly_months` | 12 | 1 to 120 | the last backup of this month and of each of this many months before |
+
+A change deletes nothing by itself: it applies after the next good backup. Before a deletion, and only there, a stored
+value that is not valid does not count as the default: nothing is deleted.
 
 **`local.json`.** `harvey_db::LocalSettingsFile` does the I/O, `harvey-core` implements `DeviceStore` on it.
 

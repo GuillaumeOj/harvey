@@ -202,6 +202,9 @@ mod tests {
                 "ui.table_sorts": {},
                 "contacts.person_identity_fields_enabled": false,
                 "backup.interval_hours": 4,
+                "backup.retention.all_hours": 48,
+                "backup.retention.daily_days": 30,
+                "backup.retention.monthly_months": 12,
             })
         );
     }
