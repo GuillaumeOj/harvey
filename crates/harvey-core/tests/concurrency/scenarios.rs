@@ -2,10 +2,12 @@
 //! `scenarios!` list of `tests/concurrency.rs` (and a `harvey-writer` mode if it needs one).
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::time::Duration;
 
 use harvey_core::Source;
+use harvey_db::LATEST_SCHEMA_VERSION;
 
-use super::protocol::{IN_TX_FILE, VERSION_N, VERSION_N1};
+use super::protocol::{IN_TX_FILE, SAFETY_DB_FILE, T1, VERSION_N, VERSION_N1};
 use super::spawn::{Env, Running, Summary, Writer};
 use super::verify;
 
@@ -35,8 +37,8 @@ pub const SCENARIOS: &[Scenario] = &[
         run: migration_while_mcp_connected,
     },
     Scenario {
-        name: "maintenance_generation",
-        run: maintenance_generation,
+        name: "restore_while_mcp_writes",
+        run: restore_while_mcp_writes,
     },
     Scenario {
         name: "crash",
@@ -311,31 +313,56 @@ fn migration_while_mcp_connected(env: &Env) -> Report {
     Report { summaries }
 }
 
-/// Scenario 4: MCP and the widget write while a `maintain-rewrite` (the restore stand-in) holds the database. Both
-/// are refused during the hold, see the new generation afterwards and keep writing; nothing is lost; the
-/// generation went up by exactly one and the row is idle.
-fn maintenance_generation(env: &Env) -> Report {
-    env.setup(VERSION_N);
+/// Scenario 4: MCP and the widget write while the real restore engine puts a backup, made a moment before, in place of
+/// the live database. Both are refused while it holds the lock, reconnect to the new generation and write again, and
+/// what they write then is there. The restore drops the rows written since the backup, and every one of them is in the
+/// safety copy: no acknowledged write is lost. The generation went up by exactly one and the row is idle.
+fn restore_while_mcp_writes(env: &Env) -> Report {
+    env.setup(LATEST_SCHEMA_VERSION);
+    let db = env.db(LATEST_SCHEMA_VERSION);
+    env.block_on(harvey_db::write(&db, |c| {
+        Box::pin(async move {
+            sqlx::raw_sql(T1).execute(c).await?;
+            Ok::<_, harvey_db::DbError>(())
+        })
+    }))
+    .expect("concurrency_item");
+
     let (delay, hold) = maintenance_timing(env);
-    let d = delay + hold + env.ms_at_least(2_000, 300);
-    let running = [env.spawn(mcp("mcp-0", d)), env.spawn(widget("widget-0", d))];
-    let rewriter = env.spawn(
-        Writer::new("maintain-rewrite", Source::App, "rewrite-0")
-            .hold_ms(hold)
-            .delay_ms(delay),
+    // Between the backup and the restore: writes that only the safety copy will have.
+    let gap = env.ms_at_least(1_000, 300);
+    // The engine takes its own time, so the writers are stopped rather than timed.
+    let writing = |w: Writer| {
+        env.spawn(
+            w.version(LATEST_SCHEMA_VERSION)
+                .duration_ms(60_000)
+                .stoppable(),
+        )
+    };
+    let running = [writing(mcp("mcp-0", 0)), writing(widget("widget-0", 0))];
+    let restorer = env.spawn(
+        Writer::new("restore", Source::App, "restore-0")
+            .version(LATEST_SCHEMA_VERSION)
+            .delay_ms(delay)
+            .gap_ms(gap)
+            .hold_ms(hold),
     );
     env.go();
-    let rewriter = rewriter.wait();
+    let restorer = restorer.wait();
+    // Room to reconnect and write again.
+    std::thread::sleep(Duration::from_millis(env.ms_at_least(2_000, 500)));
+    env.stop();
     let writers: Vec<Summary> = running.into_iter().map(Running::wait).collect();
 
-    let (before, after) = bumped_once(&rewriter);
-    assert!(rewriter.committed > 0, "the rewrite found no rows");
+    let (before, after) = bumped_once(&restorer);
+    assert!(restorer.committed > 0, "the backup held no rows");
     for s in &writers {
         assert!(
             s.maintenance_rejections > 0,
             "{} was never refused during the {hold} ms hold",
             s.writer
         );
+        assert_eq!(s.schema_mismatch, 0, "{}: schema mismatch", s.writer);
         assert_eq!(
             s.generations_seen,
             [before, after],
@@ -344,7 +371,6 @@ fn maintenance_generation(env: &Env) -> Report {
         );
     }
 
-    let db = env.db(VERSION_N);
     let [generation, idle] = env.block_on(verify::ints(
         &db,
         "SELECT generation, state = 'idle' FROM maintenance WHERE id = 1",
@@ -355,22 +381,13 @@ fn maintenance_generation(env: &Env) -> Report {
         (after, 1),
         "maintenance row (generation, idle)"
     );
-    for s in &writers {
-        // `finish` stamps `updated_at` when it releases: rows created after it landed after the release.
-        let [landed] = env.block_on(verify::ints(
-            &db,
-            "SELECT count(*) FROM concurrency_item \
-             WHERE writer = ? AND created_at > (SELECT updated_at FROM maintenance WHERE id = 1)",
-            &[&s.writer],
-        ));
-        assert!(
-            landed > 0,
-            "{}: no write landed after the release",
-            s.writer
-        );
-    }
-    env.block_on(verify::assert_all(&db, &writers));
+    env.block_on(verify::assert_restored(
+        &db,
+        &env.data_dir().join(SAFETY_DB_FILE),
+        restorer.committed,
+        &writers,
+    ));
     let mut summaries = writers;
-    summaries.push(rewriter);
+    summaries.push(restorer);
     Report { summaries }
 }
