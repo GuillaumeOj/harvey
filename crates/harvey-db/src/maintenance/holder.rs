@@ -26,6 +26,7 @@ use crate::tx::{RetryPolicy, write_on};
 pub struct MaintenanceGuard {
     /// `None` once `finish` or `Drop` took it.
     held: Option<Held>,
+    data_dir: DataDir,
     op: MaintenanceOp,
     generation_before: Generation,
 }
@@ -87,6 +88,7 @@ impl MaintenanceGuard {
                 retry: db.retry.clone(),
                 clock,
             }),
+            data_dir: data_dir.clone(),
             op,
             generation_before: Generation(0),
         };
@@ -106,6 +108,19 @@ impl MaintenanceGuard {
     #[must_use]
     pub fn generation_before(&self) -> Generation {
         self.generation_before
+    }
+
+    /// The directory whose lock this guard holds: what `restore` writes to, so it cannot be another database.
+    #[must_use]
+    pub fn data_dir(&self) -> &DataDir {
+        &self.data_dir
+    }
+
+    /// The writer pool of the live database and its retry policy, for `restore`.
+    #[cfg(feature = "restore")]
+    pub(crate) fn writer(&self) -> (&SqlitePool, &RetryPolicy) {
+        let held = self.held.as_ref().expect("held until finish or drop");
+        (&held.writer, &held.retry)
     }
 
     /// Writes `generation = max(before, current) + 1`, `state = 'idle'`, `started_at = NULL`, `updated_at = now` as an

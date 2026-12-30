@@ -21,7 +21,8 @@ files of `harvey-backup`), `backup-log.json` and `high-water-mark.json`. `mainte
 [maintenance holder](#maintenance-lock-and-generation) and `tmp/` (0700) by the first backup; Harvey.app empties `tmp/`
 at each startup, under the app lock and before the migrations. `backup-log.json` (0600) has one entry per backup
 attempt, without path or folder name; it is outside the database, so a restore does not touch it, and an unreadable one
-is moved aside. Nothing creates `snapshots/` or `high-water-mark.json` yet.
+is moved aside. Nothing creates `snapshots/` yet. `high-water-mark.json` and `high-water-mark.lock` are created by the
+first [raised mark](#high-water-marks).
 `LocalDir` (`HARVEY_LOCAL_DIR`, else `~/Library/Application Support/com.harvey[.dev]/`) holds device-local settings: `local.json` ([Settings](#settings)).
 
 ## Opening it
@@ -39,6 +40,8 @@ There is one writer connection and a pool of readers (default 4). Every connecti
 directory). At start-up the writer checks that WAL is active and that FTS5 and JSON1 work.
 Every connection's options, the backup snapshot's included (`snapshot_options`: read-only, no
 switch to WAL, temporary data in memory), start from one base function: it is where a future SQLCipher `PRAGMA key` goes.
+The only connections outside sqlx are the two of the [restore copy](#restore-copy) (`open_for_copy`, same file): they need
+that pragma too.
 
 ## The write rule
 
@@ -305,6 +308,56 @@ child's stdin to make it call `finish()`, or kills it with `SIGKILL`.
 The multi-process concurrency harness (#38) checks the whole picture with real writer processes on one file: three
 writers at once, a long reader, a migration and a restore stand-in under the lock with clients connected, and a writer
 killed inside its transaction. See [testing-concurrency.md](testing-concurrency.md).
+
+## Restore copy
+
+`harvey_db::restore` (#65, feature `restore`) puts a prepared database in place of the live one while `harvey-mcp` and the
+widget may have it open. Only `harvey-app` enables the feature: `tests/migrate_gate.rs` checks that `harvey-mcp`,
+`harvey-ffi` and `harvey-bench` cannot, even with all their features, and `crates/harvey-core/tests/dependency_guard.rs`
+that `rusqlite` is in no other shipped graph. `rusqlite` is there for SQLite's backup API, which sqlx does not have; both
+link the same SQLite library.
+
+Three calls, under one `MaintenanceGuard` of kind `Restore` (another kind is refused with `db.restore_guard`):
+
+1. `mark_prepared(&guard, prepared, busy_timeout)`, last of all changes to the prepared file. In one transaction it writes
+   the `maintenance` row (`restoring`, the live generation) and raises the `change_log` counter of `sqlite_sequence` to the
+   live one, never lowering it. The file is left in `journal_mode = DELETE`: a single file.
+2. `copy_into_live(guard, prepared, busy_timeout)`: one `step(-1)` of the backup API, so one transaction on the live
+   database. It writes to the database of the directory the guard locks. A file that was not marked under this very guard
+   is refused (`db.copy_not_marked`). It takes the guard and gives it back with the result: the copy runs on a blocking
+   thread, which keeps the lock even if the future is dropped.
+3. `guard.finish()`, on success and on error: generation + 1, row idle, lock released. The guard writes through the `Db` it
+   was acquired on, so that `Db` must still be open.
+
+What SQLite guarantees, checked in `tests/restore.rs`:
+
+- the live database stays in WAL mode, whatever the mode of the prepared file;
+- a reader does not block the copy. It keeps its snapshot to the end of its transaction, and its next one sees the new
+  content, on the same connection;
+- a writer does: SQLite waits for `busy_timeout`, then the copy is tried again with the `Db`'s retry policy, then the
+  result is `DbError::Busy`;
+- a copy that fails, or whose process dies, leaves the live database unchanged. After the copy and before `finish`, the
+  content is complete and the row says `restoring`. Either way `recover` gives idle and generation + 1;
+- the page sizes must be the same: a WAL database cannot change its own, so the copy fails with `SQLITE_READONLY`.
+
+The copy goes through the `-wal`: count on free space for the size of the prepared file until the next checkpoint.
+
+## High-water marks
+
+`HighWaterMarks` (`high-water-mark.json`, FR-137) keeps the highest value each numbering counter reached, outside the
+database, so a restore cannot make a number come back.
+
+```json
+{ "version": 1, "marks": { "<key>": 12 } }
+```
+
+- Keys match `[a-z0-9_.:/-]+`: ids and periods, never a name or a reference. Values are integers, zero or more.
+- `raise(&[(key, value)], now)` keeps the larger of the two values and returns every mark. `read(now)` returns them too.
+  Unknown top-level fields and a higher `version` survive a rewrite.
+- Harvey.app and `harvey-mcp` may both raise: each change holds an exclusive `flock` on `high-water-mark.lock` (at most 5 s
+  of waiting, then `Busy`) and replaces the file atomically (`0600`).
+- A corrupt file is moved to `high-water-mark.json.corrupt-<UTC timestamp>` and logged without its content; the marks start
+  again empty. A file that cannot be read (permissions, disk) is an error and stays: its marks may be fine.
 
 ## Settings
 

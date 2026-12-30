@@ -184,12 +184,48 @@ pub async fn read_only_pool(
 
 /// The single place that builds connection options: every constructor in this module starts from here. A future
 /// SQLCipher `PRAGMA key` (§1.4) goes here, as the first pragma, so that every connection gets it: both pools and the
-/// backup snapshot.
+/// backup snapshot. The restore copy's two `rusqlite` connections cannot start from here: [`open_for_copy`], just below,
+/// needs the same pragma.
 fn base_options(path: &Path, busy_timeout: Duration) -> SqliteConnectOptions {
     SqliteConnectOptions::new()
         .filename(path)
         .create_if_missing(false)
         .busy_timeout(busy_timeout)
+}
+
+/// The options that write the marks of the restore copy into the prepared file (`restore::mark_prepared`): a private
+/// file nothing else has open. `journal_mode = DELETE` leaves one self-contained file, whatever the migration runner
+/// left behind.
+#[cfg(feature = "restore")]
+pub(crate) fn prepared_options(path: &Path, busy_timeout: Duration) -> SqliteConnectOptions {
+    base_options(path, busy_timeout)
+        .journal_mode(SqliteJournalMode::Delete)
+        .foreign_keys(true)
+        .disable_statement_logging()
+}
+
+/// The two connections of the restore copy (`restore::copy_into_live`), the only ones outside sqlx, which has no backup
+/// API: `(prepared, read-only; live, read-write)`. Neither creates a file.
+///
+/// `synchronous = FULL` on the live one: the copy is on disk when it returns, not at the next checkpoint. Its journal
+/// mode is not set: the file says WAL, and the copy keeps it.
+#[cfg(feature = "restore")]
+pub(crate) fn open_for_copy(
+    prepared: &Path,
+    live: &Path,
+    busy_timeout: Duration,
+) -> Result<(rusqlite::Connection, rusqlite::Connection), DbError> {
+    use rusqlite::{Connection, OpenFlags};
+
+    let open = |path, access| {
+        let conn = Connection::open_with_flags(path, access | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        conn.busy_timeout(busy_timeout)?;
+        Ok::<_, DbError>(conn)
+    };
+    let source = open(prepared, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let target = open(live, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    target.pragma_update(None, "synchronous", "FULL")?;
+    Ok((source, target))
 }
 
 /// The pool options: [`base_options`] in WAL mode.

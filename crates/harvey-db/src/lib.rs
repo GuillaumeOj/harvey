@@ -4,8 +4,10 @@
 //!
 //! Allowed workspace dependencies: none.
 
+mod atomic_file;
 pub mod connect;
 pub mod error;
+pub mod high_water_marks;
 pub mod id;
 pub mod local_settings;
 pub mod maintenance;
@@ -17,12 +19,15 @@ mod migration;
 pub mod migration_files;
 pub mod paths;
 pub mod repos;
+#[cfg(feature = "restore")]
+pub mod restore;
 mod text_value;
 pub mod time;
 pub mod tx;
 
 pub use connect::{Db, DbConfig, OpenRole, OpenStatus, read_only_pool};
 pub use error::DbError;
+pub use high_water_marks::HighWaterMarks;
 pub use local_settings::LocalSettingsFile;
 #[cfg(feature = "migrate")]
 pub use maintenance::MaintenanceHooks;
