@@ -9,8 +9,8 @@ use harvey_core::richtext::RICH_TEXT_COLUMNS;
 use harvey_db::MIGRATIONS;
 use sqlx::{Connection, SqliteConnection};
 
-/// The contacts a hard delete removes.
-const TARGETS: [&str; 2] = ["person", "company"];
+/// The records a hard delete removes.
+const TARGETS: [&str; 3] = ["person", "company", "client"];
 
 type Keys = BTreeSet<(String, String, String)>;
 type Pairs = BTreeSet<(String, String)>;
@@ -39,7 +39,7 @@ async fn all_foreign_keys(conn: &mut SqliteConnection) -> Vec<(String, String, S
     .unwrap()
 }
 
-/// The foreign keys to a contact, but those of `contact_point`, which its owner owns.
+/// The foreign keys to one of [`TARGETS`], but those of `contact_point`, which its owner owns.
 async fn foreign_keys(conn: &mut SqliteConnection) -> Keys {
     all_foreign_keys(conn)
         .await
@@ -78,7 +78,7 @@ async fn rich_text_pairs(conn: &mut SqliteConnection) -> Pairs {
 }
 
 #[tokio::test]
-async fn every_foreign_key_to_a_contact_is_registered() {
+async fn every_foreign_key_to_a_deletable_record_is_registered() {
     let registered: Keys = LINKED_DATA
         .iter()
         .map(|l| (l.target.into(), l.table.into(), l.column.into()))
@@ -108,11 +108,14 @@ async fn every_rich_text_pair_is_registered() {
 async fn the_scans_see_a_new_column() {
     let mut conn = schema(
         "CREATE TABLE deed (id TEXT PRIMARY KEY, buyer_id TEXT REFERENCES person (id), \
-         kind_id TEXT REFERENCES ref_value (id), body_json TEXT, body_text TEXT, value_json TEXT) STRICT;",
+         client_ref TEXT REFERENCES client (id), kind_id TEXT REFERENCES ref_value (id), \
+         body_json TEXT, body_text TEXT, value_json TEXT) STRICT;",
     )
     .await;
     let key = ("person".into(), "deed".into(), "buyer_id".into());
-    assert!(foreign_keys(&mut conn).await.contains(&key));
+    let keys = foreign_keys(&mut conn).await;
+    assert!(keys.contains(&key));
+    assert!(keys.contains(&("client".into(), "deed".into(), "client_ref".into())));
     let keys = ref_value_keys(&mut conn).await;
     assert!(keys.contains(&("deed".into(), "kind_id".into())));
     let pairs = rich_text_pairs(&mut conn).await;
