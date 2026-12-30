@@ -9,22 +9,18 @@
 //!
 //! [`LocalDir::local_settings`]: crate::paths::LocalDir::local_settings
 
-use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{self, ErrorKind, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Map, Value};
 
+use crate::atomic_file;
 use crate::error::DbError;
 use crate::time::UtcInstant;
 
 /// The `version` this build writes into a new file.
 const LOCAL_SETTINGS_VERSION: u64 = 1;
-
-/// Counter of temp file names within this process (with the pid, unique across concurrent saves).
-static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// The device-local settings file. Stateless: every call reads or writes the file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,9 +65,8 @@ impl LocalSettingsFile {
             }),
             Err(Unusable::Missing) => Ok(Map::new()),
             Err(Unusable::Corrupt) => {
-                let aside = self.corrupt_path(now);
                 crate::log("local settings file unreadable; moved aside, using defaults");
-                fs::rename(&self.path, aside)?;
+                atomic_file::move_aside(&self.path, now)?;
                 Ok(Map::new())
             }
         }
@@ -86,17 +81,12 @@ impl LocalSettingsFile {
     /// `DbError::Io` when the directory or the file cannot be written; the previous file is then left intact.
     pub fn save(&self, values: &Map<String, Value>) -> Result<(), DbError> {
         let mut doc = self.read_document().unwrap_or_default();
-        if !doc
-            .get("version")
-            .and_then(Value::as_u64)
-            .is_some_and(|n| n >= 1)
-        {
-            doc.insert("version".to_owned(), LOCAL_SETTINGS_VERSION.into());
-        }
         doc.insert("values".to_owned(), Value::Object(values.clone()));
-        // A `Value` always serializes: `{:#}` is the pretty form.
-        let text = format!("{:#}\n", Value::Object(doc));
-        Ok(self.write_atomic(text.as_bytes())?)
+        Ok(atomic_file::write_document(
+            &self.path,
+            doc,
+            LOCAL_SETTINGS_VERSION,
+        )?)
     }
 
     /// The whole top-level object, checked: an object whose `values`, when present, is an object.
@@ -110,56 +100,5 @@ impl LocalSettingsFile {
             Ok(Value::Object(doc)) if doc.get("values").is_none_or(Value::is_object) => Ok(doc),
             _ => Err(Unusable::Corrupt),
         }
-    }
-
-    /// `local.json.corrupt-YYYYMMDDTHHMMSS.sssZ` next to the file (no `:` in the name).
-    fn corrupt_path(&self, now: UtcInstant) -> PathBuf {
-        let stamp = now.as_timestamp().strftime("%Y%m%dT%H%M%S%.3fZ");
-        self.sibling(&format!("corrupt-{stamp}"))
-    }
-
-    /// `<file name>.<suffix>` in the file's directory.
-    fn sibling(&self, suffix: &str) -> PathBuf {
-        let mut name = self.path.file_name().unwrap_or_default().to_owned();
-        name.push(format!(".{suffix}"));
-        self.path.with_file_name(name)
-    }
-
-    fn dir(&self) -> &Path {
-        self.path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(Path::new("."))
-    }
-
-    /// Temp file (`0600`) → write → `fsync` → `rename` → `fsync` the directory. The temp file is removed on failure.
-    /// The `rename` is the commit point: once it succeeds the new file is in place, so a failing directory `fsync` is
-    /// logged, not returned (an error would tell the caller the previous file is intact when it is not).
-    fn write_atomic(&self, bytes: &[u8]) -> io::Result<()> {
-        let dir = self.dir();
-        DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-        let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let tmp = self.sibling(&format!("tmp-{}-{n}", std::process::id()));
-        // No live process shares this pid and counter: a file already there is a crashed run's leftover (pid reuse),
-        // which would make `create_new` fail.
-        let _ = fs::remove_file(&tmp);
-        let result = (|| {
-            let mut file = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(&tmp)?;
-            file.write_all(bytes)?;
-            file.sync_all()?;
-            fs::rename(&tmp, &self.path)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&tmp);
-            return result;
-        }
-        if File::open(dir).and_then(|d| d.sync_all()).is_err() {
-            crate::log("local settings directory fsync failed after the rename");
-        }
-        Ok(())
     }
 }

@@ -14,6 +14,7 @@ pub const DEV_PLACEHOLDER_TEAM_ID: &str = "0000000000";
 
 pub const DATABASE_FILE: &str = "harvey.sqlite";
 pub const MAINTENANCE_LOCK_FILE: &str = "maintenance.lock";
+pub const HIGH_WATER_MARK_LOCK_FILE: &str = "high-water-mark.lock";
 pub const APP_LOCK_FILE: &str = "harvey-app.lock";
 pub const SNAPSHOTS_DIR: &str = "snapshots";
 /// Work files of `harvey-backup` (plaintext snapshots): always inside the local container, never `$TMPDIR`.
@@ -180,6 +181,12 @@ impl DataDir {
     #[must_use]
     pub fn contains(&self, path: &Path) -> bool {
         is_inside(path, &self.container_root)
+    }
+
+    /// Held for the time of one change of [`high_water_mark`](Self::high_water_mark).
+    #[must_use]
+    pub fn high_water_mark_lock(&self) -> PathBuf {
+        self.dir.join(HIGH_WATER_MARK_LOCK_FILE)
     }
 }
 
@@ -448,6 +455,10 @@ mod tests {
             Path::new("/data/h/high-water-mark.json")
         );
         assert_eq!(d.backup_log(), Path::new("/data/h/backup-log.json"));
+        assert_eq!(
+            d.high_water_mark_lock(),
+            Path::new("/data/h/high-water-mark.lock")
+        );
     }
 
     #[test]

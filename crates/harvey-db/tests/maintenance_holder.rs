@@ -3,10 +3,9 @@
 
 mod common;
 
-use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use common::*;
 use harvey_db::maintenance::{Generation, MaintenanceOp};
@@ -72,15 +71,6 @@ async fn row(root: &Path) -> Option<(String, Option<String>, i64, String)> {
     .unwrap();
     c.close().await.unwrap();
     row
-}
-
-/// Polls `check` (no fixed sleep for the result itself) until it holds, for at most 5 s.
-async fn eventually<F: Future<Output = bool>>(mut check: impl FnMut() -> F) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !check().await {
-        assert!(Instant::now() < deadline, "condition not met in time");
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
 }
 
 fn idle_at(generation: i64, at: UtcInstant) -> Option<(String, Option<String>, i64, String)> {

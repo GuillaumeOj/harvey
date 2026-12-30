@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use harvey_db::migrate::testing;
-use harvey_db::time::{Clock, FakeClock, fixtures};
 use harvey_db::{
     Db, DbError, Generation, LATEST_SCHEMA_VERSION, MIGRATIONS, MaintenanceGuard, MaintenanceOp,
     MaintenanceStatus, ManagedDb, Recovery, recover,
@@ -25,10 +24,6 @@ const LATEST: u32 = LATEST_SCHEMA_VERSION;
 const CHILD_ROLE: &str = "HARVEY_DB_TEST_CHILD_ROLE";
 const CHILD_ROOT: &str = "HARVEY_DB_TEST_CHILD_ROOT";
 const READY: &str = "child-ready";
-
-fn clock() -> Arc<dyn Clock> {
-    Arc::new(FakeClock::new(fixtures::DST_START))
-}
 
 /// A database migrated to the embedded schema, closed again; returns its temp root.
 async fn migrated() -> tempfile::TempDir {

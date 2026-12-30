@@ -2076,6 +2076,7 @@ dependencies = [
  "jiff 1.0.3",
  "libc",
  "proptest",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.11.3",

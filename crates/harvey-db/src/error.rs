@@ -157,6 +157,20 @@ impl From<sqlx::Error> for DbError {
     }
 }
 
+/// The restore copy only: result codes, never a message (it can hold a path or SQL).
+#[cfg(feature = "restore")]
+impl From<rusqlite::Error> for DbError {
+    fn from(e: rusqlite::Error) -> Self {
+        match e {
+            rusqlite::Error::SqliteFailure(e, _) => Self::Sqlite {
+                code: e.extended_code,
+                constraint: None,
+            },
+            _ => Self::Other("db.rusqlite"),
+        }
+    }
+}
+
 /// Extracts `t.col[, t.col2]` from `UNIQUE` / `NOT NULL` / `PRIMARY KEY` / `CHECK constraint failed: …`.
 /// Kept only when the list is made of identifiers, so no free text (a CHECK expression, a value) leaks.
 fn parse_constraint(message: &str) -> Option<String> {

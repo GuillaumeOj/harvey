@@ -30,7 +30,8 @@ harvey-app ───> harvey-swift-bridge   (no workspace deps; used by harvey-a
 
 `harvey-core` reaches `harvey-backup` through its feature `backup` only, which only `harvey-app` enables: the graphs of
 `harvey-mcp`, `harvey-ffi` and `harvey-bench` contain neither the encryption nor the Keychain code
-(`crates/harvey-core/tests/dependency_guard.rs`). The feature `migrate` follows the same rule.
+(`crates/harvey-core/tests/dependency_guard.rs`). The features `migrate` and `restore`
+(harvey-db) follow the same rule, and `rusqlite` comes with `restore` alone.
 
 Dependencies are declared once in `[workspace.dependencies]` and used with `{ workspace = true }`.
 Traits live in the crate that owns the capability (`CalendarProvider` in calendar, `KeyStore` in backup,

@@ -125,20 +125,12 @@ pub async fn read_state(
     Ok((row.status, row.generation))
 }
 
-/// Opens the lock file for the holder, creating it (`0600`) if missing. `O_CLOEXEC` is std's default on Unix, so the
-/// lock never leaks into a child process.
+/// Opens the lock file for the holder, creating it (`0600`) if missing.
 #[cfg(feature = "maintenance-holder")]
 pub(crate) fn open_for_holder(data_dir: &DataDir) -> Result<File, DbError> {
-    use std::fs::OpenOptions;
-    use std::os::unix::fs::OpenOptionsExt;
-
-    Ok(OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o600)
-        .open(data_dir.maintenance_lock())?)
+    Ok(crate::atomic_file::open_lock_file(
+        &data_dir.maintenance_lock(),
+    )?)
 }
 
 /// Opens the lock file read-only for a client; `None` when it does not exist (no maintenance has ever run).
