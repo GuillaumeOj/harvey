@@ -11,6 +11,7 @@ use harvey_db::id::{Id, SEEDED_USER_ID};
 use harvey_db::migrate::{NoopHooks, run};
 use harvey_db::repos::company::CompanyRow;
 use harvey_db::repos::contact_point::{self as points, ContactPointRow, Owner};
+use harvey_db::repos::ref_value::RefValueRow;
 use harvey_db::time::{Clock, FakeClock, UtcInstant, fixtures};
 use harvey_db::{
     DataDir, Db, DbConfig, DbError, Jitter, LATEST_SCHEMA_VERSION, OpenRole, RetryPolicy,
@@ -263,4 +264,48 @@ pub fn code(result: Result<impl std::fmt::Debug, DbError>) -> i32 {
         Err(DbError::Sqlite { code, .. }) => code,
         other => panic!("not refused: {other:?}"),
     }
+}
+
+/// A list value with nothing but its list and label.
+pub fn ref_value(list: &str, label: &str) -> RefValueRow {
+    RefValueRow {
+        id: Id::new(),
+        list: list.into(),
+        label: label.into(),
+        code: None,
+        color: "ocre".into(),
+        position: 0,
+        semantic: None,
+        is_default: false,
+        active: true,
+        created_at: at(T0),
+        updated_at: at(T0),
+        created_by: SEEDED_USER_ID,
+        updated_by: SEEDED_USER_ID,
+    }
+}
+
+/// A `change_log` row written as is, from the app, at [`T0`].
+pub async fn log_row(
+    c: &mut SqliteConnection,
+    entity: &str,
+    id: Id,
+    action: &str,
+    before: Option<String>,
+    after: Option<String>,
+) {
+    sqlx::query(
+        "INSERT INTO change_log (entity, entity_id, action, source, user_id, at, before_json, after_json) \
+         VALUES (?, ?, ?, 'app', ?, ?, ?, ?)",
+    )
+    .bind(entity)
+    .bind(id)
+    .bind(action)
+    .bind(SEEDED_USER_ID)
+    .bind(T0)
+    .bind(before)
+    .bind(after)
+    .execute(c)
+    .await
+    .unwrap();
 }

@@ -9,7 +9,7 @@ use harvey_db::migrate::{MigrationOutcome, NoopHooks, run, testing};
 use harvey_db::repos::company::{self as companies, CompanyRow};
 use harvey_db::repos::person::{self as persons, PersonRow};
 use harvey_db::repos::person_company::{self as repo, Owner, PersonCompanyRow};
-use harvey_db::repos::ref_value::{self as values, RefValueRow};
+use harvey_db::repos::ref_value as values;
 use harvey_db::time::LocalDate;
 use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
 use sqlx::SqliteConnection;
@@ -51,21 +51,7 @@ async fn add_company(c: &mut SqliteConnection, name: &str) -> Id {
 }
 
 async fn add_value(c: &mut SqliteConnection, list: &str, label: &str) -> Id {
-    let row = RefValueRow {
-        id: Id::new(),
-        list: list.into(),
-        label: label.into(),
-        code: None,
-        color: "ocre".into(),
-        position: 0,
-        semantic: None,
-        is_default: false,
-        active: true,
-        created_at: at(T0),
-        updated_at: at(T0),
-        created_by: SEEDED_USER_ID,
-        updated_by: SEEDED_USER_ID,
-    };
+    let row = ref_value(list, label);
     values::insert(c, &row).await.unwrap();
     row.id
 }
@@ -393,19 +379,15 @@ async fn logged_ids_finds_removed_links_until_they_are_redacted() {
         (deleted, "delete", Some(&sides), None),
         (redacted, "create", None, None),
     ] {
-        sqlx::query(
-            "INSERT INTO change_log (entity, entity_id, action, source, user_id, at, before_json, after_json) \
-             VALUES ('person_company', ?, ?, 'app', ?, ?, ?, ?)",
+        log_row(
+            &mut c,
+            "person_company",
+            id,
+            action,
+            before.cloned(),
+            after.cloned(),
         )
-        .bind(id)
-        .bind(action)
-        .bind(SEEDED_USER_ID)
-        .bind(T0)
-        .bind(before)
-        .bind(after)
-        .execute(&mut c)
-        .await
-        .unwrap();
+        .await;
     }
     let mut want = vec![created, deleted];
     want.sort();
