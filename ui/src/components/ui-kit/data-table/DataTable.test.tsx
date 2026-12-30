@@ -962,6 +962,20 @@ describe("DataTable: noun gender, summaries, narrow tables and counts", () => {
     expect(second).not.toHaveAttribute("aria-hidden");
   });
 
+  it("puts a tooltip that does not fit under its cell above it", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(60);
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute("role") === "tooltip") return { ...rect.call(this), bottom: window.innerHeight + 40 };
+      return this.hasAttribute("data-cell-text") ? { ...rect.call(this), top: 700, bottom: 720 } : rect.call(this);
+    });
+    const { user } = renderTable({ columns: [...COLUMNS, summary] });
+    await waitRows();
+    await user.hover(within(bodyRows()[0] as HTMLElement).getByText("Cabinet Delmas SA, +1"));
+    const tooltip = await screen.findByRole("tooltip", {}, { timeout: 1500 });
+    expect(tooltip.style.top).toBe("636px");
+  });
+
   it("lists them on row focus too, and in one line beside another truncated cell", async () => {
     renderTable({ columns: [...COLUMNS, summary] });
     await waitRows();

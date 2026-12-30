@@ -32,7 +32,7 @@ export function NewPersonModal({ onClose }: { onClose: () => void }) {
     const person = await create({
       ...filled(others),
       last_name: last_name.trim(),
-      ...(civility !== "" && { civility: civility as Civility }),
+      ...(civility !== "" && civility !== "none" && { civility: civility as Civility }),
       contact_points: points,
     }).catch((error) => {
       throw onFormField(error, points);
@@ -50,6 +50,8 @@ export function NewPersonModal({ onClose }: { onClose: () => void }) {
         name="civility"
         label={t("contacts.field.civility")}
         options={[
+          // Takes a choice back, as on the record's page.
+          { value: "none", label: t("contacts.empty_value") },
           { value: "madame", label: t("contacts.civility.madame") },
           { value: "monsieur", label: t("contacts.civility.monsieur") },
         ]}

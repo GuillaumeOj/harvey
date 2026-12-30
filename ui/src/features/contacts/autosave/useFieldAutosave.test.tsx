@@ -83,7 +83,7 @@ const blur = (view: View, field: Field) => act(() => view.result.current.field(f
 const read = (view: View, field: Field) => view.result.current.field(field);
 const key = (view: View, field: Field, pressed: string) => {
   const preventDefault = vi.fn();
-  act(() => read(view, field).onKeyDown({ key: pressed, preventDefault } as never));
+  act(() => read(view, field).onKeyDown({ key: pressed, preventDefault, nativeEvent: {} } as never));
   return preventDefault;
 };
 const patches = () => server.of("person_update").map((args) => args.patch);
@@ -129,6 +129,17 @@ describe("saving", () => {
     await settle(DEBOUNCE_MS);
     expect(patches()).toHaveLength(2);
     expect(read(view, "profession").value).toBe("");
+  });
+
+  it("leaves the ↩ of an input method composition alone", async () => {
+    const view = renderPerson();
+    type(view, "profession", "x");
+    const preventDefault = vi.fn();
+    act(() =>
+      read(view, "profession").onKeyDown({ key: "Enter", preventDefault, nativeEvent: { isComposing: true } } as never),
+    );
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(patches()).toEqual([]);
   });
 
   it("sends nothing for a text that means what is stored", async () => {
@@ -346,7 +357,7 @@ describe("Échap already used by the control", () => {
     const view = renderPerson();
     await settle();
     type(view, "profession", "Arch");
-    const event = { key: "Escape", defaultPrevented: true, preventDefault: vi.fn() };
+    const event = { key: "Escape", defaultPrevented: true, preventDefault: vi.fn(), nativeEvent: {} };
     act(() => read(view, "profession").onKeyDown(event as never));
     expect(read(view, "profession").value).toBe("Arch");
   });
@@ -502,7 +513,7 @@ describe("company groups", () => {
         act(() => field("siren").onBlur());
         await settle();
       } else {
-        act(() => field("siren").onKeyDown({ key: "Escape", preventDefault: vi.fn() } as never));
+        act(() => field("siren").onKeyDown({ key: "Escape", preventDefault: vi.fn(), nativeEvent: {} } as never));
       }
       expect(field("siret").error).toBeUndefined();
     },

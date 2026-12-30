@@ -57,6 +57,8 @@ export function PersonsPage() {
   // Counts, not rows: they tell an empty list from one whose records are all archived (ux §1.4).
   const live = usePersonCount(false);
   const all = usePersonCount(true);
+  // A search without result left by a search not yet answered: nothing to show, which is not « no record ».
+  const waiting = query.search.trim() === "" && list.isPlaceholderData && list.data?.length === 0;
   return (
     <ContactList
       entity="person"
@@ -67,6 +69,7 @@ export function PersonsPage() {
       searchPlaceholder="contacts.persons.search"
       itemNoun={{ one: "contacts.persons.noun.one", other: "contacts.persons.noun.other" }}
       {...listStatus([list, live, all])}
+      {...(waiting && !list.isError && { status: "loading" as const })}
       totalCount={(query.showArchived ? all : live).data}
       archivedCount={all.data === undefined || live.data === undefined ? undefined : all.data - live.data}
     />

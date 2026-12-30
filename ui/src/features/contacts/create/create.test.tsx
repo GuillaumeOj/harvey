@@ -62,7 +62,7 @@ describe("Nouvelle personne", () => {
     await dialog("Nouvelle personne");
     expect(field(/^Nom/)).toHaveFocus();
     await user.keyboard(" Aubry {Tab}Hélène{Tab}{Enter}");
-    await user.keyboard("{ArrowDown}{Enter}");
+    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     await user.tab();
     await user.keyboard("Gérante{Tab}h.aubry@exemple.fr{Tab}06 12 34 56 78{Enter}");
 
@@ -95,6 +95,19 @@ describe("Nouvelle personne", () => {
     await user.keyboard("Aubry{Enter}");
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/personnes\/new/));
     expect(sent("person_create")).toEqual([{ last_name: "Aubry", contact_points: [] }]);
+  });
+
+  it("takes a chosen civility back with « Non renseigné », which is not sent", async () => {
+    const { user } = await renderApp("/personnes");
+    pressNew();
+    await dialog("Nouvelle personne");
+    await user.keyboard("Aubry{Tab}{Tab}{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Madame" }));
+    await user.click(screen.getByRole("combobox", { name: /^Civilité/ }));
+    await user.click(await screen.findByRole("option", { name: "Non renseigné" }));
+    await user.click(field(/^Nom/));
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(sent("person_create")).toEqual([{ last_name: "Aubry", contact_points: [] }]));
   });
 
   it("puts a server error on the field of the point sent at its index", async () => {

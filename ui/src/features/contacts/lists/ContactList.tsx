@@ -7,7 +7,7 @@ import { usePageNew } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
 import { type ColumnDef, DataTable, type DataTableProps, EmptyState, openQuickCreate } from "@/components/ui-kit";
 import { PRIMARY_BUTTON } from "@/components/ui-kit/buttons";
-import { sortRows } from "@/components/ui-kit/data-table/model";
+import { isFilterActive, sortRows } from "@/components/ui-kit/data-table/model";
 import type { TableQuery, TableSortState } from "@/components/ui-kit/data-table/types";
 import { type MessageKey, t } from "@/i18n";
 import { formatAppError } from "@/lib/errors";
@@ -105,8 +105,10 @@ export function ContactList<T extends { id: string; archived_at: string | null }
   usePageNew(create);
   const sorted = useMemo(() => sortRows([...rows], columns, query.sort), [rows, columns, query.sort]);
   const createLabel = t(`empty.${page.empty}.action`);
-  // No record at all: the empty state holds the only « Nouvelle … » button.
-  const none = status === "ready" && totalCount === 0 && archivedCount === 0;
+  // No record at all: the empty state holds the only « Nouvelle … » button. Under a search or a filter the table shows
+  // « no result » instead, so the header keeps its own.
+  const asked = query.search.trim() !== "" || Object.values(query.filters).some(isFilterActive);
+  const none = status === "ready" && !asked && totalCount === 0 && archivedCount === 0;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-6">

@@ -86,12 +86,14 @@ export function CompaniesPage() {
   // The rows shown last stay while a new search runs.
   const shown = useRef(NO_ROWS);
   const answer = found.isPlaceholderData ? undefined : found.data;
-  const rows = searched ? (answer ?? (shown.current === NO_ROWS ? (inScope ?? NO_ROWS) : shown.current)) : inScope;
+  // A page reopened on a search has shown nothing yet: it waits for the answer rather than list every company.
+  const waiting = searched && answer === undefined && shown.current === NO_ROWS;
+  const rows = searched ? (answer ?? shown.current) : inScope;
   shown.current = rows ?? NO_ROWS;
 
   const filters = useMemo(() => legalFormFilter(inScope ?? NO_ROWS, legalForms), [inScope, legalForms]);
-  // While it runs, a search has no rows of its own yet: only its failure counts.
-  const reads = searched && found.isError ? [all, found] : [all];
+  // While it runs over earlier rows, only a search's failure counts.
+  const reads = waiting || (searched && found.isError) ? [all, found] : [all];
 
   return (
     <ContactList

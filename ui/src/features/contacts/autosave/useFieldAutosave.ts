@@ -52,6 +52,8 @@ export function useFieldAutosave<R, F extends string>({
         onChange: (text) => controller.change(field, text),
         onBlur: () => controller.blur(field),
         onKeyDown: (event) => {
+          // `↩` and `Échap` of an input method belong to its composition.
+          if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter") {
             event.preventDefault();
             controller.commit(field);

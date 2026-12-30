@@ -60,7 +60,7 @@ async function renderApp(path: "/personnes" | "/societes") {
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { level: 1 });
-  return { router, user: userEvent.setup() };
+  return { client, router, user: userEvent.setup() };
 }
 
 /** The refetch of everything once `entity_changed` is listened to is done, so a queued failure is not its. */
@@ -273,6 +273,40 @@ describe("Personnes", () => {
     await waitFor(() => expect(grid()).toHaveAttribute("aria-rowcount", "701"));
   });
 
+  it("leaves the focus where a click put it when the rows change", async () => {
+    const { user } = await renderApp("/personnes");
+    await expectNames("Aubry Hélène", "Benali Karim", "Castel", "Delorme");
+    press("f");
+    await user.keyboard("{ArrowDown}");
+    await user.click(document.body);
+    expect(document.body).toHaveFocus();
+    server.persons.delete("p2");
+    await act(() => events.entityChanged.emit({ entity: "person", ids: ["p2"], source: "mcp" }));
+    await expectNames("Aubry Hélène", "Castel", "Delorme");
+    expect(document.body).toHaveFocus();
+  });
+
+  it("waits, not « Aucun élément », when a search without result is cleared after the list left the cache", async () => {
+    const { client, user } = await renderApp("/personnes");
+    await expectNames("Aubry Hélène", "Benali Karim", "Castel", "Delorme");
+    await user.type(search(), "zzz");
+    expect(await screen.findByRole("button", { name: "Effacer la recherche" })).toBeInTheDocument();
+    await expectNames();
+    client.removeQueries({
+      predicate: (query) => {
+        const key = JSON.stringify(query.queryKey);
+        return key.includes('"query":""') && !key.includes('"limit"');
+      },
+    });
+    const release = server.hold("person_list");
+    await user.clear(search());
+    await waitFor(() => expect(screen.queryByText("Aucun résultat")).not.toBeInTheDocument());
+    await waitFor(() => expect(grid()).toHaveAttribute("aria-busy", "true"));
+    expect(screen.queryByText("Aucun élément")).not.toBeInTheDocument();
+    act(release);
+    await expectNames("Aubry Hélène", "Benali Karim", "Castel", "Delorme");
+  });
+
   it("offers one creation button on an empty list", async () => {
     server.persons.clear();
     const { user } = await renderApp("/personnes");
@@ -370,6 +404,35 @@ describe("Sociétés", () => {
     await user.click(screen.getByRole("button", { name: "Retirer le filtre Forme juridique" }));
     await user.click(screen.getByRole("button", { name: "Effacer la recherche" }));
     await expectNames("Atelier", "Benali", "Cormier", "Dormant");
+  });
+
+  it("waits for the answer, not every company, when reopened on a search", async () => {
+    const { client, router, user } = await renderApp("/societes");
+    await expectNames("Atelier", "Benali", "Cormier");
+    await user.type(search(), "ben");
+    await expectNames("Benali");
+    await act(() => router.navigate({ to: "/temps" }));
+    client.removeQueries({ predicate: (query) => JSON.stringify(query.queryKey).includes('"query":"ben"') });
+    const release = server.hold("company_list");
+    await act(() => router.navigate({ to: "/societes" }));
+    expect(grid()).toHaveAttribute("aria-busy", "true");
+    expect(names()).toEqual([]);
+    act(release);
+    await expectNames("Benali");
+  });
+
+  it("keeps a creation button under a search once no record is left", async () => {
+    const { router, user } = await renderApp("/societes");
+    await expectNames("Atelier", "Benali", "Cormier");
+    await user.type(search(), "ben");
+    await expectNames("Benali");
+    await act(() => router.navigate({ to: "/temps" }));
+    server.companies.clear();
+    await act(() => events.entityChanged.emit({ entity: "company", ids: ["c2"], source: "mcp" }));
+    await act(() => router.navigate({ to: "/societes" }));
+    await expectNames();
+    await waitFor(() => expect(grid()).not.toHaveAttribute("aria-busy"));
+    expect(await screen.findByRole("button", { name: "Nouvelle société" })).toBeInTheDocument();
   });
 
   it("has no « Filtrer » button without a legal form", async () => {

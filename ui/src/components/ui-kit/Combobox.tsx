@@ -103,6 +103,8 @@ export function Combobox(props: ComboboxProps) {
   const [answer, setAnswer] = useState<Answer | null>(null);
   // Inside a dialog the list is portalled into it: outside, the dialog's scroll lock would stop the wheel.
   const [container, setContainer] = useState<HTMLElement | null>(null);
+  // The portalled list mounts one render after `open`.
+  const [listbox, setListbox] = useState<HTMLDivElement | null>(null);
 
   const chosen = mode === "choice" ? (value as ComboboxOption | null) : null;
   const text = mode === "free" ? (value as string) : (draft ?? chosen?.label ?? "");
@@ -214,8 +216,8 @@ export function Combobox(props: ComboboxProps) {
   const highlighted = highlight >= 0 ? list[highlight] : undefined;
   const activeId = highlighted ? optionId(highlight) : undefined;
   useEffect(() => {
-    if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
-  }, [activeId]);
+    if (activeId && listbox) document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
+  }, [activeId, listbox]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
@@ -340,7 +342,13 @@ export function Combobox(props: ComboboxProps) {
             {emptyHint && <p className="text-[0.75rem]/[1rem] text-muted-foreground">{emptyHint}</p>}
           </div>
         )}
-        <div id={listId} role="listbox" aria-label={t("combobox.list")} className="max-h-72 overflow-y-auto">
+        <div
+          ref={setListbox}
+          id={listId}
+          role="listbox"
+          aria-label={t("combobox.list")}
+          className="max-h-72 overflow-y-auto"
+        >
           {list.map((option, index) => {
             const active = index === highlight;
             const current = mode === "free" ? option.value === value : option.value === chosen?.value;

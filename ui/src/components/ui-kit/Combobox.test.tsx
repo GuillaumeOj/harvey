@@ -363,6 +363,24 @@ describe("Combobox: server search", () => {
   });
 });
 
+describe("Combobox: a long list", () => {
+  it("opens scrolled to the current value", async () => {
+    const scrolled: (string | null)[] = [];
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.textContent);
+    };
+    try {
+      const user = userEvent.setup();
+      render(<Choice initial={{ value: "FR", label: "France" }} />);
+      await user.click(input());
+      expect(scrolled).toEqual(["France"]);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+});
+
 describe("Combobox: in a dialog", () => {
   it("opens inside it, and Échap closes the list first, then the dialog", async () => {
     const user = userEvent.setup();

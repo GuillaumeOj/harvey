@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { applyQuery, nextSort, pruneSelection, sameSort } from "./model";
 import { type DataTableProps, EMPTY_QUERY, type TableQuery, type TableSortState } from "./types";
 import { useTableSort } from "./useTableSort";
@@ -68,8 +68,9 @@ export function useDataTableModel<T>(props: ModelProps<T>) {
     },
     [controlled, viewId, onQueryChange, setStoredSort],
   );
-  // A controlled table cannot read the saved sort itself: hand it back once, if the user has not sorted yet.
-  useEffect(() => {
+  // A controlled table cannot read the saved sort itself: hand it back once, if the user has not sorted yet. Before
+  // the paint, so the rows never show in another order first.
+  useLayoutEffect(() => {
     if (!controlled || viewId === undefined || !sortReady || restored.current) return;
     restored.current = true;
     const current = latestQuery.current;

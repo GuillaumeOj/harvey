@@ -52,6 +52,8 @@ interface Tooltip {
   lines: string[];
   left: number;
   top: number;
+  /** Where its bottom goes when it does not fit under the cell. */
+  above: number;
 }
 
 interface TableGridProps<T> {
@@ -192,6 +194,15 @@ export function TableGrid<T>({
     scrollRef.current?.querySelector<HTMLElement>(`[data-row-index="${activeIndex}"]`)?.focus({ preventScroll: true });
   });
 
+  // A click elsewhere leaves the grid for good, even onto nothing focusable (its blur then has no `relatedTarget`).
+  useEffect(() => {
+    const leave = (event: PointerEvent) => {
+      if (!scrollRef.current?.contains(event.target as Node)) focusInGrid.current = false;
+    };
+    document.addEventListener("pointerdown", leave, true);
+    return () => document.removeEventListener("pointerdown", leave, true);
+  }, []);
+
   // Rows changed under the focus (a record removed or moved elsewhere): a row that left the DOM dropped it to the body.
   const previousIds = useRef(ids);
   useLayoutEffect(() => {
@@ -250,8 +261,15 @@ export function TableGrid<T>({
   };
   const showUnder = (el: HTMLElement, lines: string[]) => {
     const rect = el.getBoundingClientRect();
-    setTooltip({ lines, left: rect.left, top: rect.bottom + 4 });
+    setTooltip({ lines, left: rect.left, top: rect.bottom + 4, above: rect.top - 4 });
   };
+  // A list of names is tall: under the last rows it would leave the window.
+  const tooltipElement = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = tooltipElement.current;
+    if (!el || !tooltip || el.getBoundingClientRect().bottom <= window.innerHeight) return;
+    el.style.top = `${tooltip.above - el.offsetHeight}px`;
+  }, [tooltip]);
 
   const onCellPointerOver = (event: MouseEvent<HTMLElement>) => {
     const cell = (event.target as HTMLElement).closest<HTMLElement>("[data-cell-text]");
@@ -655,6 +673,7 @@ export function TableGrid<T>({
       {tooltip &&
         createPortal(
           <div
+            ref={tooltipElement}
             role="tooltip"
             className="corps-fort pointer-events-none fixed z-50 flex min-h-7 max-w-120 flex-col justify-center rounded-(--rayon-petit) bg-foreground px-2 py-1 text-background shadow-flottant"
             style={{ left: tooltip.left, top: tooltip.top }}
