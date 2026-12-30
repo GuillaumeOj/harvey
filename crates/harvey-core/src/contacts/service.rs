@@ -1,5 +1,5 @@
-//! [`ContactService`] and its person part (spec #54). The company part is in `company_service`, the
-//! client part in `client_service`.
+//! [`ContactService`] and its person part (spec #54). The company part is in `company_service`, the affiliations in
+//! `affiliation_service`, the client part in `client_service`.
 
 use harvey_db::repos::contact_point::{self as point_repo, Owner};
 use harvey_db::repos::person::{self as repo, PersonQuery};
@@ -25,9 +25,9 @@ const NOT_FOUND: CoreError = CoreError::NotFound { entity: PERSON };
 /// The conflict of a hard delete that other data prevents.
 const HAS_LINKED_DATA: &str = "person.has_linked_data";
 
-/// Persons, companies, their contact points and their client records. Every mutation runs in one write transaction and
-/// records a `person`, `company` or `client` change, plus one `contact_point` change per point it touches; a call that
-/// would change nothing writes nothing.
+/// Persons, companies, their contact points, their affiliations and their client records. Every mutation runs in one
+/// write transaction and records a `person`, `company`, `person_company` or `client` change, plus one `contact_point`
+/// change per point it touches; a call that would change nothing writes nothing.
 #[derive(Debug, Clone)]
 pub struct ContactService {
     pub(super) ctx: Ctx,

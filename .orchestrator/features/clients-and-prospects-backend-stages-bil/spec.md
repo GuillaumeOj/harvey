@@ -35,9 +35,8 @@ These go beyond the issue, or differ from it.
 
 ### Table
 
-1. **Migrations** `0005_client.sql` (table, indexes) and `0006_client_triggers.sql` (the eight list triggers of the
-   `docs/schema.md` template). #56 is in progress and also adds migrations: the feature merged second renumbers
-   its files and regenerates `CHECKSUMS` before its pull request.
+1. **Migrations** `0007_client.sql` (table, indexes) and `0008_client_triggers.sql` (the eight list triggers of the
+   `docs/schema.md` template). They were written as 0005 and 0006, and renumbered after #56 merged first.
 2. The `CHECK`s mirror the rules: exactly one contact; a prospect has a prospect status, no client status and no
    `converted_at`; a client has a client status; the billing address has a country if and only if it has another field.
    A `CHECK` cannot read a semantic, so the `lost_reason` rule is in the service only.

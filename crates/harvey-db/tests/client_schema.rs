@@ -73,9 +73,6 @@ fn refused_with(result: &Result<(), DbError>, expected: i32) -> bool {
     matches!(result, Err(DbError::Sqlite { code, .. }) if *code == expected)
 }
 
-const FOREIGN_KEY: i32 = 787;
-const UNIQUE: i32 = 2067;
-
 #[tokio::test]
 async fn upgrades_from_schema_v6() {
     let tmp = tempfile::tempdir().unwrap();
