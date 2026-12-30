@@ -51,13 +51,17 @@ function resolve(files: Set<string>, from: string, specifier: string): string | 
   const path = specifier.replace(/[?#].*$/, "");
   let base: string;
   if (path.startsWith("@/")) base = `ui/src/${path.slice(2)}`;
-  else if (path.startsWith(".")) base = posix.join(dirname(from), path);
+  // `./` and `../` keep a trailing slash through `join`: it would hide their index file.
+  else if (path.startsWith(".")) base = posix.join(dirname(from), path).replace(/\/$/, "");
   else return undefined;
   return EXTENSIONS.map((extension) => base + extension).find((candidate) => files.has(candidate));
 }
 
-/** Every file that imports or reads another, keyed by the file imported or read. */
-function importersOf(root: string, files: Set<string>): Map<string, Set<string>> {
+/**
+ * Every file that imports or reads another, keyed by the file imported or read. `gone` (deleted files) are looked up
+ * apart from `present`, so that `foo.ts` split into `foo/index.ts` does not hide the file that answers to `./foo` now.
+ */
+function importersOf(root: string, present: Set<string>, gone: Set<string>): Map<string, Set<string>> {
   const importers = new Map<string, Set<string>>();
   const link = (target: string | undefined, from: string) => {
     if (target === undefined || target === from) return;
@@ -65,31 +69,33 @@ function importersOf(root: string, files: Set<string>): Map<string, Set<string>>
     importers.set(target, set.add(from));
   };
 
-  for (const file of files) {
+  for (const file of present) {
     const css = file.endsWith(".css");
-    if (!(css || CODE.test(file)) || !existsSync(join(root, file))) continue;
+    if (!(css || CODE.test(file))) continue;
     const text = readFileSync(join(root, file), "utf8").replace(COMMENTS, (_, string) => string ?? " ");
 
     for (const pattern of css ? CSS_SPECIFIERS : SPECIFIERS) {
       for (const [, specifier = ""] of text.matchAll(pattern)) {
         // CSS resolves a bare `x.css` next to the importing file.
         const relative = css && !/^[.@/]|:/.test(specifier) ? `./${specifier}` : specifier;
-        link(resolve(files, file, relative), file);
+        for (const files of [present, gone]) link(resolve(files, file, relative), file);
       }
     }
     if (css) continue;
 
     // Data files named by a plain string: from the file's folder, or from `ui/`, where Vitest runs.
     for (const [, literal = ""] of text.matchAll(LITERAL)) {
-      const target =
-        resolve(files, file, /^[.@]/.test(literal) ? literal : `./${literal}`) ??
-        (file.startsWith("ui/") ? resolve(files, "ui/package.json", `./${literal}`) : undefined);
-      if (target !== undefined && !CODE.test(target)) link(target, file);
+      for (const files of [present, gone]) {
+        const target =
+          resolve(files, file, /^[.@]/.test(literal) ? literal : `./${literal}`) ??
+          (file.startsWith("ui/") ? resolve(files, "ui/package.json", `./${literal}`) : undefined);
+        if (target !== undefined && !CODE.test(target)) link(target, file);
+      }
     }
     // A folder read as a whole (`new URL("…/empty-states/", import.meta.url)`): each of its data files.
     for (const [, folder = ""] of text.matchAll(DIRECTORY)) {
       const prefix = `${posix.join(dirname(file), folder).replace(/\/$/, "")}/`;
-      for (const target of files) {
+      for (const target of [...present, ...gone]) {
         if (target.startsWith(prefix) && !CODE.test(target)) link(target, file);
       }
     }
@@ -164,11 +170,11 @@ function selectVitest(root: string, changed: ChangedFile[], leftToCi: string[]):
   const owned = changed.filter(({ path }) => /^(ui|brand)\//.test(path) && !path.endsWith(".md"));
   if (owned.length === 0) return [];
 
-  const present = [...walk(root, "ui"), ...walk(root, "brand")];
-  const tests = present.filter((path) => path.startsWith("ui/") && TEST.test(path));
+  const present = new Set([...walk(root, "ui"), ...walk(root, "brand")]);
+  const tests = [...present].filter((path) => path.startsWith("ui/") && TEST.test(path));
   // A deleted file stays a target of the imports that named it, so its importers' tests are still found.
-  const files = new Set([...present, ...owned.map((file) => file.path)]);
-  const importers = importersOf(root, files);
+  const gone = new Set(owned.map((file) => file.path).filter((path) => !present.has(path)));
+  const importers = importersOf(root, present, gone);
 
   const selected = new Set<string>();
   for (const { path, status } of owned) {

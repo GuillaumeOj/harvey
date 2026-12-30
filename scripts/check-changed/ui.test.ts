@@ -120,6 +120,23 @@ describe("vitest selection", () => {
     expect(selectUi(root, deleted("ui/tests/gone.test.ts")).steps.map((step) => step.name)).toEqual(["ui typecheck"]);
   });
 
+  test("a module split into a folder: its new index is not hidden by the deleted file", () => {
+    const root = tree({
+      "ui/src/foo/index.ts": imports("./impl"),
+      "ui/src/foo/impl.ts": "",
+      "ui/src/use.ts": imports("./foo"),
+      "ui/src/use.test.ts": imports("./use"),
+    });
+    const plan = selectUi(root, [...deleted("ui/src/foo.ts"), ...modified("ui/src/foo/impl.ts")]);
+    expect(vitest(plan)).toEqual(["src/use.test.ts"]);
+    expect(plan.leftToCi).toEqual([]);
+  });
+
+  test("`./` names the folder's index", () => {
+    const root = tree({ "ui/src/a/index.ts": "", "ui/src/a/other.test.ts": imports("./") });
+    expect(vitest(selectUi(root, modified("ui/src/a/index.ts")))).toEqual(["src/a/other.test.ts"]);
+  });
+
   test("the source guards run when ui/src changes, and only then", () => {
     const root = tree({ ...GUARDS, "ui/src/lone.ts": "", "ui/playground/p.ts": "" });
     const plan = selectUi(root, modified("ui/src/lone.ts"));
