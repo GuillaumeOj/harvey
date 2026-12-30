@@ -72,7 +72,7 @@ impl Search {
             || (self.has_name() && !(self.emails.is_empty() && self.phones.is_empty()))
     }
 
-    pub(super) fn has_name(&self) -> bool {
+    fn has_name(&self) -> bool {
         !self.name.is_empty()
     }
 
@@ -139,9 +139,7 @@ pub(super) fn company_name(name: &str) -> Vec<String> {
     while end - start > 1 && is_form(&words[start]) {
         start += 1;
     }
-    words.truncate(end);
-    words.drain(..start);
-    words
+    words.drain(start..end).collect()
 }
 
 #[cfg(test)]

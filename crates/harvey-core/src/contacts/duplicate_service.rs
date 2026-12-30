@@ -83,11 +83,6 @@ async fn candidates(
     if let Some(id) = search.exclude_id {
         found.remove(&id);
     }
-    // Without a name, only a SIREN can make a candidate: the other names are not worth reading.
-    if !search.has_name() {
-        found.retain(|_, criteria| criteria.contains(&DuplicateCriterion::Siren));
-    }
-
     let ids: Vec<Id> = found.keys().copied().collect();
     // The id, the first and last names (a company has its name as the last) and whether it is archived.
     let names: Vec<(Id, Option<String>, String, bool)> = match search.kind {
