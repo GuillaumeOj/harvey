@@ -102,8 +102,24 @@ impl RestoreHost for AppHost {
     }
 }
 
-/// Within the on-quit budget: see [`RestoreService::shut_down`].
-pub(crate) fn register_quit_hook(hooks: &OnQuitHooks, restore: &RestoreService) {
+/// The last chance to delete a prepared copy, which is not encrypted, when the process ends without the quit hooks (the
+/// user insisted) or with no time left for ours. Nothing before startup succeeded.
+pub(crate) fn on_exit<R: Runtime>(app: &AppHandle<R>) {
+    let Some(restore) = app.try_state::<RestoreService>() else {
+        return;
+    };
+    if let Err(error) = restore.cancel_now(Actor::app()) {
+        tracing::warn!(%error, "restore not cancelled");
+    }
+}
+
+/// Within the on-quit budget: see [`RestoreService::shut_down`]. Also manages the service for [`on_exit`].
+pub(crate) fn register_quit_hook<R: Runtime>(
+    app: &AppHandle<R>,
+    hooks: &OnQuitHooks,
+    restore: &RestoreService,
+) {
+    app.manage(restore.clone());
     let restore = restore.clone();
     hooks.register("restore", BUDGET, move || {
         let restore = restore.clone();

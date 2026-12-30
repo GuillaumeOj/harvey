@@ -15,7 +15,9 @@ use crate::{CoreError, Ctx};
 /// The first three run **under the maintenance lock**, while every other process is refused: local database work only, no
 /// network, no question to the user, and seconds at most, since nothing cuts them short. An error (or a panic) of one of
 /// them stops the restore with the live database unchanged, and the user may try again with the same prepared copy.
-/// So a method may run more than once: what it writes outside `prepared` must stand a second run.
+/// So a method may run more than once, and **everything it writes must stand a second run, inside `prepared` too**: the
+/// transaction rolls back when a hook fails, but when the copy into the live database fails after it (busy, full disk),
+/// it is already committed, and the next try runs the hooks on that same file.
 ///
 /// `live` is read-only. `prepared` is the database about to replace it, at the current schema, in a transaction: do not
 /// end it. It commits after the last [`raise_counters`](Self::raise_counters), and only if every hook succeeded.

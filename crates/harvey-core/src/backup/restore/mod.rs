@@ -333,19 +333,20 @@ impl RestoreService {
     /// `PermissionDenied`.
     pub async fn cancel(&self, actor: Actor) -> Result<(), CoreError> {
         actor.require_app(RESOURCE)?;
-        let prepared = {
-            let mut state = self.0.state();
-            match &mut state.running {
-                Some(Running::Prepare(cancel)) => {
-                    cancel.stop.stop();
-                    cancel.now.notify_one();
-                }
-                Some(Running::Commit { forget }) => *forget = true,
-                Some(Running::Pick) | None => {}
-            }
-            state.prepared.take()
-        };
-        discard(prepared).await;
+        discard(self.0.stop_and_take()).await;
+        Ok(())
+    }
+
+    /// [`cancel`](Self::cancel) on this thread, for an end of the process that cannot wait: the quit hooks did not run.
+    /// The plaintext of a prepare still running is left to the next start.
+    ///
+    /// # Errors
+    ///
+    /// `PermissionDenied`.
+    pub fn cancel_now(&self, actor: Actor) -> Result<(), CoreError> {
+        actor.require_app(RESOURCE)?;
+        // The drop deletes the copy.
+        drop(self.0.stop_and_take());
         Ok(())
     }
 
@@ -388,6 +389,20 @@ impl Inner {
         }
         state.running = Some(what);
         Ok(Run(Arc::clone(self)))
+    }
+
+    /// Stops a running prepare, marks a running commit as cancelled, and returns the prepared copy to delete.
+    fn stop_and_take(&self) -> Option<Prepared> {
+        let mut state = self.state();
+        match &mut state.running {
+            Some(Running::Prepare(cancel)) => {
+                cancel.stop.stop();
+                cancel.now.notify_one();
+            }
+            Some(Running::Commit { forget }) => *forget = true,
+            Some(Running::Pick) | None => {}
+        }
+        state.prepared.take()
     }
 
     /// Puts the copy of a failed commit back, unless the user cancelled meanwhile: then it is returned.

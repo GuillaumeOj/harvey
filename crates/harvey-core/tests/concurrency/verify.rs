@@ -243,7 +243,8 @@ pub async fn assert_restored(db: &Db, safety: &Path, restored: u64, writers: &[S
                 shared += 1;
             }
             None => assert!(
-                row.created_at > released,
+                // Not `>`: a write right after the release can fall in the same millisecond.
+                row.created_at >= released,
                 "{key:?}: written during the maintenance, at {}",
                 row.created_at
             ),

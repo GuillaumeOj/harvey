@@ -130,7 +130,9 @@ Hooks run in registration order.
 
 - `RestoreHook`: `before_copy`, `live_counters` and `raise_counters` run under the maintenance lock, on a read-only live
   connection and inside one transaction of the prepared copy. Local work only, seconds at most; an error stops the
-  restore. `raise_counters` sets each counter to `max(mark, restored value)`, never to the mark blindly.
+  restore. `raise_counters` sets each counter to `max(mark, restored value)`, never to the mark blindly. A retry runs
+  them again on the same prepared copy, which keeps what an earlier try committed if only the final copy failed: what
+  they write there must stand a second run (no plain `INSERT` of rows that may already be there).
   `after_restore` runs once the user has the answer, for 5 minutes at most, and may never run (a quit).
 - `RestoreImpactProvider`: compares the live database with the prepared copy (both read-only) and returns the typed
   warnings of the preview.
@@ -426,7 +428,7 @@ editors (2 s at most), then the on-quit hooks run, then the process ends. The en
   registration order, 10 s for all of them together; a timeout or a panic is logged by name and the next one runs. The
   module doc has the rules for a hook, above all: leave nothing half-written if the process ends. Two are registered:
   `backup`, 8 s (#63), and `restore`, which waits for a running commit, stops a running prepare and deletes its
-  plaintext.
+  plaintext; if the process ends without the hooks (a second ⌘Q), `RunEvent::Exit` still deletes the prepared copy.
 - What needs a real Mac is in the [manual checklist](manual-checklist.md).
 
 ### Recovery key commands

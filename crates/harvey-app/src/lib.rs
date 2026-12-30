@@ -142,12 +142,13 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
         {
             api.prevent_exit();
         }
-        // The process ends right after this: an export still running would leave its partial, in plain text. None before
-        // `setup`.
+        // The process ends right after this: an export still running would leave its partial, in plain text, and a
+        // prepared restore its copy of the database. None before `setup`.
         RunEvent::Exit => {
             if let Some(exporter) = app.try_state::<Arc<export::Exporter>>() {
                 exporter.abort_running();
             }
+            restore::on_exit(app);
         }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => main_window::show_main_window(app),
@@ -221,16 +222,16 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
         let startup = app.state::<Startup>();
         startup.finish(result);
         if let Ok(state) = startup.services().await {
+            let hooks = app.state::<on_quit::OnQuitHooks>();
             match state.ctx().await {
                 Ok(ctx) => {
                     let runner = state.backup_runner();
-                    let hooks = app.state::<on_quit::OnQuitHooks>();
                     backup_schedule::register_on_quit(&hooks, runner.clone(), ctx.clone());
                     tauri::async_runtime::spawn(backup_schedule::run(runner.clone(), ctx));
                 }
                 Err(kind) => tracing::warn!(%kind, "the backup schedule was not started"),
             }
-            restore::register_quit_hook(&app.state::<on_quit::OnQuitHooks>(), state.restore());
+            restore::register_quit_hook(&app, &hooks, state.restore());
             // Warms the FileVault cache, so the first-run window's `onboarding_state` does not wait for `fdesetup`.
             state.filevault().status().await;
             // After it, not before: the first-run window waits for the FileVault status, nothing waits for this.
