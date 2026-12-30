@@ -77,6 +77,32 @@ pub mod in_tx {
             })
         }
     }
+
+    /// Checks that value `id` can be chosen for `field`: it belongs to `list` and it is active. `stored` is what the
+    /// record holds today (`None` on a creation): a value that does not change is accepted when it is inactive.
+    ///
+    /// # Errors
+    ///
+    /// `Validation { field, key: "ref.wrong_list" }` when it belongs to another list;
+    /// `Validation { field, key: "ref.inactive" }` when it is inactive and new or changed;
+    /// `NotFound { entity: "ref_value" }` for an unknown id; a database error.
+    pub async fn ensure_selectable(
+        conn: &mut SqliteConnection,
+        id: Id,
+        list: RefList,
+        field: &'static str,
+        stored: Option<Id>,
+    ) -> Result<(), CoreError> {
+        let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
+        let key = if row.list != list.as_str() {
+            "ref.wrong_list"
+        } else if !row.active && stored != Some(id) {
+            "ref.inactive"
+        } else {
+            return Ok(());
+        };
+        Err(CoreError::Validation { field, key })
+    }
 }
 
 /// [`in_tx::default_for`] in its own read transaction.

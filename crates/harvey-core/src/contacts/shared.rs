@@ -1,5 +1,5 @@
-//! What persons and companies share besides their points: the notes of a patch, the search and the page of a
-//! list.
+//! What persons and companies share besides their points: the notes of a patch, the search and the page of a list, the
+//! display name of a person.
 
 use harvey_db::repos::contact_point::ContactPointRow;
 use harvey_db::repos::person::{Archived, Direction};
@@ -74,6 +74,14 @@ pub(super) fn stored_notes(
 /// `Internal` for a kind the table's `CHECK` forbids.
 pub(super) fn contact_points(rows: Vec<ContactPointRow>) -> Result<Vec<ContactPoint>, CoreError> {
     rows.into_iter().map(ContactPoint::try_from).collect()
+}
+
+/// How a person is named wherever another record shows them: « Prénom Nom », the last name alone without a first name.
+pub(super) fn display_name(first_name: Option<&str>, last_name: &str) -> String {
+    match first_name {
+        Some(first_name) => format!("{first_name} {last_name}"),
+        None => last_name.to_owned(),
+    }
 }
 
 /// The trimmed search text of a list filter, once it and the page size are checked.

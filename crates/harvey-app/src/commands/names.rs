@@ -62,4 +62,7 @@ pub const COMMANDS: &[&str] = &[
     "backup_now",
     "backup_list",
     "backup_pick_folder",
+    "affiliation_create",
+    "affiliation_update",
+    "affiliation_delete",
 ];

@@ -1,6 +1,6 @@
 //! What every typed text field shares: trimming, lengths, countries. The rules and their keys stay with each entity.
 
-use crate::CoreError;
+use crate::{CoreError, LocalDate};
 
 pub(crate) const fn invalid(field: &'static str, key: &'static str) -> CoreError {
     CoreError::Validation { field, key }
@@ -21,6 +21,26 @@ pub(crate) fn set_text(
     if let Some(text) = patch {
         *slot = f(text);
     }
+}
+
+/// Applies a date patch: `None` leaves `slot`, a blank text clears it, anything else must be a real `YYYY-MM-DD` date.
+///
+/// # Errors
+///
+/// `Validation { field, key }` otherwise.
+pub(crate) fn set_date(
+    slot: &mut Option<LocalDate>,
+    patch: Option<&str>,
+    field: &'static str,
+    key: &'static str,
+) -> Result<(), CoreError> {
+    if let Some(text) = patch {
+        *slot = clean(text)
+            .map(|date| date.parse())
+            .transpose()
+            .map_err(|_| invalid(field, key))?;
+    }
+    Ok(())
 }
 
 /// Whether `value` is over `max` characters.

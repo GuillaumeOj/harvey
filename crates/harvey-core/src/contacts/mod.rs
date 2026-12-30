@@ -1,12 +1,16 @@
 //! Persons, companies and their contact points (SPEC §3.1, #54).
 //!
-//! - [`ContactService`]: `service` has its person part, `company_service` its company part.
+//! - [`ContactService`]: `service` has its person part, `company_service` its company part, `affiliation_service` the
+//!   links between the two (#56).
 //! - [`PersonMentionSource`], [`CompanyMentionSource`]: the current label of a mentioned person or company.
 //! - `points`: the contact-point rules, written on an owner so that both use them; `shared`: the rest they share.
 //!
 //! This is personal data: no `Debug` prints a value of a record or a search, and errors and logs carry ids, field names
 //! and keys only (NFR-02).
 
+mod affiliation;
+mod affiliation_service;
+mod affiliation_types;
 mod company;
 mod company_service;
 mod company_types;
@@ -17,6 +21,9 @@ mod service;
 mod shared;
 mod types;
 
+pub use affiliation_types::{
+    Affiliation, AffiliationCreate, AffiliationParty, AffiliationPatch, AffiliationRole,
+};
 pub use company_types::{
     Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch, CompanyRow, CompanySort,
 };
@@ -33,3 +40,5 @@ pub const PERSON: &str = "person";
 pub const COMPANY: &str = "company";
 /// The `change_log.entity` of a contact point.
 pub const CONTACT_POINT: &str = "contact_point";
+/// The `change_log.entity` of an affiliation.
+pub const PERSON_COMPANY: &str = "person_company";

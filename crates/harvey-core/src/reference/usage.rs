@@ -14,10 +14,14 @@ pub struct RefUsage {
     pub list: RefList,
 }
 
-/// Every referencing column. Empty until the feature issues add their columns (matters, invoices, …): each one that
-/// adds a `ref_value` foreign key appends its column here, or `in_use` and the delete rule ignore it (the foreign key
-/// still refuses the delete, as a `validation.reference_missing` error rather than `ref.in_use`).
-pub const REF_USAGES: &[RefUsage] = &[];
+/// Every referencing column: each feature that adds a `ref_value` foreign key appends its column here, or `in_use`
+/// and the delete rule ignore it (the foreign key still refuses the delete, as a `validation.reference_missing` error
+/// rather than `ref.in_use`). `tests/schema_registries.rs` fails on a foreign key that is missing here.
+pub const REF_USAGES: &[RefUsage] = &[RefUsage {
+    table: "person_company",
+    column: "role_id",
+    list: RefList::AffiliationRole,
+}];
 
 /// The `(table, column)` pairs of `usages` that point into `list`.
 pub(super) fn columns_of(usages: &[RefUsage], list: RefList) -> Vec<(&'static str, &'static str)> {

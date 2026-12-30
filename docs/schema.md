@@ -193,12 +193,15 @@ END;
 - A value of another list (or an id that is no value) is refused with `RAISE(ABORT, 'ref.wrong_list')`. `DbError`
   keeps a trigger's message only when it is a dotted lowercase key (`^[a-z_]+(\.[a-z_]+)+$`); `CoreError` maps it to
   `Validation { field: "trigger", key: "ref.wrong_list" }`. A service that checks first uses
-  `reference::ensure_in_list`, which gives `Validation { field: "ref_value", key: "ref.wrong_list" }`.
+  `reference::ensure_in_list`, which gives `Validation { field: "ref_value", key: "ref.wrong_list" }`. When the user
+  chooses the value, it uses `reference::in_tx::ensure_selectable` instead: it names the field, and also refuses a
+  deactivated value that is new or changed (`ref.inactive`).
 - `ON DELETE RESTRICT` keeps a referenced value. SQLite reports that violation as a trigger failure (1811);
   `DbError` maps it back to the foreign-key code (787), so it reaches the services as
   `Validation { field: "foreign_key", key: "validation.reference_missing" }`.
 - Register the column in `harvey_core::reference::REF_USAGES` (`RefUsage { table, column, list }`): `in_use` and the
-  delete rule (`Conflict { key: "ref.in_use" }`) only see registered columns.
+  delete rule (`Conflict { key: "ref.in_use" }`) only see registered columns. `tests/schema_registries.rs` fails on a
+  foreign key that is missing.
 - Tested on the test-only `ref_holder` table (`crates/harvey-core/tests/common/mod.rs`).
 
 ### `firm_profile`
@@ -288,6 +291,26 @@ Index: `ix_company_search_name_id`. No unique index: duplicates are #60.
 `ck_contact_point_shape` ties the address columns and `value` to `kind`. Indexes:
 `ux_contact_point_person_id_kind` and `ux_contact_point_company_id_kind` (one primary per owner and kind),
 `ix_contact_point_person_id_position`, `ix_contact_point_company_id_position`, `ix_contact_point_kind_value_key`.
+
+### `person_company`
+
+The affiliations of persons with companies (SPEC §7.2 and « Rattachement », #56), from `0005_person_company.sql` and
+`0006_person_company_triggers.sql`. The rules (role, periods and their overlap, primary contact, `active`, hard delete)
+live in `harvey_core::contacts`; the SQL in `harvey_db::repos::person_company`. A link is deleted, never archived:
+there is no `archived_at`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key, UUIDv7. |
+| `person_id`, `company_id` | `TEXT NOT NULL` | Foreign keys, `ON DELETE RESTRICT`. They never change. |
+| `role_id` | `TEXT NOT NULL` | A value of `affiliation_role`: foreign key `ON DELETE RESTRICT` and the two `ref.wrong_list` triggers. |
+| `start_date`, `end_date` | `TEXT NULL` | `YYYY-MM-DD` shape (`ck_person_company_start_date` / `_end_date`); `ck_person_company_end_date_order`: `end_date >= start_date`. Both days are included; a missing date is open-ended. |
+| `is_primary_contact` | `INTEGER NOT NULL` | `0` or `1`. |
+| audit columns | | As above. |
+
+Indexes: `ix_person_company_person_id`, `ix_person_company_company_id`, `ix_person_company_role_id` and
+`ux_person_company_company_id` (partial: one primary contact per company). `active` is computed at read time, never
+stored. No constraint covers the overlap of periods: the service checks it, inside a `BEGIN IMMEDIATE` transaction.
 
 ## Writing a migration
 

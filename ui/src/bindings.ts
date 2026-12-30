@@ -170,6 +170,12 @@ export const commands = {
 	backupList: (options?: InvokeOptions) => typedError<BackupFile[], AppError>(__TAURI_INVOKE("backup_list", undefined, options)),
 	/**  Lets the user choose the backup folder in the native panel. A refused folder keeps the previous one. */
 	backupPickFolder: (options?: InvokeOptions) => typedError<BackupFolderChoice, AppError>(__TAURI_INVOKE("backup_pick_folder", undefined, options)),
+	/**  Links a person to a company. */
+	affiliationCreate: (input: AffiliationCreate_Deserialize, options?: InvokeOptions) => typedError<Affiliation_Serialize, AppError>(__TAURI_INVOKE("affiliation_create", { input }, options)),
+	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the affiliation. */
+	affiliationUpdate: (id: string, patch: AffiliationPatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<Affiliation_Serialize, AppError>(__TAURI_INVOKE("affiliation_update", { id, patch, expectedUpdatedAt }, options)),
+	/**  Removes the affiliation `id`. */
+	affiliationDelete: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("affiliation_delete", { id }, options)),
 };
 
 /** Events */
@@ -196,6 +202,116 @@ export type AboutInfo = {
 	schema_version: number,
 	/**  Whether FileVault protects the disk (#46). */
 	filevault: FileVaultStatus,
+};
+
+/**  A link between a person and a company, the same seen from either side. `Debug` shows the id only. */
+export type Affiliation = Affiliation_Serialize | Affiliation_Deserialize;
+
+/**  A new affiliation. `Debug` shows no field. */
+export type AffiliationCreate = AffiliationCreate_Serialize | AffiliationCreate_Deserialize;
+
+/**  A new affiliation. `Debug` shows no field. */
+export type AffiliationCreate_Deserialize = {
+	person_id: string,
+	company_id: string,
+	role_id: string,
+	/**  `YYYY-MM-DD`. */
+	start_date?: string | null,
+	/**  `YYYY-MM-DD`. */
+	end_date?: string | null,
+	is_primary_contact?: boolean,
+};
+
+/**  A new affiliation. `Debug` shows no field. */
+export type AffiliationCreate_Serialize = {
+	person_id: string,
+	company_id: string,
+	role_id: string,
+	/**  `YYYY-MM-DD`. */
+	start_date: string | null,
+	/**  `YYYY-MM-DD`. */
+	end_date: string | null,
+	is_primary_contact: boolean,
+};
+
+/**  One side of an affiliation. `Debug` shows the id only. */
+export type AffiliationParty = {
+	id: string,
+	display_name: string,
+	archived: boolean,
+};
+
+/**
+ *  A change to an affiliation, whose person and company never change. `None` leaves a field as it is, `Some("")`
+ *  clears a date. `Debug` shows no field.
+ */
+export type AffiliationPatch = AffiliationPatch_Serialize | AffiliationPatch_Deserialize;
+
+/**
+ *  A change to an affiliation, whose person and company never change. `None` leaves a field as it is, `Some("")`
+ *  clears a date. `Debug` shows no field.
+ */
+export type AffiliationPatch_Deserialize = {
+	role_id?: string | null,
+	start_date?: string | null,
+	end_date?: string | null,
+	is_primary_contact?: boolean | null,
+};
+
+/**
+ *  A change to an affiliation, whose person and company never change. `None` leaves a field as it is, `Some("")`
+ *  clears a date. `Debug` shows no field.
+ */
+export type AffiliationPatch_Serialize = {
+	role_id: string | null,
+	start_date: string | null,
+	end_date: string | null,
+	is_primary_contact: boolean | null,
+};
+
+/**  The role of an affiliation, a value of the `affiliation_role` list. `Debug` shows the id only. */
+export type AffiliationRole = {
+	id: string,
+	label: string,
+	color: RefColor,
+	/**  `false`: deactivated, kept here but not offered in pickers. */
+	active: boolean,
+};
+
+/**  A link between a person and a company, the same seen from either side. `Debug` shows the id only. */
+export type Affiliation_Deserialize = {
+	id: string,
+	/**  Named « Prénom Nom ». */
+	person: AffiliationParty,
+	company: AffiliationParty,
+	role: AffiliationRole,
+	start_date?: string | null,
+	/**  The last day, included. */
+	end_date?: string | null,
+	/**  No `end_date`, or one that is not before today. */
+	active: boolean,
+	is_primary_contact: boolean,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**  A link between a person and a company, the same seen from either side. `Debug` shows the id only. */
+export type Affiliation_Serialize = {
+	id: string,
+	/**  Named « Prénom Nom ». */
+	person: AffiliationParty,
+	company: AffiliationParty,
+	role: AffiliationRole,
+	start_date: string | null,
+	/**  The last day, included. */
+	end_date: string | null,
+	/**  No `end_date`, or one that is not before today. */
+	active: boolean,
+	is_primary_contact: boolean,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
 };
 
 /**  Every command error. Tagged on `kind`; `field`, `key` and `resource` are identifiers, never user values. */
@@ -418,7 +534,7 @@ export type CivilityPatch =
 "none";
 
 /**
- *  A company with its contact points, by position. `Debug` shows the id only.
+ *  A company with its contact points, by position, and its affiliations. `Debug` shows the id only.
  * 
  *  The registered address is the first point of kind `address` labelled « Siège social ».
  */
@@ -559,6 +675,8 @@ export type CompanyRow_Deserialize = {
 	email?: string | null,
 	/**  The primary phone, else the first one. */
 	phone?: string | null,
+	/**  The distinct names (« Prénom Nom ») of the persons of its active affiliations, by last name. */
+	persons: string[],
 	archived_at?: string | null,
 	created_at: string,
 	updated_at: string,
@@ -576,6 +694,8 @@ export type CompanyRow_Serialize = {
 	email: string | null,
 	/**  The primary phone, else the first one. */
 	phone: string | null,
+	/**  The distinct names (« Prénom Nom ») of the persons of its active affiliations, by last name. */
+	persons: string[],
 	archived_at: string | null,
 	created_at: string,
 	updated_at: string,
@@ -591,7 +711,7 @@ export type CompanySort =
 "updated";
 
 /**
- *  A company with its contact points, by position. `Debug` shows the id only.
+ *  A company with its contact points, by position, and its affiliations. `Debug` shows the id only.
  * 
  *  The registered address is the first point of kind `address` labelled « Siège social ».
  */
@@ -611,6 +731,8 @@ export type Company_Deserialize = {
 	/**  `None` when empty. */
 	notes?: RichTextDocument | null,
 	contact_points: ContactPoint_Deserialize[],
+	/**  The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them. */
+	affiliations: Affiliation_Deserialize[],
 	archived_at?: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -618,7 +740,7 @@ export type Company_Deserialize = {
 };
 
 /**
- *  A company with its contact points, by position. `Debug` shows the id only.
+ *  A company with its contact points, by position, and its affiliations. `Debug` shows the id only.
  * 
  *  The registered address is the first point of kind `address` labelled « Siège social ».
  */
@@ -638,6 +760,8 @@ export type Company_Serialize = {
 	/**  `None` when empty. */
 	notes: RichTextDocument | null,
 	contact_points: ContactPoint_Serialize[],
+	/**  The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them. */
+	affiliations: Affiliation_Serialize[],
 	archived_at: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -1162,7 +1286,7 @@ export type OnboardingStepInfo_Serialize = {
 	needs_attention: boolean,
 };
 
-/**  A person with their contact points, by position. `Debug` shows the id only. */
+/**  A person with their contact points, by position, and their affiliations. `Debug` shows the id only. */
 export type Person = Person_Serialize | Person_Deserialize;
 
 /**  A new person. `Debug` shows no field. */
@@ -1301,6 +1425,8 @@ export type PersonRow_Deserialize = {
 	email?: string | null,
 	/**  The primary phone, else the first one. */
 	phone?: string | null,
+	/**  The distinct names of the companies of their active affiliations, by name. */
+	companies: string[],
 	archived_at?: string | null,
 	created_at: string,
 	updated_at: string,
@@ -1317,6 +1443,8 @@ export type PersonRow_Serialize = {
 	email: string | null,
 	/**  The primary phone, else the first one. */
 	phone: string | null,
+	/**  The distinct names of the companies of their active affiliations, by name. */
+	companies: string[],
 	archived_at: string | null,
 	created_at: string,
 	updated_at: string,
@@ -1331,7 +1459,7 @@ export type PersonSort =
 /**  Last change. */
 "updated";
 
-/**  A person with their contact points, by position. `Debug` shows the id only. */
+/**  A person with their contact points, by position, and their affiliations. `Debug` shows the id only. */
 export type Person_Deserialize = {
 	id: string,
 	civility?: Civility | null,
@@ -1344,13 +1472,15 @@ export type Person_Deserialize = {
 	/**  `None` when empty. */
 	notes?: RichTextDocument | null,
 	contact_points: ContactPoint_Deserialize[],
+	/**  The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them. */
+	affiliations: Affiliation_Deserialize[],
 	archived_at?: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
 	updated_at: string,
 };
 
-/**  A person with their contact points, by position. `Debug` shows the id only. */
+/**  A person with their contact points, by position, and their affiliations. `Debug` shows the id only. */
 export type Person_Serialize = {
 	id: string,
 	civility: Civility | null,
@@ -1363,6 +1493,8 @@ export type Person_Serialize = {
 	/**  `None` when empty. */
 	notes: RichTextDocument | null,
 	contact_points: ContactPoint_Serialize[],
+	/**  The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them. */
+	affiliations: Affiliation_Serialize[],
 	archived_at: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */

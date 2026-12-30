@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-affiliation-create"
+description = "Enables the affiliation_create command without any pre-configured scope."
+commands.allow = ["affiliation_create"]
+
+[[permission]]
+identifier = "deny-affiliation-create"
+description = "Denies the affiliation_create command without any pre-configured scope."
+commands.deny = ["affiliation_create"]

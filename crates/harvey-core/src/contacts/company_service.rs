@@ -4,6 +4,8 @@ use harvey_db::repos::company::{self as repo, CompanyQuery, MIN_IDENTIFIER_DIGIT
 use harvey_db::repos::contact_point::{self as point_repo, Owner};
 use sqlx::SqliteConnection;
 
+use super::affiliation::{affiliations_of, person_names};
+use super::affiliation_service::redact_affiliations;
 use super::company::{merged, row_json};
 use super::company_types::{Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch};
 use super::service::ContactService;
@@ -14,7 +16,7 @@ use crate::fold::phone_query;
 use crate::identifiers::compact;
 use crate::linked_data::{delete_refused, finish_hard_delete, prepare_hard_delete};
 use crate::richtext::{MentionEntity, MentionTarget};
-use crate::{Action, Change, CoreError, Id, UtcInstant, WriteTx, ensure_version};
+use crate::{Action, Change, CoreError, Id, LocalDate, UtcInstant, WriteTx, ensure_version};
 
 const NOT_FOUND: CoreError = CoreError::NotFound { entity: COMPANY };
 
@@ -49,8 +51,16 @@ impl ContactService {
             offset: filter.offset,
             limit: filter.limit,
         };
+        let today = self.ctx.clock().today();
         self.ctx
-            .read(|c| Box::pin(async move { repo::list(c, query).await?.try_into() }))
+            .read(|c| {
+                Box::pin(async move {
+                    let page = repo::list(c, query).await?;
+                    let ids: Vec<Id> = page.rows.iter().map(|row| row.id).collect();
+                    let persons = person_names(c, &ids, today).await?;
+                    CompanyPage::from_rows(page, persons)
+                })
+            })
             .await
     }
 
@@ -60,7 +70,8 @@ impl ContactService {
     ///
     /// `NotFound { entity: "company" }`; a database error.
     pub async fn company_get(&self, id: Id) -> Result<Company, CoreError> {
-        self.ctx.read(|c| Box::pin(load(c, id))).await
+        let today = self.ctx.clock().today();
+        self.ctx.read(|c| Box::pin(load(c, id, today))).await
     }
 
     /// Adds a company and its contact points.
@@ -72,6 +83,7 @@ impl ContactService {
     pub async fn company_create(&self, input: CompanyCreate) -> Result<Company, CoreError> {
         let patch = &CompanyPatch::from(input);
         let notes = &parse_notes(patch.notes.as_ref());
+        let today = self.ctx.clock().today();
         self.ctx
             .write(|tx| {
                 Box::pin(async move {
@@ -85,7 +97,7 @@ impl ContactService {
                     )
                     .await?;
                     points.apply(tx).await?;
-                    with_points(tx.conn(), row).await
+                    complete(tx.conn(), row, today).await
                 })
             })
             .await
@@ -107,6 +119,7 @@ impl ContactService {
         expected_updated_at: UtcInstant,
     ) -> Result<Company, CoreError> {
         let notes = &parse_notes(patch.notes.as_ref());
+        let today = self.ctx.clock().today();
         let done = self
             .ctx
             .write(|tx| {
@@ -123,7 +136,7 @@ impl ContactService {
                     if let Some(points) = points {
                         points.apply(tx).await?;
                     }
-                    with_points(tx.conn(), row).await
+                    complete(tx.conn(), row, today).await
                 })
             })
             .await;
@@ -149,7 +162,7 @@ impl ContactService {
     }
 
     /// Hard-deletes the company `id` (FR-08): the company and its points go, mentions of it read « élément
-    /// supprimé », and no `change_log` diff of the company or of any point it ever had keeps a value.
+    /// supprimé », and no `change_log` diff of the company or of any point or affiliation it ever had keeps a value.
     ///
     /// # Errors
     ///
@@ -169,6 +182,7 @@ impl ContactService {
                     };
                     prepare_hard_delete(tx, target, links, HAS_LINKED_DATA).await?;
                     points::hard_delete(tx, Owner::Company(id), HAS_LINKED_DATA).await?;
+                    redact_affiliations(tx, Owner::Company(id)).await?;
                     repo::delete(tx.conn(), id)
                         .await
                         .map_err(|e| delete_refused(e, HAS_LINKED_DATA))?;
@@ -179,6 +193,7 @@ impl ContactService {
     }
 
     async fn set_company_archived(&self, id: Id, archived: bool) -> Result<Company, CoreError> {
+        let today = self.ctx.clock().today();
         let done = self
             .ctx
             .write(|tx| {
@@ -195,7 +210,7 @@ impl ContactService {
                         Action::RESTORE
                     };
                     let row = save(tx, &before, after, action).await?;
-                    with_points(tx.conn(), row).await
+                    complete(tx.conn(), row, today).await
                 })
             })
             .await;
@@ -215,19 +230,22 @@ impl ContactService {
     }
 }
 
-/// The company `id` with its points.
-async fn load(conn: &mut SqliteConnection, id: Id) -> Result<Company, CoreError> {
+/// The company `id`, as [`complete`] returns it.
+async fn load(conn: &mut SqliteConnection, id: Id, today: LocalDate) -> Result<Company, CoreError> {
     let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
-    with_points(conn, row).await
+    complete(conn, row, today).await
 }
 
-/// The company of `row` with its points.
-async fn with_points(
+/// The company of `row` with its points and its affiliations, active or not on `today`.
+async fn complete(
     conn: &mut SqliteConnection,
     row: repo::CompanyRow,
+    today: LocalDate,
 ) -> Result<Company, CoreError> {
-    let points = point_repo::list(conn, Owner::Company(row.id)).await?;
-    Company::from_rows(row, points)
+    let owner = Owner::Company(row.id);
+    let points = point_repo::list(conn, owner).await?;
+    let affiliations = affiliations_of(conn, owner, today).await?;
+    Company::from_rows(row, points, affiliations)
 }
 
 /// Writes `after` over `before` (stamping `updated_at` / `updated_by`) and records the change as `action`. Returns the

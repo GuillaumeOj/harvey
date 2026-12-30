@@ -64,6 +64,16 @@ pub async fn ctx_with(
     (tmp, clock, ctx)
 }
 
+/// The value of `list` labelled `label`.
+pub async fn ref_value(svc: &ReferenceService, list: RefList, label: &str) -> RefValue {
+    svc.list(list)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|v| v.label == label)
+        .unwrap_or_else(|| panic!("{list} has no {label}"))
+}
+
 pub struct Fixture {
     _tmp: tempfile::TempDir,
     pub clock: FakeClock,
@@ -93,13 +103,7 @@ impl Fixture {
 
     /// The value of `list` labelled `label`.
     pub async fn value(&self, list: RefList, label: &str) -> RefValue {
-        self.svc
-            .list(list)
-            .await
-            .unwrap()
-            .into_iter()
-            .find(|v| v.label == label)
-            .unwrap_or_else(|| panic!("{list} has no {label}"))
+        ref_value(&self.svc, list, label).await
     }
 
     pub async fn id(&self, list: RefList, label: &str) -> Id {

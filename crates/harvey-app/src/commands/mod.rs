@@ -1,6 +1,7 @@
 //! Typed IPC. Commands are thin adapters (§6.4), named `<domain>_<verb>`, return `Result<T, AppError>`, and take ids
 //! or opaque tokens, never filesystem paths (§6.10). Bindings: `cargo test -p harvey-app export_bindings`.
 
+mod affiliation;
 mod alias;
 mod app;
 mod backup;
@@ -106,7 +107,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 backup_folder::backup_status,
                 backup_folder::backup_now,
                 backup_folder::backup_list,
-                backup_folder::backup_pick_folder
+                backup_folder::backup_pick_folder,
+                affiliation::affiliation_create,
+                affiliation::affiliation_update,
+                affiliation::affiliation_delete
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -332,6 +336,23 @@ mod tests {
             "export type CompanyPage = ",
             "export type CompanyRow = ",
             "export type CompanySort = ",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_affiliation_commands_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "affiliationCreate: ",
+            "affiliationUpdate: ",
+            "affiliationDelete: ",
+            "export type Affiliation = ",
+            "export type AffiliationParty = ",
+            "export type AffiliationRole = ",
+            "export type AffiliationCreate = ",
+            "export type AffiliationPatch = ",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

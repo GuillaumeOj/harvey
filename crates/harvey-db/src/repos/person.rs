@@ -236,6 +236,18 @@ pub struct PersonName {
 
 redacted_debug!(PersonName { id });
 
+impl PersonName {
+    /// The name of `id`, from a row that has its archived instant in the column `archived_at`.
+    pub(super) fn from_row(row: &SqliteRow, id: Id, archived_at: &str) -> Result<Self, DbError> {
+        Ok(Self {
+            id,
+            first_name: row.try_get("first_name")?,
+            last_name: row.try_get("last_name")?,
+            archived_at: row.try_get(archived_at)?,
+        })
+    }
+}
+
 /// The names of the persons among `ids` that exist, in no order.
 ///
 /// # Errors
@@ -257,14 +269,7 @@ pub async fn names(conn: &mut SqliteConnection, ids: &[Id]) -> Result<Vec<Person
         .fetch_all(conn)
         .await?
         .iter()
-        .map(|row| {
-            Ok(PersonName {
-                id: row.try_get("id")?,
-                first_name: row.try_get("first_name")?,
-                last_name: row.try_get("last_name")?,
-                archived_at: row.try_get("archived_at")?,
-            })
-        })
+        .map(|row| PersonName::from_row(row, row.try_get("id")?, "archived_at"))
         .collect()
 }
 

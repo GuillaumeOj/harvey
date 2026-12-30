@@ -51,17 +51,6 @@ async fn add_company(c: &mut SqliteConnection) -> Id {
     row.id
 }
 
-fn code(result: Result<impl std::fmt::Debug, DbError>) -> i32 {
-    match result {
-        Err(DbError::Sqlite { code, .. }) => code,
-        other => panic!("not refused: {other:?}"),
-    }
-}
-
-const CHECK: i32 = 275;
-const FOREIGN_KEY: i32 = 787;
-const UNIQUE: i32 = 2067;
-
 #[tokio::test]
 async fn upgrades_from_schema_v3() {
     let tmp = tempfile::tempdir().unwrap();
@@ -642,19 +631,8 @@ async fn logged_ids_finds_removed_points_until_they_are_redacted() {
     ] {
         let side =
             |s: Option<(&str, Id)>| s.map(|(column, id)| format!("{{\"{column}\":\"{id}\"}}"));
-        sqlx::query(
-            "INSERT INTO change_log (entity, entity_id, action, source, user_id, at, before_json, after_json) \
-             VALUES ('contact_point', ?, ?, 'app', ?, ?, ?, ?)",
-        )
-        .bind(id)
-        .bind(action)
-        .bind(SEEDED_USER_ID)
-        .bind(T0)
-        .bind(side(before))
-        .bind(side(after))
-        .execute(&mut c)
-        .await
-        .unwrap();
+        let (before, after) = (side(before), side(after));
+        log_row(&mut c, "contact_point", id, action, before, after).await;
     }
     let mut want = vec![created, deleted];
     want.sort();
