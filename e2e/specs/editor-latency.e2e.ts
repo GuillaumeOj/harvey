@@ -68,8 +68,9 @@ declare global {
   }
 }
 
-/** Send keys may move the caret (to the end, as W3C does for an unfocused editable): it must stay mid-document. */
-const caretStayedInMiddle = (ratio: number) => ratio > 0.3 && ratio < 0.7;
+/** Send keys may move the caret (to the end, as W3C does for an unfocused editable): it must stay at `position`. */
+const caretStayedAt = (position: Position, ratio: number) =>
+  position === "middle" ? ratio > 0.3 && ratio < 0.7 : ratio > 0.9;
 
 function machineModel(): string | null {
   try {
@@ -116,11 +117,15 @@ async function insertProgrammatically(text: string): Promise<void> {
  * Types TEXT at `position` with the chosen method. `programmatic` is the fallback of spec decision 9: the spike's
  * programmatic insertion, one timed ProseMirror insertion per character.
  */
-async function typeAt(position: Position, method: InputMethod, spellcheck: boolean): Promise<PositionReport> {
+async function typeAt(
+  position: Position,
+  method: InputMethod,
+  spellcheck: boolean,
+): Promise<{ report: PositionReport; caret: number }> {
   await startAt(position, spellcheck);
   if (method === "webdriver-keys") await sendKeys(TEXT);
   else await insertProgrammatically(TEXT);
-  return (await finish()).report;
+  return finish();
 }
 
 /**
@@ -131,7 +136,7 @@ async function probeKeys(): Promise<InputMethod> {
   await startAt("middle", true);
   await sendKeys(PROBE);
   const { report, caret } = await finish();
-  const real = report.samples >= PROBE.length - 1 && caretStayedInMiddle(caret);
+  const real = report.samples >= PROBE.length - 1 && caretStayedAt("middle", caret);
   if (!real)
     console.warn(
       `[editor-latency] WebDriver keys: ${report.samples} samples of ${PROBE.length}, caret at ${caret.toFixed(2)} of the document: programmatic fallback`,
@@ -219,17 +224,19 @@ describe("editor latency (50-page note, focus mode)", () => {
   for (const position of ["middle", "end"] as const) {
     it(`budget, spell check off: types 200 characters at the ${position} with paint p95 under ${BUDGET_MS} ms × ${FACTOR}`, async function () {
       this.timeout(TYPING_TIMEOUT_MS);
-      const report = await typeAt(position, method, false);
+      const { report, caret } = await typeAt(position, method, false);
       positions[position] = report;
       inputs[position] = method;
+      expect(caretStayedAt(position, caret)).toBe(true);
       expect(report.samples).toBeGreaterThanOrEqual(SAMPLES * 0.9);
       expect(report.paint.p95).toBeLessThan(BUDGET_MS * FACTOR);
     });
 
     it(`reported only, spell check on as in the app: types 200 characters at the ${position}`, async function () {
       this.timeout(TYPING_TIMEOUT_MS);
-      const report = await typeAt(position, method, true);
+      const { report, caret } = await typeAt(position, method, true);
       withSpellcheck[position] = report;
+      expect(caretStayedAt(position, caret)).toBe(true);
       expect(report.samples).toBeGreaterThanOrEqual(SAMPLES * 0.9);
     });
   }
