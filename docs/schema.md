@@ -289,6 +289,26 @@ Index: `ix_company_search_name_id`. No unique index: duplicates are #60.
 `ux_contact_point_person_id_kind` and `ux_contact_point_company_id_kind` (one primary per owner and kind),
 `ix_contact_point_person_id_position`, `ix_contact_point_company_id_position`, `ix_contact_point_kind_value_key`.
 
+### `person_company`
+
+The affiliations of persons with companies (SPEC §7.2 and « Rattachement », #56), from `0005_person_company.sql` and
+`0006_person_company_triggers.sql`. The rules (role, periods and their overlap, primary contact, `active`, hard delete)
+live in `harvey_core::contacts`; the SQL in `harvey_db::repos::person_company`. A link is deleted, never archived:
+there is no `archived_at`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key, UUIDv7. |
+| `person_id`, `company_id` | `TEXT NOT NULL` | Foreign keys, `ON DELETE RESTRICT`. They never change. |
+| `role_id` | `TEXT NOT NULL` | A value of `affiliation_role`: foreign key `ON DELETE RESTRICT` and the two `ref.wrong_list` triggers. |
+| `start_date`, `end_date` | `TEXT NULL` | `YYYY-MM-DD` shape (`ck_person_company_start_date` / `_end_date`); `ck_person_company_end_date_order`: `end_date >= start_date`. Both days are included; a missing date is open-ended. |
+| `is_primary_contact` | `INTEGER NOT NULL` | `0` or `1`. |
+| audit columns | | As above. |
+
+Indexes: `ix_person_company_person_id`, `ix_person_company_company_id` and `ux_person_company_company_id` (partial: one
+primary contact per company). `active` is computed at read time, never stored. No constraint covers the overlap of
+periods: the service checks it, inside a `BEGIN IMMEDIATE` transaction.
+
 ## Writing a migration
 
 **Never edit a released migration; add a new one.**

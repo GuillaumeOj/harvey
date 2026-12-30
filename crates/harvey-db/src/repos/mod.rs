@@ -20,6 +20,7 @@ pub mod contact_point;
 pub mod firm_profile;
 mod list_query;
 pub mod person;
+pub mod person_company;
 pub mod ref_value;
 pub mod references;
 pub mod rich_text;

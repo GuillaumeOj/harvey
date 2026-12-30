@@ -14,7 +14,7 @@ const COLUMNS: &str = "id, person_id, company_id, kind, label, value, value_key,
                        postal_code, city, country, is_primary, position, created_at, updated_at, created_by, \
                        updated_by";
 
-/// Who a contact point belongs to.
+/// Who a contact point belongs to; also a side of the links of `person_company`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owner {
     Person(Id),
@@ -23,7 +23,7 @@ pub enum Owner {
 
 impl Owner {
     /// The foreign-key column and the owner's id.
-    const fn column(self) -> (&'static str, Id) {
+    pub(super) const fn column(self) -> (&'static str, Id) {
         match self {
             Self::Person(id) => ("person_id", id),
             Self::Company(id) => ("company_id", id),
