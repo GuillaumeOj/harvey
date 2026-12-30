@@ -97,6 +97,8 @@ struct Inner {
     parts: RestoreParts,
     state: Mutex<State>,
     committing: watch::Sender<bool>,
+    /// How many [`Preparing`] there are.
+    preparing: watch::Sender<usize>,
 }
 
 #[derive(Default)]
@@ -173,6 +175,22 @@ impl Drop for Run {
     }
 }
 
+/// Held by a prepare and by the task that has its plaintext in hand, which a cancel leaves behind for a moment.
+struct Preparing(Arc<Inner>);
+
+impl Preparing {
+    fn new(inner: &Arc<Inner>) -> Self {
+        inner.preparing.send_modify(|n| *n += 1);
+        Self(Arc::clone(inner))
+    }
+}
+
+impl Drop for Preparing {
+    fn drop(&mut self) {
+        self.0.preparing.send_modify(|n| *n -= 1);
+    }
+}
+
 impl RestoreService {
     /// Nothing is read or written until the first call.
     #[must_use]
@@ -185,6 +203,7 @@ impl RestoreService {
             parts,
             state: Mutex::default(),
             committing: watch::Sender::new(false),
+            preparing: watch::Sender::new(0),
         }))
     }
 
@@ -221,6 +240,8 @@ impl RestoreService {
         actor.require_app(RESOURCE)?;
         let cancel = Arc::new(Cancel::default());
         let _run = self.0.start(Running::Prepare(Arc::clone(&cancel)))?;
+        // Dropped after everything below that holds a copy.
+        let _preparing = Preparing::new(&self.0);
         // The threads must stop too when the caller goes away.
         let _stop = StopOnDrop(cancel.stop.clone());
         let old = self.0.state().prepared.take();
@@ -348,6 +369,13 @@ impl RestoreService {
             .subscribe()
             .wait_for(|running| !running)
             .await;
+    }
+
+    /// Returns once no prepare runs and the plaintext of a cancelled one is deleted. [`cancel`](Self::cancel) does not
+    /// wait for that: a quit does, or the process would end before the threads delete it.
+    pub async fn wait_for_prepare(&self) {
+        // The sender is in `self`: it cannot be gone.
+        let _ = self.0.preparing.subscribe().wait_for(|n| *n == 0).await;
     }
 }
 

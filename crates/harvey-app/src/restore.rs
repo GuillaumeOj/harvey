@@ -3,6 +3,7 @@
 
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 
 use harvey_core::Actor;
 use harvey_core::backup::BackupService;
@@ -113,8 +114,12 @@ impl RestoreHost for AppHost {
     }
 }
 
+/// How long a quit waits for a cancelled prepare to delete its plaintext. It takes milliseconds, unless a Keychain prompt
+/// is open (there is no plaintext yet) or the disk does not answer. Past that, the next start deletes what is left.
+const PREPARE_LIMIT: Duration = Duration::from_secs(2);
+
 /// A quit waits for a running commit, for as long as the on-quit budget lets it: past that, a killed commit is a crash,
-/// which the next start recovers from. What is only prepared is deleted, since it is not encrypted.
+/// which the next start recovers from. What is prepared, or being prepared, is deleted, since it is not encrypted.
 pub(crate) fn register_quit_hook(hooks: &OnQuitHooks, restore: &RestoreService) {
     let restore = restore.clone();
     hooks.register("restore", BUDGET, move || {
@@ -122,6 +127,10 @@ pub(crate) fn register_quit_hook(hooks: &OnQuitHooks, restore: &RestoreService) 
         async move {
             if let Err(error) = restore.cancel(Actor::app()).await {
                 tracing::warn!(%error, "restore not cancelled");
+            }
+            let deleted = tokio::time::timeout(PREPARE_LIMIT, restore.wait_for_prepare());
+            if deleted.await.is_err() {
+                tracing::warn!("a cancelled prepare is still running at the quit");
             }
             restore.wait_for_commit().await;
         }

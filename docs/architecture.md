@@ -425,7 +425,8 @@ editors (2 s at most), then the on-quit hooks run, then the process ends. The en
 - **On-quit hooks** (`src/on_quit.rs`): `app.state::<OnQuitHooks>().register(name, timeout, hook)`. They run in
   registration order, 10 s for all of them together; a timeout or a panic is logged by name and the next one runs. The
   module doc has the rules for a hook, above all: leave nothing half-written if the process ends. Two are registered:
-  `backup`, 8 s (#63), and `restore`, which waits for a running commit and deletes a prepared copy.
+  `backup`, 8 s (#63), and `restore`, which waits for a running commit, stops a running prepare and deletes its
+  plaintext.
 - What needs a real Mac is in the [manual checklist](manual-checklist.md).
 
 ### Recovery key commands

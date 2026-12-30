@@ -553,6 +553,37 @@ async fn a_running_prepare_is_cancelled_in_any_phase() {
     }
 }
 
+/// What a quit relies on: `cancel` returns before the thread that has the plaintext lets go of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancelled_prepare_can_be_waited_for_until_its_plaintext_is_gone() {
+    for phase in [RestorePhase::Check, RestorePhase::Migrate] {
+        let env = Env::new().await;
+        env.svc.wait_for_prepare().await;
+        let path = env.backup_of(1, &changes("old", 1)).await;
+        let (svc, handle) = (env.svc.clone(), Handle::current());
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let released = Mutex::new(released);
+        let result = env
+            .svc
+            .prepare(APP, env.pick(&path), move |p| {
+                if p.phase == phase {
+                    block_in_place(|| {
+                        handle.block_on(svc.cancel(APP)).unwrap();
+                        let _ = released.lock().unwrap().recv();
+                    });
+                }
+            })
+            .await;
+        assert_eq!(result.unwrap_err(), CANCELLED, "{phase:?}");
+        assert_eq!(env.fx.temp_files(), 1, "{phase:?}");
+        let early = tokio::time::timeout(Duration::from_millis(50), env.svc.wait_for_prepare());
+        assert!(early.await.is_err(), "{phase:?}");
+        release.send(()).unwrap();
+        env.svc.wait_for_prepare().await;
+        assert_eq!(env.fx.temp_files(), 0, "{phase:?}");
+    }
+}
+
 #[tokio::test]
 async fn a_dropped_prepare_leaves_nothing() {
     let cloud = FakeCloudDownload {

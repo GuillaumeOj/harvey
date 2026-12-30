@@ -12,6 +12,8 @@ use harvey_core::backup::restore::{CloudDownload, RestoreFuture};
 
 /// How often a running download is looked at.
 const PERIOD: Duration = Duration::from_millis(500);
+/// How long the error of an older attempt may still show once a new download started.
+const STALE_ERROR: Duration = Duration::from_secs(10);
 
 /// Where the content of a file is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +48,7 @@ pub trait Ubiquity: Send + Sync + 'static {
 pub struct Downloader<U> {
     system: Arc<U>,
     period: Duration,
+    stale_error: Duration,
 }
 
 impl<U: Ubiquity> Downloader<U> {
@@ -53,6 +56,7 @@ impl<U: Ubiquity> Downloader<U> {
         Self {
             system: Arc::new(system),
             period: PERIOD,
+            stale_error: STALE_ERROR,
         }
     }
 
@@ -77,8 +81,8 @@ impl<U: Ubiquity> CloudDownload for Downloader<U> {
         progress: &'a (dyn Fn(Option<u8>) + Send + Sync),
     ) -> RestoreFuture<'a, ()> {
         Box::pin(async move {
-            // `Failed` here is an older attempt: try again.
-            if self.ask(path, U::item).await? == Item::Local {
+            let before = self.ask(path, U::item).await?;
+            if before == Item::Local {
                 return Ok(());
             }
             progress(None);
@@ -86,11 +90,15 @@ impl<U: Ubiquity> CloudDownload for Downloader<U> {
                 tracing::warn!("iCloud refused to download a backup");
                 return Err(CoreError::Storage);
             }
+            // `Failed` before the start is an older attempt, and macOS may take a moment to forget it.
+            let mut stale = before == Item::Failed;
+            let started = tokio::time::Instant::now();
             loop {
                 tokio::time::sleep(self.period).await;
                 match self.ask(path, U::item).await? {
                     Item::Local => return Ok(()),
-                    Item::Remote => {}
+                    Item::Remote => stale = false,
+                    Item::Failed if stale && started.elapsed() < self.stale_error => {}
                     Item::Failed => {
                         tracing::warn!("iCloud could not download a backup");
                         return Err(CoreError::Storage);
@@ -259,6 +267,7 @@ mod tests {
                 started: Arc::clone(&started),
             }),
             period: Duration::from_millis(1),
+            stale_error: Duration::from_millis(500),
         };
         let seen = Mutex::new(Vec::new());
         let progress = |pct| seen.lock().unwrap().push(pct);
@@ -279,6 +288,9 @@ mod tests {
             [Remote, Remote, Remote, Local],
             // The error of an older attempt.
             [Failed, Remote, Remote, Local],
+            // It still shows after the start.
+            [Failed, Failed, Remote, Local],
+            [Failed, Failed, Failed, Local],
         ] {
             assert_eq!(run(&items, false).await, (Ok(()), 1, vec![None]));
         }
@@ -292,5 +304,11 @@ mod tests {
             run(&[Item::Remote, Item::Remote, Item::Failed], false).await,
             failed
         );
+        // The older error is gone, so this one is new; and one that stays is not an older one.
+        assert_eq!(
+            run(&[Item::Failed, Item::Remote, Item::Failed], false).await,
+            failed
+        );
+        assert_eq!(run(&[Item::Failed], false).await, failed);
     }
 }
