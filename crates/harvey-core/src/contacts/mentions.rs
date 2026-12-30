@@ -4,10 +4,11 @@ use std::collections::HashMap;
 
 use harvey_db::repos::{company, person};
 
+use super::shared::display_name;
 use crate::richtext::{MentionEntity, MentionFuture, MentionLabel, MentionSource};
 use crate::{CoreError, Ctx, Id};
 
-/// Resolves mentions of persons: the label is « Prénom Nom », the last name alone without a first name.
+/// Resolves mentions of persons: the label is their display name, « Prénom Nom ».
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PersonMentionSource;
 
@@ -28,10 +29,7 @@ impl MentionSource for PersonMentionSource {
             Ok(names
                 .into_iter()
                 .map(|name| {
-                    let label = match name.first_name {
-                        Some(first_name) => format!("{first_name} {}", name.last_name),
-                        None => name.last_name,
-                    };
+                    let label = display_name(name.first_name.as_deref(), &name.last_name);
                     let archived = name.archived_at.is_some();
                     (name.id, MentionLabel { label, archived })
                 })

@@ -3,8 +3,7 @@
 
 mod common;
 
-use common::ref_value as row;
-use common::*;
+use common::{ref_value as row, *};
 use harvey_db::id::{Id, SEEDED_USER_ID};
 use harvey_db::migrate::{MigrationOutcome, NoopHooks, run, testing};
 use harvey_db::repos::ref_value::{self as repo, RefValueRow};

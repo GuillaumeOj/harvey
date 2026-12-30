@@ -51,14 +51,13 @@ pub(super) fn merged(
     ensure_length("profession", next.profession.as_deref(), 200)?;
     ensure_length("nationality", next.nationality.as_deref(), 100)?;
     set_notes(&mut next.notes_json, &mut next.notes_text, notes)?;
-    next.search_name = search_name(&next);
+    next.search_name = search_name(&next.last_name, next.first_name.as_deref());
     Ok(next)
 }
 
-/// The folded `last_name first_name`.
-fn search_name(row: &PersonRow) -> String {
-    let first_name = row.first_name.as_deref().unwrap_or_default();
-    fold(&format!("{} {first_name}", row.last_name))
+/// The folded `last_name first_name`: what persons are searched and sorted by.
+pub(super) fn search_name(last_name: &str, first_name: Option<&str>) -> String {
+    fold(&format!("{last_name} {}", first_name.unwrap_or_default()))
 }
 
 fn ensure_length(field: &'static str, value: Option<&str>, max: usize) -> Result<(), CoreError> {

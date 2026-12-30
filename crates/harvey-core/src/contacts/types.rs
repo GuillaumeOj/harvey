@@ -7,6 +7,8 @@ use harvey_db::repos::person as repo;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use super::affiliation::NamesById;
+use super::affiliation_types::Affiliation;
 use super::shared::{contact_points, stored_notes};
 use crate::richtext::RichTextDocument;
 use crate::settings::SortDirection;
@@ -182,7 +184,7 @@ pub struct ContactPointInput {
 
 redacted_debug!(ContactPointInput, id);
 
-/// A person with their contact points, by position. `Debug` shows the id only.
+/// A person with their contact points, by position, and their affiliations. `Debug` shows the id only.
 #[derive(Clone, PartialEq, Serialize, Type)]
 #[allow(missing_docs)] // the fields are the columns of `person` (docs/schema.md)
 pub struct Person {
@@ -197,6 +199,8 @@ pub struct Person {
     /// `None` when empty.
     pub notes: Option<RichTextDocument>,
     pub contact_points: Vec<ContactPoint>,
+    /// The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them.
+    pub affiliations: Vec<Affiliation>,
     pub archived_at: Option<UtcInstant>,
     pub created_at: UtcInstant,
     /// The version to send back as `expected_updated_at`.
@@ -206,7 +210,7 @@ pub struct Person {
 redacted_debug!(Person, id);
 
 impl Person {
-    /// The person of a stored row and its points.
+    /// The person of a stored row, its points and its affiliations.
     ///
     /// # Errors
     ///
@@ -214,6 +218,7 @@ impl Person {
     pub(super) fn from_rows(
         row: repo::PersonRow,
         points: Vec<ContactPointRow>,
+        affiliations: Vec<Affiliation>,
     ) -> Result<Self, CoreError> {
         Ok(Self {
             id: row.id,
@@ -226,6 +231,7 @@ impl Person {
             profession: row.profession,
             notes: stored_notes(super::PERSON, row.id, row.notes_json.as_deref())?,
             contact_points: contact_points(points)?,
+            affiliations,
             archived_at: row.archived_at,
             created_at: row.created_at,
             updated_at: row.updated_at,
@@ -419,15 +425,24 @@ pub struct PersonPage {
     pub total: u32,
 }
 
-impl TryFrom<repo::PersonPage> for PersonPage {
-    type Error = CoreError;
-
-    fn try_from(page: repo::PersonPage) -> Result<Self, CoreError> {
+impl PersonPage {
+    /// The page of stored rows, with the names of their companies.
+    ///
+    /// # Errors
+    ///
+    /// `Internal` for a stored value the schema forbids.
+    pub(super) fn from_rows(
+        page: repo::PersonPage,
+        mut companies: NamesById,
+    ) -> Result<Self, CoreError> {
         Ok(Self {
             rows: page
                 .rows
                 .into_iter()
-                .map(PersonRow::try_from)
+                .map(|row| {
+                    let companies = companies.remove(&row.id).unwrap_or_default();
+                    PersonRow::from_row(row, companies)
+                })
                 .collect::<Result<_, _>>()?,
             total: u32::try_from(page.total).map_err(|_| CoreError::Internal)?,
         })
@@ -447,6 +462,8 @@ pub struct PersonRow {
     pub email: Option<String>,
     /// The primary phone, else the first one.
     pub phone: Option<String>,
+    /// The distinct names of the companies of their active affiliations, by name.
+    pub companies: Vec<String>,
     pub archived_at: Option<UtcInstant>,
     pub created_at: UtcInstant,
     pub updated_at: UtcInstant,
@@ -454,10 +471,8 @@ pub struct PersonRow {
 
 redacted_debug!(PersonRow, id);
 
-impl TryFrom<repo::PersonListRow> for PersonRow {
-    type Error = CoreError;
-
-    fn try_from(row: repo::PersonListRow) -> Result<Self, CoreError> {
+impl PersonRow {
+    fn from_row(row: repo::PersonListRow, companies: Vec<String>) -> Result<Self, CoreError> {
         Ok(Self {
             id: row.id,
             civility: civility(row.civility.as_deref())?,
@@ -466,6 +481,7 @@ impl TryFrom<repo::PersonListRow> for PersonRow {
             profession: row.profession,
             email: row.email,
             phone: row.phone,
+            companies,
             archived_at: row.archived_at,
             created_at: row.created_at,
             updated_at: row.updated_at,
