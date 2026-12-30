@@ -20,7 +20,6 @@ use harvey_core::{Clock, CoreError, Ctx, FakeClock, UtcInstant};
 use harvey_db::Db;
 use harvey_db::time::{SignedDuration, TimeZone};
 use restore_common::*;
-use serde_json::json;
 use tokio::sync::Semaphore;
 use tokio::time::{Instant, timeout};
 
@@ -201,11 +200,7 @@ async fn a_backup_is_not_pruned_while_a_restore_prepares_it() {
     let ctx = Ctx::new(Arc::new(db), Arc::new(env.fx.clock.clone()), APP);
     let folder = env.fx.folder("backups");
     env.runner.choose_folder(APP, &folder).await.unwrap();
-    for name in ["all_hours", "daily_days", "monthly_months"] {
-        let key = format!("backup.retention.{name}");
-        let settings = &env.fx.settings;
-        settings.update(&ctx, &key, json!(1)).await.unwrap();
-    }
+    env.fx.keep_the_least(&ctx).await;
     // Two of the same evening, then one the day after: the first one is due.
     env.runner.back_up_now(&ctx).await.unwrap();
     let id = env.runner.list(APP).await.unwrap().remove(0).id;

@@ -470,17 +470,8 @@ pub(crate) async fn shared_get_in<T: SettingValue>(
     conn: &mut SqliteConnection,
     setting: Setting<T>,
 ) -> Result<T, CoreError> {
-    debug_assert_eq!(
-        setting.scope,
-        Scope::Shared,
-        "{} is not shared",
-        setting.key
-    );
-    let stored = stored_row(conn, setting.key).await?;
-    setting.decode(&effective(
-        &setting,
-        stored.map(|(text, _)| parse_stored(&text)),
-    )?)
+    let stored = shared_stored_in(conn, &setting).await?;
+    setting.decode(&effective(&setting, stored)?)
 }
 
 /// [`shared_get_in`] for a caller that must not take the default for a stored value that is not valid.
@@ -493,16 +484,24 @@ pub(crate) async fn shared_get_valid_in<T: SettingValue>(
     conn: &mut SqliteConnection,
     setting: Setting<T>,
 ) -> Result<T, CoreError> {
+    match shared_stored_in(conn, &setting).await? {
+        Some(stored) => setting.decode(&stored),
+        None => Ok(setting.default_value()),
+    }
+}
+
+async fn shared_stored_in<T: SettingValue>(
+    conn: &mut SqliteConnection,
+    setting: &Setting<T>,
+) -> Result<Option<Value>, CoreError> {
     debug_assert_eq!(
         setting.scope,
         Scope::Shared,
         "{} is not shared",
         setting.key
     );
-    match stored_row(conn, setting.key).await? {
-        Some((text, _)) => setting.decode(&parse_stored(&text)),
-        None => Ok(setting.default_value()),
-    }
+    let row = stored_row(conn, setting.key).await?;
+    Ok(row.map(|(text, _)| parse_stored(&text)))
 }
 
 /// Writes a `Shared` setting inside an open write transaction, unless `value` is the value already in effect.

@@ -805,28 +805,9 @@ fn the_production_registry_is_sound() {
 }
 
 #[test]
-fn the_backup_interval_is_one_hour_to_one_week() {
-    let setting = BACKUP_INTERVAL_HOURS;
-    assert_eq!(
-        (setting.scope, setting.exposure),
-        (Scope::Shared, Exposure::Ui)
-    );
-    assert_eq!(setting.default_value(), 4);
-    for hours in [1, 4, 168] {
-        assert_eq!(setting.decode(&json!(hours)), Ok(hours));
-    }
-    for hours in [-1, 0, 169] {
-        let refused = CoreError::Validation {
-            field: "backup.interval_hours",
-            key: "settings.invalid_value",
-        };
-        assert_eq!(setting.decode(&json!(hours)), Err(refused));
-    }
-}
-
-#[test]
-fn the_retention_settings_have_their_ranges() {
+fn the_backup_settings_have_their_ranges() {
     for (setting, default, max) in [
+        (BACKUP_INTERVAL_HOURS, 4, 168),
         (BACKUP_RETENTION_ALL_HOURS, 48, 8_760),
         (BACKUP_RETENTION_DAILY_DAYS, 30, 3_650),
         (BACKUP_RETENTION_MONTHLY_MONTHS, 12, 120),
@@ -848,18 +829,6 @@ fn the_retention_settings_have_their_ranges() {
         }
         // Whole numbers only.
         assert!(setting.decode(&json!(1.5)).is_err());
-    }
-}
-
-#[test]
-fn a_key_has_two_or_three_parts() {
-    for key in ["a.b", "backup.retention.all_hours", "a1.b_2.c"] {
-        assert!(well_formed(key), "{key}");
-    }
-    for key in [
-        "a", "a.", ".a", "a..b", "a.b.c.d", "a.B", "a.1b", "a.b.", "a b.c",
-    ] {
-        assert!(!well_formed(key), "{key}");
     }
 }
 

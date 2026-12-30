@@ -11,8 +11,11 @@ use harvey_core::backup::{
     KeyStoreError,
 };
 use harvey_core::migrate::testing::migrated_to;
-use harvey_core::settings::{DeviceStore, REGISTRY, SettingsService};
-use harvey_core::{Actor, CoreError, Db, FakeClock, UtcInstant};
+use harvey_core::settings::{
+    BACKUP_RETENTION_ALL_HOURS, BACKUP_RETENTION_DAILY_DAYS, BACKUP_RETENTION_MONTHLY_MONTHS,
+    DeviceStore, REGISTRY, SettingsService,
+};
+use harvey_core::{Actor, CoreError, Ctx, Db, FakeClock, UtcInstant};
 use harvey_db::{DataDir, LocalDir, MIGRATIONS};
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
@@ -156,6 +159,18 @@ impl Fixture {
     ) -> BackupRunner {
         let local = LocalDir::from_path(self.root.path().join("local")).unwrap();
         BackupRunner::new(self.svc.clone(), platform, local, on_finished)
+    }
+
+    /// The shortest retention: one hour, one day, one month.
+    pub async fn keep_the_least(&self, ctx: &Ctx) {
+        for setting in [
+            BACKUP_RETENTION_ALL_HOURS,
+            BACKUP_RETENTION_DAILY_DAYS,
+            BACKUP_RETENTION_MONTHLY_MONTHS,
+        ] {
+            let set = self.settings.update_internal(ctx, setting, 1);
+            set.await.unwrap();
+        }
     }
 
     /// A new folder of the user's, next to the data directory.

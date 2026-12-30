@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::{fmt, fs};
 
-use backup_common::{APP, Fixture, T0};
+use backup_common::{APP, Fixture, Logs, T0};
 use harvey_backup::{
     CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FakePlatform,
     FolderKind, ResolvedBookmark,
@@ -579,33 +579,21 @@ async fn without_a_folder_nothing_runs() {
 }
 
 /// The warnings of this thread until the guard is dropped.
-fn warnings() -> (Arc<Mutex<Vec<u8>>>, tracing::subscriber::DefaultGuard) {
-    #[derive(Clone)]
-    struct Sink(Arc<Mutex<Vec<u8>>>);
-    impl std::io::Write for Sink {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
+fn warnings() -> (Logs, tracing::subscriber::DefaultGuard) {
     // A test running beside this one, without a subscriber, would else leave a log statement disabled.
     let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
-    let bytes = Arc::new(Mutex::new(Vec::new()));
-    let sink = Sink(Arc::clone(&bytes));
+    let logs = Logs::default();
     let subscriber = tracing_subscriber::fmt()
         .with_max_level(tracing::Level::WARN)
         .with_ansi(false)
-        .with_writer(move || sink.clone())
+        .with_writer(logs.clone())
         .finish();
-    (bytes, tracing::subscriber::set_default(subscriber))
+    (logs, tracing::subscriber::set_default(subscriber))
 }
 
-fn fallbacks(log: &Mutex<Vec<u8>>) -> usize {
-    let log = String::from_utf8(log.lock().unwrap().clone()).unwrap();
-    log.matches("backup interval unreadable; using default")
+fn fallbacks(log: &Logs) -> usize {
+    log.text()
+        .matches("backup interval unreadable; using default")
         .count()
 }
 
@@ -938,14 +926,7 @@ impl App {
     /// first two: the third is the last one of its day.
     async fn prunable() -> Self {
         let app = Self::with_folder().await;
-        for key in [
-            "backup.retention.all_hours",
-            "backup.retention.daily_days",
-            "backup.retention.monthly_months",
-        ] {
-            let settings = &app.fx.settings;
-            settings.update(&app.ctx, key, json!(1)).await.unwrap();
-        }
+        app.fx.keep_the_least(&app.ctx).await;
         for minutes in OLD {
             app.at(minutes);
             assert_eq!(app.now().await, OK);
@@ -1181,8 +1162,10 @@ async fn a_file_that_is_not_deleted_stays_in_the_log_and_the_others_go() {
     assert!(first.exists());
     assert_eq!(app.files().len(), 3);
     assert_eq!(app.pruned_entries(), 1);
-    let log = String::from_utf8(log.lock().unwrap().clone()).unwrap();
-    assert!(log.contains("some old backups not deleted deleted=1 left=1"));
+    assert!(
+        log.text()
+            .contains("some old backups not deleted deleted=1 left=1")
+    );
 
     fs::write(&first, whole).unwrap();
     assert_eq!(app.now().await, OK);

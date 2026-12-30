@@ -4,19 +4,18 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use harvey_backup::{
-    BackupLogEntry, BackupMeta, BackupName, Destination, DestinationError, ListedBackup, LiveDb,
-    RetentionPolicy, WrittenBackup, plan_prune,
+    BackupMeta, BackupName, Destination, DestinationError, LiveDb, RetentionPolicy, WrittenBackup,
+    plan_prune,
 };
-use jiff::tz::TimeZone;
 
-use super::{Inner, is_file};
+use super::{Inner, backup_meta};
 use crate::settings::{
     BACKUP_RETENTION_ALL_HOURS, BACKUP_RETENTION_DAILY_DAYS, BACKUP_RETENTION_MONTHLY_MONTHS,
     BackupFolder, shared_get_valid_in,
 };
 use crate::{CoreError, Ctx};
 
-/// The backup that was just written, and where: what allows a pruning.
+/// The backup that an attempt just wrote, and where: what allows a pruning.
 pub(super) struct JustWritten {
     /// As the settings had it when the attempt started.
     pub(super) folder: BackupFolder,
@@ -108,28 +107,6 @@ impl Inner {
             deleted: deleted.len(),
             left: due.len() - deleted.len(),
         })
-    }
-}
-
-/// `file`, with what the log knows about it. The screens and the retention both read this, so what is shown as verified
-/// is exactly what may be deleted.
-pub(super) fn backup_meta(
-    file: &ListedBackup,
-    entries: &[BackupLogEntry],
-    time_zone: &TimeZone,
-) -> BackupMeta {
-    let logged = entries
-        .iter()
-        .rev()
-        .filter_map(BackupLogEntry::unpruned_file)
-        .find(|logged| logged.name == file.name);
-    BackupMeta {
-        name: file.name.clone(),
-        created_at: logged.map_or_else(
-            || file.name.created_at(time_zone),
-            |logged| logged.created_at,
-        ),
-        verified: logged.is_some_and(|logged| logged.verified && is_file(logged, file)),
     }
 }
 

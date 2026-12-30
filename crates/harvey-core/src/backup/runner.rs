@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use harvey_backup::{
-    BackupFailure, BackupLog, BackupLogEntry, BackupOutcome as LoggedOutcome, BackupTrigger,
-    Destination, DestinationError, DestinationPlatform, FolderHealth, FolderKind, FolderProbe,
-    ListedBackup, LiveDb, PROBE_LIMIT, WAKE_LIMIT, WrittenBackup,
+    BackupFailure, BackupLog, BackupLogEntry, BackupMeta, BackupOutcome as LoggedOutcome,
+    BackupTrigger, Destination, DestinationError, DestinationPlatform, FolderHealth, FolderKind,
+    FolderProbe, ListedBackup, LiveDb, PROBE_LIMIT, WAKE_LIMIT, WrittenBackup,
 };
 use harvey_db::maintenance::read_state;
 use harvey_db::{DataDir, LocalDir, MaintenanceStatus};
@@ -20,7 +20,7 @@ use jiff::SignedDuration;
 use jiff::tz::TimeZone;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use self::prune::{JustWritten, backup_meta};
+use self::prune::JustWritten;
 use super::error::{IN_PROGRESS, NOT_FOUND, folder_refused, snapshot_failure};
 use super::restore::{BackupLocator, RestoreFuture};
 use super::scheduler::{BackupHistory, BackupScheduler};
@@ -358,12 +358,9 @@ impl BackupLocator for BackupRunner {
 /// What an attempt found out, for its log entry.
 #[derive(Default)]
 struct Facts {
-    file: Option<WrittenBackup>,
     last_change_log_id: Option<i64>,
     generation: Option<i64>,
     live_db: Option<LiveDb>,
-    /// Set by a backup that was written. Not for the log: for the pruning.
-    destination: Option<Destination>,
 }
 
 impl Inner {
@@ -381,7 +378,7 @@ impl Inner {
         // A task again: a panic must not leave the entry open.
         let work = tokio::spawn({
             let inner = Arc::clone(&self);
-            let (ctx, folder) = (ctx.clone(), folder.clone());
+            let ctx = ctx.clone();
             async move {
                 let mut facts = Facts::default();
                 let result = inner
@@ -393,22 +390,14 @@ impl Inner {
         let (result, facts) = work
             .await
             .unwrap_or_else(|_| (Err(BackupFailure::Unexpected), Facts::default()));
-        let outcome = result.unwrap_or_else(LoggedOutcome::Failed);
-        let just_written = match (outcome, facts.destination, &facts.file, facts.live_db) {
-            (LoggedOutcome::Ok, Some(destination), Some(file), Some(live_db)) => {
-                Some(JustWritten {
-                    folder,
-                    destination,
-                    file: file.clone(),
-                    live_db,
-                    limit: folder_limit(trigger),
-                })
-            }
-            _ => None,
+        let (outcome, just_written) = match result {
+            Ok(Some(new)) => (LoggedOutcome::Ok, Some(new)),
+            Ok(None) => (LoggedOutcome::SkippedNoChange, None),
+            Err(failure) => (LoggedOutcome::Failed(failure), None),
         };
         self.log()
             .complete(open, outcome, self.service.now(), |entry| {
-                entry.file = facts.file;
+                entry.file = just_written.as_ref().map(|new| new.file.clone());
                 entry.last_change_log_id = facts.last_change_log_id;
                 entry.generation = facts.generation;
                 entry.live_db = facts.live_db;
@@ -439,6 +428,7 @@ impl Inner {
         }
     }
 
+    /// `None`: nothing changed since the last backup, which is still there.
     async fn back_up(
         &self,
         ctx: &Ctx,
@@ -446,7 +436,7 @@ impl Inner {
         folder: BackupFolder,
         state: MaintenanceState,
         facts: &mut Facts,
-    ) -> Result<LoggedOutcome, BackupFailure> {
+    ) -> Result<Option<JustWritten>, BackupFailure> {
         // Read before the snapshot: a restore in between must look like a change to the next attempt. None is held up
         // meanwhile: the folder may take long to answer, and its write may never end.
         match state {
@@ -455,9 +445,14 @@ impl Inner {
             // A damaged database is backed up all the same, if it can be copied.
             Err(e) => tracing::warn!(error = %e, "backup: database generation unknown"),
         }
-        let (destination, files) = self.open_folder(&folder, folder_limit(trigger)).await?;
+        // A quit has no time to wait for a disk that sleeps.
+        let limit = match trigger {
+            BackupTrigger::Quit => PROBE_LIMIT,
+            BackupTrigger::Launch | BackupTrigger::Interval | BackupTrigger::Manual => WAKE_LIMIT,
+        };
+        let (destination, files) = self.open_folder(&folder, limit).await?;
         if trigger != BackupTrigger::Manual && self.is_unchanged(ctx, facts, &files).await {
-            return Ok(LoggedOutcome::SkippedNoChange);
+            return Ok(None);
         }
 
         let backup = self
@@ -470,7 +465,8 @@ impl Inner {
                     facts.live_db = Some(LiveDb::Failed);
                 }
             })?;
-        facts.live_db = Some(backup.live_db());
+        let live_db = backup.live_db();
+        facts.live_db = Some(live_db);
         facts.last_change_log_id = backup.manifest().last_change_log_id;
         let time_zone = self.service.clock().time_zone();
         let written = tokio::task::spawn_blocking({
@@ -478,9 +474,13 @@ impl Inner {
             move || destination.write(&backup, &time_zone)
         })
         .await;
-        facts.file = Some(written.map_err(|_| BackupFailure::Unexpected)??);
-        facts.destination = Some(destination);
-        Ok(LoggedOutcome::Ok)
+        Ok(Some(JustWritten {
+            folder,
+            destination,
+            file: written.map_err(|_| BackupFailure::Unexpected)??,
+            live_db,
+            limit,
+        }))
     }
 
     /// What `question` finds in the folder, for a screen that waits: no answer within 5 s is an unreachable folder.
@@ -688,14 +688,6 @@ impl Place {
     }
 }
 
-/// How long an attempt waits for the folder. A quit has no time to wait for a disk that sleeps.
-fn folder_limit(trigger: BackupTrigger) -> Duration {
-    match trigger {
-        BackupTrigger::Quit => PROBE_LIMIT,
-        BackupTrigger::Launch | BackupTrigger::Interval | BackupTrigger::Manual => WAKE_LIMIT,
-    }
-}
-
 /// What runs on the database, and its generation. An error: the database cannot say.
 type MaintenanceState = Result<(MaintenanceStatus, i64), CoreError>;
 
@@ -744,7 +736,29 @@ fn folder_info(folder: &Path, kind: FolderKind) -> BackupFolderInfo {
     }
 }
 
-/// `file`, with what the log knows about it.
+/// `file`, with what the log knows about it. The screens and the retention both read this, so what is shown as verified
+/// is exactly what may be deleted.
+fn backup_meta(
+    file: &ListedBackup,
+    entries: &[BackupLogEntry],
+    time_zone: &TimeZone,
+) -> BackupMeta {
+    let logged = entries
+        .iter()
+        .rev()
+        .filter_map(BackupLogEntry::unpruned_file)
+        .find(|logged| logged.name == file.name);
+    BackupMeta {
+        name: file.name.clone(),
+        created_at: logged.map_or_else(
+            || file.name.created_at(time_zone),
+            |logged| logged.created_at,
+        ),
+        verified: logged.is_some_and(|logged| logged.verified && is_file(logged, file)),
+    }
+}
+
+/// `file`, as a screen shows it.
 fn backup_file(
     file: &ListedBackup,
     entries: &[BackupLogEntry],
