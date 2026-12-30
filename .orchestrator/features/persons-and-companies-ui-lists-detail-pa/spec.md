@@ -55,7 +55,8 @@ each feature folder), and the types are in `ui/src/bindings.ts`. If `front` find
    entre-temps. ») with the user's text kept and a retry. The same applies to an open contact-point form. This is stricter than
    the firm profile form (#43), whose next save would go through.
 6. **Autosave of plain fields** follows #43: debounce 600 ms, save on blur and `↩`, `Échap` reverts, « Enregistré » on the field,
-   the server's error under its field. SIREN, SIRET and VAT number save together, on blur. The visual parts of
+   the server's error under its field. SIREN, SIRET and VAT number save together, on blur or `↩`. The website too saves on blur or `↩`
+   only: the server accepts a half-typed address. The visual parts of
    `FirmProfileForm` (feedback, held note, conflict notice) move to the UI kit and that form uses them from there, unchanged in
    behaviour.
 7. **Nothing typed is lost**: a pending field is flushed on unmount, on a route change, on `pagehide` and on quit, through the
@@ -85,16 +86,17 @@ each feature folder), and the types are in `ui/src/bindings.ts`. If `front` find
 
 ### Detail pages
 
-15. **Person**: identity (civility, first and last name, profession), optional identity fields, contact points, affiliations, notes,
-    roles in matters (an empty placeholder until #71 / #73). **Company**: identity (name, legal form, SIREN, SIRET, VAT number,
-    website), « Siège social », contact points, notes, affiliated persons. The client section (#59) is not shown; the
-    design keeps a place for it.
+15. **Person**: identity (civility, first and last name, profession), optional identity fields, contact points, affiliations,
+    roles in matters (an empty placeholder until #71 / #73), notes. **Company**: identity (name, legal form, SIREN, SIRET, VAT number,
+    website), « Siège social », contact points, affiliated persons, notes. Notes come last on both, because they have no length limit. The client
+    section (#59) is not shown; the design keeps a place for it.
 16. **Optional identity fields** (birth date, birth place, nationality) are rendered only when the setting is on. When it is off,
     the page shows a link to Réglages › Général, the same whether or not values are stored, so it reveals nothing. While the setting is
     loading or its read fails, they stay hidden.
 17. **Contact points** are edited in an inline form with « Enregistrer » and « Annuler », not autosaved: the server
     refuses a half-typed email. Set as primary, move and remove apply at once; remove has an *Annuler* toast. Each operation is
-    applied to the latest stored list, which is sent whole. Reordering works with the mouse and the keyboard.
+    applied to the latest stored list, which is sent whole. Reordering works with the mouse and the keyboard, inside a kind. Leaving the page with a changed form asks first; quitting
+    Harvey drops it, since only « Enregistrer » saves a point.
 18. **« Siège social »** is the first address with that label (the backend's rule). The company page shows it in its own block and
     leaves it out of the other points; saving that block creates or changes the point.
 19. **Website**: a field, plus an open button through `openLink`. The server accepts `https` only; a value typed without a scheme
@@ -126,6 +128,11 @@ each feature folder), and the types are in `ui/src/bindings.ts`. If `front` find
 28. No name, value or id in console logs. No browser storage.
 29. Everything works from the keyboard, with French labels (*vouvoiement*) from the catalog, visible focus, and changes
     announced by live regions.
+
+## Design
+
+`design/contacts-ux.md` holds the layout, the behaviour and the French copy; its §13 lists the kit changes. It wins over this file on
+a detail of presentation. Rows and pages say « Archivée » (both nouns are feminine); the kit's switch stays « Afficher les archivés ».
 
 ## Out of scope
 
