@@ -5,7 +5,7 @@ mod restore_common;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Seek, SeekFrom, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -348,6 +348,31 @@ async fn a_prepare_during_a_maintenance_is_refused() {
     env.exec("UPDATE maintenance SET state = 'migrating'").await;
     let error = env.prepare(&path).await.unwrap_err();
     assert_eq!(error, CoreError::Maintenance);
+}
+
+/// A corrupt page of the live database is the disk's fault, for a restore as for a backup.
+#[tokio::test]
+async fn a_corrupt_page_of_the_live_database_is_a_storage_error() {
+    let env = Env::new().await;
+    let path = env.backup().await;
+    let mut live = env.live_conn().await;
+    live.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        .await
+        .unwrap();
+    let page = "SELECT rootpage FROM sqlite_schema WHERE name = 'maintenance'";
+    let page: u32 = sqlx::query_scalar(page).fetch_one(&mut live).await.unwrap();
+    let size: u32 = sqlx::query_scalar("PRAGMA page_size")
+        .fetch_one(&mut live)
+        .await
+        .unwrap();
+    live.close().await.unwrap();
+    let mut file = fs::File::options().write(true).open(env.live()).unwrap();
+    let start = u64::from(page - 1) * u64::from(size);
+    file.seek(SeekFrom::Start(start)).unwrap();
+    file.write_all(&vec![0xFF; size as usize]).unwrap();
+    drop(file);
+    assert_eq!(env.prepare(&path).await.unwrap_err(), CoreError::Storage);
+    env.assert_no_plaintext().await;
 }
 
 // ---- iCloud ----
