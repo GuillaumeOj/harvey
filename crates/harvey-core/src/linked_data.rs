@@ -21,9 +21,20 @@ pub struct LinkedData {
     pub column: &'static str,
 }
 
-/// Every referencing column but those of `contact_point`, which belongs to its owner and is deleted with it. Empty
-/// until #56, #57 and #71 append theirs: `tests/schema_registries.rs` fails on a foreign key that is missing here.
-pub const LINKED_DATA: &[LinkedData] = &[];
+/// Every referencing column but those of `contact_point`, which belongs to its owner and is deleted with it. #57 and
+/// #71 append theirs: `tests/schema_registries.rs` fails on a foreign key that is missing here.
+pub const LINKED_DATA: &[LinkedData] = &[
+    LinkedData {
+        target: "person",
+        table: "person_company",
+        column: "person_id",
+    },
+    LinkedData {
+        target: "company",
+        table: "person_company",
+        column: "company_id",
+    },
+];
 
 /// The `(table, column)` pairs of `links` that reference `target`.
 fn columns_of(links: &[LinkedData], target: &str) -> Vec<(&'static str, &'static str)> {

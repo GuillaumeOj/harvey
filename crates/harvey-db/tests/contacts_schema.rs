@@ -51,17 +51,6 @@ async fn add_company(c: &mut SqliteConnection) -> Id {
     row.id
 }
 
-fn code(result: Result<impl std::fmt::Debug, DbError>) -> i32 {
-    match result {
-        Err(DbError::Sqlite { code, .. }) => code,
-        other => panic!("not refused: {other:?}"),
-    }
-}
-
-const CHECK: i32 = 275;
-const FOREIGN_KEY: i32 = 787;
-const UNIQUE: i32 = 2067;
-
 #[tokio::test]
 async fn upgrades_from_schema_v3() {
     let tmp = tempfile::tempdir().unwrap();
