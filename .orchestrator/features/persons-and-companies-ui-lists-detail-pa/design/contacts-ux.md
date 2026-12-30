@@ -261,7 +261,9 @@ COORDONNÉES
 - E-mail and phone values are `ExternalLink`s (`mailto:`, `tel:`), names « Écrire à {value} » / « Appeler {value} ». An address is
   text on one line, wrapping; other is text.
 - The `href` is not the stored text, because `openLink` refuses any space: `tel:` keeps only the digits and a leading
-  `+`; `mailto:` percent-encodes the part before `@`.
+  `+`, and drops the `(0)` that follows a country code (`+33 (0)6 12 34 56 78` → `tel:+33612345678`). The number starts
+  at the first `+` or digit and ends at the first letter, `,`, `;` or `#` after it, so an extension is not dialled
+  (`01 44 55 66 77 poste 12` → `tel:0144556677`). `mailto:` percent-encodes the part before `@`.
 - « … » : « Définir comme principal » (« principale » for an address; absent on the primary one), « Supprimer ».
 - Actions are always visible, muted.
 - Empty section: « Aucune coordonnée. » + the add button.
@@ -302,7 +304,8 @@ Then « Annuler » and « Enregistrer ».
 
 - **Définir comme principal:** applied at once; the pill moves. Announce « {value} : coordonnée principale. »
 - **Supprimer:** at once, toast « Coordonnée supprimée » with *Annuler*. Undone message « Suppression annulée ». Undo
-  puts the point back at its position (without the primary flag if another took it).
+  puts the point back at its position (without the primary flag if another took it), as a new point: it is sent without
+  its `id`, which the server no longer knows (`not_found`). « L’ajouter à nouveau » (§5.3) and the undo of §4.2 do the same.
 - **Reorder:** #44 §5.6 (mouse) and §5.7 (keyboard: `Espace`/`↩` pick up, `↑` `↓` `Début` `Fin`, `Espace`/`↩` drop,
   `Échap`/`Tab` cancel), inside one group, with the `ref.reorder.*` messages (`{list}` = group name, `{label}` =
   value). Failure: the order returns, `ref.reorder.failed` announced, toast with the error.
@@ -791,8 +794,13 @@ The refusal of a live record is the `conflict.*.has_linked_data` text of §12.9.
    - grouped digits in the count, for every list;
    - `maxlength` on the search field.
 3. `QuickCreateModal`: one submit verb (label and busy label; the footer hint follows it), so that editing does not say
-   « Créer » or « Création… » (« Enregistrer », `firm.saving`); submit can be `aria-disabled` (§7.2).
+   « Créer » or « Création… » (« Enregistrer », `firm.saving`); submit can be `aria-disabled` (§7.2). After a
+   successful submit the caller chooses where focus goes (today it always returns to the opener): the `h1` of the new
+   page (§9), the « Modifier » of the affiliation's row (§7.2).
 4. `ConfirmDialog`: the confirm button is optional (§10).
 5. `formatAppError` tries the key's message (`keyMessage`) before the kind's, so banners, dialogs and toasts all get it.
 6. Move to the kit (spec 6): `settings/SavedFeedback.tsx`, `settings/InlineError.tsx`, the held and conflict notes of
    `FirmProfileForm.tsx`; also the reorder helpers of `settings/reference/reorder.ts` and the row handle of #44 (§5.4).
+7. Mount an `AnnounceContext` provider and its live region in the main window, and move `settings/context.ts`'s
+   `useAnnounce` out of the settings: only `SettingsApp` provides it today, and its default does nothing, so every
+   « Announce » of this file would be silent.
