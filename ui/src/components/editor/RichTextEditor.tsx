@@ -64,7 +64,10 @@ export type RichTextEditorHandle = {
 };
 
 export type RichTextEditorProps = {
-  /** BlockNote document JSON; `null` = empty. */
+  /**
+   * BlockNote document JSON; `null` = empty. Never mutate a document passed here or received from `onChange`: the
+   * editor keeps the reference to compare the next `value` with.
+   */
   value: EditorDocument | null;
   /**
    * `null` when the document has no content: an editor with no text is empty for the form, whatever the block props of
@@ -149,7 +152,8 @@ function RichTextEditorInner(props: RichTextEditorProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const { ref: regionRef, announce } = useLiveRegion<HTMLDivElement>();
   const applying = useRef(false);
-  const lastKey = useRef(documentKey(value));
+  // The last document emitted or applied, by reference rather than as JSON (ADR-006). Never mutated, see `value`.
+  const lastDocument = useRef(value);
   const [notice, setNotice] = useState<{ text: string } | null>(null);
 
   const dictionary = useMemo(
@@ -205,7 +209,7 @@ function RichTextEditorInner(props: RichTextEditorProps) {
         emit: () => {
           const doc = editor.document;
           const out = isEmptyDocument(doc) ? null : doc;
-          lastKey.current = documentKey(out);
+          lastDocument.current = out;
           latest.current.onChange?.(out);
         },
         snapshot: () => editor.prosemirrorState.doc,
@@ -214,11 +218,13 @@ function RichTextEditorInner(props: RichTextEditorProps) {
     [editor],
   );
 
-  // `value` changes: a no-op when it equals the last JSON emitted or applied, applied (or deferred) otherwise.
+  // `value` changes: a no-op when it equals the last document emitted or applied, applied (or deferred) otherwise.
   useEffect(() => {
-    const key = documentKey(value);
-    if (key === lastKey.current) return;
-    lastKey.current = key;
+    const last = lastDocument.current;
+    lastDocument.current = value;
+    // The same object, as `useState` hands it back, is not serialised. A host that clones it (react-hook-form, so
+    // `RichTextField`) still pays for the comparison on each key.
+    if (value === last || documentKey(value) === documentKey(last)) return;
     gate.applyOrDefer(value);
   }, [value, gate]);
 
