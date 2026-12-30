@@ -71,7 +71,7 @@ only change under `ui/` is the generated `bindings.ts`.
 
 | File | Written | Deleted |
 | --- | --- | --- |
-| `Harvey-YYYYMMDD-HHMMSS[-n].harvey-backup` | when the data changed since the last one | all but the 3 newest |
+| `Harvey-YYYYMMDD-HHMMSS[-n].harvey-backup` | when the data changed since the last one | all but the 3 newest sound ones and the newest doubtful one |
 | `pre-migration-v<from>-to-v<to>-YYYYMMDD-HHMMSS[-n].harvey-backup` | before each migration | never |
 | `pre-restore-YYYYMMDD-HHMMSS[-n].harvey-backup` | before each restore (#65) | never |
 
@@ -86,7 +86,10 @@ only change under `ui/` is the generated `bindings.ts`.
     quit). It is not a backup: no log entry, no event, `in_progress` stays false, `next_scheduled_at` stays `null`.
     `backup_now` waits for it instead of answering `Conflict`.
 15. Rotation runs after a new copy is in place. It touches exact `Harvey-…` names only, never deletes the copy just
-    written, and is **frozen with the pruning** when the live database is damaged.
+    written, and is **frozen with the pruning** when the live database is damaged. "Newest" goes by the date of the file:
+    names are in local time. As in decision 2, a copy made while the live database was damaged is **doubtful** and never
+    takes a sound one's place: once the database is repaired, the 3 newest sound copies and the newest doubtful one stay.
+    A copy that the log says nothing about counts as sound.
 16. A local copy that fails (full disk) is a warning in the logs, never a failed backup.
 
 ### Before a migration
@@ -103,7 +106,8 @@ only change under `ui/` is the generated `bindings.ts`.
 20. #65 makes an imported key active only when the Mac has none. With decision 14, a new Mac has one 30 s after its first
     launch, so a user who restores with their recovery key would end up with a second key to save. New rule: the imported
     key also becomes active when the current one was **never confirmed as saved**. The old one stays in the Keychain and
-    still opens its copies.
+    still opens its copies. This holds even if folder backups were already made with the old key: on a new Mac the user
+    chooses the folder before they can restore from it, and a first backup may run in between.
 
 ## Known limits
 
@@ -113,6 +117,10 @@ only change under `ui/` is the generated `bindings.ts`.
 - Each start whose migration fails adds one pre-migration copy.
 - After a clock wrongly set ahead, up to two local copies dated in the future keep their places. Only the newest real one
   stays beside them.
+- Folder backups made with a key that was never saved, then replaced by an import, can only be opened on this Mac. The
+  next backup uses the imported key.
+- A stored retention value that is not valid (edited by hand) keeps the pruning off, and saving the default does not
+  replace it: only another value does. It comes from the general settings write, outside this issue.
 - While the live database is damaged, the rotation is frozen: `snapshots/` grows with each changed state until the database
   is repaired.
 - A pruning on a slow folder holds the slot. A quit at that moment may run out of its 8 s before its own backup: the last
@@ -133,7 +141,7 @@ only change under `ui/` is the generated `bindings.ts`.
   and skipped attempts, damaged live database, unreadable settings, folder gone → nothing deleted; one refused deletion;
   outcome stays `ok`; lost log → nothing deleted.
 - **Local copies**: no folder, folder unreachable, write refused, unchanged, file deleted, rotation, frozen, clock set
-  back, full disk; the other names survive rotation; `backup_now` during a local copy; modes; each copy opens again.
+  back, sound copies kept after a repair, full disk; the other names survive rotation; `backup_now` during a local copy; modes; each copy opens again.
 - **Migration**, through `boot`: from each older schema, the copy exists, opens and has the old version; a failed copy
   leaves the schema untouched; missing key → starts; refused key → does not; the copy survives later backups.
 - **Import**: active key saved, never saved, none.
