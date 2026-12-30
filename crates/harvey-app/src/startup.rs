@@ -551,40 +551,37 @@ mod tests {
     #[tokio::test]
     async fn boot_seeds_the_lists_once() {
         let tmp = tempfile::tempdir().unwrap();
-        let count = || {
-            let root = tmp.path();
-            async move {
-                let state = boot_quietly(root).await.unwrap();
-                let n: i64 = state
-                    .ctx()
-                    .await
-                    .unwrap()
-                    .read(|c| {
-                        Box::pin(async move {
-                            Ok(
-                                sqlx::query_scalar("SELECT count(DISTINCT list) FROM ref_value")
-                                    .fetch_one(c)
-                                    .await?,
-                            )
-                        })
-                    })
-                    .await
-                    .unwrap();
-                let rows: i64 = state
-                    .ctx()
-                    .await
-                    .unwrap()
-                    .read(|c| {
-                        Box::pin(async move {
-                            Ok(sqlx::query_scalar("SELECT count(*) FROM ref_value")
+        let count = || async {
+            let state = boot_quietly(tmp.path()).await.unwrap();
+            let n: i64 = state
+                .ctx()
+                .await
+                .unwrap()
+                .read(|c| {
+                    Box::pin(async move {
+                        Ok(
+                            sqlx::query_scalar("SELECT count(DISTINCT list) FROM ref_value")
                                 .fetch_one(c)
-                                .await?)
-                        })
+                                .await?,
+                        )
                     })
-                    .await
-                    .unwrap();
-                (n, rows)
-            }
+                })
+                .await
+                .unwrap();
+            let rows: i64 = state
+                .ctx()
+                .await
+                .unwrap()
+                .read(|c| {
+                    Box::pin(async move {
+                        Ok(sqlx::query_scalar("SELECT count(*) FROM ref_value")
+                            .fetch_one(c)
+                            .await?)
+                    })
+                })
+                .await
+                .unwrap();
+            (n, rows)
         };
         let (lists, rows) = count().await;
         assert_eq!(lists, 13);

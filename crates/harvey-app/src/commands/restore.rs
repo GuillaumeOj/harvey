@@ -147,8 +147,8 @@ async fn prepare<R: Runtime>(
 
 /// For the commands that do not use the database. Another problem with it is not theirs.
 async fn refuse_during_maintenance(state: &AppState) -> Result<(), AppError> {
-    match state.ctx().await {
-        Err(AppError::Maintenance) => Err(AppError::Maintenance),
+    match state.db().in_maintenance().await {
+        Ok(true) => Err(AppError::Maintenance),
         _ => Ok(()),
     }
 }

@@ -282,9 +282,10 @@ got it from an earlier `check()` runs to its end, and its pools close when the l
 the mutex could also wait forever on a connection the reconnecting task holds). If the reopen fails, no `Db` is kept:
 every later `check()` tries again and returns that error until the database is usable.
 
-`status()` is for the app UI: `Held(op)` when the lock is held (`Migration` if the row cannot be read) or the row is
-not idle, else `Idle`. It never reconnects. `generation()` is the last generation seen; `close()` closes the pools
-at once, for shutdown (a later `check()` opens them again).
+`status()` says which operation holds the database: `Held(op)` when the lock is held (`Migration` if the row cannot be
+read) or the row is not idle, else `Idle`. It never reconnects, so it fails with `PoolClosed` after a restore: the
+app's `maintenance_status` uses `check()` (`AppDb::in_maintenance`). `generation()` is the last generation seen;
+`close()` closes the pools at once, for shutdown (a later `check()` opens them again).
 
 The app's own `ManagedDb` also sees `Maintenance` while the app holds the guard. The migration runner and the restore
 engine work on a plain `Db`.

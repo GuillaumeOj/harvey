@@ -266,7 +266,7 @@ mod tests {
                 refuses,
                 started: Arc::clone(&started),
             }),
-            period: Duration::from_millis(1),
+            period: Duration::from_millis(100),
             stale_error: Duration::from_millis(500),
         };
         let seen = Mutex::new(Vec::new());
@@ -281,7 +281,7 @@ mod tests {
         assert_eq!(run(&[Item::Local], false).await, (Ok(()), 0, vec![]));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn an_evicted_file_is_downloaded_and_waited_for() {
         use Item::{Failed, Local, Remote};
         for items in [
@@ -296,7 +296,7 @@ mod tests {
         }
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn an_error_of_icloud_is_a_storage_error() {
         let failed = (Err(CoreError::Storage), 1, vec![None]);
         assert_eq!(run(&[Item::Remote], true).await, failed);

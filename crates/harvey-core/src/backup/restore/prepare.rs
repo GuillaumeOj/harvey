@@ -18,7 +18,7 @@ use sqlx::{ConnectOptions, Connection, SqliteConnection};
 
 use super::source::NOT_FOUND;
 use super::{
-    Inner, LIFETIME, Preparing, RecordCount, RestoreImpactProvider, RestorePhase, RestorePreview,
+    Inner, LIFETIME, RecordCount, RestoreImpactProvider, RestorePhase, RestorePreview,
     RestoreProgress, RestoreSource, RestoreWarning,
 };
 use crate::backup::service::{blocking, task_failed};
@@ -38,7 +38,7 @@ fn step(report: &Report, phase: RestorePhase, pct: Option<u8>) {
 /// Every step that has the plaintext in hand runs on a thread or a task that owns it. So when this future is dropped (a
 /// cancel), the file is deleted only once SQLite has let go of it: before that, SQLite could create it again.
 pub(super) async fn run(
-    inner: &Arc<Inner>,
+    inner: &Inner,
     actor: Actor,
     source: RestoreSource,
     id: Id,
@@ -87,7 +87,7 @@ pub(super) async fn run(
         impacts: parts.registry.impacts.clone(),
     };
     let backup = parts.backup.clone();
-    let preparing = Preparing::new(inner);
+    let preparing = inner.preparing.subscribe();
     let task = tokio::spawn(async move {
         let done = async {
             let verified = backup.open_backup(actor, reader, None).await?;

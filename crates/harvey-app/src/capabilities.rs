@@ -312,16 +312,17 @@ mod tests {
             .filter(|c| c.starts_with("backup_"))
             .collect();
         assert!(restore.contains(&"backup_restore_commit"), "{restore:?}");
+        let files = real_files();
         for command in restore {
             let permission = format!("allow-{}", command.replace('_', "-"));
-            let granted: Vec<String> = real_files()
-                .into_iter()
+            let granted: Vec<&String> = files
+                .iter()
                 .filter(|file| {
                     file.permissions
                         .iter()
                         .any(|p| p.identifier() == permission)
                 })
-                .flat_map(|file| file.windows)
+                .flat_map(|file| &file.windows)
                 .collect();
             assert_eq!(granted, ["settings"], "{command}");
         }

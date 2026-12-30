@@ -51,10 +51,6 @@ impl OpenPanel for FakePanel {
     }
 }
 
-fn conflict(key: &'static str) -> AppError {
-    AppError::conflict(key)
-}
-
 impl Env {
     async fn new() -> Self {
         Self::with_cloud(None).await
@@ -281,7 +277,7 @@ async fn a_token_lasts_until_the_next_pick() {
     assert_ne!(before, after);
     assert_eq!(
         env.commit(&before.to_string()).await,
-        Err(conflict("backup.restore_expired"))
+        Err(AppError::conflict("backup.restore_expired"))
     );
 
     let second = env.pick(&path).await;
@@ -338,7 +334,7 @@ async fn an_open_panel_refuses_the_other_steps() {
     let held = HeldPanel::default();
     let others = async {
         held.opened.notified().await;
-        let in_progress = conflict("backup.restore_in_progress");
+        let in_progress = AppError::conflict("backup.restore_in_progress");
         let second = pick_file(state, &FakePanel(Ok(None))).await;
         assert_eq!(second, Err(in_progress.clone()));
         assert_eq!(env.commit("x").await, Err(in_progress));
@@ -361,14 +357,18 @@ async fn a_second_commit_is_refused_and_a_quit_waits_for_the_first() {
     // Holds the commit at its first step.
     let paused = state.change_feed().pause().await;
     let second = async {
-        tokio::time::sleep(A_WHILE).await;
-        assert_eq!(
-            env.commit(&id).await,
-            Err(conflict("backup.restore_in_progress"))
-        );
         // The exports are out meanwhile.
         let exporter = env.app.state::<Arc<Exporter>>();
-        assert!(exporter.hold().is_err());
+        let held = async {
+            while exporter.hold().is_ok() {
+                tokio::time::sleep(PERIOD).await;
+            }
+        };
+        tokio::time::timeout(WAIT, held).await.unwrap();
+        assert_eq!(
+            env.commit(&id).await,
+            Err(AppError::conflict("backup.restore_in_progress"))
+        );
 
         let mut quit = std::pin::pin!(hooks.run(&hold));
         let early = tokio::time::timeout(A_WHILE, &mut quit).await;
@@ -394,7 +394,7 @@ async fn a_quit_deletes_a_prepared_copy() {
     assert!(!env.has_plaintext());
     assert_eq!(
         env.commit(&id).await,
-        Err(conflict("backup.restore_expired"))
+        Err(AppError::conflict("backup.restore_expired"))
     );
 }
 
@@ -419,7 +419,10 @@ async fn a_running_export_refuses_a_commit_that_can_be_tried_again() {
     let id = env.ready().await;
     // What an open panel or a running export holds.
     let export = env.app.state::<Arc<Exporter>>().hold().unwrap();
-    assert_eq!(env.commit(&id).await, Err(conflict("export.in_progress")));
+    assert_eq!(
+        env.commit(&id).await,
+        Err(AppError::conflict("export.in_progress"))
+    );
     assert!(env.has("After").await);
     assert_eq!(env.events(0).await, [], "no maintenance");
     drop(export);
@@ -436,7 +439,7 @@ async fn a_cancel_deletes_the_prepared_copy() {
     assert!(!env.has_plaintext());
     assert_eq!(
         env.commit(&id).await,
-        Err(conflict("backup.restore_expired"))
+        Err(AppError::conflict("backup.restore_expired"))
     );
 }
 

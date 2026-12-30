@@ -3,7 +3,6 @@
 use harvey_core::onboarding::FileVaultStatus;
 use harvey_core::settings::SettingsSection;
 use harvey_core::{CoreError, Ctx};
-use harvey_db::{DbError, ManagedDb};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -74,7 +73,8 @@ pub async fn settings_about(
 #[specta::specta]
 pub async fn maintenance_status(startup: State<'_, Startup>) -> Result<MaintenanceState, AppError> {
     let state = startup.services().await?;
-    maintenance_state(state.db().managed()).await
+    let active = state.db().in_maintenance().await?;
+    Ok(MaintenanceState { active })
 }
 
 /// `PRAGMA user_version` of the open database.
@@ -91,26 +91,18 @@ async fn schema_version(ctx: &Ctx) -> Result<u32, CoreError> {
     .await
 }
 
-/// With `check`, which reopens the pools that a restore closed: `status` alone could not tell until another command did.
-async fn maintenance_state(db: &ManagedDb) -> Result<MaintenanceState, AppError> {
-    match db.check().await {
-        Ok(_) => Ok(MaintenanceState { active: false }),
-        Err(DbError::Maintenance) => Ok(MaintenanceState { active: true }),
-        Err(e) => Err(AppError::from_startup(&e)),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
     use harvey_core::migrate::{self, NoopHooks};
     use harvey_core::{Actor, Db, SystemClock};
-    use harvey_db::{DataDir, DbConfig, LATEST_SCHEMA_VERSION, OpenRole};
+    use harvey_db::{DataDir, DbConfig, LATEST_SCHEMA_VERSION, ManagedDb, OpenRole};
     use serde_json::json;
     use tempfile::TempDir;
 
     use super::*;
+    use crate::app_db::AppDb;
     use crate::test_support::restore_guard;
 
     struct Env {
@@ -138,6 +130,11 @@ mod tests {
             ctx: Ctx::new(Arc::new(db), Arc::new(SystemClock), Actor::app()),
             dir,
         }
+    }
+
+    async fn app_db(dir: &DataDir) -> AppDb {
+        let managed = ManagedDb::open(config(dir)).await.unwrap();
+        AppDb::new(managed, Arc::new(SystemClock))
     }
 
     #[test]
@@ -173,43 +170,31 @@ mod tests {
     #[tokio::test]
     async fn maintenance_is_inactive_when_idle() {
         let env = env().await;
-        let managed = ManagedDb::open(config(&env.dir)).await.unwrap();
-        assert_eq!(
-            maintenance_state(&managed).await,
-            Ok(MaintenanceState { active: false })
-        );
+        let db = app_db(&env.dir).await;
+        assert_eq!(db.in_maintenance().await, Ok(false));
     }
 
     #[tokio::test]
     async fn maintenance_is_active_while_the_lock_is_held() {
         let env = env().await;
-        let managed = ManagedDb::open(config(&env.dir)).await.unwrap();
+        let db = app_db(&env.dir).await;
         let guard = restore_guard(env.ctx.db()).await;
-        assert_eq!(
-            maintenance_state(&managed).await,
-            Ok(MaintenanceState { active: true })
-        );
+        assert_eq!(db.in_maintenance().await, Ok(true));
         guard.finish().await.unwrap();
-        assert_eq!(
-            maintenance_state(&managed).await,
-            Ok(MaintenanceState { active: false })
-        );
+        assert_eq!(db.in_maintenance().await, Ok(false));
     }
 
     #[tokio::test]
     async fn a_closed_database_is_reopened_and_a_missing_one_is_an_error() {
         let env = env().await;
-        let managed = ManagedDb::open(config(&env.dir)).await.unwrap();
+        let db = app_db(&env.dir).await;
         // As a restore leaves it.
-        managed.close().await;
-        assert_eq!(
-            maintenance_state(&managed).await,
-            Ok(MaintenanceState { active: false })
-        );
-        managed.close().await;
+        db.managed().close().await;
+        assert_eq!(db.in_maintenance().await, Ok(false));
+        db.managed().close().await;
         env.ctx.db().close().await;
         std::fs::remove_dir_all(env.dir.dir()).unwrap();
         std::fs::write(env.dir.dir(), "x").unwrap();
-        assert!(maintenance_state(&managed).await.is_err());
+        assert!(db.in_maintenance().await.is_err());
     }
 }

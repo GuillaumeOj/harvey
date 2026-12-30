@@ -72,9 +72,9 @@ impl ManagedDb {
         self.reconnect().await
     }
 
-    /// For the app UI: `Held(op)` when the lock is held (`op` from the row, `Migration` if it cannot be read) or the
-    /// row is not idle; else `Idle`. Never reconnects: with no open `Db` (after a failed reopen) and the lock free,
-    /// it returns `DbError::Other("db.pool_closed")`.
+    /// Which operation holds the database: `Held(op)` when the lock is held (`op` from the row, `Migration` if it cannot be read) or the
+    /// row is not idle; else `Idle`. Never reconnects: with no open `Db` (after `close` or a failed reopen) and the lock free,
+    /// it returns `DbError::PoolClosed`.
     pub async fn status(&self) -> Result<MaintenanceStatus, DbError> {
         // Probe first, then read the row: the holder writes `idle` before it unlocks, so a free lock followed by a row
         // read never reports a finished operation as running.
@@ -82,7 +82,7 @@ impl ManagedDb {
         let db = self.current().db;
         let row = match &db {
             Some(db) => current_row(db).await,
-            None => Err(DbError::Other("db.pool_closed")),
+            None => Err(DbError::PoolClosed),
         };
         if locked {
             return Ok(match row {

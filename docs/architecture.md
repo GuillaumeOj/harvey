@@ -526,7 +526,8 @@ a managed state, runs the flow: native panel, iCloud check, confirmation, write.
 - One export at a time, panel included; none during maintenance.
 - Maintenance is checked before the panel and just before the write, not during it: a [restore](#restore) takes the same
   one-at-a-time lock for its whole length (`Exporter::hold`).
-- `macos.rs` holds the only `unsafe` code. Logs carry counts, durations and error kinds only (`tests/export_logs.rs`).
+- `macos.rs` builds the panels and shows them with `native_panel`. Logs carry counts, durations and error kinds only
+  (`tests/export_logs.rs`).
 
 Without the real platform code (`fake-platform`, Linux), these variables drive the export. They are read at startup:
 

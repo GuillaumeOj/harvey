@@ -3,7 +3,6 @@
 
 use std::fmt;
 use std::sync::Arc;
-use std::time::Duration;
 
 use harvey_core::Actor;
 use harvey_core::backup::BackupService;
@@ -63,24 +62,14 @@ pub(crate) fn service(
     feed: Arc<ChangeFeed>,
     shell: RestoreShell,
 ) -> RestoreService {
-    let RestoreShell {
-        exporter,
-        cloud,
-        maintenance_changed,
-    } = shell;
     RestoreService::new(RestoreParts {
         config,
         backup,
         clock: Arc::clone(db.clock()),
-        host: Arc::new(AppHost {
-            db,
-            feed,
-            exporter,
-            maintenance_changed,
-        }),
+        cloud: Arc::clone(&shell.cloud),
+        host: Arc::new(AppHost { db, feed, shell }),
         // Until the backup folder exists (#63).
         locator: Arc::new(NoBackupList),
-        cloud,
         registry: registry(),
     })
 }
@@ -88,15 +77,14 @@ pub(crate) fn service(
 struct AppHost {
     db: Arc<AppDb>,
     feed: Arc<ChangeFeed>,
-    exporter: Arc<Exporter>,
-    maintenance_changed: Box<dyn Fn(bool) + Send + Sync>,
+    shell: RestoreShell,
 }
 
 impl RestoreHost for AppHost {
     fn pause(&self) -> RestoreFuture<'_, Paused> {
         Box::pin(async move {
             // First: it is the one that can refuse.
-            let exports = self.exporter.hold()?;
+            let exports = self.shell.exporter.hold()?;
             let feed = self.feed.pause().await;
             Ok(Box::new((exports, feed)) as Paused)
         })
@@ -110,29 +98,17 @@ impl RestoreHost for AppHost {
     }
 
     fn maintenance_changed(&self, active: bool) {
-        (self.maintenance_changed)(active);
+        (self.shell.maintenance_changed)(active);
     }
 }
 
-/// How long a quit waits for a cancelled prepare to delete its plaintext. It takes milliseconds, unless a Keychain prompt
-/// is open (there is no plaintext yet) or the disk does not answer. Past that, the next start deletes what is left.
-const PREPARE_LIMIT: Duration = Duration::from_secs(2);
-
-/// A quit waits for a running commit, for as long as the on-quit budget lets it: past that, a killed commit is a crash,
-/// which the next start recovers from. What is prepared, or being prepared, is deleted, since it is not encrypted.
+/// Within the on-quit budget: see [`RestoreService::shut_down`].
 pub(crate) fn register_quit_hook(hooks: &OnQuitHooks, restore: &RestoreService) {
     let restore = restore.clone();
     hooks.register("restore", BUDGET, move || {
         let restore = restore.clone();
         async move {
-            if let Err(error) = restore.cancel(Actor::app()).await {
-                tracing::warn!(%error, "restore not cancelled");
-            }
-            let deleted = tokio::time::timeout(PREPARE_LIMIT, restore.wait_for_prepare());
-            if deleted.await.is_err() {
-                tracing::warn!("a cancelled prepare is still running at the quit");
-            }
-            restore.wait_for_commit().await;
+            restore.shut_down(Actor::app()).await;
         }
     });
 }

@@ -46,9 +46,8 @@ tokio = { workspace = true, features = ["time", "sync", "rt", "macros"] }
 sqlx = { workspace = true }
 tracing = { workspace = true }
 
-# `NSWorkspace.openURL` (`src/link_opener.rs`), the native panels (`src/native_panel.rs`), the iCloud download
-# (`src/icloud.rs`), and the export's native panels, iCloud probe and « Afficher dans le Finder »
-# (`src/export/macos.rs`).
+# `NSWorkspace.openURL` (`src/link_opener.rs`), the native file panels (`src/native_panel.rs`), the iCloud download
+# (`src/icloud.rs`), and the export's panels, iCloud probe and « Afficher dans le Finder » (`src/export/macos.rs`).
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = { workspace = true, features = ["std"] }
 objc2 = { workspace = true, features = ["std"] }
@@ -82,8 +81,7 @@ tracing-subscriber = { workspace = true }
 tauri = { workspace = true, features = ["test"] }
 # Bindings are exported by a test only, never at app start-up.
 tauri-specta = { workspace = true, features = ["typescript"] }
-
-# `FakeClock` with the backup schedule, on a paused Tokio clock.
+# `FakeClock` with the backup schedule, on a paused Tokio clock, which the iCloud download tests use too.
 jiff = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 
