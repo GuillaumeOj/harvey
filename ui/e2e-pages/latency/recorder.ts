@@ -35,7 +35,7 @@ export type Recorder = {
   detach(): void;
 };
 
-type Pending = { start: number; processedAt?: number; frame?: number; overlapped?: boolean };
+type Pending = { start: number; processedAt?: number; frame?: number };
 
 const strip = ({ n: _n, ...rest }: LatencySummary) => rest;
 
@@ -48,11 +48,11 @@ export function createRecorder(root: HTMLElement): Recorder {
   let timedOut = 0;
   let overlapping = 0;
   const unpainted = new Set<Pending>();
+  let latest: Pending | undefined;
   let recording = false;
 
-  /** A new input: every sample still waiting for its paint now shares it with a later one. */
   const open = (sample: Pending) => {
-    for (const earlier of unpainted) earlier.overlapped = true;
+    latest = sample;
     unpainted.add(sample);
   };
   const record = (sample: Pending, painted: { at: number; timedOut: boolean }) => {
@@ -62,7 +62,8 @@ export function createRecorder(root: HTMLElement): Recorder {
     else {
       processing.push((sample.processedAt ?? painted.at) - sample.start);
       paint.push(painted.at - sample.start);
-      if (sample.overlapped) overlapping++;
+      // A later input was opened while this one waited for its paint.
+      if (sample !== latest) overlapping++;
     }
   };
   const processed = (sample: Pending) => {

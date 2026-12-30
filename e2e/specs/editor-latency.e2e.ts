@@ -10,9 +10,9 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { $, browser, expect } from "@wdio/globals";
+import { createPacer } from "../../ui/e2e-pages/latency/pace.ts";
 import { byRole } from "../support/selectors.ts";
 
 const ARTIFACTS = join(dirname(fileURLToPath(import.meta.url)), "..", "artifacts", "editor-latency");
@@ -23,8 +23,6 @@ const FACTOR = Number(process.env.PERF_BUDGET_FACTOR) || 1;
 const SAMPLES = 200;
 /** Time between two characters: a fast typist. Faster than the screen refreshes, the queue is measured as latency. */
 const CADENCE_MS = 100;
-/** Random wait before each WebDriver key, as `insert` does in the page: 0 to this long. */
-const JITTER_MS = 16;
 /**
  * 200 characters take 20 s per position, much more on a slow runner. The programmatic fallback is one script (the
  * plugin's default is 30 s): its timeout stays under WebdriverIO's 120 s request timeout.
@@ -90,21 +88,12 @@ async function finish(): Promise<{ report: PositionReport; caret: number }> {
   return done;
 }
 
-/**
- * Types `text` one character per command on a fixed schedule: each is due CADENCE_MS after the previous one, whatever
- * the command took (it answers before any frame). A late one is sent at once and the schedule restarts from it. Each
- * then waits a random 0 to JITTER_MS, which does not move the schedule: 100 ms is 6 frames at 60 Hz, so without it a
- * whole run could sit at one point of the frame and shift paint p95 by up to a frame from run to run.
- */
+/** Types `text` one character per command (it answers before any frame), on the schedule of `createPacer`. */
 async function sendKeys(text: string): Promise<void> {
   const box = $(byRole("textbox", "Note longue"));
-  let due = performance.now();
+  const nextSlot = createPacer(CADENCE_MS);
   for (const char of text) {
-    const wait = due - performance.now();
-    if (wait > 0) await sleep(wait);
-    else due = performance.now();
-    due += CADENCE_MS;
-    await sleep(Math.random() * JITTER_MS);
+    await nextSlot();
     await box.addValue(char);
   }
 }

@@ -20,6 +20,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** A frame at once: jsdom paints nothing. */
+const stubImmediateFrames = () =>
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => setTimeout(() => callback(0), 0));
+
 async function mounted() {
   const onChange = vi.fn();
   render(<RichTextEditor value={DOC} onChange={onChange} variant="document" ariaLabel="Note" />);
@@ -48,12 +52,12 @@ describe("createLatencyApi", () => {
     const ready = api.ready();
     await mounted();
     // jsdom paints nothing: the paint wait gives up after its timeout.
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => setTimeout(() => callback(0), 0));
+    stubImmediateFrames();
     expect(await ready).toEqual({ blocks: 5 });
   });
 
   it("inserts text one timed character at a time after start, and reports where the caret is", async () => {
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => setTimeout(() => callback(0), 0));
+    stubImmediateFrames();
     const { view, onChange } = await mounted();
     const api = createLatencyApi();
     api.start("end");
@@ -74,7 +78,7 @@ describe("createLatencyApi", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     // No jitter; a frame at once, so a character costs no time unless the test makes it late.
     vi.spyOn(Math, "random").mockReturnValue(0);
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => setTimeout(() => callback(0), 0));
+    stubImmediateFrames();
     const sent: number[] = [];
     const dispatch = view.dispatch.bind(view);
     const origin = performance.now();
