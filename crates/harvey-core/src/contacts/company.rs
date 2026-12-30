@@ -6,10 +6,14 @@ use serde_json::{Value, json};
 use super::company_types::CompanyPatch;
 use super::shared::{NotesPatch, set_notes};
 use crate::CoreError;
-use crate::fields::{clean, invalid, is_over, set_text};
+use crate::fields::{clean, ensure_length, invalid, set_text};
 use crate::fold::fold;
-use crate::identifiers::{compact, compact_vat, valid_siren, valid_siret, valid_vat, vat_siren};
+use crate::identifiers::{
+    compact, compact_vat, valid_siren, valid_siret, valid_vat, vat_matches_siren,
+};
 use crate::links::{LinkScheme, check_href};
+
+const TOO_LONG: &str = "company.too_long";
 
 /// `row` with `patch` applied and normalised, checked in the order of the table of `api-contract.md`. The audit
 /// columns are left to the caller.
@@ -37,12 +41,8 @@ pub(super) fn merged(
     if next.name.is_empty() {
         return Err(invalid("name", "company.name_required"));
     }
-    if is_over(Some(&next.name), 200) {
-        return Err(invalid("name", "company.too_long"));
-    }
-    if is_over(next.legal_form.as_deref(), 100) {
-        return Err(invalid("legal_form", "company.too_long"));
-    }
+    ensure_length("name", Some(&next.name), 200, TOO_LONG)?;
+    ensure_length("legal_form", next.legal_form.as_deref(), 100, TOO_LONG)?;
     check_identifiers(&next)?;
     if let Some(website) = &next.website
         && check_href(website) != Ok(LinkScheme::Https)
@@ -72,9 +72,7 @@ fn check_identifiers(row: &CompanyRow) -> Result<(), CoreError> {
         if !valid_vat(vat) {
             return Err(invalid("vat_number", "company.vat_number_invalid"));
         }
-        if let (Some(embedded), Some(siren)) = (vat_siren(vat), siren)
-            && embedded != siren
-        {
+        if siren.is_some_and(|siren| !vat_matches_siren(vat, siren)) {
             return Err(invalid("vat_number", "company.vat_siren_mismatch"));
         }
     }

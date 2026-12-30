@@ -6,10 +6,11 @@ use sqlx::SqliteConnection;
 
 use super::affiliation::{affiliations_of, person_names};
 use super::affiliation_service::redact_affiliations;
+use super::client_service::link_of;
 use super::company::{merged, row_json};
 use super::company_types::{Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch};
 use super::service::ContactService;
-use super::shared::{NOTHING_TO_DO, list_text, parse_notes, search_words};
+use super::shared::{NOTHING_TO_DO, list_text, or_unchanged, parse_notes, search_words};
 use super::{COMPANY, points};
 use crate::fields::clean;
 use crate::fold::phone_query;
@@ -140,7 +141,7 @@ impl ContactService {
                 })
             })
             .await;
-        self.company_or_unchanged(id, done).await
+        or_unchanged(done, self.company_get(id)).await
     }
 
     /// Archives the company `id`; one already archived is returned as it is.
@@ -214,19 +215,7 @@ impl ContactService {
                 })
             })
             .await;
-        self.company_or_unchanged(id, done).await
-    }
-
-    /// `done`, or the stored company when the write found nothing to change.
-    async fn company_or_unchanged(
-        &self,
-        id: Id,
-        done: Result<Company, CoreError>,
-    ) -> Result<Company, CoreError> {
-        match done {
-            Err(e) if e == NOTHING_TO_DO => self.company_get(id).await,
-            done => done,
-        }
+        or_unchanged(done, self.company_get(id)).await
     }
 }
 
@@ -236,7 +225,7 @@ async fn load(conn: &mut SqliteConnection, id: Id, today: LocalDate) -> Result<C
     complete(conn, row, today).await
 }
 
-/// The company of `row` with its points and its affiliations, active or not on `today`.
+/// The company of `row` with its points, its affiliations, active or not on `today`, and its client record.
 async fn complete(
     conn: &mut SqliteConnection,
     row: repo::CompanyRow,
@@ -245,7 +234,8 @@ async fn complete(
     let owner = Owner::Company(row.id);
     let points = point_repo::list(conn, owner).await?;
     let affiliations = affiliations_of(conn, owner, today).await?;
-    Company::from_rows(row, points, affiliations)
+    let client = link_of(conn, owner).await?;
+    Company::from_rows(row, points, affiliations, client)
 }
 
 /// Writes `after` over `before` (stamping `updated_at` / `updated_by`) and records the change as `action`. Returns the

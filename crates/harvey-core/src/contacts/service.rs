@@ -1,4 +1,5 @@
-//! [`ContactService`] and its person part (spec #54). The company part is in `company_service`.
+//! [`ContactService`] and its person part (spec #54). The company part is in `company_service`, the affiliations in
+//! `affiliation_service`, the client part in `client_service`.
 
 use harvey_db::repos::contact_point::{self as point_repo, Owner};
 use harvey_db::repos::person::{self as repo, PersonQuery};
@@ -6,8 +7,10 @@ use sqlx::SqliteConnection;
 
 use super::affiliation::{affiliations_of, company_names};
 use super::affiliation_service::redact_affiliations;
+use super::client_service::link_of;
+use super::last_activity::LAST_ACTIVITY_SOURCES;
 use super::person::{merged, row_json};
-use super::shared::{NOTHING_TO_DO, list_text, parse_notes, search_words};
+use super::shared::{NOTHING_TO_DO, list_text, or_unchanged, parse_notes, search_words};
 use super::types::{Person, PersonCreate, PersonListFilter, PersonPage, PersonPatch};
 use super::{PERSON, points};
 use crate::fold::phone_query;
@@ -22,22 +25,24 @@ const NOT_FOUND: CoreError = CoreError::NotFound { entity: PERSON };
 /// The conflict of a hard delete that other data prevents.
 const HAS_LINKED_DATA: &str = "person.has_linked_data";
 
-/// Persons, companies and their contact points. Every mutation runs in one write transaction and records a `person` or
-/// `company` change, plus one `contact_point` change per point it touches; a call that would change nothing writes
-/// nothing.
+/// Persons, companies, their contact points, their affiliations and their client records. Every mutation runs in one
+/// write transaction and records a `person`, `company`, `person_company` or `client` change, plus one `contact_point`
+/// change per point it touches; a call that would change nothing writes nothing.
 #[derive(Debug, Clone)]
 pub struct ContactService {
     pub(super) ctx: Ctx,
     pub(super) links: &'static [LinkedData],
+    pub(super) activity_sources: &'static [&'static str],
 }
 
 impl ContactService {
-    /// The service over [`LINKED_DATA`].
+    /// The service over [`LINKED_DATA`] and [`LAST_ACTIVITY_SOURCES`].
     #[must_use]
     pub fn new(ctx: Ctx) -> Self {
         Self {
             ctx,
             links: LINKED_DATA,
+            activity_sources: LAST_ACTIVITY_SOURCES,
         }
     }
 
@@ -45,7 +50,20 @@ impl ContactService {
     #[cfg(any(test, feature = "test-util"))]
     #[must_use]
     pub fn with_links(ctx: Ctx, links: &'static [LinkedData]) -> Self {
-        Self { ctx, links }
+        Self {
+            links,
+            ..Self::new(ctx)
+        }
+    }
+
+    /// The service over other last-activity sources, for tests: [`LAST_ACTIVITY_SOURCES`] is still empty.
+    #[cfg(any(test, feature = "test-util"))]
+    #[must_use]
+    pub fn with_activity_sources(ctx: Ctx, activity_sources: &'static [&'static str]) -> Self {
+        Self {
+            activity_sources,
+            ..Self::new(ctx)
+        }
     }
 
     /// One page of persons, and how many match. Never reads the notes.
@@ -159,7 +177,7 @@ impl ContactService {
                 })
             })
             .await;
-        self.or_unchanged(id, done).await
+        or_unchanged(done, self.person_get(id)).await
     }
 
     /// Archives the person `id`; one already archived is returned as it is.
@@ -233,19 +251,7 @@ impl ContactService {
                 })
             })
             .await;
-        self.or_unchanged(id, done).await
-    }
-
-    /// `done`, or the stored person when the write found nothing to change.
-    async fn or_unchanged(
-        &self,
-        id: Id,
-        done: Result<Person, CoreError>,
-    ) -> Result<Person, CoreError> {
-        match done {
-            Err(e) if e == NOTHING_TO_DO => self.person_get(id).await,
-            done => done,
-        }
+        or_unchanged(done, self.person_get(id)).await
     }
 }
 
@@ -255,7 +261,7 @@ async fn load(conn: &mut SqliteConnection, id: Id, today: LocalDate) -> Result<P
     complete(conn, row, today).await
 }
 
-/// The person of `row` with their points and their affiliations, active or not on `today`.
+/// The person of `row` with their points, their affiliations, active or not on `today`, and their client record.
 async fn complete(
     conn: &mut SqliteConnection,
     row: repo::PersonRow,
@@ -264,7 +270,8 @@ async fn complete(
     let owner = Owner::Person(row.id);
     let points = point_repo::list(conn, owner).await?;
     let affiliations = affiliations_of(conn, owner, today).await?;
-    Person::from_rows(row, points, affiliations)
+    let client = link_of(conn, owner).await?;
+    Person::from_rows(row, points, affiliations, client)
 }
 
 /// Writes `after` over `before` (stamping `updated_at` / `updated_by`) and records the change as `action`. Returns the

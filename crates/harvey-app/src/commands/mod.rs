@@ -6,6 +6,7 @@ mod alias;
 mod app;
 mod backup;
 mod backup_folder;
+mod client;
 mod company;
 mod dashboard;
 mod export;
@@ -110,7 +111,15 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 backup_folder::backup_pick_folder,
                 affiliation::affiliation_create,
                 affiliation::affiliation_update,
-                affiliation::affiliation_delete
+                affiliation::affiliation_delete,
+                client::client_list,
+                client::client_get,
+                client::client_create,
+                client::client_update,
+                client::client_archive,
+                client::client_restore,
+                client::client_delete,
+                client::prospect_convert
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -353,6 +362,34 @@ mod tests {
             "export type AffiliationRole = ",
             "export type AffiliationCreate = ",
             "export type AffiliationPatch = ",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_client_commands_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "clientList: ",
+            "clientGet: ",
+            "clientCreate: ",
+            "clientUpdate: ",
+            "clientArchive: ",
+            "clientRestore: ",
+            "clientDelete: ",
+            "prospectConvert: ",
+            "export type Client = ",
+            "export type ClientCreate = ",
+            "export type ClientPatch = ",
+            "export type ClientListFilter = ",
+            "export type ClientPage = ",
+            "export type ClientRow = ",
+            "export type ClientSort = ",
+            "export type ClientStage = ",
+            "export type ContactKind = ",
+            "export type BillingAddress = ",
+            "export type RefTag = ",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

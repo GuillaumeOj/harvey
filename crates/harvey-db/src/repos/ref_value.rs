@@ -55,6 +55,42 @@ impl RefValueRow {
     }
 }
 
+/// A reference-list value as a record that uses it shows it. `Debug` shows the id only: labels are user content.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RefTagRow {
+    pub id: Id,
+    pub label: String,
+    pub color: String,
+    pub semantic: Option<String>,
+    pub active: bool,
+}
+
+redacted_debug!(RefTagRow { id });
+
+impl RefTagRow {
+    /// The value selected by [`tag_columns`] under `prefix`, `None` when the join found none.
+    pub(super) fn from_row(row: &SqliteRow, prefix: &str) -> Result<Option<Self>, DbError> {
+        let column = |name: &str| format!("{prefix}_{name}");
+        let Some(id) = row.try_get::<Option<Id>, _>(column("id").as_str())? else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            id,
+            label: row.try_get(column("label").as_str())?,
+            color: row.try_get(column("color").as_str())?,
+            semantic: row.try_get(column("semantic").as_str())?,
+            active: row.try_get::<i64, _>(column("active").as_str())? != 0,
+        }))
+    }
+}
+
+/// The columns of a [`RefTagRow`] read from the `ref_value` joined as `alias`, named `{prefix}_*`.
+pub(super) fn tag_columns(alias: &str, prefix: &str) -> String {
+    ["id", "label", "color", "semantic", "active"]
+        .map(|column| format!("{alias}.{column} AS {prefix}_{column}"))
+        .join(", ")
+}
+
 /// The values of `list`, by position (then id, so the order is total even before a reorder).
 ///
 /// # Errors

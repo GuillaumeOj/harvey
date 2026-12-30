@@ -195,7 +195,8 @@ END;
   `Validation { field: "trigger", key: "ref.wrong_list" }`. A service that checks first uses
   `reference::ensure_in_list`, which gives `Validation { field: "ref_value", key: "ref.wrong_list" }`. When the user
   chooses the value, it uses `reference::in_tx::ensure_selectable` instead: it names the field, and also refuses a
-  deactivated value that is new or changed (`ref.inactive`).
+  deactivated value that is new or changed (`ref.inactive`). A record with several list columns checks them together
+  with `reference::in_tx::ensure_assignable`, which skips a column that keeps its value.
 - `ON DELETE RESTRICT` keeps a referenced value. SQLite reports that violation as a trigger failure (1811);
   `DbError` maps it back to the foreign-key code (787), so it reaches the services as
   `Validation { field: "foreign_key", key: "validation.reference_missing" }`.
@@ -311,6 +312,42 @@ there is no `archived_at`.
 Indexes: `ix_person_company_person_id`, `ix_person_company_company_id`, `ix_person_company_role_id` and
 `ux_person_company_company_id` (partial: one primary contact per company). `active` is computed at read time, never
 stored. No constraint covers the overlap of periods: the service checks it, inside a `BEGIN IMMEDIATE` transaction.
+
+### `client`
+
+Clients and prospects (SPEC §7.2, #57): one record per person or company, at a stage, from `0007_client.sql` and
+`0008_client_triggers.sql`. The SQL is in `harvey_db::repos::client`. The `CHECK`s mirror the service rules and are a
+safety net. Audit columns and `archived_at` included.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key, UUIDv7. |
+| `person_id`, `company_id` | `TEXT NULL` | The contact: exactly one (`ck_client_contact`), both `ON DELETE RESTRICT`. |
+| `stage` | `TEXT NOT NULL` | `prospect` or `client`. |
+| `prospect_status_id` | `TEXT NULL` | `prospect_status`. Required on a prospect; kept after conversion. |
+| `client_status_id` | `TEXT NULL` | `client_status`. Required on a client, `NULL` on a prospect. |
+| `lost_reason` | `TEXT NULL` | 1 to 500 characters. That a `lost` status asks for it is the service's rule. |
+| `source_id` | `TEXT NULL` | `prospect_source`. |
+| `expected_area_id` | `TEXT NULL` | `practice_area`. |
+| `first_contact_date` | `TEXT NULL` | `YYYY-MM-DD`. |
+| `converted_at` | `TEXT NULL` | UTC instant of the conversion; `NULL` on a prospect. |
+| `short_code` | `TEXT NULL` | 1 to 10 of `[A-Z0-9]`. |
+| `is_professional` | `INTEGER NOT NULL` | `0` or `1`. |
+| `billing_name` | `TEXT NULL` | 1 to 200 characters. |
+| `billing_address_line1`, `billing_address_line2` | `TEXT NULL` | 1 to 200 characters. |
+| `billing_postal_code`, `billing_city` | `TEXT NULL` | 1 to 20 and 1 to 100 characters. |
+| `billing_country` | `TEXT NULL` | Two uppercase letters. |
+| `billing_siren` | `TEXT NULL` | 9 digits (no checksum in SQL). |
+| `billing_vat_number` | `TEXT NULL` | Two letters then 2 to 12 of `[A-Z0-9]`. |
+| `mcp_excluded` | `INTEGER NOT NULL` | `0` or `1`. |
+
+The five address columns go together (`ck_client_billing_address`): a country if and only if another of them is set.
+An empty billing column follows the contact and is resolved when read, never copied. `ck_client_stage_fields` ties
+`prospect_status_id`, `client_status_id` and `converted_at` to `stage`.
+
+Indexes, all unique and partial, archived records included: `ux_client_person_id`, `ux_client_company_id`,
+`ux_client_short_code`. The four list columns follow the
+[referencing-column template](#referencing-column-template).
 
 ## Writing a migration
 

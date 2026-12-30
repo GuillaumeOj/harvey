@@ -106,7 +106,7 @@ Priorities: **M** = must (v1), **S** = should (v1 if time allows), **C** = could
 | FR-07 | M | Lists of clients, prospects, persons and companies with sorting, filters (status, practice area, archived) and quick search. "Last activity" = most recent of note date, time entry date, calendar item date, invoice date. |
 | FR-08 | M | Archive = soft delete (hidden by default, restorable, excluded from widget and MCP unless asked). Archiving a client offers to archive its open matters, stops a running timer on them and unpins them. Hard delete only for records with no linked data, with confirmation; it also redacts that entity's `change_log` diffs. Mentions of a deleted entity render as "élément supprimé". |
 | FR-09 | S | Duplicate detection on creation (same name + email/phone/SIREN). |
-| FR-19 | M | Client billing profile: **professional vs consumer** flag, billing name/address, SIREN and VAT number (required for professional clients — needed for invoice mentions and e-invoicing). |
+| FR-19 | M | Client billing profile: **professional vs consumer** flag, billing name/address, SIREN and VAT number (required for professional clients billed in France — needed for invoice mentions and e-invoicing; optional for other countries). |
 
 ### 3.2 Configurable reference lists
 
@@ -490,7 +490,7 @@ Consequences: bookmarks are regular (app-scoped) bookmarks resolved by the app o
 | `company` | id, name, legal_form, siren, siret, vat_number, website, notes_json/_text, archived_at |
 | `contact_point` | id, person_id?, company_id? (exactly one), kind (email\|phone\|address\|other), label, value / address fields, is_primary |
 | `person_company` | id, person_id, company_id, role_id, start_date, end_date, is_primary_contact |
-| `client` | id, person_id?, company_id? (exactly one; UNIQUE partial indexes on each), stage (prospect\|client), prospect_status_id, client_status_id, source_id, first_contact_date, converted_at, short_code, expected_area_id, is_professional, billing_name, billing_address, mcp_excluded, archived_at |
+| `client` | id, person_id?, company_id? (exactly one; UNIQUE partial indexes on each), stage (prospect\|client), prospect_status_id, client_status_id, source_id, first_contact_date, converted_at, short_code, expected_area_id, lost_reason, is_professional, billing_name, billing_address_line1, billing_address_line2, billing_postal_code, billing_city, billing_country, billing_siren, billing_vat_number, mcp_excluded, archived_at |
 | `matter` | id, reference (UNIQUE), client_id, title, practice_area_id, status_id, opened_date, closed_at, summary_json/_text, mcp_excluded, archived_at |
 | `matter_party` | id, matter_id, person_id?, company_id?, free_name? (exactly one), role_id, court, chamber, case_number, notes_json/_text |
 | `note` | id, client_id?, matter_id? (at least one; consistency trigger), type_id, occurred_at, duration_s, title, body_json/_text |

@@ -1,19 +1,19 @@
-//! The linked-data registry (#54): the columns that keep a person or a company from being hard-deleted (FR-08), and the
-//! steps every hard delete shares.
+//! The linked-data registry (#54): the columns that keep a person, a company or a client from being hard-deleted
+//! (FR-08), and the steps every hard delete shares.
 //!
-//! In one write transaction: [`prepare_hard_delete`], the entity's own `DELETE`s (errors through [`delete_refused`]),
-//! then [`finish_hard_delete`].
+//! In one write transaction: [`prepare_hard_delete`] ([`refuse_linked`] for a client), the entity's own `DELETE`s
+//! (errors through [`delete_refused`]), then [`finish_hard_delete`].
 
 use harvey_db::DbError;
 use harvey_db::repos::references::is_referenced;
 
 use crate::richtext::{MentionTarget, redact_mentions};
-use crate::{Change, CoreError, EntityKey, WriteTx, redact_change_log};
+use crate::{Change, CoreError, EntityKey, Id, WriteTx, redact_change_log};
 
-/// A column that references a contact through a foreign key.
+/// A column that references a contact or a client through a foreign key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LinkedData {
-    /// The referenced table: `"person"` or `"company"`.
+    /// The referenced table: `"person"`, `"company"` or `"client"`.
     pub target: &'static str,
     /// The referencing table, `[a-z_][a-z0-9_]*`.
     pub table: &'static str,
@@ -21,8 +21,8 @@ pub struct LinkedData {
     pub column: &'static str,
 }
 
-/// Every referencing column but those of `contact_point`, which belongs to its owner and is deleted with it. #57 and
-/// #71 append theirs: `tests/schema_registries.rs` fails on a foreign key that is missing here.
+/// Every referencing column but those of `contact_point`, which belongs to its owner and is deleted with it. #71 appends
+/// its own: `tests/schema_registries.rs` fails on a foreign key that is missing here.
 pub const LINKED_DATA: &[LinkedData] = &[
     LinkedData {
         target: "person",
@@ -32,6 +32,16 @@ pub const LINKED_DATA: &[LinkedData] = &[
     LinkedData {
         target: "company",
         table: "person_company",
+        column: "company_id",
+    },
+    LinkedData {
+        target: "person",
+        table: "client",
+        column: "person_id",
+    },
+    LinkedData {
+        target: "company",
+        table: "client",
         column: "company_id",
     },
 ];
@@ -56,11 +66,27 @@ pub(crate) async fn prepare_hard_delete(
     links: &[LinkedData],
     linked: &'static str,
 ) -> Result<(), CoreError> {
-    let columns = columns_of(links, target.entity.name());
-    if is_referenced(tx.conn(), target.id, &columns).await? {
+    refuse_linked(tx, target.entity.name(), target.id, links, linked).await?;
+    redact_mentions(tx, target).await
+}
+
+/// Refuses when a column of `links` references the row `id` of `target`. All there is to prepare for a record that
+/// cannot be mentioned.
+///
+/// # Errors
+///
+/// `Conflict { key: linked }`; a database error.
+pub(crate) async fn refuse_linked(
+    tx: &mut WriteTx<'_>,
+    target: &str,
+    id: Id,
+    links: &[LinkedData],
+    linked: &'static str,
+) -> Result<(), CoreError> {
+    if is_referenced(tx.conn(), id, &columns_of(links, target)).await? {
         return Err(CoreError::Conflict { key: linked });
     }
-    redact_mentions(tx, target).await
+    Ok(())
 }
 
 /// The error of a refused `DELETE`: `Conflict { key: linked }` when a foreign key refuses it, so a column missing from

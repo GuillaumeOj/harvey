@@ -17,11 +17,26 @@ pub struct RefUsage {
 /// Every referencing column: each feature that adds a `ref_value` foreign key appends its column here, or `in_use`
 /// and the delete rule ignore it (the foreign key still refuses the delete, as a `validation.reference_missing` error
 /// rather than `ref.in_use`). `tests/schema_registries.rs` fails on a foreign key that is missing here.
-pub const REF_USAGES: &[RefUsage] = &[RefUsage {
-    table: "person_company",
-    column: "role_id",
-    list: RefList::AffiliationRole,
-}];
+pub const REF_USAGES: &[RefUsage] = &[
+    RefUsage {
+        table: "person_company",
+        column: "role_id",
+        list: RefList::AffiliationRole,
+    },
+    client("prospect_status_id", RefList::ProspectStatus),
+    client("client_status_id", RefList::ClientStatus),
+    client("source_id", RefList::ProspectSource),
+    client("expected_area_id", RefList::PracticeArea),
+];
+
+/// A column of the `client` table.
+const fn client(column: &'static str, list: RefList) -> RefUsage {
+    RefUsage {
+        table: "client",
+        column,
+        list,
+    }
+}
 
 /// The `(table, column)` pairs of `usages` that point into `list`.
 pub(super) fn columns_of(usages: &[RefUsage], list: RefList) -> Vec<(&'static str, &'static str)> {

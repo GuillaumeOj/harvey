@@ -176,6 +176,22 @@ export const commands = {
 	affiliationUpdate: (id: string, patch: AffiliationPatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<Affiliation_Serialize, AppError>(__TAURI_INVOKE("affiliation_update", { id, patch, expectedUpdatedAt }, options)),
 	/**  Removes the affiliation `id`. */
 	affiliationDelete: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("affiliation_delete", { id }, options)),
+	/**  One page of clients and prospects matching `filter`, and how many match. */
+	clientList: (filter: ClientListFilter_Deserialize, options?: InvokeOptions) => typedError<ClientPage_Serialize, AppError>(__TAURI_INVOKE("client_list", { filter }, options)),
+	/**  The client or prospect `id`, archived or not. */
+	clientGet: (id: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_get", { id }, options)),
+	/**  Makes a person or a company a prospect or a client. */
+	clientCreate: (input: ClientCreate_Deserialize, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_create", { input }, options)),
+	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the record. */
+	clientUpdate: (id: string, patch: ClientPatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_update", { id, patch, expectedUpdatedAt }, options)),
+	/**  Archives the client or prospect `id`. */
+	clientArchive: (id: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_archive", { id }, options)),
+	/**  Restores the archived client or prospect `id`. */
+	clientRestore: (id: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_restore", { id }, options)),
+	/**  Hard-deletes the client or prospect `id`, which no other data may reference. Its person or company stays. */
+	clientDelete: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("client_delete", { id }, options)),
+	/**  Turns the prospect `id` into a client. */
+	prospectConvert: (id: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("prospect_convert", { id }, options)),
 };
 
 /** Events */
@@ -511,6 +527,29 @@ export type BackupStatus_Serialize = {
 	recovery_key_saved_at: string | null,
 };
 
+/**  A postal address to bill. `Debug` shows no field. */
+export type BillingAddress = BillingAddress_Serialize | BillingAddress_Deserialize;
+
+/**  A postal address to bill. `Debug` shows no field. */
+export type BillingAddress_Deserialize = {
+	line1?: string | null,
+	line2?: string | null,
+	postal_code?: string | null,
+	city?: string | null,
+	/**  ISO 3166-1 alpha-2. `"FR"` when left out of an input; always there in an answer. */
+	country?: string | null,
+};
+
+/**  A postal address to bill. `Debug` shows no field. */
+export type BillingAddress_Serialize = {
+	line1: string | null,
+	line2: string | null,
+	postal_code: string | null,
+	city: string | null,
+	/**  ISO 3166-1 alpha-2. `"FR"` when left out of an input; always there in an answer. */
+	country: string | null,
+};
+
 /**
  *  Which data the app touches: `Dev` for the `.dev` bundle identifier, `Release` otherwise. It names the data set,
  *  not the cargo profile (a release build of the dev bundle is still `Dev`).
@@ -532,6 +571,369 @@ export type CivilityPatch =
 "madame" | 
 /**  Clears it. */
 "none";
+
+/**  A client or a prospect. `Debug` shows the id only. */
+export type Client = Client_Serialize | Client_Deserialize;
+
+/**  What an invoice of a client uses: the client's own values, else those of its contact. `Debug` shows no field. */
+export type ClientBilling = ClientBilling_Serialize | ClientBilling_Deserialize;
+
+/**  What an invoice of a client uses: the client's own values, else those of its contact. `Debug` shows no field. */
+export type ClientBilling_Deserialize = {
+	name: string,
+	address?: BillingAddress_Deserialize | null,
+	siren?: string | null,
+	vat_number?: string | null,
+};
+
+/**  What an invoice of a client uses: the client's own values, else those of its contact. `Debug` shows no field. */
+export type ClientBilling_Serialize = {
+	name: string,
+	address: BillingAddress_Serialize | null,
+	siren: string | null,
+	vat_number: string | null,
+};
+
+/**  The person or the company of a client. `Debug` shows the id only. */
+export type ClientContact = ClientContact_Serialize | ClientContact_Deserialize;
+
+/**  The person or the company of a client. `Debug` shows the id only. */
+export type ClientContact_Deserialize = {
+	/**  A person or a company. */
+	kind: ContactKind,
+	/**  The id of the person or the company. */
+	id: string,
+	/**  « Prénom Nom », or the company name. */
+	display_name: string,
+	/**  When the person or the company was archived. */
+	archived_at?: string | null,
+};
+
+/**  The person or the company of a client. `Debug` shows the id only. */
+export type ClientContact_Serialize = {
+	/**  A person or a company. */
+	kind: ContactKind,
+	/**  The id of the person or the company. */
+	id: string,
+	/**  « Prénom Nom », or the company name. */
+	display_name: string,
+	/**  When the person or the company was archived. */
+	archived_at: string | null,
+};
+
+/**  A new client or prospect. `Debug` shows the stage only. */
+export type ClientCreate = ClientCreate_Serialize | ClientCreate_Deserialize;
+
+/**  A new client or prospect. `Debug` shows the stage only. */
+export type ClientCreate_Deserialize = {
+	/**  Exactly one of `person_id` and `company_id`. */
+	person_id?: string | null,
+	company_id?: string | null,
+	stage: ClientStage,
+	/**  The default of the list when left out, like `client_status_id`. */
+	prospect_status_id?: string | null,
+	client_status_id?: string | null,
+	lost_reason?: string | null,
+	source_id?: string | null,
+	expected_area_id?: string | null,
+	/**  `YYYY-MM-DD`. When left out: today on a prospect, none on a client. */
+	first_contact_date?: string | null,
+	short_code?: string | null,
+	/**  When left out: yes for a company, no for a person. */
+	is_professional?: boolean | null,
+	billing_name?: string | null,
+	billing_address?: BillingAddress_Deserialize | null,
+	billing_siren?: string | null,
+	billing_vat_number?: string | null,
+};
+
+/**  A new client or prospect. `Debug` shows the stage only. */
+export type ClientCreate_Serialize = {
+	/**  Exactly one of `person_id` and `company_id`. */
+	person_id: string | null,
+	company_id: string | null,
+	stage: ClientStage,
+	/**  The default of the list when left out, like `client_status_id`. */
+	prospect_status_id: string | null,
+	client_status_id: string | null,
+	lost_reason: string | null,
+	source_id: string | null,
+	expected_area_id: string | null,
+	/**  `YYYY-MM-DD`. When left out: today on a prospect, none on a client. */
+	first_contact_date: string | null,
+	short_code: string | null,
+	/**  When left out: yes for a company, no for a person. */
+	is_professional: boolean | null,
+	billing_name: string | null,
+	billing_address: BillingAddress_Serialize | null,
+	billing_siren: string | null,
+	billing_vat_number: string | null,
+};
+
+/**  The client record of a person or a company, as they show it. `Debug` shows the id only. */
+export type ClientLink = ClientLink_Serialize | ClientLink_Deserialize;
+
+/**  The client record of a person or a company, as they show it. `Debug` shows the id only. */
+export type ClientLink_Deserialize = {
+	/**  The id of the client record. */
+	id: string,
+	/**  Its stage. */
+	stage: ClientStage,
+	/**  The status of that stage. */
+	status: RefTag_Deserialize,
+	/**  When the client record was archived. */
+	archived_at?: string | null,
+};
+
+/**  The client record of a person or a company, as they show it. `Debug` shows the id only. */
+export type ClientLink_Serialize = {
+	/**  The id of the client record. */
+	id: string,
+	/**  Its stage. */
+	stage: ClientStage,
+	/**  The status of that stage. */
+	status: RefTag_Serialize,
+	/**  When the client record was archived. */
+	archived_at: string | null,
+};
+
+/**  The search, filters, order and page of a client list. `Debug` leaves the query out. */
+export type ClientListFilter = ClientListFilter_Serialize | ClientListFilter_Deserialize;
+
+/**  The search, filters, order and page of a client list. `Debug` leaves the query out. */
+export type ClientListFilter_Deserialize = {
+	/**  Both by default. */
+	stage?: ClientStage | null,
+	/**  Words to find in the name; empty is no search. */
+	query?: string | null,
+	/**  The status of the current stage is any of these; none is all. */
+	status_ids?: string[],
+	/**  The semantic of that status is any of these; none is all. */
+	semantics?: RefSemantic[],
+	/**  The expected practice area is any of these; none is all. */
+	expected_area_ids?: string[],
+	/**  Live ones by default. */
+	archived?: ArchivedFilter,
+	/**  By name by default. */
+	sort?: ClientSort,
+	/**  Ascending by default. */
+	direction?: SortDirection,
+	/**  Rows to skip. */
+	offset?: number,
+	/**  The size of the page, 1 to 500; 100 by default. */
+	limit?: number,
+};
+
+/**  The search, filters, order and page of a client list. `Debug` leaves the query out. */
+export type ClientListFilter_Serialize = {
+	/**  Both by default. */
+	stage: ClientStage | null,
+	/**  Words to find in the name; empty is no search. */
+	query: string | null,
+	/**  The status of the current stage is any of these; none is all. */
+	status_ids: string[],
+	/**  The semantic of that status is any of these; none is all. */
+	semantics: RefSemantic[],
+	/**  The expected practice area is any of these; none is all. */
+	expected_area_ids: string[],
+	/**  Live ones by default. */
+	archived: ArchivedFilter,
+	/**  By name by default. */
+	sort: ClientSort,
+	/**  Ascending by default. */
+	direction: SortDirection,
+	/**  Rows to skip. */
+	offset: number,
+	/**  The size of the page, 1 to 500; 100 by default. */
+	limit: number,
+};
+
+/**  One page of a client list. `Debug` shows the ids only. */
+export type ClientPage = ClientPage_Serialize | ClientPage_Deserialize;
+
+/**  One page of a client list. `Debug` shows the ids only. */
+export type ClientPage_Deserialize = {
+	/**  The records of the page. */
+	rows: ClientRow_Deserialize[],
+	/**  The records that match, all pages. */
+	total: number,
+};
+
+/**  One page of a client list. `Debug` shows the ids only. */
+export type ClientPage_Serialize = {
+	/**  The records of the page. */
+	rows: ClientRow_Serialize[],
+	/**  The records that match, all pages. */
+	total: number,
+};
+
+/**  A change to a client or prospect. `None` leaves a field as it is, `Some("")` clears it. `Debug` shows no field. */
+export type ClientPatch = ClientPatch_Serialize | ClientPatch_Deserialize;
+
+/**  A change to a client or prospect. `None` leaves a field as it is, `Some("")` clears it. `Debug` shows no field. */
+export type ClientPatch_Deserialize = {
+	/**  Only the current stage is accepted: `prospect_convert` changes it. */
+	stage?: ClientStage | null,
+	/**  A status cannot be cleared. */
+	prospect_status_id?: string | null,
+	client_status_id?: string | null,
+	lost_reason?: string | null,
+	source_id?: string | null,
+	expected_area_id?: string | null,
+	first_contact_date?: string | null,
+	short_code?: string | null,
+	is_professional?: boolean | null,
+	billing_name?: string | null,
+	/**  The whole address; one without a line, a postal code or a city clears it. */
+	billing_address?: BillingAddress_Deserialize | null,
+	billing_siren?: string | null,
+	billing_vat_number?: string | null,
+};
+
+/**  A change to a client or prospect. `None` leaves a field as it is, `Some("")` clears it. `Debug` shows no field. */
+export type ClientPatch_Serialize = {
+	/**  Only the current stage is accepted: `prospect_convert` changes it. */
+	stage: ClientStage | null,
+	/**  A status cannot be cleared. */
+	prospect_status_id: string | null,
+	client_status_id: string | null,
+	lost_reason: string | null,
+	source_id: string | null,
+	expected_area_id: string | null,
+	first_contact_date: string | null,
+	short_code: string | null,
+	is_professional: boolean | null,
+	billing_name: string | null,
+	/**  The whole address; one without a line, a postal code or a city clears it. */
+	billing_address: BillingAddress_Serialize | null,
+	billing_siren: string | null,
+	billing_vat_number: string | null,
+};
+
+/**  One line of a client list. `Debug` shows the id only. */
+export type ClientRow = ClientRow_Serialize | ClientRow_Deserialize;
+
+/**  One line of a client list. `Debug` shows the id only. */
+export type ClientRow_Deserialize = {
+	id: string,
+	stage: ClientStage,
+	kind: ContactKind,
+	/**  « Prénom Nom », or the company name. */
+	display_name: string,
+	/**  The status of the current stage. */
+	status: RefTag_Deserialize,
+	expected_area?: RefTag_Deserialize | null,
+	source?: RefTag_Deserialize | null,
+	first_contact_date?: string | null,
+	/**  The last thing that happened with the client, from `LAST_ACTIVITY_SOURCES`. */
+	last_activity?: string | null,
+	archived_at?: string | null,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**  One line of a client list. `Debug` shows the id only. */
+export type ClientRow_Serialize = {
+	id: string,
+	stage: ClientStage,
+	kind: ContactKind,
+	/**  « Prénom Nom », or the company name. */
+	display_name: string,
+	/**  The status of the current stage. */
+	status: RefTag_Serialize,
+	expected_area: RefTag_Serialize | null,
+	source: RefTag_Serialize | null,
+	first_contact_date: string | null,
+	/**  The last thing that happened with the client, from `LAST_ACTIVITY_SOURCES`. */
+	last_activity: string | null,
+	archived_at: string | null,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**  What a client list is sorted by. */
+export type ClientSort = 
+/**  Persons by last name and companies by name, without case or accents. */
+"name" | 
+/**  Prospects before clients, then the position of the status in its list. */
+"status" | 
+/**  Last activity; records without any come last in both directions. */
+"last_activity";
+
+/**  Where a client record stands. */
+export type ClientStage = 
+/**  Not a client yet. */
+"prospect" | 
+/**  A client, converted or created as one. */
+"client";
+
+/**  A client or a prospect. `Debug` shows the id only. */
+export type Client_Deserialize = {
+	id: string,
+	stage: ClientStage,
+	contact: ClientContact_Deserialize,
+	/**  Those of the person or the company, by position. */
+	contact_points: ContactPoint_Deserialize[],
+	/**  `None` on a client created directly. */
+	prospect_status?: RefTag_Deserialize | null,
+	/**  `None` on a prospect. */
+	client_status?: RefTag_Deserialize | null,
+	/**  Only with a status of semantic `lost`. */
+	lost_reason?: string | null,
+	source?: RefTag_Deserialize | null,
+	expected_area?: RefTag_Deserialize | null,
+	first_contact_date?: string | null,
+	converted_at?: string | null,
+	short_code?: string | null,
+	is_professional: boolean,
+	/**  The client's own value; `None` follows the contact, like the next three. */
+	billing_name?: string | null,
+	billing_address?: BillingAddress_Deserialize | null,
+	billing_siren?: string | null,
+	billing_vat_number?: string | null,
+	/**  What an invoice would use. */
+	billing: ClientBilling_Deserialize,
+	/**  Read only until #114. */
+	mcp_excluded: boolean,
+	archived_at?: string | null,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**  A client or a prospect. `Debug` shows the id only. */
+export type Client_Serialize = {
+	id: string,
+	stage: ClientStage,
+	contact: ClientContact_Serialize,
+	/**  Those of the person or the company, by position. */
+	contact_points: ContactPoint_Serialize[],
+	/**  `None` on a client created directly. */
+	prospect_status: RefTag_Serialize | null,
+	/**  `None` on a prospect. */
+	client_status: RefTag_Serialize | null,
+	/**  Only with a status of semantic `lost`. */
+	lost_reason: string | null,
+	source: RefTag_Serialize | null,
+	expected_area: RefTag_Serialize | null,
+	first_contact_date: string | null,
+	converted_at: string | null,
+	short_code: string | null,
+	is_professional: boolean,
+	/**  The client's own value; `None` follows the contact, like the next three. */
+	billing_name: string | null,
+	billing_address: BillingAddress_Serialize | null,
+	billing_siren: string | null,
+	billing_vat_number: string | null,
+	/**  What an invoice would use. */
+	billing: ClientBilling_Serialize,
+	/**  Read only until #114. */
+	mcp_excluded: boolean,
+	archived_at: string | null,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
 
 /**
  *  A company with its contact points, by position, and its affiliations. `Debug` shows the id only.
@@ -733,6 +1135,8 @@ export type Company_Deserialize = {
 	contact_points: ContactPoint_Deserialize[],
 	/**  The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them. */
 	affiliations: Affiliation_Deserialize[],
+	/**  The client or prospect record of the company, archived or not. Its changes do not move `updated_at`. */
+	client?: ClientLink_Deserialize | null,
 	archived_at?: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -762,11 +1166,20 @@ export type Company_Serialize = {
 	contact_points: ContactPoint_Serialize[],
 	/**  The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them. */
 	affiliations: Affiliation_Serialize[],
+	/**  The client or prospect record of the company, archived or not. Its changes do not move `updated_at`. */
+	client: ClientLink_Serialize | null,
 	archived_at: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
 	updated_at: string,
 };
+
+/**  What a client record is about. */
+export type ContactKind = 
+/**  A person. */
+"person" | 
+/**  A company. */
+"company";
 
 /**  A contact point of a person or a company. `Debug` shows the id only. */
 export type ContactPoint = ContactPoint_Serialize | ContactPoint_Deserialize;
@@ -1474,6 +1887,8 @@ export type Person_Deserialize = {
 	contact_points: ContactPoint_Deserialize[],
 	/**  The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them. */
 	affiliations: Affiliation_Deserialize[],
+	/**  The client or prospect record of the person, archived or not. Its changes do not move `updated_at`. */
+	client?: ClientLink_Deserialize | null,
 	archived_at?: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -1495,6 +1910,8 @@ export type Person_Serialize = {
 	contact_points: ContactPoint_Serialize[],
 	/**  The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them. */
 	affiliations: Affiliation_Serialize[],
+	/**  The client or prospect record of the person, archived or not. Its changes do not move `updated_at`. */
+	client: ClientLink_Serialize | null,
 	archived_at: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -1703,6 +2120,37 @@ export type RefSemantic =
 "partial" | 
 /**  Received (provision). */
 "received";
+
+/**  A reference-list value as a record that uses it shows it, active or not. `Debug` names the id only. */
+export type RefTag = RefTag_Serialize | RefTag_Deserialize;
+
+/**  A reference-list value as a record that uses it shows it, active or not. `Debug` names the id only. */
+export type RefTag_Deserialize = {
+	/**  The id of the value. */
+	id: string,
+	/**  Its label. */
+	label: string,
+	/**  The colour of its badge. */
+	color: RefColor,
+	/**  Set exactly on the values of a status list. */
+	semantic?: RefSemantic | null,
+	/**  Whether it is still offered for other records. */
+	active: boolean,
+};
+
+/**  A reference-list value as a record that uses it shows it, active or not. `Debug` names the id only. */
+export type RefTag_Serialize = {
+	/**  The id of the value. */
+	id: string,
+	/**  Its label. */
+	label: string,
+	/**  The colour of its badge. */
+	color: RefColor,
+	/**  Set exactly on the values of a status list. */
+	semantic: RefSemantic | null,
+	/**  Whether it is still offered for other records. */
+	active: boolean,
+};
 
 /**  One value of a reference list, as the app shows it. `Debug` names the id only: the label is user content. */
 export type RefValue = RefValue_Serialize | RefValue_Deserialize;

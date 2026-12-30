@@ -1,5 +1,7 @@
 //! What every typed text field shares: trimming, lengths, countries. The rules and their keys stay with each entity.
 
+use std::str::FromStr;
+
 use crate::{CoreError, LocalDate};
 
 pub(crate) const fn invalid(field: &'static str, key: &'static str) -> CoreError {
@@ -34,11 +36,41 @@ pub(crate) fn set_date(
     field: &'static str,
     key: &'static str,
 ) -> Result<(), CoreError> {
+    set_parsed(slot, patch, invalid(field, key))
+}
+
+/// Applies a patch field that is not stored as text: `None` leaves `slot`, an empty text clears it.
+///
+/// # Errors
+///
+/// `error` when the text does not parse.
+pub(crate) fn set_parsed<T: FromStr>(
+    slot: &mut Option<T>,
+    patch: Option<&str>,
+    error: CoreError,
+) -> Result<(), CoreError> {
     if let Some(text) = patch {
         *slot = clean(text)
-            .map(|date| date.parse())
+            .map(|text| text.parse())
             .transpose()
-            .map_err(|_| invalid(field, key))?;
+            .map_err(|_| error)?;
+    }
+    Ok(())
+}
+
+/// Refuses a `value` over `max` characters.
+///
+/// # Errors
+///
+/// `Validation { field, key }`.
+pub(crate) fn ensure_length(
+    field: &'static str,
+    value: Option<&str>,
+    max: usize,
+    key: &'static str,
+) -> Result<(), CoreError> {
+    if is_over(value, max) {
+        return Err(invalid(field, key));
     }
     Ok(())
 }

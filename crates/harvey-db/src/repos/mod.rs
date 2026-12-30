@@ -15,6 +15,7 @@ macro_rules! redacted_debug {
     };
 }
 
+pub mod client;
 pub mod company;
 pub mod contact_point;
 pub mod firm_profile;

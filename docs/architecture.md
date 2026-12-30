@@ -93,7 +93,7 @@ and `harvey-ffi` are thin adapters over it.
 | `privacy`, `telemetry` | `Redacted<T>`, `redacted_debug!`, `telemetry::init`, `install_panic_hook` | #34 |
 | `fold` | `fold` (search and name-sort text), `phone_key`, `phone_query` | #54 |
 | `identifiers` | SIREN, SIRET and VAT number rules, shared by the firm profile and companies | #55 |
-| `linked_data` | `LINKED_DATA`: the foreign keys that refuse a person's or company's hard delete | #54 |
+| `linked_data` | `LINKED_DATA`: the foreign keys that refuse a person's, company's or client's hard delete | #54 |
 | `contacts`, `reference`, `matters`, `numbering`, `richtext`, `notes`, `files`, `time` | domain services | SPEC §3.1–§3.8 |
 | `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups; `BackupRunner`: backups to the chosen folder, when they are due, their status and list | #62, #63 |
 | `backup::restore` (feature `backup`) | `RestoreService`, `RestoreHook`, `RestoreImpactProvider` | #65 |
@@ -275,7 +275,8 @@ entity type). When an entity is **hard-deleted** (FR-08) its label must not surv
   `richtext::RICH_TEXT_COLUMNS`, rewrites the documents that mention the target, moves their `updated_at` and logs an
   `update` on each.
 - **New columns**: a migration that adds a rich-text field appends it to `RICH_TEXT_COLUMNS`; one that adds a foreign
-  key to `person` or `company` appends it to `linked_data::LINKED_DATA`. `tests/schema_registries.rs` fails otherwise.
+  key to `person`, `company` or `client` appends it to `linked_data::LINKED_DATA`. `tests/schema_registries.rs` fails
+  otherwise.
 - **When**: in the delete transaction, with the column rewritten (`to_columns`) in the same `WriteTx`, so a failed
   delete leaves every snapshot as it was and FTS (#81) never indexes the deleted label.
 - **Registering a source**: implement `MentionSource` next to the entity's service (`contacts::PersonMentionSource`,
@@ -286,12 +287,12 @@ entity type). When an entity is **hard-deleted** (FR-08) its label must not surv
   `MAX_JSON_BYTES`, so a hard delete never fails on size.
 - Nothing in this path logs a label or an id.
 
-### Contacts (`contacts`, #54, #55, #56)
+### Contacts (`contacts`, #54, #55, #56, #57)
 
-`contacts::ContactService` holds persons, companies, their contact points and their affiliations; the `person_*`,
-`company_*` and `affiliation_*` commands are its adapters. A record and its points are one: one version (`updated_at`
-of the person or company), and `person_update` / `company_update` take the whole wanted list of points. The point rules
-(`contacts::points`) are written on an owner, `Person` or `Company`.
+`contacts::ContactService` holds persons, companies, their contact points, their affiliations and the client records;
+the `person_*`, `company_*`, `affiliation_*`, `client_*` and `prospect_convert` commands are its adapters. A record and
+its points are one: one version (`updated_at` of the person or company), and `person_update` / `company_update` take
+the whole wanted list of points. The point rules (`contacts::points`) are written on an owner, `Person` or `Company`.
 
 A company's registered address is an ordinary `address` contact point labelled « Siège social »: any case or accent
 variant of that label on a company's address is stored as written here. Its SIREN, SIRET and VAT number follow
@@ -322,10 +323,34 @@ rows can be removed, and whose diffs can name a person, also redacts them in bot
 | Issue | Adds | Registers |
 | --- | --- | --- |
 | #56 affiliations (done) | keys to `person` and `company`, a role | `LINKED_DATA`, `reference::REF_USAGES` |
-| #57 clients | keys to `person` and `company`, its rich-text fields | `LINKED_DATA`, `RICH_TEXT_COLUMNS` |
+| #57 clients (done) | keys to `person` and `company`, four list values (no rich-text field) | `LINKED_DATA`, `reference::REF_USAGES` |
 | #71 matter roles | keys to `person` and `company`, its rich-text fields | `LINKED_DATA`, `RICH_TEXT_COLUMNS` |
 
 A key that is missing from `LINKED_DATA` still refuses the `DELETE` (`ON DELETE RESTRICT`) with the same error.
+
+#### Clients and prospects (#57)
+
+A `client` record is a person or a company at a **stage**, `prospect` or `client`; a contact has at most one, and it
+has its own version. It has no rich-text field. The rules read the semantic of a status, never its label.
+
+- **Stages**: `client_update` never changes the stage, and a client cannot become a prospect again. `lost_reason`
+  exists only with a `lost` status. A deactivated list value stays on a record that has it and cannot be newly assigned
+  (`reference::in_tx::ensure_assignable`, for other records with list values too).
+- **Conversion**: `prospect_convert` keeps the id, takes a `converted` prospect status (the list default if it is one)
+  and the default client status, clears `lost_reason`, sets `converted_at` and logs a `convert` action with both sides.
+- **Billing resolution**: an empty billing column follows the contact. `contacts::billing_profile(conn, client_id)`
+  gives what an invoice uses, for #93 and #94: name = own, else the full name or the company name; SIREN and VAT
+  number = own, else the company's (none for a person); address = own as a whole, else the contact's primary address,
+  else a company's registered address, else the first by position. A professional client billed in France must have a
+  SIREN and a VAT number. That is checked at the creation, at the conversion and when an update touches the billing
+  profile, so a change to the company never blocks another edit.
+- **Last activity**: `contacts::LAST_ACTIVITY_SOURCES` is a registry of SQL scalar subqueries on `cl.id`, each giving a
+  UTC instant or a local date; the greatest wins and is returned as a local date. It is empty until notes (#77), time
+  entries (#84), calendar items (#103) and invoices (#93) append theirs.
+- **Archive**: `client_archive` and `client_restore` go through one function on the open `WriteTx`, `set_archived` in
+  `contacts/client_service.rs`. #70 adds the cascade to the matters there.
+- **Hard delete**: app-only, refused by a registered link or a foreign key (`client.has_linked_data`); it deletes the
+  client record, not its contact.
 
 ## IPC (`harvey-app`)
 
