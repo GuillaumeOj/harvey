@@ -425,7 +425,9 @@ These checks are part of **#62's acceptance** (4 when #117 can sign).
   its first local copy, 30 s after the first launch: without this last case, a
   user who restores on a new Mac would have a second key to save. The replaced
   key stays in the Keychain and still opens its own files. A usable key
-  confirmed as saved is never replaced by an import.
+  confirmed as saved is never replaced by an import. Accepted limit: folder
+  backups already made with a replaced, never-saved key can only be opened on
+  this Mac; the next backup uses the imported key.
 - **UX constraints for #66**:
   - shown on screen **once**, at setup; afterwards Settings › Sauvegarde
     offers only the export to a file (`backup_recovery_key_export`), never a

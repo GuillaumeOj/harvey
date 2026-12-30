@@ -3,7 +3,7 @@
 
 mod backup_common;
 
-use std::os::unix::fs::{FileExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Sender, channel};
@@ -880,18 +880,9 @@ impl App {
             .set(plus(T0, SignedDuration::from_mins(minutes)));
     }
 
-    /// Damages the live database, checkpointed, so that `integrity_check` sees it and a copy does not carry it over: the
-    /// freelist count of its header. Returns what repairs it.
+    /// [`Fixture::damage`].
     fn damage(&self) -> impl FnOnce() + use<> {
-        let database = fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(self.fx.dir.database())
-            .unwrap();
-        let mut sound = [0; 4];
-        database.read_exact_at(&mut sound, 36).unwrap();
-        database.write_all_at(&7u32.to_be_bytes(), 36).unwrap();
-        move || database.write_all_at(&sound, 36).unwrap()
+        self.fx.damage()
     }
 
     /// Runs `step` once the next backup is written, before anything is deleted.
@@ -1596,5 +1587,80 @@ async fn no_copy_is_deleted_while_the_live_database_is_damaged() {
     repair();
     app.change().await;
     app.quit_without_folder().await;
-    assert_eq!(app.copies().len(), 3);
+    // The new one, two of the planted ones and the doubtful one.
+    assert_eq!(app.copies().len(), 4);
+}
+
+impl App {
+    /// A change, then a copy of it a minute later. Returns its name.
+    async fn copy_a_change(&self) -> String {
+        self.fx.clock.advance(MINUTE);
+        self.change().await;
+        self.quit_without_folder().await;
+        self.local_record()["name"].as_str().unwrap().to_owned()
+    }
+
+    /// A copy made while the live database is damaged, repaired just after.
+    async fn doubtful_copy(&self) -> String {
+        self.fx.clock.advance(MINUTE);
+        self.change().await;
+        self.sql("PRAGMA wal_checkpoint(TRUNCATE)").await;
+        let repair = self.damage();
+        self.quit_without_folder().await;
+        repair();
+        self.local_record()["name"].as_str().unwrap().to_owned()
+    }
+
+    fn assert_copies(&self, want: &[&String]) {
+        let mut want: Vec<&str> = want.iter().map(|name| name.as_str()).collect();
+        want.sort_unstable();
+        assert_eq!(
+            self.copies().iter().map(|p| name(p)).collect::<Vec<_>>(),
+            want
+        );
+    }
+
+    fn recorded_as_doubtful(&self) -> Value {
+        let log = fs::read(self.fx.dir.backup_log()).unwrap();
+        serde_json::from_slice::<Value>(&log).unwrap()["doubtful_copies"].clone()
+    }
+}
+
+#[tokio::test]
+async fn sound_copies_from_before_a_damage_stay_after_the_repair() {
+    let app = App::new().await;
+    let (s1, s2, s3) = (
+        app.copy_a_change().await,
+        app.copy_a_change().await,
+        app.copy_a_change().await,
+    );
+    let d1 = app.doubtful_copy().await;
+    let d2 = app.doubtful_copy().await;
+    app.assert_copies(&[&s1, &s2, &s3, &d1, &d2]);
+    assert_eq!(app.recorded_as_doubtful(), json!([d1, d2]));
+
+    let n1 = app.copy_a_change().await;
+    app.assert_copies(&[&s2, &s3, &n1, &d2]);
+    // Trimmed with the file.
+    assert_eq!(app.recorded_as_doubtful(), json!([d2]));
+    let n2 = app.copy_a_change().await;
+    app.assert_copies(&[&s3, &n1, &n2, &d2]);
+    let n3 = app.copy_a_change().await;
+    app.assert_copies(&[&n1, &n2, &n3, &d2]);
+}
+
+#[tokio::test]
+async fn with_a_lost_log_every_copy_counts_as_sound() {
+    let app = App::new().await;
+    let s1 = app.copy_a_change().await;
+    let s2 = app.copy_a_change().await;
+    let d1 = app.doubtful_copy().await;
+    app.assert_copies(&[&s1, &s2, &d1]);
+    fs::remove_file(app.fx.dir.backup_log()).unwrap();
+    let next = app.fx.runner(Arc::clone(&app.platform) as _, |_| {});
+    app.fx.clock.advance(MINUTE);
+    app.change().await;
+    assert_eq!(next.back_up_on_quit(&app.ctx).await, Ok(None));
+    let n1 = app.local_record()["name"].as_str().unwrap().to_owned();
+    app.assert_copies(&[&s2, &d1, &n1]);
 }

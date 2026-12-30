@@ -4,6 +4,7 @@
 
 use std::fmt;
 use std::io::Write;
+use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
@@ -193,6 +194,20 @@ impl Fixture {
 
     pub fn temp_files(&self) -> usize {
         std::fs::read_dir(self.dir.tmp_dir()).map_or(0, Iterator::count)
+    }
+
+    /// Damages the live database, checkpointed, so that `integrity_check` sees it and a copy does not carry it over: the
+    /// freelist count of its header. Returns what repairs it.
+    pub fn damage(&self) -> impl FnOnce() + use<> {
+        let database = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(self.dir.database())
+            .unwrap();
+        let mut sound = [0; 4];
+        database.read_exact_at(&mut sound, 36).unwrap();
+        database.write_all_at(&7u32.to_be_bytes(), 36).unwrap();
+        move || database.write_all_at(&sound, 36).unwrap()
     }
 
     /// Waits until `snapshots/` has a file. The caller sets the limit.

@@ -13,6 +13,9 @@ use harvey_core::settings::BACKUP_FOLDER;
 use harvey_core::{Actor, Clock, CoreError, Ctx};
 use harvey_db::LATEST_SCHEMA_VERSION;
 use jiff::SignedDuration;
+use serde_json::json;
+use sqlx::sqlite::SqliteConnectOptions;
+use sqlx::{ConnectOptions, Connection};
 
 /// What [`BackupRunner`](harvey_core::backup::BackupRunner) and its answers print, working and failing.
 async fn backups_to_a_folder(fx: &Fixture, ctx: &Ctx) -> Vec<String> {
@@ -70,10 +73,26 @@ async fn local_copies(fx: &Fixture, ctx: &Ctx) -> String {
     let runner = fx.runner(Arc::new(FakePlatform::new()), |_| {});
     let mut printed = String::new();
     let snapshots = fx.dir.snapshots_dir();
-    for step in 0..3 {
+    let mut repair = None;
+    for step in 0..4 {
         match step {
             0 => {}
             1 => {
+                // A change, or there is nothing to copy. Checkpointed, so that the damage is seen.
+                let hours = json!(7);
+                fx.settings
+                    .update(ctx, "backup.interval_hours", hours)
+                    .await
+                    .unwrap();
+                let options = SqliteConnectOptions::new().filename(fx.dir.database());
+                let mut conn = options.connect().await.unwrap();
+                let checkpoint = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)");
+                checkpoint.execute(&mut conn).await.unwrap();
+                conn.close().await.unwrap();
+                repair = Some(fx.damage());
+            }
+            2 => {
+                repair.take().unwrap()();
                 std::fs::remove_dir_all(&snapshots).unwrap();
                 std::fs::write(&snapshots, "").unwrap();
             }
@@ -92,7 +111,7 @@ async fn local_copies(fx: &Fixture, ctx: &Ctx) -> String {
     assert!(
         std::fs::read_to_string(fx.dir.backup_log())
             .unwrap()
-            .contains("local_copy")
+            .contains("doubtful_copies")
     );
     printed + &format!("{:?}", BackupLog::load(&fx.dir, fx.clock.now()))
 }
@@ -171,6 +190,7 @@ async fn nothing_secret_is_printed() {
     assert!(logs.contains("backup attempt finished"));
     assert!(logs.contains("old backups pruned deleted=1"));
     assert!(logs.contains("local copy kept deleted=0"));
+    assert!(logs.contains("live database damaged; a local copy was made"));
     assert!(logs.contains("local copy not kept error="));
     assert!(logs.contains("local copy not made reason="));
     printed.push(logs);

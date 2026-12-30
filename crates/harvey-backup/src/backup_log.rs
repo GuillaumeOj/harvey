@@ -1,11 +1,12 @@
 //! `backup-log.json`: what the backup attempts did (decisions 12 to 15 of #63). Outside the database, so that a restore
 //! does not touch it.
 //!
-//! Format: `{ "version": 1, "entries": [ … ], "local_copy": { … } }`, oldest entry first, replaced whole through a temp
-//! file. A field that this version does not know is ignored, so that a downgrade does not lose the log; an optional one
-//! is added without a new version. It holds no path and no folder name; the backups' own file names are in it, but never
+//! Format: `{ "version": 1, "entries": [ … ], "local_copy": { … }, "doubtful_copies": [ … ] }`, oldest entry
+//! first, replaced whole through a temp file. A field that this version does not know is ignored, so that a downgrade
+//! does not lose the log; an optional one is added without a new version. It holds no path and no folder name; the backups' own file names are in it, but never
 //! in a log line or a `Debug`.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
@@ -232,6 +233,10 @@ struct Document {
     /// The last regular copy in `snapshots/` (#64). It is no backup, so it has no entry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     local_copy: Option<LocalCopy>,
+    /// The regular copies made while the live database was damaged, which the rotation counts apart. A copy that is not
+    /// here counts as sound.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    doubtful_copies: BTreeSet<BackupName>,
 }
 
 impl Default for Document {
@@ -240,6 +245,7 @@ impl Default for Document {
             version: VERSION,
             entries: Vec::new(),
             local_copy: None,
+            doubtful_copies: BTreeSet::new(),
         }
     }
 }
@@ -301,10 +307,37 @@ impl BackupLog {
         self.document.local_copy.as_ref()
     }
 
-    /// Records `copy`, whose file is in place, instead of the one before. It may be called while an attempt is open.
-    pub fn set_local_copy(&mut self, copy: LocalCopy) {
+    /// Records `copy`, whose file is in place, instead of the one before, and in the same save whether it is `doubtful`:
+    /// made while the live database was damaged. It may be called while an attempt is open.
+    pub fn set_local_copy(&mut self, copy: LocalCopy, doubtful: bool) {
+        // A name that was freed by hand may be taken again.
+        if doubtful {
+            self.document.doubtful_copies.insert(copy.name.clone());
+        } else {
+            self.document.doubtful_copies.remove(&copy.name);
+        }
         self.document.local_copy = Some(copy);
         self.save();
+    }
+
+    /// The names of the regular copies recorded as doubtful.
+    #[must_use]
+    pub fn doubtful_copies(&self) -> &BTreeSet<BackupName> {
+        &self.document.doubtful_copies
+    }
+
+    /// Drops the doubtful names whose file is gone from the `snapshots/` of `data_dir`, so that the record does not grow
+    /// for ever. A file that cannot be asked about stays. Blocking.
+    pub fn forget_missing_copies(&mut self, data_dir: &DataDir) {
+        let dir = data_dir.snapshots_dir();
+        let before = self.document.doubtful_copies.len();
+        self.document.doubtful_copies.retain(|name| {
+            let found = fs::symlink_metadata(dir.join(name.file_name()));
+            !found.is_err_and(|e| e.kind() == ErrorKind::NotFound)
+        });
+        if self.document.doubtful_copies.len() != before {
+            self.save();
+        }
     }
 
     /// Records that an attempt starts, so that a crash leaves a trace. One at a time: complete it before the next.
@@ -673,6 +706,7 @@ mod tests {
             panic!("one entry");
         };
         assert_eq!((entry.pruned_at, log.local_copy()), (None, None));
+        assert!(log.doubtful_copies().is_empty());
         assert!(entry.unpruned_file().is_some());
         assert_eq!(files(&dir), ["backup-log.json"]);
     }
@@ -692,8 +726,8 @@ mod tests {
         };
         // While an attempt is open: its entry stays open.
         let id = log.start(BackupTrigger::Launch, at("09:30:00"));
-        log.set_local_copy(copy("09:30:01"));
-        log.set_local_copy(copy("09:30:02"));
+        log.set_local_copy(copy("09:30:01"), false);
+        log.set_local_copy(copy("09:30:02"), false);
         assert_eq!(log.entries()[0].outcome, None);
         log.complete(id, BackupOutcome::Ok, at("09:31:00"), |_| {});
         let json: serde_json::Value =
@@ -712,6 +746,46 @@ mod tests {
         let again = BackupLog::load(&dir, at("10:00:00"));
         assert_eq!(again.local_copy(), Some(&copy("09:30:02")));
         assert_eq!(again.entries(), log.entries());
+    }
+
+    #[test]
+    fn doubtful_copies_are_recorded_until_their_file_is_gone() {
+        let (_root, dir) = data_dir();
+        let mut log = BackupLog::load(&dir, at("09:00:00"));
+        let copy = |name: &str| LocalCopy {
+            name: name.parse().unwrap(),
+            created_at: at("09:30:00"),
+            key_id: written().key_id,
+            size: 1,
+            last_change_log_id: None,
+            generation: None,
+        };
+        let [first, second] = [
+            "Harvey-20261201-103045.harvey-backup",
+            "Harvey-20261201-103046.harvey-backup",
+        ];
+        log.set_local_copy(copy(first), true);
+        log.set_local_copy(copy(second), true);
+        assert!(!format!("{log:?}").contains("Harvey-"));
+        let recorded = |log: &BackupLog| log.doubtful_copies().len();
+        assert_eq!(recorded(&BackupLog::load(&dir, at("10:00:00"))), 2);
+
+        fs::create_dir(dir.snapshots_dir()).unwrap();
+        fs::write(dir.snapshots_dir().join(second), "x").unwrap();
+        log.forget_missing_copies(&dir);
+        let again = BackupLog::load(&dir, at("10:00:00"));
+        assert_eq!(
+            again.doubtful_copies(),
+            &BTreeSet::from([copy(second).name])
+        );
+        // The name, freed and taken again by a sound copy.
+        log.set_local_copy(copy(second), false);
+        assert_eq!(recorded(&log), 0);
+        assert!(
+            !fs::read_to_string(dir.backup_log())
+                .unwrap()
+                .contains("doubtful")
+        );
     }
 
     /// As an older Harvey does with the fields of this one.

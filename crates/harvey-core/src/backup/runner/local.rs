@@ -45,12 +45,9 @@ impl Inner {
             return;
         }
         // No status shows it: without a folder, there is no attempt to read it from.
-        match self.snapshot_and_keep(ctx, generation).await {
-            Ok(backup) if backup.live_db() == LiveDb::Failed => {
-                tracing::warn!("live database damaged; its local copy is sound");
-            }
-            Err(BackupFailure::IntegrityFailed) => tracing::warn!("live database damaged"),
-            Ok(_) | Err(_) => {}
+        let copied = self.snapshot_and_keep(ctx, generation).await;
+        if copied.is_err_and(|failure| failure == BackupFailure::IntegrityFailed) {
+            tracing::warn!("live database damaged");
         }
     }
 
@@ -86,12 +83,21 @@ impl Inner {
             }
         };
         let name = copy.name.clone();
-        self.log().set_local_copy(copy);
+        let is_doubtful = backup.live_db() == LiveDb::Failed;
+        self.log().set_local_copy(copy, is_doubtful);
+        if is_doubtful {
+            tracing::warn!("live database damaged; a local copy was made");
+        }
         if let Err(reason) = self.may_delete(backup.live_db()) {
             tracing::warn!(%reason, "local copy kept; old ones not rotated");
             return;
         }
-        match rotate_local_copies(data_dir, &name) {
+        let doubtful = self.log().doubtful_copies().clone();
+        let rotated = rotate_local_copies(data_dir, &name, &doubtful);
+        if rotated.is_ok() {
+            self.log().forget_missing_copies(data_dir);
+        }
+        match rotated {
             Ok(done) if done.left > 0 => tracing::warn!(
                 deleted = done.deleted,
                 left = done.left,
