@@ -111,6 +111,10 @@ only change under `ui/` is the generated `bindings.ts`.
 - A Mac clock wrongly set years ahead during a backup makes the older backups look expired. The newest is kept, and so are
   the local copies.
 - Each start whose migration fails adds one pre-migration copy.
+- After a clock wrongly set ahead, up to two local copies dated in the future keep their places. Only the newest real one
+  stays beside them.
+- While the live database is damaged, the rotation is frozen: `snapshots/` grows with each changed state until the database
+  is repaired.
 - A pruning on a slow folder holds the slot. A quit at that moment may run out of its 8 s before its own backup: the last
   edits are then missing from the folder until the next backup, not from this Mac.
 - A restore that starts once the deletion has begun may find its file gone (`not_found`). Nothing has changed yet, and the
