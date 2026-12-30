@@ -65,7 +65,9 @@ export function useDuplicateCheck(draft: DuplicateCheckDraft): DuplicateCheck {
     return () => clearTimeout(timer);
   }, [typed]);
 
-  const asked = matchable && settled !== null ? (JSON.parse(settled) as DuplicateCheckDraft) : null;
+  const last = matchable && settled !== null ? (JSON.parse(settled) as DuplicateCheckDraft) : null;
+  // A form that switches kind asks and keeps nothing of the other one.
+  const asked = last?.kind === draft.kind ? last : null;
   // One cache entry per draft: an answer to an older one lands in its own entry, which nothing reads.
   const query = useQuery<DuplicateCandidate[], IpcError>({
     queryKey: [draft.kind, "duplicates", asked],
@@ -76,7 +78,8 @@ export function useDuplicateCheck(draft: DuplicateCheckDraft): DuplicateCheck {
   });
 
   const [previous, setPrevious] = useState(NONE);
-  const candidates = !matchable || query.isError ? NONE : (query.data ?? previous);
+  const kept = previous[0]?.kind === draft.kind ? previous : NONE;
+  const candidates = !matchable || query.isError ? NONE : (query.data ?? kept);
   if (candidates !== previous) setPrevious(candidates);
 
   const stale = typed !== settled && candidates.length > 0;

@@ -130,6 +130,20 @@ describe("useDuplicateCheck", () => {
     expect(hook.result.current.candidates).toEqual([]);
   });
 
+  it("drops the candidates of the other kind when the draft changes kind", async () => {
+    const hook = setup();
+    await wait(300);
+    await answer(0, [candidate("a")]);
+    const company: DuplicateCheckDraft = { kind: "company", name: "Atelier", emails: ["a@b.fr"] };
+    hook.rerender(company);
+    expect(hook.result.current).toEqual({ candidates: [], checking: false });
+    await wait(299);
+    expect(calls).toHaveLength(1);
+    await wait(1);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.draft).toEqual(company);
+  });
+
   it("keeps the previous candidates, marked as checking after 200 ms, until the new answer", async () => {
     const hook = setup();
     await wait(300);
