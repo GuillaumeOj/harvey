@@ -1,8 +1,8 @@
 # Backup retention, pruning and local safety copies (#64)
 
 Spec refs: FR-134, FR-135, FR-139 (pruning frozen), §6.5, §6.9.3, NFR-02, NFR-03, ADR-007. Builds on #63 (backup log,
-`BackupRunner`, `Destination`), #62 (`snapshot_encrypted`), #32 and #35 (migration and maintenance hooks), all merged, and
-on #65 (safety copy writer, startup under the maintenance lock), **finished but not on `main` yet**.
+`BackupRunner`, `Destination`), #62 (`snapshot_encrypted`), #32 and #35 (migration and maintenance hooks) and #65 (safety
+copy writer, startup under the maintenance lock), all merged.
 
 ## Goal
 
@@ -131,11 +131,11 @@ only change under `ui/` is the generated `bindings.ts`.
 | --- | --- | --- | --- |
 | 1 | `harvey-backup`: `plan_prune`, `Destination::delete`, `pruned_at` in the log | — | opus |
 | 2 | `harvey-core`: the three settings, pruning after a verified backup; bindings; ADR-007 and database docs | 1 | opus |
-| 3 | Local copies: rotation, runner with no or a failing folder, import rule | 2, **#65 on `main`** | opus |
+| 3 | Local copies: rotation, runner with no or a failing folder, import rule | 2 | opus |
 | 4 | Pre-migration copy: hook, key fallback, startup wiring; architecture docs, SPEC, manual checklist | 3 | opus |
 
-Tasks 1 and 2 can start now. Task 3 reuses #65's writer, and task 4 edits the startup sequence that #65 rewrote, so both
-wait until #65 is merged and the integration branch is rebased.
+#65 was merged on `main` before the tasks started. Tasks 3 and 4 were checked against its code: `save_in_snapshots` is the
+writer to reuse, and `migrate_and_recover` in `startup.rs` is where the hook goes.
 
 ## To check on a real Mac (steps go in `docs/manual-checklist.md`)
 
