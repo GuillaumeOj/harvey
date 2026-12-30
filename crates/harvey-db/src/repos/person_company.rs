@@ -211,7 +211,7 @@ pub async fn primary_contact(
         .transpose()
 }
 
-/// `AND` the link is active on `on`, then the ids of `column`, then `order`.
+/// Appends the `WHERE` (active on `on`, `column` among `ids`) and the `ORDER BY order`. `ids` is not empty.
 fn push_active_of(
     sql: &mut QueryBuilder<Sqlite>,
     column: &str,
