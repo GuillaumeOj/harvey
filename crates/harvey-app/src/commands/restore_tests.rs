@@ -6,9 +6,10 @@ use std::time::Duration;
 
 use harvey_core::backup::restore::FakeCloudDownload;
 use harvey_core::backup::{BackupKey, BackupOutcome};
+use harvey_core::migrate::testing::migrated_to;
 use harvey_core::reference::{RefColor, RefCreate, RefList, ReferenceService};
 use harvey_core::{Clock, FakeClock, SystemClock};
-use harvey_db::{Generation, LocalDir};
+use harvey_db::{DataDir, Generation, LocalDir, MIGRATIONS};
 use jiff::SignedDuration;
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_app};
@@ -299,6 +300,34 @@ async fn a_restore_tells_the_windows_and_the_commands_work_after_it() {
     assert_eq!(events[0].1["entity"], "ref_value");
 }
 
+/// A backup from before the reference lists: they are seeded without a restart.
+#[tokio::test]
+async fn the_lists_that_an_older_backup_does_not_have_are_seeded() {
+    let env = Env::new().await;
+    let old = DataDir::from_path(env.tmp.path().join("Old")).unwrap();
+    let db = migrated_to(old, 1, MIGRATIONS).await.unwrap();
+    let backup = env.state().await.backup();
+    let backup = backup.snapshot_encrypted(Actor::app(), &db).await.unwrap();
+    db.close().await;
+    let path = env.tmp.path().join(FILE_NAME);
+    std::fs::copy(backup.path(), &path).unwrap();
+
+    let id = env.prepared(&path).await;
+    env.commit(&id).await.unwrap();
+    let seeded = async {
+        for &list in RefList::ALL {
+            while crate::commands::reference::ref_list(env.startup(), list)
+                .await
+                .unwrap()
+                .is_empty()
+            {
+                tokio::time::sleep(PERIOD).await;
+            }
+        }
+    };
+    tokio::time::timeout(WAIT, seeded).await.unwrap();
+}
+
 #[tokio::test]
 async fn the_steps_of_a_prepare_are_told_in_order() {
     let env = Env::with_cloud(Some(FakeCloudDownload {
@@ -505,18 +534,23 @@ async fn a_quit_deletes_a_prepared_copy() {
     register_quit_hook(&hooks, env.state().await.restore());
     let hold = QuitHold::default();
     hold.request(Vec::new());
+    let token = env.pick(&env.tmp.path().join(FILE_NAME)).await;
     hooks.run(&hold).await;
     assert!(!env.has_plaintext());
     assert_eq!(
         env.commit(&id).await,
         Err(AppError::conflict("backup.restore_expired"))
     );
+    // The windows still answer while the other hooks run.
+    let refused = AppError::conflict("backup.restore_in_progress");
+    assert_eq!(env.prepare_token(&token).await.err(), Some(refused));
+    assert!(!env.has_plaintext());
 }
 
 #[tokio::test]
 async fn a_quit_during_a_commit_backs_up_the_restored_database() {
     let env = Env::new().await;
-    env.choose_folder().await;
+    let folder = env.choose_folder().await;
     let id = env.ready().await;
     let (hooks, hold) = env.quit().await;
     // Holds the commit at its first step.
@@ -535,12 +569,22 @@ async fn a_quit_during_a_commit_backs_up_the_restored_database() {
     assert!(!env.has_plaintext());
 
     // What it saved is the restored content.
-    env.add("Later").await.unwrap();
-    let preview = env.prepare_listed(&env.listed().await).await.unwrap();
-    env.commit(&preview.prepared_id.to_string()).await.unwrap();
-    assert!(env.has("Before").await);
-    assert!(!env.has("After").await);
-    assert!(!env.has("Later").await);
+    let mut saved = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().path());
+    let saved = saved
+        .find(|path| path.extension().is_some_and(|e| e == "harvey-backup"))
+        .unwrap();
+    let key = env.state().await.backup().ensure_key(Actor::app()).await;
+    let key = key.unwrap().recovery_key_display();
+    // After a quit, this app restores nothing more.
+    let next = Env::new().await;
+    let import = backup_recovery_key_import(next.startup(), parse(json!(key.expose())));
+    import.await.unwrap();
+    let id = next.prepared(&saved).await;
+    next.commit(&id).await.unwrap();
+    assert!(next.has("Before").await);
+    assert!(!next.has("After").await);
 }
 
 /// The commit takes all the time of the hooks: no backup starts beside it.

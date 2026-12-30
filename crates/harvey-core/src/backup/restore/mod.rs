@@ -114,6 +114,8 @@ struct State {
     /// The last picked file, under its token.
     picked: Option<(Id, PathBuf)>,
     prepared: Option<Prepared>,
+    /// The process is ending: no new pick or prepare, whose plaintext nobody would delete. A commit has nothing to use.
+    closed: bool,
 }
 
 enum Running {
@@ -341,13 +343,14 @@ impl RestoreService {
     }
 
     /// [`cancel`](Self::cancel) on this thread, for an end of the process that cannot wait: the quit hooks did not run.
-    /// The plaintext of a prepare still running is left to the next start.
+    /// The plaintext of a prepare still running is left to the next start. Nothing can be prepared after it.
     ///
     /// # Errors
     ///
     /// `PermissionDenied`.
     pub fn cancel_now(&self, actor: Actor) -> Result<(), CoreError> {
         actor.require_app(RESOURCE)?;
+        self.0.state().closed = true;
         // The drop deletes the copy.
         drop(self.0.stop_and_take());
         Ok(())
@@ -366,8 +369,13 @@ impl RestoreService {
 
     /// For a quit: stops a running prepare, deletes what is prepared or being prepared, since it is not encrypted, then
     /// waits for a running commit. The caller sets the limit: a commit killed after that is a crash, which the next start
-    /// recovers from.
+    /// recovers from. From the call on, a pick or a prepare is refused as if another ran
+    /// (`backup.restore_in_progress`): the process goes on for the other quit hooks, and would then end before the
+    /// plaintext is deleted.
     pub async fn shut_down(&self, actor: Actor) {
+        if actor.require_app(RESOURCE).is_ok() {
+            self.0.state().closed = true;
+        }
         if let Err(error) = self.cancel(actor).await {
             tracing::warn!(%error, "restore not cancelled");
         }
@@ -387,7 +395,8 @@ impl Inner {
 
     fn start(self: &Arc<Self>, what: Running) -> Result<Run, CoreError> {
         let mut state = self.state();
-        if state.running.is_some() {
+        let refused = state.closed && !matches!(what, Running::Commit { .. });
+        if refused || state.running.is_some() {
             return Err(IN_PROGRESS);
         }
         state.running = Some(what);

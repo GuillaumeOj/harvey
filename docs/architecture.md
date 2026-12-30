@@ -109,11 +109,13 @@ issue that introduces the table. Services call them inside `ctx.read` / `ctx.wri
 ### Restore hooks
 
 A feature takes part in a [restore](database.md#restore) by adding its line to `registry()` in
-`crates/harvey-app/src/restore.rs`, which builds the `RestoreRegistry` at startup. Both lists are empty in M1.
+`crates/harvey-app/src/restore.rs`, which builds the `RestoreRegistry` at startup. M1 has one hook, `SeedLists`:
+its `after_restore` seeds the reference lists that an older backup does not have, as a start does.
 
 ```rust
 fn registry() -> RestoreRegistry {
     let mut registry = RestoreRegistry::default();
+    registry.register_hook(Arc::new(SeedLists));
     registry.register_hook(Arc::new(MatterNumbering));         // a RestoreHook
     registry.register_impact(Arc::new(InvoicesAfterBackup));   // a RestoreImpactProvider
     registry
@@ -429,8 +431,9 @@ editors (2 s at most), then the on-quit hooks run, then the process ends. The en
   registration order, 10 s for all of them together; a timeout or a panic is logged by name and the next one runs. The
   module doc has the rules for a hook, above all: leave nothing half-written if the process ends. Two are registered,
   in this order (`register_quit_hooks`):
-  1. `restore` stops a running prepare, deletes its plaintext and the prepared copy, then waits for a running commit. If the
-     process ends without the hooks (a second ⌘Q), `RunEvent::Exit` still deletes the prepared copy;
+  1. `restore` stops a running prepare, deletes its plaintext and the prepared copy, then waits for a running commit. From
+     then on a pick or a prepare is `conflict { backup.restore_in_progress }`: its plaintext would stay. If the process
+     ends without the hooks (a second ⌘Q), `RunEvent::Exit` still deletes the prepared copy;
   2. `backup` gets the time that is left, 8 s at most, and saves the restored database. When a commit took the 10 s, it is
      skipped.
 - What needs a real Mac is in the [manual checklist](manual-checklist.md).

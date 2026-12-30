@@ -237,7 +237,7 @@ impl ReferenceService {
     /// Seeds every list that has no row with its French defaults (Appendix A, [`SEED`]): one write transaction per
     /// list, one `change_log` `create` per value. A list that has any row is left alone. Returns the lists seeded.
     ///
-    /// Harvey.app calls it at startup, after the migrations and before the change feed starts.
+    /// Harvey.app calls it at startup, after the migrations and before the change feed starts, and after a restore.
     ///
     /// # Errors
     ///
