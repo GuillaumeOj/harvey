@@ -93,7 +93,7 @@ and `harvey-ffi` are thin adapters over it.
 | `privacy`, `telemetry` | `Redacted<T>`, `redacted_debug!`, `telemetry::init`, `install_panic_hook` | #34 |
 | `fold` | `fold` (search and name-sort text), `phone_key`, `phone_query` | #54 |
 | `identifiers` | SIREN, SIRET and VAT number rules, shared by the firm profile and companies | #55 |
-| `linked_data` | `LINKED_DATA`: the foreign keys that refuse a person's or company's hard delete | #54 |
+| `linked_data` | `LINKED_DATA`: the foreign keys that refuse a person's, company's or client's hard delete | #54 |
 | `contacts`, `reference`, `matters`, `numbering`, `richtext`, `notes`, `files`, `time` | domain services | SPEC §3.1–§3.8 |
 | `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups; `BackupRunner`: backups to the chosen folder, when they are due, their status and list | #62, #63 |
 | `backup::restore` (feature `backup`) | `RestoreService`, `RestoreHook`, `RestoreImpactProvider` | #65 |
@@ -275,7 +275,8 @@ entity type). When an entity is **hard-deleted** (FR-08) its label must not surv
   `richtext::RICH_TEXT_COLUMNS`, rewrites the documents that mention the target, moves their `updated_at` and logs an
   `update` on each.
 - **New columns**: a migration that adds a rich-text field appends it to `RICH_TEXT_COLUMNS`; one that adds a foreign
-  key to `person` or `company` appends it to `linked_data::LINKED_DATA`. `tests/schema_registries.rs` fails otherwise.
+  key to `person`, `company` or `client` appends it to `linked_data::LINKED_DATA`. `tests/schema_registries.rs` fails
+  otherwise.
 - **When**: in the delete transaction, with the column rewritten (`to_columns`) in the same `WriteTx`, so a failed
   delete leaves every snapshot as it was and FTS (#81) never indexes the deleted label.
 - **Registering a source**: implement `MentionSource` next to the entity's service (`contacts::PersonMentionSource`,
@@ -322,7 +323,7 @@ rows can be removed, and whose diffs can name a person, also redacts them in bot
 | Issue | Adds | Registers |
 | --- | --- | --- |
 | #56 affiliations (done) | keys to `person` and `company`, a role | `LINKED_DATA`, `reference::REF_USAGES` |
-| #57 clients | keys to `person` and `company`, its rich-text fields | `LINKED_DATA`, `RICH_TEXT_COLUMNS` |
+| #57 clients (done) | keys to `person` and `company`, four list values (no rich-text field) | `LINKED_DATA`, `reference::REF_USAGES` |
 | #71 matter roles | keys to `person` and `company`, its rich-text fields | `LINKED_DATA`, `RICH_TEXT_COLUMNS` |
 
 A key that is missing from `LINKED_DATA` still refuses the `DELETE` (`ON DELETE RESTRICT`) with the same error.
