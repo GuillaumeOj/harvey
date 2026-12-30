@@ -3,35 +3,16 @@
 
 mod common;
 
+use common::ref_value as row;
 use common::*;
 use harvey_db::id::{Id, SEEDED_USER_ID};
 use harvey_db::migrate::{MigrationOutcome, NoopHooks, run, testing};
 use harvey_db::repos::ref_value::{self as repo, RefValueRow};
 use harvey_db::repos::references;
-use harvey_db::time::UtcInstant;
 use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
 use sqlx::SqliteConnection;
 
 const SEED_INSTANT: &str = "2026-01-01T00:00:00.000Z";
-
-fn row(list: &str, label: &str) -> RefValueRow {
-    let t: UtcInstant = SEED_INSTANT.parse().unwrap();
-    RefValueRow {
-        id: Id::new(),
-        list: list.into(),
-        label: label.into(),
-        code: None,
-        color: "ocre".into(),
-        position: 0,
-        semantic: None,
-        is_default: false,
-        active: true,
-        created_at: t,
-        updated_at: t,
-        created_by: SEEDED_USER_ID,
-        updated_by: SEEDED_USER_ID,
-    }
-}
 
 /// The SQLite message of a refused insert.
 async fn refused(c: &mut SqliteConnection, r: &RefValueRow) -> String {
