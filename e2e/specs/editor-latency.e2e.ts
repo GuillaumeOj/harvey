@@ -126,7 +126,7 @@ async function probeKeys(): Promise<InputMethod> {
   const real = report.samples >= PROBE.length - 1 && caretStayedInMiddle(caret);
   if (!real)
     console.warn(
-      `[editor-latency] WebDriver keys: ${report.samples} samples of ${PROBE.length}: programmatic fallback`,
+      `[editor-latency] WebDriver keys: ${report.samples} samples of ${PROBE.length}, caret at ${caret.toFixed(2)} of the document: programmatic fallback`,
     );
   return real ? "webdriver-keys" : "programmatic";
 }

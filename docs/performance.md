@@ -31,7 +31,8 @@ painted frame), at the middle and at the end of the document, in the real WKWebV
   once and the schedule restarts from it. A « send keys » command answers before any frame is painted, so characters
   sent back to back queue faster than the screen refreshes and the queue is counted as latency: in a diagnostic run of
   2026-12-30 (WKWebView, Mac15,3, 99 insertions per position) paint p95 was 112 ms at the middle and 53 ms at the end
-  with no pause, 40 ms and 43 ms at 100 ms. A non-zero `overlapping` says the cadence was not held by the editor.
+  with no pause, 40 ms and 43 ms at 100 ms. A non-zero `overlapping` says the cadence was not held by the editor. The
+  programmatic fallback waits for each paint, so its `overlapping` is always 0 and says nothing.
 - **Flow** (`e2e/specs/editor-latency.e2e.ts`): navigate the main window to the page, enter focus mode by its button,
   wait for the native full-screen transition to settle when one was requested (api-contract §1: the
   `focus_fullscreen_changed` event, or the UI's 2 s refusal rule), then type 200 French characters (accents and `’`
@@ -97,11 +98,12 @@ crate's `src/platform/key_input.rs`): the editor gets `beforeinput` then `input`
 WebKit's editing command, ProseMirror, the app's handlers, layout and paint. **Not covered:** WebKit's native key path
 (AppKit event, input method) and any handler that listens to `keydown`, so neither is part of the number.
 
-Before measuring, the spec sends a 5-character probe at the middle: if a character produces no sample, or the caret left
-the middle (a driver that moves it to the end), both positions use the spike's programmatic insertion instead: one
-ProseMirror `insertText` per character, at the same cadence plus a random 0–16 ms wait, each timed the same way.
-`results.json` says which method each position used (`input`: `webdriver-keys` or `programmatic`). The programmatic path
-skips WebKit's editing command, so it reads a little lower.
+Before measuring, the spec sends a 5-character probe at the middle: if more than one character produces no sample, or
+the caret left the middle (a driver that moves it to the end), both positions use the spike's programmatic insertion
+instead: one ProseMirror `insertText` per character, at the same cadence plus a random 0–16 ms wait. Its sample starts
+just before the insertion (there is no `beforeinput`) and ends the same way. `results.json` says which method each
+position used (`input`: `webdriver-keys` or `programmatic`). The programmatic path skips WebKit's editing command, so it
+reads a little lower.
 
 ### Results
 

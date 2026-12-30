@@ -114,6 +114,18 @@ describe("createRecorder", () => {
     recorder.detach();
   });
 
+  it("forgets the samples still waiting for their paint on start", async () => {
+    const recorder = createRecorder(root);
+    recorder.start();
+    input("beforeinput");
+    recorder.start();
+    expect(recorder.pending()).toBe(0);
+    input("beforeinput");
+    await paint();
+    expect(recorder.stop()).toMatchObject({ samples: 1, overlapping: 0 });
+    recorder.detach();
+  });
+
   it("leaves out a sample whose paint never came (hidden window)", async () => {
     // Timers only: the stubbed animation frames never run, as in a hidden window.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

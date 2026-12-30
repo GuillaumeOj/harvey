@@ -56,8 +56,8 @@ export function createRecorder(root: HTMLElement): Recorder {
     unpainted.add(sample);
   };
   const record = (sample: Pending, painted: { at: number; timedOut: boolean }) => {
-    unpainted.delete(sample);
-    if (!recording) return;
+    // Not in the set: a sample that `start()` forgot.
+    if (!unpainted.delete(sample) || !recording) return;
     if (painted.timedOut) timedOut++;
     else {
       processing.push((sample.processedAt ?? painted.at) - sample.start);
@@ -112,6 +112,7 @@ export function createRecorder(root: HTMLElement): Recorder {
       processing.length = 0;
       paint.length = 0;
       awaitingInput.length = 0;
+      unpainted.clear();
       composing = 0;
       timedOut = 0;
       overlapping = 0;
