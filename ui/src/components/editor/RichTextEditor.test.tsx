@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Selection } from "prosemirror-state";
-import type { EditorView } from "prosemirror-view";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dispatchTransfer } from "@/test/editor";
+import { dispatchTransfer, typeAtEnd, viewOf } from "@/test/editor";
 import { blockTypeLabel, isEmptyDocument, RichTextEditor, type RichTextEditorProps } from "./RichTextEditor";
 import type { EditorDocument, HarveyBlock, HarveyEditor } from "./schema";
 
@@ -36,17 +36,14 @@ function setup(props: Partial<RichTextEditorProps> = {}) {
   return { ...view, onChange, rerender };
 }
 
-/** The ProseMirror view behind the textbox (tiptap keeps its editor on the DOM node). */
-function viewOf(box: HTMLElement): EditorView {
-  return (box as unknown as { editor: { view: EditorView } }).editor.view;
-}
-
-/** Types `text` at the end of the document, as a user edit would. */
-function type(box: HTMLElement, text: string) {
-  const view = viewOf(box);
-  act(() => {
-    view.dispatch(view.state.tr.insertText(text, Selection.atEnd(view.state.doc).from));
-  });
+/** A controlled host: every emitted document comes straight back as `value`. */
+function EchoingHost({ onEmit }: { onEmit: (next: EditorDocument | null) => void }) {
+  const [value, setValue] = useState<EditorDocument | null>(() => doc("bonjour"));
+  const onChange = (next: EditorDocument | null) => {
+    onEmit(next);
+    setValue(next);
+  };
+  return <RichTextEditor value={value} onChange={onChange} variant="compact" ariaLabel="Description" />;
 }
 
 beforeEach(() => openLink.mockClear());
@@ -151,7 +148,7 @@ describe("RichTextEditor: value and onChange", () => {
   it("emits the document on an edit, and null when it is empty again", async () => {
     const { onChange } = setup();
     const box = await screen.findByRole("textbox");
-    type(box, "!");
+    typeAtEnd(box, "!");
     expect(onChange).toHaveBeenCalledTimes(1);
     const emitted = onChange.mock.calls[0]?.[0] as EditorDocument;
     expect(JSON.stringify(emitted)).toContain("bonjour!");
@@ -165,12 +162,52 @@ describe("RichTextEditor: value and onChange", () => {
   it("is a no-op when the parent echoes the emitted JSON back", async () => {
     const { onChange, rerender } = setup();
     const box = await screen.findByRole("textbox");
-    type(box, "!");
+    typeAtEnd(box, "!");
     const emitted = onChange.mock.calls[0]?.[0] as EditorDocument;
     const before = box.innerHTML;
     rerender({ value: emitted });
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(box.innerHTML).toBe(before);
+  });
+
+  it("serialises no document while typing, the host feeding each emitted value back", async () => {
+    const emitted: (EditorDocument | null)[] = [];
+    render(<EchoingHost onEmit={(next) => emitted.push(next)} />);
+    const box = await screen.findByRole("textbox");
+    const stringify = vi.spyOn(JSON, "stringify");
+    typeAtEnd(box, " à");
+    typeAtEnd(box, " tous");
+    const documents = stringify.mock.calls.filter(
+      ([arg]) => Array.isArray(arg) && arg.some((item) => typeof item === "object" && item && "children" in item),
+    );
+    stringify.mockRestore();
+    expect(emitted).toHaveLength(2);
+    expect(box.textContent).toBe("bonjour à tous");
+    expect(documents).toHaveLength(0);
+  });
+
+  it.each([
+    ["a copy of the document", doc("bonjour"), doc("bonjour")],
+    ["null for an empty paragraph", doc(""), null],
+  ])("neither applies nor emits an equal value in a new object: %s", async (_name, first, equal) => {
+    const { onChange, rerender } = setup({ value: first });
+    const box = await screen.findByRole("textbox");
+    const before = viewOf(box).state.doc;
+    rerender({ value: equal });
+    expect(viewOf(box).state.doc).toBe(before);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("applies the value of the mount again once the user has typed over it", async () => {
+    const first = doc("un");
+    const { rerender } = setup({ value: first });
+    const box = await screen.findByRole("textbox");
+    typeAtEnd(box, " deux");
+    // A new element with the same `value` is a no-op: the host has not changed it, the user's text stays.
+    rerender({ value: first });
+    expect(box.textContent).toBe("un deux");
+    rerender({ value: doc("un") });
+    expect(box.textContent).toBe("un");
   });
 
   it("applies a new value without emitting, and a reset to an older value re-applies", async () => {
@@ -213,8 +250,8 @@ describe("RichTextEditor: IME composition", () => {
   it("keeps the user's text, emits once at the end, and drops the deferred value", async () => {
     const { box, rerender, onChange } = await compose();
     fireEvent.compositionStart(box);
-    type(box, "に");
-    type(box, "ほ");
+    typeAtEnd(box, "に");
+    typeAtEnd(box, "ほ");
     expect(onChange).not.toHaveBeenCalled();
     rerender({ value: doc("serveur") });
     fireEvent.compositionEnd(box);
@@ -373,7 +410,7 @@ describe("RichTextEditor: paste notice and announcements", () => {
     });
     const notice = container.querySelector(".harvey-notice") as HTMLElement;
     await vi.waitFor(() => expect(notice.textContent).toBe("Images distantes retirées · 1 lien non autorisé retiré"));
-    type(box, "!");
+    typeAtEnd(box, "!");
     expect(notice.textContent).toBe("");
   });
 
