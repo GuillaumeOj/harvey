@@ -88,7 +88,7 @@ type ClientCreate = {
   lost_reason?: string | null;
   source_id?: string | null;
   expected_area_id?: string | null;
-  first_contact_date?: string | null;   // default: today on a prospect, none on a client
+  first_contact_date?: string | null;   // default: today on a prospect, none on a client; "" = none
   short_code?: string | null;
   is_professional?: boolean | null;     // default: true for a company, false for a person
   billing_name?: string | null;
@@ -182,6 +182,13 @@ first failure is returned as `Validation { field, key }`. Lengths are in charact
 - **The last three rows** are checked when the record is created, at conversion, and when a patch changes
   `is_professional` or a `billing_*` field. The last two only apply to `stage = "client"`. « In France » = the
   country of `billing.address` is `FR`, or there is no address.
+- A status equal to the stored one is accepted whatever the stage, so a client can be sent back whole.
+- `source_id` and `expected_area_id` are texts, since `""` clears them; one that is not an id is `not_found`
+  (`ref_value`). The other ids are typed: `""` there is a bad argument, not an `AppError`.
+- The VAT number and the SIREN are compared as resolved in `billing`: a company's VAT number against the client's own SIREN
+  is refused too.
+- Archived records behave like live ones: an archived prospect can be converted and stays archived, and a client can be created
+  for an archived person or company.
 - `prospect_convert` can fail with those three: open the billing form, save it with `client_update`, convert again.
 - List: `query` over 200 characters → `{ field: "query", key: "client.too_long" }`; `limit` out of 1 to 500 →
   `{ field: "limit", key: "client.limit_invalid" }`.
