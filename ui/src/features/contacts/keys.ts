@@ -8,7 +8,6 @@ export type RecordRef<E extends ContactEntity = ContactEntity> = { entity: E; id
 export type Person = Person_Serialize;
 export type Company = Company_Serialize;
 export type Records = { person: Person; company: Company };
-export type ContactRecord<E extends ContactEntity = ContactEntity> = Records[E];
 
 /** `entity_changed` invalidates the `[entity]` prefix (lib/query/entityEvents.ts). */
 export const detailKey = (ref: RecordRef) => [ref.entity, ref.id] as const;

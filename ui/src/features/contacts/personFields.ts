@@ -2,9 +2,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { PersonPatch_Deserialize } from "@/bindings";
 import type { FieldAutosaveConfig, FieldDefinitions } from "./autosave/fieldAutosave";
-import { ChangedElsewhere } from "./errors";
 import type { Person } from "./keys";
-import { writeRecord } from "./writes";
+import { saveFields } from "./saveFields";
 
 export const PERSON_FIELDS = [
   "civility",
@@ -34,10 +33,5 @@ function patchOf(values: Partial<Record<PersonField, string>>): PersonPatch_Dese
 }
 
 export function savePersonFields(client: QueryClient, id: string): FieldAutosaveConfig<Person, PersonField>["save"] {
-  return (values, guard) =>
-    writeRecord(client, { entity: "person", id }, (current) => {
-      const changed = guard(current);
-      if (changed.length > 0) throw new ChangedElsewhere(changed);
-      return patchOf(values);
-    });
+  return saveFields(client, { entity: "person", id }, patchOf);
 }

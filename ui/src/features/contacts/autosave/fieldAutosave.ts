@@ -142,7 +142,7 @@ export class FieldAutosave<R, F extends string> {
     this.disabled = disabled;
     if (!disabled) return;
     for (const field of [...this.debounces.keys()]) this.cancelDebounce(field);
-    for (const field of [...this.feedback.keys()]) this.setFeedback(field, null);
+    this.clearFeedback();
     this.errors.clear();
     this.notes.clear();
     for (const field of this.edits.keys()) if (this.isDirty(field)) this.notes.set(field, "maintenance");
@@ -227,15 +227,13 @@ export class FieldAutosave<R, F extends string> {
   drop(): void {
     this.dropped = true;
     for (const field of [...this.debounces.keys()]) this.cancelDebounce(field);
-    for (const field of [...this.feedback.keys()]) this.setFeedback(field, null);
+    this.clearFeedback();
     this.edits.clear();
     this.errors.clear();
     this.notes.clear();
     this.again.clear();
     this.emit();
-    this.unregister?.();
-    this.unregister = undefined;
-    this.onIdle?.();
+    this.forgetController();
   }
 
   // ---- Saving ------------------------------------------------------------------------------------------------
@@ -442,6 +440,17 @@ export class FieldAutosave<R, F extends string> {
     this.debounces.delete(field);
   }
 
+  private clearFeedback(): void {
+    for (const field of [...this.feedback.keys()]) this.setFeedback(field, null);
+  }
+
+  /** Leaves `flushAll` and the registry. */
+  private forgetController(): void {
+    this.unregister?.();
+    this.unregister = undefined;
+    this.onIdle?.();
+  }
+
   private setFeedback(field: F, state: SaveFeedbackState | null, timers: ReturnType<typeof setTimeout>[] = []): void {
     for (const timer of this.feedbackTimers.get(field) ?? []) clearTimeout(timer);
     this.feedbackTimers.set(field, timers);
@@ -468,11 +477,9 @@ export class FieldAutosave<R, F extends string> {
     if (this.attached > 0 || this.saving.size > 0) return;
     const unsaved = [...this.edits.keys()].some((f) => this.isDirty(f) || this.errors.has(f) || this.notes.has(f));
     if (unsaved) return;
-    for (const field of [...this.feedback.keys()]) this.setFeedback(field, null);
+    this.clearFeedback();
     this.edits.clear();
-    this.unregister?.();
-    this.unregister = undefined;
-    this.onIdle?.();
+    this.forgetController();
   }
 
   private emit(): void {
@@ -508,7 +515,6 @@ export function register<R, F extends string>(key: string, controller: FieldAuto
 
 onForget((key) => {
   controllers.get(key)?.drop();
-  controllers.delete(key);
 });
 
 /** For tests: how many records hold a controller. */
@@ -516,6 +522,5 @@ export const fieldAutosaveCount = (): number => controllers.size;
 
 /** For tests: forgets every controller. */
 export function resetFieldAutosaves(): void {
-  for (const controller of controllers.values()) controller.drop();
-  controllers.clear();
+  for (const controller of [...controllers.values()]) controller.drop();
 }

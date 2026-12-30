@@ -6,7 +6,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { ContactPoint_Serialize, ContactPointInput_Deserialize } from "@/bindings";
 import { IpcError } from "@/lib/ipc";
 import { ChangedElsewhere } from "./errors";
-import type { ContactEntity, RecordRef } from "./keys";
+import type { RecordRef } from "./keys";
 import { writeRecord } from "./writes";
 
 export type ContactPoint = ContactPoint_Serialize;
@@ -39,8 +39,6 @@ export function arrange(list: readonly ContactPointInput[], company: boolean): C
   });
 }
 
-const toInput = (point: ContactPoint): ContactPointInput => ({ ...point });
-
 /** `list` with the primary flag cleared on every other point of the kind of `list[index]`, when that one is primary. */
 function onePrimary(list: ContactPointInput[], index: number): ContactPointInput[] {
   const primary = list[index];
@@ -49,7 +47,7 @@ function onePrimary(list: ContactPointInput[], index: number): ContactPointInput
 }
 
 export function add(list: readonly ContactPoint[], values: ContactPointValues): ContactPointInput[] {
-  return onePrimary([...list.map(toInput), { ...values }], list.length);
+  return onePrimary([...list, { ...values }], list.length);
 }
 
 /** `null` when the point is gone. */
@@ -61,21 +59,21 @@ export function edit(
   const index = list.findIndex((p) => p.id === id);
   if (index === -1) return null;
   return onePrimary(
-    list.map((p, i) => (i === index ? { ...values, id } : toInput(p))),
+    list.map((p, i) => (i === index ? { ...values, id } : p)),
     index,
   );
 }
 
 export function remove(list: readonly ContactPoint[], id: string): ContactPointInput[] | null {
   if (!list.some((p) => p.id === id)) return null;
-  return list.filter((p) => p.id !== id).map(toInput);
+  return list.filter((p) => p.id !== id);
 }
 
 /** The removed point again, without its id, at its old place; not primary if another of its kind became it. */
 export function putBack(list: readonly ContactPoint[], { point, index, headOffice }: Removed): ContactPointInput[] {
   const { id: _, ...values } = point;
   const taken = list.some((p) => p.kind === point.kind && p.is_primary);
-  const next = list.map(toInput);
+  const next: ContactPointInput[] = [...list];
   // A removed head office takes its place back before any other address.
   const at = headOffice ? 0 : Math.min(index, next.length);
   next.splice(at, 0, { ...values, is_primary: point.is_primary && !taken });
@@ -101,14 +99,14 @@ export function move(
   if (from === target) return null;
   group.splice(target, 0, ...group.splice(from, 1));
   const rest = list.filter((p) => !group.includes(p));
-  return arrange([...rest, ...group].map(toInput), company);
+  return arrange([...rest, ...group], company);
 }
 
 export function setPrimary(list: readonly ContactPoint[], id: string): ContactPointInput[] | null {
   const index = list.findIndex((p) => p.id === id);
   if (index === -1 || list[index]?.is_primary) return null;
   return onePrimary(
-    list.map((p, i) => (i === index ? { ...p, is_primary: true } : toInput(p))),
+    list.map((p, i) => (i === index ? { ...p, is_primary: true } : p)),
     index,
   );
 }
@@ -143,9 +141,9 @@ export class PointFieldError extends IpcError {
 type Operation = (list: ContactPoint[]) => ContactPointInput[] | null;
 
 /** Applies `operation` to the list stored when the write starts; a `null` result sends nothing. */
-export async function writeContactPoints<E extends ContactEntity>(
+async function writeContactPoints(
   client: QueryClient,
-  ref: RecordRef<E>,
+  ref: RecordRef,
   operation: Operation,
   submitted?: string | null,
 ): Promise<void> {
@@ -191,9 +189,7 @@ function editOpened(list: ContactPoint[], base: ContactPoint, values: ContactPoi
   if (!stored) throw new ChangedElsewhere(["id"]);
   const keepPrimary = Boolean(values.is_primary) === base.is_primary;
   const mine: ContactPointValues = keepPrimary ? { ...values, is_primary: stored.is_primary } : values;
-  const changed = COMPARED.filter(
-    (f) => !(f === "is_primary" && keepPrimary) && stored[f] !== base[f] && empty(stored[f]) !== empty(mine[f]),
-  );
+  const changed = COMPARED.filter((f) => stored[f] !== base[f] && empty(stored[f]) !== empty(mine[f]));
   if (changed.length > 0) throw new ChangedElsewhere(changed);
   return edit(list, base.id, mine);
 }

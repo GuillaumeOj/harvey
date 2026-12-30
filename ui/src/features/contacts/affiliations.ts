@@ -1,12 +1,12 @@
 /**
  * Affiliation writes (#56), one scope per affiliation. An affiliation is cached inside its person and its company;
- * an answer replaces both entries, then both entities are read again (order, primary contact).
+ * an answer replaces both entries, and the write's `entity_changed` reads both entities again (order, primary contact).
  */
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { Affiliation_Serialize, AffiliationCreate_Deserialize, AffiliationPatch_Deserialize } from "@/bindings";
 import { commands, IpcError, unwrap } from "@/lib/ipc";
-import { ChangedElsewhere, isStale } from "./errors";
+import { ChangedElsewhere, retryStale } from "./errors";
 import { type Company, detailKey, type Person, type RecordRef, scopeId } from "./keys";
 import { inScope, reload } from "./writes";
 
@@ -45,7 +45,7 @@ async function reloadAffiliation(client: QueryClient, base: Affiliation): Promis
   return fresh;
 }
 
-/** Replaces (or with `null`, removes) the entry in both cached records, then has both entities read again. */
+/** Replaces (or with `null`, removes) the entry in both cached records. */
 async function replace(client: QueryClient, base: Affiliation, next: Affiliation | null): Promise<void> {
   for (const ref of sides(base)) {
     await client.cancelQueries({ queryKey: detailKey(ref), exact: true });
@@ -55,17 +55,10 @@ async function replace(client: QueryClient, base: Affiliation, next: Affiliation
       return { ...record, affiliations };
     });
   }
-  void client.invalidateQueries({ queryKey: ["person"] });
-  void client.invalidateQueries({ queryKey: ["company"] });
 }
 
 export function createAffiliation(client: QueryClient, input: AffiliationCreate_Deserialize): Promise<Affiliation> {
-  return inScope(client, null, async () => {
-    const affiliation = await unwrap(commands.affiliationCreate(input));
-    void client.invalidateQueries({ queryKey: ["person"] });
-    void client.invalidateQueries({ queryKey: ["company"] });
-    return affiliation;
-  });
+  return inScope(client, null, () => unwrap(commands.affiliationCreate(input)));
 }
 
 /**
@@ -91,12 +84,7 @@ export function updateAffiliation(
       await replace(client, base, answer);
       return answer;
     };
-    try {
-      return await attempt(cached(client, base) ?? (await reloadAffiliation(client, base)));
-    } catch (error) {
-      if (!isStale(error)) throw error;
-      return attempt(await reloadAffiliation(client, base));
-    }
+    return retryStale(cached(client, base), () => reloadAffiliation(client, base), attempt);
   });
 }
 

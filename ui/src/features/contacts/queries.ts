@@ -16,8 +16,11 @@ export type CompanyRow = CompanyRow_Serialize;
 /** Every match: the first page, then the others in parallel up to `total`. One failed page fails the whole read. */
 async function loadAll<Row extends { id: string }>(
   page: (offset: number) => Promise<{ rows: Row[]; total: number }>,
+  signal: AbortSignal,
 ): Promise<Row[]> {
   const first = await page(0);
+  // A newer search or an invalidation superseded this read: the other pages are not worth asking for.
+  signal.throwIfAborted();
   const offsets: number[] = [];
   for (let offset = PAGE_SIZE; offset < first.total; offset += PAGE_SIZE) offsets.push(offset);
   const rest = await Promise.all(offsets.map(page));
@@ -40,7 +43,8 @@ export function usePersonList(params: PersonListParams = {}) {
   const filter = listParams(params);
   return useQuery<PersonRow[], IpcError>({
     queryKey: listKey("person", filter),
-    queryFn: () => loadAll((offset) => unwrap(commands.personList({ ...filter, offset, limit: PAGE_SIZE }))),
+    queryFn: ({ signal }) =>
+      loadAll((offset) => unwrap(commands.personList({ ...filter, offset, limit: PAGE_SIZE })), signal),
     placeholderData: keepPreviousData,
   });
 }
@@ -58,7 +62,8 @@ export function useCompanyList(params: CompanyListParams = {}) {
   const filter = { ...listParams(params), legal_forms: params.legal_forms ?? [] };
   return useQuery<CompanyRow[], IpcError>({
     queryKey: listKey("company", filter),
-    queryFn: () => loadAll((offset) => unwrap(commands.companyList({ ...filter, offset, limit: PAGE_SIZE }))),
+    queryFn: ({ signal }) =>
+      loadAll((offset) => unwrap(commands.companyList({ ...filter, offset, limit: PAGE_SIZE })), signal),
     placeholderData: keepPreviousData,
   });
 }
