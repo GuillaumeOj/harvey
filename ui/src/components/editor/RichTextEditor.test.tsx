@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Selection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatchTransfer } from "@/test/editor";
 import { blockTypeLabel, isEmptyDocument, RichTextEditor, type RichTextEditorProps } from "./RichTextEditor";
@@ -47,6 +48,16 @@ function type(box: HTMLElement, text: string) {
   act(() => {
     view.dispatch(view.state.tr.insertText(text, Selection.atEnd(view.state.doc).from));
   });
+}
+
+/** A controlled host: every emitted document comes straight back as `value`. */
+function EchoingHost({ onEmit }: { onEmit: (next: EditorDocument | null) => void }) {
+  const [value, setValue] = useState<EditorDocument | null>(() => doc("bonjour"));
+  const onChange = (next: EditorDocument | null) => {
+    onEmit(next);
+    setValue(next);
+  };
+  return <RichTextEditor value={value} onChange={onChange} variant="compact" ariaLabel="Description" />;
 }
 
 beforeEach(() => openLink.mockClear());
@@ -171,6 +182,46 @@ describe("RichTextEditor: value and onChange", () => {
     rerender({ value: emitted });
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(box.innerHTML).toBe(before);
+  });
+
+  it("serialises no document while typing, the host feeding each emitted value back", async () => {
+    const emitted: (EditorDocument | null)[] = [];
+    render(<EchoingHost onEmit={(next) => emitted.push(next)} />);
+    const box = await screen.findByRole("textbox");
+    const stringify = vi.spyOn(JSON, "stringify");
+    type(box, " à");
+    type(box, " tous");
+    const documents = stringify.mock.calls.filter(
+      ([arg]) => Array.isArray(arg) && arg.some((item) => typeof item === "object" && item && "children" in item),
+    );
+    stringify.mockRestore();
+    expect(emitted).toHaveLength(2);
+    expect(box.textContent).toBe("bonjour à tous");
+    expect(documents).toHaveLength(0);
+  });
+
+  it.each([
+    ["a copy of the document", doc("bonjour"), doc("bonjour")],
+    ["null for an empty paragraph", doc(""), null],
+  ])("neither applies nor emits an equal value in a new object: %s", async (_name, first, equal) => {
+    const { onChange, rerender } = setup({ value: first });
+    const box = await screen.findByRole("textbox");
+    const before = viewOf(box).state.doc;
+    rerender({ value: equal });
+    expect(viewOf(box).state.doc).toBe(before);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("applies the value of the mount again once the user has typed over it", async () => {
+    const first = doc("un");
+    const { rerender } = setup({ value: first });
+    const box = await screen.findByRole("textbox");
+    type(box, " deux");
+    // A new element with the same `value` is a no-op: the host has not changed it, the user's text stays.
+    rerender({ value: first });
+    expect(box.textContent).toBe("un deux");
+    rerender({ value: doc("un") });
+    expect(box.textContent).toBe("un");
   });
 
   it("applies a new value without emitting, and a reset to an older value re-applies", async () => {

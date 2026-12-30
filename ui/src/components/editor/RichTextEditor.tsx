@@ -149,7 +149,9 @@ function RichTextEditorInner(props: RichTextEditorProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const { ref: regionRef, announce } = useLiveRegion<HTMLDivElement>();
   const applying = useRef(false);
-  const lastKey = useRef(documentKey(value));
+  // The last document emitted or applied, itself rather than its JSON: ADR-006 rules out serialising on each key.
+  // Nobody mutates an emitted document, so comparing it later is the same as comparing a copy taken now.
+  const lastDocument = useRef(value);
   const [notice, setNotice] = useState<{ text: string } | null>(null);
 
   const dictionary = useMemo(
@@ -205,7 +207,7 @@ function RichTextEditorInner(props: RichTextEditorProps) {
         emit: () => {
           const doc = editor.document;
           const out = isEmptyDocument(doc) ? null : doc;
-          lastKey.current = documentKey(out);
+          lastDocument.current = out;
           latest.current.onChange?.(out);
         },
         snapshot: () => editor.prosemirrorState.doc,
@@ -214,11 +216,13 @@ function RichTextEditorInner(props: RichTextEditorProps) {
     [editor],
   );
 
-  // `value` changes: a no-op when it equals the last JSON emitted or applied, applied (or deferred) otherwise.
+  // `value` changes: a no-op when it equals the last document emitted or applied, applied (or deferred) otherwise.
   useEffect(() => {
-    const key = documentKey(value);
-    if (key === lastKey.current) return;
-    lastKey.current = key;
+    const last = lastDocument.current;
+    // The host feeding the emitted document back, on every keystroke: nothing to serialise.
+    if (value === last) return;
+    lastDocument.current = value;
+    if (documentKey(value) === documentKey(last)) return;
     gate.applyOrDefer(value);
   }, [value, gate]);
 
