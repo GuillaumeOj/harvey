@@ -38,8 +38,8 @@ is the generated `bindings.ts`.
 1. One prepared restore at a time, in memory. A new prepare, a cancel, the expiry (30 minutes, `Clock`) and the end of
    the process delete it. A crash leaves files that startup deletes (`clean_temp_files`, already there).
 2. **Source**: `listed { id }` (from `backup_list`) or `picked { token }` (native open panel in Rust; the path stays in
-   Rust). `listed` goes through a `BackupLocator` trait. Until #63 is merged its only implementation answers `NotFound`;
-   whichever of the two features merges second wires it.
+   Rust). `listed` goes through a `BackupLocator` trait, implemented by #63's `BackupRunner`: only an id that the list
+   shows is accepted.
 3. **Evicted iCloud file**: start the download, wait for it, report progress. Behind a trait, with a fake. The percentage
    is `null` when macOS does not give one. No fixed timeout, since a large file on a slow line is legitimate: the user
    can cancel, and an error from iCloud is `Storage`.
@@ -142,9 +142,8 @@ There is one backend node and each task uses the previous one's API, so nothing 
 
 ## Risks
 
-- **#63 in parallel.** It also changes `BackupService`, `AppState`, startup and the settings capability. Expect conflicts
-  for the second one merged; before our pull request we rebase, wire `listed` if #63 is in, and make a commit wait for a
-  running backup.
+- **#63 in parallel.** It merged first. We rebased, wired `listed`, and made a commit wait (10 s at most) for a backup
+  that is copying the live database (#412).
 - **#64** should reuse the safety copy writer of task 3 for its pre-migration copies.
 
 ## Out of scope
