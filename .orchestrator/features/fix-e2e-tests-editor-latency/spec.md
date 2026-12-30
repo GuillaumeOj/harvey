@@ -43,6 +43,8 @@ Paced like typing, the editor meets the budget, with a thin margin (40 to 43 ms 
 1. **Type at a fixed cadence of 100 ms** (10 characters per second, a fast typist). Each character has a deadline 100 ms
    after the previous one, whatever the command took; a late one is sent at once and the schedule restarts from it. We
    take 100 ms and not 60 ms although 60 ms reads lower: it is the realistic speed.
+   Each character also waits a random 0 to 16 ms, without moving its deadline: 100 ms is exactly 6 frames at 60 Hz, so a
+   run without jitter would measure one point of the frame only (review finding; the table in §2 was taken without it).
 2. **The budget does not move**: 50 ms, 200 characters, the same positions, `PERF_BUDGET_FACTOR` 1 locally and 5 in CI.
    No retry, no dropped samples.
 3. **Report the queueing.** The recorder counts the samples during which another input arrived before their paint;
