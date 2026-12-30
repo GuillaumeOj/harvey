@@ -598,3 +598,139 @@ fn the_kind_comes_from_the_platform() {
     fx.platform.set_folder_kind(FolderKind::ICloudDrive);
     assert_eq!(fx.destination().kind(), FolderKind::ICloudDrive);
 }
+
+fn listed(name: &str, size: usize) -> ListedBackup {
+    ListedBackup {
+        name: name.parse().unwrap(),
+        size: size as u64,
+        download: DownloadState::Local,
+    }
+}
+
+fn file_names(names: &[BackupName]) -> Vec<String> {
+    names.iter().map(BackupName::file_name).collect()
+}
+
+#[test]
+fn only_the_backups_given_are_deleted() {
+    let fx = Fixture::new();
+    let folder = fx.backups();
+    let evicted = "Harvey-20250101-000000.harvey-backup";
+    let mut kept = vec![
+        // Not in the list.
+        "Harvey-20250102-000000.harvey-backup",
+        // Never in one.
+        LEFTOVER,
+        ".DS_Store",
+        "Harvey-20250101-000000 2.harvey-backup",
+        "Harvey-20250101-000000.harvey-backup.icloud",
+        "pre-restore-20250101-000000.harvey-backup",
+        "report.pdf",
+    ];
+    for name in kept.iter().chain(&[NAME, SECOND, evicted]) {
+        fs::write(folder.join(name), CONTENT).unwrap();
+    }
+    fx.platform
+        .set_download_state(evicted, DownloadState::Evicted);
+    let backups: Vec<_> = fx
+        .destination()
+        .list()
+        .unwrap()
+        .into_iter()
+        .filter(|b| b.name.file_name() != kept[0])
+        .collect();
+    let deleted = fx.destination().delete(&backups).unwrap();
+    assert_eq!(file_names(&deleted), [SECOND, NAME, evicted]);
+    kept.sort_unstable();
+    assert_eq!(fx.entries(), kept);
+    // Gone already: neither deleted nor an error.
+    assert_eq!(fx.destination().delete(&backups), Ok(vec![]));
+}
+
+#[test]
+fn what_changed_since_the_listing_is_left_alone() {
+    let fx = Fixture::new();
+    let folder = fx.backups();
+    let name = |day: u8| format!("Harvey-202501{day:02}-000000.harvey-backup");
+    fs::write(folder.join(name(1)), &CONTENT[1..]).unwrap();
+    fs::write(folder.join(name(2)), "").unwrap();
+    // A link to a file of the right size, one to nothing, and a folder.
+    symlink(fx.path("source"), folder.join(name(3))).unwrap();
+    symlink(fx.path("missing"), folder.join(name(4))).unwrap();
+    fs::create_dir(folder.join(name(5))).unwrap();
+    // Only the case differs: the same path on most Macs.
+    let near_miss = name(6).replace("Harvey", "harvey");
+    fs::write(folder.join(&near_miss), CONTENT).unwrap();
+    fs::write(folder.join(name(7)), CONTENT).unwrap();
+    let before = fx.entries();
+
+    let mut backups: Vec<_> = (1..=7).map(|n| listed(&name(n), CONTENT.len())).collect();
+    // Whatever the size of a link or a folder.
+    for n in 3..=5 {
+        let size = fs::symlink_metadata(folder.join(name(n))).unwrap().len();
+        backups.push(listed(&name(n), usize::try_from(size).unwrap()));
+    }
+    let deleted = fx.destination().delete(&backups).unwrap();
+    assert_eq!(file_names(&deleted), [name(7)]);
+    let kept: Vec<_> = before.into_iter().filter(|n| *n != name(7)).collect();
+    assert_eq!(fx.entries(), kept);
+    assert_eq!(fs::read(fx.path("source")).unwrap(), CONTENT);
+}
+
+#[test]
+fn one_refused_deletion_does_not_stop_the_others() {
+    let fx = Fixture::new();
+    let old = "Harvey-20250101-000000.harvey-backup";
+    for name in [NAME, SECOND, old] {
+        fs::write(fx.backups().join(name), CONTENT).unwrap();
+    }
+    let backups = fx.destination().list().unwrap();
+    let deleted = fx
+        .destination()
+        .delete_with(&backups, &|path| {
+            if path.ends_with(NAME) {
+                Err(io::ErrorKind::PermissionDenied.into())
+            } else {
+                fs::remove_file(path)
+            }
+        })
+        .unwrap();
+    assert_eq!(file_names(&deleted), [SECOND, old]);
+    assert_eq!(fx.entries(), [NAME]);
+
+    // Every one is refused.
+    let backups = fx.destination().list().unwrap();
+    set_mode(&fx.backups(), 0o500);
+    if modes_are_enforced(&fx.backups()) {
+        assert_eq!(fx.destination().delete(&backups), Ok(vec![]));
+        assert_eq!(fx.entries(), [NAME]);
+    }
+    set_mode(&fx.backups(), 0o700);
+}
+
+#[test]
+fn a_deletion_that_does_not_run() {
+    let fx = Fixture::new();
+    fx.write().unwrap();
+    let backups = fx.destination().list().unwrap();
+    for (error, want) in [
+        (CoordinationError::TimedOut, DestinationError::Busy),
+        (CoordinationError::Failed, DestinationError::WriteFailed),
+    ] {
+        fx.platform.set_coordination_error(Some(error));
+        assert_eq!(fx.destination().delete(&backups), Err(want));
+        // Nothing to delete: nothing to wait for.
+        assert_eq!(fx.destination().delete(&[]), Ok(vec![]));
+    }
+    fx.platform.set_coordination_error(None);
+    assert_eq!(fx.entries(), [NAME]);
+
+    fs::create_dir(fx.path(".Trash")).unwrap();
+    let trashed = fx.path(".Trash/backups");
+    let moved = fx.odd_destination(Odd::MoveTo(trashed.clone()));
+    let gone = Err(DestinationError::FolderUnreachable);
+    assert_eq!(moved.delete(&backups), gone);
+    assert_eq!(entries(&trashed), [NAME]);
+    assert_eq!(fx.destination().delete(&backups), gone);
+    assert!(!fx.backups().exists());
+}

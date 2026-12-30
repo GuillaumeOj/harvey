@@ -1,6 +1,7 @@
 //! The folder that the user chose for the backups (§6.5): is it allowed, does it answer, what is in it, and how a file
-//! gets there. Harvey never creates it again: a missing folder is an unplugged disk, not an empty one.
+//! gets there, or is deleted. Harvey never creates it again: a missing folder is an unplugged disk, not an empty one.
 
+mod delete;
 #[cfg(any(
     not(target_os = "macos"),
     feature = "fake-platform",
@@ -313,25 +314,59 @@ impl Destination {
         })
     }
 
+    /// Deletes `backups`, as [`list`](Self::list) showed them, in one coordinated write of the folder, and returns the
+    /// names of the deleted ones, for [`BackupLog::mark_pruned`](crate::BackupLog::mark_pruned).
+    ///
+    /// Each file is checked again just before: one that is gone, that is no regular file any more or whose size changed
+    /// is left alone. So is one that the system refuses to delete, and the others still go. A backup that is in iCloud
+    /// only is deleted without being downloaded.
+    ///
+    /// # Errors
+    ///
+    /// Nothing was deleted: [`DestinationError::FolderUnreachable`], [`DestinationError::Busy`], or
+    /// [`DestinationError::WriteFailed`] when the system refused the coordinated write.
+    pub fn delete(&self, backups: &[ListedBackup]) -> Result<Vec<BackupName>, DestinationError> {
+        self.delete_with(backups, &|path| fs::remove_file(path))
+    }
+
+    fn delete_with(
+        &self,
+        backups: &[ListedBackup],
+        remove: delete::Remove<'_>,
+    ) -> Result<Vec<BackupName>, DestinationError> {
+        if backups.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.coordinate(|folder| Ok(delete::delete(folder, backups, remove)))
+    }
+
     fn write_source(
         &self,
         source: &Source<'_>,
         name: &BackupName,
         observer: write::Observer<'_>,
     ) -> Result<BackupName, DestinationError> {
+        let platform = self.platform.as_ref();
+        self.coordinate(|folder| write::write(folder, source, name, platform, observer))
+    }
+
+    /// Runs `change` on the folder while no other program uses it.
+    fn coordinate<T: Send>(
+        &self,
+        mut change: impl FnMut(&Path) -> Result<T, DestinationError> + Send,
+    ) -> Result<T, DestinationError> {
         // Before the wait for the other programs, which has nothing to say about a missing folder.
         if !self.folder.is_dir() {
             return Err(DestinationError::FolderUnreachable);
         }
         let mut result = Err(DestinationError::WriteFailed);
-        let platform = self.platform.as_ref();
-        platform
+        self.platform
             .coordinate_writing(&self.folder, COORDINATION_LIMIT, &mut |folder| {
                 // Where the folder is now: it may have been moved during the wait.
                 result = if leads_to_trash(folder) {
                     Err(DestinationError::FolderUnreachable)
                 } else {
-                    write::write(folder, source, name, platform, observer)
+                    change(folder)
                 };
             })
             .map_err(|e| match e {

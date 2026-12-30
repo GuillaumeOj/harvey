@@ -9,8 +9,9 @@ use std::sync::{Arc, Mutex};
 
 use common::{CLIENT, Fixture};
 use harvey_backup::{
-    BackupError, BackupKey, BackupLog, BackupName, BackupOutcome, BackupTrigger, FakeKeyStore,
-    FakePlatform, KeySource, KeyStore, KeyStoreError, clean_temp_files,
+    BackupError, BackupKey, BackupLog, BackupMeta, BackupName, BackupOutcome, BackupTrigger,
+    FakeKeyStore, FakePlatform, KeySource, KeyStore, KeyStoreError, RetentionPolicy,
+    clean_temp_files, plan_prune,
 };
 use harvey_db::time::fixtures::paris;
 use tracing_subscriber::fmt::MakeWriter;
@@ -108,11 +109,26 @@ async fn nothing_secret_is_printed() {
         "{platform:?} {destination:?} {written:?} {listed:?}"
     ));
     let now = common::NOW.parse().unwrap();
+    let meta = BackupMeta {
+        name: written.name.clone(),
+        created_at: written.created_at,
+        verified: true,
+    };
+    let policy = RetentionPolicy {
+        all_hours: 48,
+        daily_days: 30,
+        monthly_months: 12,
+    };
+    let plan = plan_prune([meta], now, &paris(), &policy);
+    let deleted = destination.delete(&listed).unwrap();
+    assert!(deleted.iter().eq([&written.name]));
+    printed.push(format!("{plan:?} {policy:?} {deleted:?}"));
     fs::write(fx.dir.backup_log(), folder.to_str().unwrap()).unwrap();
     let mut log = BackupLog::load(&fx.dir, now);
     let id = log.start(BackupTrigger::Manual, now);
     printed.push(format!("{id:?}"));
     log.complete(id, BackupOutcome::Ok, now, |e| e.file = Some(written));
+    log.mark_pruned(&deleted, now);
     printed.push(format!("{log:?}"));
     // The log cannot be written, nor moved aside.
     fs::remove_file(fx.dir.backup_log()).unwrap();
@@ -127,6 +143,7 @@ async fn nothing_secret_is_printed() {
     fs::remove_dir_all(&folder).unwrap();
     refused.push(destination.write(&backup, &paris()).unwrap_err());
     refused.push(destination.list().unwrap_err());
+    refused.push(destination.delete(&listed).unwrap_err());
     printed.extend(refused.iter().map(|e| format!("{e} {e:?}")));
 
     drop((backup, opened));

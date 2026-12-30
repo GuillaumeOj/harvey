@@ -7,6 +7,7 @@
 //!   recovery key;
 //! - [`Destination`] is the folder the user chose: it writes, verifies and lists the backups there, through a
 //!   [`DestinationPlatform`] for what only macOS can answer. [`FolderProbe`] keeps a dead volume from blocking a status;
+//! - [`plan_prune`] says which of them to keep, [`Destination::delete`] deletes the others;
 //! - [`BackupLog`] remembers the attempts, outside the database;
 //! - [`EncryptedBackup::save_in_snapshots`] keeps a backup next to the database: a safety copy;
 //! - [`BackupFile`] reads a backup from the disk, [`PreparedCopy`] is one opened for a restore;
@@ -29,6 +30,7 @@ mod key_store;
 mod local_copy;
 mod prepared;
 mod recovery;
+mod retention;
 mod snapshot;
 mod source;
 mod sys;
@@ -79,6 +81,7 @@ pub use key_store::{KeyStore, KeyStoreError};
 #[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
 pub use keychain::KeychainKeyStore;
 pub use prepared::PreparedCopy;
+pub use retention::{BackupMeta, PrunePlan, RetentionPolicy, plan_prune};
 pub use snapshot::{LiveDb, Snapshot, snapshot};
 pub use source::BackupFile;
 pub use sys::{if_supported, sync_file};
