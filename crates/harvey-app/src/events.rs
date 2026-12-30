@@ -94,8 +94,7 @@ impl tauri_specta::Event for MaintenanceChanged {
 }
 
 /// Tells every window that maintenance started (`active`) or ended, and the main window that a `harvey://` target it
-/// held can now be taken. The restore engine (#65) calls it; nothing
-/// produces the event yet.
+/// held can now be taken. A restore calls it (`restore.rs`).
 pub fn notify_maintenance<R: tauri::Runtime>(app: &tauri::AppHandle<R>, active: bool) {
     use tauri::Manager;
     use tauri_specta::Event;
@@ -168,6 +167,17 @@ pub struct BackupFinished {
 /// Written by hand, like [`EntityChanged`]'s.
 impl tauri_specta::Event for BackupFinished {
     const NAME: &'static str = "backup-finished";
+}
+
+/// How far the running `backup_restore_prepare` is. Emitted to the settings window only. The end is the result of the
+/// command, not an event.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+#[serde(transparent)]
+pub struct BackupRestoreProgress(pub harvey_core::backup::restore::RestoreProgress);
+
+/// Written by hand, like [`EntityChanged`]'s.
+impl tauri_specta::Event for BackupRestoreProgress {
+    const NAME: &'static str = "backup-restore-progress";
 }
 
 #[cfg(test)]

@@ -18,7 +18,7 @@ pub enum RestoreSource {
     },
     /// The file picked in the open panel.
     Picked {
-        /// From [`PickSlot::picked`](super::PickSlot::picked).
+        /// From `backup_restore_pick_file`.
         token: String,
     },
 }
@@ -36,7 +36,7 @@ impl fmt::Debug for RestoreSource {
 /// What a prepared restore would put in place of the live data.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 pub struct RestorePreview {
-    /// For [`RestoreService::commit`](super::RestoreService::commit).
+    /// For `backup_restore_commit`.
     pub prepared_id: Id,
     /// When the prepared copy is deleted.
     pub expires_at: UtcInstant,

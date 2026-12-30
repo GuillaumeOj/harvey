@@ -167,7 +167,7 @@ async fn a_failed_row_write_releases_the_lock() {
     env.db.close().await;
     assert_eq!(
         env.acquire(MaintenanceOp::Migration).await.unwrap_err(),
-        DbError::Other("db.pool_closed")
+        DbError::PoolClosed
     );
     assert!(!lock_held(&env.dir));
 }
@@ -177,10 +177,7 @@ async fn a_failed_finish_still_releases_the_lock() {
     let env = Env::new().await;
     let guard = env.acquire(MaintenanceOp::Migration).await.unwrap();
     env.db.close().await;
-    assert_eq!(
-        guard.finish().await.unwrap_err(),
-        DbError::Other("db.pool_closed")
-    );
+    assert_eq!(guard.finish().await.unwrap_err(), DbError::PoolClosed);
     assert!(!lock_held(&env.dir));
     // The row is left for recovery.
     assert_eq!(row(env.root()).await.unwrap().0, "migrating");
@@ -310,7 +307,7 @@ async fn recover_without_a_row_or_a_table_is_clean() {
 async fn recover_reports_a_write_error_and_unlocks() {
     let env = Env::new().await;
     env.db.close().await;
-    assert_eq!(env.recover().await, Err(DbError::Other("db.pool_closed")));
+    assert_eq!(env.recover().await, Err(DbError::PoolClosed));
     assert!(!lock_held(&env.dir));
 }
 

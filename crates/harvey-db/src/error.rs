@@ -45,6 +45,9 @@ pub enum DbError {
     /// or the `maintenance` row is not `idle` (a stale row after a crash, until startup recovery). Retry later.
     #[error("database under maintenance")]
     Maintenance,
+    /// `Db::close` or `ManagedDb::close` closed the pools: a restore, or the end of the process.
+    #[error("database pools closed")]
+    PoolClosed,
     #[error("i/o error: {0:?}")]
     Io(ErrorKind),
     /// `code` is the SQLite extended result code. `constraint` is a column list such as `matter.reference`, or, for
@@ -150,7 +153,7 @@ impl From<sqlx::Error> for DbError {
             }
             sqlx::Error::Io(io) => Self::Io(io.kind()),
             sqlx::Error::PoolTimedOut => Self::Busy,
-            sqlx::Error::PoolClosed => Self::Other("db.pool_closed"),
+            sqlx::Error::PoolClosed => Self::PoolClosed,
             sqlx::Error::RowNotFound => Self::RowNotFound,
             _ => Self::Other("db.sqlx"),
         }
@@ -380,10 +383,7 @@ mod tests {
     #[test]
     fn sqlx_mapping_is_value_free() {
         assert_eq!(DbError::from(sqlx::Error::PoolTimedOut), DbError::Busy);
-        assert_eq!(
-            DbError::from(sqlx::Error::PoolClosed),
-            DbError::Other("db.pool_closed")
-        );
+        assert_eq!(DbError::from(sqlx::Error::PoolClosed), DbError::PoolClosed);
         assert_eq!(
             DbError::from(sqlx::Error::RowNotFound),
             DbError::RowNotFound

@@ -125,6 +125,19 @@ export const commands = {
 	backupRecoveryKeyExport: (mode: RecoveryKeyExportMode, options?: InvokeOptions) => typedError<RecoveryKeyExport, AppError>(__TAURI_INVOKE("backup_recovery_key_export", { mode }, options)),
 	/**  Records that the user saved the recovery key of this Mac's active key. A second call keeps the first date. */
 	backupRecoveryKeyConfirmSaved: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("backup_recovery_key_confirm_saved", undefined, options)),
+	/**  Opens the native panel to pick a backup file. `null` when the user closed it. */
+	backupRestorePickFile: (options?: InvokeOptions) => typedError<PickedBackup | null, AppError>(__TAURI_INVOKE("backup_restore_pick_file", undefined, options)),
+	/**
+	 *  Decrypts, checks and migrates a private copy of a backup, and says what it holds. The live database is only read.
+	 *  `backup_restore_progress` events tell how far it is.
+	 */
+	backupRestorePrepare: (source: RestoreSource, options?: InvokeOptions) => typedError<RestorePreview_Serialize, AppError>(__TAURI_INVOKE("backup_restore_prepare", { source }, options)),
+	/**  Replaces the content of the live database with the prepared copy. It goes on to its end when the window closes. */
+	backupRestoreCommit: (preparedId: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("backup_restore_commit", { preparedId }, options)),
+	/**  Stops a running prepare and deletes the prepared copy, if any. It never stops a commit. */
+	backupRestoreCancel: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("backup_restore_cancel", undefined, options)),
+	/**  Stores a recovery key, to open the backups made with it. */
+	backupRecoveryKeyImport: (text: string, options?: InvokeOptions) => typedError<RecoveryKeyImport, AppError>(__TAURI_INVOKE("backup_recovery_key_import", { text }, options)),
 	/**
 	 *  Exports every table. `confirm: false` opens the native panel; `confirm: true` exports to the destination that the
 	 *  last call kept when it answered `needs_confirmation`.
@@ -162,6 +175,7 @@ export const commands = {
 /** Events */
 export const events = {
 	backupFinished: makeEvent<BackupFinished, BackupFinished>("backup-finished"),
+	backupRestoreProgress: makeEvent<BackupRestoreProgress_Serialize, BackupRestoreProgress_Deserialize>("backup-restore-progress"),
 	entityChanged: makeEvent<EntityChanged, EntityChanged>("entity-changed"),
 	exportProgress: makeEvent<ExportProgress, ExportProgress>("export-progress"),
 	focusFullscreenChanged: makeEvent<FocusFullscreenChanged, FocusFullscreenChanged>("focus-fullscreen-changed"),
@@ -311,6 +325,24 @@ export type BackupOutcome =
 { kind: "failed"; 
 /**  The message key. */
 key: BackupFailure };
+
+/**
+ *  How far the running `backup_restore_prepare` is. Emitted to the settings window only. The end is the result of the
+ *  command, not an event.
+ */
+export type BackupRestoreProgress = BackupRestoreProgress_Serialize | BackupRestoreProgress_Deserialize;
+
+/**
+ *  How far the running `backup_restore_prepare` is. Emitted to the settings window only. The end is the result of the
+ *  command, not an event.
+ */
+export type BackupRestoreProgress_Deserialize = RestoreProgress_Deserialize;
+
+/**
+ *  How far the running `backup_restore_prepare` is. Emitted to the settings window only. The end is the result of the
+ *  command, not an event.
+ */
+export type BackupRestoreProgress_Serialize = RestoreProgress_Serialize;
 
 /**  The state of the backups on this Mac. */
 export type BackupStatus = BackupStatus_Serialize | BackupStatus_Deserialize;
@@ -1337,6 +1369,14 @@ export type Person_Serialize = {
 	updated_at: string,
 };
 
+/**  The file picked in the open panel. */
+export type PickedBackup = {
+	/**  For `backup_restore_prepare`. Valid until the next pick or the end of the app. */
+	token: string,
+	/**  To show the user what they picked. */
+	file_name: string,
+};
+
 /**  Every window must flush its editors, then answer `app_quit_ready({ token })`. */
 export type QuitRequested = {
 	token: number,
@@ -1344,6 +1384,14 @@ export type QuitRequested = {
 
 /**  What to do with the local document after a stale save. Same shape as [`Rebase`], documents as JSON. */
 export type RebaseOutcome = { kind: "same" } | { kind: "rebased"; document: RichTextDocument; appended: number } | { kind: "reload" };
+
+/**  The rows of one table. */
+export type RecordCount = {
+	/**  The table. */
+	table: string,
+	/**  Its rows. */
+	count: number,
+};
 
 /**  What `backup_recovery_key_export` did. */
 export type RecoveryKeyExport = 
@@ -1359,6 +1407,12 @@ export type RecoveryKeyExportMode =
 "display" | 
 /**  Save it to a file chosen in the native save panel. */
 "file";
+
+/**  What `backup_recovery_key_import` did. */
+export type RecoveryKeyImport = {
+	/**  Whether the key is now the one of this Mac's new backups. `false`: stored for older files only. */
+	active: boolean,
+};
 
 /**  The colour of a value: one of the 10 `liste` tokens of the design system, in palette order. */
 export type RefColor = 
@@ -1581,6 +1635,143 @@ archived: boolean } |
 { status: "deleted" } | 
 /**  No source is registered for that entity type: the UI keeps the snapshot. */
 { status: "unknown" };
+
+/**  The steps of a prepare, in this order. */
+export type RestorePhase = 
+/**  iCloud brings the file back. Only when it is not on this Mac. */
+"download" | 
+/**  Decrypting and checking the checksum. */
+"decrypt" | 
+/**  Checking the database. */
+"check" | 
+/**  Migrating the copy. Only for an older schema. */
+"migrate";
+
+/**  What a prepared restore would put in place of the live data. */
+export type RestorePreview = RestorePreview_Serialize | RestorePreview_Deserialize;
+
+/**  What a prepared restore would put in place of the live data. */
+export type RestorePreview_Deserialize = {
+	/**  For `backup_restore_commit`. */
+	prepared_id: string,
+	/**  When the prepared copy is deleted. */
+	expires_at: string,
+	/**  When the backup was made. */
+	created_at: string,
+	/**  The Harvey version that wrote it. */
+	app_version: string,
+	/**  The schema version of the backup. */
+	schema_version: number,
+	/**  The schema was older: the prepared copy is already migrated. */
+	will_migrate: boolean,
+	/**  Rows per table of the prepared copy, sorted by table name. */
+	record_counts: RecordCount[],
+	/**  What the user would lose or have to redo. */
+	warnings: RestoreWarning_Deserialize[],
+};
+
+/**  What a prepared restore would put in place of the live data. */
+export type RestorePreview_Serialize = {
+	/**  For `backup_restore_commit`. */
+	prepared_id: string,
+	/**  When the prepared copy is deleted. */
+	expires_at: string,
+	/**  When the backup was made. */
+	created_at: string,
+	/**  The Harvey version that wrote it. */
+	app_version: string,
+	/**  The schema version of the backup. */
+	schema_version: number,
+	/**  The schema was older: the prepared copy is already migrated. */
+	will_migrate: boolean,
+	/**  Rows per table of the prepared copy, sorted by table name. */
+	record_counts: RecordCount[],
+	/**  What the user would lose or have to redo. */
+	warnings: RestoreWarning_Serialize[],
+};
+
+/**  How far a prepare is. */
+export type RestoreProgress = RestoreProgress_Serialize | RestoreProgress_Deserialize;
+
+/**  How far a prepare is. */
+export type RestoreProgress_Deserialize = {
+	/**  The step. */
+	phase: RestorePhase,
+	/**  `None` when it is not known. */
+	pct?: number | null,
+};
+
+/**  How far a prepare is. */
+export type RestoreProgress_Serialize = {
+	/**  The step. */
+	phase: RestorePhase,
+	/**  `None` when it is not known. */
+	pct: number | null,
+};
+
+/**  Which backup to restore. */
+export type RestoreSource = 
+/**  One of the backup folder (`backup_list`). */
+{ kind: "listed"; 
+/**  Its id in the list. */
+id: string } | 
+/**  The file picked in the open panel. */
+{ kind: "picked"; 
+/**  From `backup_restore_pick_file`. */
+token: string };
+
+/**  Something in the live data that the backup does not know about. */
+export type RestoreWarning = RestoreWarning_Serialize | RestoreWarning_Deserialize;
+
+/**  One item of a [`RestoreWarning`]. */
+export type RestoreWarningItem = RestoreWarningItem_Serialize | RestoreWarningItem_Deserialize;
+
+/**  One item of a [`RestoreWarning`]. */
+export type RestoreWarningItem_Deserialize = {
+	/**  Its number or reference. */
+	reference: string,
+	/**  Its date. */
+	date?: string | null,
+	/**  What to show next to it. */
+	label?: string | null,
+};
+
+/**  One item of a [`RestoreWarning`]. */
+export type RestoreWarningItem_Serialize = {
+	/**  Its number or reference. */
+	reference: string,
+	/**  Its date. */
+	date: string | null,
+	/**  What to show next to it. */
+	label: string | null,
+};
+
+/**  The kinds of [`RestoreWarning`]. */
+export type RestoreWarningKind = 
+/**  Invoices issued since the backup (#99). */
+"invoices_after_backup" | 
+/**  Calendar items created since the backup (#108). */
+"calendar_items_after_backup";
+
+/**  Something in the live data that the backup does not know about. */
+export type RestoreWarning_Deserialize = {
+	/**  What it is about. */
+	kind: RestoreWarningKind,
+	/**  How many there are. */
+	count: number,
+	/**  Some or all of them; may be empty. */
+	items: RestoreWarningItem_Deserialize[],
+};
+
+/**  Something in the live data that the backup does not know about. */
+export type RestoreWarning_Serialize = {
+	/**  What it is about. */
+	kind: RestoreWarningKind,
+	/**  How many there are. */
+	count: number,
+	/**  Some or all of them; may be empty. */
+	items: RestoreWarningItem_Serialize[],
+};
 
 /**
  *  A BlockNote document crossing IPC: the block array, or `null` for an empty one. `serde_json::Value` cannot be

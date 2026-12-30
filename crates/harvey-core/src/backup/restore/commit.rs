@@ -12,7 +12,7 @@ use harvey_db::{Db, HighWaterMarks, MaintenanceGuard, MaintenanceOp, read_only_p
 use sqlx::{Connection, SqliteConnection};
 
 use super::hooks::log_failure;
-use super::prepare::database;
+use super::prepare::{database, query};
 use super::{RestoreHook, RestoreParts};
 use crate::backup::service::blocking;
 use crate::{Actor, CoreError, Ctx};
@@ -93,11 +93,11 @@ async fn replace(
     let (guard, result) = under_lock(parts, actor, key, guard, prepared).await;
     // 8. On success and on error.
     let ended = end(guard, db, parts).await;
-    // 9.
-    drop(paused);
+    // 9. In this order: the feed's « refetch everything » must come after the end of the maintenance.
     if ended == Ended::Idle {
         host.maintenance_changed(false);
     }
+    drop(paused);
     result.map(|()| ended)
 }
 
@@ -146,11 +146,11 @@ async fn carry_over(parts: &RestoreParts, prepared: &PreparedCopy) -> Result<(),
     let pool = read_only_pool(&parts.config.data_dir, busy_timeout)
         .await
         .map_err(database)?;
-    let mut live = pool.acquire().await?.detach();
+    let mut live = pool.acquire().await.map_err(query)?.detach();
     let mut conn = open_prepared(&prepared.database(), busy_timeout)
         .await
         .map_err(database)?;
-    let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = conn.begin_with("BEGIN IMMEDIATE").await.map_err(query)?;
 
     for hook in hooks {
         hook.before_copy(&mut live, &mut tx)
@@ -164,9 +164,9 @@ async fn carry_over(parts: &RestoreParts, prepared: &PreparedCopy) -> Result<(),
             .inspect_err(|e| log_failure(&**hook, e))?;
     }
 
-    tx.commit().await.map_err(|e| database(e.into()))?;
-    conn.close().await?;
-    live.close().await?;
+    tx.commit().await.map_err(query)?;
+    conn.close().await.map_err(query)?;
+    live.close().await.map_err(query)?;
     Ok(())
 }
 

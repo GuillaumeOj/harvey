@@ -266,8 +266,8 @@ mod tests {
         check_capabilities(files, commands).expect_err("expected violations")
     }
 
-    #[test]
-    fn capabilities_are_exclusive() {
+    /// Every file of `capabilities/`.
+    fn real_files() -> Vec<Capability> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
         let mut files = Vec::new();
         for entry in std::fs::read_dir(&dir).expect("read capabilities/") {
@@ -284,6 +284,12 @@ mod tests {
             files.push(file);
         }
         assert!(!files.is_empty(), "no capability file in {}", dir.display());
+        files
+    }
+
+    #[test]
+    fn capabilities_are_exclusive() {
+        let files = real_files();
         // One file per window: both windows have their own (`main.json`, `settings.json`).
         let mut windows: Vec<&str> = files
             .iter()
@@ -294,6 +300,31 @@ mod tests {
         if let Err(violations) = check_capabilities(&files, COMMANDS) {
             let lines: Vec<String> = violations.iter().map(ToString::to_string).collect();
             panic!("capability violations:\n{}", lines.join("\n"));
+        }
+    }
+
+    /// A restore replaces every row, and the main window shows content that MCP may have written.
+    #[test]
+    fn only_the_settings_window_may_restore() {
+        let restore: Vec<&str> = COMMANDS
+            .iter()
+            .copied()
+            .filter(|c| c.starts_with("backup_"))
+            .collect();
+        assert!(restore.contains(&"backup_restore_commit"), "{restore:?}");
+        let files = real_files();
+        for command in restore {
+            let permission = format!("allow-{}", command.replace('_', "-"));
+            let granted: Vec<&String> = files
+                .iter()
+                .filter(|file| {
+                    file.permissions
+                        .iter()
+                        .any(|p| p.identifier() == permission)
+                })
+                .flat_map(|file| &file.windows)
+                .collect();
+            assert_eq!(granted, ["settings"], "{command}");
         }
     }
 

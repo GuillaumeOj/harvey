@@ -154,7 +154,7 @@ impl Db {
         self.writer.is_closed() || self.reader.is_closed()
     }
 
-    /// Closes both pools. Later calls fail with `DbError::Other("db.pool_closed")`.
+    /// Closes both pools. Later calls fail with `DbError::PoolClosed`.
     pub async fn close(&self) {
         self.writer.close().await;
         self.reader.close().await;

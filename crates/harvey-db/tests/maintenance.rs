@@ -261,10 +261,7 @@ async fn a_new_schema_after_maintenance_is_a_mismatch_for_an_old_client() {
     assert_eq!(managed.check().await.err(), Some(mismatch.clone()));
     // No Db is kept: the next call tries the reopen again, and the status cannot be read.
     assert_eq!(managed.check().await.err(), Some(mismatch));
-    assert_eq!(
-        managed.status().await,
-        Err(DbError::Other("db.pool_closed"))
-    );
+    assert_eq!(managed.status().await, Err(DbError::PoolClosed));
     assert_eq!(managed.generation(), Generation(0));
     // Back to the expected version (a downgrade restore, say): the client continues.
     exec(root, &format!("PRAGMA user_version = {LATEST}")).await;
@@ -347,10 +344,7 @@ async fn lock_held_with_an_unreadable_row_is_a_migration() {
     let managed = client(root).await;
     managed.close().await;
     // No open Db and the lock free: the status cannot be read.
-    assert_eq!(
-        managed.status().await,
-        Err(DbError::Other("db.pool_closed"))
-    );
+    assert_eq!(managed.status().await, Err(DbError::PoolClosed));
     let app = open_app(root, LATEST).await;
     let guard = guard(&app, MaintenanceOp::Restore).await.unwrap();
     assert_eq!(

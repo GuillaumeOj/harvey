@@ -75,7 +75,6 @@ pub fn navigation_take(
 
 #[cfg(test)]
 mod tests {
-
     use harvey_core::harvey_url::HarveyEntity;
     use tauri::Manager;
 

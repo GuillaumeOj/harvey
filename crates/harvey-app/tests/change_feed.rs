@@ -6,10 +6,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use harvey_app::events::{EntityChanged, EntitySource};
+use harvey_app::export::Exporter;
+use harvey_app::restore::RestoreShell;
 use harvey_app::startup::{AppState, Platform, boot};
 use harvey_core::backup::{FakeKeyStore, FakePlatform};
 use harvey_db::{DataDir, Db, DbConfig, DbError, LATEST_SCHEMA_VERSION, LocalDir, OpenRole, write};
 use sqlx::AssertSqlSafe;
+use tauri::Manager;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 const PERIOD: Duration = Duration::from_millis(20);
@@ -53,7 +56,10 @@ async fn harness(seed: &[(&str, &str, &str)]) -> Harness {
     let emit = move |e| {
         let _ = tx.send(e);
     };
-    let state = boot(dir, local, platform, PERIOD, emit, |_| {})
+    let app = tauri::test::mock_app();
+    app.manage(Arc::new(Exporter::platform(app.handle())));
+    let shell = RestoreShell::new(app.handle());
+    let state = boot(dir, local, platform, PERIOD, emit, |_| {}, shell)
         .await
         .unwrap();
     Harness {

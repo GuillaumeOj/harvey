@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use harvey_core::{Actor, Clock, Ctx};
-use harvey_db::ManagedDb;
+use harvey_db::{DbError, ManagedDb};
 
 use crate::error::AppError;
 
@@ -33,7 +33,25 @@ impl AppDb {
         Ok(Ctx::new(db, Arc::clone(&self.clock), Actor::app()))
     }
 
-    /// The database as the maintenance client sees it (`maintenance_status`).
+    /// Whether a migration or a restore holds the database. It reopens the pools that a restore closed.
+    ///
+    /// # Errors
+    ///
+    /// Why the database cannot be opened.
+    pub async fn in_maintenance(&self) -> Result<bool, AppError> {
+        match self.managed.check().await {
+            Ok(_) => Ok(false),
+            Err(DbError::Maintenance) => Ok(true),
+            Err(e) => Err(AppError::from_startup(&e)),
+        }
+    }
+
+    /// The clock of every [`Ctx`].
+    pub fn clock(&self) -> &Arc<dyn Clock> {
+        &self.clock
+    }
+
+    /// The database as the maintenance client sees it, to close it during a restore.
     pub fn managed(&self) -> &ManagedDb {
         &self.managed
     }

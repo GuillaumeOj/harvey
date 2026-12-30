@@ -282,9 +282,10 @@ got it from an earlier `check()` runs to its end, and its pools close when the l
 the mutex could also wait forever on a connection the reconnecting task holds). If the reopen fails, no `Db` is kept:
 every later `check()` tries again and returns that error until the database is usable.
 
-`status()` is for the app UI: `Held(op)` when the lock is held (`Migration` if the row cannot be read) or the row is
-not idle, else `Idle`. It never reconnects. `generation()` is the last generation seen; `close()` closes the pools
-at once, for shutdown (a later `check()` opens them again).
+`status()` says which operation holds the database: `Held(op)` when the lock is held (`Migration` if the row cannot be
+read) or the row is not idle, else `Idle`. It never reconnects, so it fails with `PoolClosed` after a restore: the
+app's `maintenance_status` uses `check()` (`AppDb::in_maintenance`). `generation()` is the last generation seen;
+`close()` closes the pools at once, for shutdown (a later `check()` opens them again).
 
 The app's own `ManagedDb` also sees `Maintenance` while the app holds the guard. The migration runner and the restore
 engine work on a plain `Db`.
@@ -377,7 +378,7 @@ The copy is deleted by the next prepare, a cancel, a successful commit, after 30
 | 6 | `raise_counters` hooks, in the prepared copy. One transaction with `before_copy` | same |
 | 7 | `copy_into_live` | same |
 | 8 | `guard.finish()`; if it fails, `recover` once | the row waits for the next start |
-| 9 | Resume what step 1 paused, then `maintenance_changed(false)`, delete the prepared copy | logged |
+| 9 | `maintenance_changed(false)`, then resume what step 1 paused, delete the prepared copy | logged |
 | 10 | `after_restore` hooks, on a task of their own | logged |
 
 - Until step 7 commits, a failure leaves the live content unchanged; only the generation goes up. The prepared copy is
@@ -390,8 +391,12 @@ The copy is deleted by the next prepare, a cancel, a successful commit, after 30
 
 ### Going back by hand
 
-- Harvey starts: restore the `pre-restore-…` file of `snapshots/` like any backup, by choosing the file.
-- Harvey does not start: quit Claude Desktop and Harvey, move `harvey.sqlite` with its `-wal` and `-shm` out of the folder,
+`<data dir>` is the App Group container (`DataDir`), under `~/Library/Group Containers/`, which the Finder hides: use ⇧⌘G in
+the Finder or in the open panel.
+
+- Harvey starts: restore the `pre-restore-…` file of `<data dir>/snapshots/` like any backup, by choosing the file
+  (`backup_restore_pick_file`). It is encrypted with this Mac's key.
+- Harvey does not start: quit Claude Desktop and Harvey, move `harvey.sqlite` with its `-wal` and `-shm` out of `<data dir>`,
   start Harvey on a new database, then restore the same way. The high-water marks are still there, so no number comes
   back.
 

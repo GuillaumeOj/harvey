@@ -85,6 +85,10 @@ impl fmt::Debug for RestoreParts {
     }
 }
 
+/// How long a quit waits for a cancelled prepare to delete its plaintext. It takes milliseconds, unless a Keychain prompt
+/// is open (there is no plaintext yet) or the disk does not answer. Past that, the next start deletes what is left.
+const PREPARE_LIMIT: Duration = Duration::from_secs(2);
+
 /// Restores a backup. Cloning it shares the same service.
 ///
 /// One thing at a time: an open panel, a prepare or a commit refuses the others with
@@ -96,7 +100,11 @@ pub struct RestoreService(Arc<Inner>);
 struct Inner {
     parts: RestoreParts,
     state: Mutex<State>,
-    committing: watch::Sender<bool>,
+    /// Each receiver is a running commit.
+    committing: watch::Sender<()>,
+    /// Each receiver is a running prepare, or the task that has its plaintext in hand, which a cancel leaves behind for a
+    /// moment.
+    preparing: watch::Sender<()>,
 }
 
 #[derive(Default)]
@@ -166,10 +174,7 @@ struct Run(Arc<Inner>);
 
 impl Drop for Run {
     fn drop(&mut self) {
-        // Both under the lock, as in `start`: a commit that starts in between would be reported as over.
-        let mut state = self.0.state();
-        state.running = None;
-        self.0.committing.send_replace(false);
+        self.0.state().running = None;
     }
 }
 
@@ -184,7 +189,8 @@ impl RestoreService {
         Self(Arc::new(Inner {
             parts,
             state: Mutex::default(),
-            committing: watch::Sender::new(false),
+            committing: watch::Sender::new(()),
+            preparing: watch::Sender::new(()),
         }))
     }
 
@@ -221,6 +227,8 @@ impl RestoreService {
         actor.require_app(RESOURCE)?;
         let cancel = Arc::new(Cancel::default());
         let _run = self.0.start(Running::Prepare(Arc::clone(&cancel)))?;
+        // Dropped after everything below that holds a copy.
+        let _preparing = self.0.preparing.subscribe();
         // The threads must stop too when the caller goes away.
         let _stop = StopOnDrop(cancel.stop.clone());
         let old = self.0.state().prepared.take();
@@ -282,6 +290,8 @@ impl RestoreService {
     /// - `Maintenance`, `Storage`, or the error of a hook.
     pub async fn commit(&self, actor: Actor, prepared_id: &str) -> Result<(), CoreError> {
         actor.require_app(RESOURCE)?;
+        // Before the start, and dropped after `run`: a quit misses no commit, and the next one can start once it is over.
+        let committing = self.0.committing.subscribe();
         let run = self.0.start(Running::Commit { forget: false })?;
         let now = self.0.parts.clock.now();
         let (prepared, expired) = {
@@ -302,6 +312,7 @@ impl RestoreService {
         let inner = Arc::clone(&self.0);
         let task = tokio::spawn(async move {
             // Until the end: the next prepare or commit waits for this one, and so does a quit.
+            let _committing = committing;
             let _run = run;
             let result = commit::run(&inner.parts, actor, &prepared.copy).await;
             let done = if result.is_ok() {
@@ -338,16 +349,29 @@ impl RestoreService {
         Ok(())
     }
 
-    /// Returns once no commit runs: a quit waits for it, within its own limit. A commit killed after that is a crash,
-    /// which the next start recovers from.
+    /// Returns once no commit runs. A quit uses [`shut_down`](Self::shut_down).
     pub async fn wait_for_commit(&self) {
-        // The sender is in `self`: it cannot be gone.
-        let _ = self
-            .0
-            .committing
-            .subscribe()
-            .wait_for(|running| !running)
-            .await;
+        self.0.committing.closed().await;
+    }
+
+    /// Returns once no prepare runs and the plaintext of a cancelled one is deleted. [`cancel`](Self::cancel) does not
+    /// wait for that: a quit does, or the process would end before the threads delete it.
+    pub async fn wait_for_prepare(&self) {
+        self.0.preparing.closed().await;
+    }
+
+    /// For a quit: stops a running prepare, deletes what is prepared or being prepared, since it is not encrypted, then
+    /// waits for a running commit. The caller sets the limit: a commit killed after that is a crash, which the next start
+    /// recovers from.
+    pub async fn shut_down(&self, actor: Actor) {
+        if let Err(error) = self.cancel(actor).await {
+            tracing::warn!(%error, "restore not cancelled");
+        }
+        let deleted = tokio::time::timeout(PREPARE_LIMIT, self.wait_for_prepare());
+        if deleted.await.is_err() {
+            tracing::warn!("a cancelled prepare is still running at the quit");
+        }
+        self.wait_for_commit().await;
     }
 }
 
@@ -362,8 +386,6 @@ impl Inner {
         if state.running.is_some() {
             return Err(IN_PROGRESS);
         }
-        self.committing
-            .send_replace(matches!(what, Running::Commit { .. }));
         state.running = Some(what);
         Ok(Run(Arc::clone(self)))
     }

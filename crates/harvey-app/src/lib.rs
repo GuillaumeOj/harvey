@@ -25,6 +25,7 @@ pub mod export;
 pub mod filevault;
 pub mod focus_fullscreen;
 pub mod folder_panel;
+pub mod icloud;
 pub mod link_opener;
 pub mod login_item;
 pub mod main_window;
@@ -33,7 +34,9 @@ pub mod native_panel;
 pub mod navigation;
 pub mod navigator;
 pub mod on_quit;
+pub mod open_panel;
 pub mod quit;
+pub mod restore;
 pub mod save_panel;
 pub mod settings_window;
 pub mod startup;
@@ -42,6 +45,8 @@ mod test_logs;
 #[cfg(test)]
 mod test_support;
 pub mod tray;
+
+use std::sync::Arc;
 
 pub use commands::BuildChannel;
 pub use error::AppError;
@@ -110,7 +115,7 @@ pub fn run() {
             specta.mount_events(app);
             app.manage(login_item::LoginItems::system(&app.config().identifier));
             quit::install_terminate_handler(app.handle());
-            app.manage(export::Exporter::platform(app.handle()));
+            app.manage(Arc::new(export::Exporter::platform(app.handle())));
             menu::install(app.handle())?;
             // Not fatal: the Dock icon still brings the window back.
             if let Err(e) = tray::install(app.handle()) {
@@ -140,7 +145,7 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
         // The process ends right after this: an export still running would leave its partial, in plain text. None before
         // `setup`.
         RunEvent::Exit => {
-            if let Some(exporter) = app.try_state::<export::Exporter>() {
+            if let Some(exporter) = app.try_state::<Arc<export::Exporter>>() {
                 exporter.abort_running();
             }
         }
@@ -206,6 +211,7 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
             change_feed::PERIOD,
             emit,
             on_backup,
+            restore::RestoreShell::new(&app),
         ))
         .await;
         let result = booted.unwrap_or_else(|_| {
@@ -224,7 +230,8 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
                 }
                 Err(kind) => tracing::warn!(%kind, "the backup schedule was not started"),
             }
-            // Warms the cache, so the first-run window's `onboarding_state` does not wait for `fdesetup`.
+            restore::register_quit_hook(&app.state::<on_quit::OnQuitHooks>(), state.restore());
+            // Warms the FileVault cache, so the first-run window's `onboarding_state` does not wait for `fdesetup`.
             state.filevault().status().await;
             // After it, not before: the first-run window waits for the FileVault status, nothing waits for this.
             match state.ctx().await {

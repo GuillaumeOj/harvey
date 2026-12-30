@@ -56,8 +56,8 @@ pub(super) async fn run(
     let live = read_only_pool(&data_dir, busy_timeout)
         .await
         .map_err(database)?;
-    let mut live = live.acquire().await?.detach();
-    ensure_idle(&mut live).await?;
+    let mut live = live.acquire().await.map_err(query)?.detach();
+    ensure_idle(&mut live).await.map_err(database)?;
     let live_page_size = page_size(&mut live).await?;
 
     let path = locate(inner, source).await?;
@@ -76,8 +76,6 @@ pub(super) async fn run(
         let report = Arc::clone(&report);
         move |pct| step(&report, RestorePhase::Decrypt, Some(pct))
     });
-    let verified = parts.backup.open_backup(actor, reader, None).await?;
-
     let check = Check {
         id,
         clock: Arc::clone(&parts.clock),
@@ -88,12 +86,20 @@ pub(super) async fn run(
         report,
         impacts: parts.registry.impacts.clone(),
     };
+    let backup = parts.backup.clone();
+    let preparing = inner.preparing.subscribe();
     let task = tokio::spawn(async move {
-        let copy = blocking(move || Ok(verified.into_prepared(&data_dir)?)).await?;
-        let preview = check.run(&copy).await?;
-        Ok((copy, preview))
+        let done = async {
+            let verified = backup.open_backup(actor, reader, None).await?;
+            let copy = blocking(move || Ok(verified.into_prepared(&data_dir)?)).await?;
+            let preview = check.run(&copy).await?;
+            Ok((copy, preview))
+        };
+        // The guard goes out with the copy, and after it: when the caller is gone, the runtime drops both, in this order.
+        (done.await, preparing)
     });
-    task.await.unwrap_or_else(|_| Err(task_failed()))
+    let (done, _preparing) = task.await.map_err(|_| task_failed())?;
+    done
 }
 
 async fn locate(inner: &Inner, source: RestoreSource) -> Result<PathBuf, CoreError> {
@@ -134,7 +140,7 @@ impl Check {
         check_foreign_keys(&mut conn).await.map_err(damaged)?;
         let counts = record_counts(&mut conn).await.map_err(damaged)?;
         let warnings = self.warnings(&mut conn).await?;
-        conn.close().await?;
+        conn.close().await.map_err(query)?;
         let Manifest {
             app_version,
             created_at,
@@ -182,7 +188,7 @@ impl Check {
             tracing::warn!("backup refused: page size");
             return Err(DAMAGED);
         }
-        conn.close().await?;
+        conn.close().await.map_err(query)?;
         Ok(version)
     }
 
@@ -222,9 +228,10 @@ impl Check {
         }
         sqlx::query("PRAGMA query_only = ON")
             .execute(&mut *prepared)
-            .await?;
+            .await
+            .map_err(query)?;
         // One snapshot for all of them.
-        let mut live = self.live.begin().await?;
+        let mut live = self.live.begin().await.map_err(query)?;
         for provider in &self.impacts {
             warnings.extend(provider.warnings(&mut live, prepared).await?);
         }
@@ -233,9 +240,10 @@ impl Check {
 }
 
 async fn page_size(conn: &mut SqliteConnection) -> Result<i64, CoreError> {
-    Ok(sqlx::query_scalar("PRAGMA page_size")
+    sqlx::query_scalar("PRAGMA page_size")
         .fetch_one(conn)
-        .await?)
+        .await
+        .map_err(query)
 }
 
 /// The manifest's `2026-12-01T09:30:45Z`.
@@ -258,6 +266,11 @@ pub(super) fn database(e: DbError) -> CoreError {
     BackupError::Database(e).into()
 }
 
+/// [`database`] for a query of the engine: without it, `?` would make a failing disk `Internal`.
+pub(super) fn query(e: sqlx::Error) -> CoreError {
+    database(e.into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,6 +280,22 @@ mod tests {
         assert_eq!(damaged(BackupError::IntegrityFailed), DAMAGED);
         let full = BackupError::Io(ErrorKind::StorageFull);
         assert_eq!(damaged(full), CoreError::Storage);
+    }
+
+    #[test]
+    fn a_failing_disk_is_storage_for_a_query_of_the_engine() {
+        assert_eq!(
+            query(sqlx::Error::Io(ErrorKind::Other.into())),
+            CoreError::Storage
+        );
+        assert_eq!(database(DbError::Maintenance), CoreError::Maintenance);
+        for code in [10, 11, 13, 14, 26] {
+            let error = DbError::Sqlite {
+                code,
+                constraint: None,
+            };
+            assert_eq!(database(error), CoreError::Storage, "{code}");
+        }
     }
 
     #[test]

@@ -1,6 +1,7 @@
-//! What the native file panels ([`save_panel`](crate::save_panel), [`folder_panel`](crate::folder_panel)) share: one at
-//! a time, one error, and on macOS a sheet of a window with one answer. The export has its own panels
-//! ([`export`](crate::export)).
+//! What the native file panels ([`save_panel`](crate::save_panel), [`folder_panel`](crate::folder_panel),
+//! [`open_panel`](crate::open_panel) and the [`export`](crate::export)'s) share: one error, and on macOS a sheet of a
+//! window with one answer. [`PanelSlot`] lets one panel of the backup key and folder open at a time. A chosen path stays
+//! in Rust: it is never returned to the webview, nor logged.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -94,9 +95,10 @@ mod macos {
         panel: Retained<NSSavePanel>,
         answer: Answer,
     ) -> RcBlock<dyn Fn(NSModalResponse)> {
-        let answer = Cell::new(Some(answer));
+        // Taken by the first call, which also ends the cycle between the panel and its handler.
+        let state = Cell::new(Some((panel, answer)));
         RcBlock::new(move |response: NSModalResponse| {
-            let Some(answer) = answer.take() else {
+            let Some((panel, answer)) = state.take() else {
                 return;
             };
             let chosen = if response == NSModalResponseOK {

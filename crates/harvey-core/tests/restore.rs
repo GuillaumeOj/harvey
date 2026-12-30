@@ -5,7 +5,7 @@ mod restore_common;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Seek, SeekFrom, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -350,6 +350,31 @@ async fn a_prepare_during_a_maintenance_is_refused() {
     assert_eq!(error, CoreError::Maintenance);
 }
 
+/// A corrupt page of the live database is the disk's fault, for a restore as for a backup.
+#[tokio::test]
+async fn a_corrupt_page_of_the_live_database_is_a_storage_error() {
+    let env = Env::new().await;
+    let path = env.backup().await;
+    let mut live = env.live_conn().await;
+    live.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        .await
+        .unwrap();
+    let page = "SELECT rootpage FROM sqlite_schema WHERE name = 'maintenance'";
+    let page: u32 = sqlx::query_scalar(page).fetch_one(&mut live).await.unwrap();
+    let size: u32 = sqlx::query_scalar("PRAGMA page_size")
+        .fetch_one(&mut live)
+        .await
+        .unwrap();
+    live.close().await.unwrap();
+    let mut file = fs::File::options().write(true).open(env.live()).unwrap();
+    let start = u64::from(page - 1) * u64::from(size);
+    file.seek(SeekFrom::Start(start)).unwrap();
+    file.write_all(&vec![0xFF; size as usize]).unwrap();
+    drop(file);
+    assert_eq!(env.prepare(&path).await.unwrap_err(), CoreError::Storage);
+    env.assert_no_plaintext().await;
+}
+
 // ---- iCloud ----
 
 #[tokio::test]
@@ -550,6 +575,37 @@ async fn a_running_prepare_is_cancelled_in_any_phase() {
         env.assert_no_plaintext().await;
         // Free for the next one.
         env.svc.begin_pick(APP).unwrap();
+    }
+}
+
+/// What a quit relies on: `cancel` returns before the thread that has the plaintext lets go of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancelled_prepare_can_be_waited_for_until_its_plaintext_is_gone() {
+    for phase in [RestorePhase::Check, RestorePhase::Migrate] {
+        let env = Env::new().await;
+        env.svc.wait_for_prepare().await;
+        let path = env.backup_of(1, &changes("old", 1)).await;
+        let (svc, handle) = (env.svc.clone(), Handle::current());
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let released = Mutex::new(released);
+        let result = env
+            .svc
+            .prepare(APP, env.pick(&path), move |p| {
+                if p.phase == phase {
+                    block_in_place(|| {
+                        handle.block_on(svc.cancel(APP)).unwrap();
+                        let _ = released.lock().unwrap().recv();
+                    });
+                }
+            })
+            .await;
+        assert_eq!(result.unwrap_err(), CANCELLED, "{phase:?}");
+        assert_eq!(env.fx.temp_files(), 1, "{phase:?}");
+        let early = tokio::time::timeout(Duration::from_millis(50), env.svc.wait_for_prepare());
+        assert!(early.await.is_err(), "{phase:?}");
+        release.send(()).unwrap();
+        env.svc.wait_for_prepare().await;
+        assert_eq!(env.fx.temp_files(), 0, "{phase:?}");
     }
 }
 
@@ -880,7 +936,9 @@ async fn a_maintenance_that_cannot_end_is_left_to_the_next_start() {
         env.clock.armed.store(false, Ordering::SeqCst);
         // Restored or not, that is the answer; but the app still refuses everything, so no window hears otherwise.
         assert_eq!(result, if fails { Err(FAILED) } else { Ok(()) });
-        assert_eq!(env.take_events(), FULL[..4]);
+        let events = env.take_events();
+        assert_eq!(events[..3], FULL[..3]);
+        assert_eq!(events[3..], [Event::Resumed]);
         assert!(!lock_held(&env.fx.dir));
         release(&writer);
         assert_eq!(env.row().await, ("restoring".into(), 0));

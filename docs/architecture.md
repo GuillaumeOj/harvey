@@ -108,8 +108,25 @@ issue that introduces the table. Services call them inside `ctx.read` / `ctx.wri
 
 ### Restore hooks
 
-A feature takes part in a [restore](database.md#restore) by registering in the `RestoreRegistry` given to
-`RestoreService` at startup. Both lists are empty in M1.
+A feature takes part in a [restore](database.md#restore) by adding its line to `registry()` in
+`crates/harvey-app/src/restore.rs`, which builds the `RestoreRegistry` at startup. Both lists are empty in M1.
+
+```rust
+fn registry() -> RestoreRegistry {
+    let mut registry = RestoreRegistry::default();
+    registry.register_hook(Arc::new(MatterNumbering));         // a RestoreHook
+    registry.register_impact(Arc::new(InvoicesAfterBackup));   // a RestoreImpactProvider
+    registry
+}
+```
+
+| Issue | Registers | To |
+| --- | --- | --- |
+| #69 | a hook: `live_counters`, `raise_counters` | keep the matter numbers going up |
+| #99 | a hook: the same two for the invoices, and `before_copy`; an impact provider | keep the invoices to enter again, and list them in the preview |
+| #108 | a hook: `after_restore`; an impact provider | reconcile the calendar, and list its items in the preview |
+
+Hooks run in registration order.
 
 - `RestoreHook`: `before_copy`, `live_counters` and `raise_counters` run under the maintenance lock, on a read-only live
   connection and inside one transaction of the prepared copy. Local work only, seconds at most; an error stops the
@@ -117,7 +134,7 @@ A feature takes part in a [restore](database.md#restore) by registering in the `
   `after_restore` runs once the user has the answer, for 5 minutes at most, and may never run (a quit).
 - `RestoreImpactProvider`: compares the live database with the prepared copy (both read-only) and returns the typed
   warnings of the preview.
-- `RestoreHost` is the app's own part of a commit: the export lock, the change feed, the pools, `maintenance_changed`.
+- `RestoreHost` is the app's own part of a commit, not a feature's: see [Restore](#restore).
 
 A new numbering counter needs a hook: a mark key (`[a-z0-9_.:/-]+`, ids and periods), its live value, and how to raise it.
 
@@ -348,7 +365,8 @@ capability file, regenerate the bindings.
       That `Db` is then closed;
    3. `ManagedDb::open`. `AppDb` (`src/app_db.rs`) wraps it with the clock: the only database handle of `AppState`;
    4. the seed of the reference lists, then the change feed;
-   5. the `BackupRunner`, which reads `backup-log.json` and starts nothing.
+   5. the `BackupRunner`, which reads `backup-log.json` and starts nothing;
+   6. the `RestoreService`, over these and a `RestoreShell` (the exporter, iCloud, the window events).
 
    The result is stored in `Startup`: `AppState` (the `AppDb`, the feed, the services), or an `AppError` logged by kind
    only (`AppError::from_startup`: a newer `user_version` is
@@ -406,8 +424,9 @@ editors (2 s at most), then the on-quit hooks run, then the process ends. The en
   backup short. Harvey never cancels a logout.
 - **On-quit hooks** (`src/on_quit.rs`): `app.state::<OnQuitHooks>().register(name, timeout, hook)`. They run in
   registration order, 10 s for all of them together; a timeout or a panic is logged by name and the next one runs. The
-  module doc has the rules for a hook, above all: leave nothing half-written if the process ends. One is
-  registered: `backup`, 8 s (#63).
+  module doc has the rules for a hook, above all: leave nothing half-written if the process ends. Two are registered:
+  `backup`, 8 s (#63), and `restore`, which waits for a running commit, stops a running prepare and deletes its
+  plaintext.
 - What needs a real Mac is in the [manual checklist](manual-checklist.md).
 
 ### Recovery key commands
@@ -442,6 +461,33 @@ stops answering in the middle of a write blocks that attempt until macOS gives u
 `backup_now` is `conflict { backup.in_progress }`, no scheduled backup runs, and `folder_state` is `unreachable`. A second
 writer beside a blocked one would be worse. Quitting does not wait for it: `app.exit(0)` ends in `process::exit` and AppKit
 ends the process itself, and neither shuts the Tokio runtime down.
+
+`backup_recovery_key_import(text)` (#65, `src/commands/restore.rs`) stores a typed key. The text is in a zeroising wrapper
+as soon as it is deserialized. The key becomes this Mac's own only when there is none.
+
+### Restore
+
+The app side of the [restore](database.md#restore) (#65), settings window only. `src/commands/restore.rs` has the commands,
+thin adapters over `RestoreService`: `backup_restore_pick_file`, `backup_restore_prepare(source)`,
+`backup_restore_commit(prepared_id)`, `backup_restore_cancel`.
+
+- **No path crosses IPC.** `src/open_panel.rs` shows an `NSOpenPanel` sheet from Rust; the webview gets a token, valid until
+  the next pick, and the file name to show. `src/native_panel.rs` is what it shares with the save panel.
+- **iCloud** (`src/icloud.rs`): a file that iCloud evicted is downloaded by the prepare, not by the panel. The file is looked
+  at every 500 ms, without a time limit. macOS gives no percentage for it, so `pct` is `null`. A cancel stops the waiting;
+  iCloud may finish by itself.
+- **Commit** (`src/restore.rs`, the `RestoreHost`): takes `Exporter::hold` (an open panel or a running export answers
+  `export.in_progress`; the destination waiting for a confirmation is forgotten), pauses the change feed, then closes the
+  pools of `AppDb`. The next command reopens them: no restart, but never keep a `Ctx`.
+- **Events**: `backup_restore_progress` to the settings window during a prepare. During a commit, to every window:
+  `maintenance_changed { active: true }`, then `{ active: false }`, then the feed's wildcard `entity_changed`, always in
+  this order. A commit that fails under the lock sends the same three.
+- An operation of several steps that a commit cuts between two of them gets `maintenance`, like any later one.
+- A commit runs to its end when the window closes, and a quit waits for it within the on-quit budget. Past that, it is a
+  crash, which the next start recovers from.
+
+With `fake-platform` or off macOS, `HARVEY_FAKE_RESTORE_FILE` is the file that the panel answers (unset: cancelled), and every
+file counts as local.
 
 ### Change detection
 
@@ -478,10 +524,10 @@ a managed state, runs the flow: native panel, iCloud check, confirmation, write.
   `-2`, `-3`, …, as does a CSV folder whose name is taken. A JSON file that the user agreed to replace is replaced by the
   rename; one that appeared after the panel is kept, and the export gets a number.
 - One export at a time, panel included; none during maintenance.
-- **For restore (#65).** Maintenance is checked before the panel and just before the write, not during it, and nothing in
-  the app starts maintenance after launch today. A restore must hold `Exporter`'s one-at-a-time lock (`busy`) for its
-  whole length, drop the kept destination, and move the export to the reopened database with the other services.
-- `macos.rs` holds the only `unsafe` code. Logs carry counts, durations and error kinds only (`tests/export_logs.rs`).
+- Maintenance is checked before the panel and just before the write, not during it: a [restore](#restore) takes the same
+  one-at-a-time lock for its whole length (`Exporter::hold`).
+- `macos.rs` builds the panels and shows them with `native_panel`. Logs carry counts, durations and error kinds only
+  (`tests/export_logs.rs`).
 
 Without the real platform code (`fake-platform`, Linux), these variables drive the export. They are read at startup:
 

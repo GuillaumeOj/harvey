@@ -79,7 +79,8 @@ impl From<DbError> for CoreError {
         }
         match e {
             DbError::Io(_) => Self::Storage,
-            DbError::Maintenance => Self::Maintenance,
+            // Closed pools: a restore closed them under an operation of several steps, or the process is ending.
+            DbError::Maintenance | DbError::PoolClosed => Self::Maintenance,
             DbError::SchemaMismatch { .. } | DbError::NotInitialised => Self::SchemaMismatch,
             DbError::Sqlite { code, constraint } => from_sqlite(code, constraint.as_deref()),
             // A fallback for `fetch_one`: prefer `fetch_optional` and `ok_or(NotFound { entity })`.
@@ -178,6 +179,7 @@ mod tests {
             (DbError::Busy, CoreError::Storage),
             (DbError::Io(ErrorKind::NotFound), CoreError::Storage),
             (DbError::Maintenance, CoreError::Maintenance),
+            (DbError::PoolClosed, CoreError::Maintenance),
             (
                 DbError::SchemaMismatch {
                     found: 1,
