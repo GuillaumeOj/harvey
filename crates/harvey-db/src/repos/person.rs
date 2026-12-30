@@ -9,7 +9,8 @@ use sqlx::{AssertSqlSafe, QueryBuilder, Row, Sqlite, SqliteConnection};
 
 pub use super::list_query::{Archived, Direction};
 use super::list_query::{
-    Window, fetch_page, non_empty, point_column, push_archived, push_point_match, push_search,
+    SortKey, Window, fetch_page, non_empty, point_column, push_archived, push_point_match,
+    push_search,
 };
 use crate::error::DbError;
 use crate::id::{Id, UserId};
@@ -193,12 +194,12 @@ fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &PersonQuery) {
 pub async fn list(conn: &mut SqliteConnection, query: &PersonQuery) -> Result<PersonPage, DbError> {
     let (rows, total) = fetch_page(
         conn,
-        "person",
-        "p",
+        "person AS p",
+        "p.id",
         &list_columns(),
         |sql| push_filter(sql, query),
         Window {
-            column: query.sort.column(),
+            keys: &[SortKey::new(query.sort.column())],
             direction: query.direction,
             offset: query.offset,
             limit: query.limit,

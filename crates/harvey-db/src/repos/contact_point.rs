@@ -42,11 +42,7 @@ redacted_debug!(ContactPointRow { id, owner });
 
 impl ContactPointRow {
     fn from_row(row: &SqliteRow) -> Result<Self, DbError> {
-        // `ck_contact_point_owner` guarantees exactly one of the two.
-        let owner = match row.try_get::<Option<Id>, _>("person_id")? {
-            Some(id) => Owner::Person(id),
-            None => Owner::Company(row.try_get("company_id")?),
-        };
+        let owner = Owner::from_row(row)?;
         Ok(Self {
             id: row.try_get("id")?,
             owner,
@@ -118,10 +114,7 @@ pub async fn get(
 ///
 /// A database error, including the table's constraints (`ck_contact_point_*`, `ux_contact_point_*`).
 pub async fn insert(conn: &mut SqliteConnection, row: &ContactPointRow) -> Result<(), DbError> {
-    let (person_id, company_id) = match row.owner {
-        Owner::Person(id) => (Some(id), None),
-        Owner::Company(id) => (None, Some(id)),
-    };
+    let (person_id, company_id) = row.owner.ids();
     let sql = format!(
         "INSERT INTO contact_point ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );

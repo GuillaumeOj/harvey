@@ -2,6 +2,7 @@
 
 use std::future::Future;
 
+use harvey_db::repos::client;
 use sqlx::SqliteConnection;
 
 use super::Welcome;
@@ -35,13 +36,11 @@ pub trait DashboardRepo: Send + Sync {
 pub struct SqlDashboardRepo;
 
 impl DashboardRepo for SqlDashboardRepo {
-    fn welcome<'c>(
+    async fn welcome<'c>(
         &'c self,
-        _conn: &'c mut SqliteConnection,
+        conn: &'c mut SqliteConnection,
         _query: DashboardQuery,
-    ) -> impl Future<Output = Result<Option<Welcome>, CoreError>> + Send + 'c {
-        // TODO(#57): once `client` exists, `SELECT NOT EXISTS (SELECT 1 FROM client)` (never a count). Until then
-        // there is no client, so the welcome card always shows.
-        std::future::ready(Ok(Some(Welcome {})))
+    ) -> Result<Option<Welcome>, CoreError> {
+        Ok((!client::any(conn).await?).then_some(Welcome {}))
     }
 }

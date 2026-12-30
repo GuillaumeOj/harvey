@@ -1,4 +1,4 @@
-//! What the lists of persons and companies share. User text only reaches SQL as a bound value: every `&'static str`
+//! What the lists of persons, companies and clients share. User text only reaches SQL as a bound value: every `&'static str`
 //! here is SQL written in this crate.
 //!
 //! The contact points are aliased `c`, and `owner` is the condition that ties them to the listed row. `+c.kind` keeps
@@ -113,40 +113,92 @@ pub(super) fn point_column(owner: &'static str, kind: &'static str) -> String {
     )
 }
 
+/// Adds ` AND {column} IN (…)` to the filter; nothing when `values` is empty.
+pub(super) fn push_in<T>(
+    sql: &mut QueryBuilder<Sqlite>,
+    column: &'static str,
+    values: impl IntoIterator<Item = T>,
+) where
+    T: for<'q> sqlx::Encode<'q, Sqlite> + sqlx::Type<Sqlite> + 'static,
+{
+    let mut values = values.into_iter().peekable();
+    if values.peek().is_none() {
+        return;
+    }
+    sql.push(" AND ").push(column).push(" IN (");
+    let mut list = sql.separated(", ");
+    for value in values {
+        list.push_bind(value);
+    }
+    sql.push(")");
+}
+
+/// A sorted column.
+#[derive(Clone, Copy)]
+pub(super) struct SortKey {
+    pub column: &'static str,
+    /// Rows without a value come last in both directions. Only for a column that can be `NULL`: on any other it
+    /// would keep SQLite from reading the order from an index.
+    pub nulls_last: bool,
+}
+
+impl SortKey {
+    pub(super) const fn new(column: &'static str) -> Self {
+        Self {
+            column,
+            nulls_last: false,
+        }
+    }
+
+    pub(super) const fn nulls_last(column: &'static str) -> Self {
+        Self {
+            column,
+            nulls_last: true,
+        }
+    }
+}
+
 /// Where a page sits in the sorted matches.
 #[derive(Clone, Copy)]
-pub(super) struct Window {
-    /// The sorted column.
-    pub column: &'static str,
+pub(super) struct Window<'a> {
+    /// The sorted columns, the most significant first. The row's id breaks the last tie.
+    pub keys: &'a [SortKey],
+    /// Applies to every key and to the id.
     pub direction: Direction,
     pub offset: u32,
     pub limit: u32,
 }
 
-/// The rows of one page of `table` (aliased `alias`), and how many match `filter` across all pages. The order ends on
-/// `id`, so pages are stable.
+/// The rows of one page of `from` (a table with its alias and joins), and how many match `filter` across all pages.
+/// The order ends on `id`, the listed row's, so pages are stable.
 pub(super) async fn fetch_page<R>(
     conn: &mut SqliteConnection,
-    table: &'static str,
-    alias: &'static str,
+    from: &str,
+    id: &'static str,
     columns: &str,
     filter: impl Fn(&mut QueryBuilder<Sqlite>),
-    window: Window,
+    window: Window<'_>,
     from_row: fn(&SqliteRow) -> Result<R, DbError>,
 ) -> Result<(Vec<R>, i64), DbError> {
-    let mut count = QueryBuilder::<Sqlite>::new(format!("SELECT count(*) FROM {table} AS {alias}"));
+    let mut count = QueryBuilder::<Sqlite>::new(format!("SELECT count(*) FROM {from}"));
     filter(&mut count);
     let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
 
-    let mut page = QueryBuilder::<Sqlite>::new(format!("SELECT {columns} FROM {table} AS {alias}"));
+    let mut page = QueryBuilder::<Sqlite>::new(format!("SELECT {columns} FROM {from}"));
     filter(&mut page);
-    let (column, direction) = (window.column, window.direction.keyword());
-    page.push(format!(
-        " ORDER BY {column} {direction}, {alias}.id {direction} LIMIT "
-    ))
-    .push_bind(i64::from(window.limit))
-    .push(" OFFSET ")
-    .push_bind(i64::from(window.offset));
+    let direction = window.direction.keyword();
+    page.push(" ORDER BY ");
+    for key in window.keys {
+        page.push(key.column).push(" ").push(direction);
+        if key.nulls_last {
+            page.push(" NULLS LAST");
+        }
+        page.push(", ");
+    }
+    page.push(format!("{id} {direction} LIMIT "))
+        .push_bind(i64::from(window.limit))
+        .push(" OFFSET ")
+        .push_bind(i64::from(window.offset));
     let rows = page
         .build()
         .fetch_all(conn)

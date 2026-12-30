@@ -106,9 +106,40 @@ async fn a_storage_error_fails_the_call() {
 async fn the_sql_repository_shows_welcome_until_clients_exist() {
     let env = env().await;
     let svc = DashboardService::new(env.ctx.clone());
-    let dashboard = svc.get(day("2026-06-01")).await.unwrap();
-    assert_eq!(dashboard.cards.welcome, Some(Welcome {}));
-    assert!(dashboard.failed.is_empty());
+    let welcome = async || {
+        let dashboard = svc.get(day("2026-06-01")).await.unwrap();
+        assert!(dashboard.failed.is_empty());
+        dashboard.cards.welcome
+    };
+    assert_eq!(welcome().await, Some(Welcome {}));
+
+    exec(
+        &env.ctx,
+        "INSERT INTO ref_value VALUES ('v', 'client_status', 'Actif', NULL, 'pin', 0, 'active', 1, 1, \
+         't', 't', '0190a5c0-0000-7000-8000-000000000001', '0190a5c0-0000-7000-8000-000000000001'); \
+         INSERT INTO company (id, name, search_name, created_at, updated_at, created_by, updated_by) VALUES \
+         ('co', 'Acme', 'acme', 't', 't', '0190a5c0-0000-7000-8000-000000000001', \
+         '0190a5c0-0000-7000-8000-000000000001'); \
+         INSERT INTO client (id, company_id, stage, client_status_id, is_professional, mcp_excluded, created_at, \
+         updated_at, created_by, updated_by) VALUES ('cl', 'co', 'client', 'v', 1, 0, 't', 't', \
+         '0190a5c0-0000-7000-8000-000000000001', '0190a5c0-0000-7000-8000-000000000001');",
+    )
+    .await;
+    assert_eq!(welcome().await, None);
+
+    exec(&env.ctx, "UPDATE client SET archived_at = 't';").await;
+    assert_eq!(welcome().await, None);
+}
+
+async fn exec(ctx: &Ctx, sql: &'static str) {
+    harvey_db::write(ctx.db(), |c| {
+        Box::pin(async move {
+            sqlx::raw_sql(sql).execute(c).await?;
+            Ok::<_, CoreError>(())
+        })
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]

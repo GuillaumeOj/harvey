@@ -2,6 +2,7 @@
 //!
 //! - [`ContactService`]: `service` has its person part, `company_service` its company part, `affiliation_service` the
 //!   links between the two (#56).
+//! - [`LAST_ACTIVITY_SOURCES`]: what the last activity of a client or prospect is read from.
 //! - [`PersonMentionSource`], [`CompanyMentionSource`]: the current label of a mentioned person or company.
 //! - `points`: the contact-point rules, written on an owner so that both use them; `shared`: the rest they share.
 //!
@@ -14,6 +15,7 @@ mod affiliation_types;
 mod company;
 mod company_service;
 mod company_types;
+mod last_activity;
 mod mentions;
 mod person;
 mod points;
@@ -27,6 +29,7 @@ pub use affiliation_types::{
 pub use company_types::{
     Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch, CompanyRow, CompanySort,
 };
+pub use last_activity::LAST_ACTIVITY_SOURCES;
 pub use mentions::{CompanyMentionSource, PersonMentionSource};
 pub use service::ContactService;
 pub use types::{

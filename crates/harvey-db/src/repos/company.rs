@@ -9,7 +9,8 @@ use sqlx::{AssertSqlSafe, QueryBuilder, Row, Sqlite, SqliteConnection};
 
 pub use super::list_query::{Archived, Direction};
 use super::list_query::{
-    Window, fetch_page, non_empty, point_column, push_archived, push_point_match, push_search,
+    SortKey, Window, fetch_page, non_empty, point_column, push_archived, push_in, push_point_match,
+    push_search,
 };
 use crate::error::DbError;
 use crate::id::{Id, UserId};
@@ -197,14 +198,11 @@ fn push_identifier_match(sql: &mut QueryBuilder<Sqlite>, term: &str) {
 /// The `WHERE` clause of `query`. Every term is searched with `instr`, so no character of theirs is special.
 fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &CompanyQuery) {
     push_archived(sql, "co", query.archived);
-    if !query.legal_forms.is_empty() {
-        sql.push(" AND co.legal_form COLLATE NOCASE IN (");
-        let mut forms = sql.separated(", ");
-        for form in &query.legal_forms {
-            forms.push_bind(form.clone());
-        }
-        sql.push(")");
-    }
+    push_in(
+        sql,
+        "co.legal_form COLLATE NOCASE",
+        query.legal_forms.iter().cloned(),
+    );
     let whole: Vec<WholeQuery> = non_empty(&query.phone_digits)
         .into_iter()
         .map(WholeQuery::Phone)
@@ -250,12 +248,12 @@ pub async fn list(
 ) -> Result<CompanyPage, DbError> {
     let (rows, total) = fetch_page(
         conn,
-        "company",
-        "co",
+        "company AS co",
+        "co.id",
         &list_columns(),
         |sql| push_filter(sql, query),
         Window {
-            column: query.sort.column(),
+            keys: &[SortKey::new(query.sort.column())],
             direction: query.direction,
             offset: query.offset,
             limit: query.limit,
