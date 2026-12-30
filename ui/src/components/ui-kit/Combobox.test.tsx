@@ -250,6 +250,19 @@ describe("Combobox: required choice, filtered in the window", () => {
     expect(input()).toHaveValue("Belize");
   });
 
+  it.each([null, COUNTRIES[3] ?? null])("takes nothing from erased text on Tab or ↩ (choice: %o)", async (initial) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<Choice initial={initial} onSubmit={onSubmit} />);
+    await user.clear(input());
+    await user.tab();
+    expect(input()).toHaveValue(initial?.label ?? "");
+    if (!initial) return;
+    await user.clear(input());
+    await user.keyboard("{Enter}");
+    expect(input()).toHaveValue(initial.label);
+  });
+
   it("reverts text that chooses nothing when the field is left, to empty without a choice", async () => {
     const user = userEvent.setup();
     const { unmount } = render(<Choice initial={COUNTRIES[3] as ComboboxOption} />);

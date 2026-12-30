@@ -324,6 +324,59 @@ describe("a change made elsewhere during an edit", () => {
   });
 });
 
+describe("a notice about text that no longer differs", () => {
+  it("goes once the user types what is stored, so the group is saved at quit", async () => {
+    const view = renderCompany();
+    const field = (name: "siren" | "siret") => view.result.current.field(name);
+    act(() => field("siren").onChange("732829320"));
+    server.change("c1", { siren: "552081317" });
+    act(() => field("siren").onBlur());
+    await settle();
+    expect(field("siren").note).toBe("conflict");
+    act(() => field("siren").onChange("552081317"));
+    expect(field("siren").note).toBeNull();
+    act(() => field("siret").onChange("55208131700000"));
+    await act(() => flushAll());
+    expect(server.companies.get("c1")?.siret).toBe("55208131700000");
+  });
+});
+
+describe("Échap already used by the control", () => {
+  it("keeps the text when the event was prevented (a combobox closing its list)", async () => {
+    const view = renderPerson();
+    await settle();
+    type(view, "profession", "Arch");
+    const event = { key: "Escape", defaultPrevented: true, preventDefault: vi.fn() };
+    act(() => read(view, "profession").onKeyDown(event as never));
+    expect(read(view, "profession").value).toBe("Arch");
+  });
+});
+
+describe("a record passed down as a prop", () => {
+  it("is not taken back over the answer of a save, before the parent renders again", async () => {
+    const before = client.getQueryData<Person>(detailKey({ entity: "person", id: "p1" })) as Person;
+    const view = renderHook(
+      ({ record }) =>
+        useFieldAutosave({
+          key: "person:p1",
+          record,
+          fields: personFields,
+          save: savePersonFields(client, "p1"),
+        }),
+      { wrapper: wrapperOf(client), initialProps: { record: before } },
+    );
+    const release = server.hold("person_update");
+    act(() => view.result.current.field("first_name").onChange("Claude"));
+    act(() => view.result.current.field("first_name").onBlur());
+    await settle();
+    // Typed back to the former name while the save is in flight: still to be saved.
+    act(() => view.result.current.field("first_name").onChange("Camille"));
+    release();
+    await settle(DEBOUNCE_MS);
+    expect(server.persons.get("p1")?.first_name).toBe("Camille");
+  });
+});
+
 describe("errors", () => {
   it("puts a validation error under its field", async () => {
     const view = renderPerson();

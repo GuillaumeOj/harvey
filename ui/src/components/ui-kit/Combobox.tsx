@@ -127,7 +127,7 @@ export function Combobox(props: ComboboxProps) {
   if (shown && list.length > 0) {
     if (moved) highlight = Math.min(moved.index, list.length - 1);
     else if (mode === "choice") {
-      const current = typed ? -1 : list.findIndex((option) => option.value === chosen?.value);
+      const current = query === "" ? list.findIndex((option) => option.value === chosen?.value) : -1;
       highlight = Math.max(current, 0);
     }
   }
@@ -231,8 +231,10 @@ export function Combobox(props: ComboboxProps) {
       event.stopPropagation();
       close();
     } else if (event.key === "Tab") {
-      // Free text takes the highlight only if the arrows reached it, a choice only if the text was typed.
-      if (highlighted && (mode === "free" ? moved?.byKeyboard : typed)) choose(highlighted);
+      // Free text takes the highlight only if the arrows reached it, a choice only if the text was typed; erased
+      // text chooses nothing unless the arrows then did.
+      const reached = moved?.byKeyboard === true;
+      if (highlighted && (mode === "free" ? reached : typed && (query !== "" || reached))) choose(highlighted);
       else close();
     }
     onKeyDown?.(event);

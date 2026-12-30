@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { acquireFieldAutosave, type FieldAutosaveConfig, type FieldState, register } from "./fieldAutosave";
 
 export type FieldAutosaveOptions<R, F extends string> = FieldAutosaveConfig<R, F> & {
@@ -13,7 +13,7 @@ export type FieldAutosaveOptions<R, F extends string> = FieldAutosaveConfig<R, F
 export type FieldBinding = FieldState & {
   onChange: (text: string) => void;
   onBlur: () => void;
-  /** `↩` saves, `Échap` reverts. */
+  /** `↩` saves, `Échap` reverts, unless the control already used it (a combobox closing its list). */
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   /** Saves at once (a select, a radio group). */
   commit: () => void;
@@ -34,9 +34,12 @@ export function useFieldAutosave<R, F extends string>({
   // The record and the callbacks are read at the key's change only; the effects below keep them current.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
   const controller = useMemo(() => acquireFieldAutosave(key, record, config), [key]);
+  const passed = useRef<R>(undefined);
   useLayoutEffect(() => {
     controller.config = config;
-    controller.setRecord(record);
+    // Only a new prop: after a save the controller re-renders its user, which may still pass the record from before.
+    if (passed.current !== record) controller.setRecord(record);
+    passed.current = record;
     controller.setDisabled(disabled);
   });
   useEffect(() => {
@@ -55,7 +58,7 @@ export function useFieldAutosave<R, F extends string>({
           if (event.key === "Enter") {
             event.preventDefault();
             controller.commit(field);
-          } else if (event.key === "Escape" && controller.revert(field)) {
+          } else if (event.key === "Escape" && !event.defaultPrevented && controller.revert(field)) {
             event.preventDefault();
           }
         },

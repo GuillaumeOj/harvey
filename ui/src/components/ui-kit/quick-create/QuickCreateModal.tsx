@@ -221,7 +221,7 @@ export function QuickCreateModal<V extends FieldValues>({
               <Button
                 ref={submitRef}
                 type="submit"
-                className={PRIMARY_BUTTON}
+                className={cn(PRIMARY_BUTTON, "aria-disabled:opacity-50")}
                 aria-busy={submitting || undefined}
                 aria-disabled={submitDisabled || undefined}
                 aria-keyshortcuts="Meta+Enter"

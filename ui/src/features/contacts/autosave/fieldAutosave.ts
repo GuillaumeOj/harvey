@@ -155,6 +155,10 @@ export class FieldAutosave<R, F extends string> {
     const base = edit?.base ?? this.config.fields.stored(this.record, field);
     this.edits.set(field, { text, base });
     this.errors.delete(field);
+    // Typed to what is stored: there is no conflict or held text left to point at.
+    if (this.config.fields.normalize(field, text) === this.config.fields.stored(this.record, field)) {
+      this.notes.delete(field);
+    }
     this.setFeedback(field, null);
     this.cancelDebounce(field);
     const group = this.groupOf(field);
