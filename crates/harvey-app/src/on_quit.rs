@@ -1,6 +1,6 @@
 //! Work to do when the user quits (#47), after the editors are saved and before the process ends. The backup
-//! ([`backup_schedule::register_on_quit`](crate::backup_schedule::register_on_quit), #63) is the example to follow. It is
-//! registered once startup succeeded.
+//! ([`BackupSchedule::register_on_quit`](crate::backup_schedule::BackupSchedule::register_on_quit), #63) is the example to
+//! follow. It is registered once startup succeeded.
 //!
 //! What a hook can count on, and what it must respect:
 //!

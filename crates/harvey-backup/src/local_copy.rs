@@ -8,11 +8,10 @@ use std::path::PathBuf;
 use harvey_db::DataDir;
 use harvey_db::time::Clock;
 
+use crate::destination::BackupName;
 use crate::error::BackupError;
+use crate::sys::sync_file;
 use crate::temp::{TempFile, private_dir};
-
-/// The extension of every Harvey backup.
-const EXTENSION: &str = "harvey-backup";
 
 /// Puts `file` in `snapshots/` as `<prefix>-YYYYMMDD-HHMMSS.harvey-backup` and returns its path. Complete or absent: the
 /// file is synced to the drive, then appears under its name, then the directory is synced. A copy that is already there is
@@ -25,25 +24,18 @@ pub(crate) fn save(
 ) -> Result<PathBuf, BackupError> {
     let dir = data_dir.snapshots_dir();
     private_dir(&dir)?;
-    file.file().sync_all()?;
-    let at = clock.time_zone().to_datetime(clock.now().as_timestamp());
-    let stem = format!("{prefix}-{}", at.strftime("%Y%m%d-%H%M%S"));
-    let mut n = 1;
+    sync_file(file.file())?;
+    let mut name = BackupName::new(clock.now(), &clock.time_zone());
     let path = loop {
-        let name = if n == 1 {
-            format!("{stem}.{EXTENSION}")
-        } else {
-            format!("{stem}-{n}.{EXTENSION}")
-        };
-        let path = dir.join(name);
+        let path = dir.join(name.with_prefix(&format!("{prefix}-")));
         // A link, because a rename would replace a file that is there. The temp name goes when the caller drops `file`.
         match fs::hard_link(file.path(), &path) {
             Ok(()) => break path,
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => n += 1,
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => name = name.next(),
             Err(e) => return Err(e.into()),
         }
     };
-    File::open(&dir)?.sync_all()?;
+    sync_file(&File::open(&dir)?)?;
     Ok(path)
 }
 

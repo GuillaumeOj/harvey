@@ -288,7 +288,7 @@ async fn an_unknown_source_is_not_found() {
         RestoreSource::Picked {
             token: "no".to_owned(),
         },
-        // #63 is not there.
+        // Not the name of a backup, and no folder is set.
         RestoreSource::Listed {
             id: "2026".to_owned(),
         },

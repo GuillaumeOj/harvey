@@ -32,7 +32,7 @@ pub use self::commit::AFTER_RESTORE_LIMIT;
 pub use self::hooks::{Paused, RestoreHook, RestoreHost, RestoreImpactProvider, RestoreRegistry};
 #[cfg(feature = "test-util")]
 pub use self::source::FakeCloudDownload;
-pub use self::source::{AlwaysLocal, BackupLocator, CloudDownload, NoBackupList};
+pub use self::source::{AlwaysLocal, BackupLocator, CloudDownload};
 pub use self::types::{
     RecordCount, RestorePhase, RestorePreview, RestoreProgress, RestoreSource, RestoreWarning,
     RestoreWarningItem, RestoreWarningKind,
@@ -113,6 +113,9 @@ struct State {
     /// The last picked file, under its token.
     picked: Option<(Id, PathBuf)>,
     prepared: Option<Prepared>,
+    /// The process is ending: no new pick or prepare. The other quit hooks still run, and the process would then end before
+    /// the plaintext is deleted. A commit has nothing to use.
+    closed: bool,
 }
 
 enum Running {
@@ -212,6 +215,7 @@ impl RestoreService {
     /// # Errors
     ///
     /// - `NotFound { entity: "backup" }`: unknown id or token, or the file is gone;
+    /// - `Validation { field: "folder", key: "backup.folder_unreachable" }`: the backup folder of a listed one;
     /// - `PermissionDenied { resource: "backup_key" }`, or `Validation { field: "backup" }` with
     ///   `backup.wrong_key_or_damaged`: ask for the recovery key, import it, prepare again;
     /// - `Validation { field: "backup", key: "backup.damaged" }`;
@@ -284,7 +288,8 @@ impl RestoreService {
     /// # Errors
     ///
     /// - `Conflict`: `backup.restore_expired` (unknown, replaced or expired id: prepare again),
-    ///   `backup.restore_in_progress`, or the refusal of [`RestoreHost::pause`];
+    ///   `backup.restore_in_progress`, `backup.in_progress` (a backup is still copying the live database after 10 s: try
+    ///   again), or the refusal of [`RestoreHost::pause`];
     /// - `PermissionDenied { resource: "backup_key" }`: the safety copy needs the key;
     /// - `Validation { field: "backup", key: "backup.safety_copy_failed" }`;
     /// - `Maintenance`, `Storage`, or the error of a hook.
@@ -338,7 +343,7 @@ impl RestoreService {
     }
 
     /// [`cancel`](Self::cancel) on this thread, for an end of the process that cannot wait: the quit hooks did not run.
-    /// The plaintext of a prepare still running is left to the next start.
+    /// The plaintext of a prepare still running is left to the next start. Nothing can be prepared after it.
     ///
     /// # Errors
     ///
@@ -346,7 +351,7 @@ impl RestoreService {
     pub fn cancel_now(&self, actor: Actor) -> Result<(), CoreError> {
         actor.require_app(RESOURCE)?;
         // The drop deletes the copy.
-        drop(self.0.stop_and_take());
+        drop(self.0.close());
         Ok(())
     }
 
@@ -363,10 +368,12 @@ impl RestoreService {
 
     /// For a quit: stops a running prepare, deletes what is prepared or being prepared, since it is not encrypted, then
     /// waits for a running commit. The caller sets the limit: a commit killed after that is a crash, which the next start
-    /// recovers from.
+    /// recovers from. From the call on, a pick or a prepare is refused as if another ran
+    /// (`backup.restore_in_progress`).
     pub async fn shut_down(&self, actor: Actor) {
-        if let Err(error) = self.cancel(actor).await {
-            tracing::warn!(%error, "restore not cancelled");
+        match actor.require_app(RESOURCE) {
+            Ok(()) => discard(self.0.close()).await,
+            Err(error) => tracing::warn!(%error, "restore not cancelled"),
         }
         let deleted = tokio::time::timeout(PREPARE_LIMIT, self.wait_for_prepare());
         if deleted.await.is_err() {
@@ -384,11 +391,18 @@ impl Inner {
 
     fn start(self: &Arc<Self>, what: Running) -> Result<Run, CoreError> {
         let mut state = self.state();
-        if state.running.is_some() {
+        let refused = state.closed && !matches!(what, Running::Commit { .. });
+        if refused || state.running.is_some() {
             return Err(IN_PROGRESS);
         }
         state.running = Some(what);
         Ok(Run(Arc::clone(self)))
+    }
+
+    /// [`stop_and_take`](Self::stop_and_take), and nothing can be picked or prepared any more.
+    fn close(&self) -> Option<Prepared> {
+        self.state().closed = true;
+        self.stop_and_take()
     }
 
     /// Stops a running prepare, marks a running commit as cancelled, and returns the prepared copy to delete.

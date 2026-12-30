@@ -5,23 +5,11 @@ use std::path::{Path, PathBuf};
 use super::RestoreFuture;
 use crate::CoreError;
 
-/// What a missing backup is called in `NotFound`.
-pub(super) const NOT_FOUND: CoreError = CoreError::NotFound { entity: "backup" };
-
-/// Finds the file of a backup of the backup folder (#63).
+/// Finds the file of a backup of the backup folder: [`BackupRunner`](crate::backup::BackupRunner).
 pub trait BackupLocator: Send + Sync {
-    /// The file of the listed backup `id`. `NotFound { entity: "backup" }` when there is none.
+    /// The file of the listed backup `id`, whose content may be in iCloud only. `NotFound { entity: "backup" }` when there
+    /// is none, and the error of the folder when it does not answer.
     fn locate<'a>(&'a self, id: &'a str) -> RestoreFuture<'a, PathBuf>;
-}
-
-/// The locator until the backup folder exists (#63): there is no list, so no id is known.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NoBackupList;
-
-impl BackupLocator for NoBackupList {
-    fn locate<'a>(&'a self, _: &'a str) -> RestoreFuture<'a, PathBuf> {
-        Box::pin(async { Err(NOT_FOUND) })
-    }
 }
 
 /// Brings back a file that iCloud removed from this Mac to save space.

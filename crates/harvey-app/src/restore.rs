@@ -4,12 +4,13 @@
 use std::fmt;
 use std::sync::Arc;
 
-use harvey_core::Actor;
-use harvey_core::backup::BackupService;
 use harvey_core::backup::restore::{
-    CloudDownload, NoBackupList, Paused, RestoreFuture, RestoreHost, RestoreParts, RestoreRegistry,
+    CloudDownload, Paused, RestoreFuture, RestoreHook, RestoreHost, RestoreParts, RestoreRegistry,
     RestoreService,
 };
+use harvey_core::backup::{BackupRunner, BackupService};
+use harvey_core::reference::ReferenceService;
+use harvey_core::{Actor, Ctx};
 use harvey_db::DbConfig;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -52,13 +53,33 @@ impl RestoreShell {
 /// The restore hooks and impact providers. Each feature adds its line here: the numbering counters (#69), the invoices
 /// (#99), the calendar (#108). See `docs/architecture.md` › Restore hooks.
 fn registry() -> RestoreRegistry {
-    RestoreRegistry::default()
+    let mut registry = RestoreRegistry::default();
+    registry.register_hook(Arc::new(SeedLists));
+    registry
+}
+
+/// Fills the reference lists that the backup does not have, because it is older than them. Otherwise they would stay
+/// empty until the next start, which seeds them the same way.
+struct SeedLists;
+
+impl RestoreHook for SeedLists {
+    fn name(&self) -> &'static str {
+        "reference_lists"
+    }
+
+    fn after_restore<'a>(&'a self, ctx: &'a Ctx) -> RestoreFuture<'a, ()> {
+        Box::pin(async move {
+            let lists = ReferenceService::new(ctx.clone());
+            lists.seed_defaults_if_empty().await.map(drop)
+        })
+    }
 }
 
 /// The restore service of the app.
 pub(crate) fn service(
     config: DbConfig,
     backup: BackupService,
+    runner: BackupRunner,
     db: Arc<AppDb>,
     feed: Arc<ChangeFeed>,
     shell: RestoreShell,
@@ -69,8 +90,7 @@ pub(crate) fn service(
         clock: Arc::clone(db.clock()),
         cloud: Arc::clone(&shell.cloud),
         host: Arc::new(AppHost { db, feed, shell }),
-        // Until the backup folder exists (#63).
-        locator: Arc::new(NoBackupList),
+        locator: Arc::new(runner),
         registry: registry(),
     })
 }

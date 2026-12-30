@@ -10,10 +10,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use harvey_core::backup::restore::{
-    AlwaysLocal, CloudDownload, NoBackupList, Paused, RestoreFuture, RestoreHook, RestoreHost,
-    RestoreParts, RestorePreview, RestoreRegistry, RestoreService, RestoreSource,
+    AlwaysLocal, CloudDownload, Paused, RestoreFuture, RestoreHook, RestoreHost, RestoreParts,
+    RestorePreview, RestoreRegistry, RestoreService, RestoreSource,
 };
-use harvey_core::backup::{BackupKey, FakeKeyStore, KeyStore};
+use harvey_core::backup::{BackupKey, BackupRunner, FakeKeyStore, FakePlatform, KeyStore};
 use harvey_core::{Clock, CoreError, Ctx, FakeClock, UtcInstant};
 use harvey_db::connect::{DbConfig, user_version};
 use harvey_db::time::TimeZone;
@@ -256,6 +256,9 @@ pub struct Env {
     pub clock: ActingClock,
     pub host: Arc<FakeHost>,
     pub hook: Arc<TestHook>,
+    pub platform: Arc<FakePlatform>,
+    /// The backups to the folder, over the same service. No folder is set.
+    pub runner: BackupRunner,
     pub svc: RestoreService,
 }
 
@@ -304,12 +307,14 @@ impl Env {
         });
         let hook = Arc::new(TestHook::default());
         registry.register_hook(Arc::clone(&hook) as _);
+        let platform = Arc::new(FakePlatform::new());
+        let runner = fx.runner(Arc::clone(&platform) as _, |_| {});
         let svc = RestoreService::new(RestoreParts {
             config: config(&fx.dir),
             backup: fx.svc.clone(),
             clock: Arc::new(clock.clone()),
             host: Arc::clone(&host) as _,
-            locator: Arc::new(NoBackupList),
+            locator: Arc::new(runner.clone()),
             cloud,
             registry,
         });
@@ -318,6 +323,8 @@ impl Env {
             clock,
             host,
             hook,
+            platform,
+            runner,
             svc,
         }
     }

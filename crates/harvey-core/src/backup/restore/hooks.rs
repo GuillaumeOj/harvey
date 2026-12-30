@@ -78,7 +78,7 @@ pub trait RestoreImpactProvider: Send + Sync {
     ) -> RestoreFuture<'a, Vec<RestoreWarning>>;
 }
 
-/// The hooks and the impact providers, registered at startup. Empty by default, as in M1.
+/// The hooks and the impact providers, registered at startup. Empty by default.
 #[derive(Clone, Default)]
 pub struct RestoreRegistry {
     pub(super) hooks: Vec<Arc<dyn RestoreHook>>,

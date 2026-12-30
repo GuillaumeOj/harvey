@@ -75,11 +75,12 @@ pub fn take_app_lock(data_dir: &DataDir) -> Result<AppLock, LockError> {
     }
 }
 
-/// What the backups need from the system.
+/// What the services need from the system.
 #[derive(Debug, Clone)]
 pub struct Platform {
     pub keys: Arc<dyn KeyStore>,
     pub folders: Arc<dyn DestinationPlatform>,
+    pub clock: Arc<dyn Clock>,
 }
 
 impl Platform {
@@ -92,6 +93,7 @@ impl Platform {
         Self {
             keys: Arc::new(KeychainKeyStore::new(harvey_db::Channel::current())),
             folders: Arc::new(MacPlatform::new()),
+            clock: Arc::new(SystemClock),
         }
     }
 
@@ -103,6 +105,7 @@ impl Platform {
         Self {
             keys: Arc::new(FakeKeyStore::new()),
             folders: Arc::new(FakePlatform::new()),
+            clock: Arc::new(SystemClock),
         }
     }
 }
@@ -133,7 +136,7 @@ impl AppState {
     }
 
     /// The only handle on the database.
-    pub fn db(&self) -> &AppDb {
+    pub fn db(&self) -> &Arc<AppDb> {
         &self.db
     }
 
@@ -281,7 +284,7 @@ where
     E: Fn(EntityChanged) + Send + 'static,
     B: Fn(BackupOutcome) + Send + Sync + 'static,
 {
-    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let clock = platform.clock;
     let settings = Arc::new(SettingsService::new(
         &REGISTRY,
         Arc::new(LocalSettingsFile::new(local_dir.local_settings())),
@@ -327,15 +330,16 @@ where
         .await
         .map_err(startup)?;
     let feed = Arc::new(feed);
+    // As late as possible: the launch backup and the interval count from here.
+    let backup_runner = BackupRunner::new(backup.clone(), platform.folders, local_dir, on_backup);
     let restore = restore::service(
         config,
         backup.clone(),
+        backup_runner.clone(),
         Arc::clone(&db),
         Arc::clone(&feed),
         shell,
     );
-    // Last: the launch backup and the interval count from here.
-    let backup_runner = BackupRunner::new(backup.clone(), platform.folders, local_dir, on_backup);
     Ok(AppState {
         mentions: mention_registry(),
         db,
@@ -357,6 +361,7 @@ pub(crate) mod testing {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use harvey_core::SystemClock;
     use harvey_core::backup::{BackupOutcome, FakeKeyStore, FakePlatform};
     use harvey_db::{DataDir, LocalDir};
     use tauri::test::{MockRuntime, mock_app};
@@ -377,6 +382,7 @@ pub(crate) mod testing {
         Platform {
             keys: Arc::new(FakeKeyStore::new()),
             folders: Arc::new(FakePlatform::new()),
+            clock: Arc::new(SystemClock),
         }
     }
 

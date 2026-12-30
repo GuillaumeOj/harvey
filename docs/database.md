@@ -356,7 +356,8 @@ steps, and does one thing at a time: an open panel, a prepare or a commit refuse
 
 **Prepare** works on a private copy, `tmp/restore-…/harvey.sqlite` (0700/0600), and only reads the live database:
 
-1. find the file (the backup list or the open panel), and have iCloud download it if needed;
+1. find the file (an id of the backup list, looked for in the backup folder, or the open panel), and have iCloud download it if
+   needed;
 2. decrypt it and compare its SHA-256;
 3. `integrity_check`, then the schema version (newer: `SchemaMismatch`; none: damaged), then the page size. It must be the
    live one: no Harvey build sets it, and SQLite could not copy the file;
@@ -369,7 +370,7 @@ The copy is deleted by the next prepare, a cancel, a successful commit, after 30
 
 | # | Step | If it fails |
 | --- | --- | --- |
-| 0 | Load the backup key (a Keychain prompt must not keep others in maintenance), open a `Db` for the guard | nothing changed |
+| 0 | Load the backup key (a Keychain prompt must not keep others in maintenance), wait 10 s at most for a backup that is copying the live database (then `backup.in_progress`), open a `Db` for the guard | nothing changed |
 | 1 | `RestoreHost::pause`: the export's lock, the change feed | nothing changed |
 | 2 | `MaintenanceGuard::acquire(Restore)`, then `maintenance_changed(true)` | nothing changed |
 | 3 | `RestoreHost::close_pools` | 8, then the error |
@@ -381,6 +382,7 @@ The copy is deleted by the next prepare, a cancel, a successful commit, after 30
 | 9 | `maintenance_changed(false)`, then resume what step 1 paused, delete the prepared copy | logged |
 | 10 | `after_restore` hooks, on a task of their own | logged |
 
+- What a backup to the user's folder does meanwhile: see [Backups](architecture.md#backups-to-the-users-folder).
 - Until step 7 commits, a failure leaves the live content unchanged; only the generation goes up. The prepared copy is
   kept for another try.
 - When step 8 fails twice, `maintenance_changed(false)` is **not** sent: the app would still refuse every command. If the

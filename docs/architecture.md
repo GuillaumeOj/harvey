@@ -109,11 +109,13 @@ issue that introduces the table. Services call them inside `ctx.read` / `ctx.wri
 ### Restore hooks
 
 A feature takes part in a [restore](database.md#restore) by adding its line to `registry()` in
-`crates/harvey-app/src/restore.rs`, which builds the `RestoreRegistry` at startup. Both lists are empty in M1.
+`crates/harvey-app/src/restore.rs`, which builds the `RestoreRegistry` at startup. M1 has one hook, `SeedLists`:
+its `after_restore` seeds the reference lists that an older backup does not have, as a start does.
 
 ```rust
 fn registry() -> RestoreRegistry {
     let mut registry = RestoreRegistry::default();
+    registry.register_hook(Arc::new(SeedLists));
     registry.register_hook(Arc::new(MatterNumbering));         // a RestoreHook
     registry.register_impact(Arc::new(InvoicesAfterBackup));   // a RestoreImpactProvider
     registry
@@ -368,7 +370,8 @@ capability file, regenerate the bindings.
    3. `ManagedDb::open`. `AppDb` (`src/app_db.rs`) wraps it with the clock: the only database handle of `AppState`;
    4. the seed of the reference lists, then the change feed;
    5. the `BackupRunner`, which reads `backup-log.json` and starts nothing;
-   6. the `RestoreService`, over these and a `RestoreShell` (the exporter, iCloud, the window events).
+   6. the `RestoreService`, over these (the runner finds the listed backups) and a `RestoreShell` (the exporter, iCloud, the
+      window events).
 
    The result is stored in `Startup`: `AppState` (the `AppDb`, the feed, the services), or an `AppError` logged by kind
    only (`AppError::from_startup`: a newer `user_version` is
@@ -382,7 +385,7 @@ the next one after it reconnects. Never keep a `Ctx` from one command to the nex
 waiting for the user (a file panel): ask for a new one afterwards. `app_ready` returns the same result to
 the UI, which shows a loading state until then.
 
-After a successful boot, the same task registers the backup's on-quit hook, starts the backup loop
+After a successful boot, the same task registers the on-quit hooks of the restore and of the backup, starts the backup loop
 ([Backups](#backups-to-the-users-folder)), and registers Harvey as a login item, once per Mac (below). Nothing waits for
 them.
 
@@ -426,9 +429,13 @@ editors (2 s at most), then the on-quit hooks run, then the process ends. The en
   backup short. Harvey never cancels a logout.
 - **On-quit hooks** (`src/on_quit.rs`): `app.state::<OnQuitHooks>().register(name, timeout, hook)`. They run in
   registration order, 10 s for all of them together; a timeout or a panic is logged by name and the next one runs. The
-  module doc has the rules for a hook, above all: leave nothing half-written if the process ends. Two are registered:
-  `backup`, 8 s (#63), and `restore`, which waits for a running commit, stops a running prepare and deletes its
-  plaintext; if the process ends without the hooks (a second ⌘Q), `RunEvent::Exit` still deletes the prepared copy.
+  module doc has the rules for a hook, above all: leave nothing half-written if the process ends. Two are registered,
+  in this order (`register_quit_hooks`):
+  1. `restore` stops a running prepare, deletes its plaintext and the prepared copy, then waits for a running commit. From
+     then on a pick or a prepare is `conflict { backup.restore_in_progress }`: its plaintext would stay. If the process
+     ends without the hooks (a second ⌘Q), `RunEvent::Exit` still deletes the prepared copy;
+  2. `backup` gets the time that is left, 8 s at most, and saves the restored database. When a commit took the 10 s, it is
+     skipped.
 - What needs a real Mac is in the [manual checklist](manual-checklist.md).
 
 ### Recovery key commands
@@ -446,13 +453,15 @@ folder is `harvey-backup::destination`'s. `harvey-app` only connects them:
 - **Commands** (`src/commands/backup_folder.rs`, settings window only): `backup_status`, `backup_now`, `backup_list`,
   `backup_pick_folder`. An attempt that failed is a result of `backup_now`; an error means that nothing was attempted.
 - **Folder panel** (`src/folder_panel.rs`): an `NSOpenPanel` sheet behind the `FolderPanel` trait, faked in tests. It
-  opens in the current folder if it answers, else in iCloud Drive. It shares its slot with the save panel
-  (`src/native_panel.rs`): a second one is `conflict { backup.save_panel_open }`. The path goes from the panel to the
-  runner, never to the webview or a log.
+  opens in the current folder if it answers, else in iCloud Drive. It shares its slot (`src/native_panel.rs`) with the save
+  panel and the restore's open panel: a second one is `conflict { backup.save_panel_open }`. The path goes from the panel
+  to the runner, never to the webview or a log.
 - **Loop** (`src/backup_schedule.rs`): 30 s after a successful boot, then every 60 s, it asks `run_due`. Short steps,
-  because a timer does not count the time that the Mac sleeps. An interval that cannot be read (a damaged database, an
-  invalid value) counts as the default 4 h, with a warning. Other errors (maintenance, settings unreadable) are logged
-  by kind, a panic stays in its task, and the loop goes on.
+  because a timer does not count the time that the Mac sleeps. Each check, and the quit, asks `AppDb` for a new `Ctx`: a
+  restore closes the connections of the one before. A database that no longer answers is still backed up, through the last
+  `Ctx`; a maintenance is not, and the launch backup is then still to come. An interval that cannot be read (a
+  damaged database, an invalid value) counts as the default 4 h, with a warning. Errors, a maintenance
+  included, are logged by kind, a panic stays in its task, and the loop goes on.
 - **On quit**: the hook waits for the running attempt, then backs up what changed since, within its 8 s. Past them the
   process ends under the write, which leaves at worst a hidden `.Harvey-<uuid>.partial` that the next backup deletes.
 - **Event**: `backup-finished` (`BackupFinished { outcome }`) to every window after every attempt, skipped ones included.
@@ -461,8 +470,19 @@ folder is `harvey-backup::destination`'s. `harvey-app` only connects them:
 **Known limit: a write has no timeout.** Coordination gives up after 60 s and a status after 5 s, but a network volume that
 stops answering in the middle of a write blocks that attempt until macOS gives up on the volume or Harvey ends. Until then
 `backup_now` is `conflict { backup.in_progress }`, no scheduled backup runs, and `folder_state` is `unreachable`. A second
-writer beside a blocked one would be worse. Quitting does not wait for it: `app.exit(0)` ends in `process::exit` and AppKit
-ends the process itself, and neither shuts the Tokio runtime down.
+writer beside a blocked one would be worse. Quitting does not wait for it: `app.exit(0)` ends
+in `process::exit` and AppKit ends the process itself, and neither shuts the Tokio runtime down.
+
+**Beside a restore.** A commit and an attempt exclude each other only while the attempt reads the live database
+(`BackupService`, one read-write lock in memory):
+
+- the attempt holds it, shared, while it reads the generation, then while it copies the database: not during a Keychain
+  prompt, the encryption, or anything in the user's folder, whose write may never end;
+- a commit takes it before the maintenance lock and waits 10 s at most, then answers `conflict { backup.in_progress }` with
+  nothing changed;
+- during a commit, `backup_now` and the loop answer `maintenance` and nothing is logged. An attempt that had already
+  started waits, then saves the restored content. It logs the generation from before, so the next attempt makes a backup
+  too.
 
 `backup_recovery_key_import(text)` (#65, `src/commands/restore.rs`) stores a typed key. The text is in a zeroising wrapper
 as soon as it is deserialized. The key becomes this Mac's own only when there is none.
@@ -474,7 +494,11 @@ thin adapters over `RestoreService`: `backup_restore_pick_file`, `backup_restore
 `backup_restore_commit(prepared_id)`, `backup_restore_cancel`.
 
 - **No path crosses IPC.** `src/open_panel.rs` shows an `NSOpenPanel` sheet from Rust; the webview gets a token, valid until
-  the next pick, and the file name to show. `src/native_panel.rs` is what it shares with the save panel.
+  the next pick, and the file name to show. While another panel of the backups is open, it answers
+  `backup.restore_in_progress`.
+- **A listed backup** is found by `BackupRunner` (the `BackupLocator`), in the folder and within 5 s, as `backup_list` does.
+  Only an id that the list would show is accepted. An unknown one or a file that is gone is `not_found`; a folder that does
+  not answer is `validation { folder, backup.folder_unreachable }`.
 - **iCloud** (`src/icloud.rs`): a file that iCloud evicted is downloaded by the prepare, not by the panel. The file is looked
   at every 500 ms, without a time limit. macOS gives no percentage for it, so `pct` is `null`. A cancel stops the waiting;
   iCloud may finish by itself.

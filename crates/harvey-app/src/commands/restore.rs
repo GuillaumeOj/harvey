@@ -110,8 +110,12 @@ async fn pick_file(
     state: &AppState,
     panel: &impl OpenPanel,
 ) -> Result<Option<PickedBackup>, AppError> {
-    // Held while the panel is open.
+    // Both held while the panel is open: neither a restore nor a panel of the backups beside it.
     let slot = state.restore().begin_pick(Actor::app())?;
+    let _open = state
+        .panel_slot()
+        .take()
+        .map_err(|_| AppError::conflict("backup.restore_in_progress"))?;
     refuse_during_maintenance(state).await?;
     let chosen = panel.choose().await.map_err(|PanelFailed| {
         tracing::warn!("the open panel failed");

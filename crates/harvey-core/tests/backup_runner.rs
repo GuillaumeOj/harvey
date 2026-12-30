@@ -15,6 +15,7 @@ use harvey_backup::{
     CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FakePlatform,
     FolderKind, ResolvedBookmark,
 };
+use harvey_core::backup::restore::BackupLocator;
 use harvey_core::backup::{
     BackupAttempt, BackupDownload, BackupFailure, BackupFile, BackupFolderKind, BackupFolderState,
     BackupKey, BackupOutcome, BackupRunner, BackupStatus, KeyStore, KeyStoreError, LiveDbIntegrity,
@@ -772,6 +773,30 @@ async fn a_folder_that_never_answers_is_unreachable() {
     assert_eq!(app.status().await.folder_state, BackupFolderState::Ok);
     assert_eq!(app.now().await, OK);
     drop(release);
+}
+
+#[tokio::test]
+async fn a_restore_does_not_wait_for_a_folder_that_never_answers() {
+    let app = App::with_folder().await;
+    assert_eq!(app.now().await, OK);
+    let id = app.list().await.remove(0).id;
+    assert_eq!(app.runner.locate(&id).await, Ok(app.folder.join(&id)));
+    let (release, stuck) = channel();
+    *app.platform.stuck.lock().unwrap() = Some(stuck);
+    tokio::time::pause();
+    let unreachable = refused("backup.folder_unreachable");
+    assert_eq!(app.runner.locate(&id).await, Err(unreachable));
+    tokio::time::resume();
+    // Once the stuck check has ended.
+    drop(release);
+    let answers = async {
+        while app.runner.locate(&id).await == Err(unreachable) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let answers = tokio::time::timeout(Duration::from_secs(20), answers);
+    answers.await.unwrap();
+    assert_eq!(app.runner.locate(&id).await, Ok(app.folder.join(&id)));
 }
 
 // ---- What the screens read ----

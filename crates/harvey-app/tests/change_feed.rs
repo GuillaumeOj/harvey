@@ -51,6 +51,7 @@ async fn harness(seed: &[(&str, &str, &str)]) -> Harness {
     let platform = Platform {
         keys: Arc::new(FakeKeyStore::new()),
         folders: Arc::new(FakePlatform::new()),
+        clock: Arc::new(harvey_core::SystemClock),
     };
     let local = LocalDir::from_path(tmp.path().join("Local")).unwrap();
     let emit = move |e| {

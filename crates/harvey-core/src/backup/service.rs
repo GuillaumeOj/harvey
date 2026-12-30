@@ -3,15 +3,16 @@
 use std::fmt;
 use std::io::Read;
 use std::sync::Arc;
+use std::time::Duration;
 
 use harvey_backup::{
     BackupError, BackupKey, EncryptedBackup, KeyId, KeySource, KeyStore, KeyStoreError, LiveDb,
     SecretText, VerifiedSnapshot,
 };
 use harvey_db::DataDir;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 
-use super::error::KEY_UNAVAILABLE;
+use super::error::{IN_PROGRESS, KEY_UNAVAILABLE};
 use crate::settings::{BACKUP_KEY_REF, BACKUP_RECOVERY_KEY_SAVED_AT, SettingsService};
 use crate::{Actor, Clock, CoreError, Db, UtcInstant};
 
@@ -50,6 +51,8 @@ struct Inner {
     app_version: String,
     /// Held while the active key is read, chosen or changed.
     active_key: Mutex<()>,
+    /// Shared by what reads the live database for a backup, exclusive for a restore's commit, which replaces its content.
+    live_db: Arc<RwLock<()>>,
 }
 
 /// No path.
@@ -79,6 +82,7 @@ impl BackupService {
             clock,
             app_version: app_version.into(),
             active_key: Mutex::new(()),
+            live_db: Arc::default(),
         }))
     }
 
@@ -198,7 +202,8 @@ impl BackupService {
     }
 
     /// Makes one encrypted backup of `db`, whatever its schema version, with the active key (created if there is none).
-    /// Writers go on meanwhile. The result is a private temp file, deleted on drop.
+    /// Writers go on meanwhile. The result is a private temp file, deleted on drop. During the commit of a restore, it
+    /// waits, then copies the restored database.
     ///
     /// # Errors
     ///
@@ -211,7 +216,11 @@ impl BackupService {
         db: &Db,
     ) -> Result<EncryptedBackup, CoreError> {
         let key = self.ensure_key(actor).await?;
-        let snapshot = harvey_backup::snapshot(db.data_dir(), self.0.clock.as_ref()).await?;
+        let snapshot = {
+            // After the key, which may wait for a Keychain prompt, and not during the encryption, which reads the copy.
+            let _reading = self.read_live_db().await;
+            harvey_backup::snapshot(db.data_dir(), self.0.clock.as_ref()).await?
+        };
         let inner = Arc::clone(&self.0);
         blocking(move || Ok(snapshot.encrypt(&key, &inner.app_version)?)).await
     }
@@ -219,7 +228,8 @@ impl BackupService {
     /// Keeps one encrypted copy of the live database in `snapshots/`, as `<prefix>-YYYYMMDD-HHMMSS.harvey-backup` (local
     /// time): on the drive when this returns, never replacing another one. For the copy made just before the database is
     /// replaced or migrated. `key` is a parameter so that the caller can load it, hence maybe show a Keychain prompt,
-    /// before it takes the maintenance lock ([`ensure_key`](Self::ensure_key)).
+    /// before it takes the maintenance lock ([`ensure_key`](Self::ensure_key)). The caller already keeps the other backups
+    /// away from the database.
     ///
     /// # Errors
     ///
@@ -276,6 +286,29 @@ impl BackupService {
         actor.require_app(RESOURCE)?;
         let inner = Arc::clone(&self.0);
         blocking(move || Ok(harvey_backup::clean_temp_files(&inner.data_dir)?)).await
+    }
+
+    /// Until the guard is dropped, no commit of a restore starts. Waits for the one that runs.
+    pub(super) async fn read_live_db(&self) -> OwnedRwLockReadGuard<()> {
+        Arc::clone(&self.0.live_db).read_owned().await
+    }
+
+    /// [`read_live_db`](Self::read_live_db) without waiting: `Maintenance` when a commit runs or is about to.
+    pub(super) fn try_read_live_db(&self) -> Result<OwnedRwLockReadGuard<()>, CoreError> {
+        Arc::clone(&self.0.live_db)
+            .try_read_owned()
+            .map_err(|_| CoreError::Maintenance)
+    }
+
+    /// Until the guard is dropped, no backup reads the live database. `Conflict` when one still does after `limit`.
+    pub(super) async fn replace_live_db(
+        &self,
+        limit: Duration,
+    ) -> Result<OwnedRwLockWriteGuard<()>, CoreError> {
+        let writing = Arc::clone(&self.0.live_db).write_owned();
+        tokio::time::timeout(limit, writing)
+            .await
+            .map_err(|_| IN_PROGRESS)
     }
 
     /// The id of the active key, without asking the key store.
