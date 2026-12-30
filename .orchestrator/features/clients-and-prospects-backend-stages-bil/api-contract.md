@@ -198,7 +198,7 @@ first failure is returned as `Validation { field, key }`. Lengths are in charact
 | Key | When |
 | --- | --- |
 | `conflict.stale` | `expected_updated_at` is not the stored version. Nothing is written. |
-| `client.already_exists` | The person or the company already has a record, archived or not (see `Person.client`). |
+| `client.already_exists` | The person or the company already has a record, archived or not (see `Person.client`). Said before any rule on the fields. |
 | `client.already_converted` | `prospect_convert` on a client. |
 | `client.short_code_taken` | Another record has this short code, archived or not. |
 | `client.has_linked_data` | Hard delete of a client that other data references. |
