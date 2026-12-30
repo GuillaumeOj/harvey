@@ -1,21 +1,23 @@
 # Duplicate warning: frames and tokens (#60)
 
-> **Draft, 30 December 2026.** Nothing is drawn yet: sizes are to be checked against the frames, then this note goes.
-
 How the panel of [`../ux-brief.md`](../ux-brief.md) looks: each element with its token or class, the French copy, the
 contrast, and what the brief left open. Light and dark use the same classes; only the token values change.
+
+The frames are in the shared **`Harvey.figcraft`** (Google Drive, never in the repo), in a section « Duplicate warning » at
+the end of the pages **People**, **Companies** and **UI kit**. The masters are on **Components**, section « Controls and
+forms ». Sample data is fictitious.
 
 ## Panel (`Form / Duplicate warning`)
 
 | Element | Token or class |
 | --- | --- |
-| Box | `bg-statut-attention-fond rounded-(--rayon-moyen) p-3`, column, `gap-2`; last child of the modal body, 16 px under the last field (the body's `gap-4`), full width (432) |
+| Box | `bg-statut-attention-fond rounded-(--rayon-moyen) px-3 pt-3 pb-1`, column, `gap-1` (with the row's own 8 px, 12 px all round); last child of the modal body, 16 px under the last field (the body's `gap-4`), full width (432) |
 | Title | `triangle-alert` 16 in `text-statut-attention` (`ICON`, in `ICON_SLOT`) + `corps-fort text-foreground`, `gap-2` |
-| List | `ul`, one `li` per candidate; hairline `border-surface-bordure-controle` between two rows, `py-2` |
+| List | `ul`, one `li` per candidate; hairline `border-surface-bordure-controle` between two rows; row `py-2`, `gap-2` |
 | Kind icon | `user` / `building-2` 16, `text-muted-foreground`, on the first line of the name |
 | Name | `corps-fort text-foreground`, wraps (`overflow-wrap: anywhere`), never cut |
 | « Archivée » | `Record / Pill`, `Kind=archived`, after the name, `gap-2`; goes to the next line when there is no room |
-| Criteria | `corps text-muted-foreground`, under the name, joined by « · » |
+| Criteria | `corps text-muted-foreground`, 2 px under the name, joined by « · » |
 | Actions | `ON_TINT_SECONDARY_BUTTON` + `WRAPPING_BUTTON`, 32 px, `gap-2` |
 | Focus ring | `FOCUS_RING` |
 
@@ -24,7 +26,11 @@ Placing the actions:
 - « Ouvrir la fiche » alone: at the right of the row, centred on it.
 - With « Utiliser ce contact »: both on their own line under the criteria, aligned with the name, « Utiliser ce contact »
   first.
-- At 150 %: always on their own line; they wrap onto two lines if needed.
+- The buttons' indent is the icon plus the gap, `1rem + var(--espace-2)`, so it follows the text size.
+- At 150 % the modal grows with the text (30 rem), so the layout is the same. The buttons wrap only if the window is too
+  narrow for them.
+
+The row is a master of its own, `Form / Duplicate candidate` (person or company; one or two actions), used by the panel.
 
 ## Checking
 
@@ -38,8 +44,8 @@ Placing the actions:
 ## Modal
 
 - Submit button: `PRIMARY_BUTTON`, « Créer quand même » while candidates are shown, « Créer » otherwise.
-- The `↩ Créer` hint of the footer keeps its short label: with the longer button there is no room for « Créer quand même »
-  twice in 432 px.
+- The `↩ Créer` hint of the footer keeps its short label: with the longer button only 6 px are left between the hints and
+  « Annuler », so « Créer quand même » does not fit there too.
 
 ## Copy
 
@@ -84,7 +90,7 @@ The tint itself is faint on the card (1.20 light, 1.11 dark). It carries no mean
 ## Choices the brief left open
 
 1. **The panel can be below the fold.** The modal is at most 85 % of the window height: 680 px in a window of 800. The
-   person modal is already 592, which leaves 88 px, less than one candidate needs. So the body scrolls to show the panel
+   person modal is already 592, which leaves 88 px, less than the 108 one candidate needs (92 and the 16 px gap). So the body scrolls to show the panel
    (agreed with `lead`, for the user to look at):
    - only when the panel first appears, not when the candidates change later;
    - the field being typed in stays visible, and focus does not move;
@@ -93,13 +99,28 @@ The tint itself is faint on the card (1.20 light, 1.11 dark). It carries no mean
 2. **Colour of the hairline**: `surface/bordure-controle`, see above.
 3. **First « checking » state**: « Recherche de doublons… », in the bottom padding of the body, only after about 200 ms
    (agreed with `lead`, for the user to look at).
-4. **Footer hint**: stays « Créer ».
+4. **Footer hint**: stays « Créer ». #58 (`contacts-ux.md` §13) wants the hint to follow the submit verb: this is an exception.
+5. **Second master**: the row, `Form / Duplicate candidate`, so the panel's variants share it.
 
-## Frames (to draw)
+## Files
 
-| Page › section | Frames, each in light and dark |
-| --- | --- |
-| Components › Controls and forms | master `Form / Duplicate warning` and its variants |
-| People › Create | checking; one candidate (window of 800, body scrolled to the panel); three candidates, one archived |
-| Companies › Create | one candidate by SIREN with another name; several candidates |
-| UI kit › Duplicate warning (new section) | with « Utiliser ce contact »; five candidates; long name; two criteria; text at 150 % |
+PNG @2x, one `-light` and one `-dark` for each frame. The 150 % frame is drawn at ÷ 1.5 and exported ×3.
+
+| Files | Page › section | Shows |
+| --- | --- | --- |
+| `people-80-new-person-checking-1200` | People › Duplicate warning | first check running |
+| `people-81-new-person-one-candidate-scrolled-1200` | same | one candidate in a window of 800: the body has scrolled to the panel |
+| `people-82-new-person-three-candidates-1200` | same | three candidates, one archived |
+| `companies-80-new-company-one-candidate-siren-1200` | Companies › Duplicate warning | same SIREN, other name |
+| `companies-81-new-company-several-candidates-1200` | same | three candidates, one archived |
+| `kit-80-duplicate-warning-use-contact` | UI kit › Duplicate warning | with « Utiliser ce contact » (#59) |
+| `kit-81-duplicate-warning-five-candidates` | same | the maximum |
+| `kit-82-duplicate-warning-long-name` | same | a long name, archived |
+| `kit-83-duplicate-warning-two-criteria` | same | two criteria |
+| `kit-84-duplicate-warning-text-150` | same | text at 150 % |
+| `components-form-duplicate-warning`, `components-form-duplicate-candidate` | Components › Controls and forms | the masters (one PNG each, light) |
+
+« Checking » with a panel already on screen is the master's variant `State=checking again`.
+
+In these PNGs the `↩` of the footer keycap is smaller than in the #58 ones: the Inter subset used for the export has no such
+glyph. The layer in the design file is the same as in #58.
