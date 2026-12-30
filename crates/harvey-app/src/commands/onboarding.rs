@@ -19,7 +19,7 @@ use crate::startup::Startup;
 #[specta::specta]
 pub async fn onboarding_state(startup: State<'_, Startup>) -> Result<OnboardingState, AppError> {
     let s = startup.services().await?;
-    Ok(state(s.onboarding(), &s.ctx(), s.filevault()).await?)
+    Ok(state(s.onboarding(), &s.ctx().await?, s.filevault()).await?)
 }
 
 /// Completes or skips `step` with `payload`; returns the new state.
@@ -31,7 +31,14 @@ pub async fn onboarding_complete_step(
     payload: OnboardingPayload,
 ) -> Result<OnboardingState, AppError> {
     let s = startup.services().await?;
-    Ok(complete_step(s.onboarding(), &s.ctx(), s.filevault(), step, &payload).await?)
+    Ok(complete_step(
+        s.onboarding(),
+        &s.ctx().await?,
+        s.filevault(),
+        step,
+        &payload,
+    )
+    .await?)
 }
 
 /// Hides the skipped-steps reminder until a step is skipped later; returns the new state.
@@ -41,7 +48,7 @@ pub async fn onboarding_dismiss_reminder(
     startup: State<'_, Startup>,
 ) -> Result<OnboardingState, AppError> {
     let s = startup.services().await?;
-    Ok(dismiss_reminder(s.onboarding(), &s.ctx(), s.filevault()).await?)
+    Ok(dismiss_reminder(s.onboarding(), &s.ctx().await?, s.filevault()).await?)
 }
 
 async fn state(

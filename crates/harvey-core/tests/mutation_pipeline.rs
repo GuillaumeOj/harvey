@@ -10,7 +10,7 @@ use harvey_core::{
     Action, Actor, Change, CoreError, Ctx, EntityKey, FakeClock, Id, SEEDED_USER_ID, Source,
     UtcInstant, ensure_version, redact_change_log,
 };
-use harvey_db::{DataDir, MIGRATIONS, Migration};
+use harvey_db::{DataDir, MIGRATIONS, MaintenanceGuard, MaintenanceOp, Migration};
 use serde_json::{Value, json};
 use sqlx::{Row, SqliteConnection};
 
@@ -846,4 +846,36 @@ async fn text_entity_keys_are_logged_and_redacted() {
             .iter()
             .all(|r| r.before.is_none() && r.after.is_none())
     );
+}
+
+/// #65: a caller that checked for maintenance before the lock was taken cannot commit during the operation. The state
+/// is read inside the transaction, and the closure does not run.
+#[tokio::test]
+async fn a_write_is_refused_until_the_maintenance_ends() {
+    let f = Fixture::new().await;
+    for op in [MaintenanceOp::Migration, MaintenanceOp::Restore] {
+        let clock = Arc::new(f.clock.clone());
+        let guard = MaintenanceGuard::acquire(f.ctx().db(), op, clock)
+            .await
+            .unwrap();
+        for actor in [Actor::app(), Actor::mcp(), Actor::widget()] {
+            let runs = &AtomicU32::new(0);
+            let refused = f
+                .as_actor(actor)
+                .ctx
+                .write(|_tx| {
+                    Box::pin(async move {
+                        runs.fetch_add(1, Ordering::SeqCst);
+                        Ok(())
+                    })
+                })
+                .await;
+            assert_eq!(refused, Err(CoreError::Maintenance));
+            assert_eq!(runs.load(Ordering::SeqCst), 0);
+        }
+        guard.finish().await.unwrap();
+        f.svc.create(Some(op.name()), None).await.unwrap();
+    }
+    assert_eq!(f.widgets().await, 2);
+    assert_eq!(f.log().await.len(), 2);
 }

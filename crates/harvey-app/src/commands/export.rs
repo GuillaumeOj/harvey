@@ -23,8 +23,7 @@ pub async fn export_all(
 ) -> Result<ExportOutcome, AppError> {
     let state = startup.services().await?;
     let session = Session {
-        ctx: state.ctx(),
-        db: state.managed_db(),
+        db: state.db(),
         app_version: &app.package_info().version.to_string(),
     };
     let emit = |progress: ExportProgress| {

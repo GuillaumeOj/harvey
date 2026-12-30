@@ -68,7 +68,7 @@ impl Env {
     }
 
     async fn acquire(&self, op: MaintenanceOp) -> MaintenanceGuard {
-        MaintenanceGuard::acquire(&data_dir(self.root()), &self.db, op, clock())
+        MaintenanceGuard::acquire(&self.db, op, clock())
             .await
             .unwrap()
     }
@@ -100,13 +100,12 @@ fn prepared_file(root: &Path) -> PathBuf {
 }
 
 async fn open_live(root: &Path) -> Db {
-    Db::open(DbConfig {
+    open_retrying(DbConfig {
         busy_timeout: BUSY,
         retry: fast_retry(),
         ..app_config(root, LATEST)
     })
     .await
-    .unwrap()
 }
 
 async fn text(c: &mut SqliteConnection, sql: &str) -> String {
@@ -400,11 +399,16 @@ async fn child_copies_and_dies() {
         return;
     };
     let db = open_live(&root).await;
-    let guard = MaintenanceGuard::acquire(&data_dir(&root), &db, MaintenanceOp::Restore, clock())
+    let guard = MaintenanceGuard::acquire(&db, MaintenanceOp::Restore, clock())
         .await
         .unwrap();
     let prepared = prepared_file(&root);
     let (_guard, result) = copy_into_live(guard, prepared, BUSY).await;
+    if result.is_err() {
+        // SIGXFSZ goes to the process, not to the thread that wrote: on a loaded machine the write can fail before the
+        // signal kills. Leave it the time to.
+        std::thread::sleep(Duration::from_secs(1));
+    }
     std::process::exit(match result {
         Ok(()) => COPIED,
         Err(e) if e.is_storage_unavailable() => FAILED,
@@ -426,7 +430,7 @@ async fn assert_recovers(env: &Env) {
     assert!(!lock_held(&data_dir(env.root())));
     assert_eq!(row(env.root()).await, ("restoring".into(), 5));
     assert_eq!(
-        recover(&data_dir(env.root()), &env.db, clock()).await,
+        recover(&env.db, clock()).await,
         Ok(Recovery::Recovered(MaintenanceOp::Restore))
     );
     assert_eq!(row(env.root()).await, ("idle".into(), 6));

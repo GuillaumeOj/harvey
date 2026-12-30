@@ -4,8 +4,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use harvey_core::{CoreError, Id};
-use serde::de::DeserializeOwned;
-use serde_json::Value;
 use tauri::test::MockRuntime;
 use tauri::{App, Manager, State};
 
@@ -59,7 +57,14 @@ impl Fixture {
 
     /// Creates a table with `create` and makes it reference the record `id` with `insert`.
     pub(super) async fn reference(&self, create: &'static str, insert: &'static str, id: Id) {
-        let ctx = self.startup().services().await.unwrap().ctx();
+        let ctx = self
+            .startup()
+            .services()
+            .await
+            .unwrap()
+            .ctx()
+            .await
+            .unwrap();
         harvey_db::write(ctx.db(), |c| {
             Box::pin(async move {
                 sqlx::raw_sql(create).execute(&mut *c).await?;
@@ -70,9 +75,4 @@ impl Fixture {
         .await
         .unwrap();
     }
-}
-
-/// An argument as the webview sends it.
-pub(super) fn parse<T: DeserializeOwned>(value: Value) -> T {
-    serde_json::from_value(value).unwrap()
 }

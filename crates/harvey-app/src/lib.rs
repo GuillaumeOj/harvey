@@ -9,6 +9,7 @@ compile_error!(
      with `bun run --cwd ui build --mode e2e && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e`."
 );
 
+pub mod app_db;
 pub mod backup_schedule;
 pub mod capabilities;
 pub mod change_feed;
@@ -38,6 +39,8 @@ pub mod settings_window;
 pub mod startup;
 #[cfg(test)]
 mod test_logs;
+#[cfg(test)]
+mod test_support;
 pub mod tray;
 
 pub use commands::BuildChannel;
@@ -212,19 +215,27 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
         let startup = app.state::<Startup>();
         startup.finish(result);
         if let Ok(state) = startup.services().await {
-            let runner = state.backup_runner();
-            backup_schedule::register_on_quit(
-                &app.state::<on_quit::OnQuitHooks>(),
-                runner.clone(),
-                state.ctx(),
-            );
-            tauri::async_runtime::spawn(backup_schedule::run(runner.clone(), state.ctx()));
+            match state.ctx().await {
+                Ok(ctx) => {
+                    let runner = state.backup_runner();
+                    let hooks = app.state::<on_quit::OnQuitHooks>();
+                    backup_schedule::register_on_quit(&hooks, runner.clone(), ctx.clone());
+                    tauri::async_runtime::spawn(backup_schedule::run(runner.clone(), ctx));
+                }
+                Err(kind) => tracing::warn!(%kind, "the backup schedule was not started"),
+            }
             // Warms the cache, so the first-run window's `onboarding_state` does not wait for `fdesetup`.
             state.filevault().status().await;
             // After it, not before: the first-run window waits for the FileVault status, nothing waits for this.
-            app.state::<login_item::LoginItems>()
-                .register_by_default(state.settings(), &state.ctx())
-                .await;
+            match state.ctx().await {
+                Ok(ctx) => {
+                    app.state::<login_item::LoginItems>()
+                        .register_by_default(state.settings(), &ctx)
+                        .await;
+                }
+                // The next launch tries again.
+                Err(kind) => tracing::warn!(%kind, "the login item default was not checked"),
+            }
         } else {
             main_window::show_startup_error(&app);
         }

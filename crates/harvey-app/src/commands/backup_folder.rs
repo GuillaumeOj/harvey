@@ -29,7 +29,7 @@ pub enum BackupFolderChoice {
 #[specta::specta]
 pub async fn backup_status(startup: State<'_, Startup>) -> Result<BackupStatus, AppError> {
     let state = startup.services().await?;
-    Ok(state.backup_runner().status(&state.ctx()).await?)
+    Ok(state.backup_runner().status(&state.ctx().await?).await?)
 }
 
 /// Makes a backup, even if nothing changed, and returns how it ended. It goes on if the window closes.
@@ -37,7 +37,10 @@ pub async fn backup_status(startup: State<'_, Startup>) -> Result<BackupStatus, 
 #[specta::specta]
 pub async fn backup_now(startup: State<'_, Startup>) -> Result<BackupOutcome, AppError> {
     let state = startup.services().await?;
-    Ok(state.backup_runner().back_up_now(&state.ctx()).await?)
+    Ok(state
+        .backup_runner()
+        .back_up_now(&state.ctx().await?)
+        .await?)
 }
 
 /// The backups in the folder, newest first.

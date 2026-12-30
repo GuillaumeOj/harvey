@@ -6,13 +6,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use super::{MaintenanceGuard, MaintenanceOp};
 use crate::connect::Db;
 use crate::migrate::{HookFuture, MigrationHooks};
-use crate::paths::DataDir;
 use crate::time::Clock;
 
 /// Holds a [`MaintenanceOp::Migration`] guard between `acquire_maintenance` and `release_maintenance` (which calls
 /// [`MaintenanceGuard::finish`]). `pre_migration_snapshot` delegates to `snapshot` (`NoopHooks` until #64).
 pub struct MaintenanceHooks<'a> {
-    data_dir: &'a DataDir,
     db: &'a Db,
     clock: Arc<dyn Clock>,
     snapshot: &'a dyn MigrationHooks,
@@ -22,14 +20,8 @@ pub struct MaintenanceHooks<'a> {
 
 impl<'a> MaintenanceHooks<'a> {
     #[must_use]
-    pub fn new(
-        data_dir: &'a DataDir,
-        db: &'a Db,
-        clock: Arc<dyn Clock>,
-        snapshot: &'a dyn MigrationHooks,
-    ) -> Self {
+    pub fn new(db: &'a Db, clock: Arc<dyn Clock>, snapshot: &'a dyn MigrationHooks) -> Self {
         Self {
-            data_dir,
             db,
             clock,
             snapshot,
@@ -58,7 +50,6 @@ impl MigrationHooks for MaintenanceHooks<'_> {
             // lock: finish it first, or this acquire would be refused by our own lock until the hooks are dropped.
             self.release_maintenance().await?;
             let guard = MaintenanceGuard::acquire(
-                self.data_dir,
                 self.db,
                 MaintenanceOp::Migration,
                 Arc::clone(&self.clock),

@@ -2,8 +2,9 @@
 //!
 //! In `run()`, before any window: the panic hook, logging, [`DataDir::resolve`] and the app lock ([`take_app_lock`]).
 //! Then `setup` manages a [`Startup`], opens the window at once and spawns [`boot`] on the Tauri async runtime: open
-//! the database in the App role (after emptying the backup temp directory), migrate it, start the change feed. Commands
-//! wait for the result through [`Startup::services`]; `app_ready` returns it to the UI.
+//! the database in the App role (after emptying the backup temp directory), migrate it under the maintenance lock,
+//! recover from an operation that crashed, seed the lists, start the change feed. Commands wait for the result through
+//! [`Startup::services`]; `app_ready` returns it to the UI.
 
 use std::fs::{DirBuilder, File, OpenOptions, TryLockError};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -21,11 +22,12 @@ use harvey_core::richtext::MentionRegistry;
 use harvey_core::settings::{REGISTRY, SettingsService};
 use harvey_core::{Actor, Clock, Ctx, Db, SystemClock};
 use harvey_db::{
-    DataDir, DbConfig, DbError, LATEST_SCHEMA_VERSION, LocalDir, LocalSettingsFile, ManagedDb,
-    OpenRole,
+    DataDir, DbConfig, DbError, LATEST_SCHEMA_VERSION, LocalDir, LocalSettingsFile,
+    MaintenanceHooks, ManagedDb, OpenRole, recover,
 };
 use tokio::sync::SetOnce;
 
+use crate::app_db::AppDb;
 use crate::change_feed::{ChangeFeed, PoolChangeLog};
 use crate::error::AppError;
 use crate::events::EntityChanged;
@@ -106,11 +108,7 @@ impl Platform {
 /// The services, once startup succeeded.
 #[derive(Debug)]
 pub struct AppState {
-    // TODO(#35): the services still run on this `Db`; only `maintenance_status` uses `managed`.
-    db: Arc<Db>,
-    /// Reads the maintenance state. It never migrates and reconnects after a restore.
-    managed: ManagedDb,
-    clock: Arc<dyn Clock>,
+    db: AppDb,
     feed: ChangeFeed,
     settings: Arc<SettingsService>,
     backup: BackupService,
@@ -122,14 +120,18 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// The context of a call made by the user through the app.
-    pub fn ctx(&self) -> Ctx {
-        Ctx::new(Arc::clone(&self.db), Arc::clone(&self.clock), Actor::app())
+    /// The context of one call: see [`AppDb::ctx`].
+    ///
+    /// # Errors
+    ///
+    /// `Maintenance` while a migration or a restore holds the database; see [`AppDb::ctx`].
+    pub async fn ctx(&self) -> Result<Ctx, AppError> {
+        self.db.ctx().await
     }
 
-    /// The database as the maintenance client sees it (`maintenance_status`).
-    pub fn managed_db(&self) -> &ManagedDb {
-        &self.managed
+    /// The only handle on the database.
+    pub fn db(&self) -> &AppDb {
+        &self.db
     }
 
     /// The change feed, to pause it during maintenance (#65).
@@ -227,9 +229,10 @@ fn mention_registry() -> Arc<MentionRegistry> {
 }
 
 /// Builds the settings service over the `local.json` of `local_dir` and the backup services over `platform`, empties the
-/// backup temp directory (the caller holds the app lock), opens the database in the App role, migrates it and starts the
-/// change feed, which polls every `period` and passes its events to `emit`. `on_backup` gets the outcome of every backup
-/// attempt; none starts here. A failure is logged by kind only.
+/// backup temp directory (the caller holds the app lock), opens the database in the App role, migrates it, recovers from
+/// a maintenance operation that crashed, seeds the lists and starts the change feed, which polls every `period` and
+/// passes its events to `emit`. `on_backup` gets the outcome of every backup attempt; none starts here. A failure is
+/// logged by kind only.
 pub async fn boot<E, B>(
     data_dir: DataDir,
     local_dir: LocalDir,
@@ -285,21 +288,14 @@ where
     );
     let busy_timeout = config.busy_timeout;
     let startup = |e: DbError| AppError::from_startup(&e);
-    let db = Db::open(config).await.map_err(startup)?;
-    // TODO(#35): `harvey_db::maintenance::MaintenanceHooks` once it exists. The snapshot hook stays a no-op (#64).
-    migrate::run(&db, &NoopHooks).await.map_err(startup)?;
-    let db = Arc::new(db);
-    // After the migration: a `ManagedDb` is opened on a current schema and never migrates.
-    let managed = ManagedDb::open(DbConfig::new(
-        data_dir.clone(),
-        OpenRole::App {
-            latest_version: LATEST_SCHEMA_VERSION,
-        },
-    ))
-    .await
-    .map_err(startup)?;
+    migrate_and_recover(&config, &clock)
+        .await
+        .map_err(startup)?;
+    // After the migration (a `ManagedDb` never migrates) and the recovery (it refuses a row that is not idle).
+    let managed = ManagedDb::open(config).await.map_err(startup)?;
+    let db = AppDb::new(managed, clock);
     // Before the change feed starts, so the seed emits no event.
-    ReferenceService::new(Ctx::new(Arc::clone(&db), Arc::clone(&clock), Actor::app()))
+    ReferenceService::new(db.ctx().await?)
         .seed_defaults_if_empty()
         .await
         .map_err(|e| match AppError::from(e) {
@@ -318,8 +314,6 @@ where
     Ok(AppState {
         mentions: mention_registry(),
         db,
-        managed,
-        clock,
         feed,
         settings,
         backup,
@@ -394,19 +388,37 @@ pub(crate) mod testing {
     }
 }
 
+/// Brings the schema to this build's version under the maintenance lock, then resets the `maintenance` row if a
+/// migration or a restore crashed: until then every client, this app included, is refused. On a plain `Db`, closed at
+/// the end.
+async fn migrate_and_recover(config: &DbConfig, clock: &Arc<dyn Clock>) -> Result<(), DbError> {
+    let db = Db::open(config.clone()).await?;
+    // No snapshot before a migration until #64.
+    let hooks = MaintenanceHooks::new(&db, Arc::clone(clock), &NoopHooks);
+    let result = match migrate::run(&db, &hooks).await {
+        Ok(_) => recover(&db, Arc::clone(clock)).await.map(drop),
+        Err(e) => Err(e),
+    };
+    db.close().await;
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
-    use harvey_core::Actor;
     use harvey_core::backup::{FakeKeyStore, KeyStore, KeyStoreError};
-    use harvey_db::{DataDir, DbError, LATEST_SCHEMA_VERSION, OpenStatus};
+    use harvey_core::migrate::testing::migrated_to;
+    use harvey_core::reference::{RefColor, RefCreate, RefList, ReferenceService};
+    use harvey_core::{Actor, CoreError, Ctx};
+    use harvey_db::{DataDir, DbError, Generation, LATEST_SCHEMA_VERSION, MIGRATIONS, OpenStatus};
     use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
     use sqlx::{AssertSqlSafe, ConnectOptions};
 
     use super::testing::{boot_in, boot_quietly, data_dir, fake_platform};
     use super::{LockError, Platform, Startup, take_app_lock};
     use crate::error::AppError;
+    use crate::test_support::restore_guard;
 
     /// What a crash during a backup leaves in `tmp/`: a plaintext copy of the database.
     fn leftover(dir: &DataDir) -> std::path::PathBuf {
@@ -492,7 +504,7 @@ mod tests {
         assert_eq!(waiter.await.unwrap(), Ok(()));
 
         let state = startup.services().await.unwrap();
-        let ctx = state.ctx();
+        let ctx = state.ctx().await.unwrap();
         assert_eq!(ctx.db().status(), OpenStatus::Ready);
         let paused = state.change_feed().pause().await;
         paused.resume();
@@ -507,6 +519,8 @@ mod tests {
                 let state = boot_quietly(root).await.unwrap();
                 let n: i64 = state
                     .ctx()
+                    .await
+                    .unwrap()
                     .read(|c| {
                         Box::pin(async move {
                             Ok(
@@ -520,6 +534,8 @@ mod tests {
                     .unwrap();
                 let rows: i64 = state
                     .ctx()
+                    .await
+                    .unwrap()
                     .read(|c| {
                         Box::pin(async move {
                             Ok(sqlx::query_scalar("SELECT count(*) FROM ref_value")
@@ -561,6 +577,114 @@ mod tests {
 
         let result = boot_quietly(tmp.path()).await;
         assert_eq!(result.unwrap_err(), AppError::SchemaMismatch);
+    }
+
+    /// A database at `version`, as the last run left it, after `sql`.
+    async fn left_by_last_run(dir: &DataDir, version: u32, sql: &'static str) {
+        let db = migrated_to(dir.clone(), version, MIGRATIONS).await.unwrap();
+        harvey_db::write::<_, DbError, _>(&db, |c| {
+            Box::pin(async move {
+                sqlx::raw_sql(sql).execute(c).await?;
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        db.close().await;
+    }
+
+    /// `(state, generation)`, read outside the app.
+    async fn maintenance_row(dir: &DataDir) -> (String, i64) {
+        let mut conn = SqliteConnectOptions::new()
+            .filename(dir.database())
+            .connect()
+            .await
+            .unwrap();
+        sqlx::query_as("SELECT state, generation FROM maintenance")
+            .fetch_one(&mut conn)
+            .await
+            .unwrap()
+    }
+
+    /// One write through the services.
+    async fn create(ctx: Ctx, label: &str) -> Result<(), CoreError> {
+        let input = RefCreate {
+            list: RefList::NoteType,
+            label: label.into(),
+            color: RefColor::Ocre,
+            semantic: None,
+            code: None,
+        };
+        ReferenceService::new(ctx).create(&input).await.map(drop)
+    }
+
+    #[tokio::test]
+    async fn a_start_after_a_crashed_operation_recovers() {
+        for (version, sql) in [
+            (
+                LATEST_SCHEMA_VERSION,
+                "UPDATE maintenance SET state = 'restoring', generation = 6",
+            ),
+            (
+                LATEST_SCHEMA_VERSION,
+                "UPDATE maintenance SET state = 'migrating', generation = 6",
+            ),
+            // With a migration to run too: its own release resets the row, once.
+            (
+                LATEST_SCHEMA_VERSION - 1,
+                "UPDATE maintenance SET state = 'restoring', generation = 6",
+            ),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = data_dir(tmp.path());
+            left_by_last_run(&dir, version, sql).await;
+            let state = boot_quietly(tmp.path()).await.unwrap();
+            assert_eq!(maintenance_row(&dir).await, ("idle".into(), 7), "{sql}");
+            assert_eq!(state.db().managed().generation(), Generation(7));
+            create(state.ctx().await.unwrap(), "Fax").await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn an_ordinary_start_leaves_the_generation() {
+        let tmp = tempfile::tempdir().unwrap();
+        drop(boot_quietly(tmp.path()).await.unwrap());
+        let before = maintenance_row(&data_dir(tmp.path())).await;
+        assert_eq!(before.0, "idle");
+        drop(boot_quietly(tmp.path()).await.unwrap());
+        assert_eq!(maintenance_row(&data_dir(tmp.path())).await, before);
+    }
+
+    #[tokio::test]
+    async fn a_failed_migration_is_migration_failed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = data_dir(tmp.path());
+        // A table in the way of `0004_contacts.sql`.
+        left_by_last_run(&dir, 3, "CREATE TABLE person (id TEXT)").await;
+        let error = boot_quietly(tmp.path()).await.unwrap_err();
+        assert_eq!(error, AppError::MigrationFailed);
+        // Not left in maintenance: MCP and the widget say what is wrong instead.
+        assert_eq!(maintenance_row(&dir).await, ("idle".into(), 1));
+    }
+
+    #[tokio::test]
+    async fn the_context_is_refused_during_maintenance_and_reconnects_after() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = boot_quietly(tmp.path()).await.unwrap();
+        let before = state.ctx().await.unwrap();
+        let guard = restore_guard(before.db()).await;
+        assert_eq!(state.ctx().await.unwrap_err(), AppError::Maintenance);
+        // Checked before the lock: it cannot commit during the operation.
+        assert_eq!(
+            create(before.clone(), "Fax").await,
+            Err(CoreError::Maintenance)
+        );
+
+        let generation = guard.finish().await.unwrap();
+        let after = state.ctx().await.unwrap();
+        assert!(!Arc::ptr_eq(before.db(), after.db()));
+        assert_eq!(state.db().managed().generation(), generation);
+        create(after, "Fax").await.unwrap();
     }
 
     #[tokio::test]
