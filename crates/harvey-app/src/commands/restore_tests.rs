@@ -20,7 +20,7 @@ use crate::events::{EntityChanged, MaintenanceChanged, MaintenanceState};
 use crate::export::Exporter;
 use crate::on_quit::OnQuitHooks;
 use crate::quit::{QuitHold, Step};
-use crate::restore::{RestoreShell, register_quit_hook};
+use crate::restore::{RestoreShell, on_exit, register_quit_hook};
 use crate::startup::testing::{data_dir, fake_platform, manage_shell};
 use crate::startup::{boot, take_app_lock};
 use crate::test_logs::CapturedLogs;
@@ -391,6 +391,19 @@ async fn a_quit_deletes_a_prepared_copy() {
     let hold = QuitHold::default();
     hold.request(Vec::new());
     hooks.run(&hold).await;
+    assert!(!env.has_plaintext());
+    assert_eq!(
+        env.commit(&id).await,
+        Err(AppError::conflict("backup.restore_expired"))
+    );
+}
+
+/// A second ⌘Q: the process ends without the quit hooks.
+#[tokio::test]
+async fn an_exit_without_the_quit_hooks_deletes_a_prepared_copy() {
+    let env = Env::new().await;
+    let id = env.ready().await;
+    on_exit(env.app.handle());
     assert!(!env.has_plaintext());
     assert_eq!(
         env.commit(&id).await,

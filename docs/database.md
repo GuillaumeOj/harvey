@@ -313,7 +313,7 @@ holds the guard; the parent waits on that line (with a deadline, never a fixed s
 child's stdin to make it call `finish()`, or kills it with `SIGKILL`.
 
 The multi-process concurrency harness (#38) checks the whole picture with real writer processes on one file: three
-writers at once, a long reader, a migration and a restore stand-in under the lock with clients connected, and a writer
+writers at once, a long reader, a migration and a restore under the lock with clients connected, and a writer
 killed inside its transaction. See [testing-concurrency.md](testing-concurrency.md).
 
 ## Restore copy

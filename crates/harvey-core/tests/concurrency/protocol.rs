@@ -13,7 +13,9 @@ pub const VERSION_N: u32 = LATEST_SCHEMA_VERSION + 1;
 /// "Version N+1": plus a nullable column and an index, so a client built for N sees `SchemaMismatch`.
 pub const VERSION_N1: u32 = LATEST_SCHEMA_VERSION + 2;
 
-const T1: &str = include_str!("migrations/t1_concurrency_item.sql");
+/// Creates `concurrency_item`. The restore scenario runs it on the production schema without moving its version: the
+/// restore engine only opens a database at `LATEST_SCHEMA_VERSION`.
+pub const T1: &str = include_str!("migrations/t1_concurrency_item.sql");
 const T2: &str = include_str!("migrations/t2_concurrency_item_note.sql");
 
 /// Every migration up to `version` (`1..=version`): the production ones, then `T1` (`concurrency_item`) and `T2`
@@ -41,6 +43,9 @@ pub fn up_to(version: u32) -> Vec<Migration<'static>> {
 /// The file a `crash` writer creates in the data dir inside its open transaction, holding the uncommitted `seq`.
 pub const IN_TX_FILE: &str = "in-tx";
 
+/// The file in the data dir where `restore` leaves its safety copy, decrypted: its key lives in that process alone.
+pub const SAFETY_DB_FILE: &str = "safety-copy.sqlite";
+
 /// `<go file>.<writer id>.ready`: a process given `--go-file` writes it once connected (or when it ends before the
 /// barrier); the harness writes the go file once every such process's ready file exists.
 pub fn ready_file(go: &Path, writer_id: &str) -> PathBuf {
@@ -55,7 +60,8 @@ pub struct Summary {
     pub writer: String,
     pub role: Source,
     pub seed: u64,
-    /// Rows committed (`seq = 1..=committed`); for `maintain-rewrite`, the rows rewritten.
+    /// Rows committed (`seq = 1..=committed`); for `restore`, the `concurrency_item` rows of the restored
+    /// backup.
     pub committed: u64,
     /// The pipeline exposes no retry counter: the operations that stayed busy after all of `RetryPolicy`'s retries
     /// (a `Storage` write, a busy `check`).

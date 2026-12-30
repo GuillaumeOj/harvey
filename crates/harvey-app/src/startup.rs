@@ -220,6 +220,11 @@ impl Startup {
         matches!(self.result.get(), Some(Err(_)))
     }
 
+    /// The services, without waiting: `None` while startup runs or when it failed.
+    pub fn ready(&self) -> Option<&AppState> {
+        self.result.get()?.as_ref().ok()
+    }
+
     /// Waits for startup to finish, then returns the services or the error that stopped it. Every call returns the
     /// same result.
     pub async fn services(&self) -> Result<&AppState, AppError> {

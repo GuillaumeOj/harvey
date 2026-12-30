@@ -36,6 +36,7 @@ pub struct Writer {
     burst: u32,
     hold_ms: u64,
     delay_ms: u64,
+    gap_ms: u64,
 }
 
 impl Writer {
@@ -53,6 +54,7 @@ impl Writer {
             burst: 1,
             hold_ms: 0,
             delay_ms: 0,
+            gap_ms: 0,
         }
     }
 
@@ -89,9 +91,13 @@ impl Writer {
         self.delay_ms = ms;
         self
     }
+    pub fn gap_ms(mut self, ms: u64) -> Self {
+        self.gap_ms = ms;
+        self
+    }
 
     /// How long the process should run after the go file: `--duration-ms` (or `--ops` at `--rate`), plus
-    /// `--delay-ms` and `--hold-ms`.
+    /// `--delay-ms`, `--gap-ms` and `--hold-ms`.
     fn expected_run(&self) -> Duration {
         let paced = match (self.ops, self.rate) {
             (Some(n), r) if r > 0 => n * 1000 / u64::from(r),
@@ -103,7 +109,7 @@ impl Writer {
             (Some(d), _) => d,
             (None, p) => p,
         };
-        Duration::from_millis(run + self.hold_ms + self.delay_ms)
+        Duration::from_millis(run + self.hold_ms + self.delay_ms + self.gap_ms)
     }
 }
 
@@ -122,6 +128,7 @@ pub struct Env {
     _tmp: tempfile::TempDir,
     data_dir: PathBuf,
     go_file: PathBuf,
+    stop_file: PathBuf,
     pub seed: u64,
     pub scale: f64,
     next_index: Cell<u64>,
@@ -156,6 +163,7 @@ impl Env {
         Self {
             data_dir: tmp.path().join("Harvey"),
             go_file: tmp.path().join("go"),
+            stop_file: tmp.path().join("stop"),
             _tmp: tmp,
             seed,
             scale,
@@ -230,7 +238,11 @@ impl Env {
                 &w.hold_ms.to_string(),
                 "--delay-ms",
                 &w.delay_ms.to_string(),
-            ]);
+                "--gap-ms",
+                &w.gap_ms.to_string(),
+            ])
+            .arg("--stop-file")
+            .arg(&self.stop_file);
         if let Some(n) = w.ops {
             cmd.args(["--ops", &n.to_string()]);
         }
@@ -276,6 +288,12 @@ impl Env {
             panic!("writers never became ready: {missing:?}");
         }
         std::fs::write(&self.go_file, b"go").expect("go file");
+    }
+
+    /// Ends every writer loop, for a scenario that cannot tell its length in advance: `--duration-ms` is then only the
+    /// upper bound.
+    pub fn stop(&self) {
+        std::fs::write(&self.stop_file, b"stop").expect("stop file");
     }
 
     /// Waits (polling) until `path` exists; panics after `timeout`.

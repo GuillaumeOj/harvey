@@ -31,9 +31,9 @@ backup = [
 ]
 # `FakeClock` and `FakeKeyStore`, for the tests of every crate. Never in a shipped build.
 test-util = ["harvey-db/test-util", "harvey-backup?/test-util"]
-# The multi-process concurrency harness (#38): the `concurrency` test target and the `harvey-writer` bin. Off unless
-# asked for, so plain `cargo test` and the coverage run never build or run it; CI runs it in its own step.
-concurrency-harness = ["test-util", "migrate"]
+# The multi-process concurrency harness (#38): the `concurrency` test target and the `harvey-writer` bin, which runs
+# a real restore (`backup`). Off unless asked for, so plain `cargo test` and the coverage run never build or run it; CI runs it in its own step.
+concurrency-harness = ["test-util", "migrate", "backup"]
 
 [dependencies]
 harvey-db = { workspace = true }

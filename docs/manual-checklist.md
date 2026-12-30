@@ -90,3 +90,38 @@ And:
 - [ ] When a change touches the quit sequence or an on-quit hook: on a throwaway local build, register a hook that sleeps
   9 seconds and then writes a file. After Dock › Quitter and after a logout the file exists and the logout completed. A
   second ⌘Q while the hook runs quits at once. Never commit that hook.
+
+## Restore
+
+Needs the screens of #66: until then only the commands exist, so none of this can be run. Do it on a test database: a
+restore replaces its content. `<data dir>` is in [database.md](database.md#going-back-by-hand).
+
+Choosing the file and restoring:
+
+- [ ] « Choisir un fichier… » opens a sheet on Réglages with « Choisissez la sauvegarde à restaurer. » and « Choisir ».
+  A backup renamed to another extension can be chosen. Cancelling changes nothing.
+- [ ] Restore it: the app shows the backup's content without a restart, `<data dir>/snapshots/` has a new
+  `pre-restore-…` file, and `<data dir>/tmp/` is empty.
+- [ ] Restore that `pre-restore-…` file: the content from before the first restore is back.
+
+iCloud:
+
+- [ ] Evicted file: put a backup in iCloud Drive, remove its local copy (Finder › « Supprimer le téléchargement »), then
+  choose it. The panel accepts it without downloading it; Harvey shows the download, without a percentage, then the
+  preview.
+- [ ] The same, then cancel during the download: the wizard comes back at once, and the next try works.
+- [ ] The same with the network off: an error, not an endless wait.
+
+Keychain and a second Mac:
+
+- [ ] When macOS asks for access to the key at a restore, leave the prompt open: nothing is in maintenance yet (the
+  lists still load). Refuse it: nothing changed.
+- [ ] Second Mac with the recovery key: copy a backup to a Mac that never had this Harvey's key. The restore asks for
+  the recovery key; a wrong one is refused; the right one restores. A backup made afterwards on that Mac opens with the
+  same recovery key.
+
+Quitting:
+
+- [ ] Quit while a backup is being prepared, then with its preview shown: `<data dir>/tmp/` is empty.
+- [ ] Quit during the restore itself (use a large database): Harvey finishes it, or the next start opens normally with
+  either the old content or the restored one, never a mix.

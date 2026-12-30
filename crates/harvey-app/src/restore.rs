@@ -19,6 +19,7 @@ use crate::events::notify_maintenance;
 use crate::export::Exporter;
 use crate::icloud;
 use crate::on_quit::{BUDGET, OnQuitHooks};
+use crate::startup::Startup;
 
 /// What a restore uses of the shell, beside the services of [`AppState`](crate::startup::AppState).
 pub struct RestoreShell {
@@ -99,6 +100,20 @@ impl RestoreHost for AppHost {
 
     fn maintenance_changed(&self, active: bool) {
         (self.shell.maintenance_changed)(active);
+    }
+}
+
+/// The last chance to delete a prepared copy, which is not encrypted, when the process ends without the quit hooks (the
+/// user insisted) or with no time left for ours. Nothing before startup succeeded.
+pub(crate) fn on_exit<R: Runtime>(app: &AppHandle<R>) {
+    let Some(startup) = app.try_state::<Startup>() else {
+        return;
+    };
+    let Some(state) = startup.ready() else {
+        return;
+    };
+    if let Err(error) = state.restore().cancel_now(Actor::app()) {
+        tracing::warn!(%error, "restore not cancelled");
     }
 }
 

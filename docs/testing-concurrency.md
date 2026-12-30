@@ -18,11 +18,11 @@ cargo test -p harvey-core --test concurrency --features concurrency-harness
 ```
 
 Once built, the whole target takes about 11 s locally (5 scenarios run in parallel; the longest, `three_writers`, is
-10 s), and under 3 s at `HARVEY_CONCURRENCY_SCALE=0.2`. CI runs exactly this command in its own
+10 s; `restore_while_mcp_writes` takes about 7 s), and under 3 s at `HARVEY_CONCURRENCY_SCALE=0.2`. CI runs exactly this command in its own
 step on both `test-rust` legs (see [ci.md](ci.md)).
 
-Both the target and `harvey-writer` need the `concurrency-harness` feature (`test-util` + `migrate`). Without it they
-are not built, so a plain `cargo test` and the CI coverage run leave the harness out.
+Both the target and `harvey-writer` need the `concurrency-harness` feature (`test-util` + `migrate`, plus `backup` for the restore).
+Without it they are not built, so a plain `cargo test` and the CI coverage run leave the harness out.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
@@ -65,6 +65,9 @@ The test set is `harvey_db::MIGRATIONS` plus two migrations:
 - **T2** adds a nullable `note` column and an index, at `LATEST + 2` ("N+1"). That is enough for a client built for N
   to get `SchemaMismatch`.
 
+The restore scenario does not use them as migrations: the restore engine only opens a database at
+`LATEST_SCHEMA_VERSION`, so it runs T1's SQL on the production schema and leaves the version alone.
+
 The SQL is in `tests/concurrency/migrations/`, linted by `scripts/sqlfluff.sh` like the production migrations.
 
 ```sql
@@ -74,7 +77,7 @@ concurrency_item (id TEXT PK /* UUIDv7 */, writer TEXT, seq INTEGER, payload TEX
 
 ## The writer
 
-`harvey-writer` goes through the real code paths only:
+`harvey-writer` goes through the real code paths only (the `restore` mode: [Modes](#modes)):
 
 1. `DbConfig::new(data dir, role)` and `ManagedDb::open`: `App { latest_version }` for `--role app`,
    `Client { expected_version }` for `mcp` and `widget`, where the version is `--schema-version`.
@@ -96,7 +99,9 @@ personal data. Logs go to stderr; the summary goes to stdout.
 | `--burst <k>` | Rows per transaction (default 1). |
 | `--seed <u64>`, `--writer-id <text>` | The filler seed; the `writer` column and the summary's name. |
 | `--go-file <path>` | Take part in the start barrier (below). |
-| `--hold-ms <ms>`, `--delay-ms <ms>` | The hold of `read-hold` / `maintain-*`; a sleep after the barrier. |
+| `--stop-file <path>` | The writer loop also ends once this file exists. |
+| `--hold-ms <ms>`, `--delay-ms <ms>` | The hold of `read-hold` / `maintain-migrate` / `restore`; a sleep after the barrier. |
+| `--gap-ms <ms>` | `restore`: the sleep between the backup and the restore. |
 
 An unknown argument, a missing value or a bad number exits with code 2. A failure before any work (data dir, open)
 exits with code 1. Otherwise the exit code is 0 and the errors are counted in the summary.
@@ -109,7 +114,7 @@ exits with code 1. Otherwise the exit code is 0 and the errors are counted in th
 | `write` | The writer loop (below). |
 | `read-hold` | One read transaction. Takes a snapshot (`count`, `seq_sum`, `max_id`, `change_log` count), sleeps `--hold-ms`, then snapshots again in the same transaction. Reports both and the hold window. |
 | `maintain-migrate` | App role: like `setup`, but holds the lock `--hold-ms` after `acquire` before migrating. The hold is a sleep in a hook wrapper, not in the write path. |
-| `maintain-rewrite` | App role. Takes `MaintenanceGuard::acquire(.., Restore, ..)`. In one transaction it copies `concurrency_item` to a temp table, deletes every row and inserts them back unchanged. Then it holds `--hold-ms` and calls `finish()` (generation + 1). This is the stand-in for #65's restore. |
+| `restore` | App role. The real restore engine (`RestoreService`, #65): makes a backup of the live database, sleeps `--gap-ms`, then `prepare` and `commit` of that file: safety copy, online backup into the live database, generation + 1. A test `RestoreHook` sleeps `--hold-ms` in `before_copy`, so under the lock, after the safety copy and before the copy: where a write that slipped through would be lost. It then decrypts the safety copy to `<data dir>/safety-copy.sqlite` (`protocol::SAFETY_DB_FILE`): the key is a `FakeKeyStore`'s, known to this process alone. |
 | `crash` | The writer loop for `--ops`, then one more write. After its `INSERT` and before returning, that write writes `<data dir>/in-tx` (the uncommitted `seq`) and waits forever. The harness `SIGKILL`s it. |
 
 **Writer loop.**
@@ -129,6 +134,9 @@ The harness passes `--go-file <tmp>/go` to every process except `setup`.
    if it ends before the barrier, so the harness never waits on a process that is gone.
 2. It then polls for the go file. `Env::go()` writes the go file once every ready file exists.
 
+A scenario that cannot tell its length in advance calls `Env::stop()`, which writes the stop file every writer is
+given; `--duration-ms` is then only the upper bound.
+
 `crash` signals the harness through `<data dir>/in-tx` (`protocol::IN_TX_FILE`).
 
 ### Summary
@@ -138,7 +146,7 @@ There is one JSON line on stdout: `protocol::Summary`, which both sides (de)seri
 | Key | Meaning |
 | --- | --- |
 | `writer`, `role`, `seed` | Who: `role` is `app`, `mcp` or `widget`. |
-| `committed` | Rows committed (`maintain-rewrite`: rows rewritten). |
+| `committed` | Rows committed (`restore`: the `concurrency_item` rows of the restored backup). |
 | `busy_retries` | See below. |
 | `maintenance_rejections` | `Maintenance` refusals (at open, `check()` or write), each retried. |
 | `schema_mismatch` | 1 when the writer stopped on `SchemaMismatch`. |
@@ -161,9 +169,9 @@ and that is invisible here. Use `elapsed_ms`, `committed` and the long-reader wi
 
 ## Verifiers
 
-`verify.rs` holds the verifiers. They take a `Db` (`Env::db(version)` opens one as a client) and the summaries of the
+`verify.rs` holds the verifiers. Except `assert_restored` (below), they take a `Db` (`Env::db(version)` opens one as a client) and the summaries of the
 writers whose rows they check. Pass only processes that write `concurrency_item` rows under their own `writer` id,
-not `read-hold` or `maintain-*`.
+not `read-hold`, `maintain-*` or `restore`.
 
 | Verifier | Checks |
 | --- | --- |
@@ -173,6 +181,7 @@ not `read-hold` or `maintain-*`.
 | `assert_integrity(db)` | `PRAGMA integrity_check` is `ok`; `PRAGMA foreign_key_check` is empty. |
 | `assert_no_busy(summaries)` | `busy_retries = 0` for every writer. |
 | `assert_all(db, writers)` | The five, plus `committed > 0` and `errors` empty for each writer. |
+| `assert_restored(db, safety, restored, writers)` | After a restore, over the safety copy and the final database together, since the restore drops the rows written since the backup. Per writer, `seq = 1..=committed` and nothing else: **no acknowledged write is lost**. Each row has its `change_log` row with the writer's `source`. The `restored` rows of the backup are in both, identical. What only the final database has was written after the release. Each writer lost rows to the restore and wrote rows after it. No `change_log` id is used twice or skipped, and each writer's ids grow with `seq`. Both databases pass the integrity checks; `errors` is empty, no busy. |
 
 `verify::ints(db, sql, binds)` runs one read query and returns its first row as `[i64; N]`, for scenario-specific
 checks.
@@ -184,7 +193,7 @@ checks.
 | 1 | `three_writers` | app (100 tx/s × 5 rows), mcp (40/s), widget (20/s), 10 s | `assert_all`; no maintenance, no mismatch. |
 | 2 | `long_reader` | app + mcp for 5 s; `read-hold` of 3 s starting after 1 s | Both reads equal and non-empty. Each writer commits at least a quarter of its nominal rate inside the hold window (`created_at` between `hold_from` and `hold_to`). `assert_all`. |
 | 3 | `migration_while_mcp_connected` | mcp built for N; `maintain-migrate` to N+1 with a 2 s hold after 1 s; then mcp built for N+1 | The N writer: `maintenance_rejections > 0`, `schema_mismatch = 1`, rows from before all present. Migration `{from: N, to: N+1}`, generation + 1. `user_version = N+1`, the T2 column and index present. The N+1 writer commits at the new generation. Verifiers on both. |
-| 4 | `maintenance_generation` | mcp + widget for 5 s; `maintain-rewrite` with a 2 s hold after 1 s | Both writers: `maintenance_rejections > 0`, `generations_seen = [g, g+1]`, rows created after the release. The row is `idle` at `g + 1`. `assert_all`: nothing lost by the rewrite. |
+| 4 | `restore_while_mcp_writes` | mcp + widget until stopped; `restore`: the backup after 1 s, the restore 1 s later, a 2 s hold under the lock; 2 s more, then stop | Both writers: `maintenance_rejections > 0`, no mismatch, `generations_seen = [g, g+1]`. The row is `idle` at `g + 1`. `assert_restored`. |
 | 5 | `crash` | app + widget for 4 s; a `crash` writer killed after 20 commits | The others: `assert_all`. The killed writer: the in-flight `seq` is absent, and exactly `seq = 1..in-flight-1` are there with their `change_log` rows. |
 
 Thanks to the floors on the holds and windows (see the variables table), `maintenance_rejections > 0` does not depend
@@ -213,10 +222,6 @@ record one here if a leg ever behaves differently.
 
 ## Next steps
 
-- **#65, restore while MCP writes.** Replace `maintain-rewrite`'s body (the copy, delete and re-insert) with the real
-  restore engine's online backup, under the same `Restore` guard and hold. Scenario 4 then becomes "restore while MCP
-  writes" unchanged: rejections during the hold, the new generation, writes after the release, nothing lost relative
-  to the restored content (adjust `assert_commits_present` if the restore brings back an older snapshot).
 - **#111, #87: the real processes.** Swap the stand-in `mcp` and `widget` writers for the real `harvey-mcp` binary and
   the widget FFI driver, each printing the same `Summary` line and honouring the same `--go-file` and ready-file
   contract. The verifiers and scenarios stay as they are: they only read the database and the summaries.
