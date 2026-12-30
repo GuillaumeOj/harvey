@@ -294,9 +294,17 @@ entity type). When an entity is **hard-deleted** (FR-08) its label must not surv
 ### Contacts (`contacts`, #54, #55, #56, #57)
 
 `contacts::ContactService` holds persons, companies, their contact points, their affiliations and the client records;
-the `person_*`, `company_*`, `affiliation_*`, `client_*` and `prospect_convert` commands are its adapters. A record and
+the `person_*`, `company_*`, `affiliation_*`, `client_*`, `prospect_convert` and `contact_find_duplicates` commands
+are its adapters. A record and
 its points are one: one version (`updated_at` of the person or company), and `person_update` / `company_update` take
 the whole wanted list of points. The point rules (`contacts::points`) are written on an owner, `Person` or `Company`.
+
+**Duplicate check** (#60). `find_duplicates` takes what is typed in a creation form and returns at most 5 records of
+the same kind, archived ones included: a person with the same name and a shared email or phone; a company with a shared
+SIREN, or the same name and a shared email or phone. It only reads (no event, no `change_log` row) and logs nothing. A
+half-typed draft gives an empty list, never a `validation` error. The name rules are in `contacts::duplicate`, the
+indexes in [schema.md](schema.md). `contact_find_duplicates` is main window only, and the warning is advice: no create
+command depends on it.
 
 A company's registered address is an ordinary `address` contact point labelled « Siège social »: any case or accent
 variant of that label on a company's address is stored as written here. Its SIREN, SIRET and VAT number follow
