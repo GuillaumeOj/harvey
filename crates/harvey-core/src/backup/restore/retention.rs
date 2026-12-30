@@ -8,8 +8,9 @@ use crate::settings::{
     shared_replace_row_in, shared_valid_row_in,
 };
 
-/// The three retention settings stay those of the live database: with the older ones of a backup, the next pruning could
-/// delete history that the user chose to keep. One with no row, at its default, ends up with no row.
+/// A retention setting chosen on this Mac stays that of the live database: with the older one of a backup, the next
+/// pruning could delete history that the user chose to keep. One with no live row was never chosen here (no code deletes a
+/// row), and keeps the value of the backup, as on a new Mac.
 ///
 /// Best effort: a restore is often made because the live database is damaged, so a live value that cannot be read, or is
 /// not valid, never stops it. The restored value stays, with a warning. A copied row is the live one as it is, and no
@@ -34,7 +35,8 @@ impl RestoreHook for KeepRetention {
                 BACKUP_RETENTION_MONTHLY_MONTHS,
             ] {
                 match shared_valid_row_in(live, setting).await {
-                    Ok(row) => shared_replace_row_in(prepared, setting.key, row).await?,
+                    Ok(Some(row)) => shared_replace_row_in(prepared, setting.key, row).await?,
+                    Ok(None) => {}
                     Err(error) => tracing::warn!(
                         key = setting.key,
                         %error,

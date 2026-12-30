@@ -464,8 +464,8 @@ A change deletes nothing by itself: it applies after the next good backup. Befor
 value that is not valid does not count as the default: nothing is deleted.
 
 Although `Shared`, the three survive a [restore](#restore), which keeps the live values (`KeepRetention`): with older
-ones, the next backup could delete history that the user chose to keep. A setting at its default, without a row, stays
-so. A live value that cannot be read or is not valid does not stop the restore: the restored one stays, with a warning.
+ones, the next backup could delete history that the user chose to keep. A setting without a live row was never chosen on
+this Mac, and keeps the value of the backup, as on a new Mac. A live value that cannot be read or is not valid does not stop the restore: the restored one stays, with a warning.
 The row is copied as it is, `updated_by` included, and no `change_log` row is added.
 
 **`local.json`.** `harvey_db::LocalSettingsFile` does the I/O, `harvey-core` implements `DeviceStore` on it.

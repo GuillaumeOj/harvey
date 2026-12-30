@@ -51,28 +51,41 @@ fn row(key: &str, value: &str, updated_at: &str) -> (String, String, String) {
 }
 
 #[tokio::test]
-async fn a_restore_keeps_the_live_values_and_the_live_defaults() {
+async fn a_restore_keeps_the_live_values() {
     let env = env().await;
     // In the backup: the first two are set, the third is not.
     env.exec(&set(ALL_HOURS, "2", "then")).await;
     env.exec(&set(DAILY_DAYS, "3", "then")).await;
     let path = env.backup().await;
-    // Since: one changed, one back at its default without a row, one set for the first time.
+    // Since: one changed, one as it was, one set for the first time.
     env.exec(&set(ALL_HOURS, "200", "now")).await;
-    env.exec(&format!("DELETE FROM settings WHERE key = '{DAILY_DAYS}'"))
-        .await;
     env.exec(&set(MONTHLY_MONTHS, "24", "now")).await;
-    let live = rows(&env).await;
 
     env.commit(&env.prepared(&path).await).await.unwrap();
-    assert_eq!(rows(&env).await, live);
     assert_eq!(
-        live,
+        rows(&env).await,
         [
             row(ALL_HOURS, "200", "now"),
+            row(DAILY_DAYS, "3", "then"),
             row(MONTHLY_MONTHS, "24", "now")
         ]
     );
+}
+
+#[tokio::test]
+async fn a_new_mac_takes_the_values_of_the_backup() {
+    let env = env().await;
+    env.exec(&set(ALL_HOURS, "2", "then")).await;
+    env.exec(&set(DAILY_DAYS, "3", "then")).await;
+    env.exec(&set(MONTHLY_MONTHS, "4", "then")).await;
+    let path = env.backup().await;
+    let chosen = rows(&env).await;
+    env.exec("DELETE FROM settings WHERE key LIKE 'backup.retention.%'")
+        .await;
+
+    env.commit(&env.prepared(&path).await).await.unwrap();
+    assert_eq!(rows(&env).await, chosen);
+    assert_eq!(chosen.len(), 3);
 }
 
 #[tokio::test]
@@ -113,5 +126,6 @@ async fn the_hook_stands_a_second_run() {
         KeepRetention.before_copy(&mut from, &mut to).await.unwrap();
     }
     to.close().await.unwrap();
-    assert_eq!(rows(&prepared).await, [row(ALL_HOURS, "200", "now")]);
+    let expected = [row(ALL_HOURS, "200", "now"), row(DAILY_DAYS, "3", "then")];
+    assert_eq!(rows(&prepared).await, expected);
 }

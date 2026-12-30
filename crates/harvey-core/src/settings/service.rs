@@ -501,7 +501,7 @@ pub(crate) struct SettingRow {
     updated_by: String,
 }
 
-/// The row of a `Shared` setting whose value is valid; `None` when there is none, the setting then being at its default.
+/// The row of a `Shared` setting whose value is valid; `None` when there is none.
 ///
 /// # Errors
 ///
@@ -523,7 +523,7 @@ pub(crate) async fn shared_valid_row_in<T: SettingValue>(
     Ok(row)
 }
 
-/// Makes the row of `key` the given one, or none. No `change_log` row: for a database that is about to replace another.
+/// Makes the row of `key` the given one. No `change_log` row: for a database that is about to replace another.
 ///
 /// # Errors
 ///
@@ -532,26 +532,20 @@ pub(crate) async fn shared_valid_row_in<T: SettingValue>(
 pub(crate) async fn shared_replace_row_in(
     conn: &mut SqliteConnection,
     key: &'static str,
-    row: Option<SettingRow>,
+    row: SettingRow,
 ) -> Result<(), CoreError> {
-    sqlx::query("DELETE FROM settings WHERE key = ?")
-        .bind(key)
-        .execute(&mut *conn)
-        .await?;
-    if let Some(row) = row {
-        sqlx::query(
-            "INSERT INTO settings (key, value_json, created_at, updated_at, created_by, updated_by) \
-             VALUES (?, ?, ?, ?, ?, ?)",
-        )
-        .bind(key)
-        .bind(row.value_json)
-        .bind(row.created_at)
-        .bind(row.updated_at)
-        .bind(row.created_by)
-        .bind(row.updated_by)
-        .execute(conn)
-        .await?;
-    }
+    sqlx::query(
+        "INSERT OR REPLACE INTO settings (key, value_json, created_at, updated_at, created_by, updated_by) \
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(key)
+    .bind(row.value_json)
+    .bind(row.created_at)
+    .bind(row.updated_at)
+    .bind(row.created_by)
+    .bind(row.updated_by)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
