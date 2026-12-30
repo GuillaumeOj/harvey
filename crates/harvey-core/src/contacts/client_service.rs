@@ -22,6 +22,11 @@ use crate::{Action, Change, CoreError, Id, LocalDate, UtcInstant, WriteTx, ensur
 
 const NOT_FOUND: CoreError = CoreError::NotFound { entity: CLIENT };
 
+/// The conflict of a creation for a person or a company that has a record.
+const ALREADY_EXISTS: CoreError = CoreError::Conflict {
+    key: "client.already_exists",
+};
+
 /// The conflict of a hard delete that other data prevents.
 const HAS_LINKED_DATA: &str = "client.has_linked_data";
 
@@ -117,6 +122,10 @@ impl ContactService {
             .write(|tx| {
                 Box::pin(async move {
                     let contact = Contact::load(tx.conn(), owner).await?;
+                    // Before the rules: no field to fix would let this creation through.
+                    if repo::get_by_owner(tx.conn(), owner).await?.is_some() {
+                        return Err(ALREADY_EXISTS);
+                    }
                     let blank = blank_row(tx, owner, stage, today).await?;
                     let row = merged(tx.conn(), &blank, patch).await?;
                     billing::check(&row, &contact)?;
@@ -392,9 +401,7 @@ fn write_refused(error: DbError) -> CoreError {
     match CoreError::from(error) {
         CoreError::Conflict {
             key: "conflict.unique.client.person_id" | "conflict.unique.client.company_id",
-        } => CoreError::Conflict {
-            key: "client.already_exists",
-        },
+        } => ALREADY_EXISTS,
         CoreError::Conflict {
             key: "conflict.unique.client.short_code",
         } => CoreError::Conflict {

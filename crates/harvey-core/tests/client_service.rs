@@ -257,6 +257,9 @@ async fn one_record_per_contact_and_per_short_code() {
         let coded = with(input.clone(), json!({ "short_code": code }));
         let first = f.create(coded).await.unwrap();
         assert_eq!(f.create(input.clone()).await, exists);
+        // Said before any rule: this one would also lack a SIREN.
+        let professional = json!({ "stage": "client", "is_professional": true });
+        assert_eq!(f.create(with(input.clone(), professional)).await, exists);
         f.svc.client_archive(first.id).await.unwrap();
         assert_eq!(f.create(input).await, exists, "archived ones count");
     }
