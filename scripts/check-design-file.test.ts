@@ -16,6 +16,8 @@ const PAGES = [
   "--- Main window",
   "App shell",
   "Dashboard",
+  "People",
+  "Companies",
   "Links",
   "--- Editor",
   "Editor · Writing",
