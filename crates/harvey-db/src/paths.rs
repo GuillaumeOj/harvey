@@ -19,6 +19,8 @@ pub const SNAPSHOTS_DIR: &str = "snapshots";
 /// Work files of `harvey-backup` (plaintext snapshots): always inside the local container, never `$TMPDIR`.
 pub const TMP_DIR: &str = "tmp";
 pub const HIGH_WATER_MARK_FILE: &str = "high-water-mark.json";
+/// The backup log of `harvey-backup`. Outside the database, so that a restore does not touch it.
+pub const BACKUP_LOG_FILE: &str = "backup-log.json";
 pub const LOCAL_SETTINGS_FILE: &str = "local.json";
 
 const DATA_DIR_VAR: &str = "HARVEY_DATA_DIR";
@@ -168,6 +170,17 @@ impl DataDir {
     pub fn high_water_mark(&self) -> PathBuf {
         self.dir.join(HIGH_WATER_MARK_FILE)
     }
+
+    #[must_use]
+    pub fn backup_log(&self) -> PathBuf {
+        self.dir.join(BACKUP_LOG_FILE)
+    }
+
+    /// Whether `path` is the container or inside it, also through symlinks. `path` need not exist.
+    #[must_use]
+    pub fn contains(&self, path: &Path) -> bool {
+        is_inside(path, &self.container_root)
+    }
 }
 
 /// Device-local settings directory (not synced, not in the App Group).
@@ -187,6 +200,13 @@ impl LocalDir {
         )
     }
 
+    /// An explicit directory (tests). It must be an absolute path, as an override.
+    pub fn from_path(dir: impl Into<PathBuf>) -> Result<Self, DbError> {
+        Ok(Self {
+            dir: checked_dir(dir.into().as_os_str())?,
+        })
+    }
+
     #[must_use]
     pub fn dir(&self) -> &Path {
         &self.dir
@@ -195,6 +215,12 @@ impl LocalDir {
     #[must_use]
     pub fn local_settings(&self) -> PathBuf {
         self.dir.join(LOCAL_SETTINGS_FILE)
+    }
+
+    /// Whether `path` is this directory or inside it, also through symlinks. `path` need not exist.
+    #[must_use]
+    pub fn contains(&self, path: &Path) -> bool {
+        is_inside(path, &self.dir)
     }
 }
 
@@ -232,9 +258,7 @@ pub fn resolve_local_with(
     os: Os,
 ) -> Result<LocalDir, DbError> {
     if let Some(over) = non_empty(env.local_dir.as_deref()) {
-        return Ok(LocalDir {
-            dir: checked_dir(over)?,
-        });
+        return LocalDir::from_path(over);
     }
     if os != Os::MacOs {
         return Err(DbError::DataDirInvalid);
@@ -278,16 +302,32 @@ fn normalize(p: &Path) -> PathBuf {
     out
 }
 
-/// FR-129: refuse a directory equal to or under `<home>/Library/Mobile Documents`, lexically and once symlinks of
-/// the longest existing ancestor are resolved.
+/// The folder that Finder shows as iCloud Drive. It need not exist.
+#[must_use]
+pub fn icloud_drive_root(home: &Path) -> PathBuf {
+    home.join("Library")
+        .join("Mobile Documents")
+        .join("com~apple~CloudDocs")
+}
+
+/// Whether `path` is where macOS keeps the iCloud Drive of `home`, or under it, also through a link. It need not exist.
+#[must_use]
+pub fn is_in_icloud_drive(path: &Path, home: &Path) -> bool {
+    is_inside(path, &home.join("Library").join("Mobile Documents"))
+}
+
+/// FR-129: refuse a directory in iCloud Drive.
 fn refuse_icloud(dir: &Path, home: &Path) -> Result<(), DbError> {
-    let icloud = normalize(&home.join("Library").join("Mobile Documents"));
-    if dir.starts_with(&icloud)
-        || canonical_with_tail(dir).starts_with(canonical_with_tail(&icloud))
-    {
+    if is_in_icloud_drive(dir, home) {
         return Err(DbError::DataDirInICloud);
     }
     Ok(())
+}
+
+/// Whether `path` is `dir` or under it, lexically or once symlinks of the longest existing ancestors are resolved.
+fn is_inside(path: &Path, dir: &Path) -> bool {
+    let (path, dir) = (normalize(path), normalize(dir));
+    path.starts_with(&dir) || canonical_with_tail(&path).starts_with(canonical_with_tail(&dir))
 }
 
 /// Canonicalises the longest existing ancestor and re-appends the part that does not exist yet.
@@ -407,6 +447,7 @@ mod tests {
             d.high_water_mark(),
             Path::new("/data/h/high-water-mark.json")
         );
+        assert_eq!(d.backup_log(), Path::new("/data/h/backup-log.json"));
     }
 
     #[test]
@@ -467,6 +508,8 @@ mod tests {
 
     #[test]
     fn icloud_lexical() {
+        let home = Path::new("/Users/test");
+        assert!(is_in_icloud_drive(&icloud_drive_root(home), home));
         let md = "/Users/test/Library/Mobile Documents";
         for p in [
             md.to_owned(),
@@ -510,6 +553,60 @@ mod tests {
         std::fs::create_dir_all(&plain).unwrap();
         let ok = DataDir::from_path_with(&plain.join("Harvey"), &home).unwrap();
         assert_eq!(ok.dir(), plain.join("Harvey"));
+    }
+
+    #[test]
+    fn what_is_in_icloud_drive() {
+        let home = tempfile::tempdir().unwrap();
+        let drive = home.path().join("Library/Mobile Documents");
+        let folder = drive.join("com~apple~CloudDocs/Harvey Backups");
+        std::fs::create_dir_all(&folder).unwrap();
+        let link = home.path().join("link");
+        std::os::unix::fs::symlink(&folder, &link).unwrap();
+        for inside in [
+            &drive,
+            &folder,
+            &folder.join("gone"),
+            &link,
+            &link.join("gone"),
+        ] {
+            assert!(is_in_icloud_drive(inside, home.path()));
+        }
+        for outside in ["Library", "Library/Mobile Documents 2", "gone"] {
+            assert!(!is_in_icloud_drive(&home.path().join(outside), home.path()));
+        }
+    }
+
+    #[test]
+    fn what_is_inside_the_harvey_directories() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let container = root.join("container");
+        let data = DataDir {
+            dir: container.join("Harvey"),
+            container_root: container.clone(),
+        };
+        let local = LocalDir {
+            dir: root.join("local"),
+        };
+        std::fs::create_dir_all(container.join("Harvey/tmp")).unwrap();
+        let link = root.join("link");
+        std::os::unix::fs::symlink(&container, &link).unwrap();
+        for inside in [
+            container.clone(),
+            container.join("other"),
+            root.join("elsewhere/../container/Harvey"),
+            link.clone(),
+            link.join("Harvey/tmp"),
+            link.join("missing/folder"),
+        ] {
+            assert!(data.contains(&inside), "{inside:?}");
+            assert!(!local.contains(&inside), "{inside:?}");
+        }
+        for outside in [root.clone(), root.join("container2"), local.dir.clone()] {
+            assert!(!data.contains(&outside), "{outside:?}");
+        }
+        assert!(local.contains(&root.join("local/x")));
     }
 
     #[test]

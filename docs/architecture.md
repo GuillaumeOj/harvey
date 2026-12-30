@@ -58,7 +58,9 @@ none of it. Other crates forward the feature to their workspace dependencies.
 builds it on `macos-15` (Swift 6.1).
 
 `unsafe_code` is `deny` workspace-wide; FFI crates opt out with a crate-level `#![allow(unsafe_code)]` and a reason,
-`harvey-backup` only in its Keychain module, whose real calls are checked by hand ([`keychain-check.md`](keychain-check.md)).
+`harvey-backup` only in its Keychain module, whose real calls are checked by hand ([`keychain-check.md`](keychain-check.md)),
+and call by call where it asks the file system or Foundation something (`sys.rs`, `destination/macos`). The tests of
+`destination/macos` that coordinate files need the system's `filecoordinationd`, which an agent sandbox hides.
 
 ## Commands
 
@@ -92,7 +94,7 @@ and `harvey-ffi` are thin adapters over it.
 | `identifiers` | SIREN, SIRET and VAT number rules, shared by the firm profile and companies | #55 |
 | `linked_data` | `LINKED_DATA`: the foreign keys that refuse a person's or company's hard delete | #54 |
 | `contacts`, `reference`, `matters`, `numbering`, `richtext`, `notes`, `files`, `time` | domain services | SPEC §3.1–§3.8 |
-| `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups | #62 |
+| `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups; `BackupRunner`: backups to the chosen folder, when they are due, their status and list | #62, #63 |
 | `billing`, `calendar`, `dashboard`, `search`, `settings`, `mcp_policy` | domain services | SPEC §3.10–§3.15, §4 |
 
 A domain module is empty until its feature issue. `time` is time tracking; the clock is `harvey_db::time`,
@@ -315,19 +317,21 @@ capability file, regenerate the bindings.
    process logs `another instance holds the app lock` and exits with code 0 before any window exists. The lock is
    held by the managed `Startup` for the life of the process, even when startup fails.
 4. `setup` manages `Startup`, spawns `boot` on the Tauri async runtime and creates the main window at once.
-5. `boot`: build the settings service and the `BackupService` over it (the login keychain under
+5. `boot`: build the settings service and the `BackupService` over it (`startup::Platform`: the login keychain under
    `com.harvey[.dev].backup-key`, the in-memory store with `fake-platform`; building it reads nothing, so no prompt
    appears at launch), empty `<data dir>/tmp/` (what a crash left of a backup; a failure is logged by kind and does not
    stop startup), `Db::open` in the App role, `migrate::run` (`NoopHooks` until #35; no snapshot until #64), then the
-   change feed. The result is stored in `Startup`: `AppState` (the `Db`, the `SystemClock`, the feed; `ctx()` acts as
-   `Actor::app()`), or an `AppError` logged by kind only (`AppError::from_startup`: a newer `user_version` is
-   `schema_mismatch`, a failed run or snapshot `migration_failed`, an unusable directory `storage`). A panic is stored
-   as `internal`.
+   change feed, then the `BackupRunner`, which reads `backup-log.json` and starts nothing. The result is stored in
+   `Startup`: `AppState` (the `Db`, the `SystemClock`, the feed; `ctx()` acts as `Actor::app()`), or an `AppError`
+   logged by kind only (`AppError::from_startup`: a newer `user_version` is `schema_mismatch`, a failed run or snapshot
+   `migration_failed`, an unusable directory `storage`). A panic is stored as `internal`.
 
 Commands reach the services through `Startup::services().await?`, which waits for the result: no command reads a
 half-initialised state. `app_ready` returns the same result to the UI, which shows a loading state until then.
 
-After a successful boot, the same task registers Harvey as a login item, once per Mac (below). Nothing waits for it.
+After a successful boot, the same task registers the backup's on-quit hook, starts the backup loop
+([Backups](#backups-to-the-users-folder)), and registers Harvey as a login item, once per Mac (below). Nothing waits for
+them.
 
 ### Login item
 
@@ -369,16 +373,42 @@ editors (2 s at most), then the on-quit hooks run, then the process ends. The en
   backup short. Harvey never cancels a logout.
 - **On-quit hooks** (`src/on_quit.rs`): `app.state::<OnQuitHooks>().register(name, timeout, hook)`. They run in
   registration order, 10 s for all of them together; a timeout or a panic is logged by name and the next one runs. The
-  module doc has the rules for a hook, above all: leave nothing half-written if the process ends. None is registered
-  yet; #63 adds the backup.
+  module doc has the rules for a hook, above all: leave nothing half-written if the process ends. One is
+  registered: `backup`, 8 s (#63).
 - What needs a real Mac is in the [manual checklist](manual-checklist.md).
 
 ### Recovery key commands
 
 `src/commands/backup.rs`, settings window only (#62): `backup_recovery_key_export(display | file)` and
 `backup_recovery_key_confirm_saved`, thin adapters over `BackupService`. In `file` mode, `src/save_panel.rs` shows an
-`NSSavePanel` sheet from Rust (behind the `SavePanel` trait, faked in tests), one at a time, then writes the file 0600
-through a temp file of the chosen folder and a rename. The path never reaches the webview or a log.
+`NSSavePanel` sheet from Rust (behind the `SavePanel` trait, faked in tests), one native panel at a time, then writes
+the file 0600 through a temp file of the chosen folder and a rename. The path never reaches the webview or a log.
+
+### Backups to the user's folder
+
+What a backup is, when one is due and what is skipped is `BackupRunner`'s (`harvey-core::backup`, #63); the destination
+folder is `harvey-backup::destination`'s. `harvey-app` only connects them:
+
+- **Commands** (`src/commands/backup_folder.rs`, settings window only): `backup_status`, `backup_now`, `backup_list`,
+  `backup_pick_folder`. An attempt that failed is a result of `backup_now`; an error means that nothing was attempted.
+- **Folder panel** (`src/folder_panel.rs`): an `NSOpenPanel` sheet behind the `FolderPanel` trait, faked in tests. It
+  opens in the current folder if it answers, else in iCloud Drive. It shares its slot with the save panel
+  (`src/native_panel.rs`): a second one is `conflict { backup.save_panel_open }`. The path goes from the panel to the
+  runner, never to the webview or a log.
+- **Loop** (`src/backup_schedule.rs`): 30 s after a successful boot, then every 60 s, it asks `run_due`. Short steps,
+  because a timer does not count the time that the Mac sleeps. An interval that cannot be read (a damaged database, an
+  invalid value) counts as the default 4 h, with a warning. Other errors (maintenance, settings unreadable) are logged
+  by kind, a panic stays in its task, and the loop goes on.
+- **On quit**: the hook waits for the running attempt, then backs up what changed since, within its 8 s. Past them the
+  process ends under the write, which leaves at worst a hidden `.Harvey-<uuid>.partial` that the next backup deletes.
+- **Event**: `backup-finished` (`BackupFinished { outcome }`) to every window after every attempt, skipped ones included.
+- **Log**: trigger, outcome and duration. No path, folder name or file name.
+
+**Known limit: a write has no timeout.** Coordination gives up after 60 s and a status after 5 s, but a network volume that
+stops answering in the middle of a write blocks that attempt until macOS gives up on the volume or Harvey ends. Until then
+`backup_now` is `conflict { backup.in_progress }`, no scheduled backup runs, and `folder_state` is `unreachable`. A second
+writer beside a blocked one would be worse. Quitting does not wait for it: `app.exit(0)` ends in `process::exit` and AppKit
+ends the process itself, and neither shuts the Tokio runtime down.
 
 ### Change detection
 

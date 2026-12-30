@@ -3,12 +3,14 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::sync::Arc;
 
 use harvey_backup::{
-    BackupError, BackupKey, EncryptedBackup, KeySource, Snapshot, VerifiedSnapshot,
+    BackupError, BackupKey, Destination, DestinationError, EncryptedBackup, FakePlatform,
+    KeySource, Snapshot, VerifiedSnapshot,
 };
 use harvey_db::time::FakeClock;
-use harvey_db::{DataDir, Db, MIGRATIONS};
+use harvey_db::{DataDir, Db, LocalDir, MIGRATIONS};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, Executor, SqliteConnection};
 use tempfile::TempDir;
@@ -95,6 +97,11 @@ impl Fixture {
             Vec::new()
         }
     }
+}
+
+pub fn destination(fx: &Fixture, folder: &Path) -> Result<Destination, DestinationError> {
+    let local = LocalDir::from_path(fx.root.path().join("local")).unwrap();
+    Destination::choose(folder, &fx.dir, &local, Arc::new(FakePlatform::new()))
 }
 
 pub fn clock() -> FakeClock {

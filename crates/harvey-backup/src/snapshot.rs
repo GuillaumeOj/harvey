@@ -11,6 +11,7 @@ use std::time::Duration;
 use harvey_db::connect::{snapshot_options, user_version};
 use harvey_db::time::{Clock, UtcInstant};
 use harvey_db::{DataDir, DbError};
+use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, SqliteConnection};
 
 use crate::archive::MAX_ENTRY_SIZE;
@@ -22,7 +23,8 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const CANCEL_CHECK_STEPS: i32 = 10_000;
 
 /// The live database's own `integrity_check`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum LiveDb {
     Ok,
     /// The live database is damaged, but this copy of it is sound: maybe the best one left.

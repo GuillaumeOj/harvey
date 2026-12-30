@@ -2,13 +2,17 @@
 
 #![allow(dead_code)]
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use harvey_core::backup::{BackupService, FakeKeyStore, KeyStore, KeyStoreError};
+use harvey_core::backup::{
+    BackupOutcome, BackupRunner, BackupService, DestinationPlatform, FakeKeyStore, KeyStore,
+    KeyStoreError,
+};
 use harvey_core::migrate::testing::migrated_to;
 use harvey_core::settings::{DeviceStore, REGISTRY, SettingsService};
 use harvey_core::{Actor, CoreError, Db, FakeClock, UtcInstant};
-use harvey_db::{DataDir, MIGRATIONS};
+use harvey_db::{DataDir, LocalDir, MIGRATIONS};
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
@@ -59,6 +63,7 @@ pub struct Fixture {
     pub keys: Arc<FakeKeyStore>,
     pub device: Arc<Device>,
     pub clock: FakeClock,
+    pub settings: Arc<SettingsService>,
     pub svc: BackupService,
 }
 
@@ -85,11 +90,11 @@ impl Fixture {
             ..Device::default()
         });
         let clock = FakeClock::new(T0);
-        let settings = SettingsService::new(&REGISTRY, Arc::clone(&device) as _);
+        let settings = Arc::new(SettingsService::new(&REGISTRY, Arc::clone(&device) as _));
         let svc = BackupService::new(
             dir.clone(),
             store,
-            Arc::new(settings),
+            Arc::clone(&settings),
             Arc::new(clock.clone()),
             "0.1.0",
         );
@@ -99,6 +104,7 @@ impl Fixture {
             keys,
             device,
             clock,
+            settings,
             svc,
         }
     }
@@ -107,6 +113,23 @@ impl Fixture {
         migrated_to(self.dir.clone(), version, MIGRATIONS)
             .await
             .unwrap()
+    }
+
+    /// The runner that the app would start now.
+    pub fn runner(
+        &self,
+        platform: Arc<dyn DestinationPlatform>,
+        on_finished: impl Fn(BackupOutcome) + Send + Sync + 'static,
+    ) -> BackupRunner {
+        let local = LocalDir::from_path(self.root.path().join("local")).unwrap();
+        BackupRunner::new(self.svc.clone(), platform, local, on_finished)
+    }
+
+    /// A new folder of the user's, next to the data directory.
+    pub fn folder(&self, name: &str) -> PathBuf {
+        let folder = self.root.path().join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
     }
 
     pub fn stored(&self, key: &str) -> Value {

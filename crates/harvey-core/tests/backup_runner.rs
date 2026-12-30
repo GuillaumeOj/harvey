@@ -1,0 +1,877 @@
+//! `BackupRunner` (#63) on temp folders: when an attempt runs, what it writes, what it leaves in the log, and what the
+//! screens read. The scheduler's own rules are tested next to it.
+
+mod backup_common;
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use backup_common::{APP, Fixture, T0};
+use harvey_backup::{
+    CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FakePlatform,
+    FolderKind, ResolvedBookmark,
+};
+use harvey_core::backup::{
+    BackupAttempt, BackupDownload, BackupFailure, BackupFile, BackupFolderKind, BackupFolderState,
+    BackupKey, BackupOutcome, BackupRunner, BackupStatus, KeyStoreError, LiveDbIntegrity,
+};
+use harvey_core::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BackupFolder};
+use harvey_core::{Actor, Clock, CoreError, Ctx, UtcInstant};
+use harvey_db::LATEST_SCHEMA_VERSION;
+use jiff::SignedDuration;
+use serde_json::{Value, json};
+use sqlx::sqlite::SqliteConnectOptions;
+use sqlx::{ConnectOptions, Connection};
+
+const OK: BackupOutcome = BackupOutcome::Ok;
+const SKIPPED: BackupOutcome = BackupOutcome::SkippedNoChange;
+const IN_PROGRESS: CoreError = CoreError::Conflict {
+    key: "backup.in_progress",
+};
+
+const fn failed(key: BackupFailure) -> BackupOutcome {
+    BackupOutcome::Failed { key }
+}
+
+const fn refused(key: &'static str) -> CoreError {
+    CoreError::Validation {
+        field: "folder",
+        key,
+    }
+}
+
+/// [`FakePlatform`], with bookmarks that the test holds back and writes that panic.
+#[derive(Debug, Default)]
+struct Platform {
+    fake: FakePlatform,
+    /// The next bookmark waits for it.
+    stuck: Mutex<Option<Receiver<()>>>,
+    panics: Mutex<bool>,
+}
+
+impl DestinationPlatform for Platform {
+    fn coordinate_writing(
+        &self,
+        folder: &Path,
+        limit: Duration,
+        write: CoordinatedWrite<'_>,
+    ) -> Result<(), CoordinationError> {
+        assert!(!*self.panics.lock().unwrap(), "expected by the test");
+        self.fake.coordinate_writing(folder, limit, write)
+    }
+    fn create_bookmark(&self, folder: &Path) -> Option<Vec<u8>> {
+        self.fake.create_bookmark(folder)
+    }
+    fn resolve_bookmark(&self, bookmark: &[u8]) -> Option<ResolvedBookmark> {
+        let stuck = self.stuck.lock().unwrap().take();
+        if let Some(stuck) = stuck {
+            let _ = stuck.recv();
+        }
+        self.fake.resolve_bookmark(bookmark)
+    }
+    fn available_space(&self, folder: &Path) -> Option<u64> {
+        self.fake.available_space(folder)
+    }
+    fn folder_kind(&self, folder: &Path) -> FolderKind {
+        self.fake.folder_kind(folder)
+    }
+    fn icloud_drive(&self) -> Option<PathBuf> {
+        self.fake.icloud_drive()
+    }
+    fn download_state(&self, file: &Path) -> DownloadState {
+        self.fake.download_state(file)
+    }
+}
+
+/// An attempt that waits in the middle of its write, until this is dropped.
+struct Held {
+    task: tokio::task::JoinHandle<Result<BackupOutcome, CoreError>>,
+    open: Sender<()>,
+}
+
+struct App {
+    fx: Fixture,
+    ctx: Ctx,
+    platform: Arc<Platform>,
+    runner: BackupRunner,
+    events: Arc<Mutex<Vec<BackupOutcome>>>,
+    folder: PathBuf,
+}
+
+impl App {
+    /// Started, with no folder.
+    async fn new() -> Self {
+        let fx = Fixture::new();
+        let db = fx.migrated(LATEST_SCHEMA_VERSION).await;
+        let ctx = Ctx::new(Arc::new(db), Arc::new(fx.clock.clone()), APP);
+        let platform = Arc::new(Platform::default());
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let runner = fx.runner(Arc::clone(&platform) as _, {
+            let events = Arc::clone(&events);
+            move |outcome| events.lock().unwrap().push(outcome)
+        });
+        Self {
+            folder: fx.folder("backups"),
+            fx,
+            ctx,
+            platform,
+            runner,
+            events,
+        }
+    }
+
+    async fn with_folder() -> Self {
+        let app = Self::new().await;
+        app.choose(&app.folder).await.unwrap();
+        app
+    }
+
+    async fn choose(&self, folder: &Path) -> Result<(), CoreError> {
+        self.runner.choose_folder(APP, folder).await
+    }
+
+    async fn setting(&self) -> Option<BackupFolder> {
+        let settings = &self.fx.settings;
+        settings.get(&self.ctx, BACKUP_FOLDER).await.unwrap()
+    }
+
+    async fn now(&self) -> BackupOutcome {
+        self.runner.back_up_now(&self.ctx).await.unwrap()
+    }
+
+    async fn quit(&self) -> BackupOutcome {
+        let outcome = self.runner.back_up_on_quit(&self.ctx).await.unwrap();
+        outcome.expect("a folder is set")
+    }
+
+    async fn tick(&self, after: SignedDuration) -> Option<BackupOutcome> {
+        self.fx.clock.advance(after);
+        self.runner.run_due(&self.ctx).await.unwrap()
+    }
+
+    async fn status(&self) -> BackupStatus {
+        self.runner.status(&self.ctx).await.unwrap()
+    }
+
+    async fn list(&self) -> Vec<BackupFile> {
+        self.runner.list(APP).await.unwrap()
+    }
+
+    /// One more row in `change_log`.
+    async fn change(&self) {
+        let hours = self
+            .fx
+            .settings
+            .get(&self.ctx, BACKUP_INTERVAL_HOURS)
+            .await
+            .unwrap();
+        let next = json!(if hours == 4 { 5 } else { 4 });
+        self.fx
+            .settings
+            .update(&self.ctx, "backup.interval_hours", next)
+            .await
+            .unwrap();
+    }
+
+    async fn sql(&self, sql: &'static str) {
+        let options = SqliteConnectOptions::new().filename(self.fx.dir.database());
+        let mut conn = options.connect().await.unwrap();
+        sqlx::query(sql).execute(&mut conn).await.unwrap();
+        conn.close().await.unwrap();
+    }
+
+    fn files(&self) -> Vec<PathBuf> {
+        files(&self.folder)
+    }
+
+    /// `backup-log.json`, its entries.
+    fn log(&self) -> Vec<Value> {
+        let json = fs::read(self.fx.dir.backup_log()).unwrap_or(b"{\"entries\":[]}".into());
+        let log: Value = serde_json::from_slice(&json).unwrap();
+        log["entries"].as_array().unwrap().clone()
+    }
+
+    /// A manual backup that has started to write.
+    async fn held(&self) -> Held {
+        let (is_entered, open) = self.platform.fake.hold_next_write();
+        let (runner, ctx) = (self.runner.clone(), self.ctx.clone());
+        let task = tokio::spawn(async move { runner.back_up_now(&ctx).await });
+        tokio::task::spawn_blocking(move || is_entered.recv().unwrap())
+            .await
+            .unwrap();
+        Held { task, open }
+    }
+}
+
+fn files(folder: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(folder).unwrap();
+    let mut files: Vec<_> = entries.map(|entry| entry.unwrap().path()).collect();
+    files.sort();
+    files
+}
+
+fn hours(hours: i64) -> SignedDuration {
+    SignedDuration::from_hours(hours)
+}
+
+fn plus(at: UtcInstant, duration: SignedDuration) -> UtcInstant {
+    at.checked_add(duration).unwrap()
+}
+
+// ---- One attempt ----
+
+#[tokio::test]
+async fn a_backup_is_written_logged_announced_and_opens_again() {
+    let app = App::with_folder().await;
+    app.change().await;
+    assert_eq!(app.now().await, OK);
+    let [file] = &app.files()[..] else {
+        panic!("one file")
+    };
+    // T0 in Paris.
+    assert!(file.ends_with("Harvey-20260528-222640.harvey-backup"));
+    let input = fs::File::open(file).unwrap();
+    let opened = app.fx.svc.open_backup(APP, input, None).await.unwrap();
+    assert!(opened.manifest().last_change_log_id.is_some());
+    assert_eq!(*app.events.lock().unwrap(), [OK]);
+    let [entry] = &app.log()[..] else {
+        panic!("one entry")
+    };
+    assert_eq!(entry["trigger"], "manual");
+    assert_eq!(entry["outcome"], "ok");
+    assert_eq!(entry["generation"], 0);
+    assert_eq!(entry["live_db"], "ok");
+    assert_eq!(
+        entry["last_change_log_id"],
+        json!(opened.manifest().last_change_log_id)
+    );
+    assert_eq!(entry["file"]["size"], fs::metadata(file).unwrap().len());
+    assert_eq!(entry["file"]["verified"], true);
+    drop(opened);
+    assert_eq!(app.fx.temp_files(), 0);
+}
+
+#[tokio::test]
+async fn an_unchanged_database_is_skipped_except_on_demand() {
+    let app = App::with_folder().await;
+    assert_eq!(app.quit().await, OK);
+    assert_eq!(app.quit().await, SKIPPED);
+    assert_eq!(app.tick(hours(4)).await, Some(SKIPPED));
+    assert_eq!(app.files().len(), 1);
+    assert_eq!(app.now().await, OK);
+    assert_eq!(app.files().len(), 2);
+    app.change().await;
+    app.fx.clock.advance(hours(1));
+    assert_eq!(app.quit().await, OK);
+    assert_eq!(app.quit().await, SKIPPED);
+    assert_eq!(
+        *app.events.lock().unwrap(),
+        [OK, SKIPPED, SKIPPED, OK, OK, SKIPPED]
+    );
+    let triggers: Vec<_> = app.log().iter().map(|e| e["trigger"].clone()).collect();
+    assert_eq!(
+        triggers,
+        ["quit", "quit", "interval", "manual", "quit", "quit"]
+    );
+}
+
+#[tokio::test]
+async fn a_restore_is_a_change_even_with_the_same_last_id() {
+    let app = App::with_folder().await;
+    assert_eq!(app.quit().await, OK);
+    app.sql("UPDATE maintenance SET generation = generation + 1")
+        .await;
+    assert_eq!(app.quit().await, OK);
+    assert_eq!(app.quit().await, SKIPPED);
+}
+
+#[tokio::test]
+async fn another_key_is_a_change() {
+    let app = App::with_folder().await;
+    assert_eq!(app.quit().await, OK);
+    let key = BackupKey::generate().recovery_key_display();
+    let imported = app.fx.svc.import_recovery_key(APP, key.expose()).await;
+    imported.unwrap();
+    assert_eq!(app.quit().await, OK);
+    assert_eq!(app.quit().await, SKIPPED);
+}
+
+#[tokio::test]
+async fn the_last_good_file_must_still_be_there() {
+    let app = App::with_folder().await;
+    assert_eq!(app.quit().await, OK);
+    let file = app.files().remove(0);
+    fs::write(&file, "truncated").unwrap();
+    assert_eq!(app.quit().await, OK);
+    assert_eq!(app.quit().await, SKIPPED);
+    for file in app.files() {
+        fs::remove_file(file).unwrap();
+    }
+    assert_eq!(app.quit().await, OK);
+
+    let other = app.fx.folder("other");
+    app.choose(&other).await.unwrap();
+    assert_eq!(app.quit().await, OK);
+    assert_eq!(files(&other).len(), 1);
+    assert_eq!(app.quit().await, SKIPPED);
+}
+
+#[tokio::test]
+async fn a_failure_does_not_replace_the_last_good_backup() {
+    let app = App::with_folder().await;
+    assert_eq!(app.quit().await, OK);
+    let fake = &app.platform.fake;
+    fake.set_coordination_error(Some(CoordinationError::TimedOut));
+    assert_eq!(app.now().await, failed(BackupFailure::DestinationBusy));
+    fake.set_coordination_error(None);
+    assert_eq!(app.quit().await, SKIPPED);
+}
+
+#[tokio::test]
+async fn failures_have_their_keys() {
+    let app = App::with_folder().await;
+    let fake = &app.platform.fake;
+    fake.set_available_space(Some(1));
+    assert_eq!(app.now().await, failed(BackupFailure::DiskFull));
+    fake.set_available_space(None);
+
+    app.fx.keys.set_failure(Some(KeyStoreError::AccessDenied));
+    assert_eq!(app.now().await, failed(BackupFailure::KeyUnavailable));
+    app.fx.keys.set_failure(None);
+
+    app.sql("UPDATE maintenance SET state = 'restoring'").await;
+    assert_eq!(app.now().await, failed(BackupFailure::SnapshotFailed));
+    app.sql("UPDATE maintenance SET state = 'idle'").await;
+
+    // Never created again.
+    fs::remove_dir(&app.folder).unwrap();
+    assert_eq!(app.now().await, failed(BackupFailure::FolderUnreachable));
+    assert!(!app.folder.exists());
+    fs::create_dir(&app.folder).unwrap();
+
+    fs::set_permissions(&app.folder, fs::Permissions::from_mode(0o500)).unwrap();
+    // Root may write anywhere.
+    if fs::write(app.folder.join("probe"), "").is_err() {
+        assert_eq!(app.now().await, failed(BackupFailure::FolderNotWritable));
+        assert_eq!(
+            app.status().await.folder_state,
+            BackupFolderState::Unreachable
+        );
+    }
+    fs::set_permissions(&app.folder, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(app.fx.temp_files(), 0);
+    assert_eq!(app.now().await, OK);
+}
+
+#[tokio::test]
+async fn a_corrupt_database_is_reported() {
+    let app = App::with_folder().await;
+    assert_eq!(
+        app.status().await.live_db_integrity,
+        LiveDbIntegrity::Unknown
+    );
+    assert_eq!(app.now().await, OK);
+    assert_eq!(app.status().await.live_db_integrity, LiveDbIntegrity::Ok);
+    // A failure that did not get to the check says nothing.
+    app.fx.keys.set_failure(Some(KeyStoreError::Locked));
+    app.now().await;
+    app.fx.keys.set_failure(None);
+    assert_eq!(app.status().await.live_db_integrity, LiveDbIntegrity::Ok);
+
+    // Only the snapshot opens the file by its path: the pools keep the sound one, with its WAL.
+    let database = app.fx.dir.database();
+    let sound = app.fx.folder("sound");
+    let parts = files(app.fx.dir.dir())
+        .into_iter()
+        .map(|part| (sound.join(part.file_name().unwrap()), part))
+        .filter(|(_, part)| part.to_str().unwrap().contains("harvey.sqlite"))
+        .collect::<Vec<_>>();
+    for (aside, part) in &parts {
+        fs::rename(part, aside).unwrap();
+    }
+    fs::write(&database, [0x42; 8192]).unwrap();
+    assert_eq!(app.now().await, failed(BackupFailure::IntegrityFailed));
+    assert_eq!(
+        app.status().await.live_db_integrity,
+        LiveDbIntegrity::Failed
+    );
+    for (aside, part) in &parts {
+        fs::rename(aside, part).unwrap();
+    }
+    app.sql("UPDATE maintenance SET generation = generation + 1")
+        .await;
+    assert_eq!(
+        app.status().await.live_db_integrity,
+        LiveDbIntegrity::Unknown
+    );
+}
+
+#[tokio::test]
+async fn a_panic_ends_the_attempt() {
+    let app = App::with_folder().await;
+    *app.platform.panics.lock().unwrap() = true;
+    assert_eq!(app.now().await, failed(BackupFailure::Unexpected));
+    assert_eq!(app.log()[0]["outcome"], "failed:backup.failed");
+    *app.platform.panics.lock().unwrap() = false;
+    assert_eq!(app.now().await, OK);
+}
+
+// ---- One at a time ----
+
+#[tokio::test]
+async fn a_second_backup_is_refused_and_a_scheduled_one_dropped() {
+    let app = App::with_folder().await;
+    let held = app.held().await;
+    assert!(app.status().await.in_progress);
+    let second = app.runner.back_up_now(&app.ctx).await;
+    assert_eq!(second, Err(IN_PROGRESS));
+    assert_eq!(app.tick(hours(5)).await, None);
+    drop(held.open);
+    assert_eq!(held.task.await.unwrap(), Ok(OK));
+    assert!(!app.status().await.in_progress);
+    assert_eq!(app.log().len(), 1);
+}
+
+#[tokio::test]
+async fn an_attempt_outlives_its_caller_and_quit_waits_for_it() {
+    for changed in [false, true] {
+        let app = App::with_folder().await;
+        let held = app.held().await;
+        held.task.abort();
+        assert!(held.task.await.unwrap_err().is_cancelled());
+        assert!(app.status().await.in_progress);
+        if changed {
+            app.change().await;
+        }
+
+        let mut quit = std::pin::pin!(app.runner.back_up_on_quit(&app.ctx));
+        // Polled once: it is in the queue, and nothing has ended.
+        let waiting = tokio::select! {
+            biased;
+            _ = &mut quit => false,
+            () = std::future::ready(()) => true,
+        };
+        assert!(waiting);
+        assert!(app.events.lock().unwrap().is_empty());
+        drop(held.open);
+        let want = if changed { OK } else { SKIPPED };
+        assert_eq!(quit.await, Ok(Some(want)));
+        assert_eq!(*app.events.lock().unwrap(), [OK, want]);
+        assert_eq!(app.files().len(), 1 + usize::from(changed));
+    }
+}
+
+#[tokio::test]
+async fn a_quit_that_gives_up_waiting_starts_nothing() {
+    let app = App::with_folder().await;
+    let held = app.held().await;
+    let gave_up = tokio::time::timeout(Duration::ZERO, app.runner.back_up_on_quit(&app.ctx)).await;
+    assert!(gave_up.is_err());
+    drop(held.open);
+    assert_eq!(held.task.await.unwrap(), Ok(OK));
+    assert_eq!(app.now().await, OK);
+    assert_eq!(app.log().len(), 2);
+}
+
+#[tokio::test]
+async fn an_attempt_cut_off_by_the_end_of_the_app_was_interrupted() {
+    let app = App::with_folder().await;
+    let held = app.held().await;
+    // What the next launch reads.
+    let next = app.fx.runner(Arc::clone(&app.platform) as _, |_| {});
+    let status = next.status(&app.ctx).await.unwrap();
+    assert_eq!(
+        status.last_attempt,
+        Some(BackupAttempt {
+            at: T0,
+            outcome: failed(BackupFailure::Interrupted),
+        })
+    );
+    assert!(!status.in_progress);
+    assert_eq!(status.last_success_at, None);
+    drop(held.open);
+    held.task.await.unwrap().unwrap();
+}
+
+// ---- When it is due ----
+
+#[tokio::test]
+async fn the_launch_backup_then_the_interval() {
+    let app = App::with_folder().await;
+    let delay = SignedDuration::from_secs(30);
+    assert_eq!(app.status().await.next_scheduled_at, Some(plus(T0, delay)));
+    assert_eq!(app.tick(SignedDuration::ZERO).await, None);
+    assert_eq!(app.tick(delay).await, Some(OK));
+    let ended = app.fx.clock.now();
+    let status = app.status().await;
+    assert_eq!(status.next_scheduled_at, Some(plus(ended, hours(4))));
+    // A new interval counts at once.
+    app.change().await;
+    let status = app.status().await;
+    assert_eq!(status.next_scheduled_at, Some(plus(ended, hours(5))));
+    assert_eq!(app.tick(hours(4)).await, None);
+    assert_eq!(app.tick(hours(1)).await, Some(OK));
+    let triggers: Vec<_> = app.log().iter().map(|e| e["trigger"].clone()).collect();
+    assert_eq!(triggers, ["launch", "interval"]);
+
+    // The next launch is soon after: the log says that a backup is recent.
+    let next = app.fx.runner(Arc::clone(&app.platform) as _, |_| {});
+    app.fx.clock.advance(delay);
+    assert_eq!(next.run_due(&app.ctx).await, Ok(None));
+}
+
+#[tokio::test]
+async fn without_a_folder_nothing_runs() {
+    let app = App::new().await;
+    assert_eq!(app.tick(hours(5)).await, None);
+    let refusal = refused("backup.folder_not_set");
+    assert_eq!(app.runner.back_up_now(&app.ctx).await, Err(refusal));
+    assert_eq!(app.runner.back_up_on_quit(&app.ctx).await, Ok(None));
+    assert_eq!(app.list().await, []);
+    assert!(app.log().is_empty());
+    assert!(app.events.lock().unwrap().is_empty());
+    assert_eq!(
+        serde_json::to_value(app.status().await).unwrap(),
+        json!({
+            "folder_configured": false,
+            "folder_state": "not_set",
+            "folder": null,
+            "in_progress": false,
+            "last_success_at": null,
+            "last_attempt": null,
+            "next_scheduled_at": null,
+            "encrypted": true,
+            "live_db_integrity": "unknown",
+            "recovery_key_saved_at": null,
+        })
+    );
+}
+
+/// The warnings of this thread until the guard is dropped.
+fn warnings() -> (Arc<Mutex<Vec<u8>>>, tracing::subscriber::DefaultGuard) {
+    #[derive(Clone)]
+    struct Sink(Arc<Mutex<Vec<u8>>>);
+    impl std::io::Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    // A test running beside this one, without a subscriber, would else leave a log statement disabled.
+    let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
+    let bytes = Arc::new(Mutex::new(Vec::new()));
+    let sink = Sink(Arc::clone(&bytes));
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::WARN)
+        .with_ansi(false)
+        .with_writer(move || sink.clone())
+        .finish();
+    (bytes, tracing::subscriber::set_default(subscriber))
+}
+
+fn fallbacks(log: &Mutex<Vec<u8>>) -> usize {
+    let log = String::from_utf8(log.lock().unwrap().clone()).unwrap();
+    log.matches("backup interval unreadable; using default")
+        .count()
+}
+
+/// A settings table that cannot be read is a real `Internal`, as a damaged database is.
+#[tokio::test]
+async fn an_unreadable_interval_counts_as_the_default_and_warns_once() {
+    let app = App::with_folder().await;
+    let (log, _guard) = warnings();
+    app.sql("ALTER TABLE settings RENAME TO damaged").await;
+    let unreadable = app.fx.settings.get(&app.ctx, BACKUP_INTERVAL_HOURS).await;
+    assert_eq!(unreadable, Err(CoreError::Internal));
+
+    assert_eq!(app.tick(SignedDuration::from_secs(30)).await, Some(OK));
+    assert_eq!(app.tick(hours(3)).await, None);
+    // Nothing changed since the launch backup.
+    let unchanged = Some(BackupOutcome::SkippedNoChange);
+    assert_eq!(app.tick(hours(1)).await, unchanged);
+    let triggers: Vec<_> = app.log().iter().map(|e| e["trigger"].clone()).collect();
+    assert_eq!(triggers, ["launch", "interval"]);
+    assert_eq!(fallbacks(&log), 1);
+
+    // It works, then fails again: a second warning.
+    app.sql("ALTER TABLE damaged RENAME TO settings").await;
+    assert_eq!(app.tick(hours(1)).await, None);
+    app.sql("ALTER TABLE settings RENAME TO damaged").await;
+    assert_eq!(app.tick(hours(1)).await, None);
+    assert_eq!(app.tick(hours(1)).await, None);
+    assert_eq!(fallbacks(&log), 2);
+}
+
+#[tokio::test]
+async fn an_invalid_stored_interval_counts_as_the_default() {
+    let app = App::with_folder().await;
+    app.change().await;
+    app.sql("UPDATE settings SET value_json = '0' WHERE key = 'backup.interval_hours'")
+        .await;
+    assert_eq!(app.tick(SignedDuration::from_secs(30)).await, Some(OK));
+    assert_eq!(app.tick(hours(3)).await, None);
+    // Nothing changed since the launch backup.
+    let unchanged = Some(BackupOutcome::SkippedNoChange);
+    assert_eq!(app.tick(hours(1)).await, unchanged);
+}
+
+#[tokio::test]
+async fn nothing_is_scheduled_during_maintenance() {
+    let app = App::with_folder().await;
+    app.sql("UPDATE maintenance SET state = 'restoring'").await;
+    app.fx.clock.advance(hours(5));
+    let due = app.runner.run_due(&app.ctx).await;
+    assert_eq!(due, Err(CoreError::Maintenance));
+    assert!(app.log().is_empty());
+
+    // The launch backup is still to come.
+    app.sql("UPDATE maintenance SET state = 'idle'").await;
+    assert_eq!(app.tick(SignedDuration::ZERO).await, Some(OK));
+    assert_eq!(app.log()[0]["trigger"], "launch");
+}
+
+// ---- The folder ----
+
+#[tokio::test]
+async fn a_refused_folder_keeps_the_previous_one() {
+    let app = App::with_folder().await;
+    let before = app.setting().await;
+    assert_eq!(before.as_ref().unwrap().path, app.folder);
+    fs::create_dir_all(app.fx.root.path().join("local")).unwrap();
+    for (folder, key) in [
+        (app.fx.dir.dir().to_owned(), "backup.folder_in_container"),
+        (
+            app.fx.root.path().join("local"),
+            "backup.folder_in_container",
+        ),
+        (app.fx.folder(".Trash/old"), "backup.folder_in_trash"),
+        (
+            app.fx.root.path().join("missing"),
+            "backup.folder_not_writable",
+        ),
+    ] {
+        assert_eq!(app.choose(&folder).await, Err(refused(key)));
+        assert_eq!(app.setting().await, before);
+    }
+    let other = app.fx.folder("other");
+    *app.fx.device.refuse.lock().unwrap() = Some("backup.folder");
+    assert_eq!(app.choose(&other).await, Err(CoreError::Storage));
+    assert_eq!(app.setting().await, before);
+}
+
+#[tokio::test]
+async fn the_panel_opens_in_the_current_folder_else_in_icloud_drive() {
+    let app = App::new().await;
+    let panel = || async { app.runner.panel_folder(APP).await.unwrap() };
+    assert_eq!(panel().await, None);
+    let root = app.fx.folder("iCloud");
+    app.platform.fake.set_icloud_drive(&root);
+    assert_eq!(panel().await, Some(root.clone()));
+    // Asking created nothing.
+    assert!(files(&root).is_empty());
+    let subfolder = app.fx.folder("iCloud/Harvey Backups");
+    assert_eq!(panel().await, Some(subfolder.clone()));
+
+    app.choose(&app.folder).await.unwrap();
+    assert_eq!(panel().await, Some(app.folder.clone()));
+    fs::remove_dir(&app.folder).unwrap();
+    assert_eq!(panel().await, Some(subfolder));
+}
+
+#[tokio::test]
+async fn icloud_drive_itself_means_its_subfolder() {
+    let app = App::new().await;
+    let root = app.fx.folder("CloudDocs");
+    app.platform.fake.set_icloud_drive(&root);
+    app.platform.fake.set_folder_kind(FolderKind::ICloudDrive);
+    app.choose(&root).await.unwrap();
+    assert_eq!(
+        app.setting().await.unwrap().path,
+        root.join("Harvey Backups")
+    );
+    let folder = app.status().await.folder.unwrap();
+    assert_eq!(folder.name, "Harvey Backups");
+    assert_eq!(folder.kind, BackupFolderKind::ICloudDrive);
+}
+
+#[tokio::test]
+async fn a_moved_folder_is_followed_and_its_bookmark_refreshed() {
+    let app = App::with_folder().await;
+    let moved = app.fx.root.path().join("renamed");
+    fs::rename(&app.folder, &moved).unwrap();
+    app.platform.fake.set_moved(&app.folder, &moved);
+    assert_eq!(app.status().await.folder.unwrap().name, "renamed");
+    assert_eq!(app.setting().await.unwrap().path, app.folder);
+    assert_eq!(app.now().await, OK);
+    assert_eq!(files(&moved).len(), 1);
+    let setting = app.setting().await.unwrap();
+    assert_eq!(setting.path, moved);
+    assert_eq!(
+        setting.bookmark.unwrap(),
+        moved.to_str().unwrap().as_bytes()
+    );
+
+    // Not written: the backup is made all the same.
+    let again = app.fx.root.path().join("again");
+    fs::rename(&moved, &again).unwrap();
+    app.platform.fake.set_moved(&moved, &again);
+    *app.fx.device.refuse.lock().unwrap() = Some("backup.folder");
+    assert_eq!(app.now().await, OK);
+    assert_eq!(app.setting().await.unwrap().path, moved);
+}
+
+#[tokio::test]
+async fn a_folder_moved_to_the_trash_is_unreachable() {
+    let app = App::with_folder().await;
+    let trashed = app.fx.folder(".Trash").join("backups");
+    fs::rename(&app.folder, &trashed).unwrap();
+    app.platform.fake.set_moved(&app.folder, &trashed);
+    let status = app.status().await;
+    assert_eq!(status.folder_state, BackupFolderState::Unreachable);
+    assert_eq!(status.folder.unwrap().name, "backups");
+    assert_eq!(app.now().await, failed(BackupFailure::FolderUnreachable));
+    let unreachable = refused("backup.folder_unreachable");
+    assert_eq!(app.runner.list(APP).await, Err(unreachable));
+    assert!(files(&trashed).is_empty());
+}
+
+/// On the paused clock: the 5 s pass as soon as nothing else can run.
+#[tokio::test]
+async fn a_folder_that_never_answers_is_unreachable() {
+    let app = App::with_folder().await;
+    // In the cache, and the database is not asked: only the folder is waited for.
+    app.list().await;
+    let (release, stuck) = channel();
+    *app.platform.stuck.lock().unwrap() = Some(stuck);
+    tokio::time::pause();
+    let unreachable = refused("backup.folder_unreachable");
+    assert_eq!(app.runner.list(APP).await, Err(unreachable));
+    // Past what a backup gives a sleeping disk too.
+    tokio::time::advance(Duration::from_secs(30)).await;
+    tokio::time::resume();
+    // Still stuck: the answers come at once, and an attempt does not hang.
+    let status = app.status().await;
+    assert_eq!(status.folder_state, BackupFolderState::Unreachable);
+    let folder = status.folder.unwrap();
+    assert_eq!(folder.name, "backups");
+    assert_eq!(folder.kind, BackupFolderKind::External);
+    assert_eq!(app.now().await, failed(BackupFailure::FolderUnreachable));
+    // Another folder is not held back by the one that is stuck.
+    app.choose(&app.fx.folder("other")).await.unwrap();
+    assert_eq!(app.status().await.folder_state, BackupFolderState::Ok);
+    assert_eq!(app.now().await, OK);
+    drop(release);
+}
+
+// ---- What the screens read ----
+
+#[tokio::test]
+async fn the_status_after_a_backup() {
+    let app = App::with_folder().await;
+    assert_eq!(app.now().await, OK);
+    app.fx.svc.confirm_recovery_key_saved(APP).await.unwrap();
+    app.fx.clock.advance(hours(1));
+    app.fx.keys.set_failure(Some(KeyStoreError::Locked));
+    app.now().await;
+    let later = plus(T0, hours(1));
+    assert_eq!(
+        serde_json::to_value(app.status().await).unwrap(),
+        json!({
+            "folder_configured": true,
+            "folder_state": "ok",
+            "folder": { "name": "backups", "kind": "local" },
+            "in_progress": false,
+            "last_success_at": T0,
+            "last_attempt": {
+                "at": later,
+                "outcome": { "kind": "failed", "key": "backup.key_unavailable" },
+            },
+            "next_scheduled_at": plus(later, hours(4)),
+            "encrypted": true,
+            "live_db_integrity": "ok",
+            "recovery_key_saved_at": T0,
+        })
+    );
+}
+
+#[tokio::test]
+async fn the_list_shows_the_folder_and_what_the_log_knows() {
+    let app = App::with_folder().await;
+    assert_eq!(app.now().await, OK);
+    app.fx.clock.advance(hours(1));
+    assert_eq!(app.now().await, OK);
+    let [first, second] = &app.files()[..] else {
+        panic!("two files")
+    };
+    fs::write(first, "damaged").unwrap();
+    let foreign = "Harvey-20260601-120000.harvey-backup";
+    fs::write(app.folder.join(foreign), "12345").unwrap();
+    fs::write(app.folder.join("notes.txt"), "").unwrap();
+    app.platform
+        .fake
+        .set_download_state(foreign, DownloadState::Evicted);
+
+    let name = |path: &Path| path.file_name().unwrap().to_str().unwrap().to_owned();
+    let list = app.list().await;
+    assert_eq!(
+        list,
+        [
+            BackupFile {
+                id: foreign.to_owned(),
+                // Noon in Paris.
+                created_at: "2026-06-01T10:00:00.000Z".parse().unwrap(),
+                size: 5,
+                verified: false,
+                download: BackupDownload::Evicted,
+            },
+            BackupFile {
+                id: name(second),
+                // To the millisecond, which the name does not have.
+                created_at: plus(T0, hours(1)),
+                size: fs::metadata(second).unwrap().len(),
+                verified: true,
+                download: BackupDownload::Local,
+            },
+            BackupFile {
+                id: name(first),
+                created_at: T0,
+                size: 7,
+                verified: false,
+                download: BackupDownload::Local,
+            },
+        ]
+    );
+    for file in &list {
+        let parsed = BackupFile::parse_id(&file.id).unwrap();
+        assert!(app.folder.join(parsed.file_name()).exists());
+    }
+}
+
+#[tokio::test]
+async fn only_the_app_may_call_the_runner() {
+    let app = App::with_folder().await;
+    let denied = CoreError::PermissionDenied { resource: "backup" };
+    for actor in [Actor::mcp(), Actor::widget()] {
+        let ctx = app.ctx.with_actor(actor);
+        let runner = &app.runner;
+        let errors = [
+            runner.run_due(&ctx).await.err(),
+            runner.back_up_now(&ctx).await.err(),
+            runner.back_up_on_quit(&ctx).await.err(),
+            runner.status(&ctx).await.err(),
+            runner.list(actor).await.err(),
+            runner.panel_folder(actor).await.err(),
+            runner.choose_folder(actor, &app.folder).await.err(),
+        ];
+        assert_eq!(errors, [Some(denied); 7]);
+    }
+    assert!(app.log().is_empty());
+    assert!(app.files().is_empty());
+}

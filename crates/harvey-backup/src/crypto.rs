@@ -10,6 +10,7 @@ use std::path::Path;
 use age::{DecryptError, Decryptor, Encryptor, Identity as _};
 use age_core::format::{FileKey, Stanza};
 use harvey_db::DataDir;
+use harvey_db::time::UtcInstant;
 
 use crate::archive::{self, FORMAT_VERSION, Manifest};
 use crate::error::BackupError;
@@ -29,6 +30,7 @@ pub struct EncryptedBackup {
     size: u64,
     sha256: String,
     key_id: KeyId,
+    created_at: UtcInstant,
     manifest: Manifest,
     live_db: LiveDb,
 }
@@ -53,6 +55,12 @@ impl EncryptedBackup {
     #[must_use]
     pub fn key_id(&self) -> &KeyId {
         &self.key_id
+    }
+
+    /// When the snapshot was made: the backup's date, in its file name too.
+    #[must_use]
+    pub fn created_at(&self) -> UtcInstant {
+        self.created_at
     }
 
     #[must_use]
@@ -93,6 +101,7 @@ impl Snapshot {
             size,
             sha256,
             key_id,
+            created_at: self.created_at,
             manifest,
             live_db: self.live_db,
         })

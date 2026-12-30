@@ -1,6 +1,6 @@
-//! `BackupError` → [`CoreError`]: fixed keys only.
+//! `BackupError` → [`CoreError`] → the failure of an attempt: fixed keys only.
 
-use harvey_backup::{BackupError, DecryptFailure};
+use harvey_backup::{BackupError, BackupFailure, DecryptFailure, DestinationError};
 
 use crate::CoreError;
 
@@ -50,6 +50,42 @@ impl From<BackupError> for CoreError {
                 Self::Internal
             }
         }
+    }
+}
+
+/// Why an attempt failed before it reached the folder: the error of
+/// [`BackupService::snapshot_encrypted`](super::BackupService::snapshot_encrypted). What happens in the folder is
+/// `BackupFailure::from(DestinationError)`.
+pub(super) fn snapshot_failure(e: CoreError) -> BackupFailure {
+    match e {
+        KEY_UNAVAILABLE => BackupFailure::KeyUnavailable,
+        CoreError::Validation { key, .. } => match key {
+            "backup.integrity_failed" => BackupFailure::IntegrityFailed,
+            "backup.too_large" => BackupFailure::TooLarge,
+            // The copy changed on the local disk while it was encrypted.
+            "backup.damaged" => BackupFailure::SnapshotFailed,
+            _ => BackupFailure::Unexpected,
+        },
+        CoreError::Storage | CoreError::Maintenance => BackupFailure::SnapshotFailed,
+        CoreError::NotFound { .. }
+        | CoreError::Conflict { .. }
+        | CoreError::PermissionDenied { .. }
+        | CoreError::CalendarUnavailable
+        | CoreError::SchemaMismatch
+        | CoreError::Internal => BackupFailure::Unexpected,
+    }
+}
+
+/// Why a folder cannot be chosen, or listed.
+pub(super) fn folder_refused(e: DestinationError) -> CoreError {
+    CoreError::Validation {
+        field: "folder",
+        key: match e {
+            DestinationError::FolderInContainer => "backup.folder_in_container",
+            DestinationError::FolderInTrash => "backup.folder_in_trash",
+            // The keys of an attempt.
+            other => BackupFailure::from(other).key(),
+        },
     }
 }
 
@@ -119,6 +155,75 @@ mod tests {
             ),
         ] {
             assert_eq!(CoreError::from(error.clone()), want, "{error:?}");
+        }
+    }
+
+    #[test]
+    fn snapshot_failure_table() {
+        let from_backup = |e: BackupError| snapshot_failure(e.into());
+        for (error, want) in [
+            (BackupError::IntegrityFailed, BackupFailure::IntegrityFailed),
+            (BackupError::TooLarge, BackupFailure::TooLarge),
+            (BackupError::ChecksumMismatch, BackupFailure::SnapshotFailed),
+            (BackupError::KeyMissing, BackupFailure::KeyUnavailable),
+            (BackupError::KeyAccessDenied, BackupFailure::KeyUnavailable),
+            (
+                BackupError::Io(ErrorKind::StorageFull),
+                BackupFailure::SnapshotFailed,
+            ),
+            (
+                BackupError::Database(DbError::Busy),
+                BackupFailure::SnapshotFailed,
+            ),
+            (
+                BackupError::Database(DbError::Maintenance),
+                BackupFailure::SnapshotFailed,
+            ),
+            (sqlite(13), BackupFailure::SnapshotFailed),
+            (sqlite(1), BackupFailure::Unexpected),
+            // Never from a snapshot.
+            (BackupError::UnsupportedFormat, BackupFailure::Unexpected),
+            (BackupError::RecoveryKeyInvalid, BackupFailure::Unexpected),
+            (
+                BackupError::DecryptFailed(DecryptFailure::NoMatchingKey),
+                BackupFailure::Unexpected,
+            ),
+        ] {
+            assert_eq!(from_backup(error.clone()), want, "{error:?}");
+        }
+        for error in [
+            CoreError::NotFound { entity: "backup" },
+            CoreError::Conflict { key: "conflict" },
+            CoreError::PermissionDenied { resource: "backup" },
+            CoreError::CalendarUnavailable,
+            CoreError::Internal,
+        ] {
+            assert_eq!(snapshot_failure(error), BackupFailure::Unexpected);
+        }
+    }
+
+    #[test]
+    fn folder_refusals_have_their_keys() {
+        for (error, key) in [
+            (
+                DestinationError::FolderInContainer,
+                "backup.folder_in_container",
+            ),
+            (DestinationError::FolderInTrash, "backup.folder_in_trash"),
+            (
+                DestinationError::FolderNotWritable,
+                "backup.folder_not_writable",
+            ),
+            (
+                DestinationError::FolderUnreachable,
+                "backup.folder_unreachable",
+            ),
+        ] {
+            let want = CoreError::Validation {
+                field: "folder",
+                key,
+            };
+            assert_eq!(folder_refused(error), want);
         }
     }
 }

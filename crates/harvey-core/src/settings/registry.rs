@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::PathBuf;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -400,6 +401,34 @@ fn validate_table_sorts(sorts: &BTreeMap<String, TableSort>) -> Result<(), CoreE
     }
 }
 
+/// The folder that the user chose for the backups (#63). It never leaves this Mac, and `Debug` hides it (NFR-02).
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
+pub struct BackupFolder {
+    /// Where it was last seen.
+    pub path: PathBuf,
+    /// What finds it again after a rename or a move; `None` when its volume has nothing of the kind.
+    pub bookmark: Option<Vec<u8>>,
+}
+
+/// No path.
+impl fmt::Debug for BackupFolder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BackupFolder").finish_non_exhaustive()
+    }
+}
+
+/// `backup.interval_hours`: from one hour to one week.
+fn validate_backup_interval(hours: &i32) -> Result<(), CoreError> {
+    if (1..=168).contains(hours) {
+        Ok(())
+    } else {
+        Err(CoreError::Validation {
+            field: "backup.interval_hours",
+            key: "settings.invalid_value",
+        })
+    }
+}
+
 settings! {
     registry: REGISTRY, values: SettingsValues;
     ui {
@@ -425,6 +454,10 @@ settings! {
             = "contacts.person_identity_fields_enabled" {
             scope: Shared, default: false,
         },
+        /// Hours between two automatic backups, from 1 to 168 (#63).
+        BACKUP_INTERVAL_HOURS / backup_interval_hours: i32 = "backup.interval_hours" {
+            scope: Shared, default: 4, validate: validate_backup_interval,
+        },
     }
     internal {
         /// The main window's frame (device-local, Rust only).
@@ -442,6 +475,10 @@ settings! {
         /// When the user confirmed that the recovery key of the active backup key is saved. Per Mac, as the key is:
         /// a restored database says nothing about this Mac's key.
         BACKUP_RECOVERY_KEY_SAVED_AT: Option<UtcInstant> = "backup.recovery_key_saved_at" {
+            scope: Device, default: None,
+        },
+        /// The backup folder (#63), per Mac; `None` until the user chooses one. Written by `BackupRunner` only.
+        BACKUP_FOLDER: Option<BackupFolder> = "backup.folder" {
             scope: Device, default: None,
         },
         /// The finished onboarding steps (#46), by step name; a step absent is pending. Written by

@@ -5,6 +5,7 @@ use std::str::FromStr;
 
 use age::secrecy::ExposeSecret;
 use age::x25519;
+use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::error::BackupError;
@@ -36,7 +37,8 @@ impl fmt::Debug for SecretText {
 
 /// Names a key without revealing it: the first 8 bytes of the SHA-256 of its `age1…` recipient, as 16 lower-case hex
 /// characters. It is in clear in the backup's header, and it is the Keychain account.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
 pub struct KeyId(String);
 
 impl KeyId {
@@ -64,6 +66,20 @@ impl FromStr for KeyId {
         let valid =
             s.len() == KEY_ID_LEN && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         valid.then(|| Self(s.to_owned())).ok_or(KeyIdInvalid)
+    }
+}
+
+impl TryFrom<String> for KeyId {
+    type Error = KeyIdInvalid;
+
+    fn try_from(text: String) -> Result<Self, KeyIdInvalid> {
+        text.parse()
+    }
+}
+
+impl From<KeyId> for String {
+    fn from(id: KeyId) -> Self {
+        id.0
     }
 }
 

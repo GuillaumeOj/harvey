@@ -84,26 +84,10 @@ pub async fn ref_delete(startup: State<'_, Startup>, id: Id) -> Result<(), AppEr
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use harvey_core::reference::{RefColor, RefCreate, RefList, RefPatch};
-    use harvey_db::DataDir;
 
     use super::*;
-    use crate::startup::boot;
-
-    async fn state(root: &std::path::Path) -> AppState {
-        let dir = DataDir::from_path(root.join("Harvey")).unwrap();
-        boot(
-            dir,
-            root.join("Local").join("local.json"),
-            std::sync::Arc::new(harvey_core::backup::FakeKeyStore::new()),
-            Duration::from_millis(10),
-            |_| {},
-        )
-        .await
-        .unwrap()
-    }
+    use crate::startup::testing::boot_quietly;
 
     #[test]
     fn main_wrapper_has_the_base_signature() {
@@ -123,7 +107,7 @@ mod tests {
     #[tokio::test]
     async fn every_command_round_trips() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = state(tmp.path()).await;
+        let state = boot_quietly(tmp.path()).await.unwrap();
         let svc = service_of(&state);
 
         let list = svc.list(RefList::NoteType).await.unwrap();
@@ -177,7 +161,7 @@ mod tests {
     #[tokio::test]
     async fn a_rule_error_reaches_app_error_with_its_key() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = state(tmp.path()).await;
+        let state = boot_quietly(tmp.path()).await.unwrap();
         let err = AppError::from(
             service_of(&state)
                 .create(&RefCreate {

@@ -24,29 +24,13 @@ pub async fn mention_resolve(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use harvey_core::Id;
     use harvey_core::contacts::ContactService;
     use harvey_core::richtext::{MAX_RESOLVE_TARGETS, MentionEntity};
-    use harvey_db::DataDir;
     use serde_json::json;
 
     use super::*;
-    use crate::startup::boot;
-
-    async fn state(root: &std::path::Path) -> AppState {
-        let dir = DataDir::from_path(root.join("Harvey")).unwrap();
-        boot(
-            dir,
-            root.join("Local").join("local.json"),
-            std::sync::Arc::new(harvey_core::backup::FakeKeyStore::new()),
-            Duration::from_millis(10),
-            |_| {},
-        )
-        .await
-        .unwrap()
-    }
+    use crate::startup::testing::boot_quietly;
 
     fn target() -> MentionTarget {
         MentionTarget {
@@ -65,7 +49,7 @@ mod tests {
     #[tokio::test]
     async fn an_entity_without_a_source_is_unknown() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = state(tmp.path()).await;
+        let state = boot_quietly(tmp.path()).await.unwrap();
         let got = resolve(&state, &[target(), target()]).await.unwrap();
         assert_eq!(got, vec![Resolution::Unknown, Resolution::Unknown]);
         assert!(resolve(&state, &[]).await.unwrap().is_empty());
@@ -74,7 +58,7 @@ mod tests {
     #[tokio::test]
     async fn persons_resolve_to_their_current_name() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = state(tmp.path()).await;
+        let state = boot_quietly(tmp.path()).await.unwrap();
         let contacts = ContactService::new(state.ctx());
         let create = async |input: serde_json::Value| {
             let input = serde_json::from_value(input).unwrap();
@@ -105,7 +89,7 @@ mod tests {
     #[tokio::test]
     async fn a_company_is_present_then_deleted() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = state(tmp.path()).await;
+        let state = boot_quietly(tmp.path()).await.unwrap();
         let contacts = ContactService::new(state.ctx());
         let input = serde_json::from_value(json!({ "name": "Acme" })).unwrap();
         let id = contacts.company_create(input).await.unwrap().id;
@@ -135,7 +119,7 @@ mod tests {
     #[tokio::test]
     async fn too_many_targets_reach_app_error_with_their_key() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = state(tmp.path()).await;
+        let state = boot_quietly(tmp.path()).await.unwrap();
         let err = resolve(&state, &vec![target(); MAX_RESOLVE_TARGETS + 1])
             .await
             .unwrap_err();
