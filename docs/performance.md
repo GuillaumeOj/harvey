@@ -28,11 +28,14 @@ painted frame), at the middle and at the end of the document, in the real WKWebV
   Power Mode, thermal). `overlapping` counts the samples during which another input arrived before their paint.
 - **Cadence:** one character every **100 ms** (10 per second, a fast typist), for WebDriver keys, the probe and the
   fallback alike. Each character is due 100 ms after the previous one, whatever the command took; a late one is sent at
-  once and the schedule restarts from it. A « send keys » command answers before any frame is painted, so characters
+  once and the schedule restarts from it. Both methods then wait a random 0–16 ms before sending, without moving the
+  schedule: 100 ms is exactly 6 frames at 60 Hz, so without it a whole run could sit at one point of the frame and p95
+  could move by up to a frame between runs. A « send keys » command answers before any frame is painted, so characters
   sent back to back queue faster than the screen refreshes and the queue is counted as latency: in a diagnostic run of
-  2026-12-30 (WKWebView, Mac15,3, 99 insertions per position) paint p95 was 112 ms at the middle and 53 ms at the end
-  with no pause, 40 ms and 43 ms at 100 ms. A non-zero `overlapping` says the cadence was not held by the editor. The
-  programmatic fallback waits for each paint, so its `overlapping` is always 0 and says nothing.
+  2026-12-30 (WKWebView, Mac15,3, 99 insertions per position, without this random wait) paint p95 was 112 ms at the
+  middle and 53 ms at the end with no pause, 40 ms and 43 ms at 100 ms. `overlapping` only means something for
+  `webdriver-keys`, where a non-zero value says the editor did not hold the cadence; the programmatic path awaits each
+  paint, so it is always 0 there.
 - **Flow** (`e2e/specs/editor-latency.e2e.ts`): navigate the main window to the page, enter focus mode by its button,
   wait for the native full-screen transition to settle when one was requested (api-contract §1: the
   `focus_fullscreen_changed` event, or the UI's 2 s refusal rule), then type 200 French characters (accents and `’`

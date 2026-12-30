@@ -23,11 +23,13 @@ const FACTOR = Number(process.env.PERF_BUDGET_FACTOR) || 1;
 const SAMPLES = 200;
 /** Time between two characters: a fast typist. Faster than the screen refreshes, the queue is measured as latency. */
 const CADENCE_MS = 100;
+/** Random wait before each WebDriver key, as `insert` does in the page: 0 to this long. */
+const JITTER_MS = 16;
 /**
- * 200 characters take 20 s per position, much more on a slow runner. The script one stays under WebdriverIO's 120 s
- * request timeout (the programmatic fallback is one script; the plugin's default is 30 s).
+ * 200 characters take 20 s per position, much more on a slow runner. The programmatic fallback is one script (the
+ * plugin's default is 30 s): its timeout stays under WebdriverIO's 120 s request timeout.
  */
-const SCRIPT_TIMEOUT_MS = 110_000;
+const INSERT_TIMEOUT_MS = 110_000;
 const TYPING_TIMEOUT_MS = 150_000;
 /** The native full-screen animation is ~0.5 s; Rust emits the settled event after it. Refused → no event. */
 const SETTLE_TIMEOUT_MS = 5_000;
@@ -90,7 +92,9 @@ async function finish(): Promise<{ report: PositionReport; caret: number }> {
 
 /**
  * Types `text` one character per command on a fixed schedule: each is due CADENCE_MS after the previous one, whatever
- * the command took (it answers before any frame). A late one is sent at once and the schedule restarts from it.
+ * the command took (it answers before any frame). A late one is sent at once and the schedule restarts from it. Each
+ * then waits a random 0 to JITTER_MS, which does not move the schedule: 100 ms is 6 frames at 60 Hz, so without it a
+ * whole run could sit at one point of the frame and shift paint p95 by up to a frame from run to run.
  */
 async function sendKeys(text: string): Promise<void> {
   const box = $(byRole("textbox", "Note longue"));
@@ -100,7 +104,19 @@ async function sendKeys(text: string): Promise<void> {
     if (wait > 0) await sleep(wait);
     else due = performance.now();
     due += CADENCE_MS;
+    await sleep(Math.random() * JITTER_MS);
     await box.addValue(char);
+  }
+}
+
+/** The fallback, in the page: one script for the whole text, so the script timeout is raised for this call only. */
+async function insertProgrammatically(text: string): Promise<void> {
+  const { script } = await browser.getTimeouts();
+  await browser.setTimeout({ script: INSERT_TIMEOUT_MS });
+  try {
+    await browser.execute(async (t, cadence) => window.__harveyLatency?.insert(t, cadence), text, CADENCE_MS);
+  } finally {
+    await browser.setTimeout({ script: script ?? 30_000 });
   }
 }
 
@@ -111,7 +127,7 @@ async function sendKeys(text: string): Promise<void> {
 async function typeAt(position: Position, method: InputMethod): Promise<PositionReport> {
   await startAt(position);
   if (method === "webdriver-keys") await sendKeys(TEXT);
-  else await browser.execute(async (text, cadence) => window.__harveyLatency?.insert(text, cadence), TEXT, CADENCE_MS);
+  else await insertProgrammatically(TEXT);
   return (await finish()).report;
 }
 
@@ -140,7 +156,6 @@ describe("editor latency (50-page note, focus mode)", () => {
   let method: InputMethod = "webdriver-keys";
 
   before(async () => {
-    await browser.setTimeout({ script: SCRIPT_TIMEOUT_MS });
     // Same app origin, allowed by the navigation lock-down; a script navigation needs no W3C « navigate to ».
     await browser.execute((url) => window.location.assign(url), PAGE);
     await browser.waitUntil(
