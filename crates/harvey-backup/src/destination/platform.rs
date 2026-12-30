@@ -1,10 +1,8 @@
 //! What only the system can answer about a backup folder.
 
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use std::{fmt, io};
-
-use crate::sys::rename_exclusive;
 
 /// File coordination, bookmarks, and facts about volumes and iCloud: Foundation on macOS, and `FakePlatform`.
 ///
@@ -13,9 +11,9 @@ use crate::sys::rename_exclusive;
 pub trait DestinationPlatform: Send + Sync + fmt::Debug {
     /// Runs `write` while no other program that coordinates its file access (iCloud's included) uses `folder`.
     ///
-    /// `write` gets the folder's current path, and must do its renames through the [`Renamer`]. `Ok`: it ran exactly
-    /// once, and has returned. `Err`: it did not run and never will. `limit` is for the wait before `write` starts, not
-    /// for `write` itself: past it, the implementation cancels its request and returns [`CoordinationError::TimedOut`].
+    /// `write` gets the folder's current path. `Ok`: it ran exactly once, and has returned. `Err`: it did not run and
+    /// never will. `limit` is for the wait before `write` starts, not for `write` itself: past it, the implementation
+    /// cancels its request and returns [`CoordinationError::TimedOut`].
     ///
     /// Never call it on the main thread: it is refused there.
     fn coordinate_writing(
@@ -45,19 +43,7 @@ pub trait DestinationPlatform: Send + Sync + fmt::Debug {
 }
 
 /// What runs inside [`DestinationPlatform::coordinate_writing`].
-pub type CoordinatedWrite<'a> = &'a mut (dyn FnMut(&Path, &dyn Renamer) + Send);
-
-/// Renames inside a coordinated write, so that the programs that watch the folder follow the file.
-pub trait Renamer {
-    /// Renames `from` to `to`, and never replaces `to`. Without an implementation of its own, it tells nobody.
-    ///
-    /// # Errors
-    ///
-    /// [`io::ErrorKind::AlreadyExists`] when `to` exists; else the failure of the rename.
-    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
-        rename_exclusive(from, to)
-    }
-}
+pub type CoordinatedWrite<'a> = &'a mut (dyn FnMut(&Path) + Send);
 
 /// A bookmark that still leads somewhere. `Debug` hides the path.
 #[derive(Clone, PartialEq, Eq)]

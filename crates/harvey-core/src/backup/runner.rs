@@ -55,7 +55,8 @@ struct Inner {
     service: BackupService,
     platform: Arc<dyn DestinationPlatform>,
     local_dir: LocalDir,
-    probe: FolderProbe,
+    /// With the folder it checks: a check stuck on one folder says nothing about another.
+    probe: Mutex<(PathBuf, FolderProbe)>,
     /// The last read of the interval failed, and the warning is logged.
     interval_unreadable: AtomicBool,
     /// Never held across an `await`, as `scheduler`.
@@ -92,7 +93,7 @@ impl BackupRunner {
             service,
             platform,
             local_dir,
-            probe: FolderProbe::new(),
+            probe: Mutex::default(),
             interval_unreadable: AtomicBool::new(false),
             slot: Arc::new(Semaphore::new(1)),
             on_finished: Box::new(on_finished),
@@ -178,7 +179,7 @@ impl BackupRunner {
         if let Some(folder) = inner.folder().await? {
             let place = inner.place();
             let current = inner
-                .probe
+                .probe_for(&folder)
                 .run(move || {
                     let found = place.resolve(&folder).ok()?;
                     (found.health() == FolderHealth::Ok).then(|| found.path().to_owned())
@@ -292,7 +293,7 @@ impl BackupRunner {
         };
         let place = inner.place();
         let listed = inner
-            .probe
+            .probe_for(&folder)
             .run(move || place.resolve(&folder)?.list())
             .await
             .unwrap_or(Err(DestinationError::FolderUnreachable))
@@ -422,7 +423,7 @@ impl Inner {
     ) -> Result<(Destination, Vec<ListedBackup>), BackupFailure> {
         let place = self.place();
         let (destination, files, moved) = self
-            .probe
+            .probe_for(folder)
             .run_within(limit, {
                 let folder = folder.clone();
                 move || {
@@ -497,7 +498,7 @@ impl Inner {
     async fn look_at(&self, folder: &BackupFolder) -> (BackupFolderState, BackupFolderInfo) {
         let place = self.place();
         let answer = self
-            .probe
+            .probe_for(folder)
             .run({
                 let folder = folder.clone();
                 move || match place.resolve(&folder) {
@@ -560,6 +561,15 @@ impl Inner {
             local_dir: self.local_dir.clone(),
             platform: Arc::clone(&self.platform),
         }
+    }
+
+    /// The probe of `folder`: a new one when the last question was about another folder.
+    fn probe_for(&self, folder: &BackupFolder) -> FolderProbe {
+        let mut current = self.probe.lock().unwrap_or_else(PoisonError::into_inner);
+        if current.0 != folder.path {
+            *current = (folder.path.clone(), FolderProbe::new());
+        }
+        current.1.clone()
     }
 
     fn log(&self) -> MutexGuard<'_, BackupLog> {

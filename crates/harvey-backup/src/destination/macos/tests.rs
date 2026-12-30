@@ -2,21 +2,16 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, mpsc};
 use std::time::Instant;
 use std::{fs, thread};
 
 use block2::RcBlock;
-use objc2::rc::Retained;
-use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
-use objc2::{AnyThread, DefinedClass, define_class, msg_send};
-use objc2_foundation::{
-    NSFileCoordinator, NSFileCoordinatorWritingOptions, NSFilePresenter, NSOperationQueue,
-};
+use objc2_foundation::{NSFileCoordinator, NSFileCoordinatorWritingOptions};
 use tempfile::TempDir;
 
 use super::*;
-use crate::destination::tests::{CONTENT, NAME, entries, write_content};
+use crate::destination::tests::{CONTENT, NAME, SECOND, entries, write_content};
 use crate::destination::write::Step;
 use crate::destination::{Destination, DestinationError};
 use crate::hash::sha256_hex;
@@ -39,9 +34,7 @@ fn coordinate(
     limit: Duration,
     mut write: impl FnMut(&Path) + Send,
 ) -> Result<(), CoordinationError> {
-    off_main(|| {
-        MacPlatform::new().coordinate_writing(folder, limit, &mut |folder, _| write(folder))
-    })
+    off_main(|| MacPlatform::new().coordinate_writing(folder, limit, &mut write))
 }
 
 /// Runs `during` while another program would be writing to `folder`.
@@ -183,69 +176,15 @@ fn a_folder_without_a_url_is_a_failure() {
     }
 }
 
-struct Watch {
-    folder: PathBuf,
-    queue: Retained<NSOperationQueue>,
-    moves: Mutex<mpsc::Sender<[PathBuf; 2]>>,
-}
-
-define_class!(
-    // SAFETY: `NSObject` has no rule for its subclasses, and `Watcher` does not implement `Drop`.
-    #[unsafe(super(NSObject))]
-    #[ivars = Watch]
-    struct Watcher;
-
-    #[allow(unsafe_code, reason = "protocols are unsafe to implement")]
-    // SAFETY: `NSObjectProtocol` has no rule of its own.
-    unsafe impl NSObjectProtocol for Watcher {}
-
-    #[allow(unsafe_code, reason = "protocols are unsafe to implement")]
-    // SAFETY: the signatures are those of the protocol, and the ivars may be used from the threads of `queue`.
-    unsafe impl NSFilePresenter for Watcher {
-        #[unsafe(method_id(presentedItemURL))]
-        fn presented_item_url(&self) -> Option<Retained<NSURL>> {
-            NSURL::from_directory_path(&self.ivars().folder)
-        }
-
-        #[unsafe(method_id(presentedItemOperationQueue))]
-        fn presented_item_operation_queue(&self) -> Retained<NSOperationQueue> {
-            self.ivars().queue.clone()
-        }
-
-        #[unsafe(method(presentedSubitemAtURL:didMoveToURL:))]
-        fn presented_subitem_did_move(&self, from: &NSURL, to: &NSURL) {
-            let paths = [from, to].map(|url| url.to_file_path().unwrap());
-            let _ = self.ivars().moves.lock().unwrap().send(paths);
-        }
-    }
-);
-
 #[test]
-fn a_program_that_watches_the_folder_learns_the_final_name() {
+fn a_taken_name_is_left_alone() {
     let backups = Backups::new();
     fs::write(backups.folder().join(NAME), "older").unwrap();
-    let (moves, moved) = mpsc::channel();
-    let watcher = Watcher::alloc().set_ivars(Watch {
-        folder: real(backups.folder()),
-        queue: NSOperationQueue::new(),
-        moves: Mutex::new(moves),
-    });
-    // SAFETY: the designated initialiser of `NSObject`.
-    #[allow(unsafe_code, reason = "a message to super")]
-    let watcher: Retained<Watcher> = unsafe { msg_send![super(watcher), init] };
-    let presenter = ProtocolObject::from_ref(&*watcher);
-    NSFileCoordinator::addFilePresenter(presenter);
-    let written = backups.write(&|_, _| {});
-    let seen = written.is_ok().then(|| moved.recv_timeout(PATIENT));
-    NSFileCoordinator::removeFilePresenter(presenter);
-
-    // One move only: the first name was taken.
-    let written = written.unwrap();
-    assert_eq!(written, "Harvey-20261202-003045-2.harvey-backup");
-    let [from, to] = seen.unwrap().unwrap();
-    assert!(from.extension().is_some_and(|e| e == "partial"));
-    assert_eq!(to.file_name().unwrap(), written.as_str());
-    assert!(moved.try_recv().is_err());
+    let written = backups.write(&|_, _| {}).unwrap();
+    assert_eq!(written, SECOND);
+    assert_eq!(fs::read(backups.folder().join(NAME)).unwrap(), b"older");
+    assert_eq!(fs::read(backups.folder().join(&written)).unwrap(), CONTENT);
+    assert_eq!(backups.entries(), [SECOND, NAME]);
 }
 
 #[test]

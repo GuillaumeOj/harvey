@@ -3,14 +3,13 @@ use std::sync::Mutex;
 
 use tempfile::TempDir;
 
-use super::fake::PlainRenamer;
 use super::write::Step;
 use super::*;
 use crate::hash::sha256_hex;
 
 pub(super) const CONTENT: &[u8] = b"an encrypted backup";
 pub(super) const NAME: &str = "Harvey-20261202-003045.harvey-backup";
-const SECOND: &str = "Harvey-20261202-003045-2.harvey-backup";
+pub(super) const SECOND: &str = "Harvey-20261202-003045-2.harvey-backup";
 const LEFTOVER: &str = ".Harvey-0190a5c0-0000-7000-8000-00000000000a.partial";
 
 struct Fixture {
@@ -352,7 +351,7 @@ impl DestinationPlatform for Odd {
             }
             Self::MoveTo(to) => {
                 fs::rename(folder, to).unwrap();
-                write(to, &PlainRenamer);
+                write(to);
             }
         }
         Ok(())

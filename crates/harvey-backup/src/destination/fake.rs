@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use super::platform::{
-    CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FolderKind, Renamer,
+    CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FolderKind,
     ResolvedBookmark,
 };
 
@@ -93,11 +93,6 @@ impl fmt::Debug for FakePlatform {
     }
 }
 
-/// Nobody to tell.
-pub(super) struct PlainRenamer;
-
-impl Renamer for PlainRenamer {}
-
 impl DestinationPlatform for FakePlatform {
     fn coordinate_writing(
         &self,
@@ -116,7 +111,7 @@ impl DestinationPlatform for FakePlatform {
         match error {
             Some(error) => Err(error),
             None => {
-                write(folder, &PlainRenamer);
+                write(folder);
                 Ok(())
             }
         }

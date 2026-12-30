@@ -37,7 +37,7 @@ pub use self::macos::MacPlatform;
 use self::name::random_partial_name;
 pub use self::name::{BackupName, BackupNameInvalid};
 pub use self::platform::{
-    CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FolderKind, Renamer,
+    CoordinatedWrite, CoordinationError, DestinationPlatform, DownloadState, FolderKind,
     ResolvedBookmark,
 };
 pub use self::probe::{FolderProbe, PROBE_LIMIT, WAKE_LIMIT};
@@ -307,12 +307,12 @@ impl Destination {
         let mut result = Err(DestinationError::WriteFailed);
         let platform = self.platform.as_ref();
         platform
-            .coordinate_writing(&self.folder, COORDINATION_LIMIT, &mut |folder, renamer| {
+            .coordinate_writing(&self.folder, COORDINATION_LIMIT, &mut |folder| {
                 // Where the folder is now: it may have been moved during the wait.
                 result = if leads_to_trash(folder) {
                     Err(DestinationError::FolderUnreachable)
                 } else {
-                    write::write(folder, source, name, platform, renamer, observer)
+                    write::write(folder, source, name, platform, observer)
                 };
             })
             .map_err(|e| match e {

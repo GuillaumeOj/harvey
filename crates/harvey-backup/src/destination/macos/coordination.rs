@@ -6,15 +6,14 @@ use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::Path;
 use std::ptr::NonNull;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread;
 use std::time::Duration;
-use std::{io, thread};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2_foundation::{NSError, NSFileCoordinator, NSFileCoordinatorWritingOptions, NSURL};
 
-use crate::destination::platform::{CoordinatedWrite, CoordinationError, Renamer};
-use crate::sys::rename_exclusive;
+use crate::destination::platform::{CoordinatedWrite, CoordinationError};
 
 const CANCEL_AGAIN: Duration = Duration::from_millis(100);
 
@@ -41,9 +40,8 @@ pub(super) fn write(
         if !turn.start() {
             return;
         }
-        let renamer = AnnouncedRename(&coordinator);
         // A panic must not unwind through Foundation, which would keep the folder claimed.
-        let run = AssertUnwindSafe(|| (write.borrow_mut())(&folder, &renamer));
+        let run = AssertUnwindSafe(|| (write.borrow_mut())(&folder));
         panic.set(catch_unwind(run).err());
     });
 
@@ -107,22 +105,6 @@ unsafe impl Send for Canceller<'_> {}
 impl Canceller<'_> {
     fn cancel(&self) {
         self.0.cancel();
-    }
-}
-
-struct AnnouncedRename<'a>(&'a NSFileCoordinator);
-
-impl Renamer for AnnouncedRename<'_> {
-    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
-        let urls = NSURL::from_file_path(from).zip(NSURL::from_file_path(to));
-        if let Some((from, to)) = &urls {
-            self.0.itemAtURL_willMoveToURL(from, to);
-        }
-        rename_exclusive(from, to)?;
-        if let Some((from, to)) = &urls {
-            self.0.itemAtURL_didMoveToURL(from, to);
-        }
-        Ok(())
     }
 }
 
