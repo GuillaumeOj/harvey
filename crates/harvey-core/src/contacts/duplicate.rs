@@ -127,10 +127,10 @@ pub(super) fn person_name(first_name: Option<&str>, last_name: &str) -> Vec<Stri
     words
 }
 
-/// The words of a company name without dots (« S.A.S. » is « SAS ») and without the legal forms at both ends, the last
-/// word excepted: a name is never stripped down to nothing.
+/// The words of a company name, a comma or a parenthesis counting as a space, without dots (« S.A.S. » is « SAS ») and
+/// without the legal forms at both ends, the last word excepted: a legal form alone is kept.
 pub(super) fn company_name(name: &str) -> Vec<String> {
-    let mut words = name_words(&name.replace('.', ""));
+    let mut words = name_words(&name.replace('.', "").replace([',', '(', ')'], " "));
     let is_form = |word: &String| LEGAL_FORMS.contains(&word.as_str());
     let (mut start, mut end) = (0, words.len());
     while end - start > 1 && is_form(&words[end - 1]) {
@@ -164,6 +164,7 @@ mod tests {
             assert_ne!(person_name(first, last), want, "{first:?} {last}");
         }
         assert!(person_name(Some(" "), " - ").is_empty());
+        assert_eq!(person_name(None, "Lefèvre, (Jean)"), ["(jean)", "lefevre,"]);
     }
 
     #[test]
@@ -197,6 +198,12 @@ mod tests {
             ("Les Tilleuls", &["les", "tilleuls"]),
             ("Saseurl", &["saseurl"]),
             (" . ", &[]),
+            ("Les Tilleuls, SAS", &["les", "tilleuls"]),
+            ("Les Tilleuls (SAS)", &["les", "tilleuls"]),
+            ("Les Tilleuls(S.A.S.)", &["les", "tilleuls"]),
+            ("(SCI) Les,Tilleuls", &["les", "tilleuls"]),
+            ("Les Tilleuls (Lyon)", &["les", "tilleuls", "lyon"]),
+            (" (,) ", &[]),
         ] {
             assert_eq!(company_name(name), words, "{name}");
         }
