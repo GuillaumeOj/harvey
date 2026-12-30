@@ -533,6 +533,40 @@ export type CivilityPatch =
 /**  Clears it. */
 "none";
 
+/**  The client record of a person or a company, as they show it. `Debug` shows the id only. */
+export type ClientLink = ClientLink_Serialize | ClientLink_Deserialize;
+
+/**  The client record of a person or a company, as they show it. `Debug` shows the id only. */
+export type ClientLink_Deserialize = {
+	/**  The id of the client record. */
+	id: string,
+	/**  Its stage. */
+	stage: ClientStage,
+	/**  The status of that stage. */
+	status: RefTag_Deserialize,
+	/**  When the client record was archived. */
+	archived_at?: string | null,
+};
+
+/**  The client record of a person or a company, as they show it. `Debug` shows the id only. */
+export type ClientLink_Serialize = {
+	/**  The id of the client record. */
+	id: string,
+	/**  Its stage. */
+	stage: ClientStage,
+	/**  The status of that stage. */
+	status: RefTag_Serialize,
+	/**  When the client record was archived. */
+	archived_at: string | null,
+};
+
+/**  Where a client record stands. */
+export type ClientStage = 
+/**  Not a client yet. */
+"prospect" | 
+/**  A client, converted or created as one. */
+"client";
+
 /**
  *  A company with its contact points, by position, and its affiliations. `Debug` shows the id only.
  * 
@@ -733,6 +767,8 @@ export type Company_Deserialize = {
 	contact_points: ContactPoint_Deserialize[],
 	/**  The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them. */
 	affiliations: Affiliation_Deserialize[],
+	/**  The client or prospect record of the company, archived or not. Its changes do not move `updated_at`. */
+	client?: ClientLink_Deserialize | null,
 	archived_at?: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -762,6 +798,8 @@ export type Company_Serialize = {
 	contact_points: ContactPoint_Serialize[],
 	/**  The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them. */
 	affiliations: Affiliation_Serialize[],
+	/**  The client or prospect record of the company, archived or not. Its changes do not move `updated_at`. */
+	client: ClientLink_Serialize | null,
 	archived_at: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -1474,6 +1512,8 @@ export type Person_Deserialize = {
 	contact_points: ContactPoint_Deserialize[],
 	/**  The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them. */
 	affiliations: Affiliation_Deserialize[],
+	/**  The client or prospect record of the person, archived or not. Its changes do not move `updated_at`. */
+	client?: ClientLink_Deserialize | null,
 	archived_at?: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -1495,6 +1535,8 @@ export type Person_Serialize = {
 	contact_points: ContactPoint_Serialize[],
 	/**  The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them. */
 	affiliations: Affiliation_Serialize[],
+	/**  The client or prospect record of the person, archived or not. Its changes do not move `updated_at`. */
+	client: ClientLink_Serialize | null,
 	archived_at: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -1703,6 +1745,37 @@ export type RefSemantic =
 "partial" | 
 /**  Received (provision). */
 "received";
+
+/**  A reference-list value as a record that uses it shows it, active or not. `Debug` names the id only. */
+export type RefTag = RefTag_Serialize | RefTag_Deserialize;
+
+/**  A reference-list value as a record that uses it shows it, active or not. `Debug` names the id only. */
+export type RefTag_Deserialize = {
+	/**  The id of the value. */
+	id: string,
+	/**  Its label. */
+	label: string,
+	/**  The colour of its badge. */
+	color: RefColor,
+	/**  Set exactly on the values of a status list. */
+	semantic?: RefSemantic | null,
+	/**  Whether it is still offered for other records. */
+	active: boolean,
+};
+
+/**  A reference-list value as a record that uses it shows it, active or not. `Debug` names the id only. */
+export type RefTag_Serialize = {
+	/**  The id of the value. */
+	id: string,
+	/**  Its label. */
+	label: string,
+	/**  The colour of its badge. */
+	color: RefColor,
+	/**  Set exactly on the values of a status list. */
+	semantic: RefSemantic | null,
+	/**  Whether it is still offered for other records. */
+	active: boolean,
+};
 
 /**  One value of a reference list, as the app shows it. `Debug` names the id only: the label is user content. */
 export type RefValue = RefValue_Serialize | RefValue_Deserialize;

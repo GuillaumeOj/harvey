@@ -15,7 +15,8 @@ pub enum Owner {
 
 impl Owner {
     /// The two foreign-key values: `(person_id, company_id)`.
-    pub(super) const fn ids(self) -> (Option<Id>, Option<Id>) {
+    #[must_use]
+    pub const fn ids(self) -> (Option<Id>, Option<Id>) {
         match self {
             Self::Person(id) => (Some(id), None),
             Self::Company(id) => (None, Some(id)),

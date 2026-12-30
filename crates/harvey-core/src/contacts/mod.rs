@@ -1,7 +1,8 @@
-//! Persons, companies and their contact points (SPEC §3.1, #54).
+//! Persons, companies, their contact points, and which of them are prospects or clients (SPEC §3.1, #54).
 //!
 //! - [`ContactService`]: `service` has its person part, `company_service` its company part, `affiliation_service` the
-//!   links between the two (#56).
+//!   links between the two (#56), `client_service` its client part (#57).
+//! - [`billing_profile`]: what an invoice of a client uses.
 //! - [`LAST_ACTIVITY_SOURCES`]: what the last activity of a client or prospect is read from.
 //! - [`PersonMentionSource`], [`CompanyMentionSource`]: the current label of a mentioned person or company.
 //! - `points`: the contact-point rules, written on an owner so that both use them; `shared`: the rest they share.
@@ -12,6 +13,10 @@
 mod affiliation;
 mod affiliation_service;
 mod affiliation_types;
+mod client;
+mod client_billing;
+mod client_service;
+mod client_types;
 mod company;
 mod company_service;
 mod company_types;
@@ -25,6 +30,11 @@ mod types;
 
 pub use affiliation_types::{
     Affiliation, AffiliationCreate, AffiliationParty, AffiliationPatch, AffiliationRole,
+};
+pub use client_billing::billing_profile;
+pub use client_types::{
+    BillingAddress, Client, ClientBilling, ClientContact, ClientCreate, ClientLink,
+    ClientListFilter, ClientPage, ClientPatch, ClientRow, ClientSort, ClientStage, ContactKind,
 };
 pub use company_types::{
     Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch, CompanyRow, CompanySort,
@@ -41,6 +51,8 @@ pub use types::{
 pub const PERSON: &str = "person";
 /// The `change_log.entity` of a company.
 pub const COMPANY: &str = "company";
+/// The `change_log.entity` of a client or prospect.
+pub const CLIENT: &str = "client";
 /// The `change_log.entity` of a contact point.
 pub const CONTACT_POINT: &str = "contact_point";
 /// The `change_log.entity` of an affiliation.

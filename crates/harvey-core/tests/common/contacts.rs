@@ -1,4 +1,5 @@
-//! What the person tests (`contacts.rs`) and the company tests (`companies.rs`) share: the database, the audit rows, the
+//! What the person tests (`contacts.rs`), the company tests (`companies.rs`) and the client tests (`client_service.rs`)
+//! share: the database, the audit rows, the
 //! contact points.
 
 use ContactPointKind::Address;
@@ -13,7 +14,8 @@ use super::migrated_with;
 
 const HOLDER_SQL: &str = "CREATE TABLE holder (id TEXT NOT NULL PRIMARY KEY, \
     person_id TEXT NULL REFERENCES person (id) ON DELETE RESTRICT, \
-    company_id TEXT NULL REFERENCES company (id) ON DELETE RESTRICT) STRICT;";
+    company_id TEXT NULL REFERENCES company (id) ON DELETE RESTRICT, \
+    client_id TEXT NULL REFERENCES client (id) ON DELETE RESTRICT) STRICT;";
 
 static LINKS: &[LinkedData] = &[
     LinkedData {
@@ -26,6 +28,11 @@ static LINKS: &[LinkedData] = &[
         table: "holder",
         column: "company_id",
     },
+    LinkedData {
+        target: "client",
+        table: "holder",
+        column: "client_id",
+    },
 ];
 
 pub struct Fixture {
@@ -36,7 +43,7 @@ pub struct Fixture {
 }
 
 impl Fixture {
-    /// The latest schema plus `holder`, whose two columns are registered as linked data.
+    /// The latest schema plus `holder`, whose three columns are registered as linked data.
     pub async fn new() -> Self {
         let (tmp, clock, ctx) = migrated_with("holder", HOLDER_SQL).await;
         let svc = ContactService::with_links(ctx.clone(), LINKS);
@@ -116,6 +123,11 @@ impl Fixture {
             (
                 "contact_point",
                 "concat_ws('|', id, person_id, company_id, label, value, value_key, address_line1, city)",
+            ),
+            (
+                "client",
+                "concat_ws('|', id, stage, lost_reason, short_code, billing_name, billing_address_line1, \
+                 billing_address_line2, billing_postal_code, billing_city, billing_siren, billing_vat_number)",
             ),
             (
                 "change_log",

@@ -14,12 +14,14 @@ mod service;
 mod types;
 mod usage;
 
-pub use helpers::{default_for, ensure_in_list, in_tx, semantic_of, values_with_semantic};
+pub use helpers::{
+    RefAssignment, default_for, ensure_in_list, in_tx, semantic_of, values_with_semantic,
+};
 pub use seed::{SEED, SeedValue};
 pub use service::ReferenceService;
 pub use types::{
     ClientSemantic, InvoiceSemantic, MatterSemantic, ProspectSemantic, ProvisionSemantic, RefColor,
-    RefCreate, RefList, RefPatch, RefSemantic, RefValue, StatusSemantic,
+    RefCreate, RefList, RefPatch, RefSemantic, RefTag, RefValue, StatusSemantic,
 };
 pub use usage::{REF_USAGES, RefUsage};
 

@@ -1,11 +1,11 @@
-//! What persons and companies share besides their points: the notes of a patch, the search and the page of a list, the
-//! display name of a person.
+//! What persons, companies and clients share besides the points: the notes of a patch, the search and the page of a
+//! list, the display name of a person.
 
 use harvey_db::repos::contact_point::ContactPointRow;
 use harvey_db::repos::person::{Archived, Direction};
 
 use super::types::{ArchivedFilter, ContactPoint};
-use crate::fields::invalid;
+use crate::fields::{clean, invalid};
 use crate::fold::fold;
 use crate::richtext::{RichText, RichTextColumns, RichTextDocument, RichTextError};
 use crate::settings::SortDirection;
@@ -16,11 +16,33 @@ const MAX_QUERY: usize = 200;
 /// The largest page.
 const MAX_LIMIT: u32 = 500;
 
+/// The country of an address as it is stored: upper case, `FR` when the input names none. Its shape is not checked.
+pub(super) fn address_country(country: Option<&str>) -> String {
+    country
+        .and_then(clean)
+        .map_or_else(|| "FR".to_owned(), |country| country.to_ascii_uppercase())
+}
+
 /// Returned by a write closure that finds nothing to change: the caller turns it back into a read. Never leaves the
 /// service.
 pub(super) const NOTHING_TO_DO: CoreError = CoreError::Conflict {
     key: "contact.nothing_to_do",
 };
+
+/// `done`, or what `read` gives when the write found nothing to change.
+///
+/// # Errors
+///
+/// Those of `done` and `read`.
+pub(super) async fn or_unchanged<T>(
+    done: Result<T, CoreError>,
+    read: impl Future<Output = Result<T, CoreError>>,
+) -> Result<T, CoreError> {
+    match done {
+        Err(e) if e == NOTHING_TO_DO => read.await,
+        done => done,
+    }
+}
 
 /// The notes of a patch, parsed before the write transaction: `None` leaves the stored ones. The error waits for its
 /// turn in the order of the rules.
@@ -77,6 +99,7 @@ pub(super) fn contact_points(rows: Vec<ContactPointRow>) -> Result<Vec<ContactPo
 }
 
 /// How a person is named wherever another record shows them: « Prénom Nom », the last name alone without a first name.
+/// A company has its name as `last_name` and no first name.
 pub(super) fn display_name(first_name: Option<&str>, last_name: &str) -> String {
     match first_name {
         Some(first_name) => format!("{first_name} {last_name}"),

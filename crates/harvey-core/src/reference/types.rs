@@ -363,6 +363,23 @@ pub struct RefValue {
 
 crate::redacted_debug!(RefValue, id);
 
+/// A reference-list value as a record that uses it shows it, active or not. `Debug` names the id only.
+#[derive(Clone, PartialEq, Eq, Serialize, specta::Type)]
+pub struct RefTag {
+    /// The id of the value.
+    pub id: Id,
+    /// Its label.
+    pub label: String,
+    /// The colour of its badge.
+    pub color: RefColor,
+    /// Set exactly on the values of a status list.
+    pub semantic: Option<RefSemantic>,
+    /// Whether it is still offered for other records.
+    pub active: bool,
+}
+
+crate::redacted_debug!(RefTag, id);
+
 /// The input of `ReferenceService::create`. `Debug` hides the label and the code.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct RefCreate {
