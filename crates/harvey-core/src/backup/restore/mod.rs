@@ -32,7 +32,8 @@ pub use self::commit::AFTER_RESTORE_LIMIT;
 pub use self::hooks::{Paused, RestoreHook, RestoreHost, RestoreImpactProvider, RestoreRegistry};
 #[cfg(feature = "test-util")]
 pub use self::source::FakeCloudDownload;
-pub use self::source::{AlwaysLocal, BackupLocator, CloudDownload, NoBackupList};
+pub(super) use self::source::NOT_FOUND;
+pub use self::source::{AlwaysLocal, BackupLocator, CloudDownload};
 pub use self::types::{
     RecordCount, RestorePhase, RestorePreview, RestoreProgress, RestoreSource, RestoreWarning,
     RestoreWarningItem, RestoreWarningKind,
@@ -212,6 +213,7 @@ impl RestoreService {
     /// # Errors
     ///
     /// - `NotFound { entity: "backup" }`: unknown id or token, or the file is gone;
+    /// - `Validation { field: "folder", key: "backup.folder_unreachable" }`: the backup folder of a listed one;
     /// - `PermissionDenied { resource: "backup_key" }`, or `Validation { field: "backup" }` with
     ///   `backup.wrong_key_or_damaged`: ask for the recovery key, import it, prepare again;
     /// - `Validation { field: "backup", key: "backup.damaged" }`;
@@ -284,7 +286,8 @@ impl RestoreService {
     /// # Errors
     ///
     /// - `Conflict`: `backup.restore_expired` (unknown, replaced or expired id: prepare again),
-    ///   `backup.restore_in_progress`, or the refusal of [`RestoreHost::pause`];
+    ///   `backup.restore_in_progress`, `backup.in_progress` (a backup is still copying the live database after 10 s: try
+    ///   again), or the refusal of [`RestoreHost::pause`];
     /// - `PermissionDenied { resource: "backup_key" }`: the safety copy needs the key;
     /// - `Validation { field: "backup", key: "backup.safety_copy_failed" }`;
     /// - `Maintenance`, `Storage`, or the error of a hook.

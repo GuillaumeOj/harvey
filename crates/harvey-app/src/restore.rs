@@ -5,11 +5,11 @@ use std::fmt;
 use std::sync::Arc;
 
 use harvey_core::Actor;
-use harvey_core::backup::BackupService;
 use harvey_core::backup::restore::{
-    CloudDownload, NoBackupList, Paused, RestoreFuture, RestoreHost, RestoreParts, RestoreRegistry,
+    CloudDownload, Paused, RestoreFuture, RestoreHost, RestoreParts, RestoreRegistry,
     RestoreService,
 };
+use harvey_core::backup::{BackupRunner, BackupService};
 use harvey_db::DbConfig;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -59,6 +59,7 @@ fn registry() -> RestoreRegistry {
 pub(crate) fn service(
     config: DbConfig,
     backup: BackupService,
+    runner: BackupRunner,
     db: Arc<AppDb>,
     feed: Arc<ChangeFeed>,
     shell: RestoreShell,
@@ -69,8 +70,7 @@ pub(crate) fn service(
         clock: Arc::clone(db.clock()),
         cloud: Arc::clone(&shell.cloud),
         host: Arc::new(AppHost { db, feed, shell }),
-        // Until the backup folder exists (#63).
-        locator: Arc::new(NoBackupList),
+        locator: Arc::new(runner),
         registry: registry(),
     })
 }

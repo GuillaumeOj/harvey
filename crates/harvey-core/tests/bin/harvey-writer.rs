@@ -15,17 +15,17 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use harvey_core::backup::restore::{
-    AlwaysLocal, NoBackupList, Paused, RestoreFuture, RestoreHook, RestoreHost, RestoreParts,
-    RestoreRegistry, RestoreService, RestoreSource,
+    AlwaysLocal, Paused, RestoreFuture, RestoreHook, RestoreHost, RestoreParts, RestoreRegistry,
+    RestoreService, RestoreSource,
 };
-use harvey_core::backup::{BackupService, FakeKeyStore};
+use harvey_core::backup::{BackupRunner, BackupService, FakeKeyStore, FakePlatform};
 use harvey_core::migrate::{HookFuture, MigrationHooks, MigrationOutcome, NoopHooks, run_with};
 use harvey_core::settings::{MemoryDeviceStore, REGISTRY, SettingsService};
 use harvey_core::{
     Actor, Change, Clock, CoreError, Ctx, Id, SEEDED_USER_ID, Source, SystemClock, UtcInstant,
 };
 use harvey_db::{
-    DataDir, Db, DbConfig, DbError, Generation, MaintenanceHooks, ManagedDb, OpenRole,
+    DataDir, Db, DbConfig, DbError, Generation, LocalDir, MaintenanceHooks, ManagedDb, OpenRole,
 };
 use serde_json::json;
 use sqlx::{Row as _, SqliteConnection};
@@ -372,12 +372,16 @@ async fn restore(
     );
     let mut registry = RestoreRegistry::default();
     registry.register_hook(Arc::new(Hold(args.hold)));
+    // No folder is set: it only stands for the list, which this scenario does not use.
+    let local_dir = LocalDir::from_path(data_dir.dir().join("local")).map_err(|e| e.to_string())?;
+    let platform = Arc::new(FakePlatform::new());
+    let runner = BackupRunner::new(backup.clone(), platform, local_dir, |_| {});
     let service = RestoreService::new(RestoreParts {
         config: DbConfig::new(data_dir.clone(), args.open_role()),
         backup: backup.clone(),
         clock: Arc::clone(clock),
         host: Arc::new(Host),
-        locator: Arc::new(NoBackupList),
+        locator: Arc::new(runner),
         cloud: Arc::new(AlwaysLocal),
         registry,
     });

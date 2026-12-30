@@ -46,7 +46,7 @@ impl BackupName {
     }
 
     /// The next name to try when this one is taken: `-2`, then `-3`, …
-    pub(super) fn next(&self) -> Self {
+    pub(crate) fn next(&self) -> Self {
         Self {
             local: self.local,
             copy: self.copy + 1,
@@ -56,11 +56,16 @@ impl BackupName {
     /// The file name itself. Never log it.
     #[must_use]
     pub fn file_name(&self) -> String {
+        self.with_prefix(PREFIX)
+    }
+
+    /// The same, with something else than `Harvey-` first.
+    pub(crate) fn with_prefix(&self, prefix: &str) -> String {
         let stamp = self.local.strftime("%Y%m%d-%H%M%S");
         if self.copy == 1 {
-            format!("{PREFIX}{stamp}{SUFFIX}")
+            format!("{prefix}{stamp}{SUFFIX}")
         } else {
-            format!("{PREFIX}{stamp}-{}{SUFFIX}", self.copy)
+            format!("{prefix}{stamp}-{}{SUFFIX}", self.copy)
         }
     }
 

@@ -15,9 +15,10 @@ use harvey_db::maintenance::read_state;
 use harvey_db::{DataDir, LocalDir, MaintenanceStatus};
 use jiff::SignedDuration;
 use jiff::tz::TimeZone;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{OwnedRwLockReadGuard, OwnedSemaphorePermit, Semaphore};
 
 use super::error::{folder_refused, snapshot_failure};
+use super::restore::{BackupLocator, NOT_FOUND, RestoreFuture};
 use super::scheduler::{BackupHistory, BackupScheduler};
 use super::service::{BackupService, RESOURCE, blocking, task_failed};
 use super::types::{
@@ -47,7 +48,8 @@ const IN_PROGRESS: CoreError = CoreError::Conflict {
 /// Known limit: a write has no timeout. If a network volume stops answering in the middle of one, that attempt goes on
 /// until macOS gives up on the volume or the app ends. Meanwhile `back_up_now` is a conflict, nothing else runs, and the
 /// status says that the folder is unreachable. A second writer beside a blocked one would be worse. The blocked thread
-/// does not hold up the end of the process.
+/// does not hold up the end of the process, nor a restore: a commit and an attempt exclude each other only while the
+/// attempt reads the live database.
 #[derive(Clone)]
 pub struct BackupRunner(Arc<Inner>);
 
@@ -107,11 +109,13 @@ impl BackupRunner {
     ///
     /// # Errors
     ///
-    /// `Maintenance` during a restore or a migration: nothing is attempted or logged. `Storage` when the folder setting
-    /// cannot be read.
+    /// `Maintenance` during a restore or a migration: nothing is attempted or logged, and the launch backup is still to
+    /// come. `Storage` when the folder setting cannot be read.
     pub async fn run_due(&self, ctx: &Ctx) -> Result<Option<BackupOutcome>, CoreError> {
         ctx.actor().require_app(RESOURCE)?;
         let inner = &self.0;
+        // Until the attempt has read the generation: no restore starts in between.
+        let reading = inner.service.try_read_live_db()?;
         // Both before the scheduler, which decides about the launch once. A database that cannot say is backed up all
         // the same (see `back_up`).
         if let Ok((MaintenanceStatus::Held(_), _)) = maintenance(ctx).await {
@@ -129,7 +133,8 @@ impl BackupRunner {
         let Ok(slot) = Arc::clone(&inner.slot).try_acquire_owned() else {
             return Ok(None);
         };
-        Ok(Some(self.attempt(ctx, trigger, folder, slot).await))
+        let outcome = self.attempt(ctx, trigger, folder, slot, reading).await;
+        Ok(Some(outcome))
     }
 
     /// Makes a backup now, even if nothing changed. An attempt that failed is an outcome, not an error.
@@ -137,18 +142,21 @@ impl BackupRunner {
     /// # Errors
     ///
     /// Nothing was attempted: `Validation { field: "folder", key: "backup.folder_not_set" }`;
-    /// `Conflict { key: "backup.in_progress" }`; `Storage`.
+    /// `Conflict { key: "backup.in_progress" }`; `Maintenance` during the commit of a restore; `Storage`.
     pub async fn back_up_now(&self, ctx: &Ctx) -> Result<BackupOutcome, CoreError> {
         ctx.actor().require_app(RESOURCE)?;
         let folder = self.0.folder().await?.ok_or(NOT_SET)?;
         let slot = Arc::clone(&self.0.slot)
             .try_acquire_owned()
             .map_err(|_| IN_PROGRESS)?;
-        Ok(self.attempt(ctx, BackupTrigger::Manual, folder, slot).await)
+        let reading = self.0.service.try_read_live_db()?;
+        Ok(self
+            .attempt(ctx, BackupTrigger::Manual, folder, slot, reading)
+            .await)
     }
 
-    /// The backup of the on-quit hook: waits for the running attempt, then backs up what changed since. The caller sets
-    /// the limit, by dropping the future. `None` when no folder is set.
+    /// The backup of the on-quit hook: waits for the running attempt and for the commit of a restore, then backs up what
+    /// changed since. The caller sets the limit, by dropping the future. `None` when no folder is set.
     ///
     /// # Errors
     ///
@@ -162,8 +170,10 @@ impl BackupRunner {
         let Some(folder) = self.0.folder().await? else {
             return Ok(None);
         };
+        let reading = self.0.service.read_live_db().await;
         Ok(Some(
-            self.attempt(ctx, BackupTrigger::Quit, folder, slot).await,
+            self.attempt(ctx, BackupTrigger::Quit, folder, slot, reading)
+                .await,
         ))
     }
 
@@ -310,18 +320,50 @@ impl BackupRunner {
         Ok(files)
     }
 
+    /// The file of the listed backup `id`, looked for in the folder as [`list`](Self::list) does.
+    async fn find(&self, id: &str) -> Result<PathBuf, CoreError> {
+        let name = BackupFile::parse_id(id)?;
+        let inner = &self.0;
+        let found = match inner.folder().await? {
+            None => None,
+            Some(folder) => {
+                let place = inner.place();
+                inner
+                    .probe_for(&folder)
+                    .run(move || {
+                        let destination = place.resolve(&folder)?;
+                        let files = destination.list()?;
+                        // Not only a path that exists: a link or a folder of that name is not listed.
+                        let is_listed = files.iter().any(|file| file.name == name);
+                        Ok(is_listed.then(|| destination.path().join(name.file_name())))
+                    })
+                    .await
+                    .unwrap_or(Err(DestinationError::FolderUnreachable))
+                    .map_err(folder_refused)?
+            }
+        };
+        found.ok_or(NOT_FOUND)
+    }
+
     async fn attempt(
         &self,
         ctx: &Ctx,
         trigger: BackupTrigger,
         folder: BackupFolder,
         slot: OwnedSemaphorePermit,
+        reading: OwnedRwLockReadGuard<()>,
     ) -> BackupOutcome {
         let inner = Arc::clone(&self.0);
-        tokio::spawn(inner.attempt(ctx.clone(), trigger, folder, slot))
+        tokio::spawn(inner.attempt(ctx.clone(), trigger, folder, slot, reading))
             .await
             .unwrap_or(LoggedOutcome::Failed(BackupFailure::Unexpected))
             .into()
+    }
+}
+
+impl BackupLocator for BackupRunner {
+    fn locate<'a>(&'a self, id: &'a str) -> RestoreFuture<'a, PathBuf> {
+        Box::pin(self.find(id))
     }
 }
 
@@ -342,6 +384,7 @@ impl Inner {
         trigger: BackupTrigger,
         folder: BackupFolder,
         slot: OwnedSemaphorePermit,
+        reading: OwnedRwLockReadGuard<()>,
     ) -> LoggedOutcome {
         let started = Instant::now();
         let open = self.log().start(trigger, self.service.now());
@@ -350,7 +393,9 @@ impl Inner {
             let inner = Arc::clone(&self);
             async move {
                 let mut facts = Facts::default();
-                let result = inner.back_up(&ctx, trigger, folder, &mut facts).await;
+                let result = inner
+                    .back_up(&ctx, trigger, folder, reading, &mut facts)
+                    .await;
                 (result, facts)
             }
         });
@@ -377,6 +422,7 @@ impl Inner {
         ctx: &Ctx,
         trigger: BackupTrigger,
         folder: BackupFolder,
+        reading: OwnedRwLockReadGuard<()>,
         facts: &mut Facts,
     ) -> Result<LoggedOutcome, BackupFailure> {
         // Before the snapshot: a restore in between must look like a change to the next attempt.
@@ -386,6 +432,9 @@ impl Inner {
             // A damaged database is backed up all the same, if it can be copied.
             Err(e) => tracing::warn!(error = %e, "backup: database generation unknown"),
         }
+        // The folder may take long to answer, and its write may never end: a restore does not wait for them. One that comes
+        // before the snapshot only means one more backup, by the generation read above.
+        drop(reading);
         // A quit has no time to wait for a disk that sleeps.
         let limit = match trigger {
             BackupTrigger::Quit => PROBE_LIMIT,

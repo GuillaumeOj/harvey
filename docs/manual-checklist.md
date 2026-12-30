@@ -103,9 +103,14 @@ Choosing the file and restoring:
 - [ ] Restore it: the app shows the backup's content without a restart, `<data dir>/snapshots/` has a new
   `pre-restore-…` file, and `<data dir>/tmp/` is empty.
 - [ ] Restore that `pre-restore-…` file: the content from before the first restore is back.
+- [ ] Restore a backup of the list: the content is the backup's. Within the next minutes `backup_status` still shows the
+  next backup at the interval of the settings.
+- [ ] Eject the disk of the backup folder with the list on screen, then choose a backup: an error about the folder, within a
+  few seconds.
 
 iCloud:
 
+- [ ] A backup of the list whose local copy was removed: the same as below, without the panel.
 - [ ] Evicted file: put a backup in iCloud Drive, remove its local copy (Finder › « Supprimer le téléchargement »), then
   choose it. The panel accepts it without downloading it; Harvey shows the download, without a percentage, then the
   preview.
@@ -124,4 +129,5 @@ Quitting:
 
 - [ ] Quit while a backup is being prepared, then with its preview shown: `<data dir>/tmp/` is empty.
 - [ ] Quit during the restore itself (use a large database): Harvey finishes it, or the next start opens normally with
-  either the old content or the restored one, never a mix.
+  either the old content or the restored one, never a mix. When it finished in time, the folder has a new backup, of the
+  restored content.

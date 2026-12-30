@@ -5,7 +5,7 @@ their first caller. No path ever goes in or out.
 
 ## Flow
 
-1. `backup_list()` (#63) or `backup_restore_pick_file()`.
+1. `backup_list()` or `backup_restore_pick_file()`.
 2. `backup_restore_prepare(source)`, with `backup_restore_progress` events meanwhile.
    - `permission_denied { backup_key }` or `validation { backup, backup.wrong_key_or_damaged }`: ask for the recovery
      key, call `backup_recovery_key_import(text)`, then prepare again **with the same source**.
@@ -57,14 +57,16 @@ backup_recovery_key_import(text: string): { active: boolean };
 | Error | Command | When |
 | --- | --- | --- |
 | `not_found` | prepare | unknown `id` or `token`, or the file is gone |
+| `validation { folder, backup.folder_unreachable }` | prepare | `listed`: the backup folder does not answer, as for `backup_list` |
 | `permission_denied { backup_key }` | prepare, commit, import | key missing, or the Keychain refused |
 | `validation { backup, backup.wrong_key_or_damaged }` | prepare | wrong key, or damaged header |
 | `validation { backup, backup.damaged }` | prepare | tampered, truncated or not a backup; bad checksum, integrity or foreign keys |
 | `schema_mismatch` | prepare | the backup comes from a newer Harvey |
-| `conflict { backup.restore_in_progress }` | prepare, commit, pick | a prepare, a commit or a panel is already open |
+| `conflict { backup.restore_in_progress }` | prepare, commit, pick | a prepare or a commit is running, or a panel is open (for pick: the backup key's and folder's too) |
 | `conflict { backup.restore_cancelled }` | prepare | `backup_restore_cancel` was called |
 | `conflict { backup.restore_expired }` | commit | unknown, replaced or expired `prepared_id`: prepare again |
 | `conflict { export.in_progress }` | commit | an export is running |
+| `conflict { backup.in_progress }` | commit | a backup was still copying the database after 10 s; nothing changed, try again |
 | `validation { backup, backup.safety_copy_failed }` | commit | the safety copy could not be made; nothing changed |
 | `validation { recovery_key, backup.recovery_key_invalid }` | import | wrong prefix, length, alphabet or checksum |
 | `maintenance` | all | maintenance is already running |

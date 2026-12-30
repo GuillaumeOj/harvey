@@ -4,10 +4,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use harvey_core::backup::BackupKey;
 use harvey_core::backup::restore::FakeCloudDownload;
+use harvey_core::backup::{BackupKey, BackupOutcome};
 use harvey_core::reference::{RefColor, RefCreate, RefList, ReferenceService};
+use harvey_core::{Clock, FakeClock, SystemClock};
 use harvey_db::{Generation, LocalDir};
+use jiff::SignedDuration;
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_app};
 use tauri::{App, Listener, Manager};
@@ -15,14 +17,16 @@ use tempfile::TempDir;
 use tokio::sync::Notify;
 
 use super::*;
+use crate::backup_schedule::BackupSchedule;
+use crate::commands::backup_folder::{backup_list, backup_now};
 use crate::commands::settings_window::maintenance_status;
 use crate::events::{EntityChanged, MaintenanceChanged, MaintenanceState};
 use crate::export::Exporter;
-use crate::on_quit::OnQuitHooks;
+use crate::on_quit::{BUDGET, OnQuitHooks};
 use crate::quit::{QuitHold, Step};
 use crate::restore::{RestoreShell, on_exit, register_quit_hook};
 use crate::startup::testing::{data_dir, fake_platform, manage_shell};
-use crate::startup::{boot, take_app_lock};
+use crate::startup::{Platform, boot, take_app_lock};
 use crate::test_logs::CapturedLogs;
 use crate::test_support::{parse, restore_guard};
 
@@ -40,6 +44,8 @@ struct Env {
     tmp: TempDir,
     app: App<MockRuntime>,
     events: Events,
+    /// Of the backups to the folder.
+    outcomes: Arc<Mutex<Vec<BackupOutcome>>>,
 }
 
 /// Always answers the same.
@@ -57,6 +63,10 @@ impl Env {
     }
 
     async fn with_cloud(cloud: Option<FakeCloudDownload>) -> Self {
+        Self::with(cloud, Arc::new(SystemClock)).await
+    }
+
+    async fn with(cloud: Option<FakeCloudDownload>, clock: Arc<dyn Clock>) -> Self {
         let tmp = tempfile::tempdir().unwrap();
         let app = mock_app();
         tauri_specta::Builder::<MockRuntime>::new()
@@ -85,18 +95,29 @@ impl Env {
         }
         let startup = Startup::pending(take_app_lock(&data_dir(tmp.path())).unwrap());
         let handle = app.handle().clone();
+        let outcomes = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&outcomes);
+        let platform = Platform {
+            clock,
+            ..fake_platform()
+        };
         let booted = boot(
             data_dir(tmp.path()),
             LocalDir::from_path(tmp.path().join("Local")).unwrap(),
-            fake_platform(),
+            platform,
             PERIOD,
             move |event| event.emit(&handle).unwrap(),
-            |_| {},
+            move |outcome| sink.lock().unwrap().push(outcome),
             shell,
         );
         startup.finish(booted.await);
         app.manage(startup);
-        Self { tmp, app, events }
+        Self {
+            tmp,
+            app,
+            events,
+            outcomes,
+        }
     }
 
     fn startup(&self) -> State<'_, Startup> {
@@ -173,6 +194,50 @@ impl Env {
 
     async fn commit(&self, id: &str) -> Result<(), AppError> {
         backup_restore_commit(self.startup(), id.to_owned()).await
+    }
+
+    /// A backup folder, chosen and empty.
+    async fn choose_folder(&self) -> PathBuf {
+        let folder = self.tmp.path().join("backups");
+        std::fs::create_dir(&folder).unwrap();
+        let runner = self.state().await.backup_runner();
+        runner.choose_folder(Actor::app(), &folder).await.unwrap();
+        folder
+    }
+
+    /// The id of the newest backup of the folder.
+    async fn listed(&self) -> String {
+        backup_list(self.startup()).await.unwrap().remove(0).id
+    }
+
+    async fn prepare_listed(&self, id: &str) -> Result<RestorePreview, AppError> {
+        let source = parse(json!({ "kind": "listed", "id": id }));
+        prepare(self.app.handle(), self.state().await, source).await
+    }
+
+    fn outcomes(&self) -> Vec<BackupOutcome> {
+        self.outcomes.lock().unwrap().clone()
+    }
+
+    /// The hooks of the real app, during a quit.
+    async fn quit(&self) -> (OnQuitHooks, QuitHold) {
+        let state = self.state().await;
+        let hooks = OnQuitHooks::default();
+        crate::register_quit_hooks(&hooks, state, &BackupSchedule::new(state));
+        let hold = QuitHold::default();
+        assert_eq!(hold.request(Vec::new()), Some(Step::RunHooks));
+        (hooks, hold)
+    }
+
+    /// Returns once a commit is running: it keeps the exports out.
+    async fn commit_started(&self) {
+        let exporter = self.app.state::<Arc<Exporter>>();
+        let held = async {
+            while exporter.hold().is_ok() {
+                tokio::time::sleep(PERIOD).await;
+            }
+        };
+        tokio::time::timeout(WAIT, held).await.unwrap();
     }
 
     /// Whether a plaintext copy is left in `tmp/`.
@@ -289,11 +354,57 @@ async fn a_token_lasts_until_the_next_pick() {
     let cancelled = pick_file(env.state().await, &FakePanel(Ok(None))).await;
     assert_eq!(cancelled, Ok(None));
     env.prepare_token(&second).await.unwrap();
+}
 
-    // Nothing is listed before the backup folder (#63).
-    let listed = parse(json!({ "kind": "listed", "id": "x" }));
-    let refused = prepare(env.app.handle(), env.state().await, listed).await;
-    assert_eq!(refused.unwrap_err(), AppError::NotFound);
+#[tokio::test]
+async fn a_backup_of_the_list_is_restored() {
+    let env = Env::new().await;
+    env.choose_folder().await;
+    env.add("Before").await.unwrap();
+    assert_eq!(backup_now(env.startup()).await, Ok(BackupOutcome::Ok));
+    env.add("After").await.unwrap();
+    let id = env.listed().await;
+    let preview = env.prepare_listed(&id).await.unwrap();
+    env.commit(&preview.prepared_id.to_string()).await.unwrap();
+    assert!(env.has("Before").await);
+    assert!(!env.has("After").await);
+    // The list and the backups work after it.
+    assert_eq!(env.listed().await, id);
+    assert_eq!(backup_now(env.startup()).await, Ok(BackupOutcome::Ok));
+}
+
+#[tokio::test]
+async fn a_listed_backup_that_is_gone_or_out_of_reach() {
+    let env = Env::new().await;
+    let gone = "Harvey-20261201-120000.harvey-backup";
+    // No folder, then none of that name.
+    assert_eq!(env.prepare_listed(gone).await, Err(AppError::NotFound));
+    let folder = env.choose_folder().await;
+    for id in [gone, "x", "../backups"] {
+        assert_eq!(env.prepare_listed(id).await, Err(AppError::NotFound));
+    }
+    std::fs::remove_dir(folder).unwrap();
+    assert_eq!(
+        env.prepare_listed(gone).await,
+        Err(AppError::validation("folder", "backup.folder_unreachable"))
+    );
+}
+
+#[tokio::test]
+async fn an_evicted_backup_of_the_list_is_downloaded() {
+    let env = Env::with_cloud(Some(FakeCloudDownload {
+        steps: vec![None],
+        outcome: Some(Ok(())),
+    }))
+    .await;
+    env.choose_folder().await;
+    backup_now(env.startup()).await.unwrap();
+    env.take_events();
+    env.prepare_listed(&env.listed().await).await.unwrap();
+    assert_eq!(
+        env.take_events()[0].1,
+        json!({ "phase": "download", "pct": null })
+    );
 }
 
 #[tokio::test]
@@ -338,10 +449,21 @@ async fn an_open_panel_refuses_the_other_steps() {
         let second = pick_file(state, &FakePanel(Ok(None))).await;
         assert_eq!(second, Err(in_progress.clone()));
         assert_eq!(env.commit("x").await, Err(in_progress));
+        // Nor a panel of the backup key or folder.
+        let other = state.panel_slot().take().err();
+        assert_eq!(other, Some(AppError::conflict("backup.save_panel_open")));
         held.close.notify_one();
     };
     let (first, ()) = tokio::join!(pick_file(state, &held), others);
     assert_eq!(first, Ok(None));
+
+    // The other way round, and everything is free again.
+    let open = state.panel_slot().take().unwrap();
+    let refused = pick_file(state, &FakePanel(Ok(None))).await;
+    let in_progress = AppError::conflict("backup.restore_in_progress");
+    assert_eq!(refused, Err(in_progress));
+    drop(open);
+    assert_eq!(pick_file(state, &FakePanel(Ok(None))).await, Ok(None));
 }
 
 #[tokio::test]
@@ -357,14 +479,7 @@ async fn a_second_commit_is_refused_and_a_quit_waits_for_the_first() {
     // Holds the commit at its first step.
     let paused = state.change_feed().pause().await;
     let second = async {
-        // The exports are out meanwhile.
-        let exporter = env.app.state::<Arc<Exporter>>();
-        let held = async {
-            while exporter.hold().is_ok() {
-                tokio::time::sleep(PERIOD).await;
-            }
-        };
-        tokio::time::timeout(WAIT, held).await.unwrap();
+        env.commit_started().await;
         assert_eq!(
             env.commit(&id).await,
             Err(AppError::conflict("backup.restore_in_progress"))
@@ -398,6 +513,69 @@ async fn a_quit_deletes_a_prepared_copy() {
     );
 }
 
+#[tokio::test]
+async fn a_quit_during_a_commit_backs_up_the_restored_database() {
+    let env = Env::new().await;
+    env.choose_folder().await;
+    let id = env.ready().await;
+    let (hooks, hold) = env.quit().await;
+    // Holds the commit at its first step.
+    let paused = env.state().await.change_feed().pause().await;
+    let quit = async {
+        env.commit_started().await;
+        let mut quit = std::pin::pin!(hooks.run(&hold));
+        assert!(tokio::time::timeout(A_WHILE, &mut quit).await.is_err());
+        assert!(backup_list(env.startup()).await.unwrap().is_empty());
+        paused.resume();
+        tokio::time::timeout(WAIT, quit).await.unwrap();
+    };
+    let (committed, ()) = tokio::join!(env.commit(&id), quit);
+    assert_eq!(committed, Ok(()));
+    assert_eq!(env.outcomes(), [BackupOutcome::Ok]);
+    assert!(!env.has_plaintext());
+
+    // What it saved is the restored content.
+    env.add("Later").await.unwrap();
+    let preview = env.prepare_listed(&env.listed().await).await.unwrap();
+    env.commit(&preview.prepared_id.to_string()).await.unwrap();
+    assert!(env.has("Before").await);
+    assert!(!env.has("After").await);
+    assert!(!env.has("Later").await);
+}
+
+/// The commit takes all the time of the hooks: no backup starts beside it.
+#[tokio::test]
+async fn a_quit_during_a_commit_that_does_not_end_makes_no_backup() {
+    let env = Env::new().await;
+    env.choose_folder().await;
+    let id = env.ready().await;
+    let (hooks, hold) = env.quit().await;
+    let paused = env.state().await.change_feed().pause().await;
+    let quit = async {
+        env.commit_started().await;
+        tokio::time::pause();
+        let started = tokio::time::Instant::now();
+        hooks.run(&hold).await;
+        assert!(started.elapsed() >= BUDGET);
+        tokio::time::resume();
+        assert_eq!(env.outcomes(), []);
+        paused.resume();
+    };
+    let (committed, ()) = tokio::join!(env.commit(&id), quit);
+    assert_eq!(committed, Ok(()));
+}
+
+#[tokio::test]
+async fn a_quit_deletes_a_prepared_copy_then_backs_up() {
+    let env = Env::new().await;
+    env.choose_folder().await;
+    env.ready().await;
+    let (hooks, hold) = env.quit().await;
+    hooks.run(&hold).await;
+    assert!(!env.has_plaintext());
+    assert_eq!(env.outcomes(), [BackupOutcome::Ok]);
+}
+
 /// A second ⌘Q: the process ends without the quit hooks.
 #[tokio::test]
 async fn an_exit_without_the_quit_hooks_deletes_a_prepared_copy() {
@@ -408,6 +586,43 @@ async fn an_exit_without_the_quit_hooks_deletes_a_prepared_copy() {
     assert_eq!(
         env.commit(&id).await,
         Err(AppError::conflict("backup.restore_expired"))
+    );
+}
+
+/// The context of a check before the restore is closed by it.
+#[tokio::test]
+async fn the_schedule_goes_on_after_a_restore() {
+    let clock = FakeClock::at_local("2026-12-01T12:00:00");
+    let env = Env::with(None, Arc::new(clock.clone())).await;
+    env.choose_folder().await;
+    let settings = env.state().await.settings();
+    let ctx = env.state().await.ctx().await.unwrap();
+    // Longer than the default, 4 h.
+    let hours = settings.update(&ctx, "backup.interval_hours", json!(6));
+    hours.await.unwrap();
+    let schedule = BackupSchedule::new(env.state().await);
+    let check = async |after| {
+        clock.advance(after);
+        schedule.check().await
+    };
+    let hours = SignedDuration::from_hours;
+    let launch = check(SignedDuration::from_secs(30)).await;
+    assert_eq!(launch, Ok(Some(BackupOutcome::Ok)));
+
+    let id = env.ready().await;
+    env.commit(&id).await.unwrap();
+    assert_eq!(check(hours(5)).await, Ok(None));
+    assert_eq!(check(hours(1)).await, Ok(Some(BackupOutcome::Ok)));
+    let skipped = Ok(Some(BackupOutcome::SkippedNoChange));
+    assert_eq!(check(hours(6)).await, skipped);
+
+    // During a maintenance, nothing is attempted.
+    let guard = restore_guard(env.state().await.ctx().await.unwrap().db()).await;
+    assert_eq!(check(hours(6)).await, Err(AppError::Maintenance));
+    guard.finish().await.unwrap();
+    assert_eq!(
+        check(SignedDuration::ZERO).await,
+        Ok(Some(BackupOutcome::Ok))
     );
 }
 

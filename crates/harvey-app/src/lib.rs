@@ -58,6 +58,7 @@ use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindowBuilder};
 use tauri_specta::Event;
 
+use crate::backup_schedule::BackupSchedule;
 use crate::events::{BackupFinished, EntityChanged};
 
 /// Label of the main window (`tauri.conf.json`, `capabilities/main.json`).
@@ -222,17 +223,9 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
         let startup = app.state::<Startup>();
         startup.finish(result);
         if let Ok(state) = startup.services().await {
-            let hooks = app.state::<on_quit::OnQuitHooks>();
-            // First: a backup must not start while a restore is running.
-            restore::register_quit_hook(&hooks, state.restore());
-            match state.ctx().await {
-                Ok(ctx) => {
-                    let runner = state.backup_runner();
-                    backup_schedule::register_on_quit(&hooks, runner.clone(), ctx.clone());
-                    tauri::async_runtime::spawn(backup_schedule::run(runner.clone(), ctx));
-                }
-                Err(kind) => tracing::warn!(%kind, "the backup schedule was not started"),
-            }
+            let backups = BackupSchedule::new(state);
+            register_quit_hooks(&app.state::<on_quit::OnQuitHooks>(), state, &backups);
+            tauri::async_runtime::spawn(backups.run());
             // Warms the FileVault cache, so the first-run window's `onboarding_state` does not wait for `fdesetup`.
             state.filevault().status().await;
             // After it, not before: the first-run window waits for the FileVault status, nothing waits for this.
@@ -249,6 +242,16 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
             main_window::show_startup_error(&app);
         }
     });
+}
+
+/// The restore first: its commit ends, then the backup gets the time that is left, on the restored database.
+fn register_quit_hooks(
+    hooks: &on_quit::OnQuitHooks,
+    state: &startup::AppState,
+    backups: &BackupSchedule,
+) {
+    restore::register_quit_hook(hooks, state.restore());
+    backups.register_on_quit(hooks);
 }
 
 /// A window builder from its config entry (`create: false`, so the config stays the single source of its
