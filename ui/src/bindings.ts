@@ -170,6 +170,12 @@ export const commands = {
 	backupList: (options?: InvokeOptions) => typedError<BackupFile[], AppError>(__TAURI_INVOKE("backup_list", undefined, options)),
 	/**  Lets the user choose the backup folder in the native panel. A refused folder keeps the previous one. */
 	backupPickFolder: (options?: InvokeOptions) => typedError<BackupFolderChoice, AppError>(__TAURI_INVOKE("backup_pick_folder", undefined, options)),
+	/**  Links a person to a company. */
+	affiliationCreate: (input: AffiliationCreate_Deserialize, options?: InvokeOptions) => typedError<Affiliation_Serialize, AppError>(__TAURI_INVOKE("affiliation_create", { input }, options)),
+	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the affiliation. */
+	affiliationUpdate: (id: string, patch: AffiliationPatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<Affiliation_Serialize, AppError>(__TAURI_INVOKE("affiliation_update", { id, patch, expectedUpdatedAt }, options)),
+	/**  Removes the affiliation `id`. */
+	affiliationDelete: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("affiliation_delete", { id }, options)),
 };
 
 /** Events */
@@ -201,11 +207,66 @@ export type AboutInfo = {
 /**  A link between a person and a company, the same seen from either side. `Debug` shows the id only. */
 export type Affiliation = Affiliation_Serialize | Affiliation_Deserialize;
 
+/**  A new affiliation. `Debug` shows no field. */
+export type AffiliationCreate = AffiliationCreate_Serialize | AffiliationCreate_Deserialize;
+
+/**  A new affiliation. `Debug` shows no field. */
+export type AffiliationCreate_Deserialize = {
+	person_id: string,
+	company_id: string,
+	role_id: string,
+	/**  `YYYY-MM-DD`. */
+	start_date?: string | null,
+	/**  `YYYY-MM-DD`. */
+	end_date?: string | null,
+	is_primary_contact?: boolean,
+};
+
+/**  A new affiliation. `Debug` shows no field. */
+export type AffiliationCreate_Serialize = {
+	person_id: string,
+	company_id: string,
+	role_id: string,
+	/**  `YYYY-MM-DD`. */
+	start_date: string | null,
+	/**  `YYYY-MM-DD`. */
+	end_date: string | null,
+	is_primary_contact: boolean,
+};
+
 /**  One side of an affiliation. `Debug` shows the id only. */
 export type AffiliationParty = {
 	id: string,
 	display_name: string,
 	archived: boolean,
+};
+
+/**
+ *  A change to an affiliation, whose person and company never change. `None` leaves a field as it is, `Some("")`
+ *  clears a date. `Debug` shows no field.
+ */
+export type AffiliationPatch = AffiliationPatch_Serialize | AffiliationPatch_Deserialize;
+
+/**
+ *  A change to an affiliation, whose person and company never change. `None` leaves a field as it is, `Some("")`
+ *  clears a date. `Debug` shows no field.
+ */
+export type AffiliationPatch_Deserialize = {
+	role_id?: string | null,
+	start_date?: string | null,
+	end_date?: string | null,
+	is_primary_contact?: boolean | null,
+};
+
+/**
+ *  A change to an affiliation, whose person and company never change. `None` leaves a field as it is, `Some("")`
+ *  clears a date. `Debug` shows no field.
+ */
+export type AffiliationPatch_Serialize = {
+	role_id: string | null,
+	start_date: string | null,
+	end_date: string | null,
+	is_primary_contact: boolean | null,
 };
 
 /**  The role of an affiliation, a value of the `affiliation_role` list. `Debug` shows the id only. */

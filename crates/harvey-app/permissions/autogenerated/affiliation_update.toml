@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-affiliation-update"
+description = "Enables the affiliation_update command without any pre-configured scope."
+commands.allow = ["affiliation_update"]
+
+[[permission]]
+identifier = "deny-affiliation-update"
+description = "Denies the affiliation_update command without any pre-configured scope."
+commands.deny = ["affiliation_update"]

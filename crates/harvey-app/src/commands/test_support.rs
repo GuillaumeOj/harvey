@@ -39,9 +39,14 @@ impl Fixture {
 
     /// The events so far, once one for each of `entities` has arrived.
     pub(super) async fn events_for(&self, entities: &[&str]) -> Vec<EntityChanged> {
+        self.events_after(0, entities).await
+    }
+
+    /// The events past the first `skip`, once one for each of `entities` is among them.
+    pub(super) async fn events_after(&self, skip: usize, entities: &[&str]) -> Vec<EntityChanged> {
         tokio::time::timeout(Duration::from_secs(10), async {
             loop {
-                let seen = self.events.lock().unwrap().clone();
+                let seen = self.events.lock().unwrap()[skip..].to_vec();
                 if entities
                     .iter()
                     .all(|entity| seen.iter().any(|e| e.entity == *entity))

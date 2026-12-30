@@ -39,6 +39,9 @@
     "allow-company-update",
     "allow-company-archive",
     "allow-company-restore",
-    "allow-company-delete"
+    "allow-company-delete",
+    "allow-affiliation-create",
+    "allow-affiliation-update",
+    "allow-affiliation-delete"
   ]
 }

@@ -13,7 +13,7 @@ use tauri::State;
 use crate::error::AppError;
 use crate::startup::Startup;
 
-/// The service of `person_*` and `company_*`.
+/// The service of `person_*`, `company_*` and `affiliation_*`.
 pub(super) async fn service(startup: &Startup) -> Result<ContactService, AppError> {
     Ok(ContactService::new(startup.services().await?.ctx().await?))
 }

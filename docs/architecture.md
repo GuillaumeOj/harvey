@@ -286,12 +286,12 @@ entity type). When an entity is **hard-deleted** (FR-08) its label must not surv
   `MAX_JSON_BYTES`, so a hard delete never fails on size.
 - Nothing in this path logs a label or an id.
 
-### Contacts (`contacts`, #54, #55)
+### Contacts (`contacts`, #54, #55, #56)
 
-`contacts::ContactService` holds persons, companies and their contact points; the `person_*` and `company_*` commands
-are its adapters. A record and its points are one: one version (`updated_at` of the person or company), and
-`person_update` / `company_update` take the whole wanted list of points. The point rules (`contacts::points`) are
-written on an owner, `Person` or `Company`.
+`contacts::ContactService` holds persons, companies, their contact points and their affiliations; the `person_*`,
+`company_*` and `affiliation_*` commands are its adapters. A record and its points are one: one version (`updated_at`
+of the person or company), and `person_update` / `company_update` take the whole wanted list of points. The point rules
+(`contacts::points`) are written on an owner, `Person` or `Company`.
 
 A company's registered address is an ordinary `address` contact point labelled « Siège social »: any case or accent
 variant of that label on a company's address is stored as written here. Its SIREN, SIRET and VAT number follow
@@ -302,11 +302,26 @@ variant of that label on a company's address is stored as written here. Its SIRE
 and the record, null the `change_log` diffs of both (points removed earlier included) and record the `hard_delete`
 rows.
 
-Later issues plug into two registries, without changing the delete:
+**Affiliations** (`person_company`, [schema.md](schema.md)) link a person to a company with a role and optional dates.
+
+- **Own version.** A link is not part of either record: writing one never moves the `updated_at` of the person or of
+  the company, so an open form on them does not become stale. It emits `entity_changed` for `person_company` only.
+  `person_get` and `company_get` return the links, the same `Affiliation` from both sides.
+- **Primary contact.** At most one per company. Setting it clears the previous one in the same transaction, which gets
+  a new version and its own `change_log` row.
+- **Overlap.** Two links with the same person, company and role cannot share a day (`affiliation.duplicate` with the
+  same `start_date`, else `affiliation.overlap`). The service alone checks it, inside the write transaction.
+- **Delete and history.** `affiliation_delete` is a hard delete, app-only: the row goes, and its `change_log` keeps
+  what the link was. The hard delete of a person or a company is refused while a link exists, and then nulls the diffs
+  of every link the record ever had.
+
+Issues plug into these registries. `LINKED_DATA` only makes the delete refuse a referenced record: an issue whose
+rows can be removed, and whose diffs can name a person, also redacts them in both hard deletes, as
+`redact_affiliations` does.
 
 | Issue | Adds | Registers |
 | --- | --- | --- |
-| #56 affiliations | keys to `person` and `company` | `LINKED_DATA` |
+| #56 affiliations (done) | keys to `person` and `company`, a role | `LINKED_DATA`, `reference::REF_USAGES` |
 | #57 clients | keys to `person` and `company`, its rich-text fields | `LINKED_DATA`, `RICH_TEXT_COLUMNS` |
 | #71 matter roles | keys to `person` and `company`, its rich-text fields | `LINKED_DATA`, `RICH_TEXT_COLUMNS` |
 
