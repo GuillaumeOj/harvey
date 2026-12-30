@@ -4,23 +4,20 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::io::ErrorKind;
 use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use harvey_db::connect::{snapshot_options, user_version};
 use harvey_db::time::{Clock, UtcInstant};
 use harvey_db::{DataDir, DbError};
 use serde::{Deserialize, Serialize};
-use sqlx::{AssertSqlSafe, ConnectOptions, Connection, SqliteConnection};
+use sqlx::{ConnectOptions, Connection, SqliteConnection};
 
 use crate::archive::MAX_ENTRY_SIZE;
+use crate::check::{StopFlag, check_integrity, record_counts, stop_with};
 use crate::error::BackupError;
 use crate::temp::TempFile;
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
-/// SQLite virtual machine steps between two looks at the cancellation flag.
-const CANCEL_CHECK_STEPS: i32 = 10_000;
 
 /// The live database's own `integrity_check`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,7 +80,7 @@ pub async fn snapshot(data_dir: &DataDir, clock: &dyn Clock) -> Result<Snapshot,
     let created_at = clock.now();
     let data_dir = data_dir.clone();
     let cancel = CancelOnDrop::default();
-    let cancelled = Arc::clone(&cancel.0);
+    let cancelled = cancel.0.clone();
     // Its own task, because it must outlive a dropped caller: SQLite would create the file again if it were deleted
     // just before `VACUUM INTO` opens it.
     let task = tokio::spawn(async move {
@@ -105,11 +102,11 @@ pub async fn snapshot(data_dir: &DataDir, clock: &dyn Clock) -> Result<Snapshot,
 }
 
 #[derive(Default)]
-struct CancelOnDrop(Arc<AtomicBool>);
+struct CancelOnDrop(StopFlag);
 
 impl Drop for CancelOnDrop {
     fn drop(&mut self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.0.stop();
     }
 }
 
@@ -121,7 +118,7 @@ fn check_size(len: u64) -> Result<(), BackupError> {
 }
 
 /// Checks `live`, then `VACUUM INTO` the empty file `out`.
-async fn copy(live: &Path, out: &Path, cancelled: &Arc<AtomicBool>) -> Result<LiveDb, BackupError> {
+async fn copy(live: &Path, out: &Path, cancelled: &StopFlag) -> Result<LiveDb, BackupError> {
     let out = out
         .to_str()
         .ok_or(BackupError::Io(ErrorKind::InvalidFilename))?;
@@ -141,26 +138,11 @@ async fn copy(live: &Path, out: &Path, cancelled: &Arc<AtomicBool>) -> Result<Li
 }
 
 /// Checks the copy and reads what the manifest needs.
-async fn inspect(copy: &Path, cancelled: &Arc<AtomicBool>) -> Result<Facts, BackupError> {
+async fn inspect(copy: &Path, cancelled: &StopFlag) -> Result<Facts, BackupError> {
     let mut conn = open(copy, true, cancelled).await?;
     check_integrity(&mut conn).await?;
     let schema_version = user_version(&mut conn).await?;
-    // `table` leaves out views, virtual tables (FTS) and their shadow tables.
-    let tables: Vec<String> = sqlx::query_scalar(
-        r"SELECT name FROM pragma_table_list
-          WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\'",
-    )
-    .fetch_all(&mut conn)
-    .await?;
-    let mut record_counts = BTreeMap::new();
-    for table in tables {
-        let quoted = table.replace('"', "\"\"");
-        let count: i64 =
-            sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) FROM \"{quoted}\"")))
-                .fetch_one(&mut conn)
-                .await?;
-        record_counts.insert(table, count.unsigned_abs());
-    }
+    let record_counts = record_counts(&mut conn).await?;
     let last_change_log_id = if record_counts.contains_key("change_log") {
         sqlx::query_scalar("SELECT max(id) FROM change_log")
             .fetch_one(&mut conn)
@@ -180,30 +162,13 @@ async fn inspect(copy: &Path, cancelled: &Arc<AtomicBool>) -> Result<Facts, Back
 async fn open(
     path: &Path,
     immutable: bool,
-    cancelled: &Arc<AtomicBool>,
+    cancelled: &StopFlag,
 ) -> Result<SqliteConnection, BackupError> {
     let mut conn = snapshot_options(path, BUSY_TIMEOUT, immutable)
         .connect()
         .await?;
-    let cancelled = Arc::clone(cancelled);
-    conn.lock_handle()
-        .await?
-        .set_progress_handler(CANCEL_CHECK_STEPS, move || {
-            !cancelled.load(Ordering::Relaxed)
-        });
+    stop_with(&mut conn, cancelled).await?;
     Ok(conn)
-}
-
-/// `IntegrityFailed` unless SQLite answers `ok`. Its report names tables and rows: it is dropped here.
-async fn check_integrity(conn: &mut SqliteConnection) -> Result<(), BackupError> {
-    let report: String = sqlx::query_scalar("PRAGMA integrity_check(1)")
-        .fetch_one(conn)
-        .await?;
-    if report == "ok" {
-        Ok(())
-    } else {
-        Err(BackupError::IntegrityFailed)
-    }
 }
 
 #[cfg(test)]
@@ -240,7 +205,7 @@ mod tests {
     async fn facts_come_from_the_copy() {
         let dir = tempfile::tempdir().unwrap();
         let path = database(dir.path()).await;
-        let facts = inspect(&path, &Arc::default()).await.unwrap();
+        let facts = inspect(&path, &StopFlag::default()).await.unwrap();
         assert_eq!(
             facts,
             Facts {
@@ -262,11 +227,11 @@ mod tests {
         let at = bytes.len() / 2 / 4096 * 4096;
         bytes[at..at + 64].fill(0xff);
         std::fs::write(&path, &bytes).unwrap();
-        let error = inspect(&path, &Arc::default()).await.unwrap_err();
+        let error = inspect(&path, &StopFlag::default()).await.unwrap_err();
         assert_eq!(error, BackupError::IntegrityFailed);
         // Not even a database any more.
         std::fs::write(&path, [0x42; 8192]).unwrap();
-        let error = inspect(&path, &Arc::default()).await.unwrap_err();
+        let error = inspect(&path, &StopFlag::default()).await.unwrap_err();
         assert_eq!(error, BackupError::IntegrityFailed);
     }
 
@@ -277,7 +242,7 @@ mod tests {
         let mut bytes = std::fs::read(&path).unwrap();
         bytes[60..64].copy_from_slice(&(-1i32).to_be_bytes());
         std::fs::write(&path, &bytes).unwrap();
-        let error = inspect(&path, &Arc::default()).await.unwrap_err();
+        let error = inspect(&path, &StopFlag::default()).await.unwrap_err();
         assert_eq!(
             error,
             BackupError::Database(DbError::Other("db.user_version_range"))

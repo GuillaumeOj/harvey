@@ -59,6 +59,20 @@ pub async fn copy_into_live(
     .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
 }
 
+/// A connection that may write to a prepared file before [`copy_into_live`]: foreign keys on, `journal_mode = DELETE`, so
+/// that the file stays alone. Nothing else may have it open. Close it before the copy.
+///
+/// # Errors
+///
+/// The SQLite error, `Busy` when another connection has the file open in WAL mode included. A missing file is not
+/// created.
+pub async fn open_prepared(
+    prepared: &Path,
+    busy_timeout: Duration,
+) -> Result<SqliteConnection, DbError> {
+    Ok(SqliteConnection::connect_with(&prepared_options(prepared, busy_timeout)).await?)
+}
+
 /// Writes into the prepared file what the live database must keep: the `maintenance` row and the `change_log` counter.
 async fn carry_live_state(
     guard: &MaintenanceGuard,
@@ -71,8 +85,7 @@ async fn carry_live_state(
     .fetch_one(guard.writer())
     .await?;
 
-    let mut conn =
-        SqliteConnection::connect_with(&prepared_options(prepared, busy_timeout)).await?;
+    let mut conn = open_prepared(prepared, busy_timeout).await?;
     let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
     guard.copy_row_to(&mut tx).await?;
     let raised =
