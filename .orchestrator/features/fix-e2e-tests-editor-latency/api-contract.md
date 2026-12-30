@@ -14,6 +14,9 @@ Timed-out samples are not counted. `start()` resets it.
 | --- | --- | --- |
 | `cadenceMs` (top level) | number | Time between two characters (100) |
 | `positions.<position>.overlapping` | number | From the report above; 0 expected at 100 ms on a desktop Mac |
+| `withSpellcheck.<position>` | as `positions.<position>` | The same measure with the native spell check on, as in the app; not asserted |
+
+`positions` is measured with the spell check off and is what the budget applies to.
 
 `input` keeps its values. `webdriver-keys` means WebDriver « send keys », which the plugin runs as
 `execCommand('insertText')`: `beforeinput` then `input`, no `keydown`. A sample starts at `beforeinput`.
@@ -22,3 +25,8 @@ Timed-out samples are not counted. `start()` resets it.
 
 Props and behaviour unchanged: a `value` equal to the last emitted or applied document, by reference or by content, is a
 no-op.
+
+## `window.__harveyLatency.start`
+
+`start(position, options?: { spellcheck?: boolean })`: `false` sets `spellcheck="false"` on the page's editable region,
+`true` or absent removes the attribute (the app's state). E2E page only: no product prop.
