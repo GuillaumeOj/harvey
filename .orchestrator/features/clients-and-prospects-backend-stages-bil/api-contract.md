@@ -203,3 +203,4 @@ first failure is returned as `Validation { field, key }`. Lengths are in charact
 
 Any effective change emits `entity_changed` for `client` with the client's id. Client queries also show data of
 `person`, `company`, `contact_point` and `ref_value`; `Person.client` and `Company.client` show data of `client`.
+`RefValue.in_use` can change with a `client` too, so #59 refetches the reference lists on it.
