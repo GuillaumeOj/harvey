@@ -32,6 +32,13 @@
     "allow-person-update",
     "allow-person-archive",
     "allow-person-restore",
-    "allow-person-delete"
+    "allow-person-delete",
+    "allow-company-list",
+    "allow-company-get",
+    "allow-company-create",
+    "allow-company-update",
+    "allow-company-archive",
+    "allow-company-restore",
+    "allow-company-delete"
   ]
 }

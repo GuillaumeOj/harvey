@@ -5,7 +5,11 @@ pub mod migrations;
 use std::path::Path;
 use std::time::Duration;
 
+use harvey_db::id::{Id, SEEDED_USER_ID};
 use harvey_db::migrate::{NoopHooks, run};
+use harvey_db::repos::company::CompanyRow;
+use harvey_db::repos::contact_point::{self as points, ContactPointRow, Owner};
+use harvey_db::time::UtcInstant;
 use harvey_db::{
     DataDir, Db, DbConfig, DbError, Jitter, LATEST_SCHEMA_VERSION, OpenRole, RetryPolicy,
 };
@@ -176,4 +180,59 @@ pub async fn writer_foreign_keys(db: &Db) -> i64 {
     })
     .await
     .unwrap()
+}
+
+pub const T0: &str = "2026-01-01T00:00:00.000Z";
+
+pub fn at(text: &str) -> UtcInstant {
+    text.parse().unwrap()
+}
+
+/// A company with nothing but its name, which is also its search name.
+pub fn company(name: &str) -> CompanyRow {
+    CompanyRow {
+        id: Id::new(),
+        name: name.into(),
+        legal_form: None,
+        siren: None,
+        siret: None,
+        vat_number: None,
+        website: None,
+        notes_json: None,
+        notes_text: None,
+        search_name: name.into(),
+        archived_at: None,
+        created_at: at(T0),
+        updated_at: at(T0),
+        created_by: SEEDED_USER_ID,
+        updated_by: SEEDED_USER_ID,
+    }
+}
+
+pub fn point(owner: Owner, kind: &str, value: &str) -> ContactPointRow {
+    let address = kind == "address";
+    ContactPointRow {
+        id: Id::new(),
+        owner,
+        kind: kind.into(),
+        label: None,
+        value: (!address).then(|| value.into()),
+        value_key: matches!(kind, "email" | "phone").then(|| value.into()),
+        address_line1: address.then(|| value.into()),
+        address_line2: None,
+        postal_code: None,
+        city: None,
+        country: address.then(|| "FR".into()),
+        is_primary: false,
+        position: 0,
+        created_at: at(T0),
+        updated_at: at(T0),
+        created_by: SEEDED_USER_ID,
+        updated_by: SEEDED_USER_ID,
+    }
+}
+
+pub async fn add_point(c: &mut SqliteConnection, row: ContactPointRow) -> Id {
+    points::insert(c, &row).await.unwrap();
+    row.id
 }

@@ -1,0 +1,122 @@
+//! What persons and companies share besides their points: the notes of a patch, the search and the page of a
+//! list.
+
+use harvey_db::repos::contact_point::ContactPointRow;
+use harvey_db::repos::person::{Archived, Direction};
+
+use super::types::{ArchivedFilter, ContactPoint};
+use crate::fields::invalid;
+use crate::fold::fold;
+use crate::richtext::{RichText, RichTextColumns, RichTextDocument, RichTextError};
+use crate::settings::SortDirection;
+use crate::{CoreError, Id};
+
+/// The longest search, in characters.
+const MAX_QUERY: usize = 200;
+/// The largest page.
+const MAX_LIMIT: u32 = 500;
+
+/// Returned by a write closure that finds nothing to change: the caller turns it back into a read. Never leaves the
+/// service.
+pub(super) const NOTHING_TO_DO: CoreError = CoreError::Conflict {
+    key: "contact.nothing_to_do",
+};
+
+/// The notes of a patch, parsed before the write transaction: `None` leaves the stored ones. The error waits for its
+/// turn in the order of the rules.
+pub(super) type NotesPatch = Option<Result<RichTextColumns, RichTextError>>;
+
+/// Parses the notes of a patch.
+pub(super) fn parse_notes(notes: Option<&RichTextDocument>) -> NotesPatch {
+    notes.map(|notes| notes.to_rich_text().map(|n| n.to_columns()))
+}
+
+/// Applies the notes of a patch to their two columns.
+///
+/// # Errors
+///
+/// `Validation { field: "notes", key: "rich_text.*" }`.
+pub(super) fn set_notes(
+    json: &mut Option<String>,
+    text: &mut Option<String>,
+    patch: &NotesPatch,
+) -> Result<(), CoreError> {
+    if let Some(notes) = patch {
+        let columns = notes.as_ref().map_err(|e| e.for_field("notes"))?;
+        json.clone_from(&columns.json);
+        text.clone_from(&columns.text);
+    }
+    Ok(())
+}
+
+/// The notes of the stored record `id` of `entity`; `None` when empty.
+///
+/// # Errors
+///
+/// `Internal` when they do not parse.
+pub(super) fn stored_notes(
+    entity: &'static str,
+    id: Id,
+    json: Option<&str>,
+) -> Result<Option<RichTextDocument>, CoreError> {
+    match json {
+        None => Ok(None),
+        json => Ok(Some(
+            (&RichText::from_stored(entity, id, json)?).try_into()?,
+        )),
+    }
+}
+
+/// The points of stored rows, in their order.
+///
+/// # Errors
+///
+/// `Internal` for a kind the table's `CHECK` forbids.
+pub(super) fn contact_points(rows: Vec<ContactPointRow>) -> Result<Vec<ContactPoint>, CoreError> {
+    rows.into_iter().map(ContactPoint::try_from).collect()
+}
+
+/// The trimmed search text of a list filter, once it and the page size are checked.
+///
+/// # Errors
+///
+/// `Validation`: `query` (`too_long`), `limit` (`limit_invalid`).
+pub(super) fn list_text<'a>(
+    query: Option<&'a str>,
+    limit: u32,
+    too_long: &'static str,
+    limit_invalid: &'static str,
+) -> Result<&'a str, CoreError> {
+    let text = query.unwrap_or_default().trim();
+    if text.chars().count() > MAX_QUERY {
+        return Err(invalid("query", too_long));
+    }
+    if !(1..=MAX_LIMIT).contains(&limit) {
+        return Err(invalid("limit", limit_invalid));
+    }
+    Ok(text)
+}
+
+/// The folded words of a search.
+pub(super) fn search_words(text: &str) -> Vec<String> {
+    fold(text).split_whitespace().map(str::to_owned).collect()
+}
+
+impl From<ArchivedFilter> for Archived {
+    fn from(filter: ArchivedFilter) -> Self {
+        match filter {
+            ArchivedFilter::Exclude => Self::Exclude,
+            ArchivedFilter::Include => Self::Include,
+            ArchivedFilter::Only => Self::Only,
+        }
+    }
+}
+
+impl From<SortDirection> for Direction {
+    fn from(direction: SortDirection) -> Self {
+        match direction {
+            SortDirection::Asc => Self::Asc,
+            SortDirection::Desc => Self::Desc,
+        }
+    }
+}

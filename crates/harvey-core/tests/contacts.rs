@@ -4,133 +4,26 @@
 mod common;
 
 use ContactPointKind::{Address, Email, Other, Phone};
-use common::{T0, migrated_with};
+use common::T0;
+use common::contacts::{
+    Fixture, Log, NO_POINT, STALE, invalid, mention_doc, point, primaries, primary, sent_back,
+    text_doc, values,
+};
 use harvey_core::contacts::{
     ArchivedFilter, Civility, CivilityPatch, ContactPointInput, ContactPointKind, ContactService,
     Person, PersonCreate, PersonListFilter, PersonPatch, PersonSort,
 };
-use harvey_core::linked_data::LinkedData;
 use harvey_core::richtext::{DELETED_MENTION_LABEL, RichTextDocument};
 use harvey_core::settings::SortDirection;
-use harvey_core::{Actor, CoreError, Ctx, FakeClock, Id, UtcInstant};
-use serde_json::{Value, json};
-use sqlx::AssertSqlSafe;
+use harvey_core::{Actor, CoreError, Id, UtcInstant};
+use serde_json::json;
 
-const HOLDER_SQL: &str = "CREATE TABLE holder (id TEXT NOT NULL PRIMARY KEY, \
-    person_id TEXT NULL REFERENCES person (id) ON DELETE RESTRICT) STRICT;";
-
-static LINKS: &[LinkedData] = &[LinkedData {
-    target: "person",
-    table: "holder",
-    column: "person_id",
-}];
-
-struct Fixture {
-    _tmp: tempfile::TempDir,
-    clock: FakeClock,
-    ctx: Ctx,
-    svc: ContactService,
-}
+const LINKED: CoreError = CoreError::Conflict {
+    key: "person.has_linked_data",
+};
+const NO_PERSON: CoreError = CoreError::NotFound { entity: "person" };
 
 impl Fixture {
-    /// The latest schema plus `holder`, whose `person_id` is registered as linked data.
-    async fn new() -> Self {
-        let (tmp, clock, ctx) = migrated_with("holder", HOLDER_SQL).await;
-        let svc = ContactService::with_links(ctx.clone(), LINKS);
-        Self {
-            _tmp: tmp,
-            clock,
-            ctx,
-            svc,
-        }
-    }
-
-    /// Runs `sql` with `binds`, behind the service's back.
-    async fn exec(&self, sql: &'static str, binds: &[&str]) {
-        harvey_db::write(self.ctx.db(), |c| {
-            Box::pin(async move {
-                let mut query = sqlx::query(sql);
-                for bind in binds {
-                    query = query.bind((*bind).to_owned());
-                }
-                query.execute(c).await?;
-                Ok::<_, CoreError>(())
-            })
-        })
-        .await
-        .unwrap();
-    }
-
-    async fn log(&self) -> Vec<Log> {
-        self.ctx
-            .read(|c| {
-                Box::pin(async move {
-                    let rows: Vec<LogRow> =
-                        sqlx::query_as(
-                            "SELECT entity, entity_id, action, before_json, after_json FROM change_log ORDER BY id",
-                        )
-                        .fetch_all(c)
-                        .await?;
-                    Ok(rows)
-                })
-            })
-            .await
-            .unwrap()
-            .into_iter()
-            .map(|(entity, id, action, before, after)| Log {
-                what: format!("{entity} {action}"),
-                id,
-                before: before.map(|b| serde_json::from_str(&b).unwrap()),
-                after: after.map(|a| serde_json::from_str(&a).unwrap()),
-            })
-            .collect()
-    }
-
-    /// The `entity action` of the rows after the first `skip`.
-    async fn logged(&self, skip: usize) -> Vec<String> {
-        self.log()
-            .await
-            .into_iter()
-            .skip(skip)
-            .map(|l| l.what)
-            .collect()
-    }
-
-    /// Every text of every table, one string.
-    async fn dump(&self) -> String {
-        let mut out = String::new();
-        for (table, columns) in [
-            (
-                "person",
-                "concat_ws('|', id, first_name, last_name, birth_date, birth_place, nationality, profession, \
-                 notes_json, notes_text, search_name)",
-            ),
-            (
-                "contact_point",
-                "concat_ws('|', id, person_id, label, value, value_key, address_line1, city)",
-            ),
-            (
-                "change_log",
-                "concat_ws('|', entity, action, before_json, after_json)",
-            ),
-        ] {
-            let sql = format!("SELECT {columns} FROM {table}");
-            let rows: Vec<String> = self
-                .ctx
-                .read(|c| {
-                    let sql = sql.clone();
-                    Box::pin(async move {
-                        Ok(sqlx::query_scalar(AssertSqlSafe(sql)).fetch_all(c).await?)
-                    })
-                })
-                .await
-                .unwrap();
-            out.push_str(&rows.join("\n"));
-            out.push('\n');
-        }
-        out
-    }
-
     async fn update(&self, person: &Person, patch: PersonPatch) -> Result<Person, CoreError> {
         self.svc
             .person_update(person.id, &patch, person.updated_at)
@@ -164,111 +57,9 @@ impl Fixture {
     }
 }
 
-/// `(entity, entity_id, action, before_json, after_json)`.
-type LogRow = (String, String, String, Option<String>, Option<String>);
-
-struct Log {
-    what: String,
-    id: String,
-    before: Option<Value>,
-    after: Option<Value>,
-}
-
 fn new_person(last_name: &str) -> PersonCreate {
     serde_json::from_value(json!({ "last_name": last_name })).unwrap()
 }
-
-fn point(kind: ContactPointKind, value: &str) -> ContactPointInput {
-    ContactPointInput {
-        id: None,
-        kind,
-        label: None,
-        value: (kind != Address).then(|| value.into()),
-        address_line1: (kind == Address).then(|| value.into()),
-        address_line2: None,
-        postal_code: None,
-        city: None,
-        country: None,
-        is_primary: false,
-    }
-}
-
-fn primary(kind: ContactPointKind, value: &str) -> ContactPointInput {
-    ContactPointInput {
-        is_primary: true,
-        ..point(kind, value)
-    }
-}
-
-/// The stored points as a client sends them back.
-fn sent_back(person: &Person) -> Vec<ContactPointInput> {
-    person
-        .contact_points
-        .iter()
-        .map(|p| ContactPointInput {
-            id: Some(p.id),
-            kind: p.kind,
-            label: p.label.clone(),
-            value: p.value.clone(),
-            address_line1: p.address_line1.clone(),
-            address_line2: p.address_line2.clone(),
-            postal_code: p.postal_code.clone(),
-            city: p.city.clone(),
-            country: p.country.clone(),
-            is_primary: p.is_primary,
-        })
-        .collect()
-}
-
-fn values(person: &Person) -> Vec<&str> {
-    person
-        .contact_points
-        .iter()
-        .map(|p| {
-            p.value
-                .as_deref()
-                .or(p.address_line1.as_deref())
-                .unwrap_or_default()
-        })
-        .collect()
-}
-
-fn primaries(person: &Person) -> Vec<&str> {
-    let flags = person.contact_points.iter().map(|p| p.is_primary);
-    values(person)
-        .into_iter()
-        .zip(flags)
-        .filter_map(|(value, is_primary)| is_primary.then_some(value))
-        .collect()
-}
-
-fn text_doc(text: &str) -> RichTextDocument {
-    RichTextDocument(json!([
-        { "type": "paragraph", "content": [{ "type": "text", "text": text }] }
-    ]))
-}
-
-fn mention_doc(id: Id, label: &str) -> RichTextDocument {
-    RichTextDocument(json!([{ "type": "paragraph", "content": [
-        { "type": "text", "text": "Voir " },
-        { "type": "mention", "props": { "entity": "person", "id": id.to_string(), "label": label } }
-    ] }]))
-}
-
-fn invalid(field: &'static str, key: &'static str) -> CoreError {
-    CoreError::Validation { field, key }
-}
-
-const STALE: CoreError = CoreError::Conflict {
-    key: "conflict.stale",
-};
-const LINKED: CoreError = CoreError::Conflict {
-    key: "person.has_linked_data",
-};
-const NO_PERSON: CoreError = CoreError::NotFound { entity: "person" };
-const NO_POINT: CoreError = CoreError::NotFound {
-    entity: "contact_point",
-};
 
 // --- validation ---------------------------------------------------------------------------------------------------
 
@@ -547,7 +338,7 @@ async fn contact_point_rules() {
         .set_points(&person, vec![point(Other, "x"); 50])
         .await
         .unwrap();
-    let mut twice = sent_back(&person);
+    let mut twice = sent_back(&person.contact_points);
     twice[1].id = twice[0].id;
     assert_eq!(
         f.set_points(&person, twice).await,
@@ -608,7 +399,7 @@ async fn create_then_get() {
             .text(),
         "bonjour"
     );
-    assert_eq!(primaries(&person), ["e@d.fr"]);
+    assert_eq!(primaries(&person.contact_points), ["e@d.fr"]);
     assert_eq!(f.svc.person_get(person.id).await.unwrap(), person);
 
     let log = f.log().await;
@@ -627,7 +418,7 @@ async fn create_then_get() {
 
     assert_eq!(f.svc.person_get(Id::new()).await, Err(NO_PERSON));
     let foreign = PersonCreate {
-        contact_points: sent_back(&person),
+        contact_points: sent_back(&person.contact_points),
         ..new_person("Autre")
     };
     assert_eq!(f.svc.person_create(foreign).await, Err(NO_POINT));
@@ -727,7 +518,7 @@ async fn a_no_op_writes_and_logs_nothing() {
         last_name: Some(" Dupont ".into()),
         first_name: Some(String::new()),
         notes: person.notes.clone(),
-        contact_points: Some(sent_back(&person)),
+        contact_points: Some(sent_back(&person.contact_points)),
         ..PersonPatch::default()
     };
     for patch in [PersonPatch::default(), same] {
@@ -787,14 +578,14 @@ async fn points_are_added_changed_removed_and_reordered() {
     let skip = f.log().await.len();
 
     // `17` goes, the address moves first and changes, a new one comes last, the email only moves.
-    let mut points = sent_back(&person);
+    let mut points = sent_back(&person.contact_points);
     let mut address = points.remove(2);
     points.remove(1);
     address.address_line1 = Some("Rue B".into());
     points.insert(0, address);
     points.push(point(Other, "x"));
     let after = f.set_points(&person, points).await.unwrap();
-    assert_eq!(values(&after), ["Rue B", "a@b.fr", "x"]);
+    assert_eq!(values(&after.contact_points), ["Rue B", "a@b.fr", "x"]);
     assert_eq!(after.contact_points[0].id, person.contact_points[2].id);
     assert_eq!(after.contact_points[1].id, person.contact_points[0].id);
     assert!(
@@ -835,8 +626,11 @@ async fn an_id_that_is_not_theirs_is_not_found() {
     };
     let one = f.svc.person_create(with_point("Un")).await.unwrap();
     let two = f.svc.person_create(with_point("Deux")).await.unwrap();
-    assert_eq!(f.set_points(&one, sent_back(&two)).await, Err(NO_POINT));
-    let mut unknown = sent_back(&one);
+    assert_eq!(
+        f.set_points(&one, sent_back(&two.contact_points)).await,
+        Err(NO_POINT)
+    );
+    let mut unknown = sent_back(&one.contact_points);
     unknown[0].id = Some(Id::new());
     assert_eq!(f.set_points(&one, unknown).await, Err(NO_POINT));
     assert_eq!(f.svc.person_get(one.id).await.unwrap(), one);
@@ -857,33 +651,33 @@ async fn the_newly_marked_primary_wins() {
     let person = f.svc.person_create(person).await.unwrap();
 
     // The second email, still behind the first in the list.
-    let mut points = sent_back(&person);
+    let mut points = sent_back(&person.contact_points);
     points[1].is_primary = true;
     let person = f.set_points(&person, points).await.unwrap();
-    assert_eq!(primaries(&person), ["c@d.fr", "17"]);
+    assert_eq!(primaries(&person.contact_points), ["c@d.fr", "17"]);
 
     // A new point, then one listed before the old primary.
-    let mut points = sent_back(&person);
+    let mut points = sent_back(&person.contact_points);
     points.push(primary(Email, "e@f.fr"));
     let person = f.set_points(&person, points).await.unwrap();
-    assert_eq!(primaries(&person), ["17", "e@f.fr"]);
-    let mut points = sent_back(&person);
+    assert_eq!(primaries(&person.contact_points), ["17", "e@f.fr"]);
+    let mut points = sent_back(&person.contact_points);
     points[0].is_primary = true;
     let person = f.set_points(&person, points).await.unwrap();
-    assert_eq!(primaries(&person), ["a@b.fr", "17"]);
+    assert_eq!(primaries(&person.contact_points), ["a@b.fr", "17"]);
 
     // The email becomes a phone and takes the flag there: it was not the primary phone.
-    let mut points = sent_back(&person);
+    let mut points = sent_back(&person.contact_points);
     points[0].kind = Phone;
     points[0].value = Some("18".into());
     let person = f.set_points(&person, points).await.unwrap();
-    assert_eq!(primaries(&person), ["18"]);
+    assert_eq!(primaries(&person.contact_points), ["18"]);
 
     // No primary at all is allowed.
-    let mut points = sent_back(&person);
+    let mut points = sent_back(&person.contact_points);
     points[0].is_primary = false;
     let person = f.set_points(&person, points).await.unwrap();
-    assert!(primaries(&person).is_empty());
+    assert!(primaries(&person.contact_points).is_empty());
 }
 
 #[tokio::test]
@@ -894,11 +688,11 @@ async fn two_primaries_can_swap_kinds() {
         ..new_person("Dupont")
     };
     let person = f.svc.person_create(person).await.unwrap();
-    let mut points = sent_back(&person);
+    let mut points = sent_back(&person.contact_points);
     (points[0].kind, points[0].value) = (Phone, Some("18".into()));
     (points[1].kind, points[1].value) = (Email, Some("c@d.fr".into()));
     let person = f.set_points(&person, points).await.unwrap();
-    assert_eq!(primaries(&person), ["18", "c@d.fr"]);
+    assert_eq!(primaries(&person.contact_points), ["18", "c@d.fr"]);
 }
 
 #[tokio::test]
@@ -927,7 +721,7 @@ async fn an_ambiguous_primary_is_refused() {
         ..new_person("Dupont")
     };
     let person = f.svc.person_create(person).await.unwrap();
-    let mut points = sent_back(&person);
+    let mut points = sent_back(&person.contact_points);
     points[1].is_primary = true;
     points[2].is_primary = true;
     let refused = invalid(
@@ -1102,18 +896,18 @@ async fn delete_leaves_no_value_behind() {
         .await
         .unwrap();
     // The email is changed, then removed: its diffs stay behind until the delete.
-    let mut points = sent_back(&person);
+    let mut points = sent_back(&person.contact_points);
     points[0].value = Some("SECRETnew@b.fr".into());
     let person = f.set_points(&person, points).await.unwrap();
     let removed = person.contact_points[0].id;
     let person = f
-        .set_points(&person, sent_back(&person).split_off(1))
+        .set_points(&person, sent_back(&person.contact_points).split_off(1))
         .await
         .unwrap();
 
     // Another person mentions them, and so does a company; a third one has a link, which is not a mention.
     let mentioning = PersonCreate {
-        notes: Some(mention_doc(person.id, "SECRETfirst SECRETlast")),
+        notes: Some(mention_doc("person", person.id, "SECRETfirst SECRETlast")),
         ..new_person("Autre")
     };
     let other = f.svc.person_create(mentioning).await.unwrap();
@@ -1126,7 +920,7 @@ async fn delete_leaves_no_value_behind() {
         ..new_person("Lien")
     };
     let linking = f.svc.person_create(linking).await.unwrap();
-    let notes = mention_doc(person.id, "SECRETlast")
+    let notes = mention_doc("person", person.id, "SECRETlast")
         .to_rich_text()
         .unwrap()
         .to_columns();
@@ -1205,12 +999,12 @@ async fn linked_data_refuses_the_delete() {
     };
     let person = f.svc.person_create(person).await.unwrap();
     let mentioning = PersonCreate {
-        notes: Some(mention_doc(person.id, "Dupont")),
+        notes: Some(mention_doc("person", person.id, "Dupont")),
         ..new_person("Autre")
     };
     f.svc.person_create(mentioning).await.unwrap();
     f.exec(
-        "INSERT INTO holder VALUES ('h', ?)",
+        "INSERT INTO holder (id, person_id) VALUES ('h', ?)",
         &[&person.id.to_string()],
     )
     .await;

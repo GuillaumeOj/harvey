@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use harvey_db::repos::company::REGISTERED_ADDRESS_LABEL;
 use harvey_db::repos::contact_point::{self as repo, ContactPointRow, Owner};
 use serde_json::{Value, json};
 
@@ -74,7 +75,7 @@ pub(super) async fn plan(
             .transpose()?;
         let after = ContactPointRow {
             kind: input.kind.as_str().to_owned(),
-            label: fields.label,
+            label: stored_label(owner, input.kind, fields.label),
             value: fields.value,
             value_key: fields.value_key,
             address_line1: fields.address_line1,
@@ -97,9 +98,26 @@ pub(super) async fn plan(
     Ok(plan)
 }
 
+/// The [`plan`] of a patch: `None` when it leaves the points out, or when they are the stored ones.
+///
+/// # Errors
+///
+/// Those of [`plan`].
+pub(super) async fn plan_change(
+    tx: &mut WriteTx<'_>,
+    owner: Owner,
+    wanted: Option<&[ContactPointInput]>,
+) -> Result<Option<Plan>, CoreError> {
+    let Some(wanted) = wanted else {
+        return Ok(None);
+    };
+    let plan = plan(tx, owner, wanted).await?;
+    Ok((!plan.is_empty()).then_some(plan))
+}
+
 impl Plan {
     /// Whether the wanted list is the stored one.
-    pub(super) fn is_empty(&self) -> bool {
+    fn is_empty(&self) -> bool {
         self.deleted.is_empty() && self.updated.is_empty() && self.created.is_empty()
     }
 
@@ -253,6 +271,19 @@ fn keeps_primary(
         (Some(winner), None) => Ok(winner == index),
         _ if index == marked[0] => Ok(true),
         _ => Err("contact_point.multiple_primary"),
+    }
+}
+
+/// The label to store: any case or accent variant of « Siège social » on a company's address is written the one way, so
+/// that it can be compared as it is.
+fn stored_label(owner: Owner, kind: ContactPointKind, label: Option<String>) -> Option<String> {
+    match (owner, kind, label) {
+        (Owner::Company(_), ContactPointKind::Address, Some(label))
+            if fold(&label) == fold(REGISTERED_ADDRESS_LABEL) =>
+        {
+            Some(REGISTERED_ADDRESS_LABEL.to_owned())
+        }
+        (_, _, label) => label,
     }
 }
 

@@ -46,4 +46,11 @@ pub const COMMANDS: &[&str] = &[
     "backup_recovery_key_confirm_saved",
     "export_all",
     "export_reveal",
+    "company_list",
+    "company_get",
+    "company_create",
+    "company_update",
+    "company_archive",
+    "company_restore",
+    "company_delete",
 ];

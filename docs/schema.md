@@ -231,9 +231,10 @@ the seeded user)`. An empty text is stored as `NULL`, which is why the length `C
 ### `person`, `company`, `contact_point`
 
 Contacts (SPEC §7.2, #54), from `0004_contacts.sql`. The rules (trimming, formats, primary switching, hard delete,
-`change_log`) live in `harvey_core` services; the SQL in `harvey_db::repos::person` and
-`harvey_db::repos::contact_point`. The `CHECK`s mirror the service rules and are a safety net. `company` is created
-here because `contact_point` references it; its service is #55.
+`change_log`) live in `harvey_core::contacts::ContactService` (#55 for companies); the SQL in
+`harvey_db::repos::person`, `harvey_db::repos::company` and `harvey_db::repos::contact_point`. The `CHECK`s mirror the
+service rules and are a safety net. A company's registered address is an `address` contact point labelled
+« Siège social ».
 
 `person` (audit columns and `archived_at` included):
 

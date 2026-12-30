@@ -4,6 +4,7 @@
 mod alias;
 mod app;
 mod backup;
+mod company;
 mod dashboard;
 mod export;
 mod firm_profile;
@@ -18,6 +19,8 @@ mod rich_text;
 mod settings;
 mod settings_window;
 mod startup;
+#[cfg(test)]
+mod test_support;
 mod window;
 
 pub use app::{AppInfo, BuildChannel};
@@ -82,7 +85,14 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 backup::backup_recovery_key_export,
                 backup::backup_recovery_key_confirm_saved,
                 export::export_all,
-                export::export_reveal
+                export::export_reveal,
+                company::company_list,
+                company::company_get,
+                company::company_create,
+                company::company_update,
+                company::company_archive,
+                company::company_restore,
+                company::company_delete
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -283,6 +293,29 @@ mod tests {
             "export type PersonRow = ",
             "export type ContactPoint = ",
             "export type ContactPointInput = ",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_company_commands_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "companyList: ",
+            "companyGet: ",
+            "companyCreate: ",
+            "companyUpdate: ",
+            "companyArchive: ",
+            "companyRestore: ",
+            "companyDelete: ",
+            "export type Company = ",
+            "export type CompanyCreate = ",
+            "export type CompanyPatch = ",
+            "export type CompanyListFilter = ",
+            "export type CompanyPage = ",
+            "export type CompanyRow = ",
+            "export type CompanySort = ",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

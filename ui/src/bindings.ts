@@ -132,6 +132,20 @@ export const commands = {
 	exportAll: (format: ExportFormat, confirm: boolean, options?: InvokeOptions) => typedError<ExportOutcome, AppError>(__TAURI_INVOKE("export_all", { format, confirm }, options)),
 	/**  Selects the last export of this session in the Finder. */
 	exportReveal: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("export_reveal", undefined, options)),
+	/**  One page of companies matching `filter`, and how many match. */
+	companyList: (filter: CompanyListFilter_Deserialize, options?: InvokeOptions) => typedError<CompanyPage_Serialize, AppError>(__TAURI_INVOKE("company_list", { filter }, options)),
+	/**  The company `id` with its contact points, archived or not. */
+	companyGet: (id: string, options?: InvokeOptions) => typedError<Company_Serialize, AppError>(__TAURI_INVOKE("company_get", { id }, options)),
+	/**  Adds a company and its contact points. */
+	companyCreate: (input: CompanyCreate_Deserialize, options?: InvokeOptions) => typedError<Company_Serialize, AppError>(__TAURI_INVOKE("company_create", { input }, options)),
+	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the company. */
+	companyUpdate: (id: string, patch: CompanyPatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<Company_Serialize, AppError>(__TAURI_INVOKE("company_update", { id, patch, expectedUpdatedAt }, options)),
+	/**  Archives the company `id`. */
+	companyArchive: (id: string, options?: InvokeOptions) => typedError<Company_Serialize, AppError>(__TAURI_INVOKE("company_archive", { id }, options)),
+	/**  Restores the archived company `id`. */
+	companyRestore: (id: string, options?: InvokeOptions) => typedError<Company_Serialize, AppError>(__TAURI_INVOKE("company_restore", { id }, options)),
+	/**  Hard-deletes the company `id`, which no other data may reference. */
+	companyDelete: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("company_delete", { id }, options)),
 };
 
 /** Events */
@@ -200,6 +214,233 @@ export type CivilityPatch =
 "madame" | 
 /**  Clears it. */
 "none";
+
+/**
+ *  A company with its contact points, by position. `Debug` shows the id only.
+ * 
+ *  The registered address is the first point of kind `address` labelled « Siège social ».
+ */
+export type Company = Company_Serialize | Company_Deserialize;
+
+/**  A new company. `Debug` shows no field. */
+export type CompanyCreate = CompanyCreate_Serialize | CompanyCreate_Deserialize;
+
+/**  A new company. `Debug` shows no field. */
+export type CompanyCreate_Deserialize = {
+	name: string,
+	legal_form?: string | null,
+	siren?: string | null,
+	siret?: string | null,
+	vat_number?: string | null,
+	website?: string | null,
+	notes?: RichTextDocument | null,
+	/**  An `id` here is refused: the company has no point yet. */
+	contact_points?: ContactPointInput_Deserialize[],
+};
+
+/**  A new company. `Debug` shows no field. */
+export type CompanyCreate_Serialize = {
+	name: string,
+	legal_form: string | null,
+	siren: string | null,
+	siret: string | null,
+	vat_number: string | null,
+	website: string | null,
+	notes: RichTextDocument | null,
+	/**  An `id` here is refused: the company has no point yet. */
+	contact_points: ContactPointInput_Serialize[],
+};
+
+/**  The search, filter, order and page of a company list. `Debug` leaves the query and the legal forms out. */
+export type CompanyListFilter = CompanyListFilter_Serialize | CompanyListFilter_Deserialize;
+
+/**  The search, filter, order and page of a company list. `Debug` leaves the query and the legal forms out. */
+export type CompanyListFilter_Deserialize = {
+	/**  Words to find in the name, an email, the SIREN or the SIRET, or a phone number; empty is no search. */
+	query?: string | null,
+	/**  Companies of any of these legal forms, ASCII case ignored. Blank entries are dropped; none left is all. */
+	legal_forms?: string[],
+	/**  Live ones by default. */
+	archived?: ArchivedFilter,
+	/**  By name by default. */
+	sort?: CompanySort,
+	/**  Ascending by default. */
+	direction?: SortDirection,
+	/**  Rows to skip. */
+	offset?: number,
+	/**  The size of the page, 1 to 500; 100 by default. */
+	limit?: number,
+};
+
+/**  The search, filter, order and page of a company list. `Debug` leaves the query and the legal forms out. */
+export type CompanyListFilter_Serialize = {
+	/**  Words to find in the name, an email, the SIREN or the SIRET, or a phone number; empty is no search. */
+	query: string | null,
+	/**  Companies of any of these legal forms, ASCII case ignored. Blank entries are dropped; none left is all. */
+	legal_forms: string[],
+	/**  Live ones by default. */
+	archived: ArchivedFilter,
+	/**  By name by default. */
+	sort: CompanySort,
+	/**  Ascending by default. */
+	direction: SortDirection,
+	/**  Rows to skip. */
+	offset: number,
+	/**  The size of the page, 1 to 500; 100 by default. */
+	limit: number,
+};
+
+/**  One page of a company list. `Debug` shows the ids only. */
+export type CompanyPage = CompanyPage_Serialize | CompanyPage_Deserialize;
+
+/**  One page of a company list. `Debug` shows the ids only. */
+export type CompanyPage_Deserialize = {
+	/**  The companies of the page. */
+	rows: CompanyRow_Deserialize[],
+	/**  The companies that match, all pages. */
+	total: number,
+};
+
+/**  One page of a company list. `Debug` shows the ids only. */
+export type CompanyPage_Serialize = {
+	/**  The companies of the page. */
+	rows: CompanyRow_Serialize[],
+	/**  The companies that match, all pages. */
+	total: number,
+};
+
+/**  A change to a company. `None` leaves a field as it is, `Some("")` clears it. `Debug` shows no field. */
+export type CompanyPatch = CompanyPatch_Serialize | CompanyPatch_Deserialize;
+
+/**  A change to a company. `None` leaves a field as it is, `Some("")` clears it. `Debug` shows no field. */
+export type CompanyPatch_Deserialize = {
+	/**  `Some("")` is refused. */
+	name?: string | null,
+	legal_form?: string | null,
+	siren?: string | null,
+	siret?: string | null,
+	vat_number?: string | null,
+	website?: string | null,
+	/**  `[]` clears the notes. */
+	notes?: RichTextDocument | null,
+	/**  The whole wanted list: a stored point that is missing is deleted, the order gives the positions. */
+	contact_points?: ContactPointInput_Deserialize[] | null,
+};
+
+/**  A change to a company. `None` leaves a field as it is, `Some("")` clears it. `Debug` shows no field. */
+export type CompanyPatch_Serialize = {
+	/**  `Some("")` is refused. */
+	name: string | null,
+	legal_form: string | null,
+	siren: string | null,
+	siret: string | null,
+	vat_number: string | null,
+	website: string | null,
+	/**  `[]` clears the notes. */
+	notes: RichTextDocument | null,
+	/**  The whole wanted list: a stored point that is missing is deleted, the order gives the positions. */
+	contact_points: ContactPointInput_Serialize[] | null,
+};
+
+/**  One line of a company list. `Debug` shows the id only. */
+export type CompanyRow = CompanyRow_Serialize | CompanyRow_Deserialize;
+
+/**  One line of a company list. `Debug` shows the id only. */
+export type CompanyRow_Deserialize = {
+	id: string,
+	name: string,
+	legal_form?: string | null,
+	siren?: string | null,
+	/**  Of the registered address, else of the primary one, else of the first one. */
+	city?: string | null,
+	/**  The primary email, else the first one. */
+	email?: string | null,
+	/**  The primary phone, else the first one. */
+	phone?: string | null,
+	archived_at?: string | null,
+	created_at: string,
+	updated_at: string,
+};
+
+/**  One line of a company list. `Debug` shows the id only. */
+export type CompanyRow_Serialize = {
+	id: string,
+	name: string,
+	legal_form: string | null,
+	siren: string | null,
+	/**  Of the registered address, else of the primary one, else of the first one. */
+	city: string | null,
+	/**  The primary email, else the first one. */
+	email: string | null,
+	/**  The primary phone, else the first one. */
+	phone: string | null,
+	archived_at: string | null,
+	created_at: string,
+	updated_at: string,
+};
+
+/**  What a company list is sorted by. */
+export type CompanySort = 
+/**  Name, without case or accents. */
+"name" | 
+/**  Creation date. */
+"created" | 
+/**  Last change. */
+"updated";
+
+/**
+ *  A company with its contact points, by position. `Debug` shows the id only.
+ * 
+ *  The registered address is the first point of kind `address` labelled « Siège social ».
+ */
+export type Company_Deserialize = {
+	id: string,
+	name: string,
+	/**  Free text: « SARL », « SAS »… */
+	legal_form?: string | null,
+	/**  9 digits. */
+	siren?: string | null,
+	/**  14 digits. */
+	siret?: string | null,
+	/**  Upper case, without spaces. */
+	vat_number?: string | null,
+	/**  An `https` URL. */
+	website?: string | null,
+	/**  `None` when empty. */
+	notes?: RichTextDocument | null,
+	contact_points: ContactPoint_Deserialize[],
+	archived_at?: string | null,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**
+ *  A company with its contact points, by position. `Debug` shows the id only.
+ * 
+ *  The registered address is the first point of kind `address` labelled « Siège social ».
+ */
+export type Company_Serialize = {
+	id: string,
+	name: string,
+	/**  Free text: « SARL », « SAS »… */
+	legal_form: string | null,
+	/**  9 digits. */
+	siren: string | null,
+	/**  14 digits. */
+	siret: string | null,
+	/**  Upper case, without spaces. */
+	vat_number: string | null,
+	/**  An `https` URL. */
+	website: string | null,
+	/**  `None` when empty. */
+	notes: RichTextDocument | null,
+	contact_points: ContactPoint_Serialize[],
+	archived_at: string | null,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
 
 /**  A contact point of a person or a company. `Debug` shows the id only. */
 export type ContactPoint = ContactPoint_Serialize | ContactPoint_Deserialize;

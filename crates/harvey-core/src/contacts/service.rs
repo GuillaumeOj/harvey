@@ -1,45 +1,32 @@
-//! [`ContactService`]: persons and their contact points (spec #54).
+//! [`ContactService`] and its person part (spec #54). The company part is in `company_service`.
 
 use harvey_db::repos::contact_point::{self as point_repo, Owner};
 use harvey_db::repos::person::{self as repo, PersonQuery};
 use sqlx::SqliteConnection;
 
-use super::person::{merged, parse_notes, row_json};
+use super::person::{merged, row_json};
+use super::shared::{NOTHING_TO_DO, list_text, parse_notes, search_words};
 use super::types::{Person, PersonCreate, PersonListFilter, PersonPage, PersonPatch};
 use super::{PERSON, points};
-use crate::fields::invalid;
-use crate::fold::{fold, phone_query};
+use crate::fold::phone_query;
 use crate::linked_data::{
     LINKED_DATA, LinkedData, delete_refused, finish_hard_delete, prepare_hard_delete,
 };
 use crate::richtext::{MentionEntity, MentionTarget};
-use crate::settings::SortDirection;
-use crate::{Action, Change, CoreError, Ctx, Id, Source, UtcInstant, WriteTx, ensure_version};
-
-/// The longest search, in characters.
-const MAX_QUERY: usize = 200;
-/// The largest page.
-const MAX_LIMIT: u32 = 500;
-
-/// Returned by a write closure that finds nothing to change: the caller turns it back into a read. Never leaves this
-/// module.
-const NOTHING_TO_DO: CoreError = CoreError::Conflict {
-    key: "person.nothing_to_do",
-};
+use crate::{Action, Change, CoreError, Ctx, Id, UtcInstant, WriteTx, ensure_version};
 
 const NOT_FOUND: CoreError = CoreError::NotFound { entity: PERSON };
-
-const DENIED: CoreError = CoreError::PermissionDenied { resource: PERSON };
 
 /// The conflict of a hard delete that other data prevents.
 const HAS_LINKED_DATA: &str = "person.has_linked_data";
 
-/// Persons and their contact points. Every mutation runs in one write transaction and records a `person` change, plus
-/// one `contact_point` change per point it touches; a call that would change nothing writes nothing.
+/// Persons, companies and their contact points. Every mutation runs in one write transaction and records a `person` or
+/// `company` change, plus one `contact_point` change per point it touches; a call that would change nothing writes
+/// nothing.
 #[derive(Debug, Clone)]
 pub struct ContactService {
-    ctx: Ctx,
-    links: &'static [LinkedData],
+    pub(super) ctx: Ctx,
+    pub(super) links: &'static [LinkedData],
 }
 
 impl ContactService {
@@ -68,22 +55,18 @@ impl ContactService {
     ///
     /// `Validation`: `query` (`person.too_long`), `limit` (`person.limit_invalid`). A database error.
     pub async fn person_list(&self, filter: &PersonListFilter) -> Result<PersonPage, CoreError> {
-        let text = filter.query.as_deref().unwrap_or_default().trim();
-        if text.chars().count() > MAX_QUERY {
-            return Err(invalid("query", "person.too_long"));
-        }
-        if !(1..=MAX_LIMIT).contains(&filter.limit) {
-            return Err(invalid("limit", "person.limit_invalid"));
-        }
+        let text = list_text(
+            filter.query.as_deref(),
+            filter.limit,
+            "person.too_long",
+            "person.limit_invalid",
+        )?;
         let query = &PersonQuery {
-            words: fold(text).split_whitespace().map(str::to_owned).collect(),
+            words: search_words(text),
             phone_digits: phone_query(text),
             archived: filter.archived.into(),
             sort: filter.sort.into(),
-            direction: match filter.direction {
-                SortDirection::Asc => repo::Direction::Asc,
-                SortDirection::Desc => repo::Direction::Desc,
-            },
+            direction: filter.direction.into(),
             offset: filter.offset,
             limit: filter.limit,
         };
@@ -109,7 +92,7 @@ impl ContactService {
     /// point with an `id`. A database error.
     pub async fn person_create(&self, input: PersonCreate) -> Result<Person, CoreError> {
         let patch = &PersonPatch::from(input);
-        let notes = &parse_notes(patch);
+        let notes = &parse_notes(patch.notes.as_ref());
         let today = self.ctx.clock().today();
         self.ctx
             .write(|tx| {
@@ -143,7 +126,7 @@ impl ContactService {
         patch: &PersonPatch,
         expected_updated_at: UtcInstant,
     ) -> Result<Person, CoreError> {
-        let notes = &parse_notes(patch);
+        let notes = &parse_notes(patch.notes.as_ref());
         let today = self.ctx.clock().today();
         let done = self
             .ctx
@@ -152,11 +135,8 @@ impl ContactService {
                     let before = repo::get(tx.conn(), id).await?.ok_or(NOT_FOUND)?;
                     ensure_version(before.updated_at, expected_updated_at)?;
                     let after = merged(&before, patch, notes, today)?;
-                    let points = match &patch.contact_points {
-                        Some(wanted) => Some(points::plan(tx, Owner::Person(id), wanted).await?),
-                        None => None,
-                    }
-                    .filter(|plan| !plan.is_empty());
+                    let wanted = patch.contact_points.as_deref();
+                    let points = points::plan_change(tx, Owner::Person(id), wanted).await?;
                     if after == before && points.is_none() {
                         return Err(NOTHING_TO_DO);
                     }
@@ -198,9 +178,7 @@ impl ContactService {
     /// `Conflict { key: "person.has_linked_data" }` when other data references the person. Nothing is changed then. A
     /// database error.
     pub async fn person_delete(&self, id: Id) -> Result<(), CoreError> {
-        if self.ctx.actor().source != Source::App {
-            return Err(DENIED);
-        }
+        self.ctx.actor().require_app(PERSON)?;
         let links = self.links;
         self.ctx
             .write(|tx| {

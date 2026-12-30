@@ -6,20 +6,14 @@ mod common;
 use common::*;
 use harvey_db::id::{Id, SEEDED_USER_ID};
 use harvey_db::migrate::{MigrationOutcome, NoopHooks, run, testing};
+use harvey_db::repos::company::{self as companies, CompanyRow};
 use harvey_db::repos::contact_point::{self as points, ContactPointRow, Owner};
 use harvey_db::repos::person::{
     self as persons, Archived, Direction, PersonPage, PersonQuery, PersonRow, PersonSort,
 };
 use harvey_db::repos::rich_text;
-use harvey_db::time::UtcInstant;
 use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
 use sqlx::SqliteConnection;
-
-const T0: &str = "2026-01-01T00:00:00.000Z";
-
-fn at(text: &str) -> UtcInstant {
-    text.parse().unwrap()
-}
 
 fn person(last_name: &str, search_name: &str) -> PersonRow {
     PersonRow {
@@ -42,29 +36,6 @@ fn person(last_name: &str, search_name: &str) -> PersonRow {
     }
 }
 
-fn point(owner: Owner, kind: &str, value: &str) -> ContactPointRow {
-    let address = kind == "address";
-    ContactPointRow {
-        id: Id::new(),
-        owner,
-        kind: kind.into(),
-        label: None,
-        value: (!address).then(|| value.into()),
-        value_key: matches!(kind, "email" | "phone").then(|| value.into()),
-        address_line1: address.then(|| value.into()),
-        address_line2: None,
-        postal_code: None,
-        city: None,
-        country: address.then(|| "FR".into()),
-        is_primary: false,
-        position: 0,
-        created_at: at(T0),
-        updated_at: at(T0),
-        created_by: SEEDED_USER_ID,
-        updated_by: SEEDED_USER_ID,
-    }
-}
-
 async fn add_person(c: &mut SqliteConnection, search_name: &str) -> Id {
     let row = person(search_name, search_name);
     persons::insert(c, &row).await.unwrap();
@@ -72,24 +43,11 @@ async fn add_person(c: &mut SqliteConnection, search_name: &str) -> Id {
 }
 
 async fn add_company(c: &mut SqliteConnection) -> Id {
-    let id = Id::new();
-    sqlx::query(
-        "INSERT INTO company (id, name, search_name, created_at, updated_at, created_by, updated_by) \
-         VALUES (?, 'ACME', 'acme', ?, ?, ?, ?)",
-    )
-    .bind(id)
-    .bind(T0)
-    .bind(T0)
-    .bind(SEEDED_USER_ID)
-    .bind(SEEDED_USER_ID)
-    .execute(c)
-    .await
-    .unwrap();
-    id
-}
-
-async fn add_point(c: &mut SqliteConnection, row: ContactPointRow) -> Id {
-    points::insert(c, &row).await.unwrap();
+    let row = CompanyRow {
+        search_name: "acme".into(),
+        ..company("ACME")
+    };
+    companies::insert(c, &row).await.unwrap();
     row.id
 }
 

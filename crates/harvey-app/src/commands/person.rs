@@ -13,7 +13,8 @@ use tauri::State;
 use crate::error::AppError;
 use crate::startup::Startup;
 
-async fn service(startup: &Startup) -> Result<ContactService, AppError> {
+/// The service of `person_*` and `company_*`.
+pub(super) async fn service(startup: &Startup) -> Result<ContactService, AppError> {
     Ok(ContactService::new(startup.services().await?.ctx()))
 }
 
@@ -82,83 +83,15 @@ pub async fn person_delete(startup: State<'_, Startup>, id: Id) -> Result<(), Ap
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
-    use std::time::Duration;
-
     use harvey_core::CoreError;
-    use harvey_db::DataDir;
-    use serde::de::DeserializeOwned;
     use serde_json::{Value, json};
-    use tauri::test::{MockRuntime, mock_app};
-    use tauri::{App, Manager};
 
     use super::*;
-    use crate::events::{EntityChanged, EntitySource};
-    use crate::startup::{boot, take_app_lock};
+    use crate::commands::test_support::{Fixture, parse};
+    use crate::events::EntitySource;
 
-    /// An app over a temporary database, so that the commands are called as they are, and the events of its change
-    /// feed.
-    struct Fixture {
-        app: App<MockRuntime>,
-        events: Arc<Mutex<Vec<EntityChanged>>>,
-        /// Last: fields drop in order, and the database must close before its directory goes.
-        _tmp: tempfile::TempDir,
-    }
-
-    impl Fixture {
-        async fn new() -> Self {
-            let tmp = tempfile::tempdir().unwrap();
-            let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
-            let startup = Startup::pending(take_app_lock(&dir).unwrap());
-            let events = Arc::new(Mutex::new(Vec::new()));
-            let sink = Arc::clone(&events);
-            let local = tmp.path().join("Local").join("local.json");
-            let keys = Arc::new(harvey_core::backup::FakeKeyStore::new());
-            startup.finish(
-                boot(dir, local, keys, Duration::from_millis(10), move |event| {
-                    sink.lock().unwrap().push(event);
-                })
-                .await,
-            );
-            let app = mock_app();
-            app.manage(startup);
-            Self {
-                app,
-                events,
-                _tmp: tmp,
-            }
-        }
-
-        fn startup(&self) -> State<'_, Startup> {
-            self.app.state()
-        }
-
-        async fn create(&self, input: Value) -> Result<Person, AppError> {
-            person_create(self.startup(), parse(input)).await
-        }
-
-        /// The events so far, once one for each of `entities` has arrived.
-        async fn events_for(&self, entities: &[&str]) -> Vec<EntityChanged> {
-            tokio::time::timeout(Duration::from_secs(10), async {
-                loop {
-                    let seen = self.events.lock().unwrap().clone();
-                    if entities
-                        .iter()
-                        .all(|entity| seen.iter().any(|e| e.entity == *entity))
-                    {
-                        return seen;
-                    }
-                    tokio::time::sleep(Duration::from_millis(5)).await;
-                }
-            })
-            .await
-            .expect("no entity_changed event")
-        }
-    }
-
-    /// An argument as the webview sends it.
-    fn parse<T: DeserializeOwned>(value: Value) -> T {
-        serde_json::from_value(value).unwrap()
+    async fn create(f: &Fixture, input: Value) -> Result<Person, AppError> {
+        person_create(f.startup(), parse(input)).await
     }
 
     fn dupont() -> Value {
@@ -172,7 +105,7 @@ mod tests {
     #[tokio::test]
     async fn every_command_round_trips() {
         let f = Fixture::new().await;
-        let created = f.create(dupont()).await.unwrap();
+        let created = create(&f, dupont()).await.unwrap();
         assert_eq!(created.contact_points.len(), 1);
 
         let page = person_list(f.startup(), parse(json!({ "query": "elodie" })))
@@ -208,16 +141,18 @@ mod tests {
     #[tokio::test]
     async fn rule_errors_reach_app_error_with_their_field_and_key() {
         let f = Fixture::new().await;
-        let err = f
-            .create(json!({
+        let err = create(
+            &f,
+            json!({
                 "last_name": "Dupont",
                 "contact_points": [
                     { "kind": "phone", "value": "06 12 34 56 78" },
                     { "kind": "email", "value": "nope" },
                 ],
-            }))
-            .await
-            .err();
+            }),
+        )
+        .await
+        .err();
         assert_eq!(
             err,
             Some(AppError::validation(
@@ -226,7 +161,7 @@ mod tests {
             ))
         );
 
-        let created = f.create(dupont()).await.unwrap();
+        let created = create(&f, dupont()).await.unwrap();
         let patch = || parse(json!({ "profession": "Architecte" }));
         person_update(f.startup(), created.id, patch(), created.updated_at)
             .await
@@ -243,25 +178,14 @@ mod tests {
     #[tokio::test]
     async fn a_referenced_person_is_not_deleted() {
         let f = Fixture::new().await;
-        let id = f.create(dupont()).await.unwrap().id;
+        let id = create(&f, dupont()).await.unwrap().id;
         // A table no issue has added yet: the foreign key alone refuses the delete.
-        let ctx = f.startup().services().await.unwrap().ctx();
-        harvey_db::write(ctx.db(), |c| {
-            Box::pin(async move {
-                sqlx::raw_sql(
-                    "CREATE TABLE holder (person_id TEXT NOT NULL REFERENCES person (id) ON DELETE RESTRICT) STRICT",
-                )
-                .execute(&mut *c)
-                .await?;
-                sqlx::query("INSERT INTO holder (person_id) VALUES (?)")
-                    .bind(id)
-                    .execute(c)
-                    .await?;
-                Ok::<_, CoreError>(())
-            })
-        })
-        .await
-        .unwrap();
+        f.reference(
+            "CREATE TABLE holder (person_id TEXT NOT NULL REFERENCES person (id) ON DELETE RESTRICT) STRICT",
+            "INSERT INTO holder (person_id) VALUES (?)",
+            id,
+        )
+        .await;
 
         let err = person_delete(f.startup(), id).await.unwrap_err();
         assert_eq!(
@@ -274,7 +198,7 @@ mod tests {
     #[tokio::test]
     async fn a_mutation_emits_entity_changed() {
         let f = Fixture::new().await;
-        let person = f.create(dupont()).await.unwrap();
+        let person = create(&f, dupont()).await.unwrap();
         let events = f.events_for(&["person", "contact_point"]).await;
         let ids = |entity: &str| {
             let event = events.iter().find(|e| e.entity == entity).unwrap();
