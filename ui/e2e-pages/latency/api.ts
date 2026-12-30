@@ -4,9 +4,10 @@
  * `insert` (the programmatic fallback), `settled` and `fullscreen` (the native full-screen transition).
  */
 import type { EditorView } from "prosemirror-view";
+import { createPacer } from "./pace";
 import { caretRatio, type LatencyPosition, placeCursor } from "./positions";
 import { createRecorder, type PositionReport, type Recorder } from "./recorder";
-import { afterPaint, measureFrameIntervals, randomDelay } from "./stats";
+import { afterPaint, measureFrameIntervals } from "./stats";
 
 export type HarveyLatency = {
   /** Resolves once the editor shows the document and has painted: the number of blocks, nested ones included. */
@@ -23,9 +24,8 @@ export type HarveyLatency = {
    */
   finish(timeoutMs?: number): Promise<{ report: PositionReport; caret: number }>;
   /**
-   * Fallback, after `start`: inserts `text` one character at a time through ProseMirror, each insertion timed. A
-   * character is due `cadenceMs` after the previous one (the spec's cadence for WebDriver keys), then waits a random
-   * 0–16 ms so the samples do not all start at the same point of the frame.
+   * Fallback, after `start`: inserts `text` one character at a time through ProseMirror, each insertion timed, on the
+   * schedule of `createPacer`.
    */
   insert(text: string, cadenceMs: number): Promise<void>;
   /** Settled native full-screen events seen since the page loaded, and the last state. */
@@ -111,13 +111,9 @@ export function createLatencyApi(getView: () => EditorView | null = findView): H
     async insert(text, cadenceMs) {
       const v = view();
       const rec = recorderOf(v);
-      let due = performance.now();
+      const nextSlot = createPacer(cadenceMs);
       for (const char of text) {
-        const wait = due - performance.now();
-        if (wait > 0) await sleep(wait);
-        else due = performance.now(); // late: send at once, and count the next one from now
-        due += cadenceMs;
-        await randomDelay();
+        await nextSlot();
         await rec.measure(() => v.dispatch(v.state.tr.insertText(char)));
       }
     },

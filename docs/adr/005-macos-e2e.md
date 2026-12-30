@@ -42,11 +42,10 @@ against the hard requirements (crates.io, permissive licence, `tauri =2.12.7`, n
 the same lineage). Out: CrabNebula's `tauri-plugin-automation` (needs its commercial, account-based driver and grants
 a capability to remote origins), the custom-API automation plugin, Playwright's plugin (not WebDriver).
 
-**Correction (2026-12-30):** the chosen plugin has no native key input. 1.5.1 runs « send keys » on a contenteditable
-as `document.execCommand('insertText')` through `evaluateJavaScript` (`src/platform/key_input.rs`), with no `keydown`,
-and its key and pointer actions dispatch DOM events from JavaScript. WebKit's native key path and `keydown` handlers
-are therefore not exercised by typing in the e2e specs ([`performance.md`](../performance.md)). The choice of plugin
-is unchanged; it rested also on maintenance and `callAsyncJavaScript`.
+**Correction (2026-12-30):** the chosen plugin has no native key input: typing in the e2e specs goes through JavaScript,
+so WebKit's native key path and `keydown` handlers are not exercised. The choice is unchanged (it rested also on
+maintenance and `callAsyncJavaScript`). Detail in the
+[evidence file](evidence/005-e2e/plugin-evaluation.md).
 
 ### W3C matrix summary
 
