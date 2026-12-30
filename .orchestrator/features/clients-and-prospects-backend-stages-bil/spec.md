@@ -35,14 +35,14 @@ These go beyond the issue, or differ from it.
 
 ### Table
 
-1. **Migrations** `0005_client.sql` (table, indexes) and `0006_client_triggers.sql` (the ten list triggers of the
+1. **Migrations** `0005_client.sql` (table, indexes) and `0006_client_triggers.sql` (the eight list triggers of the
    `docs/schema.md` template). #56 is in progress and also adds migrations: the feature merged second renumbers
    its files and regenerates `CHECKSUMS` before its pull request.
 2. The `CHECK`s mirror the rules: exactly one contact; a prospect has a prospect status, no client status and no
    `converted_at`; a client has a client status; the billing address has a country if and only if it has another field.
    A `CHECK` cannot read a semantic, so the `lost_reason` rule is in the service only.
 3. Unique partial indexes on `person_id`, `company_id` and `short_code`. Archived records count.
-4. The columns are registered in `REF_USAGES` (5) and `LINKED_DATA` (2). So a person or a company with a client record
+4. The columns are registered in `REF_USAGES` (4) and `LINKED_DATA` (2). So a person or a company with a client record
    can no longer be hard-deleted, and a value used by a client cannot be deleted.
 
 ### Stages and statuses
@@ -124,7 +124,7 @@ The tasks are sequential, on one node: each needs the one before.
   sources (instant, date, none).
 - Hard delete: refused with linked data by the registry and by the foreign key alone; else the contact stays and no
   `change_log` diff of the client keeps a value. A contact with a client is not deleted.
-- The triggers refuse a value of another list on each of the five columns.
+- The triggers refuse a value of another list on each of the four list columns.
 - The welcome card goes away with the first client or prospect, and stays away when it is archived.
 - `Debug` and errors contain no field value (asserted).
 - The eight commands are in `bindings.ts` and in `main.json` only.

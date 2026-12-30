@@ -160,7 +160,7 @@ first failure is returned as `Validation { field, key }`. Lengths are in charact
 | `stage` | update: `prospect` on a client | `client.cannot_revert_to_prospect` |
 | `stage` | update: `client` on a prospect | `prospect.convert_required` |
 | `prospect_status_id`, `client_status_id` | belongs to the current stage | `client.status_wrong_stage` |
-| the five `*_id` of a list | a value of the right list | `ref.wrong_list` |
+| the four `*_id` of a list | a value of the right list | `ref.wrong_list` |
 | the same | newly assigned: active | `ref.inactive` |
 | `prospect_status_id` | newly assigned: not of semantic `converted` | `prospect.convert_required` |
 | `lost_reason` | not empty when the status is `lost` | `prospect.lost_reason_required` |
