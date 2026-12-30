@@ -63,7 +63,7 @@ Sociétés adds the « Filtrer » button (legal form) before the switch, and its
 - **Empty cell:** muted « — » (`aria-hidden`) with a hidden « Non renseigné ».
 - Default sort Nom ascending; empty values sort last in both directions.
 - **Archived row** (switch on): muted text and the pill « Archivée » after the name; hidden prefix « Archivée : ».
-  The kit says « Archivé » today: `front` adds an optional label prop to `DataTable`.
+  The kit says « Archivé » today: `itemNoun` gets the noun's gender and `DataTable` agrees the badge and prefix with it.
 
 ### 1.3 Narrow window
 
@@ -87,9 +87,10 @@ the `h1` when both do not fit.
 - « Afficher les archivés » : off by default, adds archived records to the live ones.
 - Count: « 248 personnes », « 1 société », « 3 sur 248 personnes » (`table.count*` with the nouns of §12; grouped
   digits, « 3 000 »).
-- A searched or filtered answer cannot give the « sur 248 » total, the legal-form options, or tell an empty address book
-  from an all-archived one (§1.5): the page also keeps the unfiltered list loaded (no `query`, no `legal_forms`,
-  `archived: "include"`) and reads all three from it.
+- The « sur 248 » total and the empty / only-archived distinction (§1.5) need counts, not rows: Personnes reads `total`
+  from a `limit: 1` call. Sociétés needs every row for the legal-form options, so it keeps one list with
+  `archived: "include"` and no `query` or `legal_forms`, and takes its counts and its unsearched table from it
+  (`archived_at` tells the live rows apart).
 
 ### 1.5 States
 
@@ -162,7 +163,7 @@ focus on the `h1`. No page-specific chord besides `⌘N` (D11) and `⇧⌘↩` (
 | Archived | Banner (`--statut-attention-fond`, `archive` icon, `role="status"`), pill next to the `h1`. Everything stays editable. |
 | Loading | Breadcrumb, a title bar skeleton, one card skeleton per section (#43 style), `aria-busy`, hidden « Chargement de la fiche ». |
 | Read error | Breadcrumb, `h1` « Impossible d’afficher cette fiche », the `formatAppError` text, « Réessayer ». `role="alert"`. A failed refetch keeps the page. |
-| Deleted / not found | Centred block (#40 « Page introuvable » style): `h1` « Élément supprimé », « Cette fiche a été supprimée ou n’existe pas. », link « Retour aux personnes » / « Retour aux sociétés ». If it held unsaved notes, also the button « Copier ma version » (#52). Focus on the `h1`. |
+| Deleted / not found | Centred block (`PageBlock` of `app/shell/pages.tsx`, exported; the window title stays the list's): `h1` « Élément supprimé », « Cette fiche a été supprimée ou n’existe pas. », link « Retour aux personnes » / « Retour aux sociétés ». If it held unsaved notes, also the #52 `AutosaveNotice` in its `deleted` state (« Copier ma version »). Focus on the `h1`. |
 | Narrow (960 px) | Unchanged: the 44 rem column fits. |
 | Text 150 % / 200 % | Below 32 rem of column width, field labels go above their controls; contact and affiliation rows wrap their actions onto a second line. Draw 150 %. |
 
@@ -219,11 +220,9 @@ nothing is drawn for it.
 
 - SIREN, SIRET, TVA: exactly #43 (grouped display, save together on blur or `↩`, held note, errors under the named
   field). Placeholders on focus: `123 456 789`, `123 456 789 00012`, `FR12 345 678 901`.
-- Website: saved like a text field; without a scheme, `https://` is added before sending. A save never rewrites the
-  focused field (the stored form shows on blur): a pause after « htt » would otherwise end as `https://https://…`, which
-  the server accepts. « Ouvrir » (icon
-  `external-link`, name « Ouvrir le site {url} (ouvre le navigateur) ») shows only when a value is stored. A link that
-  `openLink` refuses: toast `link.not_opened`.
+- Website: saved on blur or `↩` only, as the identifiers (a half-typed address is accepted by the server); without a
+  scheme, `https://` is added before sending. Once a value is stored, an `ExternalLink` « Ouvrir le site » shows next to
+  the field: it brings the icon, the « (ouvre le navigateur) » announcement and, through `openLink`, the error toasts.
 
 ### 4.2 « Siège social »
 
@@ -234,9 +233,7 @@ nothing is drawn for it.
   company has no other primary address). Same keyboard, discard, conflict and error rules as §5.
 - « Supprimer »: at once, toast « Adresse du siège supprimée » with *Annuler*.
 - Focus: after save → « Modifier » ; after cancel → the button that opened; after remove → « Ajouter l’adresse du siège ».
-- The first address labelled « Siège social » is left out of « Coordonnées ». A second one stays there. Typing that
-  label on an address in « Coordonnées » when there is no head office: the form shows the help « Cette adresse
-  s’affichera dans « Siège social ». ».
+- The first address labelled « Siège social » is left out of « Coordonnées ». A second one stays there. 
 - The head-office point belongs to no group of D4: every save puts it first among the addresses, so that a second
   « Siège social » never takes its place.
 
@@ -261,7 +258,7 @@ COORDONNÉES
 - A group shows only when it has points; group names are `h3`: Courriel, Téléphone, Adresses, Autres.
 - Row: handle (only with 2 points or more in the group; its column is always reserved), kind icon (`mail`, `phone`,
   `map-pin`, `at-sign`), value, label (muted), pill « Principal » / « Principale » (addresses), edit button, « … ».
-- E-mail and phone values are links (`mailto:`, `tel:`), names « Écrire à {value} » / « Appeler {value} ». An address is
+- E-mail and phone values are `ExternalLink`s (`mailto:`, `tel:`), names « Écrire à {value} » / « Appeler {value} ». An address is
   text on one line, wrapping; other is text.
 - The `href` is not the stored text, because `openLink` refuses any space: `tel:` keeps only the digits and a leading
   `+`; `mailto:` percent-encodes the part before `@`.
@@ -304,9 +301,8 @@ Then « Annuler » and « Enregistrer ».
 ### 5.4 Immediate actions
 
 - **Définir comme principal:** applied at once; the pill moves. Announce « {value} : coordonnée principale. »
-- **Supprimer:** at once, toast with *Annuler*: « Courriel supprimé », « Téléphone supprimé », « Adresse supprimée »,
-  « Coordonnée supprimée ». Undone message « Suppression annulée ». Undo puts the point back at its position (without
-  the primary flag if another took it).
+- **Supprimer:** at once, toast « Coordonnée supprimée » with *Annuler*. Undone message « Suppression annulée ». Undo
+  puts the point back at its position (without the primary flag if another took it).
 - **Reorder:** #44 §5.6 (mouse) and §5.7 (keyboard: `Espace`/`↩` pick up, `↑` `↓` `Début` `Fin`, `Espace`/`↩` drop,
   `Échap`/`Tab` cancel), inside one group, with the `ref.reorder.*` messages (`{list}` = group name, `{label}` =
   value). Failure: the order returns, `ref.reorder.failed` announced, toast with the error.
@@ -341,7 +337,7 @@ Two modes:
 | `Tab` with a highlight | takes it only if reached with the arrows | takes it if the text was typed |
 
 - Opens on click, typing, `↓` or `⌥↓`; not on focus alone. Filter: contains, case and accent ignored; legal forms
-  offer SARL, SAS, SASU, SA, SCI, EURL, SELARL, SNC, Association, EI. Matched part in medium weight.
+  offer SARL, SAS, SASU, SA, SCI, EURL, SELARL, SNC, Association, EI.
 - Person / company search: server search, 200 ms, live records only, first 20 by name (empty query included). Option:
   name, then a muted second text (person: profession; company: city) to tell homonyms apart. More than 20 matches: a
   last, non-selectable line « Affinez la saisie pour voir les autres résultats. ».
@@ -405,13 +401,12 @@ SOCIÉTÉS                                                  [Ajouter un rattache
 - First focus: the combobox on add, Rôle on edit. Tab order: fields → Annuler → submit → ×.
 - Required choices empty on submit: `form.required` under each.
 - **Primary replacement** (checkbox checked and the company has another primary contact): note under it,
-  « Le contact principal actuel, {name}, sera remplacé. » (`role="status"`). If the company is not loaded yet:
-  « Le contact principal actuel de la société, s’il y en a un, sera remplacé. ». Choosing the company loads it.
+  « Le contact principal actuel de la société, s’il y en a un, sera remplacé. » (`role="status"`). On the person page,
+  where the dialog does not know the company's contacts, the note shows whenever the box is checked: nothing is loaded.
 - Errors: dates under their field (`validation.affiliation.*`), role under Rôle (`ref.inactive`, `ref.wrong_list`;
   missing value: `validation.reference_missing`). **Duplicate, overlap:** banner with `conflict.affiliation.*`, form
-  kept, focus on submit. The kit banner shows the kind's message only: `front` lets it take the key's message.
-- **Stale** (`conflict.stale`): banner « Ce rattachement a été modifié entre-temps. Vérifiez les champs puis
-  enregistrez à nouveau. » ; untouched fields take the stored values. **Deleted elsewhere:** banner « Ce rattachement a
+  kept, focus on submit.
+- **Stale** (`conflict.stale`): banner `error.conflict`; untouched fields take the stored values. **Deleted elsewhere:** banner « Ce rattachement a
   été supprimé ailleurs. », submit `aria-disabled`. **Other side gone:** « Cette fiche n’existe plus. Choisissez-en une
   autre. » under the combobox.
 - Close: #41 dirty rule. Focus: after add or edit → that row's « Modifier » ; after cancel → the opener. Announce
@@ -502,14 +497,12 @@ banner → `h1` ; from the menu → « … ».
 - « La fiche « {name} », ses coordonnées et ses notes seront supprimées définitivement. Cette action est
   irréversible. », button `confirm.delete_forever`.
 - Success: list of the section, focus on its `h1`, toast « Personne supprimée » / « Société supprimée ».
-- **Refused** (`*.has_linked_data`): the same dialog changes to « Suppression impossible » :
-  « Cette personne est liée à d’autres données, par exemple un rattachement. Elle ne peut pas être supprimée. Vous
-  pouvez l’archiver : elle sera masquée dans les listes et vous pourrez la restaurer. » Buttons « Fermer » (focus) and
+- **Refused** (`*.has_linked_data`): the delete dialog closes and a second `ConfirmDialog` opens, `tone="neutral"`,
+  title « Suppression impossible », text `conflict.*.has_linked_data` (§12.9), `cancelLabel` « Fermer » (focus), confirm
   « Archiver à la place » (archives, toast, focus on « … »).
-- **Refused, already archived:** « … Elle ne peut pas être supprimée. Elle est déjà archivée, donc masquée dans les
-  listes. » Button « Fermer » only.
-- Other error: #41 §4.1. The dialog content change is announced (`role="alert"` on the new text).
-- `front`: `ConfirmDialog` needs this second state (other title, text and buttons).
+- **Refused, already archived:** the same with `contacts.delete.refused_archived` and « Fermer » only (`ConfirmDialog`
+  gets an optional confirm button).
+- Other error: #41 §4.1.
 
 ---
 
@@ -543,29 +536,23 @@ Plural pairs are `<key>.one` / `.other`. Rows marked *(change)* replace an exist
 ### 12.1 Reused as they are
 
 `nav.personnes`, `nav.societes`, `page.title_suffix`, `empty.personnes.*`, `empty.societes.*`, `table.*`,
-`quick_create.*`, `confirm.*`, `toast.*`, `form.*`, `link.*`, `error.*`, `settings.saved`, `settings.saved_announce`,
+`quick_create.*`, `confirm.*` (`confirm.cancel` for every « Annuler »), `a11y.close` (« Fermer »), `toast.*`, `form.*`, `link.*`, `error.*`, `settings.saved`, `settings.saved_announce`,
 `settings.error.*`, `firm.saving`, `firm.held`, `firm.held.maintenance`, `firm.conflict.held`, `firm.conflict.retry`,
-`firm.saved_announce_many`, `firm.placeholder.siren|siret|vat_number`, `ref.reorder.*`, `ref.list.affiliation_role`.
+`firm.saved_announce_many`, `firm.placeholder.siren|siret|vat_number`,
+`firm.field.siren|siret|city|address_line1|address_line2|postal_code|country` (fields, forms and columns), `ref.reorder.*`, `ref.list.affiliation_role`.
 
 ### 12.2 New: lists and pages
 
+Column headers reuse the field, kind and group keys: `contacts.field.name|profession|legal_form`,
+`contacts.point.kind.email|phone`, `contacts.group.companies|persons`, `firm.field.siren|city`.
+
 | Key | French |
 |-----|--------|
-| `contacts.col.name` | Nom |
-| `contacts.col.profession` | Profession |
-| `contacts.col.email` | Courriel |
-| `contacts.col.phone` | Téléphone |
-| `contacts.col.companies` | Sociétés |
-| `contacts.col.legal_form` | Forme juridique |
-| `contacts.col.siren` | SIREN |
-| `contacts.col.city` | Ville |
-| `contacts.col.persons` | Personnes rattachées |
 | `contacts.persons.search` | Rechercher par nom, courriel ou téléphone |
 | `contacts.companies.search` | Rechercher par nom, SIREN, courriel ou téléphone |
 | `contacts.persons.noun.one` / `.other` | personne / personnes |
 | `contacts.companies.noun.one` / `.other` | société / sociétés |
 | `contacts.cell.more` | {name}, +{count} |
-| `contacts.cell.empty` | Non renseigné |
 | `contacts.archived.badge` | Archivée |
 | `contacts.archived.sr_prefix` | Archivée : |
 | `contacts.person.actions` | Actions sur la personne |
@@ -573,46 +560,39 @@ Plural pairs are `<key>.one` / `.other`. Rows marked *(change)* replace an exist
 | `contacts.action.archive` | Archiver |
 | `contacts.action.restore` | Restaurer |
 | `contacts.action.delete` | Supprimer définitivement… |
+| `contacts.action.remove` | Supprimer |
 | `contacts.loading` | Chargement de la fiche |
 | `contacts.read_error.title` | Impossible d’afficher cette fiche |
-| `contacts.read_error.retry` | Réessayer |
 | `contacts.gone.title` | Élément supprimé |
 | `contacts.gone.text` | Cette fiche a été supprimée ou n’existe pas. |
 | `contacts.gone.back_persons` | Retour aux personnes |
 | `contacts.gone.back_companies` | Retour aux sociétés |
-| `contacts.gone.copy` | Copier ma version |
 
 ### 12.3 New: fields
 
 | Key | French |
 |-----|--------|
 | `contacts.group.identity` | Identité |
-| `contacts.group.head_office` | Siège social |
 | `contacts.group.points` | Coordonnées |
-| `contacts.group.person_companies` | Sociétés |
-| `contacts.group.company_persons` | Personnes rattachées |
+| `contacts.group.companies` | Sociétés |
+| `contacts.group.persons` | Personnes rattachées |
 | `contacts.group.matter_roles` | Rôles dans les dossiers |
 | `contacts.group.notes` | Notes |
 | `contacts.matter_roles.empty` | Les rôles dans les dossiers apparaîtront ici. |
 | `contacts.field.civility` | Civilité |
 | `contacts.civility.madame` | Madame |
 | `contacts.civility.monsieur` | Monsieur |
-| `contacts.civility.none` | Non renseigné |
 | `contacts.field.first_name` | Prénom |
-| `contacts.field.last_name` | Nom |
 | `contacts.field.profession` | Profession |
 | `contacts.field.birth_date` | Date de naissance |
 | `contacts.field.birth_place` | Lieu de naissance |
 | `contacts.field.nationality` | Nationalité |
 | `contacts.field.name` | Nom |
 | `contacts.field.legal_form` | Forme juridique |
-| `contacts.field.siren` | SIREN |
-| `contacts.field.siret` | SIRET |
 | `contacts.field.vat_number` | N° de TVA |
 | `contacts.field.website` | Site web |
-| `contacts.field.website.open` | Ouvrir |
-| `contacts.field.website.open_label` | Ouvrir le site {url} (ouvre le navigateur) |
-| `contacts.field.empty` | Non renseigné |
+| `contacts.field.website.open` | Ouvrir le site |
+| `contacts.empty_value` | Non renseigné |
 | `contacts.identity_hidden.text` | Date de naissance, lieu de naissance et nationalité : champs désactivés. |
 | `contacts.identity_hidden.link` | Activer dans Réglages › Général |
 
@@ -626,37 +606,25 @@ Plural pairs are `<key>.one` / `.other`. Rows marked *(change)* replace an exist
 | `contacts.point.kind.phone` | Téléphone |
 | `contacts.point.kind.address` | Adresse |
 | `contacts.point.kind.other` | Autre |
-| `contacts.point.group.email` | Courriel |
-| `contacts.point.group.phone` | Téléphone |
 | `contacts.point.group.address` | Adresses |
 | `contacts.point.group.other` | Autres |
 | `contacts.point.value` | Valeur |
 | `contacts.point.label` | Libellé |
-| `contacts.point.address_line1` | Adresse |
-| `contacts.point.address_line2` | Complément d’adresse |
-| `contacts.point.postal_code` | Code postal |
-| `contacts.point.city` | Ville |
-| `contacts.point.country` | Pays |
 | `contacts.point.is_primary` | Coordonnée principale |
 | `contacts.point.is_primary.address` | Adresse principale |
 | `contacts.point.primary` | Principal |
 | `contacts.point.primary.address` | Principale |
 | `contacts.point.save` | Enregistrer |
-| `contacts.point.cancel` | Annuler |
 | `contacts.point.edit` | Modifier {value} |
 | `contacts.point.menu` | Actions sur {value} |
 | `contacts.point.move` | Déplacer {value} |
 | `contacts.point.make_primary` | Définir comme principal |
 | `contacts.point.make_primary.address` | Définir comme principale |
-| `contacts.point.remove` | Supprimer |
 | `contacts.point.write` | Écrire à {value} |
 | `contacts.point.call` | Appeler {value} |
 | `contacts.point.saved` | Coordonnée enregistrée. |
 | `contacts.point.primary_announce` | {value} : coordonnée principale. |
-| `contacts.point.removed.email` | Courriel supprimé |
-| `contacts.point.removed.phone` | Téléphone supprimé |
-| `contacts.point.removed.address` | Adresse supprimée |
-| `contacts.point.removed.other` | Coordonnée supprimée |
+| `contacts.point.removed` | Coordonnée supprimée |
 | `contacts.point.undone` | Suppression annulée |
 | `contacts.point.deleted_elsewhere` | Cette coordonnée a été supprimée ailleurs. |
 | `contacts.point.add_again` | L’ajouter à nouveau |
@@ -666,19 +634,17 @@ Plural pairs are `<key>.one` / `.other`. Rows marked *(change)* replace an exist
 | `contacts.point.suggest.office` | Bureau |
 | `contacts.point.suggest.home` | Domicile |
 | `contacts.point.suggest.mail` | Correspondance |
-| `contacts.point.suggest.head_office` | Siège social |
 | `contacts.point.suggest.fax` | Fax |
 | `contacts.point.suggest.messaging` | Messagerie |
 | `contacts.point.suggest.social` | Réseau social |
+| `contacts.head_office` | Siège social |
 | `contacts.head_office.empty` | Aucune adresse de siège social. |
 | `contacts.head_office.add` | Ajouter l’adresse du siège |
 | `contacts.head_office.edit` | Modifier |
-| `contacts.head_office.remove` | Supprimer |
 | `contacts.head_office.removed` | Adresse du siège supprimée |
-| `contacts.head_office.will_move` | Cette adresse s’affichera dans « Siège social ». |
 
-`contacts.point.suggest.head_office` must stay exactly « Siège social » (the backend's label). The legal-form
-suggestions are names, not catalog strings.
+`contacts.head_office` is also the address-label suggestion and must stay exactly « Siège social » (the backend's label).
+The legal-form suggestions are names, not catalog strings.
 
 ### 12.5 New: combobox
 
@@ -719,9 +685,7 @@ suggestions are names, not catalog strings.
 | `contacts.affiliation.no_company` | Aucune société ne correspond. |
 | `contacts.affiliation.no_person` | Aucune personne ne correspond. |
 | `contacts.affiliation.create_first` | Créez d’abord la fiche depuis le menu « + ». |
-| `contacts.affiliation.replaces` | Le contact principal actuel, {name}, sera remplacé. |
-| `contacts.affiliation.replaces_unknown` | Le contact principal actuel de la société, s’il y en a un, sera remplacé. |
-| `contacts.affiliation.stale` | Ce rattachement a été modifié entre-temps. Vérifiez les champs puis enregistrez à nouveau. |
+| `contacts.affiliation.replaces` | Le contact principal actuel de la société, s’il y en a un, sera remplacé. |
 | `contacts.affiliation.deleted_elsewhere` | Ce rattachement a été supprimé ailleurs. |
 | `contacts.affiliation.party_gone` | Cette fiche n’existe plus. Choisissez-en une autre. |
 | `contacts.affiliation.added` | Rattachement ajouté. |
@@ -750,10 +714,8 @@ suggestions are names, not catalog strings.
 | `contacts.person.deleted` | Personne supprimée |
 | `contacts.company.deleted` | Société supprimée |
 | `contacts.delete.refused_title` | Suppression impossible |
-| `contacts.delete.close` | Fermer |
 | `contacts.delete.archive_instead` | Archiver à la place |
-| `contacts.person.refused_archived` | Cette personne est liée à d’autres données, par exemple un rattachement. Elle ne peut pas être supprimée. Elle est déjà archivée, donc masquée dans les listes. |
-| `contacts.company.refused_archived` | Cette société est liée à d’autres données, par exemple un rattachement. Elle ne peut pas être supprimée. Elle est déjà archivée, donc masquée dans les listes. |
+| `contacts.delete.refused_archived` | Cette fiche est liée à d’autres données, par exemple un rattachement. Elle ne peut pas être supprimée. Elle est déjà archivée, donc masquée dans les listes. |
 
 The refusal of a live record is the `conflict.*.has_linked_data` text of §12.9.
 
@@ -816,18 +778,21 @@ The refusal of a live record is the `conflict.*.has_linked_data` text of §12.9.
 
 ---
 
-## 13. Kit changes for `front` (all optional props or new controls)
+## 13. Kit changes for `front`
 
 1. `Combobox` (§6).
 2. `DataTable`:
-   - archived label and hidden prefix;
-   - a per-column tooltip text (several names);
+   - `itemNoun` carries a gender, for « Archivée »;
+   - `ColumnDef.fullText(row)` for a cell that shows a summary (several names): it feeds the tooltip on hover and row
+     focus and the accessible name;
    - hiding a column by table width (§1.3) while it stays declared, so that its sort is kept;
-   - in `server` mode, the two states of §1.5 (with the switch off it draws neither today);
-   - grouped digits in the count (§1.4);
+   - the empty and only-archived states of §1.5 derived from `totalCount` and an archived count, in both modes (replaces
+     the `archivedMayHide` guess);
+   - grouped digits in the count, for every list;
    - `maxlength` on the search field.
-3. `QuickCreateModal`: banner text from the error's key; the footer hint follows `submitLabel` and the busy label can be
-   set (editing must not say « Créer » or « Création… »: « Enregistrer », `firm.saving`); submit can be `aria-disabled`
-   (§7.2).
-4. `ConfirmDialog`: the refused state of §10.
-5. The #43 feedback, held note and conflict notice moved to the kit (spec 6).
+3. `QuickCreateModal`: one submit verb (label and busy label; the footer hint follows it), so that editing does not say
+   « Créer » or « Création… » (« Enregistrer », `firm.saving`); submit can be `aria-disabled` (§7.2).
+4. `ConfirmDialog`: the confirm button is optional (§10).
+5. `formatAppError` tries the key's message (`keyMessage`) before the kind's, so banners, dialogs and toasts all get it.
+6. Move to the kit (spec 6): `settings/SavedFeedback.tsx`, `settings/InlineError.tsx`, the held and conflict notes of
+   `FirmProfileForm.tsx`; also the reorder helpers of `settings/reference/reorder.ts` and the row handle of #44 (§5.4).
