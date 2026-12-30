@@ -175,8 +175,9 @@ impl BackupService {
     /// the key store or unreadable there. A key that was never saved is one that Harvey made by itself, for a local copy
     /// for example: it stays stored, and still opens its own files.
     ///
-    /// Once a key is saved, opening an old file must not change the key of the new backups without a word (ADR-007). A key made active is
-    /// marked as saved: the user has just shown that they hold it. The other stored items are left as they are.
+    /// Once a key is saved, opening an old file must not change the key of the new backups without a word (ADR-007). A key
+    /// made active is marked as saved: the user has just shown that they hold it. The other stored items are left as they
+    /// are.
     ///
     /// # Errors
     ///
@@ -243,7 +244,7 @@ impl BackupService {
     /// # Errors
     ///
     /// As [`snapshot_encrypted`](Self::snapshot_encrypted), without those of the key.
-    pub async fn save_local_copy(
+    pub async fn save_safety_copy(
         &self,
         actor: Actor,
         key: BackupKey,

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::{fs, thread};
 
-use backup_common::{APP, Fixture, Platform};
+use backup_common::{APP, Fixture, Platform, heard};
 use harvey_core::backup::restore::{
     AlwaysLocal, CloudDownload, RestoreFuture, RestoreRegistry, RestoreSource,
 };
@@ -143,12 +143,6 @@ impl Both {
         let opened = self.env.fx.svc.open_backup(APP, file, None).await.unwrap();
         opened.manifest().record_counts["person"]
     }
-}
-
-async fn heard(is_entered: Receiver<()>) {
-    tokio::task::spawn_blocking(move || is_entered.recv().unwrap())
-        .await
-        .unwrap();
 }
 
 // ---- Listed backups ----
@@ -401,12 +395,9 @@ async fn a_folder_that_does_not_answer_holds_up_no_restore() {
         let ctx = both.ctx.clone();
         async move { runner.back_up_now(&ctx).await }
     });
-    let copied = async {
-        while both.env.fx.safety_copies().is_empty() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    };
-    timeout(WAIT, copied).await.unwrap();
+    timeout(WAIT, both.env.fx.first_safety_copy())
+        .await
+        .unwrap();
     // Less than the 10 s of a commit that has to wait.
     let commit = timeout(Duration::from_secs(9), both.env.commit(&both.id));
     commit.await.unwrap().unwrap();

@@ -1,7 +1,7 @@
 //! The regular local copies, in `snapshots/`: whenever the data changed, with or without a folder (decisions 11 to 16 of
 //! #64). Nothing here fails a backup: what goes wrong is a warning.
 
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, MutexGuard, PoisonError};
 
 use harvey_backup::{BackupFailure, EncryptedBackup, LiveDb, rotate_local_copies};
 use tokio::sync::OwnedSemaphorePermit;
@@ -87,9 +87,8 @@ impl Inner {
         };
         let name = copy.name.clone();
         self.log().set_local_copy(copy);
-        // The older ones may be the last good ones, or the one that the user is restoring.
-        if backup.live_db() == LiveDb::Failed || self.service.is_backup_file_in_use() {
-            tracing::warn!("local copy kept; old ones not rotated");
+        if let Err(reason) = self.may_delete(backup.live_db()) {
+            tracing::warn!(%reason, "local copy kept; old ones not rotated");
             return;
         }
         match rotate_local_copies(data_dir, &name) {
@@ -109,7 +108,12 @@ impl Inner {
         let (Some(current), Some(last)) = (current, last) else {
             return false;
         };
-        if !current.is_in(last.generation, last.last_change_log_id, &last.key_id) {
+        let state = last.generation.map(|generation| Current {
+            generation,
+            last_change_log_id: last.last_change_log_id,
+            key_id: last.key_id.clone(),
+        });
+        if state.as_ref() != Some(current) {
             return false;
         }
         let data_dir = self.service.data_dir().clone();
@@ -127,7 +131,7 @@ impl Inner {
         }
     }
 
-    fn last_local_run(&self) -> std::sync::MutexGuard<'_, Option<UtcInstant>> {
+    fn last_local_run(&self) -> MutexGuard<'_, Option<UtcInstant>> {
         self.last_local_run
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

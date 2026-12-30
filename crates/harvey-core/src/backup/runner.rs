@@ -144,11 +144,13 @@ impl BackupRunner {
             *inner.scheduler() = scheduler;
             return Ok(None);
         };
-        let attempt = match &folder {
-            Some(_) => match try_acquire(&inner.attempt) {
-                None => return Ok(None),
-                permit => permit,
-            },
+        let target = match folder {
+            Some(folder) => {
+                let Some(attempt) = try_acquire(&inner.attempt) else {
+                    return Ok(None);
+                };
+                Some((folder, attempt))
+            }
             None => None,
         };
         let Some(work) = try_acquire(&inner.work) else {
@@ -157,11 +159,11 @@ impl BackupRunner {
         // Again: a restore may have ended since the first look.
         let state = inner.state_if_idle(ctx).await?;
         *inner.scheduler() = scheduler;
-        let (Some(folder), Some(attempt)) = (folder, attempt) else {
+        let Some((folder, attempt)) = target else {
             Arc::clone(inner).run_local(ctx, work, state).await;
             return Ok(None);
         };
-        let slot = Slot { attempt, work };
+        let slot = Slot { work, attempt };
         let outcome = self.attempt(ctx, trigger, folder, slot, state).await;
         Ok(Some(outcome))
     }
@@ -185,7 +187,7 @@ impl BackupRunner {
             let _reading = inner.service.try_read_live_db()?;
             maintenance(ctx).await
         };
-        let slot = Slot { attempt, work };
+        let slot = Slot { work, attempt };
         Ok(self
             .attempt(ctx, BackupTrigger::Manual, folder, slot, state)
             .await)
@@ -212,7 +214,7 @@ impl BackupRunner {
             Arc::clone(inner).run_local(ctx, work, state).await;
             return Ok(None);
         };
-        let slot = Slot { attempt, work };
+        let slot = Slot { work, attempt };
         Ok(Some(
             self.attempt(ctx, BackupTrigger::Quit, folder, slot, state)
                 .await,
@@ -386,18 +388,12 @@ impl BackupLocator for BackupRunner {
     }
 }
 
-/// What an attempt holds until its end.
+/// What an attempt holds until its end. Dropped in this order: the next attempt finds `work` free.
 struct Slot {
-    attempt: OwnedSemaphorePermit,
+    #[expect(dead_code, reason = "held")]
     work: OwnedSemaphorePermit,
-}
-
-impl Slot {
-    /// `attempt` last: from then on, the next one finds `work` free.
-    fn release(self) {
-        drop(self.work);
-        drop(self.attempt);
-    }
+    #[expect(dead_code, reason = "held")]
+    attempt: OwnedSemaphorePermit,
 }
 
 fn try_acquire(semaphore: &Arc<Semaphore>) -> Option<OwnedSemaphorePermit> {
@@ -409,26 +405,13 @@ async fn acquire(semaphore: &Arc<Semaphore>) -> Result<OwnedSemaphorePermit, Cor
     permit.map_err(|_| task_failed()) // Never closed.
 }
 
-/// The database now, for the rule of what changed since the last copy.
+/// The database now, or as a copy recorded it: nothing changed when both are the same. A copy whose generation is unknown
+/// has none.
+#[derive(PartialEq, Eq)]
 struct Current {
     generation: i64,
     last_change_log_id: Option<i64>,
     key_id: KeyId,
-}
-
-impl Current {
-    /// Whether a copy made of `generation`, up to `last_change_log_id` and for `key_id` has everything. One whose
-    /// generation is unknown has not.
-    fn is_in(
-        &self,
-        generation: Option<i64>,
-        last_change_log_id: Option<i64>,
-        key_id: &KeyId,
-    ) -> bool {
-        generation == Some(self.generation)
-            && last_change_log_id == self.last_change_log_id
-            && *key_id == self.key_id
-    }
 }
 
 /// What an attempt found out, for its log entry.
@@ -497,7 +480,7 @@ impl Inner {
             Arc::clone(&self).prune_and_report(ctx, new).await;
         }
         // First, so that a screen that refreshes on the announcement does not see it running.
-        slot.release();
+        drop(slot);
         (self.on_finished)(outcome.into());
         outcome
     }
@@ -558,13 +541,14 @@ impl Inner {
             return Ok(None);
         }
 
-        let backup = if let Some(copied) = copied {
-            copied?
+        let made = if let Some(copied) = copied {
+            copied
         } else {
             let made = self.snapshot(ctx).await;
             facts.note(&made);
-            made?
+            made
         };
+        let backup = made?;
         let live_db = backup.live_db();
         let time_zone = self.service.clock().time_zone();
         let written = tokio::task::spawn_blocking({
@@ -670,11 +654,14 @@ impl Inner {
     fn is_in_folder(&self, current: &Current, files: &[ListedBackup]) -> bool {
         let log = self.log();
         let last_good = log.entries().iter().rev().find(|entry| is_success(entry));
-        last_good.is_some_and(|last| {
-            last.unpruned_file().is_some_and(|written| {
-                current.is_in(last.generation, last.last_change_log_id, &written.key_id)
-                    && files.iter().any(|file| is_file(written, file))
-            })
+        let copied = last_good.and_then(|last| Some((last, last.unpruned_file()?)));
+        copied.is_some_and(|(last, written)| {
+            let state = last.generation.map(|generation| Current {
+                generation,
+                last_change_log_id: last.last_change_log_id,
+                key_id: written.key_id.clone(),
+            });
+            state.as_ref() == Some(current) && files.iter().any(|file| is_file(written, file))
         })
     }
 

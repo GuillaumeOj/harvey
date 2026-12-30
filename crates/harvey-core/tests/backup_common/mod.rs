@@ -195,6 +195,13 @@ impl Fixture {
         std::fs::read_dir(self.dir.tmp_dir()).map_or(0, Iterator::count)
     }
 
+    /// Waits until `snapshots/` has a file. The caller sets the limit.
+    pub async fn first_safety_copy(&self) {
+        while self.safety_copies().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
     /// The files of `snapshots/`, sorted by name.
     pub fn safety_copies(&self) -> Vec<PathBuf> {
         let mut files: Vec<PathBuf> = std::fs::read_dir(self.dir.snapshots_dir())
@@ -319,4 +326,11 @@ pub fn assert_none_printed(printed: &[String], forbidden: &[&str]) {
             assert!(!text.contains(f), "forbidden text {i} was printed");
         }
     }
+}
+
+/// Waits for what a held step sends when it starts.
+pub async fn heard(is_entered: Receiver<()>) {
+    tokio::task::spawn_blocking(move || is_entered.recv().unwrap())
+        .await
+        .unwrap();
 }

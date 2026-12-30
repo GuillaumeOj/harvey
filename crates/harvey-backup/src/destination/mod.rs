@@ -35,6 +35,7 @@ use serde::{Deserialize, Serialize};
 pub use self::fake::FakePlatform;
 #[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
 pub use self::macos::MacPlatform;
+pub(crate) use self::name::PREFIX;
 use self::name::random_partial_name;
 pub use self::name::{BackupName, BackupNameInvalid};
 pub use self::platform::{

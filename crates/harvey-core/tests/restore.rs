@@ -241,7 +241,7 @@ async fn a_database_without_a_schema_version_is_damaged() {
     exec(&other.dir.database(), "PRAGMA user_version = 0").await;
     // No `Db` opens it, but a safety copy does not need one.
     let key = env.fx.svc.ensure_key(APP).await.unwrap();
-    other.svc.save_local_copy(APP, key, "x").await.unwrap();
+    other.svc.save_safety_copy(APP, key, "x").await.unwrap();
     let path = other.safety_copies().remove(0);
     assert_eq!(env.prepare(&path).await.unwrap_err(), DAMAGED);
 }

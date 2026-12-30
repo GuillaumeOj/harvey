@@ -13,11 +13,9 @@ use serde::{Deserialize, Serialize};
 use crate::destination::{BackupName, backup_entries};
 use crate::error::BackupError;
 use crate::key::KeyId;
-use crate::sys::{sync_dir, sync_file};
+use crate::sys::{is_file_of_size, sync_dir, sync_file};
 use crate::temp::{TempFile, private_dir};
 
-/// The prefix of a regular copy: its name is a [`BackupName`].
-pub(crate) const REGULAR: &str = "Harvey";
 /// Regular copies that a rotation keeps.
 const KEPT: usize = 3;
 
@@ -51,7 +49,7 @@ impl LocalCopy {
     #[must_use]
     pub fn is_in(&self, data_dir: &DataDir) -> bool {
         let path = data_dir.snapshots_dir().join(self.name.file_name());
-        fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() == self.size)
+        is_file_of_size(&path, self.size)
     }
 }
 
@@ -63,8 +61,9 @@ pub struct Rotation {
     pub left: usize,
 }
 
-/// Deletes the regular copies of `snapshots/` but the 3 newest by name. `just_written` is always one of those kept, even
-/// if the clock went back since the others. Only regular files with the exact name of a backup are touched. Blocking.
+/// Deletes the regular copies of `snapshots/` but the 3 newest, by the date of the files (nothing changes a copy once it
+/// is written). `just_written` is always one of those kept, even if the clock went back since the others. Only regular
+/// files with the exact name of a backup are touched. Blocking.
 ///
 /// # Errors
 ///
@@ -87,13 +86,19 @@ fn rotate(
     for entry in backup_entries(dir)? {
         let (name, entry) = entry?;
         // Of the entry itself, not of what a link leads to.
-        if name != *just_written && entry.file_type()?.is_file() {
-            others.push((name, entry.path()));
+        let meta = entry.metadata()?;
+        if name != *just_written && meta.is_file() {
+            others.push((meta.modified()?, name, entry.path()));
         }
     }
-    others.sort_unstable_by(|(a, _), (b, _)| b.cmp(a));
+    // Not by name first: names are in local time, so a trip or the end of summer time can put a newer copy before an
+    // older one.
+    others.sort_unstable_by(|a, b| b.cmp(a));
     let due = others.get(KEPT - 1..).unwrap_or_default();
-    let deleted = due.iter().filter(|(_, path)| remove(path).is_ok()).count();
+    let deleted = due
+        .iter()
+        .filter(|(_, _, path)| remove(path).is_ok())
+        .count();
     if deleted > 0 {
         // Best effort: after a power cut, the next rotation deletes them again.
         let _ = sync_dir(dir);
@@ -104,10 +109,10 @@ fn rotate(
     })
 }
 
-/// Puts `file` in `snapshots/` as `<prefix>-YYYYMMDD-HHMMSS.harvey-backup`, for `created_at` in `time_zone`, and returns
-/// its name (which has `Harvey` for a prefix, whatever `prefix` is). Complete or absent: the file is synced to the drive,
-/// then appears under its name, then the directory is synced. A copy that is already there is never replaced: the new one
-/// gets `-2`, `-3`, … Blocking.
+/// Puts `file` in `snapshots/` as `<prefix>YYYYMMDD-HHMMSS.harvey-backup`, for `created_at` in `time_zone`, and returns
+/// the name, which does not carry `prefix`. Complete or absent: the file is synced to the drive, then appears under its
+/// name, then the directory is synced. A copy that is already there is never replaced: the new one gets `-2`, `-3`, …
+/// Blocking.
 pub(crate) fn save(
     file: &TempFile,
     data_dir: &DataDir,
@@ -120,7 +125,7 @@ pub(crate) fn save(
     sync_file(file.file())?;
     let mut name = BackupName::new(created_at, time_zone);
     loop {
-        let path = dir.join(name.with_prefix(&format!("{prefix}-")));
+        let path = dir.join(name.with_prefix(prefix));
         // A link, because a rename would replace a file that is there. The temp name goes when the caller drops `file`.
         match fs::hard_link(file.path(), &path) {
             Ok(()) => break,
@@ -136,6 +141,7 @@ pub(crate) fn save(
 mod tests {
     use std::io::Write;
     use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+    use std::time::{Duration, SystemTime};
 
     use harvey_db::time::{Clock, FakeClock};
 
@@ -146,7 +152,7 @@ mod tests {
         file.file().write_all(text.as_bytes()).unwrap();
         // Local time: 07:05 UTC.
         let clock = FakeClock::at_local("2026-07-01T09:05:07");
-        save(&file, dir, "pre-restore", clock.now(), &clock.time_zone())
+        save(&file, dir, "pre-restore-", clock.now(), &clock.time_zone())
     }
 
     #[test]
@@ -231,6 +237,22 @@ mod tests {
         let (_root, dir) = snapshots(&[DAY_1]);
         rotate_local_copies(&dir, &DAY_1.parse().unwrap()).unwrap();
         assert_eq!(names(&dir), [DAY_1]);
+    }
+
+    /// Names are in local time: after a trip to the west, or when the clocks go back, a newer copy has a smaller one.
+    #[test]
+    fn a_rotation_goes_by_the_date_of_the_files_not_by_their_names() {
+        let (_root, dir) = snapshots(&[DAY_4, DAY_3, DAY_1, DAY_2]);
+        for (name, secs) in [(DAY_4, 1), (DAY_3, 2), (DAY_1, 3), (DAY_2, 4)] {
+            let file = fs::File::options()
+                .write(true)
+                .open(dir.snapshots_dir().join(name))
+                .unwrap();
+            let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(secs);
+            file.set_modified(modified).unwrap();
+        }
+        rotate_local_copies(&dir, &DAY_2.parse().unwrap()).unwrap();
+        assert_eq!(names(&dir), [DAY_1, DAY_2, DAY_3]);
     }
 
     #[test]

@@ -54,12 +54,21 @@ pub(super) enum PruneSkipped {
 }
 
 impl Inner {
+    /// Whether old copies may be deleted now, in the folder or in `snapshots/`, after a copy that found `live_db`.
+    pub(super) fn may_delete(&self, live_db: LiveDb) -> Result<(), PruneSkipped> {
+        if live_db == LiveDb::Failed {
+            return Err(PruneSkipped::LiveDbDamaged);
+        }
+        if self.service.is_backup_file_in_use() {
+            return Err(PruneSkipped::RestoreRunning);
+        }
+        Ok(())
+    }
+
     /// Deletes the backups that the retention no longer keeps, and marks them in the log. Call it once the log has the
     /// entry of `new`: what the log does not know is never deleted.
     pub(super) async fn prune(&self, ctx: &Ctx, new: JustWritten) -> Result<Pruned, PruneSkipped> {
-        if new.live_db == LiveDb::Failed {
-            return Err(PruneSkipped::LiveDbDamaged);
-        }
+        self.may_delete(new.live_db)?;
         let policy = retention_policy(ctx)
             .await
             .ok_or(PruneSkipped::SettingsUnreadable)?;
@@ -95,8 +104,8 @@ impl Inner {
             .collect();
         listed.retain(|file| due.contains(&file.name));
         // Last: the folder may have taken long to answer.
-        if !listed.is_empty() && self.service.is_backup_file_in_use() {
-            return Err(PruneSkipped::RestoreRunning);
+        if !listed.is_empty() {
+            self.may_delete(new.live_db)?;
         }
 
         let deleted = tokio::task::spawn_blocking(move || new.destination.delete(&listed))

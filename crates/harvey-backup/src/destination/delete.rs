@@ -1,12 +1,12 @@
 //! Deleting old backups, and never anything else (decision 7 of #64).
 
 use std::collections::HashSet;
+use std::io;
 use std::path::Path;
-use std::{fs, io};
 
 use super::name::BackupName;
 use super::{ListedBackup, backup_entries};
-use crate::sys::sync_dir;
+use crate::sys::{is_file_of_size, sync_dir};
 
 /// Deletes one file. The tests refuse some.
 pub(super) type Remove<'a> = &'a (dyn Fn(&Path) -> io::Result<()> + Sync);
@@ -27,7 +27,7 @@ pub(super) fn delete(
         .filter(|backup| present.contains(&backup.name))
         .filter(|backup| {
             let path = folder.join(backup.name.file_name());
-            is_as_listed(&path, backup.size) && remove(&path).is_ok()
+            is_file_of_size(&path, backup.size) && remove(&path).is_ok()
         })
         .map(|backup| backup.name.clone())
         .collect();
@@ -36,10 +36,4 @@ pub(super) fn delete(
         let _ = sync_dir(folder);
     }
     Ok(deleted)
-}
-
-/// A regular file of that size. It asks for the attributes of the file itself, not of what a link leads to, and never
-/// opens it: that is what would download it.
-fn is_as_listed(path: &Path, size: u64) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() == size)
 }

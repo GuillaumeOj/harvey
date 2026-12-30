@@ -53,6 +53,12 @@ fn or_plain_sync(full: io::Result<()>, file: &File) -> io::Result<()> {
     }
 }
 
+/// Whether `path` is a regular file of `size` bytes. It asks for the attributes of the file itself, not of what a link
+/// leads to, and never opens it: that is what would download an evicted one.
+pub(crate) fn is_file_of_size(path: &Path, size: u64) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() == size)
+}
+
 /// Renames `from` to `to`, and fails with [`ErrorKind::AlreadyExists`] instead of replacing `to`.
 ///
 /// Atomic where the volume can do it. Elsewhere (exFAT, some network shares) it checks, then renames.

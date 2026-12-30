@@ -3,15 +3,15 @@
 
 mod backup_common;
 
-use std::fs;
 use std::os::unix::fs::{FileExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use std::{fmt, fs};
 
-use backup_common::{APP, Fixture, Logs, Platform, Step, T0};
+use backup_common::{APP, Fixture, Logs, Platform, Step, T0, heard};
 use harvey_backup::{CoordinationError, DownloadState, FolderKind};
 use harvey_core::backup::restore::BackupLocator;
 use harvey_core::backup::{
@@ -160,9 +160,7 @@ impl App {
         let (is_entered, open) = self.platform.fake.hold_next_write();
         let (runner, ctx) = (self.runner.clone(), self.ctx.clone());
         let task = tokio::spawn(async move { runner.back_up_now(&ctx).await });
-        tokio::task::spawn_blocking(move || is_entered.recv().unwrap())
-            .await
-            .unwrap();
+        heard(is_entered).await;
         Held { task, open }
     }
 }
@@ -1320,12 +1318,7 @@ async fn a_folder_that_does_not_answer_does_not_delay_the_local_copy() {
     *app.platform.stuck.lock().unwrap() = Some(stuck);
     let (runner, ctx) = (app.runner.clone(), app.ctx.clone());
     let quit = tokio::spawn(async move { runner.back_up_on_quit(&ctx).await });
-    let copied = async {
-        while app.copies().is_empty() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(4), copied)
+    tokio::time::timeout(Duration::from_secs(4), app.fx.first_safety_copy())
         .await
         .expect("before the limit of the folder");
     assert!(app.events.lock().unwrap().is_empty());
@@ -1373,13 +1366,13 @@ async fn without_a_folder_copies_are_made_at_launch_then_every_interval_and_on_q
 
     // The next launch: soon after, then a day later.
     app.change().await;
-    for (later, copies) in [(hours(1), 0), (hours(25), 1)] {
+    for (later, is_copied) in [(hours(1), false), (hours(25), true)] {
         app.fx.clock.advance(later);
         let before = app.local_record();
         let next = app.fx.runner(Arc::clone(&app.platform) as _, |_| {});
         app.fx.clock.advance(HALF_A_MINUTE);
         assert_eq!(next.run_due(&app.ctx).await, Ok(None));
-        assert_eq!(app.local_record() != before, copies == 1);
+        assert_eq!(app.local_record() != before, is_copied);
     }
     assert!(app.log().is_empty());
     assert!(app.events.lock().unwrap().is_empty());
@@ -1436,14 +1429,11 @@ async fn an_unknown_generation_is_never_current() {
 
 #[tokio::test]
 async fn a_failing_local_copy_waits_for_the_next_interval() {
-    let store = Arc::new(CountingStore::default());
-    let fx = Fixture::build(
-        serde_json::Map::new(),
-        Arc::new(FakeKeyStore::new()),
-        Arc::clone(&store) as _,
-    );
-    let app = App::over(fx).await;
-    let asked = || store.asked.load(Ordering::SeqCst);
+    let asked = Arc::new(AtomicU32::new(0));
+    let count = Arc::clone(&asked);
+    let app = App::hooked(move || _ = count.fetch_add(1, Ordering::SeqCst)).await;
+    app.fx.keys.set_failure(Some(KeyStoreError::Locked));
+    let asked = || asked.load(Ordering::SeqCst);
     app.tick(HALF_A_MINUTE).await;
     assert_eq!(asked(), 1);
     for _ in 0..5 {
@@ -1458,36 +1448,19 @@ async fn a_failing_local_copy_waits_for_the_next_interval() {
     assert!(!app.status().await.in_progress);
 }
 
-/// Refuses every question, and counts them.
-#[derive(Debug, Default)]
-struct CountingStore {
-    asked: AtomicU32,
-}
-
-impl KeyStore for CountingStore {
-    fn load(&self, _: &KeyId) -> Result<BackupKey, KeyStoreError> {
-        Err(KeyStoreError::Locked)
-    }
-    fn store(&self, _: &BackupKey) -> Result<(), KeyStoreError> {
-        Err(KeyStoreError::Locked)
-    }
-    fn list(&self) -> Result<Vec<KeyId>, KeyStoreError> {
-        self.asked.fetch_add(1, Ordering::SeqCst);
-        Err(KeyStoreError::Locked)
-    }
-    fn delete(&self, _: &KeyId) -> Result<(), KeyStoreError> {
-        Err(KeyStoreError::Locked)
-    }
-}
-
-/// Holds the first copy back when it asks for the key.
-#[derive(Debug)]
-struct HoldingStore {
+/// Runs a step whenever it is asked for its list: the first question of a copy, while there is no key.
+struct HookedStore {
     keys: Arc<FakeKeyStore>,
-    gate: Mutex<Option<(Sender<()>, Receiver<()>)>>,
+    on_list: Box<dyn Fn() + Send + Sync>,
 }
 
-impl KeyStore for HoldingStore {
+impl fmt::Debug for HookedStore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HookedStore").finish_non_exhaustive()
+    }
+}
+
+impl KeyStore for HookedStore {
     fn load(&self, id: &KeyId) -> Result<BackupKey, KeyStoreError> {
         self.keys.load(id)
     }
@@ -1495,11 +1468,7 @@ impl KeyStore for HoldingStore {
         self.keys.store(key)
     }
     fn list(&self) -> Result<Vec<KeyId>, KeyStoreError> {
-        let gate = self.gate.lock().unwrap().take();
-        if let Some((entered, is_open)) = gate {
-            entered.send(()).unwrap();
-            let _ = is_open.recv();
-        }
+        (self.on_list)();
         self.keys.list()
     }
     fn delete(&self, id: &KeyId) -> Result<(), KeyStoreError> {
@@ -1507,23 +1476,40 @@ impl KeyStore for HoldingStore {
     }
 }
 
+impl App {
+    /// Started, with no folder and no key.
+    async fn hooked(on_list: impl Fn() + Send + Sync + 'static) -> Self {
+        let keys = Arc::new(FakeKeyStore::new());
+        let store = HookedStore {
+            keys: Arc::clone(&keys),
+            on_list: Box::new(on_list),
+        };
+        Self::over(Fixture::build(
+            serde_json::Map::new(),
+            keys,
+            Arc::new(store),
+        ))
+        .await
+    }
+}
+
 #[tokio::test]
 async fn a_backup_on_demand_waits_for_the_local_copy() {
-    let keys = Arc::new(FakeKeyStore::new());
     let (entered, is_entered) = channel();
-    let (open, is_open) = channel();
-    let store = HoldingStore {
-        keys: Arc::clone(&keys),
-        gate: Mutex::new(Some((entered, is_open))),
-    };
-    let fx = Fixture::build(serde_json::Map::new(), keys, Arc::new(store));
-    let app = App::over(fx).await;
+    let (open, is_open) = channel::<()>();
+    let gate = Mutex::new(Some((entered, is_open)));
+    let app = App::hooked(move || {
+        let gate = gate.lock().unwrap().take();
+        if let Some((entered, is_open)) = gate {
+            entered.send(()).unwrap();
+            let _ = is_open.recv();
+        }
+    })
+    .await;
     app.fx.clock.advance(HALF_A_MINUTE);
     let (runner, ctx) = (app.runner.clone(), app.ctx.clone());
     let copying = tokio::spawn(async move { runner.run_due(&ctx).await });
-    tokio::task::spawn_blocking(move || is_entered.recv().unwrap())
-        .await
-        .unwrap();
+    heard(is_entered).await;
     // It goes on without its caller.
     copying.abort();
     assert!(copying.await.unwrap_err().is_cancelled());

@@ -14,6 +14,7 @@ use harvey_db::time::UtcInstant;
 use jiff::tz::TimeZone;
 
 use crate::archive::{self, FORMAT_VERSION, Manifest};
+use crate::destination::PREFIX;
 use crate::error::BackupError;
 use crate::hash::Hashing;
 use crate::key::{BackupKey, KeyId};
@@ -51,7 +52,8 @@ impl EncryptedBackup {
         prefix: &str,
         time_zone: &TimeZone,
     ) -> Result<(), BackupError> {
-        local_copy::save(&self.file, data_dir, prefix, self.created_at, time_zone).map(drop)
+        let prefix = format!("{prefix}-");
+        local_copy::save(&self.file, data_dir, &prefix, self.created_at, time_zone).map(drop)
     }
 
     /// [`save_in_snapshots`](Self::save_in_snapshots) as `Harvey-YYYYMMDD-HHMMSS.harvey-backup`: a regular local copy,
@@ -67,8 +69,7 @@ impl EncryptedBackup {
         time_zone: &TimeZone,
         generation: Option<i64>,
     ) -> Result<LocalCopy, BackupError> {
-        let prefix = local_copy::REGULAR;
-        let name = local_copy::save(&self.file, data_dir, prefix, self.created_at, time_zone)?;
+        let name = local_copy::save(&self.file, data_dir, PREFIX, self.created_at, time_zone)?;
         Ok(LocalCopy {
             name,
             created_at: self.created_at,
