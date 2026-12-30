@@ -144,7 +144,7 @@ Madame · Gérante                                                              
   are omitted with their separator; nothing at all = no line. The civility is edited in the identity card only.
 - **« … » button:** accessible name « Actions sur la personne » / « … sur la société ». Items: « Archiver » (or
   « Restaurer »), separator, « Supprimer définitivement… » (destructive tone).
-- **Cards, group titles:** #43 (`GROUP_TITLE`, `GROUP_CARD`), 24 px between sections.
+- **Cards, group titles:** `SettingGroup`, moved to the kit (§13 item 6), 24 px between sections.
 - Window title: the list's, never the name (spec 21).
 
 ### 2.1 Tab order and focus
@@ -165,7 +165,7 @@ focus on the `h1`. No page-specific chord besides `⌘N` (D11) and `⇧⌘↩` (
 | Read error | Breadcrumb, `h1` « Impossible d’afficher cette fiche », the `formatAppError` text, « Réessayer ». `role="alert"`. A failed refetch keeps the page. |
 | Deleted / not found | Centred block (`PageBlock` of `app/shell/pages.tsx`, exported; the window title stays the list's): `h1` « Élément supprimé », « Cette fiche a été supprimée ou n’existe pas. », link « Retour aux personnes » / « Retour aux sociétés ». If it held unsaved notes, also the #52 `AutosaveNotice` in its `deleted` state (« Copier ma version »). Focus on the `h1`. |
 | Narrow (960 px) | Unchanged: the 44 rem column fits. |
-| Text 150 % / 200 % | Below 32 rem of column width, field labels go above their controls; contact and affiliation rows wrap their actions onto a second line. Draw 150 %. |
+| Text 150 % / 200 % | Below 32 rem of column width, field labels go above their controls; contact rows put their label and pill on a second line. Draw 150 %. |
 
 ---
 
@@ -429,7 +429,7 @@ SOCIÉTÉS                                                  [Ajouter un rattache
 
 ## 8. Fields on the detail page
 
-Each card is a list of rows: label in an 11 rem column (muted, 13 px), control after it *(proposal for ui)*. No
+Each card is a list of rows: label column (muted, 13 px), control after it (sizes: `README.md`). No
 « (facultatif) » marker (as #43 D4); « Nom » has `aria-required`.
 
 | State | Look |
@@ -449,8 +449,7 @@ Each card is a list of rows: label in an 11 rem column (muted, 13 px), control a
 - « Nom » emptied: `validation.person.last_name_required` / `company.name_required` under it; `Échap` restores.
 - Refetch: untouched fields update silently; a touched field whose stored value moved shows the conflict notice and is
   not saved (spec 5). Focus is never moved by a save, a refetch or a notice.
-- Widths *(proposal)*: names, profession, website full; civility, legal form 16 rem; SIREN 10 rem; SIRET, TVA 14 rem;
-  date 10 rem.
+- Control widths: `README.md`.
 - VoiceOver: « Nom, obligatoire, champ de saisie, Aubry » ; empty: « Profession, champ de saisie, Non renseigné » ;
   saved « {label} : enregistré » (`settings.saved_announce`; several: `firm.saved_announce_many`); errors `role="alert"`.
 
@@ -792,7 +791,8 @@ The refusal of a live record is the `conflict.*.has_linked_data` text of §12.9.
    - the empty and only-archived states of §1.5 derived from `totalCount` and an archived count, in both modes (replaces
      the `archivedMayHide` guess);
    - grouped digits in the count, for every list;
-   - `maxlength` on the search field.
+   - `maxlength` on the search field, and a wider field: 26 rem, down to 24.5 rem at 960 px (`TableToolbar` fixes it at
+     20 rem, capped at 24 rem).
 3. `QuickCreateModal`: one submit verb (label and busy label; the footer hint follows it), so that editing does not say
    « Créer » or « Création… » (« Enregistrer », `firm.saving`); submit can be `aria-disabled` (§7.2). After a
    successful submit the caller chooses where focus goes (today it always returns to the opener): the `h1` of the new
@@ -800,7 +800,9 @@ The refusal of a live record is the `conflict.*.has_linked_data` text of §12.9.
 4. `ConfirmDialog`: the confirm button is optional (§10).
 5. `formatAppError` tries the key's message (`keyMessage`) before the kind's, so banners, dialogs and toasts all get it.
 6. Move to the kit (spec 6): `settings/SavedFeedback.tsx`, `settings/InlineError.tsx`, the held and conflict notes of
-   `FirmProfileForm.tsx`; also the reorder helpers of `settings/reference/reorder.ts` and the row handle of #44 (§5.4).
-7. Mount an `AnnounceContext` provider and its live region in the main window, and move `settings/context.ts`'s
+   `FirmProfileForm.tsx`; `settings/SettingGroup.tsx`, with a slot for the title's action and optional dividers and
+   margin (it replaces `GROUP_TITLE` and `GROUP_CARD` on these pages); the error banner inside `QuickCreateModal`, for the
+   inline forms; also the reorder helpers of `settings/reference/reorder.ts` and the row handle of #44 (§5.4).
+7. Mount an `AnnounceContext` provider and its live region (`useLiveRegion`) in the main window, and move `settings/context.ts`'s
    `useAnnounce` out of the settings: only `SettingsApp` provides it today, and its default does nothing, so every
    « Announce » of this file would be silent.

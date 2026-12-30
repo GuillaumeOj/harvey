@@ -1,8 +1,8 @@
 # Persons and companies: frames and tokens (#58)
 
 How the screens of [`contacts-ux.md`](contacts-ux.md) look. Behaviour, keyboard, VoiceOver and every French string are
-there; this file maps each element to its token or class. Each frame exists in light and dark: dark uses the same
-classes, only the token values change.
+there; this file maps each element to its token or class, and its sizes win over the spec's. Each frame exists in light
+and dark: dark uses the same classes, only the token values change.
 
 ## Source file
 
@@ -20,9 +20,11 @@ frames are notes, not UI copy.
 - Type: only the brand utilities (`titre-page`, `titre-section`, `titre-carte`, `corps`, `corps-fort`, `libelle`,
   `etiquette`, `legende`, `note-titre`, `note-corps`). `text-sm`, `text-xs` and `font-medium` produce no CSS. The
   « Aide » style of the design file (12 / 16, regular) has no utility: use `text-[0.75rem]/[1rem]`, as `SettingRow`.
-- Reuse the kit parts as they are: `DataTable`, `Dialog`, `ConfirmDialog`, toasts, form `Field`, `StatusBadge`,
-  `EmptyState`, the external link component, `AutosaveNotice`. Only what is under « New parts » is new.
-- No new colour and no new size token: everything below uses existing ones.
+- Keep the look of the kit parts: `DataTable`, `QuickCreateModal`, `ConfirmDialog`, toasts, form `Field`, `StatusBadge`,
+  `EmptyState`, `ExternalLink`, `AutosaveNotice`. Their behaviour changes, and the parts to move to the kit, are in
+  `contacts-ux.md` §13. New visuals are under « New parts ».
+- No new colour token.
+- Icon buttons: `ICON_BUTTON` (`lib/controlClasses.ts`) for 32 px, `cn(ICON_BUTTON, "size-7")` for the 28 px ones.
 
 ## Lists
 
@@ -30,22 +32,14 @@ frames are notes, not UI copy.
 | --- | --- |
 | Page | `p-6`, `gap-4` between header, toolbar, chips and grid; the grid takes the remaining height |
 | Header | `titre-page` left, primary button `plus` + « Nouvelle personne » / « Nouvelle société » right (32 px) |
-| Search field | **26 rem** (416) so the long placeholders fit; 24.5 rem (392) at 960 px; full width on its own line at 150 % |
+| Search field | **26 rem** (416) so the long placeholders fit; 24.5 rem (392) at 960 px; full width on its own line at 150 %. Wider than the kit's 20 rem: §13 item 2 |
 | Toolbar | search, « Filtrer » (companies only), switch, then the count at the far right; `gap-2` |
 | Table | kit rows (`--kit-tableau-ligne`, `--kit-tableau-entete`), no checkbox column |
 | Several names | first name truncates, `, +2` never does (`shrink-0`); tooltip with one name per line, `corps-fort` |
 | Missing value | `—`, `text-muted-foreground` |
 | Archived row | every text in `text-muted-foreground` + pill « Archivée » after the name |
 
-Column widths (minimum, share of what is left), from the width of the table:
-
-| Persons | | Companies | |
-| --- | --- | --- | --- |
-| Nom | 192, 2 fr | Nom | 192, 2 fr |
-| Profession | 128, 1 fr | Forme juridique | 144 |
-| Courriel | 192, 1.5 fr | SIREN | 136 |
-| Téléphone | 152 | Ville | 128, 1 fr |
-| Sociétés | 160, 1.5 fr | Personnes rattachées | 192, 1.5 fr |
+Column widths: `contacts-ux.md` §1.2, drawn as specified.
 
 ## Detail page
 
@@ -54,15 +48,14 @@ Column widths (minimum, share of what is left), from the width of the table:
 | Column | one, 44 rem (704) at most, centred; `pt-6 pb-8`, 24 px side margin at least; `gap-6` between sections |
 | Breadcrumb | `chevron-left` 14 + `corps text-muted-foreground`, `gap-1` |
 | Header | `titre-page`, wraps; pill « Archivée »; « … » 32 px icon button, top right; subtitle `corps text-muted-foreground` |
-| Archived banner | `bg-statut-attention-fond rounded-(--rayon-moyen)`, padding 8 / 8 / 8 / 16, `archive` 16 `statut/attention`, « Restaurer » secondary button; between the breadcrumb and the `h1` |
-| Section title (`h2`) | `legende text-muted-foreground`; its action, if any, is a 32 px secondary button at the right end |
-| Section card | `rounded-(--rayon-moyen) border border-border bg-card`, 8 px under the title |
+| Archived banner | `bg-statut-attention-fond rounded-(--rayon-moyen)`, padding 8 / 8 / 8 / 16, `archive` 16 `statut/attention`, « Restaurer » in `ON_TINT_SECONDARY_BUTTON`; between the breadcrumb and the `h1` |
+| Section title (`h2`) | as `SettingGroup` (`legende text-muted-foreground`); its action, if any, is a 32 px secondary button at the right end |
+| Section card | as `SettingGroup` (`rounded-(--rayon-moyen) border border-border bg-card`, 8 px under the title), without its dividers; padding per section below |
 | Identity-fields hint | top hairline `surface/separateur`, 12 / 16 muted text, then the link « Activer dans Réglages › Général » |
 | Notes | the document editor in a card, padding 20 / 24, 12 rem high at least; save status and « Mode concentration » in the section head |
 | Loading | the real section titles with bars `h-3 bg-surface-separateur`; the `h1` is a 260 × 28 bar |
 
-Sections, in order. Person: Identité, Coordonnées, Sociétés, Rôles dans les dossiers, Notes. Company: Identité, Siège
-social, Coordonnées, Personnes rattachées, Notes.
+Section order: `contacts-ux.md` §3 and §4.
 
 ### Field that reads as a record (`Record / Field`)
 
@@ -115,10 +108,11 @@ when there are past links.
   then scroll. Option 36 high, `px-2 gap-2 rounded-(--rayon-petit)`, name `corps`, detail muted. Highlight:
   `bg-accent text-accent-foreground` for both texts. Current value: `check` 16 `text-primary`.
 - **`Record / Menu button`**: secondary button, `plus` + label + `chevron-down`, `gap-2`.
-- **`Record / Form banner`**: `bg-statut-erreur-fond rounded-(--rayon-petit) p-3 gap-2`, `circle-alert` 16, `corps`.
+- **`Record / Form banner`**: `bg-statut-erreur-fond rounded-(--rayon-petit) p-3 gap-2`, `circle-alert` 16, `corps`. It is
+  the banner already inside `QuickCreateModal`, taken out for the inline forms.
 - **Dialogs**: 30 rem create and affiliation modals, 26 rem confirmations, as in the kit. « Fermer » alone when the
   record is already archived.
-- **Settings**: group « Contacts » after « Identifiants », a `SettingRow` with the 36 × 20 switch.
+- **Settings**: group « Contacts » after « Identifiants », a `SettingRow` with the kit `Switch`.
 
 New icons (Lucide, stroke 1.5): `pencil`, `unlink`, `mail`, `phone`, `map-pin`, `at-sign`. Icon to label: 8 px (4 px for
 the breadcrumb, the sort arrow and field messages).
@@ -160,105 +154,28 @@ Text needs 4.5, non-text needs 3. Computed from the values of the variables in t
 | Archive icon of the banner | `statut/attention` on `statut/attention-fond` | 3 | 4.66 | 7.37 |
 | Icon of the toast and of « Enregistré » | `statut/succes` on `surface/surface` | 3 | 5.56 | 7.90 |
 
-- **One value is under the threshold in light**: the destructive menu item, highlighted, is at 4.47 for 4.5. It is the
-  existing `Menu / Item` of the kit, reused unchanged. To settle for the whole kit, not here.
-- The border of a hovered field is at 2.8 against its own fill in light. It passes against the card around it (3.9),
-  which is the edge that shows the control.
-- A disabled control (50 % opacity) is exempt (1.4.3).
+Under the threshold, in bold:
+
+- Destructive item, highlighted: the existing `Menu / Item` of the kit, unchanged. To settle for the whole kit.
+- Hovered field border: it passes against the card around it, the edge that shows the control.
+
+A disabled control (50 % opacity) is exempt (1.4.3).
 
 ## Files (PNG @2x)
 
-Lossless compression. The order inside a page is the numbering of the frames.
+`<page>-<frame number>-<frame name>-{light,dark}.png`, lossless. The number and the name are those of the frame in the
+design file.
 
-| File (`-light.png`, `-dark.png`) | Page › section › frame |
+| Files | Page › section |
 | --- | --- |
-| `people-01-list-default-1200` | People › List › 01 · List · default · 1200 |
-| `people-02-list-several-companies-tooltip-on-hover-or-row-focus-1200` | People › List › 02 · List · several companies, tooltip on hover or row focus · 1200 |
-| `people-03-list-quick-search-1200` | People › List › 03 · List · quick search · 1200 |
-| `people-04-list-archived-shown-1200` | People › List › 04 · List · archived shown · 1200 |
-| `people-05-list-empty-1200` | People › List › 05 · List · empty · 1200 |
-| `people-06-list-only-archived-records-switch-off-1200` | People › List › 06 · List · only archived records, switch off · 1200 |
-| `people-07-list-no-result-1200` | People › List › 07 · List · no result · 1200 |
-| `people-08-list-loading-1200` | People › List › 08 · List · loading · 1200 |
-| `people-09-list-error-1200` | People › List › 09 · List · error · 1200 |
-| `people-10-list-3000-rows-scrolled-1200` | People › List › 10 · List · 3 000 rows, scrolled · 1200 |
-| `people-11-list-narrow-window-960` | People › List › 11 · List · narrow window · 960 |
-| `people-12-list-text-150-columns-dropped-1200` | People › List › 12 · List · text 150 %, columns dropped · 1200 (drawn ÷1.5, export ×3) |
-| `people-20-person-filled-identity-fields-hidden-1200` | People › Person page › 20 · Person · filled, identity fields hidden · 1200 |
-| `people-21-person-identity-fields-shown-1200` | People › Person page › 21 · Person · identity fields shown · 1200 |
-| `people-22-person-new-record-only-a-name-1200` | People › Person page › 22 · Person · new record, only a name · 1200 |
-| `people-23-person-archived-1200` | People › Person page › 23 · Person · archived · 1200 |
-| `people-24-person-actions-menu-open-1200` | People › Person page › 24 · Person · actions menu open · 1200 |
-| `people-25-person-loading-1200` | People › Person page › 25 · Person · loading · 1200 |
-| `people-26-person-read-error-1200` | People › Person page › 26 · Person · read error · 1200 |
-| `people-27-person-deleted-elsewhere-unsaved-notes-1200` | People › Person page › 27 · Person · deleted elsewhere, unsaved notes · 1200 |
-| `people-28-person-narrow-window-960` | People › Person page › 28 · Person · narrow window · 960 |
-| `people-29-person-text-150-1200` | People › Person page › 29 · Person · text 150 % · 1200 (drawn ÷1.5, export ×3) |
-| `people-30-person-long-content-1200` | People › Person page › 30 · Person · long content · 1200 |
-| `people-35-fields-all-states-sheet` | People › Fields › 35 · Fields · all states · sheet |
-| `people-40-contact-points-rows-menus-reorder-sheet` | People › Contact points › 40 · Contact points · rows, menus, reorder · sheet |
-| `people-41-contact-points-edit-in-place-1200` | People › Contact points › 41 · Contact points · edit in place · 1200 |
-| `people-42-contact-points-one-form-per-kind-sheet` | People › Contact points › 42 · Contact points · one form per kind · sheet |
-| `people-43-contact-points-form-states-sheet` | People › Contact points › 43 · Contact points · form states · sheet |
-| `people-44-contact-point-removed-toast-with-undo-1200` | People › Contact points › 44 · Contact point removed, toast with undo · 1200 |
-| `people-45-leaving-with-a-changed-form-1200` | People › Contact points › 45 · Leaving with a changed form · 1200 |
-| `people-50-new-person-empty-1200` | People › Create › 50 · New person · empty · 1200 |
-| `people-51-new-person-filled-1200` | People › Create › 51 · New person · filled · 1200 |
-| `people-52-new-person-errors-1200` | People › Create › 52 · New person · errors · 1200 |
-| `people-53-new-person-created-1200` | People › Create › 53 · New person · created · 1200 |
-| `people-60-affiliations-section-sheet` | People › Affiliations › 60 · Affiliations · section · sheet |
-| `people-61-affiliation-add-1200` | People › Affiliations › 61 · Affiliation · add · 1200 |
-| `people-62-affiliation-company-combobox-open-1200` | People › Affiliations › 62 · Affiliation · company combobox open · 1200 |
-| `people-63-affiliation-edit-primary-contact-replaced-1200` | People › Affiliations › 63 · Affiliation · edit, primary contact replaced · 1200 |
-| `people-64-affiliation-edit-deactivated-role-1200` | People › Affiliations › 64 · Affiliation · edit, deactivated role · 1200 |
-| `people-65a-affiliation-required-field-1200` | People › Affiliations › 65a · Affiliation · required field · 1200 |
-| `people-65b-affiliation-date-error-1200` | People › Affiliations › 65b · Affiliation · date error · 1200 |
-| `people-65c-affiliation-duplicate-1200` | People › Affiliations › 65c · Affiliation · duplicate · 1200 |
-| `people-65d-affiliation-overlap-1200` | People › Affiliations › 65d · Affiliation · overlap · 1200 |
-| `people-65e-affiliation-deleted-elsewhere-1200` | People › Affiliations › 65e · Affiliation · deleted elsewhere · 1200 |
-| `people-66-affiliation-removal-confirmation-1200` | People › Affiliations › 66 · Affiliation · removal confirmation · 1200 |
-| `people-70-archived-just-now-toast-with-undo-1200` | People › Archive and delete › 70 · Archived just now, toast with undo · 1200 |
-| `people-71-delete-confirmation-1200` | People › Archive and delete › 71 · Delete confirmation · 1200 |
-| `people-72-delete-refused-linked-data-1200` | People › Archive and delete › 72 · Delete refused, linked data · 1200 |
-| `people-73-delete-refused-already-archived-1200` | People › Archive and delete › 73 · Delete refused, already archived · 1200 |
-| `people-74-deleted-back-on-the-list-1200` | People › Archive and delete › 74 · Deleted, back on the list · 1200 |
-| `companies-01-list-default-1200` | Companies › List › 01 · List · default · 1200 |
-| `companies-02a-list-legal-form-filter-open-1200` | Companies › List › 02a · List · legal-form filter open · 1200 |
-| `companies-02b-list-legal-form-filter-applied-1200` | Companies › List › 02b · List · legal-form filter applied · 1200 |
-| `companies-03-list-quick-search-1200` | Companies › List › 03 · List · quick search · 1200 |
-| `companies-04-list-archived-shown-1200` | Companies › List › 04 · List · archived shown · 1200 |
-| `companies-05-list-empty-1200` | Companies › List › 05 · List · empty · 1200 |
-| `companies-06-list-only-archived-records-switch-off-1200` | Companies › List › 06 · List · only archived records, switch off · 1200 |
-| `companies-07-list-no-result-1200` | Companies › List › 07 · List · no result · 1200 |
-| `companies-08-list-loading-1200` | Companies › List › 08 · List · loading · 1200 |
-| `companies-09-list-error-1200` | Companies › List › 09 · List · error · 1200 |
-| `companies-10-list-3000-rows-scrolled-1200` | Companies › List › 10 · List · 3 000 rows, scrolled · 1200 |
-| `companies-11-list-narrow-window-960` | Companies › List › 11 · List · narrow window · 960 |
-| `companies-12-list-text-150-columns-dropped-1200` | Companies › List › 12 · List · text 150 %, columns dropped · 1200 (drawn ÷1.5, export ×3) |
-| `companies-20-company-filled-1200` | Companies › Company page › 20 · Company · filled · 1200 |
-| `companies-22-company-new-record-only-a-name-1200` | Companies › Company page › 22 · Company · new record, only a name · 1200 |
-| `companies-23-company-archived-1200` | Companies › Company page › 23 · Company · archived · 1200 |
-| `companies-24-company-loading-1200` | Companies › Company page › 24 · Company · loading · 1200 |
-| `companies-25-company-read-error-1200` | Companies › Company page › 25 · Company · read error · 1200 |
-| `companies-26-company-deleted-elsewhere-1200` | Companies › Company page › 26 · Company · deleted elsewhere · 1200 |
-| `companies-28-company-narrow-window-960` | Companies › Company page › 28 · Company · narrow window · 960 |
-| `companies-29-company-text-150-1200` | Companies › Company page › 29 · Company · text 150 % · 1200 (drawn ÷1.5, export ×3) |
-| `companies-35-identifiers-website-legal-form-sheet` | Companies › Identifiers and head office › 35 · Identifiers, website, legal form · sheet |
-| `companies-36-head-office-sheet` | Companies › Identifiers and head office › 36 · Head office · sheet |
-| `companies-50-new-company-empty-1200` | Companies › Create › 50 · New company · empty · 1200 |
-| `companies-51-new-company-filled-1200` | Companies › Create › 51 · New company · filled · 1200 |
-| `companies-52-new-company-errors-1200` | Companies › Create › 52 · New company · errors · 1200 |
-| `companies-53-new-company-legal-form-combobox-open-1200` | Companies › Create › 53 · New company · legal-form combobox open · 1200 |
-| `companies-54-new-company-created-1200` | Companies › Create › 54 · New company · created · 1200 |
-| `companies-61-affiliation-add-1200` | Companies › Affiliations › 61 · Affiliation · add · 1200 |
-| `companies-62-affiliation-person-combobox-open-1200` | Companies › Affiliations › 62 · Affiliation · person combobox open · 1200 |
-| `companies-63-affiliation-edit-primary-contact-replaced-1200` | Companies › Affiliations › 63 · Affiliation · edit, primary contact replaced · 1200 |
-| `companies-66-affiliation-removal-confirmation-1200` | Companies › Affiliations › 66 · Affiliation · removal confirmation · 1200 |
-| `companies-70-archived-just-now-toast-with-undo-1200` | Companies › Archive and delete › 70 · Archived just now, toast with undo · 1200 |
-| `companies-71-delete-confirmation-1200` | Companies › Archive and delete › 71 · Delete confirmation · 1200 |
-| `companies-72-delete-refused-linked-data-1200` | Companies › Archive and delete › 72 · Delete refused, linked data · 1200 |
-| `companies-73-delete-refused-already-archived-1200` | Companies › Archive and delete › 73 · Delete refused, already archived · 1200 |
-| `companies-74-deleted-back-on-the-list-1200` | Companies › Archive and delete › 74 · Deleted, back on the list · 1200 |
-| `kit-70-combobox-all-states-sheet` | UI kit › Combobox › 70 · Combobox · all states · sheet |
-| `general-11a-contacts-identity-fields-off-760-wide-whole-section` | Settings · General › Contacts › 11a · Contacts · identity fields off · 760 wide, whole section |
-| `general-11b-contacts-identity-fields-on-760-wide-whole-section` | Settings · General › Contacts › 11b · Contacts · identity fields on · 760 wide, whole section |
+| `people-01` to `12`, `companies-01` to `12` | People, Companies › List |
+| `people-20` to `30` | People › Person page |
+| `companies-20` to `29` | Companies › Company page |
+| `people-35` | People › Fields (all states, same on both pages) |
+| `people-40` to `45` | People › Contact points |
+| `companies-35`, `36` | Companies › Identifiers and head office |
+| `people-50` to `53`, `companies-50` to `54` | People, Companies › Create |
+| `people-60` to `66`, `companies-61` to `66` | People, Companies › Affiliations |
+| `people-70` to `74`, `companies-70` to `74` | People, Companies › Archive and delete |
+| `kit-70` | UI kit › Combobox |
+| `general-11a`, `11b` | Settings · General › Contacts (switch off, on) |
