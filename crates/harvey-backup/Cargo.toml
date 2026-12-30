@@ -69,7 +69,3 @@ tokio = { workspace = true, features = [
   "time",
 ] }
 tracing-subscriber = { workspace = true }
-
-# A file presenter, to check what the coordinator tells the other programs.
-[target.'cfg(target_os = "macos")'.dev-dependencies]
-objc2-foundation = { workspace = true, features = ["NSFilePresenter", "NSOperation"] }

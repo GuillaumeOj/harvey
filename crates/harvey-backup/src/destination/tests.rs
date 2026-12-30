@@ -3,7 +3,6 @@ use std::sync::Mutex;
 
 use tempfile::TempDir;
 
-use super::fake::PlainRenamer;
 use super::write::Step;
 use super::*;
 use crate::hash::sha256_hex;
@@ -352,7 +351,7 @@ impl DestinationPlatform for Odd {
             }
             Self::MoveTo(to) => {
                 fs::rename(folder, to).unwrap();
-                write(to, &PlainRenamer);
+                write(to);
             }
         }
         Ok(())
