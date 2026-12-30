@@ -84,11 +84,10 @@ impl BackupSchedule {
     }
 }
 
-async fn every_minute<F, Fut, E>(make_due: F)
+async fn every_minute<F, Fut>(make_due: F)
 where
     F: Fn() -> Fut,
-    Fut: Future<Output = Result<Option<BackupOutcome>, E>> + Send + 'static,
-    E: Into<AppError> + Send + 'static,
+    Fut: Future<Output = Result<Option<BackupOutcome>, AppError>> + Send + 'static,
 {
     let mut checks = interval_at(Instant::now() + FIRST_CHECK, PERIOD);
     // An attempt may take longer than a minute.
@@ -98,9 +97,7 @@ where
         // Its own task: a panic stays in it.
         match tokio::spawn(make_due()).await {
             Ok(Ok(_)) => {}
-            Ok(Err(e)) => {
-                tracing::warn!(kind = %e.into(), "backup schedule not checked");
-            }
+            Ok(Err(kind)) => tracing::warn!(%kind, "backup schedule not checked"),
             Err(_) => tracing::error!("backup check panicked"),
         }
     }
@@ -112,7 +109,7 @@ mod tests {
     use std::sync::mpsc::Sender;
 
     use harvey_core::backup::{BackupHistory, BackupScheduler, BackupTrigger, FakePlatform};
-    use harvey_core::{Actor, Clock, CoreError, FakeClock};
+    use harvey_core::{Actor, Clock, FakeClock};
     use jiff::SignedDuration;
     use sqlx::sqlite::SqliteConnectOptions;
     use sqlx::{ConnectOptions, Connection};
@@ -148,7 +145,7 @@ mod tests {
             }
         }
 
-        async fn make_due(self) -> Result<Option<BackupOutcome>, CoreError> {
+        async fn make_due(self) -> Result<Option<BackupOutcome>, AppError> {
             let now = self.clock.now();
             let mut history = self.history.lock().unwrap();
             let due = self
@@ -210,7 +207,7 @@ mod tests {
             let n = count.fetch_add(1, Ordering::SeqCst);
             async move {
                 match n {
-                    0 => Err(CoreError::Storage),
+                    0 => Err(AppError::Storage),
                     1 => panic!("expected by the test"),
                     _ => Ok(None),
                 }

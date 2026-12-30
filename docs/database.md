@@ -382,8 +382,7 @@ The copy is deleted by the next prepare, a cancel, a successful commit, after 30
 | 9 | `maintenance_changed(false)`, then resume what step 1 paused, delete the prepared copy | logged |
 | 10 | `after_restore` hooks, on a task of their own | logged |
 
-- No backup to the user's folder copies the live database between steps 0 and 9. One that is only writing its file there is
-  not waited for: see [Backups](architecture.md#backups-to-the-users-folder).
+- What a backup to the user's folder does meanwhile: see [Backups](architecture.md#backups-to-the-users-folder).
 - Until step 7 commits, a failure leaves the live content unchanged; only the generation goes up. The prepared copy is
   kept for another try.
 - When step 8 fails twice, `maintenance_changed(false)` is **not** sent: the app would still refuse every command. If the

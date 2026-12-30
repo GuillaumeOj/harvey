@@ -265,6 +265,25 @@ impl Destination {
         Ok(found)
     }
 
+    /// The path of the backup `name`, if [`list`](Self::list) shows it. It asks about that file only, and downloads nothing.
+    /// Never log it.
+    ///
+    /// # Errors
+    ///
+    /// [`DestinationError::FolderUnreachable`].
+    pub fn find(&self, name: &BackupName) -> Result<Option<PathBuf>, DestinationError> {
+        let unreachable = |_| DestinationError::FolderUnreachable;
+        // Not the path at once: a volume that ignores case would accept a name that is not listed.
+        for entry in fs::read_dir(&self.folder).map_err(unreachable)? {
+            let entry = entry.map_err(unreachable)?;
+            if BackupName::from_os(&entry.file_name()).as_ref() == Some(name) {
+                let is_file = entry.metadata().is_ok_and(|meta| meta.is_file());
+                return Ok(is_file.then(|| entry.path()));
+            }
+        }
+        Ok(None)
+    }
+
     /// Copies `backup` into the folder under a new name in local time, then reads it back. A file with the name of a
     /// backup is always complete, whatever happens meanwhile, and none is ever replaced. On an error nothing new is
     /// left, except after a crash or an unplugged disk: a hidden partial file, which the next call deletes.

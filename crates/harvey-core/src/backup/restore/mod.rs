@@ -32,7 +32,6 @@ pub use self::commit::AFTER_RESTORE_LIMIT;
 pub use self::hooks::{Paused, RestoreHook, RestoreHost, RestoreImpactProvider, RestoreRegistry};
 #[cfg(feature = "test-util")]
 pub use self::source::FakeCloudDownload;
-pub(super) use self::source::NOT_FOUND;
 pub use self::source::{AlwaysLocal, BackupLocator, CloudDownload};
 pub use self::types::{
     RecordCount, RestorePhase, RestorePreview, RestoreProgress, RestoreSource, RestoreWarning,
@@ -114,7 +113,8 @@ struct State {
     /// The last picked file, under its token.
     picked: Option<(Id, PathBuf)>,
     prepared: Option<Prepared>,
-    /// The process is ending: no new pick or prepare, whose plaintext nobody would delete. A commit has nothing to use.
+    /// The process is ending: no new pick or prepare. The other quit hooks still run, and the process would then end before
+    /// the plaintext is deleted. A commit has nothing to use.
     closed: bool,
 }
 
@@ -350,9 +350,8 @@ impl RestoreService {
     /// `PermissionDenied`.
     pub fn cancel_now(&self, actor: Actor) -> Result<(), CoreError> {
         actor.require_app(RESOURCE)?;
-        self.0.state().closed = true;
         // The drop deletes the copy.
-        drop(self.0.stop_and_take());
+        drop(self.0.close());
         Ok(())
     }
 
@@ -370,14 +369,11 @@ impl RestoreService {
     /// For a quit: stops a running prepare, deletes what is prepared or being prepared, since it is not encrypted, then
     /// waits for a running commit. The caller sets the limit: a commit killed after that is a crash, which the next start
     /// recovers from. From the call on, a pick or a prepare is refused as if another ran
-    /// (`backup.restore_in_progress`): the process goes on for the other quit hooks, and would then end before the
-    /// plaintext is deleted.
+    /// (`backup.restore_in_progress`).
     pub async fn shut_down(&self, actor: Actor) {
-        if actor.require_app(RESOURCE).is_ok() {
-            self.0.state().closed = true;
-        }
-        if let Err(error) = self.cancel(actor).await {
-            tracing::warn!(%error, "restore not cancelled");
+        match actor.require_app(RESOURCE) {
+            Ok(()) => discard(self.0.close()).await,
+            Err(error) => tracing::warn!(%error, "restore not cancelled"),
         }
         let deleted = tokio::time::timeout(PREPARE_LIMIT, self.wait_for_prepare());
         if deleted.await.is_err() {
@@ -401,6 +397,12 @@ impl Inner {
         }
         state.running = Some(what);
         Ok(Run(Arc::clone(self)))
+    }
+
+    /// [`stop_and_take`](Self::stop_and_take), and nothing can be picked or prepared any more.
+    fn close(&self) -> Option<Prepared> {
+        self.state().closed = true;
+        self.stop_and_take()
     }
 
     /// Stops a running prepare, marks a running commit as cancelled, and returns the prepared copy to delete.

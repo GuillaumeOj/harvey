@@ -5,7 +5,7 @@ use std::fmt;
 use harvey_backup::{BackupName, DownloadState, FolderHealth, FolderKind, LiveDb};
 use serde::{Deserialize, Serialize};
 
-use super::restore::NOT_FOUND;
+use super::error::NOT_FOUND;
 use crate::{CoreError, UtcInstant};
 
 /// How an attempt ended.

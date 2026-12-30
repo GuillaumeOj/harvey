@@ -9,6 +9,14 @@ pub(super) const KEY_UNAVAILABLE: CoreError = CoreError::PermissionDenied {
     resource: "backup_key",
 };
 
+/// What a missing backup is called in `NotFound`.
+pub(super) const NOT_FOUND: CoreError = CoreError::NotFound { entity: "backup" };
+
+/// A backup is running, or is still copying the live database.
+pub(super) const IN_PROGRESS: CoreError = CoreError::Conflict {
+    key: "backup.in_progress",
+};
+
 const fn refused(key: &'static str) -> CoreError {
     CoreError::Validation {
         field: "backup",

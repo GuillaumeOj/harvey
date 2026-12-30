@@ -12,7 +12,7 @@ use harvey_backup::{
 use harvey_db::DataDir;
 use tokio::sync::{Mutex, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 
-use super::error::KEY_UNAVAILABLE;
+use super::error::{IN_PROGRESS, KEY_UNAVAILABLE};
 use crate::settings::{BACKUP_KEY_REF, BACKUP_RECOVERY_KEY_SAVED_AT, SettingsService};
 use crate::{Actor, Clock, CoreError, Db, UtcInstant};
 
@@ -300,13 +300,15 @@ impl BackupService {
             .map_err(|_| CoreError::Maintenance)
     }
 
-    /// Until the guard is dropped, no backup reads the live database. `None` when one still does after `limit`.
+    /// Until the guard is dropped, no backup reads the live database. `Conflict` when one still does after `limit`.
     pub(super) async fn replace_live_db(
         &self,
         limit: Duration,
-    ) -> Option<OwnedRwLockWriteGuard<()>> {
+    ) -> Result<OwnedRwLockWriteGuard<()>, CoreError> {
         let writing = Arc::clone(&self.0.live_db).write_owned();
-        tokio::time::timeout(limit, writing).await.ok()
+        tokio::time::timeout(limit, writing)
+            .await
+            .map_err(|_| IN_PROGRESS)
     }
 
     /// The id of the active key, without asking the key store.

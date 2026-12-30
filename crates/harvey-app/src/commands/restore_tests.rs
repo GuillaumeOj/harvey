@@ -569,12 +569,7 @@ async fn a_quit_during_a_commit_backs_up_the_restored_database() {
     assert!(!env.has_plaintext());
 
     // What it saved is the restored content.
-    let mut saved = std::fs::read_dir(folder)
-        .unwrap()
-        .map(|e| e.unwrap().path());
-    let saved = saved
-        .find(|path| path.extension().is_some_and(|e| e == "harvey-backup"))
-        .unwrap();
+    let saved = folder.join(env.listed().await);
     let key = env.state().await.backup().ensure_key(Actor::app()).await;
     let key = key.unwrap().recovery_key_display();
     // After a quit, this app restores nothing more.

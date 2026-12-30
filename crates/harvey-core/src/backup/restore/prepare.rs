@@ -16,11 +16,11 @@ use harvey_db::restore::open_prepared;
 use harvey_db::{Db, DbConfig, DbError, LATEST_SCHEMA_VERSION, OpenRole, read_only_pool};
 use sqlx::{ConnectOptions, Connection, SqliteConnection};
 
-use super::source::NOT_FOUND;
 use super::{
     Inner, LIFETIME, RecordCount, RestoreImpactProvider, RestorePhase, RestorePreview,
     RestoreProgress, RestoreSource, RestoreWarning,
 };
+use crate::backup::error::NOT_FOUND;
 use crate::backup::service::{blocking, task_failed};
 use crate::{Actor, Clock, CoreError, Id, UtcInstant};
 

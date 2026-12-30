@@ -5,9 +5,6 @@ use std::path::{Path, PathBuf};
 use super::RestoreFuture;
 use crate::CoreError;
 
-/// What a missing backup is called in `NotFound`.
-pub(in crate::backup) const NOT_FOUND: CoreError = CoreError::NotFound { entity: "backup" };
-
 /// Finds the file of a backup of the backup folder: [`BackupRunner`](crate::backup::BackupRunner).
 pub trait BackupLocator: Send + Sync {
     /// The file of the listed backup `id`, whose content may be in iCloud only. `NotFound { entity: "backup" }` when there

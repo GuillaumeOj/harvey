@@ -32,10 +32,6 @@ const SAFETY_COPY_FAILED: CoreError = CoreError::Validation {
     key: "backup.safety_copy_failed",
 };
 
-const BACKUP_IN_PROGRESS: CoreError = CoreError::Conflict {
-    key: "backup.in_progress",
-};
-
 /// Whether the database answers again.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Ended {
@@ -54,8 +50,7 @@ pub(super) async fn run(
     // First: a Keychain prompt must not keep the other processes in maintenance.
     let key = parts.backup.ensure_key(actor).await?;
     // Before the lock too: the other processes do not wait for a backup.
-    let replacing = parts.backup.replace_live_db(BACKUP_LIMIT).await;
-    let replacing = replacing.ok_or(BACKUP_IN_PROGRESS)?;
+    let replacing = parts.backup.replace_live_db(BACKUP_LIMIT).await?;
     // Not a `Db` of the app: the guard works through its pools, and the app's are about to close.
     let db = Db::open(parts.config.clone()).await.map_err(database)?;
     let result = replace(parts, actor, key, &db, prepared).await;

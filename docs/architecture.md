@@ -460,8 +460,8 @@ folder is `harvey-backup::destination`'s. `harvey-app` only connects them:
   because a timer does not count the time that the Mac sleeps. Each check, and the quit, asks `AppDb` for a new `Ctx`: a
   restore closes the connections of the one before. A database that no longer answers is still backed up, through the last
   `Ctx`; a maintenance is not, and the launch backup is then still to come. An interval that cannot be read (a
-  damaged database, an invalid value) counts as the default 4 h, with a warning. Other errors (maintenance, settings
-  unreadable) are logged by kind, a panic stays in its task, and the loop goes on.
+  damaged database, an invalid value) counts as the default 4 h, with a warning. Errors, a maintenance
+  included, are logged by kind, a panic stays in its task, and the loop goes on.
 - **On quit**: the hook waits for the running attempt, then backs up what changed since, within its 8 s. Past them the
   process ends under the write, which leaves at worst a hidden `.Harvey-<uuid>.partial` that the next backup deletes.
 - **Event**: `backup-finished` (`BackupFinished { outcome }`) to every window after every attempt, skipped ones included.
@@ -470,15 +470,14 @@ folder is `harvey-backup::destination`'s. `harvey-app` only connects them:
 **Known limit: a write has no timeout.** Coordination gives up after 60 s and a status after 5 s, but a network volume that
 stops answering in the middle of a write blocks that attempt until macOS gives up on the volume or Harvey ends. Until then
 `backup_now` is `conflict { backup.in_progress }`, no scheduled backup runs, and `folder_state` is `unreachable`. A second
-writer beside a blocked one would be worse. A restore does not wait for that write (below), nor does
-quitting: `app.exit(0)` ends in `process::exit` and AppKit ends the process itself, and neither shuts the Tokio runtime
-down.
+writer beside a blocked one would be worse. Quitting does not wait for it: `app.exit(0)` ends
+in `process::exit` and AppKit ends the process itself, and neither shuts the Tokio runtime down.
 
 **Beside a restore.** A commit and an attempt exclude each other only while the attempt reads the live database
 (`BackupService`, one read-write lock in memory):
 
 - the attempt holds it, shared, while it reads the generation, then while it copies the database: not during a Keychain
-  prompt, the encryption, or anything in the user's folder;
+  prompt, the encryption, or anything in the user's folder, whose write may never end;
 - a commit takes it before the maintenance lock and waits 10 s at most, then answers `conflict { backup.in_progress }` with
   nothing changed;
 - during a commit, `backup_now` and the loop answer `maintenance` and nothing is logged. An attempt that had already
