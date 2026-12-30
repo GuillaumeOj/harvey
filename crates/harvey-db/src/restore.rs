@@ -6,6 +6,7 @@
 //! the prepared content, and its `maintenance` row still says `restoring`. A crash on either side is therefore a stale
 //! row, which [`recover`](crate::maintenance::recover) resets.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -35,7 +36,7 @@ use crate::maintenance::{MaintenanceGuard, MaintenanceOp};
 /// # Errors
 ///
 /// The live database is unchanged after any of them: `DbError::Other("db.restore_guard")` when `guard` is not a
-/// `Restore` one, `DbError::Busy`, or the SQLite error of either database.
+/// `Restore` one, `DbError::Other("db.copy_panicked")`, `DbError::Busy`, or the SQLite error of either database.
 ///
 /// # Panics
 ///
@@ -52,11 +53,27 @@ pub async fn copy_into_live(
         return (guard, Err(e));
     }
     tokio::task::spawn_blocking(move || {
-        let result = copy(&guard, &prepared, busy_timeout);
+        // The guard outlives a panic: SQLite rolls back an unfinished copy.
+        let copied = AssertUnwindSafe(|| copy(&guard, &prepared, busy_timeout));
+        let result = catch_unwind(copied).unwrap_or(Err(DbError::Other("db.copy_panicked")));
         (guard, result)
     })
     .await
     .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
+}
+
+/// A connection that may write to a prepared file before [`copy_into_live`]: foreign keys on, `journal_mode = DELETE`, so
+/// that the file stays alone. Nothing else may have it open. Close it before the copy.
+///
+/// # Errors
+///
+/// The SQLite error, `Busy` when another connection has the file open in WAL mode included. A missing file is not
+/// created.
+pub async fn open_prepared(
+    prepared: &Path,
+    busy_timeout: Duration,
+) -> Result<SqliteConnection, DbError> {
+    Ok(SqliteConnection::connect_with(&prepared_options(prepared, busy_timeout)).await?)
 }
 
 /// Writes into the prepared file what the live database must keep: the `maintenance` row and the `change_log` counter.
@@ -71,8 +88,7 @@ async fn carry_live_state(
     .fetch_one(guard.writer())
     .await?;
 
-    let mut conn =
-        SqliteConnection::connect_with(&prepared_options(prepared, busy_timeout)).await?;
+    let mut conn = open_prepared(prepared, busy_timeout).await?;
     let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
     guard.copy_row_to(&mut tx).await?;
     let raised =

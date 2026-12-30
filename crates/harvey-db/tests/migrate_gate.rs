@@ -3,7 +3,8 @@
 //! - `migrate`: only Harvey.app may migrate, so it is in the graph of `harvey-app` and absent from those of
 //!   `harvey-mcp`, `harvey-ffi` and `harvey-bench`;
 //! - `maintenance-holder` (`MaintenanceGuard`, `recover`): only Harvey.app holds the maintenance lock, same graphs;
-//! - `restore` (the copy over the live database): same graphs, and out of reach of the others with every feature on;
+//! - `restore` (the copy over the live database): same graphs, through `harvey-core/backup`. Out of reach of the others,
+//!   as are the two above, even with every feature on;
 //! - `test-util` (`FakeClock`, fixtures): in none of the four.
 
 use std::collections::HashMap;
@@ -93,12 +94,14 @@ fn only_the_app_enables_restore() {
         "harvey-app must enable harvey-db/restore"
     );
     for package in ["harvey-mcp", "harvey-ffi", "harvey-bench"] {
-        // Not even behind one of their own features.
+        // Not even behind one of their own features. `harvey-core/backup` brings all three at once.
         let every_feature = tree(package, &["--all-features"]);
-        assert!(
-            !has_feature(&every_feature, "restore"),
-            "{package} must not be able to enable harvey-db/restore"
-        );
+        for feature in ["restore", "migrate", "maintenance-holder"] {
+            assert!(
+                !has_feature(&every_feature, feature),
+                "{package} must not be able to enable harvey-db/{feature}"
+            );
+        }
     }
 }
 

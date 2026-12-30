@@ -20,11 +20,10 @@ e2e = ["fake-platform", "tauri/custom-protocol", "dep:tauri-plugin-wdio-webdrive
 
 [dependencies]
 # Only Harvey.app runs the migration runner (`migrate`, harvey-db tests/migrate_gate.rs) and holds the backup key
-# (`backup`, harvey-core tests/dependency_guard.rs).
+# and replaces the live database (`backup`, harvey-core tests/dependency_guard.rs).
 harvey-core = { workspace = true, features = ["migrate", "backup"] }
 # `read_only_pool`, `DataDir` and `DbError` for the change feed and the startup sequence.
-# `restore`: only Harvey.app may copy a database over the live one (harvey-db tests/migrate_gate.rs).
-harvey-db = { workspace = true, features = ["restore"] }
+harvey-db = { workspace = true }
 harvey-swift-bridge = { workspace = true }
 # Local date and time in the default name of an export.
 jiff = { workspace = true }

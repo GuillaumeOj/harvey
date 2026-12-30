@@ -11,9 +11,10 @@
 use std::fmt;
 use std::str::FromStr;
 
+use jiff::Timestamp;
 use jiff::civil::{Date, DateTime};
-use jiff::tz::TimeZone;
-use jiff::{SignedDuration, Timestamp};
+/// The types of [`Clock`] and [`UtcInstant`]'s methods, so that callers need no `jiff` of their own.
+pub use jiff::{SignedDuration, tz::TimeZone};
 
 use crate::text_value::text_value;
 

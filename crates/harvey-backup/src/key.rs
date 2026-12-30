@@ -29,6 +29,13 @@ impl SecretText {
     }
 }
 
+/// Takes the text over without a copy: for a key a person typed or pasted, as soon as it arrives.
+impl From<String> for SecretText {
+    fn from(text: String) -> Self {
+        Self(Zeroizing::new(text))
+    }
+}
+
 impl fmt::Debug for SecretText {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("SecretText([redacted])")
