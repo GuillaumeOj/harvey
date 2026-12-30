@@ -1,0 +1,169 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import axe from "axe-core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DuplicateCandidate } from "@/lib/ipc";
+import { DuplicateChecking } from "./DuplicateChecking";
+import { DuplicateWarning, type DuplicateWarningProps } from "./DuplicateWarning";
+
+const candidate = (over: Partial<DuplicateCandidate> = {}): DuplicateCandidate => ({
+  kind: "person",
+  id: "a",
+  display_name: "Hélène Aubry",
+  criteria: ["email", "phone"],
+  archived: false,
+  ...over,
+});
+
+const three = [
+  candidate(),
+  candidate({ id: "b", display_name: "Helene Aubry", criteria: ["phone"] }),
+  candidate({ id: "c", display_name: "Aubry SAS", kind: "company", criteria: ["siren"], archived: true }),
+];
+
+const panel = (props: Partial<DuplicateWarningProps> = {}) => (
+  <DuplicateWarning candidates={[candidate()]} onOpen={() => {}} {...props} />
+);
+
+describe("DuplicateWarning", () => {
+  it("shows nothing but an empty live region without candidates", () => {
+    const { container } = render(panel({ candidates: [] }));
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(container.children).toHaveLength(1);
+  });
+
+  it("announces the title when candidates appear and when their number changes", () => {
+    const view = render(panel({ candidates: [] }));
+    const region = screen.getByRole("status");
+    expect(region).toHaveAttribute("aria-live", "polite");
+    view.rerender(panel());
+    expect(region).toHaveTextContent("Un contact semblable existe déjà");
+    view.rerender(panel({ candidates: three }));
+    expect(region).toHaveTextContent("3 contacts semblables existent déjà");
+  });
+
+  it("lists each candidate with its criteria and its archived badge", () => {
+    render(panel({ candidates: three }));
+    const rows = within(screen.getByRole("list", { name: "3 contacts semblables existent déjà" })).getAllByRole(
+      "listitem",
+    );
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent("Même courriel · Même téléphone");
+    expect(rows[1]).toHaveTextContent("Même téléphone");
+    expect(rows[2]).toHaveTextContent("Même SIREN");
+    expect(rows.map((row) => row.textContent?.includes("Archivée"))).toEqual([false, false, true]);
+  });
+
+  it("opens a candidate, and offers no « Utiliser ce contact » without onUse", () => {
+    const onOpen = vi.fn();
+    render(panel({ onOpen }));
+    fireEvent.click(screen.getByRole("button", { name: "Ouvrir la fiche : Hélène Aubry" }));
+    expect(onOpen).toHaveBeenCalledWith(candidate());
+    expect(screen.queryByText("Utiliser ce contact")).not.toBeInTheDocument();
+  });
+
+  it("offers « Utiliser ce contact » first when the caller takes it", () => {
+    const onUse = vi.fn();
+    const onOpen = vi.fn();
+    render(panel({ onUse, onOpen }));
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Utiliser ce contact : Hélène Aubry",
+      "Ouvrir la fiche : Hélène Aubry",
+    ]);
+    for (const button of buttons) {
+      expect(button).toHaveAttribute("type", "button");
+      fireEvent.click(button);
+    }
+    expect(onUse).toHaveBeenCalledWith(candidate());
+    expect(onOpen).toHaveBeenCalledWith(candidate());
+  });
+
+  it("swaps the icon for a spinner while checking", () => {
+    const view = render(panel());
+    expect(view.container.querySelector(".animate-spin")).toBeNull();
+    view.rerender(panel({ checking: true }));
+    expect(view.container.querySelector(".animate-spin")).not.toBeNull();
+  });
+
+  it("leaves the focus where it is", () => {
+    const view = render(<input aria-label="Nom" />);
+    screen.getByRole("textbox").focus();
+    view.rerender(
+      <>
+        <input aria-label="Nom" />
+        {panel()}
+      </>,
+    );
+    expect(screen.getByRole("textbox")).toHaveFocus();
+  });
+
+  it("has no axe violation, with and without « Utiliser ce contact »", async () => {
+    for (const onUse of [undefined, () => {}]) {
+      const view = render(
+        <main>
+          {panel({ candidates: three, onUse })}
+          <DuplicateChecking />
+        </main>,
+      );
+      const result = await axe.run(view.baseElement, { rules: { "color-contrast": { enabled: false } } });
+      expect(result.violations).toEqual([]);
+      view.unmount();
+    }
+  });
+});
+
+describe("DuplicateWarning scrolling", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** A scrolling body 100 to 500, the panel and its first row where each case says. */
+  function layout({ top, height, field = 400 }: { top: number; height: number; field?: number }) {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function rect(this: Element) {
+      const box = (y: number, h: number) => ({ top: y, bottom: y + h, height: h }) as DOMRect;
+      if (this.tagName === "SECTION") return box(100, 400);
+      if (this.tagName === "INPUT") return box(field, 36);
+      if (this.tagName === "LI") return box(top + 30, 60);
+      return box(top, height);
+    });
+    const tree = (candidates: DuplicateCandidate[]) => (
+      <section style={{ overflowY: "auto", paddingBottom: "24px" }}>
+        <input aria-label="Nom" />
+        <DuplicateWarning candidates={candidates} onOpen={() => {}} />
+      </section>
+    );
+    const view = render(tree([]));
+    const scroller = view.container.querySelector("section") as HTMLElement;
+    screen.getByRole("textbox").focus();
+    return { scroller, show: (candidates: DuplicateCandidate[]) => view.rerender(tree(candidates)) };
+  }
+
+  it("shows the whole panel, once", () => {
+    const { scroller, show } = layout({ top: 450, height: 120 });
+    show([candidate()]);
+    expect(scroller.scrollTop).toBe(94);
+    show(three);
+    expect(scroller.scrollTop).toBe(94);
+  });
+
+  it("does not scroll a panel already in view", () => {
+    const { scroller, show } = layout({ top: 200, height: 120 });
+    show([candidate()]);
+    expect(scroller.scrollTop).toBe(0);
+  });
+
+  it("shows the title and first row of a panel too tall", () => {
+    const { scroller, show } = layout({ top: 450, height: 600 });
+    show(three);
+    expect(scroller.scrollTop).toBe(40);
+  });
+
+  it("keeps the focused field in view", () => {
+    const { scroller, show } = layout({ top: 450, height: 300, field: 130 });
+    show(three);
+    expect(scroller.scrollTop).toBe(26);
+  });
+
+  it("does nothing outside a scrolling body", () => {
+    render(panel());
+    expect(screen.getByRole("list")).toBeInTheDocument();
+  });
+});
