@@ -105,8 +105,9 @@ async fn candidates(
         .into_iter()
         .filter_map(|(id, display_name, words, archived)| {
             let criteria = found.remove(&id)?;
-            // A SIREN is enough; an email or a phone needs the same name.
-            (criteria.contains(&DuplicateCriterion::Siren) || words == search.name).then(|| {
+            // A SIREN is enough; an email or a phone needs the same name, and a blank one is not a name.
+            let same_name = !search.name.is_empty() && words == search.name;
+            (criteria.contains(&DuplicateCriterion::Siren) || same_name).then(|| {
                 DuplicateCandidate {
                     kind: search.kind,
                     id,

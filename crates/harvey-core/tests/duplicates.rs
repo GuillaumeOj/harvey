@@ -248,6 +248,15 @@ async fn a_company_named_by_its_legal_form_only_is_still_compared() {
 }
 
 #[tokio::test]
+async fn a_blank_name_is_not_the_same_as_a_name_without_words() {
+    let f = Fixture::new().await;
+    f.company(".", None, None, &["x@y.fr"]).await;
+    let value =
+        json!({ "kind": "company", "name": "", "siren": "732829320", "emails": ["x@y.fr"] });
+    assert!(f.found(value).await.is_empty());
+}
+
+#[tokio::test]
 async fn candidates_are_ordered_capped_and_leave_out_the_excluded_record() {
     let f = Fixture::new().await;
     let email = ["a@b.fr"];
