@@ -45,6 +45,15 @@ export function usePersonList(params: PersonListParams = {}) {
   });
 }
 
+/** How many persons there are, without the rows (ux §1.4). Companies count the rows of their one full list. */
+export function usePersonCount(archived: boolean) {
+  const filter = { ...listParams({ archived }), limit: 1 };
+  return useQuery<number, IpcError>({
+    queryKey: listKey("person", filter),
+    queryFn: async () => (await unwrap(commands.personList(filter))).total,
+  });
+}
+
 export function useCompanyList(params: CompanyListParams = {}) {
   const filter = { ...listParams(params), legal_forms: params.legal_forms ?? [] };
   return useQuery<CompanyRow[], IpcError>({

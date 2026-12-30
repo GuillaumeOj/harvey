@@ -36,6 +36,8 @@ function normalize(field: CompanyField, text: string): string {
 
 export const companyFields: FieldDefinitions<Company, CompanyField> = {
   groups: [["name"], ["legal_form"], IDENTIFIERS, ["website"]],
+  // A half-typed address is accepted by the server.
+  onBlurOnly: ["website"],
   stored: (company, field) => company[field] ?? "",
   normalize,
   display: (field, value) => {

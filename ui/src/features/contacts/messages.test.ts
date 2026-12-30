@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catalogs } from "@/i18n";
-import { keyMessage } from "@/lib/errors";
+import { formatAppError, keyMessage } from "@/lib/errors";
 
 /** Every error key of the contracts of #54, #55 and #56 (with the `rich_text.*` and `ref.*` they pass through). */
 const VALIDATION = [
@@ -46,7 +46,6 @@ const VALIDATION = [
 ];
 
 const CONFLICT = [
-  "conflict.stale",
   "person.has_linked_data",
   "company.has_linked_data",
   "affiliation.duplicate",
@@ -61,6 +60,11 @@ describe("error messages", () => {
 
   it.each(CONFLICT)("has a French message for conflict %s", (key) => {
     expect(keyMessage("conflict", key)).toBeTruthy();
-    expect(Object.keys(catalogs.fr)).toContain(key.startsWith("conflict.") ? key : `conflict.${key}`);
+    expect(formatAppError({ kind: "conflict", key })).toBe(keyMessage("conflict", key));
+  });
+
+  // A stale write has no text of its own: the kind's one (ux §12.9).
+  it("shows a stale write as a conflict", () => {
+    expect(formatAppError({ kind: "conflict", key: "conflict.stale" })).toBe(catalogs.fr["error.conflict"]);
   });
 });

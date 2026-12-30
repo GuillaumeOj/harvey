@@ -6,7 +6,7 @@ import { company, FakeContacts, person, wrapperOf } from "@/test/contacts";
 import { teardownTauriMocks } from "@/test/tauri";
 import { resetGone } from "./gone";
 import { detailKey } from "./keys";
-import { PAGE_SIZE, useCompany, useCompanyList, usePerson, usePersonList } from "./queries";
+import { PAGE_SIZE, useCompany, useCompanyList, usePerson, usePersonCount, usePersonList } from "./queries";
 import { archiveRecord, createRecord, deleteRecord, restoreRecord, useCreateRecord, useRecordWrites } from "./writes";
 
 let server: FakeContacts;
@@ -61,6 +61,14 @@ describe("lists", () => {
     release();
     await waitFor(() => expect(view.result.current.data).toHaveLength(0));
     expect(server.of("person_list").at(-1)?.filter).toMatchObject({ query: "zzz", archived: "include" });
+  });
+
+  it("counts the persons without reading their rows", async () => {
+    many(3);
+    const view = render(() => ({ live: usePersonCount(false), all: usePersonCount(true) }));
+    await waitFor(() => expect(view.result.current.live.data).toBe(4));
+    await waitFor(() => expect(view.result.current.all.data).toBe(4));
+    expect(server.of("person_list").map((a) => a.filter)).toContainEqual({ query: "", archived: "include", limit: 1 });
   });
 
   it("sends the legal forms of a company search", async () => {

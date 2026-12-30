@@ -20,8 +20,7 @@ const KINDS: Record<AppError["kind"], true> = {
 
 /** The catalog message of a server key (`validation.<key>`, `conflict.<key>`), `undefined` when the catalog has none. */
 export function keyMessage(kind: string, key: string): string | undefined {
-  // `conflict.stale` carries its kind already.
-  const candidate = key.startsWith(`${kind}.`) ? key : `${kind}.${key}`;
+  const candidate = `${kind}.${key}`;
   return Object.hasOwn(catalogs.fr, candidate) ? t(candidate as MessageKey) : undefined;
 }
 
@@ -52,11 +51,13 @@ export function appErrorOf(err: unknown): AppError | null {
 }
 
 /**
- * The message to show for anything a call may throw: an `IpcError` (carries its `AppError` in `.error`) gives its
- * kind's message, a bare `AppError` its own, everything else the `internal` one. Duck-typed on `.error` so this
+ * The message to show for anything a call may throw: an `IpcError` (carries its `AppError` in `.error`) or a bare
+ * `AppError` gives the message of its key when the catalog has one, else of its kind; everything else the `internal`
+ * one. Duck-typed on `.error` so this
  * module does not import `ipc.ts` (which imports it).
  */
 export function formatAppError(err: unknown): string {
   const error = appErrorOf(err);
-  return error ? messageFor(error) : t("error.internal");
+  if (!error) return t("error.internal");
+  return ("key" in error ? keyMessage(error.kind, error.key) : undefined) ?? messageFor(error);
 }

@@ -312,7 +312,7 @@ describe("errors", () => {
     server.fail("person_update", { kind: "validation", field: "last_name", key: "person.last_name_required" });
     type(view, "last_name", "");
     await settle(DEBOUNCE_MS);
-    expect(read(view, "last_name")).toMatchObject({ value: "", error: "Saisissez le nom de la personne." });
+    expect(read(view, "last_name")).toMatchObject({ value: "", error: "Saisissez le nom." });
     type(view, "last_name", "D");
     expect(read(view, "last_name").error).toBeUndefined();
   });
@@ -405,13 +405,17 @@ describe("company groups", () => {
     await settle();
     expect(view.result.current.field("website").value).toBe("https://exemple.fr");
     act(() => view.result.current.field("website").onChange("http://exemple.fr"));
-    await settle(DEBOUNCE_MS);
+    await settle(DEBOUNCE_MS * 2);
+    expect(server.of("company_update")).toHaveLength(1);
+    act(() => view.result.current.field("website").onBlur());
+    await settle();
     expect(server.of("company_update").map((a) => a.patch)).toEqual([
       { website: "https://exemple.fr" },
       { website: "http://exemple.fr" },
     ]);
     act(() => view.result.current.field("website").onChange(""));
-    await settle(DEBOUNCE_MS);
+    act(() => view.result.current.field("website").onBlur());
+    await settle();
     expect(server.companies.get("c1")?.website).toBeNull();
   });
 

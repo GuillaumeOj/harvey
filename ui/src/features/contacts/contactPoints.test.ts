@@ -1,13 +1,16 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { IpcError } from "@/lib/ipc";
-import { contactPoint, FakeContacts, person } from "@/test/contacts";
+import { company, contactPoint, FakeContacts, person } from "@/test/contacts";
 import { teardownTauriMocks } from "@/test/tauri";
 import {
   add,
   addContactPoint,
+  arrange,
   edit,
   editContactPoint,
+  HEAD_OFFICE,
+  headOfficeOf,
   move,
   moveContactPoint,
   PointFieldError,
@@ -16,6 +19,7 @@ import {
   putBackContactPoint,
   remove,
   removeContactPoint,
+  saveHeadOffice,
   setPrimary,
   setPrimaryContactPoint,
 } from "./contactPoints";
@@ -51,22 +55,48 @@ describe("operations", () => {
   });
 
   it("puts a point back at its place, without its id", () => {
-    const next = putBack([other, phone], { point: mail, index: 0 });
+    const next = putBack([other, phone], { point: mail, index: 0, headOffice: false });
     expect(ids(next)).toEqual([null, "m2", "t1"]);
     expect(next[0]).toMatchObject({ value: mail.value, is_primary: true });
   });
 
   it("puts it back as not primary when another of its kind became primary", () => {
-    const next = putBack([{ ...other, is_primary: true }, phone], { point: mail, index: 9 });
+    const next = putBack([{ ...other, is_primary: true }, phone], { point: mail, index: 9, headOffice: false });
     expect(ids(next)).toEqual(["m2", "t1", null]);
     expect(primaries(next)).toEqual(["m2", "t1"]);
   });
 
-  it("moves within bounds", () => {
-    expect(ids(move(list, "t1", 0))).toEqual(["t1", "m1", "m2"]);
-    expect(ids(move(list, "m1", 99))).toEqual(["m2", "t1", "m1"]);
-    expect(move(list, "m1", -1)).toBeNull();
-    expect(move(list, "zz", 1)).toBeNull();
+  it("moves inside its kind, within bounds", () => {
+    expect(ids(move(list, "m2", 0, false))).toEqual(["m2", "m1", "t1"]);
+    expect(ids(move(list, "m1", 99, false))).toEqual(["m2", "m1", "t1"]);
+    expect(move(list, "t1", 0, false)).toBeNull();
+    expect(move(list, "m1", -1, false)).toBeNull();
+    expect(move(list, "zz", 1, false)).toBeNull();
+  });
+
+  const address = (id: string, label: string | null = null) =>
+    contactPoint(id, { kind: "address", value: null, city: "Nantes", label });
+  const head = address("h1", HEAD_OFFICE);
+  const second = address("h2", HEAD_OFFICE);
+  const office = address("d1");
+
+  it("sends the groups in the order of their kinds, a company's head office first among the addresses", () => {
+    const mixed = [contactPoint("o1", { kind: "other" }), office, phone, head, mail, second];
+    expect(ids(arrange(mixed, true))).toEqual(["m1", "t1", "h1", "d1", "h2", "o1"]);
+    expect(ids(arrange(mixed, false))).toEqual(["m1", "t1", "d1", "h1", "h2", "o1"]);
+  });
+
+  it("keeps the head office out of the address group", () => {
+    const addresses = [head, office, second];
+    expect(headOfficeOf(addresses)).toBe(head);
+    expect(move(addresses, "h1", 1, true)).toBeNull();
+    expect(ids(move(addresses, "h2", 0, true))).toEqual(["h1", "h2", "d1"]);
+    expect(ids(move(addresses, "h1", 1, false))).toEqual(["d1", "h1", "h2"]);
+  });
+
+  it("puts a removed head office back before a second one", () => {
+    const next = putBack([second, office], { point: head, index: 2, headOffice: true });
+    expect(ids(arrange(next, true))).toEqual([null, "h2", "d1"]);
   });
 
   it("sets the primary of one kind only", () => {
@@ -103,26 +133,27 @@ describe("writes", () => {
   it("adds, moves, sets primary, removes and puts back", async () => {
     await addContactPoint(client, ref, values);
     expect(stored()).toHaveLength(4);
-    await moveContactPoint(client, ref, "t1", 0);
+    await moveContactPoint(client, ref, "m2", 0);
     await setPrimaryContactPoint(client, ref, "m2");
-    expect(primaries(stored())).toEqual(["t1", "m2"]);
+    expect(primaries(stored())).toEqual(["m2", "t1"]);
     const removed = await removeContactPoint(client, ref, "m2");
-    expect(removed).toMatchObject({ index: 2, point: { id: "m2", is_primary: true } });
+    expect(removed).toMatchObject({ index: 0, point: { id: "m2", is_primary: true } });
     await putBackContactPoint(client, ref, removed as NonNullable<typeof removed>);
-    expect(stored()[2]).toMatchObject({ value: other.value, is_primary: true });
+    expect(stored()[0]).toMatchObject({ value: other.value, is_primary: true });
     expect(server.of("person_get")).toHaveLength(0);
   });
 
   it("sends nothing when there is nothing to do", async () => {
     expect(await removeContactPoint(client, ref, "zz")).toBeNull();
     await moveContactPoint(client, ref, "m1", 0);
+    await setPrimaryContactPoint(client, ref, "m1");
     expect(server.of("person_update")).toHaveLength(0);
   });
 
   it("applies the operation again to the latest list after a stale write", async () => {
     server.change("p1", { contact_points: [...list, contactPoint("m3")] });
     await removeContactPoint(client, ref, "m2");
-    expect(ids(stored())).toEqual(["m1", "t1", "m3"]);
+    expect(ids(stored())).toEqual(["m1", "m3", "t1"]);
   });
 
   it("removes, then restores the point as stored when the removal ran", async () => {
@@ -153,12 +184,65 @@ describe("writes", () => {
   });
 
   it("names the field of the submitted point in a refusal", async () => {
-    const error = { kind: "validation", field: "contact_points.3.value", key: "contact_point.email_invalid" };
+    const error = { kind: "validation", field: "contact_points.2.value", key: "contact_point.email_invalid" };
     server.fail("person_update", error);
     const failure = await addContactPoint(client, ref, values).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(PointFieldError);
     expect(failure).toMatchObject({ field: "value" });
     server.fail("person_update", error);
     await expect(setPrimaryContactPoint(client, ref, "m2")).rejects.not.toBeInstanceOf(PointFieldError);
+  });
+});
+
+describe("the « Siège social » block", () => {
+  let server: FakeContacts;
+  let client: QueryClient;
+  const values = { kind: "address" as const, city: "Lyon" };
+  const stored = () => server.companies.get("c1")?.contact_points ?? [];
+  const billing = contactPoint("b1", { kind: "address", value: null, city: "Paris", is_primary: true });
+
+  beforeEach(() => {
+    server = new FakeContacts();
+    server.companies.set("c1", company({ contact_points: [mail] }));
+    client = server.client();
+  });
+
+  afterEach(teardownTauriMocks);
+
+  it("creates it as primary when no other address is, then saves over it", async () => {
+    await saveHeadOffice(client, "c1", null, values);
+    const head = headOfficeOf(stored());
+    expect(head).toMatchObject({ label: HEAD_OFFICE, city: "Lyon", is_primary: true });
+    await saveHeadOffice(client, "c1", head as NonNullable<typeof head>, { ...values, city: "Nantes" });
+    expect(headOfficeOf(stored())).toMatchObject({ city: "Nantes", is_primary: true });
+    expect(stored()).toHaveLength(2);
+  });
+
+  it("goes first among the addresses, not primary when another one is", async () => {
+    server.change("c1", { contact_points: [billing] });
+    client = server.client();
+    await saveHeadOffice(client, "c1", null, values);
+    expect(stored().map((p) => [p.city, p.is_primary])).toEqual([
+      ["Lyon", false],
+      ["Paris", true],
+    ]);
+  });
+
+  it("is not created over one added elsewhere", async () => {
+    server.change("c1", { contact_points: [{ ...billing, label: HEAD_OFFICE }] });
+    await expect(saveHeadOffice(client, "c1", null, values)).rejects.toBeInstanceOf(ChangedElsewhere);
+    expect(stored()).toHaveLength(1);
+  });
+
+  it("comes back first after its removal", async () => {
+    const second = { ...billing, id: "b2", label: HEAD_OFFICE, is_primary: false };
+    server.change("c1", { contact_points: [{ ...billing, label: HEAD_OFFICE }, second] });
+    client = server.client();
+    const ref = { entity: "company", id: "c1" } as const;
+    const removed = await removeContactPoint(client, ref, "b1");
+    expect(removed?.headOffice).toBe(true);
+    await putBackContactPoint(client, ref, removed as NonNullable<typeof removed>);
+    expect(stored().map((p) => p.city)).toEqual(["Paris", "Paris"]);
+    expect(stored()[1]?.id).toBe("b2");
   });
 });

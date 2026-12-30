@@ -24,6 +24,8 @@ export type FieldNote = "held" | "maintenance" | "conflict";
 export type FieldDefinitions<R, F extends string> = {
   /** Fields of one group are saved together, on blur or `↩` only; every field is in exactly one group. */
   groups: readonly (readonly F[])[];
+  /** Fields alone in their group that are not saved while typing either. */
+  onBlurOnly?: readonly F[];
   /** The stored value in canonical form, `""` for empty. */
   stored: (record: R, field: F) => string;
   /** What a text means once sent, comparable with `stored`. */
@@ -151,7 +153,7 @@ export class FieldAutosave<R, F extends string> {
     this.setFeedback(field, null);
     this.cancelDebounce(field);
     const group = this.groupOf(field);
-    if (this.fieldsOf(group).length === 1) {
+    if (this.fieldsOf(group).length === 1 && !this.config.fields.onBlurOnly?.includes(field)) {
       this.debounces.set(
         field,
         setTimeout(() => this.commitGroup(group), DEBOUNCE_MS),

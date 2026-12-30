@@ -14,7 +14,30 @@ export type ContactPointInput = ContactPointInput_Deserialize;
 /** What a form holds: a point without its id. */
 export type ContactPointValues = Omit<ContactPointInput, "id">;
 /** A removed point as it was stored, to put it back. */
-export type Removed = { point: ContactPoint; index: number };
+export type Removed = { point: ContactPoint; index: number; headOffice: boolean };
+
+/** The label of a company's registered address (#55). */
+export const HEAD_OFFICE = "Siège social";
+
+/** The list is saved as its groups, in this order (ux D4). */
+const KINDS: readonly ContactPointInput["kind"][] = ["email", "phone", "address", "other"];
+
+const isHeadOffice = (point: ContactPointInput) => point.kind === "address" && point.label === HEAD_OFFICE;
+
+/** A company's registered address: the first one with that label. */
+export const headOfficeOf = (list: readonly ContactPoint[]): ContactPoint | undefined => list.find(isHeadOffice);
+
+/**
+ * The list as it is sent: grouped by kind, each group in its order, and on a company the head office first among the
+ * addresses, so that a second « Siège social » never takes its place.
+ */
+export function arrange(list: readonly ContactPointInput[], company: boolean): ContactPointInput[] {
+  const head = company ? list.find(isHeadOffice) : undefined;
+  return KINDS.flatMap((kind) => {
+    const group = list.filter((p) => p.kind === kind);
+    return kind === "address" && head ? [head, ...group.filter((p) => p !== head)] : group;
+  });
+}
 
 const toInput = (point: ContactPoint): ContactPointInput => ({ ...point });
 
@@ -49,22 +72,36 @@ export function remove(list: readonly ContactPoint[], id: string): ContactPointI
 }
 
 /** The removed point again, without its id, at its old place; not primary if another of its kind became it. */
-export function putBack(list: readonly ContactPoint[], { point, index }: Removed): ContactPointInput[] {
+export function putBack(list: readonly ContactPoint[], { point, index, headOffice }: Removed): ContactPointInput[] {
   const { id: _, ...values } = point;
   const taken = list.some((p) => p.kind === point.kind && p.is_primary);
   const next = list.map(toInput);
-  next.splice(Math.min(index, next.length), 0, { ...values, is_primary: point.is_primary && !taken });
+  // A removed head office takes its place back before any other address.
+  const at = headOffice ? 0 : Math.min(index, next.length);
+  next.splice(at, 0, { ...values, is_primary: point.is_primary && !taken });
   return next;
 }
 
-/** `null` when there is nothing to move. */
-export function move(list: readonly ContactPoint[], id: string, to: number): ContactPointInput[] | null {
-  const from = list.findIndex((p) => p.id === id);
-  const target = Math.max(0, Math.min(to, list.length - 1));
-  if (from === -1 || from === target) return null;
-  const next = list.map(toInput);
-  next.splice(target, 0, ...next.splice(from, 1));
-  return next;
+/**
+ * Moves a point to the place `to` of its group; a company's head office belongs to no group. `null` when there is
+ * nothing to move.
+ */
+export function move(
+  list: readonly ContactPoint[],
+  id: string,
+  to: number,
+  company: boolean,
+): ContactPointInput[] | null {
+  const head = company ? headOfficeOf(list) : undefined;
+  const point = list.find((p) => p.id === id);
+  if (!point || point === head) return null;
+  const group = list.filter((p) => p.kind === point.kind && p !== head);
+  const from = group.indexOf(point);
+  const target = Math.max(0, Math.min(to, group.length - 1));
+  if (from === target) return null;
+  group.splice(target, 0, ...group.splice(from, 1));
+  const rest = list.filter((p) => !group.includes(p));
+  return arrange([...rest, ...group].map(toInput), company);
 }
 
 export function setPrimary(list: readonly ContactPoint[], id: string): ContactPointInput[] | null {
@@ -117,8 +154,8 @@ export async function writeContactPoints<E extends ContactEntity>(
     await writeRecord(client, ref, (current) => {
       const next = operation(current.contact_points);
       if (next === null) return null;
-      sent = next;
-      return { contact_points: next };
+      sent = arrange(next, ref.entity === "company");
+      return { contact_points: sent };
     });
   } catch (error) {
     const field = submitted === undefined ? null : pointErrorField(error, sent, submitted);
@@ -145,26 +182,47 @@ const COMPARED = [
 const empty = (value: unknown) => value ?? "";
 
 /**
- * Saves the form of `base`, the point as the form opened it. A field of the stored point that moved meanwhile, or the
- * point being removed, refuses the write (`ChangedElsewhere`). The primary flag the form did not touch keeps its
- * stored value.
+ * The list with the form of `base`, the point as the form opened it, saved over it. A field of the stored point that
+ * moved meanwhile, or the point being removed, refuses the write (`ChangedElsewhere`). The primary flag the form did not
+ * touch keeps its stored value.
  */
+function editOpened(list: ContactPoint[], base: ContactPoint, values: ContactPointValues) {
+  const stored = list.find((p) => p.id === base.id);
+  if (!stored) throw new ChangedElsewhere(["id"]);
+  const keepPrimary = Boolean(values.is_primary) === base.is_primary;
+  const mine: ContactPointValues = keepPrimary ? { ...values, is_primary: stored.is_primary } : values;
+  const changed = COMPARED.filter(
+    (f) => !(f === "is_primary" && keepPrimary) && stored[f] !== base[f] && empty(stored[f]) !== empty(mine[f]),
+  );
+  if (changed.length > 0) throw new ChangedElsewhere(changed);
+  return edit(list, base.id, mine);
+}
+
 export function editContactPoint(client: QueryClient, ref: RecordRef, base: ContactPoint, values: ContactPointValues) {
+  return writeContactPoints(client, ref, (list) => editOpened(list, base, values), base.id);
+}
+
+/**
+ * Saves the « Siège social » block of a company: `base` is the point the form opened, `null` to create one. It is
+ * primary only when the company has no other primary address.
+ */
+export function saveHeadOffice(client: QueryClient, id: string, base: ContactPoint | null, values: ContactPointValues) {
   return writeContactPoints(
     client,
-    ref,
+    { entity: "company", id },
     (list) => {
-      const stored = list.find((p) => p.id === base.id);
-      if (!stored) throw new ChangedElsewhere(["id"]);
-      const keepPrimary = Boolean(values.is_primary) === base.is_primary;
-      const mine: ContactPointValues = keepPrimary ? { ...values, is_primary: stored.is_primary } : values;
-      const changed = COMPARED.filter(
-        (f) => !(f === "is_primary" && keepPrimary) && stored[f] !== base[f] && empty(stored[f]) !== empty(mine[f]),
-      );
-      if (changed.length > 0) throw new ChangedElsewhere(changed);
-      return edit(list, base.id, mine);
+      // One created elsewhere meanwhile: a second one would not be shown in the block.
+      if (!base && headOfficeOf(list)) throw new ChangedElsewhere(["id"]);
+      const taken = list.some((p) => p.kind === "address" && p.is_primary && p.id !== base?.id);
+      const point: ContactPointValues = {
+        ...values,
+        kind: "address",
+        label: HEAD_OFFICE,
+        is_primary: base?.is_primary || !taken,
+      };
+      return base ? editOpened(list, base, point) : add(list, point);
     },
-    base.id,
+    base?.id ?? null,
   );
 }
 
@@ -174,7 +232,7 @@ export async function removeContactPoint(client: QueryClient, ref: RecordRef, id
   await writeContactPoints(client, ref, (list) => {
     const index = list.findIndex((p) => p.id === id);
     const point = list[index];
-    if (point) removed = { point, index };
+    if (point) removed = { point, index, headOffice: ref.entity === "company" && point === headOfficeOf(list) };
     return remove(list, id);
   });
   return removed;
@@ -184,7 +242,7 @@ export const putBackContactPoint = (client: QueryClient, ref: RecordRef, removed
   writeContactPoints(client, ref, (list) => putBack(list, removed));
 
 export const moveContactPoint = (client: QueryClient, ref: RecordRef, id: string, to: number) =>
-  writeContactPoints(client, ref, (list) => move(list, id, to));
+  writeContactPoints(client, ref, (list) => move(list, id, to, ref.entity === "company"));
 
 export const setPrimaryContactPoint = (client: QueryClient, ref: RecordRef, id: string) =>
   writeContactPoints(client, ref, (list) => setPrimary(list, id));
