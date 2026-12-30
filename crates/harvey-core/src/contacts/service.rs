@@ -26,8 +26,8 @@ const NOT_FOUND: CoreError = CoreError::NotFound { entity: PERSON };
 const HAS_LINKED_DATA: &str = "person.has_linked_data";
 
 /// Persons, companies, their contact points and their client records. Every mutation runs in one write transaction and
-/// records a `person`, `company` or `client` change, plus one `contact_point` change per point it touches; a call that would change nothing writes
-/// nothing.
+/// records a `person`, `company` or `client` change, plus one `contact_point` change per point it touches; a call that
+/// would change nothing writes nothing.
 #[derive(Debug, Clone)]
 pub struct ContactService {
     pub(super) ctx: Ctx,

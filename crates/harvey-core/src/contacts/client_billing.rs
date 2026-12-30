@@ -142,9 +142,9 @@ pub(super) fn is_touched(before: &ClientRow, after: &ClientRow) -> bool {
         || before.billing_vat_number != after.billing_vat_number
 }
 
-/// Checks the billing profile of `row`, whose contact is `contact`: the French VAT number against the SIREN, then what a professional
-/// client in France must have. Called at the creation, at the conversion and when [`is_touched`], not at other updates:
-/// a company that lost its SIREN must not block a change of status.
+/// Checks the billing profile of `row`, whose contact is `contact`: the French VAT number against the SIREN, then what
+/// a professional client in France must have. Called at the creation, at the conversion and when [`is_touched`], not at
+/// other updates: a company that lost its SIREN must not block a change of status.
 ///
 /// # Errors
 ///

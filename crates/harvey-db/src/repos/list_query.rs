@@ -1,5 +1,5 @@
-//! What the lists of persons, companies and clients share. User text only reaches SQL as a bound value: every `&'static str`
-//! here is SQL written in this crate.
+//! What the lists of persons, companies and clients share. User text only reaches SQL as a bound value: every
+//! `&'static str` here is SQL written in this crate.
 //!
 //! The contact points are aliased `c`, and `owner` is the condition that ties them to the listed row. `+c.kind` keeps
 //! SQLite off `ix_contact_point_kind_value_key`: a subquery on that index reads every email or phone of the database

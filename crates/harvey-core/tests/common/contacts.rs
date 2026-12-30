@@ -1,6 +1,5 @@
 //! What the person tests (`contacts.rs`), the company tests (`companies.rs`) and the client tests (`client_service.rs`)
-//! share: the database, the audit rows, the
-//! contact points.
+//! share: the database, the audit rows, the contact points.
 
 use ContactPointKind::Address;
 use harvey_core::contacts::{ContactPoint, ContactPointInput, ContactPointKind, ContactService};

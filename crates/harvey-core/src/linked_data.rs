@@ -1,8 +1,8 @@
 //! The linked-data registry (#54): the columns that keep a person, a company or a client from being hard-deleted
 //! (FR-08), and the steps every hard delete shares.
 //!
-//! In one write transaction: [`prepare_hard_delete`] ([`refuse_linked`] for a client), the entity's own `DELETE`s (errors through [`delete_refused`]),
-//! then [`finish_hard_delete`].
+//! In one write transaction: [`prepare_hard_delete`] ([`refuse_linked`] for a client), the entity's own `DELETE`s
+//! (errors through [`delete_refused`]), then [`finish_hard_delete`].
 
 use harvey_db::DbError;
 use harvey_db::repos::references::is_referenced;

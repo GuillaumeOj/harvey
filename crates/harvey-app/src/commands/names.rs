@@ -65,4 +65,12 @@ pub const COMMANDS: &[&str] = &[
     "affiliation_create",
     "affiliation_update",
     "affiliation_delete",
+    "client_list",
+    "client_get",
+    "client_create",
+    "client_update",
+    "client_archive",
+    "client_restore",
+    "client_delete",
+    "prospect_convert",
 ];

@@ -42,6 +42,14 @@
     "allow-company-delete",
     "allow-affiliation-create",
     "allow-affiliation-update",
-    "allow-affiliation-delete"
+    "allow-affiliation-delete",
+    "allow-client-list",
+    "allow-client-get",
+    "allow-client-create",
+    "allow-client-update",
+    "allow-client-archive",
+    "allow-client-restore",
+    "allow-client-delete",
+    "allow-prospect-convert"
   ]
 }
