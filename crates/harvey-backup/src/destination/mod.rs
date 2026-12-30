@@ -15,7 +15,7 @@ mod platform;
 mod probe;
 mod write;
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, DirEntry, OpenOptions};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -245,11 +245,8 @@ impl Destination {
     pub fn list(&self) -> Result<Vec<ListedBackup>, DestinationError> {
         let unreachable = |_| DestinationError::FolderUnreachable;
         let mut found = Vec::new();
-        for entry in fs::read_dir(&self.folder).map_err(unreachable)? {
-            let entry = entry.map_err(unreachable)?;
-            let Some(name) = BackupName::from_os(&entry.file_name()) else {
-                continue;
-            };
+        for entry in backup_entries(&self.folder).map_err(unreachable)? {
+            let (name, entry) = entry.map_err(unreachable)?;
             // An error: deleted meanwhile.
             let Ok(meta) = entry.metadata() else {
                 continue;
@@ -275,9 +272,9 @@ impl Destination {
     pub fn find(&self, name: &BackupName) -> Result<Option<PathBuf>, DestinationError> {
         let unreachable = |_| DestinationError::FolderUnreachable;
         // Not the path at once: a volume that ignores case would accept a name that is not listed.
-        for entry in fs::read_dir(&self.folder).map_err(unreachable)? {
-            let entry = entry.map_err(unreachable)?;
-            if BackupName::from_os(&entry.file_name()).as_ref() == Some(name) {
+        for entry in backup_entries(&self.folder).map_err(unreachable)? {
+            let (found, entry) = entry.map_err(unreachable)?;
+            if found == *name {
                 let is_file = entry.metadata().is_ok_and(|meta| meta.is_file());
                 return Ok(is_file.then(|| entry.path()));
             }
@@ -337,7 +334,9 @@ impl Destination {
         if backups.is_empty() {
             return Ok(Vec::new());
         }
-        self.coordinate(|folder| Ok(delete::delete(folder, backups, remove)))
+        self.coordinate(|folder| {
+            delete::delete(folder, backups, remove).map_err(|_| DestinationError::FolderUnreachable)
+        })
     }
 
     fn write_source(
@@ -376,6 +375,17 @@ impl Destination {
             })?;
         result
     }
+}
+
+/// What has the exact name of a backup in `folder`, as the volume spells it: a file, a link or a folder.
+fn backup_entries(
+    folder: &Path,
+) -> io::Result<impl Iterator<Item = io::Result<(BackupName, DirEntry)>>> {
+    Ok(fs::read_dir(folder)?.filter_map(|entry| {
+        entry
+            .map(|entry| Some((BackupName::from_os(&entry.file_name())?, entry)))
+            .transpose()
+    }))
 }
 
 /// Decision 3 of #63, the part that touches nothing.

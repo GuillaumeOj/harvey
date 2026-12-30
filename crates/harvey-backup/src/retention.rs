@@ -2,12 +2,10 @@
 
 use std::collections::HashSet;
 
-use harvey_db::time::{LocalDate, UtcInstant, local_date_of};
+use harvey_db::time::{LocalDate, SignedDuration, UtcInstant, local_date_of};
 use jiff::tz::TimeZone;
 
 use crate::destination::BackupName;
-
-const MS_PER_HOUR: i64 = 3_600_000;
 
 /// What [`plan_prune`] knows about one file of the folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,8 +72,10 @@ pub fn plan_prune(
         let is_newest_of_month = months_seen.insert(month_number(day));
 
         // Negative in the future.
-        let age_ms = now.as_millisecond() - backup.created_at.as_millisecond();
-        age_ms <= i64::from(policy.all_hours) * MS_PER_HOUR
+        let age = now
+            .as_timestamp()
+            .duration_since(backup.created_at.as_timestamp());
+        age <= SignedDuration::from_hours(policy.all_hours.into())
             || is_newest_of_day && days_between(day, today) <= i64::from(policy.daily_days)
             || is_newest_of_month
                 && month_number(today) - month_number(day) <= i64::from(policy.monthly_months)
@@ -83,9 +83,8 @@ pub fn plan_prune(
     PrunePlan { keep, delete }
 }
 
-/// Calendar days: a day of 23 or 25 hours counts as one.
 fn days_between(from: LocalDate, to: LocalDate) -> i64 {
-    to.as_date().duration_since(from.as_date()).as_hours() / 24
+    (to.as_date() - from.as_date()).get_days().into()
 }
 
 /// Months since year 0.

@@ -37,6 +37,11 @@ pub fn sync_file(file: &File) -> io::Result<()> {
     or_plain_sync(file.sync_all(), file)
 }
 
+/// Sends the entries of `folder` to its volume, so that a new, renamed or deleted file stays so after a power cut.
+pub(crate) fn sync_dir(folder: &Path) -> io::Result<()> {
+    File::open(folder).and_then(|folder| sync_file(&folder))
+}
+
 #[allow(unsafe_code)] // std has no plain `fsync` on macOS.
 fn or_plain_sync(full: io::Result<()>, file: &File) -> io::Result<()> {
     match full {

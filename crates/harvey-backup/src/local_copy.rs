@@ -1,7 +1,7 @@
 //! Encrypted copies kept next to the database, in `DataDir::snapshots_dir()` (0700): the safety copy of a restore (#65),
 //! the one before a migration (#64).
 
-use std::fs::{self, File};
+use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 
@@ -10,7 +10,7 @@ use harvey_db::time::Clock;
 
 use crate::destination::BackupName;
 use crate::error::BackupError;
-use crate::sys::sync_file;
+use crate::sys::{sync_dir, sync_file};
 use crate::temp::{TempFile, private_dir};
 
 /// Puts `file` in `snapshots/` as `<prefix>-YYYYMMDD-HHMMSS.harvey-backup` and returns its path. Complete or absent: the
@@ -35,7 +35,7 @@ pub(crate) fn save(
             Err(e) => return Err(e.into()),
         }
     };
-    sync_file(&File::open(&dir)?)?;
+    sync_dir(&dir)?;
     Ok(path)
 }
 

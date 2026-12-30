@@ -1,31 +1,27 @@
 //! Deleting old backups, and never anything else (decision 7 of #64).
 
 use std::collections::HashSet;
-use std::fs::{self, File};
-use std::io;
 use std::path::Path;
+use std::{fs, io};
 
-use super::ListedBackup;
 use super::name::BackupName;
-use crate::sys::sync_file;
+use super::{ListedBackup, backup_entries};
+use crate::sys::sync_dir;
 
 /// Deletes one file. The tests refuse some.
 pub(super) type Remove<'a> = &'a (dyn Fn(&Path) -> io::Result<()> + Sync);
 
 /// Deletes from `folder` those of `backups` that are still what was listed, and returns their names. Runs inside the
-/// coordinated write.
+/// coordinated write. An error: the folder cannot be read, and nothing was deleted.
 pub(super) fn delete(
     folder: &Path,
     backups: &[ListedBackup],
     remove: Remove<'_>,
-) -> Vec<BackupName> {
-    // The names as the volume has them: one that ignores case would open a near miss. No answer: no name, no deletion.
-    let present: HashSet<BackupName> = fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| BackupName::from_os(&entry.file_name()))
-        .collect();
+) -> io::Result<Vec<BackupName>> {
+    // The names as the volume has them: one that ignores case would open a near miss.
+    let present = backup_entries(folder)?
+        .map(|entry| entry.map(|(name, _)| name))
+        .collect::<io::Result<HashSet<_>>>()?;
     let deleted: Vec<BackupName> = backups
         .iter()
         .filter(|backup| present.contains(&backup.name))
@@ -36,10 +32,10 @@ pub(super) fn delete(
         .map(|backup| backup.name.clone())
         .collect();
     if !deleted.is_empty() {
-        // Best effort: a file that a power cut brings back is only one too many.
-        let _ = File::open(folder).and_then(|folder| sync_file(&folder));
+        // Best effort. Without it, a power cut could bring back files that the log then holds for deleted.
+        let _ = sync_dir(folder);
     }
-    deleted
+    Ok(deleted)
 }
 
 /// A regular file of that size. It asks for the attributes of the file itself, not of what a link leads to, and never

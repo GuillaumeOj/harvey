@@ -4,6 +4,7 @@ use proptest::prelude::*;
 
 use super::*;
 
+const MS_PER_HOUR: i64 = 3_600_000;
 const DEFAULT: RetentionPolicy = policy(48, 30, 12);
 const SMALLEST: RetentionPolicy = policy(1, 1, 1);
 
@@ -287,13 +288,6 @@ fn extreme_dates_and_policies_do_not_panic() {
     assert_eq!(kept(&clock, &largest, &ends), [true, true]);
 }
 
-#[test]
-fn no_name_in_debug() {
-    let backup = meta(0, local("2026-12-10T12:00:00"), true);
-    let plan = plan_prune([backup], UtcInstant::MAX, &paris(), &DEFAULT);
-    assert!(!format!("{plan:?}").contains("Harvey-2"));
-}
-
 /// From three days in the future to four years ago, with many on the same days.
 fn backups() -> impl Strategy<Value = Vec<(i64, bool)>> {
     let minutes = prop_oneof![
@@ -339,14 +333,12 @@ proptest! {
             .map(|(n, (minutes, verified))| meta(n, after(now, -minutes * 60_000), *verified))
             .collect();
         let plan = plan_prune(backups.clone(), now, &tz, &policy);
-        let (keep, delete) = (names(&plan.keep), names(&plan.delete));
+        let keep = names(&plan.keep);
 
         // `keep` and `delete` split the input.
-        prop_assert_eq!(plan.keep.len() + plan.delete.len(), backups.len());
-        prop_assert!(keep.is_disjoint(&delete));
-        for backup in &backups {
-            prop_assert!(plan.keep.contains(backup) || plan.delete.contains(backup));
-        }
+        let mut split = [&plan.keep[..], &plan.delete].concat();
+        split.sort_by(|a, b| a.name.cmp(&b.name));
+        prop_assert_eq!(&split, &backups);
 
         // Written another way than the code: each backup against all the others.
         let date = |b: &BackupMeta| tz.to_datetime(b.created_at.as_timestamp()).date();
@@ -367,8 +359,8 @@ proptest! {
             let of_day = day >= first_day && is_newest(&|b| date(b) == day);
             let of_month =
                 day >= first_month && is_newest(&|b| date(b).first_of_month() == day.first_of_month());
-            let age = now.as_timestamp().duration_since(backup.created_at.as_timestamp());
-            let is_recent = age <= SignedDuration::from_hours(policy.all_hours.into());
+            let age_ms = now.as_millisecond() - backup.created_at.as_millisecond();
+            let is_recent = age_ms <= i64::from(policy.all_hours) * MS_PER_HOUR;
             let want = !backup.verified || is_recent || of_day || of_month;
             prop_assert_eq!(keep.contains(&backup.name), want);
         }

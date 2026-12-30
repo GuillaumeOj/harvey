@@ -4,7 +4,6 @@
 //! Format: `{ "version": 1, "entries": [ … ] }`, oldest first, replaced whole through a temp file. It holds no path and
 //! no folder name; the backups' own file names are in it, but never in a log line or a `Debug`.
 
-use std::collections::HashSet;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
@@ -314,7 +313,6 @@ impl BackupLog {
     /// Records that the files `names` were deleted at `now`, as [`Destination::delete`](crate::Destination::delete)
     /// returned them. A name that the log does not know changes nothing. It may be called while an attempt is open.
     pub fn mark_pruned(&mut self, names: &[BackupName], now: UtcInstant) {
-        let names: HashSet<&BackupName> = names.iter().collect();
         let mut changed = false;
         for entry in &mut self.document.entries {
             if entry

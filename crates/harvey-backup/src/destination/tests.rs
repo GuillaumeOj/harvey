@@ -734,3 +734,18 @@ fn a_deletion_that_does_not_run() {
     assert_eq!(fx.destination().delete(&backups), gone);
     assert!(!fx.backups().exists());
 }
+
+#[test]
+fn nothing_is_deleted_from_a_folder_that_cannot_be_read() {
+    let fx = Fixture::new();
+    fx.write().unwrap();
+    let backups = fx.destination().list().unwrap();
+    // It may still delete what it cannot list.
+    set_mode(&fx.backups(), 0o300);
+    if fs::read_dir(fx.backups()).is_err() {
+        let gone = Err(DestinationError::FolderUnreachable);
+        assert_eq!(fx.destination().delete(&backups), gone);
+    }
+    set_mode(&fx.backups(), 0o700);
+    assert_eq!(fx.entries(), [NAME]);
+}
