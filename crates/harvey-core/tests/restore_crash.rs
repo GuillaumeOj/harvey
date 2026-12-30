@@ -4,7 +4,7 @@
 mod backup_common;
 mod restore_common;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -87,15 +87,11 @@ async fn killed(when: &str) -> (Fixture, Content) {
     (fx, before)
 }
 
-fn safety_copies(dir: &Path) -> usize {
-    std::fs::read_dir(dir).unwrap().count()
-}
-
 #[tokio::test]
 async fn killed_before_the_copy_the_live_content_is_unchanged() {
     let (fx, before) = killed("before").await;
     assert_eq!(content(&fx.dir.database()).await, before);
-    assert_eq!(safety_copies(&fx.dir.snapshots_dir()), 1);
+    assert_eq!(fx.safety_copies().len(), 1);
 }
 
 #[tokio::test]
@@ -112,5 +108,5 @@ async fn killed_after_the_copy_the_restored_content_is_complete() {
     assert_eq!(number(&live, id).await, 8);
     let marks = HighWaterMarks::new(fx.dir.clone());
     assert_eq!(marks.read(backup_common::T0).unwrap()[COUNTER], 4);
-    assert_eq!(safety_copies(&fx.dir.snapshots_dir()), 1);
+    assert_eq!(fx.safety_copies().len(), 1);
 }

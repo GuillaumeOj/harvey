@@ -6,6 +6,7 @@
 //! the prepared content, and its `maintenance` row still says `restoring`. A crash on either side is therefore a stale
 //! row, which [`recover`](crate::maintenance::recover) resets.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -35,7 +36,7 @@ use crate::maintenance::{MaintenanceGuard, MaintenanceOp};
 /// # Errors
 ///
 /// The live database is unchanged after any of them: `DbError::Other("db.restore_guard")` when `guard` is not a
-/// `Restore` one, `DbError::Busy`, or the SQLite error of either database.
+/// `Restore` one, `DbError::Other("db.copy_panicked")`, `DbError::Busy`, or the SQLite error of either database.
 ///
 /// # Panics
 ///
@@ -52,7 +53,9 @@ pub async fn copy_into_live(
         return (guard, Err(e));
     }
     tokio::task::spawn_blocking(move || {
-        let result = copy(&guard, &prepared, busy_timeout);
+        // The guard outlives a panic: SQLite rolls back an unfinished copy.
+        let copied = AssertUnwindSafe(|| copy(&guard, &prepared, busy_timeout));
+        let result = catch_unwind(copied).unwrap_or(Err(DbError::Other("db.copy_panicked")));
         (guard, result)
     })
     .await

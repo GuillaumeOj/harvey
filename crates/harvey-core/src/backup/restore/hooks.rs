@@ -123,8 +123,7 @@ pub trait RestoreHost: Send + Sync {
     fn maintenance_changed(&self, active: bool);
 }
 
-/// The error of a hook, logged with its name.
-pub(super) fn log_failure(hook: &dyn RestoreHook, error: CoreError) -> CoreError {
+/// Logs the error of a hook with its name.
+pub(super) fn log_failure(hook: &dyn RestoreHook, error: &CoreError) {
     tracing::error!(hook = hook.name(), %error, "restore hook failed");
-    error
 }

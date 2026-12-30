@@ -2,6 +2,7 @@
 
 #![allow(dead_code)]
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -15,6 +16,7 @@ use harvey_core::{Actor, CoreError, Db, FakeClock, UtcInstant};
 use harvey_db::{DataDir, LocalDir, MIGRATIONS};
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
+use tracing_subscriber::fmt::MakeWriter;
 
 pub const T0: UtcInstant = UtcInstant::from_millisecond_unchecked(1_780_000_000_000);
 pub const T1: UtcInstant = UtcInstant::from_millisecond_unchecked(1_780_000_001_000);
@@ -171,8 +173,64 @@ impl Fixture {
     pub fn temp_files(&self) -> usize {
         std::fs::read_dir(self.dir.tmp_dir()).map_or(0, Iterator::count)
     }
+
+    /// The files of `snapshots/`, sorted by name.
+    pub fn safety_copies(&self) -> Vec<PathBuf> {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(self.dir.snapshots_dir())
+            .map(|dir| dir.map(|e| e.unwrap().path()).collect())
+            .unwrap_or_default();
+        files.sort();
+        files
+    }
 }
 
 pub fn active(id: &str) -> Map<String, Value> {
     Map::from_iter([(KEY_REF.to_owned(), json!(id))])
+}
+
+/// What every thread logs, at every level.
+#[derive(Clone, Default)]
+pub struct Logs(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Logs {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> MakeWriter<'a> for Logs {
+    type Writer = Self;
+    fn make_writer(&'a self) -> Self {
+        self.clone()
+    }
+}
+
+impl Logs {
+    /// Once per process.
+    pub fn capture() -> Self {
+        let logs = Logs::default();
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_ansi(false)
+            .with_writer(logs.clone())
+            .init();
+        logs
+    }
+
+    pub fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+}
+
+pub fn assert_none_printed(printed: &[String], forbidden: &[&str]) {
+    for text in printed {
+        for (i, f) in forbidden.iter().enumerate() {
+            // Not printed on failure: it would leak it.
+            assert!(!text.contains(f), "forbidden text {i} was printed");
+        }
+    }
 }

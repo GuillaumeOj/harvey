@@ -242,8 +242,7 @@ async fn a_database_without_a_schema_version_is_damaged() {
     // No `Db` opens it, but a safety copy does not need one.
     let key = env.fx.svc.ensure_key(APP).await.unwrap();
     other.svc.save_local_copy(APP, key, "x").await.unwrap();
-    let mut copies = fs::read_dir(other.dir.snapshots_dir()).unwrap();
-    let path = copies.next().unwrap().unwrap().path();
+    let path = other.safety_copies().remove(0);
     assert_eq!(env.prepare(&path).await.unwrap_err(), DAMAGED);
 }
 
@@ -901,9 +900,9 @@ async fn a_maintenance_that_cannot_end_is_left_to_the_next_start() {
 #[tokio::test]
 async fn a_live_database_that_is_gone_is_not_created_again() {
     let (env, id, _) = ready().await;
-    for file in ["harvey.sqlite", "harvey.sqlite-wal", "harvey.sqlite-shm"] {
-        let removed = fs::remove_file(env.fx.dir.dir().join(file));
-        assert!(removed.is_ok_and(|()| true) || file != "harvey.sqlite");
+    fs::remove_file(env.live()).unwrap();
+    for file in ["harvey.sqlite-wal", "harvey.sqlite-shm"] {
+        let _ = fs::remove_file(env.fx.dir.dir().join(file));
     }
     env.commit(&id).await.unwrap_err();
     assert!(!env.live().exists());

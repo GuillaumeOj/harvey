@@ -50,7 +50,9 @@ pub use backup_log::{
     BackupFailure, BackupLog, BackupLogEntry, BackupOutcome, BackupTrigger, OpenAttempt,
     OutcomeInvalid,
 };
-pub use check::{StopFlag, check_foreign_keys, check_integrity, record_counts, stop_with};
+pub use check::{
+    StopFlag, StopOnDrop, check_foreign_keys, check_integrity, record_counts, stop_with,
+};
 pub use crypto::{EncryptedBackup, KeySource, VerifiedSnapshot, open_backup};
 #[cfg(any(
     not(target_os = "macos"),

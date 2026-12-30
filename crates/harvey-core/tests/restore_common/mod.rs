@@ -15,7 +15,7 @@ use harvey_core::backup::restore::{
 };
 use harvey_core::backup::{BackupKey, FakeKeyStore, KeyStore};
 use harvey_core::{Clock, CoreError, Ctx, FakeClock, UtcInstant};
-use harvey_db::connect::DbConfig;
+use harvey_db::connect::{DbConfig, user_version};
 use harvey_db::time::TimeZone;
 use harvey_db::{
     DataDir, Db, LATEST_SCHEMA_VERSION, ManagedDb, OpenRole, Recovery, RetryPolicy, migrate,
@@ -117,8 +117,6 @@ type Action = Box<dyn FnMut() + Send>;
 pub struct TestHook {
     pub fail: Mutex<Option<(Step, How)>>,
     pub ran: Mutex<Vec<Step>>,
-    /// SQL for the prepared copy, last thing in `raise_counters`.
-    pub sql: Mutex<Option<&'static str>>,
     /// Runs last in `raise_counters`.
     pub action: Mutex<Option<Action>>,
     /// Does nothing at all: the restored content is then exactly the backup's.
@@ -161,7 +159,7 @@ impl RestoreHook for TestHook {
             // Read-only, as documented.
             assert!(live.execute("DELETE FROM settings").await.is_err());
             // Of the prepared copy, which is at this build's schema.
-            assert_eq!(counter(prepared).await.min(0), 0);
+            assert!(counter(prepared).await >= 0);
             self.step(Step::BeforeCopy).await
         })
     }
@@ -191,10 +189,6 @@ impl RestoreHook for TestHook {
             }
             let raised = counter(prepared).await.max(marks[COUNTER]);
             prepared.execute(AssertSqlSafe(set_counter(raised))).await?;
-            let sql = *self.sql.lock().unwrap();
-            if let Some(sql) = sql {
-                prepared.execute(sql).await?;
-            }
             if let Some(action) = &mut *self.action.lock().unwrap() {
                 action();
             }
@@ -404,11 +398,7 @@ impl Env {
     }
 
     pub fn safety_copies(&self) -> Vec<PathBuf> {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(self.fx.dir.snapshots_dir())
-            .map(|dir| dir.map(|e| e.unwrap().path()).collect())
-            .unwrap_or_default();
-        files.sort();
-        files
+        self.fx.safety_copies()
     }
 
     /// Waits for the threads of a cancelled prepare to let go.
@@ -466,7 +456,7 @@ pub async fn number(path: &Path, sql: &str) -> i64 {
 }
 
 pub async fn version(path: &Path) -> u32 {
-    u32::try_from(number(path, "PRAGMA user_version").await).unwrap()
+    user_version(&mut conn(path).await).await.unwrap()
 }
 
 pub async fn row(path: &Path) -> (String, i64) {

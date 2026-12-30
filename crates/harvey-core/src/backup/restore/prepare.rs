@@ -1,6 +1,5 @@
 //! Prepare: from a backup file to a checked, migrated private copy.
 
-use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,11 +18,11 @@ use sqlx::{ConnectOptions, Connection, SqliteConnection};
 
 use super::source::NOT_FOUND;
 use super::{
-    Inner, RecordCount, RestoreImpactProvider, RestorePhase, RestorePreview, RestoreProgress,
-    RestoreSource, RestoreWarning,
+    Inner, LIFETIME, RecordCount, RestoreImpactProvider, RestorePhase, RestorePreview,
+    RestoreProgress, RestoreSource, RestoreWarning,
 };
 use crate::backup::service::{blocking, task_failed};
-use crate::{Actor, CoreError, Id, UtcInstant};
+use crate::{Actor, Clock, CoreError, Id, UtcInstant};
 
 pub(super) type Report = Arc<dyn Fn(RestoreProgress) + Send + Sync>;
 
@@ -32,36 +31,8 @@ const DAMAGED: CoreError = CoreError::Validation {
     key: "backup.damaged",
 };
 
-/// What the checks learnt about the copy.
-pub(super) struct Checked {
-    created_at: UtcInstant,
-    app_version: String,
-    schema_version: u32,
-    pub(super) will_migrate: bool,
-    record_counts: BTreeMap<String, u64>,
-    warnings: Vec<RestoreWarning>,
-}
-
-impl Checked {
-    pub(super) fn preview(self, prepared_id: Id, expires_at: UtcInstant) -> RestorePreview {
-        RestorePreview {
-            prepared_id,
-            expires_at,
-            created_at: self.created_at,
-            app_version: self.app_version,
-            schema_version: self.schema_version,
-            will_migrate: self.will_migrate,
-            record_counts: self
-                .record_counts
-                .into_iter()
-                .map(|(table, count)| RecordCount {
-                    table,
-                    count: u32::try_from(count).unwrap_or(u32::MAX),
-                })
-                .collect(),
-            warnings: self.warnings,
-        }
-    }
+fn step(report: &Report, phase: RestorePhase, pct: Option<u8>) {
+    report(RestoreProgress { phase, pct });
 }
 
 /// Every step that has the plaintext in hand runs on a thread or a task that owns it. So when this future is dropped (a
@@ -70,9 +41,10 @@ pub(super) async fn run(
     inner: &Inner,
     actor: Actor,
     source: RestoreSource,
+    id: Id,
     stop: &StopFlag,
     report: Report,
-) -> Result<(PreparedCopy, Checked), CoreError> {
+) -> Result<(PreparedCopy, RestorePreview), CoreError> {
     let parts = &inner.parts;
     let DbConfig {
         data_dir,
@@ -89,18 +61,10 @@ pub(super) async fn run(
     let live_page_size = page_size(&mut live).await?;
 
     let path = locate(inner, source).await?;
-    let download = |pct| {
-        report(RestoreProgress {
-            phase: RestorePhase::Download,
-            pct,
-        });
-    };
+    let download = |pct| step(&report, RestorePhase::Download, pct);
     parts.cloud.ensure_local(&path, &download).await?;
 
-    report(RestoreProgress {
-        phase: RestorePhase::Decrypt,
-        pct: None,
-    });
+    step(&report, RestorePhase::Decrypt, None);
     let file = blocking(move || {
         BackupFile::open(&path).map_err(|e| match e {
             BackupError::Io(ErrorKind::NotFound) => NOT_FOUND,
@@ -110,16 +74,13 @@ pub(super) async fn run(
     .await?;
     let reader = file.into_reader(stop.clone(), {
         let report = Arc::clone(&report);
-        move |pct| {
-            report(RestoreProgress {
-                phase: RestorePhase::Decrypt,
-                pct: Some(pct),
-            });
-        }
+        move |pct| step(&report, RestorePhase::Decrypt, Some(pct))
     });
     let verified = parts.backup.open_backup(actor, reader, None).await?;
 
     let check = Check {
+        id,
+        clock: Arc::clone(&parts.clock),
         busy_timeout,
         live,
         live_page_size,
@@ -129,8 +90,8 @@ pub(super) async fn run(
     };
     let task = tokio::spawn(async move {
         let copy = blocking(move || Ok(verified.into_prepared(&data_dir)?)).await?;
-        let checked = check.run(&copy).await?;
-        Ok((copy, checked))
+        let preview = check.run(&copy).await?;
+        Ok((copy, preview))
     });
     task.await.unwrap_or_else(|_| Err(task_failed()))
 }
@@ -146,6 +107,8 @@ async fn locate(inner: &Inner, source: RestoreSource) -> Result<PathBuf, CoreErr
 }
 
 struct Check {
+    id: Id,
+    clock: Arc<dyn Clock>,
     busy_timeout: Duration,
     live: SqliteConnection,
     live_page_size: i64,
@@ -155,12 +118,12 @@ struct Check {
 }
 
 impl Check {
-    async fn run(mut self, copy: &PreparedCopy) -> Result<Checked, CoreError> {
-        self.phase(RestorePhase::Check);
+    async fn run(mut self, copy: &PreparedCopy) -> Result<RestorePreview, CoreError> {
+        step(&self.report, RestorePhase::Check, None);
         let schema_version = self.check_file(copy).await?;
         let will_migrate = schema_version < LATEST_SCHEMA_VERSION;
         if will_migrate {
-            self.phase(RestorePhase::Migrate);
+            step(&self.report, RestorePhase::Migrate, None);
             self.migrate(copy).await?;
         }
         // Also leaves one file alone, without the side files of the migration.
@@ -169,7 +132,7 @@ impl Check {
             .map_err(database)?;
         stop_with(&mut conn, &self.stop).await.map_err(damaged)?;
         check_foreign_keys(&mut conn).await.map_err(damaged)?;
-        let record_counts = record_counts(&mut conn).await.map_err(damaged)?;
+        let counts = record_counts(&mut conn).await.map_err(damaged)?;
         let warnings = self.warnings(&mut conn).await?;
         conn.close().await?;
         let Manifest {
@@ -177,18 +140,24 @@ impl Check {
             created_at,
             ..
         } = copy.manifest();
-        Ok(Checked {
+        // Last: the time that the checks took does not count.
+        let expires_at = self.clock.now().checked_add(LIFETIME);
+        Ok(RestorePreview {
+            prepared_id: self.id,
+            expires_at: expires_at.unwrap_or(UtcInstant::MAX),
             created_at: instant(created_at)?,
             app_version: app_version.clone(),
             schema_version,
             will_migrate,
-            record_counts,
+            record_counts: counts
+                .into_iter()
+                .map(|(table, count)| RecordCount {
+                    table,
+                    count: u32::try_from(count).unwrap_or(u32::MAX),
+                })
+                .collect(),
             warnings,
         })
-    }
-
-    fn phase(&self, phase: RestorePhase) {
-        (self.report)(RestoreProgress { phase, pct: None });
     }
 
     /// Before anything changes in the copy. Returns its schema version.

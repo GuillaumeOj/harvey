@@ -23,7 +23,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use harvey_backup::{PreparedCopy, StopFlag};
+use harvey_backup::{PreparedCopy, StopFlag, StopOnDrop};
 use harvey_db::time::SignedDuration;
 use harvey_db::{DbConfig, LATEST_SCHEMA_VERSION, OpenRole};
 use tokio::sync::{Notify, watch};
@@ -38,14 +38,11 @@ pub use self::types::{
     RestoreWarningItem, RestoreWarningKind,
 };
 use super::BackupService;
-use super::service::{blocking, task_failed};
+use super::service::{RESOURCE, blocking, task_failed};
 use crate::{Actor, Clock, CoreError, Id, UtcInstant};
 
 /// The boxed future of the restore traits.
 pub type RestoreFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, CoreError>> + Send + 'a>>;
-
-/// What an actor other than the app is refused.
-const RESOURCE: &str = "backup";
 
 /// How long a prepared copy is kept.
 const LIFETIME: SignedDuration = SignedDuration::from_mins(30);
@@ -225,14 +222,15 @@ impl RestoreService {
         let cancel = Arc::new(Cancel::default());
         let _run = self.0.start(Running::Prepare(Arc::clone(&cancel)))?;
         // The threads must stop too when the caller goes away.
-        let _stop = StopOnDrop(&cancel.stop);
+        let _stop = StopOnDrop(cancel.stop.clone());
         let old = self.0.state().prepared.take();
         discard(old).await;
 
+        let id = Id::new();
         let result = tokio::select! {
             biased;
             () = cancel.now.notified() => Err(CANCELLED),
-            result = prepare::run(&self.0, actor, source, &cancel.stop, Arc::new(progress)) => result,
+            result = prepare::run(&self.0, actor, source, id, &cancel.stop, Arc::new(progress)) => result,
         };
         // A stopped thread fails with an error of its own, which can come before the cancel is seen.
         let result = result.map_err(|e| {
@@ -242,15 +240,12 @@ impl RestoreService {
                 e
             }
         });
-        let (copy, checked) = result.inspect_err(|error| {
+        let (copy, preview) = result.inspect_err(|error| {
             tracing::warn!(%error, "restore not prepared");
         })?;
-        let now = self.0.parts.clock.now();
-        let expires_at = now.checked_add(LIFETIME).unwrap_or(UtcInstant::MAX);
-        let id = Id::new();
         let prepared = Prepared {
             id,
-            expires_at,
+            expires_at: preview.expires_at,
             copy,
         };
         let refused = {
@@ -268,8 +263,8 @@ impl RestoreService {
             return Err(CANCELLED);
         }
         tokio::spawn(expire(Arc::downgrade(&self.0), id));
-        tracing::info!(migrated = checked.will_migrate, "restore prepared");
-        Ok(checked.preview(id, expires_at))
+        tracing::info!(migrated = preview.will_migrate, "restore prepared");
+        Ok(preview)
     }
 
     /// Replaces the content of the live database with the prepared copy `prepared_id`. It runs on its own task, to its
@@ -308,7 +303,7 @@ impl RestoreService {
         let task = tokio::spawn(async move {
             // Until the end: the next prepare or commit waits for this one, and so does a quit.
             let _run = run;
-            let result = commit::run(&inner, actor, &prepared.copy).await;
+            let result = commit::run(&inner.parts, actor, &prepared.copy).await;
             let done = if result.is_ok() {
                 Some(prepared)
             } else {
@@ -416,13 +411,5 @@ async fn discard(prepared: Option<Prepared>) {
     };
     if let Err(error) = blocking(move || Ok(copy.delete()?)).await {
         tracing::warn!(%error, "prepared restore not deleted");
-    }
-}
-
-struct StopOnDrop<'a>(&'a StopFlag);
-
-impl Drop for StopOnDrop<'_> {
-    fn drop(&mut self) {
-        self.0.stop();
     }
 }

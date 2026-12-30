@@ -4,45 +4,16 @@
 mod backup_common;
 mod restore_common;
 
-use std::io::Write;
-use std::sync::{Arc, Mutex};
-
-use backup_common::APP;
+use backup_common::{APP, Logs, assert_none_printed};
 use harvey_core::backup::BackupKey;
 use harvey_core::backup::restore::{
     RestoreRegistry, RestoreWarning, RestoreWarningItem, RestoreWarningKind,
 };
 use restore_common::*;
-use tracing_subscriber::fmt::MakeWriter;
-
-#[derive(Clone, Default)]
-struct Logs(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Logs {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> MakeWriter<'a> for Logs {
-    type Writer = Self;
-    fn make_writer(&'a self) -> Self {
-        self.clone()
-    }
-}
 
 #[tokio::test]
 async fn nothing_private_is_printed() {
-    let logs = Logs::default();
-    tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_ansi(false)
-        .with_writer(logs.clone())
-        .init();
+    let logs = Logs::capture();
     let mut printed = Vec::new();
 
     let env = Env::new().await;
@@ -94,7 +65,7 @@ async fn nothing_private_is_printed() {
     };
     printed.push(format!("{warning:?} {:?}", RestoreRegistry::default()));
 
-    let logs = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    let logs = logs.text();
     for line in ["restore prepared", "restore done", "restore hook failed"] {
         assert!(logs.contains(line), "{line}");
     }
@@ -112,10 +83,5 @@ async fn nothing_private_is_printed() {
         "pre-restore",
         "snapshots",
     ];
-    for text in &printed {
-        for (i, f) in forbidden.iter().enumerate() {
-            // Not printed on failure: it would leak it.
-            assert!(!text.contains(f), "forbidden text {i} was printed");
-        }
-    }
+    assert_none_printed(&printed, &forbidden);
 }

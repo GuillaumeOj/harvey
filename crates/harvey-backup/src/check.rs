@@ -26,6 +26,16 @@ impl StopFlag {
     }
 }
 
+/// Stops the work of its flag when it is dropped: its caller went away.
+#[derive(Debug, Default)]
+pub struct StopOnDrop(pub StopFlag);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.stop();
+    }
+}
+
 /// Interrupts the statements of `conn` once `stop` is set.
 pub async fn stop_with(conn: &mut SqliteConnection, stop: &StopFlag) -> Result<(), BackupError> {
     let stop = stop.clone();
@@ -62,7 +72,6 @@ pub async fn check_foreign_keys(conn: &mut SqliteConnection) -> Result<(), Backu
 pub async fn record_counts(
     conn: &mut SqliteConnection,
 ) -> Result<BTreeMap<String, u64>, BackupError> {
-    // `table` leaves out views, virtual tables and their shadow tables.
     let tables: Vec<String> = sqlx::query_scalar(
         r"SELECT name FROM pragma_table_list
           WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\'",

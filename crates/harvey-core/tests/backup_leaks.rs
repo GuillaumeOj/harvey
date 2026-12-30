@@ -3,35 +3,14 @@
 
 mod backup_common;
 
-use std::io::{Cursor, Write};
+use std::io::Cursor;
 use std::sync::{Arc, Mutex};
 
-use backup_common::{APP, Fixture, REFUSALS};
+use backup_common::{APP, Fixture, Logs, REFUSALS, assert_none_printed};
 use harvey_core::backup::{BackupKey, FakePlatform, SecretText};
 use harvey_core::settings::BACKUP_FOLDER;
 use harvey_core::{Actor, CoreError, Ctx};
 use harvey_db::LATEST_SCHEMA_VERSION;
-use tracing_subscriber::fmt::MakeWriter;
-
-#[derive(Clone, Default)]
-struct Logs(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Logs {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> MakeWriter<'a> for Logs {
-    type Writer = Self;
-    fn make_writer(&'a self) -> Self {
-        self.clone()
-    }
-}
 
 /// What [`BackupRunner`](harvey_core::backup::BackupRunner) and its answers print, working and failing.
 async fn backups_to_a_folder(fx: &Fixture, ctx: &Ctx) -> Vec<String> {
@@ -72,12 +51,7 @@ async fn backups_to_a_folder(fx: &Fixture, ctx: &Ctx) -> Vec<String> {
 
 #[tokio::test]
 async fn nothing_secret_is_printed() {
-    let logs = Logs::default();
-    tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_ansi(false)
-        .with_writer(logs.clone())
-        .init();
+    let logs = Logs::capture();
 
     let fx = Fixture::new();
     let svc = &fx.svc;
@@ -140,7 +114,7 @@ async fn nothing_secret_is_printed() {
     errors.push(svc.snapshot_encrypted(APP, ctx.db()).await.unwrap_err());
     printed.extend(errors.iter().map(|e| format!("{e} {e:?}")));
 
-    let logs = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    let logs = logs.text();
     assert!(logs.contains("backup key unavailable"));
     assert!(logs.contains("backup i/o error"));
     assert!(logs.contains("backup attempt finished"));
@@ -160,10 +134,5 @@ async fn nothing_secret_is_printed() {
         ".harvey-backup",
         ".partial",
     ];
-    for text in &printed {
-        for (i, f) in forbidden.iter().enumerate() {
-            // Not printed on failure: it would leak it.
-            assert!(!text.contains(f), "forbidden text {i} was printed");
-        }
-    }
+    assert_none_printed(&printed, &forbidden);
 }

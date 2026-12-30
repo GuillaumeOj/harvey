@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{ConnectOptions, Connection, SqliteConnection};
 
 use crate::archive::MAX_ENTRY_SIZE;
-use crate::check::{StopFlag, check_integrity, record_counts, stop_with};
+use crate::check::{StopFlag, StopOnDrop, check_integrity, record_counts, stop_with};
 use crate::error::BackupError;
 use crate::temp::TempFile;
 
@@ -79,7 +79,7 @@ pub async fn snapshot(data_dir: &DataDir, clock: &dyn Clock) -> Result<Snapshot,
     let file = TempFile::create(data_dir)?;
     let created_at = clock.now();
     let data_dir = data_dir.clone();
-    let cancel = CancelOnDrop::default();
+    let cancel = StopOnDrop::default();
     let cancelled = cancel.0.clone();
     // Its own task, because it must outlive a dropped caller: SQLite would create the file again if it were deleted
     // just before `VACUUM INTO` opens it.
@@ -99,15 +99,6 @@ pub async fn snapshot(data_dir: &DataDir, clock: &dyn Clock) -> Result<Snapshot,
         .unwrap_or(Err(BackupError::Database(DbError::Other(
             "backup.snapshot_task",
         ))))
-}
-
-#[derive(Default)]
-struct CancelOnDrop(StopFlag);
-
-impl Drop for CancelOnDrop {
-    fn drop(&mut self) {
-        self.0.stop();
-    }
 }
 
 fn check_size(len: u64) -> Result<(), BackupError> {

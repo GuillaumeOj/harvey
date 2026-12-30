@@ -8,14 +8,12 @@ use std::time::{Duration, Instant};
 use futures_util::FutureExt;
 use harvey_backup::{BackupKey, LiveDb, PreparedCopy};
 use harvey_db::restore::{copy_into_live, open_prepared};
-use harvey_db::{
-    Db, DbError, HighWaterMarks, MaintenanceGuard, MaintenanceOp, read_only_pool, recover,
-};
+use harvey_db::{Db, HighWaterMarks, MaintenanceGuard, MaintenanceOp, read_only_pool, recover};
 use sqlx::{Connection, SqliteConnection};
 
 use super::hooks::log_failure;
 use super::prepare::database;
-use super::{Inner, RestoreHook, RestoreParts};
+use super::{RestoreHook, RestoreParts};
 use crate::backup::service::blocking;
 use crate::{Actor, CoreError, Ctx};
 
@@ -30,10 +28,6 @@ const SAFETY_COPY_FAILED: CoreError = CoreError::Validation {
     key: "backup.safety_copy_failed",
 };
 
-/// How long to wait for a guard that a panic dropped: its own task ends the maintenance.
-const RECOVER_TRIES: u32 = 100;
-const RECOVER_STEP: Duration = Duration::from_millis(50);
-
 /// Whether the database answers again.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Ended {
@@ -44,11 +38,10 @@ enum Ended {
 
 /// An error means that the live content is unchanged.
 pub(super) async fn run(
-    inner: &Inner,
+    parts: &RestoreParts,
     actor: Actor,
     prepared: &PreparedCopy,
 ) -> Result<(), CoreError> {
-    let parts = &inner.parts;
     let started = Instant::now();
     // First: a Keychain prompt must not keep the other processes in maintenance.
     let key = parts.backup.ensure_key(actor).await?;
@@ -96,15 +89,8 @@ async fn replace(
         .await
         .map_err(database)?;
     host.maintenance_changed(true);
-    // 3 to 7. A panic (a hook's) drops the guard, which then ends the maintenance on a task of its own.
-    let steps = AssertUnwindSafe(under_lock(parts, actor, key, guard, prepared)).catch_unwind();
-    let (guard, result) = match steps.await {
-        Ok((guard, result)) => (Some(guard), result),
-        Err(_) => {
-            tracing::error!("restore panicked");
-            (None, Err(CoreError::Internal))
-        }
-    };
+    // 3 to 7.
+    let (guard, result) = under_lock(parts, actor, key, guard, prepared).await;
     // 8. On success and on error.
     let ended = end(guard, db, parts).await;
     // 9.
@@ -115,7 +101,7 @@ async fn replace(
     result.map(|()| ended)
 }
 
-/// Steps 3 to 7. The guard always comes back.
+/// Steps 3 to 7. The guard always comes back, even when a hook or the host panics.
 async fn under_lock(
     parts: &RestoreParts,
     actor: Actor,
@@ -138,7 +124,12 @@ async fn under_lock(
         // 5 and 6.
         carry_over(parts, prepared).await
     };
-    if let Err(error) = before.await {
+    let before = AssertUnwindSafe(before).catch_unwind().await;
+    let before = before.unwrap_or_else(|_| {
+        tracing::error!("restore panicked");
+        Err(CoreError::Internal)
+    });
+    if let Err(error) = before {
         return (guard, Err(error));
     }
     // 7.
@@ -164,13 +155,13 @@ async fn carry_over(parts: &RestoreParts, prepared: &PreparedCopy) -> Result<(),
     for hook in hooks {
         hook.before_copy(&mut live, &mut tx)
             .await
-            .map_err(|e| log_failure(&**hook, e))?;
+            .inspect_err(|e| log_failure(&**hook, e))?;
     }
-    let marks = raise_marks(parts, hooks, &mut live).await?;
+    let marks = raise_marks(parts, &mut live).await?;
     for hook in hooks {
         hook.raise_counters(&mut tx, &marks)
             .await
-            .map_err(|e| log_failure(&**hook, e))?;
+            .inspect_err(|e| log_failure(&**hook, e))?;
     }
 
     tx.commit().await.map_err(|e| database(e.into()))?;
@@ -182,13 +173,12 @@ async fn carry_over(parts: &RestoreParts, prepared: &PreparedCopy) -> Result<(),
 /// The live counters go to the file outside the database first: if everything else is lost, the numbers are not.
 async fn raise_marks(
     parts: &RestoreParts,
-    hooks: &[Arc<dyn RestoreHook>],
     live: &mut SqliteConnection,
 ) -> Result<BTreeMap<String, i64>, CoreError> {
     let mut counters = Vec::new();
-    for hook in hooks {
+    for hook in &parts.registry.hooks {
         let found = hook.live_counters(live).await;
-        counters.extend(found.map_err(|e| log_failure(&**hook, e))?);
+        counters.extend(found.inspect_err(|e| log_failure(&**hook, e))?);
     }
     let file = HighWaterMarks::new(parts.config.data_dir.clone());
     let now = parts.clock.now();
@@ -199,26 +189,17 @@ async fn raise_marks(
     .await
 }
 
-/// Step 8: ends the maintenance. When `finish` fails, or without a guard, `recover` is tried here rather than left to the
-/// next start: until the row is idle, the whole app is refused.
-async fn end(guard: Option<MaintenanceGuard>, db: &Db, parts: &RestoreParts) -> Ended {
-    if let Some(guard) = guard {
-        match guard.finish().await {
-            Ok(_) => return Ended::Idle,
-            Err(error) => tracing::error!(%error, "maintenance not finished"),
-        }
-    }
-    for _ in 0..RECOVER_TRIES {
-        match recover(db, Arc::clone(&parts.clock)).await {
-            Ok(_) => return Ended::Idle,
-            // The guard dropped by the panic still holds the lock.
-            Err(DbError::Maintenance) => tokio::time::sleep(RECOVER_STEP).await,
-            Err(error) => {
-                tracing::error!(%error, "maintenance not recovered");
-                break;
-            }
-        }
-    }
+/// Step 8: ends the maintenance. When `finish` fails, `recover` is tried here rather than left to the next start: until
+/// the row is idle, the whole app is refused.
+async fn end(guard: MaintenanceGuard, db: &Db, parts: &RestoreParts) -> Ended {
+    let Err(error) = guard.finish().await else {
+        return Ended::Idle;
+    };
+    tracing::error!(%error, "maintenance not finished");
+    let Err(error) = recover(db, Arc::clone(&parts.clock)).await else {
+        return Ended::Idle;
+    };
+    tracing::error!(%error, "maintenance not recovered");
     Ended::Stuck
 }
 
@@ -228,9 +209,7 @@ async fn after_restore(hooks: Vec<Arc<dyn RestoreHook>>, ctx: Ctx) {
         let run = AssertUnwindSafe(hook.after_restore(&ctx)).catch_unwind();
         match tokio::time::timeout(AFTER_RESTORE_LIMIT, run).await {
             Ok(Ok(Ok(()))) => {}
-            Ok(Ok(Err(error))) => {
-                log_failure(&*hook, error);
-            }
+            Ok(Ok(Err(error))) => log_failure(&*hook, &error),
             Ok(Err(_)) => tracing::error!(hook = hook.name(), "restore hook panicked"),
             Err(_) => tracing::error!(hook = hook.name(), "restore hook stopped: too long"),
         }
