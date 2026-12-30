@@ -52,8 +52,9 @@ mod tests {
     use crate::commands::company::{company_create, company_get};
     use crate::commands::person::{person_create, person_delete, person_get};
     use crate::commands::reference::{ref_deactivate, ref_list};
-    use crate::commands::test_support::{Fixture, parse};
+    use crate::commands::test_support::Fixture;
     use crate::events::EntitySource;
+    use crate::test_support::parse;
 
     /// A person, a company and the first two affiliation roles.
     struct Parties {
