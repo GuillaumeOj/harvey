@@ -7,7 +7,7 @@ use std::path::Path;
 
 use harvey_db::{Db, DbError};
 use sqlx::sqlite::SqliteConnectOptions;
-use sqlx::{ConnectOptions as _, Connection as _, Row as _};
+use sqlx::{ConnectOptions as _, Connection as _, Row as _, SqliteConnection};
 
 use super::spawn::Summary;
 
@@ -138,22 +138,28 @@ pub async fn assert_change_log_monotonic(db: &Db) {
 
 /// `PRAGMA integrity_check` is `ok` and `PRAGMA foreign_key_check` returns nothing.
 pub async fn assert_integrity(db: &Db) {
-    let (integrity, fk): (Vec<String>, usize) = harvey_db::read(db, |c| {
+    harvey_db::read(db, |c| {
         Box::pin(async move {
-            let integrity = sqlx::query_scalar("PRAGMA integrity_check")
-                .fetch_all(&mut *c)
-                .await?;
-            let fk = sqlx::query("PRAGMA foreign_key_check")
-                .fetch_all(&mut *c)
-                .await?
-                .len();
-            Ok::<_, DbError>((integrity, fk))
+            check_sound(c).await;
+            Ok::<_, DbError>(())
         })
     })
     .await
     .expect("integrity");
+}
+
+/// [`assert_integrity`] on a connection.
+async fn check_sound(c: &mut SqliteConnection) {
+    let integrity: Vec<String> = sqlx::query_scalar("PRAGMA integrity_check")
+        .fetch_all(&mut *c)
+        .await
+        .expect("integrity_check");
     assert_eq!(integrity, ["ok"], "integrity_check");
-    assert_eq!(fk, 0, "foreign_key_check found violations");
+    let violations = sqlx::query("PRAGMA foreign_key_check")
+        .fetch_all(c)
+        .await
+        .expect("foreign_key_check");
+    assert!(violations.is_empty(), "foreign_key_check found violations");
 }
 
 /// No writer saw an operation stay busy after the pipeline's retries (`busy_retries`: the writer classifies every
@@ -184,16 +190,7 @@ async fn logged(db: &Path) -> BTreeMap<(String, i64), Logged> {
         .connect()
         .await
         .expect("open");
-    let integrity: Vec<String> = sqlx::query_scalar("PRAGMA integrity_check")
-        .fetch_all(&mut c)
-        .await
-        .expect("integrity_check");
-    assert_eq!(integrity, ["ok"], "integrity_check");
-    let violations = sqlx::query("PRAGMA foreign_key_check")
-        .fetch_all(&mut c)
-        .await
-        .expect("foreign_key_check");
-    assert!(violations.is_empty(), "foreign_key_check found violations");
+    check_sound(&mut c).await;
     let rows: Vec<Logged> = sqlx::query_as(
         "SELECT i.writer, i.seq, i.id, i.created_at, c.id AS change, c.source FROM concurrency_item AS i \
          LEFT JOIN change_log AS c ON c.entity = 'concurrency_item' AND c.entity_id = i.id AND c.action = 'create'",
@@ -232,7 +229,7 @@ async fn logged(db: &Path) -> BTreeMap<(String, i64), Logged> {
 pub async fn assert_restored(db: &Db, safety: &Path, restored: u64, writers: &[Summary]) {
     let before = logged(safety).await;
     let after = logged(&db.data_dir().database()).await;
-    let [released] = released_at(db).await;
+    let released = released_at(db).await;
 
     let mut all = before.clone();
     let mut shared = 0;
@@ -313,13 +310,13 @@ pub async fn assert_restored(db: &Db, safety: &Path, restored: u64, writers: &[S
 }
 
 /// When the maintenance ended: `finish` stamps the row.
-async fn released_at(db: &Db) -> [String; 1] {
+async fn released_at(db: &Db) -> String {
     harvey_db::read(db, |c| {
         Box::pin(async move {
             let at = sqlx::query_scalar("SELECT updated_at FROM maintenance WHERE id = 1")
                 .fetch_one(c)
                 .await?;
-            Ok::<_, DbError>([at])
+            Ok::<_, DbError>(at)
         })
     })
     .await

@@ -134,8 +134,8 @@ The harness passes `--go-file <tmp>/go` to every process except `setup`.
    if it ends before the barrier, so the harness never waits on a process that is gone.
 2. It then polls for the go file. `Env::go()` writes the go file once every ready file exists.
 
-A scenario that cannot tell its length in advance marks its writers `stoppable()` and calls `Env::stop()`, which
-writes the stop file; `--duration-ms` is then only the upper bound.
+A scenario that cannot tell its length in advance calls `Env::stop()`, which writes the stop file every writer is
+given; `--duration-ms` is then only the upper bound.
 
 `crash` signals the harness through `<data dir>/in-tx` (`protocol::IN_TX_FILE`).
 

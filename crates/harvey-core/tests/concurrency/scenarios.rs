@@ -332,13 +332,7 @@ fn restore_while_mcp_writes(env: &Env) -> Report {
     // Between the backup and the restore: writes that only the safety copy will have.
     let gap = env.ms_at_least(1_000, 300);
     // The engine takes its own time, so the writers are stopped rather than timed.
-    let writing = |w: Writer| {
-        env.spawn(
-            w.version(LATEST_SCHEMA_VERSION)
-                .duration_ms(60_000)
-                .stoppable(),
-        )
-    };
+    let writing = |w: Writer| env.spawn(w.version(LATEST_SCHEMA_VERSION).duration_ms(60_000));
     let running = [writing(mcp("mcp-0", 0)), writing(widget("widget-0", 0))];
     let restorer = env.spawn(
         Writer::new("restore", Source::App, "restore-0")

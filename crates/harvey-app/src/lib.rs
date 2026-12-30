@@ -223,6 +223,8 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
         startup.finish(result);
         if let Ok(state) = startup.services().await {
             let hooks = app.state::<on_quit::OnQuitHooks>();
+            // First: a backup must not start while a restore is running.
+            restore::register_quit_hook(&hooks, state.restore());
             match state.ctx().await {
                 Ok(ctx) => {
                     let runner = state.backup_runner();
@@ -231,7 +233,6 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
                 }
                 Err(kind) => tracing::warn!(%kind, "the backup schedule was not started"),
             }
-            restore::register_quit_hook(&app, &hooks, state.restore());
             // Warms the FileVault cache, so the first-run window's `onboarding_state` does not wait for `fdesetup`.
             state.filevault().status().await;
             // After it, not before: the first-run window waits for the FileVault status, nothing waits for this.

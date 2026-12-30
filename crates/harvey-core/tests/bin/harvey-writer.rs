@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use harvey_core::backup::restore::{
@@ -20,14 +20,14 @@ use harvey_core::backup::restore::{
 };
 use harvey_core::backup::{BackupService, FakeKeyStore};
 use harvey_core::migrate::{HookFuture, MigrationHooks, MigrationOutcome, NoopHooks, run_with};
-use harvey_core::settings::{DeviceStore, REGISTRY, SettingsService};
+use harvey_core::settings::{MemoryDeviceStore, REGISTRY, SettingsService};
 use harvey_core::{
     Actor, Change, Clock, CoreError, Ctx, Id, SEEDED_USER_ID, Source, SystemClock, UtcInstant,
 };
 use harvey_db::{
     DataDir, Db, DbConfig, DbError, Generation, MaintenanceHooks, ManagedDb, OpenRole,
 };
-use serde_json::{Map, Value, json};
+use serde_json::json;
 use sqlx::{Row as _, SqliteConnection};
 
 #[path = "../concurrency/protocol.rs"]
@@ -362,7 +362,7 @@ async fn restore(
     summary: &mut Summary,
 ) -> Result<(), String> {
     let actor = args.actor();
-    let settings = SettingsService::new(&REGISTRY, Arc::new(Device::default()));
+    let settings = SettingsService::new(&REGISTRY, Arc::new(MemoryDeviceStore::new()));
     let backup = BackupService::new(
         data_dir.clone(),
         Arc::new(FakeKeyStore::new()),
@@ -462,24 +462,6 @@ impl RestoreHost for Host {
     }
 
     fn maintenance_changed(&self, _: bool) {}
-}
-
-/// Device settings in memory: the restore needs the reference of its key.
-#[derive(Default)]
-struct Device(Mutex<Map<String, Value>>);
-
-impl DeviceStore for Device {
-    fn load(&self, _: UtcInstant) -> Result<Map<String, Value>, CoreError> {
-        Ok(self.0.lock().map_err(|_| CoreError::Internal)?.clone())
-    }
-
-    fn save(&self, values: &Map<String, Value>) -> Result<(), CoreError> {
-        self.0
-            .lock()
-            .map_err(|_| CoreError::Internal)?
-            .clone_from(values);
-        Ok(())
-    }
 }
 
 /// A plain app-role `Db` (the holder side works on one, not on a `ManagedDb`).

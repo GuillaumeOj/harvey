@@ -350,7 +350,7 @@ async fn a_second_commit_is_refused_and_a_quit_waits_for_the_first() {
     let id = env.ready().await;
     let state = env.state().await;
     let hooks = OnQuitHooks::default();
-    register_quit_hook(env.app.handle(), &hooks, state.restore());
+    register_quit_hook(&hooks, state.restore());
     let hold = QuitHold::default();
     assert_eq!(hold.request(Vec::new()), Some(Step::RunHooks));
 
@@ -387,7 +387,7 @@ async fn a_quit_deletes_a_prepared_copy() {
     let id = env.ready().await;
     assert!(env.has_plaintext());
     let hooks = OnQuitHooks::default();
-    register_quit_hook(env.app.handle(), &hooks, env.state().await.restore());
+    register_quit_hook(&hooks, env.state().await.restore());
     let hold = QuitHold::default();
     hold.request(Vec::new());
     hooks.run(&hold).await;
@@ -402,11 +402,7 @@ async fn a_quit_deletes_a_prepared_copy() {
 #[tokio::test]
 async fn an_exit_without_the_quit_hooks_deletes_a_prepared_copy() {
     let env = Env::new().await;
-    // Nothing is managed yet.
-    on_exit(env.app.handle());
     let id = env.ready().await;
-    let restore = env.state().await.restore();
-    register_quit_hook(env.app.handle(), &OnQuitHooks::default(), restore);
     on_exit(env.app.handle());
     assert!(!env.has_plaintext());
     assert_eq!(

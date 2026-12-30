@@ -37,8 +37,6 @@ pub struct Writer {
     hold_ms: u64,
     delay_ms: u64,
     gap_ms: u64,
-    /// Also ends at [`Env::stop`].
-    stoppable: bool,
 }
 
 impl Writer {
@@ -57,7 +55,6 @@ impl Writer {
             hold_ms: 0,
             delay_ms: 0,
             gap_ms: 0,
-            stoppable: false,
         }
     }
 
@@ -96,12 +93,6 @@ impl Writer {
     }
     pub fn gap_ms(mut self, ms: u64) -> Self {
         self.gap_ms = ms;
-        self
-    }
-    /// The loop also ends at [`Env::stop`], for a scenario that cannot tell its length in advance: `--duration-ms` is
-    /// then only the upper bound.
-    pub fn stoppable(mut self) -> Self {
-        self.stoppable = true;
         self
     }
 
@@ -249,10 +240,9 @@ impl Env {
                 &w.delay_ms.to_string(),
                 "--gap-ms",
                 &w.gap_ms.to_string(),
-            ]);
-        if w.stoppable {
-            cmd.arg("--stop-file").arg(&self.stop_file);
-        }
+            ])
+            .arg("--stop-file")
+            .arg(&self.stop_file);
         if let Some(n) = w.ops {
             cmd.args(["--ops", &n.to_string()]);
         }
@@ -300,7 +290,8 @@ impl Env {
         std::fs::write(&self.go_file, b"go").expect("go file");
     }
 
-    /// Ends the loop of every [`stoppable`](Writer::stoppable) writer.
+    /// Ends every writer loop, for a scenario that cannot tell its length in advance: `--duration-ms` is then only the
+    /// upper bound.
     pub fn stop(&self) {
         std::fs::write(&self.stop_file, b"stop").expect("stop file");
     }
