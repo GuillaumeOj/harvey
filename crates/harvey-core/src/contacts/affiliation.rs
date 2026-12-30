@@ -5,19 +5,16 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
-use harvey_db::repos::person_company::{
-    self as repo, AffiliationDetailRow, Owner, PersonCompanyRow,
-};
+use harvey_db::repos::person_company::{self as repo, Owner, PersonCompanyRow};
 use serde_json::{Value, json};
 use sqlx::SqliteConnection;
 
 use super::affiliation_types::{Affiliation, AffiliationPatch};
-use super::person::search_name;
 use super::shared::display_name;
-use crate::fields::{clean, invalid};
-use crate::fold::fold;
+use crate::fields::{invalid, set_date};
 use crate::{CoreError, Id, LocalDate};
 
+const DATE_INVALID: &str = "affiliation.date_invalid";
 const DUPLICATE: CoreError = CoreError::Conflict {
     key: "affiliation.duplicate",
 };
@@ -25,8 +22,8 @@ const OVERLAP: CoreError = CoreError::Conflict {
     key: "affiliation.overlap",
 };
 
-/// `row` with the dates and the primary-contact flag of `patch` applied, the dates checked in the order of the table
-/// of `api-contract.md`. The role is checked before, by the caller: that needs the database.
+/// `row` with `patch` applied, the dates checked in the order of the table of `api-contract.md`. The role is checked
+/// before, by the caller: that needs the database.
 ///
 /// # Errors
 ///
@@ -36,12 +33,21 @@ pub(super) fn merged(
     patch: &AffiliationPatch,
 ) -> Result<PersonCompanyRow, CoreError> {
     let mut next = row.clone();
+    if let Some(role_id) = patch.role_id {
+        next.role_id = role_id;
+    }
     set_date(
         &mut next.start_date,
-        "start_date",
         patch.start_date.as_deref(),
+        "start_date",
+        DATE_INVALID,
     )?;
-    set_date(&mut next.end_date, "end_date", patch.end_date.as_deref())?;
+    set_date(
+        &mut next.end_date,
+        patch.end_date.as_deref(),
+        "end_date",
+        DATE_INVALID,
+    )?;
     if !in_order(next.start_date, next.end_date) {
         return Err(invalid("end_date", "affiliation.end_before_start"));
     }
@@ -49,20 +55,6 @@ pub(super) fn merged(
         next.is_primary_contact = is_primary_contact;
     }
     Ok(next)
-}
-
-fn set_date(
-    slot: &mut Option<LocalDate>,
-    field: &'static str,
-    patch: Option<&str>,
-) -> Result<(), CoreError> {
-    if let Some(text) = patch {
-        *slot = clean(text)
-            .map(|date| date.parse())
-            .transpose()
-            .map_err(|_| invalid(field, "affiliation.date_invalid"))?;
-    }
-    Ok(())
 }
 
 /// Whether a period may start on `start` and end on `end`: always, when one is open.
@@ -113,25 +105,16 @@ pub(super) async fn affiliations_of(
     today: LocalDate,
 ) -> Result<Vec<Affiliation>, CoreError> {
     let mut rows = repo::details_of(conn, owner).await?;
-    rows.sort_by_cached_key(|row| {
+    // Stable: the rows come by name, then id.
+    rows.sort_by_key(|row| {
         (
             !is_active(row.link.end_date, today),
             Reverse(row.link.start_date),
-            other_side(row, owner),
-            row.link.id,
         )
     });
     rows.into_iter()
         .map(|row| Affiliation::from_row(row, today))
         .collect()
-}
-
-/// The folded name of the side that is not `owner`.
-fn other_side(row: &AffiliationDetailRow, owner: Owner) -> String {
-    match owner {
-        Owner::Person(_) => fold(&row.company.name),
-        Owner::Company(_) => search_name(&row.person.last_name, row.person.first_name.as_deref()),
-    }
 }
 
 /// The names to show on each row of a list page.

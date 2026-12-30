@@ -5,6 +5,7 @@
 
 use harvey_db::repos::person_company::{self as repo, Owner, PersonCompanyRow};
 use harvey_db::repos::{company, person};
+use sqlx::SqliteConnection;
 
 use super::affiliation::{ensure_no_conflict, merged, row_json};
 use super::affiliation_types::{Affiliation, AffiliationCreate, AffiliationPatch};
@@ -68,7 +69,7 @@ impl ContactService {
                     repo::insert(tx.conn(), &row).await?;
                     tx.record(Change::create(PERSON_COMPANY, row.id, row_json(&row)))
                         .await?;
-                    detail(tx, row.id, today).await
+                    load(tx.conn(), row.id, today).await
                 })
             })
             .await
@@ -98,10 +99,7 @@ impl ContactService {
                     ensure_version(before.updated_at, expected_updated_at)?;
                     let role_id = patch.role_id.unwrap_or(before.role_id);
                     ensure_role(tx, role_id, Some(before.role_id)).await?;
-                    let after = PersonCompanyRow {
-                        role_id,
-                        ..merged(&before, patch)?
-                    };
+                    let after = merged(&before, patch)?;
                     if after == before {
                         return Err(NOTHING_TO_DO);
                     }
@@ -110,12 +108,12 @@ impl ContactService {
                         clear_primary_contact(tx, after.company_id).await?;
                     }
                     save(tx, &before, after).await?;
-                    detail(tx, id, today).await
+                    load(tx.conn(), id, today).await
                 })
             })
             .await;
         match done {
-            Err(e) if e == NOTHING_TO_DO => self.affiliation(id, today).await,
+            Err(e) if e == NOTHING_TO_DO => self.ctx.read(|c| Box::pin(load(c, id, today))).await,
             done => done,
         }
     }
@@ -136,18 +134,6 @@ impl ContactService {
                     repo::delete(tx.conn(), id).await?;
                     tx.record(Change::delete(PERSON_COMPANY, id, row_json(&row)))
                         .await
-                })
-            })
-            .await
-    }
-
-    /// The stored affiliation `id`.
-    async fn affiliation(&self, id: Id, today: LocalDate) -> Result<Affiliation, CoreError> {
-        self.ctx
-            .read(|c| {
-                Box::pin(async move {
-                    let row = repo::detail(c, id).await?.ok_or(NOT_FOUND)?;
-                    Affiliation::from_row(row, today)
                 })
             })
             .await
@@ -224,9 +210,13 @@ async fn save(
     .await
 }
 
-/// The affiliation `id` this transaction has just written.
-async fn detail(tx: &mut WriteTx<'_>, id: Id, today: LocalDate) -> Result<Affiliation, CoreError> {
-    let row = repo::detail(tx.conn(), id).await?.ok_or(NOT_FOUND)?;
+/// The affiliation `id`, active or not on `today`.
+async fn load(
+    conn: &mut SqliteConnection,
+    id: Id,
+    today: LocalDate,
+) -> Result<Affiliation, CoreError> {
+    let row = repo::detail(conn, id).await?.ok_or(NOT_FOUND)?;
     Affiliation::from_row(row, today)
 }
 

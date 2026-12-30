@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::shared::{NotesPatch, set_notes};
 use super::types::PersonPatch;
-use crate::fields::{clean, invalid, is_over, set_text};
+use crate::fields::{clean, invalid, is_over, set_date, set_text};
 use crate::fold::fold;
 use crate::{CoreError, LocalDate};
 
@@ -38,12 +38,12 @@ pub(super) fn merged(
     }
     ensure_length("last_name", Some(&next.last_name), 100)?;
     ensure_length("first_name", next.first_name.as_deref(), 100)?;
-    if let Some(text) = &patch.birth_date {
-        next.birth_date = clean(text)
-            .map(|date| date.parse())
-            .transpose()
-            .map_err(|_| invalid("birth_date", "person.birth_date_invalid"))?;
-    }
+    set_date(
+        &mut next.birth_date,
+        patch.birth_date.as_deref(),
+        "birth_date",
+        "person.birth_date_invalid",
+    )?;
     if next.birth_date.is_some_and(|date| date > today) {
         return Err(invalid("birth_date", "person.birth_date_future"));
     }
@@ -51,13 +51,14 @@ pub(super) fn merged(
     ensure_length("profession", next.profession.as_deref(), 200)?;
     ensure_length("nationality", next.nationality.as_deref(), 100)?;
     set_notes(&mut next.notes_json, &mut next.notes_text, notes)?;
-    next.search_name = search_name(&next.last_name, next.first_name.as_deref());
+    next.search_name = search_name(&next);
     Ok(next)
 }
 
-/// The folded `last_name first_name`: what persons are searched and sorted by.
-pub(super) fn search_name(last_name: &str, first_name: Option<&str>) -> String {
-    fold(&format!("{last_name} {}", first_name.unwrap_or_default()))
+/// The folded `last_name first_name`.
+fn search_name(row: &PersonRow) -> String {
+    let first_name = row.first_name.as_deref().unwrap_or_default();
+    fold(&format!("{} {first_name}", row.last_name))
 }
 
 fn ensure_length(field: &'static str, value: Option<&str>, max: usize) -> Result<(), CoreError> {

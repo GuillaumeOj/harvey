@@ -3,8 +3,8 @@
 
 mod common;
 
-use common::T0;
 use common::contacts::{Fixture, Log, STALE, invalid};
+use common::{T0, ref_value};
 use harvey_core::contacts::{
     Affiliation, AffiliationCreate, AffiliationPatch, ArchivedFilter, Company, CompanyListFilter,
     ContactService, Person, PersonListFilter,
@@ -40,8 +40,9 @@ impl World {
     }
 
     async fn role(&self, label: &str) -> Id {
-        let roles = self.refs.list(RefList::AffiliationRole).await.unwrap();
-        roles.iter().find(|r| r.label == label).unwrap().id
+        ref_value(&self.refs, RefList::AffiliationRole, label)
+            .await
+            .id
     }
 
     async fn person(&self, first_name: &str, last_name: &str) -> Person {
@@ -64,14 +65,8 @@ impl World {
         )
     }
 
-    async fn create(
-        &self,
-        (person, company, role): (Id, Id, Id),
-        fields: Value,
-    ) -> Result<Affiliation, CoreError> {
-        self.svc
-            .affiliation_create(input((person, company, role), fields))
-            .await
+    async fn create(&self, parts: (Id, Id, Id), fields: Value) -> Result<Affiliation, CoreError> {
+        self.svc.affiliation_create(input(parts, fields)).await
     }
 
     async fn update(&self, link: &Affiliation, fields: Value) -> Result<Affiliation, CoreError> {
@@ -610,12 +605,10 @@ async fn both_sides_show_the_link_with_its_role_and_archived_flags() {
         .unwrap();
     assert_eq!(w.of_person(person).await, std::slice::from_ref(&link));
     assert_eq!(w.of_company(company).await, std::slice::from_ref(&link));
-    let gerant = w.refs.list(RefList::AffiliationRole).await.unwrap();
-    let color = gerant.iter().find(|r| r.id == link.role.id).unwrap().color;
-    assert!(RefColor::ALL.contains(&color));
+    let role = ref_value(&w.refs, RefList::AffiliationRole, "Gérant").await;
     assert_eq!(
         (link.role.label.as_str(), link.role.color),
-        ("Gérant", color)
+        ("Gérant", role.color)
     );
 
     // Every method that returns one side fills them, and shows the state of the other.
