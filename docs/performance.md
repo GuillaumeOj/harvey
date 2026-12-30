@@ -87,31 +87,17 @@ The spec writes `e2e/artifacts/editor-latency/results.json` (numbers only, no do
       "overlapping": 0
     }
   },
-  "withSpellcheck": {
-    "middle": {
-      "samples": 200,
-      "processing": { "p50": 0, "p95": 0, "max": 0 },
-      "paint": { "p50": 0, "p95": 0, "max": 0 },
-      "overlapping": 0
-    },
-    "end": {
-      "samples": 200,
-      "processing": { "p50": 0, "p95": 0, "max": 0 },
-      "paint": { "p50": 0, "p95": 0, "max": 0 },
-      "overlapping": 0
-    }
-  }
+  "withSpellcheck": {}
 }
 ```
 
-`positions` is measured with the spell check off and is what the budget applies to; `withSpellcheck` types the same 200
-characters with it on. That second pass follows the first at the same position, in a paragraph about 200 characters
+`positions` is measured with the spell check off; `withSpellcheck` has the same shape (left empty above) and types the
+same 200 characters with it on. That second pass follows the first at the same position, in a paragraph about 200 characters
 longer. It only says something about spell checking when `input` is `webdriver-keys`: the programmatic fallback skips
 WebKit's editing command, where the check runs.
 
 `fullscreenSettled`, `input`, `cadenceMs`, `overlapping` and `withSpellcheck` are additions to the api-contract §3
-format (`schema` stays 1); #118 can ignore them. `overlapping` and `withSpellcheck` are reported, not asserted against
-the budget.
+format (`schema` stays 1); #118 can ignore them. `overlapping` is reported, not asserted.
 
 ### Budget and factor
 

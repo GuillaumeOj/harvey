@@ -92,9 +92,11 @@ async function finish(): Promise<{ report: PositionReport; caret: number }> {
   return done;
 }
 
+const editor = () => $(byRole("textbox", "Note longue"));
+
 /** Types `text` one character per command (it answers before any frame), on the schedule of `createPacer`. */
 async function sendKeys(text: string): Promise<void> {
-  const box = $(byRole("textbox", "Note longue"));
+  const box = editor();
   const nextSlot = createPacer(CADENCE_MS);
   for (const char of text) {
     await nextSlot();
@@ -151,7 +153,7 @@ describe("editor latency (50-page note, focus mode)", () => {
   const withSpellcheck: Partial<Record<Position, PositionReport>> = {};
   const inputs: Partial<Record<Position, InputMethod>> = {};
   let blocks = 0;
-  let productSpellcheck: boolean | null = null;
+  let productSpellcheck: unknown;
   let frameInterval = { p50: 0, p95: 0 };
   let fullscreenSettled = false;
   let method: InputMethod = "webdriver-keys";
@@ -179,9 +181,7 @@ describe("editor latency (50-page note, focus mode)", () => {
       window.__harveyLatency ? window.__harveyLatency.frameInterval() : { p50: 0, p95: 0 },
     );
     // Read before the first `start`, which sets or removes the attribute: this is the product editor as rendered.
-    productSpellcheck = await browser.execute(
-      () => document.querySelector<HTMLElement>('[role="textbox"].ProseMirror')?.spellcheck ?? null,
-    );
+    productSpellcheck = await editor().getProperty("spellcheck");
     method = await probeKeys();
   });
 
@@ -221,23 +221,30 @@ describe("editor latency (50-page note, focus mode)", () => {
     expect(productSpellcheck).toBe(true);
   });
 
+  /** One pass of 200 characters, stored in `into` before the checks that it typed them at `position`. */
+  async function measure(
+    position: Position,
+    spellcheck: boolean,
+    into: Partial<Record<Position, PositionReport>>,
+  ): Promise<PositionReport> {
+    const { report, caret } = await typeAt(position, method, spellcheck);
+    into[position] = report;
+    inputs[position] = method;
+    expect(caretStayedAt(position, caret)).toBe(true);
+    expect(report.samples).toBeGreaterThanOrEqual(SAMPLES * 0.9);
+    return report;
+  }
+
   for (const position of ["middle", "end"] as const) {
     it(`budget, spell check off: types 200 characters at the ${position} with paint p95 under ${BUDGET_MS} ms × ${FACTOR}`, async function () {
       this.timeout(TYPING_TIMEOUT_MS);
-      const { report, caret } = await typeAt(position, method, false);
-      positions[position] = report;
-      inputs[position] = method;
-      expect(caretStayedAt(position, caret)).toBe(true);
-      expect(report.samples).toBeGreaterThanOrEqual(SAMPLES * 0.9);
+      const report = await measure(position, false, positions);
       expect(report.paint.p95).toBeLessThan(BUDGET_MS * FACTOR);
     });
 
     it(`reported only, spell check on as in the app: types 200 characters at the ${position}`, async function () {
       this.timeout(TYPING_TIMEOUT_MS);
-      const { report, caret } = await typeAt(position, method, true);
-      withSpellcheck[position] = report;
-      expect(caretStayedAt(position, caret)).toBe(true);
-      expect(report.samples).toBeGreaterThanOrEqual(SAMPLES * 0.9);
+      await measure(position, true, withSpellcheck);
     });
   }
 });
