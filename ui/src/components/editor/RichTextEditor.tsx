@@ -64,7 +64,10 @@ export type RichTextEditorHandle = {
 };
 
 export type RichTextEditorProps = {
-  /** BlockNote document JSON; `null` = empty. */
+  /**
+   * BlockNote document JSON; `null` = empty. Never mutate a document passed here or received from `onChange`: the
+   * editor keeps the reference to compare the next `value` with.
+   */
   value: EditorDocument | null;
   /**
    * `null` when the document has no content: an editor with no text is empty for the form, whatever the block props of
@@ -150,7 +153,7 @@ function RichTextEditorInner(props: RichTextEditorProps) {
   const { ref: regionRef, announce } = useLiveRegion<HTMLDivElement>();
   const applying = useRef(false);
   // The last document emitted or applied, itself rather than its JSON: ADR-006 rules out serialising on each key.
-  // Nobody mutates an emitted document, so comparing it later is the same as comparing a copy taken now.
+  // Nobody mutates an emitted or applied document, so comparing it later is the same as comparing a copy taken now.
   const lastDocument = useRef(value);
   const [notice, setNotice] = useState<{ text: string } | null>(null);
 
@@ -219,7 +222,8 @@ function RichTextEditorInner(props: RichTextEditorProps) {
   // `value` changes: a no-op when it equals the last document emitted or applied, applied (or deferred) otherwise.
   useEffect(() => {
     const last = lastDocument.current;
-    // The host feeding the emitted document back, on every keystroke: nothing to serialise.
+    // The host handing back the emitted object itself (`useState`): nothing to serialise. A host that clones it
+    // (react-hook-form, so `RichTextField`) still pays for the comparison below on each key.
     if (value === last) return;
     lastDocument.current = value;
     if (documentKey(value) === documentKey(last)) return;
