@@ -235,9 +235,10 @@ fn mention_registry() -> Arc<MentionRegistry> {
 }
 
 /// Builds the settings service over the `local.json` of `local_dir` and the backup services over `platform`, empties the
-/// backup temp directory (the caller holds the app lock), opens the database in the App role, migrates it,
-/// recovers from a maintenance operation that crashed, seeds the lists and starts the change feed, which polls every `period` and passes its events to `emit`. `on_backup` gets the outcome of every backup
-/// attempt; none starts here. A failure is logged by kind only.
+/// backup temp directory (the caller holds the app lock), opens the database in the App role, migrates it, recovers from
+/// a maintenance operation that crashed, seeds the lists and starts the change feed, which polls every `period` and
+/// passes its events to `emit`. `on_backup` gets the outcome of every backup attempt; none starts here. A failure is
+/// logged by kind only.
 pub async fn boot<E, B>(
     data_dir: DataDir,
     local_dir: LocalDir,

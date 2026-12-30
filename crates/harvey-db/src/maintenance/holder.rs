@@ -229,8 +229,8 @@ pub enum Recovery {
 }
 
 /// App startup, after migrating and before any client opens (#65): takes the exclusive lock of `db`'s data directory
-/// without blocking (held → `Maintenance`); if the row says `migrating` / `restoring`, logs it, resets it to idle and bumps the generation; then releases the lock.
-/// Creates the lock file if missing.
+/// without blocking (held → `Maintenance`); if the row says `migrating` / `restoring`, logs it, resets it to idle and
+/// bumps the generation; then releases the lock. Creates the lock file if missing.
 pub async fn recover(db: &Db, clock: Arc<dyn Clock>) -> Result<Recovery, DbError> {
     let file = open_for_holder(db.data_dir())?;
     lock_exclusive(&file).await?;

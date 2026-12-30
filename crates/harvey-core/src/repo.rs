@@ -48,7 +48,8 @@ pub trait Repository: Send + Sync {
     /// # Errors
     ///
     /// [`CoreError::Maintenance`] while a migration or a restore holds the database, or after one crashed until the
-    /// app recovers; the error of `f`, unchanged; [`CoreError::Storage`] once the retries are spent; or the mapped database error.
+    /// app recovers; the error of `f`, unchanged; [`CoreError::Storage`] once the retries are spent; or the
+    /// mapped database error.
     ///
     /// # Panics
     ///
