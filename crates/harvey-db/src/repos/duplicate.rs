@@ -1,26 +1,12 @@
 //! The lookups of the duplicate check (#60). Each starts from a contact-point key or a SIREN, never from a name: the
 //! few records found are then read with `person::names` or `company::names` and compared by the caller.
 
-use sqlx::{QueryBuilder, Row, Sqlite, SqliteConnection};
+use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
 
+use super::list_query::push_in;
+pub use super::owner::OwnerKind;
 use crate::error::DbError;
 use crate::id::Id;
-
-/// Which records own the points looked up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OwnerKind {
-    Person,
-    Company,
-}
-
-impl OwnerKind {
-    const fn column(self) -> &'static str {
-        match self {
-            Self::Person => "person_id",
-            Self::Company => "company_id",
-        }
-    }
-}
 
 /// The statement of [`point_owners`], after `prefix`. The `+` keeps the owner test from choosing the index.
 fn points_query(
@@ -33,12 +19,8 @@ fn points_query(
     let mut sql = QueryBuilder::<Sqlite>::new(format!(
         "{prefix}SELECT {column} FROM contact_point WHERE +{column} IS NOT NULL AND kind = "
     ));
-    sql.push_bind(kind.to_owned()).push(" AND value_key IN (");
-    let mut list = sql.separated(", ");
-    for key in keys {
-        list.push_bind(key.clone());
-    }
-    sql.push(")");
+    sql.push_bind(kind.to_owned());
+    push_in(&mut sql, "value_key", keys.iter().cloned());
     sql
 }
 
@@ -57,13 +39,10 @@ pub async fn point_owners(
     if keys.is_empty() {
         return Ok(Vec::new());
     }
-    points_query("", owner, kind, keys)
-        .build()
+    Ok(points_query("", owner, kind, keys)
+        .build_query_scalar()
         .fetch_all(conn)
-        .await?
-        .iter()
-        .map(|row| Ok(row.try_get(0)?))
-        .collect()
+        .await?)
 }
 
 /// The statement of [`companies_with_siren`], after `prefix`. A SIRET starts with its SIREN: `:` follows `9`, so the
@@ -88,42 +67,22 @@ pub async fn companies_with_siren(
     conn: &mut SqliteConnection,
     siren: &str,
 ) -> Result<Vec<Id>, DbError> {
-    siren_query("", siren)
-        .build()
+    Ok(siren_query("", siren)
+        .build_query_scalar()
         .fetch_all(conn)
-        .await?
-        .iter()
-        .map(|row| Ok(row.try_get(0)?))
-        .collect()
+        .await?)
 }
 
 #[cfg(test)]
 mod tests {
-    use sqlx::Connection;
-
     use super::*;
+    use crate::repos::list_query::{migrated_memory, plan_of};
     use crate::repos::{company, person};
-
-    async fn plan(conn: &mut SqliteConnection, mut sql: QueryBuilder<Sqlite>) -> Vec<String> {
-        sql.build()
-            .fetch_all(conn)
-            .await
-            .unwrap()
-            .iter()
-            .map(|row| row.get("detail"))
-            .collect()
-    }
 
     #[tokio::test]
     async fn every_lookup_searches_an_index() {
         const EXPLAIN: &str = "EXPLAIN QUERY PLAN ";
-        let mut conn = SqliteConnection::connect("sqlite::memory:").await.unwrap();
-        for migration in crate::MIGRATIONS {
-            sqlx::raw_sql(migration.sql)
-                .execute(&mut conn)
-                .await
-                .unwrap();
-        }
+        let mut conn = migrated_memory().await;
         let keys = ["a".to_owned(), "b".to_owned()];
         let ids = [Id::new(), Id::new()];
         let by_key = "ix_contact_point_kind_value_key";
@@ -150,7 +109,7 @@ mod tests {
             ),
         ];
         for (sql, indexes) in cases {
-            let plan = plan(&mut conn, sql).await;
+            let plan = plan_of(&mut conn, sql).await;
             for index in indexes {
                 assert!(
                     plan.iter()

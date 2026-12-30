@@ -3,10 +3,10 @@
 use super::client_types::ContactKind;
 use super::duplicate_types::DuplicateDraft;
 use super::points::{MAX_POINTS, email_key, number_key};
+use super::shared::search_words;
 use crate::Id;
 use crate::fields::clean;
-use crate::fold::fold;
-use crate::identifiers::compact;
+use crate::identifiers::{all_digits, compact};
 
 /// The legal forms ignored at both ends of a company name, as [`name_words`] writes them. « Association » is not one:
 /// it is usually part of the name.
@@ -89,7 +89,7 @@ fn keys(values: &[String], key: fn(&str) -> Option<String>) -> Vec<String> {
 fn sirens(siren: Option<&str>, siret: Option<&str>) -> Vec<String> {
     let complete = |text: Option<&str>, digits: usize| {
         text.and_then(compact)
-            .filter(|text| text.len() == digits && text.bytes().all(|b| b.is_ascii_digit()))
+            .filter(|text| all_digits(text, digits))
     };
     let mut sirens: Vec<String> = complete(siren, SIREN_DIGITS).into_iter().collect();
     if let Some(mut siret) = complete(siret, SIRET_DIGITS) {
@@ -103,10 +103,7 @@ fn sirens(siren: Option<&str>, siret: Option<&str>) -> Vec<String> {
 
 /// The folded words of a name, a hyphen counting as a space.
 fn name_words(name: &str) -> Vec<String> {
-    fold(&name.replace(['-', '\u{2010}', '\u{2011}'], " "))
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect()
+    search_words(&name.replace(['-', '\u{2010}', '\u{2011}'], " "))
 }
 
 /// The words of a person's whole name, sorted: neither the order nor the field a word is in matters.
@@ -119,7 +116,7 @@ pub(super) fn person_name(first_name: Option<&str>, last_name: &str) -> Vec<Stri
 /// The words of a company name without dots (« S.A.S. » is « SAS ») and without the legal forms at both ends, the last
 /// word excepted: a name is never stripped down to nothing.
 pub(super) fn company_name(name: &str) -> Vec<String> {
-    let words = name_words(&name.replace('.', ""));
+    let mut words = name_words(&name.replace('.', ""));
     let is_form = |word: &String| LEGAL_FORMS.contains(&word.as_str());
     let (mut start, mut end) = (0, words.len());
     while end - start > 1 && is_form(&words[end - 1]) {
@@ -128,7 +125,9 @@ pub(super) fn company_name(name: &str) -> Vec<String> {
     while end - start > 1 && is_form(&words[start]) {
         start += 1;
     }
-    words[start..end].to_vec()
+    words.truncate(end);
+    words.drain(..start);
+    words
 }
 
 #[cfg(test)]

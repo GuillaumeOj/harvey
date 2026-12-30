@@ -12,6 +12,7 @@ use super::duplicate::{Search, company_name, person_name};
 use super::duplicate_types::{DuplicateCandidate, DuplicateCriterion, DuplicateDraft};
 use super::service::ContactService;
 use super::shared::display_name;
+use super::types::ContactPointKind;
 use crate::fold::fold;
 use crate::{CoreError, Id};
 
@@ -65,56 +66,61 @@ async fn candidates(
         add(ids, DuplicateCriterion::Siren);
     }
     for (kind, keys, criterion) in [
-        ("email", &search.emails, DuplicateCriterion::Email),
-        ("phone", &search.phones, DuplicateCriterion::Phone),
+        (
+            ContactPointKind::Email,
+            &search.emails,
+            DuplicateCriterion::Email,
+        ),
+        (
+            ContactPointKind::Phone,
+            &search.phones,
+            DuplicateCriterion::Phone,
+        ),
     ] {
-        let ids = repo::point_owners(c, owner, kind, keys).await?;
+        let ids = repo::point_owners(c, owner, kind.as_str(), keys).await?;
         add(ids, criterion);
     }
     if let Some(id) = search.exclude_id {
         found.remove(&id);
     }
+    // Without a name, only a SIREN can make a candidate: the other names are not worth reading.
+    if search.name.is_empty() {
+        found.retain(|_, criteria| criteria.contains(&DuplicateCriterion::Siren));
+    }
 
     let ids: Vec<Id> = found.keys().copied().collect();
-    // The id, the shown name, the compared words and whether it is archived.
-    let names: Vec<(Id, String, Vec<String>, bool)> = match search.kind {
+    // The id, the first and last names (a company has its name as the last) and whether it is archived.
+    let names: Vec<(Id, Option<String>, String, bool)> = match search.kind {
         ContactKind::Person => person::names(c, &ids)
             .await?
             .into_iter()
-            .map(|n| {
-                let first = n.first_name.as_deref();
-                (
-                    n.id,
-                    display_name(first, &n.last_name),
-                    person_name(first, &n.last_name),
-                    n.archived_at.is_some(),
-                )
-            })
+            .map(|n| (n.id, n.first_name, n.last_name, n.archived_at.is_some()))
             .collect(),
         ContactKind::Company => company::names(c, &ids)
             .await?
             .into_iter()
-            .map(|n| {
-                let words = company_name(&n.name);
-                (n.id, n.name, words, n.archived_at.is_some())
-            })
+            .map(|n| (n.id, None, n.name, n.archived_at.is_some()))
             .collect(),
     };
 
     let mut candidates: Vec<DuplicateCandidate> = names
         .into_iter()
-        .filter_map(|(id, display_name, words, archived)| {
+        .filter_map(|(id, first_name, last_name, archived)| {
             let criteria = found.remove(&id)?;
-            // A SIREN is enough; an email or a phone needs the same name, and a blank one is not a name.
-            let same_name = !search.name.is_empty() && words == search.name;
-            (criteria.contains(&DuplicateCriterion::Siren) || same_name).then(|| {
-                DuplicateCandidate {
-                    kind: search.kind,
-                    id,
-                    display_name,
-                    criteria: criteria.into_iter().collect(),
-                    archived,
-                }
+            let first_name = first_name.as_deref();
+            // A SIREN is enough; an email or a phone needs the same name.
+            let matches = criteria.contains(&DuplicateCriterion::Siren)
+                || search.name
+                    == match search.kind {
+                        ContactKind::Person => person_name(first_name, &last_name),
+                        ContactKind::Company => company_name(&last_name),
+                    };
+            matches.then(|| DuplicateCandidate {
+                kind: search.kind,
+                id,
+                display_name: display_name(first_name, &last_name),
+                criteria: criteria.into_iter().collect(),
+                archived,
             })
         })
         .collect();
