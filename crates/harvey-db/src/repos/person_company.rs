@@ -145,7 +145,7 @@ pub async fn detail(
         .transpose()
 }
 
-/// The links of `owner` with their names and roles, by id: the caller orders them.
+/// The links of `owner` with their names and roles, by the folded name of the other side, then by id.
 ///
 /// # Errors
 ///
@@ -155,7 +155,11 @@ pub async fn details_of(
     owner: Owner,
 ) -> Result<Vec<AffiliationDetailRow>, DbError> {
     let (column, owner_id) = owner.column();
-    let sql = format!("{DETAILS} WHERE pc.{column} = ? ORDER BY pc.id");
+    let other_side = match owner {
+        Owner::Person(_) => "co",
+        Owner::Company(_) => "p",
+    };
+    let sql = format!("{DETAILS} WHERE pc.{column} = ? ORDER BY {other_side}.search_name, pc.id");
     sqlx::query(AssertSqlSafe(sql))
         .bind(owner_id)
         .fetch_all(conn)

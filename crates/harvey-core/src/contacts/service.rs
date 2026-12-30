@@ -4,6 +4,8 @@ use harvey_db::repos::contact_point::{self as point_repo, Owner};
 use harvey_db::repos::person::{self as repo, PersonQuery};
 use sqlx::SqliteConnection;
 
+use super::affiliation::{affiliations_of, company_names};
+use super::affiliation_service::redact_affiliations;
 use super::person::{merged, row_json};
 use super::shared::{NOTHING_TO_DO, list_text, parse_notes, search_words};
 use super::types::{Person, PersonCreate, PersonListFilter, PersonPage, PersonPatch};
@@ -13,7 +15,7 @@ use crate::linked_data::{
     LINKED_DATA, LinkedData, delete_refused, finish_hard_delete, prepare_hard_delete,
 };
 use crate::richtext::{MentionEntity, MentionTarget};
-use crate::{Action, Change, CoreError, Ctx, Id, UtcInstant, WriteTx, ensure_version};
+use crate::{Action, Change, CoreError, Ctx, Id, LocalDate, UtcInstant, WriteTx, ensure_version};
 
 const NOT_FOUND: CoreError = CoreError::NotFound { entity: PERSON };
 
@@ -70,8 +72,16 @@ impl ContactService {
             offset: filter.offset,
             limit: filter.limit,
         };
+        let today = self.ctx.clock().today();
         self.ctx
-            .read(|c| Box::pin(async move { repo::list(c, query).await?.try_into() }))
+            .read(|c| {
+                Box::pin(async move {
+                    let page = repo::list(c, query).await?;
+                    let ids: Vec<Id> = page.rows.iter().map(|row| row.id).collect();
+                    let companies = company_names(c, &ids, today).await?;
+                    PersonPage::from_rows(page, companies)
+                })
+            })
             .await
     }
 
@@ -81,7 +91,8 @@ impl ContactService {
     ///
     /// `NotFound { entity: "person" }`; a database error.
     pub async fn person_get(&self, id: Id) -> Result<Person, CoreError> {
-        self.ctx.read(|c| Box::pin(load(c, id))).await
+        let today = self.ctx.clock().today();
+        self.ctx.read(|c| Box::pin(load(c, id, today))).await
     }
 
     /// Adds a person and their contact points.
@@ -105,7 +116,7 @@ impl ContactService {
                     tx.record(Change::create(PERSON, row.id, row_json(&row)).rich_text(&["notes"]))
                         .await?;
                     points.apply(tx).await?;
-                    with_points(tx.conn(), row).await
+                    complete(tx.conn(), row, today).await
                 })
             })
             .await
@@ -144,7 +155,7 @@ impl ContactService {
                     if let Some(points) = points {
                         points.apply(tx).await?;
                     }
-                    with_points(tx.conn(), row).await
+                    complete(tx.conn(), row, today).await
                 })
             })
             .await;
@@ -170,7 +181,7 @@ impl ContactService {
     }
 
     /// Hard-deletes the person `id` (FR-08): the person and their points go, mentions of them read « élément
-    /// supprimé », and no `change_log` diff of the person or of any point they ever had keeps a value.
+    /// supprimé », and no `change_log` diff of the person or of any point or affiliation they ever had keeps a value.
     ///
     /// # Errors
     ///
@@ -190,6 +201,7 @@ impl ContactService {
                     };
                     prepare_hard_delete(tx, target, links, HAS_LINKED_DATA).await?;
                     points::hard_delete(tx, Owner::Person(id), HAS_LINKED_DATA).await?;
+                    redact_affiliations(tx, Owner::Person(id)).await?;
                     repo::delete(tx.conn(), id)
                         .await
                         .map_err(|e| delete_refused(e, HAS_LINKED_DATA))?;
@@ -200,6 +212,7 @@ impl ContactService {
     }
 
     async fn set_archived(&self, id: Id, archived: bool) -> Result<Person, CoreError> {
+        let today = self.ctx.clock().today();
         let done = self
             .ctx
             .write(|tx| {
@@ -216,7 +229,7 @@ impl ContactService {
                         Action::RESTORE
                     };
                     let row = save(tx, &before, after, action).await?;
-                    with_points(tx.conn(), row).await
+                    complete(tx.conn(), row, today).await
                 })
             })
             .await;
@@ -236,19 +249,22 @@ impl ContactService {
     }
 }
 
-/// The person `id` with their points.
-async fn load(conn: &mut SqliteConnection, id: Id) -> Result<Person, CoreError> {
+/// The person `id`, as [`complete`] returns it.
+async fn load(conn: &mut SqliteConnection, id: Id, today: LocalDate) -> Result<Person, CoreError> {
     let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
-    with_points(conn, row).await
+    complete(conn, row, today).await
 }
 
-/// The person of `row` with their points.
-async fn with_points(
+/// The person of `row` with their points and their affiliations, active or not on `today`.
+async fn complete(
     conn: &mut SqliteConnection,
     row: repo::PersonRow,
+    today: LocalDate,
 ) -> Result<Person, CoreError> {
-    let points = point_repo::list(conn, Owner::Person(row.id)).await?;
-    Person::from_rows(row, points)
+    let owner = Owner::Person(row.id);
+    let points = point_repo::list(conn, owner).await?;
+    let affiliations = affiliations_of(conn, owner, today).await?;
+    Person::from_rows(row, points, affiliations)
 }
 
 /// Writes `after` over `before` (stamping `updated_at` / `updated_by`) and records the change as `action`. Returns the

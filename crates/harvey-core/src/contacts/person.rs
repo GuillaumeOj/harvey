@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::shared::{NotesPatch, set_notes};
 use super::types::PersonPatch;
-use crate::fields::{clean, invalid, is_over, set_text};
+use crate::fields::{clean, invalid, is_over, set_date, set_text};
 use crate::fold::fold;
 use crate::{CoreError, LocalDate};
 
@@ -38,12 +38,12 @@ pub(super) fn merged(
     }
     ensure_length("last_name", Some(&next.last_name), 100)?;
     ensure_length("first_name", next.first_name.as_deref(), 100)?;
-    if let Some(text) = &patch.birth_date {
-        next.birth_date = clean(text)
-            .map(|date| date.parse())
-            .transpose()
-            .map_err(|_| invalid("birth_date", "person.birth_date_invalid"))?;
-    }
+    set_date(
+        &mut next.birth_date,
+        patch.birth_date.as_deref(),
+        "birth_date",
+        "person.birth_date_invalid",
+    )?;
     if next.birth_date.is_some_and(|date| date > today) {
         return Err(invalid("birth_date", "person.birth_date_future"));
     }
