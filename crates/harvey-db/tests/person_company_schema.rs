@@ -249,7 +249,6 @@ async fn round_trips_through_get_update_and_delete() {
     add(&mut c, &row).await;
     assert!(repo::get(&mut c, row.id).await == Ok(Some(row.clone())));
 
-    let stored = row.clone();
     row.role_id = add_value(&mut c, "affiliation_role", "Associé").await;
     row.start_date = None;
     row.end_date = None;
@@ -261,8 +260,8 @@ async fn round_trips_through_get_update_and_delete() {
         created_at: row.updated_at,
         ..row.clone()
     };
+    // The other person, company and `created_at` of `sent` are not written.
     repo::update(&mut c, &sent).await.unwrap();
-    assert_eq!(row.person_id, stored.person_id);
     assert!(repo::get(&mut c, row.id).await == Ok(Some(row.clone())));
 
     assert_eq!(repo::delete(&mut c, row.id).await, Ok(true));
