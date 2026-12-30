@@ -14,9 +14,9 @@ import type {
   FirmProfilePatch_Deserialize as FirmProfilePatch,
 } from "@/bindings";
 import { Input, Textarea } from "@/components/ui/input";
-import { ConflictNotice } from "@/components/ui-kit/form/ConflictNotice";
+import { useAnnounce } from "@/components/ui-kit/announce";
 import { Field, useFieldControl } from "@/components/ui-kit/form/Field";
-import { HeldNote } from "@/components/ui-kit/form/HeldNote";
+import { type FieldNote, fieldNotes } from "@/components/ui-kit/form/fieldNotes";
 import { mapAppErrorToForm, validationMessageKey } from "@/components/ui-kit/form/mapAppErrorToForm";
 import { SaveFeedback, type SaveFeedbackState } from "@/components/ui-kit/form/SaveFeedback";
 import {
@@ -29,7 +29,6 @@ import { blocksTyping, counterText } from "@/components/ui-kit/form/TextField";
 import { type MessageKey, t } from "@/i18n";
 import { appErrorOf, formatAppError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import { useAnnounce } from "../context";
 import {
   changedPatch,
   display,
@@ -67,8 +66,6 @@ export interface FirmProfileFormProps {
   disabled?: boolean;
 }
 
-/** A note under a field: held after a failed group save or by maintenance, or the conflict notice. */
-type Note = "held" | "maintenance" | "conflict";
 type Feedback = SaveFeedbackState;
 
 const labelOf = (field: FirmField): string => t(`firm.field.${field}` satisfies MessageKey);
@@ -102,7 +99,7 @@ export const GROUP_CARD = "rounded-(--rayon-moyen) border border-surface-bordure
 interface FieldHandlers {
   variant: FirmProfileFormVariant;
   disabled: boolean;
-  notes: Partial<Record<FirmField, Note>>;
+  notes: Partial<Record<FirmField, FieldNote>>;
   feedback: Partial<Record<FirmField, Feedback>>;
   onEdit: (field: FirmField) => void;
   onCommit: (field: FirmField) => void;
@@ -219,22 +216,7 @@ function FirmTextField({ field, handlers }: { field: FirmField; handlers: FieldH
       }
       notes={
         note
-          ? {
-              ids: [noteId],
-              content:
-                note === "conflict" ? (
-                  <ConflictNotice
-                    id={noteId}
-                    message={t("error.conflict")}
-                    held={t("firm.conflict.held")}
-                    retryLabel={t("firm.conflict.retry")}
-                    disabled={handlers.disabled}
-                    onRetry={() => handlers.onCommit(field)}
-                  />
-                ) : (
-                  <HeldNote id={noteId}>{t(note === "maintenance" ? "firm.held.maintenance" : "firm.held")}</HeldNote>
-                ),
-            }
+          ? fieldNotes(note, noteId, { disabled: handlers.disabled, onRetry: () => handlers.onCommit(field) })
           : undefined
       }
     >
@@ -329,7 +311,7 @@ export function FirmProfileForm({
   const form = useForm<FirmValues>({ defaultValues: valuesOf(profile) });
   const { getValues, setValue, setError, clearErrors } = form;
   const announce = useAnnounce();
-  const [notes, setNotes] = useState<Partial<Record<FirmField, Note>>>({});
+  const [notes, setNotes] = useState<Partial<Record<FirmField, FieldNote>>>({});
   const [feedback, setFeedback] = useState<Partial<Record<FirmField, Feedback>>>({});
   const profileRef = useRef(profile);
   const disabledRef = useRef(disabled);
@@ -340,7 +322,8 @@ export function FirmProfileForm({
   const feedbackTimers = useRef<Partial<Record<FirmField, ReturnType<typeof setTimeout>[]>>>({});
   const slowTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
-  const setNote = (fields: readonly FirmField[], note: Note | null) => setNotes((prev) => withKeys(prev, fields, note));
+  const setNote = (fields: readonly FirmField[], note: FieldNote | null) =>
+    setNotes((prev) => withKeys(prev, fields, note));
 
   const setFeedbackOf = (field: FirmField, state: Feedback | null, timers: ReturnType<typeof setTimeout>[] = []) => {
     for (const timer of feedbackTimers.current[field] ?? []) clearTimeout(timer);
@@ -501,7 +484,10 @@ export function FirmProfileForm({
     const values = getValues();
     setNotes(
       Object.fromEntries(
-        FIRM_FIELDS.filter((f) => isDirty(f, values[f], profileRef.current)).map((f) => [f, "maintenance" as Note]),
+        FIRM_FIELDS.filter((f) => isDirty(f, values[f], profileRef.current)).map((f) => [
+          f,
+          "maintenance" as FieldNote,
+        ]),
       ),
     );
     setFeedback({});

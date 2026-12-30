@@ -17,6 +17,14 @@ export interface ColumnDef<T> {
   sortable?: boolean;
   /** Included in the client quick search. */
   searchValue?: (row: T) => string;
+  /**
+   * For a cell that shows a summary (« Benali Conseil, +2 »): everything it stands for, one entry per line. It is what
+   * the cell's tooltip shows (hover and row focus, truncated or not) and what a screen reader reads. `null`: the cell
+   * says it all. Such a cell holds text only.
+   */
+  fullText?: (row: T) => readonly string[] | null;
+  /** The column is not shown while the table is narrower than this, in rem. It stays declared, so its sort is kept. */
+  hideBelow?: number;
   /** CSS grid track, e.g. `minmax(12rem, 2fr)`; default `minmax(8rem, 1fr)`. */
   width?: string;
   align?: "start" | "end";
@@ -77,7 +85,14 @@ export interface DataTableProps<T> {
   empty?: ReactNode;
   label: MessageKey;
   searchPlaceholder?: MessageKey;
-  itemNoun?: { one: MessageKey; other: MessageKey };
+  /** `gender` agrees the archived badge and its spoken prefix with the noun; default masculine. */
+  itemNoun?: { one: MessageKey; other: MessageKey; gender?: "masculine" | "feminine" };
+  /**
+   * The number of records before search and filters, under the archived switch. Client mode counts them itself. With
+   * `archivedCount`, it tells an empty list from one whose records are all archived.
+   */
   totalCount?: number;
+  /** The number of archived records; client mode counts them itself. */
+  archivedCount?: number;
   errorDetail?: string;
 }

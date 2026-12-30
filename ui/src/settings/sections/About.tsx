@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId } from "react";
 import type { FileVaultStatus } from "@/bindings";
 import { FILEVAULT_LOOK, withPath } from "@/components/ui-kit/fileVault";
+import { SettingGroup } from "@/components/ui-kit/SettingGroup";
 import { t } from "@/i18n";
 import { ICON } from "@/lib/controlClasses";
 import { commands, unwrap } from "@/lib/ipc";
@@ -9,7 +10,7 @@ import { cn } from "@/lib/utils";
 import iconDark from "../../../../brand/icon/preview/harvey-icon-dark-1024.png";
 import iconLight from "../../../../brand/icon/preview/harvey-icon-default-1024.png";
 import { showsErrorBlock, useReportMaintenanceRead } from "../loading";
-import { ROW_BASE, SettingGroup } from "../SettingGroup";
+import { ROW_BASE } from "../rowClasses";
 
 /** The `settings_about` result, read once per visit. */
 const aboutQueryKey = ["settings-about"] as const;

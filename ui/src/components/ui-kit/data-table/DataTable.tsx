@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { usePageFilter } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
 import { type MessageKey, t, tn } from "@/i18n";
+import { formatInteger } from "@/lib/format";
 import { SECONDARY_BUTTON } from "../buttons";
 import { BulkActionBar } from "./BulkActionBar";
 import { FilterChips, FilterPopover } from "./filters";
@@ -74,6 +75,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     searchPlaceholder = "table.search.placeholder",
     itemNoun,
     totalCount,
+    archivedCount,
     errorDetail,
   } = props;
   const model = useDataTableModel(props);
@@ -113,8 +115,14 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const count = !ready
     ? ""
     : filtered && total !== undefined
-      ? t("table.count.filtered", { count: shown, total, noun: nounFor(total) })
-      : t("table.count", { count: shown, noun: nounFor(shown) });
+      ? t("table.count.filtered", { count: formatInteger(shown), total: formatInteger(total), noun: nounFor(total) })
+      : t("table.count", { count: formatInteger(shown), noun: nounFor(shown) });
+  // Unknown (server mode, not read yet) is not zero: the list is then neither empty nor only archived.
+  const archived = useMemo(() => {
+    if (!isArchived) return 0;
+    return archivedCount ?? (mode === "client" ? rows.filter(isArchived).length : undefined);
+  }, [archivedCount, mode, rows, isArchived]);
+  const noneShown = shown === 0 && !filtered && (totalCount ?? 0) === 0;
 
   useEffect(() => {
     if (countTick === 0) return;
@@ -182,17 +190,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const isSortable = (column: ColumnDef<T>) =>
     column.sortValue !== undefined || (mode === "server" && column.sortable === true);
 
-  // Server mode with archived rows hidden: an empty page may still have archived records, so the switch stays.
-  const archivedMayHide = mode === "server" && isArchived !== undefined && !query.showArchived;
-  if (
-    ready &&
-    sortReady &&
-    rows.length === 0 &&
-    !searchActive &&
-    !filtersActive &&
-    !archivedMayHide &&
-    empty !== undefined
-  ) {
+  if (ready && sortReady && noneShown && rows.length === 0 && archived === 0 && empty !== undefined) {
     return <div className="flex min-h-0 flex-1 flex-col">{empty}</div>;
   }
 
@@ -225,7 +223,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
           }}
         />
       );
-    } else if (mode === "client" && isArchived && !query.showArchived && rows.length > 0) {
+    } else if (noneShown && !query.showArchived && (archived ?? 0) > 0) {
       body = (
         <CompactBlock
           title={t("table.empty.archived.title")}
@@ -316,6 +314,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
         rows={visibleRows}
         getRowId={getRowId}
         isArchived={isArchived}
+        feminine={itemNoun?.gender === "feminine"}
         onOpenRow={onOpenRow}
         selectable={selectable}
         selection={selection}

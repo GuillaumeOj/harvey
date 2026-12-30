@@ -29,6 +29,9 @@ interface TableToolbarProps {
   disabled: boolean;
 }
 
+/** The longest search the server accepts. */
+const SEARCH_MAX_LENGTH = 200;
+
 /** Search field · Filtrer · Afficher les archivés · result count (kit-ux.md §1.1). */
 export function TableToolbar({
   searchRef,
@@ -74,10 +77,10 @@ export function TableToolbar({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="@container flex flex-wrap items-center gap-2">
       <div
         className={cn(
-          "flex h-(--coque-controle) w-(--kit-recherche-largeur) min-w-64 max-w-96 items-center gap-2 rounded-(--rayon-petit) border border-input bg-card pr-1.5 pl-2.5 focus-within:outline-2 focus-within:outline-ring focus-within:outline-solid",
+          "flex h-(--coque-controle) w-[26rem] min-w-64 max-w-full @max-[55rem]:w-[24.5rem] @max-[40rem]:w-full items-center gap-2 rounded-(--rayon-petit) border border-input bg-card pr-1.5 pl-2.5 focus-within:outline-2 focus-within:outline-ring focus-within:outline-solid",
           inert && "opacity-50",
         )}
       >
@@ -85,6 +88,7 @@ export function TableToolbar({
         <input
           ref={searchRef}
           type="text"
+          maxLength={SEARCH_MAX_LENGTH}
           value={text}
           aria-label={t("table.search.label")}
           aria-disabled={inert || undefined}

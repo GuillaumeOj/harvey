@@ -925,3 +925,111 @@ describe("DataTable: focus is never dropped (review fixes)", () => {
     expect(screen.getByRole("group", { name: nb("Temps : depuis le 01/12/2026") })).toBeInTheDocument();
   });
 });
+
+const ARCHIVED = (c: Client) => !!c.archived;
+const FEMININE = { one: "nav.personnes", other: "nav.personnes", gender: "feminine" } as const;
+
+describe("DataTable: noun gender, summaries, narrow tables and counts", () => {
+  it("agrees the archived badge and its hidden prefix with a feminine noun", async () => {
+    const { user } = renderTable({ isArchived: ARCHIVED, itemNoun: FEMININE });
+    await waitRows();
+    await user.click(screen.getByRole("switch", { name: "Afficher les archivés" }));
+    const row = bodyRows().find((r) => r.textContent?.includes("Zoé")) as HTMLElement;
+    expect(within(row).getAllByRole("gridcell")[0]).toHaveTextContent("Archivée : Zoé Ancienne");
+    expect(within(row).getByText("Archivée")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  const summary: ColumnDef<Client> = {
+    id: "companies",
+    header: "nav.societes",
+    cell: (c) => `${c.name} SA, +1`,
+    fullText: (c) => (c.id === "2" ? null : [`${c.name} SA`, `${c.name} SCI`]),
+  };
+
+  it("reads every name of a summary cell and lists them one per line on hover, truncated or not", async () => {
+    const { user } = renderTable({ columns: [...COLUMNS, summary] });
+    await waitRows();
+    const first = bodyRows()[0] as HTMLElement;
+    const cell = within(first).getAllByRole("gridcell")[3] as HTMLElement;
+    const shown = within(cell).getByText("Cabinet Delmas SA, +1");
+    expect(shown).toHaveAttribute("aria-hidden", "true");
+    expect(within(cell).getByText("Cabinet Delmas SA, Cabinet Delmas SCI")).toHaveClass("sr-only");
+    await user.hover(shown);
+    const tooltip = await screen.findByRole("tooltip", {}, { timeout: 1500 });
+    expect([...tooltip.children].map((line) => line.textContent)).toEqual(["Cabinet Delmas SA", "Cabinet Delmas SCI"]);
+    // A cell that says it all stays readable and has no tooltip of its own.
+    const second = within(bodyRows()[1] as HTMLElement).getByText("Amélie Fournier SA, +1");
+    expect(second).not.toHaveAttribute("aria-hidden");
+  });
+
+  it("lists them on row focus too, and in one line beside another truncated cell", async () => {
+    renderTable({ columns: [...COLUMNS, summary] });
+    await waitRows();
+    act(() => (bodyRows()[0] as HTMLElement).focus());
+    let tooltip = await screen.findByRole("tooltip", {}, { timeout: 1500 });
+    expect(tooltip.children).toHaveLength(2);
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.textContent === "societes" ? 500 : 0;
+    });
+    act(() => (bodyRows()[1] as HTMLElement).focus());
+    act(() => (bodyRows()[0] as HTMLElement).focus());
+    tooltip = await screen.findByText("Sociétés : Cabinet Delmas SA, Cabinet Delmas SCI", {}, { timeout: 1500 });
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Dossiers : societes");
+  });
+
+  it.each([
+    [799, false],
+    [800, true],
+  ])("at %i px wide, a column that needs 50 rem shows: %s", async (width, visible) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("role") === "grid" ? width : 0;
+    });
+    const columns = COLUMNS.map((c) => (c.id === "created" ? { ...c, hideBelow: 50 } : c));
+    renderTable({ columns, defaultSort: { column: "created", direction: "asc" } });
+    await waitRows();
+    expect(screen.queryByRole("columnheader", { name: "Agenda" }) !== null).toBe(visible);
+    expect(grid()).toHaveAttribute("aria-colcount", visible ? "3" : "2");
+    // Sorted by the dropped column all the same.
+    expect(names()[0]).toBe("Zoé Ancienne");
+  });
+
+  it("groups the digits of the count and limits the search to 200 characters", async () => {
+    const rows = Array.from({ length: 3000 }, (_, i) => ({ ...(CLIENTS[0] as Client), id: String(i) }));
+    renderTable({ rows });
+    await waitRows();
+    expect(screen.getByText(/^3\s000 résultats$/)).toBeInTheDocument();
+    expect(search()).toHaveAttribute("maxlength", "200");
+  });
+});
+
+describe("DataTable: empty and only archived, from the counts", () => {
+  const server = (counts: { totalCount?: number; archivedCount?: number }, showArchived = false) =>
+    renderTable({
+      mode: "server",
+      rows: [],
+      isArchived: ARCHIVED,
+      query: { sort: null, filters: {}, search: "", showArchived },
+      onQueryChange: () => {},
+      empty: <p>Aucun client</p>,
+      ...counts,
+    });
+
+  it("no record at all: the empty state", async () => {
+    server({ totalCount: 0, archivedCount: 0 });
+    expect(await screen.findByText("Aucun client")).toBeInTheDocument();
+    expect(screen.queryByRole("grid")).toBeNull();
+  });
+
+  it("only archived records, switch off: says so and offers to show them", async () => {
+    server({ totalCount: 0, archivedCount: 4 });
+    expect(await screen.findByText("Aucun élément actif")).toBeInTheDocument();
+    expect(screen.queryByText("Aucun client")).toBeNull();
+    expect(screen.getByRole("button", { name: "Afficher les archivés" })).toBeInTheDocument();
+  });
+
+  it("counts not read yet: neither", async () => {
+    server({ totalCount: 0 });
+    expect(await screen.findByText("Aucun élément")).toBeInTheDocument();
+    expect(screen.queryByText("Aucun client")).toBeNull();
+  });
+});

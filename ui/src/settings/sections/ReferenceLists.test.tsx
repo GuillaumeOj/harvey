@@ -3,10 +3,11 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RefList, RefValue_Serialize as RefValue } from "@/bindings";
+import { AnnounceContext } from "@/components/ui-kit/announce";
 import { events } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { mockRefBackend, seedLists } from "@/test/reference";
-import { AnnounceContext, MaintenanceContext } from "../context";
+import { MaintenanceContext } from "../context";
 import { renderSettings } from "../testing";
 import { ReferenceLists, resetSessionList } from "./ReferenceLists";
 

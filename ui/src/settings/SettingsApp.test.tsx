@@ -25,7 +25,8 @@ beforeEach(() => {
   mockIPC(
     (cmd, args) => {
       calls.push(cmd);
-      if (cmd === "settings_get") return { "ui.settings_section": section };
+      if (cmd === "settings_get")
+        return { "ui.settings_section": section, "contacts.person_identity_fields_enabled": false };
       if (cmd === "settings_update") {
         writes.push(args);
         section = (args as { value: string }).value;
@@ -92,7 +93,8 @@ describe("SettingsApp: navigation", () => {
   it("keeps the section the user picked when saving it fails", async () => {
     mockIPC(
       (cmd) => {
-        if (cmd === "settings_get") return { "ui.settings_section": "general" };
+        if (cmd === "settings_get")
+          return { "ui.settings_section": "general", "contacts.person_identity_fields_enabled": false };
         if (cmd === "settings_update") throw { kind: "storage" };
         if (cmd === "maintenance_status") return { active: false };
       },

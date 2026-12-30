@@ -1,13 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { commands, type LoginItemStatus } from "@/bindings";
+import { useAnnounce } from "@/components/ui-kit/announce";
+import { useSavedFeedback } from "@/components/ui-kit/SavedFeedback";
 import { t } from "@/i18n";
 import { formatAppError } from "@/lib/errors";
 import { type IpcError, unwrap } from "@/lib/ipc";
 import { useWindowReturn } from "@/lib/query/useWindowReturn";
-import { useAnnounce } from "../context";
 import { showsErrorBlock } from "../loading";
-import { useSavedFeedback } from "../SavedFeedback";
 
 export const LOGIN_ITEM_KEY = ["login_item_status"] as const;
 /** A change quicker than this shows nothing (ux §2.1). */

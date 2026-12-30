@@ -4,12 +4,12 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { PRIMARY_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
 import { RadioOptions } from "@/components/ui-kit/form/RadioGroupField";
+import { SettingGroup } from "@/components/ui-kit/SettingGroup";
 import { t } from "@/i18n";
 import { ICON_SLOT } from "@/lib/controlClasses";
 import type { ExportFormat } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { useMaintenanceContext } from "../context";
-import { SettingGroup } from "../SettingGroup";
 import { useExport } from "./ExportProvider";
 import { ResultArea } from "./ResultArea";
 

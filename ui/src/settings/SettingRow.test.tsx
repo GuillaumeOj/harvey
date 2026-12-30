@@ -2,9 +2,10 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AnnounceContext } from "@/components/ui-kit/announce";
+import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@/components/ui-kit/SavedFeedback";
 import { IpcError } from "@/lib/ipc";
-import { AnnounceContext, MaintenanceContext } from "./context";
-import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "./SavedFeedback";
+import { MaintenanceContext } from "./context";
 import { DEBOUNCE_MS, SettingRow, writeErrorMessage } from "./SettingRow";
 import { renderSettings } from "./testing";
 

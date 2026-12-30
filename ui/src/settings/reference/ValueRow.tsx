@@ -1,6 +1,6 @@
 // biome-ignore-all lint/a11y/useSemanticElements: an ARIA grid of divs, not a <table>: rows are flex boxes that a pick-up reorders visually (ux §7.1).
 // biome-ignore-all lint/a11y/useFocusableInteractive: the grid has one tab stop (roving tabIndex); cells hold the controls.
-import { CheckIcon, EllipsisIcon, GripVerticalIcon, InfoIcon, LockIcon, StarIcon, Trash2Icon } from "lucide-react";
+import { CheckIcon, EllipsisIcon, InfoIcon, LockIcon, StarIcon, Trash2Icon } from "lucide-react";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { useId, useState } from "react";
 import type { RefColor, RefList, RefValue_Serialize as RefValue } from "@/bindings";
@@ -14,8 +14,9 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
+import { RowHandle } from "@/components/ui-kit/RowHandle";
 import { t } from "@/i18n";
-import { FOCUS_RING } from "@/lib/controlClasses";
+import { FOCUS_RING, ROW_ICON_BUTTON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import { ColorPicker, colorButtonName } from "./ColorPicker";
 import { FieldError } from "./FieldError";
@@ -62,7 +63,7 @@ export const CELL_CLASS: Record<Cell, string> = {
   menu: "w-8 shrink-0",
 };
 
-const ICON_CELL = `inline-flex size-7 shrink-0 items-center justify-center rounded-(--rayon-petit) text-muted-foreground hover:bg-surface-separateur hover:text-foreground aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground ${FOCUS_RING}`;
+const ICON_CELL = `${ROW_ICON_BUTTON} ${FOCUS_RING}`;
 
 export type Saved = "shown" | "fading";
 
@@ -238,25 +239,17 @@ export function ValueRow({
         )}
       >
         <div role="gridcell" className={CELL_CLASS.handle}>
-          <button
-            type="button"
+          <RowHandle
             {...cellProps("handle")}
+            picked={picked}
             aria-label={t("ref.handle.label", { label })}
-            aria-pressed={picked}
             aria-disabled={maintenance || undefined}
             aria-describedby={maintenance ? ids.maintenance : undefined}
             onKeyDown={(event) => actions.handleKeyDown(value, event)}
             onPointerDown={(event) => actions.handlePointerDown(value, event)}
             onBlur={() => actions.handleBlur(value)}
-            className={cn(
-              ICON_CELL,
-              "-my-0.5 touch-none group-hover:text-foreground",
-              maintenance ? "" : "cursor-grab active:cursor-grabbing",
-              picked && "bg-surface-bordure text-foreground",
-            )}
-          >
-            <GripVerticalIcon className="size-[1rem]" strokeWidth={1.5} aria-hidden="true" />
-          </button>
+            className="-my-0.5"
+          />
           <Hidden id={ids.maintenance} text={maintenanceWhy} />
         </div>
 

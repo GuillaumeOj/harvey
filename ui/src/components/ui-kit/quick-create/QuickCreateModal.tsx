@@ -1,5 +1,5 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { CircleAlert, LoaderCircle, XIcon } from "lucide-react";
+import { LoaderCircle, XIcon } from "lucide-react";
 import {
   type FocusEvent,
   type ReactNode,
@@ -22,6 +22,7 @@ import { formatAppError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "../buttons";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { FormBanner } from "../FormBanner";
 import { Form } from "../form/Form";
 import { mapAppErrorToForm } from "../form/mapAppErrorToForm";
 import { QuickCreateReturnTo } from "./host";
@@ -29,12 +30,17 @@ import { QuickCreateReturnTo } from "./host";
 export interface QuickCreateModalProps<V extends FieldValues> {
   title: MessageKey;
   form: UseFormReturn<V>;
-  /** A rejection goes to `mapAppErrorToForm`; when it maps to no field, the server-error banner shows it. */
-  onSubmit: (values: V) => Promise<void>;
+  /**
+   * A rejection goes to `mapAppErrorToForm`; when it maps to no field, the server-error banner shows it. It may resolve
+   * to a function that moves the focus once the modal has closed; without one, focus returns to the opener.
+   */
+  onSubmit: (values: V) => Promise<undefined | (() => void)> | Promise<void>;
   onOpenChange: (open: boolean) => void;
   open: boolean;
-  /** Default « Créer ». */
-  submitLabel?: MessageKey;
+  /** The submit button's verb, while idle and while submitting. Default « Créer », « Création… ». */
+  submitVerb?: { label: MessageKey; busy: MessageKey };
+  /** The submit button is `aria-disabled` and submitting does nothing. */
+  submitDisabled?: boolean;
   /** The fields. */
   children: ReactNode;
 }
@@ -57,7 +63,8 @@ export function QuickCreateModal<V extends FieldValues>({
   onSubmit,
   onOpenChange,
   open,
-  submitLabel = "quick_create.submit",
+  submitVerb = { label: "quick_create.submit", busy: "quick_create.submitting" },
+  submitDisabled = false,
   children,
 }: QuickCreateModalProps<V>) {
   useModalOpen(open);
@@ -76,6 +83,8 @@ export function QuickCreateModal<V extends FieldValues>({
   // names it (the « + » button when opened from its menu); a modal used on its own takes what had focus.
   const hostReturnTo = useContext(QuickCreateReturnTo);
   const returnTo = useRef<HTMLElement | null>(null);
+  /** What the last successful submit wants focused instead. */
+  const focusAfter = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     if (open) returnTo.current = hostReturnTo ?? currentFocus();
   }, [open, hostReturnTo]);
@@ -85,6 +94,7 @@ export function QuickCreateModal<V extends FieldValues>({
     if (open) {
       setBanner(null);
       setDiscard(false);
+      focusAfter.current = null;
     }
   }, [open]);
 
@@ -101,12 +111,12 @@ export function QuickCreateModal<V extends FieldValues>({
   }, [submitting]);
 
   const submit = async (values: V) => {
-    if (busy.current) return;
+    if (busy.current || submitDisabled) return;
     busy.current = true;
     setSubmitting(true);
     setBanner(null);
     try {
-      await onSubmit(values);
+      focusAfter.current = (await onSubmit(values)) || null;
       onOpenChange(false);
     } catch (error) {
       if (!mapAppErrorToForm(error, form)) {
@@ -151,6 +161,12 @@ export function QuickCreateModal<V extends FieldValues>({
             if (event.type === "dismissableLayer.pointerDownOutside") requestClose();
           }}
           onCloseAutoFocus={(event) => {
+            const focus = focusAfter.current;
+            if (focus) {
+              event.preventDefault();
+              focus();
+              return;
+            }
             if (!returnTo.current?.isConnected) return;
             event.preventDefault();
             returnTo.current.focus();
@@ -179,19 +195,14 @@ export function QuickCreateModal<V extends FieldValues>({
               ref={bodyRef}
               className={cn("flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pt-2 pb-6", submitting && "opacity-60")}
             >
-              {banner !== null && (
-                <div role="alert" className="flex items-start gap-2 rounded-(--rayon-petit) bg-statut-erreur-fond p-3">
-                  <CircleAlert className={cn(ICON, "mt-0.5 text-destructive")} aria-hidden="true" />
-                  <p className="corps text-foreground">{banner}</p>
-                </div>
-              )}
+              {banner !== null && <FormBanner message={banner} />}
               {children}
             </div>
             <div className="flex items-center gap-2 border-surface-separateur border-t px-6 py-4">
               <div aria-hidden="true" className="corps flex flex-1 items-center gap-4 text-muted-foreground">
                 <span className="flex items-center gap-1">
                   <Keycap>{multiline ? "⌘↩" : "↩"}</Keycap>
-                  {t("quick_create.hint.submit")}
+                  {t(submitVerb.label)}
                 </span>
                 <span className="flex items-center gap-1">
                   <Keycap>{t("quick_create.hint.escape_key")}</Keycap>
@@ -212,11 +223,12 @@ export function QuickCreateModal<V extends FieldValues>({
                 type="submit"
                 className={PRIMARY_BUTTON}
                 aria-busy={submitting || undefined}
+                aria-disabled={submitDisabled || undefined}
                 aria-keyshortcuts="Meta+Enter"
                 onClick={(event) => busy.current && event.preventDefault()}
               >
                 {submitting && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-                {submitting ? t("quick_create.submitting") : t(submitLabel)}
+                {t(submitting ? submitVerb.busy : submitVerb.label)}
               </Button>
             </div>
           </Form>

@@ -60,6 +60,8 @@ interface TableGridProps<T> {
   rows: readonly T[];
   getRowId: (row: T) => string;
   isArchived?: ((row: T) => boolean) | undefined;
+  /** The archived badge and prefix agree with a feminine noun. */
+  feminine?: boolean;
   onOpenRow?: ((row: T) => void) | undefined;
   selectable: boolean;
   selection: ReadonlySet<string>;
@@ -79,10 +81,11 @@ interface TableGridProps<T> {
  */
 export function TableGrid<T>({
   label,
-  columns,
+  columns: declared,
   rows,
   getRowId,
   isArchived,
+  feminine = false,
   onOpenRow,
   selectable,
   selection,
@@ -99,6 +102,24 @@ export function TableGrid<T>({
   const [fontPx] = useState(rootFontPx);
   const rowPx = ROW_REM * fontPx;
   const headerPx = HEADER_REM * fontPx;
+
+  // Columns drop by the width of the table, not of the window, so that a larger text behaves the same.
+  const [width, setWidth] = useState(0);
+  const narrowable = declared.some((column) => column.hideBelow !== undefined);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !narrowable) return;
+    const measure = () => setWidth(el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [narrowable]);
+  const columns = useMemo(
+    // A width of 0 is not laid out yet: every column shows.
+    () => declared.filter((c) => width === 0 || c.hideBelow === undefined || width >= c.hideBelow * fontPx),
+    [declared, width, fontPx],
+  );
 
   const ids = useMemo(() => rows.map(getRowId), [rows, getRowId]);
   const indexOf = useMemo(() => new Map(ids.map((id, index) => [id, index])), [ids]);
@@ -205,6 +226,12 @@ export function TableGrid<T>({
   useEffect(() => () => clearTimeout(tooltipTimer.current), []);
 
   const overflowing = (el: HTMLElement) => el.scrollWidth > el.clientWidth;
+  /** What the cell stands for when it shows a summary of it. */
+  const fullText = (cell: HTMLElement) => {
+    const row = rows[Number(cell.closest<HTMLElement>("[data-row-index]")?.dataset.rowIndex)];
+    const column = columns.find((c) => c.id === cell.dataset.columnId);
+    return row === undefined ? null : (column?.fullText?.(row) ?? null);
+  };
   const showUnder = (el: HTMLElement, lines: string[]) => {
     const rect = el.getBoundingClientRect();
     setTooltip({ lines, left: rect.left, top: rect.bottom + 4 });
@@ -217,26 +244,29 @@ export function TableGrid<T>({
     hoveredCell.current = cell;
     if (!cell) return;
     tooltipTimer.current = setTimeout(() => {
-      if (overflowing(cell)) showUnder(cell, [cell.textContent ?? ""]);
+      const lines = fullText(cell) ?? (overflowing(cell) ? [cell.textContent ?? ""] : null);
+      if (lines) showUnder(cell, [...lines]);
     }, CELL_TOOLTIP_HOVER_MS);
   };
 
   const onRowFocus = (row: HTMLElement) => {
     hideTooltip();
     tooltipTimer.current = setTimeout(() => {
-      const cut = [...row.querySelectorAll<HTMLElement>("[data-cell-text]")].filter(overflowing);
+      const cut = [...row.querySelectorAll<HTMLElement>("[data-cell-text]")]
+        .map((cell) => ({ cell, full: fullText(cell) }))
+        .filter(({ cell, full }) => full !== null || overflowing(cell));
       const first = cut[0];
       if (!first || document.activeElement !== row) return;
       const lines =
         cut.length === 1
-          ? [first.textContent ?? ""]
-          : cut.slice(0, TOOLTIP_MAX_LINES).map((cell) =>
+          ? [...(first.full ?? [first.cell.textContent ?? ""])]
+          : cut.slice(0, TOOLTIP_MAX_LINES).map(({ cell, full }) =>
               t("table.tooltip.column_line", {
                 column: cell.dataset.columnLabel ?? "",
-                text: cell.textContent ?? "",
+                text: full?.join(", ") ?? cell.textContent ?? "",
               }),
             );
-      showUnder(first, lines);
+      showUnder(first.cell, lines);
     }, CELL_TOOLTIP_FOCUS_MS);
   };
 
@@ -558,37 +588,47 @@ export function TableGrid<T>({
                       />
                     </div>
                   )}
-                  {columns.map((column, col) => (
-                    <div
-                      key={column.id}
-                      role="gridcell"
-                      data-cell
-                      className={cn(
-                        "flex min-w-0 items-center gap-2 px-3",
-                        col === 0 ? "corps-fort" : "corps",
-                        column.align === "end" && "justify-end text-right",
-                        (column.align === "end" || column.tabular) && "tabular-nums",
-                      )}
-                    >
-                      {col === 0 && archived && <span className="sr-only">{`${t("table.archived.sr_prefix")} `}</span>}
-                      <span
-                        id={col === 0 ? firstCellId : undefined}
-                        data-cell-text
-                        data-column-label={headerLabels[col]}
-                        className="min-w-0 truncate"
+                  {columns.map((column, col) => {
+                    const full = column.fullText?.(record);
+                    return (
+                      <div
+                        key={column.id}
+                        role="gridcell"
+                        data-cell
+                        className={cn(
+                          "flex min-w-0 items-center gap-2 px-3",
+                          col === 0 ? "corps-fort" : "corps",
+                          column.align === "end" && "justify-end text-right",
+                          (column.align === "end" || column.tabular) && "tabular-nums",
+                        )}
                       >
-                        {column.cell(record)}
-                      </span>
-                      {col === 0 && archived && (
+                        {col === 0 && archived && (
+                          <span className="sr-only">
+                            {`${t(feminine ? "table.archived.sr_prefix.feminine" : "table.archived.sr_prefix")} `}
+                          </span>
+                        )}
                         <span
-                          aria-hidden="true"
-                          className="inline-flex h-5 shrink-0 items-center rounded-full border border-input etiquette px-1.5 text-muted-foreground"
+                          id={col === 0 ? firstCellId : undefined}
+                          data-cell-text
+                          data-column-id={column.id}
+                          data-column-label={headerLabels[col]}
+                          aria-hidden={full ? true : undefined}
+                          className="min-w-0 truncate"
                         >
-                          {t("table.archived.badge")}
+                          {column.cell(record)}
                         </span>
-                      )}
-                    </div>
-                  ))}
+                        {full && <span className="sr-only">{full.join(", ")}</span>}
+                        {col === 0 && archived && (
+                          <span
+                            aria-hidden="true"
+                            className="inline-flex h-5 shrink-0 items-center rounded-full border border-input etiquette px-1.5 text-muted-foreground"
+                          >
+                            {t(feminine ? "table.archived.badge.feminine" : "table.archived.badge")}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })}
@@ -603,8 +643,9 @@ export function TableGrid<T>({
             className="corps-fort pointer-events-none fixed z-50 flex min-h-7 max-w-120 flex-col justify-center rounded-(--rayon-petit) bg-foreground px-2 py-1 text-background shadow-flottant"
             style={{ left: tooltip.left, top: tooltip.top }}
           >
-            {tooltip.lines.map((line) => (
-              <span key={line}>{line}</span>
+            {tooltip.lines.map((line, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: two homonyms are two lines, in a fixed list.
+              <span key={index}>{line}</span>
             ))}
           </div>,
           document.body,
