@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-affiliation-delete"
+description = "Enables the affiliation_delete command without any pre-configured scope."
+commands.allow = ["affiliation_delete"]
+
+[[permission]]
+identifier = "deny-affiliation-delete"
+description = "Denies the affiliation_delete command without any pre-configured scope."
+commands.deny = ["affiliation_delete"]
