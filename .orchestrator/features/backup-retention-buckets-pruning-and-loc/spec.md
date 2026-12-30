@@ -34,6 +34,8 @@ only change under `ui/` is the generated `bindings.ts`.
    - it is the newest verified backup of its **local day**, and that day is today or one of the `daily_days` before;
    - it is the newest verified backup of its **local month**, and that month is this one or one of the `monthly_months`
      before.
+   A backup made while the live database was damaged (`live_db: failed` in the log) may lack data. It never takes the
+   place of a sound one: each day and each month keeps its newest sound backup **and** its newest doubtful one.
 3. Equal dates: the greater name is the newer. Days and months use the Mac's current time zone.
 4. Settings, `Shared` and `Ui`, whole numbers. Out of range → `Validation { <key>, settings.invalid_value }`.
 
@@ -43,6 +45,10 @@ only change under `ui/` is the generated `bindings.ts`.
    | `backup.retention.daily_days` | 30 | 1 to 3 650 |
    | `backup.retention.monthly_months` | 12 | 1 to 120 |
 
+   A restore keeps the three values of the live database: with the older ones of the restored database, the next backup
+   could delete history that the user chose to keep. If the live values cannot be read, the restore goes on with the
+   restored ones.
+
    The registry allows `domain.name` keys only. The implementer extends its key rule to a third part rather than
    renaming the keys of the issue.
 
@@ -51,8 +57,8 @@ only change under `ui/` is the generated `bindings.ts`.
 5. Pruning is the last step of an attempt that ended `ok`, before `backup_finished` and still under the one-at-a-time
    slot. There is no other caller, so it can never follow a failed or a skipped attempt.
 6. It is skipped, and nothing is deleted, when: this attempt found the **live database damaged**; the three settings
-   cannot be read (no guess before a deletion); the folder does not answer; or a new listing does not show the backup just
-   written, verified.
+   cannot be read (no guess before a deletion); the folder does not answer; a new listing does not show the backup just
+   written, verified; or a restore is preparing a backup, which may be one of the old ones.
 7. `Destination::delete` runs in one coordinated write of the folder. For each file it checks again: exact Harvey name,
    regular file (no link), same size. Then it deletes. It never downloads an evicted iCloud file. One failure does not
    stop the others; the next backup tries again.
@@ -105,13 +111,18 @@ only change under `ui/` is the generated `bindings.ts`.
 - A Mac clock wrongly set years ahead during a backup makes the older backups look expired. The newest is kept, and so are
   the local copies.
 - Each start whose migration fails adds one pre-migration copy.
+- A pruning on a slow folder holds the slot. A quit at that moment may run out of its 8 s before its own backup: the last
+  edits are then missing from the folder until the next backup, not from this Mac.
+- A restore that starts once the deletion has begun may find its file gone (`not_found`). Nothing has changed yet, and the
+  user picks another backup.
 - If a volume stops answering during the pruning, `in_progress` stays true, as during a write (#63).
 
 ## Tests
 
 - **`plan_prune`, proptest**: the newest verified backup of every day and month in range is kept; nothing within
   `all_hours`, in the future or unverified is deleted; an unverified file never takes a verified one's place; `keep` and
-  `delete` split the input; pruning twice deletes nothing more, also as time goes on.
+  `delete` split the input; a doubtful backup never takes a sound one's place; pruning twice deletes nothing more, also as
+  time goes on.
 - **`plan_prune`, tables** with `FakeClock`: both DST changes, 23:59 and 00:00, end of month, February, year change, the
   exact limits, another time zone, policy at 1 / 1 / 1.
 - **Deleting**, temp folder: foreign files, near-miss names, links, folders, partials and resized files untouched; failed
