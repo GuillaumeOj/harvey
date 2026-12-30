@@ -96,7 +96,7 @@ fn only_the_app_enables_restore() {
         // Not even behind one of their own features.
         let every_feature = tree(package, &["--all-features"]);
         assert!(
-            !enables(package, "restore") && !has_feature(&every_feature, "restore"),
+            !has_feature(&every_feature, "restore"),
             "{package} must not be able to enable harvey-db/restore"
         );
     }

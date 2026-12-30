@@ -193,7 +193,7 @@ fn base_options(path: &Path, busy_timeout: Duration) -> SqliteConnectOptions {
         .busy_timeout(busy_timeout)
 }
 
-/// The options that write the marks of the restore copy into the prepared file (`restore::mark_prepared`): a private
+/// The options that write the marks of the restore copy into the prepared file (`restore::copy_into_live`): a private
 /// file nothing else has open. `journal_mode = DELETE` leaves one self-contained file, whatever the migration runner
 /// left behind.
 #[cfg(feature = "restore")]
@@ -207,8 +207,9 @@ pub(crate) fn prepared_options(path: &Path, busy_timeout: Duration) -> SqliteCon
 /// The two connections of the restore copy (`restore::copy_into_live`), the only ones outside sqlx, which has no backup
 /// API: `(prepared, read-only; live, read-write)`. Neither creates a file.
 ///
-/// `synchronous = FULL` on the live one: the copy is on disk when it returns, not at the next checkpoint. Its journal
-/// mode is not set: the file says WAL, and the copy keeps it.
+/// `synchronous = FULL` on the live one: the copy is on disk when it returns, not at the next checkpoint. With
+/// `fullfsync`, because a plain `fsync` on macOS leaves the data in the drive's cache, where a power cut loses it
+/// (no effect elsewhere). Its journal mode is not set: the file says WAL, and the copy keeps it.
 #[cfg(feature = "restore")]
 pub(crate) fn open_for_copy(
     prepared: &Path,
@@ -225,6 +226,7 @@ pub(crate) fn open_for_copy(
     let source = open(prepared, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let target = open(live, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     target.pragma_update(None, "synchronous", "FULL")?;
+    target.pragma_update(None, "fullfsync", "ON")?;
     Ok((source, target))
 }
 
@@ -344,6 +346,22 @@ pub(crate) fn version_status(role: OpenRole, found: u32) -> Result<OpenStatus, D
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "restore")]
+    #[test]
+    fn the_restore_copy_syncs_the_live_file_to_the_drive() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = ["prepared.sqlite", "live.sqlite"].map(|name| tmp.path().join(name));
+        for path in &paths {
+            std::fs::File::create(path).unwrap();
+        }
+        let (_, live) = open_for_copy(&paths[0], &paths[1], Duration::from_millis(50)).unwrap();
+        let pragma = |name| {
+            live.pragma_query_value(None, name, |row| row.get::<_, i64>(0))
+                .unwrap()
+        };
+        assert_eq!((pragma("synchronous"), pragma("fullfsync")), (2, 1));
+    }
 
     #[test]
     fn version_matrix() {

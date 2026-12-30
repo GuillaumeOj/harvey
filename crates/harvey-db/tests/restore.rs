@@ -6,26 +6,20 @@ mod common;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
-use std::sync::Arc;
 use std::time::Duration;
 
 use common::*;
 use harvey_db::migrate::testing;
-use harvey_db::restore::{copy_into_live, mark_prepared};
-use harvey_db::time::{Clock, FakeClock, fixtures};
+use harvey_db::restore::copy_into_live;
 use harvey_db::{
     Db, DbConfig, DbError, Generation, LATEST_SCHEMA_VERSION, MIGRATIONS, MaintenanceGuard,
-    MaintenanceOp, ManagedDb, OpenRole, Recovery, recover,
+    MaintenanceOp, ManagedDb, Recovery, recover,
 };
 use sqlx::{AssertSqlSafe, Executor, SqliteConnection};
 
 const LATEST: u32 = LATEST_SCHEMA_VERSION;
 /// SQLite's own wait, per attempt: short, so the busy tests stay fast.
 const BUSY: Duration = Duration::from_millis(50);
-
-fn clock() -> Arc<dyn Clock> {
-    Arc::new(FakeClock::new(fixtures::DST_START))
-}
 
 /// Adds `n` rows of `change_log` marked `tag`.
 fn changes(tag: &str, n: u32) -> String {
@@ -79,10 +73,9 @@ impl Env {
             .unwrap()
     }
 
-    /// Lock, mark, copy.
+    /// Lock, copy.
     async fn copy(&self) -> (MaintenanceGuard, Result<(), DbError>) {
         let guard = self.acquire(MaintenanceOp::Restore).await;
-        mark_prepared(&guard, &self.prepared(), BUSY).await.unwrap();
         copy_into_live(guard, self.prepared(), BUSY).await
     }
 
@@ -236,14 +229,9 @@ async fn a_reader_open_during_the_copy_keeps_its_snapshot_then_sees_the_new_cont
 #[tokio::test]
 async fn a_client_is_refused_until_finish_then_reconnects() {
     let env = Env::new().await;
-    let client = ManagedDb::open(DbConfig::new(
-        data_dir(env.root()),
-        OpenRole::Client {
-            expected_version: LATEST,
-        },
-    ))
-    .await
-    .unwrap();
+    let client = ManagedDb::open(client_config(env.root(), LATEST))
+        .await
+        .unwrap();
     let (guard, result) = env.copy().await;
     assert_eq!(result, Ok(()));
     assert_eq!(client.check().await.unwrap_err(), DbError::Maintenance);
@@ -263,7 +251,7 @@ async fn a_client_is_refused_until_finish_then_reconnects() {
     assert_eq!(n, 1024);
 }
 
-// ---- Marks ----
+// ---- What the live database keeps ----
 
 #[tokio::test]
 async fn change_log_ids_keep_growing() {
@@ -287,52 +275,34 @@ async fn the_change_log_counter_is_set_when_the_backup_has_none_and_never_lowere
     ] {
         let env = Env::new().await;
         exec(&prepared_root(env.root()), sql).await;
-        let guard = env.acquire(MaintenanceOp::Restore).await;
-        // Marking twice changes nothing more.
-        for _ in 0..2 {
-            mark_prepared(&guard, &env.prepared(), BUSY).await.unwrap();
+        // A second copy changes nothing more.
+        for generation in 5..7 {
+            let (guard, result) = env.copy().await;
+            assert_eq!(result, Ok(()));
+            let mut c = raw_conn(env.root()).await;
+            assert_eq!(count(&mut c, seq).await, expected, "{sql}");
+            assert_eq!(row(env.root()).await, ("restoring".into(), generation));
+            guard.finish().await.unwrap();
         }
-        let mut c = raw_conn(&prepared_root(env.root())).await;
-        assert_eq!(count(&mut c, seq).await, expected, "{sql}");
-        assert_eq!(
-            row(&prepared_root(env.root())).await,
-            ("restoring".into(), 5)
-        );
-        guard.finish().await.unwrap();
     }
-}
-
-#[tokio::test]
-async fn an_unmarked_file_or_a_migration_guard_is_refused() {
-    let env = Env::new().await;
-    let guard = env.acquire(MaintenanceOp::Restore).await;
-    let (guard, result) = copy_into_live(guard, env.prepared(), BUSY).await;
-    assert_eq!(result, Err(DbError::Other("db.copy_not_marked")));
-    mark_prepared(&guard, &env.prepared(), BUSY).await.unwrap();
-    guard.finish().await.unwrap();
-
-    // Marked under an earlier guard: the live counters may have moved since.
-    let guard = env.acquire(MaintenanceOp::Restore).await;
-    let (guard, result) = copy_into_live(guard, env.prepared(), BUSY).await;
-    assert_eq!(result, Err(DbError::Other("db.copy_not_marked")));
-    guard.finish().await.unwrap();
-
-    let guard = env.acquire(MaintenanceOp::Migration).await;
-    let wrong = Err(DbError::Other("db.restore_guard"));
-    assert_eq!(mark_prepared(&guard, &env.prepared(), BUSY).await, wrong);
-    let (guard, result) = copy_into_live(guard, env.prepared(), BUSY).await;
-    assert_eq!(result, wrong);
-    guard.finish().await.unwrap();
-    env.assert_unchanged().await;
 }
 
 // ---- Failures ----
 
 #[tokio::test]
+async fn a_migration_guard_is_refused() {
+    let env = Env::new().await;
+    let guard = env.acquire(MaintenanceOp::Migration).await;
+    let (guard, result) = copy_into_live(guard, env.prepared(), BUSY).await;
+    assert_eq!(result, Err(DbError::Other("db.restore_guard")));
+    guard.finish().await.unwrap();
+    env.assert_unchanged().await;
+}
+
+#[tokio::test]
 async fn a_busy_live_database_ends_in_busy_and_a_later_copy_works() {
     let env = Env::new().await;
     let guard = env.acquire(MaintenanceOp::Restore).await;
-    mark_prepared(&guard, &env.prepared(), BUSY).await.unwrap();
     let mut writer = raw_conn(env.root()).await;
     writer.execute("BEGIN IMMEDIATE").await.unwrap();
     let (guard, result) = copy_into_live(guard, env.prepared(), BUSY).await;
@@ -356,14 +326,11 @@ async fn a_failed_copy_leaves_the_live_database_unchanged_and_leaks_nothing() {
     let env = Env::new().await;
     let guard = env.acquire(MaintenanceOp::Restore).await;
     let missing = env.root().join("Jeanne.sqlite");
-    let mark = mark_prepared(&guard, &missing, BUSY).await.unwrap_err();
     let (guard, result) = copy_into_live(guard, missing.clone(), BUSY).await;
-    let copy = result.unwrap_err();
+    let e = result.unwrap_err();
     assert!(!missing.exists());
-    for e in [mark, copy] {
-        assert!(e.is_storage_unavailable(), "{e:?}");
-        assert_no_leak(&e, &["Jeanne", env.root().to_str().unwrap()]);
-    }
+    assert!(e.is_storage_unavailable(), "{e:?}");
+    assert_no_leak(&e, &["Jeanne", env.root().to_str().unwrap()]);
 
     // SQLite cannot change the page size of a WAL database: refused, not half copied.
     exec(
@@ -371,7 +338,6 @@ async fn a_failed_copy_leaves_the_live_database_unchanged_and_leaks_nothing() {
         "PRAGMA journal_mode = DELETE; PRAGMA page_size = 8192; VACUUM;",
     )
     .await;
-    mark_prepared(&guard, &env.prepared(), BUSY).await.unwrap();
     let (guard, result) = copy_into_live(guard, env.prepared(), BUSY).await;
     assert!(result.unwrap_err().is_storage_unavailable());
 
@@ -383,22 +349,19 @@ async fn a_failed_copy_leaves_the_live_database_unchanged_and_leaks_nothing() {
 async fn dropping_the_copy_future_keeps_the_lock_to_the_end_of_the_copy() {
     let env = Env::new().await;
     let guard = env.acquire(MaintenanceOp::Restore).await;
-    mark_prepared(&guard, &env.prepared(), BUSY).await.unwrap();
-    // Keeps the blocking thread waiting, so the drop comes before the copy.
+    // Keeps the blocking thread waiting: the future is dropped before the copy, long after the thread started.
     let mut writer = raw_conn(env.root()).await;
     writer.execute("BEGIN IMMEDIATE").await.unwrap();
     let copy = copy_into_live(guard, env.prepared(), Duration::from_secs(10));
-    assert!(tokio::time::timeout(BUSY, copy).await.is_err());
+    assert!(
+        tokio::time::timeout(Duration::from_secs(1), copy)
+            .await
+            .is_err()
+    );
     assert!(lock_held(&data_dir(env.root())));
     writer.execute("ROLLBACK").await.unwrap();
-    for _ in 0..1000 {
-        if !lock_held(&data_dir(env.root())) {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
     // Copied, then released as a dropped guard is: idle first.
-    assert!(!lock_held(&data_dir(env.root())));
+    eventually(|| async { !lock_held(&data_dir(env.root())) }).await;
     assert_eq!(row(env.root()).await, ("idle".into(), 6));
     assert_eq!(tags(&mut raw_conn(env.root()).await).await, "backup:3");
 }
@@ -441,7 +404,6 @@ async fn child_copies_and_dies() {
         .await
         .unwrap();
     let prepared = prepared_file(&root);
-    mark_prepared(&guard, &prepared, BUSY).await.unwrap();
     let (_guard, result) = copy_into_live(guard, prepared, BUSY).await;
     std::process::exit(match result {
         Ok(()) => COPIED,

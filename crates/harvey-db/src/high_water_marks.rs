@@ -14,9 +14,9 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
+use std::fs::{self, DirBuilder, File, TryLockError};
 use std::io::ErrorKind;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
@@ -46,13 +46,6 @@ impl fmt::Debug for HighWaterMarks {
     }
 }
 
-/// What the file holds.
-enum Content {
-    Missing,
-    Corrupt,
-    Valid(Document),
-}
-
 /// The top-level object without `marks`, and the marks.
 #[derive(Default)]
 struct Document {
@@ -75,15 +68,12 @@ impl HighWaterMarks {
     /// `DbError::Io` when the file cannot be read or moved aside; `DbError::Busy` when a corrupt file has to be moved
     /// and the lock stays taken.
     pub fn read(&self, now: UtcInstant) -> Result<BTreeMap<String, i64>, DbError> {
-        match self.content()? {
-            Content::Missing => Ok(BTreeMap::new()),
-            Content::Valid(doc) => Ok(doc.marks),
-            Content::Corrupt => {
-                // Looked at again under the lock: another process may have replaced it by a good one meanwhile.
-                let _lock = self.lock()?;
-                Ok(self.load_locked(now)?.marks)
-            }
+        if let Some(doc) = self.content()? {
+            return Ok(doc.marks);
         }
+        // Looked at again under the lock: another process may have replaced it by a good one meanwhile.
+        let _lock = self.lock()?;
+        Ok(self.load_locked(now)?.marks)
     }
 
     /// Raises each mark to its value: the larger of the two stays, so a mark never goes down. A key given twice counts
@@ -112,16 +102,9 @@ impl HighWaterMarks {
         let mut doc = self.load_locked(now)?;
         let mut moved = false;
         for &(key, value) in marks {
-            match doc.marks.get_mut(key) {
-                Some(mark) if *mark >= value => {}
-                Some(mark) => {
-                    *mark = value;
-                    moved = true;
-                }
-                None => {
-                    doc.marks.insert(key.to_owned(), value);
-                    moved = true;
-                }
+            if doc.marks.get(key).is_none_or(|mark| *mark < value) {
+                doc.marks.insert(key.to_owned(), value);
+                moved = true;
             }
         }
         if moved {
@@ -130,43 +113,34 @@ impl HighWaterMarks {
         Ok(doc.marks)
     }
 
-    fn content(&self) -> Result<Content, DbError> {
+    /// `None` when the file is corrupt. A missing one is an empty document.
+    fn content(&self) -> Result<Option<Document>, DbError> {
         match fs::read(self.data_dir.high_water_mark()) {
-            Ok(bytes) => Ok(parse(&bytes).map_or(Content::Corrupt, Content::Valid)),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Content::Missing),
+            Ok(bytes) => Ok(parse(&bytes)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Some(Document::default())),
             Err(e) => Err(e.into()),
         }
     }
 
     /// The caller holds the lock.
     fn load_locked(&self, now: UtcInstant) -> Result<Document, DbError> {
-        match self.content()? {
-            Content::Missing => Ok(Document::default()),
-            Content::Valid(doc) => Ok(doc),
-            Content::Corrupt => {
-                atomic_file::move_aside(&self.data_dir.high_water_mark(), now)?;
-                crate::log("high-water marks file corrupt; moved aside, starting empty");
-                Ok(Document::default())
-            }
+        if let Some(doc) = self.content()? {
+            return Ok(doc);
         }
+        atomic_file::move_aside(&self.data_dir.high_water_mark(), now)?;
+        crate::log("high-water marks file corrupt; moved aside, starting empty");
+        Ok(Document::default())
     }
 
     /// The caller holds the lock.
     fn save_locked(&self, doc: &Document) -> Result<(), DbError> {
         let mut out = doc.rest.clone();
-        if !out
-            .get("version")
-            .and_then(Value::as_u64)
-            .is_some_and(|n| n >= 1)
-        {
-            out.insert("version".to_owned(), VERSION.into());
-        }
         let marks = doc.marks.iter().map(|(k, v)| (k.clone(), (*v).into()));
         out.insert("marks".to_owned(), Value::Object(marks.collect()));
-        let text = format!("{:#}\n", Value::Object(out));
-        Ok(atomic_file::write(
+        Ok(atomic_file::write_document(
             &self.data_dir.high_water_mark(),
-            text.as_bytes(),
+            out,
+            VERSION,
         )?)
     }
 
@@ -177,13 +151,7 @@ impl HighWaterMarks {
             .recursive(true)
             .mode(0o700)
             .create(self.data_dir.dir())?;
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(self.data_dir.high_water_mark_lock())?;
+        let file = atomic_file::open_lock_file(&self.data_dir.high_water_mark_lock())?;
         let deadline = Instant::now() + LOCK_TIMEOUT;
         loop {
             match file.try_lock() {

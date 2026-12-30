@@ -317,17 +317,17 @@ widget may have it open. Only `harvey-app` enables the feature: `tests/migrate_g
 that `rusqlite` is in no other shipped graph. `rusqlite` is there for SQLite's backup API, which sqlx does not have; both
 link the same SQLite library.
 
-Three calls, under one `MaintenanceGuard` of kind `Restore` (another kind is refused with `db.restore_guard`):
+Two calls, under one `MaintenanceGuard` of kind `Restore` (another kind is refused with `db.restore_guard`):
 
-1. `mark_prepared(&guard, prepared, busy_timeout)`, last of all changes to the prepared file. In one transaction it writes
-   the `maintenance` row (`restoring`, the live generation) and raises the `change_log` counter of `sqlite_sequence` to the
-   live one, never lowering it. The file is left in `journal_mode = DELETE`: a single file.
-2. `copy_into_live(guard, prepared, busy_timeout)`: one `step(-1)` of the backup API, so one transaction on the live
-   database. It writes to the database of the directory the guard locks. A file that was not marked under this very guard
-   is refused (`db.copy_not_marked`). It takes the guard and gives it back with the result: the copy runs on a blocking
-   thread, which keeps the lock even if the future is dropped.
-3. `guard.finish()`, on success and on error: generation + 1, row idle, lock released. The guard writes through the `Db` it
-   was acquired on, so that `Db` must still be open.
+1. `copy_into_live(guard, prepared, busy_timeout)`, after every other change to the prepared file.
+   - First, in one transaction on the prepared file, it copies the live `maintenance` row (`restoring`, the live
+     generation) and raises the `change_log` counter of `sqlite_sequence` to the live one, never lowering it. The file is
+     left in `journal_mode = DELETE`: a single file.
+   - Then one `step(-1)` of the backup API, so one transaction on the live database: the one of the guard's `Db`.
+   - It takes the guard and gives it back with the result: the copy runs on a blocking thread, which keeps the lock even if
+     the future is dropped. After an error it can be called again.
+2. `guard.finish()`, on success and on error: generation + 1, row idle, lock released. The guard reads and writes through
+   the `Db` it was acquired on, so that `Db` must still be open for both calls.
 
 What SQLite guarantees, checked in `tests/restore.rs`:
 

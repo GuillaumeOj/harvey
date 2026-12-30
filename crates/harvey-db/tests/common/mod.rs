@@ -2,14 +2,16 @@
 
 pub mod migrations;
 
+use std::future::Future;
 use std::path::Path;
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use harvey_db::id::{Id, SEEDED_USER_ID};
 use harvey_db::migrate::{NoopHooks, run};
 use harvey_db::repos::company::CompanyRow;
 use harvey_db::repos::contact_point::{self as points, ContactPointRow, Owner};
-use harvey_db::time::UtcInstant;
+use harvey_db::time::{Clock, FakeClock, UtcInstant, fixtures};
 use harvey_db::{
     DataDir, Db, DbConfig, DbError, Jitter, LATEST_SCHEMA_VERSION, OpenRole, RetryPolicy,
 };
@@ -235,4 +237,18 @@ pub fn point(owner: Owner, kind: &str, value: &str) -> ContactPointRow {
 pub async fn add_point(c: &mut SqliteConnection, row: ContactPointRow) -> Id {
     points::insert(c, &row).await.unwrap();
     row.id
+}
+
+/// A clock stopped at a fixed instant.
+pub fn clock() -> Arc<dyn Clock> {
+    Arc::new(FakeClock::new(fixtures::DST_START))
+}
+
+/// Polls `check` (no fixed sleep for the result itself) until it holds, for at most 5 s.
+pub async fn eventually<F: Future<Output = bool>>(mut check: impl FnMut() -> F) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !check().await {
+        assert!(Instant::now() < deadline, "condition not met in time");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }

@@ -88,7 +88,7 @@ impl MaintenanceGuard {
                 retry: db.retry.clone(),
                 clock,
             }),
-            data_dir: data_dir.clone(),
+            data_dir: db.data_dir().clone(),
             op,
             generation_before: Generation(0),
         };
@@ -110,17 +110,50 @@ impl MaintenanceGuard {
         self.generation_before
     }
 
-    /// The directory whose lock this guard holds: what `restore` writes to, so it cannot be another database.
+    /// Where the `Db` of this guard is: what `restore` copies to.
     #[must_use]
     pub fn data_dir(&self) -> &DataDir {
         &self.data_dir
     }
 
-    /// The writer pool of the live database and its retry policy, for `restore`.
+    /// The retry policy of the `Db` of this guard.
     #[cfg(feature = "restore")]
-    pub(crate) fn writer(&self) -> (&SqlitePool, &RetryPolicy) {
-        let held = self.held.as_ref().expect("held until finish or drop");
-        (&held.writer, &held.retry)
+    pub(crate) fn retry(&self) -> &RetryPolicy {
+        &self.held().retry
+    }
+
+    /// The writer of the live database, held by this guard.
+    #[cfg(feature = "restore")]
+    pub(crate) fn writer(&self) -> &SqlitePool {
+        &self.held().writer
+    }
+
+    /// Copies the live row, as this guard marked it, over the one of another database: once that database has replaced
+    /// the live one, the row is still held, at the same generation.
+    #[cfg(feature = "restore")]
+    pub(crate) async fn copy_row_to(&self, other: &mut SqliteConnection) -> Result<(), DbError> {
+        let (state, started_at, generation, updated_at): (String, Option<String>, i64, String) =
+            sqlx::query_as(
+                "SELECT state, started_at, generation, updated_at FROM maintenance WHERE id = 1",
+            )
+            .fetch_one(self.writer())
+            .await?;
+        sqlx::query(
+            "INSERT INTO maintenance (id, state, started_at, generation, updated_at) VALUES (1, ?1, ?2, ?3, ?4) \
+             ON CONFLICT (id) DO UPDATE SET state = excluded.state, started_at = excluded.started_at, \
+             generation = excluded.generation, updated_at = excluded.updated_at",
+        )
+        .bind(state)
+        .bind(started_at)
+        .bind(generation)
+        .bind(updated_at)
+        .execute(other)
+        .await?;
+        Ok(())
+    }
+
+    fn held(&self) -> &Held {
+        self.held.as_ref().expect("held until finish or drop")
     }
 
     /// Writes `generation = max(before, current) + 1`, `state = 'idle'`, `started_at = NULL`, `updated_at = now` as an
@@ -133,8 +166,7 @@ impl MaintenanceGuard {
     /// Cancel-safe: `Held` stays in the guard until the write returns, so a `finish` future dropped half-way falls
     /// back to `Drop` (write, then unlock) instead of freeing the lock with the row still non-idle.
     pub async fn finish(mut self) -> Result<Generation, DbError> {
-        let held = self.held.as_ref().expect("held until finish or drop");
-        let written = held.finish_write(self.generation_before).await;
+        let written = self.held().finish_write(self.generation_before).await;
         self.unlock();
         written
     }

@@ -166,7 +166,6 @@ impl From<rusqlite::Error> for DbError {
                 code: e.extended_code,
                 constraint: None,
             },
-            rusqlite::Error::QueryReturnedNoRows => Self::RowNotFound,
             _ => Self::Other("db.rusqlite"),
         }
     }

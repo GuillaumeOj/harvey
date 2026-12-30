@@ -81,17 +81,12 @@ impl LocalSettingsFile {
     /// `DbError::Io` when the directory or the file cannot be written; the previous file is then left intact.
     pub fn save(&self, values: &Map<String, Value>) -> Result<(), DbError> {
         let mut doc = self.read_document().unwrap_or_default();
-        if !doc
-            .get("version")
-            .and_then(Value::as_u64)
-            .is_some_and(|n| n >= 1)
-        {
-            doc.insert("version".to_owned(), LOCAL_SETTINGS_VERSION.into());
-        }
         doc.insert("values".to_owned(), Value::Object(values.clone()));
-        // A `Value` always serializes: `{:#}` is the pretty form.
-        let text = format!("{:#}\n", Value::Object(doc));
-        Ok(atomic_file::write(&self.path, text.as_bytes())?)
+        Ok(atomic_file::write_document(
+            &self.path,
+            doc,
+            LOCAL_SETTINGS_VERSION,
+        )?)
     }
 
     /// The whole top-level object, checked: an object whose `values`, when present, is an object.
