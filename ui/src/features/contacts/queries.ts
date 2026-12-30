@@ -58,13 +58,14 @@ export function usePersonCount(archived: boolean) {
   });
 }
 
-export function useCompanyList(params: CompanyListParams = {}) {
+export function useCompanyList(params: CompanyListParams = {}, { enabled = true }: { enabled?: boolean } = {}) {
   const filter = { ...listParams(params), legal_forms: params.legal_forms ?? [] };
   return useQuery<CompanyRow[], IpcError>({
     queryKey: listKey("company", filter),
     queryFn: ({ signal }) =>
       loadAll((offset) => unwrap(commands.companyList({ ...filter, offset, limit: PAGE_SIZE })), signal),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

@@ -9,6 +9,9 @@ export const COMPANY_FIELDS = ["name", "legal_form", "siren", "siret", "vat_numb
 
 export type CompanyField = (typeof COMPANY_FIELDS)[number];
 
+/** Propositions of the legal-form combobox: names, not catalog strings (ux §6). */
+export const LEGAL_FORMS = ["SARL", "SAS", "SASU", "SA", "SCI", "EURL", "SELARL", "SNC", "Association", "EI"];
+
 /** Checked together by the server, so saved together. */
 const IDENTIFIERS = ["siren", "siret", "vat_number"] as const satisfies readonly CompanyField[];
 

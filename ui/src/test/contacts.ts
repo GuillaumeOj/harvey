@@ -86,12 +86,32 @@ type Entity = "person" | "company";
 /** Runs before a command answers: throw to fail it, return a promise to hold it. */
 type Before = (args: Args) => unknown;
 
+/** The record with what a list row adds to it. */
+function rowOf(record: Person | Company) {
+  const points = record.contact_points;
+  const first = (kind: string) =>
+    (points.find((p) => p.kind === kind && p.is_primary) ?? points.find((p) => p.kind === kind))?.value ?? null;
+  const active = record.affiliations.filter((a) => a.active);
+  const address =
+    points.find((p) => p.kind === "address" && p.label === "Siège social") ?? points.find((p) => p.kind === "address");
+  return {
+    ...record,
+    email: first("email"),
+    phone: first("phone"),
+    city: address?.city ?? null,
+    companies: active.map((a) => a.company.display_name),
+    persons: active.map((a) => a.person.display_name),
+  };
+}
+
 export class FakeContacts {
   persons = new Map<string, Person>();
   companies = new Map<string, Company>();
   calls: { cmd: string; args: Args }[] = [];
   private queued = new Map<string, Before[]>();
   private version = 0;
+  /** What the settings commands of the main window answer. */
+  settings: Record<string, unknown> = { "ui.table_sorts": {}, "ui.sidebar_collapsed": false };
 
   constructor() {
     mockIPC((cmd, args) => this.handle(cmd, (args ?? {}) as Args), { shouldMockEvents: true });
@@ -138,6 +158,11 @@ export class FakeContacts {
     this.calls.push({ cmd, args });
     const hook = this.queued.get(cmd)?.shift();
     if (hook) await hook(args);
+    if (cmd === "main__settings_get") return structuredClone(this.settings);
+    if (cmd === "main__settings_update") {
+      this.settings[args.key as string] = args.value;
+      return null;
+    }
     if (cmd.startsWith("affiliation_")) return this.affiliation(cmd, args);
     const [entity, action] = cmd.split("_") as [Entity, string];
     const map = (entity === "person" ? this.persons : this.companies) as Map<string, Person>;
@@ -196,8 +221,12 @@ export class FakeContacts {
       if (filter.archived === "exclude") return r.archived_at === null;
       return filter.archived === "only" ? r.archived_at !== null : true;
     });
+    const forms = ((filter.legal_forms as string[] | undefined) ?? []).map((form) => form.toLowerCase());
+    const found = forms.length
+      ? matches.filter((r) => "legal_form" in r && forms.includes(r.legal_form?.toLowerCase() ?? ""))
+      : matches;
     const offset = (filter.offset as number | undefined) ?? 0;
-    return { rows: matches.slice(offset, offset + (filter.limit as number)), total: matches.length };
+    return { rows: found.slice(offset, offset + (filter.limit as number)).map(rowOf), total: found.length };
   }
 
   private affiliation(cmd: string, args: Args) {

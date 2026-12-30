@@ -129,9 +129,12 @@ export function TableGrid<T>({
   const ids = useMemo(() => rows.map(getRowId), [rows, getRowId]);
   const indexOf = useMemo(() => new Map(ids.map((id, index) => [id, index])), [ids]);
 
-  // The roving row, by id so it survives a re-sort; the first row when unset or gone.
+  // The roving row, by id so it survives a re-sort; the first row when unset, the row at the same position when gone.
   const [activeId, setActiveId] = useState<string | null>(null);
-  const activeIndex = (activeId === null ? undefined : indexOf.get(activeId)) ?? 0;
+  const lastIndex = useRef(0);
+  const activeIndex =
+    activeId === null ? 0 : (indexOf.get(activeId) ?? Math.max(0, Math.min(lastIndex.current, ids.length - 1)));
+  if (ids.length > 0) lastIndex.current = activeIndex;
   const anchorId = useRef<string | null>(null);
   const pendingFocus = useRef(false);
   // Re-renders even when the target row is already the active one, so the focus effect runs.
@@ -187,6 +190,14 @@ export function TableGrid<T>({
     // One attempt per request: a request that cannot apply must not steal focus on a later render.
     pendingFocus.current = false;
     scrollRef.current?.querySelector<HTMLElement>(`[data-row-index="${activeIndex}"]`)?.focus({ preventScroll: true });
+  });
+
+  // Rows changed under the focus (a record removed or moved elsewhere): a row that left the DOM dropped it to the body.
+  const previousIds = useRef(ids);
+  useLayoutEffect(() => {
+    if (previousIds.current === ids) return;
+    previousIds.current = ids;
+    if (showRows && focusInGrid.current && document.activeElement === document.body) focusIndex(activeIndex);
   });
 
   // A reload (server mode: sort, search) unmounts the rows; give focus back to the active row once they return.

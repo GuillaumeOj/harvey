@@ -72,9 +72,9 @@ describe("lists", () => {
   });
 
   it("sends the legal forms of a company search", async () => {
-    const view = render(() => useCompanyList({ legal_forms: ["SAS"] }));
+    const view = render(() => useCompanyList({ legal_forms: ["SARL"] }));
     await waitFor(() => expect(view.result.current.data).toHaveLength(1));
-    expect(server.of("company_list")[0]?.filter).toMatchObject({ legal_forms: ["SAS"] });
+    expect(server.of("company_list")[0]?.filter).toMatchObject({ legal_forms: ["SARL"] });
     const all = render(() => useCompanyList());
     await waitFor(() => expect(all.result.current.data).toHaveLength(1));
     expect(server.of("company_list")[1]?.filter).toMatchObject({ legal_forms: [] });
