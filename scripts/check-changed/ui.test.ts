@@ -213,6 +213,28 @@ describe("typecheck", () => {
   });
 });
 
+describe("typecheck triggers", () => {
+  const root = tree({ "ui/README.md": "" });
+  const typechecks = (changed: ChangedFile[]) =>
+    selectUi(root, changed)
+      .steps.map((step) => step.name)
+      .filter((name) => name.endsWith("typecheck"));
+
+  test("JSON under ui/ and the brand tokens reach the ui typecheck", () => {
+    for (const path of ["ui/src/i18n/fr.json", "ui/tsconfig.json", "ui/package.json", "brand/tokens.json"]) {
+      expect(typechecks(modified(path))).toEqual(["ui typecheck"]);
+    }
+    expect(typechecks(deleted("ui/src/i18n/fr.json"))).toEqual(["ui typecheck"]);
+    expect(typechecks(modified("brand/other.json", "ui/src/styles/globals.css"))).toEqual([]);
+  });
+
+  test("e2e reads its own TypeScript and JSON, and the TypeScript of ui/e2e-pages", () => {
+    expect(typechecks(modified("e2e/tsconfig.json"))).toEqual(["e2e typecheck"]);
+    expect(typechecks(modified("ui/e2e-pages/latency/pace.ts"))).toEqual(["ui typecheck", "e2e typecheck"]);
+    expect(typechecks(deleted("ui/e2e-pages/latency/pace.ts"))).toEqual(["ui typecheck", "e2e typecheck"]);
+  });
+});
+
 describe("scripts", () => {
   const root = tree({
     "scripts/a.ts": "",

@@ -10,6 +10,11 @@ import type { ChangedFile, Selection, Step } from "./types.ts";
 const CODE = /\.[cm]?[jt]sx?$/;
 const TEST = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const TYPESCRIPT = /\.[cm]?tsx?$/;
+/** What each workspace's `tsc` reads; e2e also imports from `ui/e2e-pages/`. */
+const TYPECHECKS = {
+  ui: /^ui\/.*\.([cm]?tsx?|json)$|^brand\/tokens\.json$/,
+  e2e: /^e2e\/.*\.([cm]?tsx?|json)$|^ui\/e2e-pages\/.*\.[cm]?tsx?$/,
+};
 /** Folders of `ui/` and `brand/` that hold no source. */
 const SKIPPED = /^(node_modules|dist|dist-.*|coverage)$/;
 const EXTENSIONS = ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".json", ".css", "/index.ts", "/index.tsx"];
@@ -211,9 +216,9 @@ function selectVitest(root: string, changed: ChangedFile[], leftToCi: string[]):
 
 export function selectUi(root: string, changed: ChangedFile[]): Selection {
   const leftToCi: string[] = [];
-  const typechecks = ["ui", "e2e"]
-    .filter((workspace) => changed.some(({ path }) => path.startsWith(`${workspace}/`) && TYPESCRIPT.test(path)))
-    .map((workspace) => ({ name: `${workspace} typecheck`, cmd: ["bun", "run", "--cwd", workspace, "typecheck"] }));
+  const typechecks = Object.entries(TYPECHECKS)
+    .filter(([, inputs]) => changed.some(({ path }) => inputs.test(path)))
+    .map(([workspace]) => ({ name: `${workspace} typecheck`, cmd: ["bun", "run", "--cwd", workspace, "typecheck"] }));
   const scripts = selectScripts(root, changed, leftToCi);
   const vitest = selectVitest(root, changed, leftToCi);
   return { steps: [...scripts, ...typechecks, ...vitest], leftToCi: sorted(leftToCi) };
