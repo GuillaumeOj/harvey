@@ -152,8 +152,7 @@ function RichTextEditorInner(props: RichTextEditorProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const { ref: regionRef, announce } = useLiveRegion<HTMLDivElement>();
   const applying = useRef(false);
-  // The last document emitted or applied, itself rather than its JSON: ADR-006 rules out serialising on each key.
-  // Nobody mutates an emitted or applied document, so comparing it later is the same as comparing a copy taken now.
+  // The last document emitted or applied, by reference rather than as JSON (ADR-006). Never mutated, see `value`.
   const lastDocument = useRef(value);
   const [notice, setNotice] = useState<{ text: string } | null>(null);
 
@@ -222,11 +221,10 @@ function RichTextEditorInner(props: RichTextEditorProps) {
   // `value` changes: a no-op when it equals the last document emitted or applied, applied (or deferred) otherwise.
   useEffect(() => {
     const last = lastDocument.current;
-    // The host handing back the emitted object itself (`useState`): nothing to serialise. A host that clones it
-    // (react-hook-form, so `RichTextField`) still pays for the comparison below on each key.
-    if (value === last) return;
     lastDocument.current = value;
-    if (documentKey(value) === documentKey(last)) return;
+    // The same object, as `useState` hands it back, is not serialised. A host that clones it (react-hook-form, so
+    // `RichTextField`) still pays for the comparison on each key.
+    if (value === last || documentKey(value) === documentKey(last)) return;
     gate.applyOrDefer(value);
   }, [value, gate]);
 

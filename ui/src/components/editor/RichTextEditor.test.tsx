@@ -1,9 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Selection } from "prosemirror-state";
-import type { EditorView } from "prosemirror-view";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dispatchTransfer } from "@/test/editor";
+import { dispatchTransfer, typeAtEnd, viewOf } from "@/test/editor";
 import { blockTypeLabel, isEmptyDocument, RichTextEditor, type RichTextEditorProps } from "./RichTextEditor";
 import type { EditorDocument, HarveyBlock, HarveyEditor } from "./schema";
 
@@ -35,19 +34,6 @@ function setup(props: Partial<RichTextEditorProps> = {}) {
   const view = render(element(props));
   const rerender = (p: Partial<RichTextEditorProps>) => view.rerender(element({ ...props, ...p }));
   return { ...view, onChange, rerender };
-}
-
-/** The ProseMirror view behind the textbox (tiptap keeps its editor on the DOM node). */
-function viewOf(box: HTMLElement): EditorView {
-  return (box as unknown as { editor: { view: EditorView } }).editor.view;
-}
-
-/** Types `text` at the end of the document, as a user edit would. */
-function type(box: HTMLElement, text: string) {
-  const view = viewOf(box);
-  act(() => {
-    view.dispatch(view.state.tr.insertText(text, Selection.atEnd(view.state.doc).from));
-  });
 }
 
 /** A controlled host: every emitted document comes straight back as `value`. */
@@ -162,7 +148,7 @@ describe("RichTextEditor: value and onChange", () => {
   it("emits the document on an edit, and null when it is empty again", async () => {
     const { onChange } = setup();
     const box = await screen.findByRole("textbox");
-    type(box, "!");
+    typeAtEnd(box, "!");
     expect(onChange).toHaveBeenCalledTimes(1);
     const emitted = onChange.mock.calls[0]?.[0] as EditorDocument;
     expect(JSON.stringify(emitted)).toContain("bonjour!");
@@ -176,7 +162,7 @@ describe("RichTextEditor: value and onChange", () => {
   it("is a no-op when the parent echoes the emitted JSON back", async () => {
     const { onChange, rerender } = setup();
     const box = await screen.findByRole("textbox");
-    type(box, "!");
+    typeAtEnd(box, "!");
     const emitted = onChange.mock.calls[0]?.[0] as EditorDocument;
     const before = box.innerHTML;
     rerender({ value: emitted });
@@ -189,8 +175,8 @@ describe("RichTextEditor: value and onChange", () => {
     render(<EchoingHost onEmit={(next) => emitted.push(next)} />);
     const box = await screen.findByRole("textbox");
     const stringify = vi.spyOn(JSON, "stringify");
-    type(box, " à");
-    type(box, " tous");
+    typeAtEnd(box, " à");
+    typeAtEnd(box, " tous");
     const documents = stringify.mock.calls.filter(
       ([arg]) => Array.isArray(arg) && arg.some((item) => typeof item === "object" && item && "children" in item),
     );
@@ -216,7 +202,7 @@ describe("RichTextEditor: value and onChange", () => {
     const first = doc("un");
     const { rerender } = setup({ value: first });
     const box = await screen.findByRole("textbox");
-    type(box, " deux");
+    typeAtEnd(box, " deux");
     // A new element with the same `value` is a no-op: the host has not changed it, the user's text stays.
     rerender({ value: first });
     expect(box.textContent).toBe("un deux");
@@ -264,8 +250,8 @@ describe("RichTextEditor: IME composition", () => {
   it("keeps the user's text, emits once at the end, and drops the deferred value", async () => {
     const { box, rerender, onChange } = await compose();
     fireEvent.compositionStart(box);
-    type(box, "に");
-    type(box, "ほ");
+    typeAtEnd(box, "に");
+    typeAtEnd(box, "ほ");
     expect(onChange).not.toHaveBeenCalled();
     rerender({ value: doc("serveur") });
     fireEvent.compositionEnd(box);
@@ -424,7 +410,7 @@ describe("RichTextEditor: paste notice and announcements", () => {
     });
     const notice = container.querySelector(".harvey-notice") as HTMLElement;
     await vi.waitFor(() => expect(notice.textContent).toBe("Images distantes retirées · 1 lien non autorisé retiré"));
-    type(box, "!");
+    typeAtEnd(box, "!");
     expect(notice.textContent).toBe("");
   });
 
