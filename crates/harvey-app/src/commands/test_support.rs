@@ -46,14 +46,7 @@ impl Fixture {
     pub(super) async fn events_after(&self, skip: usize, entities: &[&str]) -> Vec<EntityChanged> {
         tokio::time::timeout(Duration::from_secs(10), async {
             loop {
-                let seen: Vec<_> = self
-                    .events
-                    .lock()
-                    .unwrap()
-                    .iter()
-                    .skip(skip)
-                    .cloned()
-                    .collect();
+                let seen = self.events.lock().unwrap()[skip..].to_vec();
                 if entities
                     .iter()
                     .all(|entity| seen.iter().any(|e| e.entity == *entity))
