@@ -83,9 +83,25 @@ function release(entry: Entry): void {
   }
 }
 
-/** Flushes every session of this window; resolves when each one is idle (or waiting: offline, failed). */
+/**
+ * Something else with text to save before the window goes (#58: the fields of a record). `flush` saves what is pending
+ * and resolves once nothing is in flight; it must not wait for what cannot be saved (refused, conflicting).
+ */
+export type Flushable = { flush: () => Promise<void> };
+
+const flushables = new Set<Flushable>();
+
+/** Adds `flushable` to what `flushAll` saves; returns the removal. */
+export function registerFlushable(flushable: Flushable): () => void {
+  flushables.add(flushable);
+  return () => {
+    flushables.delete(flushable);
+  };
+}
+
+/** Flushes every session and flushable of this window; resolves when each one is idle (or waiting: offline, failed). */
 export async function flushAll(): Promise<void> {
-  await Promise.all([...entries.values()].map((entry) => entry.session.flush()));
+  await Promise.all([...[...entries.values()].map((entry) => entry.session), ...flushables].map((s) => s.flush()));
 }
 
 /** For tests: how many sessions the registry holds. */
@@ -97,6 +113,7 @@ export function sessionCount(): number {
 export function resetRegistry(): void {
   entries.clear();
   confirmed.clear();
+  flushables.clear();
 }
 
 /** `events.quitRequested`'s shape (a typed tauri-specta event). */

@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { DEBOUNCE_MS } from "@/components/ui-kit/form/saveTiming";
 import { catalogs, type MessageKey, t } from "@/i18n";
 import { formatAppError } from "@/lib/errors";
 import type { IpcError } from "@/lib/ipc";
@@ -11,7 +12,7 @@ import { SavedFeedback, useSavedFeedback } from "./SavedFeedback";
 import { ROW_BASE } from "./SettingGroup";
 
 /** A text field saves this long after the last keystroke (spec decision 9). */
-export const DEBOUNCE_MS = 600;
+export { DEBOUNCE_MS };
 
 /** What the control of a row receives. */
 export interface RowControl<V> {

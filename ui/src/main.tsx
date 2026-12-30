@@ -6,6 +6,7 @@ import { createAppRouter } from "@/app/routes";
 import { installFlushListeners } from "@/components/editor/autosave/registry";
 import { OnboardingGate } from "@/features/onboarding";
 import { createQueryClient } from "@/lib/query/client";
+import "@/features/contacts";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { StartupGate } from "@/startup/StartupGate";
 import "@/styles/app.css";

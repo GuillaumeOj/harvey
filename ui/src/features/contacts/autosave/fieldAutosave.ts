@@ -1,0 +1,481 @@
+/**
+ * Autosave of the plain fields of one record (spec #58 decisions 5 to 7), without React: `useFieldAutosave` drives one
+ * controller per record. The behaviour is that of `FirmProfileForm`, plus: a field whose stored value changed since
+ * the user began to edit it is never saved over. A controller with unsaved text outlives its page and is flushed at
+ * quit; it keeps everything in memory and logs nothing.
+ */
+import { registerFlushable } from "@/components/editor/autosave/registry";
+import { validationMessageKey } from "@/components/ui-kit/form/mapAppErrorToForm";
+import type { SaveFeedbackState } from "@/components/ui-kit/form/SaveFeedback";
+import {
+  DEBOUNCE_MS,
+  SAVED_FADE_MS,
+  SAVED_VISIBLE_MS,
+  SAVING_VISIBLE_AFTER_MS,
+} from "@/components/ui-kit/form/saveTiming";
+import { t } from "@/i18n";
+import { appErrorOf, formatAppError } from "@/lib/errors";
+import { ChangedElsewhere } from "../errors";
+import { onForget } from "../gone";
+
+/** A note under a field: held behind a failed one of its group or by maintenance, or the conflict notice. */
+export type FieldNote = "held" | "maintenance" | "conflict";
+
+export type FieldDefinitions<R, F extends string> = {
+  /** Fields of one group are saved together, on blur or `↩` only; every field is in exactly one group. */
+  groups: readonly (readonly F[])[];
+  /** The stored value in canonical form, `""` for empty. */
+  stored: (record: R, field: F) => string;
+  /** What a text means once sent, comparable with `stored`. */
+  normalize: (field: F, text: string) => string;
+  /** How a canonical value shows. */
+  display: (field: F, value: string) => string;
+  /** A message for a text that must not be sent. */
+  check?: (field: F, text: string) => string | undefined;
+};
+
+export type FieldAutosaveConfig<R, F extends string> = {
+  fields: FieldDefinitions<R, F>;
+  /**
+   * Writes the canonical `values`. `guard` names those the given record no longer allows to write: call it on the
+   * record the write is made against and throw `ChangedElsewhere` when it returns any. Resolves with the stored
+   * record, `null` when there is no record any more.
+   */
+  save: (values: Partial<Record<F, string>>, guard: (current: R) => F[]) => Promise<R | null>;
+  /** The fields a save has just stored a new value for. */
+  onSaved?: (fields: F[]) => void;
+};
+
+/** A field the user has edited and that is not settled yet. */
+type Edit = { text: string; base: string };
+
+export type FieldState = {
+  value: string;
+  error: string | undefined;
+  note: FieldNote | null;
+  feedback: SaveFeedbackState | null;
+};
+
+export class FieldAutosave<R, F extends string> {
+  config: FieldAutosaveConfig<R, F>;
+  private record: R;
+  private disabled = false;
+  private edits = new Map<F, Edit>();
+  private errors = new Map<F, string>();
+  private notes = new Map<F, FieldNote>();
+  private feedback = new Map<F, SaveFeedbackState>();
+  private feedbackTimers = new Map<F, ReturnType<typeof setTimeout>[]>();
+  private debounces = new Map<F, ReturnType<typeof setTimeout>>();
+  /** The values in flight, per group index: one save at a time per group. */
+  private saving = new Map<number, Partial<Record<F, string>>>();
+  private again = new Set<number>();
+  private waiters: (() => void)[] = [];
+  private listeners = new Set<() => void>();
+  private version = 0;
+  private dropped = false;
+  private attached = 0;
+  private unregister: (() => void) | undefined;
+  /** Called when nothing is left to keep and no page shows the record. */
+  onIdle: (() => void) | undefined;
+
+  constructor(record: R, config: FieldAutosaveConfig<R, F>) {
+    this.record = record;
+    this.config = config;
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  getVersion = (): number => this.version;
+
+  field(field: F, record: R = this.record): FieldState {
+    const { stored, display } = this.config.fields;
+    return {
+      value: this.edits.get(field)?.text ?? display(field, stored(record, field)),
+      error: this.errors.get(field),
+      note: this.notes.get(field) ?? null,
+      feedback: this.feedback.get(field) ?? null,
+    };
+  }
+
+  /** A page shows the record; returns the detach, which saves what is pending. */
+  attach(): () => void {
+    this.attached += 1;
+    this.unregister ??= registerFlushable(this);
+    return () => {
+      this.attached -= 1;
+      void this.flush();
+      this.release();
+    };
+  }
+
+  /** A new stored record: untouched fields follow it, edited ones keep their text. */
+  setRecord(record: R): void {
+    if (record === this.record) return;
+    this.record = record;
+    let changed = false;
+    for (const [field, edit] of this.edits) {
+      if (this.inFlight(field) !== undefined) continue;
+      const stored = this.config.fields.stored(record, field);
+      const mine = this.config.fields.normalize(field, edit.text);
+      // Equal to the stored value, or typed back to what it was before another writer changed it: nothing of theirs.
+      if (mine === stored || (mine === edit.base && stored !== edit.base)) {
+        this.clear(field);
+        changed = true;
+      }
+    }
+    if (changed) this.emit();
+  }
+
+  /** Maintenance: nothing is sent; errors and notices go; a typed value stays, held. */
+  setDisabled(disabled: boolean): void {
+    if (disabled === this.disabled) return;
+    this.disabled = disabled;
+    if (!disabled) return;
+    for (const field of [...this.debounces.keys()]) this.cancelDebounce(field);
+    for (const field of [...this.feedback.keys()]) this.setFeedback(field, null);
+    this.errors.clear();
+    this.notes.clear();
+    for (const field of this.edits.keys()) if (this.isDirty(field)) this.notes.set(field, "maintenance");
+    this.emit();
+  }
+
+  change(field: F, text: string): void {
+    if (this.disabled || this.dropped) return;
+    const edit = this.edits.get(field);
+    const base = edit?.base ?? this.config.fields.stored(this.record, field);
+    this.edits.set(field, { text, base });
+    this.errors.delete(field);
+    this.setFeedback(field, null);
+    this.cancelDebounce(field);
+    const group = this.groupOf(field);
+    if (this.fieldsOf(group).length === 1) {
+      this.debounces.set(
+        field,
+        setTimeout(() => this.commitGroup(group), DEBOUNCE_MS),
+      );
+    }
+    this.emit();
+  }
+
+  /** `↩`, or a choice made at once (a select): saves the field's group. */
+  commit(field: F): void {
+    this.commitGroup(this.groupOf(field));
+  }
+
+  /** Blur: the text takes its display format, then the group is saved and what did not change is forgotten. */
+  blur(field: F): void {
+    const edit = this.edits.get(field);
+    const { normalize, display } = this.config.fields;
+    if (edit) edit.text = display(field, normalize(field, edit.text));
+    const group = this.groupOf(field);
+    this.commitGroup(group);
+    if (edit && !this.saving.has(group) && !this.isDirty(field) && !this.notes.has(field) && !this.errors.has(field)) {
+      this.clear(field);
+    }
+    this.emit();
+  }
+
+  /** `Échap`: back to the stored value. `false` when there was nothing to revert. */
+  revert(field: F): boolean {
+    if (!this.edits.has(field) && !this.errors.has(field) && !this.notes.has(field)) return false;
+    this.cancelDebounce(field);
+    this.clear(field);
+    this.emit();
+    this.release();
+    return true;
+  }
+
+  /** The explicit overwrite after a conflict notice: what is stored now becomes what the user edits. */
+  retry(field: F): void {
+    const group = this.groupOf(field);
+    for (const f of this.fieldsOf(group)) {
+      const edit = this.edits.get(f);
+      if (!edit || (this.notes.get(f) !== "conflict" && f !== field)) continue;
+      edit.base = this.config.fields.stored(this.record, f);
+      this.notes.delete(f);
+    }
+    this.commitGroup(group);
+    this.emit();
+  }
+
+  /**
+   * Saves every pending group and resolves when nothing is in flight. A group with a refused or conflicting field is
+   * never sent by this: it waits for the user.
+   */
+  flush(): Promise<void> {
+    this.config.fields.groups.forEach((fields, group) => {
+      if (!fields.some((f) => this.errors.has(f) || this.notes.get(f) === "conflict")) this.commitGroup(group);
+    });
+    if (this.saving.size === 0) return Promise.resolve();
+    return new Promise((resolve) => this.waiters.push(resolve));
+  }
+
+  /** The record is gone: everything held is forgotten. */
+  drop(): void {
+    this.dropped = true;
+    for (const field of [...this.debounces.keys()]) this.cancelDebounce(field);
+    for (const field of [...this.feedback.keys()]) this.setFeedback(field, null);
+    this.edits.clear();
+    this.errors.clear();
+    this.notes.clear();
+    this.again.clear();
+    this.emit();
+    this.unregister?.();
+    this.unregister = undefined;
+    this.onIdle?.();
+  }
+
+  // ---- Saving ------------------------------------------------------------------------------------------------
+
+  private commitGroup(group: number): void {
+    const fields = this.fieldsOf(group);
+    for (const field of fields) this.cancelDebounce(field);
+    if (this.disabled || this.dropped) return;
+    if (this.saving.has(group)) {
+      this.again.add(group);
+      return;
+    }
+    const { normalize, check, stored } = this.config.fields;
+    const values: Partial<Record<F, string>> = {};
+    const bases = new Map<F, string>();
+    let invalid = false;
+    for (const field of fields) {
+      const edit = this.edits.get(field);
+      if (!edit || !this.isDirty(field)) continue;
+      const message = check?.(field, edit.text);
+      if (message !== undefined) {
+        this.errors.set(field, message);
+        invalid = true;
+      }
+      values[field] = normalize(field, edit.text);
+      bases.set(field, edit.base);
+    }
+    const sent = [...bases.keys()];
+    if (invalid) {
+      this.emit();
+      return;
+    }
+    if (sent.length === 0) return;
+
+    this.saving.set(group, values);
+    const slow = setTimeout(() => {
+      for (const f of sent) if (this.stillSent(f, values)) this.setFeedback(f, "saving");
+      this.emit();
+    }, SAVING_VISIBLE_AFTER_MS);
+    const settle = () => {
+      clearTimeout(slow);
+      this.saving.delete(group);
+      for (const f of sent) if (this.feedback.get(f) === "saving") this.setFeedback(f, null);
+    };
+    const before = this.record;
+    const guard = (current: R): F[] =>
+      sent.filter((f) => {
+        const now = stored(current, f);
+        return now !== bases.get(f) && now !== values[f];
+      });
+
+    this.config.save(values, guard).then(
+      (record) => {
+        settle();
+        if (record !== null) this.saved(sent, values, before, record);
+        this.settled(group);
+      },
+      (error: unknown) => {
+        settle();
+        this.failed(sent, values, error);
+        this.settled(group);
+      },
+    );
+  }
+
+  private saved(sent: F[], values: Partial<Record<F, string>>, before: R, record: R): void {
+    if (this.dropped) return;
+    this.record = record;
+    const { stored } = this.config.fields;
+    const done: F[] = [];
+    for (const field of sent) {
+      const edit = this.edits.get(field);
+      if (!edit) continue;
+      if (this.stillSent(field, values)) {
+        this.clear(field);
+        done.push(field);
+      } else {
+        // Typed on meanwhile: what was just stored is what the user now edits.
+        edit.base = stored(record, field);
+      }
+    }
+    const moved = done.filter((f) => stored(before, f) !== stored(record, f));
+    for (const field of moved) this.showSaved(field);
+    if (moved.length > 0) this.config.onSaved?.(moved);
+  }
+
+  private failed(sent: F[], values: Partial<Record<F, string>>, error: unknown): void {
+    if (this.dropped) return;
+    const appError = appErrorOf(error);
+    const pending = sent.filter((f) => this.stillSent(f, values));
+    const note = (fields: F[], kind: FieldNote) => {
+      for (const f of fields) this.notes.set(f, kind);
+    };
+    const hold = (culprit: F) => {
+      for (const f of pending) if (f !== culprit) this.notes.set(f, "held");
+      this.notes.delete(culprit);
+    };
+    if (appError?.kind === "not_found") {
+      this.drop();
+    } else if (appError?.kind === "maintenance") {
+      note(pending, "maintenance");
+    } else if (appError?.kind === "conflict") {
+      const changed =
+        error instanceof ChangedElsewhere ? pending.filter((f) => error.fields.includes(f)) : pending.slice(0, 1);
+      note(changed, "conflict");
+      note(
+        pending.filter((f) => !changed.includes(f)),
+        "held",
+      );
+    } else if (appError?.kind === "validation" && (sent as string[]).includes(appError.field)) {
+      const field = appError.field as F;
+      this.errors.set(field, t(validationMessageKey(appError.key)));
+      hold(field);
+    } else {
+      const first = sent[0] as F;
+      this.errors.set(first, formatAppError(error));
+      hold(first);
+    }
+  }
+
+  private settled(group: number): void {
+    this.emit();
+    if (this.again.delete(group)) {
+      const fields = this.fieldsOf(group);
+      // A newer keystroke waits for its own debounce; a refused one waits for the user.
+      if (!fields.some((f) => this.debounces.has(f) || this.errors.has(f) || this.notes.get(f) === "conflict")) {
+        this.commitGroup(group);
+      }
+    }
+    if (this.saving.size > 0) return;
+    const waiters = this.waiters;
+    this.waiters = [];
+    for (const resolve of waiters) resolve();
+    this.release();
+  }
+
+  // ---- Plumbing ----------------------------------------------------------------------------------------------
+
+  private groupOf(field: F): number {
+    return this.config.fields.groups.findIndex((fields) => fields.includes(field));
+  }
+
+  private fieldsOf(group: number): readonly F[] {
+    return this.config.fields.groups[group] ?? [];
+  }
+
+  private inFlight(field: F): string | undefined {
+    return this.saving.get(this.groupOf(field))?.[field];
+  }
+
+  private isDirty(field: F): boolean {
+    const edit = this.edits.get(field);
+    if (!edit) return false;
+    const { normalize, stored } = this.config.fields;
+    const mine = normalize(field, edit.text);
+    if (mine === stored(this.record, field)) return false;
+    // Typed, then typed back: nothing of the user's to send.
+    return mine !== edit.base;
+  }
+
+  private stillSent(field: F, values: Partial<Record<F, string>>): boolean {
+    const edit = this.edits.get(field);
+    return edit !== undefined && this.config.fields.normalize(field, edit.text) === values[field];
+  }
+
+  private clear(field: F): void {
+    this.edits.delete(field);
+    this.errors.delete(field);
+    this.notes.delete(field);
+  }
+
+  private cancelDebounce(field: F): void {
+    clearTimeout(this.debounces.get(field));
+    this.debounces.delete(field);
+  }
+
+  private setFeedback(field: F, state: SaveFeedbackState | null, timers: ReturnType<typeof setTimeout>[] = []): void {
+    for (const timer of this.feedbackTimers.get(field) ?? []) clearTimeout(timer);
+    this.feedbackTimers.set(field, timers);
+    if (state === null) this.feedback.delete(field);
+    else this.feedback.set(field, state);
+  }
+
+  private showSaved(field: F): void {
+    const set = (state: SaveFeedbackState) => {
+      this.feedback.set(field, state);
+      this.emit();
+    };
+    this.setFeedback(field, "shown", [
+      setTimeout(() => set("fading"), SAVED_VISIBLE_MS),
+      setTimeout(() => {
+        this.setFeedback(field, null);
+        this.emit();
+      }, SAVED_VISIBLE_MS + SAVED_FADE_MS),
+    ]);
+  }
+
+  /** Forgets the controller once no page shows it and it holds nothing unsaved. */
+  private release(): void {
+    if (this.attached > 0 || this.saving.size > 0) return;
+    const unsaved = [...this.edits.keys()].some((f) => this.isDirty(f) || this.errors.has(f) || this.notes.has(f));
+    if (unsaved) return;
+    for (const field of [...this.feedback.keys()]) this.setFeedback(field, null);
+    this.edits.clear();
+    this.unregister?.();
+    this.unregister = undefined;
+    this.onIdle?.();
+  }
+
+  private emit(): void {
+    this.version += 1;
+    for (const listener of this.listeners) listener();
+  }
+}
+
+// ---- One controller per record --------------------------------------------------------------------------------
+
+const controllers = new Map<string, FieldAutosave<never, string>>();
+
+/** The controller of `key`: the one still holding text for this record when there is one. */
+export function acquireFieldAutosave<R, F extends string>(
+  key: string,
+  record: R,
+  config: FieldAutosaveConfig<R, F>,
+): FieldAutosave<R, F> {
+  const existing = controllers.get(key) as unknown as FieldAutosave<R, F> | undefined;
+  if (existing) return existing;
+  const controller = new FieldAutosave(record, config);
+  register(key, controller);
+  return controller;
+}
+
+/** Keeps `controller` as the one of `key` (again after StrictMode's unmount and remount, idle in between). */
+export function register<R, F extends string>(key: string, controller: FieldAutosave<R, F>): void {
+  controllers.set(key, controller as unknown as FieldAutosave<never, string>);
+  controller.onIdle = () => {
+    if (controllers.get(key) === (controller as unknown)) controllers.delete(key);
+  };
+}
+
+onForget((key) => {
+  controllers.get(key)?.drop();
+  controllers.delete(key);
+});
+
+/** For tests: how many records hold a controller. */
+export const fieldAutosaveCount = (): number => controllers.size;
+
+/** For tests: forgets every controller. */
+export function resetFieldAutosaves(): void {
+  for (const controller of controllers.values()) controller.drop();
+  controllers.clear();
+}

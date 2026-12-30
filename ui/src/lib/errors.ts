@@ -20,7 +20,8 @@ const KINDS: Record<AppError["kind"], true> = {
 
 /** The catalog message of a server key (`validation.<key>`, `conflict.<key>`), `undefined` when the catalog has none. */
 export function keyMessage(kind: string, key: string): string | undefined {
-  const candidate = `${kind}.${key}`;
+  // `conflict.stale` carries its kind already.
+  const candidate = key.startsWith(`${kind}.`) ? key : `${kind}.${key}`;
   return Object.hasOwn(catalogs.fr, candidate) ? t(candidate as MessageKey) : undefined;
 }
 
