@@ -6,6 +6,7 @@ use sqlx::SqliteConnection;
 
 use super::affiliation::{affiliations_of, person_names};
 use super::affiliation_service::redact_affiliations;
+use super::client_service::link_of;
 use super::company::{merged, row_json};
 use super::company_types::{Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch};
 use super::service::ContactService;
@@ -236,7 +237,7 @@ async fn load(conn: &mut SqliteConnection, id: Id, today: LocalDate) -> Result<C
     complete(conn, row, today).await
 }
 
-/// The company of `row` with its points and its affiliations, active or not on `today`.
+/// The company of `row` with its points, its affiliations, active or not on `today`, and its client record.
 async fn complete(
     conn: &mut SqliteConnection,
     row: repo::CompanyRow,
@@ -245,7 +246,8 @@ async fn complete(
     let owner = Owner::Company(row.id);
     let points = point_repo::list(conn, owner).await?;
     let affiliations = affiliations_of(conn, owner, today).await?;
-    Company::from_rows(row, points, affiliations)
+    let client = link_of(conn, owner).await?;
+    Company::from_rows(row, points, affiliations, client)
 }
 
 /// Writes `after` over `before` (stamping `updated_at` / `updated_by`) and records the change as `action`. Returns the

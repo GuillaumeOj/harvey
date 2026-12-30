@@ -1,5 +1,5 @@
-//! What persons and companies share besides their points: the notes of a patch, the search and the page of a list, the
-//! display name of a person.
+//! What persons, companies and clients share besides the points: the notes of a patch, the search and the page of a
+//! list, the display name of a person.
 
 use harvey_db::repos::contact_point::ContactPointRow;
 use harvey_db::repos::person::{Archived, Direction};
@@ -15,6 +15,9 @@ use crate::{CoreError, Id};
 const MAX_QUERY: usize = 200;
 /// The largest page.
 const MAX_LIMIT: u32 = 500;
+
+/// The country of an address that names none.
+pub(super) const DEFAULT_COUNTRY: &str = "FR";
 
 /// Returned by a write closure that finds nothing to change: the caller turns it back into a read. Never leaves the
 /// service.
@@ -77,6 +80,7 @@ pub(super) fn contact_points(rows: Vec<ContactPointRow>) -> Result<Vec<ContactPo
 }
 
 /// How a person is named wherever another record shows them: « Prénom Nom », the last name alone without a first name.
+/// A company has its name as `last_name` and no first name.
 pub(super) fn display_name(first_name: Option<&str>, last_name: &str) -> String {
     match first_name {
         Some(first_name) => format!("{first_name} {last_name}"),

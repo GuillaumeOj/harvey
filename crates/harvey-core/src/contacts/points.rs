@@ -9,6 +9,7 @@ use harvey_db::repos::contact_point::{self as repo, ContactPointRow, Owner};
 use serde_json::{Value, json};
 
 use super::CONTACT_POINT;
+use super::shared::DEFAULT_COUNTRY;
 use super::types::{ContactPointInput, ContactPointKind};
 use crate::error::intern;
 use crate::fields::{clean, invalid, is_country, is_over};
@@ -18,8 +19,6 @@ use crate::{Change, CoreError, Id, WriteTx, redact_change_log};
 
 /// The most points of one owner. It also bounds the interned field paths.
 const MAX_POINTS: usize = 50;
-/// The country of an address that names none.
-const DEFAULT_COUNTRY: &str = "FR";
 
 const NOT_FOUND: CoreError = CoreError::NotFound {
     entity: CONTACT_POINT,

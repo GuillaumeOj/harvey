@@ -1,11 +1,23 @@
 //! Read helpers for the services that reference a list (matters, invoices, …).
 
 use harvey_db::repos::ref_value as repo;
-use harvey_db::repos::ref_value::RefValueRow;
+use harvey_db::repos::ref_value::{RefTagRow, RefValueRow};
 use sqlx::SqliteConnection;
 
-use super::{NOT_FOUND, RefColor, RefList, RefSemantic, RefValue};
+use super::{NOT_FOUND, RefColor, RefList, RefSemantic, RefTag, RefValue, StatusSemantic};
+use crate::fields::invalid;
 use crate::{CoreError, Ctx, Id};
+
+/// A list value a record newly refers to: see [`in_tx::ensure_assignable`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RefAssignment {
+    /// The caller's field, which an error names.
+    pub field: &'static str,
+    /// The list the value must be of.
+    pub list: RefList,
+    /// The value.
+    pub id: Id,
+}
 
 /// The helpers on an open transaction, for a service that reads a list in the middle of its own write.
 pub mod in_tx {
@@ -20,6 +32,72 @@ pub mod in_tx {
         repo::default_of(conn, list.as_str())
             .await?
             .ok_or(NOT_FOUND)
+    }
+
+    /// The value a new record gets when only `semantic` fits: the default of its list if it carries it, else the first
+    /// active value that does, by position.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound { entity: "ref_value" }` when no active value carries it (the list is not seeded yet); a database
+    /// error.
+    pub async fn default_with_semantic<S: StatusSemantic>(
+        conn: &mut SqliteConnection,
+        semantic: S,
+    ) -> Result<Id, CoreError> {
+        let semantic: RefSemantic = semantic.into();
+        let values = repo::list(conn, S::LIST.as_str()).await?;
+        values
+            .iter()
+            .filter(|v| v.active && v.semantic.as_deref() == Some(semantic.as_str()))
+            // The default first; ties keep the position order.
+            .min_by_key(|v| !v.is_default)
+            .map(|v| v.id)
+            .ok_or(NOT_FOUND)
+    }
+
+    /// The value `id` as a record that uses it shows it.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound { entity: "ref_value" }` for an unknown id; a database error.
+    pub async fn tag_of(conn: &mut SqliteConnection, id: Id) -> Result<RefTag, CoreError> {
+        let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
+        RefTagRow {
+            id: row.id,
+            label: row.label,
+            color: row.color,
+            semantic: row.semantic,
+            active: row.active,
+        }
+        .try_into()
+    }
+
+    /// Checks the values a record newly refers to: each one is of its list, then each one is active. Leave out the
+    /// values the record has already: a deactivated one stays where it is.
+    ///
+    /// # Errors
+    ///
+    /// `Validation { field, key: "ref.wrong_list" | "ref.inactive" }` on the field of the first refused value;
+    /// `NotFound { entity: "ref_value" }` for an unknown id; a database error.
+    pub async fn ensure_assignable(
+        conn: &mut SqliteConnection,
+        assigned: &[RefAssignment],
+    ) -> Result<(), CoreError> {
+        let mut inactive = None;
+        for &RefAssignment { field, list, id } in assigned {
+            let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
+            if row.list != list.as_str() {
+                return Err(invalid(field, "ref.wrong_list"));
+            }
+            if !row.active {
+                inactive = inactive.or(Some(field));
+            }
+        }
+        match inactive {
+            Some(field) => Err(invalid(field, "ref.inactive")),
+            None => Ok(()),
+        }
     }
 
     /// The ids of `list`'s values that carry `semantic`, by position, inactive ones included.
@@ -52,7 +130,7 @@ pub mod in_tx {
         let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
         row.semantic
             .as_deref()
-            .map(|text| RefSemantic::parse(text).ok_or_else(|| out_of_schema(&row, "semantic")))
+            .map(|text| RefSemantic::parse(text).ok_or_else(|| out_of_schema(id, "semantic")))
             .transpose()
     }
 
@@ -159,7 +237,7 @@ pub(crate) const fn semantic_invalid() -> CoreError {
 /// The DTO of a row. The texts were checked by the table's `CHECK`s, so a parse failure is a bug: logged by id,
 /// `Internal`.
 pub(super) fn to_value(row: RefValueRow, in_use: bool) -> Result<RefValue, CoreError> {
-    let bad = |column: &'static str| out_of_schema(&row, column);
+    let bad = |column: &'static str| out_of_schema(row.id, column);
     let list = list_of(&row)?;
     let color = RefColor::parse(&row.color).ok_or_else(|| bad("color"))?;
     let semantic = match row.semantic.as_deref() {
@@ -181,14 +259,35 @@ pub(super) fn to_value(row: RefValueRow, in_use: bool) -> Result<RefValue, CoreE
     })
 }
 
+impl TryFrom<RefTagRow> for RefTag {
+    type Error = CoreError;
+
+    /// `Internal` for a text the table's `CHECK`s forbid.
+    fn try_from(row: RefTagRow) -> Result<Self, CoreError> {
+        let color = RefColor::parse(&row.color).ok_or_else(|| out_of_schema(row.id, "color"))?;
+        let semantic = row
+            .semantic
+            .as_deref()
+            .map(|text| RefSemantic::parse(text).ok_or_else(|| out_of_schema(row.id, "semantic")))
+            .transpose()?;
+        Ok(Self {
+            id: row.id,
+            label: row.label,
+            color,
+            semantic,
+            active: row.active,
+        })
+    }
+}
+
 /// The list of a row (see [`to_value`] for a parse failure).
 pub(super) fn list_of(row: &RefValueRow) -> Result<RefList, CoreError> {
-    RefList::parse(&row.list).ok_or_else(|| out_of_schema(row, "list"))
+    RefList::parse(&row.list).ok_or_else(|| out_of_schema(row.id, "list"))
 }
 
 /// A column holds text outside the schema's `CHECK` set: a bug, logged by id and column.
-fn out_of_schema(row: &RefValueRow, column: &'static str) -> CoreError {
-    tracing::error!(id = %row.id, column, "ref_value row out of the schema's sets");
+fn out_of_schema(id: Id, column: &'static str) -> CoreError {
+    tracing::error!(%id, column, "ref_value row out of the schema's sets");
     CoreError::Internal
 }
 

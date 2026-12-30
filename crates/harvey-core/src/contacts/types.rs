@@ -9,6 +9,7 @@ use specta::Type;
 
 use super::affiliation::NamesById;
 use super::affiliation_types::Affiliation;
+use super::client_types::ClientLink;
 use super::shared::{contact_points, stored_notes};
 use crate::richtext::RichTextDocument;
 use crate::settings::SortDirection;
@@ -201,6 +202,8 @@ pub struct Person {
     pub contact_points: Vec<ContactPoint>,
     /// The active ones first, then the latest `start_date`. Read-only here: the `affiliation_*` commands change them.
     pub affiliations: Vec<Affiliation>,
+    /// The client or prospect record of the person, archived or not. Its changes do not move `updated_at`.
+    pub client: Option<ClientLink>,
     pub archived_at: Option<UtcInstant>,
     pub created_at: UtcInstant,
     /// The version to send back as `expected_updated_at`.
@@ -210,7 +213,7 @@ pub struct Person {
 redacted_debug!(Person, id);
 
 impl Person {
-    /// The person of a stored row, its points and its affiliations.
+    /// The person of a stored row, its points, its affiliations and its client record.
     ///
     /// # Errors
     ///
@@ -219,6 +222,7 @@ impl Person {
         row: repo::PersonRow,
         points: Vec<ContactPointRow>,
         affiliations: Vec<Affiliation>,
+        client: Option<ClientLink>,
     ) -> Result<Self, CoreError> {
         Ok(Self {
             id: row.id,
@@ -232,6 +236,7 @@ impl Person {
             notes: stored_notes(super::PERSON, row.id, row.notes_json.as_deref())?,
             contact_points: contact_points(points)?,
             affiliations,
+            client,
             archived_at: row.archived_at,
             created_at: row.created_at,
             updated_at: row.updated_at,
