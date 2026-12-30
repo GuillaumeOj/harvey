@@ -399,6 +399,7 @@ async fn save(
 /// The error of a refused `INSERT` or `UPDATE`: the unique indexes have keys of their own. They count archived records.
 fn write_refused(error: DbError) -> CoreError {
     match CoreError::from(error) {
+        // The owner keys are a backstop: `client_create` looks for a record first.
         CoreError::Conflict {
             key: "conflict.unique.client.person_id" | "conflict.unique.client.company_id",
         } => ALREADY_EXISTS,
