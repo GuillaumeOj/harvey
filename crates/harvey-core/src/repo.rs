@@ -42,9 +42,13 @@ pub trait Repository: Send + Sync {
     /// back and `f` re-runs with a fresh [`WriteTx`] after the next backoff step. Any other error rolls back and is
     /// returned unchanged.
     ///
+    /// Each attempt first reads the maintenance state inside its transaction, and `f` runs only when it is idle. So a
+    /// caller that checked for maintenance before a migration or a restore started cannot commit during it.
+    ///
     /// # Errors
     ///
-    /// The error of `f`, unchanged; [`CoreError::Storage`] once the retries are spent; or the mapped database error.
+    /// [`CoreError::Maintenance`] while a migration or a restore holds the database, or after one crashed until the
+    /// app recovers; the error of `f`, unchanged; [`CoreError::Storage`] once the retries are spent; or the mapped database error.
     ///
     /// # Panics
     ///
@@ -80,6 +84,7 @@ impl Repository for Db {
         let f = &tokio::sync::Mutex::new(f);
         harvey_db::write(self, |conn| {
             Box::pin(async move {
+                harvey_db::maintenance::ensure_idle(&mut *conn).await?;
                 // Outside the `WriteTx`: `f` borrows the `WriteTx` for its whole life (one higher-ranked lifetime
                 // is what lets `f` capture references), so the guard reads the flag here.
                 let recorded = AtomicBool::new(false);

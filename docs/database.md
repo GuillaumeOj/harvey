@@ -243,7 +243,8 @@ recovers it.
 `migrate` enables `maintenance-holder`; `tests/migrate_gate.rs` checks that `harvey-mcp`, `harvey-ffi` and
 `harvey-bench` never get it.
 
-- `MaintenanceGuard::acquire(data_dir, db, op, clock)` takes the exclusive lock without blocking (held → `Maintenance`).
+- `MaintenanceGuard::acquire(db, op, clock)` takes the exclusive lock of the data directory of `db`, without blocking
+  (held → `Maintenance`).
   A client's probe holds the lock for microseconds, so the attempt is retried for up to 50 ms before giving up. Then,
   in one `BEGIN IMMEDIATE` transaction, it reads `generation_before` and sets `state = op`, `started_at` and
   `updated_at` from the clock. If that write fails, the lock is released.
@@ -254,7 +255,8 @@ recovers it.
 - **`Drop` without `finish`** is a safety net. Inside a Tokio runtime, a spawned task does the `finish` write and only
   then closes the file. With no runtime only the file is closed, and the row stays non-idle until recovery. Call
   `finish()` on success and on error.
-- `recover(data_dir, db, clock)` runs at app startup, before migrating (#36). It takes the lock without blocking. If
+- `recover(db, clock)` runs at app startup, after the migrations and before the app opens its `ManagedDb` (a pending
+  migration already resets a stale row when it releases the lock). It takes the lock without blocking. If
   the row says `migrating` or `restoring`, it logs it, resets the row to idle and bumps the generation
   (`Recovered(op)`); otherwise it returns `Clean`.
 - `MaintenanceHooks` (feature `migrate`) holds a guard between the runner's `acquire_maintenance` and
@@ -287,8 +289,12 @@ at once, for shutdown (a later `check()` opens them again).
 The app's own `ManagedDb` also sees `Maintenance` while the app holds the guard. The migration runner and the restore
 engine work on a plain `Db`.
 
-Between the probe and the operation a holder may take the lock. The operation then meets SQLite's own locking
-(`BEGIN EXCLUSIVE` for migrations, the backup API's lock for restores), and the next `check()` reports maintenance.
+Between the probe and the operation a holder may take the lock. A read then sees one consistent snapshot, before or
+after the operation. A write is refused: `Repository::write` (harvey-core), the one write path of the app, MCP and the
+widget, calls `maintenance::ensure_idle` inside its `BEGIN IMMEDIATE` transaction and answers `Maintenance` unless the
+row is idle. The holder marks the row in a write transaction too, so a write either commits before the operation starts
+or not at all. Only the holder's own writes (the guard, `recover`, the migrations, the restore copy) skip this check:
+they use `harvey_db` directly.
 
 **Why not `PRAGMA data_version`.** It changes on every commit by another connection, so it cannot tell "someone
 wrote a row" from "the file was replaced or the schema changed". The generation changes only when a migration or a

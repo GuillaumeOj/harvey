@@ -52,11 +52,11 @@ impl Env {
     }
 
     async fn recover(&self) -> Result<Recovery, DbError> {
-        recover(&self.dir, &self.db, self.clock()).await
+        recover(&self.db, self.clock()).await
     }
 
     async fn acquire(&self, op: MaintenanceOp) -> Result<MaintenanceGuard, DbError> {
-        MaintenanceGuard::acquire(&self.dir, &self.db, op, self.clock()).await
+        MaintenanceGuard::acquire(&self.db, op, self.clock()).await
     }
 }
 
@@ -195,7 +195,7 @@ async fn debug_has_no_path() {
         text,
         "MaintenanceGuard { op: Migration, generation_before: Generation(0), held: true }"
     );
-    let hooks = MaintenanceHooks::new(&env.dir, &env.db, env.clock(), &NoopHooks);
+    let hooks = MaintenanceHooks::new(&env.db, env.clock(), &NoopHooks);
     let text = format!("{hooks:?}");
     assert!(!text.contains(env.root().to_str().unwrap()), "{text}");
     guard.finish().await.unwrap();
@@ -292,10 +292,7 @@ async fn recover_without_a_row_or_a_table_is_clean() {
     // A fresh database (version 0): no table yet, the runner creates it.
     let tmp = tempfile::tempdir().unwrap();
     let db = open_app(tmp.path(), LATEST_SCHEMA_VERSION).await;
-    assert_eq!(
-        recover(&data_dir(tmp.path()), &db, env.clock()).await,
-        Ok(Recovery::Clean)
-    );
+    assert_eq!(recover(&db, env.clock()).await, Ok(Recovery::Clean));
 }
 
 #[tokio::test]
@@ -349,14 +346,9 @@ impl MigrationHooks for ProbingSnapshot {
 
     fn pre_migration_snapshot<'a>(&'a self, db: &'a Db, _: u32, _: u32) -> HookFuture<'a> {
         Box::pin(async move {
-            let second = MaintenanceGuard::acquire(
-                &self.dir,
-                db,
-                MaintenanceOp::Restore,
-                self.clock.clone(),
-            )
-            .await
-            .err();
+            let second = MaintenanceGuard::acquire(db, MaintenanceOp::Restore, self.clock.clone())
+                .await
+                .err();
             self.seen
                 .lock()
                 .unwrap()
@@ -378,7 +370,7 @@ impl MigrationHooks for ProbingSnapshot {
 async fn hooks_hold_the_lock_during_the_run_and_bump_after() {
     let env = Env::new().await;
     let snapshot = ProbingSnapshot::new(&env, false);
-    let hooks = MaintenanceHooks::new(&env.dir, &env.db, env.clock(), &snapshot);
+    let hooks = MaintenanceHooks::new(&env.db, env.clock(), &snapshot);
     run_with(&env.db, &hooks, &plus_one(false)).await.unwrap();
     assert_eq!(
         *snapshot.seen.lock().unwrap(),
@@ -392,7 +384,7 @@ async fn hooks_hold_the_lock_during_the_run_and_bump_after() {
 async fn hooks_release_and_bump_after_a_failed_migration() {
     let env = Env::new().await;
     let snapshot = ProbingSnapshot::new(&env, false);
-    let hooks = MaintenanceHooks::new(&env.dir, &env.db, env.clock(), &snapshot);
+    let hooks = MaintenanceHooks::new(&env.db, env.clock(), &snapshot);
     assert_eq!(
         run_with(&env.db, &hooks, &plus_one(true)).await,
         Err(DbError::MigrationFailed {
@@ -407,7 +399,7 @@ async fn hooks_release_and_bump_after_a_failed_migration() {
 async fn hooks_release_and_bump_after_a_failed_snapshot() {
     let env = Env::new().await;
     let snapshot = ProbingSnapshot::new(&env, true);
-    let hooks = MaintenanceHooks::new(&env.dir, &env.db, env.clock(), &snapshot);
+    let hooks = MaintenanceHooks::new(&env.db, env.clock(), &snapshot);
     assert_eq!(
         run_with(&env.db, &hooks, &plus_one(false)).await,
         Err(DbError::SnapshotFailed)
@@ -420,7 +412,7 @@ async fn hooks_release_and_bump_after_a_failed_snapshot() {
 async fn hooks_refuse_a_run_while_another_holder_has_the_lock() {
     let env = Env::new().await;
     let other = env.acquire(MaintenanceOp::Restore).await.unwrap();
-    let hooks = MaintenanceHooks::new(&env.dir, &env.db, env.clock(), &NoopHooks);
+    let hooks = MaintenanceHooks::new(&env.db, env.clock(), &NoopHooks);
     assert_eq!(
         run_with(&env.db, &hooks, &plus_one(false)).await,
         Err(DbError::Maintenance)
@@ -434,7 +426,7 @@ async fn hooks_refuse_a_run_while_another_holder_has_the_lock() {
 #[tokio::test]
 async fn hooks_finish_a_guard_left_by_a_cancelled_run() {
     let env = Env::new().await;
-    let hooks = MaintenanceHooks::new(&env.dir, &env.db, env.clock(), &NoopHooks);
+    let hooks = MaintenanceHooks::new(&env.db, env.clock(), &NoopHooks);
     // A run cancelled after `acquire_maintenance` never calls `release_maintenance`: the guard stays in the slot.
     hooks.acquire_maintenance().await.unwrap();
     assert!(lock_held(&env.dir));
@@ -452,7 +444,7 @@ async fn hooks_on_a_fresh_database_bump_once_the_table_exists() {
     let dir = data_dir(tmp.path());
     let db = open_app(tmp.path(), LATEST_SCHEMA_VERSION).await;
     let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(T0));
-    let hooks = MaintenanceHooks::new(&dir, &db, clock.clone(), &NoopHooks);
+    let hooks = MaintenanceHooks::new(&db, clock.clone(), &NoopHooks);
     run(&db, &hooks).await.unwrap();
     assert!(!lock_held(&dir));
     // The seeded row (generation 0) is bumped by the release.
@@ -462,7 +454,7 @@ async fn hooks_on_a_fresh_database_bump_once_the_table_exists() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = data_dir(tmp.path());
     let db = open_app(tmp.path(), 1).await;
-    let hooks = MaintenanceHooks::new(&dir, &db, clock, &NoopHooks);
+    let hooks = MaintenanceHooks::new(&db, clock, &NoopHooks);
     let broken = [Migration {
         version: 1,
         name: "broken",

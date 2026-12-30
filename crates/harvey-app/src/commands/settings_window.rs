@@ -60,7 +60,7 @@ pub async fn settings_about(
     startup: State<'_, Startup>,
 ) -> Result<AboutInfo, AppError> {
     let state = startup.services().await?;
-    let schema_version = schema_version(&state.ctx()).await?;
+    let schema_version = schema_version(&state.ctx().await?).await?;
     Ok(AboutInfo::new(
         app.package_info().version.to_string(),
         &app.config().identifier,
@@ -182,14 +182,10 @@ mod tests {
     async fn maintenance_is_active_while_the_lock_is_held() {
         let env = env().await;
         let managed = ManagedDb::open(config(&env.dir)).await.unwrap();
-        let guard = MaintenanceGuard::acquire(
-            &env.dir,
-            env.ctx.db(),
-            MaintenanceOp::Restore,
-            Arc::new(SystemClock),
-        )
-        .await
-        .unwrap();
+        let guard =
+            MaintenanceGuard::acquire(env.ctx.db(), MaintenanceOp::Restore, Arc::new(SystemClock))
+                .await
+                .unwrap();
         assert_eq!(
             maintenance_state(&managed).await,
             Ok(MaintenanceState { active: true })

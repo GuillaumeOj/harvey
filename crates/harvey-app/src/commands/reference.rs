@@ -10,11 +10,11 @@ use crate::error::AppError;
 use crate::startup::{AppState, Startup};
 
 async fn service(startup: &Startup) -> Result<ReferenceService, AppError> {
-    Ok(service_of(startup.services().await?))
+    service_of(startup.services().await?).await
 }
 
-fn service_of(state: &AppState) -> ReferenceService {
-    ReferenceService::new(state.ctx())
+async fn service_of(state: &AppState) -> Result<ReferenceService, AppError> {
+    Ok(ReferenceService::new(state.ctx().await?))
 }
 
 /// The values of `list` by position, inactive ones included.
@@ -108,7 +108,7 @@ mod tests {
     async fn every_command_round_trips() {
         let tmp = tempfile::tempdir().unwrap();
         let state = boot_quietly(tmp.path()).await.unwrap();
-        let svc = service_of(&state);
+        let svc = service_of(&state).await.unwrap();
 
         let list = svc.list(RefList::NoteType).await.unwrap();
         assert!(!list.is_empty());
@@ -164,6 +164,8 @@ mod tests {
         let state = boot_quietly(tmp.path()).await.unwrap();
         let err = AppError::from(
             service_of(&state)
+                .await
+                .unwrap()
                 .create(&RefCreate {
                     list: RefList::NoteType,
                     label: String::new(),

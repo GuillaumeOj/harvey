@@ -297,7 +297,7 @@ async fn migrate(
         summary.saw(g);
     }
     let hooks = HoldHooks {
-        inner: MaintenanceHooks::new(data_dir, &db, Arc::clone(clock), &NoopHooks),
+        inner: MaintenanceHooks::new(&db, Arc::clone(clock), &NoopHooks),
         hold: args.hold,
     };
     let outcome = run_with(&db, &hooks, &protocol::up_to(args.schema_version)).await;
@@ -350,7 +350,7 @@ async fn maintain_rewrite(
     summary: &mut Summary,
 ) -> Result<(), String> {
     let db = open_app(data_dir, args.schema_version).await?;
-    let guard = MaintenanceGuard::acquire(data_dir, &db, MaintenanceOp::Restore, Arc::clone(clock))
+    let guard = MaintenanceGuard::acquire(&db, MaintenanceOp::Restore, Arc::clone(clock))
         .await
         .map_err(|e| format!("acquire: {e}"))?;
     summary.saw(guard.generation_before());

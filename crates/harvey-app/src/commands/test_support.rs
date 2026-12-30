@@ -59,7 +59,14 @@ impl Fixture {
 
     /// Creates a table with `create` and makes it reference the record `id` with `insert`.
     pub(super) async fn reference(&self, create: &'static str, insert: &'static str, id: Id) {
-        let ctx = self.startup().services().await.unwrap().ctx();
+        let ctx = self
+            .startup()
+            .services()
+            .await
+            .unwrap()
+            .ctx()
+            .await
+            .unwrap();
         harvey_db::write(ctx.db(), |c| {
             Box::pin(async move {
                 sqlx::raw_sql(create).execute(&mut *c).await?;

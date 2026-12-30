@@ -69,7 +69,6 @@ struct Env {
     _tmp: TempDir,
     /// Where the exports go, symlinks followed.
     out: PathBuf,
-    dir: DataDir,
     ctx: Ctx,
     managed: ManagedDb,
     script: Script,
@@ -83,7 +82,7 @@ impl Env {
         std::fs::create_dir(&out).unwrap();
         let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
         let config = DbConfig::new(
-            dir.clone(),
+            dir,
             OpenRole::App {
                 latest_version: LATEST_SCHEMA_VERSION,
             },
@@ -94,7 +93,6 @@ impl Env {
         Self {
             _tmp: tmp,
             out,
-            dir,
             ctx: Ctx::new(Arc::new(db), Arc::new(SystemClock), Actor::app()),
             managed: ManagedDb::open(config).await.unwrap(),
             exporter: Exporter::new(script.clone()),
@@ -143,14 +141,9 @@ impl Env {
     }
 
     async fn maintenance(&self) -> MaintenanceGuard {
-        MaintenanceGuard::acquire(
-            &self.dir,
-            self.ctx.db(),
-            MaintenanceOp::Restore,
-            Arc::new(SystemClock),
-        )
-        .await
-        .unwrap()
+        MaintenanceGuard::acquire(self.ctx.db(), MaintenanceOp::Restore, Arc::new(SystemClock))
+            .await
+            .unwrap()
     }
 }
 
@@ -354,6 +347,25 @@ async fn maintenance_that_starts_behind_the_panel_refuses_the_export() {
     assert_eq!(outcome, Err(AppError::Maintenance));
     guard.finish().await.unwrap();
     assert!(env.files().is_empty());
+}
+
+/// The export reads the database of after the panel, not the connections the command started with.
+#[tokio::test]
+async fn a_maintenance_that_ends_behind_the_panel_does_not_stop_the_export() {
+    let env = Env::new().await;
+    env.script.0.hold.store(true, Ordering::SeqCst);
+    env.will_pick(Some(&env.out));
+    let hold = async {
+        env.script.0.opened.notified().await;
+        env.maintenance().await.finish().await.unwrap();
+        env.ctx.db().close().await;
+        env.script.0.close.notify_one();
+    };
+    let (outcome, ()) = tokio::join!(env.export(ExportFormat::Json, false), hold);
+    assert!(
+        matches!(outcome, Ok(ExportOutcome::Done { .. })),
+        "{outcome:?}"
+    );
 }
 
 #[tokio::test]

@@ -137,6 +137,11 @@ database. `WriteTx` gives `conn()`, `now()` (read from the clock once per attemp
 `harvey_db::TxError`, so `harvey_db` retries on `Storage` and returns any other error unchanged. Look rows up
 with `fetch_optional` and `ok_or(CoreError::NotFound { entity })`: a bare `fetch_one` miss is `NotFound { entity: "row" }`.
 
+Each attempt first reads `maintenance.state` inside its transaction: unless it is `idle`, the closure does not run and
+the call answers `Maintenance`. This covers a caller that checked before a migration or a restore started (see
+[`database.md`](database.md#client-manageddb-no-feature-gate)). Never write domain data through `harvey_db::write`,
+which has no such check.
+
 ### Mutation rules
 
 - **One `write` = the data change + its `change_log` rows.** `record` inserts the row in the same transaction, with
@@ -321,14 +326,22 @@ capability file, regenerate the bindings.
 5. `boot`: build the settings service and the `BackupService` over it (`startup::Platform`: the login keychain under
    `com.harvey[.dev].backup-key`, the in-memory store with `fake-platform`; building it reads nothing, so no prompt
    appears at launch), empty `<data dir>/tmp/` (what a crash left of a backup; a failure is logged by kind and does not
-   stop startup), `Db::open` in the App role, `migrate::run` (`NoopHooks` until #35; no snapshot until #64), then the
-   change feed, then the `BackupRunner`, which reads `backup-log.json` and starts nothing. The result is stored in
-   `Startup`: `AppState` (the `Db`, the `SystemClock`, the feed; `ctx()` acts as `Actor::app()`), or an `AppError`
-   logged by kind only (`AppError::from_startup`: a newer `user_version` is `schema_mismatch`, a failed run or snapshot
-   `migration_failed`, an unusable directory `storage`). A panic is stored as `internal`.
+   stop startup), then, in this order:
+   1. `Db::open` in the App role, and `migrate::run` under `MaintenanceHooks` (no snapshot until #64);
+   2. `recover`: if a migration or a restore crashed, the `maintenance` row goes back to `idle` with generation + 1.
+      That `Db` is then closed;
+   3. `ManagedDb::open`, the only database handle of `AppState`;
+   4. the seed of the reference lists, then the change feed;
+   5. the `BackupRunner`, which reads `backup-log.json` and starts nothing.
+
+   The result is stored in `Startup`: `AppState` (the `ManagedDb`, the `SystemClock`, the feed), or an `AppError` logged by kind only (`AppError::from_startup`: a newer `user_version` is
+   `schema_mismatch`, a failed run or snapshot `migration_failed`, an unusable directory `storage`). A panic is stored
+   as `internal`.
 
 Commands reach the services through `Startup::services().await?`, which waits for the result: no command reads a
-half-initialised state. `app_ready` returns the same result to the UI, which shows a loading state until then.
+half-initialised state. `AppState::ctx().await?` then gives the `Ctx` of one call, as `Actor::app()`: it runs
+`ManagedDb::check()`, so a command that needs the database answers `maintenance` during a migration or a restore, and
+the next one after it reconnects. Never keep a `Ctx` from one command to the next. `app_ready` returns the same result to the UI, which shows a loading state until then.
 
 After a successful boot, the same task registers the backup's on-quit hook, starts the backup loop
 ([Backups](#backups-to-the-users-folder)), and registers Harvey as a login item, once per Mac (below). Nothing waits for

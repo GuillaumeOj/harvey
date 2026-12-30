@@ -562,7 +562,7 @@ async fn the_migration_runner_can_back_up_the_older_database_first() {
         made: Mutex::default(),
     };
     // Under the real maintenance lock.
-    let hooks = MaintenanceHooks::new(&fx.dir, &db, Arc::new(fx.clock.clone()), &hook);
+    let hooks = MaintenanceHooks::new(&db, Arc::new(fx.clock.clone()), &hook);
     let outcome = migrate::run(&db, &hooks).await.unwrap();
     assert!(matches!(
         outcome,

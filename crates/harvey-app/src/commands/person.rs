@@ -15,7 +15,7 @@ use crate::startup::Startup;
 
 /// The service of `person_*` and `company_*`.
 pub(super) async fn service(startup: &Startup) -> Result<ContactService, AppError> {
-    Ok(ContactService::new(startup.services().await?.ctx()))
+    Ok(ContactService::new(startup.services().await?.ctx().await?))
 }
 
 /// One page of persons matching `filter`, and how many match.

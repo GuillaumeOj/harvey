@@ -68,7 +68,7 @@ impl Env {
     }
 
     async fn acquire(&self, op: MaintenanceOp) -> MaintenanceGuard {
-        MaintenanceGuard::acquire(&data_dir(self.root()), &self.db, op, clock())
+        MaintenanceGuard::acquire(&self.db, op, clock())
             .await
             .unwrap()
     }
@@ -400,7 +400,7 @@ async fn child_copies_and_dies() {
         return;
     };
     let db = open_live(&root).await;
-    let guard = MaintenanceGuard::acquire(&data_dir(&root), &db, MaintenanceOp::Restore, clock())
+    let guard = MaintenanceGuard::acquire(&db, MaintenanceOp::Restore, clock())
         .await
         .unwrap();
     let prepared = prepared_file(&root);
@@ -426,7 +426,7 @@ async fn assert_recovers(env: &Env) {
     assert!(!lock_held(&data_dir(env.root())));
     assert_eq!(row(env.root()).await, ("restoring".into(), 5));
     assert_eq!(
-        recover(&data_dir(env.root()), &env.db, clock()).await,
+        recover(&env.db, clock()).await,
         Ok(Recovery::Recovered(MaintenanceOp::Restore))
     );
     assert_eq!(row(env.root()).await, ("idle".into(), 6));

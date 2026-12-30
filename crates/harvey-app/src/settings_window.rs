@@ -314,9 +314,10 @@ impl<R: Runtime> WindowManager for TauriWindows<R> {
     async fn saved_frame(&self) -> Option<WindowFrame> {
         let state = self.0.state::<Startup>();
         let services = state.services().await.ok()?;
+        let ctx = services.ctx().await.ok()?;
         let saved = services
             .settings()
-            .get(&services.ctx(), UI_SETTINGS_WINDOW_STATE)
+            .get(&ctx, UI_SETTINGS_WINDOW_STATE)
             .await
             .ok()?;
         saved.frame
@@ -345,11 +346,15 @@ impl<R: Runtime> WindowManager for TauriWindows<R> {
         let Ok(services) = state.services().await else {
             return;
         };
-        if let Err(e) = services
-            .settings()
-            .update_internal(&services.ctx(), UI_SETTINGS_SECTION, section)
-            .await
-        {
+        let stored = async {
+            let ctx = services.ctx().await?;
+            let settings = services.settings();
+            settings
+                .update_internal(&ctx, UI_SETTINGS_SECTION, section)
+                .await
+                .map_err(AppError::from)
+        };
+        if let Err(e) = stored.await {
             tracing::warn!(kind = %e, "the settings section could not be saved");
         }
     }
@@ -403,17 +408,21 @@ fn watch_frame<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
     });
 }
 
-async fn save_frame<R: Runtime>(app: &AppHandle<R>, frame: WindowFrame) {
+pub(crate) async fn save_frame<R: Runtime>(app: &AppHandle<R>, frame: WindowFrame) {
     let state = app.state::<Startup>();
     let Ok(services) = state.services().await else {
         return;
     };
     let state = WindowState { frame: Some(frame) };
-    if let Err(e) = services
-        .settings()
-        .update_internal(&services.ctx(), UI_SETTINGS_WINDOW_STATE, state)
-        .await
-    {
+    let saved = async {
+        let ctx = services.ctx().await?;
+        let settings = services.settings();
+        settings
+            .update_internal(&ctx, UI_SETTINGS_WINDOW_STATE, state)
+            .await
+            .map_err(AppError::from)
+    };
+    if let Err(e) = saved.await {
         tracing::warn!(kind = ?e, "the settings window frame could not be saved");
     }
 }

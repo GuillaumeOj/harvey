@@ -32,7 +32,7 @@ pub async fn settings_get(
     keys: Option<Vec<String>>,
 ) -> Result<SettingsValues, AppError> {
     let state = startup.services().await?;
-    get(state.settings(), &state.ctx(), keys.as_deref())
+    get(state.settings(), &state.ctx().await?, keys.as_deref())
         .await
         .map_err(Into::into)
 }
@@ -48,11 +48,17 @@ pub async fn settings_update(
     value: JsonValue,
 ) -> Result<(), AppError> {
     let state = startup.services().await?;
-    update(state.settings(), &state.ctx(), key, value.0, |event| {
-        if event.emit(&app).is_err() {
-            tracing::warn!("entity_changed could not be emitted");
-        }
-    })
+    update(
+        state.settings(),
+        &state.ctx().await?,
+        key,
+        value.0,
+        |event| {
+            if event.emit(&app).is_err() {
+                tracing::warn!("entity_changed could not be emitted");
+            }
+        },
+    )
     .await
     .map_err(Into::into)
 }

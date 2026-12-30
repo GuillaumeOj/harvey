@@ -70,13 +70,15 @@ impl MaintenanceGuard {
     ///
     /// On a database that has no `maintenance` table yet (version 0, before the first migration), only the lock is
     /// taken: `generation_before` is 0, and no client can open such a database anyway (`NotInitialised`).
+    ///
+    /// The lock file is the one of `db`'s own data directory, so the lock and the row are always about the same
+    /// database.
     pub async fn acquire(
-        data_dir: &DataDir,
         db: &Db,
         op: MaintenanceOp,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, DbError> {
-        let file = open_for_holder(data_dir)?;
+        let file = open_for_holder(db.data_dir())?;
         lock_exclusive(&file).await?;
         let now = clock.now();
         // The guard owns the lock before the row write: if this future is cancelled from here on, its `Drop` writes
@@ -226,15 +228,11 @@ pub enum Recovery {
     Recovered(MaintenanceOp),
 }
 
-/// App startup, before migrating (#36): takes the exclusive lock without blocking (held → `Maintenance`); if the row
-/// says `migrating` / `restoring`, logs it, resets it to idle and bumps the generation; then releases the lock.
+/// App startup, after migrating and before any client opens (#65): takes the exclusive lock of `db`'s data directory
+/// without blocking (held → `Maintenance`); if the row says `migrating` / `restoring`, logs it, resets it to idle and bumps the generation; then releases the lock.
 /// Creates the lock file if missing.
-pub async fn recover(
-    data_dir: &DataDir,
-    db: &Db,
-    clock: Arc<dyn Clock>,
-) -> Result<Recovery, DbError> {
-    let file = open_for_holder(data_dir)?;
+pub async fn recover(db: &Db, clock: Arc<dyn Clock>) -> Result<Recovery, DbError> {
+    let file = open_for_holder(db.data_dir())?;
     lock_exclusive(&file).await?;
     let now = clock.now();
     let result = crate::tx::write(db, |c| {

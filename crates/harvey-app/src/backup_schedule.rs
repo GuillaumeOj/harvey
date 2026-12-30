@@ -203,7 +203,11 @@ mod tests {
                 .await
                 .unwrap();
             let hooks = OnQuitHooks::default();
-            register_on_quit(&hooks, state.backup_runner().clone(), state.ctx());
+            register_on_quit(
+                &hooks,
+                state.backup_runner().clone(),
+                state.ctx().await.unwrap(),
+            );
             let hold = QuitHold::default();
             assert_eq!(hold.request(Vec::new()), Some(Step::RunHooks));
             Self {
@@ -226,7 +230,10 @@ mod tests {
         /// A manual backup in the middle of its write, until the sender is dropped.
         async fn hold_a_backup(&self) -> Sender<()> {
             let (is_entered, open) = self.platform.hold_next_write();
-            let (runner, ctx) = (self.state.backup_runner().clone(), self.state.ctx());
+            let (runner, ctx) = (
+                self.state.backup_runner().clone(),
+                self.state.ctx().await.unwrap(),
+            );
             tokio::spawn(async move { runner.back_up_now(&ctx).await });
             tokio::task::spawn_blocking(move || is_entered.recv().unwrap())
                 .await

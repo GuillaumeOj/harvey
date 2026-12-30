@@ -11,6 +11,8 @@ mod export;
 mod firm_profile;
 mod links;
 mod login_item;
+#[cfg(test)]
+mod maintenance_tests;
 mod mention;
 mod names;
 mod onboarding;

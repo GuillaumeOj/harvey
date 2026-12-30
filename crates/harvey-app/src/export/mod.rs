@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use harvey_core::Ctx;
 use harvey_core::backup::export::{ExportFormat, ExportService, ExportTarget};
-use harvey_db::ManagedDb;
+use harvey_db::{Db, ManagedDb};
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
@@ -123,7 +123,7 @@ impl Exporter {
     /// - any other error of the export service.
     pub async fn export<E>(
         &self,
-        session: Session<'_>,
+        mut session: Session<'_>,
         format: ExportFormat,
         confirm: bool,
         emit: E,
@@ -142,7 +142,7 @@ impl Exporter {
                 .filter(|p| p.format == format)
                 .ok_or(AppError::conflict("export.nothing_to_confirm"))?
         } else {
-            refuse_maintenance(session.db).await?;
+            check(session.db).await?;
             let Some((destination, warning)) = self.pick(&session.ctx, format).await? else {
                 return Ok(ExportOutcome::Cancelled);
             };
@@ -152,8 +152,9 @@ impl Exporter {
             }
             destination
         };
-        // The panel or the warning may have been open for long.
-        refuse_maintenance(session.db).await?;
+        // The panel may have been open for long: a restore may have run meanwhile, so this uses the database of now.
+        let db = check(session.db).await?;
+        session.ctx = Ctx::new(db, Arc::clone(session.ctx.clock()), session.ctx.actor());
         self.write(session, destination, emit).await
     }
 
@@ -274,9 +275,9 @@ impl Throttle {
     }
 }
 
-async fn refuse_maintenance(db: &ManagedDb) -> Result<(), AppError> {
-    let checked = db.check().await;
-    checked.map(drop).map_err(|e| AppError::from_startup(&e))
+/// The current database, or `Maintenance`.
+async fn check(db: &ManagedDb) -> Result<Arc<Db>, AppError> {
+    db.check().await.map_err(|e| AppError::from_startup(&e))
 }
 
 fn not_writable() -> AppError {
