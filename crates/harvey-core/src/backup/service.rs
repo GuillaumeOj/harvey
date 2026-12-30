@@ -10,7 +10,7 @@ use harvey_backup::{
     SecretText, VerifiedSnapshot,
 };
 use harvey_db::DataDir;
-use tokio::sync::{Mutex, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
+use tokio::sync::{Mutex, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock, watch};
 
 use super::error::{IN_PROGRESS, KEY_UNAVAILABLE};
 use crate::settings::{BACKUP_KEY_REF, BACKUP_RECOVERY_KEY_SAVED_AT, SettingsService};
@@ -53,6 +53,8 @@ struct Inner {
     active_key: Mutex<()>,
     /// Shared by what reads the live database for a backup, exclusive for a restore's commit, which replaces its content.
     live_db: Arc<RwLock<()>>,
+    /// Each receiver is a restore that still needs its backup file.
+    file_in_use: watch::Sender<()>,
 }
 
 /// No path.
@@ -83,6 +85,7 @@ impl BackupService {
             app_version: app_version.into(),
             active_key: Mutex::new(()),
             live_db: Arc::default(),
+            file_in_use: watch::Sender::new(()),
         }))
     }
 
@@ -309,6 +312,16 @@ impl BackupService {
         tokio::time::timeout(limit, writing)
             .await
             .map_err(|_| IN_PROGRESS)
+    }
+
+    /// Until the result is dropped, no old backup is deleted: one of them may be the file that a restore reads.
+    pub(super) fn keep_backup_files(&self) -> watch::Receiver<()> {
+        self.0.file_in_use.subscribe()
+    }
+
+    /// Whether a restore holds a [`keep_backup_files`](Self::keep_backup_files).
+    pub(super) fn is_backup_file_in_use(&self) -> bool {
+        self.0.file_in_use.receiver_count() > 0
     }
 
     /// The id of the active key, without asking the key store.

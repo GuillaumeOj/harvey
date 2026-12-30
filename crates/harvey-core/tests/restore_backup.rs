@@ -5,19 +5,23 @@ mod backup_common;
 mod restore_common;
 
 use std::os::unix::fs::symlink;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::{fs, thread};
 
 use backup_common::{APP, Fixture};
-use harvey_core::backup::restore::{AlwaysLocal, RestoreRegistry, RestoreSource};
+use harvey_core::backup::restore::{
+    AlwaysLocal, CloudDownload, RestoreFuture, RestoreRegistry, RestoreSource,
+};
 use harvey_core::backup::{BackupOutcome, BackupService};
 use harvey_core::{Clock, CoreError, Ctx, FakeClock, UtcInstant};
 use harvey_db::Db;
 use harvey_db::time::{SignedDuration, TimeZone};
 use restore_common::*;
+use serde_json::json;
+use tokio::sync::Semaphore;
 use tokio::time::{Instant, timeout};
 
 const NOT_FOUND: CoreError = CoreError::NotFound { entity: "backup" };
@@ -164,6 +168,66 @@ async fn a_listed_backup_is_restored() {
     let preview = env.svc.prepare(APP, source, |_| {}).await.unwrap();
     env.commit(&preview.prepared_id.to_string()).await.unwrap();
     assert_eq!(both.live_people().await, 3);
+}
+
+/// A download that says when it starts, and ends with a permit of `done`.
+struct SlowCloud {
+    started: Semaphore,
+    done: Semaphore,
+}
+
+impl CloudDownload for SlowCloud {
+    fn ensure_local<'a>(
+        &'a self,
+        _: &'a Path,
+        _: &'a (dyn Fn(Option<u8>) + Send + Sync),
+    ) -> RestoreFuture<'a, ()> {
+        Box::pin(async move {
+            self.started.add_permits(1);
+            self.done.acquire().await.unwrap().forget();
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_backup_is_not_pruned_while_a_restore_prepares_it() {
+    let cloud = Arc::new(SlowCloud {
+        started: Semaphore::new(0),
+        done: Semaphore::new(0),
+    });
+    let env = Env::with(RestoreRegistry::default(), Arc::clone(&cloud) as _).await;
+    let db = Db::open(config(&env.fx.dir)).await.unwrap();
+    let ctx = Ctx::new(Arc::new(db), Arc::new(env.fx.clock.clone()), APP);
+    let folder = env.fx.folder("backups");
+    env.runner.choose_folder(APP, &folder).await.unwrap();
+    for name in ["all_hours", "daily_days", "monthly_months"] {
+        let key = format!("backup.retention.{name}");
+        let settings = &env.fx.settings;
+        settings.update(&ctx, &key, json!(1)).await.unwrap();
+    }
+    // Two of the same evening, then one the day after: the first one is due.
+    env.runner.back_up_now(&ctx).await.unwrap();
+    let id = env.runner.list(APP).await.unwrap().remove(0).id;
+    let first = folder.join(&id);
+    env.fx.clock.advance(SignedDuration::from_mins(10));
+    env.runner.back_up_now(&ctx).await.unwrap();
+
+    let preparing = tokio::spawn({
+        let svc = env.svc.clone();
+        async move { svc.prepare(APP, RestoreSource::Listed { id }, |_| {}).await }
+    });
+    cloud.started.acquire().await.unwrap().forget();
+    env.fx.clock.advance(SignedDuration::from_hours(3));
+    let outcome = env.runner.back_up_now(&ctx).await;
+    assert_eq!(outcome, Ok(BackupOutcome::Ok));
+    assert!(first.exists());
+    cloud.done.add_permits(1);
+    preparing.await.unwrap().unwrap();
+
+    // The next one deletes it.
+    env.runner.back_up_now(&ctx).await.unwrap();
+    assert!(!first.exists());
 }
 
 #[tokio::test]

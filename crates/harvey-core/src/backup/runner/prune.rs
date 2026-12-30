@@ -47,6 +47,9 @@ pub(super) enum PruneSkipped {
     Folder(#[from] DestinationError),
     #[error("new backup not listed")]
     NewBackupNotListed,
+    /// The user may have chosen one of the old backups.
+    #[error("restore reading a backup")]
+    RestoreRunning,
     #[error("unexpected failure")]
     Unexpected,
 }
@@ -92,6 +95,10 @@ impl Inner {
             .map(|backup| backup.name)
             .collect();
         listed.retain(|file| due.contains(&file.name));
+        // Last: the folder may have taken long to answer.
+        if !listed.is_empty() && self.service.is_backup_file_in_use() {
+            return Err(PruneSkipped::RestoreRunning);
+        }
 
         let deleted = tokio::task::spawn_blocking(move || new.destination.delete(&listed))
             .await

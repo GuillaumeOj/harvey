@@ -508,7 +508,8 @@ folder is `harvey-backup::destination`'s. `harvey-app` only connects them:
 - **Pruning** (`harvey-core::backup::runner::prune`, #64): the last step of an attempt that ended `ok`, once its entry is
   in the log and before the event, so `in_progress` is still true. `harvey-backup::plan_prune` decides,
   `Destination::delete` deletes. Nothing is deleted when the live database is damaged, when one of the three retention
-  settings cannot be read, when the folder does not answer, or when a new listing does not show the new backup, verified.
+  settings cannot be read, when the folder does not answer, when a new listing does not show the new backup, verified, or
+  while a restore prepares a backup, which may be one of the old ones.
   Whatever happens, the outcome stays `ok`: a pruning that did not run is a warning in the logs, and the next backup tries
   again.
 - **Log**: trigger, outcome and duration, then how many old backups were deleted. No path, folder name or file name.
