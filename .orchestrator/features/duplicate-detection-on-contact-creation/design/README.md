@@ -37,7 +37,10 @@ The row is a master of its own, `Form / Duplicate candidate` (person or company;
 | Case | Look |
 | --- | --- |
 | No panel yet, after 200 ms | « Recherche de doublons… », 12 / 16 (`text-[0.75rem]/[1rem]`) `text-muted-foreground` with a 14 px `loader-circle`, placed in the body's 24 px bottom padding, out of the flow: nothing moves |
-| Panel on screen | the panel stays; `loader-circle` takes the place of `triangle-alert`, same box |
+| Panel on screen, after 200 ms | the panel stays; `loader-circle` takes the place of `triangle-alert`, same box |
+
+The body's bottom padding is `max(var(--espace-6), 1.5rem)`: still 24 px at 100 %, but it grows with the text. With a
+fixed 24 px, the line would fill it at 150 % and overflow above that.
 
 `loader-circle` turns with `animate-spin`, as in the submit button, and stays still with reduced motion.
 
@@ -54,7 +57,7 @@ Existing keys are reused where there is one. The others are proposals for the ca
 | Key | French |
 | --- | --- |
 | `contacts.duplicates.title.one` | Un contact semblable existe déjà |
-| `contacts.duplicates.title.other` | {n} contacts semblables existent déjà |
+| `contacts.duplicates.title.other` | {count} contacts semblables existent déjà |
 | `contacts.duplicates.criterion.email` | Même courriel |
 | `contacts.duplicates.criterion.phone` | Même téléphone |
 | `contacts.duplicates.criterion.siren` | Même SIREN |
@@ -101,6 +104,9 @@ The tint itself is faint on the card (1.20 light, 1.11 dark). It carries no mean
    (agreed with `lead`, for the user to look at).
 4. **Footer hint**: stays « Créer ». #58 (`contacts-ux.md` §13) wants the hint to follow the submit verb: this is an exception.
 5. **Second master**: the row, `Form / Duplicate candidate`, so the panel's variants share it.
+6. **Open: the form moves when the panel appears or goes away.** The modal is centred, so a taller body moves its top up:
+   44 px between `people-80` and `people-81`, and the focused field 64 px with the scroll. Either this is accepted,
+   or the modal keeps its top while it is open. The frames show the first.
 
 ## Files
 
