@@ -5,8 +5,8 @@ first; #118 (`harvey-bench`, nightly job) extends this file.
 
 ## Saisie dans l'éditeur (#53)
 
-**Budget (NFR-04):** in a 50-page note, a keystroke is painted in under **50 ms** at the 95th percentile (keydown →
-next painted frame), at the middle and at the end of the document, in the real WKWebView, with the editor in focus mode.
+**Budget (NFR-04):** in a 50-page note, a keystroke is painted in under **50 ms** at the 95th percentile (input → next
+painted frame), at the middle and at the end of the document, in the real WKWebView, with the editor in focus mode.
 
 ### What is measured
 
@@ -20,15 +20,27 @@ next painted frame), at the middle and at the end of the document, in the real W
   release build forbids `ui/e2e-pages/`). It renders the product `FocusMode` + `RichTextEditor` variant `document` on
   the fixture, autosaved by the product hook (`useRichTextAutosave`) into memory, so the autosave's serialisation runs
   during the measure as it would in the app.
-- **Per keystroke** (`ui/e2e-pages/latency/`, the measuring core of the #29 spike, ADR-006): the start is the
-  `keydown` time stamp; *processing* ends after ProseMirror has applied the change (the microtask after `input`,
+- **Per character** (`ui/e2e-pages/latency/`, the measuring core of the #29 spike, ADR-006): an input is one
+  `insertText` of one character, and its sample starts at `beforeinput` (the driver fires no `keydown`, see below);
+  *processing* ends after ProseMirror has applied the change (the microtask after `input`,
   then a forced layout); *paint* ends just after the next painted frame (one animation frame, then a task). p50, p95
   and max per position, plus the idle frame interval (a ~33 ms median means the display was throttled to 30 fps: Low
-  Power Mode, thermal).
+  Power Mode, thermal). `overlapping` counts the samples during which another input arrived before their paint.
+- **Cadence:** one character every **100 ms** (10 per second, a fast typist), for WebDriver keys, the probe and the
+  fallback alike. Each character is due 100 ms after the previous one, whatever the command took; a late one is sent at
+  once and the schedule restarts from it. Both methods then wait a random 0–16 ms before sending, without moving the
+  schedule: 100 ms is exactly 6 frames at 60 Hz, so without it a whole run could sit at one point of the frame and p95
+  could move by up to a frame between runs. A « send keys » command answers before any frame is painted, so characters
+  sent back to back queue faster than the screen refreshes and the queue is counted as latency: in a diagnostic run of
+  2026-12-30 (WKWebView, Mac15,3, 99 insertions per position, without this random wait) paint p95 was 112 ms at the
+  middle and 53 ms at the end with no pause, 40 ms and 43 ms at 100 ms. `overlapping` only means something for
+  `webdriver-keys`, where a non-zero value says the editor did not hold the cadence; the programmatic path awaits each
+  paint, so it is always 0 there.
 - **Flow** (`e2e/specs/editor-latency.e2e.ts`): navigate the main window to the page, enter focus mode by its button,
   wait for the native full-screen transition to settle when one was requested (api-contract §1: the
-  `focus_fullscreen_changed` event, or the UI's 2 s refusal rule), then type 200 French characters (accents and `’` included) at the middle, then at the end. Each
-  character is its own WebDriver « send keys » command, so keystrokes are paced like typing instead of queued.
+  `focus_fullscreen_changed` event, or the UI's 2 s refusal rule), then type 200 French characters (accents and `’`
+  included) at the middle, then at the end. Each character is its own WebDriver « send keys » command, sent at the
+  cadence above (about 20 s per position).
 
 ### Run it
 
@@ -50,17 +62,29 @@ The spec writes `e2e/artifacts/editor-latency/results.json` (numbers only, no do
   "machine": { "platform": "macOS", "model": "MacBookAir10,1", "ci": false },
   "budgetMs": 50,
   "budgetFactor": 1,
+  "cadenceMs": 100,
   "frameIntervalMs": { "p50": 16.7, "p95": 17.1 },
   "fullscreenSettled": true,
   "input": { "middle": "webdriver-keys", "end": "webdriver-keys" },
   "positions": {
-    "middle": { "samples": 200, "processing": { "p50": 0, "p95": 0, "max": 0 }, "paint": { "p50": 0, "p95": 0, "max": 0 } },
-    "end": { "samples": 200, "processing": { "p50": 0, "p95": 0, "max": 0 }, "paint": { "p50": 0, "p95": 0, "max": 0 } }
+    "middle": {
+      "samples": 200,
+      "processing": { "p50": 0, "p95": 0, "max": 0 },
+      "paint": { "p50": 0, "p95": 0, "max": 0 },
+      "overlapping": 0
+    },
+    "end": {
+      "samples": 200,
+      "processing": { "p50": 0, "p95": 0, "max": 0 },
+      "paint": { "p50": 0, "p95": 0, "max": 0 },
+      "overlapping": 0
+    }
   }
 }
 ```
 
-`fullscreenSettled` and `input` are additions to the api-contract §3 format; #118 can ignore them.
+`fullscreenSettled`, `input`, `cadenceMs` and `overlapping` are additions to the api-contract §3 format (`schema` stays
+1); #118 can ignore them. `overlapping` is reported, not asserted.
 
 ### Budget and factor
 
@@ -71,25 +95,35 @@ spec passes. The reference-Mac p95 is the one that answers NFR-04: it goes in th
 
 ### Key input and the fallback
 
-The e2e WebDriver server types with native macOS key input (ADR-005), so the characters arrive as trusted keystrokes
-(`keydown` → `beforeinput` → `input`) and the measure covers WebKit's own input path. Before measuring, the spec
-sends a 5-key probe at the middle: if a key produces no sample, or the caret left the middle (a driver that moves it to
-the end), both positions use the spike's programmatic insertion instead: one ProseMirror `insertText` per character,
-each timed the same way after a random 0–16 ms wait. `results.json` says which method each position used (`input`:
-`webdriver-keys` or `programmatic`). The programmatic path skips WebKit's text input handling, so it reads a little
-lower than real typing.
+The e2e WebDriver server (`tauri-plugin-wdio-webdriver` 1.5.1, ADR-005) does not type native keys. It runs « send
+keys » on a contenteditable as `document.execCommand('insertText')` through `evaluateJavaScript` (`insert_text_js` in the
+crate's `src/platform/key_input.rs`): the editor gets `beforeinput` then `input`, and no `keydown`. The measure covers
+WebKit's editing command, ProseMirror, the app's handlers, layout and paint. **Not covered:** WebKit's native key path
+(AppKit event, input method) and any handler that listens to `keydown`, so neither is part of the number.
+
+Before measuring, the spec sends a 5-character probe at the middle: if more than one character produces no sample, or
+the caret left the middle (a driver that moves it to the end), both positions use the spike's programmatic insertion
+instead: one ProseMirror `insertText` per character, at the same cadence plus a random 0–16 ms wait. Its sample starts
+just before the insertion (there is no `beforeinput`) and ends the same way. `results.json` says which method each
+position used (`input`: `webdriver-keys` or `programmatic`). The programmatic path skips WebKit's editing command, so it
+reads a little lower.
 
 ### Results
 
 | Machine | Date | Input | Frame interval p50 | Middle paint p50 / p95 / max | End paint p50 / p95 / max |
 | --- | --- | --- | --- | --- | --- |
-| Reference MacBook Air M1 | to be run before the PR | | | | |
+| Reference MacBook Air M1 | open: not run yet | | | | |
+| Mac15,3 (M3), 60 Hz | pending the acceptance run | | | | |
+
+NFR-04's reference machine is the MacBook Air M1: a result on the M3 does not prove it there.
 
 Expectation from the spike (ADR-006, same fixture, window throttled to 30 fps): keystroke → paint p95 33 ms,
 processing p95 9–10 ms.
 
 ### Optimisations
 
-None applied. Spec decision 11: optimise only if the reference-Mac p95 is 50 ms or more; the candidates are memoised
-custom inline content (mentions, dates) and lazy table rendering. Any optimisation and its before / after numbers go
-here.
+- `RichTextEditor` no longer serialises the whole document on each change: it compares documents by reference and
+  serialises only when a different `value` object arrives. About 2 ms at p95 in headless Chromium (a guide to JS cost
+  only); the WKWebView numbers are pending the acceptance run.
+- Left alone: `prosemirror-highlight` (a BlockNote dependency) rebuilds the decorations of every code block on each
+  input, about 5 ms in the same Chromium profile. It is the next step only if the acceptance run misses the budget.

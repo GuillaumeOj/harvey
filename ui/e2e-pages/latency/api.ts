@@ -11,9 +11,9 @@ import { afterPaint, measureFrameIntervals, randomDelay } from "./stats";
 export type HarveyLatency = {
   /** Resolves once the editor shows the document and has painted: the number of blocks, nested ones included. */
   ready(): Promise<{ blocks: number }>;
-  /** Puts the caret at `position`, focuses the editor, and starts recording keystrokes. */
+  /** Puts the caret at `position`, focuses the editor, and starts recording inputs. */
   start(position: LatencyPosition): void;
-  /** Stops recording; the summary of the keystrokes since `start`. */
+  /** Stops recording; the summary of the inputs since `start`. */
   stop(): PositionReport;
   /** Idle frame intervals (a throttled display shows a ~33 ms median). */
   frameInterval(): Promise<{ p50: number; p95: number }>;
@@ -22,8 +22,12 @@ export type HarveyLatency = {
    * and where the caret is, as a fraction of the document, to check the keystrokes landed at the position.
    */
   finish(timeoutMs?: number): Promise<{ report: PositionReport; caret: number }>;
-  /** Fallback: inserts `text` one character at a time through ProseMirror, each insertion timed, after `start`. */
-  insert(text: string): Promise<void>;
+  /**
+   * Fallback, after `start`: inserts `text` one character at a time through ProseMirror, each insertion timed. A
+   * character is due `cadenceMs` after the previous one (the spec's cadence for WebDriver keys), then waits a random
+   * 0–16 ms so the samples do not all start at the same point of the frame.
+   */
+  insert(text: string, cadenceMs: number): Promise<void>;
   /** Settled native full-screen events seen since the page loaded, and the last state. */
   fullscreen(): { events: number; fullscreen: boolean | null };
   /**
@@ -104,10 +108,15 @@ export function createLatencyApi(getView: () => EditorView | null = findView): H
       while (rec.pending() > 0 && performance.now() < deadline) await sleep(POLL_MS);
       return { report: rec.stop(), caret: caretRatio(v) };
     },
-    async insert(text) {
+    async insert(text, cadenceMs) {
       const v = view();
       const rec = recorderOf(v);
+      let due = performance.now();
       for (const char of text) {
+        const wait = due - performance.now();
+        if (wait > 0) await sleep(wait);
+        else due = performance.now(); // late: send at once, and count the next one from now
+        due += cadenceMs;
         await randomDelay();
         await rec.measure(() => v.dispatch(v.state.tr.insertText(char)));
       }

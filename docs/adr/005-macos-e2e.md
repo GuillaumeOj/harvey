@@ -42,6 +42,12 @@ against the hard requirements (crates.io, permissive licence, `tauri =2.12.7`, n
 the same lineage). Out: CrabNebula's `tauri-plugin-automation` (needs its commercial, account-based driver and grants
 a capability to remote origins), the custom-API automation plugin, Playwright's plugin (not WebDriver).
 
+**Correction (2026-12-30):** the chosen plugin has no native key input. 1.5.1 runs « send keys » on a contenteditable
+as `document.execCommand('insertText')` through `evaluateJavaScript` (`src/platform/key_input.rs`), with no `keydown`,
+and its key and pointer actions dispatch DOM events from JavaScript. WebKit's native key path and `keydown` handlers
+are therefore not exercised by typing in the e2e specs ([`performance.md`](../performance.md)). The choice of plugin
+is unchanged; it rested also on maintenance and `callAsyncJavaScript`.
+
 ### W3C matrix summary
 
 All commands of the must-have set (new session, find element, click, text, send keys, execute script, screenshot)
@@ -147,8 +153,8 @@ differs: fonts, `-webkit-` features, input handling), which is why macOS stays t
 
 - **CrabNebula WebDriver for macOS** (`tauri-plugin-automation` + its driver): needs an account and a commercial
   licence on macOS, and grants a capability to remote origins. Rejected (spec: no account, no secret).
-- **`tauri-plugin-webdriver` 0.2.4** (upstream): meets the requirements, but no native key input module and no async
-  evaluation channel. Kept as the runner-up.
+- **`tauri-plugin-webdriver` 0.2.4** (upstream): meets the requirements, but no native key input module (see the
+  correction of 2026-12-30: the chosen plugin has none either) and no async evaluation channel. Kept as the runner-up.
 - **`tauri-wd`, `tauri-plugin-webdriver-automation`, `tauri-plugin-playwright`**: low adoption, non-W3C protocol, or
   not WebDriver. Rejected.
 - **`tauri-driver` on Linux only**: the documented fallback above; not the real WKWebView.
