@@ -1,9 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ChangedFile, Selection } from "./types.ts";
-import { selectUi } from "./ui.ts";
+import { GUARDS as GUARD_PATHS, selectUi } from "./ui.ts";
 
 const roots: string[] = [];
 afterAll(() => {
@@ -143,6 +143,11 @@ describe("vitest selection", () => {
     expect(vitest(plan)).toEqual(Object.keys(GUARDS).map((path) => path.slice(3)));
     expect(plan.leftToCi).toEqual(["ui/src/lone.ts: no test found"]);
     expect(vitest(selectUi(root, modified("ui/playground/p.ts")))).toEqual([]);
+  });
+
+  test("every guard exists in this repository: a renamed one would be dropped silently", () => {
+    const repository = join(import.meta.dir, "../..");
+    expect(GUARD_PATHS.filter((path) => !existsSync(join(repository, path)))).toEqual([]);
   });
 
   test("CSS and data files: read, imported, through brand/ and the @/ alias", () => {

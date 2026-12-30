@@ -15,7 +15,7 @@ const SKIPPED = /^(node_modules|dist|dist-.*|coverage)$/;
 const EXTENSIONS = ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".json", ".css", "/index.ts", "/index.tsx"];
 
 /** The project rules: they read `ui/src/**` as text, so no import leads to them. */
-const GUARDS = [
+export const GUARDS = [
   "ui/src/components/deadClasses.test.ts",
   "ui/src/i18n/noLiteral.test.ts",
   "ui/src/lib/externalNavigation.test.ts",
@@ -77,7 +77,7 @@ function importersOf(root: string, present: Set<string>, gone: Set<string>): Map
     for (const pattern of css ? CSS_SPECIFIERS : SPECIFIERS) {
       for (const [, specifier = ""] of text.matchAll(pattern)) {
         // CSS resolves a bare `x.css` next to the importing file.
-        const relative = css && !/^[.@/]|:/.test(specifier) ? `./${specifier}` : specifier;
+        const relative = css && !/^[@/]/.test(specifier) ? `./${specifier}` : specifier;
         for (const files of [present, gone]) link(resolve(files, file, relative), file);
       }
     }
@@ -94,7 +94,7 @@ function importersOf(root: string, present: Set<string>, gone: Set<string>): Map
     }
     // A folder read as a whole (`new URL("…/empty-states/", import.meta.url)`): each of its data files.
     for (const [, folder = ""] of text.matchAll(DIRECTORY)) {
-      const prefix = `${posix.join(dirname(file), folder).replace(/\/$/, "")}/`;
+      const prefix = posix.join(dirname(file), folder);
       for (const target of [...present, ...gone]) {
         if (target.startsWith(prefix) && !CODE.test(target)) link(target, file);
       }
@@ -107,8 +107,9 @@ function importersOf(root: string, present: Set<string>, gone: Set<string>): Map
 function sameStem(tests: string[], file: string): string[] {
   const stem = basename(file).replace(/\.\w+$/, "");
   return tests.filter((test) => {
-    if (dirname(test) !== dirname(file) || !basename(test).startsWith(`${stem}.`)) return false;
-    return /^(?:[\w-]+\.)?(?:test|spec)\.[cm]?[jt]sx?$/.test(basename(test).slice(stem.length + 1));
+    const name = basename(test).replace(TEST, "");
+    // `Foo`, or `Foo` and one variant (`Foo.dom`).
+    return dirname(test) === dirname(file) && [name, name.replace(/\.[\w-]+$/, "")].includes(stem);
   });
 }
 
