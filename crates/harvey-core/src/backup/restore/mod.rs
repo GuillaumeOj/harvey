@@ -169,7 +169,9 @@ struct Run(Arc<Inner>);
 
 impl Drop for Run {
     fn drop(&mut self) {
-        self.0.state().running = None;
+        // Both under the lock, as in `start`: a commit that starts in between would be reported as over.
+        let mut state = self.0.state();
+        state.running = None;
         self.0.committing.send_replace(false);
     }
 }
@@ -232,6 +234,14 @@ impl RestoreService {
             () = cancel.now.notified() => Err(CANCELLED),
             result = prepare::run(&self.0, actor, source, &cancel.stop, Arc::new(progress)) => result,
         };
+        // A stopped thread fails with an error of its own, which can come before the cancel is seen.
+        let result = result.map_err(|e| {
+            if cancel.stop.is_stopped() {
+                CANCELLED
+            } else {
+                e
+            }
+        });
         let (copy, checked) = result.inspect_err(|error| {
             tracing::warn!(%error, "restore not prepared");
         })?;
@@ -278,18 +288,20 @@ impl RestoreService {
     pub async fn commit(&self, actor: Actor, prepared_id: &str) -> Result<(), CoreError> {
         actor.require_app(RESOURCE)?;
         let run = self.0.start(Running::Commit { forget: false })?;
-        let prepared = self.0.state().prepared.take();
-        let prepared = match prepared {
-            Some(p) if p.expires_at <= self.0.parts.clock.now() => {
-                discard(Some(p)).await;
-                None
-            }
-            Some(p) if p.id.to_string() == prepared_id => Some(p),
-            other => {
-                self.0.state().prepared = other;
-                None
+        let now = self.0.parts.clock.now();
+        let (prepared, expired) = {
+            // One lock: a cancel must not miss a copy that is out for a moment and then put back.
+            let mut state = self.0.state();
+            match state.prepared.take() {
+                Some(p) if p.expires_at <= now => (None, Some(p)),
+                Some(p) if p.id.to_string() == prepared_id => (Some(p), None),
+                other => {
+                    state.prepared = other;
+                    (None, None)
+                }
             }
         };
+        discard(expired).await;
         let prepared = prepared.ok_or(EXPIRED)?;
 
         let inner = Arc::clone(&self.0);
