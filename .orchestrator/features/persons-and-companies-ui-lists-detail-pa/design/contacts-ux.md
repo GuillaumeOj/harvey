@@ -19,9 +19,9 @@ exclamation mark. Sample data is fictitious. *(proposal for ui)* marks a size `u
 | D6 | « Nouvelle … » button | In the page header, right of the `h1`, not in the table toolbar. | The toolbar disappears on an empty list; the button keeps one place. |
 | D7 | Short list width | Columns drop (§1.3), never scroll sideways. | The name stays readable. |
 | D8 | Primary contact points | The first point of a kind is checked « principal » by default. Removing the primary promotes nothing. | The server allows no primary; the list then shows the first one. |
-| D9 | Leaving with an open, changed contact form | Ask « Abandonner la saisie ? ». | A half-typed point cannot be saved (spec 17), and nothing typed is lost silently. |
+| D9 | Leaving with an open, changed contact form | Ask « Abandonner la saisie ? ». | A half-typed point cannot be saved (spec 17), and leaving a page loses nothing silently. Quitting drops the form (§5.3). |
 | D10 | Return to a list | Focus on the `h1` (#40). Search, filters, switch and sort are restored; scroll is not. | One navigation rule; the restored search already narrows the list. |
-| D11 | Primary button on a list | ⌘N and the button open the same modal; on a detail page ⌘N opens the modal of that section. | ⌘N always means « one more of what I am looking at ». |
+| D11 | Primary button on a list | ⌘N and the button open the same modal; a person page opens « Nouvelle personne » on ⌘N, a company page « Nouvelle société ». | ⌘N always means « one more of what I am looking at ». |
 | D12 | Archive / delete place | Both in the header « … » menu; « Restaurer » also in the banner. | Rare actions stay out of the record. |
 
 ---
@@ -82,11 +82,14 @@ the `h1` when both do not fit.
 - Server search (spec 3), 250 ms after typing, `maxlength` 200. Previous rows stay while the next search runs.
 - Personnes: name, any e-mail, phone in any format. Sociétés: also SIREN and SIRET.
 - **Forme juridique** (multi-select): options = the distinct legal forms of all companies (archived included when the
-  switch is on), independent of the search, case ignored, sorted A to Z. A chosen option stays listed. No company with a
-  legal form: no « Filtrer » button.
+  switch is on), independent of the search, ASCII case ignored (as the server matches), sorted A to Z. A chosen option
+  stays listed. No company with a legal form: no « Filtrer » button.
 - « Afficher les archivés » : off by default, adds archived records to the live ones.
 - Count: « 248 personnes », « 1 société », « 3 sur 248 personnes » (`table.count*` with the nouns of §12; grouped
   digits, « 3 000 »).
+- A searched or filtered answer cannot give the « sur 248 » total, the legal-form options, or tell an empty address book
+  from an all-archived one (§1.5): the page also keeps the unfiltered list loaded (no `query`, no `legal_forms`,
+  `archived: "include"`) and reads all three from it.
 
 ### 1.5 States
 
@@ -107,7 +110,7 @@ the `h1` when both do not fit.
 
 - Click or `↩` on a row opens the page; focus goes to its `h1`. No selection, no checkbox, no bulk action.
 - Arriving on a list: focus on the `h1`.
-- Tab order: « Nouvelle … » → search → [Filtrer] → [chips] → switch → sortable headers → grid (one stop).
+- Tab order: « Nouvelle … » → search → [Filtrer] → switch → [chips] → sortable headers → grid (one stop).
 - A record changed elsewhere refreshes the rows; the focused row keeps focus by id, else the row at the same position.
 
 | Key | Effect |
@@ -216,7 +219,9 @@ nothing is drawn for it.
 
 - SIREN, SIRET, TVA: exactly #43 (grouped display, save together on blur or `↩`, held note, errors under the named
   field). Placeholders on focus: `123 456 789`, `123 456 789 00012`, `FR12 345 678 901`.
-- Website: saved like a text field; without a scheme, `https://` is added before sending. « Ouvrir » (icon
+- Website: saved like a text field; without a scheme, `https://` is added before sending. A save never rewrites the
+  focused field (the stored form shows on blur): a pause after « htt » would otherwise end as `https://https://…`, which
+  the server accepts. « Ouvrir » (icon
   `external-link`, name « Ouvrir le site {url} (ouvre le navigateur) ») shows only when a value is stored. A link that
   `openLink` refuses: toast `link.not_opened`.
 
@@ -224,7 +229,7 @@ nothing is drawn for it.
 
 - Empty: « Aucune adresse de siège social. » + « Ajouter l’adresse du siège ».
 - Filled: the address on up to 4 lines (country only when not France), « Modifier » and « Supprimer ».
-- Editing: the address form of §5.4 **without** the label field and without the « principale » checkbox, in the card,
+- Editing: the address form of §5.3 **without** the label field and without the « principale » checkbox, in the card,
   with « Annuler » / « Enregistrer ». Saving creates or updates the point labelled « Siège social » (primary if the
   company has no other primary address). Same keyboard, discard, conflict and error rules as §5.
 - « Supprimer »: at once, toast « Adresse du siège supprimée » with *Annuler*.
@@ -232,6 +237,8 @@ nothing is drawn for it.
 - The first address labelled « Siège social » is left out of « Coordonnées ». A second one stays there. Typing that
   label on an address in « Coordonnées » when there is no head office: the form shows the help « Cette adresse
   s’affichera dans « Siège social ». ».
+- The head-office point belongs to no group of D4: every save puts it first among the addresses, so that a second
+  « Siège social » never takes its place.
 
 ---
 
@@ -256,6 +263,8 @@ COORDONNÉES
   `map-pin`, `at-sign`), value, label (muted), pill « Principal » / « Principale » (addresses), edit button, « … ».
 - E-mail and phone values are links (`mailto:`, `tel:`), names « Écrire à {value} » / « Appeler {value} ». An address is
   text on one line, wrapping; other is text.
+- The `href` is not the stored text, because `openLink` refuses any space: `tel:` keeps only the digits and a leading
+  `+`; `mailto:` percent-encodes the part before `@`.
 - « … » : « Définir comme principal » (« principale » for an address; absent on the primary one), « Supprimer ».
 - Actions are always visible, muted.
 - Empty section: « Aucune coordonnée. » + the add button.
@@ -281,8 +290,8 @@ Then « Annuler » and « Enregistrer ».
   Domicile` ; adresse `Domicile, Bureau, Correspondance` (+ `Siège social` on a company) ; autre `Fax, Messagerie,
   Réseau social`. Field label « Libellé » with the kit's « (facultatif) », no placeholder.
 - **One form open at a time.** Opening another one, or leaving the page, with a changed form asks « Abandonner la
-  saisie ? » (#41 §2.4 dialog). An unchanged form closes silently. Quitting Harvey tries to save it; a refused value is
-  lost.
+  saisie ? » (#41 §2.4 dialog). An unchanged form closes silently. Quitting Harvey drops it: a point is saved only with
+  « Enregistrer » (spec 17).
 - `↩` in a single-line field saves (in an open combobox: chooses first). `Échap` cancels (closes an open combobox
   first).
 - Saving: « Enregistrer » shows `firm.saving`, fields read-only.
@@ -336,6 +345,8 @@ Two modes:
 - Person / company search: server search, 200 ms, live records only, first 20 by name (empty query included). Option:
   name, then a muted second text (person: profession; company: city) to tell homonyms apart. More than 20 matches: a
   last, non-selectable line « Affinez la saisie pour voir les autres résultats. ».
+- Pays: filtered in the window. The options are the ISO 3166-1 alpha-2 codes, a list `front` keeps (the server only
+  checks for two letters), named by `Intl.DisplayNames("fr-FR", { type: "region" })` and sorted A to Z.
 
 | Key | List closed | List open |
 |-----|-------------|-----------|
@@ -372,7 +383,8 @@ SOCIÉTÉS                                                  [Ajouter un rattache
 - « En cours » / « Passés » (`h3`) show only when at least one link is past; server order.
 - Row: other side's name (link), role `StatusBadge` (detail size; deactivated = `inactive`), dates, pills « Contact
   principal » and « Archivée » (the other side is archived). On the company page the name is the person.
-- Dates: « Depuis le {date} », « Jusqu’au {date} », « Du {start} au {end} », nothing when both are empty.
+- Dates: « Depuis le {date} » (« À partir du {date} » when the start is after today), « Jusqu’au {date} », « Du {start}
+  au {end} », nothing when both are empty.
 - Empty: « Aucune société rattachée. » / « Aucune personne rattachée. ».
 - Buttons: « Modifier » (`pencil`, name « Modifier le rattachement : {name}, {role} ») and « Retirer » (`unlink`, name
   « Retirer le rattachement : {name}, {role} »).
@@ -468,8 +480,9 @@ name.
 
 - `↩` creates (in an open combobox it chooses first), then the modal closes, the page opens, focus on its `h1`, toast
   « Personne créée » / « Société créée ». E-mail and phone are sent as primary points with no label.
-- Frames: empty; filled; errors (« Nom » empty: `validation.*.name_required` ; SIREN `123 456 788`:
-  `validation.company.siren_invalid` ; bad e-mail under Courriel); legal-form list open.
+- Frames: empty; filled; errors (« Nom » empty: `validation.person.last_name_required` /
+  `validation.company.name_required` ; SIREN `123 456 788`: `validation.company.siren_invalid` ; bad e-mail under
+  Courriel); legal-form list open.
 - Server errors on `contact_points.<i>.value` go to Courriel or Téléphone (the one sent at that index).
 
 ---
@@ -691,6 +704,7 @@ suggestions are names, not catalog strings.
 | `contacts.affiliation.empty_person` | Aucune société rattachée. |
 | `contacts.affiliation.empty_company` | Aucune personne rattachée. |
 | `contacts.affiliation.since` | Depuis le {date} |
+| `contacts.affiliation.from` | À partir du {date} |
 | `contacts.affiliation.until` | Jusqu’au {date} |
 | `contacts.affiliation.range` | Du {start} au {end} |
 | `contacts.affiliation.primary` | Contact principal |
@@ -805,7 +819,15 @@ The refusal of a live record is the `conflict.*.has_linked_data` text of §12.9.
 ## 13. Kit changes for `front` (all optional props or new controls)
 
 1. `Combobox` (§6).
-2. `DataTable`: archived label and hidden prefix; a per-column tooltip text (several names).
-3. `QuickCreateModal`: banner text from the error's key.
+2. `DataTable`:
+   - archived label and hidden prefix;
+   - a per-column tooltip text (several names);
+   - hiding a column by table width (§1.3) while it stays declared, so that its sort is kept;
+   - in `server` mode, the two states of §1.5 (with the switch off it draws neither today);
+   - grouped digits in the count (§1.4);
+   - `maxlength` on the search field.
+3. `QuickCreateModal`: banner text from the error's key; the footer hint follows `submitLabel` and the busy label can be
+   set (editing must not say « Créer » or « Création… »: « Enregistrer », `firm.saving`); submit can be `aria-disabled`
+   (§7.2).
 4. `ConfirmDialog`: the refused state of §10.
 5. The #43 feedback, held note and conflict notice moved to the kit (spec 6).
