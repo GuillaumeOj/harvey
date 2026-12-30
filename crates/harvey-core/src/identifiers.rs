@@ -17,7 +17,7 @@ pub(crate) fn compact_vat(text: &str) -> Option<String> {
     compact(text).map(|text| text.to_ascii_uppercase())
 }
 
-fn all_digits(text: &str, len: usize) -> bool {
+pub(crate) fn all_digits(text: &str, len: usize) -> bool {
     text.len() == len && text.bytes().all(|b| b.is_ascii_digit())
 }
 

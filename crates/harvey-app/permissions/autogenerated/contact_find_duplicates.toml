@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-contact-find-duplicates"
+description = "Enables the contact_find_duplicates command without any pre-configured scope."
+commands.allow = ["contact_find_duplicates"]
+
+[[permission]]
+identifier = "deny-contact-find-duplicates"
+description = "Denies the contact_find_duplicates command without any pre-configured scope."
+commands.deny = ["contact_find_duplicates"]

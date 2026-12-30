@@ -249,6 +249,19 @@ impl PersonName {
     }
 }
 
+/// The statement of [`names`], after `prefix` (`EXPLAIN QUERY PLAN` in tests).
+pub(super) fn names_query(prefix: &str, ids: &[Id]) -> QueryBuilder<Sqlite> {
+    let mut sql = QueryBuilder::<Sqlite>::new(format!(
+        "{prefix}SELECT id, first_name, last_name, archived_at FROM person WHERE id IN ("
+    ));
+    let mut list = sql.separated(", ");
+    for id in ids {
+        list.push_bind(*id);
+    }
+    sql.push(")");
+    sql
+}
+
 /// The names of the persons among `ids` that exist, in no order.
 ///
 /// # Errors
@@ -258,15 +271,8 @@ pub async fn names(conn: &mut SqliteConnection, ids: &[Id]) -> Result<Vec<Person
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let mut sql = QueryBuilder::<Sqlite>::new(
-        "SELECT id, first_name, last_name, archived_at FROM person WHERE id IN (",
-    );
-    let mut list = sql.separated(", ");
-    for id in ids {
-        list.push_bind(*id);
-    }
-    sql.push(")");
-    sql.build()
+    names_query("", ids)
+        .build()
         .fetch_all(conn)
         .await?
         .iter()
