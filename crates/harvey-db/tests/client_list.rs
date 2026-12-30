@@ -8,7 +8,7 @@ use harvey_db::repos::client::{
     self as clients, Archived, ClientPage, ClientQuery, ClientRow, ClientSort, Direction, Owner,
 };
 use harvey_db::repos::{company as companies, person as persons};
-use sqlx::{AssertSqlSafe, SqliteConnection};
+use sqlx::SqliteConnection;
 
 /// Two sources as later tables give them: one of instants, one of local dates.
 const SOURCES: &[&str] = &[
@@ -34,7 +34,7 @@ fn query() -> ClientQuery {
 
 /// The values the records of [`Set`] use, by name.
 struct Set {
-    _tmp: tempfile::TempDir,
+    tmp: tempfile::TempDir,
     c: SqliteConnection,
     new: Id,
     lost: Id,
@@ -57,7 +57,7 @@ impl Set {
         let business = add_value(&mut c, "practice_area", None, 1).await;
         let source = add_value(&mut c, "prospect_source", None, 0).await;
         Self {
-            _tmp: tmp,
+            tmp,
             c,
             new,
             lost,
@@ -146,8 +146,8 @@ async fn a_row_carries_the_contact_and_the_values() {
     s.insert(row.clone()).await;
     let active = s.active;
     s.company("Acme", |o| client(o, active)).await;
-    exec_on(
-        &mut s.c,
+    exec(
+        s.tmp.path(),
         &format!("UPDATE ref_value SET active = 0 WHERE id = '{family}'"),
     )
     .await;
@@ -184,13 +184,6 @@ async fn a_row_carries_the_contact_and_the_values() {
     assert_eq!(martin.updated_at, row.updated_at);
     let text = format!("{martin:?} {:?}", martin.status);
     assert!(!text.contains("Martin") && !text.contains("Claude") && !text.contains("pin"));
-}
-
-async fn exec_on(c: &mut SqliteConnection, sql: &str) {
-    sqlx::raw_sql(AssertSqlSafe(sql.to_owned()))
-        .execute(c)
-        .await
-        .unwrap();
 }
 
 #[tokio::test]
@@ -368,8 +361,8 @@ async fn sorts_by_stage_then_position_of_the_status_then_name() {
 
 /// The tables behind [`SOURCES`], and the activity of each `(client, instant, date)`.
 async fn add_activity(s: &mut Set, rows: &[(Id, Option<&str>, Option<&str>)]) {
-    exec_on(
-        &mut s.c,
+    exec(
+        s.tmp.path(),
         "CREATE TABLE activity_instant (client_id TEXT, at TEXT); \
          CREATE TABLE activity_date (client_id TEXT, day TEXT);",
     )
@@ -377,8 +370,8 @@ async fn add_activity(s: &mut Set, rows: &[(Id, Option<&str>, Option<&str>)]) {
     for &(id, instant, day) in rows {
         for (table, value) in [("activity_instant", instant), ("activity_date", day)] {
             if let Some(value) = value {
-                exec_on(
-                    &mut s.c,
+                exec(
+                    s.tmp.path(),
                     &format!("INSERT INTO {table} VALUES ('{id}', '{value}')"),
                 )
                 .await;

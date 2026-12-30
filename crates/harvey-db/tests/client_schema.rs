@@ -152,7 +152,6 @@ async fn round_trips_through_get_update_and_delete() {
     row.created_at = before.created_at;
     assert!(stored(&mut c, row.id).await == Some(row.clone()));
     let filled = ClientRow {
-        owner: person_id,
         id: row.id,
         ..full(person_id, &v)
     };

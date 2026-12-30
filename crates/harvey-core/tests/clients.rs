@@ -11,6 +11,7 @@ use harvey_core::{CoreError, Ctx, Id, SEEDED_USER_ID, UtcInstant};
 use harvey_db::repos::client::{
     self as clients, Archived, ClientQuery, ClientRow, ClientSort, Direction, Owner,
 };
+use serde_json::json;
 
 const T0: &str = "2026-01-01T00:00:00.000Z";
 
@@ -53,18 +54,10 @@ async fn elodie(ctx: &Ctx) -> (Id, Id) {
     let status = harvey_core::reference::default_for(ctx, RefList::ProspectStatus)
         .await
         .unwrap();
+    let person: PersonCreate =
+        serde_json::from_value(json!({ "first_name": "Élodie", "last_name": "Lefèvre" })).unwrap();
     let person = ContactService::new(ctx.clone())
-        .person_create(PersonCreate {
-            civility: None,
-            first_name: Some("Élodie".into()),
-            last_name: "Lefèvre".into(),
-            birth_date: None,
-            birth_place: None,
-            nationality: None,
-            profession: None,
-            notes: None,
-            contact_points: Vec::new(),
-        })
+        .person_create(person)
         .await
         .unwrap();
     let row = prospect(person.id, status);

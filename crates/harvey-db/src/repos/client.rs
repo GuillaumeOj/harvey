@@ -9,9 +9,9 @@ use sqlx::{AssertSqlSafe, QueryBuilder, Row, Sqlite, SqliteConnection};
 
 pub use super::contact_point::Owner;
 pub use super::list_query::{Archived, Direction};
-use super::list_query::{
-    SortKey, Window, fetch_page, non_empty, push_archived, push_in, push_search,
-};
+use super::list_query::{SortKey, Window, fetch_page, non_empty, push_archived, push_in};
+pub use super::ref_value::RefTagRow;
+use super::ref_value::tag_columns;
 use crate::error::DbError;
 use crate::id::{Id, UserId};
 use crate::time::{LocalDate, UtcInstant};
@@ -86,35 +86,6 @@ impl ClientRow {
             created_by: row.try_get("created_by")?,
             updated_by: row.try_get("updated_by")?,
         })
-    }
-}
-
-/// A reference-list value as a list row shows it. `Debug` shows the id only: labels are user content.
-#[derive(Clone, PartialEq, Eq)]
-pub struct RefTagRow {
-    pub id: Id,
-    pub label: String,
-    pub color: String,
-    pub semantic: Option<String>,
-    pub active: bool,
-}
-
-redacted_debug!(RefTagRow { id });
-
-impl RefTagRow {
-    /// The value joined under `{prefix}_*`, `None` when the join found none.
-    fn from_row(row: &SqliteRow, prefix: &str) -> Result<Option<Self>, DbError> {
-        let column = |name: &str| format!("{prefix}_{name}");
-        let Some(id) = row.try_get::<Option<Id>, _>(column("id").as_str())? else {
-            return Ok(None);
-        };
-        Ok(Some(Self {
-            id,
-            label: row.try_get(column("label").as_str())?,
-            color: row.try_get(column("color").as_str())?,
-            semantic: row.try_get(column("semantic").as_str())?,
-            active: row.try_get::<i64, _>(column("active").as_str())? != 0,
-        }))
     }
 }
 
@@ -263,18 +234,12 @@ fn last_activity(sources: &[&str]) -> String {
 }
 
 fn list_columns(sources: &[&str]) -> String {
-    let tag = |alias: &str, prefix: &str| {
-        format!(
-            "{alias}.id AS {prefix}_id, {alias}.label AS {prefix}_label, {alias}.color AS {prefix}_color, \
-             {alias}.semantic AS {prefix}_semantic, {alias}.active AS {prefix}_active"
-        )
-    };
     format!(
         "cl.id, cl.person_id, cl.company_id, cl.stage, p.first_name, coalesce(p.last_name, co.name) AS name, \
          cl.first_contact_date, cl.archived_at, cl.updated_at, {}, {}, {}, {} AS last_activity",
-        tag("st", "status"),
-        tag("area", "area"),
-        tag("src", "source"),
+        tag_columns("st", "status"),
+        tag_columns("area", "area"),
+        tag_columns("src", "source"),
         last_activity(sources)
     )
 }
@@ -292,17 +257,11 @@ fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &ClientQuery) {
         "cl.expected_area_id",
         query.expected_area_ids.iter().copied(),
     );
-    push_search(
-        sql,
-        &non_empty(&query.words),
-        &[] as &[()],
-        |sql, word| {
-            sql.push("instr(coalesce(p.search_name, co.search_name), ")
-                .push_bind(word.to_owned())
-                .push(") > 0");
-        },
-        |_, ()| {},
-    );
+    for word in non_empty(&query.words) {
+        sql.push(" AND instr(coalesce(p.search_name, co.search_name), ")
+            .push_bind(word.to_owned())
+            .push(") > 0");
+    }
 }
 
 /// The page of `query` and the total. Call it in one read transaction so both see the same data. The order ends on
