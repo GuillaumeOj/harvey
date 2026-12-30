@@ -22,7 +22,7 @@ files of `harvey-backup`), `backup-log.json` and `high-water-mark.json`. `mainte
 at each startup, under the app lock and before the migrations. `backup-log.json` (0600) has one entry per backup
 attempt, without path or folder name; the entry of a backup that the retention deleted stays, with `pruned_at`, and the
 last 200 entries without a file are kept. The log is outside the database, so a restore does not touch it, and an
-unreadable one is moved aside. `snapshots/` (0700) is created by the first safety copy of a [restore](#restore).
+unreadable one is moved aside. `snapshots/` (0700) is created by the first [local copy](#local-copies).
 `high-water-mark.json` and `high-water-mark.lock` are created by the first [raised mark](#high-water-marks).
 `LocalDir` (`HARVEY_LOCAL_DIR`, else `~/Library/Application Support/com.harvey[.dev]/`) holds device-local settings: `local.json` ([Settings](#settings)).
 
@@ -196,7 +196,42 @@ let outcome = harvey_core::migrate::run(&db, &hooks).await?;   // UpToDate { ver
 
 The hooks are async (`HookFuture`, a boxed future, so `&dyn MigrationHooks` works). `NoopHooks` does nothing; it is
 used in tests. `MaintenanceHooks` (#35) takes the [maintenance lock](#maintenance-lock-and-generation) for the run; the
-encrypted snapshot (#64) will plug into it.
+snapshot is the hooks that it is given: `PreMigrationCopy` in Harvey.app.
+
+### The copy before a migration
+
+`harvey_core::backup::PreMigrationCopy` (#64) is the `pre_migration_snapshot` of Harvey.app. Under the maintenance lock, it
+keeps `snapshots/pre-migration-v<from>-to-v<to>-YYYYMMDD-HHMMSS.harvey-backup` (local time), in the format of the
+[backups](adr/007-backup-encryption.md). Nothing deletes it. Any failure is `SnapshotFailed`: the schema is not touched and
+Harvey does not start. Each start whose migration then fails leaves one more copy.
+
+The runner does not call it from version 0 nor when the schema is up to date: no copy, and no access to the Keychain.
+
+**Its key.** The recovery key cannot be typed before Harvey starts, so a missing key must not stop the start. For this copy
+only:
+
+| Keychain | Key of the copy |
+| --- | --- |
+| the active key is there | that key |
+| nothing is active, and nothing or one usable key is stored | the usual rule: created or adopted, and made active |
+| the active key is missing or unreadable, or several are stored and none is active | another stored key that loads, else a new one: stored, **not** made active |
+| access refused, or Keychain locked | none: `SnapshotFailed`, and the next launch asks again. The key may well be there |
+
+In the third case this Mac can open the copy, and the other backups still ask for the recovery key.
+
+### Local copies
+
+The files of `<data dir>/snapshots/`, 0600 and encrypted. They do not depend on the backup folder and are not in
+`backup_list`. None is ever replaced: a second one of the same second ends with `-2`.
+
+| File | Written | Deleted |
+| --- | --- | --- |
+| `Harvey-…` | with a backup, or without a folder at the same times, when the data changed since the last one | all but the 3 newest sound ones and the newest one made while the live database was damaged. Nothing is deleted while it is damaged |
+| `pre-migration-v<from>-to-v<to>-…` | before each migration | never |
+| `pre-restore-…` | before each [restore](#restore) | never |
+
+Any of them can be restored through the file panel: see [Going back by hand](#going-back-by-hand). An older schema is
+migrated in the private copy, as for any backup.
 
 ### Errors
 
@@ -397,7 +432,7 @@ The copy is deleted by the next prepare, a cancel, a successful commit, after 30
 `<data dir>` is the App Group container (`DataDir`), under `~/Library/Group Containers/`, which the Finder hides: use ⇧⌘G in
 the Finder or in the open panel.
 
-- Harvey starts: restore the `pre-restore-…` file of `<data dir>/snapshots/` like any backup, by choosing the file
+- Harvey starts: restore a file of `<data dir>/snapshots/` like any backup, by choosing the file
   (`backup_restore_pick_file`). It is encrypted with this Mac's key.
 - Harvey does not start: quit Claude Desktop and Harvey, move `harvey.sqlite` with its `-wal` and `-shm` out of `<data dir>`,
   start Harvey on a new database, then restore the same way. The high-water marks are still there, so no number comes

@@ -9,7 +9,8 @@ use crate::migrate::{HookFuture, MigrationHooks};
 use crate::time::Clock;
 
 /// Holds a [`MaintenanceOp::Migration`] guard between `acquire_maintenance` and `release_maintenance` (which calls
-/// [`MaintenanceGuard::finish`]). `pre_migration_snapshot` delegates to `snapshot` (`NoopHooks` until #64).
+/// [`MaintenanceGuard::finish`]). `pre_migration_snapshot` delegates to `snapshot`: in Harvey.app, the encrypted
+/// copy of `harvey_core::backup::PreMigrationCopy`.
 pub struct MaintenanceHooks<'a> {
     db: &'a Db,
     clock: Arc<dyn Clock>,

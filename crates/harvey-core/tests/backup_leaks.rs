@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use backup_common::{APP, Fixture, Logs, REFUSALS, assert_none_printed};
 use harvey_backup::BackupLog;
-use harvey_core::backup::{BackupKey, FakePlatform, SecretText};
+use harvey_core::backup::{BackupKey, FakePlatform, KeyStore, PreMigrationCopy, SecretText};
+use harvey_core::migrate::MigrationHooks;
 use harvey_core::settings::BACKUP_FOLDER;
 use harvey_core::{Actor, Clock, CoreError, Ctx};
 use harvey_db::LATEST_SCHEMA_VERSION;
@@ -116,6 +117,32 @@ async fn local_copies(fx: &Fixture, ctx: &Ctx) -> String {
     printed + &format!("{:?}", BackupLog::load(&fx.dir, fx.clock.now()))
 }
 
+/// What the copy before a migration prints, working and failing.
+async fn pre_migration_copies(fx: &Fixture) -> String {
+    let db = fx.migrated(1).await;
+    let hook = PreMigrationCopy::new(fx.svc.clone());
+    let mut printed = format!("{hook:?}");
+    let snapshots = fx.dir.snapshots_dir();
+    let key = fx.svc.ensure_key(APP).await.unwrap().id();
+    for step in 0..4 {
+        match step {
+            0 => {}
+            // Another key is used.
+            1 => fx.keys.delete(&key).unwrap(),
+            2 => {
+                std::fs::remove_dir_all(&snapshots).unwrap();
+                std::fs::write(&snapshots, "").unwrap();
+            }
+            _ => fx.keys.set_failure(Some(REFUSALS[0])),
+        }
+        let kept = hook.pre_migration_snapshot(&db, 1, 2).await;
+        assert_eq!(kept.is_ok(), step < 2);
+        printed += &format!("{kept:?}");
+    }
+    db.close().await;
+    printed
+}
+
 #[tokio::test]
 async fn nothing_secret_is_printed() {
     let logs = Logs::capture();
@@ -182,6 +209,8 @@ async fn nothing_secret_is_printed() {
     std::fs::remove_file(fx.dir.tmp_dir()).unwrap();
     std::fs::remove_file(fx.dir.database()).unwrap();
     errors.push(svc.snapshot_encrypted(APP, ctx.db()).await.unwrap_err());
+    let older = Fixture::new();
+    printed.push(pre_migration_copies(&older).await);
     printed.extend(errors.iter().map(|e| format!("{e} {e:?}")));
 
     let logs = logs.text();
@@ -193,16 +222,21 @@ async fn nothing_secret_is_printed() {
     assert!(logs.contains("live database damaged; a local copy was made"));
     assert!(logs.contains("local copy not kept error="));
     assert!(logs.contains("local copy not made reason="));
+    assert!(logs.contains("pre-migration copy kept"));
+    assert!(logs.contains("the pre-migration copy uses another one"));
+    assert!(logs.contains("pre-migration copy failed"));
     printed.push(logs);
 
     let secret = &identity.expose()["AGE-SECRET-KEY-1".len()..];
     let root = fx.root.path().file_name().unwrap().to_str().unwrap();
+    let older_root = older.root.path().file_name().unwrap().to_str().unwrap();
     let forbidden = [
         "AGE-SECRET",
         &secret[..12],
         &secret[40..],
         shown.expose().lines().nth(1).unwrap(),
         root,
+        older_root,
         ".tmp",
         "harvey.sqlite",
         "Dossier",

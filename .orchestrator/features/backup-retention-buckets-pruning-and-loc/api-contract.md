@@ -34,5 +34,11 @@ This Mac may have an active key before any setup screen was shown, made by a loc
 
 ## Local copies
 
-In `<data dir>/snapshots/`; not in `backup_list`. Restoring one goes through #65's file panel (task 4 checks that it can
-reach the folder); `docs/database.md` will say where they are.
+In `<data dir>/snapshots/`; not in `backup_list`. Restoring one goes through #65's file panel
+(`backup_restore_pick_file`, then `backup_restore_prepare`). The code refuses neither the folder nor an older schema: a test
+restores a `pre-migration-…` file through the token of a picked path. The Finder hides the folder, so the user types its path
+with ⇧⌘G in the panel; that step is in `docs/manual-checklist.md`, to check on a real Mac. `docs/database.md` (Local copies,
+Going back by hand) says where the files are.
+
+An update of the database keeps a copy first. When that copy fails, a refused Keychain prompt included, `app_ready` answers
+`migration_failed`, as for a failed update.

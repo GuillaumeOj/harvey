@@ -73,6 +73,16 @@ window.__TAURI_INTERNALS__.invoke("plugin:event|listen", {
   quit without an edit: no new file.
 - [ ] The same edit, then log out from the Apple menu: a new file is there and the logout was not interrupted.
 
+- [ ] iCloud Drive, an old backup is deleted without being downloaded: set `backup.retention.all_hours`, `daily_days` and
+  `monthly_months` to 1, and make two backups on one day, with an edit before each. In Finder, choose « Supprimer le
+  téléchargement » on the older one. At least an hour later, with the network off, edit and call `backup_now`: it answers
+  `ok` and the evicted file leaves the folder. Set the three values back.
+- [ ] No folder set (a new `HARVEY_DATA_DIR` and `HARVEY_LOCAL_DIR`): edit, quit with ⌘Q, and a new `Harvey-…` file is in
+  `<data dir>/snapshots/`. `<data dir>` is in [database.md](database.md#going-back-by-hand).
+- [ ] First launch after an update that changes the schema, with data from the version before: a `pre-migration-v…` file is
+  in `<data dir>/snapshots/`. If macOS asks for access to the key, refuse it: « Mise à jour impossible ». Launch again and
+  allow it: Harvey opens with the same data.
+
 ## Quitting
 
 Do each step for all four: ⌘Q, « Quitter Harvey » in the menu bar menu, Dock › Quitter, and logging out from the Apple
@@ -103,6 +113,9 @@ Choosing the file and restoring:
 - [ ] Restore it: the app shows the backup's content without a restart, `<data dir>/snapshots/` has a new
   `pre-restore-…` file, and `<data dir>/tmp/` is empty.
 - [ ] Restore that `pre-restore-…` file: the content from before the first restore is back.
+- [ ] In the panel, ⇧⌘G and the path of `<data dir>/snapshots/` reach the folder, which the Finder hides. The files can be
+  chosen. Restore a `pre-migration-v…` file: the preview says that it will be updated, and the content from before the
+  update is back.
 - [ ] Restore a backup of the list: the content is the backup's. Within the next minutes `backup_status` still shows the
   next backup at the interval of the settings.
 - [ ] Eject the disk of the backup folder with the list on screen, then choose a backup: an error about the folder, within a

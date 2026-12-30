@@ -428,6 +428,11 @@ These checks are part of **#62's acceptance** (4 when #117 can sign).
   confirmed as saved is never replaced by an import. Accepted limit: folder
   backups already made with a replaced, never-saved key can only be opened on
   this Mac; the next backup uses the imported key.
+- **The copy before a migration** (#64) is the one exception to "a missing key
+  is never replaced": the user cannot type the recovery key before Harvey
+  starts. That copy uses another stored key, or a new one that is stored but
+  not made active, so only this Mac opens it. A refused or locked Keychain
+  still stops the start: the key may be there.
 - **UX constraints for #66**:
   - shown on screen **once**, at setup; afterwards Settings › Sauvegarde
     offers only the export to a file (`backup_recovery_key_export`), never a

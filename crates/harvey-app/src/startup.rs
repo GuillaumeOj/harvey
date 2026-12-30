@@ -2,7 +2,8 @@
 //!
 //! In `run()`, before any window: the panic hook, logging, [`DataDir::resolve`] and the app lock ([`take_app_lock`]).
 //! Then `setup` manages a [`Startup`], opens the window at once and spawns [`boot`] on the Tauri async runtime: open
-//! the database in the App role (after emptying the backup temp directory), migrate it under the maintenance lock,
+//! the database in the App role (after emptying the backup temp directory), keep an encrypted copy of it and migrate it
+//! under the maintenance lock when its schema is older,
 //! recover from an operation that crashed, seed the lists, start the change feed. Commands wait for the result through
 //! [`Startup::services`]; `app_ready` returns it to the UI.
 
@@ -13,15 +14,14 @@ use std::time::Duration;
 
 use harvey_core::backup::restore::RestoreService;
 use harvey_core::backup::{
-    BackupOutcome, BackupRunner, BackupService, DestinationPlatform, KeyStore,
+    BackupOutcome, BackupRunner, BackupService, DestinationPlatform, KeyStore, PreMigrationCopy,
 };
 use harvey_core::contacts::{CompanyMentionSource, PersonMentionSource};
-use harvey_core::migrate::{self, NoopHooks};
 use harvey_core::onboarding::OnboardingService;
 use harvey_core::reference::ReferenceService;
 use harvey_core::richtext::MentionRegistry;
 use harvey_core::settings::{REGISTRY, SettingsService};
-use harvey_core::{Actor, Clock, Ctx, Db, SystemClock};
+use harvey_core::{Actor, Clock, Ctx, Db, SystemClock, migrate};
 use harvey_db::{
     DataDir, DbConfig, DbError, LATEST_SCHEMA_VERSION, LocalDir, LocalSettingsFile,
     MaintenanceHooks, ManagedDb, OpenRole, recover,
@@ -85,7 +85,7 @@ pub struct Platform {
 
 impl Platform {
     /// The real one: the login keychain, under the channel's own service name, and Foundation. Building it reads
-    /// nothing, so no system prompt appears at launch.
+    /// nothing: at launch, a system prompt can only come from the copy made before a migration.
     #[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
     #[must_use]
     pub fn current() -> Self {
@@ -247,7 +247,8 @@ fn mention_registry() -> Arc<MentionRegistry> {
 /// Builds the settings service over the `local.json` of `local_dir` and the backup services over `platform`, empties the
 /// backup temp directory (the caller holds the app lock), opens the database in the App role, migrates it, recovers from
 /// a maintenance operation that crashed, seeds the lists and starts the change feed, which polls every `period` and
-/// passes its events to `emit`. `on_backup` gets the outcome of every backup attempt; none starts here. `shell`
+/// passes its events to `emit`. `on_backup` gets the outcome of every backup attempt; none starts here. Only a migration
+/// asks for the backup key. `shell`
 /// is for the restores. A failure is logged by kind only.
 pub async fn boot<E, B>(
     data_dir: DataDir,
@@ -308,7 +309,7 @@ where
     );
     let busy_timeout = config.busy_timeout;
     let startup = |e: DbError| AppError::from_startup(&e);
-    migrate_and_recover(&config, &clock)
+    migrate_and_recover(&config, &clock, &backup)
         .await
         .map_err(startup)?;
     // After the migration (a `ManagedDb` never migrates) and the recovery (it refuses a row that is not idle).
@@ -437,13 +438,18 @@ pub(crate) mod testing {
     }
 }
 
-/// Brings the schema to this build's version under the maintenance lock, then resets the `maintenance` row if a
+/// Brings the schema to this build's version under the maintenance lock, after an encrypted copy of the older database
+/// ([`PreMigrationCopy`]; no copy, no migration and no start), then resets the `maintenance` row if a
 /// migration or a restore crashed: until then every client, this app included, is refused. On a plain `Db`, closed at
 /// the end.
-async fn migrate_and_recover(config: &DbConfig, clock: &Arc<dyn Clock>) -> Result<(), DbError> {
+async fn migrate_and_recover(
+    config: &DbConfig,
+    clock: &Arc<dyn Clock>,
+    backup: &BackupService,
+) -> Result<(), DbError> {
     let db = Db::open(config.clone()).await?;
-    // No snapshot before a migration until #64.
-    let hooks = MaintenanceHooks::new(&db, Arc::clone(clock), &NoopHooks);
+    let copy = PreMigrationCopy::new(backup.clone());
+    let hooks = MaintenanceHooks::new(&db, Arc::clone(clock), &copy);
     let result = match migrate::run(&db, &hooks).await {
         Ok(_) => recover(&db, Arc::clone(clock)).await.map(drop),
         Err(e) => Err(e),
@@ -454,9 +460,11 @@ async fn migrate_and_recover(config: &DbConfig, clock: &Arc<dyn Clock>) -> Resul
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
-    use harvey_core::backup::{FakeKeyStore, KeyStore, KeyStoreError};
+    use harvey_core::backup::{BackupKey, BackupOutcome, FakeKeyStore, KeyStore, KeyStoreError};
     use harvey_core::migrate::testing::migrated_to;
     use harvey_core::reference::{RefColor, RefCreate, RefList, ReferenceService};
     use harvey_core::{Actor, CoreError, Ctx};
@@ -465,7 +473,7 @@ mod tests {
     use sqlx::{AssertSqlSafe, ConnectOptions};
 
     use super::testing::{boot_in, boot_quietly, data_dir, fake_platform};
-    use super::{LockError, Platform, Startup, take_app_lock};
+    use super::{AppState, LockError, Platform, Startup, take_app_lock};
     use crate::error::AppError;
     use crate::test_support::restore_guard;
 
@@ -496,23 +504,32 @@ mod tests {
         boot_quietly(tmp.path()).await.unwrap();
     }
 
+    async fn boot_with_keys(root: &Path, keys: &Arc<FakeKeyStore>) -> Result<AppState, AppError> {
+        let platform = Platform {
+            keys: Arc::clone(keys) as Arc<dyn KeyStore>,
+            ..fake_platform()
+        };
+        boot_in(root, platform, |_| {}, |_| {}).await
+    }
+
     #[tokio::test]
     async fn boot_never_touches_the_key_store() {
         let tmp = tempfile::tempdir().unwrap();
         let keys = Arc::new(FakeKeyStore::new());
-        // Any call would fail, and be logged: none may be made, so nothing can prompt at launch.
+        // Any call would fail, and be logged: none may be made, so nothing can prompt at an ordinary launch.
         keys.set_failure(Some(KeyStoreError::AccessDenied));
-        let platform = Platform {
-            keys: Arc::clone(&keys) as Arc<dyn KeyStore>,
-            ..fake_platform()
-        };
-        let state = boot_in(tmp.path(), platform, |_| {}, |_| {}).await.unwrap();
+        let state = boot_with_keys(tmp.path(), &keys).await.unwrap();
         keys.set_failure(None);
         assert!(keys.list().unwrap().is_empty());
         assert_eq!(
             state.backup().recovery_key_saved_at(Actor::app()).await,
             Ok(None)
         );
+        // Neither from version 0 nor when the schema is already the latest one.
+        drop(state);
+        keys.set_failure(Some(KeyStoreError::AccessDenied));
+        boot_with_keys(tmp.path(), &keys).await.unwrap();
+        assert!(!data_dir(tmp.path()).snapshots_dir().exists());
     }
 
     #[test]
@@ -711,6 +728,159 @@ mod tests {
         assert_eq!(error, AppError::MigrationFailed);
         // Not left in maintenance: MCP and the widget say what is wrong instead.
         assert_eq!(maintenance_row(&dir).await, ("idle".into(), 1));
+    }
+
+    // ---- The copy before a migration (decisions 17 to 19 of #64) ----
+
+    const APP: Actor = Actor::app();
+    const OLDER: u32 = LATEST_SCHEMA_VERSION - 1;
+    /// Something to recognise the older content by.
+    const MARK: &str = "UPDATE user SET display_name = 'Avant'";
+
+    /// The files of `snapshots/` whose name starts with `prefix`, sorted.
+    fn copies(dir: &DataDir, prefix: &str) -> Vec<PathBuf> {
+        let mut files: Vec<PathBuf> = fs::read_dir(dir.snapshots_dir())
+            .map(|files| files.map(|f| f.unwrap().path()).collect())
+            .unwrap_or_default();
+        files.retain(|f| f.file_name().unwrap().to_str().unwrap().starts_with(prefix));
+        files.sort();
+        files
+    }
+
+    /// `(schema version, name of the user)`.
+    async fn version_and_mark(database: &Path) -> (u32, String) {
+        let options = SqliteConnectOptions::new().filename(database);
+        let mut conn = options.connect().await.unwrap();
+        let version = sqlx::query_scalar("PRAGMA user_version");
+        let version = version.fetch_one(&mut conn).await.unwrap();
+        let name = sqlx::query_scalar("SELECT display_name FROM user");
+        (version, name.fetch_one(&mut conn).await.unwrap())
+    }
+
+    /// `local.json` as a Mac whose backup key is `id` has it.
+    fn set_active_key(root: &Path, id: &str) -> PathBuf {
+        let file = root.join("Local/local.json");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let values = serde_json::json!({ "version": 1, "values": { "backup.key_ref": id } });
+        fs::write(&file, values.to_string()).unwrap();
+        file
+    }
+
+    #[tokio::test]
+    async fn every_older_schema_is_copied_before_it_is_migrated() {
+        for version in 1..LATEST_SCHEMA_VERSION {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = data_dir(tmp.path());
+            left_by_last_run(&dir, version, MARK).await;
+            let state = boot_quietly(tmp.path()).await.unwrap();
+
+            let copies = copies(&dir, "");
+            assert_eq!(copies.len(), 1);
+            let name = copies[0].file_name().unwrap().to_str().unwrap();
+            let prefix = format!("pre-migration-v{version}-to-v{LATEST_SCHEMA_VERSION}-20");
+            assert!(name.starts_with(&prefix), "{name}");
+            let file = fs::File::open(&copies[0]).unwrap();
+            let opened = state.backup().open_backup(APP, file, None).await.unwrap();
+            assert_eq!(opened.manifest().schema_version, version);
+            let mark = "Avant".to_owned();
+            assert_eq!(
+                version_and_mark(opened.path()).await,
+                (version, mark.clone())
+            );
+            assert_eq!(
+                version_and_mark(&dir.database()).await,
+                (LATEST_SCHEMA_VERSION, mark)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn without_its_copy_the_schema_is_untouched() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = data_dir(tmp.path());
+        left_by_last_run(&dir, OLDER, MARK).await;
+        // A file where the directory should be.
+        fs::write(dir.snapshots_dir(), "").unwrap();
+        let error = boot_quietly(tmp.path()).await.unwrap_err();
+        assert_eq!(error, AppError::MigrationFailed);
+        assert_eq!(version_and_mark(&dir.database()).await.0, OLDER);
+        assert_eq!(maintenance_row(&dir).await.0, "idle");
+        assert_eq!(fs::read_dir(dir.tmp_dir()).unwrap().count(), 0);
+
+        fs::remove_file(dir.snapshots_dir()).unwrap();
+        boot_quietly(tmp.path()).await.unwrap();
+        assert_eq!(copies(&dir, "pre-migration-").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_missing_key_does_not_stop_the_start() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = data_dir(tmp.path());
+        left_by_last_run(&dir, OLDER, MARK).await;
+        let gone = BackupKey::generate().id();
+        let settings = set_active_key(tmp.path(), gone.as_str());
+        let before = fs::read(&settings).unwrap();
+        let keys = Arc::new(FakeKeyStore::new());
+        let state = boot_with_keys(tmp.path(), &keys).await.unwrap();
+
+        // This Mac can open the copy, and the next backups still ask for the recovery key.
+        let file = fs::File::open(&copies(&dir, "pre-migration-")[0]).unwrap();
+        state.backup().open_backup(APP, file, None).await.unwrap();
+        assert_eq!(keys.list().unwrap().len(), 1);
+        assert_eq!(fs::read(&settings).unwrap(), before);
+        assert_eq!(
+            state.backup().ensure_key(APP).await.unwrap_err(),
+            CoreError::PermissionDenied {
+                resource: "backup_key"
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refused_key_stops_the_start_until_the_next_launch() {
+        for refusal in [KeyStoreError::AccessDenied, KeyStoreError::Locked] {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = data_dir(tmp.path());
+            left_by_last_run(&dir, OLDER, MARK).await;
+            let keys = Arc::new(FakeKeyStore::new());
+            let key = BackupKey::generate();
+            keys.store(&key).unwrap();
+            set_active_key(tmp.path(), key.id().as_str());
+
+            keys.set_failure(Some(refusal));
+            let error = boot_with_keys(tmp.path(), &keys).await.unwrap_err();
+            assert_eq!(error, AppError::MigrationFailed);
+            assert_eq!(version_and_mark(&dir.database()).await.0, OLDER);
+            assert!(copies(&dir, "").is_empty());
+
+            keys.set_failure(None);
+            boot_with_keys(tmp.path(), &keys).await.unwrap();
+            assert_eq!(copies(&dir, "").len(), 1);
+            assert_eq!(keys.list().unwrap(), [key.id()]);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_copy_survives_the_later_backups_and_rotations() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = data_dir(tmp.path());
+        left_by_last_run(&dir, OLDER, MARK).await;
+        let state = boot_quietly(tmp.path()).await.unwrap();
+        let copy = copies(&dir, "pre-migration-").remove(0);
+        let before = fs::read(&copy).unwrap();
+
+        let folder = tmp.path().join("Folder");
+        fs::create_dir(&folder).unwrap();
+        let runner = state.backup_runner();
+        runner.choose_folder(APP, &folder).await.unwrap();
+        for i in 0..5 {
+            let ctx = state.ctx().await.unwrap();
+            create(ctx.clone(), &format!("Fax {i}")).await.unwrap();
+            assert_eq!(runner.back_up_now(&ctx).await, Ok(BackupOutcome::Ok));
+        }
+        assert_eq!(copies(&dir, "Harvey-").len(), 3);
+        assert_eq!(copies(&dir, "").len(), 4);
+        assert_eq!(fs::read(&copy).unwrap(), before);
     }
 
     #[tokio::test]

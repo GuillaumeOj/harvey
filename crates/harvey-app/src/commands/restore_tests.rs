@@ -9,7 +9,7 @@ use harvey_core::backup::{BackupKey, BackupOutcome};
 use harvey_core::migrate::testing::migrated_to;
 use harvey_core::reference::{RefColor, RefCreate, RefList, ReferenceService};
 use harvey_core::{Clock, FakeClock, SystemClock};
-use harvey_db::{DataDir, Generation, LocalDir, MIGRATIONS};
+use harvey_db::{DataDir, Generation, LATEST_SCHEMA_VERSION, LocalDir, MIGRATIONS};
 use jiff::SignedDuration;
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_app};
@@ -68,7 +68,11 @@ impl Env {
     }
 
     async fn with(cloud: Option<FakeCloudDownload>, clock: Arc<dyn Clock>) -> Self {
-        let tmp = tempfile::tempdir().unwrap();
+        Self::over(tempfile::tempdir().unwrap(), cloud, clock).await
+    }
+
+    /// Boots on what is already in `tmp`.
+    async fn over(tmp: TempDir, cloud: Option<FakeCloudDownload>, clock: Arc<dyn Clock>) -> Self {
         let app = mock_app();
         tauri_specta::Builder::<MockRuntime>::new()
             .events(tauri_specta::collect_events![
@@ -326,6 +330,32 @@ async fn the_lists_that_an_older_backup_does_not_have_are_seeded() {
         }
     };
     tokio::time::timeout(WAIT, seeded).await.unwrap();
+}
+
+/// The way back after an update: neither the folder of the local copies nor the older schema is refused.
+#[tokio::test]
+async fn the_copy_made_before_a_migration_can_be_picked_and_restored() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = data_dir(tmp.path());
+    let older = LATEST_SCHEMA_VERSION - 1;
+    let db = migrated_to(dir.clone(), older, MIGRATIONS).await.unwrap();
+    db.close().await;
+    let env = Env::over(tmp, None, Arc::new(SystemClock)).await;
+    env.add("After").await.unwrap();
+
+    let mut copies = std::fs::read_dir(dir.snapshots_dir()).unwrap();
+    let copy = copies.next().unwrap().unwrap().path();
+    let name = copy.file_name().unwrap().to_str().unwrap();
+    assert!(name.starts_with("pre-migration-"), "{name}");
+    let token = env.pick(&copy).await;
+    let preview = env.prepare_token(&token).await.unwrap();
+    assert_eq!(
+        (preview.schema_version, preview.will_migrate),
+        (older, true)
+    );
+    env.commit(&preview.prepared_id.to_string()).await.unwrap();
+    assert!(!env.has("After").await);
+    assert!(copy.exists());
 }
 
 #[tokio::test]

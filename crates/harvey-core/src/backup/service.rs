@@ -248,17 +248,34 @@ impl BackupService {
         &self,
         actor: Actor,
         key: BackupKey,
-        prefix: &'static str,
+        prefix: impl Into<String>,
     ) -> Result<LiveDb, CoreError> {
         actor.require_app(RESOURCE)?;
+        let prefix = prefix.into();
         let inner = Arc::clone(&self.0);
         let snapshot = harvey_backup::snapshot(&inner.data_dir, inner.clock.as_ref()).await?;
         blocking(move || {
             let backup = snapshot.encrypt(&key, &inner.app_version)?;
             let live_db = backup.live_db();
-            backup.save_in_snapshots(&inner.data_dir, prefix, &inner.clock.time_zone())?;
+            backup.save_in_snapshots(&inner.data_dir, &prefix, &inner.clock.time_zone())?;
             Ok(live_db)
         })
+        .await
+    }
+
+    /// The key of the copy made before a migration, and of nothing else: [`ensure_key`](Self::ensure_key), but a missing
+    /// key does not stop the start, since the user could not enter the recovery key before it (decision 18 of #64). The
+    /// copy then uses another stored key, or a new one, which does not become the active key.
+    ///
+    /// # Errors
+    ///
+    /// `PermissionDenied { resource: "backup_key" }`: the key store refused access or is locked, so the key may well be
+    /// there; `Storage`.
+    pub(super) async fn pre_migration_key(&self, actor: Actor) -> Result<BackupKey, CoreError> {
+        self.exclusive(
+            actor,
+            |inner| async move { inner.pre_migration_key().await },
+        )
         .await
     }
 
@@ -395,6 +412,37 @@ impl Inner {
         Ok(key)
     }
 
+    async fn pre_migration_key(&self) -> Result<BackupKey, CoreError> {
+        let active = self.active_id().await?;
+        let (key, activate) = self
+            .with_keys(move |keys| {
+                if let Some(id) = &active
+                    && let Some(key) = usable(keys, id)?
+                {
+                    return Ok((key, false));
+                }
+                let ids = keys.list()?;
+                // The cases that `ensure_key` settles by itself: nothing stored, or one key that loads.
+                let ordinary = active.is_none() && ids.len() <= 1;
+                if !ordinary {
+                    tracing::warn!("no active backup key; the pre-migration copy uses another one");
+                }
+                for id in ids.iter().filter(|id| active.as_ref() != Some(*id)) {
+                    if let Some(key) = usable(keys, id)? {
+                        return Ok((key, ordinary));
+                    }
+                }
+                let key = BackupKey::generate();
+                keys.store(&key)?;
+                Ok((key, ordinary && ids.is_empty()))
+            })
+            .await?;
+        if activate {
+            self.activate(&key.id()).await?;
+        }
+        Ok(key)
+    }
+
     async fn active_id(&self) -> Result<Option<KeyId>, CoreError> {
         let id = self
             .settings
@@ -410,12 +458,8 @@ impl Inner {
 
     /// Whether the key store holds the key `id`. A refusal is an error: the key may well be there.
     async fn is_usable(&self, id: KeyId) -> Result<bool, CoreError> {
-        self.with_keys(move |keys| match keys.load(&id) {
-            Ok(_) => Ok(true),
-            Err(KeyStoreError::Missing | KeyStoreError::Invalid) => Ok(false),
-            Err(e) => Err(e),
-        })
-        .await
+        self.with_keys(move |keys| Ok(usable(keys, &id)?.is_some()))
+            .await
     }
 
     async fn activate(&self, id: &KeyId) -> Result<(), CoreError> {
@@ -466,6 +510,15 @@ impl Inner {
             })
         })
         .await
+    }
+}
+
+/// The key `id`, or `None` when the store has none that can be used. A refusal is an error: the key may well be there.
+fn usable(keys: &dyn KeyStore, id: &KeyId) -> Result<Option<BackupKey>, KeyStoreError> {
+    match keys.load(id) {
+        Ok(key) => Ok(Some(key)),
+        Err(KeyStoreError::Missing | KeyStoreError::Invalid) => Ok(None),
+        Err(e) => Err(e),
     }
 }
 

@@ -4,16 +4,17 @@ mod backup_common;
 
 use std::fs;
 use std::io::Cursor;
+use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use backup_common::{APP, Fixture, KEY_REF, REFUSALS, SAVED_AT, T0, T1, active};
 use harvey_core::backup::{
-    BackupKey, BackupService, EncryptedBackup, FakeKeyStore, KeyId, KeyImport, KeyStore,
-    KeyStoreError, LiveDb, SecretText,
+    BackupKey, BackupName, FakeKeyStore, KeyId, KeyImport, KeyStore, KeyStoreError, LiveDb,
+    PreMigrationCopy, SecretText,
 };
-use harvey_core::migrate::{self, HookFuture, MigrationHooks, MigrationOutcome, NoopHooks};
+use harvey_core::migrate::{self, MigrationHooks, MigrationOutcome};
 use harvey_core::{Actor, Clock, CoreError, Db};
 use harvey_db::connect::{DbConfig, snapshot_options, user_version};
 use harvey_db::maintenance::MaintenanceHooks;
@@ -622,32 +623,6 @@ async fn only_the_app_may_call_the_service() {
     db.close().await;
 }
 
-/// What #64 will write: the snapshot half of the runner's hooks.
-struct SnapshotHook {
-    svc: BackupService,
-    made: Mutex<Option<EncryptedBackup>>,
-}
-
-impl MigrationHooks for SnapshotHook {
-    fn acquire_maintenance(&self) -> HookFuture<'_> {
-        NoopHooks.acquire_maintenance()
-    }
-    fn pre_migration_snapshot<'a>(&'a self, db: &'a Db, _: u32, _: u32) -> HookFuture<'a> {
-        Box::pin(async move {
-            let backup = self
-                .svc
-                .snapshot_encrypted(APP, db)
-                .await
-                .map_err(|_| DbError::SnapshotFailed)?;
-            *self.made.lock().unwrap() = Some(backup);
-            Ok(())
-        })
-    }
-    fn release_maintenance(&self) -> HookFuture<'_> {
-        NoopHooks.release_maintenance()
-    }
-}
-
 /// The database of version 1, reopened by a build that knows the latest version.
 async fn outdated(fx: &Fixture) -> Db {
     fx.migrated(1).await.close().await;
@@ -657,53 +632,222 @@ async fn outdated(fx: &Fixture) -> Db {
     Db::open(DbConfig::new(fx.dir.clone(), role)).await.unwrap()
 }
 
+/// The migration of [`outdated`], under the real maintenance lock.
+async fn migrate_with_copy(fx: &Fixture) -> Result<MigrationOutcome, DbError> {
+    let db = outdated(fx).await;
+    let copy = PreMigrationCopy::new(fx.svc.clone());
+    let hooks = MaintenanceHooks::new(&db, Arc::new(fx.clock.clone()), &copy);
+    let outcome = migrate::run(&db, &hooks).await;
+    db.close().await;
+    outcome
+}
+
+async fn schema_version(database: &Path) -> u32 {
+    let options = snapshot_options(database, Duration::from_secs(5), false);
+    let mut conn = options.connect().await.unwrap();
+    let version = user_version(&mut conn).await.unwrap();
+    conn.close().await.unwrap();
+    version
+}
+
+/// The key that opens `copy`, among the stored ones.
+async fn key_of(fx: &Fixture, copy: &Path) -> KeyId {
+    for id in fx.keys.list().unwrap() {
+        let Ok(key) = fx.keys.load(&id) else { continue };
+        let file = fs::File::open(copy).unwrap();
+        if fx.svc.open_backup(APP, file, Some(key)).await.is_ok() {
+            return id;
+        }
+    }
+    panic!("no stored key opens the copy");
+}
+
 #[tokio::test]
-async fn the_migration_runner_can_back_up_the_older_database_first() {
+async fn a_migration_keeps_an_encrypted_copy_of_the_older_database() {
     let fx = Fixture::new();
-    let db = outdated(&fx).await;
-    let hook = SnapshotHook {
-        svc: fx.svc.clone(),
-        made: Mutex::default(),
-    };
-    // Under the real maintenance lock.
-    let hooks = MaintenanceHooks::new(&db, Arc::new(fx.clock.clone()), &hook);
-    let outcome = migrate::run(&db, &hooks).await.unwrap();
+    let outcome = migrate_with_copy(&fx).await.unwrap();
     assert!(matches!(
         outcome,
         MigrationOutcome::Migrated { from: 1, .. }
     ));
+    assert_eq!(
+        schema_version(&fx.dir.database()).await,
+        LATEST_SCHEMA_VERSION
+    );
 
-    let backup = hook.made.lock().unwrap().take().unwrap();
-    assert_eq!(backup.manifest().schema_version, 1);
-    let file = fs::File::open(backup.path()).unwrap();
+    let copies = fx.safety_copies();
+    assert_eq!(copies.len(), 1);
+    let date = BackupName::new(T0, &fx.clock.time_zone());
+    let prefix = format!("pre-migration-v1-to-v{LATEST_SCHEMA_VERSION}-");
+    let name = date.file_name().replace("Harvey-", &prefix);
+    assert_eq!(copies[0].file_name().unwrap().to_str().unwrap(), name);
+    let file = fs::File::open(&copies[0]).unwrap();
     let opened = fx.svc.open_backup(APP, file, None).await.unwrap();
-    let mut conn = snapshot_options(opened.path(), Duration::from_secs(5), true)
-        .connect()
-        .await
-        .unwrap();
-    let version = user_version(&mut conn).await.unwrap();
-    let integrity: String = sqlx::query_scalar("PRAGMA integrity_check")
-        .fetch_one(&mut conn)
-        .await
-        .unwrap();
-    assert_eq!((version, integrity.as_str()), (1, "ok"));
-    conn.close().await.unwrap();
-    db.close().await;
+    assert_eq!(opened.manifest().schema_version, 1);
+    assert_eq!(schema_version(opened.path()).await, 1);
+    drop(opened);
+    assert_eq!(fx.temp_files(), 0);
+    // Nothing was stored and none was active: the ordinary first key.
+    let key = fx.svc.ensure_key(APP).await.unwrap();
+    assert_eq!(fx.keys.list().unwrap(), [key.id()]);
+    assert_eq!(key_of(&fx, &copies[0]).await, key.id());
 }
 
 #[tokio::test]
-async fn a_refused_key_stops_the_hook_before_the_schema_changes() {
-    let fx = Fixture::new();
+async fn the_copy_uses_the_active_key_or_adopts_the_only_one() {
+    for is_active in [true, false] {
+        let keys = Arc::new(FakeKeyStore::new());
+        let key = key_in(&keys);
+        let settings = if is_active {
+            key_in(&keys);
+            key_in(&keys);
+            active(key.id().as_str())
+        } else {
+            Map::new()
+        };
+        let stored = keys.list().unwrap();
+        let fx = Fixture::build(settings, Arc::clone(&keys), keys);
+        migrate_with_copy(&fx).await.unwrap();
+        assert_eq!(key_of(&fx, &fx.safety_copies()[0]).await, key.id());
+        assert_eq!(fx.stored(KEY_REF), json!(key.id().as_str()));
+        assert_eq!(fx.keys.list().unwrap(), stored);
+    }
+}
+
+#[tokio::test]
+async fn a_missing_key_does_not_stop_a_migration_and_changes_nothing_for_the_backups() {
+    let gone = BackupKey::generate().id();
+    // Whether there is an active id, whether its item is there but holds no key, how many other keys are stored.
+    for (has_active, invalid, others) in [
+        (true, false, 0),
+        (true, true, 0),
+        (true, false, 1),
+        (true, true, 2),
+        (false, false, 2),
+        // The only item holds no key.
+        (false, true, 0),
+        (false, true, 1),
+    ] {
+        let case = format!("{has_active} {invalid} {others}");
+        let settings = if has_active {
+            active(gone.as_str())
+        } else {
+            Map::new()
+        };
+        let fx = Fixture::with_settings(settings);
+        if invalid {
+            fx.keys.set_invalid(&gone);
+        }
+        let others: Vec<KeyId> = (0..others).map(|_| key_in(&fx.keys).id()).collect();
+        let before = fx.keys.list().unwrap();
+        let key_ref = fx.stored(KEY_REF);
+
+        migrate_with_copy(&fx).await.unwrap();
+        let used = key_of(&fx, &fx.safety_copies()[0]).await;
+        let mut stored = before.clone();
+        if others.is_empty() {
+            assert!(!before.contains(&used), "{case}");
+            stored.push(used);
+            stored.sort();
+        } else {
+            assert!(others.contains(&used), "{case}");
+        }
+        assert_eq!(fx.keys.list().unwrap(), stored, "{case}");
+        assert_eq!(fx.stored(KEY_REF), key_ref, "{case}");
+        assert!(fx.device.saves.lock().unwrap().is_empty(), "{case}");
+        let error = fx.svc.ensure_key(APP).await.unwrap_err();
+        assert_eq!(error, NO_KEY, "{case}");
+    }
+}
+
+#[tokio::test]
+async fn a_second_try_uses_the_key_that_the_first_one_stored() {
+    let fx = Fixture::with_settings(active(BackupKey::generate().id().as_str()));
     let db = outdated(&fx).await;
-    fx.keys.set_failure(Some(KeyStoreError::AccessDenied));
-    let hook = SnapshotHook {
-        svc: fx.svc.clone(),
-        made: Mutex::default(),
-    };
-    assert_eq!(migrate::run(&db, &hook).await, Err(DbError::SnapshotFailed));
-    assert!(hook.made.lock().unwrap().is_none());
-    fx.keys.set_failure(None);
-    let backup = fx.svc.snapshot_encrypted(APP, &db).await.unwrap();
-    assert_eq!(backup.manifest().schema_version, 1);
+    let copy = PreMigrationCopy::new(fx.svc.clone());
+    for _ in 0..2 {
+        copy.pre_migration_snapshot(&db, 1, 2).await.unwrap();
+    }
     db.close().await;
+    let copies = fx.safety_copies();
+    assert_eq!((copies.len(), fx.keys.list().unwrap().len()), (2, 1));
+    assert_eq!(key_of(&fx, &copies[0]).await, key_of(&fx, &copies[1]).await);
+}
+
+/// Refuses one key only, as an item of the Keychain can.
+#[derive(Debug)]
+struct RefusesOne {
+    keys: Arc<FakeKeyStore>,
+    refused: KeyId,
+}
+
+impl KeyStore for RefusesOne {
+    fn load(&self, id: &KeyId) -> Result<BackupKey, KeyStoreError> {
+        if *id == self.refused {
+            return Err(KeyStoreError::AccessDenied);
+        }
+        self.keys.load(id)
+    }
+    fn store(&self, key: &BackupKey) -> Result<(), KeyStoreError> {
+        self.keys.store(key)
+    }
+    fn list(&self) -> Result<Vec<KeyId>, KeyStoreError> {
+        self.keys.list()
+    }
+    fn delete(&self, id: &KeyId) -> Result<(), KeyStoreError> {
+        self.keys.delete(id)
+    }
+}
+
+async fn assert_not_migrated(fx: &Fixture) {
+    assert_eq!(migrate_with_copy(fx).await, Err(DbError::SnapshotFailed));
+    assert_eq!(schema_version(&fx.dir.database()).await, 1);
+    assert!(fx.safety_copies().is_empty());
+    assert_eq!(fx.temp_files(), 0);
+    assert!(fx.device.saves.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_refused_key_stops_the_migration_before_the_schema_changes() {
+    for refusal in REFUSALS {
+        for settings in [Map::new(), active(BackupKey::generate().id().as_str())] {
+            let fx = Fixture::with_settings(settings);
+            fx.keys.set_failure(Some(refusal));
+            assert_not_migrated(&fx).await;
+            fx.keys.set_failure(None);
+            assert!(fx.keys.list().unwrap().is_empty());
+        }
+    }
+    // The other key would do, but the refused one may well be there: it is the active one, then one of the others.
+    for is_active in [true, false] {
+        let keys = Arc::new(FakeKeyStore::new());
+        let refused = key_in(&keys).id();
+        let settings = if is_active {
+            key_in(&keys);
+            active(refused.as_str())
+        } else {
+            active(BackupKey::generate().id().as_str())
+        };
+        let store = RefusesOne {
+            keys: Arc::clone(&keys),
+            refused,
+        };
+        let stored = keys.list();
+        let fx = Fixture::build(settings, keys, Arc::new(store));
+        assert_not_migrated(&fx).await;
+        assert_eq!(fx.keys.list(), stored);
+    }
+}
+
+#[tokio::test]
+async fn a_copy_that_cannot_be_kept_stops_the_migration() {
+    let fx = Fixture::new();
+    fx.migrated(1).await.close().await;
+    fs::write(fx.dir.snapshots_dir(), "").unwrap();
+    assert_eq!(migrate_with_copy(&fx).await, Err(DbError::SnapshotFailed));
+    assert_eq!(schema_version(&fx.dir.database()).await, 1);
+    assert_eq!(fx.temp_files(), 0);
+    fs::remove_file(fx.dir.snapshots_dir()).unwrap();
+    migrate_with_copy(&fx).await.unwrap();
+    assert_eq!(fx.safety_copies().len(), 1);
 }
