@@ -315,7 +315,9 @@ rows.
   what the link was. The hard delete of a person or a company is refused while a link exists, and then nulls the diffs
   of every link the record ever had.
 
-Issues plug into these registries, without changing the delete:
+Issues plug into these registries. `LINKED_DATA` only makes the delete refuse a referenced record: an issue whose
+rows can be removed, and whose diffs can name a person, also redacts them in both hard deletes, as
+`redact_affiliations` does.
 
 | Issue | Adds | Registers |
 | --- | --- | --- |
