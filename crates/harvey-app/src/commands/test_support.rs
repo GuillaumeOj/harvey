@@ -4,8 +4,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use harvey_core::{CoreError, Id};
-use serde::de::DeserializeOwned;
-use serde_json::Value;
 use tauri::test::MockRuntime;
 use tauri::{App, Manager, State};
 
@@ -77,9 +75,4 @@ impl Fixture {
         .await
         .unwrap();
     }
-}
-
-/// An argument as the webview sends it.
-pub(super) fn parse<T: DeserializeOwned>(value: Value) -> T {
-    serde_json::from_value(value).unwrap()
 }

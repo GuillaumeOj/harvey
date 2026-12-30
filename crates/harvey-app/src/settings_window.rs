@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use harvey_core::settings::{
-    SettingsSection, UI_SETTINGS_SECTION, UI_SETTINGS_WINDOW_STATE, WindowFrame, WindowState,
+    Setting, SettingValue, SettingsSection, UI_SETTINGS_SECTION, UI_SETTINGS_WINDOW_STATE,
+    WindowFrame, WindowState,
 };
 use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow, WindowEvent,
@@ -342,21 +343,7 @@ impl<R: Runtime> WindowManager for TauriWindows<R> {
     }
 
     async fn store_section(&self, section: SettingsSection) {
-        let state = self.0.state::<Startup>();
-        let Ok(services) = state.services().await else {
-            return;
-        };
-        let stored = async {
-            let ctx = services.ctx().await?;
-            let settings = services.settings();
-            settings
-                .update_internal(&ctx, UI_SETTINGS_SECTION, section)
-                .await
-                .map_err(AppError::from)
-        };
-        if let Err(e) = stored.await {
-            tracing::warn!(kind = %e, "the settings section could not be saved");
-        }
+        store(&self.0, UI_SETTINGS_SECTION, section).await;
     }
 
     fn navigate(&self, section: SettingsSection) {
@@ -409,21 +396,25 @@ fn watch_frame<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
 }
 
 pub(crate) async fn save_frame<R: Runtime>(app: &AppHandle<R>, frame: WindowFrame) {
-    let state = app.state::<Startup>();
-    let Ok(services) = state.services().await else {
+    let state = WindowState { frame: Some(frame) };
+    store(app, UI_SETTINGS_WINDOW_STATE, state).await;
+}
+
+/// Saves one setting of the window. A failure is only logged, with the setting's name. Does nothing when startup
+/// failed.
+async fn store<R: Runtime, T: SettingValue>(app: &AppHandle<R>, setting: Setting<T>, value: T) {
+    let startup = app.state::<Startup>();
+    let Ok(services) = startup.services().await else {
         return;
     };
-    let state = WindowState { frame: Some(frame) };
-    let saved = async {
+    let key = setting.key;
+    let stored = async {
         let ctx = services.ctx().await?;
         let settings = services.settings();
-        settings
-            .update_internal(&ctx, UI_SETTINGS_WINDOW_STATE, state)
-            .await
-            .map_err(AppError::from)
+        Ok::<_, AppError>(settings.update_internal(&ctx, setting, value).await?)
     };
-    if let Err(e) = saved.await {
-        tracing::warn!(kind = ?e, "the settings window frame could not be saved");
+    if let Err(kind) = stored.await {
+        tracing::warn!(key, %kind, "the settings window state could not be saved");
     }
 }
 

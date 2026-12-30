@@ -1,13 +1,10 @@
 //! The commands around a maintenance operation (#65): refused during it, back after it without a restart.
 
-use std::sync::Arc;
-
 use harvey_core::reference::RefList;
 use harvey_core::settings::{SettingsSection, UI_SETTINGS_SECTION, WindowFrame};
-use harvey_core::{Id, SystemClock, UtcInstant};
-use harvey_db::{MaintenanceGuard, MaintenanceOp};
-use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use harvey_core::{Id, UtcInstant};
+use harvey_db::MaintenanceGuard;
+use serde_json::json;
 use tauri::test::MockRuntime;
 use tauri::{App, Manager, State};
 
@@ -16,15 +13,7 @@ use crate::error::AppError;
 use crate::settings_window::{TauriWindows, WindowManager};
 use crate::startup::Startup;
 use crate::startup::testing::{booted_app, fake_platform};
-
-async fn app(root: &std::path::Path) -> App<MockRuntime> {
-    booted_app(root, fake_platform(), |_| {}).await
-}
-
-/// An argument as the webview sends it.
-fn parse<T: DeserializeOwned>(value: Value) -> T {
-    serde_json::from_value(value).unwrap()
-}
+use crate::test_support::{parse, restore_guard};
 
 /// One read or write of every domain, with the error it ended with.
 async fn call_all(app: &App<MockRuntime>) -> Vec<(&'static str, Option<AppError>)> {
@@ -70,15 +59,13 @@ async fn call_all(app: &App<MockRuntime>) -> Vec<(&'static str, Option<AppError>
 async fn hold(app: &App<MockRuntime>) -> MaintenanceGuard {
     let startup: State<'_, Startup> = app.state();
     let ctx = startup.services().await.unwrap().ctx().await.unwrap();
-    MaintenanceGuard::acquire(ctx.db(), MaintenanceOp::Restore, Arc::new(SystemClock))
-        .await
-        .unwrap()
+    restore_guard(ctx.db()).await
 }
 
 #[tokio::test]
 async fn commands_answer_maintenance_then_work_again() {
     let tmp = tempfile::tempdir().unwrap();
-    let app = app(tmp.path()).await;
+    let app = booted_app(tmp.path(), fake_platform(), |_| {}).await;
     let guard = hold(&app).await;
     for (command, error) in call_all(&app).await {
         assert_eq!(error, Some(AppError::Maintenance), "{command}");
@@ -98,7 +85,7 @@ async fn commands_answer_maintenance_then_work_again() {
 #[tokio::test]
 async fn the_settings_window_state_is_skipped_during_maintenance() {
     let tmp = tempfile::tempdir().unwrap();
-    let app = app(tmp.path()).await;
+    let app = booted_app(tmp.path(), fake_platform(), |_| {}).await;
     let windows = TauriWindows::new(app.handle().clone());
     let frame = WindowFrame {
         x: 10,

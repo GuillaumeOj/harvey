@@ -74,7 +74,7 @@ pub async fn settings_about(
 #[specta::specta]
 pub async fn maintenance_status(startup: State<'_, Startup>) -> Result<MaintenanceState, AppError> {
     let state = startup.services().await?;
-    maintenance_state(state.managed_db()).await
+    maintenance_state(state.db().managed()).await
 }
 
 /// `PRAGMA user_version` of the open database.
@@ -104,12 +104,12 @@ mod tests {
 
     use harvey_core::migrate::{self, NoopHooks};
     use harvey_core::{Actor, Db, SystemClock};
-    use harvey_db::maintenance::MaintenanceGuard;
-    use harvey_db::{DataDir, DbConfig, LATEST_SCHEMA_VERSION, MaintenanceOp, OpenRole};
+    use harvey_db::{DataDir, DbConfig, LATEST_SCHEMA_VERSION, OpenRole};
     use serde_json::json;
     use tempfile::TempDir;
 
     use super::*;
+    use crate::test_support::restore_guard;
 
     struct Env {
         _tmp: TempDir,
@@ -182,10 +182,7 @@ mod tests {
     async fn maintenance_is_active_while_the_lock_is_held() {
         let env = env().await;
         let managed = ManagedDb::open(config(&env.dir)).await.unwrap();
-        let guard =
-            MaintenanceGuard::acquire(env.ctx.db(), MaintenanceOp::Restore, Arc::new(SystemClock))
-                .await
-                .unwrap();
+        let guard = restore_guard(env.ctx.db()).await;
         assert_eq!(
             maintenance_state(&managed).await,
             Ok(MaintenanceState { active: true })

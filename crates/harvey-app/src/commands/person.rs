@@ -87,8 +87,9 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::commands::test_support::{Fixture, parse};
+    use crate::commands::test_support::Fixture;
     use crate::events::EntitySource;
+    use crate::test_support::parse;
 
     async fn create(f: &Fixture, input: Value) -> Result<Person, AppError> {
         person_create(f.startup(), parse(input)).await

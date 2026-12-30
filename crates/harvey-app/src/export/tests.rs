@@ -7,12 +7,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use harvey_core::migrate::{self, NoopHooks};
 use harvey_core::{Actor, Db, SystemClock};
 use harvey_db::maintenance::MaintenanceGuard;
-use harvey_db::{DataDir, DbConfig, LATEST_SCHEMA_VERSION, MaintenanceOp, OpenRole};
+use harvey_db::{DataDir, DbConfig, LATEST_SCHEMA_VERSION, ManagedDb, OpenRole};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::Notify;
 
 use super::*;
+use crate::test_support::restore_guard;
 
 /// Panels that answer from a list, one probe answer for every folder, and a Finder that remembers.
 #[derive(Clone, Default)]
@@ -70,7 +71,7 @@ struct Env {
     /// Where the exports go, symlinks followed.
     out: PathBuf,
     ctx: Ctx,
-    managed: ManagedDb,
+    db: AppDb,
     script: Script,
     exporter: Exporter,
 }
@@ -94,7 +95,10 @@ impl Env {
             _tmp: tmp,
             out,
             ctx: Ctx::new(Arc::new(db), Arc::new(SystemClock), Actor::app()),
-            managed: ManagedDb::open(config).await.unwrap(),
+            db: AppDb::new(
+                ManagedDb::open(config).await.unwrap(),
+                Arc::new(SystemClock),
+            ),
             exporter: Exporter::new(script.clone()),
             script,
         }
@@ -124,8 +128,7 @@ impl Env {
         emit: impl FnMut(ExportProgress) + Send,
     ) -> Result<ExportOutcome, AppError> {
         let session = Session {
-            ctx: self.ctx.clone(),
-            db: &self.managed,
+            db: &self.db,
             app_version: "0.1.0",
         };
         self.exporter.export(session, format, confirm, emit).await
@@ -141,9 +144,7 @@ impl Env {
     }
 
     async fn maintenance(&self) -> MaintenanceGuard {
-        MaintenanceGuard::acquire(self.ctx.db(), MaintenanceOp::Restore, Arc::new(SystemClock))
-            .await
-            .unwrap()
+        restore_guard(self.ctx.db()).await
     }
 }
 
@@ -330,6 +331,12 @@ async fn maintenance_refuses_an_export_before_the_panel_and_at_the_confirmation(
     assert_eq!(env.panels(), 1);
     guard.finish().await.unwrap();
     assert!(env.files().is_empty());
+    // The refusals did not use up the destination: the confirmation works now.
+    let outcome = env.export(ExportFormat::Json, true).await;
+    assert!(
+        matches!(outcome, Ok(ExportOutcome::Done { .. })),
+        "{outcome:?}"
+    );
 }
 
 #[tokio::test]
@@ -358,7 +365,7 @@ async fn a_maintenance_that_ends_behind_the_panel_does_not_stop_the_export() {
     let hold = async {
         env.script.0.opened.notified().await;
         env.maintenance().await.finish().await.unwrap();
-        env.ctx.db().close().await;
+        env.db.managed().close().await;
         env.script.0.close.notify_one();
     };
     let (outcome, ()) = tokio::join!(env.export(ExportFormat::Json, false), hold);

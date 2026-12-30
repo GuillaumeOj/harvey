@@ -330,18 +330,21 @@ capability file, regenerate the bindings.
    1. `Db::open` in the App role, and `migrate::run` under `MaintenanceHooks` (no snapshot until #64);
    2. `recover`: if a migration or a restore crashed, the `maintenance` row goes back to `idle` with generation + 1.
       That `Db` is then closed;
-   3. `ManagedDb::open`, the only database handle of `AppState`;
+   3. `ManagedDb::open`. `AppDb` (`src/app_db.rs`) wraps it with the clock: the only database handle of `AppState`;
    4. the seed of the reference lists, then the change feed;
    5. the `BackupRunner`, which reads `backup-log.json` and starts nothing.
 
-   The result is stored in `Startup`: `AppState` (the `ManagedDb`, the `SystemClock`, the feed), or an `AppError` logged by kind only (`AppError::from_startup`: a newer `user_version` is
+   The result is stored in `Startup`: `AppState` (the `AppDb`, the feed, the services), or an `AppError` logged by kind
+   only (`AppError::from_startup`: a newer `user_version` is
    `schema_mismatch`, a failed run or snapshot `migration_failed`, an unusable directory `storage`). A panic is stored
    as `internal`.
 
 Commands reach the services through `Startup::services().await?`, which waits for the result: no command reads a
 half-initialised state. `AppState::ctx().await?` then gives the `Ctx` of one call, as `Actor::app()`: it runs
 `ManagedDb::check()`, so a command that needs the database answers `maintenance` during a migration or a restore, and
-the next one after it reconnects. Never keep a `Ctx` from one command to the next. `app_ready` returns the same result to the UI, which shows a loading state until then.
+the next one after it reconnects. Never keep a `Ctx` from one command to the next, nor while
+waiting for the user (a file panel): ask for a new one afterwards. `app_ready` returns the same result to
+the UI, which shows a loading state until then.
 
 After a successful boot, the same task registers the backup's on-quit hook, starts the backup loop
 ([Backups](#backups-to-the-users-folder)), and registers Harvey as a login item, once per Mac (below). Nothing waits for

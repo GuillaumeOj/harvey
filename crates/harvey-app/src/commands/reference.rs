@@ -7,14 +7,12 @@ use tauri::State;
 
 use super::alias::window_alias;
 use crate::error::AppError;
-use crate::startup::{AppState, Startup};
+use crate::startup::Startup;
 
 async fn service(startup: &Startup) -> Result<ReferenceService, AppError> {
-    service_of(startup.services().await?).await
-}
-
-async fn service_of(state: &AppState) -> Result<ReferenceService, AppError> {
-    Ok(ReferenceService::new(state.ctx().await?))
+    Ok(ReferenceService::new(
+        startup.services().await?.ctx().await?,
+    ))
 }
 
 /// The values of `list` by position, inactive ones included.
@@ -108,7 +106,7 @@ mod tests {
     async fn every_command_round_trips() {
         let tmp = tempfile::tempdir().unwrap();
         let state = boot_quietly(tmp.path()).await.unwrap();
-        let svc = service_of(&state).await.unwrap();
+        let svc = ReferenceService::new(state.ctx().await.unwrap());
 
         let list = svc.list(RefList::NoteType).await.unwrap();
         assert!(!list.is_empty());
@@ -163,9 +161,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let state = boot_quietly(tmp.path()).await.unwrap();
         let err = AppError::from(
-            service_of(&state)
-                .await
-                .unwrap()
+            ReferenceService::new(state.ctx().await.unwrap())
                 .create(&RefCreate {
                     list: RefList::NoteType,
                     label: String::new(),

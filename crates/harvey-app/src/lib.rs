@@ -9,6 +9,7 @@ compile_error!(
      with `bun run --cwd ui build --mode e2e && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e`."
 );
 
+pub mod app_db;
 pub mod backup_schedule;
 pub mod capabilities;
 pub mod change_feed;
@@ -38,6 +39,8 @@ pub mod settings_window;
 pub mod startup;
 #[cfg(test)]
 mod test_logs;
+#[cfg(test)]
+mod test_support;
 pub mod tray;
 
 pub use commands::BuildChannel;
