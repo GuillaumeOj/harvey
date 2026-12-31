@@ -165,9 +165,10 @@ Sizes in rem follow the text size; `gap-*`, `px-*` and `p-*` steps are fixed px.
 | « Voir les 70 sauvegardes… » | `TEXT_BUTTON`, its text aligned with the rows |
 | Skeleton | bars `rounded bg-surface-separateur` |
 | Number field | `h-[1.75rem] w-[4.5rem] rounded-(--rayon-petit) border border-input bg-card text-right tabular-nums corps` |
-| Unit | `corps`, 8 after the field, `w-[2.75rem]`; its own width when the field is under the text |
+| Unit | `corps`, 8 after the field, `w-[2.75rem]` at every size |
 | Invalid | `border-destructive`; message under the help, `text-[0.75rem]/[1rem] text-destructive` with `circle-alert` |
 | Above 48 h | under the help: `info` `text-muted-foreground`, `text-[0.75rem]/[1rem] text-foreground` |
+| Setting that cannot be read | no frame: the row takes the layout of the list's read error, with the setting name in `corps-fort` above the message |
 | « Enregistré » | `SavedFeedback`, left of the field |
 
 ### Recovery key

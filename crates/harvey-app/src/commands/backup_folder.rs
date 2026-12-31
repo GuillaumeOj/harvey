@@ -18,7 +18,10 @@ use crate::startup::{AppState, Startup};
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum BackupFolderChoice {
     /// The folder is the backup folder now. Nothing is written there yet.
-    Chosen,
+    Chosen {
+        /// Another folder was the backup folder before, and the earlier backups stay there.
+        moved: bool,
+    },
     /// The panel was closed: the previous folder stays.
     Cancelled,
 }
@@ -99,8 +102,8 @@ async fn pick(
     let Some(folder) = chosen else {
         return Ok(BackupFolderChoice::Cancelled);
     };
-    runner.choose_folder(Actor::app(), folder).await?;
-    Ok(BackupFolderChoice::Chosen)
+    let moved = runner.choose_folder(Actor::app(), folder).await?;
+    Ok(BackupFolderChoice::Chosen { moved })
 }
 
 #[cfg(test)]
@@ -214,7 +217,10 @@ mod tests {
         }
     }
 
-    const CHOSEN: Result<BackupFolderChoice, AppError> = Ok(BackupFolderChoice::Chosen);
+    const CHOSEN: Result<BackupFolderChoice, AppError> =
+        Ok(BackupFolderChoice::Chosen { moved: false });
+    const MOVED: Result<BackupFolderChoice, AppError> =
+        Ok(BackupFolderChoice::Chosen { moved: true });
 
     fn refused(key: &'static str) -> AppError {
         AppError::validation("folder", key)
@@ -254,6 +260,16 @@ mod tests {
             backup_list(fx.startup()).await.unwrap_err(),
             refused("backup.folder_unreachable")
         );
+    }
+
+    #[tokio::test]
+    async fn the_answer_says_whether_the_folder_changed() {
+        let fx = Fixture::new().await;
+        let first = FakePanel::choosing(&fx.folder("first"));
+        let second = FakePanel::choosing(&fx.folder("second"));
+        assert_eq!(fx.pick(&first).await, CHOSEN);
+        assert_eq!(fx.pick(&first).await, CHOSEN);
+        assert_eq!(fx.pick(&second).await, MOVED);
     }
 
     #[tokio::test]
@@ -433,8 +449,16 @@ mod tests {
     #[test]
     fn the_answer_serializes_as_the_contract_says() {
         assert_eq!(
-            json!([BackupFolderChoice::Chosen, BackupFolderChoice::Cancelled]),
-            json!([{ "kind": "chosen" }, { "kind": "cancelled" }])
+            json!([
+                BackupFolderChoice::Chosen { moved: false },
+                BackupFolderChoice::Chosen { moved: true },
+                BackupFolderChoice::Cancelled
+            ]),
+            json!([
+                { "kind": "chosen", "moved": false },
+                { "kind": "chosen", "moved": true },
+                { "kind": "cancelled" }
+            ])
         );
     }
 }
