@@ -19,13 +19,14 @@ describe("rootsFor", () => {
     expect(rootsFor(ev("matter"))).toEqual(["matter", ...DEFAULT_DERIVED]);
   });
 
-  // Spec #58 decision 2.
+  // Spec #58 decision 2, spec #59 decision 2.
   it.each([
-    ["person_company", ["person", "company"]],
-    ["contact_point", ["person", "company"]],
-    ["person", ["company"]],
-    ["company", ["person"]],
-    ["ref_value", ["person", "company"]],
+    ["person_company", ["person", "company", "client"]],
+    ["contact_point", ["person", "company", "client"]],
+    ["person", ["company", "client"]],
+    ["company", ["person", "client"]],
+    ["ref_value", ["person", "company", "client"]],
+    ["client", ["person", "company", "ref_value"]],
   ])("invalidates what shows %s", (entity, also) => {
     expect(rootsFor(ev(entity))).toEqual([entity, ...DEFAULT_DERIVED, ...also]);
   });
@@ -53,6 +54,7 @@ describe("createInvalidator", () => {
     expect(spy).not.toHaveBeenCalled();
     vi.advanceTimersByTime(100);
     expect(spy.mock.calls.map((c) => c[0]?.queryKey?.[0]).sort()).toEqual([
+      "client",
       "company",
       "dashboard",
       "matter",
@@ -134,12 +136,18 @@ describe("onEntityChanged and the hook", () => {
     await vi.waitFor(() => expect(spy).toHaveBeenCalledWith());
     spy.mockClear();
     await emit(ev("person"));
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(4));
-    expect(spy.mock.calls.map((c) => c[0]?.queryKey?.[0]).sort()).toEqual(["company", "dashboard", "person", "search"]);
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(5));
+    expect(spy.mock.calls.map((c) => c[0]?.queryKey?.[0]).sort()).toEqual([
+      "client",
+      "company",
+      "dashboard",
+      "person",
+      "search",
+    ]);
     view.unmount();
     await emit(ev("matter"));
     await new Promise((r) => setTimeout(r, 150));
-    expect(spy).toHaveBeenCalledTimes(4);
+    expect(spy).toHaveBeenCalledTimes(5);
   });
 });
 

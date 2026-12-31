@@ -1,0 +1,200 @@
+// A fake backend of the client commands (#57, #59) for the tests of `features/clients`: versions, stale writes, and
+// hooks to hold or fail a call.
+import { QueryClient } from "@tanstack/react-query";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import type { ClientRow_Serialize, RefTag_Serialize, RefValue_Serialize } from "@/bindings";
+import type { Client } from "@/features/contacts/keys";
+
+const STAMP = "2026-12-30T10:00:00.000Z";
+
+export function status(
+  id: string,
+  semantic: RefValue_Serialize["semantic"],
+  position: number,
+  fields: Partial<RefValue_Serialize> = {},
+): RefValue_Serialize {
+  return {
+    id,
+    list: "prospect_status",
+    label: id,
+    code: null,
+    color: "indigo",
+    position,
+    semantic,
+    is_default: false,
+    active: true,
+    in_use: false,
+    ...fields,
+  };
+}
+
+/** Two `open`, two `converted`, two `lost` and a deactivated status. */
+export const STATUSES: RefValue_Serialize[] = [
+  status("new", "open", 0, { is_default: true }),
+  status("met", "open", 1),
+  status("won", "converted", 2, { is_default: true }),
+  status("signed", "converted", 3),
+  status("lost", "lost", 4),
+  status("dropped", "lost", 5),
+  status("old", "open", 6, { active: false }),
+];
+
+export const tag = (id: string): RefTag_Serialize => {
+  const { label, color, semantic, active } = STATUSES.find((s) => s.id === id) ?? status(id, "open", 0);
+  return { id, label, color, semantic, active };
+};
+
+export function clientRecord(fields: Partial<Client> = {}): Client {
+  return {
+    id: "k1",
+    stage: "prospect",
+    contact: { kind: "person", id: "p1", display_name: "Camille Martin", archived_at: null },
+    contact_points: [],
+    prospect_status: tag("new"),
+    client_status: null,
+    lost_reason: null,
+    source: null,
+    expected_area: null,
+    first_contact_date: null,
+    converted_at: null,
+    short_code: null,
+    is_professional: false,
+    billing_name: null,
+    billing_address: null,
+    billing_siren: null,
+    billing_vat_number: null,
+    billing: { name: "Camille Martin", address: null, siren: null, vat_number: null },
+    mcp_excluded: false,
+    archived_at: null,
+    created_at: STAMP,
+    updated_at: STAMP,
+    ...fields,
+  };
+}
+
+export function clientRow(record: Client = clientRecord(), fields: Partial<ClientRow_Serialize> = {}) {
+  return {
+    id: record.id,
+    stage: record.stage,
+    kind: record.contact.kind,
+    display_name: record.contact.display_name,
+    list_name: record.contact.display_name,
+    status: (record.stage === "prospect" ? record.prospect_status : record.client_status) ?? tag("new"),
+    expected_area: record.expected_area,
+    source: record.source,
+    first_contact_date: record.first_contact_date,
+    last_activity: null,
+    archived_at: record.archived_at,
+    updated_at: record.updated_at,
+    ...fields,
+  } satisfies ClientRow_Serialize;
+}
+
+type Args = Record<string, unknown>;
+/** Runs before a command answers: throw to fail it, return a promise to hold it. */
+type Before = (args: Args) => unknown;
+
+export class FakeClients {
+  records = new Map<string, Client>();
+  calls: { cmd: string; args: Args }[] = [];
+  private queued = new Map<string, Before[]>();
+  private version = 0;
+
+  constructor() {
+    mockIPC((cmd, args) => this.handle(cmd, (args ?? {}) as Args), { shouldMockEvents: true });
+  }
+
+  add(...records: Client[]): void {
+    for (const record of records) this.records.set(record.id, record);
+  }
+
+  client(): QueryClient {
+    return new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+  }
+
+  /** Once, before the next `cmd`. */
+  before(cmd: string, hook: Before): void {
+    this.queued.set(cmd, [...(this.queued.get(cmd) ?? []), hook]);
+  }
+
+  fail(cmd: string, error: object = { kind: "storage" }): void {
+    this.before(cmd, () => {
+      throw error;
+    });
+  }
+
+  /** Holds the next `cmd` until the returned function is called. */
+  hold(cmd: string): () => void {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.before(cmd, () => held);
+    return release;
+  }
+
+  of(cmd: string): Args[] {
+    return this.calls.filter((c) => c.cmd === cmd).map((c) => c.args);
+  }
+
+  /** A write, from this window or elsewhere: it makes a new version. */
+  change(id: string, fields: Partial<Client>): Client {
+    this.version += 1;
+    const updated_at = `2026-12-30T11:00:00.${String(this.version).padStart(3, "0")}Z`;
+    const next = { ...(this.records.get(id) as Client), ...fields, updated_at };
+    this.records.set(id, next);
+    return structuredClone(next);
+  }
+
+  private async handle(cmd: string, args: Args): Promise<unknown> {
+    this.calls.push({ cmd, args });
+    const hook = this.queued.get(cmd)?.shift();
+    if (hook) await hook(args);
+    if (cmd === "client_list") return this.list(args.filter as Args);
+    if (cmd === "client_create") {
+      const record = clientRecord({ id: `n${this.records.size}`, stage: (args.input as Client).stage });
+      this.add(record);
+      return structuredClone(record);
+    }
+    const record = this.records.get(args.id as string);
+    if (!record) throw { kind: "not_found", entity: "client" };
+    if (cmd === "client_get") return structuredClone(record);
+    if (cmd === "client_delete") {
+      this.records.delete(record.id);
+      return null;
+    }
+    if (cmd === "client_archive") return this.change(record.id, { archived_at: STAMP });
+    if (cmd === "client_restore") return this.change(record.id, { archived_at: null });
+    if (cmd === "prospect_convert") return this.convert(record, args);
+    if (cmd !== "client_update") throw new Error(`unexpected command ${cmd}`);
+    this.checkVersion(record, args.expectedUpdatedAt);
+    const { prospect_status_id, lost_reason } = args.patch as Record<string, string | undefined>;
+    return this.change(record.id, {
+      ...(prospect_status_id !== undefined && { prospect_status: tag(prospect_status_id) }),
+      ...(lost_reason !== undefined && { lost_reason }),
+    });
+  }
+
+  private checkVersion(record: Client, expected: unknown): void {
+    if (expected !== record.updated_at) throw { kind: "conflict", key: "conflict.stale" };
+  }
+
+  /** The checks of the contract, in their order. */
+  private convert(record: Client, args: Args): Client {
+    if (record.stage !== "prospect") throw { kind: "conflict", key: "client.already_converted" };
+    this.checkVersion(record, args.expectedUpdatedAt);
+    return this.change(record.id, {
+      stage: "client",
+      prospect_status: tag((args.prospectStatusId as string | null) ?? "won"),
+      client_status: tag("active"),
+    });
+  }
+
+  private list(filter: Args) {
+    const { stage, archived, offset = 0, limit = 100 } = filter as Record<string, never>;
+    const matches = [...this.records.values()].filter(
+      (r) => r.stage === stage && (archived === "include" || r.archived_at === null),
+    );
+    return { rows: matches.slice(offset, offset + limit).map((r) => clientRow(r)), total: matches.length };
+  }
+}
