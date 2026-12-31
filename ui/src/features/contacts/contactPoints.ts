@@ -133,17 +133,6 @@ export function pointErrorField(
   return point && (point.id ?? null) === pointId ? at.field : null;
 }
 
-/** A validation error of the submitted form, `field` named as in `ContactPointInput`. */
-export class PointFieldError extends IpcError {
-  readonly field: string;
-
-  constructor(error: IpcError, field: string) {
-    super(error.error);
-    this.name = "PointFieldError";
-    this.field = field;
-  }
-}
-
 type Operation = (list: ContactPoint[]) => ContactPointInput[] | null;
 
 /**
@@ -167,7 +156,9 @@ async function writeContactPoints(
     return record !== null;
   } catch (error) {
     const field = submitted === undefined ? null : pointErrorField(error, sent, submitted);
-    throw field === null ? error : new PointFieldError(error as IpcError, field);
+    if (field === null || !(error instanceof IpcError) || error.error.kind !== "validation") throw error;
+    // Named as the form names it.
+    throw new IpcError({ ...error.error, field });
   }
 }
 

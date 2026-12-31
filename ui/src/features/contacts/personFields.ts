@@ -1,8 +1,9 @@
 /** The plain fields of a person, for `useFieldAutosave`. */
 import type { QueryClient } from "@tanstack/react-query";
 import type { PersonPatch_Deserialize } from "@/bindings";
+import { localDateSchema } from "@/components/ui-kit/form/schemas";
 import { t } from "@/i18n";
-import { asLocalDate, formatDate, isRealDate } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { parseLocalDate } from "@/lib/parse";
 import type { FieldAutosaveConfig, FieldDefinitions } from "./autosave/fieldAutosave";
 import type { Person } from "./keys";
@@ -29,8 +30,8 @@ function normalize(field: PersonField, text: string): string {
 }
 
 function display(field: PersonField, value: string): string {
-  const iso = field === "birth_date" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
-  return iso && isRealDate(Number(iso[1]), Number(iso[2]), Number(iso[3])) ? formatDate(asLocalDate(value)) : value;
+  const date = field === "birth_date" ? localDateSchema.safeParse(value) : null;
+  return date?.success ? formatDate(date.data) : value;
 }
 
 export const personFields: FieldDefinitions<Person, PersonField> = {

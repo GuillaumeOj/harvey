@@ -99,7 +99,7 @@ export class FieldAutosave<R, F extends string> {
   getVersion = (): number => this.version;
 
   /** The state of a field, for a page rendered with `record`: the one last given may be from before a save. */
-  field(field: F, record: R = this.given): FieldState {
+  field(field: F, record: R): FieldState {
     const { stored, display } = this.config.fields;
     const latest = record === this.given ? this.record : record;
     return {

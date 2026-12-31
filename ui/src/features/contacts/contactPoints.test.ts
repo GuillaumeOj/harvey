@@ -13,7 +13,6 @@ import {
   headOfficeOf,
   move,
   moveContactPoint,
-  PointFieldError,
   pointErrorField,
   putBack,
   putBackContactPoint,
@@ -192,10 +191,9 @@ describe("writes", () => {
     const error = { kind: "validation", field: "contact_points.2.value", key: "contact_point.email_invalid" };
     server.fail("person_update", error);
     const failure = await addContactPoint(client, ref, values).catch((e: unknown) => e);
-    expect(failure).toBeInstanceOf(PointFieldError);
-    expect(failure).toMatchObject({ field: "value" });
+    expect(failure).toMatchObject({ error: { ...error, field: "value" } });
     server.fail("person_update", error);
-    await expect(setPrimaryContactPoint(client, ref, "m2")).rejects.not.toBeInstanceOf(PointFieldError);
+    await expect(setPrimaryContactPoint(client, ref, "m2")).rejects.toMatchObject({ error });
   });
 });
 

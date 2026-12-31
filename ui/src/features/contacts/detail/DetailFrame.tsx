@@ -18,7 +18,9 @@ import { isNotFound } from "../errors";
 import type { ContactEntity, Records } from "../keys";
 import { ENTITY } from "./entity";
 import { GonePage } from "./GonePage";
+import { preloadNotes } from "./Notes";
 import { RecordActions, useArchiving } from "./RecordActions";
+import { SkeletonRows } from "./SkeletonRows";
 
 interface DetailFrameProps<E extends ContactEntity> {
   entity: E;
@@ -44,6 +46,7 @@ export function DetailFrame<E extends ContactEntity>({
   const { title, list, modal } = ENTITY[entity];
   useDocumentTitle(t(title));
   usePageNew(() => openQuickCreate(modal));
+  useEffect(preloadNotes, []);
   const archiving = useArchiving(entity, id);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const record = query.data;
@@ -125,7 +128,7 @@ export function DetailFrame<E extends ContactEntity>({
           <div className="flex min-h-(--coque-controle) shrink-0 items-center gap-2">
             {archived !== null && (
               <span className="etiquette inline-flex h-5 items-center rounded-full border border-surface-bordure-controle px-2 text-muted-foreground">
-                {t("contacts.archived.badge")}
+                {t("table.archived.badge.feminine")}
               </span>
             )}
             <RecordActions entity={entity} id={id} name={nameOf(record)} archived={archived !== null} />
@@ -159,23 +162,6 @@ export function DetailFrame<E extends ContactEntity>({
               ))}
         </div>
       )}
-    </div>
-  );
-}
-
-const WIDTHS = ["w-[13.75rem]", "w-[8.75rem]", "w-[11.25rem]", "w-[7.5rem]"];
-
-/** Grey bars in place of `count` rows. */
-export function SkeletonRows({ count }: { count: number }) {
-  return (
-    <div aria-hidden="true" className="flex flex-col gap-1 px-4 py-2">
-      {Array.from({ length: count }, (_, row) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: identical static rows.
-        <div key={row} className="flex h-9 items-center gap-[5.5rem]">
-          <div className="h-3 w-24 rounded-full bg-surface-separateur" />
-          <div className={cn("h-3 rounded-full bg-surface-separateur", WIDTHS[row % WIDTHS.length])} />
-        </div>
-      ))}
     </div>
   );
 }

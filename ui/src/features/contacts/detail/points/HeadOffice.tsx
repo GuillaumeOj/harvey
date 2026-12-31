@@ -1,5 +1,4 @@
 /** « Siège social » of a company: the address labelled so, apart from its other contact points (contacts-ux.md §4.2). */
-import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { SettingGroup } from "@/components/ui-kit";
 import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
@@ -7,8 +6,8 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { headOfficeOf } from "../../contactPoints";
 import type { Company } from "../../keys";
-import { MAX_POINTS, TooManyPoints } from "./ContactPoints";
 import { PointForm } from "./PointForm";
+import { usePointLimit } from "./pointLimit";
 import { addressLines } from "./pointText";
 import { focusId, usePointForms } from "./usePointForms";
 import { useRemovePoint } from "./useRemovePoint";
@@ -17,9 +16,8 @@ export function HeadOffice({ company }: { company: Company }) {
   const recordRef = { entity: "company", id: company.id } as const;
   const { open, show, focusAfter } = usePointForms();
   const removePoint = useRemovePoint(recordRef);
-  const reasonId = useId();
   const head = headOfficeOf(company.contact_points);
-  const full = company.contact_points.length >= MAX_POINTS;
+  const { full, buttonProps, reason } = usePointLimit(company.contact_points.length);
   return (
     <SettingGroup title={t("contacts.head_office")} divided={false} spaced={false}>
       {open === "head" ? (
@@ -70,13 +68,12 @@ export function HeadOffice({ company }: { company: Company }) {
             variant="outline"
             className={cn(SECONDARY_BUTTON, "aria-disabled:cursor-not-allowed")}
             {...focusId("head:add")}
-            aria-disabled={full || undefined}
-            aria-describedby={full ? reasonId : undefined}
+            {...buttonProps}
             onClick={() => !full && show("head")}
           >
             {t("contacts.head_office.add")}
           </Button>
-          {full && <TooManyPoints id={reasonId} />}
+          {reason}
         </div>
       )}
     </SettingGroup>

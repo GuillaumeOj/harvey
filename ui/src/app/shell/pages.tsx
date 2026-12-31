@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { FileQuestion, type LucideIcon } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, type Ref, useEffect } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui-kit";
 import { type MessageKey, t } from "@/i18n";
@@ -19,20 +19,21 @@ interface PageBlockProps {
   title: string;
   /** The page named in the window title; default `title`. */
   windowTitle?: string;
+  headingRef?: Ref<HTMLHeadingElement>;
   children: ReactNode;
   /** Wider than the text column, under it. */
   footer?: ReactNode;
 }
 
 /** The centred block of a page with nothing to show (not found, deleted record): illustration, `h1`, then the rest. */
-export function PageBlock({ icon: Icon, title, windowTitle = title, children, footer }: PageBlockProps) {
+export function PageBlock({ icon: Icon, title, windowTitle = title, headingRef, children, footer }: PageBlockProps) {
   useDocumentTitle(windowTitle);
   return (
     <div className="flex min-h-full flex-col items-center justify-center px-6 pt-8 pb-[16vh]">
       <div className="mx-auto flex max-w-90 flex-col items-center text-center">
         <Icon className="size-24 text-muted-foreground" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
         {/* Focused after a navigation (shell-ux.md §5.2): tabIndex -1, no outline on programmatic focus. */}
-        <h1 tabIndex={-1} className="titre-page mt-5 text-foreground outline-none">
+        <h1 ref={headingRef} tabIndex={-1} className="titre-page mt-5 text-foreground outline-none">
           {title}
         </h1>
         {children}

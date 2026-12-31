@@ -15,11 +15,14 @@ import {
   useState,
 } from "react";
 import type { ContactPointKind } from "@/bindings";
-import { ConfirmDialog } from "@/components/ui-kit";
-import { t } from "@/i18n";
+import { DiscardDialog } from "@/components/ui-kit";
 
 /** A form that adds a point of a kind, that of a stored point, or that of the head office. */
 export type FormId = `add:${ContactPointKind}` | `edit:${string}` | "head";
+
+/** The point whose form is open. */
+export const editedId = (open: FormId | null): string | null =>
+  open?.startsWith("edit:") ? open.slice("edit:".length) : null;
 
 /** What can take the focus: it has `focusId(...)`. */
 type FocusTarget = `edit:${string}` | "add" | "head:edit" | "head:add";
@@ -32,9 +35,8 @@ interface PointForms {
   show: (form: FormId) => void;
   /** Closes the form without a question: it was saved or cancelled. */
   close: () => void;
+  /** Whether leaving the open form loses something. */
   setChanged: (changed: boolean) => void;
-  /** The record is deleted: the page can be left. */
-  release: () => void;
   /**
    * Focuses `target` once it is rendered, unless the user has moved the focus: it is only taken from `acted`, the
    * row just acted on, or from nowhere.
@@ -55,7 +57,6 @@ export function usePointForms(): PointForms {
 export function PointFormsProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<FormId | null>(null);
   const changed = useRef(false);
-  const released = useRef(false);
 
   // ---- « Abandonner la saisie ? » ----
   const [asking, setAsking] = useState(false);
@@ -68,7 +69,7 @@ export function PointFormsProvider({ children }: { children: ReactNode }) {
   }, []);
   /** Whether the open form may go: at once if it is unchanged, else once the dialog has closed. */
   const ask = useCallback((): Promise<boolean> => {
-    if (!changed.current || released.current) return Promise.resolve(true);
+    if (!changed.current) return Promise.resolve(true);
     // Another way out was asked for meanwhile: the last one counts.
     settle(false);
     confirmed.current = false;
@@ -126,9 +127,6 @@ export function PointFormsProvider({ children }: { children: ReactNode }) {
       setChanged: (next) => {
         changed.current = next;
       },
-      release: () => {
-        released.current = true;
-      },
       focusAfter: (target, acted = null) => {
         pending.current = { target, acted };
         render((n) => n + 1);
@@ -144,14 +142,9 @@ export function PointFormsProvider({ children }: { children: ReactNode }) {
       <div ref={rootRef} className="contents">
         {children}
       </div>
-      <ConfirmDialog
+      <DiscardDialog
         open={asking}
         onOpenChange={setAsking}
-        tone="neutral"
-        title={t("quick_create.discard.title")}
-        consequences={<p>{t("quick_create.discard.text")}</p>}
-        cancelLabel={t("quick_create.discard.keep")}
-        confirmLabel={t("quick_create.discard.confirm")}
         onConfirm={() => {
           confirmed.current = true;
         }}

@@ -6,13 +6,21 @@ import { useController, useForm, useFormContext, useWatch } from "react-hook-for
 import type { ContactPointKind } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Combobox, Field, Form, FormBanner, TextField, useAnnounce } from "@/components/ui-kit";
+import {
+  Combobox,
+  Field,
+  Form,
+  FormBanner,
+  fieldNotes,
+  mapAppErrorToForm,
+  TextField,
+  useAnnounce,
+} from "@/components/ui-kit";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { ConflictNotice } from "@/components/ui-kit/form/ConflictNotice";
 import { useFieldControl } from "@/components/ui-kit/form/Field";
-import { validationMessageKey } from "@/components/ui-kit/form/mapAppErrorToForm";
 import { type MessageKey, t } from "@/i18n";
-import { appErrorOf, formatAppError } from "@/lib/errors";
+import { formatAppError } from "@/lib/errors";
 import {
   addContactPoint,
   type ContactPoint,
@@ -20,7 +28,6 @@ import {
   compareOpened,
   editContactPoint,
   HEAD_OFFICE,
-  PointFieldError,
   saveHeadOffice,
 } from "../../contactPoints";
 import { ChangedElsewhere } from "../../errors";
@@ -31,8 +38,6 @@ import { usePointForms } from "./usePointForms";
 
 const TEXTS = ["value", "address_line1", "address_line2", "postal_code", "city", "country", "label"] as const;
 type Values = Record<(typeof TEXTS)[number], string> & { is_primary: boolean };
-
-const isField = (name: string): name is keyof Values => name === "is_primary" || TEXTS.some((field) => field === name);
 
 function valuesOf(point: ContactPoint | null, isPrimary: boolean): Values {
   const texts = Object.fromEntries(TEXTS.map((field) => [field, point?.[field] ?? ""])) as Omit<Values, "is_primary">;
@@ -145,13 +150,7 @@ export function PointForm({
       setSaving(false);
       // The notice says it: the stored point is read again before a write is refused.
       if (error instanceof ChangedElsewhere) return;
-      const reason = appErrorOf(error);
-      if (error instanceof PointFieldError && isField(error.field) && reason?.kind === "validation") {
-        const { field } = error;
-        form.setError(field, { type: "server", message: t(validationMessageKey(reason.key)) });
-        // Once the field is editable again.
-        setTimeout(() => form.setFocus(field), 0);
-      } else setBanner(formatAppError(error));
+      if (!mapAppErrorToForm(error, form)) setBanner(formatAppError(error));
     } finally {
       busy.current = false;
     }
@@ -236,19 +235,15 @@ export function PointForm({
             onRetry={() => void save(null)}
           />
         )}
-        {conflict && (
-          <ConflictNotice
-            id={noticeId}
-            message={t("error.conflict")}
-            held={t("firm.conflict.held")}
-            retryLabel={t("firm.conflict.retry")}
-            onRetry={() => {
+        {conflict &&
+          fieldNotes("conflict", noticeId, {
+            disabled: false,
+            onRetry: () => {
               // What is stored now is what the form is saved over.
               setBase(stored);
               void save(stored);
-            }}
-          />
-        )}
+            },
+          }).content}
         <div className="flex flex-wrap justify-end gap-2">
           <Button
             type="button"

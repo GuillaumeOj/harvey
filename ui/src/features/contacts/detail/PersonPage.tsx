@@ -1,6 +1,7 @@
 import { useParams } from "@tanstack/react-router";
 import { SettingGroup } from "@/components/ui-kit";
 import { type MessageKey, t } from "@/i18n";
+import { useSetting } from "@/lib/settings";
 import type { Person } from "../keys";
 import { usePerson } from "../queries";
 import { DetailFrame } from "./DetailFrame";
@@ -26,6 +27,8 @@ export function PersonPage() {
 }
 
 function PersonDetail({ id }: { id: string }) {
+  // Read with the person, not after: the fields would push the page down.
+  const identityShown = useSetting("contacts.person_identity_fields_enabled").data;
   return (
     <PointFormsProvider>
       <DetailFrame
@@ -38,7 +41,7 @@ function PersonDetail({ id }: { id: string }) {
       >
         {(person) => (
           <>
-            <PersonIdentity person={person} />
+            <PersonIdentity person={person} shown={identityShown} />
             <ContactPoints recordRef={{ entity: "person", id }} points={person.contact_points} />
             {/* « Sociétés » (the affiliations) goes here. */}
             <SettingGroup title={t("contacts.group.matter_roles")} divided={false} spaced={false}>

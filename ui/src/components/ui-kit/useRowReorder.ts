@@ -157,15 +157,15 @@ export function useRowReorder(options: RowReorderOptions) {
     const scroller = options.containerRef.current?.closest("main") ?? null;
     const startScroll = scroller?.scrollTop ?? 0;
     const origin = ids.indexOf(id);
-    let started = false;
     let held: RowDrag | null = null;
 
     const onMove = (ev: PointerEvent) => {
       const { ids, rowElement, rowsRef, onPickUp } = latest.current;
       const lift = ev.clientY - startY + ((scroller?.scrollTop ?? 0) - startScroll);
-      if (!started && Math.abs(lift) < DRAG_THRESHOLD_PX) return;
-      if (!started) onPickUp?.(id);
-      started = true;
+      if (!held) {
+        if (Math.abs(lift) < DRAG_THRESHOLD_PX) return;
+        onPickUp?.(id);
+      }
       const others = ids.filter((other) => other !== id);
       const rects = others.map((other) => rowElement(other)?.getBoundingClientRect() ?? { top: 0, bottom: 0 });
       const landing = landingIndex(rects, ev.clientY);
@@ -188,7 +188,7 @@ export function useRowReorder(options: RowReorderOptions) {
     };
     const onUp = (ev: PointerEvent) => {
       cleanup();
-      if (!started || !held) return;
+      if (!held) return;
       const box = latest.current.containerRef.current?.getBoundingClientRect();
       const inside =
         !box ||
@@ -200,7 +200,7 @@ export function useRowReorder(options: RowReorderOptions) {
       if (ev.key !== "Escape") return;
       ev.preventDefault();
       cleanup();
-      if (started) setDrag(null);
+      if (held) setDrag(null);
     };
     const cleanup = () => {
       window.removeEventListener("pointermove", onMove);

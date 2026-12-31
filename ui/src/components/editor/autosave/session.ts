@@ -91,7 +91,6 @@ export class AutosaveSession {
   private dirty = false;
   private busy = false;
   private deleted = false;
-  private discarded = false;
   private status: AutosaveStatus = "idle";
   private notice: AutosaveNoticeState = null;
   /** Documents of saves whose outcome is unknown, oldest first (cleared once the server confirms a version). */
@@ -210,7 +209,6 @@ export class AutosaveSession {
 
   /** Gives up what is unsaved: nothing more is sent, and a save still running raises no notice. */
   discard(): void {
-    this.discarded = true;
     this.deleted = true;
     this.dirty = false;
     this.notice = null;
@@ -416,7 +414,8 @@ export class AutosaveSession {
    * (the save is retried as it was, and meets a conflict again if there was one); anything else → failed.
    */
   private fail(error: unknown): void {
-    if (this.discarded) {
+    // Given up while the save ran.
+    if (this.deleted) {
       this.finish("idle");
       return;
     }

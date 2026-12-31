@@ -21,7 +21,7 @@ import { ICON, ICON_BUTTON } from "@/lib/controlClasses";
 import { formatAppError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "../buttons";
-import { ConfirmDialog } from "../ConfirmDialog";
+import { DiscardDialog } from "../DiscardDialog";
 import { FormBanner } from "../FormBanner";
 import { Form } from "../form/Form";
 import { mapAppErrorToForm } from "../form/mapAppErrorToForm";
@@ -31,8 +31,9 @@ export interface QuickCreateModalProps<V extends FieldValues> {
   title: MessageKey;
   form: UseFormReturn<V>;
   /**
-   * A rejection goes to `mapAppErrorToForm`; when it maps to no field, the server-error banner shows it. It may resolve
-   * to a function that moves the focus once the modal has closed; without one, focus returns to the opener.
+   * Resolves once created: the modal closes. A rejection keeps it open, with the error on its field or in the banner.
+   * A returned function runs once the modal has closed, in place of giving the focus back to the opener (a navigation,
+   * a focus move).
    */
   onSubmit: (values: V) => Promise<undefined | (() => void)> | Promise<void>;
   onOpenChange: (open: boolean) => void;
@@ -83,8 +84,8 @@ export function QuickCreateModal<V extends FieldValues>({
   // names it (the « + » button when opened from its menu); a modal used on its own takes what had focus.
   const hostReturnTo = useContext(QuickCreateReturnTo);
   const returnTo = useRef<HTMLElement | null>(null);
-  /** What the last successful submit wants focused instead. */
-  const focusAfter = useRef<(() => void) | null>(null);
+  /** What the last successful submit runs instead of returning the focus. */
+  const afterClose = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     if (open) returnTo.current = hostReturnTo ?? currentFocus();
   }, [open, hostReturnTo]);
@@ -94,7 +95,7 @@ export function QuickCreateModal<V extends FieldValues>({
     if (open) {
       setBanner(null);
       setDiscard(false);
-      focusAfter.current = null;
+      afterClose.current = null;
     }
   }, [open]);
 
@@ -116,7 +117,7 @@ export function QuickCreateModal<V extends FieldValues>({
     setSubmitting(true);
     setBanner(null);
     try {
-      focusAfter.current = (await onSubmit(values)) || null;
+      afterClose.current = (await onSubmit(values)) || null;
       onOpenChange(false);
     } catch (error) {
       if (!mapAppErrorToForm(error, form)) {
@@ -161,10 +162,10 @@ export function QuickCreateModal<V extends FieldValues>({
             if (event.type === "dismissableLayer.pointerDownOutside") requestClose();
           }}
           onCloseAutoFocus={(event) => {
-            const focus = focusAfter.current;
-            if (focus) {
+            const run = afterClose.current;
+            if (run) {
               event.preventDefault();
-              focus();
+              run();
               return;
             }
             if (!returnTo.current?.isConnected) return;
@@ -242,16 +243,7 @@ export function QuickCreateModal<V extends FieldValues>({
           >
             <XIcon className={ICON} aria-hidden="true" />
           </button>
-          <ConfirmDialog
-            open={discard}
-            onOpenChange={setDiscard}
-            tone="neutral"
-            title={t("quick_create.discard.title")}
-            consequences={<p>{t("quick_create.discard.text")}</p>}
-            cancelLabel={t("quick_create.discard.keep")}
-            confirmLabel={t("quick_create.discard.confirm")}
-            onConfirm={() => onOpenChange(false)}
-          />
+          <DiscardDialog open={discard} onOpenChange={setDiscard} onConfirm={() => onOpenChange(false)} />
         </DialogPrimitive.Content>
       </DialogPortal>
     </DialogPrimitive.Root>

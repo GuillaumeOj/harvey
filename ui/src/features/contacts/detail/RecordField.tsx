@@ -2,17 +2,20 @@
  * A field that reads as a record (contacts-ux.md §8): plain text until hovered or focused, the same box in every state
  * so that nothing moves, and a reserved slot for « Enregistré ».
  */
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import { type ChangeEvent, type ComponentProps, type ReactNode, useId, useState } from "react";
-import { fieldNotes } from "@/components/ui-kit";
+import { fieldNotes, savedAnnouncement, useAnnounce } from "@/components/ui-kit";
 import { SaveFeedback } from "@/components/ui-kit/form/SaveFeedback";
-import { t } from "@/i18n";
+import { type MessageKey, t } from "@/i18n";
 import { ICON_14 } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
-import type { FieldBinding } from "../autosave/useFieldAutosave";
+import type { FieldAutosaveConfig, FieldDefinitions } from "../autosave/fieldAutosave";
+import { type FieldBinding, useFieldAutosave } from "../autosave/useFieldAutosave";
+import { type ContactEntity, scopeId } from "../keys";
 
 /** What the control of a `RecordField` takes. */
-export interface RecordControl {
+interface RecordControl {
   id: string;
   "aria-invalid": true | undefined;
   "aria-required": true | undefined;
@@ -88,9 +91,16 @@ export function RecordField({ label, binding, required = false, width, aside, ch
 }
 
 /** « Non renseigné » at rest; on focus, the example of a field that has a format, else nothing. */
-export function useEmptyText(example?: string) {
+export function useEmptyText(onBlur: () => void, example?: string) {
   const [focused, setFocused] = useState(false);
-  return { placeholder: focused ? example : t("contacts.empty_value"), setFocused };
+  return {
+    placeholder: focused ? example : t("contacts.empty_value"),
+    onFocus: () => setFocused(true),
+    onBlur: () => {
+      setFocused(false);
+      onBlur();
+    },
+  };
 }
 
 interface RecordTextProps extends Omit<RecordFieldProps, "children"> {
@@ -103,7 +113,7 @@ interface RecordTextProps extends Omit<RecordFieldProps, "children"> {
 /** One line of text, which wraps when it is long. */
 export function RecordText({ example, inputMode, spellCheck, ...field }: RecordTextProps) {
   const { value, onChange, onBlur, onKeyDown } = field.binding;
-  const { placeholder, setFocused } = useEmptyText(example);
+  const empty = useEmptyText(onBlur, example);
   const text = "corps px-2 py-[0.5625rem] wrap-anywhere whitespace-pre-wrap";
   return (
     <RecordField {...field}>
@@ -117,7 +127,7 @@ export function RecordText({ example, inputMode, spellCheck, ...field }: RecordT
             {...control}
             rows={1}
             value={value}
-            placeholder={placeholder}
+            {...empty}
             autoComplete="off"
             inputMode={inputMode}
             spellCheck={spellCheck}
@@ -131,11 +141,6 @@ export function RecordText({ example, inputMode, spellCheck, ...field }: RecordT
               onChange(event.target.value.replace(/[\r\n]+/g, " "))
             }
             onKeyDown={onKeyDown}
-            onFocus={() => setFocused(true)}
-            onBlur={() => {
-              setFocused(false);
-              onBlur();
-            }}
           />
         </div>
       )}
@@ -148,9 +153,30 @@ export function RecordFields({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-1 p-2 @lg:px-4">{children}</div>;
 }
 
-/** Says « Nom : enregistré » for the fields a save has stored. */
-export function savedAnnouncement(labels: readonly string[]): string {
-  return labels.length === 1
-    ? t("settings.saved_announce", { label: labels[0] ?? "" })
-    : t("firm.saved_announce_many", { labels: labels.join(", ") });
+interface RecordFieldsOptions<R extends { id: string }, F extends string> {
+  entity: ContactEntity;
+  record: R;
+  fields: FieldDefinitions<R, F>;
+  save: (client: QueryClient, id: string) => FieldAutosaveConfig<R, F>["save"];
+  labels: Record<F, MessageKey>;
+}
+
+/** The autosave of an identity card: the label and the binding of each field. */
+export function useRecordFields<R extends { id: string }, F extends string>({
+  entity,
+  record,
+  fields,
+  save,
+  labels,
+}: RecordFieldsOptions<R, F>) {
+  const client = useQueryClient();
+  const announce = useAnnounce();
+  const { field } = useFieldAutosave<R, F>({
+    key: scopeId({ entity, id: record.id }),
+    record,
+    fields,
+    save: save(client, record.id),
+    onSaved: (saved) => announce(savedAnnouncement(saved.map((name) => t(labels[name])))),
+  });
+  return (name: F) => ({ label: t(labels[name]), binding: field(name) });
 }

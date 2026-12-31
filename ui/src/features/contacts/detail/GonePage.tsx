@@ -16,9 +16,9 @@ import { ENTITY } from "./entity";
 export function GonePage({ entity, id }: { entity: ContactEntity; id: string }) {
   const { title, list, back } = ENTITY[entity];
   const key = scopeId({ entity, id });
-  const rootRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [session, setSession] = useState<AutosaveSession>();
-  const focusHeading = () => rootRef.current?.querySelector("h1")?.focus();
+  const focusHeading = () => headingRef.current?.focus();
 
   // It can take the place of the record's page, without a navigation to move the focus.
   useEffect(focusHeading, []);
@@ -39,30 +39,29 @@ export function GonePage({ entity, id }: { entity: ContactEntity; id: string }) 
   }, [key]);
 
   return (
-    <div ref={rootRef} className="flex min-h-full flex-col *:flex-1">
-      <PageBlock
-        icon={FileQuestion}
-        title={t("contacts.gone.title")}
-        windowTitle={t(title)}
-        footer={
-          session && (
-            <UnsavedNotes
-              session={session}
-              onDismiss={() => {
-                discardSession(key);
-                setSession(undefined);
-                focusHeading();
-              }}
-            />
-          )
-        }
-      >
-        <p className="corps mt-3 text-muted-foreground">{t("contacts.gone.text")}</p>
-        <Link to={list} className={cn(buttonVariants(), "mt-6 focus-visible:ring-0", FOCUS_RING)}>
-          {t(back)}
-        </Link>
-      </PageBlock>
-    </div>
+    <PageBlock
+      icon={FileQuestion}
+      title={t("contacts.gone.title")}
+      windowTitle={t(title)}
+      headingRef={headingRef}
+      footer={
+        session && (
+          <UnsavedNotes
+            session={session}
+            onDismiss={() => {
+              discardSession(key);
+              setSession(undefined);
+              focusHeading();
+            }}
+          />
+        )
+      }
+    >
+      <p className="corps mt-3 text-muted-foreground">{t("contacts.gone.text")}</p>
+      <Link to={list} className={cn(buttonVariants(), "mt-6 focus-visible:ring-0", FOCUS_RING)}>
+        {t(back)}
+      </Link>
+    </PageBlock>
   );
 }
 

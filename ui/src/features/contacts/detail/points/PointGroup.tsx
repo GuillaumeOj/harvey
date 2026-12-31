@@ -2,11 +2,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { ContactPointKind } from "@/bindings";
-import { toast, useAnnounce } from "@/components/ui-kit";
+import { toastError, useAnnounce } from "@/components/ui-kit";
+import { DropIndicator } from "@/components/ui-kit/DropIndicator";
 import { moveTo, sameMembers } from "@/components/ui-kit/reorder";
 import { useRowReorder } from "@/components/ui-kit/useRowReorder";
 import { t } from "@/i18n";
-import { formatAppError } from "@/lib/errors";
 import {
   type ContactPoint,
   HEAD_OFFICE,
@@ -18,7 +18,7 @@ import type { RecordRef } from "../../keys";
 import { PointForm } from "./PointForm";
 import { PointRow } from "./PointRow";
 import { KIND, valueText } from "./pointText";
-import { usePointForms } from "./usePointForms";
+import { editedId, usePointForms } from "./usePointForms";
 import { useRemovePoint } from "./useRemovePoint";
 
 export interface GoneRow {
@@ -82,7 +82,7 @@ export function PointGroup({ recordRef, kind, points, gone, all }: PointGroupPro
       moveContactPoint(client, recordRef, id, order.indexOf(id))
         .catch((error) => {
           announce(t("ref.reorder.failed"));
-          toast.error(formatAppError(error));
+          toastError(error);
         })
         .then(() =>
           // After the query's own notification, or the old order would show in between.
@@ -96,7 +96,7 @@ export function PointGroup({ recordRef, kind, points, gone, all }: PointGroupPro
   const makePrimary = (point: ContactPoint) =>
     setPrimaryContactPoint(client, recordRef, point.id).then(
       () => announce(t("contacts.point.primary_announce", { value: valueText(point) })),
-      (error) => void toast.error(formatAppError(error)),
+      toastError,
     );
 
   const remove = (id: string, row: Element | null) => {
@@ -106,7 +106,7 @@ export function PointGroup({ recordRef, kind, points, gone, all }: PointGroupPro
   };
 
   const adding = open === `add:${kind}`;
-  const editing = open?.startsWith("edit:") ? open.slice("edit:".length) : null;
+  const editing = editedId(open);
   const form = (id: string) => (
     <PointForm
       recordRef={recordRef}
@@ -150,7 +150,6 @@ export function PointGroup({ recordRef, kind, points, gone, all }: PointGroupPro
               handle={
                 ids.length > 1
                   ? {
-                      picked: held,
                       onKeyDown: (event) => reorder.onKeyDown(id, event),
                       onPointerDown: (event) => reorder.onPointerDown(id, event),
                       onBlur: () => reorder.onBlur(id),
@@ -163,14 +162,7 @@ export function PointGroup({ recordRef, kind, points, gone, all }: PointGroupPro
             />
           );
         })}
-        {drag?.mode === "pointer" && drag.indicator !== null && (
-          <li
-            aria-hidden="true"
-            data-drop-indicator
-            style={{ top: drag.indicator - 1 }}
-            className="pointer-events-none absolute right-1.5 left-1.5 z-20 h-0.5 bg-primary before:absolute before:-top-0.5 before:-left-0.5 before:size-1.5 before:rounded-full before:bg-primary"
-          />
-        )}
+        <DropIndicator drag={drag} as="li" />
       </ul>
       {adding && (
         <div className="py-1">

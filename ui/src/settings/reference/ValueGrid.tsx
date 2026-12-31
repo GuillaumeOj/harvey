@@ -15,6 +15,7 @@ import type { RefColor, RefList, RefValue_Serialize as RefValue } from "@/bindin
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/ui-kit/announce";
 import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
+import { DropIndicator } from "@/components/ui-kit/DropIndicator";
 import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@/components/ui-kit/form/saveTiming";
 import { useRowReorder } from "@/components/ui-kit/useRowReorder";
 import { type MessageKey, t } from "@/i18n";
@@ -457,14 +458,7 @@ export function ValueGrid({
                 />
               );
             })}
-            {drag?.mode === "pointer" && drag.indicator !== null && (
-              <div
-                aria-hidden="true"
-                data-drop-indicator
-                style={{ top: drag.indicator - 1 }}
-                className="pointer-events-none absolute right-1.5 left-1.5 z-20 h-0.5 bg-primary before:absolute before:-top-0.5 before:-left-0.5 before:size-1.5 before:rounded-full before:bg-primary"
-              />
-            )}
+            <DropIndicator drag={drag} />
           </div>
         </div>
         {def.code === "editable" && (

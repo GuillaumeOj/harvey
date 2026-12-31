@@ -1,17 +1,14 @@
 /** « Identité » of a person (contacts-ux.md §3). */
-import { useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
 import { openSettings } from "@/app/settingsWindow";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SettingGroup, useAnnounce } from "@/components/ui-kit";
+import { SettingGroup } from "@/components/ui-kit";
 import { type MessageKey, t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
-import { useSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
-import { type FieldBinding, useFieldAutosave } from "../autosave/useFieldAutosave";
-import { type Person, scopeId } from "../keys";
+import type { FieldBinding } from "../autosave/useFieldAutosave";
+import type { Person } from "../keys";
 import { type PersonField, personFields, savePersonFields } from "../personFields";
-import { RecordField, RecordFields, RecordText, savedAnnouncement } from "./RecordField";
+import { RecordField, RecordFields, RecordText, useRecordFields } from "./RecordField";
 
 const LABEL = {
   civility: "contacts.field.civility",
@@ -23,20 +20,20 @@ const LABEL = {
   nationality: "contacts.field.nationality",
 } as const satisfies Record<PersonField, MessageKey>;
 
-export function PersonIdentity({ person }: { person: Person }) {
-  const client = useQueryClient();
-  const announce = useAnnounce();
-  // Unknown while it loads or cannot be read: then neither the fields nor the line that says they are off.
-  const shown = useSetting("contacts.person_identity_fields_enabled").data;
-  const save = useMemo(() => savePersonFields(client, person.id), [client, person.id]);
-  const { field } = useFieldAutosave<Person, PersonField>({
-    key: scopeId({ entity: "person", id: person.id }),
+interface PersonIdentityProps {
+  person: Person;
+  /** Whether the optional fields are on; unknown while the setting loads or cannot be read. */
+  shown: boolean | undefined;
+}
+
+export function PersonIdentity({ person, shown }: PersonIdentityProps) {
+  const of = useRecordFields({
+    entity: "person",
     record: person,
     fields: personFields,
-    save,
-    onSaved: (saved) => announce(savedAnnouncement(saved.map((f) => t(LABEL[f])))),
+    save: savePersonFields,
+    labels: LABEL,
   });
-  const of = (name: PersonField) => ({ label: t(LABEL[name]), binding: field(name) });
   return (
     <SettingGroup title={t("contacts.group.identity")} divided={false} spaced={false}>
       <RecordFields>
@@ -87,8 +84,7 @@ function Civility({ label, binding }: { label: string; binding: FieldBinding }) 
             {...control}
             className={cn(
               className,
-              // A button always matches `:read-only`, which greys a kit control.
-              "read-only:bg-transparent pr-2 not-focus-visible:not-hover:not-data-[state=open]:[&>svg]:opacity-0",
+              "pr-2 not-focus-visible:not-hover:not-data-[state=open]:[&>svg]:opacity-0",
               value === "" && "text-muted-foreground",
             )}
             // `↩` opens the list; only `Échap` is the field's.

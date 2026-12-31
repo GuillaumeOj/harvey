@@ -1,7 +1,7 @@
 /** Archive, restore and delete of a record (contacts-ux.md §10): the « … » menu and its dialogs. */
 import { useNavigate } from "@tanstack/react-router";
 import { EllipsisIcon } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,39 +9,33 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ConfirmDialog, toast, toastUndo } from "@/components/ui-kit";
+import { ConfirmDialog, toast, toastError, toastUndo } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import { ICON, ICON_BUTTON, ICON_BUTTON_HELD } from "@/lib/controlClasses";
-import { appErrorOf, formatAppError } from "@/lib/errors";
+import { appErrorOf } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import type { ContactEntity } from "../keys";
 import { useRecordWrites } from "../writes";
 import { ENTITY } from "./entity";
 import { usePointForms } from "./points/usePointForms";
 
-const toastError = (error: unknown) => void toast.error(formatAppError(error));
-
 /** Archive and restore with their toasts. `archive` rejects; `restore` says its failure itself. */
 export function useArchiving(entity: ContactEntity, id: string) {
   const writes = useRecordWrites(entity, id);
-  return useMemo(
-    () => ({
-      archive: async () => {
-        await writes.archive();
-        toastUndo({
-          message: t(`contacts.${entity}.archived`),
-          undoneMessage: t("contacts.archive.undone"),
-          onUndo: async () => void (await writes.restore()),
-        });
-      },
-      restore: () => writes.restore().then(() => void toast.success(t(`contacts.${entity}.restored`)), toastError),
-    }),
-    [entity, writes],
-  );
+  return {
+    archive: async () => {
+      await writes.archive();
+      toastUndo({
+        message: t(`contacts.${entity}.archived`),
+        undoneMessage: t("contacts.archive.undone"),
+        onUndo: async () => void (await writes.restore()),
+      });
+    },
+    restore: () => writes.restore().then(() => void toast.success(t(`contacts.${entity}.restored`)), toastError),
+  };
 }
 
-/** `archived`: whether the record was when the delete was refused, so that archiving it does not change the text. */
-type OpenDialog = { kind: "delete" } | { kind: "refused"; archived: boolean };
+type OpenDialog = "delete" | "refused";
 
 interface RecordActionsProps {
   entity: ContactEntity;
@@ -54,7 +48,7 @@ export function RecordActions({ entity, id, name, archived }: RecordActionsProps
   const writes = useRecordWrites(entity, id);
   const { archive, restore } = useArchiving(entity, id);
   const navigate = useNavigate();
-  const { release } = usePointForms();
+  const { setChanged } = usePointForms();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setShownDialog] = useState<OpenDialog | null>(null);
@@ -64,9 +58,11 @@ export function RecordActions({ entity, id, name, archived }: RecordActionsProps
     current.current = next;
     setShownDialog(next);
   };
+  /** Whether the record was archived when the delete was refused: archiving it from there does not change the text. */
+  const [refusedArchived, setRefusedArchived] = useState(false);
   const deleted = useRef(false);
-  const close = (kind: OpenDialog["kind"]) => (open: boolean) => {
-    if (!open && current.current?.kind === kind) setDialog(null);
+  const close = (kind: OpenDialog) => (open: boolean) => {
+    if (!open && current.current === kind) setDialog(null);
   };
 
   const remove = async () => {
@@ -75,11 +71,13 @@ export function RecordActions({ entity, id, name, archived }: RecordActionsProps
     } catch (error) {
       const reason = appErrorOf(error);
       if (reason?.kind !== "conflict" || reason.key !== `${entity}.has_linked_data`) throw error;
-      setDialog({ kind: "refused", archived });
+      setRefusedArchived(archived);
+      setDialog("refused");
       return;
     }
     deleted.current = true;
-    release();
+    // An open contact form goes with the record: the page is left without a question.
+    setChanged(false);
     toast.success(t(`contacts.${entity}.deleted`));
   };
 
@@ -88,11 +86,6 @@ export function RecordActions({ entity, id, name, archived }: RecordActionsProps
     if (deleted.current) void navigate({ to: ENTITY[entity].list });
     else if (current.current === null) triggerRef.current?.focus();
   };
-
-  const refused = dialog?.kind === "refused";
-  // Kept while the dialog closes.
-  const refusedArchived = useRef(false);
-  if (refused) refusedArchived.current = dialog.archived;
 
   return (
     <>
@@ -116,13 +109,13 @@ export function RecordActions({ entity, id, name, archived }: RecordActionsProps
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-destructive" onSelect={() => setDialog({ kind: "delete" })}>
+          <DropdownMenuItem className="text-destructive" onSelect={() => setDialog("delete")}>
             {t("contacts.action.delete")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <ConfirmDialog
-        open={dialog?.kind === "delete"}
+        open={dialog === "delete"}
         onOpenChange={close("delete")}
         title={t(`contacts.${entity}.delete_title`)}
         consequences={<p>{t("contacts.delete.text", { name })}</p>}
@@ -131,17 +124,15 @@ export function RecordActions({ entity, id, name, archived }: RecordActionsProps
         onReturnFocus={afterDialog}
       />
       <ConfirmDialog
-        open={refused}
+        open={dialog === "refused"}
         onOpenChange={close("refused")}
         tone="neutral"
         title={t("contacts.delete.refused_title")}
         consequences={
-          <p>
-            {t(refusedArchived.current ? "contacts.delete.refused_archived" : `conflict.${entity}.has_linked_data`)}
-          </p>
+          <p>{t(refusedArchived ? "contacts.delete.refused_archived" : `conflict.${entity}.has_linked_data`)}</p>
         }
         cancelLabel={t("a11y.close")}
-        {...(!refusedArchived.current && {
+        {...(!refusedArchived && {
           confirmLabel: t("contacts.delete.archive_instead"),
           onConfirm: archive,
         })}

@@ -19,6 +19,7 @@ import { Field, useFieldControl } from "@/components/ui-kit/form/Field";
 import { type FieldNote, fieldNotes } from "@/components/ui-kit/form/fieldNotes";
 import { mapAppErrorToForm, validationMessageKey } from "@/components/ui-kit/form/mapAppErrorToForm";
 import { SaveFeedback, type SaveFeedbackState } from "@/components/ui-kit/form/SaveFeedback";
+import { savedAnnouncement } from "@/components/ui-kit/form/savedAnnouncement";
 import {
   DEBOUNCE_MS,
   SAVED_FADE_MS,
@@ -391,12 +392,7 @@ export function FirmProfileForm({
         setNote([...done, ...consistent], null);
         if (stored.updated_at === before.updated_at || done.length === 0) return;
         for (const f of done) showSaved(f);
-        const labels = done.map(labelOf);
-        announce(
-          labels.length === 1
-            ? t("settings.saved_announce", { label: labels[0] as string })
-            : t("firm.saved_announce_many", { labels: labels.join(", ") }),
-        );
+        announce(savedAnnouncement(done.map(labelOf)));
       },
       (err: unknown) => {
         settle();

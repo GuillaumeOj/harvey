@@ -1,6 +1,5 @@
 /** « Notes » of a record (contacts-ux.md §8.1): the document editor, its autosave and its focus mode. */
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
 import { AutosaveNotice } from "@/components/editor/autosave/AutosaveNotice";
 import { useRichTextAutosave } from "@/components/editor/autosave/useRichTextAutosave";
 import { FocusMode } from "@/components/editor/focus/FocusMode";
@@ -20,9 +19,8 @@ interface NotesSectionProps<E extends ContactEntity> {
 export default function NotesSection<E extends ContactEntity>({ entity, record, name }: NotesSectionProps<E>) {
   const client = useQueryClient();
   const { id } = record;
-  const adapter = useMemo(() => notesAdapter(client, { entity, id }), [client, entity, id]);
   const { editorProps, status, notice, copyLocalVersion, dismissNotice } = useRichTextAutosave({
-    ...adapter,
+    ...notesAdapter(client, { entity, id }),
     value: record.notes as unknown as EditorDocument | null,
     baseUpdatedAt: record.updated_at,
   });

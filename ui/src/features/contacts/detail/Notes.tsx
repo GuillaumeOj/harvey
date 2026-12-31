@@ -1,10 +1,14 @@
 import { lazy, Suspense } from "react";
 import { t } from "@/i18n";
 import type { ContactEntity, Records } from "../keys";
-import { SkeletonRows } from "./DetailFrame";
+import { SkeletonRows } from "./SkeletonRows";
 
 /** The editor is large and no other page of the window has one: it is not loaded with the app. */
-const NotesSection = lazy(() => import("./NotesSection"));
+const load = () => import("./NotesSection");
+const NotesSection = lazy(load);
+
+/** Starts the loading beside that of the record. A failure is for `NotesSection` to meet. */
+export const preloadNotes = () => void load().catch(() => {});
 
 export function Notes({
   entity,

@@ -28,7 +28,7 @@ const ICONS: Record<ContactPointKind, LucideIcon> = {
 interface PointRowProps {
   point: ContactPoint;
   /** The handle; absent when the point is alone in its group. */
-  handle: ComponentProps<typeof RowHandle> | null;
+  handle: Omit<ComponentProps<typeof RowHandle>, "picked"> | null;
   /** Held by the user, to be moved. */
   picked: boolean;
   /** Under the pointer: its offset. */

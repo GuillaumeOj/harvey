@@ -34,8 +34,6 @@
   "contacts.action.remove": "Supprimer",
   "contacts.action.restore": "Restaurer",
   "contacts.archive.undone": "Archivage annulé",
-  "contacts.archived.badge": "Archivée",
-  "contacts.archived.sr_prefix": "Archivée :",
   "contacts.cell.more": "{name}, +{count}",
   "contacts.civility.madame": "Madame",
   "contacts.civility.monsieur": "Monsieur",
