@@ -21,7 +21,7 @@ Section numbers §1 to §14 are those of the brief's list.
 | D7 | Tabs | One row, 0.5rem of side padding, no overflow menu; wraps to a second row if it does not fit. | Seven short labels fit at 960 px and 150 %; a hidden tab would be a forgotten tab. |
 | D8 | Aperçu order | Suivi, Contact, Facturation. | Status is what changes most; the header already has e-mail and phone; billing is set once. |
 | D9 | Conversion from the page | No dialog, like the board (spec point 3). The button's description says it is definitive. | Same action, same rule. |
-| D10 | Consumer in the billing dialog | SIREN and N° de TVA are hidden, unless a value is already stored. | Nothing that would be printed on an invoice stays out of sight. |
+| D10 | Consumer in the billing dialog | SIREN and N° de TVA are hidden, unless the client has its own value for either: then both show. | Nothing that would be printed on an invoice stays out of sight. |
 | D11 | « Follows the contact » | The words « Suit la fiche », and in the dialog « Laissez vide pour reprendre : {valeur} ». | No agreement to get wrong, and visible while typing (a placeholder is not). |
 | D12 | New contact in a creation modal | The typed search text pre-fills « Nom ». | No retyping after « no result ». |
 
@@ -39,7 +39,7 @@ is kept; the modal says how to do it (§11.4). Changing that would be a backend 
 Clients                                                              [+ Nouveau client]
 [🔍 Rechercher par nom ⌘F]  [Filtrer]  (•) Afficher les archivés          42 clients
 Nom ▲                Personne/Société   Statut        Domaine                Dernière activité
-Aubry Hélène         Personne           (Actif)       Droit de la famille    —
+Hélène Aubry         Personne           (Actif)       Droit de la famille    —
 Benali Conseil       Société            (Inactif)     Droit des affaires     —
 
 Prospects                                  [▤ Tableau | ▥ Kanban]    [+ Nouveau prospect]
@@ -49,14 +49,15 @@ Columns:
 
 | Column | Width | Content |
 |--------|-------|---------|
-| Nom | `minmax(12rem, 2fr)` | `display_name` as sent |
+| Nom | `minmax(12rem, 2fr)` | `display_name` as sent (« Prénom Nom »); sorts in the server’s order (`sort: "name"`: persons by last name) |
 | Personne/Société | `9rem` | icon `user` / `building-2` + « Personne » / « Société » |
 | Statut | `minmax(9rem, 1fr)` | `StatusBadge` (deactivated = `inactive`); sorts by list order |
 | Domaine | `minmax(10rem, 1.5fr)` | label; empty: « — » + hidden « Non renseigné » |
 | Dernière activité | `10rem`, tabular | `jj/mm/aaaa`; empty: « — » + hidden « Aucune activité » |
 
-Dropped by table width, in order: Dernière activité (< 46rem), Personne/Société (< 38rem), Domaine (< 30rem). Nom and
-Statut always stay. At 960 px and 100 % all five show. Default sort: Nom ascending.
+Dropped by table width, in order: Dernière activité (< 50rem), Personne/Société (< 40rem), Domaine (< 31rem). Nom and
+Statut always stay. At 960 px and 100 % all five show. Default sort: Nom ascending. The page never orders names by
+comparing `display_name`, which starts with the first name.
 
 ### 1.2 Filters and states
 
@@ -80,7 +81,7 @@ Statut always stay. At 960 px and 100 % all five show. Default sort: Nom ascendi
 | Narrow window | 960 px, rail sidebar; and 150 % with columns dropped |
 
 Keys, focus and VoiceOver as #58 §1.6. Tab order: [Tableau/Kanban] → « Nouveau … » → search → Filtrer → switch → chips
-→ headers → grid. A row reads « Ligne 2 sur 43, Aubry Hélène, Personne, Actif, Droit de la famille, Aucune activité ».
+→ headers → grid. A row reads « Ligne 2 sur 43, Hélène Aubry, Personne, Actif, Droit de la famille, Aucune activité ».
 
 ## 2. Tableau / Kanban switch (Prospects)
 
@@ -131,7 +132,7 @@ Sorting has no effect on the board. `⌘F` and `⌘N` work in both.
 `corps-fort` (2 lines, then tooltip), « … » button at the top right (visible always, muted). Then, muted, one line each,
 truncated: expected area ; first contact (`jj/mm/aaaa`, tabular, hidden text « Premier contact le ») ; source (hidden
 text « Source : »). Missing: left out (D4). In « Autres statuts » a fifth line: the `StatusBadge` `inactive`.
-Order in a column: latest first contact first, undated last, then by name.
+Order in a column: latest first contact first, undated last, then by name (the server’s name order, §1.1).
 
 ### 3.3 States
 
@@ -202,6 +203,9 @@ Moving between two `lost` statuses opens no dialog: the reason is kept.
 Frames: empty; filled; error (empty submit: `validation.prospect.lost_reason_required`); server banner (conflict).
 Cancel (`Échap`, ×, Annuler; a typed reason asks « Abandonner la saisie ? »): the card goes back, announce
 `clients.move.cancelled`. Submit keeps the card there, announce `clients.move.done`.
+While the dialog is open, a refetch never closes it or drops the typed reason. §5's stale rows then read: status
+unchanged, silent retry; status changed, the dialog stays with the `error.conflict` banner and submitting again records
+the loss; converted meanwhile, banner `conflict.client.already_converted` and submit `aria-disabled`.
 
 ## 6. Cards without a mouse
 
@@ -344,8 +348,10 @@ or VAT number (the company lost it): muted note `clients.billing.incomplete` wit
 - An empty field that follows a contact value counts as filled.
 - Errors under their field; `vat_siren_mismatch` under N° de TVA. Focus on the first. `conflict.stale`: banner
   `error.conflict`, untouched fields take stored values.
-- Professional → Particulier keeps stored SIREN and VAT visible (D10) until emptied.
-- Hints need the contact's own name, SIREN, VAT and address: `front` reads `person_get` / `company_get`.
+- Professional → Particulier keeps stored SIREN and VAT visible (D10) until emptied. A hidden field is not sent.
+- Hints need the contact’s own name, SIREN, VAT and address: `front` reads `person_get` / `company_get`. « The contact’s
+  address », here and in §11.4, is the one the server resolves: the primary address, else a company’s « Siège social »,
+  else the first one.
 - After save: announce `clients.billing.saved`, focus on « Modifier ».
 
 Frames: professional company (all following); consumer; own values; each error (SIREN invalid, VAT invalid, mismatch,
@@ -405,21 +411,22 @@ search text and what was typed.
 
 A **new company** has its own SIREN field already: the client SIREN field is not shown, and that one loses
 « (facultatif) » when the client is professional. A **new person** or an existing contact shows the client SIREN field
-(sent as `billing_siren`), with the « reprendre » help when the company has one.
+(sent as `billing_siren`). On an existing company, SIREN and N° de TVA have the « reprendre » help when the company has
+the value, and an empty field then counts as filled (§9).
 
 ### 11.3 Contact that already has a record
 
 As soon as it is chosen (`person_get` / `company_get`), a notice under it (`role="alert"`):
-`clients.create.exists.{person|company}.{client|prospect}`, plus « Elle est archivée. » when the record is, and the link
-« Ouvrir la fiche » (closes the modal, opens the page). The record fields are hidden, « Créer » is `aria-disabled` and
+`clients.create.exists.{person|company}.{client|prospect}`, plus `clients.create.exists.archived` when the record is
+archived, and the link « Ouvrir la fiche » (closes the modal, opens the page). The record fields are hidden, « Créer » is `aria-disabled` and
 described by the notice. `client.already_exists` from the server shows the same notice.
 
 ### 11.4 Errors, required numbers, keys
 
 - No contact on submit: `validation.client.contact_required` under « Contact ».
 - `new_person.*` / `new_company.*` errors go to the field named after the prefix, with the #58 messages.
-- With a new company, `client.professional_requires_siren` and `client.siren_invalid` (field `billing_siren`) go under
-  the company's SIREN field, the only one shown.
+- With a new company, `client.professional_requires_siren` (field `billing_siren`) goes under the company's SIREN
+  field, the only one shown.
 - Professional client, French (or no address): SIREN and N° de TVA have no « (facultatif) ». Help under N° de TVA:
   `clients.create.foreign_help` (see `lead` note in §0). A contact with a foreign address: both optional.
 - `↩` creates (in an open combobox it chooses first). Then: modal closes, page opens, focus on the `h1`, toast
@@ -449,8 +456,9 @@ Buttons wrap. They follow rattachements in the Tab order. An archived contact ke
 
 `dashboard-ux.md` §6 unchanged. Data: `prospects_by_status`. Seeded sample: Nouveau 4, Contacté 3, Rendez-vous fixé 2,
 Proposition envoyée 3 (indigo, ardoise, pin, ocre: unchanged, the legend carries the meaning). « Voir tout » →
-`/prospects`. Each legend row links to `/prospects?statut={id}`. A deactivated status keeps its name. Empty: « Aucun
-prospect actif. ». `null`: `dashboard.card.error` + « Réessayer ». Loading: §6.3. Frames: filled, empty, error, loading.
+`/prospects`. Each legend row links to `/prospects?statut={id}`, except « Autres », which is plain text. A deactivated
+status keeps its name. Empty: « Aucun prospect actif. ». `null`: `dashboard.card.error` + « Réessayer ». Loading:
+`dashboard-ux.md` §6.3. Frames: filled, empty, error, loading.
 
 ## 14. Archive and delete
 
@@ -671,7 +679,8 @@ Archived pill and row prefix: `table.archived.badge`, `table.archived.sr_prefix`
 | `person.has_linked_data` | `conflict.person.has_linked_data` *(change)* | Cette personne est liée à d’autres données, par exemple un rattachement ou une fiche client. Elle ne peut pas être supprimée. Vous pouvez l’archiver : elle sera masquée dans les listes et vous pourrez la restaurer. |
 | `company.has_linked_data` | `conflict.company.has_linked_data` *(change)* | Cette société est liée à d’autres données, par exemple un rattachement ou une fiche client. Elle ne peut pas être supprimée. Vous pouvez l’archiver : elle sera masquée dans les listes et vous pourrez la restaurer. |
 
-`contacts.delete.refused_archived` *(change)*: « …par exemple un rattachement ou une fiche client. … ».
+`contacts.delete.refused_archived` *(change)*: « Cette fiche est liée à d’autres données, par exemple un rattachement ou
+une fiche client. Elle ne peut pas être supprimée. Elle est déjà archivée, donc masquée dans les listes. »
 The `person.*`, `company.*` and `contact_point.*` keys reached through `new_person` / `new_company` have their #58
 messages. `not_found` (client, person, company, ref_value) → `error.not_found`, or `validation.reference_missing` under
 a list field; `permission_denied` → `error.permission_denied`; unknown keys → `error.<kind>`.
@@ -679,10 +688,13 @@ a list field; `permission_denied` → `error.permission_denied`; unknown keys �
 ## 16. Kit changes for `front`
 
 1. A segmented radio group (§2) and a tab list (§7.2).
-2. `toast.success` takes an optional action (label + run), reachable with `⌥⌘T`.
+2. `toast.success` takes an optional action (label + run), reachable with `⌥⌘T`. A toast with an action is never
+   collapsed with an identical one (today two equal messages within 1 s make one, which would drop the second link).
 3. `QuickCreateModal`: an optional info banner (§9.4).
 4. Combobox: group headings (§11.1).
 5. `DataTable`: nothing new beyond #58 (noun gender: masculine).
+6. The search field, « Filtrer » and its chips, internal to `DataTable` today, are also used by the board (§2).
+7. `openQuickCreate` can pass the chosen contact to the modal (§12).
 
 ## 17. Frames for `ui`
 
