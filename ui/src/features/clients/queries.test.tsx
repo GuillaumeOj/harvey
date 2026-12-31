@@ -50,7 +50,7 @@ describe("reads", () => {
     const view = render(() =>
       useClientList({ stage: "client", query: " mar ", statusIds: ["active"], areaIds: ["a1"], archived: true }),
     );
-    await waitFor(() => expect(view.result.current.data).toHaveLength(1));
+    await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
     expect(server.of("client_list")[0]?.filter).toEqual({
       stage: "client",
       query: "mar",

@@ -65,10 +65,12 @@ function RadioControl({
   name,
   options,
   orientation,
+  fallback,
 }: {
   name: string;
   options: readonly RadioOption[];
   orientation: "horizontal" | "vertical";
+  fallback: string;
 }) {
   const { control } = useFormContext<FieldValues>();
   const { field } = useController({ control, name });
@@ -77,7 +79,7 @@ function RadioControl({
     <RadioGroup
       id={id}
       name={field.name}
-      value={typeof field.value === "string" ? field.value : ""}
+      value={(typeof field.value === "string" && field.value) || fallback}
       onValueChange={(next) => field.onChange(next)}
       onBlur={field.onBlur}
       orientation={orientation}
@@ -98,11 +100,17 @@ function RadioControl({
 export function RadioGroupField({
   options,
   orientation = "vertical",
+  fallback = "",
   ...base
-}: FieldBase & { options: readonly RadioOption[]; orientation?: "horizontal" | "vertical" }) {
+}: FieldBase & {
+  options: readonly RadioOption[];
+  orientation?: "horizontal" | "vertical";
+  /** Shown as chosen while the form holds no value: a default that can change until the user picks. */
+  fallback?: string;
+}) {
   return (
     <Field {...base} layout="group">
-      <RadioControl name={base.name} options={options} orientation={orientation} />
+      <RadioControl name={base.name} options={options} orientation={orientation} fallback={fallback} />
     </Field>
   );
 }

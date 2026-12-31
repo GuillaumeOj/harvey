@@ -8,8 +8,11 @@ export interface QuickCreateModalEntry {
   id: string;
   labelKey: MessageKey;
   icon?: LucideIcon;
-  /** The modal, open: `<QuickCreateModal open onOpenChange={(o) => !o && close()} …>`. */
-  render: (close: () => void) => ReactNode;
+  /**
+   * The modal, open: `<QuickCreateModal open onOpenChange={(o) => !o && close()} …>`. `args` is what `openQuickCreate`
+   * was given: `undefined` from the « + » menu.
+   */
+  render: (close: () => void, args?: unknown) => ReactNode;
 }
 
 interface State {
@@ -17,9 +20,11 @@ interface State {
   openId: string | null;
   /** Where focus goes back on close, taken when it opens. */
   returnTo: HTMLElement | null;
+  /** The opening arguments, handed to the modal. */
+  args: unknown;
 }
 
-let state: State = { entries: [], openId: null, returnTo: null };
+let state: State = { entries: [], openId: null, returnTo: null, args: undefined };
 const listeners = new Set<() => void>();
 
 function update(change: Partial<State>): void {
@@ -56,30 +61,31 @@ export function registerQuickCreateModal(entry: QuickCreateModalEntry): () => vo
 
 /**
  * Opens the registered modal `id` from anywhere (`⌘N` of a page). One at a time: ignored while another is open.
- * Focus goes back to `opener` on close, else to what has focus now.
+ * Focus goes back to `opener` on close, else to what has focus now. `args` goes to the modal's `render`; a feature that
+ * takes some exports a typed function around this one.
  */
-export function openQuickCreate(id: string, opener?: HTMLElement): void {
+export function openQuickCreate(id: string, opener?: HTMLElement, args?: unknown): void {
   if (state.openId !== null || !state.entries.some((entry) => entry.id === id)) return;
-  update({ openId: id, returnTo: opener ?? currentFocus() });
+  update({ openId: id, returnTo: opener ?? currentFocus(), args });
 }
 
 /** The element the host's open modal gives focus back to on close; `undefined` outside the host. */
 export const QuickCreateReturnTo = createContext<HTMLElement | null | undefined>(undefined);
 
 function close(): void {
-  update({ openId: null });
+  update({ openId: null, args: undefined });
 }
 
 /** Renders the open quick-create modal, if any. Mounted once in `AppShell`. */
 export function QuickCreateHost() {
-  const { entries, openId, returnTo } = useSyncExternalStore(subscribe, () => state);
+  const { entries, openId, returnTo, args } = useSyncExternalStore(subscribe, () => state);
   const entry = entries.find((e) => e.id === openId);
   // The state outlives the shell: without this the modal would be open again when the shell comes back.
   useEffect(() => close, []);
   // Keyed by id: each opening starts from a fresh modal (and form).
   return entry ? (
     <QuickCreateReturnTo.Provider key={entry.id} value={returnTo}>
-      {entry.render(close)}
+      {entry.render(close, args)}
     </QuickCreateReturnTo.Provider>
   ) : null;
 }

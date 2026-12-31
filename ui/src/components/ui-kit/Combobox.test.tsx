@@ -414,3 +414,62 @@ describe("Combobox: in a dialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });
+
+function Contacts({ search }: { search: (query: string) => Promise<ComboboxSearchResult> }) {
+  const [text, setText] = useState("");
+  const [chosen, setChosen] = useState("");
+  return (
+    <>
+      <Combobox
+        mode="choice"
+        aria-label="Contact"
+        value={null}
+        onChange={(option) => setChosen(option.label)}
+        draft={text}
+        onDraftChange={setText}
+        search={search}
+        emptyText={null}
+      />
+      <p>Choisi : {chosen}</p>
+    </>
+  );
+}
+
+describe("Combobox: groups and a kept text", () => {
+  const PERSON: ComboboxOption = { value: "p1", label: "Hélène Aubry", kind: "personne", group: "Personnes" };
+  const COMPANIES = [AUBRY, BENALI].map((option) => ({ ...option, kind: "société", group: "Sociétés" }));
+
+  it("lists the options under their headings; the arrows cross them", async () => {
+    const user = userEvent.setup();
+    const { baseElement } = render(<Contacts search={async () => ({ options: [PERSON, ...COMPANIES] })} />);
+    await user.type(input(), "a");
+    const companies = await screen.findByRole("group", { name: "Sociétés" });
+    expect(within(companies).getAllByRole("option")).toHaveLength(2);
+    expect(within(screen.getByRole("group", { name: "Personnes" })).getByRole("option")).toHaveTextContent(
+      "Hélène Aubry, personne",
+    );
+    expect(
+      (await axe.run(baseElement, { rules: { region: { enabled: false }, "color-contrast": { enabled: false } } }))
+        .violations,
+    ).toEqual([]);
+    const first = highlighted();
+    await user.keyboard("{ArrowDown}");
+    expect(highlighted()).not.toBe(first);
+    await user.click(screen.getByRole("option", { name: /Benali/ }));
+    expect(screen.getByText("Choisi : Benali Conseil")).toBeInTheDocument();
+    expect(input()).toHaveValue("a");
+  });
+
+  it("closes the list without a match, says nothing of it, and keeps the text once left", async () => {
+    const user = userEvent.setup();
+    const search = vi.fn(async () => ({ options: [] }));
+    render(<Contacts search={search} />);
+    await user.type(input(), "zz");
+    await vi.waitFor(() => expect(search).toHaveBeenLastCalledWith("zz"));
+    await vi.waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    await user.tab();
+    expect(input()).toHaveValue("zz");
+    await pause(500);
+    expect(region()).toBeEmptyDOMElement();
+  });
+});

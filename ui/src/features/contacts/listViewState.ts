@@ -6,8 +6,11 @@ import { useCallback, useSyncExternalStore } from "react";
 import type { TableQuery } from "@/components/ui-kit/data-table/types";
 import { onDatabaseReplaced } from "@/lib/databaseReplaced";
 
-export type ListView = "contacts.persons" | "contacts.companies";
-export type ListViewState = Pick<TableQuery, "search" | "filters" | "showArchived">;
+export type ListView = "contacts.persons" | "contacts.companies" | "clients.clients" | "clients.prospects";
+export type ListViewState = Pick<TableQuery, "search" | "filters" | "showArchived"> & {
+  /** The history entry whose link last set the filters: going back to it finds what the user changed since. */
+  link?: string;
+};
 
 const INITIAL: ListViewState = { search: "", filters: {}, showArchived: false };
 
