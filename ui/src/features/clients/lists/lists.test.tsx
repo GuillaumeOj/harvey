@@ -3,7 +3,7 @@ import type userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/lib/ipc";
-import { clientRecord, STATUSES, tag } from "@/test/clients";
+import { type clientRecord, namedRecord, STATUSES, tag } from "@/test/clients";
 import { FakeApp, refValue, setUpClientsApp } from "@/test/clientsApp";
 import {
   archivedSwitch,
@@ -43,10 +43,7 @@ const active = { ...tag("new"), id: "active", label: "Actif", semantic: null };
 
 /** A record whose contact and row read `name`. */
 function add(id: string, name: string, fields: Parameters<typeof clientRecord>[0] = {}, last: string | null = null) {
-  const kind = fields.contact?.kind ?? "person";
-  app.clients.add(
-    clientRecord({ id, ...fields, contact: { kind, id: `c-${id}`, display_name: name, archived_at: null } }),
-  );
+  app.clients.add(namedRecord(id, name, fields));
   app.clients.rows.set(id, { last_activity: last });
 }
 const COMPANY = { kind: "company", id: "", display_name: "", archived_at: null } as const;
