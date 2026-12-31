@@ -89,6 +89,9 @@ the integrity check) and plain otherwise. Facts are always there, « — » is n
   time, and the folder comes first.
 - **Stuck write** (`in_progress` and `folder_state: unreachable`): headline 3, no progress, and no « Sauvegarder
   maintenant », which would answer `Conflict`.
+- **Read-only folder**: Rust answers `unreachable` for it too, and « Rebranchez le disque… » would not help. When the last
+  attempt failed with `folder_not_writable`, headline 3 keeps its title and shows the cause and the action of that failure
+  (§9.1); that failure is then not repeated under « Other problems ». The strip (§6) shows its cause only.
 
 Facts: « Dernière sauvegarde » (`last_success_at`, else « Aucune pour le moment »), « Prochaine sauvegarde »
 (`next_scheduled_at`; a past one reads « Dans un instant »; the row is absent without a folder), « Protection : Chiffré ».
@@ -141,6 +144,9 @@ Facts: « Dernière sauvegarde » (`last_success_at`, else « Aucune pour le mom
 retention, export. Nothing takes the focus on arrival. During maintenance every button and field is natively `disabled`,
 except « Réessayer »; the texts stay at full contrast. If the status cannot be read, the status, folder and key groups give
 way to one #42 read error with « Réessayer »; the other groups still work.
+
+**Restart needed**: while `restart_required` is true, also when the window is opened again, the maintenance banner says
+`backup.restart.title` / `.body` (§8.9) instead of « Maintenance en cours », and never turns to its success look.
 
 ### 2.6 Strings
 
@@ -222,6 +228,7 @@ Number field: 72 px *(proposal)*, right-aligned, tabular figures, `inputmode="nu
 The accessible name holds the unit: « Sauvegarder toutes les, en heures ». `Échap` restores the saved value. Invalid (empty,
 not a whole number, out of range): the field keeps what was typed, nothing is saved, the message shows under it, and the
 next valid entry clears it. This differs from #42, which rolls back at once: here the user needs to see what to correct.
+Once the interval is saved, `backup_status` is read again: « Prochaine sauvegarde » depends on it, and no event says so.
 
 **Above 48 hours**: `info` and « Au-delà de 48 heures, Harvey affichera une alerte entre deux sauvegardes, même si tout va
 bien. » under the help. It shows as soon as the typed value is valid and above 48, stays while the saved value is, and is
@@ -564,6 +571,8 @@ No « step 2 of 5 »: some steps are often skipped, and the count would lie.
 - Each step change moves the focus to the title (`tabindex="-1"`), except the key step (its field) and the confirm step
   (« Annuler »). The title is thus read once; nothing else is announced unless said below.
 - Closing the settings window cancels too, except while restoring.
+- The wizard and its state live above the sections, as the export does (#67): `⌘⇧]` or a `settings_navigate` from the main
+  window must not remove it without `backup_restore_cancel`, which deletes the prepared copy (it is not encrypted).
 
 ### 8.2 Choose
 
@@ -818,7 +827,7 @@ need a title.
 - **Announcements**: a page section never speaks by itself; only the result of a user action, an error (`role="alert"`), a
   step title and the strip do.
 - **Larger text**: at 150 % and 200 % the option cards stack, rows put their control under the label, footers wrap with the
-  primary button last, dialogs scroll their body. Nothing truncates but a folder or file name, on one line, in the middle,
+  primary button last (the DOM and `Tab` order never change with the width), dialogs scroll their body. Nothing truncates but a folder or file name, on one line, in the middle,
   with its full text in a tooltip.
 - **Minimum window** (640 × 460): the wizard's body keeps 12 rem at least at 100 %. At 200 % the title scrolls with the body.
 - **Reduced motion**: spinners and bars are still, the strip and the steps change at once.
