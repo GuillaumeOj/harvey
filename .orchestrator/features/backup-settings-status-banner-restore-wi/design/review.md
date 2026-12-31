@@ -2,7 +2,8 @@
 
 Task 821, on `2de0de13` (integration with the contacts screens of #58).
 
-**Result: one thing to fix before the pull request, a missing no-break space. Six points can wait.** Everything else matches the
+**Result: two things to fix before the pull request: a missing no-break space (fixed by `front` in `8649a9e3`) and a lost
+retention value. Six points can wait.** Everything else matches the
 frames, or departs from them as `README.md` says.
 
 ## Differences
@@ -18,6 +19,12 @@ Most visible first. Paths are under `ui/src/`.
 | 5 | `11`, `13` | `settings/backup/status.ts:33` | « Afficher la clé… » finds the key unreadable after a successful backup: the key group says « Clé introuvable ou inaccessible » and the status card still says « Vos données sont sauvegardées ». Both are true, until the next attempt fails | Say the key problem in the status card too. A rule to settle with `ux` first | Can wait |
 | 6 | `25` | `features/onboarding/steps/Backup.tsx:84`, with `ATTENTION_BOX` of `components/ui-kit/fileVault.tsx:7` | The border of « La première sauvegarde a échoué » is darker than in the frame | The shared box is right to be reused. Update the frame, not the code | Can wait |
 | 7 | `02b`, `09` | `settings/backup/NumberRow.tsx:152` | The label sits about 5 px lower, centred on the field, and the row is about 4 px taller | Nothing to do: it reads better than the frame | Can wait |
+
+Found in the code afterwards, not a difference with a frame:
+
+| # | Where | What is wrong | Expected | When |
+| --- | --- | --- | --- | --- |
+| 8 | `settings/SettingsApp.tsx:186` | A lower retention value is typed and the main window asks for another settings section, for example from a contact page's « Activer dans Réglages › Général ». The section changes at once, and « Garder moins de sauvegardes ? » goes with it, unanswered. The value is lost without a word | The section waits until the question is answered (`backup-ux.md`, « Lowering a value ») | **Before the pull request** |
 
 Not counted: group titles in capitals (main's choice), icon strokes that look thinner (`strokeWidth={1.5}`, as documented), sample data.
 
