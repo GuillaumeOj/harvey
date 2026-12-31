@@ -123,11 +123,7 @@ describe("the frame", () => {
     const { user } = await renderContactsApp("/personnes/p1", { settled: true });
     await screen.findByRole("button", { name: "Réessayer" });
     // A read that takes a while, then fails: the button is gone while it runs.
-    let refuse!: () => void;
-    const held = new Promise((_, reject) => {
-      refuse = () => reject({ kind: "internal" });
-    });
-    server.before("person_get", () => held);
+    const refuse = server.hold("person_get", { kind: "internal" });
     await user.click(screen.getByRole("button", { name: "Réessayer" }));
     await heading("Chargement de la fiche");
     act(() => refuse());

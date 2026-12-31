@@ -143,7 +143,6 @@ export function QuickCreateModal<V extends FieldValues>({
       setBanner(null);
       setDiscard(null);
       abandoned.current = false;
-      lastField.current = null;
       afterClose.current = null;
     }
   }, [open]);

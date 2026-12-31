@@ -170,13 +170,16 @@ export class FakeContacts {
     });
   }
 
-  /** Holds the next `cmd` until the returned function is called. */
-  hold(cmd: string): () => void {
+  /** Holds the next `cmd` until the returned function is called, then fails it with `error` if given. */
+  hold(cmd: string, error?: object): () => void {
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    this.before(cmd, () => held);
+    this.before(cmd, async () => {
+      await held;
+      if (error) throw error;
+    });
     return release;
   }
 
