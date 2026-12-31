@@ -59,6 +59,8 @@ export interface FieldProps extends FieldBase {
   layout?: "stacked" | "group" | "inline";
   /** The trailing end of the help row (character counter). */
   counter?: ReactNode;
+  /** The error takes the start of the counter's row (a textarea, whose counter is always there). */
+  errorBesideCounter?: boolean;
   /** Whether the optional marker follows the label (a switch always has a value). Default `true`. */
   marker?: boolean;
   /** Stacked layout: content at the trailing end of the label row (autosave feedback). */
@@ -80,6 +82,7 @@ export function Field({
   readOnly = false,
   layout = "stacked",
   counter,
+  errorBesideCounter = false,
   marker = true,
   labelAside,
   notes,
@@ -146,9 +149,20 @@ export function Field({
             {children}
           </>
         )}
-        {helpRow}
-        {notes?.content}
-        {errorRow}
+        {errorBesideCounter ? (
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">{errorRow}</div>
+            <span id={helpId} className="shrink-0 text-[0.75rem]/[1.25rem] text-muted-foreground tabular-nums">
+              {counter}
+            </span>
+          </div>
+        ) : (
+          <>
+            {helpRow}
+            {notes?.content}
+            {errorRow}
+          </>
+        )}
       </Wrapper>
     </FieldContext.Provider>
   );

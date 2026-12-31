@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { createElement, type ReactNode } from "react";
-import type { Affiliation_Serialize, ContactPoint_Serialize, RefValue_Serialize } from "@/bindings";
+import type { Affiliation_Serialize, ContactPoint_Serialize, RefList, RefValue_Serialize } from "@/bindings";
 import type { Doc } from "@/components/editor/autosave/session";
 import { headOfficeOf } from "@/features/contacts/contactPoints";
 import { type Company, detailKey, type Person } from "@/features/contacts/keys";
@@ -130,8 +130,14 @@ export class FakeContacts {
   private version = 0;
   /** The values of `affiliation_role`. */
   roles: RefValue_Serialize[] = [role("r1", "Gérant", { is_default: true }), role("r2", "Associé", { position: 1 })];
+  /** The values of the other lists; one that is not here answers `roles`. */
+  refs: Partial<Record<RefList, RefValue_Serialize[]>> = {};
   /** What the settings commands of the main window answer. */
-  settings: Record<string, unknown> = { "ui.table_sorts": {}, "ui.sidebar_collapsed": false };
+  settings: Record<string, unknown> = {
+    "ui.table_sorts": {},
+    "ui.sidebar_collapsed": false,
+    "ui.prospects_view": "table",
+  };
 
   constructor() {
     mockIPC((cmd, args) => this.handle(cmd, (args ?? {}) as Args), { shouldMockEvents: true });
@@ -174,7 +180,7 @@ export class FakeContacts {
     (map as Map<string, Person>).set(id, { ...record, ...fields, updated_at: this.stamp() } as Person);
   }
 
-  private async handle(cmd: string, args: Args): Promise<unknown> {
+  async handle(cmd: string, args: Args): Promise<unknown> {
     this.calls.push({ cmd, args });
     const hook = this.queued.get(cmd)?.shift();
     if (hook) await hook(args);
@@ -183,7 +189,7 @@ export class FakeContacts {
       this.settings[args.key as string] = args.value;
       return null;
     }
-    if (cmd === "main__ref_list") return structuredClone(this.roles);
+    if (cmd === "main__ref_list") return structuredClone(this.refs[args.list as RefList] ?? this.roles);
     if (cmd === "rich_text_rebase") {
       const { base, unconfirmed, local, latest } = args as Record<string, Doc>;
       return (await modelRebase(base ?? null, unconfirmed ?? null, local ?? null, latest ?? null)).data;

@@ -1,9 +1,10 @@
-/** The frame of the page of a person or a company (contacts-ux.md §2): breadcrumb, banner, header, then the sections. */
+/** The frame of the page of a record (contacts-ux.md §2, clients-ux.md §7.1): breadcrumb, banner, header, then the sections. */
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArchiveIcon, ChevronLeftIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { useDocumentTitle } from "@/app/shell/pages";
+import { usePageSection } from "@/app/shell/section";
 import { usePageNew } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
 import { openQuickCreate, SettingGroup } from "@/components/ui-kit";
@@ -15,46 +16,70 @@ import { asUtcInstant, formatDate } from "@/lib/format";
 import type { IpcError } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { isNotFound } from "../errors";
-import type { ContactEntity, Records } from "../keys";
-import { ENTITY } from "./entity";
+import { RECORD, type RecordKind } from "./entity";
 import { GonePage } from "./GonePage";
-import { preloadNotes } from "./Notes";
 import { ArchivedPill } from "./pills";
 import { RecordActions, useArchiving } from "./RecordActions";
 import { SkeletonRows } from "./SkeletonRows";
 
-interface DetailFrameProps<E extends ContactEntity> {
-  entity: E;
+interface DetailFrameProps<R extends { archived_at: string | null }> {
+  /** Its words and its section. */
+  kind: RecordKind;
   id: string;
-  query: UseQueryResult<Records[E], IpcError>;
-  nameOf: (record: Records[E]) => string;
+  query: UseQueryResult<R, IpcError>;
+  nameOf: (record: R) => string;
   /** The parts of the line under the name; the absent ones are left out. */
-  subtitleOf: (record: Records[E]) => (string | null | undefined)[];
-  /** The sections shown while the record loads, with their number of lines. */
-  skeleton: readonly (readonly [title: MessageKey, rows: number])[];
-  children: (record: Records[E]) => ReactNode;
+  subtitleOf?: (record: R) => (string | null | undefined)[];
+  /** What the header has under the name, in place of a plain line. */
+  headerOf?: (record: R) => ReactNode;
+  /** The buttons before the « … » menu. */
+  actions?: ReactNode;
+  /** The confirmation of the hard delete. */
+  deleteTextOf?: (record: R) => MessageKey;
+  /** What follows the header; `undefined` while the record loads. */
+  children: (record: R | undefined) => ReactNode;
 }
 
-export function DetailFrame<E extends ContactEntity>({
-  entity,
+/** The sections shown while a record loads, with their number of lines. */
+export function SectionSkeletons({ sections }: { sections: readonly (readonly [title: MessageKey, rows: number])[] }) {
+  return sections.map(([title, rows]) => (
+    <SettingGroup key={title} title={t(title)} divided={false} spaced={false}>
+      <SkeletonRows count={rows} />
+    </SettingGroup>
+  ));
+}
+
+export function DetailFrame<R extends { archived_at: string | null }>({
+  kind,
   id,
   query,
   nameOf,
   subtitleOf,
-  skeleton,
+  headerOf,
+  actions,
+  deleteTextOf,
   children,
-}: DetailFrameProps<E>) {
-  const { title, list, modal } = ENTITY[entity];
-  useDocumentTitle(t(title));
+}: DetailFrameProps<R>) {
+  const { entity, section, list, modal, banner, feminine } = RECORD[kind];
+  useDocumentTitle(t(`nav.${section}`));
+  usePageSection(section);
   usePageNew(() => openQuickCreate(modal));
-  useEffect(preloadNotes, []);
-  const archiving = useArchiving(entity, id);
+  const archiving = useArchiving(kind, id);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const record = query.data;
   const archived = record?.archived_at ?? null;
 
-  // « Restaurer » and « Réessayer » go away once they have worked: the name takes the focus they had.
+  // « Restaurer » and « Réessayer » go away once they have worked, or once the record is restored or read otherwise:
+  // the name takes the focus they had. React reports no blur for a focused element that it removes.
   const focusName = useRef(false);
+  const givesFocusToName = {
+    onFocus: () => {
+      focusName.current = true;
+    },
+    onBlur: () => {
+      focusName.current = false;
+    },
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when either button may have gone.
   useEffect(() => {
     if (!focusName.current || archived !== null || record === undefined) return;
@@ -71,7 +96,7 @@ export function DetailFrame<E extends ContactEntity>({
 
   const failed = record === undefined && query.isError;
   const loading = record === undefined && !failed;
-  const subtitle = record ? subtitleOf(record).filter(Boolean).join(" · ") : "";
+  const subtitle = record && subtitleOf ? subtitleOf(record).filter(Boolean).join(" · ") : "";
   return (
     <div className="mx-auto flex w-full max-w-[47rem] flex-col px-6 pt-6 pb-8" aria-busy={loading || undefined}>
       <Link
@@ -82,7 +107,7 @@ export function DetailFrame<E extends ContactEntity>({
         )}
       >
         <ChevronLeftIcon className={ICON_14} strokeWidth={1.5} aria-hidden="true" />
-        {t(title)}
+        {t(`nav.${section}`)}
       </Link>
       {archived !== null && (
         <div
@@ -91,11 +116,12 @@ export function DetailFrame<E extends ContactEntity>({
         >
           <ArchiveIcon className={cn(ICON, "text-statut-attention")} strokeWidth={1.5} aria-hidden="true" />
           <p className="corps min-w-0 flex-1 text-foreground">
-            {t(`contacts.${entity}.banner`, { date: formatDate(asUtcInstant(archived)) })}
+            {t(banner, { date: formatDate(asUtcInstant(archived)) })}
           </p>
           <button
             type="button"
             className={ON_TINT_SECONDARY_BUTTON}
+            {...givesFocusToName}
             onClick={() => {
               focusName.current = true;
               void archiving.restore();
@@ -105,10 +131,11 @@ export function DetailFrame<E extends ContactEntity>({
           </button>
         </div>
       )}
-      <header className="mt-3 mb-6 flex items-start gap-2">
-        <div className="min-w-0 flex-1">
+      <header className="mt-3 mb-6">
+        {/* The buttons go under the name when they do not fit beside it. */}
+        <div className="flex flex-wrap items-start gap-2">
           {/* « Archivée » follows the name, under it once the name takes the whole line. */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex min-w-0 flex-1 basis-60 flex-wrap items-center gap-x-3 gap-y-1">
             {/* The same element from loading to loaded: it keeps the focus the navigation gave it. */}
             <h1
               ref={headingRef}
@@ -129,15 +156,23 @@ export function DetailFrame<E extends ContactEntity>({
                 </>
               )}
             </h1>
-            {archived !== null && <ArchivedPill />}
+            {archived !== null && <ArchivedPill feminine={feminine} />}
           </div>
-          {subtitle && <p className="corps mt-1 wrap-anywhere text-muted-foreground">{subtitle}</p>}
+          {record && (
+            <div className="flex min-h-(--coque-controle) max-w-full flex-wrap items-center gap-2">
+              {actions}
+              <RecordActions
+                kind={kind}
+                id={id}
+                name={nameOf(record)}
+                archived={archived !== null}
+                deleteText={deleteTextOf?.(record)}
+              />
+            </div>
+          )}
         </div>
-        {record && (
-          <div className="flex min-h-(--coque-controle) shrink-0 items-center gap-2">
-            <RecordActions entity={entity} id={id} name={nameOf(record)} archived={archived !== null} />
-          </div>
-        )}
+        {subtitle && <p className="corps mt-1 wrap-anywhere text-muted-foreground">{subtitle}</p>}
+        {record && headerOf?.(record)}
       </header>
       {failed ? (
         <div className="-mt-3 flex flex-col items-start gap-4">
@@ -147,6 +182,7 @@ export function DetailFrame<E extends ContactEntity>({
           <Button
             variant="outline"
             className={SECONDARY_BUTTON}
+            {...givesFocusToName}
             onClick={() => {
               focusName.current = true;
               void query.refetch();
@@ -156,15 +192,7 @@ export function DetailFrame<E extends ContactEntity>({
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col gap-6">
-          {record
-            ? children(record)
-            : skeleton.map(([section, rows]) => (
-                <SettingGroup key={section} title={t(section)} divided={false} spaced={false}>
-                  <SkeletonRows count={rows} />
-                </SettingGroup>
-              ))}
-        </div>
+        <div className="flex flex-col gap-6">{children(record)}</div>
       )}
     </div>
   );

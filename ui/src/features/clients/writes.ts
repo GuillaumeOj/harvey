@@ -6,10 +6,11 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { ClientPatch_Deserialize } from "@/bindings";
 import { API } from "../contacts/api";
-import { isStale } from "../contacts/errors";
+import { fieldsIdle } from "../contacts/autosave/fieldAutosave";
+import { isNotFound, isStale } from "../contacts/errors";
 import { isGone } from "../contacts/gone";
-import type { Client, RecordRef } from "../contacts/keys";
-import { inRecordScope, reload, store, useCreateRecord, useRecordWrites } from "../contacts/writes";
+import { type Client, detailKey, type RecordRef, scopeId } from "../contacts/keys";
+import { inRecordScope, referenceMissing, reload, store, useCreateRecord, useRecordWrites } from "../contacts/writes";
 
 export const clientRef = (id: string): RecordRef<"client"> => ({ entity: "client", id });
 
@@ -36,6 +37,29 @@ export function updateClient(
       throw error;
     }
   });
+}
+
+/**
+ * What to say of a write refused with `error` that sent a value of a reference list in `field`. `not_found` does not say
+ * what is gone: when the record is still there, it is the value, deleted from its list meanwhile.
+ */
+export async function explainMissing(client: QueryClient, id: string, field: string, error: unknown): Promise<unknown> {
+  if (!isNotFound(error)) return error;
+  try {
+    await API.client.get(id);
+  } catch (unread) {
+    return unread;
+  }
+  return referenceMissing(client, field);
+}
+
+/** The cached record once the writes already asked for have ended, for an action that must follow them. */
+export async function settledClient(client: QueryClient, record: Client): Promise<Client> {
+  const ref = clientRef(record.id);
+  // A field changed again during its save is only sent after it.
+  await fieldsIdle(scopeId(ref));
+  await inRecordScope(client, ref, async () => {});
+  return client.getQueryData<Client>(detailKey(ref)) ?? record;
 }
 
 export const useCreateClient = () => useCreateRecord("client");

@@ -226,6 +226,23 @@ describe("RefValuePicker", () => {
     expect(labels).toEqual(["Actif", "Prospect"]);
   });
 
+  it("clearable offers « Non renseigné » first, which the form holds as an empty value", async () => {
+    const user = userEvent.setup();
+    let form: ReturnType<typeof useForm<Values>> | undefined;
+    render(
+      <Harness defaults={{ status: "v2" }} onForm={(f) => (form = f)}>
+        <RefValuePicker name="status" label="Statut" values={values} clearable />
+      </Harness>,
+    );
+    const trigger = screen.getByRole("combobox", { name: /Statut/ });
+    await user.click(trigger);
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Non renseigné", "Actif", "Prospect"]);
+    await user.click(screen.getByRole("option", { name: "Non renseigné" }));
+    expect(form?.getValues("status")).toBe("");
+    expect(trigger).toHaveTextContent("Non renseigné");
+  });
+
   it("preselectDefault picks the default value without making the form dirty", async () => {
     let form: ReturnType<typeof useForm<Values>> | undefined;
     render(

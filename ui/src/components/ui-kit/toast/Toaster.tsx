@@ -10,7 +10,7 @@ import {
   getToasts,
   pauseToasts,
   resumeToasts,
-  runUndo,
+  runAction,
   subscribe,
   type ToastItem,
   type ToastKind,
@@ -24,10 +24,14 @@ const ICONS = {
   undo: { Icon: CircleCheck, className: "text-statut-succes" },
 } satisfies Record<ToastKind, { Icon: typeof Info; className: string }>;
 
-/** What a screen reader hears when a toast appears: the message, and how to undo it for an undo toast. */
+/** What a screen reader hears when a toast appears: the message, and how to reach its action. */
 function announcement(item: ToastItem): string {
   const message = item.message.replace(/\n/g, ". ");
-  return item.kind === "undo" ? t("toast.undo.announce", { message, chord: chordOf("toasts") }) : message;
+  if (!item.action) return message;
+  const chord = chordOf("toasts");
+  return item.kind === "undo"
+    ? t("toast.undo.announce", { message, chord })
+    : t("toast.action.announce", { message, action: item.action.label, chord });
 }
 
 /** « 5 s » under reduced motion, where the bar does not move: refreshed once a second, read by nobody. */
@@ -58,7 +62,7 @@ function ToastView({
 }) {
   const { Icon, className: iconClass } = ICONS[item.kind];
   const [message, ...detail] = item.message.split("\n");
-  const isUndo = item.kind === "undo";
+  const { action } = item;
   return (
     <li
       data-toast-kind={item.kind}
@@ -76,18 +80,19 @@ function ToastView({
         <p className="corps text-foreground">{message}</p>
         {detail.length > 0 && <p className="corps text-muted-foreground">{detail.join(" ")}</p>}
       </div>
-      {isUndo && <Seconds id={item.id} />}
-      {isUndo && (
+      {action && <Seconds id={item.id} />}
+      {action && (
         <button
           type="button"
           data-toast-action=""
+          aria-label={action.name}
           onClick={() => {
             onRemove();
-            void runUndo(item.id);
+            void runAction(item.id);
           }}
           className={cn(TEXT_BUTTON, "h-5 shrink-0")}
         >
-          {t("toast.undo")}
+          {action.label}
         </button>
       )}
       <button
@@ -107,7 +112,7 @@ function ToastView({
       >
         <X className="size-[0.875rem]" aria-hidden="true" />
       </button>
-      {isUndo && (
+      {action && (
         <span
           aria-hidden="true"
           className="absolute inset-x-0 bottom-0 h-0.5 bg-surface-separateur motion-reduce:hidden"
@@ -133,7 +138,7 @@ function fallbackFocus(): HTMLElement | null {
 
 /**
  * The toasts of the store (kit-ux.md §3): top-right of the content, newest first, polite announcements, countdown on
- * undo toasts, `⌥⌘T` to reach them (also inside a modal, whose focus trap is told to leave the viewport alone).
+ * those with an action, `⌥⌘T` to reach them (also inside a modal, whose focus trap is told to leave the viewport alone).
  */
 export function Toaster() {
   const toasts = useSyncExternalStore(subscribe, getToasts);

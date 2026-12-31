@@ -10,45 +10,48 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog, toast, toastError, toastUndo } from "@/components/ui-kit";
-import { t } from "@/i18n";
+import { type MessageKey, t } from "@/i18n";
 import { ICON, ICON_BUTTON, ICON_BUTTON_HELD } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import type { ContactEntity } from "../keys";
 import { useRecordWrites } from "../writes";
-import { ENTITY } from "./entity";
-import { usePointForms } from "./points/usePointForms";
+import { RECORD, type RecordKind } from "./entity";
+import { useDropPointForm } from "./points/usePointForms";
 
 /** Archive and restore with their toasts. `archive` rejects; `restore` says its failure itself. */
-export function useArchiving(entity: ContactEntity, id: string) {
+export function useArchiving(kind: RecordKind, id: string) {
+  const { entity, archived, restored } = RECORD[kind];
   const writes = useRecordWrites(entity, id);
   return {
     archive: async () => {
       await writes.archive();
       toastUndo({
-        message: t(`contacts.${entity}.archived`),
+        message: t(archived),
         undoneMessage: t("contacts.archive.undone"),
         onUndo: async () => void (await writes.restore()),
       });
     },
-    restore: () => writes.restore().then(() => void toast.success(t(`contacts.${entity}.restored`)), toastError),
+    restore: () => writes.restore().then(() => void toast.success(t(restored)), toastError),
   };
 }
 
 type OpenDialog = "delete" | "refused";
 
 interface RecordActionsProps {
-  entity: ContactEntity;
+  kind: RecordKind;
   id: string;
   name: string;
   archived: boolean;
+  /** What goes with the record and what stays. */
+  deleteText?: MessageKey | undefined;
 }
 
-export function RecordActions({ entity, id, name, archived }: RecordActionsProps) {
+export function RecordActions({ kind, id, name, archived, deleteText = "contacts.delete.text" }: RecordActionsProps) {
+  const { entity, list, actions, deleted: deletedText, deleteTitle } = RECORD[kind];
   const writes = useRecordWrites(entity, id);
-  const { archive, restore } = useArchiving(entity, id);
+  const { archive, restore } = useArchiving(kind, id);
   const navigate = useNavigate();
-  const { setChanged } = usePointForms();
+  const dropPointForm = useDropPointForm();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setShownDialog] = useState<OpenDialog | null>(null);
@@ -77,13 +80,13 @@ export function RecordActions({ entity, id, name, archived }: RecordActionsProps
     }
     deleted.current = true;
     // An open contact form goes with the record: the page is left without a question.
-    setChanged(false);
-    toast.success(t(`contacts.${entity}.deleted`));
+    dropPointForm();
+    toast.success(t(deletedText));
   };
 
   /** Once a dialog has closed: the list after a delete, nothing if the refusal has opened, else the button. */
   const afterDialog = () => {
-    if (deleted.current) void navigate({ to: ENTITY[entity].list });
+    if (deleted.current) void navigate({ to: list });
     else if (current.current === null) triggerRef.current?.focus();
   };
 
@@ -94,7 +97,7 @@ export function RecordActions({ entity, id, name, archived }: RecordActionsProps
           <button
             ref={triggerRef}
             type="button"
-            aria-label={t(`contacts.${entity}.actions`)}
+            aria-label={t(actions)}
             className={cn(ICON_BUTTON, menuOpen && ICON_BUTTON_HELD)}
           >
             <EllipsisIcon className={ICON} strokeWidth={1.5} aria-hidden="true" />
@@ -117,8 +120,8 @@ export function RecordActions({ entity, id, name, archived }: RecordActionsProps
       <ConfirmDialog
         open={dialog === "delete"}
         onOpenChange={close("delete")}
-        title={t(`contacts.${entity}.delete_title`)}
-        consequences={<p>{t("contacts.delete.text", { name })}</p>}
+        title={t(deleteTitle)}
+        consequences={<p>{t(deleteText, { name })}</p>}
         confirmLabel={t("confirm.delete_forever")}
         onConfirm={remove}
         onReturnFocus={afterDialog}

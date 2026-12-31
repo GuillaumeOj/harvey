@@ -1,13 +1,41 @@
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, Info, TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
 import { ICON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 
-/** An error of a whole form (not of one field), at its top. */
-export function FormBanner({ message }: { message: string }) {
+const TONES = {
+  error: { box: "bg-statut-erreur-fond", icon: "text-destructive", Icon: CircleAlert },
+  warning: { box: "bg-statut-attention-fond", icon: "text-statut-attention", Icon: TriangleAlert },
+  info: { box: "bg-statut-info-fond", icon: "text-statut-info", Icon: Info },
+} as const;
+
+/** A notice about a whole form (not one field): an error at its top, a warning with what to do about it, or what it is for. */
+export function FormBanner({
+  message,
+  tone = "error",
+  id,
+  children,
+}: {
+  message: string;
+  tone?: keyof typeof TONES;
+  /** On the message, for an `aria-describedby`. */
+  id?: string;
+  /** Under the message: a link, an action. */
+  children?: ReactNode;
+}) {
+  const { box, icon, Icon } = TONES[tone];
   return (
-    <div role="alert" className="flex items-start gap-2 rounded-(--rayon-petit) bg-statut-erreur-fond p-3">
-      <CircleAlert className={cn(ICON, "mt-0.5 text-destructive")} aria-hidden="true" />
-      <p className="corps text-foreground">{message}</p>
+    <div
+      role={tone === "info" ? undefined : "alert"}
+      className={cn("flex items-start gap-2 rounded-(--rayon-petit) p-3", box)}
+    >
+      <Icon className={cn(ICON, "mt-0.5", icon)} aria-hidden="true" />
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        <p id={id} className="corps text-foreground">
+          {message}
+        </p>
+        {children}
+      </div>
     </div>
   );
 }

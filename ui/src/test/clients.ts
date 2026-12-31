@@ -2,7 +2,7 @@
 // hooks to hold or fail a call.
 import { QueryClient } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import type { ClientRow_Serialize, RefTag_Serialize, RefValue_Serialize } from "@/bindings";
+import type { ClientPatch_Deserialize, ClientRow_Serialize, RefTag_Serialize, RefValue_Serialize } from "@/bindings";
 import type { Client } from "@/features/contacts/keys";
 import { role } from "./contacts";
 
@@ -32,6 +32,21 @@ export const tag = (id: string): RefTag_Serialize => {
   const { label, color, semantic, active } = STATUSES.find((s) => s.id === id) ?? status(id, "open", 0);
   return { id, label, color, semantic, active };
 };
+
+/** What the server answers to a conversion that lacks a SIREN. */
+export const BILLING_REFUSAL = {
+  kind: "validation",
+  key: "client.professional_requires_siren",
+  field: "billing_siren",
+} as const;
+
+/** `clientRecord` of a contact called `name`. */
+export const namedRecord = (id: string, name: string, fields: Partial<Client> = {}): Client =>
+  clientRecord({
+    id,
+    ...fields,
+    contact: { kind: fields.contact?.kind ?? "person", id: `c-${id}`, display_name: name, archived_at: null },
+  });
 
 export function clientRecord(fields: Partial<Client> = {}): Client {
   return {
@@ -85,6 +100,8 @@ type Before = (args: Args) => unknown;
 
 export class FakeClients {
   records = new Map<string, Client>();
+  /** What the list row of a record has beyond it: its `list_name`, its `last_activity`. */
+  rows = new Map<string, Partial<ClientRow_Serialize>>();
   calls: { cmd: string; args: Args }[] = [];
   private queued = new Map<string, Before[]>();
   private version = 0;
@@ -112,13 +129,16 @@ export class FakeClients {
     });
   }
 
-  /** Holds the next `cmd` until the returned function is called. */
-  hold(cmd: string): () => void {
+  /** Holds the next `cmd` until the returned function is called; it then fails with `error`, when there is one. */
+  hold(cmd: string, error?: object): () => void {
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    this.before(cmd, () => held);
+    this.before(cmd, async () => {
+      await held;
+      if (error) throw error;
+    });
     return release;
   }
 
@@ -135,7 +155,7 @@ export class FakeClients {
     return structuredClone(next);
   }
 
-  private async handle(cmd: string, args: Args): Promise<unknown> {
+  async handle(cmd: string, args: Args): Promise<unknown> {
     this.calls.push({ cmd, args });
     const hook = this.queued.get(cmd)?.shift();
     if (hook) await hook(args);
@@ -157,12 +177,47 @@ export class FakeClients {
     if (cmd === "prospect_convert") return this.convert(record, args);
     if (cmd !== "client_update") throw new Error(`unexpected command ${cmd}`);
     this.checkVersion(record, args.expectedUpdatedAt);
-    const { prospect_status_id, lost_reason } = args.patch as Record<string, string | undefined>;
-    return this.change(record.id, {
-      ...(prospect_status_id !== undefined && { prospect_status: tag(prospect_status_id) }),
-      ...(lost_reason !== undefined && { lost_reason }),
-    });
+    return this.change(record.id, this.patched(record, args.patch as ClientPatch_Deserialize));
   }
+
+  /** What the contact of a record gives to its billing profile, where the record has no value of its own. */
+  fallbacks = new Map<string, Partial<Client["billing"]>>();
+
+  private patched(record: Client, patch: ClientPatch_Deserialize): Partial<Client> {
+    const { prospect_status_id, client_status_id, source_id, expected_area_id, billing_address, ...rest } = patch;
+    const next = { ...record };
+    if (prospect_status_id) next.prospect_status = this.tag(prospect_status_id);
+    if (client_status_id) next.client_status = this.tag(client_status_id);
+    if (source_id != null) next.source = source_id === "" ? null : this.tag(source_id);
+    if (expected_area_id != null) next.expected_area = expected_area_id === "" ? null : this.tag(expected_area_id);
+    // `""` clears a text.
+    for (const [key, value] of Object.entries(rest)) Object.assign(next, { [key]: value === "" ? null : value });
+    if (next.prospect_status?.semantic !== "lost") next.lost_reason = null;
+    if (billing_address) {
+      const { line1, line2, postal_code, city, country } = billing_address;
+      const own = [line1, line2, postal_code, city].some(Boolean);
+      next.billing_address = own
+        ? {
+            line1: line1 || null,
+            line2: line2 || null,
+            postal_code: postal_code || null,
+            city: city || null,
+            country: country || "FR",
+          }
+        : null;
+    }
+    const contact = this.fallbacks.get(record.id);
+    next.billing = {
+      name: next.billing_name ?? next.contact.display_name,
+      address: next.billing_address ?? contact?.address ?? null,
+      siren: next.billing_siren ?? contact?.siren ?? null,
+      vat_number: next.billing_vat_number ?? contact?.vat_number ?? null,
+    };
+    return next;
+  }
+
+  /** The value of a list; `FakeApp` gives the lists of the whole app. */
+  tag: (id: string) => RefTag_Serialize = tag;
 
   private checkVersion(record: Client, expected: unknown): void {
     if (expected !== record.updated_at) throw { kind: "conflict", key: "conflict.stale" };
@@ -175,15 +230,30 @@ export class FakeClients {
     return this.change(record.id, {
       stage: "client",
       prospect_status: tag((args.prospectStatusId as string | null) ?? "won"),
-      client_status: tag("active"),
+      client_status: this.tag("active"),
+      converted_at: STAMP,
+      lost_reason: null,
     });
   }
 
   private list(filter: Args) {
     const { stage, archived, offset = 0, limit = 100 } = filter as Record<string, never>;
-    const matches = [...this.records.values()].filter(
-      (r) => r.stage === stage && (archived === "include" || r.archived_at === null),
-    );
-    return { rows: matches.slice(offset, offset + limit).map((r) => clientRow(r)), total: matches.length };
+    const { query, status_ids, expected_area_ids } = filter as {
+      query?: string;
+      status_ids?: string[];
+      expected_area_ids?: string[];
+    };
+    const among = (ids: string[] | undefined, id: string | undefined) =>
+      !ids?.length || (id !== undefined && ids.includes(id));
+    const matches = [...this.records.values()]
+      .filter((r) => r.stage === stage && (archived === "include" || r.archived_at === null))
+      .map((r) => clientRow(r, this.rows.get(r.id)))
+      .filter(
+        (row) =>
+          row.display_name.toLowerCase().includes((query ?? "").toLowerCase()) &&
+          among(status_ids, row.status.id) &&
+          among(expected_area_ids, row.expected_area?.id),
+      );
+    return { rows: matches.slice(offset, offset + limit), total: matches.length };
   }
 }
