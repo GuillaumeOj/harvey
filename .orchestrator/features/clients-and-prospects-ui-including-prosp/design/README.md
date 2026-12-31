@@ -9,23 +9,23 @@ and dark: dark uses the same classes, only the token values change.
 The frames are in the shared **`Harvey.figcraft`** (Google Drive, never in the repo): pages **Clients** and
 **Prospects**, the section « Client record » of **People** and **Companies**, and the section « Prospects by status » of
 **Dashboard**. Masters are on **Components**: `Client / …` in « Clients and prospects », `Control / Segmented` and
-`Control / Tab` in « Controls and forms », `Toast / Success with action` with the other toasts, and four Lucide icons in
-« Icons · Lucide ». Rules: `docs/design-file.md`.
+`Control / Tab` in « Controls and forms », `Toast / Success with action` with the other toasts, and the new Lucide
+icons `table-2`, `kanban`, `user-check` and `link` in « Icons · Lucide ». Rules: `docs/design-file.md`.
 
 Sample data is fictitious. The window frames are 1200 × 800, with these exceptions:
 
 - The record pages are drawn at full height.
 - The tall dialogs are drawn in a taller window, given in the frame name. At 800 high, the dialog body scrolls between
   its header and its footer, as in the kit.
-- The « text 150 % » frames are drawn at ÷ 1.5 and exported ×3, so the PNG is a 1200 px window.
 
-Captions on the « sheet » frames are notes, not UI copy.
+Conventions of the « text 150 % » and « sheet » frames: `docs/design-file.md`, « Exports ».
 
 ## Rules for the code
 
-- Type: only the brand utilities (`titre-page`, `titre-section`, `titre-carte`, `corps`, `corps-fort`, `libelle`,
-  `etiquette`, `legende`). `text-sm`, `text-xs` and `font-medium` produce no CSS. The « Aide » style of the design file
-  (12 / 16, regular) has no utility: use `text-[0.75rem]/[1rem]`.
+- Type: the rules of the #58 README, including « Aide » (12 / 16, regular), which is `text-[0.75rem]/[1rem]`.
+- Use the existing constants, not new class strings: `LIST_PALETTE[color].dot` for a status dot (add `size-2 shrink-0
+  rounded-full`), `ICON_BUTTON` and `SMALL_ICON_BUTTON` for icon buttons, `TEXT_BUTTON` for text buttons, `CONTROL` for a
+  field box.
 - Lists, record header, sections, fields, contact points, affiliations, dialogs and banners look like those of #58. Its
   [README](../../persons-and-companies-ui-lists-detail-pa/design/README.md) has their sizes; only what is new is below.
 - No new colour token.
@@ -38,7 +38,7 @@ Captions on the « sheet » frames are notes, not UI copy.
 | Name column | « Nom Prénom », `corps-fort` |
 | Kind column | `user` / `building-2` 16 `text-muted-foreground`, then `corps` |
 | Status | `StatusBadge`, `size="table"`, in its list colour |
-| Missing value | `—`, `text-muted-foreground` |
+| Missing value | `Value` of the #58 lists (`—` and its hidden text) |
 | Archived row | every text in `text-muted-foreground` + pill « Archivé » after the name; the badge keeps its colour |
 | Header, Prospects | switch, then the primary button, `gap-2` |
 
@@ -58,7 +58,7 @@ Column widths: `clients-ux.md` §1.1, drawn as specified.
 | Element | Token or class |
 | --- | --- |
 | Board | fills the height, columns `gap-2`; the scroll bar is always visible while the board overflows |
-| Column header | 44 high, `px-2 py-1 gap-1.5`; dot 8 `bg-liste-<colour>`, label `corps-fort` on 2 lines at most, count `corps text-muted-foreground tabular-nums`; 4 px above the body |
+| Column header | 44 high, `px-2 py-1 gap-1.5`; status dot 8, label `corps-fort` on 2 lines at most, count `corps text-muted-foreground tabular-nums`; 4 px above the body |
 | Column body | `bg-surface-separateur rounded-(--rayon-moyen)`, padding 4, `gap-2` between cards; never the status colour |
 | Empty column | « Aucun prospect », `corps text-muted-foreground`, centred, 12 px from the top |
 | Converted column | `user-check` 20 + hint, `corps text-muted-foreground`, centred, 24 px from the top |
@@ -71,7 +71,7 @@ Column widths: `clients-ux.md` §1.1, drawn as specified.
 
 | Element | Token or class |
 | --- | --- |
-| Line 1 | kind icon 16 muted, name `corps-fort` (2 lines, then truncated), « … » 20 px ghost button; `gap-1`, aligned to the top |
+| Line 1 | kind icon 16 muted, name `corps-fort` (2 lines, then truncated), « … » `SMALL_ICON_BUTTON` with `rounded-(--rayon-petit)`; `gap-1`, aligned to the top |
 | Lines 2 to 4 | `corps text-muted-foreground`, one line each, truncated; the date is `tabular-nums`; a missing value leaves no line |
 | « Autres statuts » | `StatusBadge` `inactive`, `size="table"` |
 
@@ -84,8 +84,8 @@ Column widths: `clients-ux.md` §1.1, drawn as specified.
 | Waiting | 60 % opacity, `loader-circle` 16 in place of « … » |
 | Place left empty | same height, no fill, 1 px dashed `surface/bordure-controle` |
 
-At 960 px the name has about 66 px: « Transports » just fits. Keep the 4 px gaps of line 1, and use
-`overflow-wrap: anywhere` for a longer word.
+At 960 px the name has about 66 px: « Transports » just fits. Use `overflow-wrap: anywhere` for a
+longer word.
 
 ### Column under the pointer
 
@@ -108,7 +108,6 @@ The strip is laid over the top of the body, 4 px from its edges, `rounded-(--ray
 
 | Element | Token or class |
 | --- | --- |
-| Column | 44 rem (704) of content at most, 24 px side margins at least, as #58 |
 | Header | `titre-page`; line 2 « Client · Personne » `corps text-muted-foreground` + `StatusBadge` `size="detail"`; line 3 first e-mail and phone, icon 16 + link, `gap-6` |
 | Actions | « Convertir en client » primary with `user-check`, « Nouveau dossier » secondary, « … » 32 px; `gap-2`; under the name at 150 % |
 | Tab list | bottom border 1 px `border-border`, `gap-2` |
@@ -136,12 +135,13 @@ The strip is laid over the top of the body, 4 px from its edges, `rounded-(--ray
 | Billing, creation, reason | the 30 rem (480) `QuickCreateModal` |
 | Footer | the « ↩ » hint is left out when the submit label is long: « Marquer comme perdu », « Enregistrer et convertir », « Créer quand même » |
 | Billing address | `fieldset`, legend `corps-fort`, help in « Aide » size; postcode 150 px next to the city, country 18 rem (288) |
-| Chosen contact | 48 high, `bg-background border border-border rounded-(--rayon-petit) pl-3 pr-1 gap-2`; name `corps-fort`, kind muted, « Changer » text button |
+| Chosen contact | 48 high, `bg-background border border-border rounded-(--rayon-petit) pl-3 pr-1 gap-2`; name `corps-fort`, kind muted, « Changer » in `TEXT_BUTTON` |
 | Contact options | `Menu / Group header` for « Personnes » and « Sociétés »; option 36 high, as the kit `Combobox` |
 | Search without a result | the list closes; « Aucun contact ne correspond. » in `corps text-muted-foreground` is under the field (`role="status"`), above the two « Nouvelle … » buttons, so they stay visible |
 | Contact with a record | `bg-statut-attention-fond rounded-(--rayon-petit)`, `triangle-alert` 16 `statut/attention`, `corps`, link « Ouvrir la fiche » under the text; the submit button is disabled |
-| Refused conversion | same box in `bg-statut-info-fond`, `info` 16 `statut/info`; focus is on the first field in error |
-| Reason | textarea of 4 lines (90 px), same box as `Input`; counter in « Aide » size, right; error at the left of the same line |
+| Refused conversion | the same box in `bg-statut-info-fond`, `info` 16 `statut/info`; focus is on the first field in error |
+| Reason | textarea of 4 lines (90 px), the box of `CONTROL`; counter in « Aide » size, right; error at the left of the same line |
+| Both notices | one shared part with a tone: extend the kit `FormBanner`, which has this box for errors |
 | New contact | `titre-carte` « Nouvelle personne » + text button; hairline before the client fields |
 | Similar contact (#60) | `Form / Duplicate warning`, under the fields of the new contact |
 
@@ -154,33 +154,16 @@ The strip is laid over the top of the body, 4 px from its edges, `rounded-(--ray
   prospect exists (`dashboard-90`).
 - **Toast after a conversion**: the kit success toast, with « Ouvrir la fiche » in place of « Annuler ».
 
-New icons (Lucide, stroke 1.5): `table-2`, `kanban`, `user-check`, `link`.
-
 ## Contrast (WCAG 2.2 AA)
 
 Text needs 4.5, non-text needs 3. Computed from the values of the variables in the design file. All pairs pass.
 
 | Use | Pair | Needs | Light | Dark |
 | --- | --- | --- | --- | --- |
-| Card name, field value, table cell | `texte/principal` on `surface/surface` | 4.5 | 16.68 | 13.56 |
-| Column title | `texte/principal` on `surface/fond` | 4.5 | 14.93 | 14.77 |
-| Table row, hover | `texte/principal` on `surface/separateur` | 4.5 | 13.42 | 12.10 |
-| Card details, field labels, inactive tab side of the switch | `texte/secondaire` on `surface/surface` | 4.5 | 6.64 | 6.50 |
-| Tab at rest, count, subtitle, breadcrumb | `texte/secondaire` on `surface/fond` | 4.5 | 5.94 | 7.08 |
-| « Aucun prospect », hints, `user-check` of the empty column | `texte/secondaire` on `surface/separateur` | 4.5 | 5.34 | 5.80 |
-| Selected side of the switch, highlighted option | `marque/primaire-teinte-texte` on `marque/primaire-teinte` | 4.5 | 9.38 | 9.36 |
-| Drop strips, « Conversion », primary button | `marque/sur-primaire` on `marque/primaire` | 4.5 | 10.20 | 8.12 |
-| « Changer », « Ouvrir la fiche », links | `marque/primaire` on `surface/surface` | 4.5 | 10.20 | 7.40 |
-| « Ouvrir la fiche » in a section head | `marque/primaire` on `surface/fond` | 4.5 | 9.13 | 8.06 |
+| « Ouvrir la fiche » in a section head, « Changer », underline of the selected tab | `marque/primaire` on `surface/fond` | 4.5 | 9.13 | 8.06 |
 | « Ouvrir la fiche » in the notice | `marque/primaire` on `statut/attention-fond` | 4.5 | 8.54 | 6.64 |
-| « Changer » in the chosen contact | `marque/primaire` on `surface/fond` | 4.5 | 9.13 | 8.06 |
-| Notice, archived banner | `texte/principal` on `statut/attention-fond` | 4.5 | 13.96 | 12.18 |
 | Notice of a refused conversion | `texte/principal` on `statut/info-fond` | 4.5 | 13.83 | 12.44 |
-| Conflict banner of the reason dialog | `texte/principal` on `statut/erreur-fond` | 4.5 | 13.53 | 12.38 |
-| Field error, destructive item | `statut/erreur` on `surface/surface` | 4.5 | 6.25 | 7.35 |
-| Badge « Nouveau » | `liste/indigo` on `liste/indigo-fond` | 4.5 | 7.18 | 4.94 |
 | Badge « Contacté », « Ancien client » | `liste/ardoise` on `liste/ardoise-fond` | 4.5 | 4.83 | 5.32 |
-| Badge « Rendez-vous fixé » | `liste/pin` on `liste/pin-fond` | 4.5 | 5.01 | 7.07 |
 | Badge « Proposition envoyée », « Inactif » | `liste/ocre` on `liste/ocre-fond` | 4.5 | 4.99 | 6.27 |
 | Badge « Converti », « Actif » | `liste/sauge` on `liste/sauge-fond` | 4.5 | 5.04 | 6.43 |
 | Badge « Perdu » | `liste/taupe` on `liste/taupe-fond` | 4.5 | 4.91 | 5.43 |
@@ -191,19 +174,15 @@ Text needs 4.5, non-text needs 3. Computed from the values of the variables in t
 | Status dot « Proposition envoyée », column header | `liste/ocre` on `surface/fond` | 3 | 5.15 | 8.45 |
 | Status dot « Converti », column header | `liste/sauge` on `surface/fond` | 3 | 5.20 | 8.68 |
 | Status dot « Perdu », column header | `liste/taupe` on `surface/fond` | 3 | 5.25 | 6.97 |
-| Dashed border of a column, focus on a card, against the board | `marque/accent` on `surface/fond` | 3 | 5.27 | 8.39 |
-| Same border against the tinted body | `marque/accent` on `marque/primaire-teinte` | 3 | 4.22 | 6.79 |
-| Same border against the stronger tint | `marque/accent` on `marque/primaire-teinte-appuye` | 3 | 3.67 | 5.89 |
-| Focused card | `marque/accent` on `surface/surface` | 3 | 5.89 | 7.71 |
+| Dashed border of a column under the pointer, against its tint | `marque/accent` on `marque/primaire-teinte` | 3 | 4.22 | 6.79 |
+| Solid border of a converted column, against its stronger tint | `marque/accent` on `marque/primaire-teinte-appuye` | 3 | 3.67 | 5.89 |
 | Empty slot, dashed | `surface/bordure-controle` on `surface/separateur` | 3 | 3.13 | 3.80 |
-| Underline of the selected tab | `marque/primaire` on `surface/fond` | 3 | 9.13 | 8.06 |
-| Switch and field border | `surface/bordure-controle` on `surface/surface` | 3 | 3.89 | 4.26 |
-| Warning icon of the billing profile | `statut/attention` on `surface/surface` | 3 | 5.57 | 8.21 |
-| Warning icon of the notice | `statut/attention` on `statut/attention-fond` | 3 | 4.66 | 7.38 |
 | Information icon of the notice | `statut/info` on `statut/info-fond` | 3 | 5.58 | 7.12 |
 
-The pairs already in the #58 table are not repeated when nothing changes. A disabled control and a waiting card are
-exempt (1.4.3). The cards of a forbidden column (60 %) are inactive during the drag; its strip keeps full opacity.
+Only the pairs that the #58 table does not have. The others (text, fields, primary button, errors, archived banner, focus
+ring) are in its [README](../../persons-and-companies-ui-lists-detail-pa/design/README.md#contrast-wcag-22-aa).
+A disabled control and a waiting card are exempt (1.4.3). The cards of a forbidden column (60 %) are inactive during the
+drag; its strip keeps full opacity.
 
 ## Files (PNG @2x)
 
