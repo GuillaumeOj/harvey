@@ -468,6 +468,17 @@ describe("the drag", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/clients/ana"));
   });
 
+  it("leaves the next click alone when the release after Échap never arrives", async () => {
+    const { router } = await open();
+    layOut();
+    pickUp("bob");
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerDown(link("ana"), { button: 0 });
+    fireEvent.pointerUp(link("ana"));
+    fireEvent.click(link("ana"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/clients/ana"));
+  });
+
   it("ignores the other buttons, ⌃-click and the browser's own drag of a link", async () => {
     await open();
     layOut();
