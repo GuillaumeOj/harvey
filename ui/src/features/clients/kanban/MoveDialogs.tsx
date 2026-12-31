@@ -1,7 +1,7 @@
 /** What a move asks before it is done: the reason of a loss, or the billing profile of a refused conversion. */
 import { BillingDialog } from "../dialogs/BillingDialog";
 import { LostDialog } from "../dialogs/LostDialog";
-import type { MoveOutcome } from "../move";
+import { cardOfRow, type MoveOutcome } from "../move";
 import { useClient } from "../queries";
 import type { Question } from "./useBoardMoves";
 
@@ -17,7 +17,7 @@ export function MoveDialog({ question, onAnswer }: DialogProps) {
   if (question.kind === "billing") return <Billing question={question} onAnswer={onAnswer} />;
   return (
     <LostDialog
-      card={question.card}
+      card={cardOfRow(question.row)}
       name={question.row.display_name}
       status={question.status}
       onClose={(outcome) => onAnswer(question, outcome)}

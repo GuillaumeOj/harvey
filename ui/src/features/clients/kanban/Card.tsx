@@ -1,16 +1,16 @@
 /** A prospect on the board (clients-ux.md §3.2). */
 import { Link } from "@tanstack/react-router";
 import { EllipsisIcon, LoaderCircle, UserCheckIcon } from "lucide-react";
-import { type KeyboardEvent, memo, type PointerEvent, type ReactNode, type Ref } from "react";
+import { type KeyboardEvent, memo, type PointerEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { StatusBadge } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import { ICON, ICON_14, SMALL_ICON_BUTTON } from "@/lib/controlClasses";
 import { asLocalDate, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { BoardCard } from "../board";
 import { KIND } from "../kind";
 import type { ClientRow } from "../queries";
 import { Clamped } from "./Clamped";
+import type { DropKind } from "./Column";
 
 const BOX = "corps flex flex-col gap-1 rounded-(--rayon-petit) border bg-card p-2 text-muted-foreground";
 
@@ -47,7 +47,7 @@ function CardContent({ row, corner, badge }: { row: ClientRow; corner: ReactNode
         <span className="min-w-0 flex-1">
           <Clamped text={row.display_name} className="corps-fort text-foreground" />
         </span>
-        {corner}
+        <span className="flex size-5 shrink-0 items-center justify-center">{corner}</span>
       </span>
       {row.expected_area && <span className="truncate">{row.expected_area.label}</span>}
       {date && <span className="truncate tabular-nums">{date}</span>}
@@ -62,8 +62,6 @@ function CardContent({ row, corner, badge }: { row: ClientRow; corner: ReactNode
   );
 }
 
-const CORNER = "flex size-5 shrink-0 items-center justify-center";
-
 export interface CardActions {
   onPointerDown: (row: ClientRow, column: string, event: PointerEvent<HTMLElement>) => void;
   onKeyDown: (row: ClientRow, event: KeyboardEvent<HTMLElement>) => void;
@@ -72,19 +70,23 @@ export interface CardActions {
 }
 
 export const Card = memo(function Card({
-  card: { row, pending },
+  row,
+  pending,
   column,
   tabStop,
   held,
   actions,
 }: {
-  card: BoardCard;
+  row: ClientRow;
+  /** A move of this card waits for the server: it is locked. */
+  pending: boolean;
   column: string;
   /** The one card in the Tab order. */
   tabStop: boolean;
   /** It is under the pointer: only its place shows. */
   held: boolean;
-  actions: CardActions;
+  /** The same object all along: only the cards that change are drawn again. */
+  actions: RefObject<CardActions>;
 }) {
   const name = row.display_name;
   const tabIndex = tabStop ? 0 : -1;
@@ -98,13 +100,13 @@ export const Card = memo(function Card({
         // The browser's own drag of a link would take the pointer.
         draggable={false}
         onDragStart={(event) => event.preventDefault()}
-        onPointerDown={(event) => !pending && actions.onPointerDown(row, column, event)}
-        onKeyDown={(event) => actions.onKeyDown(row, event)}
+        onPointerDown={(event) => !pending && actions.current.onPointerDown(row, column, event)}
+        onKeyDown={(event) => actions.current.onKeyDown(row, event)}
         onContextMenu={(event) => {
           event.preventDefault();
-          if (!pending) actions.onMenu(row, event.currentTarget);
+          if (!pending) actions.current.onMenu(row, event.currentTarget);
         }}
-        onFocus={() => actions.onFocus(row.id)}
+        onFocus={() => actions.current.onFocus(row.id)}
         className={cn(
           BOX,
           "select-none border-border outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid group-hover:border-surface-bordure-controle",
@@ -115,11 +117,9 @@ export const Card = memo(function Card({
         <CardContent
           row={row}
           corner={
-            <span className={CORNER}>
-              {pending && (
-                <LoaderCircle className={cn(ICON, "animate-spin motion-reduce:animate-none")} aria-hidden="true" />
-              )}
-            </span>
+            pending && (
+              <LoaderCircle className={cn(ICON, "animate-spin motion-reduce:animate-none")} aria-hidden="true" />
+            )
           }
         />
       </Link>
@@ -130,8 +130,8 @@ export const Card = memo(function Card({
           aria-label={t("clients.card.move", { name })}
           aria-haspopup="menu"
           className={cn(SMALL_ICON_BUTTON, "absolute top-2 right-2 mt-px mr-px rounded-(--rayon-petit)")}
-          onFocus={() => actions.onFocus(row.id)}
-          onClick={(event) => actions.onMenu(row, event.currentTarget)}
+          onFocus={() => actions.current.onFocus(row.id)}
+          onClick={(event) => actions.current.onMenu(row, event.currentTarget)}
         >
           <EllipsisIcon className={ICON} aria-hidden="true" />
         </button>
@@ -159,14 +159,14 @@ export function LiftedCard({
   row: ClientRow;
   rect: { left: number; top: number; width: number };
   /** The kind of column under the pointer. */
-  over: { converts: boolean; forbidden: boolean };
+  over: DropKind | undefined;
   returning: boolean;
 }) {
   return (
     <div
       aria-hidden="true"
       data-lifted-card
-      className={cn("fixed inset-0 z-50 select-none", over.forbidden ? "cursor-not-allowed" : "cursor-grabbing")}
+      className={cn("fixed inset-0 z-50 select-none", over === "forbidden" ? "cursor-not-allowed" : "cursor-grabbing")}
     >
       <div
         ref={ref}
@@ -175,13 +175,9 @@ export function LiftedCard({
       >
         <CardContent
           row={row}
-          corner={
-            <span className={CORNER}>
-              <EllipsisIcon className={ICON} />
-            </span>
-          }
+          corner={<EllipsisIcon className={ICON} />}
           badge={
-            over.converts && (
+            over === "converted" && (
               <span className="etiquette inline-flex h-5 items-center gap-1 self-start rounded-full bg-primary px-2 text-primary-foreground">
                 <UserCheckIcon className={ICON_14} strokeWidth={1.5} />
                 {t("clients.drop.convert_badge")}

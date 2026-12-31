@@ -6,8 +6,7 @@ import { ListFrame, SEARCH_DEBOUNCE_MS } from "@/components/ui-kit/data-table/Li
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import type { ContactListProps, ListBodyParts } from "../../contacts/lists/ContactList";
-import { boardColumns, cardAfterKey, cardIn, columnKey } from "../board";
-import { cardOfRow } from "../move";
+import { boardColumns, cardAfterKey, columnKey, hasCard } from "../board";
 import type { ClientRow } from "../queries";
 import { type CardActions, LiftedCard } from "./Card";
 import { COLUMN_BODY, COLUMN_HEADER, COLUMN_WIDTH, Column, dropKind } from "./Column";
@@ -18,7 +17,7 @@ import { useBoardMoves } from "./useBoardMoves";
 import { useCardDrag } from "./useCardDrag";
 import { useCardFocus } from "./useCardFocus";
 
-export type ProspectBoardProps = Omit<
+type ProspectBoardProps = Omit<
   ContactListProps<ClientRow>,
   "entity" | "columns" | "actions" | "body" | "tableKey" | "filters"
 > &
@@ -58,18 +57,18 @@ export function ProspectBoard({
   const columns = useMemo(() => boardColumns(statuses, rows, moves.pending), [statuses, rows, moves.pending]);
   const ready = status === "ready";
   const focus = useCardFocus(boardRef, columns, ready, menu !== null || moves.question !== null);
-  const active = useMemo(() => columns.flatMap((column) => column.status ?? []), [columns]);
+  const active = columns.flatMap((column) => column.status ?? []);
 
   const { drag, lifted, abort, onPointerDown } = useCardDrag({
     boardRef,
-    onDrop: (row, card, key) => void moves.move(row, card, active.find((value) => value.id === key) ?? null),
+    onDrop: (row, key) => void moves.move(row, active.find((value) => value.id === key) ?? null),
     onCancel: (row) => {
       moves.cancelled();
       focus.focusCard(row.id);
     },
   });
   // The card held, or the one of the menu, left the board: archived or converted elsewhere, or searched away.
-  const gone = (id: string | undefined) => id !== undefined && (!ready || !cardIn(columns, id));
+  const gone = (id: string | undefined) => id !== undefined && (!ready || !hasCard(columns, id));
   const dragGone = gone(drag?.row.id);
   const menuGone = gone(menu?.row.id);
   useEffect(() => {
@@ -79,7 +78,7 @@ export function ProspectBoard({
 
   const onMenu = (row: ClientRow, opener: HTMLElement) => {
     const button = opener.closest(`[${CARD}]`)?.querySelector("button") ?? opener;
-    setMenu({ row, card: cardOfRow(row), anchor: button.getBoundingClientRect(), opener });
+    setMenu({ row, anchor: button.getBoundingClientRect(), opener });
   };
   const onKeyDown = (row: ClientRow, event: KeyboardEvent<HTMLElement>) => {
     const { key, shiftKey, metaKey, ctrlKey, altKey } = event;
@@ -95,16 +94,9 @@ export function ProspectBoard({
     const next = cardAfterKey(columns, row.id, key);
     if (next !== null) focus.focusCard(next);
   };
-  const latest = { onPointerDown, onKeyDown, onFocus: focus.onCardFocus, onMenu };
-  const latestRef = useRef<CardActions>(latest);
-  latestRef.current = latest;
-  /** The same object all along, so that only the cards that change are drawn again. */
-  const [actions] = useState<CardActions>(() => ({
-    onPointerDown: (...args) => latestRef.current.onPointerDown(...args),
-    onKeyDown: (...args) => latestRef.current.onKeyDown(...args),
-    onFocus: (...args) => latestRef.current.onFocus(...args),
-    onMenu: (...args) => latestRef.current.onMenu(...args),
-  }));
+  const latest: CardActions = { onPointerDown, onKeyDown, onFocus: focus.onCardFocus, onMenu };
+  const actions = useRef(latest);
+  actions.current = latest;
 
   const helpId = useId();
   const over = drag && drag.over !== drag.from ? drag.over : null;
@@ -168,21 +160,13 @@ export function ProspectBoard({
       >
         {bodyOf}
       </ListFrame>
-      {drag && (
-        <LiftedCard
-          ref={lifted}
-          row={drag.row}
-          rect={drag.rect}
-          over={{ converts: overKind === "converted", forbidden: overKind === "forbidden" }}
-          returning={drag.returning}
-        />
-      )}
+      {drag && <LiftedCard ref={lifted} row={drag.row} rect={drag.rect} over={overKind} returning={drag.returning} />}
       <DropdownMenu open={menu !== null && !menuGone} onOpenChange={(open) => !open && setMenu(null)}>
         {menu && !menuGone && (
           <MoveMenu
             of={menu}
             statuses={active}
-            onMove={(target) => void moves.move(menu.row, menu.card, target)}
+            onMove={(target) => void moves.move(menu.row, target)}
             onOpenRecord={() => openRecord(menu.row.id)}
           />
         )}

@@ -52,9 +52,10 @@ export const columnKey = ({ status }: BoardColumn): string => status?.id ?? OTHE
 
 /** What a card can be moved to in the column of `status`; `null` where nothing can be dropped. */
 export function targetOf(status: RefValue_Serialize | null): MoveTarget | null {
-  const semantic = status?.semantic;
+  if (!status) return null;
+  const { id, semantic } = status;
   if (semantic !== "open" && semantic !== "lost" && semantic !== "converted") return null;
-  return { id: status?.id as string, semantic };
+  return { id, semantic };
 }
 
 const placeOf = (columns: readonly BoardColumn[], id: string) => {
@@ -65,10 +66,7 @@ const placeOf = (columns: readonly BoardColumn[], id: string) => {
   return null;
 };
 
-export const cardIn = (columns: readonly BoardColumn[], id: string): BoardCard | null => {
-  const place = placeOf(columns, id);
-  return place && (columns[place.column]?.cards[place.rank] ?? null);
-};
+export const hasCard = (columns: readonly BoardColumn[], id: string): boolean => placeOf(columns, id) !== null;
 
 /** The nearest column with cards on one side of `from`, or on the closer of the two (`from` included). */
 function nearestCards(columns: readonly BoardColumn[], from: number, side?: -1 | 1): readonly BoardCard[] {
@@ -110,6 +108,6 @@ export function neighbourOf(before: readonly BoardColumn[], now: readonly BoardC
   const place = placeOf(before, id);
   const cards = (place && before[place.column]?.cards) || [];
   const rank = place?.rank ?? 0;
-  const near = [...cards.slice(rank + 1), ...cards.slice(0, rank).reverse()].find((card) => cardIn(now, card.row.id));
+  const near = [...cards.slice(rank + 1), ...cards.slice(0, rank).reverse()].find((card) => hasCard(now, card.row.id));
   return (near ?? nearestCards(now, place?.column ?? 0)[0])?.row.id ?? null;
 }

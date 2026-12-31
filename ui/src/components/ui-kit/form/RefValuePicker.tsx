@@ -2,8 +2,7 @@ import { useEffect } from "react";
 import { type FieldValues, useController, useFormContext } from "react-hook-form";
 import type { RefColor, RefValue } from "@/bindings";
 import { t } from "@/i18n";
-import { cn } from "@/lib/utils";
-import { LIST_PALETTE } from "../listPalette";
+import { StatusDot } from "../StatusDot";
 import { Field, type FieldBase } from "./Field";
 import { ListSelect } from "./SelectField";
 
@@ -11,7 +10,7 @@ import { ListSelect } from "./SelectField";
 function Chip({ color, label, inactive }: { color: RefColor; label: string; inactive: boolean }) {
   return (
     <>
-      <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", LIST_PALETTE[color].dot)} />
+      <StatusDot color={color} />
       <span className="truncate">{label}</span>
       {inactive && (
         <>
