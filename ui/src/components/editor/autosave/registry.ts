@@ -19,6 +19,9 @@ const entries = new Map<string, Entry>();
 const confirmed = new Map<string, Confirmed>();
 const MAX_CONFIRMED = 50;
 
+/** A restore is running (#66): no session of this window saves, those opened meanwhile included. */
+let held = false;
+
 /**
  * The session of `recordKey`: the live one when there is one (its state is the freshest; the new editor starts from its
  * working document), else a new one. A new one starts from the page's snapshot, unless that snapshot is older than
@@ -39,8 +42,8 @@ export function acquireSession(
   const known = confirmed.get(recordKey);
   const session =
     known !== undefined && baseUpdatedAt < known.updatedAt
-      ? new AutosaveSession(recordKey, known.document, known.updatedAt, options)
-      : new AutosaveSession(recordKey, value, baseUpdatedAt, options);
+      ? new AutosaveSession(recordKey, known.document, known.updatedAt, options, held)
+      : new AutosaveSession(recordKey, value, baseUpdatedAt, options, held);
   register(session);
   return session;
 }
@@ -54,6 +57,8 @@ function register(session: AutosaveSession): Entry {
 
 /** An editor shows `session`. Returns the detach, which flushes and lets the session go once it is idle. */
 export function attachSession(session: AutosaveSession): () => void {
+  // Registered again, a dead session would be given to the next editor of the record.
+  if (session.isDiscarded) return () => {};
   const current = entries.get(session.recordKey);
   // Forgotten meanwhile (StrictMode's unmount / remount, idle in between): register it again.
   const entry = current?.session === session ? current : register(session);
@@ -117,6 +122,26 @@ export async function flushAll(): Promise<void> {
   await Promise.all([...[...entries.values()].map((entry) => entry.session), ...flushables].map((s) => s.flush()));
 }
 
+/**
+ * Holds every autosave of this window while a restore runs, or lets them go: they then send the text they kept (#66
+ * spec decision 24).
+ */
+export function holdAutosaves(on: boolean): void {
+  held = on;
+  for (const { session } of [...entries.values()]) session.setHeld(on);
+}
+
+/**
+ * The database was replaced: drops every pending text without saving it, and what the old database had confirmed (a
+ * remount would start from it). Editors still on screen keep a dead session until they unmount.
+ */
+export function discardAutosaves(): void {
+  const sessions = [...entries.values()].map((entry) => entry.session);
+  entries.clear();
+  for (const session of sessions) session.discard();
+  confirmed.clear();
+}
+
 /** For tests: how many sessions the registry holds. */
 export function sessionCount(): number {
   return entries.size;
@@ -127,6 +152,7 @@ export function resetRegistry(): void {
   entries.clear();
   confirmed.clear();
   flushables.clear();
+  held = false;
 }
 
 /** `events.quitRequested`'s shape (a typed tauri-specta event). */

@@ -14,6 +14,13 @@ export interface ToastItem {
   message: string;
   durationMs: number;
   onUndo?: () => void | Promise<void>;
+  /** A text button under the message, for a toast that leads somewhere (« Voir les détails »). */
+  action?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  onAction: () => void;
 }
 
 export const MAX_TOASTS = 3;
@@ -157,9 +164,14 @@ function dismiss(id: string): void {
 
 export const toast = {
   success: (message: string): string => add("success", message),
-  error: (message: string): string => add("error", message),
+  error: (message: string, options: { action?: ToastAction } = {}): string => add("error", message, options),
   info: (message: string): string => add("info", message),
   dismiss,
+  /** Drops every toast, the waiting ones included: after a restore, an « Annuler » would act on other data. */
+  clear: (): void => {
+    queue = [];
+    publish([]);
+  },
 };
 
 /** The text of a failed undo: the generic line, then the `AppError`'s message on the next line when there is one. */
@@ -180,6 +192,14 @@ export function toastUndo(opts: {
     onUndo: opts.onUndo,
     ...(opts.undoneMessage !== undefined && { undoneMessage: opts.undoneMessage }),
   });
+}
+
+/** One activation of a toast's action: the toast closes, then the action runs, once. */
+export function runAction(id: string): void {
+  const action = entries.find((e) => e.id === id)?.action;
+  if (!action) return;
+  dismiss(id);
+  action.onAction();
 }
 
 /**

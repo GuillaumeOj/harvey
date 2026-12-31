@@ -66,7 +66,8 @@ export function openQuickCreate(id: string, opener?: HTMLElement): void {
 /** The element the host's open modal gives focus back to on close; `undefined` outside the host. */
 export const QuickCreateReturnTo = createContext<HTMLElement | null | undefined>(undefined);
 
-function close(): void {
+/** Closes the open modal, if any, with what was typed in it. */
+export function closeQuickCreate(): void {
   update({ openId: null });
 }
 
@@ -77,7 +78,7 @@ export function QuickCreateHost() {
   // Keyed by id: each opening starts from a fresh modal (and form).
   return entry ? (
     <QuickCreateReturnTo.Provider key={entry.id} value={returnTo}>
-      {entry.render(close)}
+      {entry.render(closeQuickCreate)}
     </QuickCreateReturnTo.Provider>
   ) : null;
 }
