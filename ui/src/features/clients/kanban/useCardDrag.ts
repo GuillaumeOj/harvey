@@ -180,6 +180,11 @@ export function useCardDrag(options: CardDragOptions) {
       onCancel: () => {
         // The button is still down.
         window.addEventListener("pointerup", swallowClick, { once: true });
+        // A release the window never saw must not eat the next click.
+        window.addEventListener("pointerdown", () => window.removeEventListener("pointerup", swallowClick), {
+          capture: true,
+          once: true,
+        });
         cancel();
       },
     });
