@@ -18,7 +18,11 @@ const DIVIDER_PREFIX = "--- ";
 const GROUPS: readonly { name?: string; screen?: true; pages: readonly string[] }[] = [
   { pages: ["Read me"] },
   { name: "Foundations", pages: ["Brand guide", "App icon", "Components", "UI kit"] },
-  { name: "Main window", screen: true, pages: ["App shell", "Dashboard", "People", "Companies", "Links"] },
+  {
+    name: "Main window",
+    screen: true,
+    pages: ["App shell", "Dashboard", "Clients", "Prospects", "People", "Companies", "Links"],
+  },
   {
     name: "Editor",
     screen: true,
@@ -69,6 +73,7 @@ const SECTIONS: Readonly<Record<string, readonly string[]>> = {
   Editor: ["Editor /", "Chip /"],
   Onboarding: ["Onboarding /"],
   "Records and combobox": ["Record /", "Combobox"],
+  "Clients and prospects": ["Client /"],
 };
 
 export interface Layer {
