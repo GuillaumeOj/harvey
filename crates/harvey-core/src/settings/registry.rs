@@ -375,6 +375,19 @@ pub struct TableSort {
     pub direction: SortDirection,
 }
 
+/// How the prospects page shows its records.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum ProspectsView {
+    /// A sortable table.
+    #[default]
+    Table,
+    /// A kanban, one column per status.
+    Board,
+}
+
 /// The most list views `ui.table_sorts` holds.
 const MAX_TABLE_SORTS: usize = 200;
 
@@ -468,6 +481,10 @@ settings! {
         /// Sort of each list view, by view id (device-local, FR-142).
         UI_TABLE_SORTS / ui_table_sorts: BTreeMap<String, TableSort> = "ui.table_sorts" {
             scope: Device, default: BTreeMap::new(), validate: validate_table_sorts,
+        },
+        /// The view the prospects page opens with (device-local, #59).
+        UI_PROSPECTS_VIEW / ui_prospects_view: ProspectsView = "ui.prospects_view" {
+            scope: Device, default: ProspectsView::Table,
         },
         /// The person form shows birth date, birth place and nationality (#58). The backend stores and returns them
         /// either way.

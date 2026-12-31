@@ -712,6 +712,7 @@ fn the_production_registry_is_sound() {
             "ui.sidebar_collapsed",
             "ui.settings_section",
             "ui.table_sorts",
+            "ui.prospects_view",
             "contacts.person_identity_fields_enabled",
             "backup.interval_hours",
             "backup.retention.all_hours",
@@ -735,6 +736,20 @@ fn the_production_registry_is_sound() {
     assert_eq!(UI_SIDEBAR_COLLAPSED.scope, Scope::Device);
     assert_eq!(UI_SIDEBAR_COLLAPSED.exposure, Exposure::Ui);
     assert_eq!(values.ui_table_sorts, Some(BTreeMap::new()));
+
+    assert_eq!(values.ui_prospects_view, Some(ProspectsView::Table));
+    assert_eq!(UI_PROSPECTS_VIEW.scope, Scope::Device);
+    assert_eq!(UI_PROSPECTS_VIEW.exposure, Exposure::Ui);
+    for (view, text) in [
+        (ProspectsView::Table, "table"),
+        (ProspectsView::Board, "board"),
+    ] {
+        assert_eq!(serde_json::to_value(view).unwrap(), text);
+        assert_eq!(
+            serde_json::from_value::<ProspectsView>(json!(text)).unwrap(),
+            view
+        );
+    }
 
     assert_eq!(values.ui_settings_section, Some(SettingsSection::General));
     assert_eq!(UI_SETTINGS_SECTION.scope, Scope::Device);
@@ -772,7 +787,7 @@ fn the_production_registry_is_sound() {
     );
     assert_eq!(
         format!("{REGISTRY:?}"),
-        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "contacts.person_identity_fields_enabled", "backup.interval_hours", "backup.retention.all_hours", "backup.retention.daily_days", "backup.retention.monthly_months", "ui.window_state", "ui.settings_window_state", "backup.key_ref", "backup.recovery_key_saved_at", "backup.folder", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at", "startup.login_item_defaulted"]"#
+        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "ui.prospects_view", "contacts.person_identity_fields_enabled", "backup.interval_hours", "backup.retention.all_hours", "backup.retention.daily_days", "backup.retention.monthly_months", "ui.window_state", "ui.settings_window_state", "backup.key_ref", "backup.recovery_key_saved_at", "backup.folder", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at", "startup.login_item_defaulted"]"#
     );
     for key in [
         ONBOARDING_STEPS.key,

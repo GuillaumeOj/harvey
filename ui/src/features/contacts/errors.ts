@@ -17,7 +17,7 @@ export class ChangedElsewhere extends IpcError {
 }
 
 /** The server refused the version sent: nothing was written. */
-const isStale = (error: unknown): boolean => {
+export const isStale = (error: unknown): boolean => {
   const appError = appErrorOf(error);
   return appError?.kind === "conflict" && appError.key === "conflict.stale";
 };

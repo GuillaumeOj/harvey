@@ -4,18 +4,32 @@ use std::sync::Arc;
 
 use harvey_db::time::fixtures::MIDNIGHT_CROSSINGS;
 use harvey_db::{DataDir, LATEST_SCHEMA_VERSION, MIGRATIONS};
+use serde_json::json;
 use sqlx::SqliteConnection;
 use tempfile::TempDir;
 
 use super::service::{kind, run_section};
 use super::*;
+use crate::contacts::ContactService;
 use crate::migrate::testing::migrated_to;
-use crate::{Actor, CoreError, Ctx, FakeClock, LocalDate, UtcInstant};
+use crate::reference::{RefColor, RefList, RefPatch, RefSemantic, RefTag, ReferenceService};
+use crate::{Actor, CoreError, Ctx, FakeClock, Id, LocalDate, UtcInstant};
 
 const T0: UtcInstant = UtcInstant::from_millisecond_unchecked(1_780_000_000_000);
 
-/// A repository whose `welcome` returns a canned result and ignores the connection.
-struct Fake(Result<Option<Welcome>, CoreError>);
+/// A repository whose sections return canned results and ignore the connection.
+struct Fake {
+    welcome: Result<Option<Welcome>, CoreError>,
+    prospects: Result<ProspectsByStatus, CoreError>,
+}
+
+/// `welcome` as given, no prospect.
+fn fake_welcome(welcome: Result<Option<Welcome>, CoreError>) -> Fake {
+    Fake {
+        welcome,
+        prospects: Ok(ProspectsByStatus::default()),
+    }
+}
 
 impl DashboardRepo for Fake {
     fn welcome<'c>(
@@ -23,7 +37,15 @@ impl DashboardRepo for Fake {
         _conn: &'c mut SqliteConnection,
         _query: DashboardQuery,
     ) -> impl Future<Output = Result<Option<Welcome>, CoreError>> + Send + 'c {
-        std::future::ready(self.0.clone())
+        std::future::ready(self.welcome.clone())
+    }
+
+    fn prospects_by_status<'c>(
+        &'c self,
+        _conn: &'c mut SqliteConnection,
+        _query: DashboardQuery,
+    ) -> impl Future<Output = Result<ProspectsByStatus, CoreError>> + Send + 'c {
+        std::future::ready(self.prospects.clone())
     }
 }
 
@@ -57,18 +79,19 @@ fn day(text: &str) -> LocalDate {
 async fn welcome_on_and_off() {
     let env = env().await;
     let today = day("2026-06-01");
-    let on = DashboardService::with_repo(env.ctx.clone(), Fake(Ok(Some(Welcome {}))));
+    let on = DashboardService::with_repo(env.ctx.clone(), fake_welcome(Ok(Some(Welcome {}))));
     assert_eq!(
         on.get(today).await.unwrap(),
         Dashboard {
             today,
             cards: DashboardCards {
-                welcome: Some(Welcome {})
+                welcome: Some(Welcome {}),
+                prospects_by_status: Some(ProspectsByStatus::default()),
             },
             failed: vec![],
         }
     );
-    let off = DashboardService::with_repo(env.ctx.clone(), Fake(Ok(None)));
+    let off = DashboardService::with_repo(env.ctx.clone(), fake_welcome(Ok(None)));
     let dashboard = off.get(today).await.unwrap();
     assert_eq!(dashboard.cards.welcome, None);
     assert!(dashboard.failed.is_empty());
@@ -77,7 +100,7 @@ async fn welcome_on_and_off() {
 #[tokio::test]
 async fn a_failing_section_is_listed_and_empty() {
     let env = env().await;
-    let svc = DashboardService::with_repo(env.ctx.clone(), Fake(Err(CoreError::Internal)));
+    let svc = DashboardService::with_repo(env.ctx.clone(), fake_welcome(Err(CoreError::Internal)));
     let dashboard = svc.get(day("2026-06-01")).await.unwrap();
     assert_eq!(dashboard.cards.welcome, None);
     assert_eq!(dashboard.failed, vec![DashboardSection::Welcome]);
@@ -87,7 +110,7 @@ async fn a_failing_section_is_listed_and_empty() {
 async fn a_fatal_error_fails_the_call() {
     let env = env().await;
     for error in [CoreError::Maintenance, CoreError::SchemaMismatch] {
-        let svc = DashboardService::with_repo(env.ctx.clone(), Fake(Err(error)));
+        let svc = DashboardService::with_repo(env.ctx.clone(), fake_welcome(Err(error)));
         assert_eq!(svc.get(day("2026-06-01")).await.unwrap_err(), error);
     }
 }
@@ -95,7 +118,7 @@ async fn a_fatal_error_fails_the_call() {
 #[tokio::test]
 async fn a_storage_error_fails_the_call() {
     let env = env().await;
-    let svc = DashboardService::with_repo(env.ctx.clone(), Fake(Err(CoreError::Storage)));
+    let svc = DashboardService::with_repo(env.ctx.clone(), fake_welcome(Err(CoreError::Storage)));
     assert_eq!(
         svc.get(day("2026-06-01")).await.unwrap_err(),
         CoreError::Storage
@@ -140,6 +163,138 @@ async fn exec(ctx: &Ctx, sql: &'static str) {
     })
     .await
     .unwrap();
+}
+
+fn a_count() -> ProspectsByStatus {
+    ProspectsByStatus {
+        statuses: vec![ProspectStatusCount {
+            status: RefTag {
+                id: Id::new(),
+                label: "Nouveau".into(),
+                color: RefColor::Pin,
+                semantic: Some(RefSemantic::Open),
+                active: true,
+            },
+            count: 3,
+        }],
+    }
+}
+
+#[tokio::test]
+async fn a_failing_section_leaves_the_other_one() {
+    let env = env().await;
+    let get = async |repo: Fake| {
+        let svc = DashboardService::with_repo(env.ctx.clone(), repo);
+        svc.get(day("2026-06-01")).await
+    };
+    let dashboard = get(Fake {
+        welcome: Ok(Some(Welcome {})),
+        prospects: Err(CoreError::Internal),
+    })
+    .await
+    .unwrap();
+    assert_eq!(dashboard.cards.welcome, Some(Welcome {}));
+    assert_eq!(dashboard.cards.prospects_by_status, None);
+    assert_eq!(dashboard.failed, [DashboardSection::ProspectsByStatus]);
+
+    let count = a_count();
+    let dashboard = get(Fake {
+        welcome: Err(CoreError::Internal),
+        prospects: Ok(count.clone()),
+    })
+    .await
+    .unwrap();
+    assert_eq!(dashboard.cards.prospects_by_status, Some(count));
+    assert_eq!(dashboard.failed, [DashboardSection::Welcome]);
+
+    for error in [
+        CoreError::Storage,
+        CoreError::Maintenance,
+        CoreError::SchemaMismatch,
+    ] {
+        let repo = Fake {
+            welcome: Ok(None),
+            prospects: Err(error),
+        };
+        assert_eq!(get(repo).await, Err(error));
+    }
+}
+
+#[test]
+fn prospects_by_status_serialises_without_a_name_in_debug() {
+    let count = a_count();
+    let id = count.statuses[0].status.id;
+    assert_eq!(
+        serde_json::to_value(&count).unwrap(),
+        json!({ "statuses": [{
+            "status": { "id": id, "label": "Nouveau", "color": "pin", "semantic": "open", "active": true },
+            "count": 3,
+        }] })
+    );
+    assert!(!format!("{count:?}").contains("Nouveau"));
+    for section in [
+        DashboardSection::Welcome,
+        DashboardSection::ProspectsByStatus,
+    ] {
+        assert_eq!(serde_json::to_value(section).unwrap(), section.as_str());
+    }
+}
+
+#[tokio::test]
+async fn the_sql_repository_counts_live_open_prospects_only() {
+    let env = env().await;
+    let refs = ReferenceService::new(env.ctx.clone());
+    refs.seed_defaults_if_empty().await.unwrap();
+    let contacts = ContactService::new(env.ctx.clone());
+    let values = refs.list(RefList::ProspectStatus).await.unwrap();
+    let status = |label: &str| values.iter().find(|v| v.label == label).unwrap().id;
+    let svc = DashboardService::new(env.ctx.clone());
+    let counts = async || {
+        let dashboard = svc.get(day("2026-06-01")).await.unwrap();
+        assert!(dashboard.failed.is_empty());
+        let statuses = dashboard.cards.prospects_by_status.unwrap().statuses;
+        let rows = statuses.into_iter();
+        rows.map(|s| (s.status.label, s.status.active, s.count))
+            .collect::<Vec<_>>()
+    };
+    let add = async |label: &str| {
+        let input = json!({
+            "new_person": { "last_name": "Dupont" }, "stage": "prospect", "prospect_status_id": status(label),
+            "lost_reason": "Trop cher",
+        });
+        let input = serde_json::from_value(input).unwrap();
+        contacts.client_create(input).await.unwrap()
+    };
+    assert_eq!(counts().await, [], "a section all the same");
+
+    // The later status first: the order is the one of the list.
+    add("Contacté").await;
+    add("Nouveau").await;
+    add("Nouveau").await;
+    let archived = add("Nouveau").await;
+    contacts.client_archive(archived.id).await.unwrap();
+    add("Perdu").await;
+    let converted = add("Contacté").await;
+    contacts
+        .prospect_convert(converted.id, None, None)
+        .await
+        .unwrap();
+
+    let want = |active| {
+        [
+            ("Nouveau".to_owned(), active, 2),
+            ("Contacté".to_owned(), true, 1),
+        ]
+    };
+    assert_eq!(counts().await, want(true));
+
+    let patch = RefPatch {
+        is_default: Some(true),
+        ..RefPatch::default()
+    };
+    refs.update(status("Contacté"), &patch).await.unwrap();
+    refs.deactivate(status("Nouveau"), false).await.unwrap();
+    assert_eq!(counts().await, want(false), "deactivated, still counted");
 }
 
 #[tokio::test]
@@ -217,12 +372,13 @@ fn payload_serialises_as_documented() {
         today: day("2026-06-01"),
         cards: DashboardCards {
             welcome: Some(Welcome {}),
+            prospects_by_status: None,
         },
         failed: vec![DashboardSection::Welcome],
     };
     assert_eq!(
         serde_json::to_value(&dashboard).unwrap(),
-        serde_json::json!({"today": "2026-06-01", "cards": {"welcome": {}}, "failed": ["welcome"]})
+        serde_json::json!({"today": "2026-06-01", "cards": {"welcome": {}, "prospects_by_status": null}, "failed": ["welcome"]})
     );
     let empty: DashboardCards = serde_json::from_str("{}").unwrap();
     assert_eq!(empty, DashboardCards::default());
