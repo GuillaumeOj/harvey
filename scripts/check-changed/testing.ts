@@ -50,5 +50,8 @@ export function repository(files: Record<string, string>): string {
   return root;
 }
 
+/** A command that runs `code` in Bun. */
+export const bunEval = (code: string): string[] => [process.execPath, "-e", code];
+
 export const modified = (...paths: string[]): ChangedFile[] => paths.map((path) => ({ path, status: "modified" }));
 export const deleted = (...paths: string[]): ChangedFile[] => paths.map((path) => ({ path, status: "deleted" }));

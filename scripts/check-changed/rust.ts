@@ -279,8 +279,9 @@ function owningTests(crate: Crate, path: string, read: Read): Target[] {
   const helper = (path.slice(`${crate.dir}/tests/`.length).split("/")[0] as string).replace(/\.rs$/, "");
   // tests/bin/ holds the writer process of the concurrency harness.
   const owner = helper === "bin" ? "concurrency" : helper;
-  const declares = new RegExp(String.raw`^\s*${MOD}${owner};`, "m");
-  return crate.tests.filter((test) => test.name === owner || declares.test(read(test.path)));
+  // Only an identifier can be a module; `a(.json` must not reach the pattern.
+  const declares = /^\w+$/.test(owner) ? new RegExp(String.raw`^\s*${MOD}${owner};`, "m") : undefined;
+  return crate.tests.filter((test) => test.name === owner || declares?.test(read(test.path)));
 }
 
 /**

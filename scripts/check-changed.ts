@@ -33,6 +33,10 @@ function parseArgs(args: string[]): Options {
     else if (arg === "--base") {
       options.base = args[++i];
       if (!options.base) throw new UsageError(`--base needs a ref\n${USAGE}`);
+    } else if (arg === "--") {
+      // `npm run` habit: what follows is files.
+      options.files.push(...args.slice(i + 1));
+      break;
     } else if (arg.startsWith("-")) throw new UsageError(`unknown option: ${arg}\n${USAGE}`);
     else options.files.push(arg);
   }

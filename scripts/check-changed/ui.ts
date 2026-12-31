@@ -26,6 +26,9 @@ export const GUARDS = [
   "ui/src/lib/externalNavigation.test.ts",
 ];
 
+/** Files outside `scripts/` that a script test reads. */
+export const READ_BY_SCRIPT_TESTS = new Map([["lefthook.yml", "scripts/check-changed/lint.test.ts"]]);
+
 /** `import … from "x"` and `export … from "x"`; type-only statements load nothing. */
 const FROM = /^[ \t]*(?:import|export)(?![\w$])(?!\s+type\s+[\w${*])[^'";]*?\bfrom\s*["']([^"']+)["']/gm;
 const SPECIFIERS = [
@@ -149,10 +152,15 @@ function counted(label: string, count: number): string {
   return `${label} (${count} ${count === 1 ? "file" : "files"})`;
 }
 
-/** The `bun test` step of `scripts/**`: a script's test sits next to it, and `fixtures/x/` belongs to `x.test.ts`. */
+/**
+ * The `bun test` step: a script's test sits next to it, `fixtures/x/` belongs to `x.test.ts`, and some files elsewhere
+ * are read by a script test.
+ */
 function selectScripts(root: string, changed: ChangedFile[], leftToCi: string[]): Step[] {
   const selected: string[] = [];
   for (const { path, status } of changed) {
+    const reader = READ_BY_SCRIPT_TESTS.get(path);
+    if (reader && existsSync(join(root, reader))) selected.push(reader);
     if (!path.startsWith("scripts/")) continue;
     const fixture = /^(.*)\/fixtures\/([^/]+)\//.exec(path);
     let test: string;
@@ -164,7 +172,7 @@ function selectScripts(root: string, changed: ChangedFile[], leftToCi: string[])
     } else test = path.replace(TYPESCRIPT, ".test.ts");
 
     if (existsSync(join(root, test))) selected.push(test);
-    else leftToCi.push(`${path}: no test found`);
+    else if (status !== "deleted") leftToCi.push(`${path}: no test found`);
   }
   const tests = sorted(selected);
   if (tests.length === 0) return [];
@@ -189,7 +197,7 @@ function selectVitest(root: string, changed: ChangedFile[], leftToCi: string[]):
       continue;
     }
     const found = nearestTests(tests, importers, path);
-    if (found.length === 0) leftToCi.push(`${path}: no test found`);
+    if (found.length === 0 && status !== "deleted") leftToCi.push(`${path}: no test found`);
     for (const test of found) selected.add(test);
   }
   if (owned.some(({ path }) => path.startsWith("ui/src/"))) {

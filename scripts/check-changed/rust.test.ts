@@ -256,6 +256,11 @@ describe("files under tests/", () => {
     expect(plan(modified(core(path))).leftToCi).toEqual([]);
   });
 
+  test("a file name that is no module name does not break the plan", () => {
+    const path = core("tests/a(.json");
+    expect(plan(modified(path))).toEqual({ commands: [], leftToCi: [`${path}: no test found`] });
+  });
+
   test("a deleted target is not run, a deleted helper runs the targets that declare it", () => {
     expect(plan(deleted(core("tests/gone.rs")))).toEqual({ commands: [CLIPPY("harvey-core")], leftToCi: [] });
     expect(plan(deleted(core("tests/common/gone.rs"))).commands).toEqual([

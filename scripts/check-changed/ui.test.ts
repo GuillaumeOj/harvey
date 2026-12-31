@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ChangedFile, Selection } from "./types.ts";
-import { GUARDS as GUARD_PATHS, selectUi } from "./ui.ts";
+import { GUARDS as GUARD_PATHS, READ_BY_SCRIPT_TESTS, selectUi } from "./ui.ts";
 
 const roots: string[] = [];
 afterAll(() => {
@@ -269,5 +269,20 @@ describe("scripts", () => {
   test("a deleted test is not passed; a deleted script still runs its test", () => {
     expect(command(deleted("scripts/c.test.ts"))).toEqual([]);
     expect(command(deleted("scripts/a.ts"))).toEqual(["bun", "test", "./scripts/a.test.ts"]);
+  });
+
+  test("a deleted file without a test is not reported as untested", () => {
+    for (const path of ["scripts/gone.ts", "ui/src/gone.ts"]) {
+      expect(selectUi(root, deleted(path)).leftToCi).toEqual([]);
+    }
+  });
+
+  test("a file outside scripts/ that a script test reads runs that test", () => {
+    const repository = join(import.meta.dir, "../..");
+    for (const [path, reader] of READ_BY_SCRIPT_TESTS) {
+      expect(selectUi(repository, modified(path)).steps.map((step) => step.cmd)).toEqual([
+        ["bun", "test", `./${reader}`],
+      ]);
+    }
   });
 });
