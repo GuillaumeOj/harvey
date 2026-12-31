@@ -1,8 +1,10 @@
 import { createContext, type ReactNode, type RefObject, useContext, useRef, useState } from "react";
-import type { RestoreSource } from "@/bindings";
+import type { BackupFile } from "@/bindings";
 import { useBackupCommands } from "@/lib/backup/commands";
 import { type BackupRun, useBackupRun } from "@/lib/backup/useBackupRun";
 import { useAnnounce, useMaintenanceContext } from "../context";
+import { chosenFile } from "./restore/machine";
+import { type RestoreController, useRestore } from "./restore/useRestore";
 import type { KeyMark } from "./status";
 
 export interface BackupController extends BackupRun {
@@ -10,10 +12,16 @@ export interface BackupController extends BackupRun {
   cardRef: RefObject<HTMLDivElement | null>;
   keyMark: KeyMark | null;
   setKeyMark: (mark: KeyMark) => void;
-  /** The restore that was asked for. `source`: the backup to start from, else the wizard asks. */
-  restore: { source: RestoreSource | null } | null;
-  /** The one way into the restore wizard. */
-  openRestore: (source?: RestoreSource) => void;
+  /** The restore wizard. */
+  restore: RestoreController;
+  /**
+   * The one way into the restore wizard. `file`: the backup to start from, else the wizard asks. `opener`: the button
+   * that gets the focus back (WebKit does not focus a clicked button).
+   */
+  openRestore: (opener: HTMLElement, file?: BackupFile) => void;
+  openerRef: RefObject<HTMLElement | null>;
+  /** « Restaurer… » of the status card, `null` while another section is shown. */
+  restoreRef: RefObject<HTMLButtonElement | null>;
 }
 
 const BackupContext = createContext<BackupController | null>(null);
@@ -31,7 +39,9 @@ export function useBackup(): BackupController {
 export function BackupProvider({ children }: { children: ReactNode }) {
   const { now } = useBackupCommands();
   const [keyMark, setKeyMark] = useState<KeyMark | null>(null);
-  const [restore, setRestore] = useState<BackupController["restore"]>(null);
+  const restore = useRestore();
+  const openerRef = useRef<HTMLElement>(null);
+  const restoreRef = useRef<HTMLButtonElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const backup = useBackupRun({
     now,
@@ -48,7 +58,14 @@ export function BackupProvider({ children }: { children: ReactNode }) {
         keyMark,
         setKeyMark,
         restore,
-        openRestore: (source) => setRestore({ source: source ?? null }),
+        openRestore: (opener, file) => {
+          if (restore.state.name !== "closed") return;
+          openerRef.current = opener;
+          if (file) restore.choose(chosenFile(file));
+          else restore.open();
+        },
+        openerRef,
+        restoreRef,
       }}
     >
       {children}

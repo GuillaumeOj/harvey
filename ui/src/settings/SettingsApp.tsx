@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { BackupProvider } from "./backup/BackupProvider";
 import { ExportConfirm } from "./backup/ExportConfirm";
 import { ExportProvider } from "./backup/ExportProvider";
+import { RestoreWizard } from "./backup/restore/RestoreWizard";
 import { MaintenanceContext } from "./context";
 import { type Maintenance, useMaintenance } from "./maintenance";
 import { Notice } from "./Notice";
@@ -142,6 +143,8 @@ function MaintenanceBanner({ phase, restartRequired }: Pick<Maintenance, "phase"
 function leaveField(): boolean {
   const field = document.activeElement;
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return true;
+  // A dialog above the sections (the restore wizard) stays, and its field with it.
+  if (field.closest("[data-above-sections]")) return true;
   const before = isModalOpen();
   flushSync(() => field.blur());
   return before || !isModalOpen();
@@ -232,9 +235,16 @@ export function SettingsApp() {
   }, [maintenance.phase, client]);
 
   const Section = selected.component;
+  const focusSection = () => document.getElementById(tabId(selected.id))?.focus();
 
   return (
-    <MaintenanceContext value={{ active: maintenance.phase === "on", markActive: maintenance.markActive }}>
+    <MaintenanceContext
+      value={{
+        active: maintenance.phase === "on",
+        restartRequired: maintenance.restartRequired,
+        markActive: maintenance.markActive,
+      }}
+    >
       <AnnounceProvider>
         <BackupProvider>
           <ExportProvider>
@@ -282,7 +292,8 @@ export function SettingsApp() {
                 </main>
               </div>
             </div>
-            <ExportConfirm focusSection={() => document.getElementById(tabId(selected.id))?.focus()} />
+            <ExportConfirm focusSection={focusSection} />
+            <RestoreWizard focusSection={focusSection} />
           </ExportProvider>
         </BackupProvider>
       </AnnounceProvider>

@@ -52,7 +52,7 @@ export function StatusGroup({
   keyState: KeyState;
   onShowKey: () => void;
 }) {
-  const { run, runError, start, cardRef, openRestore } = useBackup();
+  const { run, runError, start, cardRef, restoreRef, openRestore } = useBackup();
   const maintenance = useMaintenanceContext();
   const { headline, others } = statusLines(status, keyState, readAt);
   // Ours is not stuck: a failure on an unreachable folder ends by itself, and the button must keep the focus.
@@ -69,7 +69,6 @@ export function StatusGroup({
 
   const root = useRef<HTMLDivElement>(null);
   const showKeyRef = useRef<HTMLButtonElement>(null);
-  const restoreRef = useRef<HTMLButtonElement>(null);
   const nowRef = useRef<HTMLButtonElement>(null);
   const lostFocus = useLostFocus(root);
   useLayoutEffect(() => {
@@ -144,7 +143,7 @@ export function StatusGroup({
               variant="outline"
               className={cn(SECONDARY_BUTTON, ROW_BUTTON)}
               disabled={maintenance.active}
-              onClick={() => openRestore()}
+              onClick={(event) => openRestore(event.currentTarget)}
             >
               {t("settings.backup.restore.open")}
             </Button>

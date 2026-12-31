@@ -18,6 +18,7 @@ import { useReadError } from "../loading";
 import { SettingGroup } from "../SettingGroup";
 import { useBackup } from "./BackupProvider";
 import { ReadErrorRow } from "./ReadErrorRow";
+import { visibleStep } from "./restore/machine";
 
 const BACKUP_LIST_KEY = ["backup", "list"] as const;
 
@@ -25,8 +26,9 @@ const BACKUP_LIST_KEY = ["backup", "list"] as const;
 const SHOWN = 5;
 
 /** `backup_list`, newest first. Refreshed with the status, by the same events (`useBackupRefresh`). */
-export function useBackupList() {
+export function useBackupList({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery<BackupFile[], IpcError>({
+    enabled,
     queryKey: BACKUP_LIST_KEY,
     queryFn: () => unwrap(commands.backupList()),
   });
@@ -67,7 +69,7 @@ export function BackupDetails({ file }: { file: BackupFile }) {
   );
 }
 
-function SkeletonRows() {
+export function SkeletonRows() {
   return (
     <div aria-busy="true" className="divide-y divide-border">
       <span className="sr-only">{t("settings.a11y.loading")}</span>
@@ -84,7 +86,7 @@ function SkeletonRows() {
 /** « Sauvegardes »: the newest backups of the folder. Its errors are its own: the rest of the section still works. */
 export function BackupList() {
   const client = useQueryClient();
-  const { openRestore } = useBackup();
+  const { openRestore, restore } = useBackup();
   const maintenance = useMaintenanceContext();
   const query = useBackupList();
   const title = useRef<HTMLHeadingElement>(null);
@@ -92,6 +94,10 @@ export function BackupList() {
   const lostFocus = useLostFocus(root);
   const error = useReadError(query);
   const files = query.data;
+
+  // A restore from a row opens the wizard only if it lasts: until then, the row says it is busy.
+  const { state } = restore;
+  const opening = state.name === "prepare" && visibleStep(state) === null ? state.chosen.source : null;
 
   // The focused backup was deleted.
   useLayoutEffect(() => {
@@ -117,6 +123,7 @@ export function BackupList() {
             <ul className="divide-y divide-border">
               {files.slice(0, SHOWN).map((file) => {
                 const when = formatWhenDate(file.created_at);
+                const busy = opening?.kind === "listed" && opening.id === file.id;
                 return (
                   <li key={file.id} className={cn(ROW, "flex flex-wrap items-center gap-x-4 gap-y-2")}>
                     <div className="min-w-0 flex-1 @max-[18rem]:basis-full">
@@ -127,8 +134,10 @@ export function BackupList() {
                       variant="outline"
                       className={cn(SECONDARY_BUTTON, ROW_BUTTON)}
                       disabled={maintenance.active}
+                      aria-disabled={busy || undefined}
+                      aria-busy={busy || undefined}
                       aria-label={t("settings.backup.restore.open_label", { when })}
-                      onClick={() => openRestore({ kind: "listed", id: file.id })}
+                      onClick={(event) => openRestore(event.currentTarget, file)}
                     >
                       {t("settings.backup.restore.open")}
                     </Button>
@@ -142,7 +151,7 @@ export function BackupList() {
                   type="button"
                   className={cn(TEXT_BUTTON, WRAPPING_BUTTON, "-ml-1 min-h-0 py-0 text-left disabled:opacity-50")}
                   disabled={maintenance.active}
-                  onClick={() => openRestore()}
+                  onClick={(event) => openRestore(event.currentTarget)}
                 >
                   {t("settings.backup.list.all", { count: formatInteger(files.length) })}
                 </button>
