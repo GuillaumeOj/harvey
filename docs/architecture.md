@@ -607,7 +607,7 @@ the database (#66):
 
 - **Onboarding**: the app passes `DeviceFacts` (FileVault, and `BackupRunner::setup`: a folder is chosen, the key is
   confirmed) to every `OnboardingService` call. The `backup` step is done with both; the reminder lists it only once a folder
-  is chosen (`StepDef::remind_when`), since the banner covers the rest.
+  is chosen (`StepDef::remind_when`), since the banner covers the rest, and a dismissal before that does not hide it.
 - **Dashboard**: `dashboard_get` passes `BackupRunner::dashboard_section` to `DashboardService::get`, which isolates its
   failure like a query's. It reads the log and the settings, never the folder, which may take seconds.
 

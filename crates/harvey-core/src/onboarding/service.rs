@@ -1,5 +1,6 @@
 //! [`OnboardingService`]: the transitions, the derived state, one write transaction per call.
 
+use jiff::SignedDuration;
 use sqlx::SqliteConnection;
 
 use super::{
@@ -157,7 +158,8 @@ impl OnboardingService {
         self.state(ctx, device).await
     }
 
-    /// Hides the reminder until a step is skipped after now; returns the new state.
+    /// Hides the reminder until a step is skipped after now; returns the new state. A step that
+    /// [`StepDef::remind_when`] keeps out of it was not on screen, so it is listed once that says so.
     ///
     /// # Errors
     ///
@@ -168,15 +170,18 @@ impl OnboardingService {
         device: DeviceFacts,
     ) -> Result<OnboardingState, CoreError> {
         ensure_app(ctx)?;
+        let steps = self.steps;
         let written = ctx
             .write(|tx| {
                 Box::pin(async move {
                     let now = tx.now();
-                    if shared_set_in(tx, ONBOARDING_REMINDER_DISMISSED_AT, &Some(now)).await? {
-                        Ok(())
-                    } else {
-                        Err(NOTHING_TO_DO)
-                    }
+                    let mut changed =
+                        shared_set_in(tx, ONBOARDING_REMINDER_DISMISSED_AT, &Some(now)).await?;
+                    let snapshot = load_snapshot(tx.conn(), steps, device.backup).await?;
+                    let mut records = shared_get_in(tx.conn(), ONBOARDING_STEPS).await?;
+                    keep_unlisted(steps, &mut records, &snapshot, now);
+                    changed |= shared_set_in(tx, ONBOARDING_STEPS, &records).await?;
+                    if changed { Ok(()) } else { Err(NOTHING_TO_DO) }
                 })
             })
             .await;
@@ -211,6 +216,24 @@ fn is_reminded(steps: &[StepDef], step: OnboardingStep, snapshot: &Snapshot) -> 
     let def = steps.iter().find(|d| d.step == step);
     def.and_then(|d| d.remind_when)
         .is_none_or(|remind| remind(snapshot))
+}
+
+/// Dates the skip of each step that the reminder does not list just after `dismissed_at`: the dismissal is not about it.
+fn keep_unlisted(
+    steps: &[StepDef],
+    records: &mut StepRecords,
+    snapshot: &Snapshot,
+    dismissed_at: UtcInstant,
+) {
+    let after = dismissed_at.checked_add(SignedDuration::from_millis(1));
+    for def in steps {
+        if !is_reminded(steps, def.step, snapshot)
+            && let Some(record) = records.get_mut(def.step.as_str())
+            && record.state == RecordedState::Skipped
+        {
+            record.at = after.unwrap_or(dismissed_at);
+        }
+    }
 }
 
 /// A write closure's result with [`NOTHING_TO_DO`] turned back into success: whether anything was written.

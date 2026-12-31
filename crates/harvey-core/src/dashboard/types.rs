@@ -23,7 +23,7 @@ pub struct Dashboard {
 pub struct DashboardCards {
     /// `Some` while no row exists in `client` (archived ones included).
     pub welcome: Option<Welcome>,
-    /// The state of the backups (#66). `None` only where the build has no backup.
+    /// The state of the backups (#66). `None` where the build has no backup, or when the section failed.
     pub backup: Option<BackupSection>,
 }
 

@@ -831,6 +831,23 @@ async fn the_reminder_lists_backup_only_with_a_folder_and_an_unconfirmed_key() {
     assert!(saved.reminder.is_empty());
 }
 
+#[tokio::test]
+async fn dismissing_does_not_hide_a_step_the_reminder_did_not_list() {
+    let e = env_with(STEPS).await;
+    e.step(Firm, OnboardingPayload::Skip).await;
+    e.step(Backup, OnboardingPayload::Skip).await;
+    e.step(Done, OnboardingPayload::Complete).await;
+    e.clock.set(at(10));
+    let dismiss = async |facts| e.svc.dismiss_reminder(&e.ctx(), facts).await.unwrap();
+    // No folder yet: only the profile is on screen.
+    assert!(dismiss(device(false, false)).await.reminder.is_empty());
+    let chosen = e.svc.state(&e.ctx(), device(true, false)).await.unwrap();
+    assert_eq!(chosen.reminder, [Backup]);
+    // On screen this time.
+    e.clock.set(at(20));
+    assert!(dismiss(device(true, false)).await.reminder.is_empty());
+}
+
 // --- persistence and restore ----------------------------------------------------------------------------------------
 
 #[tokio::test]

@@ -1415,7 +1415,7 @@ export type DashboardCards = DashboardCards_Serialize | DashboardCards_Deseriali
 export type DashboardCards_Deserialize = {
 	/**  `Some` while no row exists in `client` (archived ones included). */
 	welcome?: Welcome | null,
-	/**  The state of the backups (#66). `None` only where the build has no backup. */
+	/**  The state of the backups (#66). `None` where the build has no backup, or when the section failed. */
 	backup?: BackupSection_Deserialize | null,
 };
 
@@ -1427,7 +1427,7 @@ export type DashboardCards_Deserialize = {
 export type DashboardCards_Serialize = {
 	/**  `Some` while no row exists in `client` (archived ones included). */
 	welcome: Welcome | null,
-	/**  The state of the backups (#66). `None` only where the build has no backup. */
+	/**  The state of the backups (#66). `None` where the build has no backup, or when the section failed. */
 	backup: BackupSection_Serialize | null,
 };
 

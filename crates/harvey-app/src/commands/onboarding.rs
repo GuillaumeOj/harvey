@@ -110,6 +110,9 @@ mod tests {
         let env = Env::new().await;
         let fresh = env.state().await;
         assert_eq!(fresh.mode, OnboardingMode::FirstRun);
+        let startup = env.startup();
+        let state = startup.services().await.unwrap();
+        assert_eq!(fresh.filevault, state.filevault().status().await);
         let json = serde_json::to_value(&fresh).unwrap();
         assert_eq!(json["current"], json!("welcome"));
         assert_eq!(json["steps"][2]["step"], json!("backup"));
@@ -126,8 +129,6 @@ mod tests {
         // The profile was passed over; without a folder, backup is not repeated.
         assert_eq!(done.reminder, [OnboardingStep::FirmProfile]);
 
-        let startup = env.startup();
-        let state = startup.services().await.unwrap();
         let folder = env._root.path().join("backups");
         std::fs::create_dir(&folder).unwrap();
         let chosen = state.backup_runner().choose_folder(Actor::app(), folder);

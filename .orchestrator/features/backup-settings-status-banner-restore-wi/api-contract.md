@@ -107,7 +107,8 @@ deleted. A commit goes on. A prepare that ends with the window already closed is
 - Satisfied when a folder is set **and** the recovery key is confirmed. `complete` without both is recorded as `skipped`.
 - These two facts live on the device, not in the database. The app passes them to the service, as it does for FileVault,
   without touching the folder.
-- `reminder` lists `backup` only when a folder is set and the key is not confirmed.
+- `reminder` lists `backup` only when a folder is set and the key is not confirmed. « Masquer » used while no folder is
+  set does not hide it.
 - `OnboardingState` gets no backup field: the step reads `main__backup_status`.
 
 ## Dashboard
@@ -120,11 +121,12 @@ type BackupSection = {
   recovery_key_saved: boolean;
   encrypted: boolean; // always true
 };
-DashboardCards.backup: BackupSection | null; // always present in the app
+DashboardCards.backup: BackupSection | null; // null in the app only when the section failed
 ```
 
 - `harvey-core` builds without its `backup` feature in the MCP server: the type lives in `dashboard`, and the app gives the
-  facts to `DashboardService`. A failure to gather them lists `backup` in `Dashboard.failed`.
+  facts to `DashboardService`. A failure to gather them lists `backup` in `Dashboard.failed`; `storage`, `maintenance`
+  and `schema_mismatch` fail the whole call, as for any section.
 - The chip shows this section, and `folder_unreachable` when the shared `backup_status` query says so.
 
 ## UI side
