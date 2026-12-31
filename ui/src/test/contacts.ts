@@ -84,6 +84,10 @@ export function affiliation(fields: Partial<Affiliation_Serialize> = {}): Affili
   };
 }
 
+export function duplicateCandidate(fields: Partial<DuplicateCandidate> = {}): DuplicateCandidate {
+  return { kind: "person", id: "a", display_name: "Hélène Aubry", criteria: ["email"], archived: false, ...fields };
+}
+
 type Args = Record<string, unknown>;
 type Entity = "person" | "company";
 /** Runs before a command answers: throw to fail it, return a promise to hold it. */

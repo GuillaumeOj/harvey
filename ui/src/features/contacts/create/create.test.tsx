@@ -2,7 +2,8 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DuplicateCandidate } from "@/bindings";
 import { events } from "@/lib/ipc";
-import { company, FakeContacts, person } from "@/test/contacts";
+import { deferred } from "@/test/autosave";
+import { company, duplicateCandidate, FakeContacts, person } from "@/test/contacts";
 import { renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
 
 let server: FakeContacts;
@@ -181,14 +182,8 @@ const COMPANY = {
 const CHECKED = { timeout: 5000 };
 
 describe.each([PERSON, COMPANY])("the duplicate warning of « $title »", (c) => {
-  const existing = (over: Partial<DuplicateCandidate> = {}): DuplicateCandidate => ({
-    kind: c.kind,
-    id: "dup",
-    display_name: c.existing,
-    criteria: ["email"],
-    archived: false,
-    ...over,
-  });
+  const existing = (over: Partial<DuplicateCandidate> = {}) =>
+    duplicateCandidate({ kind: c.kind, id: "dup", display_name: c.existing, ...over });
   const inDialog = () => within(screen.getByRole("dialog", { name: c.title }));
   const button = (name: string) => inDialog().getByRole("button", { name });
   const openButton = () => inDialog().findByRole("button", { name: `Ouvrir la fiche : ${c.existing}` }, CHECKED);
@@ -348,18 +343,17 @@ describe.each([PERSON, COMPANY])("the duplicate warning of « $title »", (c) =>
     expect(inDialog().queryByText("Un contact semblable existe déjà")).not.toBeInTheDocument();
     release();
     await waitFor(() => expect(router.state.location.pathname).toMatch(c.created));
-    await pause(500);
     expect(checks()).toHaveLength(1);
   });
 
   it("keeps the panel during a creation, and checks again after a failed one", async () => {
     const { user } = await openWithMatch();
-    let fail = () => {};
-    server.before(c.create, () => new Promise((_, reject) => (fail = () => reject({ kind: "storage" }))));
+    const failure = deferred<never>();
+    server.before(c.create, () => failure.promise);
     await user.keyboard("{Enter}");
     await inDialog().findByRole("button", { name: "Création…" });
     expect(await openButton()).toBeInTheDocument();
-    await act(async () => fail());
+    await act(async () => failure.reject({ kind: "storage" }));
     expect(await inDialog().findByRole("alert")).toBeInTheDocument();
     expect(button("Créer quand même")).toBeInTheDocument();
 

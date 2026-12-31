@@ -125,6 +125,11 @@ export function QuickCreateModal<V extends FieldValues>({
     }
   }, [open]);
 
+  // The banner is the first line of the body, which the content may have scrolled: without this it can appear out of view.
+  useLayoutEffect(() => {
+    if (banner !== null && bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [banner]);
+
   // Locked while submitting: fields read-only (not disabled, so focus stays where it was).
   useEffect(() => {
     if (!submitting) return;

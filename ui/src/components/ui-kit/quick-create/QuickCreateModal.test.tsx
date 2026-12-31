@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { type ReactNode, useState } from "react";
@@ -194,6 +194,20 @@ describe("QuickCreateModal", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("brings the banner back into view when the body was scrolled", async () => {
+    const onSubmit = vi.fn(async () => {
+      throw { kind: "internal" };
+    });
+    const { user, dialog } = await openPage({ onSubmit });
+    await user.type(nameField(), "Delmas");
+    const body = dialog.querySelector("form > div") as HTMLElement;
+    body.scrollTop = 120;
+    await user.keyboard("{Enter}");
+    expect(body).toContainElement(await within(dialog).findByRole("alert"));
+    expect(body.scrollTop).toBe(0);
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Créer" })).toHaveFocus());
+  });
+
   it("a validation error on a field maps to it: no banner", async () => {
     const onSubmit = vi.fn(async () => {
       throw { kind: "validation", field: "email", key: "ref.wrong_list" };
@@ -326,17 +340,14 @@ describe("QuickCreateModal: submit label and status line", () => {
     await act(async () => finish());
   });
 
-  it("draws the status line in a room that is the same with and without it", async () => {
-    const body = (dialog: HTMLElement) => dialog.querySelector("form > div") as HTMLElement;
-    const { dialog } = await openPage({ statusLine: <p>En cours</p> });
-    expect(within(dialog).getByText("En cours")).toBeInTheDocument();
-    expect(body(dialog)).toHaveClass("pb-[1.5rem]");
-    cleanup();
-    const empty = await openPage({ statusLine: null });
-    expect(body(empty.dialog)).toHaveClass("pb-[1.5rem]");
-    cleanup();
-    const without = await openPage();
-    expect(body(without.dialog)).toHaveClass("pb-6");
+  it.each<[string, ModalProps, string]>([
+    ["shown", { statusLine: <p>En cours</p> }, "pb-[1.5rem]"],
+    ["empty", { statusLine: null }, "pb-[1.5rem]"],
+    ["never used", {}, "pb-6"],
+  ])("keeps the room of a status line that is %s", async (_label, props, padding) => {
+    const { dialog } = await openPage(props);
+    expect(dialog.querySelector("form > div")).toHaveClass(padding);
+    expect(within(dialog).queryAllByText("En cours")).toHaveLength(props.statusLine ? 1 : 0);
   });
 });
 

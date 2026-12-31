@@ -63,10 +63,10 @@ export function useDuplicateCheck(draft: DuplicateCheckDraft, { paused = false }
   if (typed === null && settled !== null) setSettled(null);
 
   useEffect(() => {
-    if (typed === null || paused) return;
+    if (typed === null) return;
     const timer = setTimeout(() => setSettled(typed), DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [typed, paused]);
+  }, [typed]);
 
   const last = settled !== null ? (JSON.parse(settled) as DuplicateCheckDraft) : null;
   // A form that switches kind asks and keeps nothing of the other one.

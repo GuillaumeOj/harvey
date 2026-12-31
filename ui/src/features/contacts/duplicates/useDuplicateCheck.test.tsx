@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DuplicateCandidate } from "@/lib/ipc";
 import { createQueryClient } from "@/lib/query/client";
+import { duplicateCandidate } from "@/test/contacts";
 import { teardownTauriMocks } from "@/test/tauri";
 import { canMatch, type DuplicateCheckDraft, useDuplicateCheck } from "./useDuplicateCheck";
 
@@ -16,13 +17,7 @@ const person = (over: Partial<Extract<DuplicateCheckDraft, { kind: "person" }>> 
   ...over,
 });
 
-const candidate = (id: string): DuplicateCandidate => ({
-  kind: "person",
-  id,
-  display_name: "Hélène Aubry",
-  criteria: ["email"],
-  archived: false,
-});
+const candidate = (id: string) => duplicateCandidate({ id });
 
 type Reply = { resolve: (value: DuplicateCandidate[]) => void; reject: (error: unknown) => void; draft: unknown };
 let calls: Reply[];
