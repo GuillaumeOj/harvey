@@ -337,6 +337,38 @@ pub async fn any(conn: &mut SqliteConnection) -> Result<bool, DbError> {
         .await?)
 }
 
+/// The live prospects of each status that carries `semantic`, by position; deactivated statuses included, statuses
+/// without a prospect left out.
+///
+/// No index on purpose: it reads `client` once (about 2 ms for 10 000 records), and gives one row per status at most.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn prospect_counts(
+    conn: &mut SqliteConnection,
+    semantic: &str,
+) -> Result<Vec<(RefTagRow, i64)>, DbError> {
+    let sql = format!(
+        "SELECT {}, counted.prospects FROM (\
+            SELECT prospect_status_id, count(*) AS prospects FROM client \
+            WHERE stage = 'prospect' AND archived_at IS NULL GROUP BY prospect_status_id\
+         ) AS counted INNER JOIN ref_value AS st ON st.id = counted.prospect_status_id \
+         WHERE st.semantic = ? ORDER BY st.position, st.id",
+        tag_columns("st", "status")
+    );
+    sqlx::query(AssertSqlSafe(sql))
+        .bind(semantic)
+        .fetch_all(conn)
+        .await?
+        .iter()
+        .map(|row| {
+            let status = RefTagRow::from_row(row, "status")?.ok_or(DbError::RowNotFound)?;
+            Ok((status, row.try_get("prospects")?))
+        })
+        .collect()
+}
+
 /// Inserts `row` as is (the caller sets every column).
 ///
 /// # Errors

@@ -5,7 +5,8 @@ use std::future::Future;
 use harvey_db::repos::client;
 use sqlx::SqliteConnection;
 
-use super::Welcome;
+use super::{ProspectStatusCount, ProspectsByStatus, Welcome};
+use crate::reference::RefSemantic;
 use crate::{CoreError, LocalDate, UtcInstant};
 
 /// What every section query may need: the day the caller asked for and the instant `get` started. The two are not
@@ -21,7 +22,8 @@ pub struct DashboardQuery {
 /// One method per section. The service calls them all with the connection of ONE read transaction, so the cards
 /// show the same snapshot; a fake ignores `conn`.
 ///
-/// The futures are `Send` as `ctx.read` requires. A method returns `Ok(None)` when its card has nothing to show.
+/// The futures are `Send` as `ctx.read` requires. A method whose card can have nothing to show
+/// returns an `Option`, `None` then.
 pub trait DashboardRepo: Send + Sync {
     /// `Some(Welcome {})` while `client` has no row, archived ones included.
     fn welcome<'c>(
@@ -29,6 +31,13 @@ pub trait DashboardRepo: Send + Sync {
         conn: &'c mut SqliteConnection,
         query: DashboardQuery,
     ) -> impl Future<Output = Result<Option<Welcome>, CoreError>> + Send + 'c;
+
+    /// Live prospects per status of semantic `open`, in the order of the list.
+    fn prospects_by_status<'c>(
+        &'c self,
+        conn: &'c mut SqliteConnection,
+        query: DashboardQuery,
+    ) -> impl Future<Output = Result<ProspectsByStatus, CoreError>> + Send + 'c;
 }
 
 /// The SQL implementation.
@@ -42,5 +51,23 @@ impl DashboardRepo for SqlDashboardRepo {
         _query: DashboardQuery,
     ) -> Result<Option<Welcome>, CoreError> {
         Ok((!client::any(conn).await?).then_some(Welcome {}))
+    }
+
+    async fn prospects_by_status<'c>(
+        &'c self,
+        conn: &'c mut SqliteConnection,
+        _query: DashboardQuery,
+    ) -> Result<ProspectsByStatus, CoreError> {
+        let statuses = client::prospect_counts(conn, RefSemantic::Open.as_str())
+            .await?
+            .into_iter()
+            .map(|(status, count)| {
+                Ok(ProspectStatusCount {
+                    status: status.try_into()?,
+                    count: u32::try_from(count).map_err(|_| CoreError::Internal)?,
+                })
+            })
+            .collect::<Result<_, CoreError>>()?;
+        Ok(ProspectsByStatus { statuses })
     }
 }

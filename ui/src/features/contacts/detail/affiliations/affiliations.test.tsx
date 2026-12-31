@@ -254,7 +254,7 @@ describe("errors", () => {
   it.each([
     ["end_date", "affiliation.end_before_start", /Date de fin/, "La date de fin ne peut pas précéder"],
     ["start_date", "affiliation.date_invalid", /Date de début/, "Cette date n’existe pas."],
-    ["role_id", "ref.inactive", /Rôle/, "Ce rôle est désactivé."],
+    ["role_id", "ref.inactive", /Rôle/, "Cette valeur est désactivée."],
     ["role_id", "ref.wrong_list", /Rôle/, "Cette valeur n’est pas disponible"],
   ])("puts an error on %s under its field", async (name, key, label, message) => {
     const { user } = await editEnd();

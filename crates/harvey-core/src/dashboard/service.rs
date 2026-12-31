@@ -55,9 +55,17 @@ impl<R: DashboardRepo> DashboardService<R> {
                         repo.welcome(conn, query).await,
                         &mut failed,
                     )?;
+                    let prospects_by_status = run_section(
+                        DashboardSection::ProspectsByStatus,
+                        repo.prospects_by_status(conn, query).await.map(Some),
+                        &mut failed,
+                    )?;
                     Ok(Dashboard {
                         today,
-                        cards: DashboardCards { welcome },
+                        cards: DashboardCards {
+                            welcome,
+                            prospects_by_status,
+                        },
                         failed,
                     })
                 })
