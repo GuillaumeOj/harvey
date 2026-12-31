@@ -10,7 +10,7 @@ export function ReadRow({ label, value, aside }: { label: string; value: string 
   return (
     <div className="grid min-h-[1.875rem] gap-x-4 py-1 @lg:grid-cols-[10.5rem_minmax(0,1fr)]">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="flex min-w-0 flex-wrap justify-between gap-x-3">
+      <dd className="flex min-w-0 flex-wrap items-start justify-between gap-x-3">
         {value ? (
           <span className="min-w-0 wrap-anywhere text-foreground">{value}</span>
         ) : (
