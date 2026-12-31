@@ -337,6 +337,60 @@ describe("« Suivi »", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("says that a status was deleted from its list meanwhile, and still takes other changes", async () => {
+    const { user } = await show();
+    app.clients.fail("client_update", { kind: "not_found" });
+    await pick(user, "Statut", "met");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cette valeur n’existe plus.");
+    await user.type(await text("Code court"), "AUB{Enter}");
+    await waitFor(() => expect(patches().at(-1)).toEqual({ short_code: "AUB" }));
+  });
+
+  it("keeps the reason typed when the status was deleted from its list meanwhile", async () => {
+    const { user } = await show();
+    await pick(user, "Statut", "lost");
+    await screen.findByRole("dialog");
+    await user.keyboard("Trop cher");
+    app.clients.fail("client_update", { kind: "not_found" });
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(await inDialog().findByRole("alert")).toHaveTextContent("Cette valeur n’existe plus.");
+    expect(inDialog().getByRole("textbox", { name: "Motif" })).toHaveValue("Trop cher");
+  });
+
+  it("records a loss chosen while the status before it is saving, without a conflict", async () => {
+    const { user } = await show();
+    const release = app.clients.hold("client_update");
+    await pick(user, "Statut", "met");
+    await pick(user, "Statut", "lost");
+    act(release);
+    await screen.findByRole("dialog");
+    await user.keyboard("Trop cher{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(stored()).toMatchObject({ prospect_status: { id: "lost" }, lost_reason: "Trop cher" });
+  });
+
+  it("shows the loss recorded in place of a choice refused before it", async () => {
+    const { user } = await show();
+    app.clients.fail("client_update");
+    await pick(user, "Statut", "met");
+    await screen.findByRole("alert");
+    await pick(user, "Statut", "lost");
+    await screen.findByRole("dialog");
+    await user.keyboard("Trop cher{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await list("Statut")).toHaveTextContent("lost");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the caret where a letter was typed in the code", async () => {
+    const { user } = await show(prospect({ short_code: "ABCD" }));
+    const code = (await text("Code court")) as HTMLTextAreaElement;
+    await user.type(code, "x", { initialSelectionStart: 1, initialSelectionEnd: 1 });
+    expect(code.selectionStart).toBe(2);
+    await user.keyboard("y{Enter}");
+    await waitFor(() => expect(patches()).toEqual([{ short_code: "AXYBCD" }]));
+  });
+
   it("closes the reason dialog when the prospect was converted elsewhere", async () => {
     const { user } = await show();
     await pick(user, "Statut", "lost");
@@ -595,6 +649,34 @@ describe("the conversion", () => {
     await user.click(inDialog().getByRole("button", { name: "Enregistrer et convertir" }));
     expect(await inDialog().findByRole("alert")).toHaveTextContent("Une erreur inattendue");
     expect(stored()).toMatchObject({ stage: "prospect", billing_name: "Benali SAS" });
+  });
+
+  it("follows the save of a status just chosen", async () => {
+    const { user } = await show();
+    const release = app.clients.hold("client_update");
+    await pick(user, "Statut", "met");
+    await convert(user);
+    act(release);
+    await waitFor(() => expect(stored().stage).toBe("client"));
+    await waitFor(() => expect(messages()).toEqual(["Prospect converti en client"]));
+  });
+
+  it("that fails after the save: a later change of the saved profile shows, and is not written over", async () => {
+    refuse("billing_siren", "client.professional_requires_siren");
+    app.clients.fail("prospect_convert", { kind: "internal" });
+    const { user } = await show(firm());
+    await convert(user);
+    await screen.findByRole("dialog");
+    const name = inDialog().getByRole("textbox", { name: /^Nom/ });
+    await user.type(name, "Benali SAS");
+    await user.click(inDialog().getByRole("button", { name: "Enregistrer et convertir" }));
+    await inDialog().findByRole("alert");
+    expect(name).toHaveValue("Benali SAS");
+    app.clients.change("k1", { billing_name: "Benali Avocats" });
+    await changed();
+    await waitFor(() => expect(name).toHaveValue("Benali Avocats"));
+    await user.click(inDialog().getByRole("button", { name: "Enregistrer et convertir" }));
+    await waitFor(() => expect(stored()).toMatchObject({ stage: "client", billing_name: "Benali Avocats" }));
   });
 
   it("of a prospect converted elsewhere: says so and shows the client", async () => {
