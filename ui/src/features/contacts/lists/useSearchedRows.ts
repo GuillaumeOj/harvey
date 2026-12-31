@@ -18,6 +18,7 @@ export function useSearchedRows<Row extends { archived_at: string | null }>({
   searched,
   showArchived,
   waiting = false,
+  view = "",
 }: {
   all: Read<Row>;
   found: Read<Row>;
@@ -25,6 +26,8 @@ export function useSearchedRows<Row extends { archived_at: string | null }>({
   showArchived: boolean;
   /** The search is about to be replaced: the rows on screen are not those to keep meanwhile. */
   waiting?: boolean;
+  /** What shows the rows: another one does not start on those of the one before. */
+  view?: string;
 }) {
   const [inScope, archivedCount] = useMemo(() => {
     const live = all.data?.filter((row) => row.archived_at === null);
@@ -33,6 +36,9 @@ export function useSearchedRows<Row extends { archived_at: string | null }>({
 
   // The rows shown last stay while a new search runs; a page reopened on a search has none and waits for its answer.
   const shown = useRef<readonly Row[]>(undefined);
+  const shownIn = useRef(view);
+  if (shownIn.current !== view) shown.current = undefined;
+  shownIn.current = view;
   const answer = !searched ? inScope : found.isPlaceholderData ? undefined : found.data;
   shown.current = waiting ? undefined : (answer ?? shown.current);
 

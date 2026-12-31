@@ -1,25 +1,16 @@
 /** « Prospects »: the table or the kanban (clients-ux.md §1 and §2). */
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import { Kanban, Table2 } from "lucide-react";
-import { type ComponentType, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import type { ProspectsView } from "@/bindings";
 import { type Segment, SegmentedControl, toastError } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import { useRefList } from "@/lib/reference/useRefList";
 import { useSetting, useUpdateSetting } from "@/lib/settings";
-import { ContactList, type ContactListProps } from "../../contacts/lists/ContactList";
+import { ContactList } from "../../contacts/lists/ContactList";
 import { type ListViewState, useListViewState } from "../../contacts/listViewState";
-import type { ClientRow } from "../queries";
+import { ProspectBoard } from "../kanban/ProspectBoard";
 import { isOffered, useClientListPage } from "./useClientListPage";
-
-/**
- * What the kanban gets, for now what the table gets. Its rows still follow the status filter and the archived switch,
- * which the board must ignore (clients-ux.md §2): to settle with the board itself.
- */
-export type ProspectBoardProps = Omit<
-  ContactListProps<ClientRow>,
-  "entity" | "columns" | "actions" | "body" | "tableKey"
->;
 
 function ViewSwitch({ view, onChange }: { view: ProspectsView; onChange: (view: ProspectsView) => void }) {
   const segments: Segment<ProspectsView>[] = [
@@ -35,9 +26,10 @@ function ViewSwitch({ view, onChange }: { view: ProspectsView; onChange: (view: 
  */
 function useStatusLink(view: ListViewState, setView: (change: Partial<ListViewState>) => void) {
   const { statut } = useSearch({ from: "/prospects" });
-  // `null` once another page is asked for: this one still shows until it is there.
+  // `null` once another page is asked for, or this one without its status: `statut` is that of the page still shown.
   const entry = useLocation({
-    select: ({ pathname, state, href }) => (pathname === "/prospects" ? (state.__TSR_key ?? href) : null),
+    select: ({ pathname, search, state, href }) =>
+      pathname === "/prospects" && (search as { statut?: string }).statut === statut ? (state.__TSR_key ?? href) : null,
   });
   const statuses = useRefList("prospect_status").data;
   const linked =
@@ -52,20 +44,19 @@ function useStatusLink(view: ListViewState, setView: (change: Partial<ListViewSt
   return { statut, linked, waiting };
 }
 
-/** Without a `Board` there is only the table, and no switch. */
-export function ProspectsPage({ Board }: { Board?: ComponentType<ProspectBoardProps> }) {
+export function ProspectsPage() {
   const [view, setView] = useListViewState("clients.prospects");
   const link = useStatusLink(view, setView);
-  const { columns, list } = useClientListPage("prospect", view, { waiting: link.waiting });
-
   const navigate = useNavigate();
-  const stored = useSetting("ui.prospects_view", { enabled: Board !== undefined });
+  const stored = useSetting("ui.prospects_view");
   const save = useUpdateSetting();
   /** What the user chose on this page wins over the setting, which may fail to save. */
   const [chosen, setChosen] = useState<ProspectsView | null>(null);
   const remembered = chosen ?? stored.data ?? (stored.isPending ? null : "table");
   /** `null` until the setting is read: neither view shows, rather than the wrong one for an instant. */
-  const shown = !Board || link.linked || link.waiting ? "table" : remembered;
+  const shown = link.linked || link.waiting ? "table" : remembered;
+  const board = shown === "board";
+  const { columns, statuses, list } = useClientListPage("prospect", view, { waiting: link.waiting, board });
 
   const change = (next: ProspectsView) => {
     setChosen(next);
@@ -81,13 +72,13 @@ export function ProspectsPage({ Board }: { Board?: ComponentType<ProspectBoardPr
       {...list}
       onViewChange={setView}
       tableKey={view.link}
-      actions={Board && shown && <ViewSwitch view={shown} onChange={change} />}
+      actions={shown && <ViewSwitch view={shown} onChange={change} />}
       body={
-        shown === null ? (
-          <div className="flex-1" />
-        ) : Board && shown === "board" ? (
-          <Board {...list} onViewChange={setView} />
-        ) : undefined
+        shown === null
+          ? () => <div className="flex-1" />
+          : board
+            ? (shared) => <ProspectBoard {...list} {...shared} statuses={statuses} onViewChange={setView} />
+            : undefined
       }
     />
   );

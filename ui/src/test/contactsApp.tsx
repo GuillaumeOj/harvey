@@ -75,13 +75,17 @@ export async function chooseAction(user: User, name: string) {
   await user.click(await screen.findByRole("menuitem", { name }));
 }
 
-/** jsdom has no layout: a list's grid gets a 600 px viewport and `width()` px. Undone by `vi.restoreAllMocks`. */
+/**
+ * jsdom has no layout: a list's grid, or a column of the kanban, gets a 600 px viewport and `width()` px. Undone by
+ * `vi.restoreAllMocks`.
+ */
 export function stubGridViewport(width: () => number = () => 1200): void {
+  const scrolls = (el: HTMLElement) => el.getAttribute("role") === "grid" || el.hasAttribute("data-board-cards");
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
-    return this.getAttribute("role") === "grid" ? 600 : 0;
+    return scrolls(this) ? 600 : 0;
   });
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
-    return this.getAttribute("role") === "grid" ? width() : 0;
+    return scrolls(this) ? width() : 0;
   });
 }
 
