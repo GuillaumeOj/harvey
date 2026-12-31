@@ -57,58 +57,31 @@ async fn device_facts(state: &AppState) -> Result<DeviceFacts, CoreError> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
-    use harvey_core::backup::FakeKeyStore;
     use harvey_core::onboarding::{OnboardingMode, StepState};
     use harvey_core::settings::FirmProfilePatch;
     use serde_json::json;
-    use tauri::Manager;
-    use tauri::test::MockRuntime;
-    use tempfile::TempDir;
 
     use super::*;
+    use crate::commands::test_support::Fixture;
     use crate::error::AppError;
-    use crate::startup::Platform;
-    use crate::startup::testing::{booted_app, fake_platform};
 
-    struct Env {
-        app: tauri::App<MockRuntime>,
-        /// Last: the database closes before its directory goes.
-        _root: TempDir,
+    async fn step(
+        env: &Fixture,
+        step: OnboardingStep,
+        payload: OnboardingPayload,
+    ) -> OnboardingState {
+        let done = onboarding_complete_step(env.startup(), step, payload);
+        done.await.unwrap()
     }
 
-    impl Env {
-        async fn new() -> Self {
-            let root = tempfile::tempdir().unwrap();
-            let platform = Platform {
-                keys: Arc::new(FakeKeyStore::new()),
-                ..fake_platform()
-            };
-            Self {
-                app: booted_app(root.path(), platform, |_| {}).await,
-                _root: root,
-            }
-        }
-
-        fn startup(&self) -> State<'_, Startup> {
-            self.app.state()
-        }
-
-        async fn step(&self, step: OnboardingStep, payload: OnboardingPayload) -> OnboardingState {
-            let done = onboarding_complete_step(self.startup(), step, payload);
-            done.await.unwrap()
-        }
-
-        async fn state(&self) -> OnboardingState {
-            onboarding_state(self.startup()).await.unwrap()
-        }
+    async fn read(env: &Fixture) -> OnboardingState {
+        onboarding_state(env.startup()).await.unwrap()
     }
 
     #[tokio::test]
     async fn the_commands_carry_what_this_mac_knows() {
-        let env = Env::new().await;
-        let fresh = env.state().await;
+        let env = Fixture::new().await;
+        let fresh = read(&env).await;
         assert_eq!(fresh.mode, OnboardingMode::FirstRun);
         let startup = env.startup();
         let state = startup.services().await.unwrap();
@@ -119,33 +92,28 @@ mod tests {
         assert_eq!(json["steps"][2]["settings_section"], json!("backup"));
 
         // A folder, then the key confirmed: each is read again at the next call.
-        env.step(OnboardingStep::Welcome, OnboardingPayload::Complete)
-            .await;
-        env.step(OnboardingStep::Backup, OnboardingPayload::Skip)
-            .await;
-        let done = env
-            .step(OnboardingStep::Done, OnboardingPayload::Complete)
-            .await;
+        step(&env, OnboardingStep::Welcome, OnboardingPayload::Complete).await;
+        step(&env, OnboardingStep::Backup, OnboardingPayload::Skip).await;
+        let done = step(&env, OnboardingStep::Done, OnboardingPayload::Complete).await;
         // The profile was passed over; without a folder, backup is not repeated.
         assert_eq!(done.reminder, [OnboardingStep::FirmProfile]);
 
-        let folder = env._root.path().join("backups");
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().join("backups");
         std::fs::create_dir(&folder).unwrap();
         let chosen = state.backup_runner().choose_folder(Actor::app(), folder);
         chosen.await.unwrap();
         assert_eq!(
-            env.state().await.reminder,
+            read(&env).await.reminder,
             [OnboardingStep::FirmProfile, OnboardingStep::Backup]
         );
         state.backup().ensure_key(Actor::app()).await.unwrap();
         let confirmed = state.backup().confirm_recovery_key_saved(Actor::app());
         confirmed.await.unwrap();
-        let saved = env.state().await;
+        let saved = read(&env).await;
         assert_eq!(saved.reminder, [OnboardingStep::FirmProfile]);
         assert!(!saved.steps[2].needs_attention);
-        let again = env
-            .step(OnboardingStep::Backup, OnboardingPayload::Complete)
-            .await;
+        let again = step(&env, OnboardingStep::Backup, OnboardingPayload::Complete).await;
         assert_eq!(again.steps[2].state, StepState::Completed);
 
         let dismissed = onboarding_dismiss_reminder(env.startup()).await;
@@ -154,7 +122,7 @@ mod tests {
 
     #[tokio::test]
     async fn errors_reach_the_ui_as_the_same_kind() {
-        let env = Env::new().await;
+        let env = Fixture::new().await;
         let payload = OnboardingPayload::Skip;
         let refused =
             onboarding_complete_step(env.startup(), OnboardingStep::Calendar, payload).await;
@@ -168,7 +136,7 @@ mod tests {
             OnboardingStep::Welcome,
             OnboardingPayload::FirmProfile {
                 patch,
-                expected_updated_at: env.state().await.firm_profile.unwrap().updated_at,
+                expected_updated_at: read(&env).await.firm_profile.unwrap().updated_at,
             },
         )
         .await;
