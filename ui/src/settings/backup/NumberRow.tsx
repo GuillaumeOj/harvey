@@ -6,11 +6,10 @@ import { ConfirmDialog } from "@/components/ui-kit/ConfirmDialog";
 import { t, tn } from "@/i18n";
 import { FOCUS_RING, ICON_14 } from "@/lib/controlClasses";
 import { formatInteger } from "@/lib/format";
-import type { IpcError } from "@/lib/ipc";
 import { type SettingUpdate, useSetting, useUpdateSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { useAnnounce, useMaintenanceContext } from "../context";
-import { showsErrorBlock, useReportMaintenanceRead } from "../loading";
+import { useKeptReadError, useReportMaintenanceRead } from "../loading";
 import { SavedFeedback, useSavedFeedback } from "../SavedFeedback";
 import { ROW_BASE } from "../SettingGroup";
 import { SkeletonRow, writeErrorMessage } from "../SettingRow";
@@ -89,10 +88,7 @@ export function NumberRow({ settingKey, label, help, noteFor, confirmLower, onSa
   }, [maintenance.active]);
 
   const stored = query.data;
-  // The query forgets its error while it reads again: the row keeps it, and « Réessayer » its focus.
-  const failed = useRef<IpcError | null>(null);
-  if (stored !== undefined) failed.current = null;
-  else if (query.error) failed.current = showsErrorBlock(query.error) ? query.error : null;
+  const failed = useKeptReadError(query);
   const retried = useRef(false);
   useLayoutEffect(() => {
     if (stored === undefined || !retried.current) return;
@@ -102,10 +98,10 @@ export function NumberRow({ settingKey, label, help, noteFor, confirmLower, onSa
 
   if (stored === undefined) {
     // Not thrown to the section: the export and the restore must stay within reach when a setting cannot be read.
-    return failed.current ? (
+    return failed ? (
       <ReadErrorRow
         title={label}
-        error={failed.current}
+        error={failed}
         retrying={query.isFetching}
         onRetry={() => {
           retried.current = true;

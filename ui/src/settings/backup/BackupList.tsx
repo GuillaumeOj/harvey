@@ -14,7 +14,7 @@ import { formatFileSize, formatInteger } from "@/lib/format";
 import { commands, type IpcError, unwrap } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { useMaintenanceContext } from "../context";
-import { useReportMaintenanceRead } from "../loading";
+import { useKeptReadError, useReportMaintenanceRead } from "../loading";
 import { SettingGroup } from "../SettingGroup";
 import { useBackup } from "./BackupProvider";
 import { ROW, ROW_BUTTON } from "./StatusGroup";
@@ -130,8 +130,7 @@ export function BackupList() {
   const title = useRef<HTMLHeadingElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const lostFocus = useLostFocus(root);
-  const refused = query.error?.error.kind === "maintenance";
-  const error = refused ? null : query.error;
+  const error = useKeptReadError(query);
   const files = query.data;
   useReportMaintenanceRead(query.error);
 

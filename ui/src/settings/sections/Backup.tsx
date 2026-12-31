@@ -9,7 +9,7 @@ import { KeyGroup, useKeyActions } from "../backup/KeyGroup";
 import { RetentionGroup, ScheduleGroup } from "../backup/ScheduleGroups";
 import { StatusGroup } from "../backup/StatusGroup";
 import { useAnnounce, useMaintenanceContext } from "../context";
-import { showsErrorBlock, useReportMaintenanceRead } from "../loading";
+import { useKeptReadError, useReportMaintenanceRead } from "../loading";
 import { SettingGroup } from "../SettingGroup";
 import { SkeletonRow } from "../SettingRow";
 import { ReadError } from "./ReadError";
@@ -49,13 +49,14 @@ const LOADING = ["settings.backup.status.title", "settings.backup.folder.title",
 export function Backup() {
   const status = useBackupStatus();
   useReportMaintenanceRead(status.error);
+  const error = useKeptReadError(status);
   const { data } = status;
   return (
     <>
       {data ? (
         <StatusGroups status={data} readAt={status.dataUpdatedAt} />
-      ) : status.error && showsErrorBlock(status.error) ? (
-        <ReadError error={status.error} onRetry={() => void status.refetch()} />
+      ) : error ? (
+        <ReadError error={error} onRetry={() => void status.refetch()} />
       ) : (
         LOADING.map((title) => (
           <SettingGroup key={title} title={t(title)}>

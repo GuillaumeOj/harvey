@@ -93,8 +93,12 @@ describe("the section", () => {
     expect(await screen.findByText("Impossible d’afficher cette section")).toBeInTheDocument();
     expect(await screen.findByRole("textbox", { name: /^Sauvegarder toutes les/ })).toBeEnabled();
     expect(await screen.findByText("30/12/2026 à 18:40")).toBeInTheDocument();
-    backend.answers = {};
+    const answer = deferred<unknown>();
+    backend.answers.backup_status = () => answer.promise;
     await act(async () => button("Réessayer").click());
+    await flush();
+    expect(screen.getByText("Impossible d’afficher cette section")).toBeInTheDocument();
+    await act(async () => answer.resolve(backend.status));
     expect(await screen.findByText("Vos données sont sauvegardées")).toBeInTheDocument();
   });
 
@@ -442,7 +446,7 @@ describe("the list", () => {
     await user.type(field, "6{Enter}");
     await waitFor(() => expect(backend.settings["backup.interval_hours"]).toBe(6));
     await user.click(button("Enregistrer dans un fichier…"));
-    expect(await screen.findByText("Clé enregistrée dans le fichier.")).toBeInTheDocument();
+    expect(await within(group("Clé de secours")).findByText("Clé enregistrée dans le fichier.")).toBeInTheDocument();
     expect(button("Changer…")).toBeEnabled();
     expect(button("Exporter…")).toBeEnabled();
 
@@ -462,6 +466,28 @@ describe("the list", () => {
     act(() => void window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(group("État")).toHaveTextContent("Vos données sont sauvegardées");
+  });
+
+  it("keeps its error, and the focus on « Réessayer », while it is read again", async () => {
+    const backend = mockSettingsBackup(UNREACHABLE);
+    backend.answers.backup_list = fail(UNREACHABLE_ERROR);
+    const { user } = await openBackupSection();
+    const retry = within(group("Sauvegardes")).getByRole("button", { name: "Réessayer" });
+    act(() => retry.focus());
+    const answer = deferred<unknown>();
+    backend.answers.backup_list = () => answer.promise;
+    const reads = backend.count("backup_list");
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await flush();
+    expect(backend.count("backup_list")).toBe(reads + 1);
+    expect(group("Sauvegardes")).toHaveTextContent("le dossier de sauvegarde est inaccessible.");
+    expect(retry).toHaveFocus();
+    await user.click(retry);
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    await act(async () => answer.resolve([makeFile("a")]));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(screen.getByRole("heading", { name: "Sauvegardes" })).toHaveFocus();
   });
 
   it("shows another read error in its own words", async () => {
