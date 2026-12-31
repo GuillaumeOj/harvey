@@ -182,13 +182,39 @@ type ComparedField = (typeof COMPARED)[number];
 /** An absent field, `null` and `""` are all empty. */
 const empty = (value: unknown) => value ?? "";
 
+/** The fields of an address, which is written whole. */
+export const ADDRESS_FIELDS = ["address_line1", "address_line2", "postal_code", "city", "country"] as const;
+
+/** The fields of a contact form, as they are typed. */
+export type PointFormValues = Record<"value" | (typeof ADDRESS_FIELDS)[number] | "label", string> & {
+  is_primary: boolean;
+};
+
+/** A primary flag left as the form opened it keeps its stored value. */
+const primaryOver = (mine: boolean, opened: boolean, stored: boolean) => (mine === opened ? stored : mine);
+
+/**
+ * What « Enregistrer ma saisie » writes over `stored`: what was typed or checked since the form `opened`, and the stored
+ * value of the rest. An address is one: it is all the form's or all the stored one.
+ */
+export function mineOver(typed: PointFormValues, opened: PointFormValues, stored: PointFormValues): PointFormValues {
+  const touched = (field: Exclude<keyof PointFormValues, "is_primary">) => typed[field].trim() !== opened[field].trim();
+  const written = [
+    ...(["value", "label"] as const).filter(touched),
+    ...(ADDRESS_FIELDS.some(touched) ? ADDRESS_FIELDS : []),
+  ];
+  const mine = { ...stored, is_primary: primaryOver(typed.is_primary, opened.is_primary, stored.is_primary) };
+  for (const field of written) mine[field] = typed[field];
+  return mine;
+}
+
 /**
  * What a form opened on `base` would write over `stored`: its values, the primary flag it did not touch keeping its
  * stored value, and the fields that moved meanwhile to something else than what it holds.
  */
 export function compareOpened(stored: ContactPoint, base: ContactPoint, values: ContactPointValues) {
-  const keepPrimary = Boolean(values.is_primary) === base.is_primary;
-  const mine: ContactPointValues = keepPrimary ? { ...values, is_primary: stored.is_primary } : values;
+  const is_primary = primaryOver(Boolean(values.is_primary), base.is_primary, stored.is_primary);
+  const mine: ContactPointValues = { ...values, is_primary };
   const moved: ComparedField[] = COMPARED.filter((f) => stored[f] !== base[f] && empty(stored[f]) !== empty(mine[f]));
   return { mine, moved };
 }

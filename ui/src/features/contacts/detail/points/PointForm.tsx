@@ -22,12 +22,15 @@ import { useFieldControl } from "@/components/ui-kit/form/Field";
 import { type MessageKey, t } from "@/i18n";
 import { formatAppError } from "@/lib/errors";
 import {
+  ADDRESS_FIELDS,
   addContactPoint,
   type ContactPoint,
   type ContactPointValues,
   compareOpened,
   editContactPoint,
   HEAD_OFFICE,
+  mineOver,
+  type PointFormValues,
   saveHeadOffice,
 } from "../../contactPoints";
 import { ChangedElsewhere } from "../../errors";
@@ -36,8 +39,8 @@ import { countryOption, countryOptions, FRANCE } from "./countries";
 import { KIND } from "./pointText";
 import { usePointForms } from "./usePointForms";
 
-const TEXTS = ["value", "address_line1", "address_line2", "postal_code", "city", "country", "label"] as const;
-type Values = Record<(typeof TEXTS)[number], string> & { is_primary: boolean };
+const TEXTS = ["value", ...ADDRESS_FIELDS, "label"] as const;
+type Values = PointFormValues;
 
 function valuesOf(point: ContactPoint | null, isPrimary: boolean): Values {
   const texts = Object.fromEntries(TEXTS.map((field) => [field, point?.[field] ?? ""])) as Omit<Values, "is_primary">;
@@ -57,23 +60,6 @@ function pointOf(kind: ContactPointKind, values: Values): ContactPointValues {
     city: text("city"),
     country: text("country"),
   };
-}
-
-const ADDRESS = ["address_line1", "address_line2", "postal_code", "city", "country"] as const;
-
-/**
- * What « Enregistrer ma saisie » writes over `stored`: what was typed or checked since the form `opened`, and the stored
- * value of the rest. An address is one: it is all the form's or all the stored one.
- */
-function mineOver(typed: Values, opened: Values, stored: Values): Values {
-  const touched = (field: (typeof TEXTS)[number]) => typed[field].trim() !== opened[field].trim();
-  const address = ADDRESS.some(touched);
-  const texts = TEXTS.map((field) => {
-    const mine = (ADDRESS as readonly string[]).includes(field) ? address : touched(field);
-    return [field, (mine ? typed : stored)[field]];
-  });
-  const primary = typed.is_primary === opened.is_primary ? stored : typed;
-  return { ...(Object.fromEntries(texts) as Omit<Values, "is_primary">), is_primary: primary.is_primary };
 }
 
 const SUGGESTIONS: Record<ContactPointKind, readonly MessageKey[]> = {

@@ -53,6 +53,13 @@ const DISCARD = /^Abandonner la saisie\s\?$/;
 const discardDialog = () => screen.findByRole("alertdialog", { name: DISCARD });
 const noDialog = () => expect(screen.queryByText(DISCARD)).toBeNull();
 
+/** `id` as another window leaves it, once the form is open and typed into. */
+async function changePoint(id: string, fields: object) {
+  server.change("p1", { contact_points: points().map((p) => (p.id === id ? { ...p, ...fields } : p)) });
+  await changed("person", "p1");
+}
+const keepMine = async (user: UserEvent) => user.click(await button("Enregistrer ma saisie"));
+
 async function openPerson() {
   const app = await renderContactsApp("/personnes/p1");
   await h1("Hélène Aubry");
@@ -299,7 +306,7 @@ describe("the form", () => {
     await user.keyboard("{Enter}");
     await screen.findByRole("button", { name: "Enregistrer ma saisie" });
     expect(points()[1]?.value).toBe("deux@exemple.org");
-    await user.click(await button("Enregistrer ma saisie"));
+    await keepMine(user);
     await waitFor(() => expect(points()[1]?.value).toBe("un@exemple.orgx"));
   });
 
@@ -314,16 +321,9 @@ describe("the form", () => {
       })),
     });
     await changed("person", "p1");
-    await user.click(await button("Enregistrer ma saisie"));
+    await keepMine(user);
     await waitFor(() => expect(points()[1]).toMatchObject({ value: "nouveau@exemple.org", is_primary: true }));
   });
-
-  /** `id` as another window leaves it, once the form is open and typed into. */
-  const changePoint = async (id: string, fields: object) => {
-    server.change("p1", { contact_points: points().map((p) => (p.id === id ? { ...p, ...fields } : p)) });
-    await changed("person", "p1");
-  };
-  const keepMine = async (user: UserEvent) => user.click(await button("Enregistrer ma saisie"));
 
   it("keeps a label changed elsewhere, which was not touched", async () => {
     const { user } = await openPerson();
@@ -565,7 +565,7 @@ describe("« Siège social »", () => {
     server.change("c1", { contact_points: [HEAD] });
     await changed("contact_point", "h1");
     expect(await screen.findByText("Cet élément a été modifié entre-temps.")).toBeInTheDocument();
-    await user.click(await button("Enregistrer ma saisie"));
+    await keepMine(user);
     await waitFor(() => expect(points("c1")).toMatchObject([{ id: "h1", address_line1: "1 rue Neuve" }]));
   });
 
@@ -577,7 +577,7 @@ describe("« Siège social »", () => {
     server.change("c1", { contact_points: [{ ...HEAD, id: "h2" }] });
     await changed("company", "c1");
     expect(await screen.findByText("Cet élément a été modifié entre-temps.")).toBeInTheDocument();
-    await user.click(await button("Enregistrer ma saisie"));
+    await keepMine(user);
     await waitFor(() => expect(points("c1")).toMatchObject([{ id: "h2", city: "Nantes Sud" }]));
   });
 
@@ -590,7 +590,7 @@ describe("« Siège social »", () => {
       contact_points: [{ ...HEAD, id: "h2", address_line1: "3 quai Neuf", postal_code: "35000", city: "Rennes" }],
     });
     await changed("company", "c1");
-    await user.click(await button("Enregistrer ma saisie"));
+    await keepMine(user);
     await waitFor(() =>
       expect(points("c1")).toMatchObject([
         { id: "h2", address_line1: "12 rue des Lilas", postal_code: "44000", city: "Nantes Sud" },
