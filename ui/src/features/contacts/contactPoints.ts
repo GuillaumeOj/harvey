@@ -111,6 +111,12 @@ export function setPrimary(list: readonly ContactPoint[], id: string): ContactPo
   );
 }
 
+/** The index and field a server error on `contact_points.<index>.<field>` names. */
+export function parsePointField(path: string): { index: number; field: string } | null {
+  const match = /^contact_points\.(\d+)\.(\w+)$/.exec(path);
+  return match ? { index: Number(match[1]), field: match[2] as string } : null;
+}
+
 /**
  * The field of a `contact_points.<index>.<field>` validation error that belongs to the point `pointId` of the list
  * sent (`null`: the one without id), else `null`.
@@ -121,10 +127,10 @@ export function pointErrorField(
   pointId: string | null,
 ): string | null {
   if (!(error instanceof IpcError) || error.error.kind !== "validation") return null;
-  const match = /^contact_points\.(\d+)\.(\w+)$/.exec(error.error.field);
-  if (!match) return null;
-  const point = sent[Number(match[1])];
-  return point && (point.id ?? null) === pointId ? (match[2] as string) : null;
+  const at = parsePointField(error.error.field);
+  if (!at) return null;
+  const point = sent[at.index];
+  return point && (point.id ?? null) === pointId ? at.field : null;
 }
 
 /** A validation error of the submitted form, `field` named as in `ContactPointInput`. */

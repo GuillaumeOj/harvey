@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { applyQuery, nextSort, pruneSelection, sameSort } from "./model";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { applyQuery, nextSort, pruneSelection, sameSort, sortRows } from "./model";
 import { type DataTableProps, EMPTY_QUERY, type TableQuery, type TableSortState } from "./types";
 import { useTableSort } from "./useTableSort";
 
@@ -13,6 +13,7 @@ type ModelProps<T> = Pick<
   | "filters"
   | "mode"
   | "query"
+  | "initialQuery"
   | "onQueryChange"
   | "defaultSort"
   | "viewId"
@@ -39,11 +40,12 @@ export function useDataTableModel<T>(props: ModelProps<T>) {
   const columnIds = useMemo(() => columns.map((c) => c.id), [columns]);
   const [storedSort, setStoredSort, sortReady] = useTableSort(viewId, defaultSort, columnIds);
 
-  const [local, setLocal] = useState<Omit<TableQuery, "sort">>({
+  const [local, setLocal] = useState<Omit<TableQuery, "sort">>(() => ({
     filters: EMPTY_QUERY.filters,
     search: EMPTY_QUERY.search,
     showArchived: EMPTY_QUERY.showArchived,
-  });
+    ...props.initialQuery,
+  }));
   const { query: controlledQuery } = props;
   const query = useMemo<TableQuery>(
     () => controlledQuery ?? { ...local, sort: storedSort },
@@ -68,9 +70,8 @@ export function useDataTableModel<T>(props: ModelProps<T>) {
     },
     [controlled, viewId, onQueryChange, setStoredSort],
   );
-  // A controlled table cannot read the saved sort itself: hand it back once, if the user has not sorted yet. Before
-  // the paint, so the rows never show in another order first.
-  useLayoutEffect(() => {
+  // A controlled table cannot read the saved sort itself: hand it back once, if the user has not sorted yet.
+  useEffect(() => {
     if (!controlled || viewId === undefined || !sortReady || restored.current) return;
     restored.current = true;
     const current = latestQuery.current;
@@ -88,7 +89,10 @@ export function useDataTableModel<T>(props: ModelProps<T>) {
   };
 
   const visibleRows = useMemo(
-    () => (mode === "server" ? [...rows] : applyQuery(rows, columns, filters, query, isArchived)),
+    () =>
+      mode === "server"
+        ? sortRows([...rows], columns, query.sort)
+        : applyQuery(rows, columns, filters, query, isArchived),
     [mode, rows, columns, filters, query, isArchived],
   );
   const visibleIds = useMemo(() => new Set(visibleRows.map(getRowId)), [visibleRows, getRowId]);

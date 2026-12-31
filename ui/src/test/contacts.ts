@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { createElement, type ReactNode } from "react";
 import type { Affiliation_Serialize, ContactPoint_Serialize } from "@/bindings";
+import { headOfficeOf } from "@/features/contacts/contactPoints";
 import { type Company, detailKey, type Person } from "@/features/contacts/keys";
 
 export function contactPoint(id: string, fields: Partial<ContactPoint_Serialize> = {}): ContactPoint_Serialize {
@@ -92,8 +93,7 @@ function rowOf(record: Person | Company) {
   const first = (kind: string) =>
     (points.find((p) => p.kind === kind && p.is_primary) ?? points.find((p) => p.kind === kind))?.value ?? null;
   const active = record.affiliations.filter((a) => a.active);
-  const address =
-    points.find((p) => p.kind === "address" && p.label === "Siège social") ?? points.find((p) => p.kind === "address");
+  const address = headOfficeOf(points) ?? points.find((p) => p.kind === "address");
   return {
     ...record,
     email: first("email"),

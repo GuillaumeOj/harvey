@@ -1,0 +1,47 @@
+// The whole app on a contact page, over `FakeContacts`.
+import { QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createAppRouter } from "@/app/routes";
+import { resetToasts } from "@/components/ui-kit/toast/store";
+import { registerContactModals } from "@/features/contacts/create/register";
+import { resetListViewState } from "@/features/contacts/listViewState";
+import { createQueryClient } from "@/lib/query/client";
+import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
+import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
+import { teardownTauriMocks } from "./tauri";
+
+function Invalidation() {
+  useEntityChangedInvalidation();
+  return null;
+}
+
+export async function renderContactsApp(path: "/" | "/personnes" | "/societes") {
+  const client = createQueryClient();
+  client.setDefaultOptions({ queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } });
+  const router = createAppRouter(client, createMemoryHistory({ initialEntries: [path] }));
+  render(
+    <QueryClientProvider client={client}>
+      <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
+        <Invalidation />
+        <RouterProvider router={router} />
+      </SettingsCommandsProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByRole("heading", { level: 1 });
+  return { client, router, user: userEvent.setup() };
+}
+
+/** Registers the quick-create modals; returns the teardown of the test. */
+export function setUpContactsApp(): () => Promise<void> {
+  window.innerWidth = 1200;
+  // Removing the modals closes the one a test left open: the host outlives the render.
+  const unregister = registerContactModals();
+  return async () => {
+    unregister();
+    resetListViewState();
+    resetToasts();
+    await teardownTauriMocks();
+  };
+}

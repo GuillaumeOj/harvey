@@ -2,14 +2,14 @@
 
 import { appErrorOf } from "@/lib/errors";
 import { IpcError } from "@/lib/ipc";
-import type { ContactPointInput } from "../contactPoints";
+import { type ContactPointInput, parsePointField } from "../contactPoints";
 
 const POINT_FIELDS = ["email", "phone"] as const;
 
 /** The typed email and phone, as the primary points of their kind. */
 export function primaryPoints(values: { email: string; phone: string }): ContactPointInput[] {
   return POINT_FIELDS.flatMap((kind) => {
-    const value = values[kind].trim();
+    const value = values[kind];
     return value === "" ? [] : [{ kind, value, is_primary: true }];
   });
 }
@@ -18,17 +18,12 @@ export function primaryPoints(values: { email: string; phone: string }): Contact
 export function onFormField(error: unknown, points: readonly ContactPointInput[]): unknown {
   const appError = appErrorOf(error);
   if (appError?.kind !== "validation") return error;
-  const index = /^contact_points\.(\d+)\.value$/.exec(appError.field)?.[1];
-  const kind = index === undefined ? undefined : points[Number(index)]?.kind;
+  const at = parsePointField(appError.field);
+  const kind = at?.field === "value" ? points[at.index]?.kind : undefined;
   return kind ? new IpcError({ ...appError, field: kind }) : error;
 }
 
-/** The new page's heading, once the modal is gone. */
-export const focusPageHeading = (): void => document.querySelector<HTMLElement>("main h1")?.focus();
-
-/** The typed text of the filled fields only. */
+/** The filled fields only. */
 export function filled<K extends string>(values: Record<K, string>): Partial<Record<K, string>> {
-  return Object.fromEntries(
-    Object.entries<string>(values).flatMap(([key, value]) => (value.trim() === "" ? [] : [[key, value.trim()]])),
-  ) as Partial<Record<K, string>>;
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== "")) as Partial<Record<K, string>>;
 }

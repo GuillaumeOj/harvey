@@ -69,6 +69,8 @@ export interface DataTableProps<T> {
   filters?: readonly FilterDef<T>[];
   mode?: "client" | "server";
   query?: TableQuery;
+  /** Uncontrolled: what the search, filters and archived switch start as. */
+  initialQuery?: Omit<TableQuery, "sort">;
   onQueryChange?: (q: TableQuery) => void;
   defaultSort?: TableSortState;
   /** Persists the sort in `ui.table_sorts`. */

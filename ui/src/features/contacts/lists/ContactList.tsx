@@ -1,35 +1,19 @@
-/** The frame of the two contact lists (contacts-ux.md §1): header, then the table, sorted here. */
+/** The frame of the two contact lists (contacts-ux.md §1): header, then the table. */
 import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
 import { useDocumentTitle } from "@/app/shell/pages";
 import { usePageNew } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
 import { type ColumnDef, DataTable, type DataTableProps, EmptyState, openQuickCreate } from "@/components/ui-kit";
 import { PRIMARY_BUTTON } from "@/components/ui-kit/buttons";
-import { isFilterActive, sortRows } from "@/components/ui-kit/data-table/model";
-import type { TableQuery, TableSortState } from "@/components/ui-kit/data-table/types";
+import { isFilterActive } from "@/components/ui-kit/data-table/model";
+import type { TableSortState } from "@/components/ui-kit/data-table/types";
 import { type MessageKey, t } from "@/i18n";
 import { formatAppError } from "@/lib/errors";
 import type { ContactEntity } from "../keys";
-import { type ListView, useListViewState } from "../listViewState";
+import type { ListViewState } from "../listViewState";
 
 const DEFAULT_SORT: TableSortState = { column: "name", direction: "asc" };
-
-/** The table query of a list: the search, filters and switch outlive the page, the sort is stored (decision 9, 11). */
-export function useListQuery(view: ListView) {
-  const [state, setState] = useListViewState(view);
-  const [sort, setSort] = useState<TableSortState>(DEFAULT_SORT);
-  const query = useMemo<TableQuery>(() => ({ ...state, sort }), [state, sort]);
-  const onQueryChange = useCallback(
-    ({ sort: next, ...rest }: TableQuery) => {
-      setSort(next);
-      setState(rest);
-    },
-    [setState],
-  );
-  return { query, onQueryChange };
-}
 
 /** What the table needs to know about the reads behind a list. */
 export function listStatus(
@@ -66,15 +50,14 @@ const PAGES = {
   },
 } as const satisfies Record<ContactEntity, object>;
 
-type TableProps<T> = DataTableProps<T>;
-
 interface ContactListProps<T> {
   entity: ContactEntity;
   columns: readonly ColumnDef<T>[];
   rows: readonly T[];
-  filters?: NonNullable<TableProps<T>["filters"]>;
-  query: TableQuery;
-  onQueryChange: (query: TableQuery) => void;
+  filters?: NonNullable<DataTableProps<T>["filters"]>;
+  /** The search, filters and switch, which outlive the page (decision 11); the table holds the sort. */
+  view: ListViewState;
+  onViewChange: (view: ListViewState) => void;
   searchPlaceholder: MessageKey;
   itemNoun: { one: MessageKey; other: MessageKey };
   status: "loading" | "error" | "ready";
@@ -89,7 +72,8 @@ export function ContactList<T extends { id: string; archived_at: string | null }
   entity,
   columns,
   rows,
-  query,
+  view,
+  onViewChange,
   status,
   itemNoun,
   errorDetail,
@@ -103,11 +87,10 @@ export function ContactList<T extends { id: string; archived_at: string | null }
   const navigate = useNavigate();
   const create = () => openQuickCreate(page.modal);
   usePageNew(create);
-  const sorted = useMemo(() => sortRows([...rows], columns, query.sort), [rows, columns, query.sort]);
   const createLabel = t(`empty.${page.empty}.action`);
   // No record at all: the empty state holds the only « Nouvelle … » button. Under a search or a filter the table shows
   // « no result » instead, so the header keeps its own.
-  const asked = query.search.trim() !== "" || Object.values(query.filters).some(isFilterActive);
+  const asked = view.search.trim() !== "" || Object.values(view.filters).some(isFilterActive);
   const none = status === "ready" && !asked && totalCount === 0 && archivedCount === 0;
 
   return (
@@ -130,11 +113,12 @@ export function ContactList<T extends { id: string; archived_at: string | null }
         label={page.title}
         viewId={page.view}
         columns={columns}
-        rows={sorted}
+        rows={rows}
         getRowId={getRowId}
         isArchived={isArchived}
         defaultSort={DEFAULT_SORT}
-        query={query}
+        initialQuery={view}
+        onQueryChange={({ search, filters, showArchived }) => onViewChange({ search, filters, showArchived })}
         status={status}
         itemNoun={{ ...itemNoun, gender: "feminine" }}
         onOpenRow={(row) => void navigate({ to: page.path, params: { id: row.id } })}

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { focusMainHeading } from "@/app/shell/focusHeading";
 import type { OnboardingStep } from "@/bindings";
-import { focusMainHeading } from "./focus";
 import { NewStepsDialog } from "./NewStepsDialog";
 import { OnboardingContainer } from "./OnboardingContainer";
 import { kindOf, onboardingQuery } from "./query";

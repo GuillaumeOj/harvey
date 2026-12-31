@@ -1,31 +1,20 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAppRouter } from "@/app/routes";
-import { resetToasts } from "@/components/ui-kit/toast/store";
 import { events } from "@/lib/ipc";
-import { createQueryClient } from "@/lib/query/client";
-import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
-import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { affiliation, company, contactPoint, FakeContacts, person } from "@/test/contacts";
-import { teardownTauriMocks } from "@/test/tauri";
-import { registerContactModals } from "../create/register";
-import { resetListViewState } from "../listViewState";
+import { renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
 
 let server: FakeContacts;
-/** Removing the modals closes the one a test left open: the host outlives the render. */
-let unregister: () => void;
+let tearDown: () => Promise<void>;
 
 /** jsdom has no layout: the grid gets a 600 px viewport and `width` px. */
 let width = 1200;
 
 beforeEach(() => {
   width = 1200;
-  window.innerWidth = 1200;
   server = new FakeContacts();
-  unregister = registerContactModals();
+  tearDown = setUpContactsApp();
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
     return this.getAttribute("role") === "grid" ? 600 : 0;
   });
@@ -35,33 +24,9 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  unregister();
-  resetListViewState();
-  resetToasts();
-  await teardownTauriMocks();
+  await tearDown();
   vi.restoreAllMocks();
 });
-
-function Invalidation() {
-  useEntityChangedInvalidation();
-  return null;
-}
-
-async function renderApp(path: "/personnes" | "/societes") {
-  const client = createQueryClient();
-  client.setDefaultOptions({ queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } });
-  const router = createAppRouter(client, createMemoryHistory({ initialEntries: [path] }));
-  render(
-    <QueryClientProvider client={client}>
-      <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
-        <Invalidation />
-        <RouterProvider router={router} />
-      </SettingsCommandsProvider>
-    </QueryClientProvider>,
-  );
-  await screen.findByRole("heading", { level: 1 });
-  return { client, router, user: userEvent.setup() };
-}
 
 /** The refetch of everything once `entity_changed` is listened to is done, so a queued failure is not its. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 200));
@@ -161,7 +126,7 @@ describe("Personnes", () => {
   beforeEach(seedPersons);
 
   it("shows the live persons sorted by name, the title and the count", async () => {
-    await renderApp("/personnes");
+    await renderContactsApp("/personnes");
     await expectNames("Aubry Hélène", "Benali Karim", "Castel", "Delorme");
     expect(document.title).toBe("Personnes · Harvey");
     expect(screen.getByText("4 personnes")).toBeInTheDocument();
@@ -175,7 +140,7 @@ describe("Personnes", () => {
     ["Téléphone", ["Castel", "Aubry Hélène", "Benali Karim", "Delorme"]],
     ["Sociétés", ["Castel", "Aubry Hélène", "Benali Karim", "Delorme"]],
   ])("sorts by « %s », empty values last", async (column, expected) => {
-    const { user } = await renderApp("/personnes");
+    const { user } = await renderContactsApp("/personnes");
     await expectNames("Aubry Hélène", "Benali Karim", "Castel", "Delorme");
     await user.click(header(column));
     await expectNames(...expected);
@@ -183,7 +148,7 @@ describe("Personnes", () => {
 
   it("stores the sort and finds it again", async () => {
     server.settings["ui.table_sorts"] = { "contacts.persons": { column: "email", direction: "desc" } };
-    const { user } = await renderApp("/personnes");
+    const { user } = await renderContactsApp("/personnes");
     await expectNames("Aubry Hélène", "Castel", "Benali Karim", "Delorme");
     await user.click(header("Profession"));
     await waitFor(() =>
@@ -194,7 +159,7 @@ describe("Personnes", () => {
   });
 
   it("searches on the server after 250 ms, keeping the rows meanwhile, alone and with the archived switch", async () => {
-    const { user } = await renderApp("/personnes");
+    const { user } = await renderContactsApp("/personnes");
     await expectNames("Aubry Hélène", "Benali Karim", "Castel", "Delorme");
     const release = server.hold("person_list");
     await user.type(search(), "en");
@@ -210,7 +175,7 @@ describe("Personnes", () => {
   });
 
   it("finds its search and switch again after a visit to a record", async () => {
-    const { router, user } = await renderApp("/personnes");
+    const { router, user } = await renderContactsApp("/personnes");
     await expectNames("Aubry Hélène", "Benali Karim", "Castel", "Delorme");
     await user.click(archivedSwitch());
     await user.type(search(), "en");
@@ -223,7 +188,7 @@ describe("Personnes", () => {
   });
 
   it("moves with ⌘F, ↓ and the arrows, and opens with ↩ on the new page's heading", async () => {
-    const { router, user } = await renderApp("/personnes");
+    const { router, user } = await renderContactsApp("/personnes");
     await expectNames("Aubry Hélène", "Benali Karim", "Castel", "Delorme");
     press("f");
     expect(search()).toHaveFocus();
@@ -235,7 +200,7 @@ describe("Personnes", () => {
   });
 
   it("refreshes on entity_changed and keeps the focus at the same position when its row goes", async () => {
-    const { user } = await renderApp("/personnes");
+    const { user } = await renderContactsApp("/personnes");
     await expectNames("Aubry Hélène", "Benali Karim", "Castel", "Delorme");
     press("f");
     await user.keyboard("{ArrowDown}{ArrowDown}");
@@ -249,7 +214,7 @@ describe("Personnes", () => {
   it("loads more than 500 rows in full", async () => {
     server.persons.clear();
     for (let i = 0; i < 1201; i += 1) server.persons.set(`p${i}`, person({ id: `p${i}` }));
-    await renderApp("/personnes");
+    await renderContactsApp("/personnes");
     await waitFor(() => expect(grid()).toHaveAttribute("aria-rowcount", "1202"));
     expect(screen.getByText(/^1.201 personnes$/)).toBeInTheDocument();
     expect(bodyRows().length).toBeLessThan(100);
@@ -265,7 +230,7 @@ describe("Personnes", () => {
         if (broken && (filter as { offset?: number }).offset === 500) throw { kind: "storage" };
       });
     }
-    const { user } = await renderApp("/personnes");
+    const { user } = await renderContactsApp("/personnes");
     expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de charger la liste");
     expect(bodyRows()).toHaveLength(0);
     broken = false;
@@ -274,7 +239,7 @@ describe("Personnes", () => {
   });
 
   it("leaves the focus where a click put it when the rows change", async () => {
-    const { user } = await renderApp("/personnes");
+    const { user } = await renderContactsApp("/personnes");
     await expectNames("Aubry Hélène", "Benali Karim", "Castel", "Delorme");
     press("f");
     await user.keyboard("{ArrowDown}");
@@ -287,7 +252,7 @@ describe("Personnes", () => {
   });
 
   it("waits, not « Aucun élément », when a search without result is cleared after the list left the cache", async () => {
-    const { client, user } = await renderApp("/personnes");
+    const { client, user } = await renderContactsApp("/personnes");
     await expectNames("Aubry Hélène", "Benali Karim", "Castel", "Delorme");
     await user.type(search(), "zzz");
     expect(await screen.findByRole("button", { name: "Effacer la recherche" })).toBeInTheDocument();
@@ -309,7 +274,7 @@ describe("Personnes", () => {
 
   it("offers one creation button on an empty list", async () => {
     server.persons.clear();
-    const { user } = await renderApp("/personnes");
+    const { user } = await renderContactsApp("/personnes");
     expect(await screen.findByRole("heading", { name: "Aucune personne pour le moment" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Nouvelle personne" }));
     expect(await screen.findByRole("dialog", { name: "Nouvelle personne" })).toBeInTheDocument();
@@ -317,7 +282,7 @@ describe("Personnes", () => {
 
   it("says when every record is archived", async () => {
     for (const id of ["p1", "p2", "p3", "p4"]) server.persons.delete(id);
-    await renderApp("/personnes");
+    await renderContactsApp("/personnes");
     expect(await screen.findByText("Aucun élément actif")).toBeInTheDocument();
   });
 
@@ -330,14 +295,14 @@ describe("Personnes", () => {
         ),
       }),
     );
-    await renderApp("/personnes");
+    await renderContactsApp("/personnes");
     expect(await screen.findByText("Alpha, Beta, Gamma")).toHaveClass("sr-only");
     expect(screen.getByText(", +2")).toBeInTheDocument();
   });
 
   it("drops columns as the table narrows", async () => {
     width = 600;
-    await renderApp("/personnes");
+    await renderContactsApp("/personnes");
     await expectNames("Aubry Hélène", "Benali Karim", "Castel", "Delorme");
     const columns = within(grid())
       .getAllByRole("columnheader")
@@ -356,7 +321,7 @@ describe("Sociétés", () => {
   };
 
   it("shows the columns with grouped SIREN", async () => {
-    await renderApp("/societes");
+    await renderContactsApp("/societes");
     await expectNames("Atelier", "Benali", "Cormier");
     expect(document.title).toBe("Sociétés · Harvey");
     expect(screen.getByText("732 829 320", { normalizer: (text) => text.replace(/\s/g, " ") })).toBeInTheDocument();
@@ -370,21 +335,21 @@ describe("Sociétés", () => {
     ["Ville", ["Atelier", "Benali", "Cormier"]],
     ["Personnes rattachées", ["Benali", "Atelier", "Cormier"]],
   ])("sorts by « %s »", async (column, expected) => {
-    const { user } = await renderApp("/societes");
+    const { user } = await renderContactsApp("/societes");
     await expectNames("Atelier", "Benali", "Cormier");
     await user.click(header(column));
     await expectNames(...expected);
   });
 
   it("sorts by « Nom » both ways", async () => {
-    const { user } = await renderApp("/societes");
+    const { user } = await renderContactsApp("/societes");
     await expectNames("Atelier", "Benali", "Cormier");
     await user.click(header("Nom"));
     await expectNames("Cormier", "Benali", "Atelier");
   });
 
   it("filters by legal form, search and archived switch, alone and combined", async () => {
-    const { user } = await renderApp("/societes");
+    const { user } = await renderContactsApp("/societes");
     await expectNames("Atelier", "Benali", "Cormier");
 
     await chooseForm(user, "SARL");
@@ -407,7 +372,7 @@ describe("Sociétés", () => {
   });
 
   it("waits for the answer, not every company, when reopened on a search", async () => {
-    const { client, router, user } = await renderApp("/societes");
+    const { client, router, user } = await renderContactsApp("/societes");
     await expectNames("Atelier", "Benali", "Cormier");
     await user.type(search(), "ben");
     await expectNames("Benali");
@@ -422,7 +387,7 @@ describe("Sociétés", () => {
   });
 
   it("keeps a creation button under a search once no record is left", async () => {
-    const { router, user } = await renderApp("/societes");
+    const { router, user } = await renderContactsApp("/societes");
     await expectNames("Atelier", "Benali", "Cormier");
     await user.type(search(), "ben");
     await expectNames("Benali");
@@ -438,13 +403,13 @@ describe("Sociétés", () => {
   it("has no « Filtrer » button without a legal form", async () => {
     server.companies.clear();
     server.companies.set("c3", company({ id: "c3", name: "Cormier", legal_form: null }));
-    await renderApp("/societes");
+    await renderContactsApp("/societes");
     await expectNames("Cormier");
     expect(screen.queryByRole("button", { name: /^Filtrer/ })).not.toBeInTheDocument();
   });
 
   it("shows the error state when a search fails", async () => {
-    const { user } = await renderApp("/societes");
+    const { user } = await renderContactsApp("/societes");
     await expectNames("Atelier", "Benali", "Cormier");
     await settled();
     server.fail("company_list");
@@ -455,7 +420,7 @@ describe("Sociétés", () => {
   it("renders 3 000 rows virtualised", async () => {
     server.companies.clear();
     for (let i = 0; i < 3000; i += 1) server.companies.set(`c${i}`, company({ id: `c${i}` }));
-    await renderApp("/societes");
+    await renderContactsApp("/societes");
     await waitFor(() => expect(grid()).toHaveAttribute("aria-rowcount", "3001"), { timeout: 5000 });
     expect(bodyRows().length).toBeLessThan(100);
   });

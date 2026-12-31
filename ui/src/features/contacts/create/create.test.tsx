@@ -1,48 +1,19 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createAppRouter } from "@/app/routes";
-import { resetToasts } from "@/components/ui-kit/toast/store";
-import { createQueryClient } from "@/lib/query/client";
-import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { FakeContacts } from "@/test/contacts";
-import { teardownTauriMocks } from "@/test/tauri";
-import { registerContactModals } from "../create/register";
-import { resetListViewState } from "../listViewState";
+import { renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
 
 let server: FakeContacts;
-/** Removing the modals closes the one a test left open: the host outlives the render. */
-let unregister: () => void;
+let tearDown: () => Promise<void>;
 
 beforeEach(() => {
-  window.innerWidth = 1200;
   server = new FakeContacts();
-  unregister = registerContactModals();
+  tearDown = setUpContactsApp();
 });
 
 afterEach(async () => {
-  unregister();
-  resetListViewState();
-  resetToasts();
-  await teardownTauriMocks();
+  await tearDown();
 });
-
-async function renderApp(path: "/" | "/personnes" | "/societes") {
-  const client = createQueryClient();
-  client.setDefaultOptions({ queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } });
-  const router = createAppRouter(client, createMemoryHistory({ initialEntries: [path] }));
-  render(
-    <QueryClientProvider client={client}>
-      <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
-        <RouterProvider router={router} />
-      </SettingsCommandsProvider>
-    </QueryClientProvider>,
-  );
-  await screen.findByRole("heading", { level: 1 });
-  return { router, user: userEvent.setup() };
-}
 
 const dialog = (name: string) => screen.findByRole("dialog", { name });
 const field = (name: RegExp) => within(screen.getByRole("dialog")).getByRole("textbox", { name });
@@ -54,7 +25,7 @@ const sent = (cmd: string) => server.of(cmd).map((args) => args.input);
 
 describe("Nouvelle personne", () => {
   it("is created by keyboard from the « + » menu, then its page's heading takes the focus", async () => {
-    const { router, user } = await renderApp("/");
+    const { router, user } = await renderContactsApp("/");
     screen.getByRole("button", { name: /^Nouveau/ }).focus();
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("menuitem", { name: "Nouvelle personne" })).toHaveFocus();
@@ -85,7 +56,7 @@ describe("Nouvelle personne", () => {
   });
 
   it("opens with ⌘N on the list, only the name being required", async () => {
-    const { router, user } = await renderApp("/personnes");
+    const { router, user } = await renderContactsApp("/personnes");
     pressNew();
     await dialog("Nouvelle personne");
     await user.keyboard("{Enter}");
@@ -98,7 +69,7 @@ describe("Nouvelle personne", () => {
   });
 
   it("takes a chosen civility back with « Non renseigné », which is not sent", async () => {
-    const { user } = await renderApp("/personnes");
+    const { user } = await renderContactsApp("/personnes");
     pressNew();
     await dialog("Nouvelle personne");
     await user.keyboard("Aubry{Tab}{Tab}{Enter}");
@@ -111,7 +82,7 @@ describe("Nouvelle personne", () => {
   });
 
   it("puts a server error on the field of the point sent at its index", async () => {
-    const { user } = await renderApp("/personnes");
+    const { user } = await renderContactsApp("/personnes");
     pressNew();
     await dialog("Nouvelle personne");
     server.fail("person_create", {
@@ -127,7 +98,7 @@ describe("Nouvelle personne", () => {
   });
 
   it("shows any other failure in the form's banner", async () => {
-    const { user } = await renderApp("/personnes");
+    const { user } = await renderContactsApp("/personnes");
     pressNew();
     await dialog("Nouvelle personne");
     server.fail("person_create");
@@ -139,7 +110,7 @@ describe("Nouvelle personne", () => {
 
 describe("Nouvelle société", () => {
   it("opens with ⌘N, offers the legal forms and accepts a free one", async () => {
-    const { router, user } = await renderApp("/societes");
+    const { router, user } = await renderContactsApp("/societes");
     pressNew();
     await dialog("Nouvelle société");
     expect(field(/^Nom/)).toHaveFocus();
@@ -166,7 +137,7 @@ describe("Nouvelle société", () => {
   });
 
   it("requires the name and puts a SIREN error under its field", async () => {
-    const { user } = await renderApp("/societes");
+    const { user } = await renderContactsApp("/societes");
     pressNew();
     await dialog("Nouvelle société");
     await user.keyboard("{Enter}");

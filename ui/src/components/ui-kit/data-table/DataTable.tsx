@@ -54,7 +54,7 @@ function CompactBlock({
 /**
  * The list of every Harvey screen (spec decisions 3, 4, 6, 14; kit-ux.md §1): toolbar (search, filters, archived
  * switch, count) or bulk bar, filter chips, then a virtual `role="grid"`. Client mode sorts, filters and searches
- * itself; server mode reports each change through `onQueryChange`.
+ * itself; server mode reports each change through `onQueryChange` and only sorts, the columns that have a `sortValue`.
  */
 export function DataTable<T>(props: DataTableProps<T>) {
   const {

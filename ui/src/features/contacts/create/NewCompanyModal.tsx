@@ -2,20 +2,21 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
 import { useController, useForm, useFormContext } from "react-hook-form";
 import { z } from "zod";
+import { focusMainHeading } from "@/app/shell/focusHeading";
 import { Combobox, Field, QuickCreateModal, TextField, toast } from "@/components/ui-kit";
 import { useFieldControl } from "@/components/ui-kit/form/Field";
 import { type MessageKey, t } from "@/i18n";
 import { compactIdentifier } from "@/lib/identifiers";
 import { LEGAL_FORMS } from "../companyFields";
 import { useCreateRecord } from "../writes";
-import { filled, focusPageHeading, onFormField, primaryPoints } from "./submit";
+import { filled, onFormField, primaryPoints } from "./submit";
 
 const schema = z.object({
   name: z.string().trim().min(1, "validation.company.name_required"),
-  legal_form: z.string(),
-  siren: z.string(),
-  email: z.string(),
-  phone: z.string(),
+  legal_form: z.string().trim(),
+  siren: z.string().trim(),
+  email: z.string().trim(),
+  phone: z.string().trim(),
 });
 type Values = z.infer<typeof schema>;
 
@@ -50,14 +51,14 @@ export function NewCompanyModal({ onClose }: { onClose: () => void }) {
     const points = primaryPoints({ email, phone });
     const company = await create({
       ...filled({ ...others, siren: compactIdentifier("siren", siren) }),
-      name: name.trim(),
+      name,
       contact_points: points,
     }).catch((error) => {
       throw onFormField(error, points);
     });
     toast.success(t("contacts.company.created"));
     await navigate({ to: "/societes/$id", params: { id: company.id } });
-    return focusPageHeading;
+    return focusMainHeading;
   };
 
   return (

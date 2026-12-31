@@ -21,7 +21,7 @@ export function matchesSearch(haystack: string, search: string): boolean {
   return words.every((word) => folded.includes(word));
 }
 
-const collator = new Intl.Collator("fr");
+export const collator = new Intl.Collator("fr");
 
 /** Ascending compare of two sort values; `null` is handled by the caller (always last). */
 function compareValues(a: string | number, b: string | number): number {

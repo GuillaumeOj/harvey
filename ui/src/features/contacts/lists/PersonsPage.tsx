@@ -1,7 +1,8 @@
 /** « Personnes » (contacts-ux.md §1). */
 import type { ColumnDef } from "@/components/ui-kit";
+import { useListViewState } from "../listViewState";
 import { type PersonRow, usePersonCount, usePersonList } from "../queries";
-import { ContactList, listStatus, useListQuery } from "./ContactList";
+import { ContactList, listStatus } from "./ContactList";
 import { allNames, Names, Value } from "./cells";
 
 const fullName = (row: PersonRow) => (row.first_name ? `${row.last_name} ${row.first_name}` : row.last_name);
@@ -52,25 +53,25 @@ const COLUMNS: readonly ColumnDef<PersonRow>[] = [
 const NO_ROWS: readonly PersonRow[] = [];
 
 export function PersonsPage() {
-  const { query, onQueryChange } = useListQuery("contacts.persons");
-  const list = usePersonList({ query: query.search, archived: query.showArchived });
+  const [view, setView] = useListViewState("contacts.persons");
+  const list = usePersonList({ query: view.search, archived: view.showArchived });
   // Counts, not rows: they tell an empty list from one whose records are all archived (ux §1.4).
   const live = usePersonCount(false);
   const all = usePersonCount(true);
   // A search without result left by a search not yet answered: nothing to show, which is not « no record ».
-  const waiting = query.search.trim() === "" && list.isPlaceholderData && list.data?.length === 0;
+  const waiting = view.search.trim() === "" && list.isPlaceholderData && list.data?.length === 0;
   return (
     <ContactList
       entity="person"
       columns={COLUMNS}
       rows={list.data ?? NO_ROWS}
-      query={query}
-      onQueryChange={onQueryChange}
+      view={view}
+      onViewChange={setView}
       searchPlaceholder="contacts.persons.search"
       itemNoun={{ one: "contacts.persons.noun.one", other: "contacts.persons.noun.other" }}
       {...listStatus([list, live, all])}
       {...(waiting && !list.isError && { status: "loading" as const })}
-      totalCount={(query.showArchived ? all : live).data}
+      totalCount={(view.showArchived ? all : live).data}
       archivedCount={all.data === undefined || live.data === undefined ? undefined : all.data - live.data}
     />
   );
