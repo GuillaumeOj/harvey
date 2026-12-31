@@ -394,6 +394,8 @@ mod tests {
             "prospectConvert: ",
             "export type Client = ",
             "export type ClientCreate = ",
+            "new_person?: ",
+            "new_company?: ",
             "export type ClientPatch = ",
             "export type ClientListFilter = ",
             "export type ClientPage = ",
@@ -451,6 +453,9 @@ mod tests {
             "export type DashboardBackupAlert = ",
             "export type DashboardSection = ",
             "export type Welcome = ",
+            "export type ProspectsByStatus = ",
+            "export type ProspectStatusCount = ",
+            "\"prospects_by_status\"",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }

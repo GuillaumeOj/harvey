@@ -64,9 +64,18 @@ impl<R: DashboardRepo> DashboardService<R> {
                     )?;
                     let backup =
                         run_section(DashboardSection::Backup, backup.clone(), &mut failed)?;
+                    let prospects_by_status = run_section(
+                        DashboardSection::ProspectsByStatus,
+                        repo.prospects_by_status(conn, query).await,
+                        &mut failed,
+                    )?;
                     Ok(Dashboard {
                         today,
-                        cards: DashboardCards { welcome, backup },
+                        cards: DashboardCards {
+                            welcome,
+                            backup,
+                            prospects_by_status,
+                        },
                         failed,
                     })
                 })

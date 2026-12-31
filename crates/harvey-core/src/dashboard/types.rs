@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::reference::RefTag;
 use crate::{LocalDate, UtcInstant};
 
 /// What `dashboard_get` returns.
@@ -25,6 +26,8 @@ pub struct DashboardCards {
     pub welcome: Option<Welcome>,
     /// The state of the backups (#66). `None` where the build has no backup, or when the section failed.
     pub backup: Option<BackupSection>,
+    /// Live prospects per `open` status; an empty list when there is none.
+    pub prospects_by_status: Option<ProspectsByStatus>,
 }
 
 /// The « Sauvegarde » chip. Built without looking at the folder, which may take seconds: a folder that does not answer is
@@ -60,6 +63,22 @@ pub enum DashboardBackupAlert {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct Welcome {}
 
+/// The active prospects by status: counts only, no name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct ProspectsByStatus {
+    /// The statuses that have a prospect, in the order of their list.
+    pub statuses: Vec<ProspectStatusCount>,
+}
+
+/// One status and its live prospects.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct ProspectStatusCount {
+    /// A status of semantic `open`, deactivated or not.
+    pub status: RefTag,
+    /// At least 1.
+    pub count: u32,
+}
+
 /// Names a section, for [`Dashboard::failed`] and logs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -68,6 +87,8 @@ pub enum DashboardSection {
     Welcome,
     /// [`DashboardCards::backup`].
     Backup,
+    /// [`DashboardCards::prospects_by_status`].
+    ProspectsByStatus,
 }
 
 impl DashboardSection {
@@ -77,6 +98,7 @@ impl DashboardSection {
         match self {
             Self::Welcome => "welcome",
             Self::Backup => "backup",
+            Self::ProspectsByStatus => "prospects_by_status",
         }
     }
 }
