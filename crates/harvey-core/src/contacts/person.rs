@@ -3,7 +3,7 @@
 use harvey_db::repos::person::PersonRow;
 use serde_json::{Value, json};
 
-use super::shared::{NotesPatch, set_notes};
+use super::shared::{NotesPatch, list_name, set_notes};
 use super::types::PersonPatch;
 use crate::fields::{clean, ensure_length, invalid, set_date, set_text};
 use crate::fold::fold;
@@ -57,10 +57,9 @@ pub(super) fn merged(
     Ok(next)
 }
 
-/// The folded `last_name first_name`.
+/// The folded [`list_name`]: a list sorted by it reads in order.
 fn search_name(row: &PersonRow) -> String {
-    let first_name = row.first_name.as_deref().unwrap_or_default();
-    fold(&format!("{} {first_name}", row.last_name))
+    fold(&list_name(row.first_name.as_deref(), &row.last_name))
 }
 
 /// A row as a `change_log` side: every column.

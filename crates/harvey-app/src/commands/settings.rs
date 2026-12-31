@@ -1,8 +1,9 @@
 //! `settings_get` / `settings_update`: the `Ui` settings of the typed registry (#37, FR-142). Keys and JSON values
 //! only, no path crosses IPC; `Internal` keys are refused by the service.
 //!
-//! The commands belong to the settings window (`capabilities/settings.json`). The main window still reads and writes
-//! `ui.sidebar_collapsed`, so it gets the WS3 wrappers `main__settings_get` / `main__settings_update`.
+//! The commands belong to the settings window (`capabilities/settings.json`). The main window reads and writes
+//! settings of its own (`ui.sidebar_collapsed`, `ui.table_sorts`, `ui.prospects_view`), so it gets the
+//! WS3 wrappers `main__settings_get` / `main__settings_update`.
 
 use harvey_core::settings::{Scope, SettingsService, SettingsValues};
 use harvey_core::{CoreError, Ctx};
@@ -200,6 +201,7 @@ mod tests {
                 "ui.sidebar_collapsed": false,
                 "ui.settings_section": "general",
                 "ui.table_sorts": {},
+                "ui.prospects_view": "table",
                 "contacts.person_identity_fields_enabled": false,
                 "backup.interval_hours": 4,
                 "backup.retention.all_hours": 48,

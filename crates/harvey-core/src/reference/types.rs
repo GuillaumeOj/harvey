@@ -364,7 +364,7 @@ pub struct RefValue {
 crate::redacted_debug!(RefValue, id);
 
 /// A reference-list value as a record that uses it shows it, active or not. `Debug` names the id only.
-#[derive(Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct RefTag {
     /// The id of the value.
     pub id: Id,
