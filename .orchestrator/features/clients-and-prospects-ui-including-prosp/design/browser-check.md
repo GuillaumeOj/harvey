@@ -156,3 +156,12 @@ In a scratchpad of this machine, which can be cleared. Nothing of it is committe
 | The six errors of `record-43`, app alone | `/private/tmp/claude-501/s/652295400559/scratchpad/m/f43-light.png`, `/private/tmp/claude-501/s/652295400559/scratchpad/m/f43-dark.png` |
 | Script: `record-43` | `/private/tmp/claude-501/s/652295400559/scratchpad/drv/f43.mjs` |
 | Fake backend (source, bundle) | `/private/tmp/claude-501/s/652295400559/scratchpad/app/ui/src/scratch/fake.ts`, `/private/tmp/claude-501/s/652295400559/scratchpad/fake.js` |
+
+## Decisions (lead)
+
+- **To fix in this branch**: 1, 2, 3 (failed reads only), 4, 5, 6.
+- **7, 10**: the frames are out of date. The shared kit decides how filters, chips and menus look, on every list.
+- **8**: the app stays as it is. The help says what the field takes, and is still useful next to the error.
+- **9**: the app stays as it is. Every dialog stops at 85vh and scrolls.
+- **3, failed write**: the existing text of the app stays, for every write.
+- **Negligible**: nothing changes.
