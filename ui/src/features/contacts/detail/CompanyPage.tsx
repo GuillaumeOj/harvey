@@ -6,6 +6,9 @@ import { useCompany } from "../queries";
 import { CompanyIdentity } from "./CompanyIdentity";
 import { DetailFrame } from "./DetailFrame";
 import { Notes } from "./Notes";
+import { ContactPoints } from "./points/ContactPoints";
+import { HeadOffice } from "./points/HeadOffice";
+import { PointFormsProvider } from "./points/usePointForms";
 
 const SKELETON = [
   ["contacts.group.identity", 6],
@@ -25,21 +28,25 @@ export function CompanyPage() {
 
 function CompanyDetail({ id }: { id: string }) {
   return (
-    <DetailFrame
-      entity="company"
-      id={id}
-      query={useCompany(id)}
-      nameOf={nameOf}
-      subtitleOf={subtitleOf}
-      skeleton={SKELETON}
-    >
-      {(company) => (
-        <>
-          <CompanyIdentity company={company} />
-          {/* « Personnes rattachées » (the affiliations) goes here. */}
-          <Notes entity="company" record={company} name={nameOf(company)} />
-        </>
-      )}
-    </DetailFrame>
+    <PointFormsProvider>
+      <DetailFrame
+        entity="company"
+        id={id}
+        query={useCompany(id)}
+        nameOf={nameOf}
+        subtitleOf={subtitleOf}
+        skeleton={SKELETON}
+      >
+        {(company) => (
+          <>
+            <CompanyIdentity company={company} />
+            <HeadOffice company={company} />
+            <ContactPoints recordRef={{ entity: "company", id }} points={company.contact_points} />
+            {/* « Personnes rattachées » (the affiliations) goes here. */}
+            <Notes entity="company" record={company} name={nameOf(company)} />
+          </>
+        )}
+      </DetailFrame>
+    </PointFormsProvider>
   );
 }

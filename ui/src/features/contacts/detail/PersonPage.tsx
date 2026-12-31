@@ -6,6 +6,8 @@ import { usePerson } from "../queries";
 import { DetailFrame } from "./DetailFrame";
 import { Notes } from "./Notes";
 import { PersonIdentity } from "./PersonIdentity";
+import { ContactPoints } from "./points/ContactPoints";
+import { PointFormsProvider } from "./points/usePointForms";
 
 const SKELETON = [
   ["contacts.group.identity", 4],
@@ -25,24 +27,27 @@ export function PersonPage() {
 
 function PersonDetail({ id }: { id: string }) {
   return (
-    <DetailFrame
-      entity="person"
-      id={id}
-      query={usePerson(id)}
-      nameOf={nameOf}
-      subtitleOf={subtitleOf}
-      skeleton={SKELETON}
-    >
-      {(person) => (
-        <>
-          <PersonIdentity person={person} />
-          {/* « Sociétés » (the affiliations) goes here. */}
-          <SettingGroup title={t("contacts.group.matter_roles")} divided={false} spaced={false}>
-            <p className="corps p-4 text-muted-foreground">{t("contacts.matter_roles.empty")}</p>
-          </SettingGroup>
-          <Notes entity="person" record={person} name={nameOf(person)} />
-        </>
-      )}
-    </DetailFrame>
+    <PointFormsProvider>
+      <DetailFrame
+        entity="person"
+        id={id}
+        query={usePerson(id)}
+        nameOf={nameOf}
+        subtitleOf={subtitleOf}
+        skeleton={SKELETON}
+      >
+        {(person) => (
+          <>
+            <PersonIdentity person={person} />
+            <ContactPoints recordRef={{ entity: "person", id }} points={person.contact_points} />
+            {/* « Sociétés » (the affiliations) goes here. */}
+            <SettingGroup title={t("contacts.group.matter_roles")} divided={false} spaced={false}>
+              <p className="corps p-4 text-muted-foreground">{t("contacts.matter_roles.empty")}</p>
+            </SettingGroup>
+            <Notes entity="person" record={person} name={nameOf(person)} />
+          </>
+        )}
+      </DetailFrame>
+    </PointFormsProvider>
   );
 }

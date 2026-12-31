@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/bindings";
 import { flushAll, installFlushListeners, sessionCount } from "@/components/editor/autosave/registry";
 import type { EditorDocument } from "@/components/editor/schema";
@@ -13,6 +13,9 @@ let tearDown: () => Promise<void>;
 let uninstall: (() => void) | undefined;
 
 const IDENTITY = "contacts.person_identity_fields_enabled";
+
+// The page loads the editor on demand: a loaded machine may need more than a second for the first import.
+beforeAll(() => import("./NotesSection"));
 
 beforeEach(() => {
   server = new FakeContacts();
@@ -60,6 +63,7 @@ describe("the frame", () => {
     expect(screen.getByText("Madame · Gérante")).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Identité",
+      "Coordonnées",
       "Rôles dans les dossiers",
       "Notes",
     ]);

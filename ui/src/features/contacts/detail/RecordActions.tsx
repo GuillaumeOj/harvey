@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import type { ContactEntity } from "../keys";
 import { useRecordWrites } from "../writes";
 import { ENTITY } from "./entity";
+import { usePointForms } from "./points/usePointForms";
 
 const toastError = (error: unknown) => void toast.error(formatAppError(error));
 
@@ -53,6 +54,7 @@ export function RecordActions({ entity, id, name, archived }: RecordActionsProps
   const writes = useRecordWrites(entity, id);
   const { archive, restore } = useArchiving(entity, id);
   const navigate = useNavigate();
+  const { release } = usePointForms();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setShownDialog] = useState<OpenDialog | null>(null);
@@ -77,6 +79,7 @@ export function RecordActions({ entity, id, name, archived }: RecordActionsProps
       return;
     }
     deleted.current = true;
+    release();
     toast.success(t(`contacts.${entity}.deleted`));
   };
 

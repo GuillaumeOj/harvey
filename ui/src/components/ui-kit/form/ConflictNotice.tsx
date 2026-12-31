@@ -6,7 +6,7 @@ export interface ConflictNoticeProps {
   id: string;
   message: string;
   /** What happens to the user's text. */
-  held: string;
+  held?: string;
   retryLabel: string;
   onRetry: () => void;
   disabled?: boolean;
@@ -22,7 +22,7 @@ export function ConflictNotice({ id, message, held, retryLabel, onRetry, disable
           {message}
         </p>
         <p className="etiquette flex flex-wrap gap-x-6 text-texte-secondaire">
-          <span>{held}</span>
+          {held && <span>{held}</span>}
           <button
             type="button"
             disabled={disabled}
