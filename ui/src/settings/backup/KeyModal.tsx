@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { useModalOpen } from "@/app/shortcuts";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
@@ -114,15 +114,4 @@ export function KeyModalLayout({
       <div className="flex shrink-0 flex-wrap justify-end gap-2 px-6 py-4">{footer}</div>
     </div>
   );
-}
-
-/** Puts the focus on the first of the elements that can take it. */
-export function focusFirst(...targets: (RefObject<HTMLElement | null> | HTMLElement | null)[]): void {
-  for (const target of targets) {
-    const node = target && "current" in target ? target.current : target;
-    if (node?.isConnected && !node.matches(":disabled")) {
-      node.focus();
-      return;
-    }
-  }
 }

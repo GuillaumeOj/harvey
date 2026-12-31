@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, TriangleAlertIcon } from "lucide-react";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { commands, type RecoveryKeyImport } from "@/bindings";
-import { DoneLine, ErrorLine } from "@/components/backup/lines";
+import { DoneLine, ErrorLine, ROW, ROW_BUTTON } from "@/components/backup/lines";
 import { Button } from "@/components/ui/button";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { ConfirmDialog } from "@/components/ui-kit/ConfirmDialog";
@@ -21,16 +21,16 @@ import { SettingGroup } from "../SettingGroup";
 import { useBackup } from "./BackupProvider";
 import { EnterKeyDialog } from "./EnterKeyDialog";
 import { KeyDialog } from "./KeyDialog";
-import { focusFirst } from "./KeyModal";
-import { ROW, ROW_BUTTON } from "./StatusGroup";
 import { type KeyMark, type KeyState, keyStateOf } from "./status";
+
+type KeyDialogId = "show" | "enter" | "replace";
 
 export interface KeyActions {
   state: KeyState;
-  dialog: "show" | "enter" | "replace" | null;
-  open: (dialog: "show" | "enter" | "replace") => void;
+  dialog: KeyDialogId | null;
+  open: (dialog: KeyDialogId) => void;
   /** Closes this dialog, if it is still the one on screen. */
-  close: (dialog: "show" | "enter" | "replace") => void;
+  close: (dialog: KeyDialogId) => void;
   /** Under the text of the group: what the last command did, or why it failed. */
   message: { kind: "done" | "note" | "error"; text: string } | null;
   busy: boolean;
@@ -64,6 +64,10 @@ export function useKeyActions(status: BackupStatus): KeyActions {
   const restored = () => {
     mark("restored");
     if (status.folder_configured) start({ afterChange: true });
+  };
+  /** The Keychain refused, then answered. */
+  const available = () => {
+    if (keyMark?.state === "unavailable") mark("restored");
   };
   const fail = (error: unknown, action?: "key_file") => {
     if (appErrorOf(error)?.kind === "maintenance") maintenance.markActive();
@@ -128,7 +132,7 @@ export function useKeyActions(status: BackupStatus): KeyActions {
       restored();
     },
     confirmed: () => {
-      if (keyMark?.state === "unavailable") mark("restored");
+      available();
       opener.current = null;
       setDialog(null);
       announce(t("backup.key.confirmed"));
@@ -141,12 +145,12 @@ export function useKeyActions(status: BackupStatus): KeyActions {
       void client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY });
     },
     unavailable: () => mark("unavailable"),
-    // The Keychain refused, then answered.
-    available: () => {
-      if (keyMark?.state === "unavailable") mark("restored");
-    },
+    available,
     buttonRef,
-    returnFocus: () => focusFirst(opener.current, buttonRef),
+    returnFocus: () => {
+      const from = opener.current;
+      (from?.isConnected && !from.matches(":disabled") ? from : buttonRef.current)?.focus();
+    },
   };
 }
 
@@ -169,8 +173,16 @@ export function KeyGroup({ status, keys }: { status: BackupStatus; keys: KeyActi
     if (lostFocus()) buttonRef.current?.focus();
   });
 
-  const button = { disabled: maintenance.active, "aria-disabled": keys.busy || undefined };
-  const secondary = cn(SECONDARY_BUTTON, ROW_BUTTON);
+  // Keyed by what they do: a focused button that changes its job must not keep the focus silently.
+  const buttons = {
+    confirmed: [{ label: t("backup.key.file"), run: () => void keys.saveFile() }],
+    unconfirmed: [{ label: t("backup.key.show"), run: () => keys.open("show") }],
+    unavailable: [
+      { label: t("settings.backup.key.enter"), primary: true, run: () => keys.open("enter") },
+      { label: t("settings.backup.key.replace"), run: () => keys.open("replace") },
+    ],
+    refused: [{ label: t("settings.error.retry"), run: () => void keys.replace() }],
+  }[state] as { label: string; primary?: boolean; run: () => void }[];
   const Icon = state === "confirmed" ? CheckIcon : TriangleAlertIcon;
 
   return (
@@ -199,66 +211,19 @@ export function KeyGroup({ status, keys }: { status: BackupStatus; keys: KeyActi
             </>
           )}
           <div className="mt-2 flex flex-wrap gap-2">
-            {/* Keyed: a focused button that changes its job must not keep the focus silently. */}
-            {state === "confirmed" && (
+            {buttons.map(({ label, primary, run }, index) => (
               <Button
-                key="file"
-                ref={buttonRef}
-                variant="outline"
-                className={secondary}
-                {...button}
-                onClick={() => void keys.saveFile()}
-              >
-                {t("backup.key.file")}
-              </Button>
-            )}
-            {state === "unconfirmed" && (
-              <Button
-                key="show"
-                ref={buttonRef}
-                variant="outline"
-                className={secondary}
-                {...button}
-                onClick={() => keys.busy || keys.open("show")}
-              >
-                {t("backup.key.show")}
-              </Button>
-            )}
-            {state === "unavailable" && (
-              <>
-                <Button
-                  key="enter"
-                  ref={buttonRef}
-                  className={cn(PRIMARY_BUTTON, ROW_BUTTON)}
-                  {...button}
-                  onClick={() => keys.busy || keys.open("enter")}
-                >
-                  {t("settings.backup.key.enter")}
-                </Button>
-                <Button
-                  key="replace"
-                  variant="outline"
-                  className={secondary}
-                  {...button}
-                  onClick={() => keys.busy || keys.open("replace")}
-                >
-                  {t("settings.backup.key.replace")}
-                </Button>
-              </>
-            )}
-            {state === "refused" && (
-              <Button
-                key="retry"
-                ref={buttonRef}
-                variant="outline"
-                className={secondary}
+                key={label}
+                ref={index === 0 ? buttonRef : undefined}
+                variant={primary ? "default" : "outline"}
+                className={cn(primary ? PRIMARY_BUTTON : SECONDARY_BUTTON, ROW_BUTTON)}
                 disabled={maintenance.active}
                 aria-disabled={keys.busy || undefined}
-                onClick={() => void keys.replace()}
+                onClick={() => keys.busy || run()}
               >
-                {t("settings.error.retry")}
+                {label}
               </Button>
-            )}
+            ))}
           </div>
           {keys.message?.kind === "error" && <ErrorLine className="mt-2">{keys.message.text}</ErrorLine>}
           {keys.message?.kind === "done" && <DoneLine className="mt-2">{keys.message.text}</DoneLine>}

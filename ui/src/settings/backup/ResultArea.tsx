@@ -1,15 +1,14 @@
 import { CheckIcon, CircleAlertIcon } from "lucide-react";
 import { type Ref, useEffect, useId, useRef } from "react";
+import { ROW, ROW_BUTTON, SMALL } from "@/components/backup/lines";
 import { Button } from "@/components/ui/button";
-import { SECONDARY_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
+import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
 import { ICON_SLOT } from "@/lib/controlClasses";
 import { formatInteger } from "@/lib/format";
 import type { ExportProgress } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { useExport } from "./ExportProvider";
-
-const SMALL = "text-[0.75rem]/[1rem]";
 
 function Progress({ done, total }: ExportProgress) {
   const title = t("settings.backup.export.progress.title");
@@ -53,7 +52,7 @@ function Done({ summary }: { summary: string }) {
         <p className={cn(SMALL, "mt-0.5 text-muted-foreground")}>{summary}</p>
         <Button
           variant="outline"
-          className={cn(SECONDARY_BUTTON, WRAPPING_BUTTON, "mt-2 @max-[18rem]:w-full")}
+          className={cn(SECONDARY_BUTTON, ROW_BUTTON, "mt-2")}
           aria-describedby={revealError ? errorId : undefined}
           onClick={() => void reveal()}
         >
@@ -79,7 +78,7 @@ function Done({ summary }: { summary: string }) {
 export function ResultArea({ ref }: { ref: Ref<HTMLDivElement> }) {
   const { progress, result } = useExport();
   return (
-    <div ref={ref} className="px-4 py-(--reglages-ligne-padding-y)">
+    <div ref={ref} className={ROW}>
       {progress ? (
         <Progress {...progress} />
       ) : result?.kind === "done" ? (

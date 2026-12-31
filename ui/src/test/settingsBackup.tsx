@@ -9,7 +9,7 @@ import { events } from "@/lib/ipc";
 import { createQueryClient } from "@/lib/query/client";
 import { SettingsApp } from "@/settings/SettingsApp";
 import { renderSettings } from "@/settings/testing";
-import { makeStatus } from "./backup";
+import { makeStatus, settle } from "./backup";
 
 /** Not a key, and never the text of anything else on the page. */
 export const FAKE_KEY = "AGE-SECRET-KEY-1\nTEST TEST TEST TEST TEST\nTEST TEST TEST TEST TEST\nTEST TEST TEST TEST TE";
@@ -100,31 +100,30 @@ export async function openBackupSection() {
   // The window reads everything once more, 100 ms after its listeners are live.
   for (let seen = -1; seen !== commandCount; ) {
     seen = commandCount;
-    await flush(150);
+    await settle(150);
   }
   return { user, ...view };
 }
 
-/** Lets the commands, the events and the renders they cause go through. */
-export const flush = (ms = 20) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+export { settle as flush };
 
 /** Rust's word that something changed, with the status it then answers. */
 export async function changed(backend: SettingsBackend, status: Partial<BackupStatus>) {
   backend.status = { ...backend.status, ...status };
   await act(() => events.backupChanged.emit());
-  await flush();
+  await settle();
 }
 
 /** The end of an attempt, with the status that follows it. */
 export async function finished(backend: SettingsBackend, outcome: BackupOutcome, status: Partial<BackupStatus> = {}) {
   backend.status = { ...backend.status, in_progress: false, ...status };
   await act(() => events.backupFinished.emit({ outcome }));
-  await flush();
+  await settle();
 }
 
 /** The one live region of the window. */
-export const announced = (text: string) =>
-  waitFor(() => {
-    const region = screen.getAllByRole("status").find((node) => node.getAttribute("aria-atomic") === "true");
-    expect(region).toHaveTextContent(text);
-  });
+export const liveRegion = () =>
+  screen.getAllByRole("status").find((node) => node.getAttribute("aria-atomic") === "true") as HTMLElement;
+
+/** The region is written a moment after the call. */
+export const announced = (text: string) => waitFor(() => expect(liveRegion()).toHaveTextContent(text));

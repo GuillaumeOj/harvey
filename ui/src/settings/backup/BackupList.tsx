@@ -1,25 +1,25 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, CircleAlertIcon, CloudDownloadIcon, CloudIcon } from "lucide-react";
+import { CheckIcon, CloudDownloadIcon, CloudIcon } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import type { BackupFile } from "@/bindings";
-import { SMALL } from "@/components/backup/lines";
+import { ROW, ROW_BUTTON, SMALL } from "@/components/backup/lines";
 import { Button } from "@/components/ui/button";
 import { SECONDARY_BUTTON, TEXT_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
 import { BACKUP_KEY } from "@/lib/backup/status";
 import { formatWhenDate } from "@/lib/backup/when";
-import { ICON, ICON_14, ICON_SLOT } from "@/lib/controlClasses";
+import { ICON_14 } from "@/lib/controlClasses";
 import { useLostFocus } from "@/lib/focus";
 import { formatFileSize, formatInteger } from "@/lib/format";
 import { commands, type IpcError, unwrap } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { useMaintenanceContext } from "../context";
-import { useKeptReadError, useReportMaintenanceRead } from "../loading";
+import { useReadError } from "../loading";
 import { SettingGroup } from "../SettingGroup";
 import { useBackup } from "./BackupProvider";
-import { ROW, ROW_BUTTON } from "./StatusGroup";
+import { ReadErrorRow } from "./ReadErrorRow";
 
-export const BACKUP_LIST_KEY = ["backup", "list"] as const;
+const BACKUP_LIST_KEY = ["backup", "list"] as const;
 
 /** The section shows the newest ones; the restore wizard lists them all. */
 const SHOWN = 5;
@@ -67,46 +67,6 @@ export function BackupDetails({ file }: { file: BackupFile }) {
   );
 }
 
-/** A read that failed, in its own row: the rest of the section still works. `title`: what could not be read. */
-export function ReadErrorRow({
-  title,
-  error,
-  retrying,
-  onRetry,
-}: {
-  title?: string;
-  error: IpcError;
-  retrying: boolean;
-  onRetry: () => void;
-}) {
-  const { error: app } = error;
-  const key =
-    app.kind === "validation" && app.key === "backup.folder_unreachable"
-      ? "settings.backup.list.unreachable"
-      : app.kind === "storage"
-        ? "settings.error.read_storage"
-        : "settings.error.read_internal";
-  return (
-    <div className={cn(ROW, "flex items-start gap-2 text-foreground")}>
-      <span className={ICON_SLOT}>
-        <CircleAlertIcon className={cn(ICON, "text-muted-foreground")} strokeWidth={1.5} aria-hidden="true" />
-      </span>
-      <div className="min-w-0 flex-1">
-        {title && <p className="corps-fort">{title}</p>}
-        <p className="corps">{t(key)}</p>
-        <Button
-          variant="outline"
-          className={cn(SECONDARY_BUTTON, ROW_BUTTON, "mt-2")}
-          aria-disabled={retrying || undefined}
-          onClick={() => retrying || onRetry()}
-        >
-          {t("settings.error.retry")}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 function SkeletonRows() {
   return (
     <div aria-busy="true" className="divide-y divide-border">
@@ -130,9 +90,8 @@ export function BackupList() {
   const title = useRef<HTMLHeadingElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const lostFocus = useLostFocus(root);
-  const error = useKeptReadError(query);
+  const error = useReadError(query);
   const files = query.data;
-  useReportMaintenanceRead(query.error);
 
   // The focused backup was deleted.
   useLayoutEffect(() => {

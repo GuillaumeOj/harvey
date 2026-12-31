@@ -1,9 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { ROW } from "@/components/backup/lines";
 import { t } from "@/i18n";
 import { BACKUP_STATUS_KEY } from "@/lib/backup/status";
 import { SettingGroup } from "../SettingGroup";
 import { NumberRow, rangeParams } from "./NumberRow";
-import { ROW } from "./StatusGroup";
 
 /** The 48 h alert (FR-139) then comes between two backups, even when all is well (backup-ux.md D19). */
 const above48 = (hours: number) => (hours > 48 ? t("settings.backup.schedule.above_48") : null);

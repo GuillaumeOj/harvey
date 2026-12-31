@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { commands, type RecoveryKeyImport } from "@/bindings";
 import { ErrorLine } from "@/components/backup/lines";
 import { Button } from "@/components/ui/button";
@@ -11,11 +11,13 @@ import { cn } from "@/lib/utils";
 import { FOOTER_BUTTON, KeyModal, KeyModalLayout } from "./KeyModal";
 
 function Content({
-  busyRef,
+  busy,
+  setBusy,
   onClose,
   onImported,
 }: {
-  busyRef: { current: boolean };
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
   onClose: () => void;
   onImported: (result: RecoveryKeyImport) => void;
 }) {
@@ -23,14 +25,7 @@ function Content({
   // The key lives here only: not in a form, a query or a mutation, whose state would outlive the dialog.
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(
-    () => () => {
-      busyRef.current = false;
-    },
-    [busyRef],
-  );
 
   const refuse = (message: string) => {
     setError(message);
@@ -38,19 +33,16 @@ function Content({
   };
 
   const submit = async () => {
-    if (busyRef.current) return;
+    if (busy) return;
     if (text.trim() === "") return refuse(t("form.required"));
-    busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
-      const result = await unwrap(commands.backupRecoveryKeyImport(text));
-      busyRef.current = false;
-      onImported(result);
+      onImported(await unwrap(commands.backupRecoveryKeyImport(text)));
     } catch (reason) {
-      busyRef.current = false;
-      setBusy(false);
       refuse(backupErrorMessage(reason));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -130,10 +122,10 @@ export function EnterKeyDialog({
   onImported: (result: RecoveryKeyImport) => void;
   onReturnFocus: () => void;
 }) {
-  const busy = useRef(false);
+  const [busy, setBusy] = useState(false);
   return (
-    <KeyModal open={open} onClose={() => busy.current || onClose()} onReturnFocus={onReturnFocus}>
-      <Content busyRef={busy} onClose={onClose} onImported={onImported} />
+    <KeyModal open={open} onClose={() => busy || onClose()} onReturnFocus={onReturnFocus}>
+      <Content busy={busy} setBusy={setBusy} onClose={onClose} onImported={onImported} />
     </KeyModal>
   );
 }

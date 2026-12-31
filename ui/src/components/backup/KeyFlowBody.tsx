@@ -1,18 +1,18 @@
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { SECONDARY_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
+import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
 import { ICON_SLOT } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
-import { DoneLine, ErrorLine } from "./lines";
+import { DoneLine, ErrorLine, ROW_BUTTON } from "./lines";
 import { RecoverySheet } from "./RecoverySheet";
 import type { KeyFlow } from "./useKeyFlow";
 
 /** Nothing shows in the block before this: a key that comes at once must not flash. */
-export const SKELETON_DELAY_MS = 300;
+const SKELETON_DELAY_MS = 300;
 
-const BUTTON = cn(SECONDARY_BUTTON, WRAPPING_BUTTON, "@max-[18rem]:w-full");
+const BUTTON = cn(SECONDARY_BUTTON, ROW_BUTTON);
 
 /** Bars where the four lines of the key will be. */
 function KeySkeleton() {

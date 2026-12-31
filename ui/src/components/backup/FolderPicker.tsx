@@ -18,9 +18,8 @@ import { appErrorOf } from "@/lib/errors";
 import { useLostFocus } from "@/lib/focus";
 import { unwrap } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
-import { ErrorLine, SMALL } from "./lines";
+import { ErrorLine, ROW, ROW_BUTTON, SMALL } from "./lines";
 
-const ROW = "px-4 py-(--reglages-ligne-padding-y)";
 const MENU_ITEM =
   "py-[0.375rem] focus:bg-marque-primaire-teinte focus:text-marque-primaire-teinte-texte aria-disabled:focus:bg-surface-separateur aria-disabled:focus:text-foreground";
 
@@ -202,7 +201,7 @@ export function FolderPicker({
               <Button
                 ref={changeRef}
                 variant="outline"
-                className={cn(SECONDARY_BUTTON, WRAPPING_BUTTON, "@max-[18rem]:w-full")}
+                className={cn(SECONDARY_BUTTON, ROW_BUTTON)}
                 disabled={disabled}
                 aria-disabled={picking || undefined}
                 aria-describedby={error ? errorId : undefined}

@@ -1,13 +1,8 @@
 import { CheckIcon, LoaderCircleIcon, LockIcon } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ErrorLine, SMALL } from "@/components/backup/lines";
+import { ErrorLine, ROW, ROW_BUTTON, SMALL } from "@/components/backup/lines";
 import { Button } from "@/components/ui/button";
-import {
-  ON_TINT_SECONDARY_BUTTON,
-  PRIMARY_BUTTON,
-  SECONDARY_BUTTON,
-  WRAPPING_BUTTON,
-} from "@/components/ui-kit/buttons";
+import { ON_TINT_SECONDARY_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
 import { type BackupStatus, isStuck } from "@/lib/backup/status";
 import { PROGRESS_DELAY_MS } from "@/lib/backup/useBackupRun";
@@ -19,10 +14,6 @@ import { useMaintenanceContext } from "../context";
 import { SettingGroup } from "../SettingGroup";
 import { useBackup } from "./BackupProvider";
 import { type KeyState, type StatusLine, statusLines } from "./status";
-
-export const ROW = "px-4 py-(--reglages-ligne-padding-y)";
-/** A button beside a text: under it, at full width, once the card is narrow. */
-export const ROW_BUTTON = cn(WRAPPING_BUTTON, "@max-[18rem]:w-full");
 
 const TINT = { attention: "bg-statut-attention-fond", error: "bg-statut-erreur-fond", neutral: "", success: "" };
 const ICON_COLOR = {
@@ -76,7 +67,8 @@ export function StatusGroup({
   const maintenance = useMaintenanceContext();
   const { headline, others } = statusLines(status, keyState, readAt);
   // Ours is not stuck: a failure on an unreachable folder ends by itself, and the button must keep the focus.
-  // A status read before it ended still counts it.
+  // A status read before it ended still counts it. Not corrected in the cache: that write renders after `run` does, and
+  // the button would go in between.
   const oursUntil = useRef(0);
   if (run === "running") oursUntil.current = Number.POSITIVE_INFINITY;
   else if (oursUntil.current === Number.POSITIVE_INFINITY) oursUntil.current = Date.now();
@@ -86,23 +78,23 @@ export function StatusGroup({
   const done = run === "done" && !active;
   const next = status.next_scheduled_at;
 
-  const root = useRef<HTMLElement | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const showKeyRef = useRef<HTMLButtonElement>(null);
   const restoreRef = useRef<HTMLButtonElement>(null);
   const nowRef = useRef<HTMLButtonElement>(null);
   const lostFocus = useLostFocus(root);
   useLayoutEffect(() => {
-    root.current = cardRef.current?.parentElement ?? null;
     const lost = lostFocus();
     if (!lost) return;
     // « Afficher la clé… » may have moved to another row.
-    const same = lost.textContent === t("backup.key.show") ? showKeyRef : nowRef;
+    const same = lost.matches("[data-show-key]") ? showKeyRef : nowRef;
     (same.current ?? restoreRef.current)?.focus();
   });
 
   const showKey = (tinted: boolean) => (
     <Button
       ref={showKeyRef}
+      data-show-key
       variant="outline"
       className={cn(tinted ? ON_TINT_SECONDARY_BUTTON : SECONDARY_BUTTON, ROW_BUTTON)}
       disabled={maintenance.active}
@@ -114,95 +106,97 @@ export function StatusGroup({
 
   return (
     <SettingGroup title={t("settings.backup.status.title")} className="wrap-anywhere">
-      <div
-        ref={cardRef}
-        className={cn(
-          ROW,
-          "flex items-start gap-2 rounded-t-[calc(var(--rayon-moyen)-1px)] text-foreground",
-          TINT[headline.tone],
-        )}
-      >
-        <LineIcon line={headline} />
-        <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-4 gap-y-2">
-          <div className="min-w-[min(12rem,100%)] flex-1">
-            <p className="corps-fort">{headline.title}</p>
-            <p className="corps mt-0.5">{headline.body}</p>
-          </div>
-          {headline.id === "key" && showKey(true)}
-        </div>
-      </div>
-      {others.map((line) => (
-        <div key={line.id} className={cn(ROW, "flex items-center gap-2 text-foreground @max-[18rem]:items-start")}>
-          <LineIcon line={line} />
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
-            <p className="corps min-w-[min(10rem,100%)] flex-1">{line.title}</p>
-            {line.id === "key" && showKey(false)}
+      <div ref={root} className="divide-y divide-border">
+        <div
+          ref={cardRef}
+          className={cn(
+            ROW,
+            "flex items-start gap-2 rounded-t-[calc(var(--rayon-moyen)-1px)] text-foreground",
+            TINT[headline.tone],
+          )}
+        >
+          <LineIcon line={headline} />
+          <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-4 gap-y-2">
+            <div className="min-w-[min(12rem,100%)] flex-1">
+              <p className="corps-fort">{headline.title}</p>
+              <p className="corps mt-0.5">{headline.body}</p>
+            </div>
+            {headline.id === "key" && showKey(true)}
           </div>
         </div>
-      ))}
-      <dl className={cn(ROW, "flex flex-col gap-2")}>
-        <Fact label={t("settings.backup.fact.last")}>
-          {status.last_success_at ? formatWhen(status.last_success_at) : t("settings.backup.fact.last.none")}
-        </Fact>
-        {next && (
-          <Fact label={t("settings.backup.fact.next")}>
-            {Date.parse(next) <= Date.now() ? t("settings.backup.fact.next.soon") : formatWhen(next)}
+        {others.map((line) => (
+          <div key={line.id} className={cn(ROW, "flex items-center gap-2 text-foreground @max-[18rem]:items-start")}>
+            <LineIcon line={line} />
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+              <p className="corps min-w-[min(10rem,100%)] flex-1">{line.title}</p>
+              {line.id === "key" && showKey(false)}
+            </div>
+          </div>
+        ))}
+        <dl className={cn(ROW, "flex flex-col gap-2")}>
+          <Fact label={t("settings.backup.fact.last")}>
+            {status.last_success_at ? formatWhen(status.last_success_at) : t("settings.backup.fact.last.none")}
           </Fact>
-        )}
-        <Fact label={t("settings.backup.fact.protection")}>
-          <LockIcon className={cn(ICON, "text-muted-foreground")} strokeWidth={1.5} aria-hidden="true" />
-          {t("backup.encrypted")}
-        </Fact>
-      </dl>
-      <div className={ROW}>
-        {/* Narrow: the progress takes a line of its own, above the buttons. */}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            ref={restoreRef}
-            variant="outline"
-            className={cn(SECONDARY_BUTTON, ROW_BUTTON)}
-            disabled={maintenance.active}
-            onClick={() => openRestore()}
-          >
-            {t("settings.backup.restore.open")}
-          </Button>
-          {(progress || done) && (
-            <p
-              className={cn(
-                SMALL,
-                "ml-auto flex items-center gap-1.5 text-muted-foreground @max-[25.5rem]:order-first @max-[25.5rem]:ml-0 @max-[25.5rem]:w-full",
-              )}
-            >
-              {progress ? (
-                <LoaderCircleIcon
-                  className={cn(ICON_14, "animate-spin motion-reduce:animate-none")}
-                  strokeWidth={1.5}
-                  aria-hidden="true"
-                />
-              ) : (
-                <CheckIcon className={cn(ICON_14, "text-statut-succes")} strokeWidth={1.5} aria-hidden="true" />
-              )}
-              {t(progress ? "backup.running" : "backup.done")}
-            </p>
+          {next && (
+            <Fact label={t("settings.backup.fact.next")}>
+              {Date.parse(next) <= Date.now() ? t("settings.backup.fact.next.soon") : formatWhen(next)}
+            </Fact>
           )}
-          {status.folder_state !== "not_set" && !stuck && (
+          <Fact label={t("settings.backup.fact.protection")}>
+            <LockIcon className={cn(ICON, "text-muted-foreground")} strokeWidth={1.5} aria-hidden="true" />
+            {t("backup.encrypted")}
+          </Fact>
+        </dl>
+        <div className={ROW}>
+          {/* Narrow: the progress takes a line of its own, above the buttons. */}
+          <div className="flex flex-wrap items-center gap-2">
             <Button
-              ref={nowRef}
-              className={cn(
-                PRIMARY_BUTTON,
-                ROW_BUTTON,
-                progress && "opacity-50",
-                progress || done ? "@max-[25.5rem]:ml-auto" : "ml-auto",
-              )}
+              ref={restoreRef}
+              variant="outline"
+              className={cn(SECONDARY_BUTTON, ROW_BUTTON)}
               disabled={maintenance.active}
-              aria-disabled={active || undefined}
-              onClick={() => active || start()}
+              onClick={() => openRestore()}
             >
-              {t("backup.now")}
+              {t("settings.backup.restore.open")}
             </Button>
-          )}
+            {(progress || done) && (
+              <p
+                className={cn(
+                  SMALL,
+                  "ml-auto flex items-center gap-1.5 text-muted-foreground @max-[25.5rem]:order-first @max-[25.5rem]:ml-0 @max-[25.5rem]:w-full",
+                )}
+              >
+                {progress ? (
+                  <LoaderCircleIcon
+                    className={cn(ICON_14, "animate-spin motion-reduce:animate-none")}
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <CheckIcon className={cn(ICON_14, "text-statut-succes")} strokeWidth={1.5} aria-hidden="true" />
+                )}
+                {t(progress ? "backup.running" : "backup.done")}
+              </p>
+            )}
+            {status.folder_state !== "not_set" && !stuck && (
+              <Button
+                ref={nowRef}
+                className={cn(
+                  PRIMARY_BUTTON,
+                  ROW_BUTTON,
+                  progress && "opacity-50",
+                  progress || done ? "@max-[25.5rem]:ml-auto" : "ml-auto",
+                )}
+                disabled={maintenance.active}
+                aria-disabled={active || undefined}
+                onClick={() => active || start()}
+              >
+                {t("backup.now")}
+              </Button>
+            )}
+          </div>
+          {runError && <ErrorLine className="mt-2">{runError}</ErrorLine>}
         </div>
-        {runError && <ErrorLine className="mt-2">{runError}</ErrorLine>}
       </div>
     </SettingGroup>
   );

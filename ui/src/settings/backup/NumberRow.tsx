@@ -1,4 +1,4 @@
-import { CircleAlertIcon, InfoIcon } from "lucide-react";
+import { InfoIcon } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { SMALL } from "@/components/backup/lines";
 import { Input } from "@/components/ui/input";
@@ -9,11 +9,12 @@ import { formatInteger } from "@/lib/format";
 import { type SettingUpdate, useSetting, useUpdateSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { useAnnounce, useMaintenanceContext } from "../context";
-import { useKeptReadError, useReportMaintenanceRead } from "../loading";
+import { InlineError } from "../InlineError";
+import { useReadError } from "../loading";
 import { SavedFeedback, useSavedFeedback } from "../SavedFeedback";
 import { ROW_BASE } from "../SettingGroup";
 import { SkeletonRow, writeErrorMessage } from "../SettingRow";
-import { ReadErrorRow } from "./BackupList";
+import { ReadErrorRow } from "./ReadErrorRow";
 
 /** The number settings of the section, with the ranges Rust accepts (`settings/registry.rs`). */
 export const RANGES = {
@@ -75,20 +76,24 @@ export function NumberRow({ settingKey, label, help, noteFor, confirmLower, onSa
   /** A lower value that waits for its confirmation. */
   const [lower, setLower] = useState<number | null>(null);
   const field = useRef<HTMLInputElement>(null);
-  useReportMaintenanceRead(query.error);
+
+  /** Back to the saved value. */
+  const reset = () => {
+    setDraft(null);
+    setError(null);
+  };
 
   // Maintenance: nothing pending is written.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on the change of `maintenance.active` only.
   useEffect(() => {
     if (!maintenance.active) return;
-    setDraft(null);
-    setError(null);
+    reset();
     setLower(null);
     clearSaved();
   }, [maintenance.active]);
 
   const stored = query.data;
-  const failed = useKeptReadError(query);
+  const failed = useReadError(query);
   const retried = useRef(false);
   useLayoutEffect(() => {
     if (stored === undefined || !retried.current) return;
@@ -119,8 +124,7 @@ export function NumberRow({ settingKey, label, help, noteFor, confirmLower, onSa
   const ids = { help: `${id}-help`, note: `${id}-note`, error: `${id}-error` };
 
   const save = (value: number) => {
-    setDraft(null);
-    setError(null);
+    reset();
     update.mutate({ key: settingKey, value } as SettingUpdate, {
       onSuccess: () => {
         showSaved();
@@ -137,16 +141,9 @@ export function NumberRow({ settingKey, label, help, noteFor, confirmLower, onSa
   const commit = () => {
     if (draft === null || lower !== null) return;
     if (typed === null) return setError(t("settings.backup.number.range", rangeParams(settingKey)));
-    if (typed === stored) {
-      setDraft(null);
-      setError(null);
-    } else if (confirmLower && typed < stored) setLower(typed);
+    if (typed === stored) reset();
+    else if (confirmLower && typed < stored) setLower(typed);
     else save(typed);
-  };
-
-  const cancel = () => {
-    setDraft(null);
-    setError(null);
   };
 
   return (
@@ -164,12 +161,7 @@ export function NumberRow({ settingKey, label, help, noteFor, confirmLower, onSa
             <span className="min-w-0">{note}</span>
           </p>
         )}
-        {error && (
-          <p id={ids.error} role="alert" className={cn(SMALL, "mt-1.5 flex items-start gap-1.5 text-destructive")}>
-            <CircleAlertIcon className={cn(ICON_14, "mt-px")} strokeWidth={1.5} aria-hidden="true" />
-            <span className="min-w-0">{error}</span>
-          </p>
-        )}
+        {error && <InlineError id={ids.error} message={error} />}
       </div>
       <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2 @max-[25.5rem]:ml-0 @max-[25.5rem]:w-full">
         {saved && (
@@ -207,7 +199,7 @@ export function NumberRow({ settingKey, label, help, noteFor, confirmLower, onSa
               commit();
             } else if (event.key === "Escape" && draft !== null) {
               event.preventDefault();
-              cancel();
+              reset();
             }
           }}
         />
@@ -221,7 +213,7 @@ export function NumberRow({ settingKey, label, help, noteFor, confirmLower, onSa
           onOpenChange={(open) => {
             if (open) return;
             setLower(null);
-            cancel();
+            reset();
           }}
           title={confirmLower.title}
           consequences={<p>{confirmLower.body}</p>}

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogs } from "@/i18n";
 import { events } from "@/lib/ipc";
 import { deferred } from "@/test/autosave";
-import { mockSettingsBackup } from "@/test/settingsBackup";
+import { announced, flush, liveRegion, mockSettingsBackup } from "@/test/settingsBackup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { SettingsApp } from "../SettingsApp";
 import { renderSettings } from "../testing";
@@ -69,13 +69,8 @@ async function open() {
 
 const radio = (name: RegExp) => screen.getByRole("radio", { name });
 const progress = (done: number, total: number) => act(() => events.exportProgress.emit({ done, total }));
-const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
-const liveRegion = () =>
-  screen.getAllByRole("status").find((node) => node.getAttribute("aria-atomic") === "true") as HTMLElement;
-/** The live region is written a moment after the call, so both of these wait. */
-const announced = (text: string) => waitFor(() => expect(liveRegion()).toHaveTextContent(text));
 const nothingAnnounced = async () => {
-  await wait(100);
+  await flush(100);
   expect(liveRegion()).toBeEmptyDOMElement();
 };
 
@@ -188,7 +183,7 @@ describe("exporting", () => {
     expect(screen.queryByRole("progressbar")).toBeNull();
     await command.resolve(DONE);
     await progress(50, 100);
-    await wait(450);
+    await flush(450);
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.getByText("Export terminé")).toBeInTheDocument();
   });

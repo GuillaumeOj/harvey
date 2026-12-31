@@ -387,7 +387,6 @@ describe("the folder", () => {
     expect(backend.count("backup_now")).toBe(2);
 
     backend.answers.backup_now = fail(IN_PROGRESS);
-    await flush(DONE_MS);
     await user.click(button(NOW));
     await flush();
     await changed(backend, {});
@@ -396,7 +395,7 @@ describe("the folder", () => {
     // A scheduled one, later: not what was asked for.
     await finished(backend, { kind: "ok" });
     expect(within(group("État")).queryByText("Sauvegarde terminée")).toBeNull();
-  }, 10_000);
+  });
 
   it("backs up again when the folder changes during a backup of this window", async () => {
     const backend = mockSettingsBackup();

@@ -1,10 +1,16 @@
 import { CheckIcon, CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
 import { ICON, ICON_14, ICON_SLOT } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 
 /** Help, hints and details: 12/16, the size of `SettingRow`'s help. */
 export const SMALL = "text-[0.75rem]/[1rem]";
+
+/** A row of a card, of the size of the setting rows. */
+export const ROW = "px-4 py-(--reglages-ligne-padding-y)";
+/** A button of a row: at full width once the card is narrow. */
+export const ROW_BUTTON = cn(WRAPPING_BUTTON, "@max-[18rem]:w-full");
 
 /** An error under the control it is about. */
 export function ErrorLine({ id, className, children }: { id?: string; className?: string; children: ReactNode }) {

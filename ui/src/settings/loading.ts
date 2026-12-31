@@ -19,10 +19,12 @@ export function useReportMaintenanceRead(error: IpcError | null): void {
 }
 
 /**
- * The error to show in place of what a query could not read, kept until it has an answer. The query itself forgets its
+ * For a part that shows its own read errors: the error in place of what the query could not read, kept until it has an
+ * answer. `Maintenance` raises the banner instead. The query itself forgets its
  * error while it reads again: the message would give way to the loading state, and « Réessayer » would lose the focus.
  */
-export function useKeptReadError({ data, error }: { data: unknown; error: IpcError | null }): IpcError | null {
+export function useReadError({ data, error }: { data: unknown; error: IpcError | null }): IpcError | null {
+  useReportMaintenanceRead(error);
   const kept = useRef<IpcError | null>(null);
   if (error) kept.current = showsErrorBlock(error) ? error : null;
   else if (data !== undefined) kept.current = null;
