@@ -5,7 +5,8 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { Affiliation_Serialize, AffiliationCreate_Deserialize, AffiliationPatch_Deserialize } from "@/bindings";
-import { commands, IpcError, unwrap } from "@/lib/ipc";
+import { unwrapRecord } from "@/lib/databaseReplaced";
+import { commands, IpcError } from "@/lib/ipc";
 import { ChangedElsewhere, isNotFound, retryStale } from "./errors";
 import { type Company, detailKey, type Person, type RecordRef, scopeId } from "./keys";
 import { inScope, reload } from "./writes";
@@ -58,7 +59,7 @@ async function replace(client: QueryClient, base: Affiliation, next: Affiliation
 }
 
 export function createAffiliation(client: QueryClient, input: AffiliationCreate_Deserialize): Promise<Affiliation> {
-  return inScope(client, null, () => unwrap(commands.affiliationCreate(input)));
+  return inScope(client, null, () => unwrapRecord(commands.affiliationCreate(input)));
 }
 
 /**
@@ -80,7 +81,7 @@ export function updateAffiliation(
         return stored !== storedValue(base, field) && stored !== (wanted === "" ? null : wanted);
       });
       if (changed.length > 0) throw new ChangedElsewhere(changed);
-      const answer = await unwrap(commands.affiliationUpdate(base.id, patch, current.updated_at));
+      const answer = await unwrapRecord(commands.affiliationUpdate(base.id, patch, current.updated_at));
       await replace(client, base, answer);
       return answer;
     };
@@ -91,7 +92,7 @@ export function updateAffiliation(
 export function deleteAffiliation(client: QueryClient, affiliation: Affiliation): Promise<void> {
   return inScope(client, `affiliation:${affiliation.id}`, async () => {
     try {
-      await unwrap(commands.affiliationDelete(affiliation.id));
+      await unwrapRecord(commands.affiliationDelete(affiliation.id));
     } catch (error) {
       // Removed elsewhere: the wish is met.
       if (!isNotFound(error)) throw error;

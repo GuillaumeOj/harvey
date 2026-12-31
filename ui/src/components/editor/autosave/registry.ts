@@ -5,6 +5,7 @@
  * `pagehide`, `visibilitychange → hidden` and `QuitRequested` listeners call (`installFlushListeners`, once per window
  * at app start).
  */
+import { onDatabaseReplaced } from "@/lib/databaseReplaced";
 import { commands, forWindow, listenWhileActive, events as tauriEvents, unwrap } from "@/lib/ipc";
 import { AutosaveSession, type Confirmed, type Doc, type SessionOptions } from "./session";
 
@@ -19,7 +20,7 @@ const entries = new Map<string, Entry>();
 const confirmed = new Map<string, Confirmed>();
 const MAX_CONFIRMED = 50;
 
-/** A restore is running (#66): no session of this window saves, those opened meanwhile included. */
+/** A restore is running (#66): nothing of this window saves, what is opened meanwhile included. */
 let held = false;
 
 /**
@@ -105,21 +106,31 @@ function release(entry: Entry): void {
  * Something else with text to save before the window goes (#58: the fields of a record). `flush` saves what is pending
  * and resolves once nothing is in flight; it must not wait for what cannot be saved (refused, conflicting).
  */
-export type Flushable = { flush: () => Promise<void> };
+export type Flushable = {
+  flush: () => Promise<void>;
+  /** A restore starts or has failed (#66): held, nothing is sent and `flush` resolves at once; let go, it saves. */
+  setHeld: (held: boolean) => void;
+  /** The database was replaced: drops what is pending for good, whatever comes later. */
+  discard: () => void;
+};
 
 const flushables = new Set<Flushable>();
 
-/** Adds `flushable` to what `flushAll` saves; returns the removal. */
+/** Adds `flushable` to what `flushAll` saves and a restore holds; returns the removal. */
 export function registerFlushable(flushable: Flushable): () => void {
   flushables.add(flushable);
+  if (held) flushable.setHeld(true);
   return () => {
     flushables.delete(flushable);
   };
 }
 
+/** Every session and flushable. A copy: they may leave as they are let go. */
+const everything = (): Flushable[] => [...[...entries.values()].map((entry) => entry.session), ...flushables];
+
 /** Flushes every session and flushable of this window; resolves when each one is idle (or waiting: offline, failed). */
 export async function flushAll(): Promise<void> {
-  await Promise.all([...[...entries.values()].map((entry) => entry.session), ...flushables].map((s) => s.flush()));
+  await Promise.all(everything().map((one) => one.flush()));
 }
 
 /**
@@ -128,7 +139,7 @@ export async function flushAll(): Promise<void> {
  */
 export function holdAutosaves(on: boolean): void {
   held = on;
-  for (const { session } of [...entries.values()]) session.setHeld(on);
+  for (const one of everything()) one.setHeld(on);
 }
 
 /**
@@ -136,11 +147,14 @@ export function holdAutosaves(on: boolean): void {
  * remount would start from it). Editors still on screen keep a dead session until they unmount.
  */
 export function discardAutosaves(): void {
-  const sessions = [...entries.values()].map((entry) => entry.session);
+  const dropped = everything();
   entries.clear();
-  for (const session of sessions) session.discard();
+  flushables.clear();
+  for (const one of dropped) one.discard();
   confirmed.clear();
 }
+
+onDatabaseReplaced(discardAutosaves);
 
 /** For tests: how many sessions the registry holds. */
 export function sessionCount(): number {

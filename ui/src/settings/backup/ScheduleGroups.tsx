@@ -1,6 +1,6 @@
 import { ROW } from "@/components/backup/lines";
+import { SettingGroup } from "@/components/ui-kit/SettingGroup";
 import { t } from "@/i18n";
-import { SettingGroup } from "../SettingGroup";
 import { NumberRow, rangeParams } from "./NumberRow";
 
 /** The 48 h alert (FR-139) then comes between two backups, even when all is well (backup-ux.md D19). */

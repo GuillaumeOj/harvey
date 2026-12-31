@@ -93,7 +93,7 @@ export class AutosaveSession {
   private deleted = false;
   /** A restore is running: nothing is saved until `setHeld(false)` (#66). */
   private held: boolean;
-  /** The database was replaced under this session: it never saves again (#66). */
+  /** Given up, with its record or its database: it never saves again. */
   private discarded = false;
   private status: AutosaveStatus = "idle";
   private notice: AutosaveNoticeState = null;
@@ -144,7 +144,7 @@ export class AutosaveSession {
     return !this.busy && !this.dirty && this.notice === null && this.recoverable.length === 0;
   }
 
-  /** The database was replaced under this session: it must not be registered again. */
+  /** Given up: it must not be registered again. */
   get isDiscarded(): boolean {
     return this.discarded;
   }
@@ -156,7 +156,7 @@ export class AutosaveSession {
 
   /** The server-confirmed state, `null` once the record or its database is gone. */
   get confirmed(): Confirmed | null {
-    return this.deleted || this.discarded ? null : { document: this.base, updatedAt: this.version };
+    return this.readOnly ? null : { document: this.base, updatedAt: this.version };
   }
 
   /** A new editor mounts on this session: it starts from the working document. */
@@ -183,8 +183,9 @@ export class AutosaveSession {
   }
 
   /**
-   * Forgets the pending text without saving it, for good: the database it was typed for was replaced by a restore, so
-   * no later edit, timer, flush, unmount or answer still on its way may send it.
+   * Forgets the pending text without saving it, for good: its record was deleted (#58), or a restore replaced the
+   * database it was typed for (#66). No later edit, timer, flush, unmount or answer still on its way sends it or raises
+   * a notice.
    */
   discard(): void {
     this.discarded = true;
@@ -193,6 +194,7 @@ export class AutosaveSession {
     this.recoverable = [];
     this.notice = null;
     this.clearTimers();
+    this.emit();
     this.settle();
   }
 
@@ -204,7 +206,7 @@ export class AutosaveSession {
 
   /** The editor's `onChange`. */
   edit(document: Doc): void {
-    if (this.deleted || this.discarded) return;
+    if (this.readOnly) return;
     this.working = document;
     if (this.applying) {
       // The editor's own echo of a document the session put in place.
@@ -243,17 +245,6 @@ export class AutosaveSession {
     this.settle();
   }
 
-  /** Gives up what is unsaved: nothing more is sent, and a save still running raises no notice. */
-  discard(): void {
-    this.deleted = true;
-    this.dirty = false;
-    this.notice = null;
-    this.recoverable = [];
-    this.clearTimers();
-    this.emit();
-    this.settle();
-  }
-
   /**
    * Every recoverable version as Markdown, newest first, `---`-separated, to the clipboard. True when copied. Call it
    * from the click itself: WebKit only lets a user gesture write the clipboard, and the Markdown export is an IPC
@@ -284,7 +275,7 @@ export class AutosaveSession {
   // ---- The loop ----------------------------------------------------------------------------------------------
 
   private async run(): Promise<void> {
-    if (this.busy || this.deleted || this.discarded || this.held || !this.dirty) return this.settle();
+    if (this.busy || this.readOnly || this.held || !this.dirty) return this.settle();
     this.clearTimers();
     this.busy = true;
     const document = this.working;
@@ -455,11 +446,6 @@ export class AutosaveSession {
    */
   private fail(error: unknown): void {
     if (this.discarded) return;
-    // Given up while the save ran.
-    if (this.deleted) {
-      this.finish("idle");
-      return;
-    }
     const kind = errorKind(error);
     this.dirty = true;
     if (kind === "not_found") this.markDeleted();
@@ -509,8 +495,12 @@ export class AutosaveSession {
     this.onSettled?.();
   }
 
+  private get readOnly(): boolean {
+    return this.deleted || this.discarded;
+  }
+
   private makeSnapshot(): SessionSnapshot {
-    return { shown: this.shown, status: this.status, notice: this.notice, readOnly: this.deleted };
+    return { shown: this.shown, status: this.status, notice: this.notice, readOnly: this.readOnly };
   }
 
   private emit(): void {
@@ -519,7 +509,7 @@ export class AutosaveSession {
       prev.shown === this.shown &&
       prev.status === this.status &&
       prev.notice === this.notice &&
-      prev.readOnly === this.deleted
+      prev.readOnly === this.readOnly
     )
       return;
     this.snapshot = this.makeSnapshot();

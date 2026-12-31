@@ -288,6 +288,25 @@ describe("choosing", () => {
     expect(screen.getByRole("radio", { name: "30/12/2026 à 18:40" })).toBeChecked();
   });
 
+  it("selects no other backup when the selected one is deleted", async () => {
+    const { backend, user } = await setup();
+    await user.click(openButton());
+    await step(CHOOSE);
+    await user.click(screen.getByRole("radio", { name: "28/12/2026 à 18:22" }));
+    backend.files = backend.files.filter(({ id }) => id !== "c");
+    await act(() => events.backupChanged.emit());
+    await waitFor(() => expect(screen.getAllByRole("radio")).toHaveLength(2));
+    for (const radio of screen.getAllByRole("radio")) expect(radio).not.toBeChecked();
+    expect(button("Continuer")).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Enter}");
+    expect(backend.count("backup_restore_prepare")).toBe(0);
+
+    await user.click(screen.getByRole("radio", { name: "29/12/2026 à 11:00" }));
+    await user.click(button("Continuer"));
+    await step(PREVIEW);
+    expect(backend.argsOf("backup_restore_prepare")).toEqual([{ source: { kind: "listed", id: "b" } }]);
+  });
+
   it("without a folder, offers a file, which goes straight on", async () => {
     const { backend, user } = await setup(NO_FOLDER);
     let picked: unknown = null;

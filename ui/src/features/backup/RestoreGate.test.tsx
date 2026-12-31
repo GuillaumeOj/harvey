@@ -9,9 +9,14 @@ import { useRichTextAutosave } from "@/components/editor/autosave/useRichTextAut
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { getToasts, openQuickCreate, QuickCreateHost, registerQuickCreateModal, toastUndo } from "@/components/ui-kit";
 import { resetToasts } from "@/components/ui-kit/toast/store";
-import { events } from "@/lib/ipc";
 import { doc, texts } from "@/test/autosave";
-import { mockBackup, renderBackup } from "@/test/backup";
+import {
+  emitMaintenance as maintenance,
+  mockBackup,
+  renderBackup,
+  emitRestored as restored,
+  tick,
+} from "@/test/backup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { RECHECK_MS, RESTORE_MIN_MS, RestoreGate } from "./RestoreGate";
 
@@ -71,15 +76,6 @@ async function setup(active = false, restart_required = false) {
   return { ...view, backend, client, onFreshStart, onSettings, onSearch };
 }
 
-const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-const maintenance = async (active: boolean, restart_required = false) => {
-  await act(() => events.maintenanceChanged.emit({ active, restart_required }));
-  await tick(0);
-};
-const restored = async () => {
-  await act(() => events.backupRestored.emit());
-  await tick(0);
-};
 const running = () => screen.queryByRole("heading", { name: "Restauration en cours…" });
 const restart = () => screen.queryByRole("heading", { name: "Rouvrez Harvey pour terminer" });
 const page = () => screen.queryByText("Page");

@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import type { BackupFile } from "@/bindings";
+import { useAnnounce } from "@/components/ui-kit/announce";
 import { useBackupCommands } from "@/lib/backup/commands";
 import { BACKUP_STATUS_KEY, type BackupStatus } from "@/lib/backup/status";
 import { type BackupRun, useBackupRun } from "@/lib/backup/useBackupRun";
-import { useAnnounce, useMaintenanceContext } from "../context";
+import { useMaintenanceContext } from "../context";
 import { chosenFile } from "./restore/machine";
 import { type RestoreController, useRestore } from "./restore/useRestore";
 import type { KeyMark } from "./status";
