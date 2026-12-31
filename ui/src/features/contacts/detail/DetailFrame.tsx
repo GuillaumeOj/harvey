@@ -70,6 +70,7 @@ export function DetailFrame<R extends { archived_at: string | null }>({
   const archived = record?.archived_at ?? null;
 
   const failed = record === undefined && query.isError;
+  const loading = record === undefined && !failed;
 
   // « Restaurer » and « Réessayer » go away once they have worked, or once the record is restored or read otherwise:
   // the name takes the focus they had. It also does after a retry that fails again, which draws a new button. React
@@ -86,7 +87,7 @@ export function DetailFrame<R extends { archived_at: string | null }>({
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when either button may have gone.
   useEffect(() => {
     // Not while the record is read again: neither the name nor the error is there yet.
-    if (!focusName.current || archived !== null || (record === undefined && !failed)) return;
+    if (!focusName.current || archived !== null || loading) return;
     focusName.current = false;
     if (document.activeElement === document.body) headingRef.current?.focus();
   }, [archived, record === undefined, failed]);
@@ -98,7 +99,6 @@ export function DetailFrame<R extends { archived_at: string | null }>({
   else if (query.isSuccess) gone.current = false;
   if (gone.current) return <GonePage entity={entity} id={id} />;
 
-  const loading = record === undefined && !failed;
   const subtitle = record && subtitleOf ? subtitleOf(record).filter(Boolean).join(" · ") : "";
   return (
     <div className="mx-auto flex w-full max-w-[47rem] flex-col px-6 pt-6 pb-8" aria-busy={loading || undefined}>
