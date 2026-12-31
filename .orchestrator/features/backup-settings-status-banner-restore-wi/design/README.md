@@ -57,11 +57,9 @@ real window keeps its height and its body scrolls.
 4. **The unit has a fixed 44 px slot**, so that the four number fields line up.
 5. **Option card texts share one height** side by side, so that both buttons sit on the same line. Not when stacked.
 6. **The two dialogs « Saisir ma clé… »** have no title or main button in §4.1. The frames use those of §8.4:
-   « Saisissez votre clé de secours » and « Continuer ». `lead` to confirm.
+   « Saisissez votre clé de secours » and « Continuer ». Accepted by `lead`.
 7. **Key flow in larger text**: a hairline shows on the side where the body is cut. At 200 %, « Plus tard » and
    « Confirmer » share the row at equal widths.
-8. **Status footer in larger text**: once stacked, « Sauvegarder maintenant » comes before « Restaurer… », where §10 puts the
-   primary button last. `Tab` follows that order too (§2.5): stack them in the DOM, not with `flex-col-reverse` or `order`.
 
 No other copy was changed.
 
@@ -150,8 +148,7 @@ text-muted-foreground`. The failure is a `Notice` in the attention tone with an 
 
 ### Larger text
 
-- Buttons take `WRAPPING_BUTTON`. In the narrow column they fill the row and go under the text; the primary one comes first
-  in the status footer.
+- Buttons take `WRAPPING_BUTTON`. In the narrow column they fill the row and go under the text.
 - Facts put the value under its label.
 - At the minimum window, progress goes on its own line above the footer buttons.
 - The folder name truncates at the end; its full form is in the accessible name and in a tooltip.
