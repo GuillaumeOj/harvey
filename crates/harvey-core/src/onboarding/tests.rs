@@ -44,9 +44,6 @@ static BEFORE: &[StepDef] = &[
     STEPS[5],
 ];
 
-/// The « later build » of these tests: the one that offers `backup`.
-static LATER: &[StepDef] = STEPS;
-
 struct Env {
     _tmp: TempDir,
     dir: DataDir,
@@ -673,7 +670,7 @@ async fn there_is_no_reminder_during_the_first_run() {
 
 #[tokio::test]
 async fn dismissing_hides_the_reminder_until_a_later_skip() {
-    let e = env_with(LATER).await;
+    let e = env_with(STEPS).await;
     e.step(Firm, OnboardingPayload::Skip).await;
     e.clock.set(at(10));
     let s = e.step(Done, OnboardingPayload::Complete).await;
@@ -707,7 +704,7 @@ async fn a_step_skipped_after_the_dismissal_brings_the_reminder_back() {
     e.clock.set(at(10));
     e.svc.dismiss_reminder(&e.ctx(), FV).await.unwrap();
     // A later build brings `backup`; the user skips it in the « Nouvelles étapes » prompt.
-    let later = OnboardingService::new(LATER);
+    let later = OnboardingService::new(STEPS);
     e.clock.set(at(20));
     let s = later
         .complete_step(&e.ctx(), Backup, &OnboardingPayload::Skip, FV)
@@ -745,7 +742,7 @@ async fn a_skipped_welcome_is_never_in_the_reminder() {
 
 #[tokio::test]
 async fn a_step_added_later_shows_in_order_and_takes_skip() {
-    let e = env_with(LATER).await;
+    let e = env_with(STEPS).await;
     let s = e.state().await;
     let steps: Vec<_> = s.steps.iter().map(|i| i.step).collect();
     assert_eq!(steps, [Welcome, Firm, Backup, Done]);
@@ -772,7 +769,7 @@ async fn a_step_added_after_completion_asks_once_for_the_new_steps() {
     e.step(Done, OnboardingPayload::Complete).await;
     assert_eq!(e.state().await.mode, OnboardingMode::None);
     // The next build ships `backup`, over the same database.
-    let later = OnboardingService::new(LATER);
+    let later = OnboardingService::new(STEPS);
     let s = later.state(&e.ctx(), FV).await.unwrap();
     assert_eq!(s.mode, OnboardingMode::NewSteps);
     assert_eq!(s.current, Backup);

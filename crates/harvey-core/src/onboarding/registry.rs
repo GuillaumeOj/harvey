@@ -23,7 +23,7 @@ pub struct BackupSetup {
     pub key_saved: bool,
 }
 
-/// Whether a skipped step was done meanwhile, elsewhere (in Settings).
+/// A check of a [`StepDef`] on the [`Snapshot`].
 pub type Satisfied = fn(&Snapshot) -> bool;
 
 /// One step of the registry.

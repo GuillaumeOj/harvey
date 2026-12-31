@@ -1,6 +1,6 @@
 //! [`OnboardingService`]: the transitions, the derived state, one write transaction per call.
 
-use jiff::SignedDuration;
+use harvey_db::time::SignedDuration;
 use sqlx::SqliteConnection;
 
 use super::{

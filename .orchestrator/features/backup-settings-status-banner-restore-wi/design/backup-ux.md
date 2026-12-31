@@ -550,7 +550,7 @@ not only the shared status: nothing else announces a confirmed key or a finished
 - **Backup failed**: error toast, 8 s, « La sauvegarde a échoué. {cause} » and the text button « Voir les détails », which
   opens Réglages › Sauvegarde. Shown only when `alert` is `null` once the status was read again: otherwise the strip says it.
 - **Restore complete**: success toast, 4 s, « Restauration terminée. », once the dashboard is shown.
-- Action button: same place and style as « Annuler », no countdown bar. `⌥⌘T` goes to it, as for « Annuler ». VoiceOver: « La
+- Action button: the style of « Annuler », under the message and aligned with its text, no countdown bar. « Annuler » does not move. `⌥⌘T` goes to it, as for « Annuler ». VoiceOver: « La
   sauvegarde a échoué. {cause} Voir les détails : ⌥⌘T. »
 
 | Key | French |
