@@ -61,11 +61,11 @@ describe("the card", () => {
     expect(await within(group).findByText("4")).toBeInTheDocument();
     expect(group).toHaveTextContent("4 actifs prospects");
     expect(rows(group).map((row) => row.textContent)).toEqual(["new250\u202f%", "met125\u202f%", "old125\u202f%"]);
-    expect(within(group).getByRole("link", { name: "new, 2 prospects, 50 %" })).toHaveAttribute(
+    expect(within(group).getByRole("link", { name: "new, 2 prospects, 50\u202f%" })).toHaveAttribute(
       "href",
       "/prospects?statut=new",
     );
-    expect(within(group).getByRole("link", { name: "met, 1 prospect, 25 %" })).toBeInTheDocument();
+    expect(within(group).getByRole("link", { name: "met, 1 prospect, 25\u202f%" })).toBeInTheDocument();
     expect(group.querySelectorAll("[data-segment]")).toHaveLength(3);
     expect(group.querySelectorAll("[data-gap]")).toHaveLength(3);
     const colour: RefColor = STATUSES[0]?.color ?? "indigo";
@@ -156,7 +156,7 @@ describe("the card", () => {
     add("a", "Aubry", "new");
     await changed("client");
     const group = await card();
-    expect(await within(group).findByRole("link", { name: "new, 1 prospect, 100 %" })).toBeInTheDocument();
+    expect(await within(group).findByRole("link", { name: "new, 1 prospect, 100\u202f%" })).toBeInTheDocument();
     expect(banner()).toBeNull();
 
     app.contacts.refs.prospect_status = STATUSES.map((s) => (s.id === "new" ? { ...s, label: "Entrant" } : s));

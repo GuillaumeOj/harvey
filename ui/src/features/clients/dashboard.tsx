@@ -2,6 +2,7 @@
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties, useState } from "react";
 import type { ProspectsByStatus_Serialize } from "@/bindings";
+import { StatusDot } from "@/components/ui-kit";
 import { Bar } from "@/features/dashboard/chrome/shared";
 import { DASHBOARD_ORDER, registerDashboardCard } from "@/features/dashboard/registry";
 import { t, tn } from "@/i18n";
@@ -37,11 +38,16 @@ function gapLine(before: number, total: number) {
 }
 
 function Donut({ segments, total, lit, onHover }: Highlight & { segments: Segment[]; total: number }) {
-  const starts = segments.map((_, index) => segments.slice(0, index).reduce((sum, { count }) => sum + count, 0));
+  let before = 0;
+  const arcs = segments.map((segment) => {
+    const arc = { segment, start: before };
+    before += segment.count;
+    return arc;
+  });
   return (
     <div className="relative size-28 shrink-0">
       <svg viewBox="0 0 112 112" className="size-full" aria-hidden="true">
-        {segments.map((segment, index) => (
+        {arcs.map(({ segment, start }) => (
           <circle
             key={keyOf(segment)}
             data-segment={keyOf(segment)}
@@ -53,7 +59,7 @@ function Donut({ segments, total, lit, onHover }: Highlight & { segments: Segmen
             // In prospects, not in pixels.
             pathLength={total}
             strokeDasharray={`${segment.count} ${total - segment.count}`}
-            strokeDashoffset={-(starts[index] ?? 0)}
+            strokeDashoffset={-start}
             transform={`rotate(-90 ${RING.centre} ${RING.centre})`}
             style={fill(segment)}
             className={cn("stroke-(--segment) forced-colors:stroke-[CanvasText]", faded(lit, keyOf(segment)))}
@@ -62,11 +68,11 @@ function Donut({ segments, total, lit, onHover }: Highlight & { segments: Segmen
           />
         ))}
         {segments.length > 1 &&
-          segments.map((segment, index) => (
+          arcs.map(({ segment, start }) => (
             <line
               key={keyOf(segment)}
               data-gap
-              {...gapLine(starts[index] ?? 0, total)}
+              {...gapLine(start, total)}
               strokeWidth={2}
               className="stroke-card forced-colors:stroke-[Canvas]"
             />
@@ -92,14 +98,19 @@ function LegendRow({
   const { status, count, share } = segment;
   const key = keyOf(segment);
   const row = cn("corps flex min-h-6 items-center gap-2 rounded-(--rayon-petit) px-1 py-[3px]", faded(lit, key));
+  const percent = formatPercentBp(share * 100);
   const content = (
     <>
-      <span aria-hidden="true" style={fill(segment)} className="size-2 shrink-0 rounded-full bg-(--segment)" />
+      {status ? (
+        <StatusDot color={status.color} />
+      ) : (
+        <span aria-hidden="true" style={fill(segment)} className="size-2 shrink-0 rounded-full bg-(--segment)" />
+      )}
       <span className="wrap-anywhere min-w-0 flex-1 text-foreground">
         {status?.label ?? t("dashboard.prospects_by_status.others")}
       </span>
       <span className="min-w-6 text-right text-foreground tabular-nums">{formatInteger(count)}</span>
-      <span className="min-w-11 text-right text-muted-foreground tabular-nums">{formatPercentBp(share * 100)}</span>
+      <span className="min-w-11 text-right text-muted-foreground tabular-nums">{percent}</span>
     </>
   );
   return (
@@ -108,7 +119,7 @@ function LegendRow({
         <Link
           to="/prospects"
           search={{ statut: status.id }}
-          aria-label={tn("dashboard.prospects_by_status.row", count, { status: status.label, share })}
+          aria-label={tn("dashboard.prospects_by_status.row", count, { status: status.label, share: percent })}
           className={cn(row, FOCUS_RING)}
           onFocus={() => onFocus(key)}
           onBlur={() => onFocus(null)}

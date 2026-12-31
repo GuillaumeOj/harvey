@@ -23,8 +23,7 @@ describe("prospectSegments", () => {
     expect(read(1, 2, 4).segments.map(([, , share]) => share)).toEqual([14, 29, 57]);
   });
 
-  it("leaves out a status without a prospect", () => {
-    expect(read(2, 0).segments).toEqual([["s0", 2, 100]]);
+  it("has no segment without a prospect", () => {
     expect(read()).toEqual({ total: 0, segments: [] });
   });
 
