@@ -1,14 +1,11 @@
 import { useMemo, useRef } from "react";
 import { t, tn } from "@/i18n";
 import { BulkActionBar } from "./BulkActionBar";
-import { ListFrame, type ListFrameApi } from "./ListFrame";
+import { ListFrame, type ListFrameApi, SEARCH_DEBOUNCE_MS } from "./ListFrame";
 import { isQueryFiltered, sameSort } from "./model";
 import { type GridApi, TableGrid } from "./TableGrid";
 import type { ColumnDef, DataTableProps } from "./types";
 import { useDataTableModel } from "./useDataTableModel";
-
-/** Quick search reports after this pause: the client filters at once, the server is queried a little later. */
-const SEARCH_DEBOUNCE_MS = { client: 150, server: 250 } as const;
 
 const NO_FILTERS: readonly never[] = [];
 

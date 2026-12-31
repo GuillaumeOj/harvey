@@ -13,14 +13,8 @@ import {
 } from "react";
 import { t } from "@/i18n";
 import { useAnnounce } from "./announce";
-import {
-  AUTO_SCROLL_EDGE_PX,
-  AUTO_SCROLL_STEP_PX,
-  DRAG_THRESHOLD_PX,
-  landingIndex,
-  moveTo,
-  sameMembers,
-} from "./reorder";
+import { startPointerDrag } from "./pointerDrag";
+import { AUTO_SCROLL_EDGE_PX, AUTO_SCROLL_STEP_PX, landingIndex, moveTo, sameMembers } from "./reorder";
 
 export interface RowDrag {
   id: string;
@@ -158,14 +152,10 @@ export function useRowReorder(options: RowReorderOptions) {
     const startScroll = scroller?.scrollTop ?? 0;
     const origin = ids.indexOf(id);
     let held: RowDrag | null = null;
+    const liftAt = (ev: PointerEvent) => ev.clientY - startY + ((scroller?.scrollTop ?? 0) - startScroll);
 
     const onMove = (ev: PointerEvent) => {
-      const { ids, rowElement, rowsRef, onPickUp } = latest.current;
-      const lift = ev.clientY - startY + ((scroller?.scrollTop ?? 0) - startScroll);
-      if (!held) {
-        if (Math.abs(lift) < DRAG_THRESHOLD_PX) return;
-        onPickUp?.(id);
-      }
+      const { ids, rowElement, rowsRef } = latest.current;
       const others = ids.filter((other) => other !== id);
       const rects = others.map((other) => rowElement(other)?.getBoundingClientRect() ?? { top: 0, bottom: 0 });
       const landing = landingIndex(rects, ev.clientY);
@@ -176,7 +166,7 @@ export function useRowReorder(options: RowReorderOptions) {
         mode: "pointer",
         order: moveTo(others, id, landing),
         origin,
-        lift,
+        lift: liftAt(ev),
         indicator: edge === undefined ? null : edge - top,
       };
       setDrag(held);
@@ -187,36 +177,22 @@ export function useRowReorder(options: RowReorderOptions) {
       }
     };
     const onUp = (ev: PointerEvent) => {
-      cleanup();
-      if (!held) return;
       const box = latest.current.containerRef.current?.getBoundingClientRect();
       const inside =
         !box ||
         (ev.clientX >= box.left && ev.clientX <= box.right && ev.clientY >= box.top && ev.clientY <= box.bottom);
-      if (inside) drop(held);
+      if (inside && held) drop(held);
       else setDrag(null);
     };
-    const onKey = (ev: globalThis.KeyboardEvent) => {
-      if (ev.key !== "Escape") return;
-      ev.preventDefault();
-      cleanup();
-      if (held) setDrag(null);
-    };
-    const cleanup = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-      window.removeEventListener("keydown", onKey, true);
-      document.body.style.userSelect = "";
-      pointerCleanup.current = null;
-    };
     pointerCleanup.current?.();
-    pointerCleanup.current = cleanup;
-    document.body.style.userSelect = "none";
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-    window.addEventListener("keydown", onKey, true);
+    pointerCleanup.current = startPointerDrag(event, {
+      distance: (ev) => Math.abs(liftAt(ev)),
+      onStart: () => latest.current.onPickUp?.(id),
+      onMove,
+      onDrop: onUp,
+      onLost: onUp,
+      onCancel: () => setDrag(null),
+    });
   };
 
   return { drag, isDragging: () => dragRef.current !== null, cancel, onKeyDown, onPointerDown, onBlur };

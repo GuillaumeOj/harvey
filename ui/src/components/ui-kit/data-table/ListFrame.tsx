@@ -10,6 +10,9 @@ import { isQueryFiltered } from "./model";
 import { TableToolbar } from "./TableToolbar";
 import type { DataTableProps, FilterDef, FilterValue, TableQuery } from "./types";
 
+/** Quick search reports after this pause: the client filters at once, the server is queried a little later. */
+export const SEARCH_DEBOUNCE_MS = { client: 150, server: 250 } as const;
+
 /** The result count is announced once the user stops changing the query (kit-ux.md §1.1). */
 const COUNT_ANNOUNCE_MS = 400;
 
@@ -75,6 +78,8 @@ export interface ListFrameProps<T>
   /** Moves the focus into the body: `↓` or `Échap` in the search field, or the bulk bar gone with the focus. */
   onFocusBody: () => void;
   apiRef?: RefObject<ListFrameApi | null>;
+  /** The body has its own look without a record (the empty columns of a board): only « no result » and errors replace it. */
+  drawsNone?: boolean;
   /** The table or the board. `block` takes the place of its records: an error, no result, only archived ones. */
   children: (block: ReactNode | undefined) => ReactNode;
 }
@@ -103,6 +108,7 @@ export function ListFrame<T>({
   bulk,
   onFocusBody,
   apiRef,
+  drawsNone = false,
   children,
 }: ListFrameProps<T>) {
   const searchRef = useRef<HTMLInputElement>(null);
@@ -208,7 +214,7 @@ export function ListFrame<T>({
   } else if (ready && !bodyReady) {
     // The stored sort is being read: no flash of the default order (kit-ux.md §1.2).
     block = <div className="flex-1" />;
-  } else if (ready && shown === 0) {
+  } else if (ready && shown === 0 && (filtered || !drawsNone)) {
     if (filtered) {
       block = (
         <CompactBlock

@@ -1,4 +1,5 @@
 /** The inline form of a contact point, or of a company's head office (contacts-ux.md §5.3, §4.2). */
+
 import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
@@ -21,6 +22,7 @@ import { ConflictNotice } from "@/components/ui-kit/form/ConflictNotice";
 import { useFieldControl } from "@/components/ui-kit/form/Field";
 import { type MessageKey, t } from "@/i18n";
 import { formatAppError } from "@/lib/errors";
+import { useMounted } from "@/lib/useMounted";
 import {
   ADDRESS_FIELDS,
   addContactPoint,
@@ -102,7 +104,7 @@ export function PointForm({
   const values = useWatch({ control: form.control }) as Values;
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
-  const mounted = useRef(false);
+  const mounted = useMounted();
   const [banner, setBanner] = useState<string | null>(null);
 
   useEffect(() => {
@@ -126,13 +128,6 @@ export function PointForm({
     stored !== undefined &&
     // Another point took its place (the head office): a write over `base` is refused, even with the same values.
     (base === null || stored.id !== base.id || compareOpened(stored, base, point).moved.length > 0);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   /** Saves over `from`; `null` adds the point. */
   const save = async (from: ContactPoint | null) => {

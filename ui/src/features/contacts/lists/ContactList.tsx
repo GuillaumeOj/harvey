@@ -7,7 +7,7 @@ import { usePageNew } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
 import { type ColumnDef, DataTable, type DataTableProps, EmptyState, openQuickCreate } from "@/components/ui-kit";
 import { PRIMARY_BUTTON } from "@/components/ui-kit/buttons";
-import { isFilterActive } from "@/components/ui-kit/data-table/model";
+import { isQueryFiltered } from "@/components/ui-kit/data-table/model";
 import type { TableSortState } from "@/components/ui-kit/data-table/types";
 import { type MessageKey, t } from "@/i18n";
 import { formatAppError } from "@/lib/errors";
@@ -68,6 +68,13 @@ const PAGES = {
   },
 } as const satisfies Record<string, { view: ListView; [key: string]: string }>;
 
+/** What the page gives to whatever draws its records. */
+export interface ListBodyParts {
+  /** No record at all: the drawing and the only « Nouveau … » button. */
+  empty: ReactNode;
+  openRecord: (id: string) => void;
+}
+
 export interface ContactListProps<T> {
   entity: keyof typeof PAGES;
   columns: readonly ColumnDef<T>[];
@@ -87,7 +94,7 @@ export interface ContactListProps<T> {
   /** In the header, before « Nouveau … ». */
   actions?: ReactNode;
   /** Takes the place of the table (the kanban). */
-  body?: ReactNode;
+  body?: ((shared: ListBodyParts) => ReactNode) | undefined;
   /** A new key starts the table again from `view`, which it reads once. */
   tableKey?: string | undefined;
 }
@@ -117,8 +124,18 @@ export function ContactList<T extends { id: string; archived_at: string | null }
   const createLabel = t(`empty.${page.empty}.action`);
   // No record at all: the empty state holds the only « Nouvelle … » button. Under a search or a filter the table shows
   // « no result » instead, so the header keeps its own.
-  const asked = view.search.trim() !== "" || Object.values(view.filters).some(isFilterActive);
-  const none = status === "ready" && !asked && totalCount === 0 && archivedCount === 0;
+  const { filtered } = isQueryFiltered(view, table.filters ?? []);
+  const none = status === "ready" && !filtered && totalCount === 0 && archivedCount === 0;
+
+  const openRecord = (id: string) => void navigate({ to: page.path, params: { id } });
+  const empty = (
+    <EmptyState
+      illustration={page.empty}
+      title={t(`empty.${page.empty}.title`)}
+      text={t(`empty.${page.empty}.text`)}
+      action={{ label: createLabel, onClick: create, icon: Plus }}
+    />
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-6">
@@ -137,7 +154,9 @@ export function ContactList<T extends { id: string; archived_at: string | null }
           )}
         </div>
       </div>
-      {body ?? (
+      {body ? (
+        body({ empty, openRecord })
+      ) : (
         <DataTable<T>
           key={tableKey}
           {...table}
@@ -153,18 +172,11 @@ export function ContactList<T extends { id: string; archived_at: string | null }
           onQueryChange={({ search, filters, showArchived }) => onViewChange({ search, filters, showArchived })}
           status={status}
           itemNoun={{ ...itemNoun, gender: page.gender }}
-          onOpenRow={(row) => void navigate({ to: page.path, params: { id: row.id } })}
+          onOpenRow={(row) => openRecord(row.id)}
           {...(errorDetail !== undefined && { errorDetail })}
           {...(totalCount !== undefined && { totalCount })}
           {...(archivedCount !== undefined && { archivedCount })}
-          empty={
-            <EmptyState
-              illustration={page.empty}
-              title={t(`empty.${page.empty}.title`)}
-              text={t(`empty.${page.empty}.text`)}
-              action={{ label: createLabel, onClick: create, icon: Plus }}
-            />
-          }
+          empty={empty}
         />
       )}
     </div>

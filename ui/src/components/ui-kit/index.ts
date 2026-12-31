@@ -44,6 +44,7 @@ export { SavedFeedback, useSavedFeedback } from "./SavedFeedback";
 export { type Segment, SegmentedControl } from "./SegmentedControl";
 export { SettingGroup } from "./SettingGroup";
 export { StatusBadge, type StatusBadgeProps } from "./StatusBadge";
+export { StatusDot } from "./StatusDot";
 export { TabList, TabPanel } from "./Tabs";
 export { getToasts, toast, toastUndo } from "./toast/store";
 export { Toaster } from "./toast/Toaster";
