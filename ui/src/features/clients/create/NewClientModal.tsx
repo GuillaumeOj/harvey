@@ -27,7 +27,6 @@ import {
   contactBilling,
   initialValues,
   isProfessional,
-  NONE,
   onClientField,
 } from "./clientForm";
 import { ClientFields, ProspectFields } from "./RecordFields";
@@ -149,7 +148,7 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
         if (input[field] === undefined) continue;
         const { data } = await list.refetch();
         if (data?.some((value) => value.id === input[field])) continue;
-        form.setValue(field, NONE);
+        form.setValue(field, "");
         return new IpcError({ kind: "validation", field, key: "reference_missing" });
       }
     }

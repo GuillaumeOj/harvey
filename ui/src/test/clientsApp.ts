@@ -2,7 +2,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { RefList, RefValue_Serialize } from "@/bindings";
 import { registerClientModals } from "@/features/clients/create/register";
-import { FakeClients, STATUSES, status } from "./clients";
+import { FakeClients, STATUSES, status, tag } from "./clients";
 import { FakeContacts, role } from "./contacts";
 import { setUpContactsApp } from "./contactsApp";
 
@@ -35,6 +35,14 @@ export class FakeApp {
         refValue("prospect_source", "website", "Site web", 0),
         refValue("prospect_source", "network", "Réseau", 1),
       ],
+    };
+    this.clients.tag = (id) => {
+      const value = Object.values(this.contacts.refs)
+        .flat()
+        .find((entry) => entry.id === id);
+      return value
+        ? { id, label: value.label, color: value.color, semantic: value.semantic, active: value.active }
+        : tag(id);
     };
     // Last: it takes the place of the two mocks above.
     mockIPC(

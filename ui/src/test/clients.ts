@@ -2,7 +2,7 @@
 // hooks to hold or fail a call.
 import { QueryClient } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import type { ClientRow_Serialize, RefTag_Serialize, RefValue_Serialize } from "@/bindings";
+import type { ClientPatch_Deserialize, ClientRow_Serialize, RefTag_Serialize, RefValue_Serialize } from "@/bindings";
 import type { Client } from "@/features/contacts/keys";
 import { role } from "./contacts";
 
@@ -159,12 +159,47 @@ export class FakeClients {
     if (cmd === "prospect_convert") return this.convert(record, args);
     if (cmd !== "client_update") throw new Error(`unexpected command ${cmd}`);
     this.checkVersion(record, args.expectedUpdatedAt);
-    const { prospect_status_id, lost_reason } = args.patch as Record<string, string | undefined>;
-    return this.change(record.id, {
-      ...(prospect_status_id !== undefined && { prospect_status: tag(prospect_status_id) }),
-      ...(lost_reason !== undefined && { lost_reason }),
-    });
+    return this.change(record.id, this.patched(record, args.patch as ClientPatch_Deserialize));
   }
+
+  /** What the contact of a record gives to its billing profile, where the record has no value of its own. */
+  fallbacks = new Map<string, Partial<Client["billing"]>>();
+
+  private patched(record: Client, patch: ClientPatch_Deserialize): Partial<Client> {
+    const { prospect_status_id, client_status_id, source_id, expected_area_id, billing_address, ...rest } = patch;
+    const next = { ...record };
+    if (prospect_status_id) next.prospect_status = this.tag(prospect_status_id);
+    if (client_status_id) next.client_status = this.tag(client_status_id);
+    if (source_id != null) next.source = source_id === "" ? null : this.tag(source_id);
+    if (expected_area_id != null) next.expected_area = expected_area_id === "" ? null : this.tag(expected_area_id);
+    // `""` clears a text.
+    for (const [key, value] of Object.entries(rest)) Object.assign(next, { [key]: value === "" ? null : value });
+    if (next.prospect_status?.semantic !== "lost") next.lost_reason = null;
+    if (billing_address) {
+      const { line1, line2, postal_code, city, country } = billing_address;
+      const own = [line1, line2, postal_code, city].some(Boolean);
+      next.billing_address = own
+        ? {
+            line1: line1 || null,
+            line2: line2 || null,
+            postal_code: postal_code || null,
+            city: city || null,
+            country: country || "FR",
+          }
+        : null;
+    }
+    const contact = this.fallbacks.get(record.id);
+    next.billing = {
+      name: next.billing_name ?? next.contact.display_name,
+      address: next.billing_address ?? contact?.address ?? null,
+      siren: next.billing_siren ?? contact?.siren ?? null,
+      vat_number: next.billing_vat_number ?? contact?.vat_number ?? null,
+    };
+    return next;
+  }
+
+  /** The value of a list; `FakeApp` gives the lists of the whole app. */
+  tag: (id: string) => RefTag_Serialize = tag;
 
   private checkVersion(record: Client, expected: unknown): void {
     if (expected !== record.updated_at) throw { kind: "conflict", key: "conflict.stale" };
@@ -177,7 +212,9 @@ export class FakeClients {
     return this.change(record.id, {
       stage: "client",
       prospect_status: tag((args.prospectStatusId as string | null) ?? "won"),
-      client_status: tag("active"),
+      client_status: this.tag("active"),
+      converted_at: STAMP,
+      lost_reason: null,
     });
   }
 
