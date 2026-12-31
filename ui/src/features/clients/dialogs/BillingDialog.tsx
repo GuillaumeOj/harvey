@@ -104,8 +104,9 @@ export function BillingDialog({ record, convert, opener, onClose, afterConvert }
     announce(t("clients.billing.saved"));
     if (!convert) return;
 
-    // Saved, whatever comes of the conversion.
-    rebase(saved);
+    // Saved, whatever comes of the conversion: nothing typed is left to keep.
+    form.reset(billingValues(saved), { keepFieldsRef: true });
+    setBase(saved);
     const result = await moveProspect(client, cardOfClient(saved), convert.target);
     if (result.kind === "billing") throw result.error;
     if (result.kind === "changed") {

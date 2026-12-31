@@ -123,6 +123,8 @@ interface RecordTextProps extends Omit<RecordFieldProps, "children"> {
   maxLength?: number;
   /** `↩` is a new line and `⌘↩` saves. */
   multiline?: boolean;
+  /** Shows capitals. The text stays as typed, so that the caret does: `normalize` makes it what is saved. */
+  uppercase?: boolean;
 }
 
 /** One line of text, which wraps when it is long, or several with `multiline`. */
@@ -132,11 +134,15 @@ export function RecordText({
   spellCheck,
   maxLength,
   multiline = false,
+  uppercase = false,
   ...field
 }: RecordTextProps) {
   const { value, onChange, onBlur, onKeyDown } = field.binding;
   const empty = useEmptyText(onBlur, example);
-  const text = "corps px-2 py-[0.5625rem] wrap-anywhere whitespace-pre-wrap";
+  const text = cn(
+    "corps px-2 py-[0.5625rem] wrap-anywhere whitespace-pre-wrap",
+    uppercase && "uppercase placeholder:normal-case",
+  );
   return (
     <RecordField {...field}>
       {({ className, ...control }) => (
