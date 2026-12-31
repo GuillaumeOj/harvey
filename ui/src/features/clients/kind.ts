@@ -1,7 +1,7 @@
-import { Building2, User } from "lucide-react";
+import { ENTITY_ICONS } from "@/components/editor/mentions/entity-icons";
 
 /** How the two kinds of contact show. */
 export const KIND = {
-  person: { icon: User, label: "contacts.affiliation.field.person" },
-  company: { icon: Building2, label: "contacts.affiliation.field.company" },
+  person: { icon: ENTITY_ICONS.person, label: "contacts.affiliation.field.person" },
+  company: { icon: ENTITY_ICONS.company, label: "contacts.affiliation.field.company" },
 } as const;

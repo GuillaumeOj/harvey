@@ -8,11 +8,14 @@ import { t } from "@/i18n";
 import { useRefList } from "@/lib/reference/useRefList";
 import { useSetting, useUpdateSetting } from "@/lib/settings";
 import { ContactList, type ContactListProps } from "../../contacts/lists/ContactList";
-import { useListViewState } from "../../contacts/listViewState";
+import { type ListViewState, useListViewState } from "../../contacts/listViewState";
 import type { ClientRow } from "../queries";
 import { isOffered, useClientListPage } from "./useClientListPage";
 
-/** What the kanban gets: the same records and the same search as the table. */
+/**
+ * What the kanban gets, for now what the table gets. Its rows still follow the status filter and the archived switch,
+ * which the board must ignore (clients-ux.md §2): to settle with the board itself.
+ */
 export type ProspectBoardProps = Omit<
   ContactListProps<ClientRow>,
   "entity" | "columns" | "actions" | "body" | "tableKey"
@@ -30,7 +33,7 @@ function ViewSwitch({ view, onChange }: { view: ProspectsView; onChange: (view: 
  * `/prospects?statut={id}` (decision 9): the filters become that status alone, once per history entry, so that going
  * back finds what the user changed since. `linked`: the address holds a status of the list, which asks for the table.
  */
-function useStatusLink(view: ReturnType<typeof useListViewState>[0], setView: ReturnType<typeof useListViewState>[1]) {
+function useStatusLink(view: ListViewState, setView: (change: Partial<ListViewState>) => void) {
   const { statut } = useSearch({ from: "/prospects" });
   // `null` once another page is asked for: this one still shows until it is there.
   const entry = useLocation({
@@ -55,9 +58,6 @@ export function ProspectsPage({ Board }: { Board?: ComponentType<ProspectBoardPr
   const link = useStatusLink(view, setView);
   const { columns, list } = useClientListPage("prospect", view, { waiting: link.waiting });
 
-  /** What the user changes stays with the link that was applied. */
-  const onViewChange: typeof setView = (next) => setView({ ...next, ...(view.link && { link: view.link }) });
-
   const navigate = useNavigate();
   const stored = useSetting("ui.prospects_view", { enabled: Board !== undefined });
   const save = useUpdateSetting();
@@ -79,14 +79,14 @@ export function ProspectsPage({ Board }: { Board?: ComponentType<ProspectBoardPr
       entity="prospect"
       columns={columns}
       {...list}
-      onViewChange={onViewChange}
+      onViewChange={setView}
       tableKey={view.link}
       actions={Board && shown && <ViewSwitch view={shown} onChange={change} />}
       body={
         shown === null ? (
           <div className="flex-1" />
         ) : Board && shown === "board" ? (
-          <Board {...list} onViewChange={onViewChange} />
+          <Board {...list} onViewChange={setView} />
         ) : undefined
       }
     />

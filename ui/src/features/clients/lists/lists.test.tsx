@@ -1,11 +1,21 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import type userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/lib/ipc";
 import { clientRecord, STATUSES, tag } from "@/test/clients";
 import { FakeApp, refValue, setUpClientsApp } from "@/test/clientsApp";
-import { renderContactsApp, stubGridViewport } from "@/test/contactsApp";
+import {
+  archivedSwitch,
+  bodyRows,
+  expectNames,
+  grid,
+  header,
+  press,
+  renderContactsApp,
+  search,
+  stubGridViewport,
+} from "@/test/contactsApp";
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -48,17 +58,6 @@ function seedProspects() {
   add("old", "Ancien Paul", { prospect_status: tag("new"), archived_at: ARCHIVED });
 }
 
-const grid = () => screen.getByRole("grid");
-const bodyRows = () => within(grid()).queryAllByRole("row").slice(1);
-const names = () => bodyRows().map((row) => row.querySelector('[data-column-id="name"]')?.textContent ?? "(no name)");
-const expectNames = (...expected: string[]) => waitFor(() => expect(names()).toEqual(expected));
-const header = (name: string) => within(grid()).getByRole("button", { name });
-const search = () => screen.getByRole("textbox", { name: "Rechercher dans la liste" });
-const archivedSwitch = () => screen.getByRole("switch", { name: "Afficher les archivés" });
-const press = (key: string) =>
-  act(() => {
-    fireEvent.keyDown(document.activeElement ?? document.body, { key, metaKey: true });
-  });
 const openFilters = (user: User) => user.click(screen.getByRole("button", { name: /^Filtre/ }));
 
 describe("Prospects", () => {

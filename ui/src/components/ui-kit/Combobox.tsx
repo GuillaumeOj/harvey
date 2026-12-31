@@ -141,7 +141,7 @@ export function Combobox(props: ComboboxProps) {
   const [listbox, setListbox] = useState<HTMLDivElement | null>(null);
 
   const kept = keptDraft !== undefined;
-  const draft = kept ? keptDraft : ownDraft;
+  const draft = keptDraft ?? ownDraft;
   /** Back to the value; the caller's text stays. */
   const dropDraft = () => setOwnDraft(null);
 

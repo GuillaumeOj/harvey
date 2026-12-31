@@ -4,6 +4,7 @@ import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToasts } from "@/components/ui-kit";
 import { todayLocalDate } from "@/lib/format";
+import { tag } from "@/test/clients";
 import { FakeApp, setUpClientsApp } from "@/test/clientsApp";
 import { company, contactPoint, person } from "@/test/contacts";
 import { renderContactsApp } from "@/test/contactsApp";
@@ -347,7 +348,7 @@ describe("a contact that already has a record", () => {
   const link = (stage: "client" | "prospect", archived_at: string | null = null) => ({
     id: "k9",
     stage,
-    status: { id: "new", label: "new", color: "indigo" as const, semantic: null, active: true },
+    status: tag("new"),
     archived_at,
   });
 

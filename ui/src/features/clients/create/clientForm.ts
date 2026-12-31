@@ -6,9 +6,10 @@ import { todayLocalDate } from "@/lib/format";
 import { compactIdentifier } from "@/lib/identifiers";
 import { IpcError } from "@/lib/ipc";
 import { type ContactPointInput, headOfficeOf } from "../../contacts/contactPoints";
-import { companyInput, companySchema, EMPTY_COMPANY } from "../../contacts/create/NewCompanyModal";
-import { EMPTY_PERSON, personInput, personSchema } from "../../contacts/create/NewPersonModal";
+import { type CompanyValues, companyInput, companySchema, EMPTY_COMPANY } from "../../contacts/create/NewCompanyModal";
+import { EMPTY_PERSON, type PersonValues, personInput, personSchema } from "../../contacts/create/NewPersonModal";
 import { onFormField } from "../../contacts/create/submit";
+import { FRANCE } from "../../contacts/detail/points/countries";
 import type { Company, ContactEntity, Person } from "../../contacts/keys";
 
 /** A contact as the search or the page that opens the modal gives it. */
@@ -23,8 +24,8 @@ const base = z.object({
   /** Named as the field the server puts « no contact » on. */
   person_id: z.custom<ContactChoice | null>(),
   // Checked below, only when they are what is created.
-  new_person: z.custom<z.infer<typeof personSchema>>(),
-  new_company: z.custom<z.infer<typeof companySchema>>(),
+  new_person: z.custom<PersonValues>(),
+  new_company: z.custom<CompanyValues>(),
   source_id: z.string(),
   first_contact_date: z.string().nullable(),
   expected_area_id: z.string(),
@@ -50,11 +51,11 @@ export function initialValues(contact: ContactChoice | null): ClientValues {
   };
 }
 
-type TypeValues = Pick<ClientValues, "mode" | "person_id" | "is_professional">;
+export type TypeValues = Pick<ClientValues, "mode" | "person_id" | "is_professional">;
 
 /** The type shown while the user has picked none: a company is a professional, a person a consumer. */
 export const defaultType = ({ mode, person_id }: Omit<TypeValues, "is_professional">) =>
-  mode === "new_company" || (mode === "chosen" && person_id?.kind === "company") ? "professional" : "consumer";
+  mode === "new_company" || person_id?.kind === "company" ? "professional" : "consumer";
 
 export const isProfessional = (values: TypeValues): boolean =>
   (values.is_professional || defaultType(values)) === "professional";
@@ -73,11 +74,11 @@ export function contactBilling(record: Person | Company): ContactBilling {
   const addresses = record.contact_points.filter((point) => point.kind === "address");
   const address =
     addresses.find((point) => point.is_primary) ?? (isCompany ? headOfficeOf(addresses) : undefined) ?? addresses[0];
-  const country = address?.country ?? "FR";
+  const country = address?.country ?? FRANCE;
   return {
     siren: isCompany ? record.siren : null,
     vatNumber: isCompany ? record.vat_number : null,
-    foreign: country !== "FR",
+    foreign: country !== FRANCE,
   };
 }
 

@@ -27,7 +27,6 @@ export const isOffered = (value: RefValue, stage: ClientStage): boolean =>
 function options(values: readonly RefValue[] | undefined, chosen: readonly string[], stage: ClientStage) {
   const known = (values ?? [])
     .filter((value) => isOffered(value, stage) || chosen.includes(value.id))
-    .sort((a, b) => a.position - b.position)
     .map(({ id, label, active }) => ({ value: id, label: active ? label : `${label} · ${t("form.inactive")}` }));
   const unknown = chosen
     .filter((id) => !known.some((option) => option.value === id))
