@@ -14,8 +14,8 @@ let uninstall: (() => void) | undefined;
 
 const IDENTITY = "contacts.person_identity_fields_enabled";
 
-// The page loads the editor on demand: a loaded machine may need more than a second for the first import.
-beforeAll(() => import("./NotesSection"));
+// The page loads the editor on demand: a loaded machine may need many seconds for the first import.
+beforeAll(() => import("./NotesSection"), 30_000);
 
 beforeEach(() => {
   server = new FakeContacts();
@@ -48,7 +48,8 @@ afterEach(async () => {
 });
 
 const input = (name: string) => screen.findByRole("textbox", { name });
-const editor = () => screen.findByRole("textbox", { name: "Notes" });
+// The first editor of the run takes 50 ms to mount, and 1.6 s on a loaded machine: more than the default second.
+const editor = () => screen.findByRole("textbox", { name: "Notes" }, { timeout: 10_000 });
 const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
 const patches = (cmd = "person_update") => server.of(cmd).map((args) => args.patch);
 const changed = (entity: "person" | "company" | "contact_point", id: string) =>
@@ -105,7 +106,7 @@ describe("the frame", () => {
 
   it("offers to try again after a failed read, and keeps the page after a failed refetch", async () => {
     server.fail("person_get", { kind: "internal" });
-    const { user } = await renderContactsApp("/personnes/p1");
+    const { user } = await renderContactsApp("/personnes/p1", { settled: true });
     await heading("Impossible d’afficher cette fiche");
     expect(screen.getByRole("alert")).toHaveTextContent("Une erreur inattendue est survenue.");
     await user.click(screen.getByRole("button", { name: "Réessayer" }));
@@ -114,6 +115,16 @@ describe("the frame", () => {
     await changed("person", "p1");
     await waitFor(() => expect(server.of("person_get")).toHaveLength(3));
     await heading("Hélène Aubry");
+  });
+
+  it("moves the focus from « Réessayer » to the name when the page recovers by itself", async () => {
+    server.fail("person_get", { kind: "internal" });
+    await renderContactsApp("/personnes/p1", { settled: true });
+    const retry = await screen.findByRole("button", { name: "Réessayer" });
+    act(() => retry.focus());
+    await changed("person", "p1");
+    const name = await heading("Hélène Aubry");
+    await waitFor(() => expect(name).toHaveFocus());
   });
 
   it.each([
@@ -308,7 +319,7 @@ describe("the optional identity fields", () => {
     });
     if (state === "unreadable") server.fail("main__settings_get", { kind: "internal" });
     release?.();
-    await renderContactsApp("/personnes/p1");
+    await renderContactsApp("/personnes/p1", { settled: true });
     await input("Nom");
     absent();
     expect(screen.queryByText(HINT)).not.toBeInTheDocument();

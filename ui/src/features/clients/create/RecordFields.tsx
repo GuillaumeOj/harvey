@@ -1,26 +1,20 @@
 /** The fields of the record itself in the two creation modals (clients-ux.md §11.2). */
 import type { RefValue_Serialize } from "@/bindings";
-import { DateField, RadioGroupField, SelectField, TextField } from "@/components/ui-kit";
+import { DateField, RadioGroupField, RefValuePicker, TextField } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import { formatIdentifier } from "@/lib/identifiers";
-import { type ContactBilling, defaultType, isProfessional, NONE, type TypeValues } from "./clientForm";
+import { type ContactBilling, defaultType, isProfessional, type TypeValues } from "./clientForm";
 
 type RefValues = readonly RefValue_Serialize[] | undefined;
 
-const optionsOf = (values: RefValues) => [
-  // Takes a choice back.
-  { value: NONE, label: t("contacts.empty_value") },
-  ...(values ?? []).filter((value) => value.active).map(({ id, label }) => ({ value: id, label })),
-];
-
 function AreaField({ areas }: { areas: RefValues }) {
-  return <SelectField name="expected_area_id" label={t("clients.field.area")} options={optionsOf(areas)} />;
+  return <RefValuePicker name="expected_area_id" label={t("clients.field.area")} values={areas ?? []} clearable />;
 }
 
 export function ProspectFields({ sources, areas }: { sources: RefValues; areas: RefValues }) {
   return (
     <>
-      <SelectField name="source_id" label={t("clients.field.source")} options={optionsOf(sources)} />
+      <RefValuePicker name="source_id" label={t("clients.field.source")} values={sources ?? []} clearable />
       <DateField name="first_contact_date" label={t("clients.field.first_contact")} />
       <AreaField areas={areas} />
     </>

@@ -12,7 +12,7 @@ import { isGone } from "../contacts/gone";
 import { type Client, detailKey } from "../contacts/keys";
 import { inRecordScope, reload, store } from "../contacts/writes";
 import { CLIENT_LISTS, type ClientRow } from "./queries";
-import { clientRef } from "./writes";
+import { clientRef, explainMissing } from "./writes";
 
 /** A prospect as the caller shows it: what a move is checked against. */
 export type MoveCard = {
@@ -32,9 +32,12 @@ export const cardOfRow = (row: ClientRow): MoveCard => ({
   updatedAt: row.updated_at,
 });
 
+/** A converted client keeps the prospect status it was converted with: the stage says which one counts. */
+export const statusOf = (record: Client) =>
+  record.stage === "prospect" ? record.prospect_status : record.client_status;
+
 export function cardOfClient(record: Client): MoveCard {
-  // A converted client keeps the prospect status it was converted with: the stage says which one counts.
-  const status = record.stage === "prospect" ? record.prospect_status : record.client_status;
+  const status = statusOf(record);
   return {
     id: record.id,
     statusId: status?.id ?? "",
@@ -149,7 +152,12 @@ export function moveProspect(
     // `inRecordScope` has already read a record found deleted again.
     if (converted) void client.invalidateQueries({ queryKey: detailKey(ref), exact: true });
     if (converted || failure?.kind === "not_found") await rereadLists(client);
-    return converted ? { kind: "already_converted" } : { kind: "failed", error };
+    if (converted) return { kind: "already_converted" };
+    // The status may be what is gone; a conversion to the default one names none.
+    return {
+      kind: "failed",
+      error: target?.id ? await explainMissing(client, card.id, "prospect_status_id", error) : error,
+    };
   };
 
   return inRecordScope(client, ref, async (): Promise<MoveOutcome> => {

@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Switch } from "@/components/ui/switch";
 import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { RowHandle } from "@/components/ui-kit/RowHandle";
+import { Hidden, Tip } from "@/components/ui-kit/Tip";
 import { t } from "@/i18n";
 import { FOCUS_RING, ROW_ICON_BUTTON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
@@ -30,7 +31,6 @@ import {
   reasonText,
   semanticName,
 } from "./model";
-import { Hidden, Tip } from "./Tip";
 
 export type Cell = "handle" | "color" | "label" | "semantic" | "code" | "default" | "active" | "delete" | "menu";
 

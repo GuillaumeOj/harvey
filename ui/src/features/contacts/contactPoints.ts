@@ -27,6 +27,12 @@ const isHeadOffice = (point: ContactPointInput) => point.kind === "address" && p
 /** A company's registered address: the first one with that label. */
 export const headOfficeOf = (list: readonly ContactPoint[]): ContactPoint | undefined => list.find(isHeadOffice);
 
+/** The address an invoice goes to, as the server chooses it: the primary one, else the head office, else the first. */
+export function billingAddressOf(list: readonly ContactPoint[], company: boolean): ContactPoint | undefined {
+  const addresses = list.filter((point) => point.kind === "address");
+  return addresses.find((point) => point.is_primary) ?? (company ? headOfficeOf(addresses) : undefined) ?? addresses[0];
+}
+
 /**
  * The list as it is sent: grouped by kind, each group in its order, and on a company the head office first among the
  * addresses, so that a second « Siège social » never takes its place.

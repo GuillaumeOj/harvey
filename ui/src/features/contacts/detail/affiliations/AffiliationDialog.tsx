@@ -20,12 +20,13 @@ import { useFieldControl } from "@/components/ui-kit/form/Field";
 import { t } from "@/i18n";
 import { appErrorOf } from "@/lib/errors";
 import { IpcError } from "@/lib/ipc";
-import { refValueKeys, useRefList } from "@/lib/reference/useRefList";
+import { useRefList } from "@/lib/reference/useRefList";
 import { type Affiliation, useAffiliationWrites } from "../../affiliations";
 import { API } from "../../api";
 import { isNotFound } from "../../errors";
 import { type ContactEntity, detailKey, type Records } from "../../keys";
 import { SEARCH } from "../../search";
+import { referenceMissing } from "../../writes";
 import { ENTITY } from "../entity";
 
 /** The most propositions of the other side; a last line then asks to refine the text. */
@@ -141,8 +142,7 @@ export function AffiliationDialog<E extends ContactEntity>({
       if (!isNotFound(error)) return error;
       return new IpcError({ kind: "validation", field: "party", key: "affiliation.party_gone" });
     }
-    void client.invalidateQueries({ queryKey: refValueKeys.all });
-    return new IpcError({ kind: "validation", field: "role_id", key: "reference_missing" });
+    return referenceMissing(client, "role_id");
   };
 
   const add = async ({ party, role_id, start_date, end_date, is_primary_contact }: Values) => {
@@ -177,10 +177,7 @@ export function AffiliationDialog<E extends ContactEntity>({
     } catch (error) {
       if (isNotFound(error)) {
         await client.refetchQueries({ queryKey: pageKey, exact: true });
-        if (stored(current.id)) {
-          void client.invalidateQueries({ queryKey: refValueKeys.all });
-          throw new IpcError({ kind: "validation", field: "role_id", key: "reference_missing" });
-        }
+        if (stored(current.id)) throw referenceMissing(client, "role_id");
         setDeleted(true);
         throw new IpcError({ kind: "conflict", key: "affiliation.deleted_elsewhere" });
       }

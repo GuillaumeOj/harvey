@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IpcError } from "@/lib/ipc";
-import { getToasts, pauseToasts, resetToasts, resumeToasts, runUndo, subscribe, toast, toastUndo } from "./store";
+import { getToasts, pauseToasts, resetToasts, resumeToasts, runAction, subscribe, toast, toastUndo } from "./store";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -32,6 +32,27 @@ describe("toast store", () => {
     vi.advanceTimersByTime(1000);
     toast.success("Enregistré");
     expect(getToasts()).toHaveLength(3);
+  });
+
+  it("never collapses nor evicts a toast with an action, which runs once and closes it", async () => {
+    const run = vi.fn();
+    const action = { label: "Ouvrir la fiche", name: "Ouvrir la fiche de Camille", run };
+    const a = toast.success("Prospect converti en client", { action });
+    const b = toast.success("Prospect converti en client", { action });
+    expect(b).not.toBe(a);
+    toast.info("i1");
+    toast.info("i2");
+    expect(getToasts().map((item) => item.message)).toEqual([
+      "i2",
+      "Prospect converti en client",
+      "Prospect converti en client",
+    ]);
+    // Without an action, the same message is another toast.
+    expect(toast.success("Prospect converti en client")).not.toBe(b);
+    await runAction(a);
+    await runAction(a);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(getToasts().some((item) => item.id === a)).toBe(false);
   });
 
   it("never collapses undo toasts", () => {
@@ -102,12 +123,12 @@ describe("toast store", () => {
   });
 });
 
-describe("runUndo", () => {
+describe("runAction", () => {
   it("closes the toast, calls onUndo once, then confirms", async () => {
     const onUndo = vi.fn();
     const id = toastUndo({ message: "Client archivé", onUndo, undoneMessage: "Archivage annulé" });
-    const first = runUndo(id);
-    const second = runUndo(id);
+    const first = runAction(id);
+    const second = runAction(id);
     await Promise.all([first, second]);
     expect(onUndo).toHaveBeenCalledTimes(1);
     expect(messages()).toEqual(["Archivage annulé"]);
@@ -115,7 +136,7 @@ describe("runUndo", () => {
 
   it("uses the generic confirmation without undoneMessage", async () => {
     const id = toastUndo({ message: "m", onUndo: async () => undefined });
-    await runUndo(id);
+    await runAction(id);
     expect(messages()).toEqual(["Action annulée"]);
   });
 
@@ -124,21 +145,21 @@ describe("runUndo", () => {
       message: "m",
       onUndo: () => Promise.reject(new IpcError({ kind: "storage" })),
     });
-    await runUndo(id);
+    await runAction(id);
     expect(messages()).toEqual(["L’annulation a échoué.\nL’enregistrement a échoué. Réessayez."]);
     expect(getToasts()[0]?.kind).toBe("error");
   });
 
   it("shows only the generic line for any other rejection", async () => {
     const id = toastUndo({ message: "m", onUndo: () => Promise.reject(new Error("secret path")) });
-    await runUndo(id);
+    await runAction(id);
     expect(messages()).toEqual(["L’annulation a échoué."]);
   });
 
   it("does nothing for an unknown or non-undo toast", async () => {
     const id = toast.info("x");
-    await runUndo(id);
-    await runUndo("missing");
+    await runAction(id);
+    await runAction("missing");
     expect(messages()).toEqual(["x"]);
   });
 });
@@ -180,7 +201,7 @@ describe("countdown", () => {
 
   it("an undone toast never fires its timer again", async () => {
     const id = toastUndo({ message: "m", onUndo: () => undefined });
-    await runUndo(id);
+    await runAction(id);
     vi.advanceTimersByTime(10_000);
     expect(messages()).toEqual([]);
   });

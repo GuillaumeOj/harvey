@@ -1,12 +1,13 @@
 import { useParams } from "@tanstack/react-router";
+import { useEffect } from "react";
 import type { MessageKey } from "@/i18n";
 import { headOfficeOf } from "../contactPoints";
 import type { Company } from "../keys";
 import { useCompany } from "../queries";
 import { AffiliationSection } from "./affiliations/AffiliationSection";
 import { CompanyIdentity } from "./CompanyIdentity";
-import { DetailFrame } from "./DetailFrame";
-import { Notes } from "./Notes";
+import { DetailFrame, SectionSkeletons } from "./DetailFrame";
+import { Notes, preloadNotes } from "./Notes";
 import { ContactPoints } from "./points/ContactPoints";
 import { HeadOffice } from "./points/HeadOffice";
 import { PointFormsProvider } from "./points/usePointForms";
@@ -29,25 +30,23 @@ export function CompanyPage() {
 }
 
 function CompanyDetail({ id }: { id: string }) {
+  useEffect(preloadNotes, []);
   return (
     <PointFormsProvider>
-      <DetailFrame
-        entity="company"
-        id={id}
-        query={useCompany(id)}
-        nameOf={nameOf}
-        subtitleOf={subtitleOf}
-        skeleton={SKELETON}
-      >
-        {(company) => (
-          <>
-            <CompanyIdentity company={company} />
-            <HeadOffice company={company} />
-            <ContactPoints recordRef={{ entity: "company", id }} points={company.contact_points} />
-            <AffiliationSection entity="company" record={company} />
-            <Notes entity="company" record={company} name={nameOf(company)} />
-          </>
-        )}
+      <DetailFrame kind="company" id={id} query={useCompany(id)} nameOf={nameOf} subtitleOf={subtitleOf}>
+        {(company) =>
+          company ? (
+            <>
+              <CompanyIdentity company={company} />
+              <HeadOffice company={company} />
+              <ContactPoints recordRef={{ entity: "company", id }} points={company.contact_points} />
+              <AffiliationSection entity="company" record={company} />
+              <Notes entity="company" record={company} name={nameOf(company)} />
+            </>
+          ) : (
+            <SectionSkeletons sections={SKELETON} />
+          )
+        }
       </DetailFrame>
     </PointFormsProvider>
   );

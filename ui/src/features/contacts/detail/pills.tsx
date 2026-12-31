@@ -10,10 +10,10 @@ export function PrimaryPill({ children }: { children: ReactNode }) {
   );
 }
 
-export function ArchivedPill() {
+export function ArchivedPill({ feminine = true }: { feminine?: boolean }) {
   return (
     <span className="etiquette inline-flex h-5 items-center rounded-full border border-surface-bordure-controle px-2 text-muted-foreground">
-      {t("table.archived.badge.feminine")}
+      {t(feminine ? "table.archived.badge.feminine" : "table.archived.badge")}
     </span>
   );
 }

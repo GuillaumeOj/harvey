@@ -4,25 +4,34 @@ import { formatAppError, isAppError } from "@/lib/errors";
 /**
  * The toast store (`kit-ux.md` §3). Plain functions callable outside React; `<Toaster />` renders `getToasts()`.
  * At most 3 are shown, newest first. Identical `success` / `error` / `info` messages within 1 s collapse into one;
- * an undo toast is never collapsed (each carries its own `onUndo`).
+ * a toast with an action is never collapsed (each has its own), nor evicted.
  */
 export type ToastKind = "success" | "error" | "info" | "undo";
+
+/** What the button of a toast does: « Annuler », « Ouvrir la fiche ». */
+export interface ToastAction {
+  label: string;
+  /** Its accessible name, where the label alone does not say what it acts on. */
+  name?: string;
+  run: () => void | Promise<void>;
+}
 
 export interface ToastItem {
   id: string;
   kind: ToastKind;
   message: string;
   durationMs: number;
-  onUndo?: () => void | Promise<void>;
+  action?: ToastAction;
 }
 
 export const MAX_TOASTS = 3;
 export const COLLAPSE_WINDOW_MS = 1000;
 export const DEFAULT_DURATION_MS: Record<ToastKind, number> = { success: 4000, info: 4000, error: 8000, undo: 8000 };
+/** Long enough to reach the action. */
+const ACTION_DURATION_MS = 8000;
 
 interface Entry extends ToastItem {
   createdAt: number;
-  undoneMessage?: string;
 }
 
 /** Time left of each toast and, while running, when its timer fires; the store dismisses a toast when it ends. */
@@ -33,7 +42,7 @@ const timers = new Map<
 let paused = false;
 
 let entries: Entry[] = []; // visible, oldest first
-/** Toasts waiting for room: all 3 visible ones are undo toasts, which are never evicted. Oldest first. */
+/** Toasts waiting for room: all 3 visible ones have an action, and are never evicted. Oldest first. */
 let queue: Entry[] = [];
 let snapshot: readonly ToastItem[] = [];
 let nextId = 0;
@@ -85,7 +94,7 @@ function publish(next: Entry[]): void {
     if (!paused) startTimer(entry.id);
   }
   entries = shown;
-  snapshot = [...shown].reverse().map(({ createdAt: _c, undoneMessage: _u, ...item }) => item);
+  snapshot = [...shown].reverse().map(({ createdAt: _c, ...item }) => item);
   for (const listener of listeners) listener();
 }
 
@@ -121,9 +130,10 @@ export function resetToasts(): void {
 
 function add(kind: ToastKind, message: string, extra: Partial<Entry> = {}): string {
   const now = Date.now();
-  if (kind !== "undo") {
+  if (!extra.action) {
     const same = [...entries, ...queue].find(
-      (entry) => entry.kind === kind && entry.message === message && now - entry.createdAt < COLLAPSE_WINDOW_MS,
+      (entry) =>
+        !entry.action && entry.kind === kind && entry.message === message && now - entry.createdAt < COLLAPSE_WINDOW_MS,
     );
     if (same) return same.id;
   }
@@ -140,8 +150,8 @@ function add(kind: ToastKind, message: string, extra: Partial<Entry> = {}): stri
     publish([...entries, entry]);
     return entry.id;
   }
-  // Full: the oldest plain toast makes room; when all are undo toasts (never evicted) the new one waits its turn.
-  const oldestPlain = entries.findIndex((e) => e.kind !== "undo");
+  // Full: the oldest plain toast makes room; when all have an action (never evicted) the new one waits its turn.
+  const oldestPlain = entries.findIndex((e) => !e.action);
   if (oldestPlain === -1) {
     queue.push(entry);
     return entry.id;
@@ -156,7 +166,8 @@ function dismiss(id: string): void {
 }
 
 export const toast = {
-  success: (message: string): string => add("success", message),
+  success: (message: string, { action }: { action?: ToastAction } = {}): string =>
+    add("success", message, action && { action, durationMs: ACTION_DURATION_MS }),
   error: (message: string): string => add("error", message),
   info: (message: string): string => add("info", message),
   dismiss,
@@ -168,33 +179,35 @@ function undoFailedMessage(reason: unknown): string {
   return known ? `${t("toast.undo.failed")}\n${formatAppError(reason)}` : t("toast.undo.failed");
 }
 
-/** A toast with *Annuler*. The undo window is `durationMs` (8 s by default); the action itself stays done after it. */
+/**
+ * A toast with *Annuler*. The undo window is `durationMs` (8 s by default); the action itself stays done after it. Once
+ * undone, an info toast confirms (`undoneMessage` or « Action annulée ») or an error toast explains.
+ */
 export function toastUndo(opts: {
   message: string;
   onUndo: () => void | Promise<void>;
   durationMs?: number;
   undoneMessage?: string;
 }): string {
+  const run = async () => {
+    try {
+      await opts.onUndo();
+    } catch (reason) {
+      toast.error(undoFailedMessage(reason));
+      return;
+    }
+    toast.info(opts.undoneMessage ?? t("toast.undone"));
+  };
   return add("undo", opts.message, {
     durationMs: opts.durationMs ?? DEFAULT_DURATION_MS.undo,
-    onUndo: opts.onUndo,
-    ...(opts.undoneMessage !== undefined && { undoneMessage: opts.undoneMessage }),
+    action: { label: t("toast.undo"), run },
   });
 }
 
-/**
- * One activation of *Annuler*: the toast closes at once, `onUndo` runs once, then an info toast confirms
- * (`undoneMessage` or « Action annulée ») or an error toast explains. A second call for the same id does nothing.
- */
-export async function runUndo(id: string): Promise<void> {
-  const entry = entries.find((e) => e.id === id && e.kind === "undo");
-  if (!entry?.onUndo) return;
+/** One activation of a toast's action: the toast closes at once. A second call for the same id does nothing. */
+export async function runAction(id: string): Promise<void> {
+  const action = entries.find((e) => e.id === id)?.action;
+  if (!action) return;
   dismiss(id);
-  try {
-    await entry.onUndo();
-  } catch (reason) {
-    toast.error(undoFailedMessage(reason));
-    return;
-  }
-  toast.info(entry.undoneMessage ?? t("toast.undone"));
+  await action.run();
 }
