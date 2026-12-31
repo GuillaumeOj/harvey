@@ -1,12 +1,10 @@
 /** The affiliations of a contact (contacts-ux.md §7.1): on its own page with their actions, elsewhere to read only. */
-import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
 import { StatusBadge } from "@/components/ui-kit";
 import { t } from "@/i18n";
-import { FOCUS_RING } from "@/lib/controlClasses";
-import { cn } from "@/lib/utils";
 import type { Affiliation } from "../../affiliations";
 import type { ContactEntity } from "../../keys";
+import { ContactLink } from "../ContactLink";
 import { ENTITY } from "../entity";
 import { ArchivedPill, PrimaryPill } from "../pills";
 import { periodText } from "./dates";
@@ -34,16 +32,7 @@ function Row({
     <li className="flex min-h-[4.75rem] items-center gap-2 py-3">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to={ENTITY[other].page}
-            params={{ id: party.id }}
-            className={cn(
-              "corps min-w-0 rounded-(--rayon-petit) wrap-anywhere text-primary underline hover:decoration-2",
-              FOCUS_RING,
-            )}
-          >
-            {party.display_name}
-          </Link>
+          <ContactLink entity={other} id={party.id} name={party.display_name} />
           {is_primary_contact && <PrimaryPill>{t("contacts.affiliation.primary")}</PrimaryPill>}
           {party.archived && <ArchivedPill />}
         </div>

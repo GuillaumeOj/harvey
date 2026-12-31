@@ -6,7 +6,7 @@ import { FormBanner, QuickCreateModal, RadioGroupField, TextField, useAnnounce }
 import { t } from "@/i18n";
 import { formatIdentifier } from "@/lib/identifiers";
 import { CountryField } from "../../contacts/detail/points/CountryField";
-import { isNotFound, isStale } from "../../contacts/errors";
+import { isStale } from "../../contacts/errors";
 import { type Client, detailKey } from "../../contacts/keys";
 import { useRecord } from "../../contacts/queries";
 import {
@@ -22,8 +22,7 @@ import {
 } from "../billing";
 import { cardOfClient, type MoveOutcome, type MoveTarget, moveProspect } from "../move";
 import { clientRef, updateClient } from "../writes";
-import { conflictError } from "./errors";
-import { toastRefused } from "./outcome";
+import { throwToRetry, toastRefused } from "./outcome";
 
 export interface BillingDialogProps {
   /** The stored record: the form opens on it, and follows it where nothing was typed. */
@@ -66,20 +65,21 @@ export function BillingDialog({ record, convert, opener, onClose, afterConvert }
   const fallbacks = fallbacksOf(base, contact);
   const isClient = convert !== undefined || base.stage === "client";
 
-  const rules = useRef({ fallbacks, isClient });
-  rules.current = { fallbacks, isClient };
   const resolver: Resolver<BillingValues> = (values) => {
-    const errors = missingNumbers(values, rules.current.fallbacks, rules.current.isClient);
+    const errors = missingNumbers(values, fallbacks, isClient);
     return Object.keys(errors).length > 0 ? { values: {}, errors } : { values, errors: {} };
   };
   const form = useForm<BillingValues>({ resolver, defaultValues: billingValues(record) });
   // Read during render: react-hook-form tracks `dirtyFields`, which `rebase` relies on, once something asks for it.
   const { isDirty, dirtyFields } = form.formState;
   void dirtyFields;
-  const values = useWatch({ control: form.control }) as BillingValues;
-  const professional = values.is_professional === "professional";
+  const [is_professional, billing_address] = useWatch({
+    control: form.control,
+    name: ["is_professional", "billing_address"],
+  });
+  const professional = is_professional === "professional";
   const numbers = showsNumbers(professional, base);
-  const required = requiresNumbers(values, fallbacks, isClient);
+  const required = requiresNumbers({ is_professional, billing_address }, fallbacks, isClient);
 
   /** The fields nobody touched take the values of `next`, and its version is the one to send. */
   const rebase = (next: Client) => {
@@ -108,12 +108,8 @@ export function BillingDialog({ record, convert, opener, onClose, afterConvert }
     form.reset(billingValues(saved), { keepFieldsRef: true });
     setBase(saved);
     const result = await moveProspect(client, cardOfClient(saved), convert.target);
-    if (result.kind === "billing") throw result.error;
-    if (result.kind === "changed") {
-      rebase(result.record);
-      throw conflictError();
-    }
-    if (result.kind === "failed" && !isNotFound(result.error)) throw result.error;
+    if (result.kind === "changed") rebase(result.record);
+    throwToRetry(result);
     toastRefused(result);
     outcome.current = result;
     return afterConvert && (() => afterConvert(result));

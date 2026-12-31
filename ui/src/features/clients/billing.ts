@@ -86,7 +86,11 @@ export const sameProfile = (a: Client, b: Client): boolean =>
   JSON.stringify(billingValues(a)) === JSON.stringify(billingValues(b));
 
 /** Whether the server will ask for both numbers. `client`: the record is a client, or is about to be. */
-export function requiresNumbers(values: BillingValues, fallbacks: Fallbacks, client: boolean): boolean {
+export function requiresNumbers(
+  values: Pick<BillingValues, "is_professional" | "billing_address">,
+  fallbacks: Fallbacks,
+  client: boolean,
+): boolean {
   const { country, ...lines } = values.billing_address;
   // A country alone is no address: the client follows its contact.
   const own = Object.values(lines).some((line) => line.trim() !== "");

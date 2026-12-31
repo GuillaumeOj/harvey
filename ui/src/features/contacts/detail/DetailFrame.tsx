@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { ArchiveIcon, ChevronLeftIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { useDocumentTitle } from "@/app/shell/pages";
+import { usePageSection } from "@/app/shell/section";
 import { usePageNew } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
 import { openQuickCreate, SettingGroup } from "@/components/ui-kit";
@@ -32,7 +33,7 @@ interface DetailFrameProps<R extends { archived_at: string | null }> {
   /** What the header has under the name, in place of a plain line. */
   headerOf?: (record: R) => ReactNode;
   /** The buttons before the « … » menu. */
-  actionsOf?: (record: R) => ReactNode;
+  actions?: ReactNode;
   /** The confirmation of the hard delete. */
   deleteTextOf?: (record: R) => MessageKey;
   /** What follows the header; `undefined` while the record loads. */
@@ -55,12 +56,13 @@ export function DetailFrame<R extends { archived_at: string | null }>({
   nameOf,
   subtitleOf,
   headerOf,
-  actionsOf,
+  actions,
   deleteTextOf,
   children,
 }: DetailFrameProps<R>) {
-  const { entity, title, list, modal, banner, feminine } = RECORD[kind];
-  useDocumentTitle(t(title));
+  const { entity, section, list, modal, banner, feminine } = RECORD[kind];
+  useDocumentTitle(t(`nav.${section}`));
+  usePageSection(section);
   usePageNew(() => openQuickCreate(modal));
   const archiving = useArchiving(kind, id);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -105,7 +107,7 @@ export function DetailFrame<R extends { archived_at: string | null }>({
         )}
       >
         <ChevronLeftIcon className={ICON_14} strokeWidth={1.5} aria-hidden="true" />
-        {t(title)}
+        {t(`nav.${section}`)}
       </Link>
       {archived !== null && (
         <div
@@ -158,7 +160,7 @@ export function DetailFrame<R extends { archived_at: string | null }>({
           </div>
           {record && (
             <div className="flex min-h-(--coque-controle) max-w-full flex-wrap items-center gap-2">
-              {actionsOf?.(record)}
+              {actions}
               <RecordActions
                 kind={kind}
                 id={id}

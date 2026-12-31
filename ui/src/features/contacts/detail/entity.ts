@@ -1,4 +1,5 @@
 /** What differs between the page of a person and that of a company, and between the pages of all records. */
+import type { NavId } from "@/app/nav";
 import type { ClientStage } from "@/bindings";
 import type { MessageKey } from "@/i18n";
 import type { ContactEntity, RecordEntity } from "../keys";
@@ -42,25 +43,25 @@ export const RECORD = {
   person: {
     ...contact("person"),
     entity: "person",
-    title: "nav.personnes",
+    section: "personnes",
     list: "/personnes",
     back: "contacts.gone.back_persons",
   },
   company: {
     ...contact("company"),
     entity: "company",
-    title: "nav.societes",
+    section: "societes",
     list: "/societes",
     back: "contacts.gone.back_companies",
   },
-  client: { ...client("client"), title: "nav.clients", list: "/clients" },
-  prospect: { ...client("prospect"), title: "nav.prospects", list: "/prospects" },
+  client: { ...client("client"), section: "clients", list: "/clients" },
+  prospect: { ...client("prospect"), section: "prospects", list: "/prospects" },
 } as const satisfies Record<
   RecordKind,
   {
     entity: RecordEntity;
-    /** Its section: breadcrumb and window title. */
-    title: MessageKey;
+    /** In the sidebar, the breadcrumb and the window title. */
+    section: NavId;
     list: string;
     /** The quick-create modal of `⌘N`. */
     modal: string;
