@@ -191,7 +191,7 @@ pub enum RecordedState {
 pub struct StepRecord {
     /// Completed or skipped.
     pub state: RecordedState,
-    /// When it became so.
+    /// When it became so. « Masquer » moves the skip of a step that the reminder did not list past itself.
     pub at: UtcInstant,
 }
 
