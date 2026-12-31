@@ -56,8 +56,12 @@ export function PointGroup({ recordRef, kind, points, gone, all }: PointGroupPro
   const keepHandle = useRef<string | null>(null);
   const rowOf = (id: string) => listRef.current?.querySelector(`[data-point-row="${CSS.escape(id)}"]`);
   useLayoutEffect(() => {
-    if (keepHandle.current === null || document.activeElement !== document.body) return;
-    rowOf(keepHandle.current)?.querySelector<HTMLElement>("[data-point-handle]")?.focus();
+    if (keepHandle.current === null) return;
+    if (document.activeElement === document.body) {
+      rowOf(keepHandle.current)?.querySelector<HTMLElement>("[data-point-handle]")?.focus();
+    }
+    // Put down where it was, or stored: no row moves any more.
+    if (asked === null) keepHandle.current = null;
   });
 
   const reorder = useRowReorder({
@@ -82,12 +86,8 @@ export function PointGroup({ recordRef, kind, points, gone, all }: PointGroupPro
         })
         .then(() =>
           // After the query's own notification, or the old order would show in between.
-          setTimeout(() => {
-            setAsked(null);
-            setTimeout(() => {
-              keepHandle.current = null;
-            }, 0);
-          }, 0),
+          // A newer order asked for meanwhile stays.
+          setTimeout(() => setAsked((current) => (current === order ? null : current)), 0),
         );
     },
   });

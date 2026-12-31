@@ -93,6 +93,7 @@ export function PointForm({
   const values = useWatch({ control: form.control }) as Values;
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
+  const mounted = useRef(false);
   const [banner, setBanner] = useState<string | null>(null);
 
   useEffect(() => {
@@ -114,7 +115,15 @@ export function PointForm({
     !saving &&
     isDirty &&
     stored !== undefined &&
-    (base === null || compareOpened(stored, base, point).moved.length > 0);
+    // Another point took its place (the head office): a write over `base` is refused, even with the same values.
+    (base === null || stored.id !== base.id || compareOpened(stored, base, point).moved.length > 0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   /** Saves over `from`; `null` adds the point. */
   const save = async (from: ContactPoint | null) => {
@@ -128,6 +137,8 @@ export function PointForm({
       else if (from) await editContactPoint(client, recordRef, from, sent);
       else await addContactPoint(client, recordRef, sent);
       announce(t("contacts.point.saved"));
+      // Another form took its place meanwhile: that one stays open.
+      if (!mounted.current) return;
       close();
       onClosed({ label: sent.label ?? null, added: from === null });
     } catch (error) {

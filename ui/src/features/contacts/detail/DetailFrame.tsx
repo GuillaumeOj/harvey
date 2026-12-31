@@ -58,8 +58,12 @@ export function DetailFrame<E extends ContactEntity>({
     if (document.activeElement === document.body) headingRef.current?.focus();
   }, [archived, record === undefined]);
 
-  // A record deleted elsewhere goes even if it is still in the cache; any other failed refetch keeps the page.
-  if (isNotFound(query.error)) return <GonePage entity={entity} id={id} />;
+  // A record deleted elsewhere goes even if it is still in the cache; any other failed refetch keeps the page. It stays
+  // gone while it is read again: leaving `GonePage` would give up the unsaved notes it shows.
+  const gone = useRef(false);
+  if (isNotFound(query.error)) gone.current = true;
+  else if (query.isSuccess) gone.current = false;
+  if (gone.current) return <GonePage entity={entity} id={id} />;
 
   const failed = record === undefined && query.isError;
   const loading = record === undefined && !failed;

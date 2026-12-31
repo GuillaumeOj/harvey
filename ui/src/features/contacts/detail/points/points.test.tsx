@@ -190,6 +190,19 @@ describe("the order", () => {
     );
   });
 
+  it("leaves the focus alone once a row is put down where it was", async () => {
+    await openPerson();
+    const handle = await button("Déplacer h.aubry@exemple.fr");
+    act(() => handle.focus());
+    fireEvent.keyDown(handle, { key: " " });
+    fireEvent.keyDown(handle, { key: " " });
+    act(() => handle.blur());
+    server.change("p1", { contact_points: points().map((point) => ({ ...point, label: "Nouveau" })) });
+    await changed("person", "p1");
+    await screen.findAllByText("Nouveau");
+    expect(document.body).toHaveFocus();
+  });
+
   it("moves by pointer", async () => {
     await openPerson();
     const rows = [...document.querySelectorAll<HTMLElement>("[data-point-row]")].slice(0, 3);
@@ -327,6 +340,20 @@ describe("the form", () => {
   });
 });
 
+describe("a form left while it is saved", () => {
+  it("does not close the one opened since", async () => {
+    const { user } = await openPerson();
+    await user.click(await button("Modifier h.aubry@exemple.fr"));
+    const release = server.hold("person_update");
+    await user.click(await button("Enregistrer"));
+    await user.click(await button("Modifier helene@exemple.org"));
+    expect(await input("Courriel")).toHaveValue("helene@exemple.org");
+    release();
+    expect(await screen.findByText("Coordonnée enregistrée.")).toBeInTheDocument();
+    expect(await input("Courriel")).toHaveValue("helene@exemple.org");
+  });
+});
+
 describe("a changed form", () => {
   it("asks before another one opens; an unchanged one closes silently", async () => {
     const { user } = await openPerson();
@@ -454,6 +481,18 @@ describe("« Siège social »", () => {
     expect(await screen.findByText("Cet élément a été modifié entre-temps.")).toBeInTheDocument();
     await user.click(await button("Enregistrer ma saisie"));
     await waitFor(() => expect(points("c1")).toMatchObject([{ id: "h1", address_line1: "1 rue Neuve" }]));
+  });
+
+  it("says so when another one, with the same values, took its place", async () => {
+    server.change("c1", { contact_points: [HEAD] });
+    const { user } = await openCompany();
+    await user.click(await button("Modifier"));
+    await user.type(await input("Ville"), " Sud");
+    server.change("c1", { contact_points: [{ ...HEAD, id: "h2" }] });
+    await changed("company", "c1");
+    expect(await screen.findByText("Cet élément a été modifié entre-temps.")).toBeInTheDocument();
+    await user.click(await button("Enregistrer ma saisie"));
+    await waitFor(() => expect(points("c1")).toMatchObject([{ id: "h2", city: "Nantes Sud" }]));
   });
 
   it("takes in an address labelled so, and cancels back to the button that opened", async () => {

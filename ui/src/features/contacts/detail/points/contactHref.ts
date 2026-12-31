@@ -10,16 +10,18 @@ function telHref(value: string): string | null {
   if (start === -1) return null;
   const [number = ""] = value.slice(start).split(/[\p{L},;#]/u);
   const plus = number.startsWith("+");
-  // The trunk zero is not dialled after a country code: « +33 (0)6 … ».
-  const digits = (plus ? number.replace(/\(\s*0\s*\)/, "") : number).replace(/\D/g, "");
+  // The trunk zero is not dialled after a country code: « +33 (0)6 … », « 0033 (0)6 … ».
+  const digits = (plus || number.startsWith("00") ? number.replace(/\(\s*0\s*\)/, "") : number).replace(/\D/g, "");
   return digits === "" ? null : `tel:${plus ? "+" : ""}${digits}`;
 }
 
 function mailHref(value: string): string | null {
   const address = value.trim();
   const at = address.lastIndexOf("@");
-  if (at < 1) return null;
-  return `mailto:${encodeURIComponent(address.slice(0, at))}${address.slice(at)}`;
+  const domain = address.slice(at + 1);
+  // In a domain, `?`, `&` or `%` would add headers or recipients to the message (« ?bcc=… »).
+  if (at < 1 || !/^[\p{L}\p{M}\p{N}._-]+$/u.test(domain)) return null;
+  return `mailto:${encodeURIComponent(address.slice(0, at))}@${domain}`;
 }
 
 export function contactHref({ kind, value }: Pick<ContactPoint, "kind" | "value">): string | null {

@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/bindings";
 import { flushAll, installFlushListeners, sessionCount } from "@/components/editor/autosave/registry";
@@ -268,6 +268,19 @@ describe("the fields", () => {
   });
 });
 
+describe("the caret", () => {
+  it("stays put after a save: the old value never shows again", async () => {
+    await renderContactsApp("/personnes/p1");
+    const field = (await input("Nom")) as HTMLTextAreaElement;
+    act(() => field.focus());
+    fireEvent.change(field, { target: { value: "Auxbry" } });
+    field.setSelectionRange(3, 3);
+    await waitFor(() => expect(patches()).toEqual([{ last_name: "Auxbry" }]), { timeout: 3000 });
+    await screen.findByRole("heading", { level: 1, name: "Hélène Auxbry" });
+    expect(field.selectionStart).toBe(3);
+  });
+});
+
 describe("the optional identity fields", () => {
   const VALUES = /1978|Nantes|Française/;
   const LABELS = ["Date de naissance", "Lieu de naissance", "Nationalité"];
@@ -392,6 +405,17 @@ describe("a record deleted elsewhere", () => {
       expect(screen.queryByRole("button", { name: "Copier ma version" })).not.toBeInTheDocument();
     },
   );
+
+  it("stays while the record is read again", async () => {
+    await renderContactsApp("/personnes/rien");
+    const title = await heading(GONE);
+    const release = server.hold("person_get");
+    await changed("person", "p1");
+    await waitFor(() => expect(server.of("person_get")).toHaveLength(2));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(title).toBeInTheDocument();
+    release();
+  });
 
   it("is found out by a save, without an event", async () => {
     const { user } = await renderContactsApp("/personnes/p1");
