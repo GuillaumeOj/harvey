@@ -114,8 +114,8 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
   const billingOwner = useRef(contact?.id);
   const show = (next: ClientValues["mode"], choice: ContactChoice | null) => {
     form.clearErrors();
-    const owner = next === "search" ? undefined : (choice?.id ?? next);
-    if (owner !== undefined) {
+    if (next !== "search") {
+      const owner = choice?.id ?? next;
       if (billingOwner.current !== undefined && billingOwner.current !== owner) {
         for (const name of ["is_professional", "billing_siren", "billing_vat_number"] as const) {
           form.setValue(name, "");
