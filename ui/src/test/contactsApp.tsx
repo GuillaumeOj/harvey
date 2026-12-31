@@ -12,6 +12,7 @@ import { resetFieldAutosaves } from "@/features/contacts/autosave/fieldAutosave"
 import { registerContactModals } from "@/features/contacts/create/register";
 import { resetGone } from "@/features/contacts/gone";
 import { resetListViewState } from "@/features/contacts/listViewState";
+import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import { createQueryClient } from "@/lib/query/client";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
@@ -29,8 +30,10 @@ export async function renderContactsApp(path: string) {
   render(
     <QueryClientProvider client={client}>
       <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
-        <Invalidation />
-        <RouterProvider router={router} />
+        <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
+          <Invalidation />
+          <RouterProvider router={router} />
+        </BackupCommandsProvider>
       </SettingsCommandsProvider>
     </QueryClientProvider>,
   );

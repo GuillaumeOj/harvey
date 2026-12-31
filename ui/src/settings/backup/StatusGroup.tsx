@@ -3,6 +3,7 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { ErrorLine, ROW, ROW_BUTTON, SMALL } from "@/components/backup/lines";
 import { Button } from "@/components/ui/button";
 import { ON_TINT_SECONDARY_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
+import { SettingGroup } from "@/components/ui-kit/SettingGroup";
 import { t } from "@/i18n";
 import { type BackupStatus, isStuck } from "@/lib/backup/status";
 import { useLasting } from "@/lib/backup/useBackupRun";
@@ -11,7 +12,6 @@ import { ICON, ICON_14, ICON_SLOT } from "@/lib/controlClasses";
 import { useLostFocus } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import { useMaintenanceContext } from "../context";
-import { SettingGroup } from "../SettingGroup";
 import { useBackup } from "./BackupProvider";
 import { type KeyState, type StatusLine, statusLines } from "./status";
 
