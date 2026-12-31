@@ -17,6 +17,7 @@ import {
   staleKind,
   useBackupStatus,
 } from "@/lib/backup/status";
+import { DONE_MS } from "@/lib/backup/useBackupRun";
 import { ICON } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
 import { useLostFocus } from "@/lib/focus";
@@ -25,9 +26,6 @@ import { cn } from "@/lib/utils";
 
 /** Read by the toaster. */
 const STRIP_HEIGHT_VAR = "--bandeau-alerte-hauteur";
-
-/** How long « Sauvegarde terminée » stays before the strip leaves. */
-export const DONE_MS = 4000;
 
 const TONES = {
   attention: { strip: "bg-statut-attention-fond", icon: "text-statut-attention" },

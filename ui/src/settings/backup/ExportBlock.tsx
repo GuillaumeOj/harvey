@@ -1,8 +1,9 @@
 import { LockOpenIcon } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
+import { ROW, ROW_BUTTON } from "@/components/backup/lines";
 import { Button } from "@/components/ui/button";
 import { RadioGroup } from "@/components/ui/radio-group";
-import { PRIMARY_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
+import { PRIMARY_BUTTON } from "@/components/ui-kit/buttons";
 import { RadioOptions } from "@/components/ui-kit/form/RadioGroupField";
 import { SettingGroup } from "@/components/ui-kit/SettingGroup";
 import { t } from "@/i18n";
@@ -12,8 +13,6 @@ import { cn } from "@/lib/utils";
 import { useMaintenanceContext } from "../context";
 import { useExport } from "./ExportProvider";
 import { ResultArea } from "./ResultArea";
-
-const ROW = "px-4 py-(--reglages-ligne-padding-y)";
 
 /** « Exporter toutes les données » (FR-129): the format, the warning that exports are not encrypted, and the result. */
 export function ExportBlock() {
@@ -81,7 +80,7 @@ export function ExportBlock() {
       <div className={cn(ROW, "flex justify-end")}>
         <Button
           ref={buttonRef}
-          className={cn(PRIMARY_BUTTON, WRAPPING_BUTTON, "@max-[18rem]:w-full", dimmed)}
+          className={cn(PRIMARY_BUTTON, ROW_BUTTON, dimmed)}
           disabled={maintenance.active}
           aria-disabled={running || undefined}
           aria-describedby={noteId}

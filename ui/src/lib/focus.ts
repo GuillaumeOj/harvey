@@ -1,5 +1,11 @@
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 
+/** The focused element, or `null` when focus is on the body (nothing to return to). */
+export function currentFocus(): HTMLElement | null {
+  const active = document.activeElement;
+  return active instanceof HTMLElement && active !== document.body ? active : null;
+}
+
 /**
  * Where focus went missing inside `root`. One document `focusin` listener records the node focused last inside
  * `root` (anything focused outside clears it). The returned check gives that node back when it has since been

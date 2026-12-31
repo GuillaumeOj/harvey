@@ -93,4 +93,4 @@ export function renderBackup(ui: ReactNode, commands: BackupCommands = MAIN_BACK
 }
 
 /** Lets the mocked commands and events, and the renders they cause, go through. */
-export const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+export const settle = (ms = 20) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
