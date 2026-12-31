@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileVaultStatus } from "@/bindings";
+import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import { EMPTY_PROFILE } from "@/test/firm";
 import { teardownTauriMocks } from "@/test/tauri";
 import { OnboardingGate } from "../OnboardingGate";
@@ -26,11 +27,13 @@ function renderFlow(backend: Backend) {
   return {
     backend,
     ...renderWithClient(
-      <OnboardingGate>
-        <main>
-          <h1 tabIndex={-1}>Tableau de bord</h1>
-        </main>
-      </OnboardingGate>,
+      <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
+        <OnboardingGate>
+          <main>
+            <h1 tabIndex={-1}>Tableau de bord</h1>
+          </main>
+        </OnboardingGate>
+      </BackupCommandsProvider>,
     ),
   };
 }

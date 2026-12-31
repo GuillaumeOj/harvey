@@ -1,7 +1,7 @@
 import { CheckIcon, ClockIcon, KeyRoundIcon, type LucideIcon, ShieldAlertIcon, TriangleAlertIcon } from "lucide-react";
 import type { BackupFailure } from "@/bindings";
 import { t } from "@/i18n";
-import { failureAction, failureCause } from "@/lib/backup/messages";
+import { failureAction, failureSentences } from "@/lib/backup/messages";
 import { type BackupStatus, isStale, lastFailure, staleKind } from "@/lib/backup/status";
 
 /** One line of the status card: its headline, or another problem under it (title only). */
@@ -32,9 +32,6 @@ export function keyStateOf(status: BackupStatus, mark: KeyMark | null): KeyState
   if (known !== "restored" && lastFailure(status) === "backup.key_unavailable") return "unavailable";
   return status.recovery_key_saved_at === null ? "unconfirmed" : "confirmed";
 }
-
-const sentences = (failure: BackupFailure | null): string =>
-  failure ? `${failureCause(failure)} ${failureAction(failure)}` : "";
 
 const attention = { tone: "attention", icon: TriangleAlertIcon } as const;
 
@@ -68,7 +65,10 @@ function problemsOf(status: BackupStatus, key: KeyState, now: number): StatusLin
       id: "unreachable",
       title: t("backup.status.unreachable.title"),
       // Rust says « unreachable » of a read-only folder too, and plugging the disk in again would not help.
-      body: failure === "backup.folder_not_writable" ? sentences(failure) : failureAction("backup.folder_unreachable"),
+      body:
+        failure === "backup.folder_not_writable"
+          ? failureSentences(failure)
+          : failureAction("backup.folder_unreachable"),
     });
   }
   const stale = isStale(status, now) ? staleKind(status, now) : null;
@@ -78,10 +78,10 @@ function problemsOf(status: BackupStatus, key: KeyState, now: number): StatusLin
       id: "stale",
       title:
         stale.kind === "days" ? t("backup.status.stale.title", { count: stale.count }) : t("backup.status.never.title"),
-      body: sentences(failure) || t("backup.status.stale.body"),
+      body: (failure && failureSentences(failure)) || t("backup.status.stale.body"),
     });
   } else if (failure && !saidAbove(failure, status.alert === "integrity_failed", unreachable)) {
-    lines.push({ ...attention, id: "failed", title: t("backup.status.failed.title"), body: sentences(failure) });
+    lines.push({ ...attention, id: "failed", title: t("backup.status.failed.title"), body: failureSentences(failure) });
   }
   if (key === "unconfirmed") {
     lines.push({

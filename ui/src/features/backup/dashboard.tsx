@@ -5,7 +5,7 @@ import { type ChipTone, StatusChip } from "@/features/dashboard/chrome/StatusChi
 import { Bar } from "@/features/dashboard/chrome/shared";
 import { DASHBOARD_ORDER, registerDashboardCard } from "@/features/dashboard/registry";
 import { type MessageKey, t } from "@/i18n";
-import { type StaleKind, staleKind, useBackupStatus } from "@/lib/backup/status";
+import { isCovered, type StaleKind, staleKind, useBackupStatus } from "@/lib/backup/status";
 import { addDays, asUtcInstant, formatTime, todayLocalDate } from "@/lib/format";
 
 const shortDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
@@ -33,7 +33,10 @@ function staleChip(stale: StaleKind): Chip {
   return warning(stale.kind === "never" ? "dashboard.backup.never" : "dashboard.backup.failed");
 }
 
-/** First match wins (backup-ux.md §7.1). `stale` is `undefined` while its date is not known yet. */
+/**
+ * First match wins (backup-ux.md §7.1). `stale` is `undefined` while its date is not known yet, or while the section
+ * has yet to hear of the backup that the status counts.
+ */
 function chipOf(
   section: BackupSection,
   live: BackupAlert | null | undefined,
@@ -59,7 +62,9 @@ function chipOf(
 export function BackupChip({ section }: { section: BackupSection }) {
   const { data, dataUpdatedAt, isPending } = useBackupStatus();
   const stale = data
-    ? staleKind(data, dataUpdatedAt)
+    ? isCovered(data, Date.now())
+      ? undefined
+      : staleKind(data, dataUpdatedAt)
     : isPending
       ? undefined
       : staleKind({ covered_at: section.last_success_at, last_success_at: section.last_success_at }, Date.now());

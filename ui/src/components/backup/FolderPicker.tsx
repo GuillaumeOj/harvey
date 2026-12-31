@@ -32,7 +32,9 @@ function OptionCard({
   disabled,
   buttonRef,
   onPick,
+  heading: Title,
 }: {
+  heading: "h2" | "h3";
   location: BackupFolderLocation;
   icon: LucideIcon;
   hint?: string;
@@ -47,10 +49,10 @@ function OptionCard({
   return (
     // Four lines shared by the two cards, so that both buttons sit on the same one.
     <div className="row-span-4 grid grid-rows-subgrid content-start gap-y-3 rounded-(--rayon-moyen) border border-border bg-card p-4 text-foreground @max-[25.5rem]:flex @max-[25.5rem]:flex-col">
-      <h3 className="corps-fort flex items-center gap-2">
+      <Title className="corps-fort flex items-center gap-2">
         <Icon className={cn(ICON, "text-muted-foreground")} strokeWidth={1.5} aria-hidden="true" />
         {t(`backup.folder.${location}.title`)}
-      </h3>
+      </Title>
       <p className="corps">{t(`backup.folder.${location}.body`)}</p>
       <Button
         ref={buttonRef}
@@ -94,6 +96,8 @@ export interface FolderPickerProps {
   /** The database is in maintenance. */
   onMaintenance?: () => void;
   disabled?: boolean;
+  /** The level of the two choices' titles, under the host's. */
+  heading?: "h2" | "h3";
 }
 
 /** The backup folder: two equal choices, then the folder with « Changer… » (backup-ux.md §3.1). For both windows. */
@@ -105,6 +109,7 @@ export function FolderPicker({
   onChosen,
   onMaintenance,
   disabled = false,
+  heading = "h3",
 }: FolderPickerProps) {
   const { folder, icloud_available: icloud } = status;
   const [picking, setPicking] = useState(false);
@@ -160,6 +165,7 @@ export function FolderPicker({
       <div ref={root} className="@container">
         <div className="grid grid-cols-2 gap-x-3 @max-[25.5rem]:flex @max-[25.5rem]:flex-col @max-[25.5rem]:gap-3">
           <OptionCard
+            heading={heading}
             location="icloud"
             icon={CloudIcon}
             hint={t(icloud ? "backup.folder.icloud.hint" : "backup.folder.icloud.unavailable")}
@@ -170,6 +176,7 @@ export function FolderPicker({
             onPick={() => void pick("icloud")}
           />
           <OptionCard
+            heading={heading}
             location="other"
             icon={HardDriveIcon}
             inert={picking}

@@ -1,11 +1,11 @@
 import { CheckIcon, LoaderCircleIcon, LockIcon } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { ErrorLine, ROW, ROW_BUTTON, SMALL } from "@/components/backup/lines";
 import { Button } from "@/components/ui/button";
 import { ON_TINT_SECONDARY_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
 import { type BackupStatus, isStuck } from "@/lib/backup/status";
-import { PROGRESS_DELAY_MS } from "@/lib/backup/useBackupRun";
+import { useLasting } from "@/lib/backup/useBackupRun";
 import { formatWhen } from "@/lib/backup/when";
 import { ICON, ICON_14, ICON_SLOT } from "@/lib/controlClasses";
 import { useLostFocus } from "@/lib/focus";
@@ -38,17 +38,6 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
       <dd className="flex items-center gap-2 text-foreground tabular-nums">{children}</dd>
     </div>
   );
-}
-
-/** True once `on` has lasted: a short backup shows no progress. */
-function useLasting(on: boolean): boolean {
-  const [lasting, setLasting] = useState(false);
-  useEffect(() => {
-    if (!on) return setLasting(false);
-    const timer = setTimeout(() => setLasting(true), PROGRESS_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [on]);
-  return on && lasting;
 }
 
 /** « État »: what is wrong, the dates, « Restaurer… » and « Sauvegarder maintenant » (backup-ux.md §2). */

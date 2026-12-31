@@ -22,6 +22,8 @@ export interface KeyFlowOptions {
   onAlreadyConfirmed?: () => void;
   /** The Keychain has no key, or refused it. */
   onUnavailable?: () => void;
+  /** The host shows why `confirm` failed; without it the flow does, under the checkbox. */
+  onConfirmFailed?: (error: unknown) => void;
   /** The key was read, maybe after a refusal. */
   onAvailable?: () => void;
 }
@@ -42,6 +44,8 @@ export interface KeyFlow {
   saveFile: () => void;
   /** Resolves to true once the key is confirmed. Otherwise the flow says what is missing. */
   confirm: () => Promise<boolean>;
+  /** Reads the key again, after it could not be: the error comes back if it still cannot. */
+  retry: () => void;
 }
 
 const isAlreadySaved = (error: unknown) => {
@@ -64,7 +68,7 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const checkboxRef = useRef<HTMLButtonElement>(null);
   const working = useRef(false);
-  // Our own confirmation also announces a change: it is not another window's.
+  // While Rust confirms, the key on screen must not change under it.
   const confirming = useRef(false);
   const alive = useRef(true);
   const reads = useRef(0);
@@ -73,12 +77,15 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
 
   /** The key on screen, for the async code: dropped with the phase. */
   const key = useRef<string | null>(null);
+  /** The kind of the phase, for the same code. */
+  const shownKind = useRef<KeyFlowPhase["kind"]>("loading");
 
   /** Another key, or none: what was printed, saved or ticked was about the one before. */
   const show = useCallback((next: KeyFlowPhase) => {
     const text = next.kind === "shown" ? next.text : null;
     if (text !== null && key.current === text) return;
     key.current = text;
+    shownKind.current = next.kind;
     setPhase(next);
     setSaved(false);
     setTickedState(false);
@@ -99,6 +106,8 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
     } catch (error) {
       if (!current()) return;
       if (isAlreadySaved(error)) {
+        // Said already: by this flow, whose own confirmation announces a change too, or at an earlier one.
+        if (shownKind.current === "confirmed") return;
         show({ kind: "confirmed" });
         latest.current.onAlreadyConfirmed?.();
         return;
@@ -183,14 +192,17 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
       if (alive.current) show({ kind: "confirmed" });
       return true;
     } catch (error) {
+      // Before the read below, which a confirmation on its way would turn away.
       confirming.current = false;
       if (alive.current) {
-        setConfirmError(backupErrorMessage(error));
+        if (latest.current.onConfirmFailed) latest.current.onConfirmFailed(error);
+        else setConfirmError(backupErrorMessage(error));
         // A change that came meanwhile was not read.
         void load();
       }
       return false;
     } finally {
+      confirming.current = false;
       working.current = false;
       if (alive.current) setBusy(null);
     }
@@ -201,5 +213,23 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
     if (next) setConfirmError(null);
   };
 
-  return { phase, busy, saved, actionError, ticked, setTicked, confirmError, checkboxRef, print, saveFile, confirm };
+  const retry = () => {
+    show({ kind: "loading" });
+    void load();
+  };
+
+  return {
+    phase,
+    busy,
+    saved,
+    actionError,
+    ticked,
+    setTicked,
+    confirmError,
+    checkboxRef,
+    print,
+    saveFile,
+    confirm,
+    retry,
+  };
 }

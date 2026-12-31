@@ -108,14 +108,18 @@ export async function openBackupSection() {
 export { settle as flush };
 
 /** Rust's word that something changed, with the status it then answers. */
-export async function changed(backend: SettingsBackend, status: Partial<BackupStatus>) {
+export async function changed(backend: Pick<SettingsBackend, "status">, status: Partial<BackupStatus>) {
   backend.status = { ...backend.status, ...status };
   await act(() => events.backupChanged.emit());
   await settle();
 }
 
 /** The end of an attempt, with the status that follows it. */
-export async function finished(backend: SettingsBackend, outcome: BackupOutcome, status: Partial<BackupStatus> = {}) {
+export async function finished(
+  backend: Pick<SettingsBackend, "status">,
+  outcome: BackupOutcome,
+  status: Partial<BackupStatus> = {},
+) {
   backend.status = { ...backend.status, in_progress: false, ...status };
   await act(() => events.backupFinished.emit({ outcome }));
   await settle();

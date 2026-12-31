@@ -16,6 +16,17 @@ export const DONE_MS = 4000;
 /** `backup_finished` may come a little after the status that says so. */
 export const IDLE_GRACE_MS = 1000;
 
+/** True once `on` has lasted: a short backup shows no progress. */
+export function useLasting(on: boolean): boolean {
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    if (!on) return setLasting(false);
+    const timer = setTimeout(() => setLasting(true), PROGRESS_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [on]);
+  return on && lasting;
+}
+
 export interface BackupRunOptions {
   now: BackupCommands["now"];
   announce: (message: string) => void;
