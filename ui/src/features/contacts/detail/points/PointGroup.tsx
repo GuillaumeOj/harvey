@@ -120,7 +120,10 @@ export function PointGroup({ recordRef, kind, points, gone, all }: PointGroupPro
       }}
     />
   );
-  const shown = gone ? moveTo(ids, gone.id, gone.index) : ids;
+  const placed = (order: readonly string[]) => (gone ? moveTo(order, gone.id, gone.index) : order);
+  const shown = placed(ids);
+  // The held row moves by `order`, so that the DOM, and the focus, stay put until it is dropped.
+  const dragged = drag?.mode === "keyboard" ? placed(drag.order) : null;
   return (
     <div>
       <h3 id={titleId} className="corps-fort px-2 text-foreground">
@@ -128,8 +131,7 @@ export function PointGroup({ recordRef, kind, points, gone, all }: PointGroupPro
       </h3>
       <ul ref={listRef} aria-labelledby={titleId} className="relative flex flex-col">
         {shown.map((id) => {
-          // The held row moves by `order`, so that the DOM, and the focus, stay put until it is dropped.
-          const order = drag?.mode === "keyboard" ? drag.order.indexOf(id) : undefined;
+          const order = dragged?.indexOf(id);
           if (editing === id) {
             return (
               <li key={id} data-point-row={id} style={{ order }} className="px-2 py-1">

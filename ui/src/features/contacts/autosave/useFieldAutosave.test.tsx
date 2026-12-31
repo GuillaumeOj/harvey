@@ -533,6 +533,26 @@ describe("company groups", () => {
     expect(server.companies.get("c1")).toMatchObject({ siren: "732829320", siret: "73282932000074" });
   });
 
+  it.each(["after the notice", "while the refused save runs"])(
+    "says an identifier typed beside a conflict is held: %s",
+    async (when) => {
+      const view = renderCompany();
+      const field = (name: "siren" | "siret") => view.result.current.field(name);
+      act(() => field("siren").onChange("732829320"));
+      server.change("c1", { siren: "552081317" });
+      act(() => field("siren").onBlur());
+      if (when === "after the notice") await settle();
+      act(() => field("siret").onChange("73282932000074"));
+      act(() => field("siret").onBlur());
+      await settle();
+      expect(field("siren").note).toBe("conflict");
+      expect(field("siret")).toMatchObject({ note: "held", value: "732\u00a0829\u00a0320\u00a000074" });
+      act(() => field("siren").retry());
+      await settle();
+      expect(server.companies.get("c1")).toMatchObject({ siren: "732829320", siret: "73282932000074" });
+    },
+  );
+
   it("adds https to a website typed without a scheme, and leaves another scheme to the server", async () => {
     const view = renderCompany();
     act(() => view.result.current.field("website").onChange("exemple.fr"));

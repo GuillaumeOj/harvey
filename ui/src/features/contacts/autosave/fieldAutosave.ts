@@ -193,7 +193,8 @@ export class FieldAutosave<R, F extends string> {
     if (edit) edit.text = display(field, normalize(field, edit.text));
     const group = this.groupOf(field);
     // A conflict waits for its button, which a click reaches after this blur: a save refused meanwhile would undo it.
-    if (!this.fieldsOf(group).some((f) => this.notes.get(f) === "conflict")) this.commitGroup(group);
+    if (this.hasConflict(group)) this.holdUnsent(group);
+    else this.commitGroup(group);
     if (edit && !this.saving.has(group) && !this.isDirty(field) && !this.notes.has(field) && !this.errors.has(field)) {
       this.clear(field);
     }
@@ -380,13 +381,14 @@ export class FieldAutosave<R, F extends string> {
   }
 
   private settled(group: number): void {
+    const again = this.again.delete(group);
+    // A save asked for meanwhile now waits behind a conflict: what it would have sent says so.
+    const conflicted = again && this.hasConflict(group);
+    if (conflicted) this.holdUnsent(group);
     this.emit();
-    if (this.again.delete(group)) {
-      const fields = this.fieldsOf(group);
-      // A newer keystroke waits for its own debounce; a refused one waits for the user.
-      if (!fields.some((f) => this.debounces.has(f) || this.errors.has(f) || this.notes.get(f) === "conflict")) {
-        this.commitGroup(group);
-      }
+    // A newer keystroke waits for its own debounce; a refused one waits for the user.
+    if (again && !conflicted && !this.fieldsOf(group).some((f) => this.debounces.has(f) || this.errors.has(f))) {
+      this.commitGroup(group);
     }
     if (this.saving.size > 0) return;
     const waiters = this.waiters;
@@ -403,6 +405,15 @@ export class FieldAutosave<R, F extends string> {
 
   private fieldsOf(group: number): readonly F[] {
     return this.config.fields.groups[group] ?? [];
+  }
+
+  private hasConflict(group: number): boolean {
+    return this.fieldsOf(group).some((f) => this.notes.get(f) === "conflict");
+  }
+
+  /** Typed beside a conflict: it goes with that notice's button, and says until then that it is not stored. */
+  private holdUnsent(group: number): void {
+    for (const f of this.fieldsOf(group)) if (this.isDirty(f) && !this.notes.has(f)) this.notes.set(f, "held");
   }
 
   private inFlight(field: F): string | undefined {
