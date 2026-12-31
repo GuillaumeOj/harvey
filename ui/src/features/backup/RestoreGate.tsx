@@ -1,13 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { currentFocus } from "@/app/shell/dialogs";
 import type { MaintenanceState } from "@/bindings";
 import { discardAutosaves, holdAutosaves } from "@/components/editor/autosave/registry";
 import { toast } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import { useBackupCommands } from "@/lib/backup/commands";
-import { focusMainHeading } from "@/lib/focus";
+import { currentFocus, focusMainHeading } from "@/lib/focus";
 import { events, listenWhileActive, unwrap } from "@/lib/ipc";
 import { RestoreScreen } from "./RestoreScreen";
 

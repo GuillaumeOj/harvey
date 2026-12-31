@@ -1,8 +1,8 @@
 import type { LucideIcon } from "lucide-react";
 import { createContext, type ReactNode, useEffect, useSyncExternalStore } from "react";
 import { registerQuickCreate } from "@/app/quickCreate";
-import { currentFocus } from "@/app/shell/dialogs";
 import type { MessageKey } from "@/i18n";
+import { currentFocus } from "@/lib/focus";
 
 export interface QuickCreateModalEntry {
   id: string;

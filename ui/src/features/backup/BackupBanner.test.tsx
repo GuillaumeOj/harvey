@@ -5,10 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToasts } from "@/components/ui-kit";
 import { resetToasts } from "@/components/ui-kit/toast/store";
 import { BACKUP_STATUS_KEY, type BackupStatus } from "@/lib/backup/status";
+import { DONE_MS } from "@/lib/backup/useBackupRun";
 import { deferred } from "@/test/autosave";
 import { ago, failedAttempt, HOUR, makeStatus, mockBackup, renderBackup, settle } from "@/test/backup";
 import { teardownTauriMocks } from "@/test/tauri";
-import { BackupBanner, DONE_MS } from "./BackupBanner";
+import { BackupBanner } from "./BackupBanner";
 
 beforeEach(() => resetToasts());
 afterEach(teardownTauriMocks);

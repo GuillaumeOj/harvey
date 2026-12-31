@@ -286,6 +286,10 @@ impl BackupRunner {
     /// Makes `folder` the backup folder; the root of iCloud Drive means its subfolder `Harvey Backups`. A refusal keeps
     /// the previous one. It may wait for the user to answer the system's access prompt.
     ///
+    /// `true`: it left another folder, where the earlier backups stay. `false` for the first choice, and for the folder
+    /// that was already chosen, also under another name. A previous folder that does not answer within 5 s is compared by
+    /// its stored path.
+    ///
     /// # Errors
     ///
     /// `Validation { field: "folder", key }` with `backup.folder_in_container`, `backup.folder_in_trash` or
@@ -294,7 +298,7 @@ impl BackupRunner {
         &self,
         actor: Actor,
         folder: impl Into<PathBuf>,
-    ) -> Result<(), CoreError> {
+    ) -> Result<bool, CoreError> {
         actor.require_app(RESOURCE)?;
         let inner = Arc::clone(&self.0);
         let folder = folder.into();
@@ -309,13 +313,18 @@ impl BackupRunner {
                 })
             })
             .await?;
+            // A setting that cannot be read is no reason to refuse the choice that replaces it.
+            let moved = match inner.folder().await.ok().flatten() {
+                Some(previous) => inner.is_elsewhere(previous, chosen.path.clone()).await,
+                None => false,
+            };
             inner
                 .service
                 .settings()
                 .device_set(BACKUP_FOLDER, &Some(chosen), inner.service.now())
                 .await?;
             (inner.on_event)(BackupEvent::Changed);
-            Ok(())
+            Ok(moved)
         });
         task.await.unwrap_or_else(|_| Err(task_failed()))
     }
@@ -784,6 +793,14 @@ impl Inner {
             return Err(CoreError::Maintenance);
         }
         Ok(state)
+    }
+
+    /// Whether `chosen` is another folder than `previous`, wherever that one is now.
+    async fn is_elsewhere(&self, previous: BackupFolder, chosen: PathBuf) -> bool {
+        let by_stored_path = previous.path != chosen;
+        self.ask(previous, move |found| Ok(!found.is_at(&chosen)))
+            .await
+            .unwrap_or(by_stored_path)
     }
 
     async fn look_at(&self, folder: &BackupFolder) -> (BackupFolderState, BackupFolderInfo) {

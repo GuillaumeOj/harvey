@@ -2,6 +2,7 @@ import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-q
 import { useCallback, useEffect } from "react";
 import type { BackupFailure, BackupStatus_Serialize as BackupStatus } from "@/bindings";
 import { events, type IpcError, listenWhileActive, unwrap } from "@/lib/ipc";
+import { onEntityChanged } from "@/lib/query/entityEvents";
 import { useWindowReturn } from "@/lib/query/useWindowReturn";
 import { useBackupCommands } from "./commands";
 
@@ -15,9 +16,9 @@ export const BACKUP_STATUS_KEY = ["backup", "status"] as const;
 export const STATUS_REFRESH_MS = 5 * 60_000;
 
 /** `backup_status`, one query per window. `useBackupRefresh` keeps it fresh. */
-export function useBackupStatus(): UseQueryResult<BackupStatus, IpcError> {
+export function useBackupStatus({ enabled = true } = {}): UseQueryResult<BackupStatus, IpcError> {
   const { status } = useBackupCommands();
-  return useQuery<BackupStatus, IpcError>({ queryKey: BACKUP_STATUS_KEY, queryFn: () => unwrap(status()) });
+  return useQuery<BackupStatus, IpcError>({ queryKey: BACKUP_STATUS_KEY, queryFn: () => unwrap(status()), enabled });
 }
 
 /**
@@ -28,9 +29,10 @@ export function useBackupStatus(): UseQueryResult<BackupStatus, IpcError> {
  */
 export function useBackupRefresh(): void {
   const client = useQueryClient();
-  // One already on its way is new enough: the folder check may take seconds.
+  // The list too: a disk that comes back changes both. One already on its way is new enough: the folder check may take
+  // seconds.
   const refresh = useCallback(
-    () => void client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY }, { cancelRefetch: false }),
+    () => void client.invalidateQueries({ queryKey: BACKUP_KEY }, { cancelRefetch: false }),
     [client],
   );
   useWindowReturn(refresh);
@@ -42,6 +44,12 @@ export function useBackupRefresh(): void {
     const offs = [
       listenWhileActive(events.backupFinished, "backup_finished", () => invalidate("backup", "dashboard")),
       listenWhileActive(events.backupChanged, "backup_changed", () => invalidate("backup", "dashboard", "onboarding")),
+      // « Prochaine sauvegarde » depends on it. Only this key: every section change writes a setting too.
+      onEntityChanged(({ entity, ids }) => {
+        if (entity === "settings" && ids.includes("backup.interval_hours")) {
+          void client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY });
+        }
+      }),
       listenWhileActive(events.maintenanceChanged, "maintenance_changed", () => invalidate("backup")),
     ];
     const timer = setInterval(() => {
@@ -69,6 +77,22 @@ export function staleKind(status: Pick<BackupStatus, "covered_at" | "last_succes
     return { kind: "days", count: Math.max(2, Math.floor((now - Date.parse(status.covered_at)) / DAY_MS)) };
   }
   return { kind: status.last_success_at === null ? "never" : "failed" };
+}
+
+/**
+ * The rule of `alert: "stale"`, for a more serious alert that hides it: over 48 h without a backup, or none ever after a
+ * failure. Rust's word wins when it gave one.
+ */
+export function isStale(status: BackupStatus, now: number): boolean {
+  if (status.alert === "stale") return true;
+  if (status.alert === null) return false;
+  if (status.covered_at === null) return lastFailure(status) !== null;
+  return !isCovered(status, now);
+}
+
+/** The data is in a backup recent enough for nothing to be stale. */
+export function isCovered(status: Pick<BackupStatus, "covered_at">, now: number): boolean {
+  return status.covered_at !== null && now - Date.parse(status.covered_at) <= 2 * DAY_MS;
 }
 
 /** Why the last attempt failed; `null` when it did not. */

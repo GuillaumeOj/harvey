@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, type RefObject, useContext, useRef, useState } from "react";
 import { useAnnounce } from "@/components/ui-kit/announce";
 import { t, tn } from "@/i18n";
+import { PROGRESS_DELAY_MS } from "@/lib/backup/useBackupRun";
 import { appErrorOf, formatAppError, keyMessage } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
 import {
@@ -14,9 +15,6 @@ import {
   unwrap,
 } from "@/lib/ipc";
 import { useMaintenanceContext } from "../context";
-
-/** An export shorter than this goes straight from rest to its result (ux §6). */
-export const PROGRESS_DELAY_MS = 400;
 
 export type ConfirmReason = Extract<ExportOutcome, { status: "needs_confirmation" }>["reason"];
 

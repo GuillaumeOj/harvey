@@ -95,7 +95,7 @@ impl App {
         app
     }
 
-    async fn choose(&self, folder: &Path) -> Result<(), CoreError> {
+    async fn choose(&self, folder: &Path) -> Result<bool, CoreError> {
         self.runner.choose_folder(APP, folder).await
     }
 
@@ -825,6 +825,67 @@ async fn a_folder_moved_to_the_trash_is_unreachable() {
     let unreachable = refused("backup.folder_unreachable");
     assert_eq!(app.runner.list(APP).await, Err(unreachable));
     assert!(files(&trashed).is_empty());
+}
+
+#[tokio::test]
+async fn a_choice_says_whether_it_left_another_folder() {
+    let app = App::new().await;
+    let other = app.fx.folder("other");
+    assert_eq!(app.choose(&app.folder).await, Ok(false));
+    assert_eq!(app.choose(&app.folder).await, Ok(false));
+    assert_eq!(app.choose(&other).await, Ok(true));
+    // Gone: its stored path says that it was another one.
+    fs::remove_dir(&other).unwrap();
+    assert_eq!(app.choose(&app.folder).await, Ok(true));
+}
+
+#[tokio::test]
+async fn the_root_of_icloud_drive_twice_is_one_folder() {
+    let app = App::new().await;
+    let icloud = app.fx.folder("iCloud");
+    app.platform.fake.set_icloud_drive(&icloud);
+    assert_eq!(app.choose(&icloud).await, Ok(false));
+    assert_eq!(app.choose(&icloud).await, Ok(false));
+    let subfolder = icloud.join("Harvey Backups");
+    assert_eq!(app.choose(&subfolder).await, Ok(false));
+}
+
+#[tokio::test]
+async fn a_renamed_folder_is_the_same_one() {
+    let app = App::with_folder().await;
+    let renamed = app.fx.root.path().join("renamed");
+    fs::rename(&app.folder, &renamed).unwrap();
+    app.platform.fake.set_moved(&app.folder, &renamed);
+    assert_eq!(app.choose(&renamed).await, Ok(false));
+
+    // A new folder under the old name is not the one that was chosen.
+    let app = App::with_folder().await;
+    fs::rename(&app.folder, app.fx.root.path().join("renamed")).unwrap();
+    app.platform
+        .fake
+        .set_moved(&app.folder, app.fx.root.path().join("renamed"));
+    fs::create_dir(&app.folder).unwrap();
+    assert_eq!(app.choose(&app.folder).await, Ok(true));
+}
+
+/// On the paused clock, as below.
+#[tokio::test]
+async fn a_previous_folder_that_never_answers_is_compared_by_its_stored_path() {
+    for same in [true, false] {
+        let app = App::with_folder().await;
+        let chosen = if same {
+            app.folder.clone()
+        } else {
+            app.fx.folder("other")
+        };
+        let (release, stuck) = channel();
+        *app.platform.stuck.lock().unwrap() = Some(stuck);
+        tokio::time::pause();
+        assert_eq!(app.choose(&chosen).await, Ok(!same));
+        tokio::time::resume();
+        assert_eq!(app.setting().await.unwrap().path, chosen);
+        drop(release);
+    }
 }
 
 /// On the paused clock: the 5 s pass as soon as nothing else can run.

@@ -203,6 +203,12 @@ impl Destination {
         })
     }
 
+    /// Whether this is `folder`, also through a link.
+    #[must_use]
+    pub fn is_at(&self, folder: &Path) -> bool {
+        is_same_folder(&self.folder, folder)
+    }
+
     /// For the settings only: never log it, and never send it to a webview.
     #[must_use]
     pub fn path(&self) -> &Path {

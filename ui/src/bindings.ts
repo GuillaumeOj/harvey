@@ -459,7 +459,9 @@ export type BackupFinished = {
 /**  What `backup_pick_folder` did. */
 export type BackupFolderChoice = 
 /**  The folder is the backup folder now. Nothing is written there yet. */
-{ kind: "chosen" } | 
+{ kind: "chosen"; 
+/**  Another folder was the backup folder before, and the earlier backups stay there. */
+moved: boolean } | 
 /**  The panel was closed: the previous folder stays. */
 { kind: "cancelled" };
 
