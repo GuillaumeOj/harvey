@@ -10,7 +10,9 @@ use super::affiliation_service::redact_affiliations;
 use super::client_service::link_of;
 use super::last_activity::LAST_ACTIVITY_SOURCES;
 use super::person::{merged, row_json};
-use super::shared::{NOTHING_TO_DO, list_text, or_unchanged, parse_notes, search_words};
+use super::shared::{
+    NOTHING_TO_DO, NotesPatch, list_text, or_unchanged, parse_notes, search_words,
+};
 use super::types::{Person, PersonCreate, PersonListFilter, PersonPage, PersonPatch};
 use super::{PERSON, points};
 use crate::fold::phone_query;
@@ -126,14 +128,7 @@ impl ContactService {
         self.ctx
             .write(|tx| {
                 Box::pin(async move {
-                    let blank = blank_row(tx);
-                    let row = merged(&blank, patch, notes, today)?;
-                    let wanted = patch.contact_points.as_deref().unwrap_or_default();
-                    let points = points::plan(tx, Owner::Person(row.id), wanted).await?;
-                    repo::insert(tx.conn(), &row).await?;
-                    tx.record(Change::create(PERSON, row.id, row_json(&row)).rich_text(&["notes"]))
-                        .await?;
-                    points.apply(tx).await?;
+                    let row = create_person(tx, patch, notes, today).await?;
                     complete(tx.conn(), row, today).await
                 })
             })
@@ -253,6 +248,28 @@ impl ContactService {
             .await;
         or_unchanged(done, self.person_get(id)).await
     }
+}
+
+/// Writes the new person of `patch` and their contact points in the caller's transaction, with their `change_log` rows.
+///
+/// # Errors
+///
+/// Those of [`ContactService::person_create`].
+pub(super) async fn create_person(
+    tx: &mut WriteTx<'_>,
+    patch: &PersonPatch,
+    notes: &NotesPatch,
+    today: LocalDate,
+) -> Result<repo::PersonRow, CoreError> {
+    let blank = blank_row(tx);
+    let row = merged(&blank, patch, notes, today)?;
+    let wanted = patch.contact_points.as_deref().unwrap_or_default();
+    let points = points::plan(tx, Owner::Person(row.id), wanted).await?;
+    repo::insert(tx.conn(), &row).await?;
+    tx.record(Change::create(PERSON, row.id, row_json(&row)).rich_text(&["notes"]))
+        .await?;
+    points.apply(tx).await?;
+    Ok(row)
 }
 
 /// The person `id`, as [`complete`] returns it.

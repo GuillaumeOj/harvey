@@ -7,8 +7,9 @@ use harvey_db::repos::contact_point::Owner;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use super::shared::display_name;
-use super::types::{ArchivedFilter, ContactPoint, ascending, default_limit};
+use super::company_types::CompanyCreate;
+use super::shared::{display_name, list_name};
+use super::types::{ArchivedFilter, ContactPoint, PersonCreate, ascending, default_limit};
 use crate::reference::{RefSemantic, RefTag};
 use crate::settings::SortDirection;
 use crate::{CoreError, Id, LocalDate, UtcInstant, redacted_debug};
@@ -168,14 +169,20 @@ pub struct ClientLink {
 redacted_debug!(ClientLink, id);
 
 /// A new client or prospect. `Debug` shows the stage only.
-#[derive(Clone, PartialEq, Eq, Deserialize, Type)]
+#[derive(Clone, PartialEq, Deserialize, Type)]
 #[allow(missing_docs)] // the fields are those of `Client`
 pub struct ClientCreate {
-    /// Exactly one of `person_id` and `company_id`.
+    /// Exactly one of `person_id`, `company_id`, `new_person` and `new_company`.
     #[serde(default)]
     pub person_id: Option<Id>,
     #[serde(default)]
     pub company_id: Option<Id>,
+    /// A person to create in the same transaction.
+    #[serde(default)]
+    pub new_person: Option<PersonCreate>,
+    /// A company to create in the same transaction.
+    #[serde(default)]
+    pub new_company: Option<CompanyCreate>,
     pub stage: ClientStage,
     /// The default of the list when left out, like `client_status_id`.
     #[serde(default)]
@@ -385,6 +392,8 @@ pub struct ClientRow {
     pub kind: ContactKind,
     /// « Prénom Nom », or the company name.
     pub display_name: String,
+    /// « Nom Prénom », or the company name: what the list is sorted by.
+    pub list_name: String,
     /// The status of the current stage.
     pub status: RefTag,
     pub expected_area: Option<RefTag>,
@@ -414,6 +423,7 @@ impl ClientRow {
             stage: ClientStage::parse(&row.stage)?,
             kind: kind_and_id(row.owner).0,
             display_name: display_name(row.first_name.as_deref(), &row.name),
+            list_name: list_name(row.first_name.as_deref(), &row.name),
             status: row.status.try_into()?,
             expected_area: row.expected_area.map(TryInto::try_into).transpose()?,
             source: row.source.map(TryInto::try_into).transpose()?,

@@ -16,8 +16,8 @@
 //! 3. Add one `run_section` call to `DashboardService::get`, and a fake-repo test.
 //! 4. Regenerate `ui/src/bindings.ts` and register the UI card.
 //!
-//! The cards belong to their own issues (agenda #107, timers and invoices #123, prospects #59, matters #74, backup
-//! #66, MCP approvals #127); #45 owns the framework and `welcome`. Logs carry section names and error kinds only,
+//! The cards belong to their own issues (agenda #107, timers and invoices #123, matters #74, backup
+//! #66, MCP approvals #127); #45 owns the framework and `welcome`, #59 `prospects_by_status`. Logs carry section names and error kinds only,
 //! never values. The list of reserved names and the UI side are in
 //! `.orchestrator/features/dashboard-shell-card-framework-and-dashb/api-contract.md`.
 
@@ -27,7 +27,9 @@ mod types;
 
 pub use repo::{DashboardQuery, DashboardRepo, SqlDashboardRepo};
 pub use service::DashboardService;
-pub use types::{Dashboard, DashboardCards, DashboardSection, Welcome};
+pub use types::{
+    Dashboard, DashboardCards, DashboardSection, ProspectStatusCount, ProspectsByStatus, Welcome,
+};
 
 #[cfg(test)]
 mod tests;

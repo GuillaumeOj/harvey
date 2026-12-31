@@ -140,7 +140,8 @@ fn from_sqlite(code: i32, constraint: Option<&str>) -> CoreError {
 }
 
 /// Turns a runtime name into a `&'static str`, leaked once. For bounded sets only, never for values: the schema's
-/// constraint names (`DbError` only carries identifier lists) and the `contact_points.<index>.<field>` paths.
+/// constraint names (`DbError` only carries identifier lists) the `contact_points.<index>.<field>` paths, and the fields
+/// of a contact after `new_person.` or `new_company.`.
 pub(crate) fn intern(text: &str) -> &'static str {
     static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
     let mut names = NAMES
