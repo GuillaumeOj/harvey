@@ -340,8 +340,14 @@ has its own version. It has no rich-text field. The rules read the semantic of a
 - **Stages**: `client_update` never changes the stage, and a client cannot become a prospect again. `lost_reason`
   exists only with a `lost` status. A deactivated list value stays on a record that has it and cannot be newly assigned
   (`reference::in_tx::ensure_assignable`, for other records with list values too).
-- **Conversion**: `prospect_convert` keeps the id, takes a `converted` prospect status (the list default if it is one)
-  and the default client status, clears `lost_reason`, sets `converted_at` and logs a `convert` action with both sides.
+- **Creation with a new contact** (#59): `client_create` takes a stored contact, or `new_person` / `new_company`, the
+  inputs of `person_create` / `company_create`. Both paths share `create_person` / `create_company`, on the open
+  `WriteTx`: a refusal of either record writes nothing. The errors of the contact have `new_person.` or `new_company.`
+  before their field.
+- **Conversion**: `prospect_convert` keeps the id, takes the given `converted` prospect status (without one, the list
+  default if it is `converted`, else the first active one) and the default client status, clears `lost_reason`, sets
+  `converted_at` and logs a `convert` action with both sides. With an `expected_updated_at`, a prospect that changed
+  since is refused (`conflict.stale`).
 - **Billing resolution**: an empty billing column follows the contact. `contacts::billing_profile(conn, client_id)`
   gives what an invoice uses, for #93 and #94: name = own, else the full name or the company name; SIREN and VAT
   number = own, else the company's (none for a person); address = own as a whole, else the contact's primary address,

@@ -29,7 +29,7 @@ pub async fn client_get(startup: State<'_, Startup>, id: Id) -> Result<Client, A
     Ok(service(&startup).await?.client_get(id).await?)
 }
 
-/// Makes a person or a company a prospect or a client.
+/// Makes a person or a company, stored or new, a prospect or a client.
 #[tauri::command]
 #[specta::specta]
 pub async fn client_create(
@@ -75,11 +75,20 @@ pub async fn client_delete(startup: State<'_, Startup>, id: Id) -> Result<(), Ap
     Ok(service(&startup).await?.client_delete(id).await?)
 }
 
-/// Turns the prospect `id` into a client.
+/// Turns the prospect `id` into a client, with the `converted` status `prospect_status_id` (the default one when null),
+/// if `expected_updated_at`, when given, is the stored version.
 #[tauri::command]
 #[specta::specta]
-pub async fn prospect_convert(startup: State<'_, Startup>, id: Id) -> Result<Client, AppError> {
-    Ok(service(&startup).await?.prospect_convert(id).await?)
+pub async fn prospect_convert(
+    startup: State<'_, Startup>,
+    id: Id,
+    prospect_status_id: Option<Id>,
+    expected_updated_at: Option<UtcInstant>,
+) -> Result<Client, AppError> {
+    Ok(service(&startup)
+        .await?
+        .prospect_convert(id, prospect_status_id, expected_updated_at)
+        .await?)
 }
 
 #[cfg(test)]
@@ -138,7 +147,9 @@ mod tests {
         assert_eq!(updated.billing.siren.as_deref(), Some("732829320"));
         assert!(client_get(f.startup(), created.id).await.unwrap() == updated);
 
-        let converted = prospect_convert(f.startup(), created.id).await.unwrap();
+        let converted = prospect_convert(f.startup(), created.id, None, None)
+            .await
+            .unwrap();
         assert_eq!(converted.stage, ClientStage::Client);
 
         let archived = client_archive(f.startup(), created.id).await.unwrap();
@@ -159,7 +170,9 @@ mod tests {
         let created = prospect(&f).await;
 
         assert_eq!(
-            prospect_convert(f.startup(), created.id).await.err(),
+            prospect_convert(f.startup(), created.id, None, None)
+                .await
+                .err(),
             Some(AppError::validation(
                 "billing_siren",
                 "client.professional_requires_siren"
@@ -180,9 +193,15 @@ mod tests {
             json!({ "kind": "conflict", "key": "conflict.stale" })
         );
 
-        prospect_convert(f.startup(), created.id).await.unwrap();
+        prospect_convert(f.startup(), created.id, None, None)
+            .await
+            .unwrap();
         assert_eq!(
-            json_of(prospect_convert(f.startup(), created.id).await.err()),
+            json_of(
+                prospect_convert(f.startup(), created.id, None, None)
+                    .await
+                    .err()
+            ),
             json!({ "kind": "conflict", "key": "client.already_converted" })
         );
     }
@@ -214,5 +233,52 @@ mod tests {
         let event = events.iter().find(|e| e.entity == "client").unwrap();
         assert_eq!(event.source, EntitySource::App);
         assert_eq!(event.ids, [client.id.to_string()]);
+    }
+
+    #[tokio::test]
+    async fn a_new_contact_and_its_record_emit_their_events() {
+        let f = Fixture::new().await;
+        let input = json!({
+            "new_company": {
+                "name": "Société Acme", "siren": "732829320", "vat_number": "FR44732829320",
+                "contact_points": [{ "kind": "email", "value": "contact@acme.fr" }],
+            },
+            "stage": "client",
+        });
+        let client = client_create(f.startup(), parse(input)).await.unwrap();
+        let events = f.events_for(&["company", "contact_point", "client"]).await;
+        let ids = |entity: &str| &events.iter().find(|e| e.entity == entity).unwrap().ids;
+        assert_eq!(*ids("company"), [client.contact.id.to_string()]);
+        assert_eq!(
+            *ids("contact_point"),
+            [client.contact_points[0].id.to_string()]
+        );
+        assert_eq!(*ids("client"), [client.id.to_string()]);
+
+        let refused = json!({ "new_person": { "last_name": "" }, "stage": "prospect" });
+        assert_eq!(
+            json_of(client_create(f.startup(), parse(refused)).await.err()),
+            json!({
+                "kind": "validation", "field": "new_person.last_name", "key": "person.last_name_required",
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_conversion_takes_a_status() {
+        let f = Fixture::new().await;
+        let input = json!({ "new_person": { "last_name": "Dupont" }, "stage": "prospect" });
+        let created = client_create(f.startup(), parse(input)).await.unwrap();
+        let open = created.prospect_status.unwrap().id;
+        assert_eq!(
+            json_of(
+                prospect_convert(f.startup(), created.id, Some(open), None)
+                    .await
+                    .err()
+            ),
+            json!({
+                "kind": "validation", "field": "prospect_status_id", "key": "prospect.status_not_converted",
+            })
+        );
     }
 }
