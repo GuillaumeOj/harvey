@@ -1,11 +1,9 @@
 /** The plain fields of a person, for `useFieldAutosave`. */
 import type { QueryClient } from "@tanstack/react-query";
 import type { PersonPatch_Deserialize } from "@/bindings";
-import { localDateSchema } from "@/components/ui-kit/form/schemas";
 import { t } from "@/i18n";
-import { formatDate } from "@/lib/format";
-import { parseLocalDate } from "@/lib/parse";
 import type { FieldAutosaveConfig, FieldDefinitions } from "./autosave/fieldAutosave";
+import { dateText, dateValue, isBadDate } from "./dateText";
 import type { Person } from "./keys";
 import { saveFields } from "./saveFields";
 
@@ -21,30 +19,15 @@ export const PERSON_FIELDS = [
 
 export type PersonField = (typeof PERSON_FIELDS)[number];
 
-/** « 04/09/1978 » → `1978-09-04`; a text that is not a date stays as it is, for `check` to refuse. */
-function normalize(field: PersonField, text: string): string {
-  const trimmed = text.trim();
-  if (field !== "birth_date") return trimmed;
-  const date = parseLocalDate(trimmed);
-  return date.ok ? date.value : trimmed;
-}
-
-function display(field: PersonField, value: string): string {
-  const date = field === "birth_date" ? localDateSchema.safeParse(value) : null;
-  return date?.success ? formatDate(date.data) : value;
-}
-
 export const personFields: FieldDefinitions<Person, PersonField> = {
   groups: PERSON_FIELDS.map((field) => [field]),
   // A half-typed date must not be saved, nor refused while it is typed.
   onBlurOnly: ["birth_date"],
   stored: (person, field) => person[field] ?? "",
-  normalize,
-  display,
+  normalize: (field, text) => (field === "birth_date" ? dateValue(text) : text.trim()),
+  display: (field, value) => (field === "birth_date" ? dateText(value) : value),
   check: (field, text) =>
-    field === "birth_date" && text.trim() !== "" && !parseLocalDate(text).ok
-      ? t("validation.person.birth_date_invalid")
-      : undefined,
+    field === "birth_date" && isBadDate(text) ? t("validation.person.birth_date_invalid") : undefined,
 };
 
 function patchOf(values: Partial<Record<PersonField, string>>): PersonPatch_Deserialize {

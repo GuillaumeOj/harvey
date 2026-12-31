@@ -17,6 +17,8 @@ export type FieldBinding = FieldState & {
   commit: () => void;
   /** Writes over the change that raised the conflict notice. */
   retry: () => void;
+  /** Back to the stored value: what was typed or refused goes. */
+  revert: () => void;
 };
 
 /**
@@ -56,6 +58,7 @@ export function useFieldAutosave<R, F extends string>({ key, record, ...config }
         },
         commit: () => controller.commit(field),
         retry: () => controller.retry(field),
+        revert: () => void controller.revert(field),
       };
     },
     flush: () => controller.flush(),

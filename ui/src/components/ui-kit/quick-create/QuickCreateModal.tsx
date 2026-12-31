@@ -55,6 +55,14 @@ export interface QuickCreateModalProps<V extends FieldValues> {
   submitDisabled?: boolean;
   /** The id of what says why the submit button is disabled. */
   submitDescribedBy?: string | undefined;
+  /** Whether the footer shows « ↩ » with the verb; a long one leaves no room for it. */
+  submitHint?: boolean;
+  /** The id of the text that says what the dialog is for. */
+  describedBy?: string | undefined;
+  /** What a submit made before the modal opened was refused with: shown at once, as that of its own submit. */
+  initialError?: unknown;
+  /** What the focus goes back to, for a modal opened by code that knows it. Default: what had it. */
+  opener?: HTMLElement | null | undefined;
   /** The fields. */
   children: ReactNode;
 }
@@ -97,6 +105,10 @@ export function QuickCreateModal<V extends FieldValues>({
   statusLine,
   submitDisabled = false,
   submitDescribedBy,
+  submitHint = true,
+  describedBy,
+  initialError,
+  opener,
   children,
 }: QuickCreateModalProps<V>) {
   useModalOpen(open);
@@ -119,8 +131,8 @@ export function QuickCreateModal<V extends FieldValues>({
   /** What the last successful submit, or the content that asked for the close, runs instead of returning the focus. */
   const afterClose = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
-    if (open) returnTo.current = hostReturnTo ?? currentFocus();
-  }, [open, hostReturnTo]);
+    if (open) returnTo.current = opener ?? hostReturnTo ?? currentFocus();
+  }, [open, hostReturnTo, opener]);
 
   // Each opening starts clean.
   useEffect(() => {
@@ -195,9 +207,15 @@ export function QuickCreateModal<V extends FieldValues>({
       <DialogPortal>
         <DialogOverlay />
         <DialogPrimitive.Content
-          aria-describedby={undefined}
+          aria-describedby={describedBy}
           aria-modal="true"
           className="fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-(--kit-modale-largeur) min-w-80 max-w-[90vw] -translate-x-1/2 -translate-y-1/2 animate-[kit-modal-in_var(--duree)_ease-out] flex-col rounded-(--rayon-grand) border border-border bg-card shadow-flottant outline-none"
+          onOpenAutoFocus={(event) => {
+            if (initialError === undefined) return;
+            // The field with the error takes the focus.
+            if (mapAppErrorToForm(initialError, form)) event.preventDefault();
+            else setBanner(formatAppError(initialError));
+          }}
           onEscapeKeyDown={(event) => {
             event.preventDefault();
             requestClose();
@@ -257,10 +275,12 @@ export function QuickCreateModal<V extends FieldValues>({
             </div>
             <div className="flex items-center gap-2 border-surface-separateur border-t px-6 py-4">
               <div aria-hidden="true" className="corps flex flex-1 items-center gap-4 text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <Keycap>{multiline ? "⌘↩" : "↩"}</Keycap>
-                  {t(submitVerb.label)}
-                </span>
+                {submitHint && (
+                  <span className="flex items-center gap-1">
+                    <Keycap>{multiline ? "⌘↩" : "↩"}</Keycap>
+                    {t(submitVerb.label)}
+                  </span>
+                )}
                 <span className="flex items-center gap-1">
                   <Keycap>{t("quick_create.hint.escape_key")}</Keycap>
                   {t("quick_create.hint.close")}

@@ -23,7 +23,7 @@ export function useBackupFailureToast(): void {
       const fresh = await unwrap(status()).catch(() => client.getQueryData<BackupStatus>(BACKUP_STATUS_KEY));
       if (!active || (fresh && fresh.alert !== null)) return;
       toast.error(t("backup.toast.failed", { cause: failureCause(outcome.key) }), {
-        action: { label: t("backup.toast.details"), onAction: () => openSettings("backup") },
+        action: { label: t("backup.toast.details"), run: () => openSettings("backup") },
       });
     });
     return () => {

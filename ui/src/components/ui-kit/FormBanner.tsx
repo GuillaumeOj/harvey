@@ -1,4 +1,4 @@
-import { CircleAlert, TriangleAlert } from "lucide-react";
+import { CircleAlert, Info, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { ICON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
@@ -9,9 +9,10 @@ export const FORM_BANNER_ATTRIBUTE = "data-form-banner";
 const TONES = {
   error: { box: "bg-statut-erreur-fond", icon: "text-destructive", Icon: CircleAlert },
   warning: { box: "bg-statut-attention-fond", icon: "text-statut-attention", Icon: TriangleAlert },
+  info: { box: "bg-statut-info-fond", icon: "text-statut-info", Icon: Info },
 } as const;
 
-/** A notice about a whole form (not one field): an error at its top, or a warning with what to do about it. */
+/** A notice about a whole form (not one field): an error at its top, a warning with what to do about it, or what it is for. */
 export function FormBanner({
   message,
   tone = "error",
@@ -28,7 +29,7 @@ export function FormBanner({
   const { box, icon, Icon } = TONES[tone];
   return (
     <div
-      role="alert"
+      role={tone === "info" ? undefined : "alert"}
       {...(tone === "error" && { [FORM_BANNER_ATTRIBUTE]: "" })}
       className={cn("flex items-start gap-2 rounded-(--rayon-petit) p-3", box)}
     >
