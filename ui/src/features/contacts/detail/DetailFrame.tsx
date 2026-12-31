@@ -69,8 +69,11 @@ export function DetailFrame<R extends { archived_at: string | null }>({
   const record = query.data;
   const archived = record?.archived_at ?? null;
 
+  const failed = record === undefined && query.isError;
+
   // « Restaurer » and « Réessayer » go away once they have worked, or once the record is restored or read otherwise:
-  // the name takes the focus they had. React reports no blur for a focused element that it removes.
+  // the name takes the focus they had. It also does after a retry that fails again, which draws a new button. React
+  // reports no blur for a focused element that it removes.
   const focusName = useRef(false);
   const givesFocusToName = {
     onFocus: () => {
@@ -82,10 +85,11 @@ export function DetailFrame<R extends { archived_at: string | null }>({
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when either button may have gone.
   useEffect(() => {
-    if (!focusName.current || archived !== null || record === undefined) return;
+    // Not while the record is read again: neither the name nor the error is there yet.
+    if (!focusName.current || archived !== null || (record === undefined && !failed)) return;
     focusName.current = false;
     if (document.activeElement === document.body) headingRef.current?.focus();
-  }, [archived, record === undefined]);
+  }, [archived, record === undefined, failed]);
 
   // A record deleted elsewhere goes even if it is still in the cache; any other failed refetch keeps the page. It stays
   // gone while it is read again: leaving `GonePage` would give up the unsaved notes it shows.
@@ -94,7 +98,6 @@ export function DetailFrame<R extends { archived_at: string | null }>({
   else if (query.isSuccess) gone.current = false;
   if (gone.current) return <GonePage entity={entity} id={id} />;
 
-  const failed = record === undefined && query.isError;
   const loading = record === undefined && !failed;
   const subtitle = record && subtitleOf ? subtitleOf(record).filter(Boolean).join(" · ") : "";
   return (

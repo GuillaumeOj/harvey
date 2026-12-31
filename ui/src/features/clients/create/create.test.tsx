@@ -92,6 +92,17 @@ describe("the contact", () => {
     expect(field(/^Nom/)).toHaveFocus();
   });
 
+  it("takes « nothing matches » back when the same search then fails", async () => {
+    const { user } = await open("prospects");
+    await user.type(contactSearch(), "Zimmer");
+    expect(await screen.findByText("Aucun contact ne correspond.")).toBeInTheDocument();
+    await user.tab();
+    app.contacts.fail("person_list");
+    await user.click(contactSearch());
+    expect(await screen.findByText(/La recherche a échoué/, { selector: "p" })).toBeInTheDocument();
+    expect(screen.queryByText("Aucun contact ne correspond.")).not.toBeInTheDocument();
+  });
+
   it("does not say that nothing matches before something is typed, on an empty database", async () => {
     app.contacts.persons.clear();
     app.contacts.companies.clear();

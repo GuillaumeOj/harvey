@@ -118,6 +118,23 @@ describe("the frame", () => {
     await heading("Hélène Aubry");
   });
 
+  it("moves the focus to the title when « Réessayer » fails again", async () => {
+    server.fail("person_get", { kind: "internal" });
+    const { user } = await renderContactsApp("/personnes/p1", { settled: true });
+    await screen.findByRole("button", { name: "Réessayer" });
+    // A read that takes a while, then fails: the button is gone while it runs.
+    let refuse!: () => void;
+    const held = new Promise((_, reject) => {
+      refuse = () => reject({ kind: "internal" });
+    });
+    server.before("person_get", () => held);
+    await user.click(screen.getByRole("button", { name: "Réessayer" }));
+    await heading("Chargement de la fiche");
+    act(() => refuse());
+    await screen.findByRole("button", { name: "Réessayer" });
+    await waitFor(async () => expect(await heading("Impossible d’afficher cette fiche")).toHaveFocus());
+  });
+
   it("says that the database is unavailable, not that a save failed, when it cannot be read", async () => {
     server.fail("person_get", { kind: "storage" });
     await renderContactsApp("/personnes/p1", { settled: true });
