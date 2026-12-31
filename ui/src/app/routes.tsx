@@ -6,6 +6,8 @@ import {
   createRouter,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { ClientsPage } from "@/features/clients/lists/ClientsPage";
+import { ProspectsPage } from "@/features/clients/lists/ProspectsPage";
 import { CompanyPage } from "@/features/contacts/detail/CompanyPage";
 import { PersonPage } from "@/features/contacts/detail/PersonPage";
 import { CompaniesPage } from "@/features/contacts/lists/CompaniesPage";
@@ -40,10 +42,20 @@ function placeholder<const P extends string>(path: P, titleKey: MessageKey) {
 
 const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: () => rootRoute, path: "/", component: DashboardPage }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/clients", component: ClientsPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/prospects",
+    // `?statut={id}`: the table filtered on that status.
+    validateSearch: ({ statut }: Record<string, unknown>): { statut?: string } =>
+      typeof statut === "string" ? { statut } : {},
+    // The kanban (#59) comes as its `Board`, and with it the « Tableau / Kanban » switch.
+    component: () => <ProspectsPage />,
+  }),
   createRoute({ getParentRoute: () => rootRoute, path: "/personnes", component: PersonsPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/societes", component: CompaniesPage }),
-  ...NAV_ITEMS.filter((item) => !["/", "/personnes", "/societes"].includes(item.to)).map((item) =>
-    placeholder(item.to, item.labelKey),
+  ...NAV_ITEMS.filter((item) => !["/", "/clients", "/prospects", "/personnes", "/societes"].includes(item.to)).map(
+    (item) => placeholder(item.to, item.labelKey),
   ),
   placeholder("/clients/$id", "nav.clients"),
   placeholder("/dossiers/$id", "nav.dossiers"),
