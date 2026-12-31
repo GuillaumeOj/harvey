@@ -286,6 +286,15 @@ describe("errors", () => {
     expect(server.of("affiliation_update").at(-1)?.patch).toEqual({ end_date: "2099-12-31" });
   });
 
+  it("still asks before dropping what was kept over a change made elsewhere", async () => {
+    const { user } = await editEnd();
+    server.setAffiliation("a1", { ...manager, end_date: "2030-01-01", updated_at: server.stamp() });
+    await submit(user, "Enregistrer");
+    expect(await (await dialog()).findByRole("alert")).toHaveTextContent("Cet élément a été modifié entre-temps.");
+    await user.click((await dialog()).getByRole("button", { name: "Annuler" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+  });
+
   it("says that the link was deleted elsewhere and no longer submits", async () => {
     const { user } = await editEnd();
     server.setAffiliation("a1", null);

@@ -303,6 +303,21 @@ describe("the form", () => {
     await waitFor(() => expect(points()[1]?.value).toBe("un@exemple.orgx"));
   });
 
+  it("keeps a primary flag set elsewhere, which was not touched, through « Enregistrer ma saisie »", async () => {
+    const { user } = await openPerson();
+    await changedForm(user);
+    server.change("p1", {
+      contact_points: points().map((p) => ({
+        ...p,
+        is_primary: p.id === "e2" || p.id === "t1",
+        ...(p.id === "e2" && { label: "Ailleurs" }),
+      })),
+    });
+    await changed("person", "p1");
+    await user.click(await button("Enregistrer ma saisie"));
+    await waitFor(() => expect(points()[1]).toMatchObject({ value: "nouveau@exemple.org", is_primary: true }));
+  });
+
   it("does not overwrite when the save itself finds out", async () => {
     const { user } = await openPerson();
     await changedForm(user);

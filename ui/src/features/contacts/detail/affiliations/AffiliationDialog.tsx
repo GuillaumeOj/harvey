@@ -28,6 +28,8 @@ import { type ContactEntity, detailKey, type Records } from "../../keys";
 
 /** The most propositions of the other side; a last line then asks to refine the text. */
 const SEARCH_LIMIT = 20;
+/** The longest search the server accepts. */
+const SEARCH_MAX_LENGTH = 200;
 
 const schema = z.object({
   party: z.custom<ComboboxOption | null>().refine((party): boolean => party !== null, "form.required"),
@@ -80,6 +82,7 @@ function PartyControl({ other }: { other: ContactEntity }) {
       {...useFieldControl()}
       ref={field.ref}
       mode="choice"
+      maxLength={SEARCH_MAX_LENGTH}
       value={field.value}
       onChange={field.onChange}
       onBlur={field.onBlur}
@@ -111,7 +114,7 @@ function PrimaryField({ replaces }: { replaces: boolean }) {
         <Label htmlFor={id}>{t("contacts.affiliation.primary")}</Label>
       </div>
       {/* Always there, so that the note is announced when it appears. */}
-      <p id={noteId} role="status" className="corps text-muted-foreground empty:hidden">
+      <p id={noteId} role="status" className="corps text-muted-foreground empty:sr-only">
         {noted ? t("contacts.affiliation.replaces") : null}
       </p>
     </div>
@@ -208,9 +211,9 @@ export function AffiliationDialog<E extends ContactEntity>({
       if (appErrorOf(error)?.kind === "conflict") {
         const fresh = stored(current.id);
         if (fresh && fresh.updated_at !== current.updated_at) {
-          // The untouched fields take the stored values; what was typed stays.
+          // The untouched fields take the stored values; what was typed stays, and closing still asks about it.
           setBase(fresh);
-          form.reset(valuesOf(entity, fresh), { keepDirtyValues: true });
+          form.reset(valuesOf(entity, fresh), { keepDirtyValues: true, keepDirty: true });
         }
       }
       throw error;

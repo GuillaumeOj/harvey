@@ -239,6 +239,10 @@ export function PointForm({
           fieldNotes("conflict", noticeId, {
             disabled: false,
             onRetry: () => {
+              // An untouched primary flag keeps its stored value: « Ma saisie » is what was typed or checked.
+              if (base && form.getValues("is_primary") === base.is_primary) {
+                form.setValue("is_primary", stored.is_primary);
+              }
               // What is stored now is what the form is saved over.
               setBase(stored);
               void save(stored);
