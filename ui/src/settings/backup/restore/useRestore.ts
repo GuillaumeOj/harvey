@@ -51,7 +51,7 @@ export interface RestoreController {
  * The restore wizard's calls, around its reducer. Mounted above the sections, so that a change of section leaves neither
  * the wizard nor the prepared copy behind.
  */
-export function useRestore(): RestoreController {
+export function useRestore({ onKeyAccepted }: { onKeyAccepted: () => void }): RestoreController {
   const client = useQueryClient();
   const maintenance = useMaintenanceContext();
   const [state, setState] = useState<RestoreState>(CLOSED);
@@ -93,15 +93,15 @@ export function useRestore(): RestoreController {
 
   const runPrepare = async (id: number, chosen: Chosen, before: Promise<unknown>) => {
     const preparing = () => (current.current.name === "prepare" && current.current.id === id ? current.current : null);
-    /** Since when the sentence on screen is there. */
+    /** Since when the sentence on screen is there. Not on the clock of the Mac, which can be set back. */
     let since = 0;
     let latest: RestoreProgress_Serialize | null = null;
     let next: ReturnType<typeof setTimeout> | undefined;
     const show = setTimeout(() => {
-      since = Date.now();
+      since = performance.now();
       send({ type: "prepare_shown", id });
     }, SHOW_AFTER_MS);
-    const held = () => Math.max(0, since + HOLD_MS - Date.now());
+    const held = () => Math.max(0, since + HOLD_MS - performance.now());
     const advance = () => {
       clearTimeout(next);
       const step = preparing();
@@ -112,7 +112,7 @@ export function useRestore(): RestoreController {
           next = setTimeout(advance, held());
           return;
         }
-        since = Date.now();
+        since = performance.now();
       }
       send({ type: "progress", id, ...latest });
     };
@@ -183,6 +183,7 @@ export function useRestore(): RestoreController {
       send({ type: "import_failed", id, error: errorOf(reason) });
       return false;
     }
+    onKeyAccepted();
     const now = current.current;
     if (now.name === "key" && now.importing === id) prepare(now.chosen, true);
     return true;

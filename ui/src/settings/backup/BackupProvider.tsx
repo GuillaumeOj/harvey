@@ -1,6 +1,8 @@
-import { createContext, type ReactNode, type RefObject, useContext, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import type { BackupFile } from "@/bindings";
 import { useBackupCommands } from "@/lib/backup/commands";
+import { BACKUP_STATUS_KEY, type BackupStatus } from "@/lib/backup/status";
 import { type BackupRun, useBackupRun } from "@/lib/backup/useBackupRun";
 import { useAnnounce, useMaintenanceContext } from "../context";
 import { chosenFile } from "./restore/machine";
@@ -39,7 +41,16 @@ export function useBackup(): BackupController {
 export function BackupProvider({ children }: { children: ReactNode }) {
   const { now } = useBackupCommands();
   const [keyMark, setKeyMark] = useState<KeyMark | null>(null);
-  const restore = useRestore();
+  const client = useQueryClient();
+  const readStatus = () => client.getQueryData<BackupStatus>(BACKUP_STATUS_KEY);
+  /** A key was accepted in the wizard: a backup must prove it (backup-ux.md §4.1). */
+  const [toProve, setToProve] = useState(false);
+  const restore = useRestore({
+    onKeyAccepted: () => {
+      setKeyMark({ state: "restored", attemptAt: readStatus()?.last_attempt?.at ?? null });
+      setToProve(true);
+    },
+  });
   const openerRef = useRef<HTMLElement>(null);
   const restoreRef = useRef<HTMLButtonElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -49,6 +60,18 @@ export function BackupProvider({ children }: { children: ReactNode }) {
     onMaintenance: useMaintenanceContext().markActive,
     onFailed: () => cardRef.current?.scrollIntoView({ block: "nearest" }),
   });
+
+  const wizard = restore.state.name;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `backup.start` is new at each render, and starts once.
+  useEffect(() => {
+    if (!toProve) return;
+    // Until Harvey is opened again, no backup can run.
+    if (wizard === "restart") setToProve(false);
+    // While the wizard is open, a backup would refuse its commit.
+    if (wizard !== "closed") return;
+    setToProve(false);
+    if (readStatus()?.folder_configured) backup.start({ afterChange: true });
+  }, [toProve, wizard]);
 
   return (
     <BackupContext

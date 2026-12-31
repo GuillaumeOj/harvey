@@ -417,6 +417,15 @@ describe("the prepare", () => {
     expect(Date.now() - since).toBeGreaterThan(HOLD_MS / 2);
   });
 
+  it("does not wait for a clock that was set back", async () => {
+    const { answer } = await preparing();
+    await step(PREPARE);
+    const now = Date.now;
+    vi.spyOn(Date, "now").mockImplementation(() => now() - 600_000);
+    await act(async () => answer.resolve(makePreview()));
+    await step(PREVIEW);
+  });
+
   it("says a phase that lasts, once", async () => {
     await preparing();
     await step(PREPARE);
@@ -523,6 +532,64 @@ describe("the recovery key", () => {
     expect(JSON.stringify(kept)).not.toContain("AGE-SECRET");
     expect(document.body.innerHTML).not.toContain("AGE-SECRET");
     expect(JSON.stringify(logs.map((log) => log.mock.calls))).not.toContain("AGE-SECRET");
+  });
+
+  describe("in place of the one this Mac lost", () => {
+    const LOST: Partial<BackupStatus> = {
+      last_attempt: { at: "2026-12-31T07:12:00Z", outcome: { kind: "failed", key: "backup.key_unavailable" } },
+    };
+    const GONE = "Clé introuvable ou inaccessible";
+    const accept = async () => {
+      const opened = await setup(LOST);
+      const { backend, user } = opened;
+      expect(screen.getByText(GONE)).toBeInTheDocument();
+      await toKey(user, backend, REFUSED);
+      backend.answers.backup_restore_prepare = () => makePreview();
+      await user.type(field(), "AGE");
+      await user.click(button("Continuer"));
+      await step(PREVIEW);
+      return opened;
+    };
+
+    it("puts the section right at once, and starts a backup when the wizard closes", async () => {
+      const { backend, user } = await accept();
+      expect(screen.queryByText(GONE)).toBeNull();
+      // It would refuse the commit.
+      await flush(50);
+      expect(backend.count("backup_now")).toBe(0);
+      await user.click(button("Annuler"));
+      await closed();
+      await waitFor(() => expect(backend.count("backup_now")).toBe(1));
+    });
+
+    it("starts no backup when only a restart can help", async () => {
+      const { backend, user } = await accept();
+      await user.click(button("Continuer"));
+      await step(CONFIRM);
+      await flush(READ_MS);
+      backend.maintenance = { active: true, restart_required: true };
+      await user.click(button("Restaurer"));
+      await step(RESTART);
+      await user.click(button("Fermer"));
+      await closed();
+      await flush(50);
+      expect(backend.count("backup_now")).toBe(0);
+    });
+
+    it("starts one even if the key was accepted after the wizard closed", async () => {
+      const { backend, user } = await setup(LOST);
+      await toKey(user, backend, REFUSED);
+      const answer = deferred<unknown>();
+      backend.answers.backup_recovery_key_import = () => answer.promise;
+      await user.type(field(), "AGE");
+      await user.click(button("Continuer"));
+      await user.click(button("Annuler"));
+      await closed();
+      expect(backend.count("backup_now")).toBe(0);
+      await act(async () => answer.resolve({ active: true }));
+      await waitFor(() => expect(backend.count("backup_now")).toBe(1));
+      expect(screen.queryByText(GONE)).toBeNull();
+    });
   });
 
   it("keeps the text of an invalid key", async () => {
