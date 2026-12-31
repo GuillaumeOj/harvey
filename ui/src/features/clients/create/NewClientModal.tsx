@@ -20,6 +20,7 @@ import { useCreateClient } from "../writes";
 import { ChosenContact, ContactSearch, NewContactHeading } from "./ContactPicker";
 import {
   type ClientValues,
+  type ContactBilling,
   type ContactChoice,
   clientInput,
   clientSchema,
@@ -88,21 +89,21 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
   const sources = useRefList("prospect_source");
   const areas = useRefList("practice_area");
 
-  const [defaultValues] = useState(() => initialValues(contact ?? null));
   // The rules depend on the contact, read once it is chosen.
-  const resolver = useRef<Resolver<ClientValues>>(zodResolver(clientSchema(stage, undefined)));
-  const form = useForm<ClientValues>({ resolver: (...args) => resolver.current(...args), defaultValues });
+  const billingRef = useRef<ContactBilling | undefined>(undefined);
+  const resolver: Resolver<ClientValues> = (...args) => zodResolver(clientSchema(stage, billingRef.current))(...args);
+  const form = useForm<ClientValues>({ resolver, defaultValues: initialValues(contact ?? null) });
   const [mode, chosen, is_professional] = useWatch({
     control: form.control,
     name: ["mode", "person_id", "is_professional"],
   });
-  const professional = stage === "client" && isProfessional({ mode, person_id: chosen, is_professional });
+  const type = { mode, person_id: chosen, is_professional };
 
   const read = useRecord(chosen?.kind ?? "person", chosen?.id ?? "", { enabled: chosen !== null });
   const record = chosen ? read.data : undefined;
   const existing = record?.client ?? null;
   const billing = record && contactBilling(record);
-  resolver.current = zodResolver(clientSchema(stage, billing));
+  billingRef.current = billing;
 
   // ---- Contact --------------------------------------------------------------------------------------------------
 
@@ -184,7 +185,7 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
           onCreate={startNew}
         />
       )}
-      {mode === "chosen" && chosen && <ChosenContact contact={chosen} onChange={backToSearch} />}
+      {chosen && <ChosenContact contact={chosen} onChange={backToSearch} />}
       {isNew && (
         <>
           <NewContactHeading onSearch={backToSearch}>
@@ -193,7 +194,7 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
           {mode === "new_person" ? (
             <PersonFields prefix="new_person." />
           ) : (
-            <CompanyFields prefix="new_company." sirenRequired={professional} />
+            <CompanyFields prefix="new_company." sirenRequired={stage === "client" && isProfessional(type)} />
           )}
           {/* #60: the duplicate warning goes here, under the fields of the new contact (frame clients-63). */}
           <hr className="border-surface-separateur" />
@@ -204,7 +205,7 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
       ) : stage === "prospect" ? (
         <ProspectFields sources={sources.data} areas={areas.data} />
       ) : (
-        <ClientFields areas={areas.data} billing={billing} />
+        <ClientFields areas={areas.data} billing={billing} type={type} />
       )}
     </QuickCreateModal>
   );
