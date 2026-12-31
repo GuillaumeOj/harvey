@@ -238,6 +238,17 @@ describe("Nouveau prospect", () => {
     expect(app.contacts.of("person_create")).toEqual([]);
   });
 
+  it("keeps what is about the follow-up from one contact to another", async () => {
+    const { user } = await open("prospects");
+    await choose(user, /Hélène/);
+    await user.clear(field(/^Premier contact/));
+    await user.type(field(/^Premier contact/), "03/02/2026");
+    await user.click(button("Changer"));
+    expect(contactSearch()).toHaveValue("aubry");
+    await choose(user, /Conseil/);
+    expect(field(/^Premier contact/)).toHaveValue("03/02/2026");
+  });
+
   it("asks for the name of a new contact", async () => {
     const { user } = await open("prospects");
     await user.click(button("Nouvelle personne"));
@@ -381,6 +392,70 @@ describe("Nouveau client", () => {
     expect(type("Particulier")).toBeChecked();
     await user.click(button("Créer"));
     await waitFor(() => expect(sent()).toEqual([{ stage: "client", company_id: "c1", is_professional: false }]));
+  });
+
+  /** The company c1, a professional: its numbers typed, then « Changer ». */
+  async function typeThenChange(user: User) {
+    await choose(user, /Conseil/);
+    await user.type(await within(dialog()).findByRole("textbox", { name: /^SIREN/ }), "732829320");
+    await user.type(field(/^N° de TVA/), "FR44732829320");
+    await user.click(button("Changer"));
+  }
+  const expectEmptyNumbers = () => {
+    expect(field(/^SIREN/)).toHaveValue("");
+    expect(field(/^N° de TVA/)).toHaveValue("");
+  };
+
+  it("does not send what was typed for one contact with another", async () => {
+    const { user } = await open("clients");
+    await typeThenChange(user);
+    await choose(user, /Hélène/);
+    expect(type("Particulier")).toBeChecked();
+    await user.click(type("Professionnel"));
+    expectEmptyNumbers();
+    await user.click(type("Particulier"));
+    await user.click(button("Créer"));
+    await waitFor(() => expect(sent()).toEqual([{ stage: "client", person_id: "p1", is_professional: false }]));
+  });
+
+  it("empties the numbers and the picked type from a person to a company, their errors with them", async () => {
+    const { user } = await open("clients");
+    await choose(user, /Hélène/);
+    await user.click(type("Professionnel"));
+    await user.type(field(/^SIREN/), "732829320");
+    await user.click(button("Créer"));
+    const missing = "Le numéro de TVA est obligatoire pour un client professionnel en France.";
+    expect(await screen.findByText(missing)).toBeInTheDocument();
+    await user.click(button("Changer"));
+    await user.click(type("Particulier"));
+    await choose(user, /Conseil/);
+    expect(type("Professionnel")).toBeChecked();
+    expectEmptyNumbers();
+    expect(screen.queryByText(missing)).not.toBeInTheDocument();
+  });
+
+  it("keeps the numbers when « Changer » leads back to the same contact", async () => {
+    const { user } = await open("clients");
+    await typeThenChange(user);
+    await choose(user, /Conseil/);
+    expect(field(/^SIREN/)).toHaveValue("732829320");
+    expect(field(/^N° de TVA/)).toHaveValue("FR44732829320");
+  });
+
+  it.each(["Nouvelle société", "Nouvelle personne"])("empties them for « %s », and on the way back", async (kind) => {
+    const { user } = await open("clients");
+    await typeThenChange(user);
+    await user.click(button(kind));
+    // A person is a consumer until the user says otherwise.
+    if (kind === "Nouvelle personne") {
+      expect(type("Particulier")).toBeChecked();
+      await user.click(type("Professionnel"));
+    }
+    expectEmptyNumbers();
+    await user.type(field(/^N° de TVA/), "FR1");
+    await user.click(button("Chercher un contact existant"));
+    await choose(user, /Conseil/);
+    expectEmptyNumbers();
   });
 });
 

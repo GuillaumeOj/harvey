@@ -395,6 +395,7 @@ No result: `clients.create.no_contact`. Under the field, always: « Nouvelle per
 (secondary buttons).
 
 **Chosen:** a row with icon, name, « Personne » / « Société », and « Changer » (returns to the search, text kept).
+« Changer » keeps what was typed; the type, SIREN and N° de TVA belong to their contact and are emptied when another one (chosen or new) takes its place.
 
 **New person / company:** `h3` « Nouvelle personne » / « Nouvelle société », link button « Chercher un contact
 existant », then the fields of #58 §9. Nom pre-filled from the search text (D12), focus on it. Going back keeps both the
