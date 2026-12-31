@@ -34,6 +34,13 @@ pub trait MigrationHooks: Send + Sync {
     fn release_maintenance(&self) -> HookFuture<'_>;
 }
 
+/// The snapshot half of [`MigrationHooks`], for [`MaintenanceHooks`](crate::MaintenanceHooks), which has the lock half.
+/// On its own it cannot run a migration, so none runs without the lock by mistake.
+pub trait PreMigrationSnapshot: Send + Sync {
+    /// See [`MigrationHooks::pre_migration_snapshot`].
+    fn snapshot<'a>(&'a self, db: &'a Db, from: u32, to: u32) -> HookFuture<'a>;
+}
+
 /// Hooks that do nothing: for the tests, the development database, and a private copy that nobody else knows.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoopHooks;
@@ -46,6 +53,12 @@ impl MigrationHooks for NoopHooks {
         Box::pin(async { Ok(()) })
     }
     fn release_maintenance(&self) -> HookFuture<'_> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+impl PreMigrationSnapshot for NoopHooks {
+    fn snapshot<'a>(&'a self, _: &'a Db, _: u32, _: u32) -> HookFuture<'a> {
         Box::pin(async { Ok(()) })
     }
 }

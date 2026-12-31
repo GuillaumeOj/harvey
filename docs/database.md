@@ -196,11 +196,11 @@ let outcome = harvey_core::migrate::run(&db, &hooks).await?;   // UpToDate { ver
 
 The hooks are async (`HookFuture`, a boxed future, so `&dyn MigrationHooks` works). `NoopHooks` does nothing; it is
 used in tests. `MaintenanceHooks` (#35) takes the [maintenance lock](#maintenance-lock-and-generation) for the run; the
-snapshot is the hooks that it is given: `PreMigrationCopy` in Harvey.app.
+snapshot is the `PreMigrationSnapshot` that it is given: `PreMigrationCopy` in Harvey.app.
 
 ### The copy before a migration
 
-`harvey_core::backup::PreMigrationCopy` (#64) is the `pre_migration_snapshot` of Harvey.app. Under the maintenance lock, it
+`harvey_core::backup::PreMigrationCopy` (#64) is the snapshot of Harvey.app. Under the maintenance lock, it
 keeps `snapshots/pre-migration-v<from>-to-v<to>-YYYYMMDD-HHMMSS.harvey-backup` (local time), in the format of the
 [backups](adr/007-backup-encryption.md). Nothing deletes it. Any failure is `SnapshotFailed`: the schema is not touched and
 Harvey does not start. Each start whose migration then fails leaves one more copy.

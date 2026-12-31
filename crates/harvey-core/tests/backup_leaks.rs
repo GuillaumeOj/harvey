@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use backup_common::{APP, Fixture, Logs, REFUSALS, assert_none_printed};
 use harvey_backup::BackupLog;
 use harvey_core::backup::{BackupKey, FakePlatform, KeyStore, PreMigrationCopy, SecretText};
-use harvey_core::migrate::MigrationHooks;
+use harvey_core::migrate::PreMigrationSnapshot;
 use harvey_core::settings::BACKUP_FOLDER;
 use harvey_core::{Actor, Clock, CoreError, Ctx};
 use harvey_db::LATEST_SCHEMA_VERSION;
@@ -135,7 +135,7 @@ async fn pre_migration_copies(fx: &Fixture) -> String {
             }
             _ => fx.keys.set_failure(Some(REFUSALS[0])),
         }
-        let kept = hook.pre_migration_snapshot(&db, 1, 2).await;
+        let kept = hook.snapshot(&db, 1, 2).await;
         assert_eq!(kept.is_ok(), step < 2);
         printed += &format!("{kept:?}");
     }

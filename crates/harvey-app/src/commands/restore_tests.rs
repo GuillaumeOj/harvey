@@ -26,7 +26,7 @@ use crate::export::Exporter;
 use crate::on_quit::{BUDGET, OnQuitHooks};
 use crate::quit::{QuitHold, Step};
 use crate::restore::{RestoreShell, on_exit, register_quit_hook};
-use crate::startup::testing::{data_dir, fake_platform, manage_shell};
+use crate::startup::testing::{copies, data_dir, fake_platform, manage_shell};
 use crate::startup::{Platform, boot, take_app_lock};
 use crate::test_logs::CapturedLogs;
 use crate::test_support::{parse, restore_guard};
@@ -343,10 +343,7 @@ async fn the_copy_made_before_a_migration_can_be_picked_and_restored() {
     let env = Env::over(tmp, None, Arc::new(SystemClock)).await;
     env.add("After").await.unwrap();
 
-    let mut copies = std::fs::read_dir(dir.snapshots_dir()).unwrap();
-    let copy = copies.next().unwrap().unwrap().path();
-    let name = copy.file_name().unwrap().to_str().unwrap();
-    assert!(name.starts_with("pre-migration-"), "{name}");
+    let copy = copies(&dir, "pre-migration-").remove(0);
     let token = env.pick(&copy).await;
     let preview = env.prepare_token(&token).await.unwrap();
     assert_eq!(

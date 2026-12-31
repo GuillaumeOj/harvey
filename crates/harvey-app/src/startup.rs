@@ -358,7 +358,7 @@ where
 /// Startup on fakes, for the tests of the crate.
 #[cfg(test)]
 pub(crate) mod testing {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -385,6 +385,16 @@ pub(crate) mod testing {
             folders: Arc::new(FakePlatform::new()),
             clock: Arc::new(SystemClock),
         }
+    }
+
+    /// The files of `snapshots/` whose name starts with `prefix`, sorted.
+    pub(crate) fn copies(dir: &DataDir, prefix: &str) -> Vec<PathBuf> {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir.snapshots_dir())
+            .map(|files| files.map(|f| f.unwrap().path()).collect())
+            .unwrap_or_default();
+        files.retain(|f| f.file_name().unwrap().to_str().unwrap().starts_with(prefix));
+        files.sort();
+        files
     }
 
     /// Boots in `root`.
@@ -467,12 +477,17 @@ mod tests {
     use harvey_core::backup::{BackupKey, BackupOutcome, FakeKeyStore, KeyStore, KeyStoreError};
     use harvey_core::migrate::testing::migrated_to;
     use harvey_core::reference::{RefColor, RefCreate, RefList, ReferenceService};
+    use harvey_core::settings::BACKUP_KEY_REF;
     use harvey_core::{Actor, CoreError, Ctx};
-    use harvey_db::{DataDir, DbError, Generation, LATEST_SCHEMA_VERSION, MIGRATIONS, OpenStatus};
+    use harvey_db::{
+        DataDir, DbError, Generation, LATEST_SCHEMA_VERSION, LocalDir, LocalSettingsFile,
+        MIGRATIONS, OpenStatus,
+    };
+    use serde_json::{Map, json};
     use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
     use sqlx::{AssertSqlSafe, ConnectOptions};
 
-    use super::testing::{boot_in, boot_quietly, data_dir, fake_platform};
+    use super::testing::{boot_in, boot_quietly, copies, data_dir, fake_platform};
     use super::{AppState, LockError, Platform, Startup, take_app_lock};
     use crate::error::AppError;
     use crate::test_support::restore_guard;
@@ -737,16 +752,6 @@ mod tests {
     /// Something to recognise the older content by.
     const MARK: &str = "UPDATE user SET display_name = 'Avant'";
 
-    /// The files of `snapshots/` whose name starts with `prefix`, sorted.
-    fn copies(dir: &DataDir, prefix: &str) -> Vec<PathBuf> {
-        let mut files: Vec<PathBuf> = fs::read_dir(dir.snapshots_dir())
-            .map(|files| files.map(|f| f.unwrap().path()).collect())
-            .unwrap_or_default();
-        files.retain(|f| f.file_name().unwrap().to_str().unwrap().starts_with(prefix));
-        files.sort();
-        files
-    }
-
     /// `(schema version, name of the user)`.
     async fn version_and_mark(database: &Path) -> (u32, String) {
         let options = SqliteConnectOptions::new().filename(database);
@@ -759,10 +764,10 @@ mod tests {
 
     /// `local.json` as a Mac whose backup key is `id` has it.
     fn set_active_key(root: &Path, id: &str) -> PathBuf {
-        let file = root.join("Local/local.json");
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        let values = serde_json::json!({ "version": 1, "values": { "backup.key_ref": id } });
-        fs::write(&file, values.to_string()).unwrap();
+        let file = LocalDir::from_path(root.join("Local")).unwrap();
+        let file = file.local_settings();
+        let values = Map::from_iter([(BACKUP_KEY_REF.key.to_owned(), json!(id))]);
+        LocalSettingsFile::new(file.clone()).save(&values).unwrap();
         file
     }
 

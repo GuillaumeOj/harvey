@@ -3,13 +3,13 @@
 use std::fmt;
 
 use harvey_backup::LiveDb;
-use harvey_db::migrate::{HookFuture, MigrationHooks, NoopHooks};
+use harvey_db::migrate::{HookFuture, PreMigrationSnapshot};
 use harvey_db::{Db, DbError};
 
 use super::BackupService;
 use crate::{Actor, CoreError};
 
-/// The snapshot half of the migration runner's hooks, for [`MaintenanceHooks`](harvey_db::MaintenanceHooks): it keeps
+/// The snapshot of the migration runner, for [`MaintenanceHooks`](harvey_db::MaintenanceHooks): it keeps
 /// `snapshots/pre-migration-v<from>-to-v<to>-YYYYMMDD-HHMMSS.harvey-backup`, which nothing deletes. Without that copy the
 /// run stops with [`DbError::SnapshotFailed`] and the schema is not touched.
 ///
@@ -39,12 +39,8 @@ impl fmt::Debug for PreMigrationCopy {
     }
 }
 
-impl MigrationHooks for PreMigrationCopy {
-    fn acquire_maintenance(&self) -> HookFuture<'_> {
-        NoopHooks.acquire_maintenance()
-    }
-
-    fn pre_migration_snapshot<'a>(&'a self, _: &'a Db, from: u32, to: u32) -> HookFuture<'a> {
+impl PreMigrationSnapshot for PreMigrationCopy {
+    fn snapshot<'a>(&'a self, _: &'a Db, from: u32, to: u32) -> HookFuture<'a> {
         Box::pin(async move {
             match self.save(from, to).await {
                 Ok(LiveDb::Ok) => tracing::info!(from, to, "pre-migration copy kept"),
@@ -60,9 +56,5 @@ impl MigrationHooks for PreMigrationCopy {
             }
             Ok(())
         })
-    }
-
-    fn release_maintenance(&self) -> HookFuture<'_> {
-        NoopHooks.release_maintenance()
     }
 }

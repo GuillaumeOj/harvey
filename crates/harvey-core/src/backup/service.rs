@@ -238,7 +238,8 @@ impl BackupService {
     /// Keeps one encrypted copy of the live database in `snapshots/`, as `<prefix>-YYYYMMDD-HHMMSS.harvey-backup` (local
     /// time): on the drive when this returns, never replacing another one. For the copy made just before the database is
     /// replaced or migrated. `key` is a parameter so that the caller can load it, hence maybe show a Keychain prompt,
-    /// before it takes the maintenance lock ([`ensure_key`](Self::ensure_key)). The caller already keeps the other backups
+    /// before it takes the maintenance lock ([`ensure_key`](Self::ensure_key)); the copy before a migration cannot, since
+    /// the runner calls its hook under the lock. The caller already keeps the other backups
     /// away from the database.
     ///
     /// # Errors
@@ -389,24 +390,9 @@ impl BackupService {
 /// Everything here runs with `active_key` held, except a `saved_at` or an `active_id` that only reads.
 impl Inner {
     async fn ensure_key(&self) -> Result<BackupKey, CoreError> {
-        if let Some(id) = self.active_id().await? {
-            return self.with_keys(move |keys| keys.load(&id)).await;
-        }
-        // `local.json` is new, or it was lost.
+        let active = self.active_id().await?;
         let key = self
-            .with_keys(|keys| match keys.list()?.as_slice() {
-                [] => {
-                    let key = BackupKey::generate();
-                    keys.store(&key)?;
-                    Ok(key)
-                }
-                [id] => keys.load(id),
-                // Which one is this Mac's? Only the user can tell.
-                _ => {
-                    tracing::warn!("several backup keys are stored and none is active");
-                    Err(KeyStoreError::Missing)
-                }
-            })
+            .with_keys(move |keys| own_key(keys, active.as_ref()))
             .await?;
         self.activate(&key.id()).await?;
         Ok(key)
@@ -414,32 +400,19 @@ impl Inner {
 
     async fn pre_migration_key(&self) -> Result<BackupKey, CoreError> {
         let active = self.active_id().await?;
-        let (key, activate) = self
-            .with_keys(move |keys| {
-                if let Some(id) = &active
-                    && let Some(key) = usable(keys, id)?
-                {
-                    return Ok((key, false));
+        let (key, is_own) = self
+            .with_keys(move |keys| match own_key(keys, active.as_ref()) {
+                Ok(key) => Ok((key, true)),
+                Err(KeyStoreError::Missing | KeyStoreError::Invalid) => {
+                    tracing::warn!("no usable backup key; the pre-migration copy uses another one");
+                    Ok((any_key(keys)?, false))
                 }
-                let ids = keys.list()?;
-                // The cases that `ensure_key` settles by itself: nothing stored, or one key that loads.
-                let ordinary = active.is_none() && ids.len() <= 1;
-                if !ordinary {
-                    tracing::warn!("no active backup key; the pre-migration copy uses another one");
-                }
-                for id in ids.iter().filter(|id| active.as_ref() != Some(*id)) {
-                    if let Some(key) = usable(keys, id)? {
-                        return Ok((key, ordinary));
-                    }
-                }
-                let key = BackupKey::generate();
-                keys.store(&key)?;
-                Ok((key, ordinary && ids.is_empty()))
+                Err(e) => Err(e),
             })
             .await?;
         // The key is stored, which is all that the copy needs: the next `ensure_key` adopts it. A `local.json` that cannot be
         // written must not lock the user out.
-        if activate && let Err(error) = self.activate(&key.id()).await {
+        if is_own && let Err(error) = self.activate(&key.id()).await {
             tracing::warn!(%error, "backup key of the pre-migration copy not made active");
         }
         Ok(key)
@@ -513,6 +486,39 @@ impl Inner {
         })
         .await
     }
+}
+
+/// This Mac's key: the active one, else the only one stored, else a new one. `Missing` when only the user can tell.
+fn own_key(keys: &dyn KeyStore, active: Option<&KeyId>) -> Result<BackupKey, KeyStoreError> {
+    if let Some(id) = active {
+        return keys.load(id);
+    }
+    // `local.json` is new, or it was lost.
+    match keys.list()?.as_slice() {
+        [] => new_key(keys),
+        [id] => keys.load(id),
+        // Which one is this Mac's? Only the user can tell.
+        _ => {
+            tracing::warn!("several backup keys are stored and none is active");
+            Err(KeyStoreError::Missing)
+        }
+    }
+}
+
+/// The first stored key that can be used, else a new one.
+fn any_key(keys: &dyn KeyStore) -> Result<BackupKey, KeyStoreError> {
+    for id in &keys.list()? {
+        if let Some(key) = usable(keys, id)? {
+            return Ok(key);
+        }
+    }
+    new_key(keys)
+}
+
+fn new_key(keys: &dyn KeyStore) -> Result<BackupKey, KeyStoreError> {
+    let key = BackupKey::generate();
+    keys.store(&key)?;
+    Ok(key)
 }
 
 /// The key `id`, or `None` when the store has none that can be used. A refusal is an error: the key may well be there.

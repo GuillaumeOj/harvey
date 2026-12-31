@@ -408,11 +408,9 @@ capability file, regenerate the bindings.
    `com.harvey[.dev].backup-key`, the in-memory store with `fake-platform`; building it reads nothing, so an ordinary
    launch shows no prompt), empty `<data dir>/tmp/` (what a crash left of a backup; a failure is logged by kind and does not
    stop startup), then, in this order:
-   1. `Db::open` in the App role, and `migrate::run` under `MaintenanceHooks`. When the schema is older, `PreMigrationCopy`
-      (`harvey-core::backup`, over the same `BackupService`) first keeps an encrypted copy in `snapshots/`
-      ([Before a migration](database.md#the-copy-before-a-migration)). This is the only access to the Keychain during the
-      startup, so macOS may ask for permission at the first launch after an update. Without the copy, Harvey does not
-      start (`migration_failed`);
+   1. `Db::open` in the App role, and `migrate::run` under `MaintenanceHooks`, whose snapshot is `PreMigrationCopy`
+      ([The copy before a migration](database.md#the-copy-before-a-migration)). When the schema is older, that copy is the
+      only access to the Keychain during the startup;
    2. `recover`: if a migration or a restore crashed, the `maintenance` row goes back to `idle` with generation + 1.
       That `Db` is then closed;
    3. `ManagedDb::open`. `AppDb` (`src/app_db.rs`) wraps it with the clock: the only database handle of `AppState`;

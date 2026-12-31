@@ -14,7 +14,7 @@ use harvey_core::backup::{
     BackupKey, BackupName, FakeKeyStore, KeyId, KeyImport, KeyStore, KeyStoreError, LiveDb,
     PreMigrationCopy, SecretText,
 };
-use harvey_core::migrate::{self, MigrationHooks, MigrationOutcome};
+use harvey_core::migrate::{self, MigrationOutcome, PreMigrationSnapshot};
 use harvey_core::{Actor, Clock, CoreError, Db};
 use harvey_db::connect::{DbConfig, snapshot_options, user_version};
 use harvey_db::maintenance::MaintenanceHooks;
@@ -316,22 +316,28 @@ async fn an_import_replaces_a_key_that_was_never_saved() {
     assert_eq!(*opened.key_id(), own.id());
 }
 
-/// The active key cannot be read, but the store takes a new one.
+/// Refuses one key only, as an item of the Keychain can.
 #[derive(Debug)]
-struct LoadRefused(Arc<FakeKeyStore>);
+struct RefusesOne {
+    keys: Arc<FakeKeyStore>,
+    refused: KeyId,
+}
 
-impl KeyStore for LoadRefused {
-    fn load(&self, _: &KeyId) -> Result<BackupKey, KeyStoreError> {
-        Err(KeyStoreError::AccessDenied)
+impl KeyStore for RefusesOne {
+    fn load(&self, id: &KeyId) -> Result<BackupKey, KeyStoreError> {
+        if *id == self.refused {
+            return Err(KeyStoreError::AccessDenied);
+        }
+        self.keys.load(id)
     }
     fn store(&self, key: &BackupKey) -> Result<(), KeyStoreError> {
-        self.0.store(key)
+        self.keys.store(key)
     }
     fn list(&self) -> Result<Vec<KeyId>, KeyStoreError> {
-        self.0.list()
+        self.keys.list()
     }
     fn delete(&self, id: &KeyId) -> Result<(), KeyStoreError> {
-        self.0.delete(id)
+        self.keys.delete(id)
     }
 }
 
@@ -339,7 +345,10 @@ impl KeyStore for LoadRefused {
 async fn a_refused_active_key_is_not_a_missing_one() {
     let keys = Arc::new(FakeKeyStore::new());
     let own = key_in(&keys);
-    let store = Arc::new(LoadRefused(Arc::clone(&keys)));
+    let store = Arc::new(RefusesOne {
+        keys: Arc::clone(&keys),
+        refused: own.id(),
+    });
     let mut saved = active(own.id().as_str());
     saved.insert(SAVED_AT.to_owned(), json!(T0));
     let fx = Fixture::build(saved, Arc::clone(&keys), Arc::clone(&store) as _);
@@ -785,37 +794,12 @@ async fn a_second_try_uses_the_key_that_the_first_one_stored() {
     let db = outdated(&fx).await;
     let copy = PreMigrationCopy::new(fx.svc.clone());
     for _ in 0..2 {
-        copy.pre_migration_snapshot(&db, 1, 2).await.unwrap();
+        copy.snapshot(&db, 1, 2).await.unwrap();
     }
     db.close().await;
     let copies = fx.safety_copies();
     assert_eq!((copies.len(), fx.keys.list().unwrap().len()), (2, 1));
     assert_eq!(key_of(&fx, &copies[0]).await, key_of(&fx, &copies[1]).await);
-}
-
-/// Refuses one key only, as an item of the Keychain can.
-#[derive(Debug)]
-struct RefusesOne {
-    keys: Arc<FakeKeyStore>,
-    refused: KeyId,
-}
-
-impl KeyStore for RefusesOne {
-    fn load(&self, id: &KeyId) -> Result<BackupKey, KeyStoreError> {
-        if *id == self.refused {
-            return Err(KeyStoreError::AccessDenied);
-        }
-        self.keys.load(id)
-    }
-    fn store(&self, key: &BackupKey) -> Result<(), KeyStoreError> {
-        self.keys.store(key)
-    }
-    fn list(&self) -> Result<Vec<KeyId>, KeyStoreError> {
-        self.keys.list()
-    }
-    fn delete(&self, id: &KeyId) -> Result<(), KeyStoreError> {
-        self.keys.delete(id)
-    }
 }
 
 async fn assert_not_migrated(fx: &Fixture) {
@@ -856,17 +840,4 @@ async fn a_refused_key_stops_the_migration_before_the_schema_changes() {
         assert_not_migrated(&fx).await;
         assert_eq!(fx.keys.list(), stored);
     }
-}
-
-#[tokio::test]
-async fn a_copy_that_cannot_be_kept_stops_the_migration() {
-    let fx = Fixture::new();
-    fx.migrated(1).await.close().await;
-    fs::write(fx.dir.snapshots_dir(), "").unwrap();
-    assert_eq!(migrate_with_copy(&fx).await, Err(DbError::SnapshotFailed));
-    assert_eq!(schema_version(&fx.dir.database()).await, 1);
-    assert_eq!(fx.temp_files(), 0);
-    fs::remove_file(fx.dir.snapshots_dir()).unwrap();
-    migrate_with_copy(&fx).await.unwrap();
-    assert_eq!(fx.safety_copies().len(), 1);
 }
