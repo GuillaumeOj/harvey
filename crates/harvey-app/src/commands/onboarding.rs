@@ -1,25 +1,23 @@
 //! `onboarding_state` / `onboarding_complete_step` / `onboarding_dismiss_reminder` (#46): thin adapters over
-//! `harvey_core::onboarding::OnboardingService`, with the cached FileVault status. The rules live there; logs carry
-//! step names and error kinds only.
+//! `harvey_core::onboarding::OnboardingService`, with what this Mac knows outside the database: the cached FileVault
+//! status and where the backup is set up. The rules live there; logs carry step names and error kinds only.
 //!
 //! The commands belong to the main window (`capabilities/main.json`).
 
-use harvey_core::onboarding::{
-    OnboardingPayload, OnboardingService, OnboardingState, OnboardingStep,
-};
-use harvey_core::{CoreError, Ctx};
+use harvey_core::onboarding::{DeviceFacts, OnboardingPayload, OnboardingState, OnboardingStep};
+use harvey_core::{Actor, CoreError};
 use tauri::State;
 
 use crate::error::AppError;
-use crate::filevault::FileVaultCheck;
-use crate::startup::Startup;
+use crate::startup::{AppState, Startup};
 
 /// The onboarding, derived: what the main window shows, the steps and the reminder.
 #[tauri::command]
 #[specta::specta]
 pub async fn onboarding_state(startup: State<'_, Startup>) -> Result<OnboardingState, AppError> {
     let s = startup.services().await?;
-    Ok(state(s.onboarding(), &s.ctx().await?, s.filevault()).await?)
+    let ctx = s.ctx().await?;
+    Ok(s.onboarding().state(&ctx, device_facts(s).await?).await?)
 }
 
 /// Completes or skips `step` with `payload`; returns the new state.
@@ -31,14 +29,10 @@ pub async fn onboarding_complete_step(
     payload: OnboardingPayload,
 ) -> Result<OnboardingState, AppError> {
     let s = startup.services().await?;
-    Ok(complete_step(
-        s.onboarding(),
-        &s.ctx().await?,
-        s.filevault(),
-        step,
-        &payload,
-    )
-    .await?)
+    let ctx = s.ctx().await?;
+    let device = device_facts(s).await?;
+    let service = s.onboarding();
+    Ok(service.complete_step(&ctx, step, &payload, device).await?)
 }
 
 /// Hides the skipped-steps reminder until a step is skipped later; returns the new state.
@@ -48,168 +42,141 @@ pub async fn onboarding_dismiss_reminder(
     startup: State<'_, Startup>,
 ) -> Result<OnboardingState, AppError> {
     let s = startup.services().await?;
-    Ok(dismiss_reminder(s.onboarding(), &s.ctx().await?, s.filevault()).await?)
+    let ctx = s.ctx().await?;
+    let device = device_facts(s).await?;
+    Ok(s.onboarding().dismiss_reminder(&ctx, device).await?)
 }
 
-async fn state(
-    service: &OnboardingService,
-    ctx: &Ctx,
-    filevault: &FileVaultCheck,
-) -> Result<OnboardingState, CoreError> {
-    service.state(ctx, filevault.status().await).await
-}
-
-async fn complete_step(
-    service: &OnboardingService,
-    ctx: &Ctx,
-    filevault: &FileVaultCheck,
-    step: OnboardingStep,
-    payload: &OnboardingPayload,
-) -> Result<OnboardingState, CoreError> {
-    service
-        .complete_step(ctx, step, payload, filevault.status().await)
-        .await
-}
-
-async fn dismiss_reminder(
-    service: &OnboardingService,
-    ctx: &Ctx,
-    filevault: &FileVaultCheck,
-) -> Result<OnboardingState, CoreError> {
-    service
-        .dismiss_reminder(ctx, filevault.status().await)
-        .await
+/// The folder is not looked at: it may not answer.
+async fn device_facts(state: &AppState) -> Result<DeviceFacts, CoreError> {
+    Ok(DeviceFacts {
+        filevault: state.filevault().status().await,
+        backup: state.backup_runner().setup(Actor::app()).await?,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
-    use harvey_core::migrate::{self, NoopHooks};
-    use harvey_core::onboarding::{FileVaultStatus, OnboardingMode, StepState};
+    use harvey_core::backup::FakeKeyStore;
+    use harvey_core::onboarding::{OnboardingMode, StepState};
     use harvey_core::settings::FirmProfilePatch;
-    use harvey_core::{Actor, Db, SystemClock};
-    use harvey_db::{DataDir, DbConfig, LATEST_SCHEMA_VERSION, OpenRole};
     use serde_json::json;
+    use tauri::Manager;
+    use tauri::test::MockRuntime;
     use tempfile::TempDir;
 
     use super::*;
     use crate::error::AppError;
-    use crate::filevault::FakeProbe;
+    use crate::startup::Platform;
+    use crate::startup::testing::{booted_app, fake_platform};
 
     struct Env {
-        _tmp: TempDir,
-        ctx: Ctx,
-        svc: OnboardingService,
-        filevault: FileVaultCheck,
+        app: tauri::App<MockRuntime>,
+        /// Last: the database closes before its directory goes.
+        _root: TempDir,
     }
 
-    async fn env() -> Env {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
-        let db = Db::open(DbConfig::new(
-            dir,
-            OpenRole::App {
-                latest_version: LATEST_SCHEMA_VERSION,
-            },
-        ))
-        .await
-        .unwrap();
-        migrate::run(&db, &NoopHooks).await.unwrap();
-        Env {
-            _tmp: tmp,
-            ctx: Ctx::new(Arc::new(db), Arc::new(SystemClock), Actor::app()),
-            svc: OnboardingService::default(),
-            filevault: FileVaultCheck::new(Arc::new(FakeProbe::new(FileVaultStatus::Inactive))),
+    impl Env {
+        async fn new() -> Self {
+            let root = tempfile::tempdir().unwrap();
+            let platform = Platform {
+                keys: Arc::new(FakeKeyStore::new()),
+                ..fake_platform()
+            };
+            Self {
+                app: booted_app(root.path(), platform, |_| {}).await,
+                _root: root,
+            }
+        }
+
+        fn startup(&self) -> State<'_, Startup> {
+            self.app.state()
+        }
+
+        async fn step(&self, step: OnboardingStep, payload: OnboardingPayload) -> OnboardingState {
+            let done = onboarding_complete_step(self.startup(), step, payload);
+            done.await.unwrap()
+        }
+
+        async fn state(&self) -> OnboardingState {
+            onboarding_state(self.startup()).await.unwrap()
         }
     }
 
     #[tokio::test]
-    async fn the_state_carries_the_filevault_check() {
-        let e = env().await;
-        let s = state(&e.svc, &e.ctx, &e.filevault).await.unwrap();
-        assert_eq!(s.mode, OnboardingMode::FirstRun);
-        assert_eq!(s.filevault, FileVaultStatus::Inactive);
-        let json = serde_json::to_value(&s).unwrap();
-        assert_eq!(json["mode"], json!("first_run"));
+    async fn the_commands_carry_what_this_mac_knows() {
+        let env = Env::new().await;
+        let fresh = env.state().await;
+        assert_eq!(fresh.mode, OnboardingMode::FirstRun);
+        let json = serde_json::to_value(&fresh).unwrap();
         assert_eq!(json["current"], json!("welcome"));
-        assert_eq!(json["filevault"], json!("inactive"));
-        assert_eq!(json["steps"][1]["settings_section"], json!("general"));
-    }
+        assert_eq!(json["steps"][2]["step"], json!("backup"));
+        assert_eq!(json["steps"][2]["settings_section"], json!("backup"));
 
-    #[tokio::test]
-    async fn a_flow_through_the_adapters_ends_with_the_reminder() {
-        let e = env().await;
-        let welcome = complete_step(
-            &e.svc,
-            &e.ctx,
-            &e.filevault,
-            OnboardingStep::Welcome,
-            &OnboardingPayload::Complete,
-        )
-        .await
-        .unwrap();
-        let version = welcome.firm_profile.unwrap().updated_at;
-        let firm = complete_step(
-            &e.svc,
-            &e.ctx,
-            &e.filevault,
-            OnboardingStep::FirmProfile,
-            &OnboardingPayload::FirmProfile {
-                patch: FirmProfilePatch {
-                    name: Some("Cabinet".into()),
-                    ..FirmProfilePatch::default()
-                },
-                expected_updated_at: version,
-            },
-        )
-        .await
-        .unwrap();
-        assert_eq!(firm.steps[1].state, StepState::Completed);
-        let done = complete_step(
-            &e.svc,
-            &e.ctx,
-            &e.filevault,
-            OnboardingStep::Done,
-            &OnboardingPayload::Complete,
-        )
-        .await
-        .unwrap();
-        assert_eq!(done.mode, OnboardingMode::None);
-        assert!(done.reminder.is_empty());
-        // Nothing typed would have been recorded skipped: that one reminds.
-        let dismissed = dismiss_reminder(&e.svc, &e.ctx, &e.filevault)
-            .await
-            .unwrap();
-        assert!(dismissed.reminder.is_empty());
+        // A folder, then the key confirmed: each is read again at the next call.
+        env.step(OnboardingStep::Welcome, OnboardingPayload::Complete)
+            .await;
+        env.step(OnboardingStep::Backup, OnboardingPayload::Skip)
+            .await;
+        let done = env
+            .step(OnboardingStep::Done, OnboardingPayload::Complete)
+            .await;
+        // The profile was passed over; without a folder, backup is not repeated.
+        assert_eq!(done.reminder, [OnboardingStep::FirmProfile]);
+
+        let startup = env.startup();
+        let state = startup.services().await.unwrap();
+        let folder = env._root.path().join("backups");
+        std::fs::create_dir(&folder).unwrap();
+        let chosen = state.backup_runner().choose_folder(Actor::app(), folder);
+        chosen.await.unwrap();
+        assert_eq!(
+            env.state().await.reminder,
+            [OnboardingStep::FirmProfile, OnboardingStep::Backup]
+        );
+        state.backup().ensure_key(Actor::app()).await.unwrap();
+        let confirmed = state.backup().confirm_recovery_key_saved(Actor::app());
+        confirmed.await.unwrap();
+        let saved = env.state().await;
+        assert_eq!(saved.reminder, [OnboardingStep::FirmProfile]);
+        assert!(!saved.steps[2].needs_attention);
+        let again = env
+            .step(OnboardingStep::Backup, OnboardingPayload::Complete)
+            .await;
+        assert_eq!(again.steps[2].state, StepState::Completed);
+
+        let dismissed = onboarding_dismiss_reminder(env.startup()).await;
+        assert!(dismissed.unwrap().reminder.is_empty());
     }
 
     #[tokio::test]
     async fn errors_reach_the_ui_as_the_same_kind() {
-        let e = env().await;
-        let err = complete_step(
-            &e.svc,
-            &e.ctx,
-            &e.filevault,
-            OnboardingStep::Backup,
-            &OnboardingPayload::Skip,
-        )
-        .await
-        .unwrap_err();
+        let env = Env::new().await;
+        let payload = OnboardingPayload::Skip;
+        let refused =
+            onboarding_complete_step(env.startup(), OnboardingStep::Calendar, payload).await;
         assert_eq!(
-            serde_json::to_value(AppError::from(err)).unwrap(),
-            serde_json::to_value(AppError::from(CoreError::Validation {
-                field: "step",
-                key: "onboarding.step_unavailable",
-            }))
-            .unwrap()
+            refused,
+            Err(AppError::validation("step", "onboarding.step_unavailable"))
         );
-        let mcp = e.ctx.with_actor(Actor::mcp());
+        let patch = FirmProfilePatch::default();
+        let welcome = onboarding_complete_step(
+            env.startup(),
+            OnboardingStep::Welcome,
+            OnboardingPayload::FirmProfile {
+                patch,
+                expected_updated_at: env.state().await.firm_profile.unwrap().updated_at,
+            },
+        )
+        .await;
         assert_eq!(
-            dismiss_reminder(&e.svc, &mcp, &e.filevault).await,
-            Err(CoreError::PermissionDenied {
-                resource: "settings"
-            })
+            welcome,
+            Err(AppError::validation(
+                "payload",
+                "onboarding.payload_mismatch"
+            ))
         );
     }
 

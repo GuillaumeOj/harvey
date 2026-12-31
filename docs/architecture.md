@@ -600,6 +600,17 @@ thin adapters over `RestoreService`: `backup_restore_pick_file`, `backup_restore
 With `fake-platform` or off macOS, `HARVEY_FAKE_RESTORE_FILE` is the file that the panel answers (unset: cancelled), and every
 file counts as local.
 
+### Onboarding and dashboard backup facts
+
+Where the backup is set up is kept on the device, so neither the onboarding (#46) nor the dashboard (#45) can read it from
+the database (#66):
+
+- **Onboarding**: the app passes `DeviceFacts` (FileVault, and `BackupRunner::setup`: a folder is chosen, the key is
+  confirmed) to every `OnboardingService` call. The `backup` step is done with both; the reminder lists it only once a folder
+  is chosen (`StepDef::remind_when`), since the banner covers the rest.
+- **Dashboard**: `dashboard_get` passes `BackupRunner::dashboard_section` to `DashboardService::get`, which isolates its
+  failure like a query's. It reads the log and the settings, never the folder, which may take seconds.
+
 ### Change detection
 
 `src/change_feed.rs` (no Tauri) polls `change_log` every second (`PERIOD`) on its own read-only pool of one

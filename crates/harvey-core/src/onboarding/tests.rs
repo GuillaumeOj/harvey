@@ -16,22 +16,36 @@ use crate::settings::{
 use crate::{Actor, CoreError, Ctx, Db, FakeClock, UtcInstant};
 
 const T0: UtcInstant = UtcInstant::from_millisecond_unchecked(1_780_000_000_000);
-const FV: FileVaultStatus = FileVaultStatus::Active;
+/// A folder is chosen, the key is not confirmed yet.
+const FV: DeviceFacts = device(true, false);
+
+const fn device(folder_set: bool, key_saved: bool) -> DeviceFacts {
+    DeviceFacts {
+        filevault: FileVaultStatus::Active,
+        backup: BackupSetup {
+            folder_set,
+            key_saved,
+        },
+    }
+}
 
 use OnboardingStep::{Backup, Calendar, Done, FirmProfile as Firm, Numbering, Welcome};
 
-/// The production table with `backup` available: a step "added by a later build".
-static LATER: &[StepDef] = &[
+/// The production table as it was before `backup` shipped.
+static BEFORE: &[StepDef] = &[
     STEPS[0],
     STEPS[1],
     StepDef {
-        available: true,
+        available: false,
         ..STEPS[2]
     },
     STEPS[3],
     STEPS[4],
     STEPS[5],
 ];
+
+/// The « later build » of these tests: the one that offers `backup`.
+static LATER: &[StepDef] = STEPS;
 
 struct Env {
     _tmp: TempDir,
@@ -42,9 +56,10 @@ struct Env {
 }
 
 async fn env() -> Env {
-    env_with(STEPS).await
+    env_with(BEFORE).await
 }
 
+/// Without the `backup` step unless `steps` has it.
 async fn env_with(steps: &'static [StepDef]) -> Env {
     let tmp = tempfile::tempdir().unwrap();
     let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
@@ -150,7 +165,7 @@ fn the_registry_lists_every_step_once_in_fr_150_order() {
         .filter(|d| d.available)
         .map(|d| d.step)
         .collect();
-    assert_eq!(available, [Welcome, Firm, Done]);
+    assert_eq!(available, [Welcome, Firm, Backup, Done]);
     let sections: Vec<_> = STEPS.iter().map(|d| d.settings_section).collect();
     assert_eq!(
         sections,
@@ -176,15 +191,16 @@ fn step_names_round_trip_and_match_serde() {
 }
 
 #[test]
-fn only_the_firm_step_has_a_satisfied_check() {
+fn the_firm_and_backup_steps_have_a_satisfied_check() {
     assert!(
         STEPS
             .iter()
-            .all(|d| (d.step == Firm) == d.satisfied.is_some())
+            .all(|d| matches!(d.step, Firm | Backup) == d.satisfied.is_some())
     );
-    // An empty snapshot (no profile loaded) never satisfies it; a name does (end to end in
-    // `a_name_set_in_settings_satisfies_the_skipped_step`, blank names in the firm rules).
-    assert!(!STEPS[1].satisfied.is_some_and(|f| f(&Snapshot::default())));
+    // An empty snapshot (no profile, no folder) satisfies neither.
+    for def in [STEPS[1], STEPS[2]] {
+        assert!(!def.satisfied.is_some_and(|f| f(&Snapshot::default())));
+    }
 }
 
 #[test]
@@ -224,7 +240,7 @@ async fn a_fresh_install_starts_the_first_run_at_welcome() {
     assert_eq!(s.steps[1].settings_section, Some(SettingsSection::General));
     assert!(s.steps.iter().all(|i| !i.needs_attention));
     assert!(s.reminder.is_empty());
-    assert_eq!(s.filevault, FV);
+    assert_eq!(s.filevault, FileVaultStatus::Active);
     assert_eq!(s.firm_profile.unwrap().name, None);
     // Unavailable steps are never sent.
     assert!(
@@ -239,7 +255,13 @@ async fn the_filevault_status_is_passed_through() {
     let e = env().await;
     let s = e
         .svc
-        .state(&e.ctx(), FileVaultStatus::Inactive)
+        .state(
+            &e.ctx(),
+            DeviceFacts {
+                filevault: FileVaultStatus::Inactive,
+                ..FV
+            },
+        )
         .await
         .unwrap();
     assert_eq!(s.filevault, FileVaultStatus::Inactive);
@@ -253,7 +275,7 @@ async fn the_firm_profile_is_absent_when_its_step_is_not_available() {
             available: false,
             ..STEPS[1]
         },
-        STEPS[2],
+        BEFORE[2],
         STEPS[3],
         STEPS[4],
         STEPS[5],
@@ -655,7 +677,7 @@ async fn dismissing_hides_the_reminder_until_a_later_skip() {
     e.step(Firm, OnboardingPayload::Skip).await;
     e.clock.set(at(10));
     let s = e.step(Done, OnboardingPayload::Complete).await;
-    // `backup` was pending: done skipped it, and it has no `satisfied` check.
+    // `backup` was pending: done skipped it, and its key is not confirmed.
     assert_eq!(s.reminder, [Firm, Backup]);
     e.clock.set(at(20));
     let s = e.svc.dismiss_reminder(&e.ctx(), FV).await.unwrap();
@@ -733,8 +755,9 @@ async fn a_step_added_later_shows_in_order_and_takes_skip() {
     assert_eq!(s.current, Backup);
     let s = e.step(Backup, OnboardingPayload::Skip).await;
     assert_eq!(s.current, Done);
+    let version = e.firm_version().await;
     assert_eq!(
-        e.try_step(Backup, OnboardingPayload::Complete).await,
+        e.try_step(Backup, firm(named("X"), version)).await,
         Err(CoreError::Validation {
             field: "payload",
             key: "onboarding.payload_mismatch"
@@ -767,6 +790,47 @@ async fn a_step_added_after_completion_asks_once_for_the_new_steps() {
     );
 }
 
+// --- the backup step (#66) -------------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn the_backup_step_is_complete_only_with_a_folder_and_a_confirmed_key() {
+    for (folder_set, key_saved, want) in [
+        (false, false, StepState::Skipped),
+        (true, false, StepState::Skipped),
+        (false, true, StepState::Skipped),
+        (true, true, StepState::Completed),
+    ] {
+        let e = env_with(STEPS).await;
+        let facts = device(folder_set, key_saved);
+        let done = e
+            .svc
+            .complete_step(&e.ctx(), Backup, &OnboardingPayload::Complete, facts)
+            .await
+            .unwrap();
+        assert_eq!(done.steps[2].state, want, "{folder_set} {key_saved}");
+        assert_eq!(done.steps[2].needs_attention, want == StepState::Skipped);
+    }
+}
+
+#[tokio::test]
+async fn the_reminder_lists_backup_only_with_a_folder_and_an_unconfirmed_key() {
+    let e = env_with(STEPS).await;
+    let version = e.firm_version().await;
+    e.step(Firm, firm(named("Cabinet"), version)).await;
+    e.step(Backup, OnboardingPayload::Skip).await;
+    e.step(Done, OnboardingPayload::Complete).await;
+    let read = async |facts| e.svc.state(&e.ctx(), facts).await.unwrap();
+    // No folder: the banner says it, the reminder does not.
+    let without = read(device(false, false)).await;
+    assert!(without.steps[2].needs_attention);
+    assert!(without.reminder.is_empty());
+    assert_eq!(read(device(true, false)).await.reminder, [Backup]);
+    // Confirmed in Réglages afterwards.
+    let saved = read(device(true, true)).await;
+    assert!(!saved.steps[2].needs_attention);
+    assert!(saved.reminder.is_empty());
+}
+
 // --- persistence and restore ----------------------------------------------------------------------------------------
 
 #[tokio::test]
@@ -784,7 +848,10 @@ async fn the_state_survives_a_new_service_and_a_new_connection() {
         .unwrap(),
     );
     let ctx = Ctx::new(db, e.clock.clone(), Actor::app());
-    let s = OnboardingService::default().state(&ctx, FV).await.unwrap();
+    let s = OnboardingService::new(BEFORE)
+        .state(&ctx, FV)
+        .await
+        .unwrap();
     assert_eq!(s.current, Firm);
     assert_eq!(s.mode, OnboardingMode::FirstRun);
 }

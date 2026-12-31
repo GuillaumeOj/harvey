@@ -29,9 +29,11 @@ use super::restore::{BackupLocator, RestoreFuture};
 use super::scheduler::{BackupHistory, BackupScheduler};
 use super::service::{BackupService, RESOURCE, blocking, task_failed};
 use super::types::{
-    BackupAttempt, BackupFile, BackupFolderInfo, BackupFolderLocation, BackupFolderState,
-    BackupOutcome, BackupStatus, LiveDbIntegrity,
+    BackupAlert, BackupAttempt, BackupFile, BackupFolderInfo, BackupFolderLocation,
+    BackupFolderState, BackupOutcome, BackupStatus, LiveDbIntegrity,
 };
+use crate::dashboard::{BackupSection, DashboardBackupAlert};
+use crate::onboarding::BackupSetup;
 use crate::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BackupFolder};
 use crate::{Actor, CoreError, Ctx, UtcInstant};
 
@@ -368,42 +370,76 @@ impl BackupRunner {
         // Read after the folder, which may take seconds.
         let now = inner.service.now();
         let in_progress = folder.is_some() && inner.attempt.available_permits() == 0;
-        let log = inner.log();
-        let entries = log.entries();
-        let history = history(entries);
-        let next_scheduled_at = folder
-            .is_some()
-            .then(|| inner.scheduler().next_scheduled_at(now, interval, history));
-        let last_attempt = entries.iter().rev().find_map(|entry| {
-            Some(BackupAttempt {
-                at: entry.ended_at(),
-                outcome: entry.outcome?.into(),
-            })
+        let logged = inner.logged(now, generation);
+        let next_scheduled_at = folder.is_some().then(|| {
+            inner
+                .scheduler()
+                .next_scheduled_at(now, interval, logged.history)
         });
-        let live_db_integrity = live_db_integrity(entries, generation);
-        let covered_at = covered_at(entries, now);
-        let facts = AlertFacts {
-            integrity: live_db_integrity,
-            folder: folder_state,
-            covered_at,
-            last_attempt_failed: last_attempt
-                .is_some_and(|last| matches!(last.outcome, BackupOutcome::Failed { .. })),
-            awake_since: inner.awake().since(now),
-        };
+        let alert = alert(&logged.facts(folder_state, inner.awake().since(now)), now);
         Ok(BackupStatus {
             folder_configured: folder.is_some(),
             folder_state,
             folder: info,
             in_progress,
-            last_success_at: history.last_success_at,
-            last_attempt,
+            last_success_at: logged.history.last_success_at,
+            last_attempt: logged.last_attempt,
             next_scheduled_at,
             encrypted: true,
-            live_db_integrity,
+            live_db_integrity: logged.integrity,
             recovery_key_saved_at,
-            covered_at,
-            alert: alert(&facts, now),
+            covered_at: logged.covered_at,
+            alert,
             icloud_available,
+        })
+    }
+
+    /// What the backups have to set up, for the onboarding. Neither the folder nor the key store is looked at.
+    ///
+    /// # Errors
+    ///
+    /// `Storage` when the settings cannot be read.
+    pub async fn setup(&self, actor: Actor) -> Result<BackupSetup, CoreError> {
+        actor.require_app(RESOURCE)?;
+        let key_saved = self.0.service.recovery_key_saved_at(actor).await?.is_some();
+        Ok(BackupSetup {
+            folder_set: self.0.folder().await?.is_some(),
+            key_saved,
+        })
+    }
+
+    /// The backup section of the dashboard: [`status`](Self::status) from the log and the settings alone. The folder is not
+    /// looked at, so it never is `folder_unreachable`.
+    ///
+    /// # Errors
+    ///
+    /// As [`status`](Self::status).
+    pub async fn dashboard_section(&self, ctx: &Ctx) -> Result<BackupSection, CoreError> {
+        ctx.actor().require_app(RESOURCE)?;
+        let inner = &self.0;
+        let setup = self.setup(ctx.actor()).await?;
+        let (_, generation) = maintenance(ctx).await?;
+        let now = inner.service.now();
+        let logged = inner.logged(now, generation);
+        let folder_state = if setup.folder_set {
+            BackupFolderState::Ok
+        } else {
+            BackupFolderState::NotSet
+        };
+        let facts = logged.facts(folder_state, inner.awake().since(now));
+        let alert = alert(&facts, now).and_then(|alert| match alert {
+            BackupAlert::IntegrityFailed => Some(DashboardBackupAlert::IntegrityFailed),
+            BackupAlert::FolderNotSet => Some(DashboardBackupAlert::FolderNotSet),
+            BackupAlert::Stale => Some(DashboardBackupAlert::Stale),
+            // Not looked at.
+            BackupAlert::FolderUnreachable => None,
+        });
+        Ok(BackupSection {
+            alert,
+            last_success_at: logged.history.last_success_at,
+            last_attempt_failed: facts.last_attempt_failed,
+            recovery_key_saved: setup.key_saved,
+            encrypted: true,
         })
     }
 
@@ -780,6 +816,23 @@ impl Inner {
         })
     }
 
+    fn logged(&self, now: UtcInstant, generation: i64) -> Logged {
+        let log = self.log();
+        let entries = log.entries();
+        let last_attempt = entries.iter().rev().find_map(|entry| {
+            Some(BackupAttempt {
+                at: entry.ended_at(),
+                outcome: entry.outcome?.into(),
+            })
+        });
+        Logged {
+            history: history(entries),
+            last_attempt,
+            integrity: live_db_integrity(entries, generation),
+            covered_at: covered_at(entries, now),
+        }
+    }
+
     async fn folder(&self) -> Result<Option<BackupFolder>, CoreError> {
         self.service
             .settings()
@@ -887,6 +940,28 @@ fn usable_generation(state: MaintenanceState) -> Result<Option<i64>, BackupFailu
         Err(e) => {
             tracing::warn!(error = %e, "backup: database generation unknown");
             Ok(None)
+        }
+    }
+}
+
+/// What the backup log says.
+struct Logged {
+    history: BackupHistory,
+    last_attempt: Option<BackupAttempt>,
+    integrity: LiveDbIntegrity,
+    covered_at: Option<UtcInstant>,
+}
+
+impl Logged {
+    fn facts(&self, folder: BackupFolderState, awake_since: UtcInstant) -> AlertFacts {
+        AlertFacts {
+            integrity: self.integrity,
+            folder,
+            covered_at: self.covered_at,
+            last_attempt_failed: self
+                .last_attempt
+                .is_some_and(|last| matches!(last.outcome, BackupOutcome::Failed { .. })),
+            awake_since,
         }
     }
 }

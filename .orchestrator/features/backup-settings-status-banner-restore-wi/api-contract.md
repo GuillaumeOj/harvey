@@ -114,17 +114,17 @@ deleted. A commit goes on. A prepare that ends with the window already closed is
 
 ```ts
 type BackupSection = {
-  alert: Exclude<BackupAlert, "folder_unreachable"> | null; // the folder is not looked at: it may take seconds
+  alert: DashboardBackupAlert | null; // BackupAlert without "folder_unreachable": the folder is not looked at
   last_success_at: string | null;
   last_attempt_failed: boolean;
   recovery_key_saved: boolean;
-  encrypted: true;
+  encrypted: boolean; // always true
 };
 DashboardCards.backup: BackupSection | null; // always present in the app
 ```
 
 - `harvey-core` builds without its `backup` feature in the MCP server: the type lives in `dashboard`, and the app gives the
-  facts to `DashboardService`.
+  facts to `DashboardService`. A failure to gather them lists `backup` in `Dashboard.failed`.
 - The chip shows this section, and `folder_unreachable` when the shared `backup_status` query says so.
 
 ## UI side

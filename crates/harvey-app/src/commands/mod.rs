@@ -447,6 +447,8 @@ mod tests {
             "dashboardGet: ",
             "export type Dashboard = ",
             "export type DashboardCards = ",
+            "export type BackupSection = ",
+            "export type DashboardBackupAlert = ",
             "export type DashboardSection = ",
             "export type Welcome = ",
         ] {
