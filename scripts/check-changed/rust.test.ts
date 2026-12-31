@@ -84,12 +84,12 @@ const ROOT = tree({
 
 const CLIPPY = (name: string) => `cargo clippy -p ${name} --all-targets --all-features --locked -- -D warnings`;
 const LIB = (name: string, ...filters: string[]) =>
-  `cargo test -p ${name} --lib --features fake-platform --locked -- ${filters.join(" ")}`;
+  `cargo test -p ${name} --no-fail-fast --lib --features fake-platform --locked -- ${filters.join(" ")}`;
 const TESTS = (name: string, ...targets: string[]) =>
-  `cargo test -p ${name} ${targets.map((target) => `--test ${target}`).join(" ")} --features fake-platform --locked`;
+  `cargo test -p ${name} --no-fail-fast ${targets.map((target) => `--test ${target}`).join(" ")} --features fake-platform --locked`;
 const EXPORT_BINDINGS = `bun scripts/check-changed/unchanged.ts ui/src/bindings.ts -- ${LIB("harvey-app", "export_bindings")}`;
 const WINDOW_GUARD = TESTS("harvey-app", "window_guard");
-const CONCURRENCY = "cargo test -p harvey-core --test concurrency --features harness --locked";
+const CONCURRENCY = "cargo test -p harvey-core --no-fail-fast --test concurrency --features harness --locked";
 
 function plan(changed: ChangedFile[]) {
   const { steps, leftToCi } = selectRust(ROOT, changed);
@@ -155,10 +155,41 @@ describe("sources", () => {
     expect(commands).toContain(LIB("harvey-app", "commands::restore::tests::"));
   });
 
+  test("macOS-only code, which fake-platform leaves out: no unit test that would match nothing, and left to CI", () => {
+    const gate = '#[cfg(all(target_os = "macos", not(feature = "fake-platform")))]\n';
+    const root = tree({
+      "crates/mac/Cargo.toml": manifest("mac"),
+      "crates/mac/src/lib.rs": "mod disk;\nmod open;\n",
+      "crates/mac/src/disk/mod.rs": `${gate}mod macos;\nmod name;\n`,
+      "crates/mac/src/disk/macos.rs": "mod inner;\n",
+      "crates/mac/src/disk/macos/inner.rs": TEST,
+      "crates/mac/src/disk/name.rs": TEST,
+      "crates/mac/src/open.rs": `${gate}mod real {\n    #[test]\n    fn opens() {}\n}\n`,
+    });
+    const select = (path: string) => {
+      const { steps, leftToCi } = selectRust(root, modified(path));
+      return { commands: steps.map((step) => step.cmd.join(" ")), leftToCi };
+    };
+    const macosOnly = (path: string) => `${path}: its macOS-only code (not built with fake-platform)`;
+
+    for (const path of ["crates/mac/src/disk/macos.rs", "crates/mac/src/disk/macos/inner.rs"]) {
+      expect(select(path)).toEqual({ commands: [CLIPPY("mac")], leftToCi: [macosOnly(path)] });
+    }
+    const open = "crates/mac/src/open.rs";
+    expect(select(open)).toEqual({
+      commands: [CLIPPY("mac")],
+      leftToCi: [macosOnly(open), `${open}: no test found`],
+    });
+    expect(select("crates/mac/src/disk/name.rs")).toEqual({
+      commands: [CLIPPY("mac"), LIB("mac", "disk::name::")],
+      leftToCi: [],
+    });
+  });
+
   test("a binary: its own tests with its required features, and the targets that run it", () => {
     expect(plan(modified("crates/harvey-db/src/bin/dev.rs")).commands).toEqual([
       CLIPPY("harvey-db"),
-      "cargo test -p harvey-db --bin dev --features fake-platform,migrate --locked",
+      "cargo test -p harvey-db --no-fail-fast --bin dev --features fake-platform,migrate --locked",
       TESTS("harvey-db", "dev_tool"),
     ]);
   });
@@ -166,7 +197,7 @@ describe("sources", () => {
   test("a crate without a library never gets --lib, nor a feature it lacks", () => {
     expect(plan(modified("crates/harvey-bench/src/report.rs")).commands).toEqual([
       CLIPPY("harvey-bench"),
-      "cargo test -p harvey-bench --bin harvey-bench --locked -- report::",
+      "cargo test -p harvey-bench --no-fail-fast --bin harvey-bench --locked -- report::",
     ]);
   });
 

@@ -8,8 +8,17 @@ export class UsageError extends Error {}
 
 const TEAM_BRANCH = /^orch\/([^/]+)\/([^/]+)$/;
 
+/**
+ * The environment without git's own pointers to a repository. In a linked worktree, `git rebase -x`, aliases and hooks
+ * export GIT_DIR, which wins over the folder a git command runs in.
+ */
+export function gitEnv(): Record<string, string | undefined> {
+  const { GIT_DIR: _dir, GIT_WORK_TREE: _tree, GIT_INDEX_FILE: _index, GIT_COMMON_DIR: _common, ...env } = process.env;
+  return env;
+}
+
 function git(root: string, args: string[]): { ok: boolean; stdout: string; stderr: string } {
-  const proc = Bun.spawnSync(["git", ...args], { cwd: root });
+  const proc = Bun.spawnSync(["git", ...args], { cwd: root, env: gitEnv() });
   return { ok: proc.exitCode === 0, stdout: proc.stdout.toString(), stderr: proc.stderr.toString().trim() };
 }
 

@@ -3,6 +3,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { gitEnv } from "./git.ts";
 import type { ChangedFile } from "./types.ts";
 
 const roots: string[] = [];
@@ -29,7 +30,9 @@ export function cleanUp() {
 
 export function git(root: string, ...args: string[]): string {
   const config = ["user.name=Test", "user.email=test@example.com", "commit.gpgsign=false", "core.hooksPath=/dev/null"];
-  const proc = Bun.spawnSync(["git", ...config.flatMap((entry) => ["-c", entry]), ...args], { cwd: root });
+  const cmd = ["git", ...config.flatMap((entry) => ["-c", entry]), ...args];
+  // Without gitEnv, these commits could land in the repository the tests run from.
+  const proc = Bun.spawnSync(cmd, { cwd: root, env: gitEnv() });
   if (proc.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${proc.stderr.toString()}`);
   return proc.stdout.toString().trim();
 }

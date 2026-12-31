@@ -61,6 +61,16 @@ describe("command line", () => {
     expect(out).toBe("markdownlint (1 file)\n  bunx markdownlint-cli2 --no-globs docs/a.md");
   });
 
+  test("`bun run check` starts at the root: file arguments still follow the folder it was typed in", () => {
+    // An outer `bun run` would pass its own folder on.
+    const { npm_config_local_prefix: _, ...env } = process.env;
+    const { stdout } = Bun.spawnSync([process.execPath, "run", "check", "--dry-run", "types.ts"], {
+      cwd: resolve(import.meta.dir, "check-changed"),
+      env,
+    });
+    expect(stdout.toString()).toContain(" scripts/check-changed/types.ts\n");
+  });
+
   test("a file argument that is gone from the disk is a deleted file", () => {
     const root = repository({ "a.md": "", "Cargo.toml": "" });
     git(root, "rm", "-q", "--cached", "a.md", "Cargo.toml");

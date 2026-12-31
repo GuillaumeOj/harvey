@@ -94,7 +94,18 @@ export function main(args: string[], root: string, cwd: string, log: Log, logErr
   }
 }
 
+/**
+ * Where the command was typed: `bun run` starts a script at the root and keeps the first folder in the environment. A
+ * script started from another folder did not come from there: that environment is an outer `bun run`'s.
+ */
+export function callerDir(root: string, cwd: string, env: Record<string, string | undefined>): string {
+  const ours =
+    cwd === root && env.npm_lifecycle_event === "check" && env.npm_package_json === resolve(root, "package.json");
+  return (ours && env.npm_config_local_prefix) || cwd;
+}
+
 if (import.meta.main) {
   const root = resolve(import.meta.dir, "..");
-  process.exitCode = main(process.argv.slice(2), root, process.cwd(), console.log, console.error);
+  const cwd = callerDir(root, process.cwd(), process.env);
+  process.exitCode = main(process.argv.slice(2), root, cwd, console.log, console.error);
 }

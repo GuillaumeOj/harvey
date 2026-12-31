@@ -16,6 +16,10 @@ const MIGRATION = /^crates\/harvey-db\/migrations\/\d+_(\w+)\.sql$/;
 const BUILD_FILES = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml"];
 
 const HAS_TEST = /#\[(?:\w+::)*test\b|\bproptest!/;
+/** Real macOS code. Every command here turns `fake-platform` on, which leaves it out: only CI's macOS job builds it. */
+const MACOS_ONLY = String.raw`#\[cfg\(all\(target_os = "macos", not\(feature = "fake-platform"\)\)\)\]`;
+const MACOS_ONLY_FILE = new RegExp(String.raw`${MACOS_ONLY}\s*(?:pub(?:\([^)]*\))? )?mod (\w+);`, "g");
+const MACOS_ONLY_BLOCK = new RegExp(String.raw`${MACOS_ONLY}\s*(?:pub(?:\([^)]*\))? )?mod \w+ \{[\s\S]*?\n\}`, "g");
 const DEPENDENCY_TABLES = ["dependencies", "dev-dependencies", "build-dependencies"];
 
 /** An integration test target or a binary. */
@@ -36,6 +40,8 @@ interface Crate {
   bins: Target[];
   /** Source file -> module path (`contacts::client`). No entry for lib.rs and for the roots of binaries. */
   modules: Map<string, string>;
+  /** Source files that `fake-platform` leaves out. */
+  macosOnly: Set<string>;
   features: string[];
   dependencies: Set<string>;
 }
@@ -103,6 +109,17 @@ function modulePaths(crateDir: string, files: string[], roots: Set<string>, read
   return modules;
 }
 
+/** The files of the modules declared with `MACOS_ONLY`, and of the modules inside them. */
+function macosOnlyFiles(sources: string[], modules: Map<string, string>, read: Read): Set<string> {
+  const gated: string[] = [];
+  for (const path of sources) {
+    const parent = modules.get(path);
+    for (const [, name] of read(path).matchAll(MACOS_ONLY_FILE)) gated.push(parent ? `${parent}::${name}` : `${name}`);
+  }
+  const files = [...modules].filter(([, module]) => gated.some((name) => `${module}::`.startsWith(`${name}::`)));
+  return new Set(files.map(([path]) => path));
+}
+
 function loadCrate(root: string, dir: string, read: Read): Crate {
   const manifest = Bun.TOML.parse(read(join(dir, "Cargo.toml"))) as Table;
   const name = String(table(manifest.package).name);
@@ -118,13 +135,15 @@ function loadCrate(root: string, dir: string, read: Read): Crate {
   for (const owner of [manifest, ...Object.values(table(manifest.target)).map(table)]) {
     for (const key of DEPENDENCY_TABLES) for (const dep of Object.keys(table(owner[key]))) dependencies.add(dep);
   }
+  const modules = modulePaths(dir, sources, new Set([libPath, ...bins.map((bin) => bin.path)]), read);
   return {
     name,
     dir,
     lib: sources.includes(libPath) ? String(table(manifest.lib).name ?? name.replaceAll("-", "_")) : undefined,
     tests: targets(dir, "tests", rustFiles(root, join(dir, "tests")), manifest.test),
     bins: bins.sort(byName),
-    modules: modulePaths(dir, sources, new Set([libPath, ...bins.map((bin) => bin.path)]), read),
+    modules,
+    macosOnly: macosOnlyFiles(sources, modules, read),
     features: Object.keys(table(manifest.features)),
     dependencies,
   };
@@ -181,13 +200,18 @@ function topLevelNames(source: string, lib: string): Set<string> {
   return names;
 }
 
+/** True when the source file `path` has a unit test that `fake-platform` builds. */
+function hasUnitTest(crate: Crate, path: string, read: Read): boolean {
+  return !crate.macosOnly.has(path) && HAS_TEST.test(read(path).replaceAll(MACOS_ONLY_BLOCK, ""));
+}
+
 /** Unit tests of the module `path`: its own (or its children's), else the `tests` file of the nearest parent. */
 function unitFilter(crate: Crate, path: string, read: Read): string | undefined {
   const module = crate.modules.get(path);
   if (module === undefined) return undefined;
   const files = [...crate.modules];
   const hasTests = (name: string) =>
-    files.some(([file, other]) => (other === name || other.startsWith(`${name}::`)) && HAS_TEST.test(read(file)));
+    files.some(([file, other]) => (other === name || other.startsWith(`${name}::`)) && hasUnitTest(crate, file, read));
 
   if (hasTests(module)) return module;
   const parents = module.split("::");
@@ -270,7 +294,8 @@ function readersOf(readers: Map<string, Set<[Crate, string]>>, path: string): [C
 /** `cargo test` on some targets of one crate. */
 function cargoTest(crate: Crate, selected: string[], features: string[], filters: string[] = []): string[] {
   return [
-    ...["cargo", "test", "-p", crate.name, ...selected],
+    // Without --no-fail-fast, cargo skips the targets that come after the first one that fails.
+    ...["cargo", "test", "-p", crate.name, "--no-fail-fast", ...selected],
     ...(features.length > 0 ? ["--features", features.join(",")] : []),
     "--locked",
     ...(filters.length > 0 ? ["--", ...filters] : []),
@@ -369,6 +394,8 @@ export function selectRust(root: string, changed: ChangedFile[]): Selection {
       if (own) plan.bins.add(bin);
       return own || runners.length > 0;
     }
+    // Listed as left to CI by addRustFile.
+    if (crate.macosOnly.has(path)) return true;
     const module = crate.modules.get(path);
     if (module === undefined) return false;
     const unit = unitFilter(crate, path, read);
@@ -385,6 +412,10 @@ export function selectRust(root: string, changed: ChangedFile[]): Selection {
     if (inSrc || path === `${crate.dir}/build.rs`) touched.add(crate.name);
     if (inSrc && crate.name === APP) addTests(APP, (name) => name === "window_guard");
     if (inSrc && (path.startsWith(`crates/${APP}/src/commands/`) || /specta/.test(read(path)))) bindings = true;
+
+    if (inSrc && (crate.macosOnly.has(path) || new RegExp(MACOS_ONLY).test(read(path)))) {
+      leftToCi.add(`${path}: its macOS-only code (not built with fake-platform)`);
+    }
 
     if (inTests) {
       const owners = owningTests(crate, path, read);
@@ -406,7 +437,7 @@ export function selectRust(root: string, changed: ChangedFile[]): Selection {
           plan.tests.add(test);
           found = true;
         }
-      } else if (HAS_TEST.test(read(file))) {
+      } else if (hasUnitTest(owner, file, read)) {
         plan.units.add(owner.modules.get(file) as string);
         found = true;
       }

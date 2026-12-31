@@ -103,6 +103,20 @@ describe("changed files", () => {
   });
 });
 
+test("an inherited GIT_DIR (git rebase -x in a worktree) is ignored, by the fixtures too", () => {
+  const outer = repository({ outer: "1" });
+  const head = git(outer, "rev-parse", "HEAD");
+  process.env.GIT_DIR = join(outer, ".git");
+  try {
+    const root = repository({ inner: "1" });
+    write(root, { inner: "2" });
+    expect(changedFiles(root, "main")).toEqual([{ path: "inner", status: "modified" }]);
+  } finally {
+    delete process.env.GIT_DIR;
+  }
+  expect(git(outer, "rev-parse", "HEAD")).toBe(head);
+});
+
 test("isInHead", () => {
   const root = repository({ "dir/a": "1" });
   expect([isInHead(root, "dir/a"), isInHead(root, "dir/b")]).toEqual([true, false]);
