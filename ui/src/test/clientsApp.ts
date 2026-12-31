@@ -1,0 +1,56 @@
+// The whole app on the pages of clients and prospects, over `FakeContacts` and `FakeClients` answering together.
+import { mockIPC } from "@tauri-apps/api/mocks";
+import type { RefList, RefValue_Serialize } from "@/bindings";
+import { registerClientModals } from "@/features/clients/create/register";
+import { FakeClients, STATUSES, status } from "./clients";
+import { FakeContacts, role } from "./contacts";
+import { setUpContactsApp } from "./contactsApp";
+
+export const refValue = (
+  list: RefList,
+  id: string,
+  label: string,
+  position: number,
+  fields: Partial<RefValue_Serialize> = {},
+): RefValue_Serialize => role(id, label, { list, position, ...fields });
+
+export class FakeApp {
+  contacts = new FakeContacts();
+  clients = new FakeClients();
+
+  constructor() {
+    this.contacts.refs = {
+      prospect_status: STATUSES,
+      client_status: [
+        status("active", null, 0, { list: "client_status", label: "Actif" }),
+        status("dormant", null, 1, { list: "client_status", label: "Dormant" }),
+      ],
+      practice_area: [
+        refValue("practice_area", "family", "Famille", 0),
+        refValue("practice_area", "business", "Affaires", 1),
+        refValue("practice_area", "tax", "Fiscal", 2, { active: false, in_use: true }),
+        refValue("practice_area", "sport", "Sport", 3, { active: false }),
+      ],
+      prospect_source: [
+        refValue("prospect_source", "website", "Site web", 0),
+        refValue("prospect_source", "network", "Réseau", 1),
+      ],
+    };
+    // Last: it takes the place of the two mocks above.
+    mockIPC(
+      (cmd, args) =>
+        (/^(client|prospect)_/.test(cmd) ? this.clients : this.contacts).handle(cmd, (args ?? {}) as never),
+      { shouldMockEvents: true },
+    );
+  }
+}
+
+/** Registers the quick-create modals of contacts and clients; returns the teardown of the test. */
+export function setUpClientsApp(): () => Promise<void> {
+  const tearDown = setUpContactsApp();
+  const unregister = registerClientModals();
+  return () => {
+    unregister();
+    return tearDown();
+  };
+}

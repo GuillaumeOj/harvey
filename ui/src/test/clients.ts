@@ -85,6 +85,8 @@ type Before = (args: Args) => unknown;
 
 export class FakeClients {
   records = new Map<string, Client>();
+  /** What the list row of a record has beyond it: its `list_name`, its `last_activity`. */
+  rows = new Map<string, Partial<ClientRow_Serialize>>();
   calls: { cmd: string; args: Args }[] = [];
   private queued = new Map<string, Before[]>();
   private version = 0;
@@ -135,7 +137,7 @@ export class FakeClients {
     return structuredClone(next);
   }
 
-  private async handle(cmd: string, args: Args): Promise<unknown> {
+  async handle(cmd: string, args: Args): Promise<unknown> {
     this.calls.push({ cmd, args });
     const hook = this.queued.get(cmd)?.shift();
     if (hook) await hook(args);
@@ -181,9 +183,22 @@ export class FakeClients {
 
   private list(filter: Args) {
     const { stage, archived, offset = 0, limit = 100 } = filter as Record<string, never>;
-    const matches = [...this.records.values()].filter(
-      (r) => r.stage === stage && (archived === "include" || r.archived_at === null),
-    );
-    return { rows: matches.slice(offset, offset + limit).map((r) => clientRow(r)), total: matches.length };
+    const { query, status_ids, expected_area_ids } = filter as {
+      query?: string;
+      status_ids?: string[];
+      expected_area_ids?: string[];
+    };
+    const among = (ids: string[] | undefined, id: string | undefined) =>
+      !ids?.length || (id !== undefined && ids.includes(id));
+    const matches = [...this.records.values()]
+      .filter((r) => r.stage === stage && (archived === "include" || r.archived_at === null))
+      .map((r) => clientRow(r, this.rows.get(r.id)))
+      .filter(
+        (row) =>
+          row.display_name.toLowerCase().includes((query ?? "").toLowerCase()) &&
+          among(status_ids, row.status.id) &&
+          among(expected_area_ids, row.expected_area?.id),
+      );
+    return { rows: matches.slice(offset, offset + limit), total: matches.length };
   }
 }
