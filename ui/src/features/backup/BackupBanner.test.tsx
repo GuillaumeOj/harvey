@@ -150,8 +150,42 @@ describe("BackupBanner variants", () => {
     await update({ ...STALE, in_progress: true });
     expect(labels()).toEqual([NOW, SETTINGS]);
     await update({});
-    expect(strip()).toBeNull();
+    await waitFor(() => expect(strip()).toBeNull());
     expect(heading).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the height given to the toasts", () => {
+  const published = () => document.documentElement.style.getPropertyValue("--bandeau-alerte-hauteur");
+
+  it("follows the strip, is 0 while focus mode covers it, and goes with the shell", async () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    let height = 45;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 900, height));
+    const { unmount } = setup(STALE);
+    const region = await findStrip();
+    expect(published()).toBe("45px");
+    height = 63;
+    resized();
+    expect(published()).toBe("63px");
+    region.parentElement?.setAttribute("inert", "");
+    await waitFor(() => expect(published()).toBe("0px"));
+    region.parentElement?.removeAttribute("inert");
+    await waitFor(() => expect(published()).toBe("63px"));
+    unmount();
+    expect(published()).toBe("");
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 });
 
@@ -194,7 +228,7 @@ describe("« Sauvegarder maintenant »", () => {
   });
 
   it.each([
-    ["success", {}, "Sauvegarde terminée"],
+    ["success", { last_attempt: { at: ago(0), outcome: { kind: "ok" } } }, "Sauvegarde terminée"],
     ["failure", { ...STALE, last_attempt: failedAttempt("backup.write_failed") }, "La copie n’a pas pu être écrite"],
   ] as const)("one already running is joined, and its end read in the status: %s", async (_name, after, text) => {
     const { backend, user, update } = setup({ ...STALE, in_progress: true });
@@ -208,6 +242,40 @@ describe("« Sauvegarder maintenant »", () => {
     await update(after);
     await waitFor(() => expect(strip()).toHaveTextContent(text));
     expect(getToasts()).toEqual([]);
+  });
+
+  it("the alert ends as the backup starts: the title stays until its end", async () => {
+    const { backend, user, update, heading } = setup(EXTERNAL);
+    const answer = deferred<unknown>();
+    backend.now = () => answer.promise;
+    await findStrip();
+    await user.click(button(NOW));
+    await update({ in_progress: true });
+    await settle();
+    expect(strip()).toHaveTextContent("Le dossier de sauvegarde est inaccessible.");
+    expect(strip()).toHaveTextContent("Sauvegarde en cours…");
+    expect(button(SETTINGS)).toHaveFocus();
+    expect(heading).not.toHaveBeenCalled();
+    answer.resolve({ kind: "ok" });
+    await waitFor(() => expect(strip()?.textContent).toBe("Sauvegarde terminée"));
+  });
+
+  it("joined: a status read before the conflict does not end it; without a new attempt there is no success", async () => {
+    const { backend, user, update } = setup(STALE);
+    backend.now = () => {
+      backend.statusError = { kind: "internal" };
+      throw { kind: "conflict", key: "backup.in_progress" };
+    };
+    await findStrip();
+    await user.click(button(NOW));
+    await settle();
+    expect(strip()).toHaveTextContent("Sauvegarde en cours…");
+    expect(strip()).not.toHaveTextContent("Sauvegarde terminée");
+    const { last_attempt } = backend.status;
+    backend.statusError = null;
+    await update({ ...STALE, last_attempt });
+    await waitFor(() => expect(labels()).toEqual([NOW, SETTINGS]));
+    expect(strip()).not.toHaveTextContent("Sauvegarde terminée");
   });
 
   it("a refusal about the folder is the strip's to say; any other one is a toast", async () => {

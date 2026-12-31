@@ -131,6 +131,7 @@ describe("the screen", () => {
     await setup();
     fireEvent.click(screen.getByRole("button", { name: "Ouvrir" }));
     const dialog = screen.getByRole("dialog");
+    fireEvent.change(screen.getByLabelText("Champ"), { target: { value: "saisi" } });
     await tick(10);
     await maintenance(true);
     expect(dialog.closest("[inert]")).not.toBeNull();
@@ -139,7 +140,21 @@ describe("the screen", () => {
     await maintenance(false);
     await tick(RESTORE_MIN_MS);
     expect(dialog).toBeInTheDocument();
+    expect(screen.getByLabelText("Champ")).toHaveValue("saisi");
     expect(dialog.closest("[inert]")).toBeNull();
+  });
+
+  it("an open dialog goes with the old page after a success", async () => {
+    await setup();
+    fireEvent.click(screen.getByRole("button", { name: "Ouvrir" }));
+    await tick(10);
+    await maintenance(true);
+    await restored();
+    await maintenance(false);
+    await tick(RESTORE_MIN_MS);
+    expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
+    expect(screen.getByRole("button", { name: "Ouvrir" })).toBeEnabled();
+    expect(document.body.style.pointerEvents).not.toBe("none");
   });
 
   it("stays 600 ms at least", async () => {

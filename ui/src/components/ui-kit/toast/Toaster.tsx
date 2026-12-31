@@ -295,9 +295,10 @@ export function Toaster() {
       {displayed.length > 0 && (
         <section
           aria-label={t("toast.region", { chord: chordOf("toasts") })}
+          // 16 px under the toolbar, or under the alert strip, which publishes its height (`BackupBanner`).
           // A live region (off: the announcer speaks) is kept out of a modal's aria-hidden lock.
           aria-live="off"
-          className="pointer-events-auto fixed top-[calc(var(--coque-barre-outils-hauteur)+16px)] right-4 z-[60] w-(--kit-toast-largeur) max-w-[90vw]"
+          className="pointer-events-auto fixed top-[calc(var(--coque-barre-outils-hauteur)+var(--bandeau-alerte-hauteur,0px)+16px)] right-4 z-[60] w-(--kit-toast-largeur) max-w-[90vw]"
           onPointerEnter={() => setHovered(true)}
           onPointerLeave={() => setHovered(false)}
           onFocus={() => setFocused(true)}

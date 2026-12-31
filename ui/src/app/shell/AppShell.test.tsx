@@ -12,6 +12,7 @@ import { openQuickCreate, QuickCreateModal, registerQuickCreateModal, TextField,
 import { useAnnounce } from "@/components/ui-kit/announce";
 import { resetToasts } from "@/components/ui-kit/toast/store";
 import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
+import { BACKUP_STATUS_KEY } from "@/lib/backup/status";
 import { events } from "@/lib/ipc";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { makeStatus } from "@/test/backup";
@@ -71,7 +72,7 @@ async function renderApp(path = "/") {
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { level: 1 });
-  return { router, user: userEvent.setup() };
+  return { client, router, user: userEvent.setup() };
 }
 
 const heading = () => screen.getByRole("heading", { level: 1 });
@@ -610,19 +611,28 @@ describe("the backup alert (#66)", () => {
     expect(screen.getByRole("region", { name: "Alerte de sauvegarde" })).toBe(strip);
   });
 
-  it("is inert under the editor's focus mode, like the rest of the shell", async () => {
+  it("is inert under the editor's focus mode, even when the alert comes after it started", async () => {
+    let alert: "integrity_failed" | null = null;
     mockIPC(
       (cmd) => {
         if (cmd === "main__settings_get") return { "ui.sidebar_collapsed": false };
-        if (cmd === "main__backup_status") return makeStatus({ alert: "integrity_failed" });
+        if (cmd === "main__backup_status") return makeStatus({ alert });
       },
       { shouldMockEvents: true },
     );
-    await renderApp("/clients");
-    const strip = await screen.findByRole("region", { name: "Alerte de sauvegarde" });
+    const { client } = await renderApp("/clients");
+    await waitFor(() => expect(client.getQueryData(BACKUP_STATUS_KEY)).toBeDefined());
     const undo = inertAround(heading());
-    expect(strip).toHaveAttribute("inert");
+    alert = "integrity_failed";
+    await act(() => client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY }));
+    // Hidden from the accessibility tree: found by its label.
+    const strip = await waitFor(() => {
+      const found = document.querySelector('section[aria-label="Alerte de sauvegarde"]');
+      if (!found) throw new Error("no strip");
+      return found;
+    });
+    expect(strip.closest("[inert]")).not.toBeNull();
     undo();
-    expect(strip).not.toHaveAttribute("inert");
+    expect(strip.closest("[inert]")).toBeNull();
   });
 });

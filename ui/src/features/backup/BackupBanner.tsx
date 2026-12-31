@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, LoaderCircle, type LucideIcon, ShieldAlert, TriangleAlert } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { openSettings } from "@/app/settingsWindow";
 import type { BackupAlert } from "@/bindings";
 import { useLiveRegion } from "@/components/editor/live-region";
@@ -22,6 +22,9 @@ import { ICON } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
 import { unwrap } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
+
+/** Read by the toaster. */
+const STRIP_HEIGHT_VAR = "--bandeau-alerte-hauteur";
 
 /** How long « Sauvegarde terminée » stays before the strip leaves. */
 export const DONE_MS = 4000;
@@ -105,13 +108,17 @@ const messageOf = ({ title, body }: Variant): string => [title, body].filter(Boo
 type Run = "idle" | "running" | "joined" | "done";
 
 /** « Sauvegarder maintenant » from the strip. Scheduled backups never show here (D14). */
-function useStripBackup(status: BackupStatus | undefined, onFailed: () => void) {
+function useStripBackup(status: BackupStatus | undefined, readAt: number, onFailed: () => void) {
   const client = useQueryClient();
   const { now } = useBackupCommands();
   const [run, setRun] = useState<Run>("idle");
   const refresh = useCallback(() => client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY }), [client]);
 
+  // Known when the backup was asked for, and since when a status can tell how the joined one ended.
+  const joined = useRef<{ lastAttemptAt: string | undefined; since: number }>({ lastAttemptAt: undefined, since: 0 });
+
   const start = async () => {
+    const lastAttemptAt = status?.last_attempt?.at;
     setRun("running");
     try {
       const outcome = await unwrap(now());
@@ -121,6 +128,7 @@ function useStripBackup(status: BackupStatus | undefined, onFailed: () => void) 
       setRun("idle");
     } catch (error) {
       const app = appErrorOf(error);
+      joined.current = { lastAttemptAt, since: Date.now() };
       await refresh();
       if (app?.kind === "conflict" && app.key === "backup.in_progress") return setRun("joined");
       setRun("idle");
@@ -129,13 +137,14 @@ function useStripBackup(status: BackupStatus | undefined, onFailed: () => void) 
     }
   };
 
-  const joinedEnded = run === "joined" && status !== undefined && !status.in_progress;
-  const joinedFailed = joinedEnded && lastFailure(status) !== null;
   useEffect(() => {
-    if (!joinedEnded) return;
-    if (joinedFailed) onFailed();
-    setRun(joinedFailed ? "idle" : "done");
-  }, [joinedEnded, joinedFailed, onFailed]);
+    // A status older than the conflict (the refresh failed) knows nothing of the backup that runs.
+    if (run !== "joined" || !status || status.in_progress || readAt < joined.current.since) return;
+    if (lastFailure(status) !== null) onFailed();
+    // No new attempt: nothing was saved, so there is no success to tell.
+    const saved = lastFailure(status) === null && status.last_attempt?.at !== joined.current.lastAttemptAt;
+    setRun(saved ? "done" : "idle");
+  }, [run, status, readAt, onFailed]);
 
   // The success look goes after 4 s, and not before the status was read again: the old alert would flash.
   useEffect(() => {
@@ -151,6 +160,32 @@ function useStripBackup(status: BackupStatus | undefined, onFailed: () => void) 
   return { run, start: () => void start() };
 }
 
+/**
+ * Gives the toasts the strip's height, so they open under it (§7.2). Measured: its text wraps. 0 while focus mode
+ * covers it, which shows as `inert` on the wrapper.
+ */
+function usePublishedHeight(wrapper: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const node = wrapper.current;
+    if (!node) return;
+    const root = document.documentElement;
+    const publish = () => {
+      const height = node.hasAttribute("inert") ? 0 : node.getBoundingClientRect().height;
+      root.style.setProperty(STRIP_HEIGHT_VAR, `${height}px`);
+    };
+    publish();
+    const resize = new ResizeObserver(publish);
+    resize.observe(node);
+    const inert = new MutationObserver(publish);
+    inert.observe(node, { attributes: true, attributeFilter: ["inert"] });
+    return () => {
+      resize.disconnect();
+      inert.disconnect();
+      root.style.removeProperty(STRIP_HEIGHT_VAR);
+    };
+  }, [wrapper]);
+}
+
 const STRIP_BUTTON = "h-[1.75rem] px-2";
 
 /**
@@ -161,6 +196,8 @@ export function BackupBanner({ focusHeading }: { focusHeading: () => void }) {
   const client = useQueryClient();
   const { data, dataUpdatedAt } = useBackupStatus();
   const { ref: liveRegion, announce } = useLiveRegion<HTMLDivElement>();
+  const wrapper = useRef<HTMLDivElement>(null);
+  usePublishedHeight(wrapper);
   const strip = useRef<HTMLElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const lostFocus = useLostFocus(strip);
@@ -172,8 +209,14 @@ export function BackupBanner({ focusHeading }: { focusHeading: () => void }) {
     if (status?.alert) announce(messageOf(variantOf(status.alert, status, Date.now())));
   }, [client, announce]);
 
-  const { run, start } = useStripBackup(data, announceVariant);
+  const { run, start } = useStripBackup(data, dataUpdatedAt, announceVariant);
   const done = run === "done";
+  // The alert may end as the backup starts (the disk is back): the title stays until the backup ends.
+  const [held, setHeld] = useState<Variant | null>(null);
+  const startHeld = () => {
+    setHeld(variant);
+    start();
+  };
   // A write stuck on a folder that is gone says nothing about its progress.
   const running = run === "running" || (run === "joined" && !!data && !isStuck(data));
 
@@ -196,17 +239,18 @@ export function BackupBanner({ focusHeading }: { focusHeading: () => void }) {
 
   const shown = done
     ? { tone: "success" as const, icon: Check, title: t("backup.done"), body: null, canBackUp: false }
-    : variant;
+    : (variant ?? (run === "idle" ? null : held));
   const Icon = shown?.icon;
 
   return (
-    <>
+    // Always there: focus mode makes inert what it finds when it starts, and an alert may come later.
+    <div ref={wrapper} className="shrink-0">
       <div ref={liveRegion} role="status" aria-live="polite" aria-atomic="true" className="sr-only" />
       {shown && Icon && (
         <section
           ref={strip}
           aria-label={t("backup.banner.label")}
-          className={cn("flex shrink-0 items-start gap-2 border-b border-border px-6 py-2", TONES[shown.tone].strip)}
+          className={cn("flex items-start gap-2 border-b border-border px-6 py-2", TONES[shown.tone].strip)}
         >
           <span className="flex h-[1.75rem] shrink-0 items-center">
             <Icon
@@ -216,7 +260,7 @@ export function BackupBanner({ focusHeading }: { focusHeading: () => void }) {
             />
           </span>
           {/* The buttons wrap under the text, aligned with it. */}
-          <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-4 gap-y-1">
+          <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-4 gap-y-2">
             <p className="min-w-[min(20rem,100%)] flex-1 py-[0.3125rem] text-foreground">
               <span className="corps-fort">{shown.title}</span>
               {shown.body && <span className="corps"> {shown.body}</span>}
@@ -234,7 +278,7 @@ export function BackupBanner({ focusHeading }: { focusHeading: () => void }) {
                   </span>
                 ) : (
                   shown.canBackUp && (
-                    <button type="button" onClick={start} className={cn(ON_TINT_SECONDARY_BUTTON, STRIP_BUTTON)}>
+                    <button type="button" onClick={startHeld} className={cn(ON_TINT_SECONDARY_BUTTON, STRIP_BUTTON)}>
                       {t("backup.now")}
                     </button>
                   )
@@ -257,6 +301,6 @@ export function BackupBanner({ focusHeading }: { focusHeading: () => void }) {
           </div>
         </section>
       )}
-    </>
+    </div>
   );
 }
