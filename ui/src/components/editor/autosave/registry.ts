@@ -5,6 +5,7 @@
  * `pagehide`, `visibilitychange → hidden` and `QuitRequested` listeners call (`installFlushListeners`, once per window
  * at app start).
  */
+import { onDatabaseReplaced } from "@/lib/databaseReplaced";
 import { commands, forWindow, listenWhileActive, events as tauriEvents, unwrap } from "@/lib/ipc";
 import { AutosaveSession, type Confirmed, type Doc, type SessionOptions } from "./session";
 
@@ -152,6 +153,8 @@ export function discardAutosaves(): void {
   for (const one of dropped) one.discard();
   confirmed.clear();
 }
+
+onDatabaseReplaced(discardAutosaves);
 
 /** For tests: how many sessions the registry holds. */
 export function sessionCount(): number {

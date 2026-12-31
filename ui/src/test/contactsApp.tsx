@@ -48,6 +48,14 @@ export async function renderContactsApp(path: string, { withRestore = false } = 
   return { client, router, user: userEvent.setup() };
 }
 
+export type User = Awaited<ReturnType<typeof renderContactsApp>>["user"];
+
+/** Opens the « … » menu of the person shown and chooses `name`. */
+export async function chooseAction(user: User, name: string) {
+  await user.click(await screen.findByRole("button", { name: "Actions sur la personne" }));
+  await user.click(await screen.findByRole("menuitem", { name }));
+}
+
 /** jsdom has no layout: a list's grid gets a 600 px viewport and `width()` px. Undone by `vi.restoreAllMocks`. */
 export function stubGridViewport(width: () => number = () => 1200): void {
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {

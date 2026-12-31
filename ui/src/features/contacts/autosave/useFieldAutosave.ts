@@ -32,6 +32,7 @@ export function useFieldAutosave<R, F extends string>({ key, record, ...config }
     controller.setRecord(record);
   });
   useEffect(() => {
+    if (controller.isDiscarded) return;
     register(key, controller);
     return controller.attach();
   }, [key, controller]);

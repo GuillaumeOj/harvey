@@ -80,7 +80,7 @@ export class FieldAutosave<R, F extends string> {
   private waiters: (() => void)[] = [];
   private listeners = new Set<() => void>();
   private version = 0;
-  private dropped = false;
+  private discarded = false;
   private attached = 0;
   private unregister: (() => void) | undefined;
   /** Called when nothing is left to keep and no page shows the record. */
@@ -111,15 +111,15 @@ export class FieldAutosave<R, F extends string> {
     };
   }
 
-  /** Given up: it must not be given to another page. */
+  /** Given up: it must not be registered again. */
   get isDiscarded(): boolean {
-    return this.dropped;
+    return this.discarded;
   }
 
   /** A page shows the record; returns the detach, which saves what is pending. */
   attach(): () => void {
     this.attached += 1;
-    if (!this.dropped) this.unregister ??= registerFlushable(this);
+    this.unregister ??= registerFlushable(this);
     return () => {
       this.attached -= 1;
       void this.flush();
@@ -158,7 +158,7 @@ export class FieldAutosave<R, F extends string> {
   }
 
   change(field: F, text: string): void {
-    if (this.dropped) return;
+    if (this.discarded) return;
     const edit = this.edits.get(field);
     const base = edit?.base ?? this.config.fields.stored(this.record, field);
     this.edits.set(field, { text, base });
@@ -233,13 +233,13 @@ export class FieldAutosave<R, F extends string> {
       const waits = (f: F) => this.errors.get(f)?.transient === false || this.notes.get(f) === "conflict";
       if (!fields.some(waits)) this.commitGroup(group);
     });
-    if (this.saving.size === 0 || this.held || this.dropped) return Promise.resolve();
+    if (this.saving.size === 0 || this.held || this.discarded) return Promise.resolve();
     return new Promise((resolve) => this.waiters.push(resolve));
   }
 
   /** Its record or its database is gone: everything unsaved is forgotten, for good. */
   discard(): void {
-    this.dropped = true;
+    this.discarded = true;
     for (const field of [...this.debounces.keys()]) this.cancelDebounce(field);
     this.clearFeedback();
     this.edits.clear();
@@ -256,7 +256,7 @@ export class FieldAutosave<R, F extends string> {
   private commitGroup(group: number): void {
     const fields = this.fieldsOf(group);
     for (const field of fields) this.cancelDebounce(field);
-    if (this.held || this.dropped) return;
+    if (this.held || this.discarded) return;
     if (this.saving.has(group)) {
       this.again.add(group);
       return;
@@ -315,7 +315,7 @@ export class FieldAutosave<R, F extends string> {
   }
 
   private saved(sent: F[], values: Partial<Record<F, string>>, before: R, record: R): void {
-    if (this.dropped) return;
+    if (this.discarded) return;
     this.record = record;
     const { stored } = this.config.fields;
     const done: F[] = [];
@@ -337,7 +337,7 @@ export class FieldAutosave<R, F extends string> {
   }
 
   private failed(sent: F[], values: Partial<Record<F, string>>, error: unknown): void {
-    if (this.dropped) return;
+    if (this.discarded) return;
     const appError = appErrorOf(error);
     const pending = sent.filter((f) => this.stillSent(f, values));
     const note = (fields: F[], kind: FieldNote) => {
@@ -536,7 +536,6 @@ export function acquireFieldAutosave<R, F extends string>(
 
 /** Keeps `controller` as the one of `key` (again after StrictMode's unmount and remount, idle in between). */
 export function register<R, F extends string>(key: string, controller: FieldAutosave<R, F>): void {
-  if (controller.isDiscarded) return;
   controllers.set(key, controller as unknown as FieldAutosave<never, string>);
   controller.onIdle = () => {
     if (controllers.get(key) === (controller as unknown)) controllers.delete(key);

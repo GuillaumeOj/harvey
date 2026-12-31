@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { MaintenanceState } from "@/bindings";
-import { discardAutosaves, holdAutosaves } from "@/components/editor/autosave/registry";
+import { holdAutosaves } from "@/components/editor/autosave/registry";
 import { toast } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import { useBackupCommands } from "@/lib/backup/commands";
@@ -48,10 +48,9 @@ export function RestoreGate({ children, onFreshStart }: { children: ReactNode; o
   const left = useRef<Left | null>(null);
 
   const startAfresh = useEffectEvent(() => {
-    // Before the unmount: editors flush as they go.
-    discardAutosaves();
-    toast.clear();
+    // Before the unmount: editors flush as they go, and must have nothing left.
     databaseReplaced();
+    toast.clear();
     // Gone before the cache is: a mounted page would be left with queries the cache no longer has.
     flushSync(() => setMounted(false));
     client.clear();

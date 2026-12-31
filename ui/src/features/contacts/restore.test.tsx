@@ -5,8 +5,10 @@ import { events } from "@/bindings";
 import { flushAll, installFlushListeners } from "@/components/editor/autosave/registry";
 import { getToasts, runUndo } from "@/components/ui-kit/toast/store";
 import { RECHECK_MS, RESTORE_MIN_MS } from "@/features/backup/RestoreGate";
+import { deferred, ipcError } from "@/test/autosave";
+import { emitMaintenance, emitRestored, tick } from "@/test/backup";
 import { FakeContacts, person } from "@/test/contacts";
-import { renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
+import { chooseAction, renderContactsApp, setUpContactsApp, type User } from "@/test/contactsApp";
 import { fieldAutosaveCount } from "./autosave/fieldAutosave";
 import type { Person } from "./keys";
 
@@ -33,13 +35,6 @@ afterEach(async () => {
   await tearDown();
 });
 
-type User = Awaited<ReturnType<typeof renderContactsApp>>["user"];
-
-const choose = async (user: User, item: string) => {
-  await user.click(screen.getByRole("button", { name: "Actions sur la personne" }));
-  await user.click(await screen.findByRole("menuitem", { name: item }));
-};
-
 /** The app on the person's page, after what `first` does there; then fake timers. */
 async function open(first?: (user: User) => Promise<void>) {
   const app = await renderContactsApp("/personnes/p1", { withRestore: true });
@@ -50,17 +45,14 @@ async function open(first?: (user: User) => Promise<void>) {
   return app;
 }
 
-const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const maintenance = async (active: boolean) => {
   server.maintenance = { active, restart_required: false };
-  await act(() => events.maintenanceChanged.emit({ active, restart_required: false }));
-  await tick(0);
+  await emitMaintenance(active);
 };
 /** The database is replaced by `records`. */
 const restored = async (...records: Person[]) => {
   server.persons = new Map(records.map((record) => [record.id, record]));
-  await act(() => events.backupRestored.emit());
-  await tick(0);
+  await emitRestored();
 };
 const field = (name = "Profession") => screen.getByRole("textbox", { name });
 const type = (text: string, name?: string) => fireEvent.change(field(name), { target: { value: text } });
@@ -131,17 +123,8 @@ describe("the unsaved fields of an open page", () => {
     "a save in flight that %s after a success sends and shows nothing",
     async (how) => {
       const { client, router } = await open();
-      let answer!: () => void;
-      server.before(
-        "person_update",
-        () =>
-          new Promise<void>((resolve, reject) => {
-            answer = () => {
-              if (how === "lands") resolve();
-              else reject(how === "is stale" ? { kind: "conflict", key: "conflict.stale" } : { kind: "storage" });
-            };
-          }),
-      );
+      const answer = deferred<void>();
+      server.before("person_update", () => answer.promise);
       type("Archi");
       await tick(1000);
       expect(patches()).toHaveLength(1);
@@ -151,7 +134,8 @@ describe("the unsaved fields of an open page", () => {
       fireEvent.keyDown(field(), { key: "Enter" });
       await restored(old());
       const gets = server.of("person_get").length;
-      answer();
+      if (how === "lands") answer.resolve();
+      else answer.reject(ipcError(how === "is stale" ? "conflict" : "storage").error);
       await tick(0);
       await maintenance(false);
       await tick(LONG_MS);
@@ -196,7 +180,7 @@ describe("the unsaved fields of an open page", () => {
 describe("a record deleted before the restore", () => {
   it("opens after it, and can be edited", async () => {
     const { router } = await open(async (user) => {
-      await choose(user, "Supprimer définitivement…");
+      await chooseAction(user, "Supprimer définitivement…");
       await user.click(await screen.findByRole("button", { name: "Supprimer définitivement" }));
       await screen.findByRole("heading", { level: 1, name: "Personnes" });
     });
@@ -223,7 +207,7 @@ describe("the toasts", () => {
     let release = () => {};
     await open(async (user) => {
       if (when === "after") release = server.hold("person_archive");
-      await choose(user, "Archiver");
+      await chooseAction(user, "Archiver");
       if (when === "before") await waitFor(() => expect(messages()).toEqual(["Personne archivée"]));
       else await waitFor(() => expect(server.of("person_archive")).toHaveLength(1));
     });
@@ -240,7 +224,7 @@ describe("the toasts", () => {
   it("an « Annuler » still running says nothing after the restore", async () => {
     let release = () => {};
     await open(async (user) => {
-      await choose(user, "Archiver");
+      await chooseAction(user, "Archiver");
       await waitFor(() => expect(getToasts()).toHaveLength(1));
       release = server.hold("person_restore");
       void runUndo(getToasts()[0]?.id ?? "");

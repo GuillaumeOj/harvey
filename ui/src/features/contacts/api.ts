@@ -5,8 +5,8 @@ import type {
   PersonCreate_Deserialize,
   PersonPatch_Deserialize,
 } from "@/bindings";
-import { fromSameDatabase } from "@/lib/databaseReplaced";
-import { commands, unwrap } from "@/lib/ipc";
+import { unwrapRecord } from "@/lib/databaseReplaced";
+import { commands } from "@/lib/ipc";
 import type { ContactEntity, Records } from "./keys";
 
 export type Patches = { person: PersonPatch_Deserialize; company: CompanyPatch_Deserialize };
@@ -22,24 +22,21 @@ type Api<E extends ContactEntity> = {
   remove: (id: string) => Promise<null>;
 };
 
-/** `unwrap` for the commands on records: an answer from before a restore never comes (`fromSameDatabase`). */
-export const call: typeof unwrap = (result) => fromSameDatabase(unwrap(result));
-
 export const API: { [E in ContactEntity]: Api<E> } = {
   person: {
-    create: (input) => call(commands.personCreate(input)),
-    get: (id) => call(commands.personGet(id)),
-    update: (id, patch, expected) => call(commands.personUpdate(id, patch, expected)),
-    archive: (id) => call(commands.personArchive(id)),
-    restore: (id) => call(commands.personRestore(id)),
-    remove: (id) => call(commands.personDelete(id)),
+    create: (input) => unwrapRecord(commands.personCreate(input)),
+    get: (id) => unwrapRecord(commands.personGet(id)),
+    update: (id, patch, expected) => unwrapRecord(commands.personUpdate(id, patch, expected)),
+    archive: (id) => unwrapRecord(commands.personArchive(id)),
+    restore: (id) => unwrapRecord(commands.personRestore(id)),
+    remove: (id) => unwrapRecord(commands.personDelete(id)),
   },
   company: {
-    create: (input) => call(commands.companyCreate(input)),
-    get: (id) => call(commands.companyGet(id)),
-    update: (id, patch, expected) => call(commands.companyUpdate(id, patch, expected)),
-    archive: (id) => call(commands.companyArchive(id)),
-    restore: (id) => call(commands.companyRestore(id)),
-    remove: (id) => call(commands.companyDelete(id)),
+    create: (input) => unwrapRecord(commands.companyCreate(input)),
+    get: (id) => unwrapRecord(commands.companyGet(id)),
+    update: (id, patch, expected) => unwrapRecord(commands.companyUpdate(id, patch, expected)),
+    archive: (id) => unwrapRecord(commands.companyArchive(id)),
+    restore: (id) => unwrapRecord(commands.companyRestore(id)),
+    remove: (id) => unwrapRecord(commands.companyDelete(id)),
   },
 };
