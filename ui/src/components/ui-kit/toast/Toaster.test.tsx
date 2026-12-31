@@ -89,6 +89,17 @@ describe("Toaster", () => {
     await waitFor(() => expect(within(screen.getByRole("region")).queryByText("Client archivé")).toBeNull());
   });
 
+  it("an action has its name, is announced with the way to it, and runs", async () => {
+    const run = vi.fn();
+    const user = userEvent.setup();
+    render(<Toaster />);
+    const action = { label: "Ouvrir la fiche", name: "Ouvrir la fiche de Camille", run };
+    act(() => void toast.success("Prospect converti en client", { action }));
+    expect(screen.getByRole("status")).toHaveTextContent(/^Prospect converti en client\. Ouvrir la fiche\s: ⌥⌘T\.$/);
+    await user.click(screen.getByRole("button", { name: "Ouvrir la fiche de Camille" }));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it("a failed undo says so, with the error's text on the next line", async () => {
     const user = userEvent.setup();
     render(<Shell />);
@@ -244,11 +255,11 @@ describe("Toaster", () => {
 
   it("an action toast announces how to reach it; ⌥⌘T goes there; it runs once and closes the toast", async () => {
     const user = userEvent.setup();
-    const onAction = vi.fn();
+    const run = vi.fn();
     render(<Shell />);
     act(
       () =>
-        void toast.error("La sauvegarde a échoué. Disque plein.", { action: { label: "Voir les détails", onAction } }),
+        void toast.error("La sauvegarde a échoué. Disque plein.", { action: { label: "Voir les détails", run } }),
     );
     expect(screen.getByRole("status")).toHaveTextContent(
       "La sauvegarde a échoué. Disque plein. Voir les détails : ⌥⌘T.",
@@ -258,7 +269,7 @@ describe("Toaster", () => {
     const button = screen.getByRole("button", { name: "Voir les détails" });
     expect(button).toHaveFocus();
     await user.dblClick(button);
-    expect(onAction).toHaveBeenCalledOnce();
+    expect(run).toHaveBeenCalledOnce();
     await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
   });
 });

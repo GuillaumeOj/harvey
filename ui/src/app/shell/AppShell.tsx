@@ -79,6 +79,9 @@ function useSidebarState() {
 
 export type SidebarState = ReturnType<typeof useSidebarState>;
 
+/** The page of an address: the tabs of a record (`/clients/$id/$tab`) are one page. */
+const pageOf = (path: string): string => path.split("/").slice(0, 3).join("/");
+
 /** The frame every page lives in: skip link, sidebar, toolbar and the routed page (`<Outlet/>`). */
 export function AppShell() {
   const sidebar = useSidebarState();
@@ -104,14 +107,15 @@ export function AppShell() {
   const focusHeading = useCallback(() => mainRef.current?.querySelector<HTMLElement>("h1")?.focus(), []);
 
   // After a navigation, not on the first load: the narrow window's overlay closes (a `harvey://` link may have asked
-  // for the page) and the new page's heading takes the focus once rendered (shell-ux.md §5.2).
+  // for the page) and the new page's heading takes the focus once rendered (shell-ux.md §5.2). Another tab of the same
+  // page leaves the focus on the tab.
   const { overlay, closeOverlay } = sidebar;
   useEffect(
     () =>
       router.subscribe("onRendered", (event) => {
         if (!event.fromLocation || !event.pathChanged) return;
         closeOverlay(false);
-        focusHeading();
+        if (pageOf(event.fromLocation.pathname) !== pageOf(event.toLocation.pathname)) focusHeading();
       }),
     [router, focusHeading, closeOverlay],
   );

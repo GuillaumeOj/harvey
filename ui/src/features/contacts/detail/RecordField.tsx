@@ -5,14 +5,16 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import { type ChangeEvent, type ComponentProps, type ReactNode, useId, useState } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { fieldNotes, savedAnnouncement, useAnnounce } from "@/components/ui-kit";
 import { SaveFeedback } from "@/components/ui-kit/form/SaveFeedback";
+import { NO_VALUE } from "@/components/ui-kit/form/SelectField";
 import { type MessageKey, t } from "@/i18n";
 import { ICON_14 } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import type { FieldAutosaveConfig, FieldDefinitions } from "../autosave/fieldAutosave";
 import { type FieldBinding, useFieldAutosave } from "../autosave/useFieldAutosave";
-import { type ContactEntity, scopeId } from "../keys";
+import { type RecordEntity, scopeId } from "../keys";
 
 /** What the control of a `RecordField` takes. */
 interface RecordControl {
@@ -41,15 +43,20 @@ interface RecordFieldProps {
   width?: string;
   /** After the control, on its line. */
   aside?: ReactNode;
+  /** A line under the control. */
+  help?: string;
   children: (control: RecordControl) => ReactNode;
 }
 
-export function RecordField({ label, binding, required = false, width, aside, children }: RecordFieldProps) {
+export function RecordField({ label, binding, required = false, width, aside, help, children }: RecordFieldProps) {
   const id = useId();
   const { error, note, feedback, retry } = binding;
   const notes = note && fieldNotes(note, `${id}-note`, { disabled: false, onRetry: retry });
   const errorId = `${id}-error`;
-  const describedBy = [...(notes ? notes.ids : []), error !== undefined && errorId].filter(Boolean).join(" ");
+  const helpId = `${id}-help`;
+  const describedBy = [help !== undefined && helpId, ...(notes ? notes.ids : []), error !== undefined && errorId]
+    .filter(Boolean)
+    .join(" ");
   const state = error !== undefined ? line.error : note === "conflict" ? line.conflict : line.hover;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-x-2 @lg:grid-cols-[10.5rem_minmax(0,1fr)_7.5rem]">
@@ -72,6 +79,11 @@ export function RecordField({ label, binding, required = false, width, aside, ch
           </div>
           {aside}
         </div>
+        {help !== undefined && (
+          <p id={helpId} className="px-2 pb-1 text-[0.75rem]/[1rem] text-muted-foreground">
+            {help}
+          </p>
+        )}
         {notes && <div className="px-2 pb-1">{notes.content}</div>}
         {error !== undefined && (
           <p id={errorId} role="alert" className="corps flex items-start gap-1 px-2 pb-1 text-destructive">
@@ -108,10 +120,20 @@ interface RecordTextProps extends Omit<RecordFieldProps, "children"> {
   example?: string;
   inputMode?: ComponentProps<"input">["inputMode"];
   spellCheck?: boolean;
+  maxLength?: number;
+  /** `↩` is a new line and `⌘↩` saves. */
+  multiline?: boolean;
 }
 
-/** One line of text, which wraps when it is long. */
-export function RecordText({ example, inputMode, spellCheck, ...field }: RecordTextProps) {
+/** One line of text, which wraps when it is long, or several with `multiline`. */
+export function RecordText({
+  example,
+  inputMode,
+  spellCheck,
+  maxLength,
+  multiline = false,
+  ...field
+}: RecordTextProps) {
   const { value, onChange, onBlur, onKeyDown } = field.binding;
   const empty = useEmptyText(onBlur, example);
   const text = "corps px-2 py-[0.5625rem] wrap-anywhere whitespace-pre-wrap";
@@ -131,6 +153,7 @@ export function RecordText({ example, inputMode, spellCheck, ...field }: RecordT
             autoComplete="off"
             inputMode={inputMode}
             spellCheck={spellCheck}
+            maxLength={maxLength}
             className={cn(
               "col-start-1 row-start-1 w-full resize-none overflow-hidden rounded-(--rayon-petit) text-foreground outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring",
               className,
@@ -138,13 +161,77 @@ export function RecordText({ example, inputMode, spellCheck, ...field }: RecordT
             )}
             // A pasted line break becomes a space.
             onChange={(event: ChangeEvent<HTMLTextAreaElement>) =>
-              onChange(event.target.value.replace(/[\r\n]+/g, " "))
+              onChange(multiline ? event.target.value : event.target.value.replace(/[\r\n]+/g, " "))
             }
-            onKeyDown={onKeyDown}
+            onKeyDown={(event) => {
+              if (!multiline || event.key !== "Enter" || event.metaKey) onKeyDown(event);
+            }}
           />
         </div>
       )}
     </RecordField>
+  );
+}
+
+/** A choice in a list, saved at once. */
+export function RecordSelect({
+  options,
+  clearable = false,
+  onChoose,
+  ...field
+}: Omit<RecordFieldProps, "children"> & {
+  options: readonly { value: string; content: ReactNode }[];
+  /** « Non renseigné » comes first, to take a choice back. */
+  clearable?: boolean;
+  /** Answers a choice in place of the save when it returns `true`. */
+  onChoose?: (value: string) => boolean;
+}) {
+  const { value, onChange, commit, onKeyDown } = field.binding;
+  return (
+    <RecordField {...field}>
+      {({ className, ...control }) => (
+        <Select
+          value={value || NO_VALUE}
+          onValueChange={(next) => {
+            const chosen = next === NO_VALUE ? "" : next;
+            if (onChoose?.(chosen)) return;
+            onChange(chosen);
+            commit();
+          }}
+        >
+          <SelectTrigger
+            {...control}
+            className={cn(
+              className,
+              "pr-2 not-focus-visible:not-hover:not-data-[state=open]:[&>svg]:opacity-0",
+              value === "" && "text-muted-foreground",
+            )}
+            // `↩` opens the list; only `Échap` is the field's.
+            onKeyDown={(event) => event.key === "Escape" && onKeyDown(event)}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {clearable && <SelectItem value={NO_VALUE}>{t("contacts.empty_value")}</SelectItem>}
+            {options.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.content}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </RecordField>
+  );
+}
+
+/** A value among the fields that is only read. */
+export function RecordValue({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="corps grid min-h-9 gap-x-2 @lg:grid-cols-[10.5rem_minmax(0,1fr)]">
+      <span className="px-2 pt-1 text-muted-foreground @lg:px-0 @lg:pt-[0.5625rem]">{label}</span>
+      <span className="px-2 pb-1 @lg:pt-[0.5625rem]">{children}</span>
+    </div>
   );
 }
 
@@ -154,7 +241,7 @@ export function RecordFields({ children }: { children: ReactNode }) {
 }
 
 interface RecordFieldsOptions<R extends { id: string }, F extends string> {
-  entity: ContactEntity;
+  entity: RecordEntity;
   record: R;
   fields: FieldDefinitions<R, F>;
   save: (client: QueryClient, id: string) => FieldAutosaveConfig<R, F>["save"];
