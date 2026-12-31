@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/bindings";
 import { getToasts } from "@/components/ui-kit";
 import type { Client } from "@/features/contacts/keys";
-import { clientRecord, tag } from "@/test/clients";
+import { BILLING_REFUSAL, clientRecord, tag } from "@/test/clients";
 import { FakeApp, setUpClientsApp } from "@/test/clientsApp";
 import { affiliation, company, contactPoint, person } from "@/test/contacts";
 import { renderContactsApp, stubGridViewport } from "@/test/contactsApp";
@@ -715,6 +715,33 @@ describe("the conversion", () => {
     const { user } = await show();
     await convert(user);
     await waitFor(() => expect(messages()).toEqual(["Une erreur inattendue est survenue."]));
+  });
+
+  it("refused for its billing once the user has left the page: still says why", async () => {
+    const { user, router } = await show(firm());
+    const release = app.clients.hold("prospect_convert", BILLING_REFUSAL);
+    await convert(user);
+    await waitFor(() => expect(app.clients.of("prospect_convert")).toHaveLength(1));
+    await act(() => router.navigate({ to: "/personnes" }));
+    await heading("Personnes");
+    act(release);
+    await waitFor(() => expect(getToasts()).toMatchObject([{ kind: "error" }]));
+    expect(messages()[0]).toContain("Le SIREN est obligatoire");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("done once the user has left the page: says so and leaves the focus where it is", async () => {
+    const { user, router } = await show();
+    const release = app.clients.hold("prospect_convert");
+    await convert(user);
+    await waitFor(() => expect(app.clients.of("prospect_convert")).toHaveLength(1));
+    await act(() => router.navigate({ to: "/personnes" }));
+    await heading("Personnes");
+    const search = screen.getByRole("textbox", { name: "Rechercher dans la liste" });
+    await user.click(search);
+    act(release);
+    await waitFor(() => expect(messages()).toEqual(["Prospect converti en client"]));
+    expect(search).toHaveFocus();
   });
 });
 

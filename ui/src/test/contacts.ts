@@ -146,7 +146,11 @@ export class FakeContacts {
   /** The values of the other lists; one that is not here answers `roles`. */
   refs: Partial<Record<RefList, RefValue_Serialize[]>> = {};
   /** What the settings commands of the main window answer. */
-  settings: Record<string, unknown> = { "ui.table_sorts": {}, "ui.sidebar_collapsed": false };
+  settings: Record<string, unknown> = {
+    "ui.table_sorts": {},
+    "ui.sidebar_collapsed": false,
+    "ui.prospects_view": "table",
+  };
 
   /** What `main__maintenance_status` answers. */
   maintenance: MaintenanceState = { active: false, restart_required: false };

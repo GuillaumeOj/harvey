@@ -1,6 +1,6 @@
 // biome-ignore-all lint/a11y/useSemanticElements: an ARIA grid of divs, not a <table>: virtual rows are absolutely positioned (spec decision 3).
 // biome-ignore-all lint/a11y/useFocusableInteractive: rows are the focus unit (roving tabIndex); header and cells hold the controls.
-import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual";
+import { type Range, useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -20,6 +20,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { t } from "@/i18n";
 import { ARCHIVED_PILL, FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
+import { keepInRange } from "../keepInRange";
+import { rootFontPx } from "../rootFontPx";
 import { selectRange } from "./model";
 import type { ColumnDef, TableSortState } from "./types";
 
@@ -37,11 +39,6 @@ const INTERACTIVE = "a[href], button, input, select, textarea, label, [contented
 const TABBABLE = 'a[href], button, input, select, textarea, [contenteditable], [tabindex]:not([tabindex="-1"])';
 /** Tabbable cell content not yet taken out of the tab order. */
 const ROVING_HIDE = `[data-cell] :is(${TABBABLE}):not([data-roving-hidden])`;
-
-function rootFontPx(): number {
-  const size = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return Number.isFinite(size) && size > 0 ? size : 16;
-}
 
 /** Imperative access for the toolbar: `↓` / `Échap` from the search field land on the grid. */
 export interface GridApi {
@@ -147,18 +144,7 @@ export function TableGrid<T>({
   // The focused row stays mounted even when scrolled away, so focus is never dropped to the body.
   // Depends on the active row so the virtualizer recomputes its range when focus jumps (`Fin`).
   const activeForRange = rows.length > 0 ? activeIndex : -1;
-  const rangeExtractor = useCallback(
-    (range: Range) => {
-      const indexes = defaultRangeExtractor(range);
-      const active = activeForRange;
-      if (active >= 0 && active < range.count && !indexes.includes(active)) {
-        indexes.push(active);
-        indexes.sort((a, b) => a - b);
-      }
-      return indexes;
-    },
-    [activeForRange],
-  );
+  const rangeExtractor = useCallback((range: Range) => keepInRange(range, activeForRange), [activeForRange]);
 
   const headerLabels = useMemo(() => columns.map((column) => t(column.header)), [columns]);
   const showRows = body === undefined && !loading;
