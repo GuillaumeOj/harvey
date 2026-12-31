@@ -6,6 +6,7 @@ import { discardAutosaves, holdAutosaves } from "@/components/editor/autosave/re
 import { toast } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import { useBackupCommands } from "@/lib/backup/commands";
+import { databaseReplaced } from "@/lib/databaseReplaced";
 import { currentFocus, focusMainHeading } from "@/lib/focus";
 import { events, listenWhileActive, unwrap } from "@/lib/ipc";
 import { RestoreScreen } from "./RestoreScreen";
@@ -50,6 +51,7 @@ export function RestoreGate({ children, onFreshStart }: { children: ReactNode; o
     // Before the unmount: editors flush as they go.
     discardAutosaves();
     toast.clear();
+    databaseReplaced();
     // Gone before the cache is: a mounted page would be left with queries the cache no longer has.
     flushSync(() => setMounted(false));
     client.clear();

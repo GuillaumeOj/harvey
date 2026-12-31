@@ -5,6 +5,7 @@ import type {
   PersonCreate_Deserialize,
   PersonPatch_Deserialize,
 } from "@/bindings";
+import { fromSameDatabase } from "@/lib/databaseReplaced";
 import { commands, unwrap } from "@/lib/ipc";
 import type { ContactEntity, Records } from "./keys";
 
@@ -21,21 +22,24 @@ type Api<E extends ContactEntity> = {
   remove: (id: string) => Promise<null>;
 };
 
+/** `unwrap` for the commands on records: an answer from before a restore never comes (`fromSameDatabase`). */
+export const call: typeof unwrap = (result) => fromSameDatabase(unwrap(result));
+
 export const API: { [E in ContactEntity]: Api<E> } = {
   person: {
-    create: (input) => unwrap(commands.personCreate(input)),
-    get: (id) => unwrap(commands.personGet(id)),
-    update: (id, patch, expected) => unwrap(commands.personUpdate(id, patch, expected)),
-    archive: (id) => unwrap(commands.personArchive(id)),
-    restore: (id) => unwrap(commands.personRestore(id)),
-    remove: (id) => unwrap(commands.personDelete(id)),
+    create: (input) => call(commands.personCreate(input)),
+    get: (id) => call(commands.personGet(id)),
+    update: (id, patch, expected) => call(commands.personUpdate(id, patch, expected)),
+    archive: (id) => call(commands.personArchive(id)),
+    restore: (id) => call(commands.personRestore(id)),
+    remove: (id) => call(commands.personDelete(id)),
   },
   company: {
-    create: (input) => unwrap(commands.companyCreate(input)),
-    get: (id) => unwrap(commands.companyGet(id)),
-    update: (id, patch, expected) => unwrap(commands.companyUpdate(id, patch, expected)),
-    archive: (id) => unwrap(commands.companyArchive(id)),
-    restore: (id) => unwrap(commands.companyRestore(id)),
-    remove: (id) => unwrap(commands.companyDelete(id)),
+    create: (input) => call(commands.companyCreate(input)),
+    get: (id) => call(commands.companyGet(id)),
+    update: (id, patch, expected) => call(commands.companyUpdate(id, patch, expected)),
+    archive: (id) => call(commands.companyArchive(id)),
+    restore: (id) => call(commands.companyRestore(id)),
+    remove: (id) => call(commands.companyDelete(id)),
   },
 };

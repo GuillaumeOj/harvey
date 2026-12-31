@@ -8,6 +8,7 @@ import { vi } from "vitest";
 import { createAppRouter } from "@/app/routes";
 import { resetRegistry } from "@/components/editor/autosave/registry";
 import { resetToasts } from "@/components/ui-kit/toast/store";
+import { RestoreGate } from "@/features/backup/RestoreGate";
 import { resetFieldAutosaves } from "@/features/contacts/autosave/fieldAutosave";
 import { registerContactModals } from "@/features/contacts/create/register";
 import { resetGone } from "@/features/contacts/gone";
@@ -23,16 +24,22 @@ function Invalidation() {
   return null;
 }
 
-export async function renderContactsApp(path: string) {
+/** `withRestore`: under the `RestoreGate`, as in `main.tsx`. */
+export async function renderContactsApp(path: string, { withRestore = false } = {}) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } });
   const router = createAppRouter(client, createMemoryHistory({ initialEntries: [path] }));
+  const app = <RouterProvider router={router} />;
   render(
     <QueryClientProvider client={client}>
       <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
         <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
           <Invalidation />
-          <RouterProvider router={router} />
+          {withRestore ? (
+            <RestoreGate onFreshStart={() => void router.navigate({ to: "/", replace: true })}>{app}</RestoreGate>
+          ) : (
+            app
+          )}
         </BackupCommandsProvider>
       </SettingsCommandsProvider>
     </QueryClientProvider>,
