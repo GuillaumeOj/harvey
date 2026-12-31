@@ -1,4 +1,3 @@
-import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -6,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogs } from "@/i18n";
 import { events } from "@/lib/ipc";
 import { deferred } from "@/test/autosave";
+import { mockSettingsBackup } from "@/test/settingsBackup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { SettingsApp } from "../SettingsApp";
 import { renderSettings } from "../testing";
@@ -30,22 +30,18 @@ beforeEach(() => {
   maintenance = false;
   exportAll = () => DONE;
   exportReveal = () => null;
-  mockIPC(
-    (cmd, args) => {
-      if (cmd === "settings_get") return { "ui.settings_section": "backup" };
-      if (cmd === "settings_update") return null;
-      if (cmd === "maintenance_status") return { active: maintenance };
-      if (cmd === "export_all") {
-        calls.push(args as Args);
-        return exportAll(args as Args);
-      }
-      if (cmd === "export_reveal") {
-        reveals += 1;
-        return exportReveal();
-      }
+  const backend = mockSettingsBackup();
+  backend.answers = {
+    maintenance_status: () => ({ active: maintenance, restart_required: false }),
+    export_all: (args) => {
+      calls.push(args);
+      return exportAll(args);
     },
-    { shouldMockEvents: true },
-  );
+    export_reveal: () => {
+      reveals += 1;
+      return exportReveal();
+    },
+  };
 });
 afterEach(async () => {
   await teardownTauriMocks();

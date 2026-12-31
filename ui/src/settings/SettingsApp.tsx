@@ -1,5 +1,5 @@
 import { useQueryClient, useQueryErrorResetBoundary } from "@tanstack/react-query";
-import { Check, Wrench } from "lucide-react";
+import { Check, TriangleAlert, Wrench } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useWindowInactiveAttribute } from "@/app/shell/windowInactive";
 import type { SettingsSection } from "@/bindings";
@@ -11,10 +11,11 @@ import { events, listenWhileActive } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { useSetting, useUpdateSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
+import { BackupProvider } from "./backup/BackupProvider";
 import { ExportConfirm } from "./backup/ExportConfirm";
 import { ExportProvider } from "./backup/ExportProvider";
 import { MaintenanceContext } from "./context";
-import { type MaintenancePhase, useMaintenance } from "./maintenance";
+import { type Maintenance, useMaintenance } from "./maintenance";
 import { Notice } from "./Notice";
 import { SECTIONS, type SectionDef, sectionById } from "./sections";
 import { SectionBoundary } from "./sections/ReadError";
@@ -99,9 +100,25 @@ function SectionList({
   );
 }
 
-/** The banner over the groups: warning while maintenance lasts, success for 4 s after it (ux §6.3). */
-function MaintenanceBanner({ phase }: { phase: MaintenancePhase }) {
+/**
+ * The banner over the groups: warning while maintenance lasts, success for 4 s after it (ux §6.3). When only a restart
+ * can end it, it says so (#66).
+ */
+function MaintenanceBanner({ phase, restartRequired }: Pick<Maintenance, "phase" | "restartRequired">) {
   if (phase === "off") return null;
+  if (phase === "on" && restartRequired) {
+    return (
+      <Notice
+        role="status"
+        aria-live="polite"
+        className="mb-6"
+        tone="attention"
+        icon={TriangleAlert}
+        title={t("backup.restart.title")}
+        body={t("backup.restart.body")}
+      />
+    );
+  }
   const on = phase === "on";
   return (
     <Notice
@@ -202,53 +219,55 @@ export function SettingsApp() {
   return (
     <MaintenanceContext value={{ active: maintenance.phase === "on", markActive: maintenance.markActive }}>
       <AnnounceProvider>
-        <ExportProvider>
-          <div
-            ref={root}
-            className="grid h-screen grid-cols-[var(--reglages-barre-laterale-largeur)_minmax(0,1fr)] bg-background text-foreground"
-          >
-            <div className="flex min-h-0 flex-col border-r border-sidebar-border bg-translucide-barre-laterale reduced-transparency:bg-sidebar">
-              <div data-tauri-drag-region className="h-(--coque-barre-outils-hauteur) shrink-0" />
-              <SectionList selected={selected} onSelect={select} />
-            </div>
-            <div className="flex min-h-0 min-w-0 flex-col">
-              <header
-                data-tauri-drag-region
-                className={cn(
-                  "flex h-(--coque-barre-outils-hauteur) shrink-0 items-center border-b px-6",
-                  scrolled ? "border-border" : "border-transparent",
-                )}
-              >
-                <h1 className="titre-carte truncate text-foreground">{t(selected.labelKey)}</h1>
-              </header>
-              <main
-                ref={mainRef}
-                onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
-                className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-8"
-              >
-                <div className="mx-auto w-full max-w-(--reglages-colonne-largeur-max)">
-                  <MaintenanceBanner phase={maintenance.phase} />
-                  <div
-                    role="tabpanel"
-                    id={PANEL_ID}
-                    aria-labelledby={tabId(selected.id)}
-                    tabIndex={selected.interactive ? undefined : 0}
-                    className="rounded-(--rayon-petit) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  >
-                    <SectionBoundary
-                      resetKey={selected.id}
-                      onReset={errors.reset}
-                      onRetry={() => void client.invalidateQueries()}
+        <BackupProvider>
+          <ExportProvider>
+            <div
+              ref={root}
+              className="grid h-screen grid-cols-[var(--reglages-barre-laterale-largeur)_minmax(0,1fr)] bg-background text-foreground"
+            >
+              <div className="flex min-h-0 flex-col border-r border-sidebar-border bg-translucide-barre-laterale reduced-transparency:bg-sidebar">
+                <div data-tauri-drag-region className="h-(--coque-barre-outils-hauteur) shrink-0" />
+                <SectionList selected={selected} onSelect={select} />
+              </div>
+              <div className="flex min-h-0 min-w-0 flex-col">
+                <header
+                  data-tauri-drag-region
+                  className={cn(
+                    "flex h-(--coque-barre-outils-hauteur) shrink-0 items-center border-b px-6",
+                    scrolled ? "border-border" : "border-transparent",
+                  )}
+                >
+                  <h1 className="titre-carte truncate text-foreground">{t(selected.labelKey)}</h1>
+                </header>
+                <main
+                  ref={mainRef}
+                  onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
+                  className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-8"
+                >
+                  <div className="mx-auto w-full max-w-(--reglages-colonne-largeur-max)">
+                    <MaintenanceBanner phase={maintenance.phase} restartRequired={maintenance.restartRequired} />
+                    <div
+                      role="tabpanel"
+                      id={PANEL_ID}
+                      aria-labelledby={tabId(selected.id)}
+                      tabIndex={selected.interactive ? undefined : 0}
+                      className="rounded-(--rayon-petit) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >
-                      <Section section={selected} />
-                    </SectionBoundary>
+                      <SectionBoundary
+                        resetKey={selected.id}
+                        onReset={errors.reset}
+                        onRetry={() => void client.invalidateQueries()}
+                      >
+                        <Section section={selected} />
+                      </SectionBoundary>
+                    </div>
                   </div>
-                </div>
-              </main>
+                </main>
+              </div>
             </div>
-          </div>
-          <ExportConfirm focusSection={() => document.getElementById(tabId(selected.id))?.focus()} />
-        </ExportProvider>
+            <ExportConfirm focusSection={() => document.getElementById(tabId(selected.id))?.focus()} />
+          </ExportProvider>
+        </BackupProvider>
       </AnnounceProvider>
     </MaintenanceContext>
   );

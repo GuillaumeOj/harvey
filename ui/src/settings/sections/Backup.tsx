@@ -1,6 +1,72 @@
+import { FolderPicker } from "@/components/backup/FolderPicker";
+import { t } from "@/i18n";
+import { useBackupCommands } from "@/lib/backup/commands";
+import { type BackupStatus, useBackupStatus } from "@/lib/backup/status";
+import { BackupList } from "../backup/BackupList";
+import { useBackup } from "../backup/BackupProvider";
 import { ExportBlock } from "../backup/ExportBlock";
+import { KeyGroup, useKeyActions } from "../backup/KeyGroup";
+import { RetentionGroup, ScheduleGroup } from "../backup/ScheduleGroups";
+import { StatusGroup } from "../backup/StatusGroup";
+import { useAnnounce, useMaintenanceContext } from "../context";
+import { showsErrorBlock, useReportMaintenanceRead } from "../loading";
+import { SettingGroup } from "../SettingGroup";
+import { SkeletonRow } from "../SettingRow";
+import { ReadError } from "./ReadError";
 
-/** Settings › Sauvegarde. The export is its last group: what #66 adds goes above it. */
+/** État, Dossier and Clé de secours: what `backup_status` says. */
+function StatusGroups({ status, readAt }: { status: BackupStatus; readAt: number }) {
+  const { pickFolder } = useBackupCommands();
+  const { start } = useBackup();
+  const announce = useAnnounce();
+  const maintenance = useMaintenanceContext();
+  const keys = useKeyActions(status);
+  return (
+    <>
+      <StatusGroup status={status} readAt={readAt} keyState={keys.state} onShowKey={() => keys.open("show")} />
+      <SettingGroup title={t("settings.backup.folder.title")} card={false} className="wrap-anywhere">
+        <FolderPicker
+          status={status}
+          readAt={readAt}
+          pickFolder={pickFolder}
+          announce={announce}
+          onChosen={() => start({ newFolder: true })}
+          onMaintenance={maintenance.markActive}
+          disabled={maintenance.active}
+        />
+      </SettingGroup>
+      <KeyGroup status={status} keys={keys} />
+    </>
+  );
+}
+
+const LOADING = ["settings.backup.status.title", "settings.backup.folder.title", "settings.backup.key.title"] as const;
+
+/**
+ * Settings › Sauvegarde (#66). Each part has its own errors: an unreachable folder or a status that cannot be read
+ * leaves the others working. The export (#67) is the last group.
+ */
 export function Backup() {
-  return <ExportBlock />;
+  const status = useBackupStatus();
+  useReportMaintenanceRead(status.error);
+  const { data } = status;
+  return (
+    <>
+      {data ? (
+        <StatusGroups status={data} readAt={status.dataUpdatedAt} />
+      ) : status.error && showsErrorBlock(status.error) ? (
+        <ReadError error={status.error} onRetry={() => void status.refetch()} />
+      ) : (
+        LOADING.map((title) => (
+          <SettingGroup key={title} title={t(title)}>
+            <SkeletonRow />
+          </SettingGroup>
+        ))
+      )}
+      {data?.folder_state !== "not_set" && <BackupList />}
+      <ScheduleGroup />
+      <RetentionGroup />
+      <ExportBlock />
+    </>
+  );
 }

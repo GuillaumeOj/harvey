@@ -71,6 +71,17 @@ export function staleKind(status: Pick<BackupStatus, "covered_at" | "last_succes
   return { kind: status.last_success_at === null ? "never" : "failed" };
 }
 
+/**
+ * The rule of `alert: "stale"`, for a more serious alert that hides it: over 48 h without a backup, or none ever after a
+ * failure. Rust's word wins when it gave one.
+ */
+export function isStale(status: BackupStatus, now: number): boolean {
+  if (status.alert === "stale") return true;
+  if (status.alert === null) return false;
+  if (status.covered_at === null) return lastFailure(status) !== null;
+  return now - Date.parse(status.covered_at) > 2 * DAY_MS;
+}
+
 /** Why the last attempt failed; `null` when it did not. */
 export function lastFailure(status: BackupStatus): BackupFailure | null {
   const outcome = status.last_attempt?.outcome;
