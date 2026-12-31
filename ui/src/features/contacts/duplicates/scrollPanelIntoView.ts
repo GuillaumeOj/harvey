@@ -1,4 +1,6 @@
-/** Room left above the field being typed in, for its focus ring. */
+import { FORM_BANNER_ATTRIBUTE } from "@/components/ui-kit/FormBanner";
+
+/** Room left above what must stay visible: the focus ring of the field being typed in. */
 const FOCUS_MARGIN = 4;
 
 function scrollerOf(element: HTMLElement): HTMLElement | null {
@@ -10,7 +12,9 @@ function scrollerOf(element: HTMLElement): HTMLElement | null {
 
 /**
  * Scrolls the body holding `panel` just enough to show it, or its title and first row when it is too tall, without
- * pushing the focused field out of view (UX brief). At once, so there is no motion to reduce.
+ * pushing the focused field out of view (UX brief). When no field has the focus, the form's banner stays
+ * visible instead: a check that runs again after a failed creation can bring the panel just after the banner. At once,
+ * so there is no motion to reduce.
  */
 export function scrollPanelIntoView(panel: HTMLElement): void {
   const scroller = scrollerOf(panel);
@@ -23,8 +27,9 @@ export function scrollPanelIntoView(panel: HTMLElement): void {
     box.height + padding > view.height && firstRow ? firstRow.getBoundingClientRect().bottom : box.bottom + padding;
   let distance = bottom - view.bottom;
   const focused = document.activeElement;
-  if (focused && scroller.contains(focused) && !panel.contains(focused)) {
-    distance = Math.min(distance, focused.getBoundingClientRect().top - view.top - FOCUS_MARGIN);
-  }
+  const typing = focused !== null && scroller.contains(focused) && !panel.contains(focused);
+  const kept = (typing ? focused : scroller.querySelector(`[${FORM_BANNER_ATTRIBUTE}]`))?.getBoundingClientRect();
+  // One already scrolled out above has nothing left to keep in view.
+  if (kept && kept.bottom > view.top) distance = Math.min(distance, kept.top - view.top - FOCUS_MARGIN);
   if (distance > 0) scroller.scrollTop += distance;
 }

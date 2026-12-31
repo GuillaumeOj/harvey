@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { createElement, type ReactNode } from "react";
-import type { Affiliation_Serialize, ContactPoint_Serialize, RefValue_Serialize } from "@/bindings";
+import type { Affiliation_Serialize, ContactPoint_Serialize, DuplicateCandidate, RefValue_Serialize } from "@/bindings";
 import type { Doc } from "@/components/editor/autosave/session";
 import { headOfficeOf } from "@/features/contacts/contactPoints";
 import { type Company, detailKey, type Person } from "@/features/contacts/keys";
@@ -84,6 +84,10 @@ export function affiliation(fields: Partial<Affiliation_Serialize> = {}): Affili
   };
 }
 
+export function duplicateCandidate(fields: Partial<DuplicateCandidate> = {}): DuplicateCandidate {
+  return { kind: "person", id: "a", display_name: "Hélène Aubry", criteria: ["email"], archived: false, ...fields };
+}
+
 type Args = Record<string, unknown>;
 type Entity = "person" | "company";
 /** Runs before a command answers: throw to fail it, return a promise to hold it. */
@@ -130,6 +134,8 @@ export class FakeContacts {
   private version = 0;
   /** The values of `affiliation_role`. */
   roles: RefValue_Serialize[] = [role("r1", "Gérant", { is_default: true }), role("r2", "Associé", { position: 1 })];
+  /** What `contact_find_duplicates` answers. */
+  duplicates: DuplicateCandidate[] = [];
   /** What the settings commands of the main window answer. */
   settings: Record<string, unknown> = { "ui.table_sorts": {}, "ui.sidebar_collapsed": false };
 
@@ -183,6 +189,7 @@ export class FakeContacts {
       this.settings[args.key as string] = args.value;
       return null;
     }
+    if (cmd === "contact_find_duplicates") return structuredClone(this.duplicates);
     if (cmd === "main__ref_list") return structuredClone(this.roles);
     if (cmd === "rich_text_rebase") {
       const { base, unconfirmed, local, latest } = args as Record<string, Doc>;

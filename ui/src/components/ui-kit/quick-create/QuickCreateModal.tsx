@@ -1,6 +1,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { LoaderCircle, XIcon } from "lucide-react";
 import {
+  createContext,
   type FocusEvent,
   type ReactNode,
   useContext,
@@ -40,10 +41,32 @@ export interface QuickCreateModalProps<V extends FieldValues> {
   open: boolean;
   /** The submit button's verb, while idle and while submitting. Default « Créer », « Création… ». */
   submitVerb?: { label: MessageKey; busy: MessageKey };
+  /** Replaces the idle label of the submit button alone: the footer hint keeps `submitVerb`. */
+  submitLabel?: MessageKey | undefined;
+  /**
+   * One line of small text drawn over the bottom padding of the body, so nothing moves when it appears. `null` while
+   * there is nothing to say; left out by a modal that never has one.
+   */
+  statusLine?: ReactNode;
   /** The submit button is `aria-disabled` and submitting does nothing. */
   submitDisabled?: boolean;
   /** The fields. */
   children: ReactNode;
+}
+
+/** Asks the modal to close as « Annuler » does; `afterClose` runs once closed, in place of the focus return. */
+type RequestClose = (afterClose: () => void) => void;
+
+const RequestCloseContext = createContext<RequestClose | null>(null);
+
+/**
+ * For the content of a `QuickCreateModal`: closes it, then runs something. Nothing happens while submitting, and a
+ * dirty form asks first; if the user keeps typing, `afterClose` is forgotten.
+ */
+export function useQuickCreateClose(): RequestClose {
+  const requestClose = useContext(RequestCloseContext);
+  if (!requestClose) throw new Error("useQuickCreateClose must be used inside a QuickCreateModal");
+  return requestClose;
 }
 
 function isMultiline(target: EventTarget | null): boolean {
@@ -65,6 +88,8 @@ export function QuickCreateModal<V extends FieldValues>({
   onOpenChange,
   open,
   submitVerb = { label: "quick_create.submit", busy: "quick_create.submitting" },
+  submitLabel = submitVerb.label,
+  statusLine,
   submitDisabled = false,
   children,
 }: QuickCreateModalProps<V>) {
@@ -75,7 +100,8 @@ export function QuickCreateModal<V extends FieldValues>({
   const [submitting, setSubmitting] = useState(false);
   const busy = useRef(false);
   const [banner, setBanner] = useState<string | null>(null);
-  const [discard, setDiscard] = useState(false);
+  /** « Abandonner la saisie ? » is open, with what to run if the answer is yes. */
+  const [discard, setDiscard] = useState<{ afterClose: (() => void) | null } | null>(null);
   const [multiline, setMultiline] = useState(false);
   // Read during render: react-hook-form tracks `isDirty` only once something subscribes to it.
   const { isDirty } = useFormState({ control: form.control });
@@ -84,7 +110,7 @@ export function QuickCreateModal<V extends FieldValues>({
   // names it (the « + » button when opened from its menu); a modal used on its own takes what had focus.
   const hostReturnTo = useContext(QuickCreateReturnTo);
   const returnTo = useRef<HTMLElement | null>(null);
-  /** What the last successful submit runs instead of returning the focus. */
+  /** What the last successful submit, or the content that asked for the close, runs instead of returning the focus. */
   const afterClose = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     if (open) returnTo.current = hostReturnTo ?? currentFocus();
@@ -94,10 +120,15 @@ export function QuickCreateModal<V extends FieldValues>({
   useEffect(() => {
     if (open) {
       setBanner(null);
-      setDiscard(false);
+      setDiscard(null);
       afterClose.current = null;
     }
   }, [open]);
+
+  // The banner is the first line of the body, which the content may have scrolled: without this it can appear out of view.
+  useLayoutEffect(() => {
+    if (banner !== null && bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [banner]);
 
   // Locked while submitting: fields read-only (not disabled, so focus stays where it was).
   useEffect(() => {
@@ -136,11 +167,19 @@ export function QuickCreateModal<V extends FieldValues>({
     (document.getElementById(formId) as HTMLFormElement | null)?.requestSubmit();
   };
 
-  /** `Échap`, « Annuler », × and outside click: never while submitting; a dirty form asks first (kit-ux.md §2.4). */
-  const requestClose = () => {
+  const close = (run: (() => void) | null) => {
+    afterClose.current = run;
+    onOpenChange(false);
+  };
+
+  /**
+   * `Échap`, « Annuler », ×, outside click and the content: never while submitting; a dirty form asks first
+   * (kit-ux.md §2.4).
+   */
+  const requestClose = (run: (() => void) | null = null) => {
     if (busy.current) return;
-    if (isDirty) setDiscard(true);
-    else onOpenChange(false);
+    if (isDirty) setDiscard({ afterClose: run });
+    else close(run);
   };
 
   const onFocusCapture = (event: FocusEvent<HTMLDivElement>) => setMultiline(isMultiline(event.target));
@@ -194,10 +233,21 @@ export function QuickCreateModal<V extends FieldValues>({
           <Form form={form} onSubmit={submit} id={formId} className="flex min-h-0 flex-col">
             <div
               ref={bodyRef}
-              className={cn("flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pt-2 pb-6", submitting && "opacity-60")}
+              className={cn(
+                "flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pt-2",
+                // `pb-6` is in px: the status line grows with the text, so the room it is drawn in must too.
+                statusLine === undefined ? "pb-6" : "pb-[1.5rem]",
+                submitting && "opacity-60",
+              )}
             >
               {banner !== null && <FormBanner message={banner} />}
-              {children}
+              <RequestCloseContext.Provider value={requestClose}>{children}</RequestCloseContext.Provider>
+              {/* Takes no room: no height, and its margin cancels the gap. */}
+              {statusLine != null && (
+                <div className="relative -mt-4 h-0 shrink-0">
+                  <div className="absolute inset-x-0 top-0 flex h-[1.5rem] items-center">{statusLine}</div>
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2 border-surface-separateur border-t px-6 py-4">
               <div aria-hidden="true" className="corps flex flex-1 items-center gap-4 text-muted-foreground">
@@ -215,7 +265,7 @@ export function QuickCreateModal<V extends FieldValues>({
                 variant="outline"
                 className={SECONDARY_BUTTON}
                 aria-disabled={submitting || undefined}
-                onClick={requestClose}
+                onClick={() => requestClose()}
               >
                 {t("quick_create.cancel")}
               </Button>
@@ -229,7 +279,7 @@ export function QuickCreateModal<V extends FieldValues>({
                 onClick={(event) => busy.current && event.preventDefault()}
               >
                 {submitting && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-                {t(submitting ? submitVerb.busy : submitVerb.label)}
+                {t(submitting ? submitVerb.busy : submitLabel)}
               </Button>
             </div>
           </Form>
@@ -239,11 +289,15 @@ export function QuickCreateModal<V extends FieldValues>({
             aria-label={t("quick_create.close")}
             aria-disabled={submitting || undefined}
             className={cn(ICON_BUTTON, "absolute top-4 right-4 aria-disabled:opacity-50")}
-            onClick={requestClose}
+            onClick={() => requestClose()}
           >
             <XIcon className={ICON} aria-hidden="true" />
           </button>
-          <DiscardDialog open={discard} onOpenChange={setDiscard} onConfirm={() => onOpenChange(false)} />
+          <DiscardDialog
+            open={discard !== null}
+            onOpenChange={(next) => !next && setDiscard(null)}
+            onConfirm={() => close(discard?.afterClose ?? null)}
+          />
         </DialogPrimitive.Content>
       </DialogPortal>
     </DialogPrimitive.Root>

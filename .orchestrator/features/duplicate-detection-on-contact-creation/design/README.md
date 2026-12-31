@@ -71,10 +71,8 @@ Proposals for the catalog. « Créer » is the existing `quick_create.submit`.
 | `contacts.duplicates.use.label` | Utiliser ce contact : {name} |
 | `contacts.duplicates.checking` | Recherche de doublons… |
 | `contacts.duplicates.submit` | Créer quand même |
-| `contacts.archived.badge` | Archivée |
 
-`contacts.archived.badge` is planned by #58 (`contacts-ux.md` §12) and not in `fr.json` yet: add it here if #58 has not
-landed.
+« Archivée » is #58's `table.archived.badge.feminine`.
 
 The `.label` keys are the accessible names. They start with the visible text (WCAG 2.5.3) and are not drawn.
 

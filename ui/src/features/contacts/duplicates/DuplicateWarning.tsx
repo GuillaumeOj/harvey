@@ -95,7 +95,7 @@ function Candidate({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2">
             <span className="corps-fort wrap-anywhere text-foreground">{name}</span>
-            {candidate.archived && <span className={ARCHIVED_PILL}>{t("contacts.archived.badge")}</span>}
+            {candidate.archived && <span className={ARCHIVED_PILL}>{t("table.archived.badge.feminine")}</span>}
           </div>
           <p className="corps mt-0.5 text-muted-foreground">
             {candidate.criteria.map((criterion) => t(`contacts.duplicates.criterion.${criterion}`)).join(" · ")}

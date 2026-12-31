@@ -1,18 +1,14 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FORM_BANNER_ATTRIBUTE } from "@/components/ui-kit/FormBanner";
 import type { DuplicateCandidate } from "@/lib/ipc";
+import { duplicateCandidate } from "@/test/contacts";
 import { DuplicateChecking } from "./DuplicateChecking";
 import { DuplicateWarning, type DuplicateWarningProps } from "./DuplicateWarning";
 
-const candidate = (over: Partial<DuplicateCandidate> = {}): DuplicateCandidate => ({
-  kind: "person",
-  id: "a",
-  display_name: "Hélène Aubry",
-  criteria: ["email", "phone"],
-  archived: false,
-  ...over,
-});
+const candidate = (over: Partial<DuplicateCandidate> = {}) =>
+  duplicateCandidate({ criteria: ["email", "phone"], ...over });
 
 const three = [
   candidate(),
@@ -160,6 +156,21 @@ describe("DuplicateWarning scrolling", () => {
     const { scroller, show } = layout({ top: 450, height: 300, field: 130 });
     show(three);
     expect(scroller.scrollTop).toBe(26);
+  });
+
+  it.each([
+    ["keeps an error in view when no field has the focus", false, 110, 6],
+    ["shows the panel rather than an error while a field is being typed in", true, 110, 94],
+    ["shows the panel when the error is already scrolled out of view", false, 20, 94],
+  ])("%s", (_label, typing, top, scrolled) => {
+    const { scroller, show } = layout({ top: 450, height: 120 });
+    const error = document.createElement("p");
+    error.setAttribute(FORM_BANNER_ATTRIBUTE, "");
+    error.getBoundingClientRect = () => ({ top, bottom: top + 44, height: 44 }) as DOMRect;
+    scroller.prepend(error);
+    if (!typing) screen.getByRole("textbox").blur();
+    show([candidate()]);
+    expect(scroller.scrollTop).toBe(scrolled);
   });
 
   it("does nothing outside a scrolling body", () => {

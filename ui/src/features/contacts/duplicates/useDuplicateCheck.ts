@@ -51,8 +51,11 @@ function useLasting(pending: boolean, delay: number): boolean {
 /**
  * Looks for records that may be the one being typed, `DEBOUNCE_MS` after the last change. A failure gives nothing:
  * the warning is advice, so it is neither retried nor reported.
+ *
+ * While `paused`, no check starts and the candidates stay as they are, whatever is answered or invalidated: a record
+ * being created must not show up as its own duplicate.
  */
-export function useDuplicateCheck(draft: DuplicateCheckDraft): DuplicateCheck {
+export function useDuplicateCheck(draft: DuplicateCheckDraft, { paused = false } = {}): DuplicateCheck {
   const matchable = canMatch(draft);
   const typed = matchable ? JSON.stringify(draft) : null;
   const [settled, setSettled] = useState<string | null>(null);
@@ -72,15 +75,16 @@ export function useDuplicateCheck(draft: DuplicateCheckDraft): DuplicateCheck {
   const query = useQuery<DuplicateCandidate[], IpcError>({
     queryKey: [draft.kind, "duplicates", asked],
     queryFn: () => unwrap(commands.contactFindDuplicates(asked as DuplicateCheckDraft)),
-    enabled: asked !== null,
+    enabled: asked !== null && !paused,
     gcTime: 0,
     retry: false,
   });
 
   const [previous, setPrevious] = useState(NONE);
-  const candidates = asked === null || query.isError ? NONE : (query.data ?? previous);
+  const answered = asked === null || query.isError ? NONE : (query.data ?? previous);
+  const candidates = paused ? previous : answered;
   if (candidates !== previous) setPrevious(candidates);
 
-  const checking = useLasting(query.isFetching, CHECKING_DELAY_MS);
+  const checking = useLasting(query.isFetching && !paused, CHECKING_DELAY_MS);
   return { candidates, checking };
 }

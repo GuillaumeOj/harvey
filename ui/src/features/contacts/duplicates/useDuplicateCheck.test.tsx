@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DuplicateCandidate } from "@/lib/ipc";
 import { createQueryClient } from "@/lib/query/client";
+import { duplicateCandidate } from "@/test/contacts";
 import { teardownTauriMocks } from "@/test/tauri";
 import { canMatch, type DuplicateCheckDraft, useDuplicateCheck } from "./useDuplicateCheck";
 
@@ -16,20 +17,16 @@ const person = (over: Partial<Extract<DuplicateCheckDraft, { kind: "person" }>> 
   ...over,
 });
 
-const candidate = (id: string): DuplicateCandidate => ({
-  kind: "person",
-  id,
-  display_name: "Hélène Aubry",
-  criteria: ["email"],
-  archived: false,
-});
+const candidate = (id: string) => duplicateCandidate({ id });
 
 type Reply = { resolve: (value: DuplicateCandidate[]) => void; reject: (error: unknown) => void; draft: unknown };
 let calls: Reply[];
+let paused: boolean;
 
 beforeEach(() => {
   vi.useFakeTimers();
   calls = [];
+  paused = false;
   mockIPC(
     (_cmd, args) =>
       new Promise((resolve, reject) => {
@@ -47,7 +44,10 @@ function setup(initial: DuplicateCheckDraft = person()) {
   );
   return {
     client,
-    ...renderHook((draft: DuplicateCheckDraft) => useDuplicateCheck(draft), { wrapper, initialProps: initial }),
+    ...renderHook((draft: DuplicateCheckDraft) => useDuplicateCheck(draft, { paused }), {
+      wrapper,
+      initialProps: initial,
+    }),
   };
 }
 
@@ -226,5 +226,37 @@ describe("useDuplicateCheck", () => {
     expect(hook.result.current).toEqual({ candidates: [], checking: false });
     for (const log of logs) expect(log).not.toHaveBeenCalled();
     vi.restoreAllMocks();
+  });
+
+  it("starts no check while paused, even invalidated, and takes the last change into account after", async () => {
+    const hook = setup();
+    await wait(300);
+    await answer(0, [candidate("a")]);
+    paused = true;
+    hook.rerender(person({ last_name: "Aubert" }));
+    void hook.client.invalidateQueries({ queryKey: ["person"] });
+    await wait(1000);
+    expect(calls).toHaveLength(1);
+    expect(hook.result.current).toEqual({ candidates: [candidate("a")], checking: false });
+    paused = false;
+    hook.rerender(person({ last_name: "Aubert" }));
+    await wait(300);
+    expect(calls.at(-1)?.draft).toEqual(person({ last_name: "Aubert" }));
+    await answer(calls.length - 1, [candidate("b")]);
+    expect(hook.result.current.candidates).toEqual([candidate("b")]);
+  });
+
+  it("keeps the candidates when a running check answers while paused", async () => {
+    const hook = setup();
+    await wait(300);
+    await answer(0, [candidate("a")]);
+    hook.rerender(person({ last_name: "Aubert" }));
+    await wait(300);
+    paused = true;
+    hook.rerender(person({ last_name: "Aubert" }));
+    await wait(500);
+    expect(hook.result.current.checking).toBe(false);
+    await answer(1, [candidate("created")]);
+    expect(hook.result.current).toEqual({ candidates: [candidate("a")], checking: false });
   });
 });
