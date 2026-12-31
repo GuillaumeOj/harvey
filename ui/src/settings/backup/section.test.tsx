@@ -151,6 +151,23 @@ describe("the section", () => {
     expect(panel.parentElement).toHaveTextContent("Maintenance en cours");
   });
 
+  it("is usable as soon as a maintenance ends, even before the refused status is read again", async () => {
+    const backend = mockSettingsBackup();
+    await openBackupSection();
+    backend.maintenance = { active: true, restart_required: false };
+    backend.answers.backup_status = fail({ kind: "maintenance" });
+    await act(() => events.maintenanceChanged.emit(backend.maintenance));
+    // Until the query gives up: 1 + 2 + 4 s.
+    await flush(7500);
+    expect(button(NOW)).toBeDisabled();
+    backend.answers.backup_status = () => new Promise(() => {});
+    backend.maintenance = { active: false, restart_required: false };
+    await act(() => events.maintenanceChanged.emit(backend.maintenance));
+    await flush();
+    expect(screen.getByText("Maintenance terminée")).toBeInTheDocument();
+    expect(button(NOW)).toBeEnabled();
+  }, 15_000);
+
   it("asks to reopen Harvey when only a restart ends the maintenance", async () => {
     const backend = mockSettingsBackup();
     await openBackupSection();

@@ -126,6 +126,12 @@ export function WizardLayout({
         "@container flex min-h-0 flex-col overflow-hidden rounded-[calc(var(--rayon-grand)-1px)]",
         tall && "h-[28rem]",
       )}
+      // A key held down from the step before: it would press what has the focus now, « Annuler » of the confirmation.
+      onKeyDownCapture={(event) => {
+        if (event.key !== "Enter" || !event.repeat) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onKeyDown={(event) => {
         if (!onEnter || event.key !== "Enter") return;
         if ((event.target as Element).closest("button:not([role=radio])")) return;

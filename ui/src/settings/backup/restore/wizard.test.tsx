@@ -234,6 +234,23 @@ describe("the whole way", () => {
     expect(backend.count("backup_restore_commit")).toBe(1);
   });
 
+  it("does not go on, nor cancel, on a held ↩", async () => {
+    const { backend, user } = await setup();
+    openButton().focus();
+    await user.keyboard("{Enter>5/}");
+    await step(CHOOSE);
+    await flush();
+    expect(backend.count("backup_restore_prepare")).toBe(0);
+    await user.keyboard("{Enter}");
+    await step(PREVIEW);
+    button("Continuer").focus();
+    // The focus goes to « Annuler » of the confirmation.
+    await user.keyboard("{Enter>5/}");
+    await step(CONFIRM);
+    expect(button("Annuler")).toHaveFocus();
+    expect(backend.count("backup_restore_cancel")).toBe(0);
+  });
+
   it("ignores a click beside the dialog", async () => {
     const { user } = await setup();
     await user.click(openButton());
