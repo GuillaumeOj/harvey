@@ -11,13 +11,19 @@ use super::client_types::{
     Client, ClientContact, ClientCreate, ClientLink, ClientListFilter, ClientPage, ClientPatch,
     ClientRow, ClientStage, kind_and_id,
 };
+use super::company_service::create_company;
+use super::company_types::CompanyPatch;
 use super::last_activity::activity_date;
-use super::service::ContactService;
-use super::shared::{NOTHING_TO_DO, contact_points, list_text, or_unchanged, search_words};
+use super::service::{ContactService, create_person};
+use super::shared::{
+    NOTHING_TO_DO, NotesPatch, contact_points, list_text, or_unchanged, parse_notes, search_words,
+};
+use super::types::PersonPatch;
 use super::{CLIENT, ContactKind};
+use crate::error::intern;
 use crate::fields::invalid;
 use crate::linked_data::{delete_refused, finish_hard_delete, refuse_linked};
-use crate::reference::{ProspectSemantic, RefList, RefTag, in_tx};
+use crate::reference::{ProspectSemantic, RefList, RefSemantic, RefTag, in_tx};
 use crate::{Action, Change, CoreError, Id, LocalDate, UtcInstant, WriteTx, ensure_version};
 
 const NOT_FOUND: CoreError = CoreError::NotFound { entity: CLIENT };
@@ -103,24 +109,24 @@ impl ContactService {
             .await
     }
 
-    /// Makes a person or a company a prospect or a client.
+    /// Makes a person or a company a prospect or a client. The person or the company can be a new one: it is created
+    /// first, in the same transaction, so a refusal leaves nothing behind.
     ///
     /// # Errors
     ///
-    /// `Validation { field, key }`: see the table of `api-contract.md`. `NotFound` for an unknown person, company or
-    /// list value. `Conflict`: `client.already_exists`, `client.short_code_taken`. A database error.
-    pub async fn client_create(&self, input: ClientCreate) -> Result<Client, CoreError> {
-        let owner = match (input.person_id, input.company_id) {
-            (Some(id), None) => Owner::Person(id),
-            (None, Some(id)) => Owner::Company(id),
-            _ => return Err(invalid("person_id", "client.contact_required")),
-        };
+    /// `Validation { field, key }`: see the table of `api-contract.md`. The errors of a new contact are those of
+    /// `person_create` and `company_create`, with `new_person.` or `new_company.` before the field. `NotFound` for an
+    /// unknown person, company or list value. `Conflict`: `client.already_exists`, `client.short_code_taken`. A
+    /// database error.
+    pub async fn client_create(&self, mut input: ClientCreate) -> Result<Client, CoreError> {
+        let subject = &Subject::take(&mut input)?;
         let stage = input.stage;
         let patch = &ClientPatch::from(input);
         let today = self.ctx.clock().today();
         self.ctx
             .write(|tx| {
                 Box::pin(async move {
+                    let owner = subject.owner(tx, today).await?;
                     let contact = Contact::load(tx.conn(), owner).await?;
                     // Before the rules: no field to fix would let this creation through.
                     if repo::get_by_owner(tx.conn(), owner).await?.is_some() {
@@ -174,15 +180,23 @@ impl ContactService {
         or_unchanged(done, self.client_get(id)).await
     }
 
-    /// Turns the prospect `id` into a client, archived or not: a `converted` prospect status, the default client
-    /// status, no lost reason. Everything else stays.
+    /// Turns the prospect `id` into a client, archived or not: the `converted` prospect status `prospect_status_id`
+    /// (`None`: the default one), the default client status, no lost reason. Everything else stays.
     ///
     /// # Errors
     ///
-    /// `NotFound { entity: "client" }`; `Conflict { key: "client.already_converted" }` on a client; `Validation` when
-    /// the billing profile is not enough for a client (the last three rows of the table of `api-contract.md`). Nothing
-    /// is written then. A database error.
-    pub async fn prospect_convert(&self, id: Id) -> Result<Client, CoreError> {
+    /// In this order: `NotFound { entity: "client" }`; `Conflict`: `client.already_converted` on a client, then
+    /// `conflict.stale` when `expected_updated_at` is given and is not the stored version;
+    /// `NotFound { entity: "ref_value" }` for an unknown status; `Validation` on `prospect_status_id` for one that is
+    /// not an active `converted` prospect status (`ref.wrong_list`, `ref.inactive`,
+    /// `prospect.status_not_converted`), then when the billing profile is not enough for a client (the last three rows
+    /// of the table of `api-contract.md`). Nothing is written then. A database error.
+    pub async fn prospect_convert(
+        &self,
+        id: Id,
+        prospect_status_id: Option<Id>,
+        expected_updated_at: Option<UtcInstant>,
+    ) -> Result<Client, CoreError> {
         self.ctx
             .write(|tx| {
                 Box::pin(async move {
@@ -192,9 +206,10 @@ impl ContactService {
                             key: "client.already_converted",
                         });
                     }
-                    let converted =
-                        in_tx::default_with_semantic(tx.conn(), ProspectSemantic::Converted)
-                            .await?;
+                    if let Some(expected) = expected_updated_at {
+                        ensure_version(before.updated_at, expected)?;
+                    }
+                    let converted = converted_status(tx.conn(), prospect_status_id).await?;
                     let status = in_tx::default_for(tx.conn(), RefList::ClientStatus).await?;
                     let after = repo::ClientRow {
                         stage: ClientStage::Client.as_str().to_owned(),
@@ -269,6 +284,96 @@ impl ContactService {
             .await;
         or_unchanged(done, self.client_get(id)).await
     }
+}
+
+/// Who a new client record is about. It has no `Debug`: it is personal data.
+enum Subject {
+    /// A stored person or company.
+    Existing(Owner),
+    /// A person to create.
+    Person(PersonPatch, NotesPatch),
+    /// A company to create.
+    Company(CompanyPatch, NotesPatch),
+}
+
+impl Subject {
+    /// Takes the contact out of `input`.
+    ///
+    /// # Errors
+    ///
+    /// `Validation { field: "person_id", key: "client.contact_required" }` unless there is exactly one.
+    fn take(input: &mut ClientCreate) -> Result<Self, CoreError> {
+        match (
+            input.person_id,
+            input.company_id,
+            input.new_person.take(),
+            input.new_company.take(),
+        ) {
+            (Some(id), None, None, None) => Ok(Self::Existing(Owner::Person(id))),
+            (None, Some(id), None, None) => Ok(Self::Existing(Owner::Company(id))),
+            (None, None, Some(person), None) => {
+                let patch = PersonPatch::from(person);
+                let notes = parse_notes(patch.notes.as_ref());
+                Ok(Self::Person(patch, notes))
+            }
+            (None, None, None, Some(company)) => {
+                let patch = CompanyPatch::from(company);
+                let notes = parse_notes(patch.notes.as_ref());
+                Ok(Self::Company(patch, notes))
+            }
+            _ => Err(invalid("person_id", "client.contact_required")),
+        }
+    }
+
+    /// The person or the company, created in the caller's transaction when it is new.
+    ///
+    /// # Errors
+    ///
+    /// Those of `person_create` and `company_create`, their fields [`prefixed`].
+    async fn owner(&self, tx: &mut WriteTx<'_>, today: LocalDate) -> Result<Owner, CoreError> {
+        match self {
+            Self::Existing(owner) => Ok(*owner),
+            Self::Person(patch, notes) => create_person(tx, patch, notes, today)
+                .await
+                .map(|row| Owner::Person(row.id))
+                .map_err(|e| prefixed("new_person", e)),
+            Self::Company(patch, notes) => create_company(tx, patch, notes)
+                .await
+                .map(|row| Owner::Company(row.id))
+                .map_err(|e| prefixed("new_company", e)),
+        }
+    }
+}
+
+/// `error` with `prefix` before its field. The names are a bounded set, as [`intern`] requires: two prefixes, before
+/// the fields a contact's creation can refuse.
+fn prefixed(prefix: &'static str, error: CoreError) -> CoreError {
+    match error {
+        CoreError::Validation { field, key } => invalid(intern(&format!("{prefix}.{field}")), key),
+        error => error,
+    }
+}
+
+/// The prospect status a conversion records: `wanted`, else the default `converted` one.
+///
+/// # Errors
+///
+/// `NotFound { entity: "ref_value" }`; `Validation` on `prospect_status_id`: `ref.wrong_list`, `ref.inactive`, then
+/// `prospect.status_not_converted`; a database error.
+async fn converted_status(
+    conn: &mut SqliteConnection,
+    wanted: Option<Id>,
+) -> Result<Id, CoreError> {
+    const FIELD: &str = "prospect_status_id";
+    let Some(id) = wanted else {
+        return in_tx::default_with_semantic(conn, ProspectSemantic::Converted).await;
+    };
+    // No stored value: the prospect's own status is no exception, it is not a `converted` one.
+    in_tx::ensure_selectable(conn, id, RefList::ProspectStatus, FIELD, None).await?;
+    if in_tx::semantic_of(conn, id).await? != Some(RefSemantic::Converted) {
+        return Err(invalid(FIELD, "prospect.status_not_converted"));
+    }
+    Ok(id)
 }
 
 /// Archives or restores the client `id` in the caller's transaction. The one place that does it: #70 archives the

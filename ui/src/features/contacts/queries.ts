@@ -5,7 +5,7 @@ import { commands, type IpcError, unwrap } from "@/lib/ipc";
 import { API } from "./api";
 import { isNotFound } from "./errors";
 import { forget, isGone } from "./gone";
-import { type ContactEntity, detailKey, listKey, type RecordRef, type Records } from "./keys";
+import { detailKey, listKey, type RecordEntity, type RecordRef, type Records } from "./keys";
 
 /** The most rows one `*_list` call returns. */
 export const PAGE_SIZE = 500;
@@ -14,7 +14,7 @@ export type PersonRow = PersonRow_Serialize;
 export type CompanyRow = CompanyRow_Serialize;
 
 /** Every match: the first page, then the others in parallel up to `total`. One failed page fails the whole read. */
-async function loadAll<Row extends { id: string }>(
+export async function loadAll<Row extends { id: string }>(
   page: (offset: number) => Promise<{ rows: Row[]; total: number }>,
   signal: AbortSignal,
 ): Promise<Row[]> {
@@ -33,7 +33,7 @@ async function loadAll<Row extends { id: string }>(
 export type PersonListParams = { query?: string; archived?: boolean };
 export type CompanyListParams = PersonListParams & { legal_forms?: string[] };
 
-const listParams = ({ query = "", archived = false }: PersonListParams) => ({
+export const listParams = ({ query = "", archived = false }: PersonListParams) => ({
   query: query.trim(),
   archived: archived ? ("include" as const) : ("exclude" as const),
 });
@@ -69,7 +69,7 @@ export function useCompanyList(params: CompanyListParams = {}, { enabled = true 
   });
 }
 
-async function fetchRecord<E extends ContactEntity>(ref: RecordRef<E>): Promise<Records[E]> {
+async function fetchRecord<E extends RecordEntity>(ref: RecordRef<E>): Promise<Records[E]> {
   try {
     return await API[ref.entity].get(ref.id);
   } catch (error) {
@@ -79,13 +79,13 @@ async function fetchRecord<E extends ContactEntity>(ref: RecordRef<E>): Promise<
 }
 
 /** Drops the cached record of a deleted one once nothing shows it, so a return to its page reads `not_found`. */
-function dropIfGone(client: QueryClient, ref: RecordRef): void {
+function dropIfGone(client: QueryClient, ref: RecordRef<RecordEntity>): void {
   if (isGone(ref) && client.getQueryData(detailKey(ref)) !== undefined) {
     client.removeQueries({ queryKey: detailKey(ref), exact: true });
   }
 }
 
-function useRecord<E extends ContactEntity>(entity: E, id: string) {
+export function useRecord<E extends RecordEntity>(entity: E, id: string) {
   const client = useQueryClient();
   useEffect(() => () => dropIfGone(client, { entity, id }), [client, entity, id]);
   return useQuery<Records[E], IpcError>({

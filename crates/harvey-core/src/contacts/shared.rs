@@ -107,6 +107,15 @@ pub(super) fn display_name(first_name: Option<&str>, last_name: &str) -> String 
     }
 }
 
+/// How a list sorted by last name shows a person: « Nom Prénom », the last name alone without a first name. A company
+/// is as in [`display_name`].
+pub(super) fn list_name(first_name: Option<&str>, last_name: &str) -> String {
+    match first_name {
+        Some(first_name) => format!("{last_name} {first_name}"),
+        None => last_name.to_owned(),
+    }
+}
+
 /// The trimmed search text of a list filter, once it and the page size are checked.
 ///
 /// # Errors
