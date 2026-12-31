@@ -482,3 +482,42 @@ async fn pages_are_stable_when_the_sort_values_tie() {
     };
     assert!(!format!("{secret:?}").contains("secretword"));
 }
+
+#[tokio::test]
+async fn prospects_are_counted_per_status_by_position() {
+    let mut s = Set::new().await;
+    let later = add_value(&mut s.c, "prospect_status", Some("open"), 3).await;
+    let earlier = add_value(&mut s.c, "prospect_status", Some("open"), 2).await;
+    add_value(&mut s.c, "prospect_status", Some("open"), 4).await;
+    let (new, lost, active) = (s.new, s.lost, s.active);
+    for (name, status) in [("a", later), ("b", earlier), ("c", later), ("d", new)] {
+        s.person(name, |o| prospect(o, status)).await;
+    }
+    s.person("lost", |o| ClientRow {
+        lost_reason: Some("x".into()),
+        ..prospect(o, lost)
+    })
+    .await;
+    s.person("archived", |o| ClientRow {
+        archived_at: Some(at(T0)),
+        ..prospect(o, new)
+    })
+    .await;
+    // A client keeps the status it was converted with.
+    s.person("client", |o| ClientRow {
+        prospect_status_id: Some(new),
+        converted_at: Some(at(T0)),
+        ..client(o, active)
+    })
+    .await;
+
+    let mut counts = async |semantic| {
+        let rows = clients::prospect_counts(&mut s.c, semantic).await.unwrap();
+        rows.into_iter()
+            .map(|(status, count)| (status.id, count))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(counts("open").await, [(new, 1), (earlier, 1), (later, 2)]);
+    assert_eq!(counts("lost").await, [(lost, 1)]);
+    assert_eq!(counts("converted").await, []);
+}

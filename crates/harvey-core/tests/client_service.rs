@@ -4,7 +4,7 @@
 mod common;
 
 use common::T0;
-use common::contacts::{Fixture, STALE, invalid};
+use common::contacts::{Fixture, STALE, invalid, values};
 use harvey_core::contacts::{
     BillingAddress, Client, ClientCreate, ClientListFilter, ClientPatch, ClientSort, ClientStage,
     Company, ContactKind, ContactService, Person, billing_profile,
@@ -611,7 +611,11 @@ async fn an_update_never_changes_the_stage() {
     let prospect = f.prospect(json!({})).await.unwrap();
     let client = f.client(json!({})).await.unwrap();
     let was_prospect = f.prospect(json!({})).await.unwrap();
-    let converted = f.svc.prospect_convert(was_prospect.id).await.unwrap();
+    let converted = f
+        .svc
+        .prospect_convert(was_prospect.id, None, None)
+        .await
+        .unwrap();
     let (open, active) = (
         f.status("Contacté").await,
         f.value(RefList::ClientStatus, "Inactif").await.id,
@@ -774,7 +778,7 @@ async fn default_statuses_follow_the_semantics() {
     let converted_2 = f.add_value(list, "Signé", Some(Converted)).await;
     let open_2 = f.add_value(list, "Rappeler", Some(Open)).await;
     let status = |c: Client| c.prospect_status.unwrap().label;
-    let convert = async |c: Client| status(f.svc.prospect_convert(c.id).await.unwrap());
+    let convert = async |c: Client| status(f.svc.prospect_convert(c.id, None, None).await.unwrap());
 
     // An `open` default, not the first one.
     f.make_default(open_2).await;
@@ -808,6 +812,247 @@ async fn default_statuses_follow_the_semantics() {
     assert_eq!(convert(prospect).await, "Signé");
 }
 
+// --- a new contact ------------------------------------------------------------------------------------------------
+
+/// A record of a new person or company, `key`, with `contact`; `fields` are the client's.
+fn on_new(key: &str, contact: &Value, fields: Value) -> Value {
+    with(json!({ key: contact, "stage": "prospect" }), fields)
+}
+
+#[tokio::test]
+async fn a_record_has_exactly_one_contact() {
+    let f = Fixture::seeded().await;
+    let contacts = [
+        json!({ "person_id": f.person("Jeanne", "Dupont").await.id }),
+        json!({ "company_id": f.company(json!({})).await.id }),
+        json!({ "new_person": { "last_name": "Durand" } }),
+        json!({ "new_company": { "name": "Bravo" } }),
+    ];
+    let before = f.dump().await;
+    for mask in 0_usize..16 {
+        if mask.count_ones() == 1 {
+            continue;
+        }
+        let input = (0..4)
+            .filter(|i| mask & (1 << i) != 0)
+            .fold(json!({ "stage": "prospect" }), |input, i| {
+                with(input, contacts[i].clone())
+            });
+        assert_eq!(
+            f.create(input).await,
+            Err(invalid("person_id", "client.contact_required")),
+            "{mask:04b}"
+        );
+    }
+    assert_eq!(f.dump().await, before);
+}
+
+#[tokio::test]
+async fn a_new_contact_is_created_with_its_record() {
+    let f = Fixture::seeded().await;
+    let points = json!([
+        { "kind": "email", "value": "jeanne@Example.fr", "is_primary": true },
+        { "kind": "phone", "value": "01 23 45 67 89" },
+    ]);
+    let person = json!({
+        "civility": "madame", "first_name": " Jeanne ", "last_name": "Dupont", "contact_points": points,
+    });
+    let company = json!({ "name": "ACME", "siren": "732 829 320", "vat_number": VAT, "contact_points": points });
+    for stage in ["prospect", "client"] {
+        let skip = f.log().await.len();
+        let fields = json!({ "stage": stage, "billing_name": "Cabinet" });
+        let client = f
+            .create(on_new("new_person", &person, fields.clone()))
+            .await
+            .unwrap();
+        assert_eq!(json!(client.stage), stage);
+        assert_eq!(client.contact.kind, ContactKind::Person);
+        assert_eq!(client.contact.display_name, "Jeanne Dupont");
+        assert!(!client.is_professional);
+        assert_eq!(f.svc.client_get(client.id).await.unwrap(), client);
+        // The same person as `person_create` gives, but for the ids.
+        let stored = f.svc.person_get(client.contact.id).await.unwrap();
+        assert_eq!(stored.contact_points, client.contact_points);
+        assert_eq!(stored.client.as_ref().unwrap().id, client.id);
+        let alone = serde_json::from_value(person.clone()).unwrap();
+        let alone = f.svc.person_create(alone).await.unwrap();
+        let same = Person {
+            id: stored.id,
+            contact_points: stored.contact_points.clone(),
+            client: stored.client.clone(),
+            ..alone.clone()
+        };
+        assert_eq!(stored, same);
+        assert_eq!(
+            values(&stored.contact_points),
+            values(&alone.contact_points)
+        );
+        assert_eq!(
+            f.logged(skip).await[..4],
+            [
+                "person create",
+                "contact_point create",
+                "contact_point create",
+                "client create"
+            ]
+        );
+
+        let skip = f.log().await.len();
+        let client = f
+            .create(on_new("new_company", &company, fields))
+            .await
+            .unwrap();
+        assert_eq!(client.contact.kind, ContactKind::Company);
+        assert!(client.is_professional);
+        assert_eq!(client.billing.siren.as_deref(), Some(SIREN));
+        assert_eq!(client.billing_siren, None, "read from the company");
+        let stored = f.svc.company_get(client.contact.id).await.unwrap();
+        assert_eq!(stored.siren.as_deref(), Some(SIREN));
+        assert_eq!(stored.contact_points, client.contact_points);
+        assert_eq!(
+            f.logged(skip).await,
+            [
+                "company create",
+                "contact_point create",
+                "contact_point create",
+                "client create"
+            ]
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_errors_of_a_new_contact_name_its_field() {
+    let f = Fixture::seeded().await;
+    let before = f.dump().await;
+    let email = |value: &str| json!({ "kind": "email", "value": value });
+    let many = vec![json!({ "kind": "other", "value": "x" }); 51];
+    for (key, contact, field, error) in [
+        (
+            "new_person",
+            json!({ "last_name": " " }),
+            "new_person.last_name",
+            "person.last_name_required",
+        ),
+        (
+            "new_person",
+            json!({ "last_name": "D", "birth_date": "2999-01-01" }),
+            "new_person.birth_date",
+            "person.birth_date_future",
+        ),
+        (
+            "new_person",
+            json!({ "last_name": "D", "contact_points": [email("x")] }),
+            "new_person.contact_points.0.value",
+            "contact_point.email_invalid",
+        ),
+        (
+            "new_person",
+            json!({ "last_name": "D", "notes": { "a": 1 } }),
+            "new_person.notes",
+            "rich_text.invalid_json",
+        ),
+        // Refused before any path is made of an index.
+        (
+            "new_person",
+            json!({ "last_name": "D", "contact_points": many }),
+            "new_person.contact_points",
+            "contact_point.too_many",
+        ),
+        (
+            "new_company",
+            json!({ "name": "" }),
+            "new_company.name",
+            "company.name_required",
+        ),
+        (
+            "new_company",
+            json!({ "name": "A", "siren": "123" }),
+            "new_company.siren",
+            "company.siren_invalid",
+        ),
+        (
+            "new_company",
+            json!({ "name": "A", "contact_points": [email("a@b.fr"), email("")] }),
+            "new_company.contact_points.1.value",
+            "contact_point.value_required",
+        ),
+    ] {
+        // The unknown source would be refused too: the contact comes first.
+        let input = on_new(key, &contact, json!({ "source_id": Id::new() }));
+        assert_eq!(f.create(input).await, Err(invalid(field, error)));
+    }
+    for (key, contact) in [
+        ("new_person", json!({ "last_name": "D" })),
+        ("new_company", json!({ "name": "A" })),
+    ] {
+        let point = json!({ "id": Id::new(), "kind": "email", "value": "a@b.fr" });
+        let contact = with(contact, json!({ "contact_points": [point] }));
+        assert_eq!(
+            f.create(on_new(key, &contact, json!({}))).await,
+            Err(CoreError::NotFound {
+                entity: "contact_point"
+            })
+        );
+    }
+    assert_eq!(f.dump().await, before);
+}
+
+#[tokio::test]
+async fn a_refused_record_leaves_no_new_contact() {
+    let f = Fixture::seeded().await;
+    f.prospect(json!({ "short_code": "DUP" })).await.unwrap();
+    let before = f.dump().await;
+    let point = json!([{ "kind": "email", "value": "contact@acme.fr" }]);
+    let company = |extra: Value| {
+        let base = json!({ "name": "ACME", "contact_points": point });
+        on_new(
+            "new_company",
+            &with(base, extra),
+            json!({ "stage": "client" }),
+        )
+    };
+    let full = || company(json!({ "siren": SIREN, "vat_number": VAT }));
+    for (input, error) in [
+        (
+            company(json!({})),
+            invalid("billing_siren", "client.professional_requires_siren"),
+        ),
+        (
+            company(json!({ "siren": SIREN })),
+            invalid("billing_vat_number", "client.professional_requires_vat"),
+        ),
+        (
+            with(
+                company(json!({ "siren": OTHER_SIREN })),
+                json!({ "billing_vat_number": VAT }),
+            ),
+            invalid("billing_vat_number", "client.vat_siren_mismatch"),
+        ),
+        (with(full(), json!({ "source_id": Id::new() })), NO_VALUE),
+        (
+            with(full(), json!({ "short_code": "dup" })),
+            conflict("client.short_code_taken"),
+        ),
+    ] {
+        assert_eq!(f.create(input).await, Err(error));
+        assert_eq!(f.dump().await, before, "{error}");
+    }
+    f.create(full()).await.unwrap();
+}
+
+#[test]
+fn a_creation_shows_nothing_of_its_new_contact() {
+    for contact in [
+        json!({ "new_person": { "last_name": "Dupont" } }),
+        json!({ "new_company": { "name": "Dupont" } }),
+    ] {
+        let input = with(json!({ "stage": "prospect" }), contact);
+        let input: ClientCreate = serde_json::from_value(input).unwrap();
+        assert_eq!(format!("{input:?}"), "ClientCreate { stage: Prospect, .. }");
+    }
+}
+
 // --- conversion ---------------------------------------------------------------------------------------------------
 
 #[tokio::test]
@@ -826,7 +1071,11 @@ async fn a_conversion_keeps_everything_else() {
         .unwrap();
     f.at("2026-12-01T10:00:00.000Z");
     let now = f.ctx.clock().now();
-    let client = f.svc.prospect_convert(prospect.id).await.unwrap();
+    let client = f
+        .svc
+        .prospect_convert(prospect.id, None, None)
+        .await
+        .unwrap();
     let want = Client {
         stage: ClientStage::Client,
         prospect_status: client.prospect_status.clone(),
@@ -855,10 +1104,13 @@ async fn a_conversion_keeps_everything_else() {
     assert_eq!(after["converted_at"], json!(now));
     assert_eq!(before.get("short_code"), None, "unchanged");
 
-    let again = f.svc.prospect_convert(prospect.id).await;
+    let again = f.svc.prospect_convert(prospect.id, None, None).await;
     assert_eq!(again, Err(conflict("client.already_converted")));
     assert_eq!(f.log().await.len(), log.len());
-    assert_eq!(f.svc.prospect_convert(Id::new()).await, Err(NO_CLIENT));
+    assert_eq!(
+        f.svc.prospect_convert(Id::new(), None, None).await,
+        Err(NO_CLIENT)
+    );
 }
 
 #[tokio::test]
@@ -884,13 +1136,16 @@ async fn a_refused_conversion_writes_nothing() {
     let mut current = prospect;
     for (fix, field, key) in steps {
         let before = f.dump().await;
-        let refused = f.svc.prospect_convert(current.id).await;
+        let refused = f.svc.prospect_convert(current.id, None, None).await;
         assert_eq!(refused, Err(invalid(field, key)));
         assert_eq!(f.dump().await, before);
         assert_eq!(f.svc.client_get(current.id).await.unwrap(), current);
         current = f.update(&current, fix).await.unwrap();
     }
-    f.svc.prospect_convert(current.id).await.unwrap();
+    f.svc
+        .prospect_convert(current.id, None, None)
+        .await
+        .unwrap();
 
     // The company's VAT number moved after the prospect got a SIREN of its own.
     let company = f.company(json!({})).await;
@@ -906,8 +1161,155 @@ async fn a_refused_conversion_writes_nothing() {
         .await
         .unwrap();
     assert_eq!(
-        f.svc.prospect_convert(prospect.id).await,
+        f.svc.prospect_convert(prospect.id, None, None).await,
         Err(invalid("billing_vat_number", "client.vat_siren_mismatch"))
+    );
+}
+
+#[tokio::test]
+async fn a_conversion_records_the_chosen_status() {
+    let f = Fixture::seeded().await;
+    let list = RefList::ProspectStatus;
+    let signed = f
+        .add_value(list, "Signé", Some(RefSemantic::Converted))
+        .await;
+    let first = f.status("Converti").await;
+    for (wanted, recorded) in [(Some(signed), signed), (Some(first), first), (None, first)] {
+        let prospect = f.prospect(json!({})).await.unwrap();
+        let client = f
+            .svc
+            .prospect_convert(prospect.id, wanted, None)
+            .await
+            .unwrap();
+        assert_eq!(client.stage, ClientStage::Client);
+        assert_eq!(client.prospect_status.as_ref().unwrap().id, recorded);
+        assert_eq!(f.svc.client_get(client.id).await.unwrap(), client);
+    }
+}
+
+#[tokio::test]
+async fn a_conversion_checks_its_status_in_order() {
+    let f = Fixture::seeded().await;
+    let add = async |list, label: &str, semantic| {
+        let id = f.add_value(list, label, semantic).await;
+        f.refs().deactivate(id, false).await.unwrap();
+        id
+    };
+    let list = RefList::ProspectStatus;
+    let old_converted = add(list, "Ancien", Some(RefSemantic::Converted)).await;
+    let old_source = add(RefList::ProspectSource, "Minitel", None).await;
+    // Its status is deactivated afterwards. As a professional without a SIREN, it cannot be converted either.
+    let old_open = f.add_value(list, "Rappel", Some(RefSemantic::Open)).await;
+    let prospect = f
+        .prospect(json!({ "prospect_status_id": old_open, "is_professional": true }))
+        .await
+        .unwrap();
+    f.refs().deactivate(old_open, false).await.unwrap();
+    let client = f.client(json!({})).await.unwrap();
+
+    let refused = |key| invalid("prospect_status_id", key);
+    let unknown = Id::new();
+    let before = f.dump().await;
+    for (id, status, error) in [
+        (Id::new(), unknown, NO_CLIENT),
+        (client.id, unknown, conflict("client.already_converted")),
+        (prospect.id, unknown, NO_VALUE),
+        (prospect.id, old_source, refused("ref.wrong_list")),
+        (prospect.id, old_converted, refused("ref.inactive")),
+        (prospect.id, old_open, refused("ref.inactive")),
+        (
+            prospect.id,
+            f.status("Contacté").await,
+            refused("prospect.status_not_converted"),
+        ),
+        (
+            prospect.id,
+            f.status("Perdu").await,
+            refused("prospect.status_not_converted"),
+        ),
+        (
+            prospect.id,
+            f.status("Converti").await,
+            invalid("billing_siren", "client.professional_requires_siren"),
+        ),
+    ] {
+        let done = f.svc.prospect_convert(id, Some(status), None).await;
+        assert_eq!(done, Err(error));
+        assert_eq!(f.dump().await, before, "{error}");
+    }
+    assert_eq!(
+        f.svc.client_get(prospect.id).await.unwrap().stage,
+        ClientStage::Prospect
+    );
+}
+
+#[tokio::test]
+async fn a_conversion_can_expect_a_version() {
+    let f = Fixture::seeded().await;
+    let read = f.prospect(json!({})).await.unwrap();
+    let lost = json!({ "prospect_status_id": f.status("Perdu").await, "lost_reason": "Trop cher" });
+    f.at("2026-12-01T10:00:00.000Z");
+    let current = f.update(&read, lost).await.unwrap();
+
+    let before = f.dump().await;
+    // The version comes before the status.
+    for status in [None, Some(Id::new()), Some(f.status("Contacté").await)] {
+        let done = f
+            .svc
+            .prospect_convert(read.id, status, Some(read.updated_at))
+            .await;
+        assert_eq!(done, Err(STALE));
+    }
+    assert_eq!(f.dump().await, before);
+
+    let client = f
+        .svc
+        .prospect_convert(read.id, None, Some(current.updated_at))
+        .await
+        .unwrap();
+    assert_eq!(client.stage, ClientStage::Client);
+    // The stage comes before the version.
+    let again = f
+        .svc
+        .prospect_convert(read.id, None, Some(read.updated_at))
+        .await;
+    assert_eq!(again, Err(conflict("client.already_converted")));
+}
+
+#[tokio::test]
+async fn a_list_row_names_a_person_by_last_name() {
+    let f = Fixture::seeded().await;
+    for contact in [
+        json!({ "new_person": { "first_name": "Jeanne", "last_name": "Dupont" } }),
+        json!({ "new_person": { "last_name": "Martin" } }),
+        json!({ "new_company": { "name": "ACME" } }),
+    ] {
+        let input = with(json!({ "stage": "prospect" }), contact);
+        f.create(input).await.unwrap();
+    }
+    let rows = f
+        .svc
+        .client_list(&ClientListFilter::default())
+        .await
+        .unwrap()
+        .rows;
+    let names: Vec<_> = rows
+        .iter()
+        .map(|r| (r.list_name.as_str(), r.display_name.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("ACME", "ACME"),
+            ("Dupont Jeanne", "Jeanne Dupont"),
+            ("Martin", "Martin")
+        ]
+    );
+    let shown = format!("{rows:?}");
+    assert!(
+        ["ACME", "Dupont", "Martin"]
+            .iter()
+            .all(|n| !shown.contains(n))
     );
 }
 

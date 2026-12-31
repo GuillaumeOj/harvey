@@ -5,7 +5,8 @@ use std::future::Future;
 use harvey_db::repos::client;
 use sqlx::SqliteConnection;
 
-use super::Welcome;
+use super::{ProspectStatusCount, ProspectsByStatus, Welcome};
+use crate::reference::RefSemantic;
 use crate::{CoreError, LocalDate, UtcInstant};
 
 /// What every section query may need: the day the caller asked for and the instant `get` started. The two are not
@@ -29,6 +30,13 @@ pub trait DashboardRepo: Send + Sync {
         conn: &'c mut SqliteConnection,
         query: DashboardQuery,
     ) -> impl Future<Output = Result<Option<Welcome>, CoreError>> + Send + 'c;
+
+    /// Live prospects per status of semantic `open`, in the order of the list. Always `Some`.
+    fn prospects_by_status<'c>(
+        &'c self,
+        conn: &'c mut SqliteConnection,
+        query: DashboardQuery,
+    ) -> impl Future<Output = Result<Option<ProspectsByStatus>, CoreError>> + Send + 'c;
 }
 
 /// The SQL implementation.
@@ -42,5 +50,23 @@ impl DashboardRepo for SqlDashboardRepo {
         _query: DashboardQuery,
     ) -> Result<Option<Welcome>, CoreError> {
         Ok((!client::any(conn).await?).then_some(Welcome {}))
+    }
+
+    async fn prospects_by_status<'c>(
+        &'c self,
+        conn: &'c mut SqliteConnection,
+        _query: DashboardQuery,
+    ) -> Result<Option<ProspectsByStatus>, CoreError> {
+        let statuses = client::prospect_counts(conn, RefSemantic::Open.as_str())
+            .await?
+            .into_iter()
+            .map(|(status, count)| {
+                Ok(ProspectStatusCount {
+                    status: status.try_into()?,
+                    count: u32::try_from(count).map_err(|_| CoreError::Internal)?,
+                })
+            })
+            .collect::<Result<_, CoreError>>()?;
+        Ok(Some(ProspectsByStatus { statuses }))
     }
 }
