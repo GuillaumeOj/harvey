@@ -50,6 +50,8 @@ export interface ConfirmStep {
   name: "confirm";
   chosen: Chosen;
   preview: RestorePreview;
+  /** When it appeared, on the clock of `commit`. */
+  since: number;
 }
 /** A call failed. `preview`: of a failed commit, whose copy is still prepared. */
 export type ErrorStep = { name: "error"; id: number; chosen: Chosen; error: AppError | null } & (
@@ -76,7 +78,7 @@ export interface RestoringStep {
   id: number;
   chosen: Chosen;
   preview: RestorePreview;
-  /** The maintenance began: the commit can no longer be refused. */
+  /** The maintenance of this commit began: it can no longer be refused. */
   locked: boolean;
   /** Only a restart can end the maintenance. */
   restart: boolean;
@@ -114,13 +116,20 @@ export type RestoreEvent =
   | { type: "import_failed"; id: number; error: AppError | null }
   /** « Réessayer » after a failed import. */
   | { type: "ask_key" }
-  | { type: "continue" }
+  | { type: "continue"; at: number }
   | { type: "back" }
-  | { type: "commit"; id: number }
-  | { type: "locked" }
+  | { type: "commit"; id: number; at: number }
+  /** A maintenance began after the commit was sent. */
+  | { type: "locked"; id: number }
   | { type: "restart_required" }
   | { type: "committed"; id: number }
   | { type: "commit_failed"; id: number; error: AppError | null };
+
+/**
+ * A commit asked for sooner after the confirmation appeared is ignored: nobody has read it, and the second click of a
+ * double-click on « Continuer » lands on « Restaurer ».
+ */
+export const READ_MS = 500;
 
 export const CLOSED: RestoreState = { name: "closed" };
 const CHOOSE: ChooseStep = { name: "choose", picking: null, error: null };
@@ -198,7 +207,7 @@ function onRestoring(state: RestoringStep, event: RestoreEvent): RestoreState {
   const { preview, chosen, restart } = state;
   switch (event.type) {
     case "locked":
-      return { ...state, locked: true };
+      return event.id === state.id ? { ...state, locked: true } : state;
     case "restart_required":
       // What to say depends on the answer of the commit, which comes right after.
       return { ...state, restart: true };
@@ -258,10 +267,10 @@ export function restoreReducer(state: RestoreState, event: RestoreEvent): Restor
     case "key":
       return onKey(state, event);
     case "preview":
-      return event.type === "continue" ? { ...state, name: "confirm" } : state;
+      return event.type === "continue" ? { ...state, name: "confirm", since: event.at } : state;
     case "confirm":
-      if (event.type === "back") return { ...state, name: "preview" };
-      if (event.type === "commit") return commit(state, event.id);
+      if (event.type === "back") return { name: "preview", chosen: state.chosen, preview: state.preview };
+      if (event.type === "commit" && event.at - state.since >= READ_MS) return commit(state, event.id);
       return state;
     case "restoring":
       return onRestoring(state, event);

@@ -87,10 +87,15 @@ function KeyStep({ step, busy, restore }: StepProps<KeyState> & { busy: boolean 
   // The key lives here only, and goes as soon as it is accepted: not in the wizard's state, a query or a mutation.
   const [text, setText] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
+  const refusal = useRef<HTMLParagraphElement>(null);
   const { error } = step;
   const running = busy || step.importing !== null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `error` is a new object for each refusal.
-  useLayoutEffect(() => field.current?.focus(), [error?.id]);
+  useLayoutEffect(() => {
+    field.current?.focus();
+    // Larger text leaves room for the field or the refusal: typing brings the field back.
+    refusal.current?.scrollIntoView({ block: "nearest" });
+  }, [error?.id]);
 
   const submit = async () => {
     if (!running && (await restore.submitKey(text))) setText("");
@@ -111,6 +116,7 @@ function KeyStep({ step, busy, restore }: StepProps<KeyState> & { busy: boolean 
       <p>{t(`settings.backup.restore.key.${step.reason}`)}</p>
       <KeyField
         ref={field}
+        errorRef={refusal}
         text={text}
         error={error && KEY_ERRORS[error.kind]()}
         errorId={error?.id}

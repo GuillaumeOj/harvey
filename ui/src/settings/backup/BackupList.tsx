@@ -6,7 +6,7 @@ import { ROW, ROW_BUTTON, SMALL } from "@/components/backup/lines";
 import { Button } from "@/components/ui/button";
 import { SECONDARY_BUTTON, TEXT_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
-import { BACKUP_KEY } from "@/lib/backup/status";
+import { BACKUP_KEY, BACKUP_LIST_KEY } from "@/lib/backup/status";
 import { formatWhenDate } from "@/lib/backup/when";
 import { ICON_14 } from "@/lib/controlClasses";
 import { useLostFocus } from "@/lib/focus";
@@ -19,8 +19,6 @@ import { SettingGroup } from "../SettingGroup";
 import { useBackup } from "./BackupProvider";
 import { ReadErrorRow } from "./ReadErrorRow";
 import { visibleStep } from "./restore/machine";
-
-const BACKUP_LIST_KEY = ["backup", "list"] as const;
 
 /** The section shows the newest ones; the restore wizard lists them all. */
 const SHOWN = 5;

@@ -9,6 +9,7 @@ import { t } from "@/i18n";
  */
 export function KeyField({
   ref,
+  errorRef,
   text,
   error,
   errorId,
@@ -17,6 +18,7 @@ export function KeyField({
   onSubmit,
 }: {
   ref: Ref<HTMLTextAreaElement>;
+  errorRef?: Ref<HTMLParagraphElement>;
   text: string;
   error: string | null;
   errorId?: number | undefined;
@@ -56,7 +58,7 @@ export function KeyField({
         {t("settings.backup.restore.key.help")}
       </p>
       {error && (
-        <ErrorLine key={errorId} id={`${id}-error`} className="mt-2">
+        <ErrorLine key={errorId} ref={errorRef} id={`${id}-error`} className="mt-2">
           {error}
         </ErrorLine>
       )}

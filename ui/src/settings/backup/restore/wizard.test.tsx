@@ -17,10 +17,13 @@ import {
 } from "@/test/settingsBackup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { registerRestoreDone } from "./doneSlot";
+import { READ_MS } from "./machine";
 import { SAY_PHASE_MS } from "./RestoreWizard";
 import { HOLD_MS, SHOW_AFTER_MS } from "./useRestore";
 
 beforeEach(() => {
+  // jsdom has no layout.
+  Element.prototype.scrollIntoView = () => {};
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(async () => {
@@ -136,6 +139,7 @@ async function toConfirm(user: User) {
   await toPreview(user);
   await user.click(button("Continuer"));
   await step(CONFIRM);
+  await flush(READ_MS);
 }
 async function toKey(user: User, backend: Awaited<ReturnType<typeof setup>>["backend"], error: AppError = WRONG) {
   backend.answers.backup_restore_prepare = fail(error);
@@ -169,6 +173,7 @@ describe("the whole way", () => {
     expect(dialog()).toHaveTextContent("Le texte en cours de saisie dans la fenêtre principale sera perdu.");
     await noViolation();
     expect(backend.count("backup_restore_commit")).toBe(0);
+    await flush(READ_MS);
     await user.dblClick(button("Restaurer"));
 
     expect(await step(DONE)).toHaveFocus();
@@ -217,6 +222,25 @@ describe("the whole way", () => {
     expect(await step(CHOOSE)).toHaveFocus();
     expect(backend.count("backup_restore_cancel")).toBe(1);
     expect(backend.count("backup_restore_commit")).toBe(0);
+  });
+
+  it("does not restore on the second click of a double-click on « Continuer »", async () => {
+    const { backend, user } = await setup();
+    await toPreview(user);
+    // The second click lands where « Restaurer » has just come. Each counts as a first one: WebKit may do so.
+    fireEvent.click(button("Continuer"), { detail: 1 });
+    const restore = button("Restaurer");
+    fireEvent.click(restore, { detail: 1 });
+    fireEvent.click(restore, { detail: 1 });
+    await flush(50);
+    expect(screen.getByRole("heading", { name: CONFIRM })).toBeInTheDocument();
+    expect(restore).not.toHaveAttribute("aria-disabled");
+    expect(backend.count("backup_restore_commit")).toBe(0);
+
+    await flush(READ_MS);
+    await user.click(restore);
+    await step(DONE);
+    expect(backend.count("backup_restore_commit")).toBe(1);
   });
 
   it("ignores a click beside the dialog", async () => {
@@ -528,6 +552,24 @@ describe("the recovery key", () => {
     await step(CHOOSE);
   });
 
+  it.each([
+    ["", "Ce champ est obligatoire."],
+    ["AGE", "Cette clé n’ouvre pas cette sauvegarde."],
+  ])("scrolls the refusal of « %s » into view, after the focus", async (text, message) => {
+    const scrolled: [string | null, Element | null][] = [];
+    Element.prototype.scrollIntoView = function (this: Element, options) {
+      expect(options).toEqual({ block: "nearest" });
+      scrolled.push([this.textContent, document.activeElement]);
+    };
+    const { backend, user } = await setup();
+    await toKey(user, backend);
+    expect(scrolled).toEqual([]);
+    if (text) await user.type(field(), text);
+    await user.click(button("Continuer"));
+    await within(dialog()).findByRole("alert");
+    expect(scrolled).toEqual([[expect.stringContaining(message), field()]]);
+  });
+
   it("does not ask for a second key when the Keychain refuses", async () => {
     const { backend, user } = await setup();
     await toKey(user, backend, REFUSED);
@@ -604,6 +646,7 @@ describe("the preview", () => {
     await step(CONFIRM);
     expect(dialog()).toHaveTextContent("3 factures émises");
     expect(dialog()).toHaveTextContent("2 éléments d’agenda");
+    await flush(READ_MS);
     await user.click(button("Restaurer"));
     await step(DONE);
     expect(dialog()).toHaveTextContent("Factures à saisir à nouveau");
@@ -688,6 +731,24 @@ describe("the restore", () => {
     await step(DONE);
   });
 
+  it("refused by a maintenance does not say that the window can be closed until its own one begins", async () => {
+    const { backend, user, answer } = await restoring();
+    await act(async () => answer.reject({ kind: "maintenance" }));
+    await step("Harvey est en maintenance");
+    const second = deferred<null>();
+    backend.answers.backup_restore_commit = () => second.promise;
+    await user.click(button("Réessayer"));
+    await step(RESTORING);
+    await waitFor(() => expect(backend.count("backup_restore_commit")).toBe(2));
+    expect(screen.getByText(CAN_CLOSE)).not.toBeVisible();
+    await maintenance(false);
+    expect(screen.getByText(CAN_CLOSE)).not.toBeVisible();
+    await maintenance(true);
+    expect(screen.getByText(CAN_CLOSE)).toBeVisible();
+    await act(async () => second.resolve(null));
+    await step(DONE);
+  });
+
   it("prepares an expired copy again", async () => {
     const { backend, user, answer } = await restoring();
     await act(async () => answer.reject({ kind: "conflict", key: "backup.restore_expired" }));
@@ -739,6 +800,23 @@ describe("the restore", () => {
 });
 
 describe("the errors of a prepare", () => {
+  it("reads the list again when a backup is gone, which cannot stay selected", async () => {
+    const { backend, user } = await setup();
+    backend.answers.backup_restore_prepare = fail({ kind: "not_found" });
+    await user.click(openButton());
+    await step(CHOOSE);
+    const before = backend.count("backup_list");
+    backend.answers.backup_list = () => new Promise(() => {});
+    await user.click(button("Continuer"));
+    await step("Sauvegarde introuvable");
+    // Even before the list has answered.
+    await user.click(button(OTHER));
+    await step(CHOOSE);
+    expect(backend.count("backup_list")).toBe(before + 1);
+    expect(screen.queryByRole("radio", { name: "30/12/2026 à 18:40" })).toBeNull();
+    expect(screen.getByRole("radio", { name: "29/12/2026 à 11:00" })).toBeChecked();
+  });
+
   it.each([
     [{ kind: "not_found" }, "Sauvegarde introuvable", OTHER],
     [{ kind: "validation", field: "backup", key: "backup.damaged" }, "Sauvegarde inutilisable", OTHER],

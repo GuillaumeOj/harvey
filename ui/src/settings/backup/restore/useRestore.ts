@@ -1,4 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import type { BackupFile } from "@/bindings";
+import { BACKUP_KEY, BACKUP_LIST_KEY } from "@/lib/backup/status";
 import { appErrorOf } from "@/lib/errors";
 import { commands, events, listenWhileActive, type RestoreProgress_Serialize, unwrap } from "@/lib/ipc";
 import { type MaintenanceContextValue, useMaintenanceContext } from "../../context";
@@ -11,6 +14,18 @@ export const HOLD_MS = 600;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const ignore = () => {};
+
+/** Listens before the command of the caller is sent, until the caller stops it: these events carry no id. */
+const listenDuring = <T>(event: Parameters<typeof listenWhileActive<T>>[0], name: string, on: (payload: T) => void) =>
+  new Promise<() => void>((ready) => {
+    const off: () => void = listenWhileActive(
+      event,
+      name,
+      on,
+      () => ready(off),
+      () => ready(off),
+    );
+  });
 
 export interface RestoreController {
   state: RestoreState;
@@ -37,6 +52,7 @@ export interface RestoreController {
  * the wizard nor the prepared copy behind.
  */
 export function useRestore(): RestoreController {
+  const client = useQueryClient();
   const maintenance = useMaintenanceContext();
   const [state, setState] = useState<RestoreState>(CLOSED);
   // Read and written at once: two clicks before a render must see each other.
@@ -65,6 +81,14 @@ export function useRestore(): RestoreController {
   /** Sent at once, to stop a running prepare; what comes next waits for its answer. */
   const abandon = () => {
     quiet.current = Promise.all([quiet.current, cancelRust()]);
+  };
+
+  /** The backup is gone: the list must not offer it while it is read again. */
+  const forget = ({ source }: Chosen) => {
+    if (source.kind === "listed") {
+      client.setQueryData<BackupFile[]>(BACKUP_LIST_KEY, (files) => files?.filter(({ id }) => id !== source.id));
+    }
+    void client.invalidateQueries({ queryKey: BACKUP_KEY });
   };
 
   const runPrepare = async (id: number, chosen: Chosen, before: Promise<unknown>) => {
@@ -97,18 +121,9 @@ export function useRestore(): RestoreController {
     let answer: RestoreEvent | null = null;
     try {
       await before;
-      // The listener lives as long as the command: an event carries no id.
-      await new Promise<void>((ready) => {
-        off = listenWhileActive(
-          events.backupRestoreProgress,
-          "backup_restore_progress",
-          ({ phase, pct }) => {
-            latest = { phase, pct: pct ?? null };
-            advance();
-          },
-          ready,
-          ready,
-        );
+      off = await listenDuring(events.backupRestoreProgress, "backup_restore_progress", ({ phase, pct }) => {
+        latest = { phase, pct: pct ?? null };
+        advance();
       });
       if (!preparing()) return;
       const preview = await unwrap(commands.backupRestorePrepare(chosen.source));
@@ -116,7 +131,9 @@ export function useRestore(): RestoreController {
       if (!preparing()) await cancelRust();
       answer = { type: "prepared", id, preview };
     } catch (reason) {
-      if (preparing()) answer = { type: "prepare_failed", id, error: errorOf(reason) };
+      const error = errorOf(reason);
+      if (error?.kind === "not_found") forget(chosen);
+      if (preparing()) answer = { type: "prepare_failed", id, error };
     } finally {
       off();
       clearTimeout(show);
@@ -174,15 +191,21 @@ export function useRestore(): RestoreController {
   const commit = async () => {
     const before = current.current;
     const id = newId();
-    send({ type: "commit", id });
+    send({ type: "commit", id, at: performance.now() });
     const step = current.current;
-    // Refused by the reducer: a second click, or a step that has nothing prepared.
+    // Refused by the reducer: a second click, one before the step was read, or a step that has nothing prepared.
     if (step === before || step.name !== "restoring") return;
     let answer: RestoreEvent = { type: "committed", id };
+    // Not the maintenance of the context: a refusal sets it too (`markActive`), and this commit can still be refused.
+    const off = await listenDuring(events.maintenanceChanged, "maintenance_changed", ({ active }) => {
+      if (active) send({ type: "locked", id });
+    });
     try {
       await unwrap(commands.backupRestoreCommit(step.preview.prepared_id));
     } catch (reason) {
       answer = { type: "commit_failed", id, error: errorOf(reason) };
+    } finally {
+      off();
     }
     // The event that says so may still be on its way.
     const after = await unwrap(commands.maintenanceStatus()).catch(() => null);
@@ -190,13 +213,12 @@ export function useRestore(): RestoreController {
     send(answer);
   };
 
-  const { active, restartRequired = false } = maintenance;
+  const { restartRequired = false } = maintenance;
   const restoring = state.name === "restoring";
   // biome-ignore lint/correctness/useExhaustiveDependencies: `send` only uses refs; `restoring` gives a commit that starts the state it starts in.
   useEffect(() => {
-    if (active) send({ type: "locked" });
     if (restartRequired) send({ type: "restart_required" });
-  }, [active, restartRequired, restoring]);
+  }, [restartRequired, restoring]);
 
   return {
     state,
@@ -208,7 +230,7 @@ export function useRestore(): RestoreController {
     pickFile: () => void pickFile(),
     submitKey,
     editKey: () => send({ type: "key_edited" }),
-    toConfirm: () => send({ type: "continue" }),
+    toConfirm: () => send({ type: "continue", at: performance.now() }),
     back: () => send({ type: "back" }),
     commit: () => void commit(),
     retry: () => {

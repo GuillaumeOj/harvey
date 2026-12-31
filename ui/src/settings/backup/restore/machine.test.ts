@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { AppError, RestorePreview_Serialize as RestorePreview } from "@/bindings";
-import { type Chosen, CLOSED, type RestoreEvent, type RestoreState, restoreReducer, visibleStep } from "./machine";
+import {
+  type Chosen,
+  CLOSED,
+  READ_MS,
+  type RestoreEvent,
+  type RestoreState,
+  restoreReducer,
+  visibleStep,
+} from "./machine";
 
 const CHOSEN: Chosen = { source: { kind: "listed", id: "a" }, label: "30/12/2026 à 18:40" };
 const PREVIEW: RestorePreview = {
@@ -23,6 +31,9 @@ const prepare = (id: number, afterKey = false): RestoreEvent => ({ type: "prepar
 const failed = (id: number, error: AppError | null): RestoreEvent => ({ type: "prepare_failed", id, error });
 const prepared = (id: number): RestoreEvent => ({ type: "prepared", id, preview: PREVIEW });
 
+const goOn: RestoreEvent = { type: "continue", at: 1000 };
+const commit = (id: number, at = 1000 + READ_MS): RestoreEvent => ({ type: "commit", id, at });
+
 /** One state of each kind. */
 const STATES = {
   closed: CLOSED,
@@ -32,22 +43,15 @@ const STATES = {
   key: run([open, prepare(1), failed(1, WRONG)]),
   importing: run([open, prepare(1), failed(1, WRONG), { type: "import", id: 2 }]),
   preview: run([open, prepare(1), prepared(1)]),
-  confirm: run([open, prepare(1), prepared(1), { type: "continue" }]),
-  restoring: run([open, prepare(1), prepared(1), { type: "continue" }, { type: "commit", id: 3 }]),
-  done: run([
-    open,
-    prepare(1),
-    prepared(1),
-    { type: "continue" },
-    { type: "commit", id: 3 },
-    { type: "committed", id: 3 },
-  ]),
+  confirm: run([open, prepare(1), prepared(1), goOn]),
+  restoring: run([open, prepare(1), prepared(1), goOn, commit(3)]),
+  done: run([open, prepare(1), prepared(1), goOn, commit(3), { type: "committed", id: 3 }]),
   restart: run([
     open,
     prepare(1),
     prepared(1),
-    { type: "continue" },
-    { type: "commit", id: 3 },
+    goOn,
+    commit(3),
     { type: "restart_required" },
     { type: "committed", id: 3 },
   ]),
@@ -59,14 +63,7 @@ const STATES = {
     { type: "import", id: 2 },
     { type: "import_failed", id: 2, error: STORAGE },
   ]),
-  commitError: run([
-    open,
-    prepare(1),
-    prepared(1),
-    { type: "continue" },
-    { type: "commit", id: 3 },
-    { type: "commit_failed", id: 3, error: STORAGE },
-  ]),
+  commitError: run([open, prepare(1), prepared(1), goOn, commit(3), { type: "commit_failed", id: 3, error: STORAGE }]),
 } satisfies Record<string, RestoreState>;
 type Name = keyof typeof STATES;
 const NAMES = Object.keys(STATES) as Name[];
@@ -93,7 +90,7 @@ describe("the way through", () => {
   });
 
   it("starts from a backup without the list, and goes back from the confirmation", () => {
-    expect(run([prepare(1), prepared(1), { type: "continue" }, { type: "back" }])).toEqual(STATES.preview);
+    expect(run([prepare(1), prepared(1), goOn, { type: "back" }])).toEqual(STATES.preview);
   });
 });
 
@@ -109,11 +106,13 @@ describe("events that do not fit change nothing", () => {
     ["a late import", { type: "import_failed", id: 99, error: STORAGE }, NAMES],
     ["a late commit", { type: "committed", id: 99 }, NAMES],
     ["a late failed commit", { type: "commit_failed", id: 99, error: STORAGE }, NAMES],
-    ["continue", { type: "continue" }, except("preview")],
+    ["continue", goOn, except("preview")],
     ["back", { type: "back" }, except("confirm")],
-    ["commit", { type: "commit", id: 9 }, except("confirm", "commitError")],
+    ["commit", commit(9), except("confirm", "commitError")],
     ["ask for the key", { type: "ask_key" }, except("importError")],
-    ["the maintenance", { type: "locked" }, except("restoring")],
+    ["a commit asked for as the confirmation appears", commit(9, 1000 + READ_MS - 1), except("commitError")],
+    ["the maintenance of an earlier commit", { type: "locked", id: 99 }, NAMES],
+    ["the maintenance", { type: "locked", id: 3 }, except("restoring")],
     ["the restart", { type: "restart_required" }, except("restoring", "done", "commitError")],
     ["another backup", { type: "other" }, ["closed", "restoring", "done", "restart"]],
     ["a prepare", prepare(9), ["restoring", "done", "restart"]],
@@ -229,12 +228,12 @@ describe("the recovery key", () => {
 describe("the restore", () => {
   it("says once that the maintenance began", () => {
     expect(STATES.restoring).toMatchObject({ locked: false });
-    expect(run([{ type: "locked" }], STATES.restoring)).toMatchObject({ name: "restoring", locked: true });
+    expect(run([{ type: "locked", id: 3 }], STATES.restoring)).toMatchObject({ name: "restoring", locked: true });
   });
 
   it("that failed is tried again on the same prepared copy", () => {
     expect(STATES.commitError).toMatchObject({ name: "error", call: "commit", preview: PREVIEW });
-    const again = run([{ type: "commit", id: 7 }], STATES.commitError);
+    const again = run([commit(7)], STATES.commitError);
     expect(again).toEqual({ ...STATES.restoring, id: 7 });
     expect(run([{ type: "committed", id: 3 }], again)).toBe(again);
     expect(run([{ type: "committed", id: 7 }], again)).toEqual(STATES.done);
