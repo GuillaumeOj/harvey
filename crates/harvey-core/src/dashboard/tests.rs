@@ -54,22 +54,53 @@ fn day(text: &str) -> LocalDate {
 }
 
 #[tokio::test]
+async fn the_backup_section_is_the_callers_and_fails_alone() {
+    let env = env().await;
+    let today = day("2026-06-01");
+    let svc = DashboardService::with_repo(env.ctx.clone(), Fake(Ok(None)));
+    let section = BackupSection {
+        alert: Some(DashboardBackupAlert::FolderNotSet),
+        last_success_at: None,
+        last_attempt_failed: false,
+        recovery_key_saved: false,
+        encrypted: true,
+    };
+    let shown = svc.get(today, Ok(Some(section.clone()))).await.unwrap();
+    assert_eq!(
+        serde_json::to_value(shown.cards.backup).unwrap(),
+        serde_json::json!({
+            "alert": "folder_not_set",
+            "last_success_at": null,
+            "last_attempt_failed": false,
+            "recovery_key_saved": false,
+            "encrypted": true,
+        })
+    );
+    let failed = svc.get(today, Err(CoreError::Internal)).await.unwrap();
+    assert_eq!(failed.cards.backup, None);
+    assert_eq!(failed.failed, [DashboardSection::Backup]);
+    let fatal = svc.get(today, Err(CoreError::Storage)).await;
+    assert_eq!(fatal, Err(CoreError::Storage));
+}
+
+#[tokio::test]
 async fn welcome_on_and_off() {
     let env = env().await;
     let today = day("2026-06-01");
     let on = DashboardService::with_repo(env.ctx.clone(), Fake(Ok(Some(Welcome {}))));
     assert_eq!(
-        on.get(today).await.unwrap(),
+        on.get(today, Ok(None)).await.unwrap(),
         Dashboard {
             today,
             cards: DashboardCards {
-                welcome: Some(Welcome {})
+                welcome: Some(Welcome {}),
+                backup: None
             },
             failed: vec![],
         }
     );
     let off = DashboardService::with_repo(env.ctx.clone(), Fake(Ok(None)));
-    let dashboard = off.get(today).await.unwrap();
+    let dashboard = off.get(today, Ok(None)).await.unwrap();
     assert_eq!(dashboard.cards.welcome, None);
     assert!(dashboard.failed.is_empty());
 }
@@ -78,7 +109,7 @@ async fn welcome_on_and_off() {
 async fn a_failing_section_is_listed_and_empty() {
     let env = env().await;
     let svc = DashboardService::with_repo(env.ctx.clone(), Fake(Err(CoreError::Internal)));
-    let dashboard = svc.get(day("2026-06-01")).await.unwrap();
+    let dashboard = svc.get(day("2026-06-01"), Ok(None)).await.unwrap();
     assert_eq!(dashboard.cards.welcome, None);
     assert_eq!(dashboard.failed, vec![DashboardSection::Welcome]);
 }
@@ -88,7 +119,10 @@ async fn a_fatal_error_fails_the_call() {
     let env = env().await;
     for error in [CoreError::Maintenance, CoreError::SchemaMismatch] {
         let svc = DashboardService::with_repo(env.ctx.clone(), Fake(Err(error)));
-        assert_eq!(svc.get(day("2026-06-01")).await.unwrap_err(), error);
+        assert_eq!(
+            svc.get(day("2026-06-01"), Ok(None)).await.unwrap_err(),
+            error
+        );
     }
 }
 
@@ -97,7 +131,7 @@ async fn a_storage_error_fails_the_call() {
     let env = env().await;
     let svc = DashboardService::with_repo(env.ctx.clone(), Fake(Err(CoreError::Storage)));
     assert_eq!(
-        svc.get(day("2026-06-01")).await.unwrap_err(),
+        svc.get(day("2026-06-01"), Ok(None)).await.unwrap_err(),
         CoreError::Storage
     );
 }
@@ -107,7 +141,7 @@ async fn the_sql_repository_shows_welcome_until_clients_exist() {
     let env = env().await;
     let svc = DashboardService::new(env.ctx.clone());
     let welcome = async || {
-        let dashboard = svc.get(day("2026-06-01")).await.unwrap();
+        let dashboard = svc.get(day("2026-06-01"), Ok(None)).await.unwrap();
         assert!(dashboard.failed.is_empty());
         dashboard.cards.welcome
     };
@@ -217,12 +251,17 @@ fn payload_serialises_as_documented() {
         today: day("2026-06-01"),
         cards: DashboardCards {
             welcome: Some(Welcome {}),
+            backup: None,
         },
         failed: vec![DashboardSection::Welcome],
     };
     assert_eq!(
         serde_json::to_value(&dashboard).unwrap(),
-        serde_json::json!({"today": "2026-06-01", "cards": {"welcome": {}}, "failed": ["welcome"]})
+        serde_json::json!({
+            "today": "2026-06-01",
+            "cards": {"welcome": {}, "backup": null},
+            "failed": ["welcome"]
+        })
     );
     let empty: DashboardCards = serde_json::from_str("{}").unwrap();
     assert_eq!(empty, DashboardCards::default());

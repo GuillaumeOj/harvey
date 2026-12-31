@@ -531,6 +531,46 @@ export type BackupRestoreProgress_Serialize = RestoreProgress_Serialize;
  */
 export type BackupRestored = null;
 
+/**
+ *  The « Sauvegarde » chip. Built without looking at the folder, which may take seconds: a folder that does not answer is
+ *  for `backup_status` to say.
+ */
+export type BackupSection = BackupSection_Serialize | BackupSection_Deserialize;
+
+/**
+ *  The « Sauvegarde » chip. Built without looking at the folder, which may take seconds: a folder that does not answer is
+ *  for `backup_status` to say.
+ */
+export type BackupSection_Deserialize = {
+	/**  The most serious problem. */
+	alert?: DashboardBackupAlert | null,
+	/**  The end of the last attempt that wrote a file. */
+	last_success_at?: string | null,
+	/**  The last attempt that ended failed. */
+	last_attempt_failed: boolean,
+	/**  The user confirmed that the recovery key is saved. */
+	recovery_key_saved: boolean,
+	/**  Always true: there is no other kind of backup. */
+	encrypted: boolean,
+};
+
+/**
+ *  The « Sauvegarde » chip. Built without looking at the folder, which may take seconds: a folder that does not answer is
+ *  for `backup_status` to say.
+ */
+export type BackupSection_Serialize = {
+	/**  The most serious problem. */
+	alert: DashboardBackupAlert | null,
+	/**  The end of the last attempt that wrote a file. */
+	last_success_at: string | null,
+	/**  The last attempt that ended failed. */
+	last_attempt_failed: boolean,
+	/**  The user confirmed that the recovery key is saved. */
+	recovery_key_saved: boolean,
+	/**  Always true: there is no other kind of backup. */
+	encrypted: boolean,
+};
+
 /**  The state of the backups on this Mac. */
 export type BackupStatus = BackupStatus_Serialize | BackupStatus_Deserialize;
 
@@ -1349,6 +1389,18 @@ export type ContactPoint_Serialize = {
 export type Dashboard = Dashboard_Serialize | Dashboard_Deserialize;
 
 /**
+ *  The `alert` of `backup_status`, without the folder that does not answer. Declared here: this module is built without
+ *  the `backup` feature too.
+ */
+export type DashboardBackupAlert = 
+/**  The live database is damaged. */
+"integrity_failed" | 
+/**  The user chose no folder yet. */
+"folder_not_set" | 
+/**  Nothing covered the data for too long. */
+"stale";
+
+/**
  *  The sections of the dashboard, one `Option` per card, in FR-120 order.
  * 
  *  Adding a card: see the module docs.
@@ -1363,6 +1415,8 @@ export type DashboardCards = DashboardCards_Serialize | DashboardCards_Deseriali
 export type DashboardCards_Deserialize = {
 	/**  `Some` while no row exists in `client` (archived ones included). */
 	welcome?: Welcome | null,
+	/**  The state of the backups (#66). `None` where the build has no backup, or when the section failed. */
+	backup?: BackupSection_Deserialize | null,
 };
 
 /**
@@ -1373,12 +1427,16 @@ export type DashboardCards_Deserialize = {
 export type DashboardCards_Serialize = {
 	/**  `Some` while no row exists in `client` (archived ones included). */
 	welcome: Welcome | null,
+	/**  The state of the backups (#66). `None` where the build has no backup, or when the section failed. */
+	backup: BackupSection_Serialize | null,
 };
 
 /**  Names a section, for [`Dashboard::failed`] and logs. */
 export type DashboardSection = 
 /**  [`DashboardCards::welcome`]. */
-"welcome";
+"welcome" | 
+/**  [`DashboardCards::backup`]. */
+"backup";
 
 /**  What `dashboard_get` returns. */
 export type Dashboard_Deserialize = {

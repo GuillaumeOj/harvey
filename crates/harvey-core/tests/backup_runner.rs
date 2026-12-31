@@ -19,6 +19,8 @@ use harvey_core::backup::{
     BackupFolderKind, BackupFolderLocation, BackupFolderState, BackupKey, BackupOutcome,
     BackupRunner, BackupStatus, FakeKeyStore, KeyId, KeyStore, KeyStoreError, LiveDbIntegrity,
 };
+use harvey_core::dashboard::{BackupSection, DashboardBackupAlert};
+use harvey_core::onboarding::BackupSetup;
 use harvey_core::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BackupFolder};
 use harvey_core::{Actor, Clock, CoreError, Ctx, UtcInstant};
 use harvey_db::{LATEST_SCHEMA_VERSION, LocalDir};
@@ -1894,4 +1896,59 @@ async fn with_a_lost_log_every_copy_counts_as_sound() {
     assert_eq!(next.back_up_on_quit(&app.ctx).await, Ok(None));
     let n1 = app.local_record()["name"].as_str().unwrap().to_owned();
     app.assert_copies(&[&s2, &d1, &n1]);
+}
+
+/// The onboarding and the dashboard: from the settings and the log, without looking at the folder.
+#[tokio::test]
+async fn the_dashboard_section_and_the_setup_do_not_look_at_the_folder() {
+    let app = App::new().await;
+    let section = || async { app.runner.dashboard_section(&app.ctx).await.unwrap() };
+    let setup = || async { app.runner.setup(APP).await.unwrap() };
+    assert_eq!(setup().await, BackupSetup::default());
+    assert_eq!(
+        section().await,
+        BackupSection {
+            alert: Some(DashboardBackupAlert::FolderNotSet),
+            last_success_at: None,
+            last_attempt_failed: false,
+            recovery_key_saved: false,
+            encrypted: true,
+        }
+    );
+
+    app.choose(&app.folder).await.unwrap();
+    assert_eq!(app.now().await, OK);
+    app.fx.svc.confirm_recovery_key_saved(APP).await.unwrap();
+    let both = BackupSetup {
+        folder_set: true,
+        key_saved: true,
+    };
+    assert_eq!(setup().await, both);
+    let healthy = section().await;
+    assert_eq!(
+        (
+            healthy.alert,
+            healthy.last_success_at,
+            healthy.recovery_key_saved
+        ),
+        (None, Some(T0), true)
+    );
+
+    // Gone: for `status` to say.
+    fs::rename(&app.folder, app.fx.root.path().join("away")).unwrap();
+    assert_eq!(section().await, healthy);
+    app.fx.clock.advance(hours(49));
+    app.now().await;
+    for _ in 0..6 {
+        app.tick(SignedDuration::from_mins(1)).await;
+    }
+    let late = section().await;
+    assert_eq!(
+        (late.alert, late.last_attempt_failed),
+        (Some(DashboardBackupAlert::Stale), true)
+    );
+
+    let mcp = app.ctx.with_actor(Actor::mcp());
+    assert!(app.runner.dashboard_section(&mcp).await.is_err());
+    assert!(app.runner.setup(Actor::mcp()).await.is_err());
 }

@@ -1,11 +1,12 @@
 //! [`OnboardingService`]: the transitions, the derived state, one write transaction per call.
 
+use jiff::SignedDuration;
 use sqlx::SqliteConnection;
 
 use super::{
-    FileVaultStatus, OnboardingMode, OnboardingPayload, OnboardingState, OnboardingStep,
-    OnboardingStepInfo, RecordedState, STEPS, Snapshot, StepDef, StepRecord, StepRecords,
-    StepState,
+    BackupSetup, DeviceFacts, FileVaultStatus, OnboardingMode, OnboardingPayload, OnboardingState,
+    OnboardingStep, OnboardingStepInfo, RecordedState, STEPS, Snapshot, StepDef, StepRecord,
+    StepRecords, StepState,
 };
 use crate::settings::{
     FirmProfilePatch, ONBOARDING_COMPLETED_AT, ONBOARDING_REMINDER_DISMISSED_AT, ONBOARDING_STEPS,
@@ -67,19 +68,19 @@ impl OnboardingService {
     pub async fn state(
         &self,
         ctx: &Ctx,
-        filevault: FileVaultStatus,
+        device: DeviceFacts,
     ) -> Result<OnboardingState, CoreError> {
         let steps = self.steps;
         let (stored, snapshot) = ctx
             .read(|conn| {
                 Box::pin(async move {
                     let stored = Stored::load(conn).await?;
-                    let snapshot = load_snapshot(conn, steps).await?;
+                    let snapshot = load_snapshot(conn, steps, device.backup).await?;
                     Ok((stored, snapshot))
                 })
             })
             .await?;
-        Ok(derive(steps, &stored, &snapshot, filevault))
+        Ok(derive(steps, &stored, &snapshot, device.filevault))
     }
 
     /// Applies `payload` to `step` and returns the new state. The step's own work (the firm profile write) and the
@@ -96,7 +97,7 @@ impl OnboardingService {
         ctx: &Ctx,
         step: OnboardingStep,
         payload: &OnboardingPayload,
-        filevault: FileVaultStatus,
+        device: DeviceFacts,
     ) -> Result<OnboardingState, CoreError> {
         ensure_app(ctx)?;
         if !is_available(self.steps, step) {
@@ -126,7 +127,7 @@ impl OnboardingService {
                     // done: it is recorded skipped (what the handler saved stays saved), so it shows on the done
                     // step and in the reminder. A completed step stays completed (`transition`).
                     let outcome = if outcome == Outcome::Complete
-                        && !satisfied_after_handler(tx.conn(), steps, step).await?
+                        && !satisfied_after_handler(tx.conn(), steps, step, device.backup).await?
                     {
                         Outcome::Skip
                     } else {
@@ -154,10 +155,11 @@ impl OnboardingService {
                 return Err(e);
             }
         }
-        self.state(ctx, filevault).await
+        self.state(ctx, device).await
     }
 
-    /// Hides the reminder until a step is skipped after now; returns the new state.
+    /// Hides the reminder until a step is skipped after now; returns the new state. A step that
+    /// [`StepDef::remind_when`] keeps out of it was not on screen, so it is listed once that says so.
     ///
     /// # Errors
     ///
@@ -165,23 +167,26 @@ impl OnboardingService {
     pub async fn dismiss_reminder(
         &self,
         ctx: &Ctx,
-        filevault: FileVaultStatus,
+        device: DeviceFacts,
     ) -> Result<OnboardingState, CoreError> {
         ensure_app(ctx)?;
+        let steps = self.steps;
         let written = ctx
             .write(|tx| {
                 Box::pin(async move {
                     let now = tx.now();
-                    if shared_set_in(tx, ONBOARDING_REMINDER_DISMISSED_AT, &Some(now)).await? {
-                        Ok(())
-                    } else {
-                        Err(NOTHING_TO_DO)
-                    }
+                    let mut changed =
+                        shared_set_in(tx, ONBOARDING_REMINDER_DISMISSED_AT, &Some(now)).await?;
+                    let snapshot = load_snapshot(tx.conn(), steps, device.backup).await?;
+                    let mut records = shared_get_in(tx.conn(), ONBOARDING_STEPS).await?;
+                    keep_unlisted(steps, &mut records, &snapshot, now);
+                    changed |= shared_set_in(tx, ONBOARDING_STEPS, &records).await?;
+                    if changed { Ok(()) } else { Err(NOTHING_TO_DO) }
                 })
             })
             .await;
         changed_anything(written)?;
-        self.state(ctx, filevault).await
+        self.state(ctx, device).await
     }
 }
 
@@ -190,6 +195,7 @@ async fn satisfied_after_handler(
     conn: &mut SqliteConnection,
     steps: &[StepDef],
     step: OnboardingStep,
+    backup: BackupSetup,
 ) -> Result<bool, CoreError> {
     let Some(satisfied) = steps
         .iter()
@@ -198,11 +204,36 @@ async fn satisfied_after_handler(
     else {
         return Ok(true);
     };
-    Ok(satisfied(&load_snapshot(conn, steps).await?))
+    Ok(satisfied(&load_snapshot(conn, steps, backup).await?))
 }
 
 fn is_available(steps: &[StepDef], step: OnboardingStep) -> bool {
     steps.iter().any(|d| d.step == step && d.available)
+}
+
+/// Whether the reminder may list `step`: [`StepDef::remind_when`].
+fn is_reminded(steps: &[StepDef], step: OnboardingStep, snapshot: &Snapshot) -> bool {
+    let def = steps.iter().find(|d| d.step == step);
+    def.and_then(|d| d.remind_when)
+        .is_none_or(|remind| remind(snapshot))
+}
+
+/// Dates the skip of each step that the reminder does not list just after `dismissed_at`: the dismissal is not about it.
+fn keep_unlisted(
+    steps: &[StepDef],
+    records: &mut StepRecords,
+    snapshot: &Snapshot,
+    dismissed_at: UtcInstant,
+) {
+    let after = dismissed_at.checked_add(SignedDuration::from_millis(1));
+    for def in steps {
+        if !is_reminded(steps, def.step, snapshot)
+            && let Some(record) = records.get_mut(def.step.as_str())
+            && record.state == RecordedState::Skipped
+        {
+            record.at = after.unwrap_or(dismissed_at);
+        }
+    }
 }
 
 /// A write closure's result with [`NOTHING_TO_DO`] turned back into success: whether anything was written.
@@ -216,10 +247,10 @@ fn changed_anything(written: Result<(), CoreError>) -> Result<bool, CoreError> {
 
 /// The payloads each step takes. A new payload variant adds its arm here.
 fn outcome_of(step: OnboardingStep, payload: &OnboardingPayload) -> Option<Outcome> {
-    use OnboardingStep::{Done, FirmProfile, Welcome};
+    use OnboardingStep::{Backup, Done, FirmProfile, Welcome};
     match (payload, step) {
         (OnboardingPayload::Skip, step) if step != Done => Some(Outcome::Skip),
-        (OnboardingPayload::Complete, Welcome | Done)
+        (OnboardingPayload::Complete, Welcome | Backup | Done)
         | (OnboardingPayload::FirmProfile { .. }, FirmProfile) => Some(Outcome::Complete),
         _ => None,
     }
@@ -285,13 +316,17 @@ impl Stored {
 async fn load_snapshot(
     conn: &mut SqliteConnection,
     steps: &[StepDef],
+    backup: BackupSetup,
 ) -> Result<Snapshot, CoreError> {
     let firm_profile = if is_available(steps, OnboardingStep::FirmProfile) {
         Some(firm_profile_in(conn).await?)
     } else {
         None
     };
-    Ok(Snapshot { firm_profile })
+    Ok(Snapshot {
+        firm_profile,
+        backup,
+    })
 }
 
 /// The view `onboarding_state` returns (spec decision 5).
@@ -338,7 +373,7 @@ fn derive(
     } else {
         infos
             .iter()
-            .filter(|i| i.needs_attention)
+            .filter(|i| i.needs_attention && is_reminded(steps, i.step, snapshot))
             .filter(|i| {
                 stored
                     .dismissed_at
