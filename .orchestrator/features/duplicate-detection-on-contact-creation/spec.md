@@ -76,7 +76,8 @@ These settle something the issue leaves open, or differ from it.
     made and the panel goes away at once.
 16. **Query key** `["person", "duplicates", draft]` or `["company", "duplicates", draft]`, so the `entity_changed` events
     refresh it like the other contact queries. It is not kept in the cache after use. An answer to an older draft is never
-    shown as the answer to the current one; the previous panel stays, in its checking state, until the new answer.
+    shown as the answer to the current one; the previous panel stays until the new answer, and shows its checking state
+    only when the call itself takes more than 200 ms.
 17. **A failed check shows nothing** and does not retry: the warning is optional, an error message would not be.
 18. **Submitting never waits for the check.** Someone who types and presses `↩` within 300 ms creates the record without a
     warning. The alternative is to delay each creation, which the issue rules out.
