@@ -13,6 +13,9 @@
     "spike:app": "tauri build --debug --no-bundle --config crates/harvey-app/tauri.spike.conf.json && target/debug/harvey-app"
   },
   "trustedDependencies": [],
+  "overrides": {
+    "glob": "15.0.14"
+  },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@tauri-apps/cli": "2.12.6",

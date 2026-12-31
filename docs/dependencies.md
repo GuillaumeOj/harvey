@@ -73,7 +73,9 @@ for it to run).
 3. CI is green, including `deps-exact`, `lint-rust` (cargo-deny) and `osv-scan`.
 4. A new `trustedDependencies` entry, a changed `deny.toml` or `osv-scanner.toml`, or a new git or registry source is
    refused unless justified.
-5. Merge manually. Do not merge a group with a red check, and do not bypass the 7-day delay.
+5. A bumped entry of the `overrides` table ([Advisories](#advisories)), or a bumped parent of one, means checking it
+   again.
+6. Merge manually. Do not merge a group with a red check, and do not bypass the 7-day delay.
 
 ### `bun.lock` support
 
@@ -98,9 +100,19 @@ formatting of the file. Update the version in this command when Renovate is bump
 
 ## Advisories
 
-Two scanners cover advisories. Fix first: upgrade the dependency (an exact-pin bump). If no fixed version exists,
-add a time-boxed ignore with a reason and an expiry of at most 90 days. An expired entry fails CI or review, and the
-tracking issue must say what we are waiting for.
+Two scanners cover advisories. Fix first: upgrade the dependency (an exact-pin bump), or override a transitive one (see
+below). If no fixed version exists or none can be used, add a time-boxed ignore with a reason and an expiry of at most
+90 days. An expired entry fails CI or review, and the tracking issue must say what we are waiting for.
+
+An exact override in the root `package.json` `overrides` is allowed when no parent release accepts the fixed version.
+It forces that version on every dependent, so check that they all work with it, and again when one is added or
+upgraded. It is removed once they accept the fix. Current overrides:
+
+| Override | Advisory | Removed when |
+| --- | --- | --- |
+| `glob` | GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3 | `mocha` and `@wdio/config` accept `glob` >= 15.0.14 |
+
+Where an ignore goes depends on the scanner:
 
 - **cargo-deny** (`cargo deny --locked check`, step of `lint-rust`): add to `[advisories].ignore` in
   [`deny.toml`](../deny.toml):
