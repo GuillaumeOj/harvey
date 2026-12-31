@@ -58,14 +58,16 @@ real window keeps its height and its body scrolls.
 5. **Option card texts share one height** side by side, so that both buttons sit on the same line. Not when stacked.
 6. **The two dialogs « Saisir ma clé… »** have no title or main button in §4.1. The frames use those of §8.4:
    « Saisissez votre clé de secours » and « Continuer ». `lead` to confirm.
-7. **Key flow in larger text**: a hairline shows on the side where the body is cut. At 200 %, « Plus tard » and « Confirmer »
-   share the row at equal widths.
+7. **Key flow in larger text**: a hairline shows on the side where the body is cut. At 200 %, « Plus tard » and
+   « Confirmer » share the row at equal widths.
 
 No other copy was changed.
 
 ## Masters
 
 On the **Components** page. Eight are new, the rest existed. Layout frames are local to the pages.
+In the larger-text sections (`19a`, `19b`) the backup rows are plain frames, not instances: they stack, and an instance
+cannot change its direction.
 
 | Master | Status | Variants |
 | --- | --- | --- |
