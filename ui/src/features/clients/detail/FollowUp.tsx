@@ -23,11 +23,13 @@ import { CLIENT_FIELD_LABELS, type ClientField, clientFields, saveClientFields }
 /** The choices of a list, the current one included while the list is not read, or once it has left it. */
 function useOptions(list: "prospect_status" | "client_status" | "practice_area" | "prospect_source") {
   const { data = [] } = useRefList(list);
+  // Only a status is shown with its colour.
+  const dot = list === "prospect_status" || list === "client_status";
   return (current: RefTag_Serialize | null, value: string) => {
     // `prospect_convert` only gives a `converted` status.
     const values = data.filter((entry) => entry.semantic !== "converted");
     const known = current === null || values.some((entry) => entry.id === current.id);
-    return { values, options: refOptions(known ? values : [current, ...values], value) };
+    return { values, options: refOptions(known ? values : [current, ...values], value, { dot }) };
   };
 }
 

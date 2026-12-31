@@ -197,7 +197,8 @@ export function ListFrame<T>({
   // ---- Body ---------------------------------------------------------------------------------------------------
 
   if (ready && bodyReady && noneShown && archived === false && empty !== undefined) {
-    return <div className="flex min-h-0 flex-1 flex-col">{empty}</div>;
+    // Centred in the room there is.
+    return <div className="flex min-h-0 flex-1 flex-col justify-center">{empty}</div>;
   }
 
   let block: ReactNode;

@@ -95,6 +95,9 @@ export function QuickCreateModal<V extends FieldValues>({
   const [banner, setBanner] = useState<string | null>(null);
   const [discard, setDiscard] = useState(false);
   const [multiline, setMultiline] = useState(false);
+  /** The last field with the focus: where it goes back after « Continuer la saisie ». */
+  const lastField = useRef<HTMLElement | null>(null);
+  const abandoned = useRef(false);
   // Read during render: react-hook-form tracks `isDirty` only once something subscribes to it.
   const { isDirty } = useFormState({ control: form.control });
 
@@ -113,6 +116,7 @@ export function QuickCreateModal<V extends FieldValues>({
     if (open) {
       setBanner(null);
       setDiscard(false);
+      abandoned.current = false;
       afterClose.current = null;
     }
   }, [open]);
@@ -161,7 +165,20 @@ export function QuickCreateModal<V extends FieldValues>({
     else onOpenChange(false);
   };
 
-  const onFocusCapture = (event: FocusEvent<HTMLDivElement>) => setMultiline(isMultiline(event.target));
+  const onFocusCapture = (event: FocusEvent<HTMLDivElement>) => {
+    setMultiline(isMultiline(event.target));
+    // Not what a list portalled out of the body holds, whose focus events React sends here too.
+    if (bodyRef.current?.contains(event.target)) lastField.current = event.target;
+  };
+
+  /** The discard dialog has no trigger to give the focus back to. Abandoned, the modal closes and places it itself. */
+  const returnToField = () => {
+    if (abandoned.current) return;
+    const field = lastField.current?.isConnected
+      ? lastField.current
+      : bodyRef.current?.querySelector<HTMLElement>("input, textarea, button");
+    field?.focus();
+  };
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
@@ -270,7 +287,15 @@ export function QuickCreateModal<V extends FieldValues>({
           >
             <XIcon className={ICON} aria-hidden="true" />
           </button>
-          <DiscardDialog open={discard} onOpenChange={setDiscard} onConfirm={() => onOpenChange(false)} />
+          <DiscardDialog
+            open={discard}
+            onOpenChange={setDiscard}
+            onConfirm={() => {
+              abandoned.current = true;
+              onOpenChange(false);
+            }}
+            onReturnFocus={returnToField}
+          />
         </DialogPrimitive.Content>
       </DialogPortal>
     </DialogPrimitive.Root>
