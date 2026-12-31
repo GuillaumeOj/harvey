@@ -4,7 +4,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createAppRouter } from "@/app/routes";
 import { installFlushListeners } from "@/components/editor/autosave/registry";
+import { RestoreGate } from "@/features/backup/RestoreGate";
 import { OnboardingGate } from "@/features/onboarding";
+import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import { createQueryClient } from "@/lib/query/client";
 import "@/features/contacts";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
@@ -23,11 +25,15 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
-        <StartupGate>
-          <OnboardingGate>
-            <RouterProvider router={router} />
-          </OnboardingGate>
-        </StartupGate>
+        <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
+          <StartupGate>
+            <RestoreGate onFreshStart={() => void router.navigate({ to: "/", replace: true })}>
+              <OnboardingGate>
+                <RouterProvider router={router} />
+              </OnboardingGate>
+            </RestoreGate>
+          </StartupGate>
+        </BackupCommandsProvider>
       </SettingsCommandsProvider>
     </QueryClientProvider>
   </StrictMode>,

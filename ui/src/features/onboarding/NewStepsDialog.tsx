@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
-import { focusMainHeading } from "@/app/shell/focusHeading";
 import { useModalOpen } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { t, tn } from "@/i18n";
 import { ICON } from "@/lib/controlClasses";
+import { focusMainHeading } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import { errorSlot, MessageSlot, type SlotMessage } from "./MessageSlot";
 import { useOnboardingActions } from "./query";

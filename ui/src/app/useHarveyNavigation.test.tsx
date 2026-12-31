@@ -15,6 +15,7 @@ import { FocusMode } from "@/components/editor/focus/FocusMode";
 import type { EditorDocument } from "@/components/editor/schema";
 import { OnboardingGate } from "@/features/onboarding";
 import { info, makeState } from "@/features/onboarding/testing";
+import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import { events } from "@/lib/ipc";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { doc, texts } from "@/test/autosave";
@@ -71,7 +72,11 @@ const client = () => new QueryClient({ defaultOptions: { queries: { retry: false
 
 // biome-ignore lint/suspicious/noExplicitAny: the app's router and the test's one have different route trees.
 function renderRouter(router: any, queryClient: QueryClient, gate = false) {
-  const app = <RouterProvider router={router} />;
+  const app = (
+    <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
+      <RouterProvider router={router} />
+    </BackupCommandsProvider>
+  );
   return render(
     <QueryClientProvider client={queryClient}>
       <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>

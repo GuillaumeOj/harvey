@@ -75,20 +75,26 @@ the integrity check) and plain otherwise. Facts are always there, « — » is n
 | 1 | `alert: integrity_failed` | `shield-alert`, error | Vos données semblent endommagées | Harvey ne supprime plus aucune ancienne sauvegarde. Exportez d’abord vos données, en bas de cette page, puis restaurez une sauvegarde antérieure au problème. |
 | 2 | `folder_not_set` | `triangle-alert` | Vos données ne sont pas sauvegardées | Choisissez un dossier : Harvey y enregistrera des copies chiffrées. |
 | 3 | `folder_unreachable` | `triangle-alert` | Le dossier de sauvegarde est inaccessible | `backup.failure.folder_unreachable.action` (§9.1) |
-| 4 | `stale`, one success at least | `triangle-alert` | Aucune sauvegarde depuis {count} jours | failure sentences (§9.1) if the last attempt failed, else: Sauvegardez maintenant, ou laissez Harvey ouvert : la prochaine sauvegarde se fera toute seule. |
-| 5 | `stale`, no success | `triangle-alert` | Aucune sauvegarde n’a encore réussi | failure sentences |
-| 6 | last attempt failed, no `alert` | `triangle-alert` | La dernière sauvegarde a échoué | failure sentences |
+| 4 | `stale`, `covered_at` set | `triangle-alert` | Aucune sauvegarde depuis {count} jours | failure sentences (§9.1) if the last attempt failed, else: Sauvegardez maintenant, ou laissez Harvey ouvert : la prochaine sauvegarde se fera toute seule. |
+| 5 | `stale`, `covered_at` and `last_success_at` null | `triangle-alert` | Aucune sauvegarde n’a encore réussi | failure sentences |
+| 6 | last attempt failed, no `alert`; or `stale`, `covered_at` null and `last_success_at` set | `triangle-alert` | La dernière sauvegarde a échoué | failure sentences |
 | 7 | key not confirmed | `key-round`, attention | Clé de secours non confirmée | Sans elle, vos sauvegardes seraient illisibles sur un autre Mac. |
 | 8 | no attempt yet | `clock`, secondary | Première sauvegarde à venir | Harvey va enregistrer une première copie chiffrée dans votre dossier. |
 | 9 | healthy | `check`, success | Vos données sont sauvegardées | La dernière copie est complète. / after `skipped_no_change`: Rien n’a changé depuis la dernière copie : elle est toujours complète. |
 
 - `{count}`: whole days since `covered_at`, the instant that `alert` uses. Always 2 or more.
+- **`covered_at` null, `last_success_at` set**: every success is dated in the future, because the clock was set back. There is
+  no count to give, and « n’a encore réussi » would be false. The strip (§6) then says « La dernière sauvegarde a échoué. »
+  and the cause, and the chip (§7.1) « dernier essai échoué ».
 - **Other problems**: every other line of 1 to 7 that is also true, title only. A failure that says the same as the
   headline is left out: `folder_unreachable` under 3, `integrity_failed` under 1, any failure under 4 or 5.
 - Key not confirmed carries « Afficher la clé… », as headline or as a row. With no folder, it is not shown: one thing at a
   time, and the folder comes first.
 - **Stuck write** (`in_progress` and `folder_state: unreachable`): headline 3, no progress, and no « Sauvegarder
   maintenant », which would answer `Conflict`.
+- **Read-only folder**: Rust answers `unreachable` for it too, and « Rebranchez le disque… » would not help. When the last
+  attempt failed with `folder_not_writable`, headline 3 keeps its title and shows the cause and the action of that failure
+  (§9.1); that failure is then not repeated under « Other problems ». The strip (§6) shows its cause only.
 
 Facts: « Dernière sauvegarde » (`last_success_at`, else « Aucune pour le moment »), « Prochaine sauvegarde »
 (`next_scheduled_at`; a past one reads « Dans un instant »; the row is absent without a folder), « Protection : Chiffré ».
@@ -141,6 +147,9 @@ Facts: « Dernière sauvegarde » (`last_success_at`, else « Aucune pour le mom
 retention, export. Nothing takes the focus on arrival. During maintenance every button and field is natively `disabled`,
 except « Réessayer »; the texts stay at full contrast. If the status cannot be read, the status, folder and key groups give
 way to one #42 read error with « Réessayer »; the other groups still work.
+
+**Restart needed**: while `restart_required` is true, also when the window is opened again, the maintenance banner says
+`backup.restart.title` / `.body` (§8.9) instead of « Maintenance en cours », and never turns to its success look.
 
 ### 2.6 Strings
 
@@ -222,6 +231,7 @@ Number field: 72 px *(proposal)*, right-aligned, tabular figures, `inputmode="nu
 The accessible name holds the unit: « Sauvegarder toutes les, en heures ». `Échap` restores the saved value. Invalid (empty,
 not a whole number, out of range): the field keeps what was typed, nothing is saved, the message shows under it, and the
 next valid entry clears it. This differs from #42, which rolls back at once: here the user needs to see what to correct.
+Once the interval is saved, `backup_status` is read again: « Prochaine sauvegarde » depends on it, and no event says so.
 
 **Above 48 hours**: `info` and « Au-delà de 48 heures, Harvey affichera une alerte entre deux sauvegardes, même si tout va
 bien. » under the help. It shows as soon as the typed value is valid and above 48, stays while the saved value is, and is
@@ -291,7 +301,7 @@ The third state cannot tell « missing » from « refused »: only `backup_key_r
 the next attempt: until then `last_attempt` still says `key_unavailable`. That is why each of the three starts a backup
 (`backup_now`) when a folder is set.
 
-**« Saisir ma clé… »**: a dialog with the field of §8.4. `active: true` → it closes, « Clé de secours enregistrée. » is
+**« Saisir ma clé… »**: a dialog with the title, the field and the « Continuer » button of §8.4, and « Annuler ». `active: true` → it closes, « Clé de secours enregistrée. » is
 announced, and a backup starts. `active: false` → the same, with « Cette clé servira à lire vos anciennes sauvegardes. »
 under the row.
 
@@ -491,6 +501,7 @@ on the right. No close button.
 | `backup.banner.no_folder.title` / `.body` | table |
 | `backup.banner.unreachable.title` / `.body_external` / `.body` | table |
 | `backup.banner.stale.title` / `backup.banner.never.title` | table |
+| `backup.banner.failed.title` | La dernière sauvegarde a échoué. |
 | `backup.banner.settings` | Ouvrir les réglages |
 
 `backup.now`, `backup.running` and `backup.done` are reused. `dashboard.welcome.settings` has the same text but belongs to the
@@ -507,7 +518,7 @@ The #45 chip, a button that opens Réglages › Sauvegarde. First match wins:
 | `integrity_failed` | warning | Sauvegarde chiffrée · données endommagées |
 | `folder_not_set` | warning | Sauvegarde · aucun dossier |
 | `folder_unreachable` (shared status query) | warning | Sauvegarde chiffrée · dossier inaccessible |
-| `stale`, with / without a success | warning | Sauvegarde chiffrée · aucune depuis {count} jours / aucune réussie |
+| `stale`, chosen as in §2.2 | warning | Sauvegarde chiffrée · aucune depuis {count} jours / aucune réussie |
 | `last_attempt_failed` | warning | Sauvegarde chiffrée · dernier essai échoué |
 | key not confirmed | warning | Sauvegarde chiffrée · clé de secours à conserver |
 | no success yet | neutral, `clock` | Sauvegarde chiffrée · première à venir |
@@ -539,7 +550,10 @@ not only the shared status: nothing else announces a confirmed key or a finished
 - **Backup failed**: error toast, 8 s, « La sauvegarde a échoué. {cause} » and the text button « Voir les détails », which
   opens Réglages › Sauvegarde. Shown only when `alert` is `null` once the status was read again: otherwise the strip says it.
 - **Restore complete**: success toast, 4 s, « Restauration terminée. », once the dashboard is shown.
-- Action button: same place and style as « Annuler », no countdown bar. `⌥⌘T` goes to it, as for « Annuler ». VoiceOver: « La
+- Position: 16 px under the strip while it shows, whatever its height (its text can wrap), so that a toast never covers
+  its buttons. Without a visible strip, focus mode and onboarding included: 16 px under the toolbar, as today. A toast on
+  screen moves with the strip.
+- Action button: the style of « Annuler », under the message and aligned with its text, no countdown bar. « Annuler » does not move. `⌥⌘T` goes to it, as for « Annuler ». VoiceOver: « La
   sauvegarde a échoué. {cause} Voir les détails : ⌥⌘T. »
 
 | Key | French |
@@ -564,6 +578,8 @@ No « step 2 of 5 »: some steps are often skipped, and the count would lie.
 - Each step change moves the focus to the title (`tabindex="-1"`), except the key step (its field) and the confirm step
   (« Annuler »). The title is thus read once; nothing else is announced unless said below.
 - Closing the settings window cancels too, except while restoring.
+- The wizard and its state live above the sections, as the export does (#67): `⌘⇧]` or a `settings_navigate` from the main
+  window must not remove it without `backup_restore_cancel`, which deletes the prepared copy (it is not encrypted).
 
 ### 8.2 Choose
 
@@ -699,8 +715,9 @@ in the preview. The panel errors of « Choisir un fichier… » show under the l
 ### 8.9 Main window: « Restauration en cours… »
 
 The look of the opening screen (#40): window background, spinner, `h1` « Restauration en cours… », and « Harvey remplace vos
-données par celles de la sauvegarde. Ne quittez pas l’application. » It covers everything, sidebar and toolbar included, which
-become inert; open dialogs close. It shows at once and stays 600 ms at least.
+données par celles de la sauvegarde. Ne quittez pas l’application. » It covers everything, sidebar, toolbar and open dialogs included, which
+all become inert. It shows at once and stays 600 ms at least. Open dialogs do not close: after a failure they are still there
+with what was typed in them; after a success they go with the rest of the old page.
 
 - Focus on the `h1`, read once. App shortcuts are swallowed, except `⌘,`, `⌘W` and `⌘Q`.
 - **Success**: `backup_restored` comes, then `maintenance_changed { active: false }`. The screen leaves at the second, for the
@@ -713,6 +730,9 @@ become inert; open dialogs close. It shows at once and stays 600 ms at least.
   opens: `triangle-alert` in place of the spinner, `h1` « Rouvrez Harvey pour terminer », « Harvey doit redémarrer avant de
   pouvoir afficher vos données. Quittez-le, puis ouvrez-le à nouveau. », and the button « Quitter » (`startup.quit`,
   existing). The sentence is true whether the restore succeeded or failed. Focus on the `h1`, `role="alert"`. No toast.
+- **End events lost** (rare): `main__maintenance_status`, read every 2 s, says the maintenance is over but not how it
+  ended. The app starts afresh on the dashboard, without a toast, and pending texts are dropped: they could go into the
+  restored data.
 - Reduced motion: a still spinner.
 
 ### 8.10 Strings
@@ -818,7 +838,7 @@ need a title.
 - **Announcements**: a page section never speaks by itself; only the result of a user action, an error (`role="alert"`), a
   step title and the strip do.
 - **Larger text**: at 150 % and 200 % the option cards stack, rows put their control under the label, footers wrap with the
-  primary button last, dialogs scroll their body. Nothing truncates but a folder or file name, on one line, in the middle,
+  primary button last (the DOM and `Tab` order never change with the width), dialogs scroll their body. Nothing truncates but a folder or file name, on one line, in the middle,
   with its full text in a tooltip.
 - **Minimum window** (640 × 460): the wizard's body keeps 12 rem at least at 100 %. At 200 % the title scrolls with the body.
 - **Reduced motion**: spinners and bars are still, the strip and the steps change at once.
@@ -843,6 +863,8 @@ need a title.
    `ErrorScreen` take their strings, icon and focus target as props (§8.9).
 
 ## 12. Frames for `ui`
+
+Where the frames depart from this document in layout or text size, [`README.md`](README.md) › « Departures » wins: `lead` accepted them.
 
 Light and dark for each. Settings 760 × 540 and main window 1 200 unless noted. A « strip » is one frame that holds several
 states of the same part.

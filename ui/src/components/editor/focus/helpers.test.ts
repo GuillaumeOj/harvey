@@ -29,6 +29,14 @@ describe("escapeLeavesFocus", () => {
     expect(escapeLeavesFocus(prevented, layer)).toBe(false);
   });
 
+  it("is not for a layer that a full-window screen made inert, even from the body", () => {
+    document.body.innerHTML = '<div id="root"><div id="layer"></div></div>';
+    const layer = document.getElementById("layer") as HTMLElement;
+    expect(escapeLeavesFocus(escapeKey(document.body), layer)).toBe(true);
+    document.getElementById("root")?.setAttribute("inert", "");
+    expect(escapeLeavesFocus(escapeKey(document.body), layer)).toBe(false);
+  });
+
   it("ignores an overlay left open inside the inert shell, which nothing can close", () => {
     const shell = document.createElement("aside");
     shell.setAttribute("inert", "");
