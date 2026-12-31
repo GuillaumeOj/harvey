@@ -26,8 +26,8 @@ Count the days of a message from it, not from `last_success_at`. When it is `nul
 `null` before any attempt. Never `stale` during the 5 minutes that follow the moment a scheduled attempt became possible
 (app start, wake). A running attempt changes nothing: read `in_progress`.
 
-`alert` says nothing about a last attempt that failed less than 48 h ago, nor about an unconfirmed key: read
-`last_attempt` and `recovery_key_saved_at`.
+A failed last attempt alone raises no `alert` while `covered_at` is at most 48 h old, and an unconfirmed key never
+does: read `last_attempt` and `recovery_key_saved_at`.
 
 ## Changed: `backup_pick_folder(location)`
 
