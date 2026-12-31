@@ -393,6 +393,7 @@ describe("Nouveau client", () => {
     await user.click(button("Créer"));
     await waitFor(() => expect(sent()).toEqual([{ stage: "client", company_id: "c1", is_professional: false }]));
   });
+
   /** The company c1, a professional: its numbers typed, then « Changer ». */
   async function typeThenChange(user: User) {
     await choose(user, /Conseil/);
@@ -449,11 +450,8 @@ describe("Nouveau client", () => {
     if (kind === "Nouvelle personne") {
       expect(type("Particulier")).toBeChecked();
       await user.click(type("Professionnel"));
-      expectEmptyNumbers();
-    } else {
-      expect(field(/^N° de TVA/)).toHaveValue("");
-      expect(field(/^SIREN/)).toHaveValue("");
     }
+    expectEmptyNumbers();
     await user.type(field(/^N° de TVA/), "FR1");
     await user.click(button("Chercher un contact existant"));
     await choose(user, /Conseil/);
