@@ -33,50 +33,43 @@ unavailable elsewhere), on macOS 14 and on the latest macOS.
 
 ## Backup
 
-Until the backup settings screen exists (#66), call the commands from the web inspector, in a dev build:
+Run them in Réglages › Sauvegarde (⌘,), in a dev build (`bun run dev`). Dev data only: never the production database.
 
-1. `bun run dev`, then open Réglages with ⌘,. Dev data only: never the production database.
-2. Right-click in the settings window (not the main one: only the settings window may call these commands) and choose
-   Inspect Element, then the Console tab.
-3. Paste the calls below. A refused call prints an error such as `{ kind: "validation", field: "folder", key: "…" }`.
-
-```js
-const call = (command) => window.__TAURI_INTERNALS__.invoke(command).then(console.log, console.error);
-call("backup_pick_folder"); // the folder panel; { kind: "chosen" } or { kind: "cancelled" }
-call("backup_now"); // { kind: "ok" }, or { kind: "failed", key: "…" }
-call("backup_status");
-call("backup_list");
-```
-
-To see the event of each attempt, once per opened window:
-
-```js
-window.__TAURI_INTERNALS__.invoke("plugin:event|listen", {
-  event: "backup-finished",
-  target: { kind: "Any" },
-  handler: window.__TAURI_INTERNALS__.transformCallback((event) => console.log("backup-finished", event.payload)),
-});
-```
-
-- [ ] iCloud Drive: `backup_pick_folder` opens a sheet on the settings window, in iCloud Drive, with a New Folder button
-  and French text. Choose iCloud Drive itself: a `Harvey Backups` folder appears in it. `backup_now` answers `ok`, a
+- [ ] iCloud Drive: « iCloud Drive » opens a sheet on the settings window, in iCloud Drive, with a New Folder button
+  and French text. Choose iCloud Drive itself: a `Harvey Backups` folder appears in it. Back up now: a
   `Harvey-YYYYMMDD-HHMMSS.harvey-backup` file is in the folder in Finder, and then on iCloud (icloud.com or another
-  device). `backup_status` says `folder_state: "ok"` and `kind: "icloud_drive"`.
-- [ ] Cancel the panel: `cancelled`, and `backup_status` shows the same folder. While it is open, a second
-  `backup_pick_folder` is refused with `backup.save_panel_open`.
-- [ ] External disk: choose a folder on it, `backup_now`, then eject and unplug the disk. `backup_status` says
-  `folder_state: "unreachable"`, `backup_now` answers `failed` with `backup.folder_unreachable`, and no folder appears in
-  its place in `/Volumes`. Plug it in again: `backup_now` answers `ok`.
-- [ ] Rename the chosen folder in Finder, then move it to another place: after each, `backup_status` shows its new name and
-  `backup_now` writes into it. Move it to the Trash: `unreachable`, and nothing is written there.
+  device). The screen shows the folder, the date of the backup, and the file in the list.
+- [ ] Choosing another folder opens the sheet in the home folder, or in the current folder when it is not in iCloud Drive.
+- [ ] Cancel the panel: the screen shows the same folder. While it is open, a second one, from the main window too, is
+  refused with a message.
+- [ ] External disk: choose a folder on it, back up, then eject and unplug the disk. The screen says that the folder cannot
+  be reached, a backup fails with that reason, and no folder appears in its place in `/Volumes`. Plug it in again: a backup
+  succeeds.
+- [ ] Rename the chosen folder in Finder, then move it to another place: after each, the screen shows its new name and a
+  backup goes into it. Move it to the Trash: it cannot be reached, and nothing is written there.
+- [ ] With the main window and Réglages open, back up from one: both show that it runs, then its result.
+- [ ] Leave the Mac asleep for more than 48 h after a backup, then wake it: no « stale » alert appears in the first 5
+  minutes, and none after the scheduled backup.
+
+Recovery key:
+
+- [ ] Print it: the macOS print panel opens as a sheet, in French, on the window that asked, from Réglages and from the main
+  window. The preview has the key, whole and readable, and nothing else of the screen. Cancelling changes nothing.
+- [ ] Print it to a real printer or a PDF, then type the printed key in the restore on another Mac: it is accepted.
+- [ ] Delete the backup key of the dev build in Keychain Access, then back up: it fails because of the key. Replace the key:
+  the next backup succeeds and the screen asks to save the new key. A backup from before still opens with the old one.
+- [ ] Refuse the access when macOS asks for the key, then try to replace it: refused, and Keychain Access shows no new key.
+
+The backups themselves:
+
 - [ ] Quit with ⌘Q after an edit (a contact, for example): a new backup file is in the folder. Relaunch, wait a minute and
   quit without an edit: no new file.
 - [ ] The same edit, then log out from the Apple menu: a new file is there and the logout was not interrupted.
 
 - [ ] iCloud Drive, an old backup is deleted without being downloaded: set `backup.retention.all_hours`, `daily_days` and
   `monthly_months` to 1, and make two backups on one day, with an edit before each. In Finder, choose « Supprimer le
-  téléchargement » on the older one. At least an hour later, with the network off, edit and call `backup_now`: it answers
-  `ok` and the evicted file leaves the folder. Set the three values back.
+  téléchargement » on the older one. At least an hour later, with the network off, edit and back up: it
+  succeeds and the evicted file leaves the folder. Set the three values back.
 - [ ] No folder set (a new `HARVEY_DATA_DIR` and `HARVEY_LOCAL_DIR`): edit, quit with ⌘Q, and a new `Harvey-…` file is in
   `<data dir>/snapshots/`. `<data dir>` is in [database.md](database.md#going-back-by-hand).
 - [ ] First launch after an update that changes the schema, with data from the version before: a `pre-migration-v…` file is
@@ -103,8 +96,7 @@ And:
 
 ## Restore
 
-Needs the screens of #66: until then only the commands exist, so none of this can be run. Do it on a test database: a
-restore replaces its content. `<data dir>` is in [database.md](database.md#going-back-by-hand).
+Run it from Réglages › Sauvegarde. Do it on a test database: a restore replaces its content. `<data dir>` is in [database.md](database.md#going-back-by-hand).
 
 Choosing the file and restoring:
 
@@ -116,7 +108,7 @@ Choosing the file and restoring:
 - [ ] In the panel, ⇧⌘G and the path of `<data dir>/snapshots/` reach the folder, which the Finder hides. The files can be
   chosen. Restore a `pre-migration-v…` file: the preview says that it will be updated, and the content from before the
   update is back.
-- [ ] Restore a backup of the list: the content is the backup's. Within the next minutes `backup_status` still shows the
+- [ ] Restore a backup of the list: the content is the backup's. Within the next minutes the screen still shows the
   next backup at the interval of the settings.
 - [ ] Eject the disk of the backup folder with the list on screen, then choose a backup: an error about the folder, within a
   few seconds.
@@ -137,6 +129,13 @@ Keychain and a second Mac:
 - [ ] Second Mac with the recovery key: copy a backup to a Mac that never had this Harvey's key. The restore asks for
   the recovery key; a wrong one is refused; the right one restores. A backup made afterwards on that Mac opens with the
   same recovery key.
+
+Closing Réglages:
+
+- [ ] Close it while a backup is being prepared, then with its preview shown: `<data dir>/tmp/` is empty within a few
+  seconds. Opened again, the wizard starts over.
+- [ ] Close it during the restore itself (use a large database): the restore ends, and the main window shows the restored
+  content.
 
 Quitting:
 

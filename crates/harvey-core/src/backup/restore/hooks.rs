@@ -120,9 +120,17 @@ pub trait RestoreHost: Send + Sync {
     /// get `Maintenance`.
     fn close_pools(&self) -> RestoreFuture<'_, ()>;
 
-    /// `true` once the lock is taken; `false` once the database answers again. When the maintenance could not be ended,
-    /// `false` never comes: every command answers `Maintenance` until the next start.
+    /// The live database now has the content of the backup, and answers again. Called before
+    /// [`maintenance_changed(false)`](Self::maintenance_changed), so that a window drops what it holds of the old content
+    /// before it may write again. Not after a commit that failed, nor when the maintenance could not be ended.
+    fn restored(&self);
+
+    /// `true` once the lock is taken; `false` once the database answers again.
     fn maintenance_changed(&self, active: bool);
+
+    /// Instead of `maintenance_changed(false)`: the maintenance could not be ended, whether the content was replaced or
+    /// not. Every command answers `Maintenance` until the next start, which recovers.
+    fn restart_required(&self);
 }
 
 /// Logs the error of a hook with its name.

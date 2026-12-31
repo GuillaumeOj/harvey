@@ -36,14 +36,26 @@ pub const FAILED: CoreError = CoreError::Conflict { key: "test.hook" };
 pub enum Event {
     Paused,
     PoolsClosed,
+    Restored,
     Maintenance(bool),
+    RestartRequired,
     Resumed,
 }
 
 pub type Events = Arc<Mutex<Vec<Event>>>;
 
-/// The whole sequence of a commit that ends well, or that fails under the lock.
-pub const FULL: [Event; 5] = [
+/// The whole sequence of a commit that ends well.
+pub const FULL: [Event; 6] = [
+    Event::Paused,
+    Event::Maintenance(true),
+    Event::PoolsClosed,
+    Event::Restored,
+    Event::Maintenance(false),
+    Event::Resumed,
+];
+
+/// The one of a commit that fails under the lock.
+pub const FAILED_UNDER_LOCK: [Event; 5] = [
     Event::Paused,
     Event::Maintenance(true),
     Event::PoolsClosed,
@@ -85,9 +97,18 @@ impl RestoreHost for FakeHost {
         Box::pin(async { Ok(()) })
     }
 
+    fn restored(&self) {
+        assert!(!lock_held(&self.dir), "the database answers");
+        self.events.lock().unwrap().push(Event::Restored);
+    }
+
     fn maintenance_changed(&self, active: bool) {
         assert_eq!(lock_held(&self.dir), active);
         self.events.lock().unwrap().push(Event::Maintenance(active));
+    }
+
+    fn restart_required(&self) {
+        self.events.lock().unwrap().push(Event::RestartRequired);
     }
 }
 

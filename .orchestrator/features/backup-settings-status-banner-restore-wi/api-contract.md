@@ -14,15 +14,17 @@ type BackupAlert = "integrity_failed" | "folder_not_set" | "folder_unreachable" 
 
 type BackupStatus = {
   // …the fields of #63, unchanged, plus:
+  covered_at: string | null;   // the last attempt that ended ok or skipped_no_change: what `alert` counts from
   alert: BackupAlert | null;   // the most serious problem, in the order above
   icloud_available: boolean;   // iCloud Drive exists on this Mac
 };
 ```
 
-`stale`: `now - covered_at > 48 h`, where `covered_at` is `last_success_at`, or `last_attempt.at` when that attempt ended as
-`skipped_no_change`. With no success ever: `stale` once the last attempt failed, `null` before any attempt. Never `stale`
-while an attempt is running, nor during the 5 minutes that follow the moment a scheduled attempt became possible (app
-start, wake).
+`stale`: `now - covered_at > 48 h` (exactly 48 h is not stale). `covered_at` is the end of the last attempt that ended
+`ok` or `skipped_no_change`, even if later ones failed. An end in the future (the clock went back) does not count.
+Count the days of a message from it, not from `last_success_at`. When it is `null`: `stale` once the last attempt failed,
+`null` before any attempt. Never `stale` during the 5 minutes that follow the moment a scheduled attempt became possible
+(app start, wake). A running attempt changes nothing: read `in_progress`.
 
 `alert` says nothing about a last attempt that failed less than 48 h ago, nor about an unconfirmed key: read
 `last_attempt` and `recovery_key_saved_at`.
@@ -41,10 +43,11 @@ type BackupFolderLocation = "icloud" | "other";
 
 | Command | Returns | Errors |
 | --- | --- | --- |
-| `backup_key_replace()` | `null`: a new active key, not confirmed yet | `Conflict { backup.key_present }` when the active key can be read; `PermissionDenied { backup_key }` when the Keychain refused or is locked; `Conflict { backup.in_progress }`; `Maintenance` |
-| `window_print()` | `null` once the print panel was asked for | `Storage` if it could not open |
+| `backup_key_replace()` | `null`: a new active key, not confirmed yet | `Conflict { backup.key_present }` when the active key can be read, or when none is active and the only stored one can be read; `PermissionDenied { backup_key }` when the Keychain refused or is locked; `Conflict { backup.in_progress }`; `Maintenance` |
+| `window_print()` | `null` once the print panel was asked for; whether the user prints is not known | `Storage` if it could not be asked for |
 
-`backup_key_replace` deletes no key from the Keychain. A screen offers it after `permission_denied { backup_key }` or a last
+`backup_key_replace` also works when no key is active: with several stored it makes a new one, with none it makes the first.
+It deletes no key from the Keychain. A screen offers it after `permission_denied { backup_key }` or a last
 attempt that failed with `backup.key_unavailable`. Those two do not tell « missing » from « refused »: this command does.
 
 ## Wrappers for the main window
@@ -57,19 +60,45 @@ Granted in `capabilities/main.json` only, same signature and errors as the base:
 The base commands stay in `capabilities/settings.json`, where `backup_key_replace` and `window_print` go too. The native
 panels open as sheets of the calling window.
 
+## Changed: `MaintenanceState`
+
+```ts
+type MaintenanceState = {
+  active: boolean;
+  restart_required: boolean; // only a restart of Harvey can end the maintenance; `active` is then true
+};
+```
+
+The answer of `maintenance_status` and the payload of `maintenance_changed`. `restart_required` is `true` after a commit,
+successful or not, whose maintenance could not be ended, until Harvey quits. Say « Rouvrez Harvey pour terminer ».
+Every other command answers `Maintenance` until then.
+
 ## Events (every window, no payload)
 
 | Event | When | What to do |
 | --- | --- | --- |
-| `backup_changed` | an attempt started; a folder was chosen; a key was confirmed, imported or replaced | read `backup_status` again, and `backup_list` in the settings window |
-| `backup_restored` | a commit succeeded, after `maintenance_changed { active: false }` and the wildcard `entity_changed` | main window: start afresh, then the toast |
+| `backup_changed` | an attempt started; a folder was chosen; a key was confirmed, imported or replaced | read `backup_status`, `onboarding_state` and the dashboard again, and `backup_list` in the settings window |
+| `backup_restored` | a commit succeeded and its maintenance ended, just before `maintenance_changed { active: false }` | main window: start afresh, then the toast |
 
-`backup_finished` (#63) still tells the end of an attempt. A failed commit emits no `backup_restored`.
+`backup_finished` (#63) still tells the end of an attempt: read the dashboard again too. A cancelled panel or a refused command emits no
+`backup_changed`.
+
+What every window hears of a commit, always in this order (`true` is `maintenance_changed { active: true }`):
+
+| The commit | Events |
+| --- | --- |
+| succeeded | `true`, `backup_restored`, `false`, wildcard `entity_changed` |
+| failed under the lock | `true`, `false`, wildcard `entity_changed` |
+| succeeded or failed, but the maintenance could not be ended | `true`, then `maintenance_changed { active: true, restart_required: true }`; never `backup_restored` or `false` |
+| refused before the lock | none |
+
+At `backup_restored` the database already answers: a query sent on it reads the restored content. In the third case, a commit
+that replaced the content still returns `null`.
 
 ## Restore and the settings window
 
 When the settings window closes, Rust does what `backup_restore_cancel` does: a running prepare stops and a prepared copy is
-deleted. A commit goes on.
+deleted. A commit goes on. A prepare that ends with the window already closed is `Conflict { backup.restore_cancelled }`.
 
 ## Onboarding
 

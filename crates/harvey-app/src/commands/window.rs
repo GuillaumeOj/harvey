@@ -1,8 +1,9 @@
-//! `window_focus_fullscreen`: editor focus mode and native full screen (#53). The logic is in
-//! [`crate::focus_fullscreen`].
+//! `window_focus_fullscreen`: editor focus mode and native full screen (#53), whose logic is in
+//! [`crate::focus_fullscreen`]. `window_print` (#66).
 
-use tauri::{State, WebviewWindow};
+use tauri::{Runtime, State, WebviewWindow};
 
+use super::alias::window_alias;
 use crate::error::AppError;
 use crate::focus_fullscreen::{FocusFullscreen, FocusFullscreenState};
 
@@ -26,4 +27,38 @@ pub async fn window_focus_fullscreen(
         tracing::warn!(enter, "the full-screen request failed");
         AppError::Internal
     })
+}
+
+/// Asks macOS for the print panel of the calling window, as its sheet, and returns at once: whether the user prints is not
+/// known. What is printed is for the print CSS of the page to say.
+#[tauri::command]
+#[specta::specta]
+pub async fn window_print(window: WebviewWindow) -> Result<(), AppError> {
+    print(&window)
+}
+
+window_alias!(main, async window_print(window: WebviewWindow) -> Result<(), AppError>);
+
+fn print<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), AppError> {
+    window.print().map_err(|_| {
+        tracing::warn!("the print panel could not be asked for");
+        AppError::Storage
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use tauri::test::mock_app;
+
+    use super::print;
+    use crate::test_support::open_window;
+
+    #[test]
+    fn any_window_can_print() {
+        let app = mock_app();
+        for label in [crate::MAIN_WINDOW, crate::settings_window::SETTINGS_WINDOW] {
+            let window = open_window(&app, label);
+            assert_eq!(print(&window), Ok(()));
+        }
+    }
 }

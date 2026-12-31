@@ -4,11 +4,11 @@
 mod local;
 mod prune;
 
-use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
+use std::{env, fmt};
 
 use harvey_backup::{
     BackupFailure, BackupLog, BackupLogEntry, BackupMeta, BackupOutcome as LoggedOutcome,
@@ -23,13 +23,14 @@ use jiff::tz::TimeZone;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use self::prune::JustWritten;
+use super::alert::{AlertFacts, Awake, alert};
 use super::error::{IN_PROGRESS, NOT_FOUND, folder_refused, snapshot_failure};
 use super::restore::{BackupLocator, RestoreFuture};
 use super::scheduler::{BackupHistory, BackupScheduler};
 use super::service::{BackupService, RESOURCE, blocking, task_failed};
 use super::types::{
-    BackupAttempt, BackupFile, BackupFolderInfo, BackupFolderState, BackupOutcome, BackupStatus,
-    LiveDbIntegrity,
+    BackupAttempt, BackupFile, BackupFolderInfo, BackupFolderLocation, BackupFolderState,
+    BackupOutcome, BackupStatus, LiveDbIntegrity,
 };
 use crate::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BackupFolder};
 use crate::{Actor, CoreError, Ctx, UtcInstant};
@@ -39,11 +40,20 @@ const NOT_SET: CoreError = CoreError::Validation {
     key: "backup.folder_not_set",
 };
 
+/// What a [`BackupRunner`] announces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackupEvent {
+    /// [`status`](BackupRunner::status) shows something new: an attempt runs, or the folder or the key changed.
+    Changed,
+    /// An attempt ended, skipped or not, and [`status`](BackupRunner::status) shows how.
+    Finished(BackupOutcome),
+}
+
 /// Backs up to the user's folder: when it is due, on quit, and on demand. Cloning it shares the same runner; the app
 /// needs one.
 ///
 /// One attempt runs at a time, on its own task: it goes on to its end when the caller is dropped. Every attempt has an
-/// entry in the backup log, and is announced to `on_finished`. Every call is for
+/// entry in the backup log, and is announced to `on_event`. Every call is for
 /// [`Source::App`](crate::Source::App) only: anyone else gets `PermissionDenied { resource: "backup" }`. Needs a Tokio
 /// runtime with its timer.
 ///
@@ -72,13 +82,16 @@ struct Inner {
     /// Never held across an `await`, as `scheduler`.
     log: Mutex<BackupLog>,
     scheduler: Mutex<BackupScheduler>,
+    /// For the alert.
+    awake: Mutex<Awake>,
     /// The end of the last run without a folder, whatever came of it: a copy that fails is not tried again every minute.
     last_local_run: Mutex<Option<UtcInstant>>,
     /// One permit, held by the attempt that runs, or that waits for `work`. Always taken before `work`.
     attempt: Arc<Semaphore>,
-    /// One permit, held by what makes a copy of the database: an attempt, or a local copy without a folder.
+    /// One permit, held by what makes a copy of the database: an attempt, or a local copy without a folder. Also by a
+    /// replacement of the key, which no copy may run beside.
     work: Arc<Semaphore>,
-    on_finished: Box<dyn Fn(BackupOutcome) + Send + Sync>,
+    on_event: Box<dyn Fn(BackupEvent) + Send + Sync>,
 }
 
 /// No path.
@@ -91,19 +104,19 @@ impl fmt::Debug for BackupRunner {
 impl BackupRunner {
     /// Reads the backup log, so call it once, at startup: the launch backup and the interval count from now.
     ///
-    /// `on_finished` gets the outcome of every attempt, skipped ones included, once
-    /// [`status`](Self::status) shows it.
+    /// `on_event` hears of the start and the end of every attempt, skipped ones included, and of the other changes.
     #[must_use]
     pub fn new(
         service: BackupService,
         platform: Arc<dyn DestinationPlatform>,
         local_dir: LocalDir,
-        on_finished: impl Fn(BackupOutcome) + Send + Sync + 'static,
+        on_event: impl Fn(BackupEvent) + Send + Sync + 'static,
     ) -> Self {
         let now = service.now();
         Self(Arc::new(Inner {
             log: Mutex::new(BackupLog::load(service.data_dir(), now)),
             scheduler: Mutex::new(BackupScheduler::new(now)),
+            awake: Mutex::new(Awake::new(now)),
             service,
             platform,
             local_dir,
@@ -112,8 +125,13 @@ impl BackupRunner {
             last_local_run: Mutex::default(),
             attempt: Arc::new(Semaphore::new(1)),
             work: Arc::new(Semaphore::new(1)),
-            on_finished: Box::new(on_finished),
+            on_event: Box::new(on_event),
         }))
+    }
+
+    /// Announces [`BackupEvent::Changed`], after a change made through the [`BackupService`], which announces nothing.
+    pub fn announce_change(&self) {
+        (self.0.on_event)(BackupEvent::Changed);
     }
 
     /// Makes the backup that is due now, if any, and returns its outcome. Call it every minute. `None`: nothing is due,
@@ -128,6 +146,8 @@ impl BackupRunner {
     pub async fn run_due(&self, ctx: &Ctx) -> Result<Option<BackupOutcome>, CoreError> {
         ctx.actor().require_app(RESOURCE)?;
         let inner = &self.0;
+        // First: whatever comes of this check, the Mac is awake.
+        inner.awake().check(inner.service.now());
         // Before the scheduler, which decides about the launch once. A database that cannot say is backed up all the
         // same (see `back_up`).
         let _ = inner.state_if_idle(ctx).await?;
@@ -221,13 +241,18 @@ impl BackupRunner {
         ))
     }
 
-    /// Where the folder panel should open: the current folder if it answers, else the one to suggest in iCloud Drive.
-    /// `None`: where macOS decides. For the panel only: never log it, and never send it to a webview.
+    /// Where the folder panel should open for `location`: the current folder if it is there and answers, else the one to
+    /// suggest in iCloud Drive, or the home folder. `None`: where macOS decides. For the panel only: never log it, and
+    /// never send it to a webview.
     ///
     /// # Errors
     ///
     /// `Storage` when the settings cannot be read.
-    pub async fn panel_folder(&self, actor: Actor) -> Result<Option<PathBuf>, CoreError> {
+    pub async fn panel_folder(
+        &self,
+        actor: Actor,
+        location: BackupFolderLocation,
+    ) -> Result<Option<PathBuf>, CoreError> {
         actor.require_app(RESOURCE)?;
         let inner = &self.0;
         if let Some(folder) = inner.folder().await? {
@@ -236,7 +261,10 @@ impl BackupRunner {
                 .probe_for(&folder)
                 .run(move || {
                     let found = place.resolve(&folder).ok()?;
-                    (found.health() == FolderHealth::Ok).then(|| found.path().to_owned())
+                    let is_there = (found.kind() == FolderKind::ICloudDrive)
+                        == (location == BackupFolderLocation::ICloud);
+                    (is_there && found.health() == FolderHealth::Ok)
+                        .then(|| found.path().to_owned())
                 })
                 .await
                 .flatten();
@@ -244,8 +272,13 @@ impl BackupRunner {
                 return Ok(current);
             }
         }
-        let platform = Arc::clone(&inner.platform);
-        blocking(move || Ok(Destination::suggested(platform.as_ref()))).await
+        match location {
+            BackupFolderLocation::ICloud => {
+                let platform = Arc::clone(&inner.platform);
+                blocking(move || Ok(Destination::suggested(platform.as_ref()))).await
+            }
+            BackupFolderLocation::Other => Ok(env::home_dir()),
+        }
     }
 
     /// Makes `folder` the backup folder; the root of iCloud Drive means its subfolder `Harvey Backups`. A refusal keeps
@@ -278,9 +311,34 @@ impl BackupRunner {
                 .service
                 .settings()
                 .device_set(BACKUP_FOLDER, &Some(chosen), inner.service.now())
-                .await
+                .await?;
+            (inner.on_event)(BackupEvent::Changed);
+            Ok(())
         });
         task.await.unwrap_or_else(|_| Err(task_failed()))
+    }
+
+    /// Makes a new active key when the key store has none that can be used, as
+    /// [`BackupService::replace_missing_key`] says. Like [`back_up_now`](Self::back_up_now), it waits for a local copy, and
+    /// not for an attempt.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`BackupService::replace_missing_key`]; `Conflict { key: "backup.in_progress" }`; `Maintenance` during the
+    /// commit of a restore.
+    pub async fn replace_missing_key(&self, actor: Actor) -> Result<(), CoreError> {
+        actor.require_app(RESOURCE)?;
+        let inner = &self.0;
+        let attempt = try_acquire(&inner.attempt).ok_or(IN_PROGRESS)?;
+        // Enough to keep the backups out. Not `attempt` too: the status would show a backup while a Keychain prompt is
+        // open, and no event would correct it after a refusal.
+        let _work = acquire(&inner.work).await?;
+        drop(attempt);
+        // Not held: a Keychain prompt must not keep a restore waiting.
+        drop(inner.service.try_read_live_db()?);
+        inner.service.replace_missing_key(actor).await?;
+        self.announce_change();
+        Ok(())
     }
 
     /// What a screen shows about the backups. It writes nothing, and a folder that does not answer within 5 s is
@@ -304,32 +362,48 @@ impl BackupRunner {
             }
         };
 
+        let platform = Arc::clone(&inner.platform);
+        let icloud_available = blocking(move || Ok(platform.icloud_drive().is_some())).await?;
+
         // Read after the folder, which may take seconds.
+        let now = inner.service.now();
         let in_progress = folder.is_some() && inner.attempt.available_permits() == 0;
         let log = inner.log();
         let entries = log.entries();
         let history = history(entries);
-        let next_scheduled_at = folder.is_some().then(|| {
-            inner
-                .scheduler()
-                .next_scheduled_at(inner.service.now(), interval, history)
+        let next_scheduled_at = folder
+            .is_some()
+            .then(|| inner.scheduler().next_scheduled_at(now, interval, history));
+        let last_attempt = entries.iter().rev().find_map(|entry| {
+            Some(BackupAttempt {
+                at: entry.ended_at(),
+                outcome: entry.outcome?.into(),
+            })
         });
+        let live_db_integrity = live_db_integrity(entries, generation);
+        let covered_at = covered_at(entries, now);
+        let facts = AlertFacts {
+            integrity: live_db_integrity,
+            folder: folder_state,
+            covered_at,
+            last_attempt_failed: last_attempt
+                .is_some_and(|last| matches!(last.outcome, BackupOutcome::Failed { .. })),
+            awake_since: inner.awake().since(now),
+        };
         Ok(BackupStatus {
             folder_configured: folder.is_some(),
             folder_state,
             folder: info,
             in_progress,
             last_success_at: history.last_success_at,
-            last_attempt: entries.iter().rev().find_map(|entry| {
-                Some(BackupAttempt {
-                    at: entry.ended_at(),
-                    outcome: entry.outcome?.into(),
-                })
-            }),
+            last_attempt,
             next_scheduled_at,
             encrypted: true,
-            live_db_integrity: live_db_integrity(entries, generation),
+            live_db_integrity,
             recovery_key_saved_at,
+            covered_at,
+            alert: alert(&facts, now),
+            icloud_available,
         })
     }
 
@@ -448,6 +522,7 @@ impl Inner {
     ) -> LoggedOutcome {
         let started = Instant::now();
         let open = self.log().start(trigger, self.service.now());
+        (self.on_event)(BackupEvent::Changed);
         // A task again: a panic must not leave the entry open.
         let work = tokio::spawn({
             let inner = Arc::clone(&self);
@@ -481,7 +556,7 @@ impl Inner {
         }
         // First, so that a screen that refreshes on the announcement does not see it running.
         drop(slot);
-        (self.on_finished)(outcome.into());
+        (self.on_event)(BackupEvent::Finished(outcome.into()));
         outcome
     }
 
@@ -761,6 +836,10 @@ impl Inner {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn awake(&self) -> MutexGuard<'_, Awake> {
+        self.awake.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 /// What it takes to find the folder, for a thread that may block.
@@ -819,6 +898,16 @@ fn history(entries: &[BackupLogEntry]) -> BackupHistory {
         last_attempt_at: entries.last().map(BackupLogEntry::ended_at),
         last_success_at: last_success.map(BackupLogEntry::ended_at),
     }
+}
+
+/// When the data was last known to be in a backup. An attempt that ended in the future, before the clock was set back,
+/// says nothing about its age.
+fn covered_at(entries: &[BackupLogEntry], now: UtcInstant) -> Option<UtcInstant> {
+    let covers = |entry: &&BackupLogEntry| {
+        is_success(entry) || entry.outcome == Some(LoggedOutcome::SkippedNoChange)
+    };
+    let ends = entries.iter().rev().filter(covers);
+    ends.map(BackupLogEntry::ended_at).find(|at| *at <= now)
 }
 
 fn is_success(entry: &BackupLogEntry) -> bool {

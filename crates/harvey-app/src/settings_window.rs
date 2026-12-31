@@ -338,7 +338,7 @@ impl<R: Runtime> WindowManager for TauriWindows<R> {
                 tracing::error!(error = %e, "the settings window could not be built");
                 AppError::Internal
             })?;
-        watch_frame(&self.0, &window);
+        watch(&self.0, &window);
         Ok(())
     }
 
@@ -364,8 +364,8 @@ fn to_points(value: f64) -> u32 {
     value.max(0.0).round() as u32
 }
 
-/// Saves the frame when the window moves or resizes (debounced) and when it closes.
-fn watch_frame<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
+/// Saves the frame when the window moves or resizes (debounced) and when it closes. Then its restore, if any, is cancelled.
+fn watch<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
     let debounce = std::sync::Arc::new(Debounce::default());
     let handle = app.clone();
     let watched = window.clone();
@@ -391,6 +391,7 @@ fn watch_frame<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
                 tauri::async_runtime::spawn(async move { save_frame(&handle, frame).await });
             }
         }
+        WindowEvent::Destroyed => crate::restore::on_settings_closed(&handle),
         _ => {}
     });
 }
