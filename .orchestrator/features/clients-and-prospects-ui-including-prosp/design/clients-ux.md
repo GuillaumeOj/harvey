@@ -88,7 +88,8 @@ Keys, focus and VoiceOver as #58 §1.6. Tab order: [Tableau/Kanban] → « Nouve
 - A radio group named « Affichage », two segments: `table-2` « Tableau », `kanban` « Kanban ». Selected: filled segment,
   `aria-checked`. One Tab stop; `←` `→` `↑` `↓` select at once; focus stays on the switch.
 - Changing it saves `ui.prospects_view`. A failed save: error toast, the view still changes.
-- Until the setting is read, neither view renders (no flash of the other one).
+- Until the setting is read, neither view renders (no flash of the other one). Only the rendering waits: the list and
+  reference reads start at once, and both views read the same unfiltered `client_list` query.
 
 | Toolbar element | Tableau | Kanban |
 |-----------------|---------|--------|
@@ -132,6 +133,7 @@ Sorting has no effect on the board. `⌘F` and `⌘N` work in both.
 `corps-fort` (2 lines, then tooltip), « … » button at the top right (visible always, muted). Then, muted, one line each,
 truncated: expected area ; first contact (`jj/mm/aaaa`, tabular, hidden text « Premier contact le ») ; source (hidden
 text « Source : »). Missing: left out (D4). In « Autres statuts » a fifth line: the `StatusBadge` `inactive`.
+Cards differ in height: the virtualised columns measure them.
 Order in a column: latest first contact first, undated last, then by name (the server’s name order, §1.1).
 
 ### 3.3 States
@@ -164,16 +166,16 @@ Pointer events, on the whole card except « … ». Starts after 4px. Locked car
 |--------|------|
 | Picked up | the card follows the pointer (`shadow-flottant`, `grabbing`); its place stays as a dashed empty slot of the same height |
 | Over its own column | no change: dropping does nothing |
+| Drop strips (below) | laid over the top of the column body, sticky, taking no layout space: cards never move |
 | Over an `open` column | tinted body (`--marque-primaire-teinte`), 2px dashed `--ring` border, strip « Déposer ici » at the top |
 | Over a `lost` column | same, strip « Déposer pour marquer comme perdu » |
-| Over a `converted` column | 2px **solid** `--ring` border, stronger tint, large `user-check`, « Déposer pour convertir en client » and under it « La conversion est définitive. ». The strip is sticky at the top of the column. The dragged card also carries the badge « Conversion » |
+| Over a `converted` column | 2px **solid** `--ring` border, stronger tint, large `user-check`, « Déposer pour convertir en client » and under it « La conversion est définitive. ». The dragged card also carries the badge « Conversion » |
 | Over « Autres statuts » (forbidden) | column at 60 %, `not-allowed` cursor, strip « Impossible de déposer ici » |
 | Outside every column | card follows, no highlight; release = cancel |
 | Auto-scroll | pointer within 3rem of the left or right edge of the board, or the top or bottom of a column body: scroll, faster near the edge |
 | Cancel (`Échap`, release outside, pointer lost) | the card returns to its slot (120 ms) |
-| Waiting for the server | the card is already in the target column at its sorted place, 60 %, spinner at the top right in place of « … », `aria-busy`, not draggable |
+| Waiting for the server | the card is already in the target column at its sorted place (for `converted`, it stays where it was), 60 %, spinner at the top right in place of « … », `aria-busy`, not draggable |
 
-In a `converted` column the waiting card shows there, then leaves when the server answers.
 **Reduced motion:** no transition on lift, return, drop or highlight; auto-scroll stays.
 Text is not selectable while dragging. Announce on cancel: `clients.move.cancelled`.
 
@@ -200,12 +202,11 @@ Moving between two `lost` statuses opens no dialog: the reason is kept.
 `QuickCreateModal`, title « Marquer comme perdu », text « {name} passera au statut « {status} ». », one textarea
 **Motif** (required, 4 lines, `maxlength` 500, counter `form.counter`), submit « Marquer comme perdu »
 (busy `firm.saving`). `↩` is a new line, `⌘↩` submits. Focus: Motif → Annuler → submit → ×.
-Frames: empty; filled; error (empty submit: `validation.prospect.lost_reason_required`); server banner (conflict).
+Empty submit: `validation.prospect.lost_reason_required`.
 Cancel (`Échap`, ×, Annuler; a typed reason asks « Abandonner la saisie ? »): the card goes back, announce
 `clients.move.cancelled`. Submit keeps the card there, announce `clients.move.done`.
-While the dialog is open, a refetch never closes it or drops the typed reason. §5's stale rows then read: status
-unchanged, silent retry; status changed, the dialog stays with the `error.conflict` banner and submitting again records
-the loss; converted meanwhile, banner `conflict.client.already_converted` and submit `aria-disabled`.
+While the dialog is open, a refetch never closes it or drops the typed reason. Submit then follows the rows of §5; only
+« status changed » differs: the dialog stays, with the `error.conflict` banner, and submitting again records the loss.
 
 ## 6. Cards without a mouse
 
@@ -297,8 +298,7 @@ Breadcrumb → [Restaurer] → « Convertir en client » → « Nouveau dossier 
 | Loading | breadcrumb, title skeleton, tabs, three card skeletons, hidden `contacts.loading` |
 | Read error | `contacts.read_error.title`, `formatAppError`, « Réessayer » |
 | Deleted | `contacts.gone.*` block, link « Retour aux clients » (to `/clients`: the stage is unknown) |
-| Narrow 960 px | unchanged column; 7 tabs on one row |
-| 150 % | actions under the name, field labels above controls below 32rem, tabs one row (two at 200 %) |
+| Narrow 960 px, 150 % | §7.1 and D7; field labels above controls below 32rem; two tab rows at 200 % |
 
 ## 8. Aperçu
 
@@ -317,6 +317,9 @@ Three `SettingGroup` cards, 24px apart (D8).
 | Converti le | read-only text | client with `converted_at` |
 
 ### 8.2 Contact (read-only)
+
+The contact is one cached query (`person_get` / `company_get`, key `["person"|"company", id]`) that also feeds §9 and
+§10. Header and Suivi render from `client_get` alone; only this card shows a skeleton while the contact loads.
 
 Plain text, no hover fill, no border: that is what tells it from the fields above. Header action: link
 « Ouvrir la fiche » (`arrow-up-right`, name « Ouvrir la fiche de {name} »). Rows: Nom ; then person: Profession ;
@@ -349,17 +352,14 @@ or VAT number (the company lost it): muted note `clients.billing.incomplete` wit
 - Errors under their field; `vat_siren_mismatch` under N° de TVA. Focus on the first. `conflict.stale`: banner
   `error.conflict`, untouched fields take stored values.
 - Professional → Particulier keeps stored SIREN and VAT visible (D10) until emptied. A hidden field is not sent.
-- Hints need the contact’s own name, SIREN, VAT and address: `front` reads `person_get` / `company_get`. « The contact’s
-  address », here and in §11.4, is the one the server resolves: the primary address, else a company’s « Siège social »,
-  else the first one.
+- Hints come from the query of §8.2. The contact’s address is `billing.address` when the client has no own one. When it
+  has, one tested function in `ui/src/features/contacts` mirrors the server’s choice (primary, else a company’s « Siège
+  social », else the first), used here and in §11.4.
 - After save: announce `clients.billing.saved`, focus on « Modifier ».
-
-Frames: professional company (all following); consumer; own values; each error (SIREN invalid, VAT invalid, mismatch,
-SIREN required, VAT required, too long); foreign client (Pays Allemagne, both optional); from a refused conversion.
 
 ### 9.4 From a refused conversion
 
-Banner at the top (`info` tone): `clients.billing.convert_banner`. The returned error is already under its field, which
+An information notice at the top of the dialog body: `clients.billing.convert_banner`. The returned error is already under its field, which
 has focus. Submit « Enregistrer et convertir » (busy `clients.converting`): saves, then converts to the status asked for.
 A second billing refusal shows on its field. Another conversion error shows in the banner; what was saved stays saved.
 Cancel: nothing converted, card back to its column (board) or focus on « Convertir en client » (page).
@@ -435,9 +435,6 @@ described by the notice. `client.already_exists` from the server shows the same 
 - Opened with a contact (§12): chosen row shown, focus on the first record field.
 - VoiceOver: « 4 résultats » (`combobox.count`); the notice is read on appearing.
 
-Frames: empty; search open with both kinds; no result; new person (with the #60 slot marked); new company; contact
-chosen (client, professional); existing record (live, archived); errors; SIREN and VAT required; opened with a contact.
-
 ## 12. « Fiche client » on a person and a company
 
 `SettingGroup` `h2` « Fiche client », after coordonnées and rattachements, before « Rôles dans les dossiers » (person) or
@@ -458,7 +455,7 @@ Buttons wrap. They follow rattachements in the Tab order. An archived contact ke
 Proposition envoyée 3 (indigo, ardoise, pin, ocre: unchanged, the legend carries the meaning). « Voir tout » →
 `/prospects`. Each legend row links to `/prospects?statut={id}`, except « Autres », which is plain text. A deactivated
 status keeps its name. Empty: « Aucun prospect actif. ». `null`: `dashboard.card.error` + « Réessayer ». Loading:
-`dashboard-ux.md` §6.3. Frames: filled, empty, error, loading.
+`dashboard-ux.md` §6.3.
 
 ## 14. Archive and delete
 
@@ -470,9 +467,7 @@ status keeps its name. Empty: « Aucun prospect actif. ». `null`: `dashboard.ca
   « Client supprimé » / « Prospect supprimé ».
 - **Refused** (`client.has_linked_data`): the neutral dialog of #58 §10: `contacts.delete.refused_title`,
   `conflict.client.has_linked_data`, « Fermer », « Archiver à la place ». Already archived:
-  `clients.delete.refused_archived`, « Fermer » only.
-
-Frames: banner + toast; delete dialog (person, company); both refusals.
+  `contacts.delete.refused_archived`, « Fermer » only.
 
 ---
 
@@ -490,6 +485,11 @@ Plurals are `<key>.one` / `.other`. *(change)* replaces an existing value.
 `contacts.read_error.title`, `contacts.gone.title|text`, `contacts.action.*`, `contacts.archive.undone`,
 `contacts.delete.refused_title|archive_instead`, `contacts.point.*`, `contacts.group.companies|persons|points`,
 `contacts.affiliation.*`, `a11y.close`.
+Under another name in this file: « Personne » / « Société » = `contacts.affiliation.field.person|company`; tabs
+« Dossiers », « Agenda », « Facturation » = `nav.dossiers|agenda|facturation`; « Notes » = `contacts.group.notes`;
+« Nouveau dossier » = `empty.dossiers.action`; « Bientôt disponible » = `page.placeholder.title`. Column « Statut » =
+`clients.field.status`; group « Profil de facturation » = `clients.billing.title`; the submit « Marquer comme perdu » =
+`clients.lost.title`. The dashboard's screen-reader « prospects » = `clients.noun.prospect.*`.
 
 ### 15.2 Lists and board
 
@@ -499,11 +499,8 @@ Plurals are `<key>.one` / `.other`. *(change)* replaces an existing value.
 | `clients.noun.client.one` / `.other` | client / clients |
 | `clients.noun.prospect.one` / `.other` | prospect / prospects |
 | `clients.column.kind` | Personne/Société |
-| `clients.column.status` | Statut |
 | `clients.column.area` | Domaine |
 | `clients.column.last_activity` | Dernière activité |
-| `clients.kind.person` | Personne |
-| `clients.kind.company` | Société |
 | `clients.no_activity` | Aucune activité |
 | `clients.view.label` | Affichage |
 | `clients.view.table` | Tableau |
@@ -534,16 +531,15 @@ Plurals are `<key>.one` / `.other`. *(change)* replaces an existing value.
 | `clients.drop.forbidden` | Impossible de déposer ici |
 | `clients.move.menu_title` | Déplacer vers… |
 | `clients.move.menu_convert` | {status} (convertir en client) |
-| `clients.move.open_record` | Ouvrir la fiche |
-| `clients.move.open_record_of` | Ouvrir la fiche de {name} |
 | `clients.move.done` | Prospect {name} déplacé vers {status}. |
 | `clients.move.cancelled` | Déplacement annulé. |
 | `clients.move.changed` | Le statut de {name} a été modifié entre-temps. Le kanban a été mis à jour. |
+| `clients.open_record` | Ouvrir la fiche |
+| `clients.open_record_of` | Ouvrir la fiche de {name} |
 | `clients.converted` | Prospect converti en client |
 | `clients.converting` | Conversion… |
 | `clients.lost.title` | Marquer comme perdu |
 | `clients.lost.text` | {name} passera au statut « {status} ». |
-| `clients.lost.submit` | Marquer comme perdu |
 
 ### 15.4 Client page
 
@@ -554,21 +550,14 @@ Plurals are `<key>.one` / `.other`. *(change)* replaces an existing value.
 | `clients.contact_archived.person` | Fiche personne archivée |
 | `clients.contact_archived.company` | Fiche société archivée |
 | `clients.action.convert` | Convertir en client |
-| `clients.action.new_matter` | Nouveau dossier |
-| `clients.action.coming_soon` | Bientôt disponible |
 | `clients.actions.client` | Actions sur le client |
 | `clients.actions.prospect` | Actions sur le prospect |
 | `clients.tabs.label` | Sections de la fiche |
 | `clients.tab.overview` | Aperçu |
-| `clients.tab.matters` | Dossiers |
-| `clients.tab.notes` | Notes |
-| `clients.tab.agenda` | Agenda |
 | `clients.tab.files` | Fichiers |
-| `clients.tab.billing` | Facturation |
 | `clients.tab.links` | Liens |
 | `clients.group.follow_up` | Suivi |
 | `clients.group.contact` | Contact |
-| `clients.group.billing` | Profil de facturation |
 | `clients.group.record` | Fiche client |
 | `clients.field.status` | Statut |
 | `clients.field.lost_reason` | Motif |
@@ -578,7 +567,6 @@ Plurals are `<key>.one` / `.other`. *(change)* replaces an existing value.
 | `clients.field.short_code` | Code court |
 | `clients.field.short_code.help` | 1 à 10 lettres majuscules ou chiffres. |
 | `clients.field.converted_at` | Converti le |
-| `clients.contact.open` | Ouvrir la fiche |
 | `clients.contact.edit_hint.person` | Les coordonnées et les notes se modifient sur la fiche de la personne. |
 | `clients.contact.edit_hint.company` | Les coordonnées et les notes se modifient sur la fiche de la société. |
 | `clients.banner.client` | Client archivé le {date}. Il est masqué dans les listes. |
@@ -631,12 +619,11 @@ Archived pill and row prefix: `table.archived.badge`, `table.archived.sr_prefix`
 | `clients.record.make_client` | Faire de ce contact un client |
 | `clients.record.open_prospect` | Ouvrir la fiche prospect |
 | `clients.record.open_client` | Ouvrir la fiche client |
-| `dashboard.prospects.title` | Prospects actifs par statut |
-| `dashboard.prospects.total.one` / `.other` | actif / actifs |
-| `dashboard.prospects.total_sr.one` / `.other` | prospect / prospects |
-| `dashboard.prospects.empty` | Aucun prospect actif. |
-| `dashboard.prospects.other` | Autres |
-| `dashboard.prospects.row.one` / `.other` | {status}, {count} prospect, {share} % / {status}, {count} prospects, {share} % |
+| `dashboard.prospects_by_status.title` | Prospects actifs par statut |
+| `dashboard.prospects_by_status.total.one` / `.other` | actif / actifs |
+| `dashboard.prospects_by_status.empty` | Aucun prospect actif. |
+| `dashboard.prospects_by_status.other` | Autres |
+| `dashboard.prospects_by_status.row.one` / `.other` | {status}, {count} prospect, {share} % / {status}, {count} prospects, {share} % |
 | `clients.archived.client` | Client archivé |
 | `clients.archived.prospect` | Prospect archivé |
 | `clients.restored.client` | Client restauré |
@@ -647,7 +634,6 @@ Archived pill and row prefix: `table.archived.badge`, `table.archived.sr_prefix`
 | `clients.delete_title.prospect` | Supprimer ce prospect ? |
 | `clients.delete.text.person` | Le suivi et le profil de facturation de « {name} » seront supprimés définitivement. La personne, ses coordonnées et ses notes sont conservées. Cette action est irréversible. |
 | `clients.delete.text.company` | Le suivi et le profil de facturation de « {name} » seront supprimés définitivement. La société, ses coordonnées et ses notes sont conservées. Cette action est irréversible. |
-| `clients.delete.refused_archived` | Cette fiche est liée à d’autres données. Elle ne peut pas être supprimée. Elle est déjà archivée, donc masquée dans les listes. |
 
 ### 15.7 Server errors: one message per key of the two contracts
 
@@ -679,46 +665,48 @@ Archived pill and row prefix: `table.archived.badge`, `table.archived.sr_prefix`
 | `person.has_linked_data` | `conflict.person.has_linked_data` *(change)* | Cette personne est liée à d’autres données, par exemple un rattachement ou une fiche client. Elle ne peut pas être supprimée. Vous pouvez l’archiver : elle sera masquée dans les listes et vous pourrez la restaurer. |
 | `company.has_linked_data` | `conflict.company.has_linked_data` *(change)* | Cette société est liée à d’autres données, par exemple un rattachement ou une fiche client. Elle ne peut pas être supprimée. Vous pouvez l’archiver : elle sera masquée dans les listes et vous pourrez la restaurer. |
 
-`contacts.delete.refused_archived` *(change)*: « Cette fiche est liée à d’autres données, par exemple un rattachement ou
-une fiche client. Elle ne peut pas être supprimée. Elle est déjà archivée, donc masquée dans les listes. »
+`contacts.delete.refused_archived` *(change, now also for clients)*: « Cette fiche est liée à d’autres données. Elle ne
+peut pas être supprimée. Elle est déjà archivée, donc masquée dans les listes. »
 The `person.*`, `company.*` and `contact_point.*` keys reached through `new_person` / `new_company` have their #58
 messages. `not_found` (client, person, company, ref_value) → `error.not_found`, or `validation.reference_missing` under
 a list field; `permission_denied` → `error.permission_denied`; unknown keys → `error.<kind>`.
 
 ## 16. Kit changes for `front`
 
-1. A segmented radio group (§2) and a tab list (§7.2).
-2. `toast.success` takes an optional action (label + run), reachable with `⌥⌘T`. A toast with an action is never
-   collapsed with an identical one (today two equal messages within 1 s make one, which would drop the second link).
-3. `QuickCreateModal`: an optional info banner (§9.4).
-4. Combobox: group headings (§11.1).
-5. `DataTable`: nothing new beyond #58 (noun gender: masculine).
-6. The search field, « Filtrer » and its chips, internal to `DataTable` today, are also used by the board (§2).
-7. `openQuickCreate` can pass the chosen contact to the modal (§12).
+Reuse the #58 record parts (`DetailFrame`, `RecordActions`, `GonePage`, the pills, `SkeletonRows`, `lists/cells`), made to
+accept a client (spec decision 1).
+
+1. A segmented control as a variant of the radio-group primitive (§2); a shared tab list (§7.2).
+2. The undo toast’s action becomes a general one (label + run, reached with `⌥⌘T`), « Annuler » being one. A toast with an
+   action is never collapsed (today two equal success messages within 1 s make one, which would drop the second link).
+3. A list frame (toolbar, chips, states, query state) taken out of `DataTable`, with a table or a board as its body.
+4. The pointer-drag core taken out of `useRowReorder`, for rows and cards.
+5. Combobox: group headings (§11.1).
+6. `openQuickCreate` accepts opening arguments, handed to the modal; here the chosen contact (§12).
 
 ## 17. Frames for `ui`
 
-Each in light and dark, 1200 × 800 unless said. Names: `clients-*`, `prospects-*`, `record-*`, `dashboard-*`.
+Each in light and dark, 1200 × 800 unless said. This is the only frame list. Names: `clients-*`, `prospects-*`, `record-*`, `dashboard-*`.
 
 **Page Clients**
 - `clients-01..10` list: default, status filter, area filter, search, archived shown, empty, only archived, no result,
   loading, error; `clients-11` narrow 960; `clients-12` text 150 %
 - `record-20..29` page: client, prospect, lost prospect, archived, new and almost empty, loading, read error, deleted,
   narrow 960, text 150 %; `record-30` « … » menu; `record-31` lost-reason field
-- `record-40` billing dialog: professional following the contact; `-41` consumer; `-42` own values; `-43` errors sheet;
+- `record-40` billing dialog: professional following the contact; `-41` consumer; `-42` own values; `-43` errors sheet (SIREN invalid, VAT invalid, mismatch, SIREN required, VAT required, too long);
   `-44` foreign client; `-45` refused conversion
 - `record-50` Liens; `-51` « Bientôt disponible »
 - `clients-60..69` « Nouveau client »: empty, search open, no result, new person (#60 slot), new company, contact chosen
-  professional, existing record, existing archived record, errors, opened with a contact
-- `record-70` archived toast; `-71` delete dialog; `-72` refused; `-73` refused, already archived
+  professional, existing record, existing archived record, errors (with SIREN and VAT required), opened with a contact
+- `record-70` archive banner and toast; `-71` delete dialog (person, company); `-72` both refusals, one sheet
 
 **Page Prospects**
-- `prospects-01..12` table, as the clients list
+- `prospects-01` table default (switch, button); `-02` Statut filter open (no `converted`). Other states are as Clients
 - `prospects-15` switch sheet (both states, focus)
 - `prospects-20..32` kanban: at rest, 960, 150 %, many cards, empty column, « Autres statuts », two `converted`,
   filtered, no result, no prospect, only archived, loading, error
 - `prospects-40..47` drag: picked up, over open, lost, converted, forbidden, auto-scroll, cancelled, waiting
-- `prospects-50..55` after drop: converted toast, reason dialog empty / filled / error, already converted, status changed
+- `prospects-50..55` after drop: converted toast, reason dialog empty / filled / error / conflict banner, already converted, status changed
 - `prospects-58` other error toast
 - `prospects-60` card focus; `-61` « Déplacer vers… » menu; `-62` cards sheet (all values, only a name, long name, company,
   deactivated status, pending)
@@ -726,5 +714,5 @@ Each in light and dark, 1200 × 800 unless said. Names: `clients-*`, `prospects-
 
 **Other pages**
 - People and Companies: `record-80..83` « Fiche client »: none, prospect, client, archived
-- Dashboard: `dashboard-90..93`: filled (four statuses), empty, error, loading
+- Dashboard: `dashboard-90` filled (four statuses), `-91` empty (loading and error are #45’s)
 - Components: segmented switch, tab list, kanban column, kanban card, drop strip, toast with action
