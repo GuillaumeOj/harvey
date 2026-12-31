@@ -295,9 +295,9 @@ entity type). When an entity is **hard-deleted** (FR-08) its label must not surv
 
 `contacts::ContactService` holds persons, companies, their contact points, their affiliations and the client records;
 the `person_*`, `company_*`, `affiliation_*`, `client_*`, `prospect_convert` and `contact_find_duplicates` commands
-are its adapters. A record and
-its points are one: one version (`updated_at` of the person or company), and `person_update` / `company_update` take
-the whole wanted list of points. The point rules (`contacts::points`) are written on an owner, `Person` or `Company`.
+are its adapters. A record and its points are one: one version (`updated_at` of the person or company), and
+`person_update` / `company_update` take the whole wanted list of points. The point rules (`contacts::points`) are
+written on an owner, `Person` or `Company`.
 
 **Duplicate check** (#60). `find_duplicates` takes what is typed in a creation form and returns at most 5 records of
 the same kind, archived ones included: a person with the same name and a shared email or phone; a company with a shared
