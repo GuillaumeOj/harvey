@@ -72,9 +72,11 @@ back tasks do not wait for the design.
     dropped when the flow closes.
 14. **Printing**: `window_print`, a small Rust command that opens the macOS print panel for the calling window. The page
     prints the recovery sheet alone, through print CSS. No `core:webview` permission is added to a capability.
-15. **Lost key** (`backup_key_replace`): offered only when the Keychain answers that the key is missing, never when access
-    was refused. The first choice is to enter the recovery key. Creating a new key needs a confirmation which says that
-    the older backups will still need the old recovery key. The new key then goes through the flow of decision 12.
+15. **Lost key** (`backup_key_replace`): Rust creates a new key only when the active one is missing, never when the
+    Keychain refused access. The screen cannot tell the two apart beforehand, so it offers the action in both cases and
+    then shows why it was refused. The first choice is to enter the recovery key. Creating a new key needs a confirmation
+    which says that the older backups will still need the old recovery key. The new key then goes through the flow of
+    decision 12.
 
 ### Settings › Sauvegarde
 

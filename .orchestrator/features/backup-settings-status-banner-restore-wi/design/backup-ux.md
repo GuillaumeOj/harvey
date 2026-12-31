@@ -26,7 +26,7 @@ spaces. Keys are flat in `fr.json`. `backup.*` = strings that both windows use; 
 | D11 | Leaving the key flow | Allowed, no question asked | Nothing is lost: the same key shows again until it is confirmed. |
 | D12 | Copy button for the key | None; the text can be selected | macOS shares the clipboard with other devices, so copying is possible but not encouraged. |
 | D13 | « Continuer » without a folder or a tick | It stays active and says what is missing | A disabled button explains nothing. |
-| D14 | Warnings while a backup runs, asked for or scheduled | Strip, headline and chip keep what they said until the attempt ends (§2.3) | Rust clears `stale` while an attempt runs: without this the warning would vanish, then come back, and the card would say that all is well. |
+| D14 | Warnings while a backup runs, asked for or scheduled | Strip, headline and chip keep what they said until the attempt ends (§2.3) | Nothing is solved before the backup ends: a warning that vanishes and comes back would say that all is well meanwhile. |
 | D15 | « Chiffré » in the chip | In its label: « Sauvegarde chiffrée » | Always there, and the value stays short. |
 | D16 | Confirm step | A screen of its own | The preview can be long; the consequence must never sit under a list. |
 | D17 | « Annuler » in the wizard | Closes it, at every step where it exists. « Choisir une autre sauvegarde » goes back to the list | One meaning per button. |
@@ -82,7 +82,7 @@ the integrity check) and plain otherwise. Facts are always there, « — » is n
 | 8 | no attempt yet | `clock`, secondary | Première sauvegarde à venir | Harvey va enregistrer une première copie chiffrée dans votre dossier. |
 | 9 | healthy | `check`, success | Vos données sont sauvegardées | La dernière copie est complète. / after `skipped_no_change`: Rien n’a changé depuis la dernière copie : elle est toujours complète. |
 
-- `{count}`: whole days since `last_success_at`, or since `last_attempt.at` when it was skipped. Always 2 or more.
+- `{count}`: whole days since `covered_at`, the instant that `alert` uses. Always 2 or more.
 - **Other problems**: every other line of 1 to 7 that is also true, title only. A failure that says the same as the
   headline is left out: `folder_unreachable` under 3, `integrity_failed` under 1, any failure under 4 or 5.
 - Key not confirmed carries « Afficher la clé… », as headline or as a row. With no folder, it is not shown: one thing at a
@@ -99,9 +99,8 @@ Facts: « Dernière sauvegarde » (`last_success_at`, else « Aucune pour le mom
   no folder and in a stuck write. When it is absent, « Restaurer… » stays on the left.
 - **In progress**: after 400 ms, `loader-circle` and « Sauvegarde en cours… » (`legende`) show left of the button, which gets
   `aria-disabled` and keeps the focus. Same thing for a backup that the schedule started.
-- **`stale` is held** (D14): Rust never answers `stale` while an attempt runs. When a status with `in_progress` replaces one
-  that said `stale`, the headline, the strip (§6) and the chip (§7.1) keep the `stale` variant, with its count and cause,
-  until a status without `in_progress` is read. Another `alert` replaces it at once.
+- **`stale` stays during an attempt** (D14): `alert` does not depend on `in_progress`, so the headline, the strip (§6) and the
+  chip (§7.1) keep their variant, count and cause until the attempt ends. Nothing to hold in the UI.
 - **End of a backup the user started**: « Sauvegarde terminée » with a check for 4 s in the same place. A failure changes the
   headline; the card scrolls into view (`block: "nearest"`).
 - `Conflict { backup.in_progress }`: treated as « in progress », no message.
