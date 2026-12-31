@@ -279,8 +279,7 @@ bunx lefthook install
   `scripts/sqlfluff.sh fix` + `lint` (migrations), markdownlint-cli2 (Markdown), `scripts/yamllint.sh` (YAML),
   `scripts/swift-format.sh format` + `lint` (Swift), and `bun scripts/deps-exact.ts` when a dependency or toolchain
   file is staged. Formatters re-stage the files they fix; linters block the commit.
-- **check** (on demand): `bun scripts/check-changed.ts`, the same as `bun run check` (below). It checks the files the
-  branch changed, and their tests.
+- **check** (on demand): the same as `bun run check` (below).
 - **check-all** (parallel, on demand): clippy with `-D warnings`, the UI typecheck, `cargo test` with `fake-platform`,
   and the UI tests, on the whole repository. Heavy: CI runs all of it.
 
@@ -306,7 +305,6 @@ back on push locally, create an untracked `lefthook-local.yml` (git ignores it):
 
 ```yaml
 pre-push:
-  # The full suites, as `check-all`.
   parallel: true
   commands:
     clippy:

@@ -57,12 +57,9 @@ describe("command line", () => {
       "scripts/untested.ts": "",
     });
     const { out } = check(root, ["--dry-run"]);
-    const steps = ["rustfmt (", "biome (", "scripts tests (", "clippy a"].map((step) => out.indexOf(step));
-    expect(steps).not.toContain(-1);
-    expect(steps).toEqual([...steps].sort((a, b) => a - b));
-    const left = ["scripts/untested.ts: no test found", "crates/a/src/orphan.rs: no test found"];
-    expect(left.map((line) => out.indexOf(line))).not.toContain(-1);
-    expect(out.indexOf(left[0] as string)).toBeLessThan(out.indexOf(left[1] as string));
+    expect(out).toMatch(
+      /rustfmt \([\s\S]*biome \([\s\S]*scripts tests \([\s\S]*clippy a[\s\S]*untested\.ts: no test found[\s\S]*orphan\.rs: no test found/,
+    );
   });
 
   test("--base changes the set", () => {

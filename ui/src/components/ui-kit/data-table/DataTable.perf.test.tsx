@@ -11,9 +11,8 @@ import type { ColumnDef } from "./types";
  * NFR-04 (spec decision 16): 3 000 rows × 10 columns in client mode render in under 100 ms (× 5 on CI), with fewer
  * than 100 row elements in the DOM. jsdom has no layout: the grid's size is stubbed (a 600 px viewport).
  *
- * `PERF_BUDGET_FACTOR` overrides the factor: `lefthook run check-all` sets it to CI's, since it runs this suite
- * alongside clippy and `cargo test` on the same CPU, and so does `bun run check`. A plain local `bun run test` keeps
- * the strict budget.
+ * `PERF_BUDGET_FACTOR` overrides the factor: `lefthook run check-all` and `bun run check` set it to CI's, since the
+ * CPU is then shared with other work. A plain local `bun run test` keeps the strict budget.
  */
 
 const ROWS = 3000;
