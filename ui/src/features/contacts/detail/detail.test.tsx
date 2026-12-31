@@ -64,6 +64,7 @@ describe("the frame", () => {
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Identité",
       "Coordonnées",
+      "Sociétés",
       "Rôles dans les dossiers",
       "Notes",
     ]);

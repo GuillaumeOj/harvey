@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { createElement, type ReactNode } from "react";
-import type { Affiliation_Serialize, ContactPoint_Serialize } from "@/bindings";
+import type { Affiliation_Serialize, ContactPoint_Serialize, RefValue_Serialize } from "@/bindings";
 import type { Doc } from "@/components/editor/autosave/session";
 import { headOfficeOf } from "@/features/contacts/contactPoints";
 import { type Company, detailKey, type Person } from "@/features/contacts/keys";
@@ -73,7 +73,7 @@ export function affiliation(fields: Partial<Affiliation_Serialize> = {}): Affili
     id: "a1",
     person: { id: "p1", display_name: "Camille Martin", archived: false },
     company: { id: "c1", display_name: "Atelier Durand", archived: false },
-    role: { id: "r1", label: "Gérant", color: "blue" as Affiliation_Serialize["role"]["color"], active: true },
+    role: { id: "r1", label: "Gérant", color: "bordeaux", active: true },
     start_date: null,
     end_date: null,
     active: true,
@@ -88,6 +88,22 @@ type Args = Record<string, unknown>;
 type Entity = "person" | "company";
 /** Runs before a command answers: throw to fail it, return a promise to hold it. */
 type Before = (args: Args) => unknown;
+
+export function role(id: string, label: string, fields: Partial<RefValue_Serialize> = {}): RefValue_Serialize {
+  return {
+    id,
+    list: "affiliation_role",
+    label,
+    code: null,
+    color: "bordeaux",
+    position: 0,
+    semantic: null,
+    is_default: false,
+    active: true,
+    in_use: false,
+    ...fields,
+  };
+}
 
 /** The record with what a list row adds to it. */
 function rowOf(record: Person | Company) {
@@ -112,6 +128,8 @@ export class FakeContacts {
   calls: { cmd: string; args: Args }[] = [];
   private queued = new Map<string, Before[]>();
   private version = 0;
+  /** The values of `affiliation_role`. */
+  roles: RefValue_Serialize[] = [role("r1", "Gérant", { is_default: true }), role("r2", "Associé", { position: 1 })];
   /** What the settings commands of the main window answer. */
   settings: Record<string, unknown> = { "ui.table_sorts": {}, "ui.sidebar_collapsed": false };
 
@@ -165,6 +183,7 @@ export class FakeContacts {
       this.settings[args.key as string] = args.value;
       return null;
     }
+    if (cmd === "main__ref_list") return structuredClone(this.roles);
     if (cmd === "rich_text_rebase") {
       const { base, unconfirmed, local, latest } = args as Record<string, Doc>;
       return (await modelRebase(base ?? null, unconfirmed ?? null, local ?? null, latest ?? null)).data;
@@ -240,7 +259,7 @@ export class FakeContacts {
 
   private affiliation(cmd: string, args: Args) {
     const holders = [...this.persons.values(), ...this.companies.values()];
-    if (cmd === "affiliation_create") return affiliation({ id: "a-new" });
+    if (cmd === "affiliation_create") return this.createAffiliation(args.input as Args);
     const stored = holders.flatMap((r) => r.affiliations).find((a) => a.id === args.id);
     if (!stored) throw { kind: "not_found" };
     let next: Affiliation_Serialize | null = null;
@@ -250,9 +269,38 @@ export class FakeContacts {
       next = { ...stored, updated_at: this.stamp() };
       for (const [key, value] of Object.entries(patch)) Object.assign(next, { [key]: value === "" ? null : value });
       if (role_id) next.role = { ...next.role, id: role_id as string };
+      if (next.is_primary_contact) this.clearPrimary(next);
     }
     this.setAffiliation(stored.id, next);
     return next;
+  }
+
+  private createAffiliation(input: Args): Affiliation_Serialize {
+    if (input.is_primary_contact === true) this.clearPrimary({ id: "", company: { id: input.company_id as string } });
+    const person = this.persons.get(input.person_id as string);
+    const company = this.companies.get(input.company_id as string);
+    if (!person || !company) throw { kind: "not_found" };
+    const created = affiliation({
+      id: `a${this.stamp()}`,
+      person: { id: person.id, display_name: `${person.first_name} ${person.last_name}`, archived: false },
+      company: { id: company.id, display_name: company.name, archived: false },
+      role: { ...affiliation().role, id: input.role_id as string },
+      start_date: (input.start_date as string | undefined) ?? null,
+      end_date: (input.end_date as string | undefined) ?? null,
+      is_primary_contact: input.is_primary_contact === true,
+    });
+    // Copies: a test's cache may hold the stored objects.
+    this.persons.set(person.id, { ...person, affiliations: [...person.affiliations, created] });
+    this.companies.set(company.id, { ...company, affiliations: [...company.affiliations, created] });
+    return created;
+  }
+
+  /** At most one primary contact per company: the previous one gets a new version. */
+  private clearPrimary({ id, company }: { id: string; company: { id: string } }): void {
+    const previous = this.companies.get(company.id)?.affiliations.find((a) => a.id !== id && a.is_primary_contact);
+    if (previous) {
+      this.setAffiliation(previous.id, { ...previous, is_primary_contact: false, updated_at: this.stamp() });
+    }
   }
 
   /** Replaces or removes an affiliation on both records that hold it. */

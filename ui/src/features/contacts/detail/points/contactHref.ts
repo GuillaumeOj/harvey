@@ -4,11 +4,14 @@
  */
 import type { ContactPoint } from "../../contactPoints";
 
-/** The number up to a letter, `,`, `;` or `#`: what follows is an extension or a note, not to be dialled. */
+/**
+ * The number up to a letter, `,`, `;`, `#` or a « / » between spaces: what follows is an extension, a note or another
+ * number, not to be dialled. A « / » without spaces only separates digits.
+ */
 function telHref(value: string): string | null {
   const start = value.search(/[+\d]/);
   if (start === -1) return null;
-  const [number = ""] = value.slice(start).split(/[\p{L},;#]/u);
+  const [number = ""] = value.slice(start).split(/[\p{L},;#]|\s\/\s/u);
   const plus = number.startsWith("+");
   // The trunk zero is not dialled after a country code: « +33 (0)6 … », « 0033 (0)6 … ».
   const digits = (plus || number.startsWith("00") ? number.replace(/\(\s*0\s*\)/, "") : number).replace(/\D/g, "");

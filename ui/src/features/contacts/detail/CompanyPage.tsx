@@ -3,6 +3,7 @@ import type { MessageKey } from "@/i18n";
 import { headOfficeOf } from "../contactPoints";
 import type { Company } from "../keys";
 import { useCompany } from "../queries";
+import { AffiliationSection } from "./affiliations/AffiliationSection";
 import { CompanyIdentity } from "./CompanyIdentity";
 import { DetailFrame } from "./DetailFrame";
 import { Notes } from "./Notes";
@@ -14,6 +15,7 @@ const SKELETON = [
   ["contacts.group.identity", 6],
   ["contacts.head_office", 2],
   ["contacts.group.points", 3],
+  ["contacts.group.persons", 2],
   ["contacts.group.notes", 3],
 ] as const satisfies readonly (readonly [MessageKey, number])[];
 
@@ -42,7 +44,7 @@ function CompanyDetail({ id }: { id: string }) {
             <CompanyIdentity company={company} />
             <HeadOffice company={company} />
             <ContactPoints recordRef={{ entity: "company", id }} points={company.contact_points} />
-            {/* « Personnes rattachées » (the affiliations) goes here. */}
+            <AffiliationSection entity="company" record={company} />
             <Notes entity="company" record={company} name={nameOf(company)} />
           </>
         )}

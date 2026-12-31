@@ -263,7 +263,9 @@ COORDONNÉES
 - The `href` is not the stored text, because `openLink` refuses any space: `tel:` keeps only the digits and a leading
   `+`, and drops the `(0)` that follows a country code (`+33 (0)6 12 34 56 78` → `tel:+33612345678`). The number starts
   at the first `+` or digit and ends at the first letter, `,`, `;` or `#` after it, so an extension is not dialled
-  (`01 44 55 66 77 poste 12` → `tel:0144556677`). `mailto:` percent-encodes the part before `@`.
+  (`01 44 55 66 77 poste 12` → `tel:0144556677`). A « / » with a space on both sides ends it too, so the first of two
+  numbers is dialled (`06 12 34 56 78 / 01 44 55 66 77` → `tel:0612345678`); without spaces it only separates digits
+  (`06/12/34/56/78` → `tel:0612345678`). `mailto:` percent-encodes the part before `@`.
 - « … » : « Définir comme principal » (« principale » for an address; absent on the primary one), « Supprimer ».
 - Actions are always visible, muted.
 - Empty section: « Aucune coordonnée. » + the add button.
@@ -667,6 +669,8 @@ The legal-form suggestions are names, not catalog strings.
 | `contacts.affiliation.edit_title` | Modifier le rattachement |
 | `contacts.affiliation.submit_add` | Ajouter |
 | `contacts.affiliation.submit_edit` | Enregistrer |
+| `contacts.affiliation.adding` | Ajout… |
+| `contacts.affiliation.saving` | Enregistrement… |
 | `contacts.affiliation.active` | En cours |
 | `contacts.affiliation.past` | Passés |
 | `contacts.affiliation.empty_person` | Aucune société rattachée. |
@@ -688,8 +692,8 @@ The legal-form suggestions are names, not catalog strings.
 | `contacts.affiliation.no_person` | Aucune personne ne correspond. |
 | `contacts.affiliation.create_first` | Créez d’abord la fiche depuis le menu « + ». |
 | `contacts.affiliation.replaces` | Le contact principal actuel de la société, s’il y en a un, sera remplacé. |
-| `contacts.affiliation.deleted_elsewhere` | Ce rattachement a été supprimé ailleurs. |
-| `contacts.affiliation.party_gone` | Cette fiche n’existe plus. Choisissez-en une autre. |
+| `conflict.affiliation.deleted_elsewhere` | Ce rattachement a été supprimé ailleurs. |
+| `validation.affiliation.party_gone` | Cette fiche n’existe plus. Choisissez-en une autre. |
 | `contacts.affiliation.added` | Rattachement ajouté. |
 | `contacts.affiliation.saved` | Rattachement enregistré. |
 | `contacts.affiliation.removed` | Rattachement retiré. |

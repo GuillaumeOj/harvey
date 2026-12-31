@@ -81,7 +81,7 @@ it("creates and removes", async () => {
   await createAffiliation(client, { person_id: "p1", company_id: "c1", role_id: "r1" });
   await view.result.current.update(base, { is_primary_contact: true });
   await view.result.current.remove(stored() as typeof base);
-  expect(stored()).toBeUndefined();
+  expect(server.persons.get("p1")?.affiliations.map((a) => a.id)).not.toContain("a1");
   expect(client.getQueryData<Person>(detailKey({ entity: "person", id: "p1" }))?.affiliations).toEqual([]);
   client.removeQueries();
   server.setAffiliation("a1", null);
