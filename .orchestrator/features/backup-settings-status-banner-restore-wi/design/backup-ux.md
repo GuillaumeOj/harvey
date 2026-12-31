@@ -74,7 +74,7 @@ the integrity check) and plain otherwise. Facts are always there, « — » is n
 | --- | --- | --- | --- | --- |
 | 1 | `alert: integrity_failed` | `shield-alert`, error | Vos données semblent endommagées | Harvey ne supprime plus aucune ancienne sauvegarde. Exportez d’abord vos données, en bas de cette page, puis restaurez une sauvegarde antérieure au problème. |
 | 2 | `folder_not_set` | `triangle-alert` | Vos données ne sont pas sauvegardées | Choisissez un dossier : Harvey y enregistrera des copies chiffrées. |
-| 3 | `folder_unreachable` | `triangle-alert` | Le dossier de sauvegarde est inaccessible | Rebranchez le disque ou remettez le dossier à sa place. Sinon, choisissez un autre dossier. |
+| 3 | `folder_unreachable` | `triangle-alert` | Le dossier de sauvegarde est inaccessible | `backup.failure.folder_unreachable.action` (§9.1) |
 | 4 | `stale`, one success at least | `triangle-alert` | Aucune sauvegarde depuis {count} jours | failure sentences (§9.1) if the last attempt failed, else: Sauvegardez maintenant, ou laissez Harvey ouvert : la prochaine sauvegarde se fera toute seule. |
 | 5 | `stale`, no success | `triangle-alert` | Aucune sauvegarde n’a encore réussi | failure sentences |
 | 6 | last attempt failed, no `alert` | `triangle-alert` | La dernière sauvegarde a échoué | failure sentences |
@@ -105,7 +105,7 @@ Facts: « Dernière sauvegarde » (`last_success_at`, else « Aucune pour le mom
   headline; the card scrolls into view (`block: "nearest"`).
 - `Conflict { backup.in_progress }`: treated as « in progress », no message.
 - VoiceOver, through the window live region, for a backup the user started only: « Sauvegarde en cours… » once, then
-  « Sauvegarde terminée » or « La dernière sauvegarde a échoué. {cause} ». Scheduled ones are silent.
+  « Sauvegarde terminée » or `backup.toast.failed` (§7.2). Scheduled ones are silent.
 
 ### 2.4 Sauvegardes (list)
 
@@ -149,7 +149,7 @@ way to one #42 read error with « Réessayer »; the other groups still work.
 | `settings.backup.status.title` | État |
 | `backup.status.integrity.title` / `.body` | §2.2, line 1 |
 | `backup.status.no_folder.title` / `.body` | §2.2, line 2 |
-| `backup.status.unreachable.title` / `.body` | §2.2, line 3 |
+| `backup.status.unreachable.title` | §2.2, line 3; its body is the action of §9.1 |
 | `backup.status.stale.title` | Aucune sauvegarde depuis {count} jours |
 | `backup.status.stale.body` | §2.2, line 4 |
 | `backup.status.never.title` | Aucune sauvegarde n’a encore réussi |
@@ -215,7 +215,7 @@ previous folder stays. VoiceOver after a choice: « Dossier de sauvegarde : {nam
 
 ### 3.2 Planification
 
-One row: « Sauvegarder toutes les » [ 4 ] « heures ». Help: « De 1 à 168 heures. Harvey sauvegarde aussi quand vous le
+One row: « Sauvegarder toutes les » [ 4 ] « heures ». Help: « De {min} à {max} heures. Harvey sauvegarde aussi quand vous le
 quittez, et seulement si vos données ont changé. »
 
 Number field: 72 px *(proposal)*, right-aligned, tabular figures, `inputmode="numeric"`, unit outside the field on its right.
@@ -230,13 +230,15 @@ their text: it stays true.
 
 ### 3.3 Conservation
 
+`{min}` and `{max}` in the help strings are the range of the setting, formatted `fr-FR` (« 8 760 »).
+
 Intro: « Après chaque sauvegarde réussie, Harvey supprime les copies devenues inutiles. »
 
 | Row | Label | Help | Unit | Range |
 | --- | --- | --- | --- | --- |
-| `all_hours` | Tout garder pendant | Toutes les sauvegardes récentes. De 1 à 8 760 heures. | heures | 1 to 8760 |
-| `daily_days` | Puis une par jour pendant | La dernière de chaque journée. De 1 à 3 650 jours. | jours | 1 to 3650 |
-| `monthly_months` | Puis une par mois pendant | La dernière de chaque mois. De 1 à 120 mois. | mois | 1 to 120 |
+| `all_hours` | Tout garder pendant | Toutes les sauvegardes récentes. De {min} à {max} heures. | heures | 1 to 8760 |
+| `daily_days` | Puis une par jour pendant | La dernière de chaque journée. De {min} à {max} jours. | jours | 1 to 3650 |
+| `monthly_months` | Puis une par mois pendant | La dernière de chaque mois. De {min} à {max} mois. | mois | 1 to 120 |
 
 **Lowering a value** opens the kit `ConfirmDialog` (destructive, focus on « Annuler ») before anything is written: title
 « Garder moins de sauvegardes ? », text « La prochaine sauvegarde pourra supprimer d’un coup plusieurs anciennes copies.
@@ -515,6 +517,8 @@ The #45 chip, a button that opens Réglages › Sauvegarde. First match wins:
 `last_success_at` alone would give another number than the strip.
 
 « Aucun dossier » is the one state without « chiffrée »: there is no backup to describe. Loading and error are those of #45.
+`{when}` keeps the short #45 form, not `backup.when.*`: « aujourd’hui 08:12 », « hier 08:12 », « 12 déc. ».
+
 A change is not announced; the strip already speaks. `backup_changed` and `backup_finished` refresh the dashboard section too,
 not only the shared status: nothing else announces a confirmed key or a finished attempt.
 
@@ -528,6 +532,7 @@ not only the shared status: nothing else announces a confirmed key or a finished
 | `dashboard.backup.failed` | dernier essai échoué |
 | `dashboard.backup.key` | clé de secours à conserver |
 | `dashboard.backup.first` | première à venir |
+| `dashboard.backup.when.today` / `.yesterday` | aujourd’hui {time} / hier {time} |
 
 ### 7.2 Toasts (main window)
 
@@ -585,7 +590,7 @@ bar. Only « Annuler ».
 | Phase | Sentence |
 | --- | --- |
 | before the first event | Préparation… |
-| `download` | Téléchargement depuis iCloud… (« {pct} % » at the right end when known) |
+| `download` | Téléchargement depuis iCloud… (`formatPercentBp(pct × 100)` at the right end when known) |
 | `decrypt` | Déchiffrement… |
 | `check` | Vérification… |
 | `migrate` | Mise à jour vers votre version de Harvey… |
@@ -603,7 +608,7 @@ Title « Saisissez votre clé de secours ». The reason depends on the answer of
 - `permission_denied { backup_key }`: « Harvey ne trouve pas sur ce Mac la clé de cette sauvegarde. »
 - `backup.wrong_key_or_damaged`: « Cette sauvegarde a été chiffrée avec une autre clé, sans doute sur un autre Mac. »
 
-One field, three lines high, mono, label « Clé de secours », help « Recopiez-la en entier, première ligne comprise. Les espaces
+One field, three lines high, mono, label « Clé de secours » (`backup.key.block_label`), help « Recopiez-la en entier, première ligne comprise. Les espaces
 et les retours à la ligne ne comptent pas. » Not masked: it must be checked against paper. No autocomplete, spelling or
 capital correction. `↩` is « Continuer » (a pasted line break stays harmless). The text is dropped when the step is left.
 
@@ -643,7 +648,7 @@ fenêtre principale sera perdu. » Buttons: « Retour » (ghost, left, to the pr
 
 ### 8.7 Restoring and done
 
-**Restoring**: title « Restauration en cours… », indeterminate bar, « Ne quittez pas Harvey. » and, only once
+**Restoring**: title `backup.restoring.title`, indeterminate bar, « Ne quittez pas Harvey. » and, only once
 `maintenance_changed { active: true }` has come, « Vous pouvez fermer la fenêtre des réglages. »: before that, the commit can
 still be refused (`backup.in_progress` takes 10 s), and only the wizard says so (§11, note 7). No button; `Échap` does nothing,
 `⌘W` closes the window. The title is announced once.
@@ -654,7 +659,7 @@ then the slot of #108 (nothing at all when empty, not even a gap). One primary b
 « Restaurer… » button of the status card.
 
 **Restart needed** (very rare): shown as soon as `restart_required` is true, after a restore that succeeded or failed.
-`triangle-alert`, title « Rouvrez Harvey pour terminer », then the sentence that fits the answer of the commit:
+`triangle-alert`, title `backup.restart.title`, then the sentence that fits the answer of the commit:
 
 - succeeded: « Vos données ont bien été restaurées, mais Harvey doit redémarrer. Quittez Harvey avec ⌘Q, puis ouvrez-le à
   nouveau. », and the invoice list if there was one: it will not show again;
@@ -665,7 +670,7 @@ No button but « Fermer »; focus on the title, read as an alert.
 
 ### 8.8 Errors
 
-One screen: `circle-alert`, a title, a sentence, and one way out as the primary button, plus « Fermer » (secondary). It takes
+One screen: `circle-alert`, a title, a sentence, and one way out as the primary button, plus « Fermer » (`a11y.close`, secondary). It takes
 the focus on its title and is read as an alert.
 
 | Error | Title | Sentence | Way out |
@@ -723,11 +728,9 @@ All under `settings.backup.restore.`, except the last lines, which start with `b
 | `continue` | Continuer |
 | `back` | Retour |
 | `other` | Choisir une autre sauvegarde |
-| `close` | Fermer |
 | `prepare.title` / `.start` / `.download` / `.decrypt` / `.check` / `.migrate` | §8.3 |
-| `prepare.pct` | {pct} % |
 | `key.title` / `.missing` / `.other_mac` | §8.4 |
-| `key.label` / `.help` | Clé de secours / §8.4 |
+| `key.help` | §8.4 |
 | `key.wrong` | §8.4 |
 | `preview.title` | Sauvegarde du {when} |
 | `preview.version` / `.migrate` | §8.5 |
@@ -743,9 +746,8 @@ All under `settings.backup.restore.`, except the last lines, which start with `b
 | `warning.calendar.title.other` | {count} éléments d’agenda créés après cette sauvegarde |
 | `warning.calendar.body` / `.all` | §8.5 / Afficher les {count} éléments |
 | `confirm.title` / `.body` / `.typing` / `.action` | §8.6 / Restaurer |
-| `running.title` / `.body` | §8.7 |
+| `running.body` | §8.7; the title is `backup.restoring.title` |
 | `done.title` / `.body` / `.invoices` | §8.7 |
-| `restart.title` | Rouvrez Harvey pour terminer |
 | `restart.body_done` / `.body_failed` | §8.7 |
 | `error.<name>.title` / `.body` | §8.8; `<name>` is the error key without `backup.`, plus `storage_prepare`, `storage_commit`, `keychain`, `unknown` |
 | `error.again` | Préparer à nouveau |
@@ -828,13 +830,17 @@ need a title.
 2. **Onboarding container**: a step must be able to handle « Continuer » and « Retour » itself (two screens, checks before
    `complete`). `StepProps` only has `setPayload` and `setDirty` today.
 3. **Toast store**: needs an action other than undo (§7.2).
-4. **`SettingRow`**: needs a mode that saves on blur or `↩` only, keeps an invalid entry, and can ask before writing (§3.2, §3.3).
+4. **`SettingRow`**: needs general options rather than a mode for these fields: save without the debounce, a `validate` that
+   keeps the entry and shows the message, and an async `beforeSave` where retention asks its confirmation (§3.2, §3.3).
 5. **Chip without « chiffrée »** when no folder is set (§7.1): a small exception to spec decision 8, accepted by `lead`.
 6. The settings window has no anchor: « Voir les détails » and the onboarding link open the section at its top. This is why
    « Restaurer… » is in the first card.
 7. **A commit refused before the maintenance starts** (`backup.in_progress` after 10 s, for example) reaches the wizard only. If
    the user closed the settings window meanwhile, nobody is told. §8.7 limits this by inviting them to close it only once
    the maintenance is on.
+8. **Extend what exists**: `Notice` gets an `error` tone (§2.1); buttons on a tinted strip use `ON_TINT_SECONDARY_BUTTON`
+   (§6); the progress bar private to `ResultArea.tsx` moves to the kit, with an optional value (§8.3); `LoadingScreen` and
+   `ErrorScreen` take their strings, icon and focus target as props (§8.9).
 
 ## 12. Frames for `ui`
 
@@ -871,7 +877,7 @@ Page `Onboarding`:
 21. Screen 1, iCloud not available, and « Continuer » pressed without a folder
 22. Screen 1, folder chosen, first backup running
 23. Screen 2, at rest, first backup saved
-24. Screen 2, checkbox missing
+24. (none: the missing checkbox is in frame 15)
 25. Screen 2, first backup failed
 26. Screen 2, key not readable
 27. Done, « Sauvegarde » skipped
@@ -888,7 +894,7 @@ Page `Dashboard`:
 33. Banner on another page (Clients), and in a 960 px window with wrapped text; 200 %
 34. Strip: the eight chip states, focus ring
 35. Toasts: backup failed with « Voir les détails », restore complete, restore failed
-36. Reminder with « Conserver votre clé de secours »
+36. (none: the reminder is in frame 31)
 
 Page `Settings · Backup`, wizard over the section:
 
@@ -912,7 +918,7 @@ Page `Settings · Backup`, wizard over the section:
 
 Page `App shell`:
 
-54. « Restauration en cours… », 1 200 and 960
+54. « Restauration en cours… », 1 200
 55. « Rouvrez Harvey pour terminer », 1 200
 
 New masters for `Components`, with prefixes that exist: `Control / Number with unit`, `Settings / Option card`,
