@@ -157,9 +157,9 @@ export function BillingDialog({ record, convert, opener, onClose, afterConvert }
       />
       <TextField name="billing_name" label={t("clients.billing.name")} {...followed(fallbacks.name)} />
       <fieldset aria-describedby={addressHelp && helpId} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-        <legend className="corps-fort p-0 text-foreground">{t("clients.billing.address")}</legend>
+        <legend className="corps-fort mb-1 p-0 text-foreground">{t("clients.billing.address")}</legend>
         {addressHelp && (
-          <p id={helpId} className="-mt-4 text-[0.75rem]/[1rem] wrap-anywhere text-muted-foreground">
+          <p id={helpId} className="corps wrap-anywhere text-muted-foreground">
             {addressHelp}
           </p>
         )}
