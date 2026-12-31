@@ -77,7 +77,7 @@ export default defineConfig(({ mode }) => ({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     css: false,
-    // Suites that mount BlockNote in jsdom take several seconds each, and more when `lefthook run check` runs them next
+    // Suites that mount BlockNote in jsdom take several seconds each, and more when `lefthook run check-all` runs them next
     // to clippy and cargo test: the 5 s default made that run fail on timeouts, not on bugs.
     testTimeout: 30_000,
     coverage: {

@@ -10,6 +10,7 @@ import { selectLint } from "./check-changed/lint.ts";
 import { type Log, printPlan, runPlan } from "./check-changed/run.ts";
 import { selectRust } from "./check-changed/rust.ts";
 import type { ChangedFile, Selection } from "./check-changed/types.ts";
+import { selectUi } from "./check-changed/ui.ts";
 
 const USAGE = `usage: bun run check [--base <ref>] [--dry-run] [files…]
   --base <ref>  compare with <ref> (default: the feature's integration branch, else origin/main, else main)
@@ -58,11 +59,7 @@ function fromArguments(root: string, cwd: string, files: string[]): ChangedFile[
 
 function select(root: string, changed: ChangedFile[]): Selection {
   // Cheapest first. The lint steps also fix files, so the tests see the final sources.
-  const selections = [
-    selectLint(root, changed),
-    // selectUi(root, changed) goes here.
-    selectRust(root, changed),
-  ];
+  const selections = [selectLint(root, changed), selectUi(root, changed), selectRust(root, changed)];
   return {
     steps: selections.flatMap((selection) => selection.steps),
     leftToCi: selections.flatMap((selection) => selection.leftToCi),

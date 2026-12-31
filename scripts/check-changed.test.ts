@@ -45,6 +45,26 @@ describe("command line", () => {
     );
   });
 
+  test("the steps run lint first, then UI and scripts, then Rust, and so does what is left to CI", () => {
+    const root = repository({
+      "crates/a/Cargo.toml": '[package]\nname = "a"\n',
+      "crates/a/src/lib.rs": "",
+    });
+    write(root, {
+      "crates/a/src/orphan.rs": "",
+      "scripts/x.ts": "",
+      "scripts/x.test.ts": "",
+      "scripts/untested.ts": "",
+    });
+    const { out } = check(root, ["--dry-run"]);
+    const steps = ["rustfmt (", "biome (", "scripts tests (", "clippy a"].map((step) => out.indexOf(step));
+    expect(steps).not.toContain(-1);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    const left = ["scripts/untested.ts: no test found", "crates/a/src/orphan.rs: no test found"];
+    expect(left.map((line) => out.indexOf(line))).not.toContain(-1);
+    expect(out.indexOf(left[0] as string)).toBeLessThan(out.indexOf(left[1] as string));
+  });
+
   test("--base changes the set", () => {
     const root = repository({ a: "" });
     write(root, { "a.md": "" });
