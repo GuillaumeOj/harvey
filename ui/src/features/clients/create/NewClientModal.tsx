@@ -110,8 +110,19 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
   /** What was last put in « Nom » of each kind: replaced by a new search text, unless the user changed it. */
   const prefilled = useRef({ person: "", company: "" });
 
+  /** Whom the billing values were typed for: a search in between changes nothing. */
+  const billingOwner = useRef(contact?.id);
   const show = (next: ClientValues["mode"], choice: ContactChoice | null) => {
     form.clearErrors();
+    const owner = next === "search" ? undefined : (choice?.id ?? next);
+    if (owner !== undefined) {
+      if (billingOwner.current !== undefined && billingOwner.current !== owner) {
+        for (const name of ["is_professional", "billing_siren", "billing_vat_number"] as const) {
+          form.setValue(name, "");
+        }
+      }
+      billingOwner.current = owner;
+    }
     form.setValue("person_id", choice, { shouldDirty: true });
     form.setValue("mode", next, { shouldDirty: true });
   };
