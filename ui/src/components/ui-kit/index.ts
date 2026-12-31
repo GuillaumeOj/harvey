@@ -3,6 +3,7 @@ export { Combobox, type ComboboxOption, type ComboboxProps, type ComboboxSearchR
 export { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog";
 export { DiscardDialog } from "./DiscardDialog";
 export { DataTable } from "./data-table/DataTable";
+export { SEARCH_MAX_LENGTH } from "./data-table/TableToolbar";
 export type {
   ColumnDef,
   DataTableProps,

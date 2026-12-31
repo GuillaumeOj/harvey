@@ -2,7 +2,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { useController, useForm, useFormContext, useWatch } from "react-hook-form";
+import { useController, useForm, useFormContext } from "react-hook-form";
 import { z } from "zod";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -14,6 +14,7 @@ import {
   Field,
   QuickCreateModal,
   RefValuePicker,
+  SEARCH_MAX_LENGTH,
   useAnnounce,
 } from "@/components/ui-kit";
 import { useFieldControl } from "@/components/ui-kit/form/Field";
@@ -24,12 +25,11 @@ import { refValueKeys, useRefList } from "@/lib/reference/useRefList";
 import { type Affiliation, useAffiliationWrites } from "../../affiliations";
 import { API } from "../../api";
 import { isNotFound } from "../../errors";
-import { type ContactEntity, detailKey, type Records } from "../../keys";
+import { type ContactEntity, detailKey, personName, type Records } from "../../keys";
+import { ENTITY } from "../entity";
 
 /** The most propositions of the other side; a last line then asks to refine the text. */
 const SEARCH_LIMIT = 20;
-/** The longest search the server accepts. */
-const SEARCH_MAX_LENGTH = 200;
 
 const schema = z.object({
   party: z.custom<ComboboxOption | null>().refine((party): boolean => party !== null, "form.required"),
@@ -40,10 +40,8 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
-const OTHER = { person: "company", company: "person" } as const;
-
 function valuesOf(entity: ContactEntity, affiliation: Affiliation | null): Values {
-  const party = affiliation?.[OTHER[entity]];
+  const party = affiliation?.[ENTITY[entity].other];
   return {
     party: party ? { value: party.id, label: party.display_name } : null,
     role_id: affiliation?.role.id ?? "",
@@ -58,7 +56,7 @@ async function searchPersons(query: string): Promise<ComboboxSearchResult> {
   const { rows, total } = await unwrap(commands.personList({ query, archived: "exclude", limit: SEARCH_LIMIT }));
   const options = rows.map((row) => ({
     value: row.id,
-    label: [row.first_name, row.last_name].filter(Boolean).join(" "),
+    label: personName(row),
     ...(row.profession && { detail: row.profession }),
   }));
   return { options, more: total > rows.length };
@@ -145,13 +143,12 @@ export function AffiliationDialog<E extends ContactEntity>({
   const writes = useAffiliationWrites();
   const announce = useAnnounce();
   const roles = useRefList("affiliation_role").data ?? [];
-  const other = OTHER[entity];
+  const other = ENTITY[entity].other;
   const pageKey = detailKey({ entity, id: record.id });
   /** The version edited; it follows the stored one once a write has been refused. */
   const [base, setBase] = useState(affiliation);
   const [deleted, setDeleted] = useState(false);
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: valuesOf(entity, affiliation) });
-  const primary = useWatch({ control: form.control, name: "is_primary_contact" });
 
   /** The affiliation as the page holds it now. */
   const stored = (id: string) =>
@@ -269,7 +266,7 @@ export function AffiliationDialog<E extends ContactEntity>({
         label={t("contacts.affiliation.field.end_date")}
         help={t("contacts.affiliation.end_help")}
       />
-      <PrimaryField replaces={replaces && primary} />
+      <PrimaryField replaces={replaces} />
     </QuickCreateModal>
   );
 }

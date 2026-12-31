@@ -4,6 +4,7 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { mockWindows } from "@tauri-apps/api/mocks";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { vi } from "vitest";
 import { createAppRouter } from "@/app/routes";
 import { resetRegistry } from "@/components/editor/autosave/registry";
 import { resetToasts } from "@/components/ui-kit/toast/store";
@@ -35,6 +36,16 @@ export async function renderContactsApp(path: string) {
   );
   await screen.findByRole("heading", { level: 1 });
   return { client, router, user: userEvent.setup() };
+}
+
+/** jsdom has no layout: a list's grid gets a 600 px viewport and `width()` px. Undone by `vi.restoreAllMocks`. */
+export function stubGridViewport(width: () => number = () => 1200): void {
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute("role") === "grid" ? 600 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute("role") === "grid" ? width() : 0;
+  });
 }
 
 /** Registers the quick-create modals; returns the teardown of the test. */

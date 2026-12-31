@@ -19,6 +19,7 @@ import type { ContactEntity, Records } from "../keys";
 import { ENTITY } from "./entity";
 import { GonePage } from "./GonePage";
 import { preloadNotes } from "./Notes";
+import { ArchivedPill } from "./pills";
 import { RecordActions, useArchiving } from "./RecordActions";
 import { SkeletonRows } from "./SkeletonRows";
 
@@ -126,11 +127,7 @@ export function DetailFrame<E extends ContactEntity>({
         </div>
         {record && (
           <div className="flex min-h-(--coque-controle) shrink-0 items-center gap-2">
-            {archived !== null && (
-              <span className="etiquette inline-flex h-5 items-center rounded-full border border-surface-bordure-controle px-2 text-muted-foreground">
-                {t("table.archived.badge.feminine")}
-              </span>
-            )}
+            {archived !== null && <ArchivedPill />}
             <RecordActions entity={entity} id={id} name={nameOf(record)} archived={archived !== null} />
           </div>
         )}

@@ -2,7 +2,7 @@ import { useParams } from "@tanstack/react-router";
 import { SettingGroup } from "@/components/ui-kit";
 import { type MessageKey, t } from "@/i18n";
 import { useSetting } from "@/lib/settings";
-import type { Person } from "../keys";
+import { type Person, personName } from "../keys";
 import { usePerson } from "../queries";
 import { AffiliationSection } from "./affiliations/AffiliationSection";
 import { DetailFrame } from "./DetailFrame";
@@ -19,7 +19,6 @@ const SKELETON = [
   ["contacts.group.notes", 3],
 ] as const satisfies readonly (readonly [MessageKey, number])[];
 
-const nameOf = (person: Person) => [person.first_name, person.last_name].filter(Boolean).join(" ");
 const subtitleOf = ({ civility, profession }: Person) => [civility && t(`contacts.civility.${civility}`), profession];
 
 /** `/personnes/$id` (contacts-ux.md §3). */
@@ -37,7 +36,7 @@ function PersonDetail({ id }: { id: string }) {
         entity="person"
         id={id}
         query={usePerson(id)}
-        nameOf={nameOf}
+        nameOf={personName}
         subtitleOf={subtitleOf}
         skeleton={SKELETON}
       >
@@ -49,7 +48,7 @@ function PersonDetail({ id }: { id: string }) {
             <SettingGroup title={t("contacts.group.matter_roles")} divided={false} spaced={false}>
               <p className="corps p-4 text-muted-foreground">{t("contacts.matter_roles.empty")}</p>
             </SettingGroup>
-            <Notes entity="person" record={person} name={nameOf(person)} />
+            <Notes entity="person" record={person} name={personName(person)} />
           </>
         )}
       </DetailFrame>

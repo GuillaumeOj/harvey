@@ -1,6 +1,7 @@
 /** `@` search sources (#51): live records first, archived ones only when asked, after them. */
 import type { MentionCandidate, MentionSource, SearchOptions } from "@/components/editor/mentions/provider";
 import { commands, unwrap } from "@/lib/ipc";
+import { personName } from "./keys";
 
 type Archived = "exclude" | "only";
 type Find = (query: string, archived: Archived, limit: number) => Promise<MentionCandidate[]>;
@@ -16,7 +17,7 @@ const people: Find = async (query, archived, limit) => {
   return rows.map((row) => ({
     entity: "person",
     id: row.id,
-    label: [row.first_name, row.last_name].filter(Boolean).join(" "),
+    label: personName(row),
     ...(row.profession && { subtitle: row.profession }),
     archived: row.archived_at !== null,
   }));

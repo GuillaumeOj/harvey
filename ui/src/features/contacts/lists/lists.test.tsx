@@ -3,7 +3,7 @@ import type userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/lib/ipc";
 import { affiliation, company, contactPoint, FakeContacts, person } from "@/test/contacts";
-import { renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
+import { renderContactsApp, setUpContactsApp, stubGridViewport } from "@/test/contactsApp";
 
 let server: FakeContacts;
 let tearDown: () => Promise<void>;
@@ -15,12 +15,7 @@ beforeEach(() => {
   width = 1200;
   server = new FakeContacts();
   tearDown = setUpContactsApp();
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
-    return this.getAttribute("role") === "grid" ? 600 : 0;
-  });
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
-    return this.getAttribute("role") === "grid" ? width : 0;
-  });
+  stubGridViewport(() => width);
 });
 
 afterEach(async () => {

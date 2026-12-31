@@ -30,7 +30,8 @@ interface TableToolbarProps {
 }
 
 /** The longest search the server accepts. */
-const SEARCH_MAX_LENGTH = 200;
+/** The longest search the server accepts. */
+export const SEARCH_MAX_LENGTH = 200;
 
 /** Search field · Filtrer · Afficher les archivés · result count (kit-ux.md §1.1). */
 export function TableToolbar({

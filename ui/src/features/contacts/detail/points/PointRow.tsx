@@ -14,6 +14,7 @@ import { t } from "@/i18n";
 import { FOCUS_RING, ICON, ICON_BUTTON_HELD, ROW_ICON_BUTTON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import type { ContactPoint } from "../../contactPoints";
+import { PrimaryPill } from "../pills";
 import { contactHref } from "./contactHref";
 import { KIND, primaryText, valueText } from "./pointText";
 import { focusId } from "./usePointForms";
@@ -98,11 +99,7 @@ export function PointRow({ point, handle, picked, lift, style, onEdit, onMakePri
             {label}
           </span>
           <span className={cn("flex h-7 items-center @lg:flex @lg:w-[4.875rem]", !primary && "hidden")}>
-            {primary && (
-              <span className="etiquette inline-flex h-5 items-center rounded-full bg-marque-accent-teinte px-2 text-foreground">
-                {primary}
-              </span>
-            )}
+            {primary && <PrimaryPill>{primary}</PrimaryPill>}
           </span>
         </span>
       </div>

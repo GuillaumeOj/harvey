@@ -6,7 +6,7 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { Affiliation_Serialize, AffiliationCreate_Deserialize, AffiliationPatch_Deserialize } from "@/bindings";
 import { commands, IpcError, unwrap } from "@/lib/ipc";
-import { ChangedElsewhere, retryStale } from "./errors";
+import { ChangedElsewhere, isNotFound, retryStale } from "./errors";
 import { type Company, detailKey, type Person, type RecordRef, scopeId } from "./keys";
 import { inScope, reload } from "./writes";
 
@@ -90,7 +90,12 @@ export function updateAffiliation(
 
 export function deleteAffiliation(client: QueryClient, affiliation: Affiliation): Promise<void> {
   return inScope(client, `affiliation:${affiliation.id}`, async () => {
-    await unwrap(commands.affiliationDelete(affiliation.id));
+    try {
+      await unwrap(commands.affiliationDelete(affiliation.id));
+    } catch (error) {
+      // Removed elsewhere: the wish is met.
+      if (!isNotFound(error)) throw error;
+    }
     await replace(client, affiliation, null);
   });
 }

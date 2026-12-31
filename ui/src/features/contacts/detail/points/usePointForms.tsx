@@ -3,19 +3,10 @@
  * before dropping a changed form. It also moves the focus once a form or a row has gone.
  */
 import { useBlocker } from "@tanstack/react-router";
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ContactPointKind } from "@/bindings";
 import { DiscardDialog } from "@/components/ui-kit";
+import { useFocusAfter } from "../useFocusAfter";
 
 /** A form that adds a point of a kind, that of a stored point, or that of the head office. */
 export type FormId = `add:${ContactPointKind}` | `edit:${string}` | "head";
@@ -90,19 +81,7 @@ export function PointFormsProvider({ children }: { children: ReactNode }) {
 
   // ---- Focus ----
   const rootRef = useRef<HTMLDivElement>(null);
-  const pending = useRef<{ target: FocusTarget; acted: Element | null } | null>(null);
-  const [, render] = useState(0);
-  // After every render: the target may come with the stored record, later than the form went.
-  useLayoutEffect(() => {
-    if (!pending.current) return;
-    const { target, acted } = pending.current;
-    const element = rootRef.current?.querySelector<HTMLElement>(`[data-point-focus="${CSS.escape(target)}"]`);
-    const active = document.activeElement;
-    const free = active === null || active === document.body || acted?.contains(active);
-    if (free && !element) return;
-    pending.current = null;
-    if (free) element?.focus();
-  });
+  const { focusAfter, cancelFocus } = useFocusAfter<FocusTarget>(rootRef, "data-point-focus");
 
   const forms = useMemo<PointForms>(() => {
     const close = () => {
@@ -120,22 +99,19 @@ export function PointFormsProvider({ children }: { children: ReactNode }) {
         void ask().then((leave) => {
           if (!leave) return;
           changed.current = false;
-          pending.current = null;
+          cancelFocus();
           setOpen(form);
         }),
       close,
       setChanged: (next) => {
         changed.current = next;
       },
-      focusAfter: (target, acted = null) => {
-        pending.current = { target, acted };
-        render((n) => n + 1);
-      },
+      focusAfter,
       onFormFocus: (element) => {
         lastFocus.current = element;
       },
     };
-  }, [open, ask]);
+  }, [open, ask, focusAfter, cancelFocus]);
 
   return (
     <PointFormsContext value={forms}>

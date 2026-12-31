@@ -269,14 +269,14 @@ export class FakeContacts {
       next = { ...stored, updated_at: this.stamp() };
       for (const [key, value] of Object.entries(patch)) Object.assign(next, { [key]: value === "" ? null : value });
       if (role_id) next.role = { ...next.role, id: role_id as string };
-      if (next.is_primary_contact) this.clearPrimary(next);
+      if (next.is_primary_contact) this.clearPrimary(next.company.id, next.id);
     }
     this.setAffiliation(stored.id, next);
     return next;
   }
 
   private createAffiliation(input: Args): Affiliation_Serialize {
-    if (input.is_primary_contact === true) this.clearPrimary({ id: "", company: { id: input.company_id as string } });
+    if (input.is_primary_contact === true) this.clearPrimary(input.company_id as string);
     const person = this.persons.get(input.person_id as string);
     const company = this.companies.get(input.company_id as string);
     if (!person || !company) throw { kind: "not_found" };
@@ -296,8 +296,8 @@ export class FakeContacts {
   }
 
   /** At most one primary contact per company: the previous one gets a new version. */
-  private clearPrimary({ id, company }: { id: string; company: { id: string } }): void {
-    const previous = this.companies.get(company.id)?.affiliations.find((a) => a.id !== id && a.is_primary_contact);
+  private clearPrimary(companyId: string, keepId?: string): void {
+    const previous = this.companies.get(companyId)?.affiliations.find((a) => a.id !== keepId && a.is_primary_contact);
     if (previous) {
       this.setAffiliation(previous.id, { ...previous, is_primary_contact: false, updated_at: this.stamp() });
     }

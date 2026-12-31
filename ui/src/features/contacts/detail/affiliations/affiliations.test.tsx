@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/bindings";
 import { affiliation, company, contactPoint, FakeContacts, person, role } from "@/test/contacts";
-import { renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
+import { renderContactsApp, setUpContactsApp, stubGridViewport } from "@/test/contactsApp";
 
 let server: FakeContacts;
 let tearDown: () => Promise<void>;
@@ -23,13 +23,7 @@ beforeEach(() => {
   server.companies.set("c1", company({ id: "c1", name: "Atelier Aubry", affiliations: [manager] }));
   server.companies.set("c2", company({ id: "c2", name: "SCI des Tilleuls" }));
   tearDown = setUpContactsApp();
-  // jsdom has no layout: a list's grid gets a viewport, or it renders no row.
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
-    return this.getAttribute("role") === "grid" ? 600 : 0;
-  });
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
-    return this.getAttribute("role") === "grid" ? 1200 : 0;
-  });
+  stubGridViewport();
 });
 
 afterEach(async () => {
@@ -88,7 +82,7 @@ describe("the section", () => {
       affiliations: [
         { ...manager, is_primary_contact: true },
         affiliation({ id: "a2", company: SCI, start_date: "2999-01-01" }),
-        affiliation({ id: "a3", company: { ...SCI, display_name: "Benali Conseil", archived: true }, ...{} }),
+        affiliation({ id: "a3", company: { ...SCI, display_name: "Benali Conseil", archived: true } }),
         { ...old, id: "a4", role: { ...old.role, label: "Salarié", active: false } },
         { ...old, id: "a5", start_date: null, end_date: "2010-01-31" },
       ],

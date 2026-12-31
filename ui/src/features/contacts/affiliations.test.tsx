@@ -85,5 +85,9 @@ it("creates and removes", async () => {
   expect(client.getQueryData<Person>(detailKey({ entity: "person", id: "p1" }))?.affiliations).toEqual([]);
   client.removeQueries();
   server.setAffiliation("a1", null);
-  await expect(deleteAffiliation(client, base)).rejects.toMatchObject({ error: { kind: "not_found" } });
+  // Removed elsewhere already: no error, and the cached links go.
+  client = server.client();
+  client.setQueryData(detailKey({ entity: "person", id: "p1" }), person({ affiliations: [base] }));
+  await expect(deleteAffiliation(client, base)).resolves.toBeUndefined();
+  expect(client.getQueryData<Person>(detailKey({ entity: "person", id: "p1" }))?.affiliations).toEqual([]);
 });
