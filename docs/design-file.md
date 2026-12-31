@@ -48,6 +48,12 @@ A group is a divider: an empty page named `--- <Group>`.
 
 When you add a page, add it to the list above, to the Read me page, to `GROUPS` in `scripts/check-design-file.ts` and to `PAGES` in `scripts/check-design-file.test.ts` (CI runs that test).
 
+## Exports
+
+- PNG, light and dark, at ×2, in the `design/` folder of the feature. The file name repeats the number and the name of the frame.
+- A « text 150 % » frame is drawn at ÷ 1.5 and exported at ×3, so the PNG shows the window at its real size.
+- Captions on a « sheet » frame are notes, not UI copy.
+
 ## Components page
 
 The start of a master's name decides its section. When you add a prefix, add it here and to `SECTIONS` in `scripts/check-design-file.ts`.
