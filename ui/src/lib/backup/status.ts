@@ -28,9 +28,10 @@ export function useBackupStatus(): UseQueryResult<BackupStatus, IpcError> {
  */
 export function useBackupRefresh(): void {
   const client = useQueryClient();
-  // One already on its way is new enough: the folder check may take seconds.
+  // The list too: a disk that comes back changes both. One already on its way is new enough: the folder check may take
+  // seconds.
   const refresh = useCallback(
-    () => void client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY }, { cancelRefetch: false }),
+    () => void client.invalidateQueries({ queryKey: BACKUP_KEY }, { cancelRefetch: false }),
     [client],
   );
   useWindowReturn(refresh);

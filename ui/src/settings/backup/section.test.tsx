@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BackupStatus } from "@/lib/backup/status";
+import { DONE_MS, PROGRESS_DELAY_MS } from "@/lib/backup/useBackupRun";
 import { events } from "@/lib/ipc";
 import { deferred } from "@/test/autosave";
 import { ago, failedAttempt, HOUR } from "@/test/backup";
@@ -16,7 +17,6 @@ import {
   openBackupSection,
 } from "@/test/settingsBackup";
 import { teardownTauriMocks } from "@/test/tauri";
-import { DONE_MS, PROGRESS_DELAY_MS } from "./BackupProvider";
 import { parseEntry } from "./NumberRow";
 
 beforeEach(() => {
@@ -96,6 +96,31 @@ describe("the section", () => {
     backend.answers = {};
     await act(async () => button("Réessayer").click());
     expect(await screen.findByText("Vos données sont sauvegardées")).toBeInTheDocument();
+  });
+
+  it("keeps an unreadable setting to its own row, and reads it again", async () => {
+    const backend = mockSettingsBackup();
+    let broken = true;
+    backend.answers.settings_get = ({ keys }: { keys: string[] }) => {
+      if (broken && keys.includes("backup.retention.daily_days")) throw { kind: "internal" };
+      return Object.fromEntries(keys.map((key) => [key, backend.settings[key]]));
+    };
+    const { user } = await openBackupSection();
+    const retention = within(group("Conservation"));
+    const retry = await retention.findByRole("button", { name: "Réessayer" });
+    expect(retention.getByText("Puis une par jour pendant")).toBeInTheDocument();
+    expect(screen.queryByText("Impossible d’afficher cette section")).toBeNull();
+    expect(retention.getAllByRole("textbox")).toHaveLength(2);
+    expect(button("Exporter…")).toBeEnabled();
+    expect(within(group("État")).getByRole("button", { name: "Restaurer…" })).toBeEnabled();
+    await user.click(retry);
+    await flush();
+    expect(retry).toHaveFocus();
+    broken = false;
+    await user.click(retry);
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Puis une par jour pendant, en jours" })).toHaveFocus(),
+    );
   });
 
   it("disables every control during maintenance", async () => {
@@ -262,6 +287,29 @@ describe("the folder", () => {
     expect(backend.count("backup_now")).toBe(2);
   });
 
+  it("still backs up to the new folder when « Sauvegarder maintenant » is refused meanwhile", async () => {
+    const backend = mockSettingsBackup({ in_progress: false });
+    const { user } = await openBackupSection();
+    backend.answers.backup_now = fail(IN_PROGRESS);
+    await user.click(button("Changer…"));
+    await user.click(await screen.findByRole("menuitem", { name: "Dans un autre dossier…" }));
+    await flush();
+    await user.click(button(NOW));
+    await flush();
+    expect(backend.count("backup_now")).toBe(2);
+    backend.answers = {};
+    const answer = deferred<unknown>();
+    backend.answers.backup_now = () => answer.promise;
+    await finished(backend, { kind: "ok" });
+    expect(backend.count("backup_now")).toBe(3);
+    // Only the copy in the new folder counts.
+    expect(within(group("État")).queryByText("Sauvegarde terminée")).toBeNull();
+    await act(async () => answer.resolve({ kind: "ok" }));
+    expect(within(group("État")).getByText("Sauvegarde terminée")).toBeInTheDocument();
+    await finished(backend, { kind: "ok" });
+    expect(backend.count("backup_now")).toBe(3);
+  });
+
   it("backs up again when the folder changes during a backup of this window", async () => {
     const backend = mockSettingsBackup();
     const { user } = await openBackupSection();
@@ -401,6 +449,17 @@ describe("the list", () => {
     backend.answers = {};
     backend.status = { ...backend.status, alert: null, folder_state: "ok" };
     await user.click(within(group("Sauvegardes")).getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(group("État")).toHaveTextContent("Vos données sont sauvegardées");
+  });
+
+  it("comes back with the disk, when the window is focused again", async () => {
+    const backend = mockSettingsBackup(UNREACHABLE);
+    backend.answers.backup_list = fail(UNREACHABLE_ERROR);
+    await openBackupSection();
+    backend.answers = {};
+    backend.status = { ...backend.status, alert: null, folder_state: "ok" };
+    act(() => void window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(group("État")).toHaveTextContent("Vos données sont sauvegardées");
   });

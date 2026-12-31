@@ -67,7 +67,18 @@ export function BackupDetails({ file }: { file: BackupFile }) {
   );
 }
 
-function ListError({ error, retrying, onRetry }: { error: IpcError; retrying: boolean; onRetry: () => void }) {
+/** A read that failed, in its own row: the rest of the section still works. `title`: what could not be read. */
+export function ReadErrorRow({
+  title,
+  error,
+  retrying,
+  onRetry,
+}: {
+  title?: string;
+  error: IpcError;
+  retrying: boolean;
+  onRetry: () => void;
+}) {
   const { error: app } = error;
   const key =
     app.kind === "validation" && app.key === "backup.folder_unreachable"
@@ -81,6 +92,7 @@ function ListError({ error, retrying, onRetry }: { error: IpcError; retrying: bo
         <CircleAlertIcon className={cn(ICON, "text-muted-foreground")} strokeWidth={1.5} aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1">
+        {title && <p className="corps-fort">{title}</p>}
         <p className="corps">{t(key)}</p>
         <Button
           variant="outline"
@@ -132,7 +144,7 @@ export function BackupList() {
     <SettingGroup title={t("settings.backup.list.title")} titleRef={title} className="wrap-anywhere">
       <div ref={root} className="divide-y divide-border">
         {error ? (
-          <ListError
+          <ReadErrorRow
             error={error}
             retrying={query.isFetching}
             // The folder may be back: the status says so too.

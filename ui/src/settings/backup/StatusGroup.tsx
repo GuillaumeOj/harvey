@@ -10,12 +10,13 @@ import {
 } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
 import { type BackupStatus, isStuck } from "@/lib/backup/status";
+import { PROGRESS_DELAY_MS } from "@/lib/backup/useBackupRun";
 import { formatWhen } from "@/lib/backup/when";
 import { ICON, ICON_14, ICON_SLOT } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import { useMaintenanceContext } from "../context";
 import { SettingGroup } from "../SettingGroup";
-import { PROGRESS_DELAY_MS, useBackup } from "./BackupProvider";
+import { useBackup } from "./BackupProvider";
 import { type KeyState, type StatusLine, statusLines } from "./status";
 
 export const ROW = "px-4 py-(--reglages-ligne-padding-y)";
