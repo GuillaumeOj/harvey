@@ -1,14 +1,12 @@
 /** « Identité » of a person (contacts-ux.md §3). */
 import { openSettings } from "@/app/settingsWindow";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SettingGroup } from "@/components/ui-kit";
 import { type MessageKey, t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
-import type { FieldBinding } from "../autosave/useFieldAutosave";
 import type { Person } from "../keys";
 import { type PersonField, personFields, savePersonFields } from "../personFields";
-import { RecordField, RecordFields, RecordText, useRecordFields } from "./RecordField";
+import { RecordFields, RecordSelect, RecordText, useRecordFields } from "./RecordField";
 
 const LABEL = {
   civility: "contacts.field.civility",
@@ -37,7 +35,15 @@ export function PersonIdentity({ person, shown }: PersonIdentityProps) {
   return (
     <SettingGroup title={t("contacts.group.identity")} divided={false} spaced={false}>
       <RecordFields>
-        <Civility {...of("civility")} />
+        <RecordSelect
+          {...of("civility")}
+          width="max-w-64"
+          clearable
+          options={[
+            { value: "madame", content: t("contacts.civility.madame") },
+            { value: "monsieur", content: t("contacts.civility.monsieur") },
+          ]}
+        />
         <RecordText {...of("first_name")} />
         <RecordText {...of("last_name")} required />
         <RecordText {...of("profession")} />
@@ -62,43 +68,5 @@ export function PersonIdentity({ person, shown }: PersonIdentityProps) {
         </div>
       )}
     </SettingGroup>
-  );
-}
-
-/** Radix has no empty value. */
-const NONE = "none";
-
-function Civility({ label, binding }: { label: string; binding: FieldBinding }) {
-  const { value, onChange, commit, onKeyDown } = binding;
-  return (
-    <RecordField label={label} binding={binding} width="max-w-64">
-      {({ className, ...control }) => (
-        <Select
-          value={value || NONE}
-          onValueChange={(next) => {
-            onChange(next === NONE ? "" : next);
-            commit();
-          }}
-        >
-          <SelectTrigger
-            {...control}
-            className={cn(
-              className,
-              "pr-2 not-focus-visible:not-hover:not-data-[state=open]:[&>svg]:opacity-0",
-              value === "" && "text-muted-foreground",
-            )}
-            // `↩` opens the list; only `Échap` is the field's.
-            onKeyDown={(event) => event.key === "Escape" && onKeyDown(event)}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NONE}>{t("contacts.empty_value")}</SelectItem>
-            <SelectItem value="madame">{t("contacts.civility.madame")}</SelectItem>
-            <SelectItem value="monsieur">{t("contacts.civility.monsieur")}</SelectItem>
-          </SelectContent>
-        </Select>
-      )}
-    </RecordField>
   );
 }

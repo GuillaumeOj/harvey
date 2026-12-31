@@ -45,6 +45,12 @@ export function usePointForms(): PointForms {
   return forms;
 }
 
+/** Gives up the open form of the page without a question, if the page has forms. */
+export function useDropPointForm(): () => void {
+  const forms = useContext(PointFormsContext);
+  return () => forms?.setChanged(false);
+}
+
 export function PointFormsProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<FormId | null>(null);
   const changed = useRef(false);

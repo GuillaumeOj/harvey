@@ -1,5 +1,5 @@
-import { Check, ChevronDown, CircleAlert, LoaderCircle } from "lucide-react";
-import { type ComponentProps, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { Check, ChevronDown, CircleAlert, LoaderCircle, type LucideIcon } from "lucide-react";
+import { type ComponentProps, Fragment, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useLiveRegion } from "@/components/editor/live-region";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -18,6 +18,11 @@ export interface ComboboxOption {
   label: string;
   /** A muted second text that tells homonyms apart. */
   detail?: string;
+  icon?: LucideIcon;
+  /** What a screen reader hears after the label, in place of the icon (« personne »). */
+  kind?: string;
+  /** The heading it is listed under. The options of a group follow each other. */
+  group?: string;
 }
 
 export interface ComboboxSearchResult {
@@ -43,9 +48,15 @@ type ChoiceProps = {
   mode: "choice";
   value: ComboboxOption | null;
   onChange: (option: ComboboxOption) => void;
-  /** No match; default « Aucun résultat ». */
-  emptyText?: string;
+  /** No match; default « Aucun résultat ». `null`: the list closes, and the caller says it under the field. */
+  emptyText?: string | null;
   emptyHint?: string;
+  /**
+   * The text being typed, when the caller keeps it: it then stays once the field is left, and is searched again when
+   * the list opens.
+   */
+  draft?: string;
+  onDraftChange?: (text: string) => void;
 } & (
   | { options: readonly ComboboxOption[]; search?: undefined }
   /** Searched by the caller (the server), `""` included. */
@@ -59,6 +70,16 @@ interface Answer {
   options: readonly ComboboxOption[];
   more: boolean;
   failed: boolean;
+}
+
+/** The options under their headings, with their index in the whole list. */
+function groupsOf(list: readonly ComboboxOption[]) {
+  const groups: { name: string | undefined; items: { option: ComboboxOption; index: number }[] }[] = [];
+  for (const [index, option] of list.entries()) {
+    if (groups.length === 0 || groups.at(-1)?.name !== option.group) groups.push({ name: option.group, items: [] });
+    groups.at(-1)?.items.push({ option, index });
+  }
+  return groups;
 }
 
 /** A row of the popup that is not an option: searching, nothing found, the failed search. */
@@ -84,8 +105,21 @@ export function Combobox(props: ComboboxProps) {
     // The mode's own props stay off the `<input>`.
     ...rest
   } = props;
-  const { onValueChange, onChoose, suggestions, onChange, options, search, emptyText, emptyHint, ...inputProps } =
-    rest as Partial<Omit<FreeTextProps, "mode" | "value">> & Partial<Omit<ChoiceProps, "mode" | "value">> & InputProps;
+  const {
+    onValueChange,
+    onChoose,
+    suggestions,
+    onChange,
+    options,
+    search,
+    emptyText,
+    emptyHint,
+    draft: keptDraft,
+    onDraftChange,
+    ...inputProps
+  } = rest as Partial<Omit<FreeTextProps, "mode" | "value">> &
+    Partial<Omit<ChoiceProps, "mode" | "value">> &
+    InputProps;
 
   const uid = useId();
   const listId = `${uid}-list`;
@@ -97,7 +131,7 @@ export function Combobox(props: ComboboxProps) {
   /** The text was typed since the list opened: it filters. Before that the whole list shows. */
   const [typed, setTyped] = useState(false);
   /** Choice mode: the text being typed, `null` when the field shows the value. */
-  const [draft, setDraft] = useState<string | null>(null);
+  const [ownDraft, setOwnDraft] = useState<string | null>(null);
   /** The highlight the user moved, with the way they moved it; `null` leaves the default one. */
   const [moved, setMoved] = useState<{ index: number; byKeyboard: boolean } | null>(null);
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -106,9 +140,14 @@ export function Combobox(props: ComboboxProps) {
   // The portalled list mounts one render after `open`.
   const [listbox, setListbox] = useState<HTMLDivElement | null>(null);
 
+  const kept = keptDraft !== undefined;
+  const draft = keptDraft ?? ownDraft;
+  /** Back to the value; the caller's text stays. */
+  const dropDraft = () => setOwnDraft(null);
+
   const chosen = mode === "choice" ? (value as ComboboxOption | null) : null;
   const text = mode === "free" ? (value as string) : (draft ?? chosen?.label ?? "");
-  const query = typed ? text : "";
+  const query = typed || kept ? text : "";
 
   const needle = fold(query);
   const matches = (label: string) => needle === "" || fold(label).includes(needle);
@@ -125,8 +164,9 @@ export function Combobox(props: ComboboxProps) {
   const loading = search !== undefined && answer?.query !== query;
   const failed = !loading && search !== undefined && answer?.failed === true;
   const locked = disabled === true || readOnly === true;
-  // Free text that matches nothing has no list to show.
-  const shown = open && !locked && (mode === "choice" || list.length > 0);
+  const status = loading ? "loading" : failed ? "error" : list.length === 0 ? "empty" : "list";
+  // Free text that matches nothing has no list to show, nor has a choice whose caller says it.
+  const shown = open && !locked && (status !== "empty" || (mode === "choice" && emptyText !== null));
 
   let highlight = -1;
   if (shown && list.length > 0) {
@@ -167,11 +207,10 @@ export function Combobox(props: ComboboxProps) {
 
   // ---- Announcements ------------------------------------------------------------------------------------------
 
-  const status = loading ? "loading" : failed ? "error" : list.length === 0 ? "empty" : "list";
   // Its own region, inside the field: VoiceOver may not read one outside a modal dialog, such as the window's.
   const { ref: liveRegion, announce } = useLiveRegion<HTMLDivElement>();
   const message =
-    !open || locked || status === "loading"
+    !open || locked || status === "loading" || (status === "empty" && emptyText === null)
       ? ""
       : status === "error"
         ? t("combobox.error")
@@ -211,7 +250,7 @@ export function Combobox(props: ComboboxProps) {
       onValueChange?.(option.value);
       onChoose?.(option.value);
     } else {
-      setDraft(null);
+      dropDraft();
       onChange?.(option);
     }
     close();
@@ -235,7 +274,7 @@ export function Combobox(props: ComboboxProps) {
       if (shown) move(event.key === "ArrowDown" ? 1 : -1);
       else reveal();
     } else if (event.key === "Enter" && plain) {
-      if (!shown) setDraft(null);
+      if (!shown) dropDraft();
       else {
         event.preventDefault();
         if (highlighted) choose(highlighted);
@@ -253,6 +292,34 @@ export function Combobox(props: ComboboxProps) {
       else close();
     }
     onKeyDown?.(event);
+  };
+
+  const renderOption = (option: ComboboxOption, index: number) => {
+    const active = index === highlight;
+    const current = mode === "free" ? option.value === value : option.value === chosen?.value;
+    const Icon = option.icon;
+    return (
+      // biome-ignore lint/a11y/useKeyWithClickEvents: the input handles the keyboard (aria-activedescendant).
+      // biome-ignore lint/a11y/useFocusableInteractive: focus stays in the input.
+      <div
+        key={option.value}
+        id={optionId(index)}
+        role="option"
+        aria-selected={active}
+        onPointerMove={() => !active && setMoved({ index, byKeyboard: false })}
+        onClick={() => choose(option)}
+        className={cn(
+          "corps flex h-9 cursor-pointer items-center gap-2 rounded-(--rayon-petit) px-2",
+          active && "bg-accent text-accent-foreground",
+        )}
+      >
+        {Icon && <Icon className={cn(ICON, !active && "text-muted-foreground")} aria-hidden="true" />}
+        <span className="truncate">{option.label}</span>
+        {option.kind && <span className="sr-only">, {option.kind}</span>}
+        {option.detail && <span className={cn("truncate", !active && "text-muted-foreground")}>{option.detail}</span>}
+        {current && <Check className={cn(ICON, "ml-auto", !active && "text-primary")} aria-hidden="true" />}
+      </div>
+    );
   };
 
   return (
@@ -278,7 +345,8 @@ export function Combobox(props: ComboboxProps) {
             className={cn("pr-9 disabled:opacity-50", className)}
             onChange={(event) => {
               if (mode === "free") onValueChange?.(event.target.value);
-              else setDraft(event.target.value);
+              else if (kept) onDraftChange?.(event.target.value);
+              else setOwnDraft(event.target.value);
               setTyped(true);
               setMoved(null);
               openList();
@@ -294,7 +362,7 @@ export function Combobox(props: ComboboxProps) {
             }}
             onBlur={(event) => {
               close();
-              setDraft(null);
+              dropDraft();
               onBlur?.(event);
             }}
             onKeyDown={handleKeyDown}
@@ -357,29 +425,21 @@ export function Combobox(props: ComboboxProps) {
           aria-label={t("combobox.list")}
           className="max-h-72 overflow-y-auto"
         >
-          {list.map((option, index) => {
-            const active = index === highlight;
-            const current = mode === "free" ? option.value === value : option.value === chosen?.value;
+          {groupsOf(list).map(({ name, items }, at) => {
+            const rows = items.map(({ option, index }) => renderOption(option, index));
+            if (name === undefined) return <Fragment key="ungrouped">{rows}</Fragment>;
+            const headingId = `${uid}-group-${at}`;
             return (
-              // biome-ignore lint/a11y/useKeyWithClickEvents: the input handles the keyboard (aria-activedescendant).
-              // biome-ignore lint/a11y/useFocusableInteractive: focus stays in the input.
-              <div
-                key={option.value}
-                id={optionId(index)}
-                role="option"
-                aria-selected={active}
-                onPointerMove={() => !active && setMoved({ index, byKeyboard: false })}
-                onClick={() => choose(option)}
-                className={cn(
-                  "corps flex h-9 cursor-pointer items-center gap-2 rounded-(--rayon-petit) px-2",
-                  active && "bg-accent text-accent-foreground",
-                )}
-              >
-                <span className="truncate">{option.label}</span>
-                {option.detail && (
-                  <span className={cn("truncate", !active && "text-muted-foreground")}>{option.detail}</span>
-                )}
-                {current && <Check className={cn(ICON, "ml-auto", !active && "text-primary")} aria-hidden="true" />}
+              // biome-ignore lint/a11y/useSemanticElements: a group of options (ARIA listbox), not a form fieldset.
+              <div key={name} role="group" aria-labelledby={headingId}>
+                <p
+                  id={headingId}
+                  role="presentation"
+                  className="legende px-2 pt-2 pb-1 text-muted-foreground uppercase"
+                >
+                  {name}
+                </p>
+                {rows}
               </div>
             );
           })}

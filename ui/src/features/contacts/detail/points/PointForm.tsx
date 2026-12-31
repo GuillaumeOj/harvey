@@ -1,4 +1,5 @@
 /** The inline form of a contact point, or of a company's head office (contacts-ux.md §5.3, §4.2). */
+
 import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
@@ -21,6 +22,7 @@ import { ConflictNotice } from "@/components/ui-kit/form/ConflictNotice";
 import { useFieldControl } from "@/components/ui-kit/form/Field";
 import { type MessageKey, t } from "@/i18n";
 import { formatAppError } from "@/lib/errors";
+import { useMounted } from "@/lib/useMounted";
 import {
   ADDRESS_FIELDS,
   addContactPoint,
@@ -35,7 +37,8 @@ import {
 } from "../../contactPoints";
 import { ChangedElsewhere } from "../../errors";
 import type { RecordRef } from "../../keys";
-import { countryOption, countryOptions, FRANCE } from "./countries";
+import { CountryField } from "./CountryField";
+import { FRANCE } from "./countries";
 import { KIND } from "./pointText";
 import { usePointForms } from "./usePointForms";
 
@@ -101,7 +104,7 @@ export function PointForm({
   const values = useWatch({ control: form.control }) as Values;
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
-  const mounted = useRef(false);
+  const mounted = useMounted();
   const [banner, setBanner] = useState<string | null>(null);
 
   useEffect(() => {
@@ -125,13 +128,6 @@ export function PointForm({
     stored !== undefined &&
     // Another point took its place (the head office): a write over `base` is refused, even with the same values.
     (base === null || stored.id !== base.id || compareOpened(stored, base, point).moved.length > 0);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   /** Saves over `from`; `null` adds the point. */
   const save = async (from: ContactPoint | null) => {
@@ -194,9 +190,7 @@ export function PointForm({
                 <TextField {...text} name="city" label={t("firm.field.city")} />
               </div>
             </div>
-            <Field name="country" label={t("firm.field.country")} readOnly={saving} required>
-              <CountryControl />
-            </Field>
+            <CountryField name="country" readOnly={saving} />
           </>
         ) : (
           <TextField
@@ -283,24 +277,6 @@ function LabelControl({ suggestions }: { suggestions: readonly string[] }) {
       onValueChange={field.onChange}
       onBlur={field.onBlur}
       suggestions={suggestions}
-      wrapperClassName="max-w-72"
-    />
-  );
-}
-
-function CountryControl() {
-  const { control } = useFormContext<Values>();
-  const { field } = useController({ control, name: "country" });
-  return (
-    <Combobox
-      {...useFieldControl()}
-      mode="choice"
-      ref={field.ref}
-      name={field.name}
-      value={countryOption(field.value)}
-      onChange={(option) => field.onChange(option.value)}
-      onBlur={field.onBlur}
-      options={countryOptions()}
       wrapperClassName="max-w-72"
     />
   );

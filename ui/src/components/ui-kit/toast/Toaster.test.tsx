@@ -89,6 +89,17 @@ describe("Toaster", () => {
     await waitFor(() => expect(within(screen.getByRole("region")).queryByText("Client archivé")).toBeNull());
   });
 
+  it("an action has its name, is announced with the way to it, and runs", async () => {
+    const run = vi.fn();
+    const user = userEvent.setup();
+    render(<Toaster />);
+    const action = { label: "Ouvrir la fiche", name: "Ouvrir la fiche de Camille", run };
+    act(() => void toast.success("Prospect converti en client", { action }));
+    expect(screen.getByRole("status")).toHaveTextContent(/^Prospect converti en client\. Ouvrir la fiche\s: ⌥⌘T\.$/);
+    await user.click(screen.getByRole("button", { name: "Ouvrir la fiche de Camille" }));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it("a failed undo says so, with the error's text on the next line", async () => {
     const user = userEvent.setup();
     render(<Shell />);

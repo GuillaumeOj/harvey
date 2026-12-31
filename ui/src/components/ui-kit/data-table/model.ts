@@ -36,6 +36,15 @@ export function isFilterActive(value: FilterValue | undefined): boolean {
   return value.from !== null || value.to !== null;
 }
 
+/** Whether a search or one of `filters` is set; `byFilters`: a filter is. */
+export function isQueryFiltered(
+  query: Pick<TableQuery, "search" | "filters">,
+  filters: readonly { id: string }[],
+): { filtered: boolean; byFilters: boolean } {
+  const byFilters = filters.some((def) => isFilterActive(query.filters[def.id]));
+  return { filtered: byFilters || query.search.trim() !== "", byFilters };
+}
+
 /** A range whose start follows its end is not applied (the popover shows `range_inverted`). */
 export function isRangeInverted(range: DateRangeValue): boolean {
   return range.from !== null && range.to !== null && range.from > range.to;

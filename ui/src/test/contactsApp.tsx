@@ -2,9 +2,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { mockWindows } from "@tauri-apps/api/mocks";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import { createAppRouter } from "@/app/routes";
 import { resetRegistry } from "@/components/editor/autosave/registry";
 import { resetToasts } from "@/components/ui-kit/toast/store";
@@ -22,29 +22,46 @@ function Invalidation() {
   return null;
 }
 
-export async function renderContactsApp(path: string) {
+/**
+ * `settled`: the page mounts once the app has read everything again, as it does 100 ms after it starts to listen
+ * (`useEntityChangedInvalidation`). For a test whose first read fails: that second read would repair the page.
+ */
+export async function renderContactsApp(path: string, { settled = false }: { settled?: boolean } = {}) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } });
   const router = createAppRouter(client, createMemoryHistory({ initialEntries: [path] }));
-  render(
+  const app = (withPage: boolean) => (
     <QueryClientProvider client={client}>
       <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
         <Invalidation />
-        <RouterProvider router={router} />
+        {withPage && <RouterProvider router={router} />}
       </SettingsCommandsProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  if (settled) {
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const { rerender } = render(app(false));
+    await waitFor(() => expect(invalidate).toHaveBeenCalled());
+    invalidate.mockRestore();
+    rerender(app(true));
+  } else {
+    render(app(true));
+  }
   await screen.findByRole("heading", { level: 1 });
   return { client, router, user: userEvent.setup() };
 }
 
-/** jsdom has no layout: a list's grid gets a 600 px viewport and `width()` px. Undone by `vi.restoreAllMocks`. */
+/**
+ * jsdom has no layout: a list's grid, or a column of the kanban, gets a 600 px viewport and `width()` px. Undone by
+ * `vi.restoreAllMocks`.
+ */
 export function stubGridViewport(width: () => number = () => 1200): void {
+  const scrolls = (el: HTMLElement) => el.getAttribute("role") === "grid" || el.hasAttribute("data-board-cards");
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
-    return this.getAttribute("role") === "grid" ? 600 : 0;
+    return scrolls(this) ? 600 : 0;
   });
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
-    return this.getAttribute("role") === "grid" ? width() : 0;
+    return scrolls(this) ? width() : 0;
   });
 }
 
@@ -64,3 +81,18 @@ export function setUpContactsApp(): () => Promise<void> {
     await teardownTauriMocks();
   };
 }
+
+/** What a list page shows. */
+export const grid = () => screen.getByRole("grid");
+export const bodyRows = () => within(grid()).queryAllByRole("row").slice(1);
+/** The first cell of every row shown, in order. */
+export const names = () =>
+  bodyRows().map((row) => row.querySelector('[data-column-id="name"]')?.textContent ?? "(no name)");
+export const expectNames = (...expected: string[]) => waitFor(() => expect(names()).toEqual(expected));
+export const header = (name: string) => within(grid()).getByRole("button", { name });
+export const search = () => screen.getByRole("textbox", { name: "Rechercher dans la liste" });
+export const archivedSwitch = () => screen.getByRole("switch", { name: "Afficher les archivés" });
+export const press = (key: string, init: KeyboardEventInit = {}) =>
+  act(() => {
+    fireEvent.keyDown(document.activeElement ?? document.body, { key, metaKey: true, ...init });
+  });
