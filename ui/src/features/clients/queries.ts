@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ClientListFilter_Deserialize, ClientRow_Serialize, ClientStage } from "@/bindings";
 import { commands, type IpcError, unwrap } from "@/lib/ipc";
 import { listKey } from "../contacts/keys";
-import { loadAll, PAGE_SIZE, useRecord } from "../contacts/queries";
+import { listParams, loadAll, PAGE_SIZE, useRecord } from "../contacts/queries";
 
 export type ClientRow = ClientRow_Serialize;
 
@@ -18,13 +18,12 @@ export type ClientListParams = {
   archived?: boolean;
 };
 
-const listFilter = ({ stage, query = "", statusIds = [], areaIds = [], archived = false }: ClientListParams) =>
+const listFilter = ({ stage, statusIds = [], areaIds = [], ...search }: ClientListParams) =>
   ({
+    ...listParams(search),
     stage,
-    query: query.trim(),
     status_ids: statusIds,
     expected_area_ids: areaIds,
-    archived: archived ? "include" : "exclude",
   }) satisfies ClientListFilter_Deserialize;
 
 export const useClient = (id: string) => useRecord("client", id);

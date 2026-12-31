@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clientRecord, clientRow, FakeClients, tag } from "@/test/clients";
 import { teardownTauriMocks } from "@/test/tauri";
 import { markGone, resetGone } from "../contacts/gone";
@@ -121,9 +121,17 @@ describe("moveProspect", () => {
     ]);
     expect(listed()).toMatchObject({ status: { id: "met" }, updated_at: server.records.get("k1")?.updated_at });
     expect(client.getQueryData(COUNT)).toBe(2);
-    expect(client.getQueryState(LIST)?.isInvalidated).toBe(true);
+    // The write's `entity_changed` reads the lists again: not asked for twice.
+    expect(client.getQueryState(LIST)?.isInvalidated).toBe(false);
     // No page has read the record: nothing to keep up to date.
     expect(client.getQueryData(DETAIL)).toBeUndefined();
+  });
+
+  it("starts again the list reads it cut short", async () => {
+    const read = vi.fn(() => new Promise<ClientRow[]>(() => {}));
+    void client.fetchQuery({ queryKey: LIST, queryFn: read, staleTime: 0 }).catch(() => {});
+    await moveProspect(client, card(), to.met);
+    expect(client.getQueryState(LIST)?.isInvalidated).toBe(true);
   });
 
   it("puts the answer in the cached record", async () => {
