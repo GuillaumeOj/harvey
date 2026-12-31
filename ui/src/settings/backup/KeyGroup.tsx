@@ -29,7 +29,8 @@ type KeyDialogId = "show" | "enter" | "replace";
 export interface KeyActions {
   state: KeyState;
   dialog: KeyDialogId | null;
-  open: (dialog: KeyDialogId) => void;
+  /** `from`: the button that gets the focus back (WebKit does not focus a clicked button). */
+  open: (dialog: KeyDialogId, from?: HTMLElement) => void;
   /** Closes this dialog, if it is still the one on screen. */
   close: (dialog: KeyDialogId) => void;
   /** Under the text of the group: what the last command did, or why it failed. */
@@ -83,9 +84,8 @@ export function useKeyActions(status: BackupStatus): KeyActions {
   return {
     state: keyStateOf(status, keyMark),
     dialog,
-    open: (next) => {
-      // WebKit does not focus a clicked button.
-      opener.current = currentFocus();
+    open: (next, from) => {
+      opener.current = from ?? currentFocus();
       setMessage(null);
       setDialog(next);
     },

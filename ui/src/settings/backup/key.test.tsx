@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as recoverySheet from "@/components/backup/RecoverySheet";
@@ -317,6 +317,19 @@ describe("the key flow", () => {
       name: "Afficher la clé…",
     });
     await user.click(opener);
+    await screen.findByRole("dialog");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
+  it("gives the focus back to the status card button that a click did not focus, as in WebKit", async () => {
+    mockSettingsBackup(UNCONFIRMED);
+    const { user } = await openBackupSection();
+    const opener = within(screen.getByRole("group", { name: "État" })).getByRole("button", {
+      name: "Afficher la clé…",
+    });
+    // Unlike `user.click`, this one leaves the focus where it was.
+    fireEvent.click(opener);
     await screen.findByRole("dialog");
     await user.keyboard("{Escape}");
     await waitFor(() => expect(opener).toHaveFocus());

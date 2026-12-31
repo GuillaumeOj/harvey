@@ -24,7 +24,12 @@ function StatusGroups({ status, readAt }: { status: BackupStatus; readAt: number
   const keys = useKeyActions(status);
   return (
     <>
-      <StatusGroup status={status} readAt={readAt} keyState={keys.state} onShowKey={() => keys.open("show")} />
+      <StatusGroup
+        status={status}
+        readAt={readAt}
+        keyState={keys.state}
+        onShowKey={(opener) => keys.open("show", opener)}
+      />
       <SettingGroup title={t("settings.backup.folder.title")} card={false} className="wrap-anywhere">
         <FolderPicker
           status={status}

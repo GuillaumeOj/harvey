@@ -50,7 +50,7 @@ export function StatusGroup({
   status: BackupStatus;
   readAt: number;
   keyState: KeyState;
-  onShowKey: () => void;
+  onShowKey: (opener: HTMLElement) => void;
 }) {
   const { run, runError, start, cardRef, restoreRef, openRestore } = useBackup();
   const maintenance = useMaintenanceContext();
@@ -86,7 +86,7 @@ export function StatusGroup({
       variant="outline"
       className={cn(tinted ? ON_TINT_SECONDARY_BUTTON : SECONDARY_BUTTON, ROW_BUTTON)}
       disabled={maintenance.active}
-      onClick={onShowKey}
+      onClick={(event) => onShowKey(event.currentTarget)}
     >
       {t("backup.key.show")}
     </Button>
