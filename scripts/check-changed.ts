@@ -3,7 +3,7 @@
 // Contract: .orchestrator/features/run-targeted-tests-locally/{spec,api-contract}.md
 // No network, no third-party dependency. CI runs the full suites.
 
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import { changedFiles, detectBase, isInHead, UsageError } from "./check-changed/git.ts";
 import { selectLint } from "./check-changed/lint.ts";
@@ -47,10 +47,10 @@ function fromArguments(root: string, cwd: string, files: string[]): ChangedFile[
     return path;
   });
   return [...new Set(paths)].sort().map((path) => {
-    const onDisk = existsSync(resolve(root, path));
-    if (onDisk && statSync(resolve(root, path)).isDirectory()) throw new UsageError(`not a file: ${path}`);
-    if (!onDisk && !isInHead(root, path)) throw new UsageError(`no such file: ${path}`);
-    return { path, status: onDisk ? "modified" : "deleted" };
+    const stat = statSync(resolve(root, path), { throwIfNoEntry: false });
+    if (stat?.isDirectory()) throw new UsageError(`not a file: ${path}`);
+    if (!stat && !isInHead(root, path)) throw new UsageError(`no such file: ${path}`);
+    return { path, status: stat ? "modified" : "deleted" };
   });
 }
 
@@ -98,7 +98,7 @@ export function main(args: string[], root: string, cwd: string, log: Log, logErr
  * Where the command was typed: `bun run` starts a script at the root and keeps the first folder in the environment. A
  * script started from another folder did not come from there: that environment is an outer `bun run`'s.
  */
-export function callerDir(root: string, cwd: string, env: Record<string, string | undefined>): string {
+function callerDir(root: string, cwd: string, env: Record<string, string | undefined>): string {
   const ours =
     cwd === root && env.npm_lifecycle_event === "check" && env.npm_package_json === resolve(root, "package.json");
   return (ours && env.npm_config_local_prefix) || cwd;

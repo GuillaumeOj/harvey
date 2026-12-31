@@ -15,11 +15,14 @@ const MIGRATION = /^crates\/harvey-db\/migrations\/\d+_(\w+)\.sql$/;
 /** Files that change how every crate builds: too wide for a local run. */
 const BUILD_FILES = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml"];
 
+const MOD = String.raw`(?:pub(?:\([^)]*\))? )?mod `;
+/** `#[path = "restore_tests.rs"] mod tests;`: the module has another name than its file. */
+const PATH_MOD = new RegExp(String.raw`#\[path = "([^"]+)"\]\s*${MOD}(\w+);`, "g");
 const HAS_TEST = /#\[(?:\w+::)*test\b|\bproptest!/;
 /** Real macOS code. Every command here turns `fake-platform` on, which leaves it out: only CI's macOS job builds it. */
 const MACOS_ONLY = String.raw`#\[cfg\(all\(target_os = "macos", not\(feature = "fake-platform"\)\)\)\]`;
-const MACOS_ONLY_FILE = new RegExp(String.raw`${MACOS_ONLY}\s*(?:pub(?:\([^)]*\))? )?mod (\w+);`, "g");
-const MACOS_ONLY_BLOCK = new RegExp(String.raw`${MACOS_ONLY}\s*(?:pub(?:\([^)]*\))? )?mod \w+ \{[\s\S]*?\n\}`, "g");
+const MACOS_ONLY_FILE = new RegExp(String.raw`${MACOS_ONLY}\s*${MOD}(\w+);`, "g");
+const MACOS_ONLY_BLOCK = new RegExp(String.raw`${MACOS_ONLY}\s*${MOD}\w+ \{[\s\S]*?\n\}`, "g");
 const DEPENDENCY_TABLES = ["dependencies", "dev-dependencies", "build-dependencies"];
 
 /** An integration test target or a binary. */
@@ -58,9 +61,14 @@ interface Plan {
 
 type Table = Record<string, unknown>;
 type Read = (path: string) => string;
+/** A crate and one of its files. */
+type Reader = [Crate, string];
+type Readers = Map<string, Set<Reader>>;
 
 const byName = (a: { name: string }, b: { name: string }) => (a.name < b.name ? -1 : 1);
 const table = (value: unknown) => (value ?? {}) as Table;
+/** `parent` is undefined for a module of the crate root. */
+const childModule = (parent: string | undefined, name: string) => (parent ? `${parent}::${name}` : name);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The crates on disk
@@ -76,11 +84,12 @@ function rustFiles(root: string, dir: string): string[] {
 }
 
 /** The targets cargo finds by itself under `dir` (`<name>.rs`, `<name>/main.rs`), merged with the declared ones. */
-function targets(crateDir: string, dir: string, files: string[], declared: unknown): Target[] {
+function targets(root: string, crateDir: string, dir: string, declared: unknown): Target[] {
+  const folder = join(crateDir, dir);
   const found = new Map<string, Target>();
-  for (const path of files) {
-    const name = /^([^/]+)(?:\.rs|\/main\.rs)$/.exec(path.slice(join(crateDir, dir).length + 1))?.[1];
-    if (name && path.startsWith(`${join(crateDir, dir)}/`)) found.set(name, { name, path, features: [] });
+  for (const path of rustFiles(root, folder)) {
+    const name = /^([^/]+)(?:\.rs|\/main\.rs)$/.exec(path.slice(folder.length + 1))?.[1];
+    if (name) found.set(name, { name, path, features: [] });
   }
   for (const entry of (declared ?? []) as Table[]) {
     const name = String(entry.name);
@@ -98,12 +107,10 @@ function modulePaths(crateDir: string, files: string[], roots: Set<string>, read
     if (parts.at(-1) === "mod") parts.pop();
     modules.set(path, parts.join("::"));
   }
-  // `#[path = "restore_tests.rs"] mod tests;`: the module has another name than its file.
   for (const path of files) {
-    for (const [, file, name] of read(path).matchAll(/#\[path = "([^"]+)"\]\s*(?:pub(?:\([^)]*\))? )?mod (\w+);/g)) {
+    for (const [, file, name] of read(path).matchAll(PATH_MOD)) {
       const target = join(dirname(path), file as string);
-      const parent = modules.get(path);
-      if (modules.has(target)) modules.set(target, parent ? `${parent}::${name}` : (name as string));
+      if (modules.has(target)) modules.set(target, childModule(modules.get(path), name as string));
     }
   }
   return modules;
@@ -113,8 +120,9 @@ function modulePaths(crateDir: string, files: string[], roots: Set<string>, read
 function macosOnlyFiles(sources: string[], modules: Map<string, string>, read: Read): Set<string> {
   const gated: string[] = [];
   for (const path of sources) {
-    const parent = modules.get(path);
-    for (const [, name] of read(path).matchAll(MACOS_ONLY_FILE)) gated.push(parent ? `${parent}::${name}` : `${name}`);
+    for (const [, name] of read(path).matchAll(MACOS_ONLY_FILE)) {
+      gated.push(childModule(modules.get(path), name as string));
+    }
   }
   const files = [...modules].filter(([, module]) => gated.some((name) => `${module}::`.startsWith(`${name}::`)));
   return new Set(files.map(([path]) => path));
@@ -127,7 +135,7 @@ function loadCrate(root: string, dir: string, read: Read): Crate {
   const libPath = join(dir, String(table(manifest.lib).path ?? "src/lib.rs"));
   const mainPath = join(dir, "src/main.rs");
 
-  const bins = targets(dir, "src/bin", sources, manifest.bin);
+  const bins = targets(root, dir, "src/bin", manifest.bin);
   if (sources.includes(mainPath) && !bins.some((bin) => bin.path === mainPath)) {
     bins.push({ name, path: mainPath, features: [] });
   }
@@ -140,7 +148,7 @@ function loadCrate(root: string, dir: string, read: Read): Crate {
     name,
     dir,
     lib: sources.includes(libPath) ? String(table(manifest.lib).name ?? name.replaceAll("-", "_")) : undefined,
-    tests: targets(dir, "tests", rustFiles(root, join(dir, "tests")), manifest.test),
+    tests: targets(root, dir, "tests", manifest.test),
     bins: bins.sort(byName),
     modules,
     macosOnly: macosOnlyFiles(sources, modules, read),
@@ -174,6 +182,14 @@ function namedAfter(name: string, tests: Target[]): Target[] {
   );
 }
 
+/** The schema tests of the entity `migration` starts with: `clients_schema` for `client_triggers`. */
+function schemaTests(migration: string, tests: Target[]): Target[] {
+  return tests.filter(({ name }) => {
+    const entity = /^(\w+)_schema$/.exec(name)?.[1];
+    return entity !== undefined && numberForms(entity).some((form) => `${migration}_`.startsWith(`${form}_`));
+  });
+}
+
 /** The first segment of each path of `lib` in `source`: `a` and `b` for `lib::a::X` and `use lib::{a::X, b}`. */
 function topLevelNames(source: string, lib: string): Set<string> {
   const names = new Set<string>();
@@ -205,10 +221,8 @@ function hasUnitTest(crate: Crate, path: string, read: Read): boolean {
   return !crate.macosOnly.has(path) && HAS_TEST.test(read(path).replaceAll(MACOS_ONLY_BLOCK, ""));
 }
 
-/** Unit tests of the module `path`: its own (or its children's), else the `tests` file of the nearest parent. */
-function unitFilter(crate: Crate, path: string, read: Read): string | undefined {
-  const module = crate.modules.get(path);
-  if (module === undefined) return undefined;
+/** Unit tests of the module `module`: its own (or its children's), else the `tests` file of the nearest parent. */
+function unitFilter(crate: Crate, module: string, read: Read): string | undefined {
   const files = [...crate.modules];
   const hasTests = (name: string) =>
     files.some(([file, other]) => (other === name || other.startsWith(`${name}::`)) && hasUnitTest(crate, file, read));
@@ -252,7 +266,7 @@ function owningTests(crate: Crate, path: string, read: Read): Target[] {
   const helper = (path.slice(`${crate.dir}/tests/`.length).split("/")[0] as string).replace(/\.rs$/, "");
   // tests/bin/ holds the writer process of the concurrency harness.
   const owner = helper === "bin" ? "concurrency" : helper;
-  const declares = new RegExp(`^\\s*(?:pub(?:\\([^)]*\\))? )?mod ${owner};`, "m");
+  const declares = new RegExp(String.raw`^\s*${MOD}${owner};`, "m");
   return crate.tests.filter((test) => test.name === owner || declares.test(read(test.path)));
 }
 
@@ -260,12 +274,12 @@ function owningTests(crate: Crate, path: string, read: Read): Target[] {
  * Path (file or folder) -> the Rust files that name it in a string, resolved from the crate, the file and the root:
  * `include_str!("../tauri.conf.json")`, `join("tests/fixtures/richtext")`, `read("docs/adr/…/sample.json")`.
  */
-function dataReaders(root: string, crates: Crate[], read: Read): Map<string, Set<[Crate, string]>> {
-  const readers = new Map<string, Set<[Crate, string]>>();
+function dataReaders(root: string, crates: Crate[], read: Read): Readers {
+  const readers: Readers = new Map();
   for (const crate of crates) {
-    const parents = [".", "/", "crates", crate.dir, `${crate.dir}/src`, `${crate.dir}/tests`];
+    const parents = [".", "crates", crate.dir, `${crate.dir}/src`, `${crate.dir}/tests`];
     for (const file of [...crate.modules.keys(), ...rustFiles(root, `${crate.dir}/tests`)]) {
-      const reader: [Crate, string] = [crate, file];
+      const reader: Reader = [crate, file];
       for (const [, literal] of read(file).matchAll(/"([\w./-]+)"/g)) {
         const name = (literal as string).replace(/^\/+/, "");
         const paths = [join(crate.dir, name), join(dirname(file), name)];
@@ -281,8 +295,8 @@ function dataReaders(root: string, crates: Crate[], read: Read): Map<string, Set
 }
 
 /** The readers of `path` or of a folder above it. */
-function readersOf(readers: Map<string, Set<[Crate, string]>>, path: string): [Crate, string][] {
-  const found: [Crate, string][] = [];
+function readersOf(readers: Readers, path: string): Reader[] {
+  const found: Reader[] = [];
   for (let at = path; at !== "."; at = dirname(at)) found.push(...(readers.get(at) ?? []));
   return found;
 }
@@ -348,9 +362,9 @@ function bindingsStep(app: Crate): Step {
 /** The crates that depend on one of `changed`, directly or not. */
 function dependents(crates: Crate[], changed: Set<string>): string[] {
   const reached = new Set(changed);
-  for (let size = -1; size !== reached.size; ) {
-    size = reached.size;
-    for (const { name, dependencies } of crates) if (!reached.isDisjointFrom(dependencies)) reached.add(name);
+  // The loop also visits the names added on the way.
+  for (const dependency of reached) {
+    for (const { name, dependencies } of crates) if (dependencies.has(dependency)) reached.add(name);
   }
   return [...reached].filter((name) => !changed.has(name));
 }
@@ -375,11 +389,20 @@ export function selectRust(root: string, changed: ChangedFile[]): Selection {
   /** Crates whose dependents may break. */
   const touched = new Set<string>();
   let bindings = false;
-  let readers: ReturnType<typeof dataReaders> | undefined;
+  let readers: Readers | undefined;
 
-  const addTests = (crateName: string, wanted: (name: string) => boolean) => {
-    const plan = plans.get(crateName);
-    for (const test of plan?.crate.tests ?? []) if (wanted(test.name)) plan?.tests.add(test);
+  /** False if there is nothing to add. */
+  const addTests = (crate: Crate, tests: Target[]): boolean => {
+    for (const test of tests) planOf(crate).tests.add(test);
+    return tests.length > 0;
+  };
+  const addNamed = (crateName: string, ...wanted: string[]) => {
+    const crate = plans.get(crateName)?.crate;
+    if (crate)
+      addTests(
+        crate,
+        crate.tests.filter(({ name }) => wanted.includes(name)),
+      );
   };
   const noTest = (path: string) => leftToCi.add(`${path}: no test found`);
 
@@ -389,41 +412,35 @@ export function selectRust(root: string, changed: ChangedFile[]): Selection {
     const bin = crate.bins.find((target) => target.path === path);
     if (bin) {
       const runners = crate.tests.filter((test) => read(test.path).includes(`"CARGO_BIN_EXE_${bin.name}"`));
-      for (const test of runners) plan.tests.add(test);
       const own = HAS_TEST.test(read(path));
       if (own) plan.bins.add(bin);
-      return own || runners.length > 0;
+      return addTests(crate, runners) || own;
     }
-    // Listed as left to CI by addRustFile.
-    if (crate.macosOnly.has(path)) return true;
     const module = crate.modules.get(path);
     if (module === undefined) return false;
-    const unit = unitFilter(crate, path, read);
+    const unit = unitFilter(crate, module, read);
     if (unit) plan.units.add(unit);
-    const integration = integrationTests(crate, module, read);
-    for (const test of integration) plan.tests.add(test);
-    return unit !== undefined || integration.length > 0;
+    return addTests(crate, integrationTests(crate, module, read)) || unit !== undefined;
   };
 
   const addRustFile = (crate: Crate, { path, status }: ChangedFile) => {
     planOf(crate).clippy = true;
+    if (path.startsWith(`${crate.dir}/tests/`)) {
+      if (!addTests(crate, owningTests(crate, path, read)) && status !== "deleted") noTest(path);
+      return;
+    }
     const inSrc = path.startsWith(`${crate.dir}/src/`);
-    const inTests = path.startsWith(`${crate.dir}/tests/`);
     if (inSrc || path === `${crate.dir}/build.rs`) touched.add(crate.name);
-    if (inSrc && crate.name === APP) addTests(APP, (name) => name === "window_guard");
-    if (inSrc && (path.startsWith(`crates/${APP}/src/commands/`) || /specta/.test(read(path)))) bindings = true;
-
-    if (inSrc && (crate.macosOnly.has(path) || new RegExp(MACOS_ONLY).test(read(path)))) {
-      leftToCi.add(`${path}: its macOS-only code (not built with fake-platform)`);
+    if (inSrc) {
+      if (crate.name === APP) addNamed(APP, "window_guard");
+      if (path.startsWith(`crates/${APP}/src/commands/`) || /specta/.test(read(path))) bindings = true;
+      const macosOnly = crate.macosOnly.has(path);
+      if (macosOnly || new RegExp(MACOS_ONLY).test(read(path))) {
+        leftToCi.add(`${path}: its macOS-only code (not built with fake-platform)`);
+      }
+      if (macosOnly) return;
     }
-
-    if (inTests) {
-      const owners = owningTests(crate, path, read);
-      for (const test of owners) planOf(crate).tests.add(test);
-      if (owners.length === 0 && status !== "deleted") noTest(path);
-    } else if (status !== "deleted" && !(inSrc && addSource(crate, path))) {
-      noTest(path);
-    }
+    if (status !== "deleted" && !(inSrc && addSource(crate, path))) noTest(path);
   };
 
   /** A file that is not Rust: the tests that read it. */
@@ -431,23 +448,16 @@ export function selectRust(root: string, changed: ChangedFile[]): Selection {
     readers ??= dataReaders(root, crates, read);
     let found = false;
     for (const [owner, file] of readersOf(readers, path)) {
-      const plan = planOf(owner);
       if (file.startsWith(`${owner.dir}/tests/`)) {
-        for (const test of owningTests(owner, file, read)) {
-          plan.tests.add(test);
-          found = true;
-        }
+        if (addTests(owner, owningTests(owner, file, read))) found = true;
       } else if (hasUnitTest(owner, file, read)) {
-        plan.units.add(owner.modules.get(file) as string);
+        planOf(owner).units.add(owner.modules.get(file) as string);
         found = true;
       }
     }
     // Test data next to its harness, e.g. tests/concurrency/migrations/.
     if (!found && crate && path.startsWith(`${crate.dir}/tests/`)) {
-      for (const test of owningTests(crate, path, read)) {
-        planOf(crate).tests.add(test);
-        found = true;
-      }
+      found = addTests(crate, owningTests(crate, path, read));
     }
     // Docs, and the permission files tauri-build generates, need no test.
     if (!found && crate && !path.endsWith(".md") && !path.includes("/autogenerated/")) noTest(path);
@@ -460,20 +470,17 @@ export function selectRust(root: string, changed: ChangedFile[]): Selection {
 
     if (BUILD_FILES.includes(path)) leftToCi.add(`${path}: its effect on every crate`);
     if (path === "Cargo.toml" || (crate && path === `${crate.dir}/Cargo.toml`)) {
-      addTests(CORE, (name) => name === "dependency_guard");
-      addTests(DB, (name) => name === "migrate_gate");
+      addNamed(CORE, "dependency_guard");
+      addNamed(DB, "migrate_gate");
       if (crate) {
         planOf(crate).clippy = true;
         touched.add(crate.name);
       }
     } else if (migration) {
-      addTests(DB, (name) => name === "checksums" || name === "migrate");
-      const schema = (name: string) => /^(\w+)_schema$/.exec(name)?.[1];
-      addTests(DB, (name) => {
-        const table = schema(name);
-        return table !== undefined && numberForms(table).some((form) => `${migration}_`.startsWith(`${form}_`));
-      });
-      addTests(CORE, (name) => name === "schema_registries");
+      addNamed(DB, "checksums", "migrate");
+      // A migration is a file of harvey-db.
+      if (crate) addTests(crate, schemaTests(migration, crate.tests));
+      addNamed(CORE, "schema_registries");
       touched.add(DB);
     } else if (path.endsWith(".rs")) {
       if (crate) addRustFile(crate, file);
