@@ -26,13 +26,13 @@ spaces. Keys are flat in `fr.json`. `backup.*` = strings that both windows use; 
 | D11 | Leaving the key flow | Allowed, no question asked | Nothing is lost: the same key shows again until it is confirmed. |
 | D12 | Copy button for the key | None; the text can be selected | macOS shares the clipboard with other devices, so copying is possible but not encouraged. |
 | D13 | « Continuer » without a folder or a tick | It stays active and says what is missing | A disabled button explains nothing. |
-| D14 | Banner during « Sauvegarder maintenant » | It stays until the attempt ends | Rust clears `stale` while an attempt runs: without this the banner would vanish, then come back. |
+| D14 | Warnings while a backup runs, asked for or scheduled | Strip, headline and chip keep what they said until the attempt ends (§2.3) | Rust clears `stale` while an attempt runs: without this the warning would vanish, then come back, and the card would say that all is well. |
 | D15 | « Chiffré » in the chip | In its label: « Sauvegarde chiffrée » | Always there, and the value stays short. |
 | D16 | Confirm step | A screen of its own | The preview can be long; the consequence must never sit under a list. |
 | D17 | « Annuler » in the wizard | Closes it, at every step where it exists. « Choisir une autre sauvegarde » goes back to the list | One meaning per button. |
 | D18 | Invoices that will disappear | Listed in the preview **and** on the done screen | The user re-enters them after the restore, when the preview is gone. |
 | D19 | Interval above 48 h | Allowed, with a note under the field that announces the alert | The range is approved and the 48 h alert stays (FR-139): an alert the user was told about is not a false alarm. |
-| D20 | Maintenance that never ends after a successful restore | After 10 s, both windows say to quit and reopen Harvey | Letting go of the lock normally takes an instant; 10 s rules out a slow Mac without leaving the user stuck. |
+| D20 | Maintenance that cannot be ended (`restart_required`) | Both windows say at once to quit and reopen Harvey | Rust knows it immediately, and only a restart helps. |
 
 New patterns, because nothing in the kit does it:
 
@@ -99,6 +99,9 @@ Facts: « Dernière sauvegarde » (`last_success_at`, else « Aucune pour le mom
   no folder and in a stuck write. When it is absent, « Restaurer… » stays on the left.
 - **In progress**: after 400 ms, `loader-circle` and « Sauvegarde en cours… » (`legende`) show left of the button, which gets
   `aria-disabled` and keeps the focus. Same thing for a backup that the schedule started.
+- **`stale` is held** (D14): Rust never answers `stale` while an attempt runs. When a status with `in_progress` replaces one
+  that said `stale`, the headline, the strip (§6) and the chip (§7.1) keep the `stale` variant, with its count and cause,
+  until a status without `in_progress` is read. Another `alert` replaces it at once.
 - **End of a backup the user started**: « Sauvegarde terminée » with a check for 4 s in the same place. A failure changes the
   headline; the card scrolls into view (`block: "nearest"`).
 - `Conflict { backup.in_progress }`: treated as « in progress », no message.
@@ -173,6 +176,9 @@ way to one #42 read error with « Réessayer »; the other groups still work.
 | `settings.backup.list.unreachable` | La liste ne peut pas s’afficher : le dossier de sauvegarde est inaccessible. |
 | `settings.error.retry` *(existing)* | Réessayer |
 
+After « du » (`settings.backup.restore.open_label`, `preview.title`, `done.body`, §8.6), `{when}` is always the
+`backup.when.date` form, « 31/12/2026 à 08:12 »: « du aujourd’hui à 08:12 » is not French. The list rows use it too.
+
 Sizes: « 12,4 Mo », decimal units, one digit, U+00A0 before the unit. `front` adds the formatter to `lib/format.ts`.
 
 ## 3. Folder, schedule, retention
@@ -202,7 +208,9 @@ hint. Under the row, when they apply:
 - after a change, until the section is left: « Les sauvegardes précédentes sont restées dans l’ancien dossier. »
 
 Behaviour: while the panel is open the buttons are `aria-disabled`, with no spinner. Cancel is silent. After a choice the
-first backup starts by itself (`backup_now`) and shows in the status card. Focus returns to the button that opened the
+first backup starts by itself (`backup_now`) and shows in the status card. If it answers `Conflict { backup.in_progress }`,
+the running attempt still writes to the previous folder: call `backup_now` again at the next `backup_finished`, and count only
+that second attempt as the first backup of the new folder (§2.3, §5.3). Focus returns to the button that opened the
 panel, or to « Changer… » once the cards are gone. An error (§9.2) shows under the cards or the row, `role="alert"`; the
 previous folder stays. VoiceOver after a choice: « Dossier de sauvegarde : {name}, {kind} ».
 
@@ -277,7 +285,10 @@ The unit agrees with the number (« 1 heure », « 4 heures »); « mois » does
 | Not available: last failure `key_unavailable`, or `permission_denied { backup_key }` from a key command | `triangle-alert` « Clé introuvable ou inaccessible » / Harvey ne peut plus chiffrer vos sauvegardes. Saisissez votre clé de secours. Si vous ne l’avez plus, créez une nouvelle clé. | « Saisir ma clé… » (primary), « Créer une nouvelle clé… » (secondary) |
 | Refused, after « Créer une nouvelle clé… » answered `permission_denied` | same title / Le Trousseau de macOS refuse l’accès à Harvey. Déverrouillez votre session, rouvrez Harvey et acceptez la demande d’accès. | « Réessayer » (runs the same creation again) |
 
-The third state cannot tell « missing » from « refused »: only `backup_key_replace` does, hence the fourth.
+The third state cannot tell « missing » from « refused »: only `backup_key_replace` does, hence the fourth. Both win over
+« Not confirmed ». They end as soon as an import or a creation succeeds, or answers `backup.key_present`, without waiting for
+the next attempt: until then `last_attempt` still says `key_unavailable`. That is why each of the three starts a backup
+(`backup_now`) when a folder is set.
 
 **« Saisir ma clé… »**: a dialog with the field of §8.4. `active: true` → it closes, « Clé de secours enregistrée. » is
 announced, and a backup starts. `active: false` → the same, with « Cette clé servira à lire vos anciennes sauvegardes. »
@@ -285,8 +296,8 @@ under the row.
 
 **« Créer une nouvelle clé… »**: `ConfirmDialog`, destructive, focus on « Annuler ». Title « Créer une nouvelle clé ? », text
 « Vos sauvegardes existantes ne pourront être lues qu’avec votre ancienne clé de secours. Si vous l’avez encore, saisissez-la
-plutôt. », button « Créer une nouvelle clé ». Then the flow of §4.2 opens with the new key. `Conflict { backup.key_present }`
-closes the dialog and shows its message in the group.
+plutôt. », button « Créer une nouvelle clé ». Then a backup starts and the flow of §4.2 opens with the new key.
+`Conflict { backup.key_present }` closes the dialog, shows its message in the group and starts a backup.
 
 ### 4.2 The flow
 
@@ -323,6 +334,7 @@ Frames use an obviously fake key (`XXXX` groups), never a real one.
 | « Confirmer », ticked | `confirm_saved`; the dialog closes, focus goes to « Enregistrer dans un fichier… » of the group, « Clé de secours confirmée. » is announced |
 | « Plus tard », `Échap`, scrim | Closes; the key leaves the DOM; the state stays « non confirmée » |
 | Coming back | Same key, checkbox cleared |
+| The key changes meanwhile (imported or replaced in the other window) | On `backup_changed`, the flow asks for the key again. Same text: nothing moves. Another key: it takes the place of the old one, checkbox cleared, « saved » line gone. `recovery_key_already_saved`: the dialog closes; in onboarding, the block gives way to « Clé de secours confirmée. » and « Continuer » sends `complete` |
 
 Errors show under the buttons (§9.3), `role="alert"`; focus stays on the button used. If the key cannot be read, the error
 takes the place of the block, print, file and checkbox are absent, and the dialog keeps « Fermer ».
@@ -415,8 +427,9 @@ do what the buttons do. `↩` is inert (#46 D10).
 
 One line at the end of the body on both screens, `role="status"`: « Première sauvegarde en cours… » (after 400 ms), then
 `check` « Première sauvegarde enregistrée. ». On failure, an attention `Notice`: « La première sauvegarde a échoué », the
-sentences of §9.1, and « Réessayer ». It never blocks « Continuer ». If the failure is about the folder, screen 1 is one
-« Retour » away.
+sentences of §9.1, and « Réessayer ». For `key_unavailable`, `integrity_failed` and `too_large`, the cause only: their action
+names parts of Réglages that are not on this screen. It never blocks « Continuer ». If the failure is about the folder,
+screen 1 is one « Retour » away.
 
 ### 5.4 Around the step
 
@@ -425,7 +438,11 @@ sentences of §9.1, and « Réessayer ». It never blocks « Continuer ». If th
 - **New-steps prompt**: icon `hard-drive`; the last button of the second screen is « Terminer ».
 - **Reminder**: it now shows only when a folder is set and the key is not confirmed, so its current text (« Choisir un dossier
   de sauvegarde ») would be wrong. It changes, see below.
-- **Restore started from here**: the screen of §8.9 covers the onboarding too.
+- **Fresh state**: the folder and the key are not in the database, so no `entity_changed` announces them. `backup_changed`
+  also refreshes `onboarding_state`, or the reminder would stay after the key is confirmed in Réglages.
+- **Restore started from here**: the screen of §8.9 covers the onboarding too. After a success, the onboarding closes, what was
+  typed in it is dropped, and the restored `onboarding_state` decides again what opens: the dashboard, the new-steps prompt,
+  or the first run.
 
 | Key | French |
 | --- | --- |
@@ -454,7 +471,8 @@ on the right. No close button.
 - « Sauvegarder maintenant » is secondary, « Ouvrir les réglages » is a ghost button. Alone, the latter is secondary.
 - **In progress** (D14): the title stays, the button is replaced by `loader-circle` « Sauvegarde en cours… ». Success: the
   strip turns to the success look for 4 s with « Sauvegarde terminée », then leaves (the #42 maintenance pattern). Failure:
-  the strip comes back with the cause; no toast.
+  the strip comes back with the cause; no toast. A scheduled backup changes nothing in the strip until it ends; after a
+  success, the strip just leaves.
 - **Focus**: when the button is replaced, focus moves to « Ouvrir les réglages »; when the strip leaves while it holds the
   focus, to the page's `h1`. Tab order: toolbar, strip, page.
 - **VoiceOver**: `role="region"` named « Alerte de sauvegarde ». A hidden polite live region says title and body when the
@@ -494,8 +512,12 @@ The #45 chip, a button that opens Réglages › Sauvegarde. First match wins:
 | no success yet | neutral, `clock` | Sauvegarde chiffrée · première à venir |
 | healthy | ok, `check` | Sauvegarde chiffrée · {when} |
 
+`{count}` is that of §2.2, from the shared status query: the dashboard section has no date for a skipped backup, so its
+`last_success_at` alone would give another number than the strip.
+
 « Aucun dossier » is the one state without « chiffrée »: there is no backup to describe. Loading and error are those of #45.
-A change is not announced; the strip already speaks.
+A change is not announced; the strip already speaks. `backup_changed` and `backup_finished` refresh the dashboard section too,
+not only the shared status: nothing else announces a confirmed key or a finished attempt.
 
 | Key | French |
 | --- | --- |
@@ -622,19 +644,25 @@ fenêtre principale sera perdu. » Buttons: « Retour » (ghost, left, to the pr
 
 ### 8.7 Restoring and done
 
-**Restoring**: title « Restauration en cours… », indeterminate bar, « Ne quittez pas Harvey. Vous pouvez fermer la fenêtre des
-réglages. » No button; `Échap` does nothing, `⌘W` closes the window. The title is announced once.
+**Restoring**: title « Restauration en cours… », indeterminate bar, « Ne quittez pas Harvey. » and, only once
+`maintenance_changed { active: true }` has come, « Vous pouvez fermer la fenêtre des réglages. »: before that, the commit can
+still be refused (`backup.in_progress` takes 10 s), and only the wizard says so (§11, note 7). No button; `Échap` does nothing,
+`⌘W` closes the window. The title is announced once.
 
 **Done**: `circle-check`, title « Restauration terminée », « Vos données sont celles du {when}. Celles d’avant sont conservées
 dans une copie de sécurité sur ce Mac. » Then the invoice list again if there was one, under « Factures à saisir à nouveau »,
 then the slot of #108 (nothing at all when empty, not even a gap). One primary button, « Fermer ». Focus after it: the
 « Restaurer… » button of the status card.
 
-**Restart needed** (very rare): the commit answered OK, but the maintenance is still on 10 s later. « Restoring » stays until
-then, and the done screen shows only once the maintenance has ended. After 10 s: `triangle-alert`, title « Rouvrez Harvey pour
-terminer », « Vos données ont bien été restaurées, mais Harvey doit redémarrer. Quittez Harvey avec ⌘Q, puis ouvrez-le à
-nouveau. » Then the invoice list if there was one: it will not show again. No button but « Fermer »; focus on the title, read
-as an alert. If the maintenance ends after all, the normal done screen takes its place.
+**Restart needed** (very rare): shown as soon as `restart_required` is true, after a restore that succeeded or failed.
+`triangle-alert`, title « Rouvrez Harvey pour terminer », then the sentence that fits the answer of the commit:
+
+- succeeded: « Vos données ont bien été restaurées, mais Harvey doit redémarrer. Quittez Harvey avec ⌘Q, puis ouvrez-le à
+  nouveau. », and the invoice list if there was one: it will not show again;
+- failed: « La restauration a échoué et vos données n’ont pas changé, mais Harvey doit redémarrer. Quittez Harvey avec ⌘Q, puis
+  ouvrez-le à nouveau. » It replaces the error screen of §8.8: trying again cannot work before a restart.
+
+No button but « Fermer »; focus on the title, read as an alert.
 
 ### 8.8 Errors
 
@@ -656,10 +684,13 @@ the focus on its title and is read as an alert.
 | `maintenance` | Harvey est en maintenance | Réessayez dans un instant. | Réessayer |
 | `storage`, prepare | La préparation a échoué | Vérifiez l’espace libre de ce Mac et votre connexion à iCloud, puis réessayez. | Réessayer |
 | `storage`, commit | La restauration a échoué | Vos données n’ont pas changé. Vérifiez l’espace libre de ce Mac, puis réessayez. | Réessayer |
-| `internal`, others | Une erreur est survenue | Vos données n’ont pas changé. Réessayez dans un instant. | Réessayer |
+| `internal`, `storage` from import, others | Une erreur est survenue | Vos données n’ont pas changé. Réessayez dans un instant. | Réessayer |
 
-« Réessayer » repeats the call that failed: prepare with the same source, or commit with the same `prepared_id`. The panel
-errors of « Choisir un fichier… » show under the list instead, and the step stays.
+« Réessayer » repeats the call that failed: prepare with the same source, or commit with the same `prepared_id`. After a
+failed import it goes back to the key step with an empty field, since the key was dropped (§8.4); `storage` and `internal`
+then show « Une erreur est survenue ». « Fermer » and `Échap` call `backup_restore_cancel` like « Annuler »: a failed commit
+keeps the prepared copy, which is not encrypted, for up to 30 minutes. « Choisir une autre sauvegarde » calls it too, here and
+in the preview. The panel errors of « Choisir un fichier… » show under the list instead, and the step stays.
 
 ### 8.9 Main window: « Restauration en cours… »
 
@@ -668,15 +699,16 @@ données par celles de la sauvegarde. Ne quittez pas l’application. » It cove
 become inert; open dialogs close. It shows at once and stays 600 ms at least.
 
 - Focus on the `h1`, read once. App shortcuts are swallowed, except `⌘,`, `⌘W` and `⌘Q`.
-- Success: dashboard, focus on its `h1`, then the toast. Failure: the same page comes back untouched, focus where it was, or
-  on the `h1`; the wizard tells the error. If the settings window was closed, an error toast says « La restauration a
-  échoué. Vos données n’ont pas changé. » The main window knows it from the end of the maintenance without
-  `backup_restored`.
-- **Restart needed**, 10 s after the commit ended with the maintenance still on: `triangle-alert` in place of the spinner, `h1`
-  « Rouvrez Harvey pour terminer », « Vos données ont bien été restaurées, mais Harvey doit redémarrer. Quittez-le, puis
-  ouvrez-le à nouveau. », and the button « Quitter » (`startup.quit`, existing). Focus on the `h1`, `role="alert"`. If the
-  maintenance ends after all, the restore finishes as a success. The delay runs from the end of the commit, never from the
-  start of the maintenance: a long restore is not a stuck one (§11, note 7).
+- **Success**: `backup_restored` comes, then `maintenance_changed { active: false }`. The screen leaves at the second, for the
+  dashboard (from the onboarding: §5.4), focus on its `h1`, then the toast. No editor saves its pending text after
+  `backup_restored`: it could go into the restored data (spec decision 24).
+- **Failure**: the maintenance ends without `backup_restored` before it. The same page comes back untouched, focus where it
+  was, or on the `h1`. An error toast says « La restauration a échoué. Vos données n’ont pas changé. », whether the settings
+  window is open or not: the main window cannot tell, and the wizard may be gone.
+- **Restart needed**, as soon as `restart_required` is true, from the event or from `main__maintenance_status` when the window
+  opens: `triangle-alert` in place of the spinner, `h1` « Rouvrez Harvey pour terminer », « Harvey doit redémarrer avant de
+  pouvoir afficher vos données. Quittez-le, puis ouvrez-le à nouveau. », and the button « Quitter » (`startup.quit`,
+  existing). The sentence is true whether the restore succeeded or failed. Focus on the `h1`, `role="alert"`. No toast.
 - Reduced motion: a still spinner.
 
 ### 8.10 Strings
@@ -715,7 +747,7 @@ All under `settings.backup.restore.`, except the last lines, which start with `b
 | `running.title` / `.body` | §8.7 |
 | `done.title` / `.body` / `.invoices` | §8.7 |
 | `restart.title` | Rouvrez Harvey pour terminer |
-| `restart.body` | §8.7 |
+| `restart.body_done` / `.body_failed` | §8.7 |
 | `error.<name>.title` / `.body` | §8.8; `<name>` is the error key without `backup.`, plus `storage_prepare`, `storage_commit`, `keychain`, `unknown` |
 | `error.again` | Préparer à nouveau |
 | `backup.restoring.title` / `.body` | §8.9 |
@@ -764,7 +796,7 @@ The status card shows both sentences; the strip and the toast show the cause onl
 | --- | --- | --- |
 | `conflict.backup.recovery_key_already_saved` | Cette clé est déjà confirmée : Harvey ne l’affiche plus. Vous pouvez encore l’enregistrer dans un fichier. | « Enregistrer dans un fichier… »; the status is read again |
 | `permission_denied.backup_key` | Harvey n’a pas accès à la clé dans le Trousseau de macOS. | Réglages: the third state of §4.1. Onboarding: « Passer cette étape » |
-| `conflict.backup.key_present` | La clé de ce Mac est de nouveau accessible : il n’est pas nécessaire d’en créer une autre. | none needed; the status is read again |
+| `conflict.backup.key_present` | La clé de ce Mac est de nouveau accessible : il n’est pas nécessaire d’en créer une autre. | none needed; a backup starts (§4.1) |
 | `validation.backup.recovery_key_invalid` | Cette clé n’est pas valide. Vérifiez qu’elle est complète et sans faute de frappe. | the field |
 | `backup.key.file_error` (`storage`) | Le fichier n’a pas pu être enregistré. Choisissez un autre emplacement ou imprimez la clé. | both buttons |
 | `backup.key.print_error` (`storage`) | L’impression n’a pas pu démarrer. Réessayez, ou enregistrez la clé dans un fichier. | both buttons |
@@ -798,12 +830,12 @@ need a title.
    `complete`). `StepProps` only has `setPayload` and `setDirty` today.
 3. **Toast store**: needs an action other than undo (§7.2).
 4. **`SettingRow`**: needs a mode that saves on blur or `↩` only, keeps an invalid entry, and can ask before writing (§3.2, §3.3).
-5. **Chip without « chiffrée »** when no folder is set (§7.1): a small exception to spec decision 8.
+5. **Chip without « chiffrée »** when no folder is set (§7.1): a small exception to spec decision 8, accepted by `lead`.
 6. The settings window has no anchor: « Voir les détails » and the onboarding link open the section at its top. This is why
    « Restaurer… » is in the first card.
-
-7. **The main window needs to know that the commit ended** while the maintenance is still on (§8.9). With the contract as it
-   is, `backup_restored` only comes after the maintenance: a signal is missing. The wizard has the answer of its own call.
+7. **A commit refused before the maintenance starts** (`backup.in_progress` after 10 s, for example) reaches the wizard only. If
+   the user closed the settings window meanwhile, nobody is told. §8.7 limits this by inviting them to close it only once
+   the maintenance is on.
 
 ## 12. Frames for `ui`
 
@@ -873,7 +905,7 @@ Page `Settings · Backup`, wizard over the section:
 46. Preview, 24 invoices, folded and unfolded
 47. Confirm, without and with warnings
 48. Restoring
-49. Done (M1), done with the invoice list and the #108 slot outlined, and « Rouvrez Harvey pour terminer »
+49. Done (M1), done with the invoice list and the #108 slot outlined, and « Rouvrez Harvey pour terminer » after a success and a failure
 50. Error screen (`schema_mismatch`), full frame
 51. Strip: the other thirteen errors of §8.8
 52. Choose, preview with warnings and confirm at 640 × 460
