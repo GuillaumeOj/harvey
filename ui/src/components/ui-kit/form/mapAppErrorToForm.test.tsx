@@ -56,6 +56,17 @@ describe("mapAppErrorToForm", () => {
     );
   });
 
+  it("returns false for a field that has left the screen", () => {
+    const form = setup();
+    const { ref } = form.register("name");
+    const element = document.createElement("input");
+    ref(element);
+    expect(mapAppErrorToForm({ kind: "validation", field: "name", key: "validation.required" }, form)).toBe(true);
+    form.clearErrors();
+    ref(null);
+    expect(mapAppErrorToForm({ kind: "validation", field: "name", key: "validation.required" }, form)).toBe(false);
+  });
+
   it("returns false and touches nothing for other kinds, unknown fields and non-errors", () => {
     const form = setup();
     expect(mapAppErrorToForm({ kind: "conflict", key: "conflict.stale" }, form)).toBe(false);

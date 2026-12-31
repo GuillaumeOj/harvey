@@ -85,14 +85,18 @@ function dropIfGone(client: QueryClient, ref: RecordRef<RecordEntity>): void {
   }
 }
 
-export function useRecord<E extends RecordEntity>(entity: E, id: string) {
+export function useRecord<E extends RecordEntity>(
+  entity: E,
+  id: string,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   const client = useQueryClient();
   useEffect(() => () => dropIfGone(client, { entity, id }), [client, entity, id]);
   return useQuery<Records[E], IpcError>({
     queryKey: detailKey({ entity, id }),
     queryFn: () => fetchRecord({ entity, id }),
     // While this window deletes the record shown, no refetch: the page must not turn into « élément supprimé ».
-    enabled: (query) => !(isGone({ entity, id }) && query.state.data !== undefined),
+    enabled: (query) => enabled && !(isGone({ entity, id }) && query.state.data !== undefined),
   });
 }
 
