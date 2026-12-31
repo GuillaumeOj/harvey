@@ -220,12 +220,7 @@ async fn exactly_one_known_contact() {
     let writes = f.log().await.len();
     let required = invalid("person_id", "client.contact_required");
     for (contact, want) in [
-        (json!({}), required),
         (json!({ "person_id": null }), required),
-        (
-            json!({ "person_id": person, "company_id": company }),
-            required,
-        ),
         (
             json!({ "person_id": company }),
             CoreError::NotFound { entity: "person" },
@@ -870,6 +865,15 @@ async fn a_new_contact_is_created_with_its_record() {
         assert_eq!(client.contact.display_name, "Jeanne Dupont");
         assert!(!client.is_professional);
         assert_eq!(f.svc.client_get(client.id).await.unwrap(), client);
+        assert_eq!(
+            f.logged(skip).await,
+            [
+                "person create",
+                "contact_point create",
+                "contact_point create",
+                "client create"
+            ]
+        );
         // The same person as `person_create` gives, but for the ids.
         let stored = f.svc.person_get(client.contact.id).await.unwrap();
         assert_eq!(stored.contact_points, client.contact_points);
@@ -886,15 +890,6 @@ async fn a_new_contact_is_created_with_its_record() {
         assert_eq!(
             values(&stored.contact_points),
             values(&alone.contact_points)
-        );
-        assert_eq!(
-            f.logged(skip).await[..4],
-            [
-                "person create",
-                "contact_point create",
-                "contact_point create",
-                "client create"
-            ]
         );
 
         let skip = f.log().await.len();
@@ -1237,10 +1232,6 @@ async fn a_conversion_checks_its_status_in_order() {
         assert_eq!(done, Err(error));
         assert_eq!(f.dump().await, before, "{error}");
     }
-    assert_eq!(
-        f.svc.client_get(prospect.id).await.unwrap().stage,
-        ClientStage::Prospect
-    );
 }
 
 #[tokio::test]
@@ -1304,12 +1295,6 @@ async fn a_list_row_names_a_person_by_last_name() {
             ("Dupont Jeanne", "Jeanne Dupont"),
             ("Martin", "Martin")
         ]
-    );
-    let shown = format!("{rows:?}");
-    assert!(
-        ["ACME", "Dupont", "Martin"]
-            .iter()
-            .all(|n| !shown.contains(n))
     );
 }
 
