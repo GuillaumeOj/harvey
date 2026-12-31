@@ -147,8 +147,8 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
   const print = () =>
     void run("print", "print", async () => {
       await loadSheetFonts();
-      // Closed meanwhile: the sheet is gone, and the panel would print the window.
-      if (alive.current) await unwrap(options.commands.print());
+      // Closed meanwhile, or the key cannot be read any more: the sheet is gone, and the panel would print the window.
+      if (key.current !== null) await unwrap(options.commands.print());
     });
 
   const saveFile = () =>

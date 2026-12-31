@@ -641,6 +641,28 @@ describe("schedule and retention", () => {
     expect(screen.getByRole("tab", { name: "Connecteur Claude" })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("reads the next backup again when the interval is written by a change of section", async () => {
+    const backend = mockSettingsBackup();
+    const { user } = await openBackupSection();
+    const written = deferred<null>();
+    let writes = 0;
+    backend.answers.settings_update = ({ key }: { key: string }) => {
+      if (key !== "backup.interval_hours") return null;
+      writes += 1;
+      return written.promise;
+    };
+    await user.clear(field(HOURS));
+    await user.type(field(HOURS), "8");
+    await user.keyboard("{Meta>}{Shift>}[BracketRight]{/Shift}{/Meta}");
+    await waitFor(() => expect(writes).toBe(1));
+    expect(screen.queryByRole("textbox", { name: HOURS })).toBeNull();
+    await act(async () => written.resolve(null));
+    const reads = backend.count("backup_status");
+    await user.keyboard("{Meta>}{Shift>}[BracketLeft]{/Shift}{/Meta}");
+    await screen.findByRole("textbox", { name: HOURS });
+    await waitFor(() => expect(backend.count("backup_status")).toBe(reads + 1));
+  });
+
   it("puts the saved value back with Échap", async () => {
     const backend = mockSettingsBackup();
     const { user } = await openBackupSection();

@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as recoverySheet from "@/components/backup/RecoverySheet";
 import { getToasts } from "@/components/ui-kit";
 import { deferred } from "@/test/autosave";
 import { failedAttempt } from "@/test/backup";
@@ -152,6 +153,23 @@ describe("the key flow", () => {
     expect(backend.count("window_print")).toBe(1);
     await act(async () => answer.resolve(null));
     expect(button("Imprimer…")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("does not print the window when the key becomes unreadable before the panel opens", async () => {
+    const backend = mockSettingsBackup(UNCONFIRMED);
+    const { user } = await openBackupSection();
+    await show(user);
+    const fonts = deferred<void>();
+    const loading = vi.spyOn(recoverySheet, "loadSheetFonts").mockReturnValue(fonts.promise);
+    await user.click(button("Imprimer…"));
+    expect(loading).toHaveBeenCalledOnce();
+    loading.mockRestore();
+    backend.answers.backup_recovery_key_export = fail(REFUSED);
+    await changed(backend, {});
+    expect(sheet()).toBeNull();
+    await act(async () => fonts.resolve());
+    await flush();
+    expect(backend.count("window_print")).toBe(0);
   });
 
   it("saves to a file: says so, stays silent when cancelled, and explains a failure", async () => {

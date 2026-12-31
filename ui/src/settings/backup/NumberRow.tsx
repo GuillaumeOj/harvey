@@ -6,6 +6,7 @@ import { ConfirmDialog } from "@/components/ui-kit/ConfirmDialog";
 import { t, tn } from "@/i18n";
 import { FOCUS_RING, ICON_14 } from "@/lib/controlClasses";
 import { formatInteger } from "@/lib/format";
+import type { IpcError } from "@/lib/ipc";
 import { type SettingUpdate, useSetting, useUpdateSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { useAnnounce, useMaintenanceContext } from "../context";
@@ -125,17 +126,18 @@ export function NumberRow({ settingKey, label, help, noteFor, confirmLower, onSa
 
   const save = (value: number) => {
     reset();
-    update.mutate({ key: settingKey, value } as SettingUpdate, {
-      onSuccess: () => {
-        showSaved();
+    // Not the callbacks of `mutate`: a change of section writes the field, then unmounts it, and they would be dropped.
+    update.mutateAsync({ key: settingKey, value } as SettingUpdate).then(
+      () => {
+        if (field.current) showSaved();
         announce(t("settings.saved_announce", { label }));
         onSaved?.();
       },
-      onError: (failure) => {
+      (failure: IpcError) => {
         if (failure.error.kind === "maintenance") maintenance.markActive();
         else setError(writeErrorMessage(failure));
       },
-    });
+    );
   };
 
   const commit = () => {
