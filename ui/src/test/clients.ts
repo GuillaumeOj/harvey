@@ -4,6 +4,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { ClientRow_Serialize, RefTag_Serialize, RefValue_Serialize } from "@/bindings";
 import type { Client } from "@/features/contacts/keys";
+import { role } from "./contacts";
 
 const STAMP = "2026-12-30T10:00:00.000Z";
 
@@ -13,19 +14,7 @@ export function status(
   position: number,
   fields: Partial<RefValue_Serialize> = {},
 ): RefValue_Serialize {
-  return {
-    id,
-    list: "prospect_status",
-    label: id,
-    code: null,
-    color: "indigo",
-    position,
-    semantic,
-    is_default: false,
-    active: true,
-    in_use: false,
-    ...fields,
-  };
+  return role(id, id, { list: "prospect_status", color: "indigo", position, semantic, ...fields });
 }
 
 /** Two `open`, two `converted`, two `lost` and a deactivated status. */

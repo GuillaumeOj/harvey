@@ -33,7 +33,7 @@ export async function loadAll<Row extends { id: string }>(
 export type PersonListParams = { query?: string; archived?: boolean };
 export type CompanyListParams = PersonListParams & { legal_forms?: string[] };
 
-const listParams = ({ query = "", archived = false }: PersonListParams) => ({
+export const listParams = ({ query = "", archived = false }: PersonListParams) => ({
   query: query.trim(),
   archived: archived ? ("include" as const) : ("exclude" as const),
 });
