@@ -92,6 +92,32 @@ describe("the contact", () => {
     expect(field(/^Nom/)).toHaveFocus();
   });
 
+  it("takes « nothing matches » back when the same search then fails", async () => {
+    const { user } = await open("prospects");
+    await user.type(contactSearch(), "Zimmer");
+    expect(await screen.findByText("Aucun contact ne correspond.")).toBeInTheDocument();
+    await user.tab();
+    app.contacts.fail("person_list");
+    await user.click(contactSearch());
+    expect(await screen.findByText(/La recherche a échoué/, { selector: "p" })).toBeInTheDocument();
+    expect(screen.queryByText("Aucun contact ne correspond.")).not.toBeInTheDocument();
+  });
+
+  it("does not say that nothing matches before something is typed, on an empty database", async () => {
+    app.contacts.persons.clear();
+    app.contacts.companies.clear();
+    const { user } = await open("prospects");
+    await waitFor(() => expect(contactSearch()).toHaveFocus());
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(app.contacts.of("company_list").length).toBeGreaterThan(0));
+    await act(async () => {});
+    expect(screen.queryByText("Aucun contact ne correspond.")).not.toBeInTheDocument();
+    await user.keyboard("z");
+    expect(await screen.findByText("Aucun contact ne correspond.")).toBeInTheDocument();
+    await user.clear(contactSearch());
+    await waitFor(() => expect(screen.queryByText("Aucun contact ne correspond.")).not.toBeInTheDocument());
+  });
+
   it("keeps what was typed for a new contact and for the search, both ways", async () => {
     const { user } = await open("prospects");
     await user.type(contactSearch(), "Zimmer");
@@ -174,6 +200,20 @@ describe("Nouveau prospect", () => {
     ]);
     expect(getToasts().map((toast) => toast.message)).toEqual(["Prospect créé"]);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("shows the source and the area without a colour dot", async () => {
+    const { user } = await open("prospects");
+    await choose(user, /Hélène/);
+    await user.click(list(/^Source/));
+    const option = await screen.findByRole("option", { name: "Réseau" });
+    expect(option.querySelector(".rounded-full")).toBeNull();
+    await user.click(option);
+    expect(list(/^Source/).querySelector(".rounded-full")).toBeNull();
+    await user.click(list(/^Domaine/));
+    const areas = await screen.findAllByRole("option");
+    for (const area of areas) expect(area.querySelector(".rounded-full")).toBeNull();
+    await user.keyboard("{Escape}");
   });
 
   it("is created with a new person in one call, and an emptied date is sent as none", async () => {

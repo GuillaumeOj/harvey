@@ -614,6 +614,8 @@ describe("without a mouse", () => {
     app.clients.change("dan", { archived_at: ARCHIVED });
     await changed("dan");
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    // Dan is alone in the column: the nearest one that has a card takes the focus.
+    await waitFor(() => expect(link("ana")).toHaveFocus());
   });
 
   it("gives the focus to the title when the last card is converted", async () => {
