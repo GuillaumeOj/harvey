@@ -2,8 +2,8 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { BackupSection_Serialize as BackupSection } from "@/bindings";
-import type { BackupStatus } from "@/lib/backup/status";
-import { ago, HOUR, makeSection, makeStatus, mockBackup, renderBackup } from "@/test/backup";
+import { BACKUP_STATUS_KEY, type BackupStatus } from "@/lib/backup/status";
+import { ago, HOUR, makeSection, makeStatus, mockBackup, renderBackup, settle } from "@/test/backup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { BackupChip, formatChipWhen } from "./dashboard";
 
@@ -73,6 +73,13 @@ describe("BackupChip", () => {
 
   it("stale waits for the shared date rather than show another number than the strip", async () => {
     renderChip({ alert: "stale", last_success_at: ago(9 * 24 * HOUR) }, "loading");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("gives no day count to a section that has yet to hear of a new backup", async () => {
+    const { client } = renderChip({ alert: "stale" }, {});
+    await waitFor(() => expect(client.getQueryData(BACKUP_STATUS_KEY)).toBeDefined());
+    await settle();
     expect(screen.queryByRole("button")).toBeNull();
   });
 

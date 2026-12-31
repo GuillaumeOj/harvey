@@ -68,8 +68,10 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const checkboxRef = useRef<HTMLButtonElement>(null);
   const working = useRef(false);
-  // Our own confirmation also announces a change: it is not another window's.
+  // While Rust confirms, the key on screen must not change under it.
   const confirming = useRef(false);
+  /** Confirmed by this flow: its own announcement of the change is not another window's. */
+  const confirmedHere = useRef(false);
   const alive = useRef(true);
   const reads = useRef(0);
   /** The read on its way: the key on screen may be an old one. */
@@ -98,11 +100,13 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
     try {
       const result = await unwrap(latest.current.commands.keyExport("display"));
       if (!current() || result.kind !== "displayed") return;
+      confirmedHere.current = false;
       show({ kind: "shown", text: result.text });
       latest.current.onAvailable?.();
     } catch (error) {
       if (!current()) return;
       if (isAlreadySaved(error)) {
+        if (confirmedHere.current) return;
         show({ kind: "confirmed" });
         latest.current.onAlreadyConfirmed?.();
         return;
@@ -184,9 +188,11 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
       if (!alive.current || key.current !== kept) return false;
       confirming.current = true;
       await unwrap(options.commands.keyConfirmSaved());
+      confirmedHere.current = true;
       if (alive.current) show({ kind: "confirmed" });
       return true;
     } catch (error) {
+      // Before the read below, which a confirmation on its way would turn away.
       confirming.current = false;
       if (alive.current) {
         if (latest.current.onConfirmFailed) latest.current.onConfirmFailed(error);
@@ -196,6 +202,7 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
       }
       return false;
     } finally {
+      confirming.current = false;
       working.current = false;
       if (alive.current) setBusy(null);
     }

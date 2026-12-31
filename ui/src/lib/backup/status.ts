@@ -90,6 +90,11 @@ export function isStale(status: BackupStatus, now: number): boolean {
   return now - Date.parse(status.covered_at) > 2 * DAY_MS;
 }
 
+/** The data is in a backup recent enough for nothing to be stale. */
+export function isCovered(status: Pick<BackupStatus, "covered_at">, now: number): boolean {
+  return status.covered_at !== null && now - Date.parse(status.covered_at) <= 2 * DAY_MS;
+}
+
 /** Why the last attempt failed; `null` when it did not. */
 export function lastFailure(status: BackupStatus): BackupFailure | null {
   const outcome = status.last_attempt?.outcome;

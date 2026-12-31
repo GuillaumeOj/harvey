@@ -338,6 +338,19 @@ describe("the recovery key", () => {
     expect(backend.calls).toEqual([{ step: "backup", payload: { kind: "complete" } }]);
   });
 
+  it("shows the key that replaced the one confirmed here, when the step was not saved", async () => {
+    const { backend, command, app, user } = await open(UNCONFIRMED);
+    await toKey(user);
+    backend.answers.push(fail({ kind: "storage" }));
+    await user.click(checkbox());
+    await user.click(button("Continuer"));
+    expect(await screen.findByText("Clé de secours confirmée.")).toBeInTheDocument();
+    command("main__backup_recovery_key_export", () => ({ kind: "displayed", text: "AGE-SECRET-KEY-1\nNEW" }));
+    await app.change({ recovery_key_saved_at: null });
+    await waitFor(() => expect(within(keyBlock()).getByText(/NEW/)).toBeInTheDocument());
+    expect(checkbox()).not.toBeChecked();
+  });
+
   it("says when it cannot be read, and « Continuer » reads it again", async () => {
     const { backend, command, app, user } = await open(UNCONFIRMED);
     let refused = true;
