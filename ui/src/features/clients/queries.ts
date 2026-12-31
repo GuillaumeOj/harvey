@@ -29,7 +29,7 @@ const listFilter = ({ stage, statusIds = [], areaIds = [], ...search }: ClientLi
 export const useClient = (id: string) => useRecord("client", id);
 
 /** Every match, in the server's order (the page sorts). The previous rows of the same stage stay meanwhile. */
-export function useClientList(params: ClientListParams) {
+export function useClientList(params: ClientListParams, { enabled = true }: { enabled?: boolean } = {}) {
   const filter = listFilter(params);
   return useQuery<ClientRow[], IpcError>({
     queryKey: listKey("client", filter),
@@ -37,6 +37,7 @@ export function useClientList(params: ClientListParams) {
       loadAll((offset) => unwrap(commands.clientList({ ...filter, offset, limit: PAGE_SIZE })), signal),
     placeholderData: (previous, query) =>
       (query?.queryKey[2] as { stage?: ClientStage } | undefined)?.stage === filter.stage ? previous : undefined,
+    enabled,
   });
 }
 

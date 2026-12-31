@@ -37,9 +37,10 @@ export {
   type QuickCreateModalEntry,
   registerQuickCreateModal,
 } from "./quick-create/host";
-export { QuickCreateModal, type QuickCreateModalProps } from "./quick-create/QuickCreateModal";
+export { QuickCreateModal, type QuickCreateModalProps, ShownError } from "./quick-create/QuickCreateModal";
 export { RowHandle } from "./RowHandle";
 export { SavedFeedback, useSavedFeedback } from "./SavedFeedback";
+export { type Segment, SegmentedControl } from "./SegmentedControl";
 export { SettingGroup } from "./SettingGroup";
 export { StatusBadge, type StatusBadgeProps } from "./StatusBadge";
 export { getToasts, toast, toastUndo } from "./toast/store";

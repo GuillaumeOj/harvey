@@ -252,7 +252,9 @@ export function TableGrid<T>({
   }, []);
   useEffect(() => () => clearTimeout(tooltipTimer.current), []);
 
-  const overflowing = (el: HTMLElement) => el.scrollWidth > el.clientWidth;
+  /** The cell, or the badge in it, shows less than its text. */
+  const overflowing = (cell: HTMLElement) =>
+    [cell, ...cell.querySelectorAll<HTMLElement>(".truncate")].some((el) => el.scrollWidth > el.clientWidth);
   /** What the cell stands for when it shows a summary of it. */
   const fullText = (cell: HTMLElement) => {
     const row = rows[Number(cell.closest<HTMLElement>("[data-row-index]")?.dataset.rowIndex)];
