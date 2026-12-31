@@ -1,5 +1,6 @@
 import { CircleAlertIcon, CircleCheckIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useAnnounce } from "@/components/ui-kit/announce";
 import { ProgressBar } from "@/components/ui-kit/ProgressBar";
 import { t } from "@/i18n";
 import { type RestoreErrorName, restoreErrorCopy } from "@/lib/backup/messages";
@@ -8,7 +9,6 @@ import { ICON, ICON_SLOT } from "@/lib/controlClasses";
 import { canFocus } from "@/lib/focus";
 import { formatPercentBp } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useAnnounce } from "../../context";
 import { useBackup } from "../BackupProvider";
 import { KeyField } from "../KeyField";
 import { KeyModal } from "../KeyModal";

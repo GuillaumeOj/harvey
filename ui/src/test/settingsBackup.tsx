@@ -37,6 +37,7 @@ export function mockSettingsBackup(status: Partial<BackupStatus> = {}) {
     files: [makeFile("a")] as BackupFile[],
     settings: {
       "ui.settings_section": "backup",
+      "contacts.person_identity_fields_enabled": false,
       "backup.interval_hours": 4,
       "backup.retention.all_hours": 48,
       "backup.retention.daily_days": 30,

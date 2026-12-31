@@ -1,11 +1,11 @@
 import { KeyFlowBody } from "@/components/backup/KeyFlowBody";
 import { useKeyFlow } from "@/components/backup/useKeyFlow";
 import { Button } from "@/components/ui/button";
+import { useAnnounce } from "@/components/ui-kit/announce";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
 import { useBackupCommands } from "@/lib/backup/commands";
 import { cn } from "@/lib/utils";
-import { useAnnounce } from "../context";
 import { FOOTER_BUTTON, KeyModal, KeyModalLayout } from "./KeyModal";
 
 interface Outcomes {

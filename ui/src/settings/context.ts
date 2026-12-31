@@ -1,7 +1,5 @@
 import { createContext, useContext } from "react";
 
-export { AnnounceContext, useAnnounce } from "@/components/ui-kit/announce";
-
 /** What the rows need to know about maintenance (spec decision 10). */
 export interface MaintenanceContextValue {
   /** True while the database is in maintenance: every row control is disabled. */
