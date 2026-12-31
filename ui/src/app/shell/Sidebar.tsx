@@ -8,11 +8,12 @@ import { cn } from "@/lib/utils";
 import { NAV_ITEMS, type NavItem } from "../nav";
 import { openSettings } from "../settingsWindow";
 import { chordOf } from "../shortcuts";
+import { useSection } from "./section";
 
 /** Row of the nav list and Réglages: 16 px icon at x 20 from the sidebar edge in both states (mx-2 + px-3). */
 const ROW = `group flex min-h-(--coque-ligne-navigation) items-center gap-2.5 rounded-(--rayon-petit) px-3 corps text-foreground hover:bg-surface-survol active:bg-marque-primaire-teinte-appuye active:text-sidebar-accent-foreground ${FOCUS_RING}`;
 
-/** `aria-current="page"` (TanStack sets `data-status="active"`): the fill wins over hover and is kept, muted, when the window is inactive. */
+/** `aria-current="page"` (TanStack sets `data-status="active"`, `NavLink` for a page that names its section): the fill wins over hover and is kept, muted, when the window is inactive. */
 const ROW_ACTIVE =
   "data-[status=active]:bg-sidebar-accent data-[status=active]:corps-fort data-[status=active]:text-sidebar-accent-foreground data-[status=active]:hover:bg-sidebar-accent data-[status=active]:active:bg-marque-primaire-teinte-appuye in-data-[window-inactive]:data-[status=active]:text-muted-foreground";
 
@@ -75,14 +76,17 @@ function RowBody({ icon: Icon, label, iconsOnly }: { icon: LucideIcon; label: st
 
 function NavLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate: () => void }) {
   const label = t(item.labelKey);
+  const section = useSection();
   return (
     <li>
       <RowTooltip collapsed={collapsed} label={label} chord={chordOf(`go.${item.id}`)}>
         <Link
           to={item.to}
-          activeOptions={{ exact: item.to === "/" }}
+          // The section a page names replaces the one its address starts with.
+          activeOptions={{ exact: item.to === "/" || section !== null }}
           onClick={onNavigate}
           className={cn(ROW, ROW_ACTIVE, collapsed && PILL)}
+          {...(section === item.id && { "data-status": "active", "aria-current": "page" })}
         >
           <RowBody icon={item.icon} label={label} iconsOnly={collapsed} />
         </Link>

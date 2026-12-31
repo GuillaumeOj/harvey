@@ -23,14 +23,22 @@ function Chip({ color, label, inactive }: { color: RefColor; label: string; inac
   );
 }
 
+/** What a list offers: deactivated values are hidden unless they are the current one, selectable until changed away. */
+export const refOptions = (values: readonly Pick<RefValue, "id" | "label" | "color" | "active">[], current: string) =>
+  values
+    .filter((v) => v.active || v.id === current)
+    .map((v) => ({ value: v.id, content: <Chip color={v.color} label={v.label} inactive={!v.active} /> }));
+
 function PickerControl({
   name,
   values,
   preselectDefault,
+  clearable,
 }: {
   name: string;
   values: readonly RefValue[];
   preselectDefault: boolean;
+  clearable: boolean;
 }) {
   const { control, resetField } = useFormContext<FieldValues>();
   const { field } = useController({ control, name });
@@ -43,28 +51,24 @@ function PickerControl({
     if (preselectDefault && empty && defaultId !== undefined) resetField(name, { defaultValue: defaultId });
   }, [preselectDefault, empty, defaultId, name, resetField]);
 
-  // Deactivated values are hidden unless they are the current one, which stays selectable until changed away.
-  const offered = values.filter((v) => v.active || v.id === current);
-  return (
-    <ListSelect
-      name={name}
-      options={offered.map((v) => ({
-        value: v.id,
-        content: <Chip color={v.color} label={v.label} inactive={!v.active} />,
-      }))}
-    />
-  );
+  return <ListSelect name={name} options={refOptions(values, current)} clearable={clearable} />;
 }
 
-/** A reference-list value with its colour chip; the form holds the value's id. */
+/** A reference-list value with its colour chip; the form holds the value's id, `""` for none. */
 export function RefValuePicker({
   values,
   preselectDefault = false,
+  clearable = false,
   ...base
-}: FieldBase & { values: readonly RefValue[]; preselectDefault?: boolean }) {
+}: FieldBase & {
+  values: readonly RefValue[];
+  preselectDefault?: boolean;
+  /** « Non renseigné » comes first, to take a choice back. */
+  clearable?: boolean;
+}) {
   return (
     <Field {...base}>
-      <PickerControl name={base.name} values={values} preselectDefault={preselectDefault} />
+      <PickerControl name={base.name} values={values} preselectDefault={preselectDefault} clearable={clearable} />
     </Field>
   );
 }

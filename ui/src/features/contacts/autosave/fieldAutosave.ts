@@ -16,7 +16,7 @@ import {
 } from "@/components/ui-kit/form/saveTiming";
 import { t } from "@/i18n";
 import { appErrorOf, formatAppError } from "@/lib/errors";
-import { ChangedElsewhere } from "../errors";
+import { ChangedElsewhere, isStale } from "../errors";
 import { onForget } from "../gone";
 
 export type { FieldNote };
@@ -361,7 +361,7 @@ export class FieldAutosave<R, F extends string> {
         : undefined;
     if (appError?.kind === "maintenance") {
       note(pending, "maintenance");
-    } else if (appError?.kind === "conflict") {
+    } else if (isStale(error) || error instanceof ChangedElsewhere) {
       const changed =
         error instanceof ChangedElsewhere ? pending.filter((f) => error.fields.includes(f)) : pending.slice(0, 1);
       note(changed, "conflict");
