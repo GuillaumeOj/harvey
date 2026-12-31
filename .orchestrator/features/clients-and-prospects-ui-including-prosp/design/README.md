@@ -125,7 +125,7 @@ The strip is laid over the top of the body, 4 px from its edges, `rounded-(--ray
 | Contact, Profil de facturation | `Client / Read-only row`: 30 high at least, label column 10.5 rem (168) + 16, `corps`; no hover, no box |
 | « Suit la fiche » | `link` 14 + `corps text-muted-foreground`, at the right end; right after the value below 32 rem |
 | Contact points | the row of #58 without its handle and its actions |
-| Incomplete billing profile | `triangle-alert` 16 `statut/attention` + `corps text-muted-foreground`, last line of the card (`record-28`) |
+| Incomplete billing profile | clients only (`clients-ux.md` §8.3): `triangle-alert` 16 `statut/attention` + `corps text-muted-foreground`, last line of the card (`record-28`) |
 
 « Bientôt disponible »: `titre-section` + `corps text-muted-foreground`, centred, 96 px under the tabs.
 
@@ -138,6 +138,7 @@ The strip is laid over the top of the body, 4 px from its edges, `rounded-(--ray
 | Billing address | `fieldset`, legend `corps-fort`, help in « Aide » size; postcode 150 px next to the city, country 18 rem (288) |
 | Chosen contact | 48 high, `bg-background border border-border rounded-(--rayon-petit) pl-3 pr-1 gap-2`; name `corps-fort`, kind muted, « Changer » text button |
 | Contact options | `Menu / Group header` for « Personnes » and « Sociétés »; option 36 high, as the kit `Combobox` |
+| Search without a result | the list closes; « Aucun contact ne correspond. » in `corps text-muted-foreground` is under the field (`role="status"`), above the two « Nouvelle … » buttons, so they stay visible |
 | Contact with a record | `bg-statut-attention-fond rounded-(--rayon-petit)`, `triangle-alert` 16 `statut/attention`, `corps`, link « Ouvrir la fiche » under the text; the submit button is disabled |
 | Refused conversion | same box in `bg-statut-info-fond`, `info` 16 `statut/info`; focus is on the first field in error |
 | Reason | textarea of 4 lines (90 px), same box as `Input`; counter in « Aide » size, right; error at the left of the same line |
