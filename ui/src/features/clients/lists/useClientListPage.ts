@@ -20,12 +20,19 @@ const NO_IDS: string[] = [];
 export const isOffered = (value: RefValue, stage: ClientStage): boolean =>
   (value.active || value.in_use) && !(stage === "prospect" && value.semantic === "converted");
 
-/** The options of a filter, in list order; a chosen value stays even when it is not offered any more. */
-function options(values: readonly RefValue[], chosen: readonly string[], stage: ClientStage) {
-  return values
+/**
+ * The options of a filter, in list order; a chosen value stays even when it is not offered any more. One deleted from
+ * the list comes last, so that its chip never shows an id. `values` is `undefined` until the list is read.
+ */
+function options(values: readonly RefValue[] | undefined, chosen: readonly string[], stage: ClientStage) {
+  const known = (values ?? [])
     .filter((value) => isOffered(value, stage) || chosen.includes(value.id))
     .sort((a, b) => a.position - b.position)
     .map(({ id, label, active }) => ({ value: id, label: active ? label : `${label} · ${t("form.inactive")}` }));
+  const unknown = chosen
+    .filter((id) => !known.some((option) => option.value === id))
+    .map((id) => ({ value: id, label: t(values ? "contacts.gone.title" : "table.loading") }));
+  return [...known, ...unknown];
 }
 
 const chosenIds = (view: ListViewState, filter: string): string[] => {
@@ -42,7 +49,6 @@ export function useClientListPage(
   const statusList = useRefList(stage === "prospect" ? "prospect_status" : "client_status");
   const areaList = useRefList("practice_area");
   const statuses = statusList.data ?? NO_VALUES;
-  const areas = areaList.data ?? NO_VALUES;
   const statusIds = chosenIds(view, "status");
   const areaIds = chosenIds(view, "area");
   const searched = view.search.trim() !== "" || statusIds.length > 0 || areaIds.length > 0;
@@ -67,11 +73,16 @@ export function useClientListPage(
         id: "status",
         label: "clients.field.status",
         kind: "multi_select",
-        options: options(statuses, statusIds, stage),
+        options: options(statusList.data, statusIds, stage),
       },
-      { id: "area", label: "clients.column.area", kind: "multi_select", options: options(areas, areaIds, stage) },
+      {
+        id: "area",
+        label: "clients.column.area",
+        kind: "multi_select",
+        options: options(areaList.data, areaIds, stage),
+      },
     ],
-    [statuses, areas, statusIds, areaIds, stage],
+    [statusList.data, areaList.data, statusIds, areaIds, stage],
   );
   const { status, ...read } = listStatus([...reads, statusList, areaList]);
 

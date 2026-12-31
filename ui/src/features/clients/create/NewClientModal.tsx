@@ -107,8 +107,8 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
   // ---- Contact --------------------------------------------------------------------------------------------------
 
   const [searchText, setSearchText] = useState("");
-  /** What was last put in « Nom »: replaced by a new search text, unless the user changed it. */
-  const prefilled = useRef("");
+  /** What was last put in « Nom » of each kind: replaced by a new search text, unless the user changed it. */
+  const prefilled = useRef({ person: "", company: "" });
 
   const show = (next: ClientValues["mode"], choice: ContactChoice | null) => {
     form.clearErrors();
@@ -120,8 +120,10 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
     const name = kind === "person" ? "new_person.last_name" : "new_company.name";
     const text = searchText.trim();
     const current = form.getValues(name);
-    if (current === "" || current === prefilled.current) form.setValue(name, text, { shouldDirty: true });
-    prefilled.current = text;
+    if (current === "" || current === prefilled.current[kind]) {
+      form.setValue(name, text, { shouldDirty: true });
+      prefilled.current[kind] = text;
+    }
     show(kind === "person" ? "new_person" : "new_company", null);
   };
 

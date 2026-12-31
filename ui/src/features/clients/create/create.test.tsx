@@ -103,6 +103,46 @@ describe("the contact", () => {
     expect(field(/^Nom/)).toHaveValue("Zimmer SA");
   });
 
+  it("puts a new search text in « Nom » unless the user changed it, for each kind on its own", async () => {
+    const { user } = await open("prospects");
+    const startNew = async (text: string, kind: string) => {
+      await user.clear(contactSearch());
+      await user.type(contactSearch(), text);
+      await user.click(button(kind));
+    };
+    const back = () => user.click(button("Chercher un contact existant"));
+    await startNew("Zim", "Nouvelle personne");
+    await back();
+    await startNew("Acme", "Nouvelle société");
+    expect(field(/^Nom/)).toHaveValue("Acme");
+    await back();
+    await startNew("Martin", "Nouvelle personne");
+    expect(field(/^Nom/)).toHaveValue("Martin");
+    await user.clear(field(/^Nom/));
+    await user.type(field(/^Nom/), "Durand");
+    await back();
+    await startNew("Durand", "Nouvelle personne");
+    await back();
+    await startNew("Petit", "Nouvelle personne");
+    expect(field(/^Nom/)).toHaveValue("Durand");
+  });
+
+  it("still says that nothing matches when the answer to an earlier text arrives last", async () => {
+    const { user } = await open("prospects");
+    await waitFor(() => expect(contactSearch()).toHaveFocus());
+    const release = app.contacts.hold("person_list");
+    const before = app.contacts.of("person_list").length;
+    await user.keyboard("aubry");
+    await waitFor(() => expect(app.contacts.of("person_list").length).toBeGreaterThan(before));
+    await user.keyboard("x");
+    expect(await screen.findByText("Aucun contact ne correspond.")).toBeInTheDocument();
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.getByText("Aucun contact ne correspond.")).toBeInTheDocument();
+  });
+
   it("can be changed once chosen", async () => {
     const { user } = await open("prospects");
     await choose(user, /Hélène/);
