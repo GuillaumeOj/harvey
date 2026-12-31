@@ -598,12 +598,12 @@ export type BackupStatus_Deserialize = {
 	recovery_key_saved_at?: string | null,
 	/**
 	 *  When the data was last known to be in a backup: the end of the last attempt that ended `ok` or `skipped_no_change`,
-	 *  whatever came after. `alert` counts from it. `None` also when that date is in the future (the clock was set back).
+	 *  whatever came after. `alert` counts from it. An end in the future (the clock was set back) does not count.
 	 */
 	covered_at?: string | null,
 	/**
-	 *  The most serious problem. It says nothing about a last attempt that failed less than 48 h ago, nor about a
-	 *  recovery key that is not saved.
+	 *  The most serious problem. A failed last attempt alone is none while `covered_at` is at most 48 h old, and a
+	 *  recovery key that is not saved is never one.
 	 */
 	alert?: BackupAlert | null,
 	/**  iCloud Drive exists on this Mac. */
@@ -634,12 +634,12 @@ export type BackupStatus_Serialize = {
 	recovery_key_saved_at: string | null,
 	/**
 	 *  When the data was last known to be in a backup: the end of the last attempt that ended `ok` or `skipped_no_change`,
-	 *  whatever came after. `alert` counts from it. `None` also when that date is in the future (the clock was set back).
+	 *  whatever came after. `alert` counts from it. An end in the future (the clock was set back) does not count.
 	 */
 	covered_at: string | null,
 	/**
-	 *  The most serious problem. It says nothing about a last attempt that failed less than 48 h ago, nor about a
-	 *  recovery key that is not saved.
+	 *  The most serious problem. A failed last attempt alone is none while `covered_at` is at most 48 h old, and a
+	 *  recovery key that is not saved is never one.
 	 */
 	alert: BackupAlert | null,
 	/**  iCloud Drive exists on this Mac. */

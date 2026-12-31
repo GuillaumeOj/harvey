@@ -121,10 +121,10 @@ pub struct BackupStatus {
     /// When the user confirmed that the recovery key is saved.
     pub recovery_key_saved_at: Option<UtcInstant>,
     /// When the data was last known to be in a backup: the end of the last attempt that ended `ok` or `skipped_no_change`,
-    /// whatever came after. `alert` counts from it. `None` also when that date is in the future (the clock was set back).
+    /// whatever came after. `alert` counts from it. An end in the future (the clock was set back) does not count.
     pub covered_at: Option<UtcInstant>,
-    /// The most serious problem. It says nothing about a last attempt that failed less than 48 h ago, nor about a
-    /// recovery key that is not saved.
+    /// The most serious problem. A failed last attempt alone is none while `covered_at` is at most 48 h old, and a
+    /// recovery key that is not saved is never one.
     pub alert: Option<BackupAlert>,
     /// iCloud Drive exists on this Mac.
     pub icloud_available: bool,
