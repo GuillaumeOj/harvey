@@ -125,6 +125,8 @@ only change under `ui/` is the generated `bindings.ts`.
   is repaired.
 - A pruning on a slow folder holds the slot. A quit at that moment may run out of its 8 s before its own backup: the last
   edits are then missing from the folder until the next backup, not from this Mac.
+- A quit that runs out of its 8 s during the final read-back leaves a complete backup that the log does not know (write
+  order of #63). It is shown as not verified and never deleted.
 - A restore that starts once the deletion has begun may find its file gone (`not_found`). Nothing has changed yet, and the
   user picks another backup.
 - If a volume stops answering during the pruning, `in_progress` stays true, as during a write (#63).
