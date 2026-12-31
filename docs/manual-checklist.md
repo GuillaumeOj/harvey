@@ -110,6 +110,9 @@ Choosing the file and restoring:
   update is back.
 - [ ] Restore a backup of the list: the content is the backup's. Within the next minutes the screen still shows the
   next backup at the interval of the settings.
+- [ ] Type in a field of a person's page, then restore within a second from Réglages: both windows end on the restored
+  data, and the typed text is not in it.
+- [ ] Back up, delete a person for good, restore that backup: the person opens and can be edited, without a restart.
 - [ ] Eject the disk of the backup folder with the list on screen, then choose a backup: an error about the folder, within a
   few seconds.
 
@@ -129,6 +132,13 @@ Keychain and a second Mac:
 - [ ] Second Mac with the recovery key: copy a backup to a Mac that never had this Harvey's key. The restore asks for
   the recovery key; a wrong one is refused; the right one restores. A backup made afterwards on that Mac opens with the
   same recovery key.
+
+In the real windows (the design review rendered them in Chromium, not in WebKit):
+
+- [ ] VoiceOver: Réglages › Sauvegarde, the recovery key, the onboarding step and a whole restore can be done without
+  looking. Each step of the restore says its title, a long phase is said once, and the main window says that a restore runs.
+- [ ] In both themes, and with « Réduire les animations » on: the alert strip, its toast, the restore wizard and
+  « Restauration en cours… » look like the frames.
 
 Closing Réglages:
 
