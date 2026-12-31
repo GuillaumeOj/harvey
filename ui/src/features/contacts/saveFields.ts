@@ -3,10 +3,10 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { Patches } from "./api";
 import type { FieldAutosaveConfig } from "./autosave/fieldAutosave";
 import { ChangedElsewhere } from "./errors";
-import type { ContactEntity, RecordRef, Records } from "./keys";
+import type { RecordEntity, RecordRef, Records } from "./keys";
 import { writeRecord } from "./writes";
 
-export function saveFields<E extends ContactEntity, F extends string>(
+export function saveFields<E extends RecordEntity, F extends string>(
   client: QueryClient,
   ref: RecordRef<E>,
   toPatch: (values: Partial<Record<F, string>>) => Patches[E],
