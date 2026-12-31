@@ -15,6 +15,7 @@ import {
   makeFile,
   mockSettingsBackup,
   openBackupSection,
+  settingsTab,
 } from "@/test/settingsBackup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { SettingsApp } from "../SettingsApp";
@@ -766,32 +767,7 @@ describe("schedule and retention", () => {
     expect(backend.count("settings_update")).toBe(1);
   });
 
-  it.each(["the field is focused", "the question is already open"])(
-    "keeps the section asked for by the main window until the question is answered, when %s",
-    async (when) => {
-      const backend = mockSettingsBackup();
-      const { user } = await openBackupSection();
-      const question = () => screen.findByRole("alertdialog", { name: "Garder moins de sauvegardes\u00a0?" });
-      const tab = (name: string) => screen.getByRole("tab", { name, hidden: true });
-      await user.clear(field(DAILY));
-      await user.type(field(DAILY), "7");
-      if (when === "the question is already open") {
-        await user.keyboard("{Enter}");
-        await question();
-      }
-      await act(() => events.settingsNavigate.emit({ section: "general" }));
-      const dialog = await question();
-      expect(tab("Sauvegarde")).toHaveAttribute("aria-selected", "true");
-
-      await user.click(within(dialog).getByRole("button", { name: "Garder moins de sauvegardes" }));
-      await waitFor(() => expect(tab("Général")).toHaveFocus());
-      expect(tab("Général")).toHaveAttribute("aria-selected", "true");
-      expect(backend.settings["backup.retention.daily_days"]).toBe(7);
-    },
-  );
-
   describe("a section asked for by the main window", () => {
-    const tab = (name: string) => screen.getByRole("tab", { name, hidden: true });
     const question = () => screen.findByRole("alertdialog", { name: "Garder moins de sauvegardes\u00a0?" });
     const ask = (section: "general" | "about" | "backup") => act(() => events.settingsNavigate.emit({ section }));
 
@@ -804,12 +780,28 @@ describe("schedule and retention", () => {
       return { backend, user, answer };
     }
 
+    it.each(["the field is focused", "the question is already open"])("waits for the answer, when %s", async (when) => {
+      const { backend, user, answer } = await typeLower();
+      if (when === "the question is already open") {
+        await user.keyboard("{Enter}");
+        await question();
+      }
+      await ask("general");
+      await question();
+      expect(settingsTab("Sauvegarde")).toHaveAttribute("aria-selected", "true");
+
+      await answer("Garder moins de sauvegardes");
+      await waitFor(() => expect(settingsTab("Général")).toHaveFocus());
+      expect(settingsTab("Général")).toHaveAttribute("aria-selected", "true");
+      expect(backend.settings["backup.retention.daily_days"]).toBe(7);
+    });
+
     it("shows after « Annuler », which gives up the value only", async () => {
       const { backend, answer } = await typeLower();
       await ask("general");
       await answer("Annuler");
-      await waitFor(() => expect(tab("Général")).toHaveFocus());
-      expect(tab("Général")).toHaveAttribute("aria-selected", "true");
+      await waitFor(() => expect(settingsTab("Général")).toHaveFocus());
+      expect(settingsTab("Général")).toHaveAttribute("aria-selected", "true");
       expect(backend.count("settings_update")).toBe(0);
     });
 
@@ -819,8 +811,8 @@ describe("schedule and retention", () => {
       await question();
       await ask("about");
       await answer("Annuler");
-      await waitFor(() => expect(tab("À propos")).toHaveFocus());
-      expect(tab("À propos")).toHaveAttribute("aria-selected", "true");
+      await waitFor(() => expect(settingsTab("À propos")).toHaveFocus());
+      expect(settingsTab("À propos")).toHaveAttribute("aria-selected", "true");
     });
 
     it("leaves the field and its value alone when it is the one on screen", async () => {
@@ -842,7 +834,7 @@ describe("schedule and retention", () => {
       await answer("Annuler");
       await waitFor(() => expect(field(DAILY)).toHaveFocus());
       await flush();
-      expect(tab("Sauvegarde")).toHaveAttribute("aria-selected", "true");
+      expect(settingsTab("Sauvegarde")).toHaveAttribute("aria-selected", "true");
     });
 
     it("shows when a maintenance closes the question, and nothing is written", async () => {
@@ -851,8 +843,8 @@ describe("schedule and retention", () => {
       await question();
       backend.maintenance = { active: true, restart_required: false };
       await act(() => events.maintenanceChanged.emit(backend.maintenance));
-      await waitFor(() => expect(tab("Général")).toHaveFocus());
-      expect(tab("Général")).toHaveAttribute("aria-selected", "true");
+      await waitFor(() => expect(settingsTab("Général")).toHaveFocus());
+      expect(settingsTab("Général")).toHaveAttribute("aria-selected", "true");
       expect(screen.queryByRole("alertdialog")).toBeNull();
       expect(backend.count("settings_update")).toBe(0);
     });

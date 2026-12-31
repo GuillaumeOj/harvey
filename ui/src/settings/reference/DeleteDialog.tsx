@@ -39,7 +39,7 @@ export function DeleteDialog({
   onClosed,
 }: DeleteDialogProps) {
   const open = value !== null;
-  useModalOpen(open);
+  useModalOpen(open, { confirmation: true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; inUse: boolean } | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);

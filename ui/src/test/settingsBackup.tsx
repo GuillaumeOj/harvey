@@ -132,3 +132,6 @@ export const liveRegion = () =>
 
 /** The region is written a moment after the call. */
 export const announced = (text: string) => waitFor(() => expect(liveRegion()).toHaveTextContent(text));
+
+/** A section of the window's list, also while a dialog hides the window from the accessibility tree. */
+export const settingsTab = (name: string) => screen.getByRole("tab", { name, hidden: true });

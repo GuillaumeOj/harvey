@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogs } from "@/i18n";
 import { events } from "@/lib/ipc";
 import { deferred } from "@/test/autosave";
-import { announced, fail, flush, liveRegion, mockSettingsBackup } from "@/test/settingsBackup";
+import { announced, fail, flush, liveRegion, mockSettingsBackup, settingsTab } from "@/test/settingsBackup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { SettingsApp } from "../SettingsApp";
 import { renderSettings } from "../testing";
@@ -295,7 +295,6 @@ describe("the warning", () => {
 });
 
 describe("the warning when the section changes", () => {
-  const tab = (name: string) => screen.getByRole("tab", { name, hidden: true });
   const change = () =>
     act(async () => {
       fireEvent.keyDown(window, { code: "BracketRight", metaKey: true, shiftKey: true });
@@ -307,12 +306,12 @@ describe("the warning when the section changes", () => {
     await user.click(button);
     await screen.findByRole("alertdialog");
     await change();
-    expect(tab("Connecteur Claude")).toHaveAttribute("aria-selected", "true");
+    expect(settingsTab("Connecteur Claude")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-    expect(tab("Connecteur Claude")).toHaveFocus();
-    await user.click(tab("Sauvegarde"));
+    expect(settingsTab("Connecteur Claude")).toHaveFocus();
+    await user.click(settingsTab("Sauvegarde"));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(calls).toEqual([{ format: "json", confirm: false }]);
   });
@@ -329,8 +328,8 @@ describe("the warning when the section changes", () => {
     exportAll = () => DONE;
     await user.click(screen.getByRole("button", { name: "Exporter quand même" }));
     await waitFor(() => expect(calls[1]).toEqual({ format: "json", confirm: true }));
-    expect(tab("À propos")).toHaveFocus();
-    await user.click(tab("Sauvegarde"));
+    expect(settingsTab("À propos")).toHaveFocus();
+    await user.click(settingsTab("Sauvegarde"));
     expect(screen.getByText("Export terminé")).toBeInTheDocument();
   });
 });

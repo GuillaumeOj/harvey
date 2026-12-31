@@ -61,7 +61,7 @@ export function ConfirmDialog({
   onReturnFocus,
   onConfirm,
 }: ConfirmDialogProps) {
-  useModalOpen(open);
+  useModalOpen(open, { confirmation: true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [typed, setTyped] = useState("");

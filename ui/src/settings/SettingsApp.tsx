@@ -3,7 +3,7 @@ import { Check, TriangleAlert, Wrench } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useWindowInactiveAttribute } from "@/app/shell/windowInactive";
-import { isModalOpen, onModalsClosed } from "@/app/shortcuts";
+import { isConfirmationOpen, isEditableTarget, isModalOpen, onModalsClosed } from "@/app/shortcuts";
 import type { SettingsSection } from "@/bindings";
 import { AnnounceProvider } from "@/components/ui-kit/announce";
 import { t } from "@/i18n";
@@ -136,16 +136,13 @@ function MaintenanceBanner({ phase, restartRequired }: Pick<Maintenance, "phase"
   );
 }
 
-const isTextField = (element: Element | null): element is HTMLInputElement | HTMLTextAreaElement =>
-  element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
-
 /**
  * Leaves the focused field before its section goes, so that it writes what was typed: React sends no `blur` for an
  * element it removes. False when the field asks for a confirmation first.
  */
 function leaveField(): boolean {
   const field = document.activeElement;
-  if (!isTextField(field)) return true;
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return true;
   // The field of a dialog writes nothing on its way out, and the restore wizard stays with its own.
   if (isModalOpen()) return true;
   flushSync(() => field.blur());
@@ -196,17 +193,17 @@ export function SettingsApp() {
     // The section on screen: nothing is left, and a request that waited is given up.
     if (section === selected.id) {
       asked.current = null;
-      if (!isModalOpen() && !isTextField(document.activeElement)) document.getElementById(tabId(section))?.focus();
+      if (!isModalOpen() && !isEditableTarget(document.activeElement)) document.getElementById(tabId(section))?.focus();
       return;
     }
     // Already waiting: only what is asked for changes. The dialog open now may follow the question (the new key).
     const waiting = asked.current !== null && isModalOpen();
     asked.current = section;
     if (waiting) return;
-    // A confirmation goes with its section: it is answered first.
-    if (leaveField() && !document.querySelector('[role="alertdialog"]')) showAsked();
     // The stored section is the new one already: the one on screen is held.
-    else setPicked(selected.id);
+    setPicked(selected.id);
+    // A confirmation goes with its section: it is answered first.
+    if (leaveField() && !isConfirmationOpen()) showAsked();
   });
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;

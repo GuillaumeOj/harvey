@@ -17,6 +17,7 @@ import {
   OTHER_KEY,
   openBackupSection,
   type SettingsBackend,
+  settingsTab,
 } from "@/test/settingsBackup";
 import { teardownTauriMocks } from "@/test/tauri";
 
@@ -478,18 +479,26 @@ describe("a lost key: creating a new one", () => {
   it("keeps the section asked for by the main window until the new key is closed", async () => {
     mockSettingsBackup({ ...LOST, ...UNCONFIRMED });
     const { user, go } = await replace();
-    const tab = (name: string) => screen.getByRole("tab", { name, hidden: true });
     await act(() => events.settingsNavigate.emit({ section: "general" }));
     await go();
     await within(await screen.findByRole("dialog")).findByText(/AGE-SECRET/);
     // A second request waits too: the key is kept from this dialog.
     await act(() => events.settingsNavigate.emit({ section: "about" }));
     await flush();
-    expect(tab("Sauvegarde")).toHaveAttribute("aria-selected", "true");
+    expect(settingsTab("Sauvegarde")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(tab("À propos")).toHaveFocus());
-    expect(tab("À propos")).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(settingsTab("À propos")).toHaveFocus());
+    expect(settingsTab("À propos")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("gives the focus back to its own button when a click did not focus it, as in WebKit", async () => {
+    mockSettingsBackup(LOST);
+    const { user } = await openBackupSection();
+    fireEvent.click(inGroup("Créer une nouvelle clé…"));
+    await screen.findByRole("alertdialog");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(inGroup("Créer une nouvelle clé…")).toHaveFocus());
   });
 
   it("does nothing when it is cancelled", async () => {
