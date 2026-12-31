@@ -11,10 +11,13 @@ export type Segment = {
   share: number;
 };
 
+const sum = (counts: readonly number[]) => counts.reduce((total, count) => total + count, 0);
+const countsOf = (entries: readonly { count: number }[]) => entries.map((entry) => entry.count);
+
 /** Whole percentages of `counts` that add up to 100: the largest remainders get the points that rounding down leaves. */
 function shares(counts: readonly number[], total: number): number[] {
   const floors = counts.map((count) => Math.floor((count * 100) / total));
-  const left = 100 - floors.reduce((sum, share) => sum + share, 0);
+  const left = 100 - sum(floors);
   const favoured = counts
     .map((count, index) => ({ index, remainder: (count * 100) % total }))
     .sort((a, b) => b.remainder - a.remainder || a.index - b.index)
@@ -25,18 +28,14 @@ function shares(counts: readonly number[], total: number): number[] {
 
 /** In list order. Past six statuses, the five largest keep their own segment and the rest become « Autres », last. */
 export function prospectSegments({ statuses }: ProspectsByStatus_Serialize) {
-  const live = statuses.filter((entry) => entry.count > 0);
-  const total = live.reduce((sum, entry) => sum + entry.count, 0);
-  let kept: { status: RefTag_Serialize | null; count: number }[] = live;
-  if (live.length > MAX_SEGMENTS) {
-    const largest = new Set([...live].sort((a, b) => b.count - a.count).slice(0, MAX_SEGMENTS - 1));
-    const own = live.filter((entry) => largest.has(entry));
-    kept = [...own, { status: null, count: total - own.reduce((sum, entry) => sum + entry.count, 0) }];
+  const total = sum(countsOf(statuses));
+  let kept: { status: RefTag_Serialize | null; count: number }[] = statuses;
+  if (statuses.length > MAX_SEGMENTS) {
+    const largest = new Set([...statuses].sort((a, b) => b.count - a.count).slice(0, MAX_SEGMENTS - 1));
+    const own = statuses.filter((entry) => largest.has(entry));
+    kept = [...own, { status: null, count: total - sum(countsOf(own)) }];
   }
-  const percents = shares(
-    kept.map((entry) => entry.count),
-    total,
-  );
+  const percents = shares(countsOf(kept), total);
   const segments: Segment[] = kept.map(({ status, count }, index) => ({ status, count, share: percents[index] ?? 0 }));
   return { total, segments };
 }

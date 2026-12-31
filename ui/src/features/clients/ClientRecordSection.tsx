@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { SettingGroup, StatusBadge } from "@/components/ui-kit";
 import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
-import { FOCUS_RING, ICON_14 } from "@/lib/controlClasses";
+import { FOCUS_RING, ICON_14, SECTION_LINK } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import { ArchivedPill } from "../contacts/detail/pills";
 import type { ContactChoice } from "./create/clientForm";
@@ -32,14 +32,7 @@ function Record({ record: { id, stage, status, archived_at } }: { record: Client
       <span className="corps-fort text-foreground">{t(`clients.stage.${stage}`)}</span>
       <StatusBadge color={status.color} label={status.label} inactive={!status.active} size="detail" />
       {archived_at !== null && <ArchivedPill />}
-      <Link
-        to="/clients/$id"
-        params={{ id }}
-        className={cn(
-          "corps-fort ml-auto inline-flex items-center gap-1 rounded-(--rayon-petit) text-primary hover:underline",
-          FOCUS_RING,
-        )}
-      >
+      <Link to="/clients/$id" params={{ id }} className={cn(SECTION_LINK, FOCUS_RING, "ml-auto")}>
         {t(`clients.record.open_${stage}`)}
         <ArrowUpRightIcon className={ICON_14} strokeWidth={1.5} aria-hidden="true" />
       </Link>
