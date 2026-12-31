@@ -472,7 +472,7 @@
   "onboarding.backup.first.running": "Première sauvegarde en cours…",
   "onboarding.backup.folder.intro": "Harvey copie régulièrement vos données, chiffrées, dans le dossier de votre choix.",
   "onboarding.backup.folder.missing": "Choisissez un dossier, ou passez cette étape.",
-  "onboarding.backup.folder.title": "Où enregistrer vos sauvegardes ?",
+  "onboarding.backup.folder.title": "Où enregistrer vos sauvegardes ?",
   "onboarding.backup.key.later": "Vous pouvez le faire plus tard, dans Réglages › Sauvegarde.",
   "onboarding.conflict.body": "Vos saisies sont conservées. Les champs que vous n’avez pas touchés ont été mis à jour : choisissez Continuer pour enregistrer.",
   "onboarding.conflict.title": "Le profil du cabinet a été modifié entre-temps.",
