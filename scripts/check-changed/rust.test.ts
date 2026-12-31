@@ -201,6 +201,40 @@ describe("sources", () => {
     ]);
   });
 
+  test.each([
+    ['name = "tool"\npath = "src/main.rs"', "tool"],
+    ['name = "solo"', "solo"],
+  ])("without a library, unit tests run in the binary of main.rs: [[bin]] %p", (bin, name) => {
+    const root = tree({
+      "crates/solo/Cargo.toml": `[package]\nname = "solo"\n[[bin]]\n${bin}\n`,
+      "crates/solo/src/main.rs": "mod part;",
+      "crates/solo/src/part.rs": TEST,
+    });
+    expect(selectRust(root, modified("crates/solo/src/part.rs")).steps.at(-1)?.cmd.join(" ")).toBe(
+      `cargo test -p solo --no-fail-fast --bin ${name} --locked -- part::`,
+    );
+  });
+
+  test("a [[bin]] without path keeps its required features", () => {
+    const root = tree({
+      "crates/solo/Cargo.toml": manifest("solo", '[[bin]]\nname = "solo"\nrequired-features = ["extra"]\n'),
+      "crates/solo/src/main.rs": TEST,
+    });
+    expect(selectRust(root, modified("crates/solo/src/main.rs")).steps.at(-1)?.cmd.join(" ")).toContain(
+      "--bin solo --features fake-platform,extra",
+    );
+  });
+
+  test("a declared test target whose file is gone does not stop the plan", () => {
+    const root = tree({
+      "crates/solo/Cargo.toml": manifest("solo", '[[test]]\nname = "gone"\n'),
+      "crates/solo/src/lib.rs": "",
+      "crates/solo/src/part.rs": TEST,
+    });
+    const { steps } = selectRust(root, modified("crates/solo/src/part.rs", "crates/solo/tests/common/mod.rs"));
+    expect(steps.map((step) => step.name)).toEqual(["clippy solo", "solo unit tests"]);
+  });
+
   test("a deleted source: clippy only", () => {
     expect(plan(deleted(core("src/contacts/gone.rs"))).commands).toEqual([CLIPPY("harvey-core")]);
     expect(plan(deleted(core("src/contacts/gone.rs"))).leftToCi).toEqual([

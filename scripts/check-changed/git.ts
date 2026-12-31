@@ -82,7 +82,8 @@ export function changedFiles(root: string, base: string): ChangedFile[] {
   return [...files].map(([path, status]) => ({ path, status })).sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
-/** True when HEAD has `path`: a file argument that is gone from the disk is then a deleted file, not a typo. */
+/** True when HEAD has the file `path`: a file argument gone from the disk is then a deleted file, not a typo. */
 export function isInHead(root: string, path: string): boolean {
-  return git(root, ["cat-file", "-e", `HEAD:${path}`]).ok;
+  // Fails when HEAD has no such path; a folder is a `tree`.
+  return git(root, ["cat-file", "-t", `HEAD:${path}`]).stdout.trim() === "blob";
 }

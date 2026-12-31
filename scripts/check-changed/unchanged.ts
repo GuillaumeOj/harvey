@@ -15,9 +15,9 @@ if (import.meta.main) {
   }
   const before = read(file);
   const { exitCode } = Bun.spawnSync(cmd, { stdio: ["inherit", "inherit", "inherit"] });
+  // Said even when the command fails: the file is rewritten by then, and the next run would pass without a word.
+  const stale = read(file) !== before;
+  if (stale) console.error(`${file} was out of date. It is now regenerated: check it and commit it.`);
   if (exitCode !== 0) process.exit(exitCode ?? 1);
-  if (read(file) !== before) {
-    console.error(`${file} was out of date. It is now regenerated: check it and commit it.`);
-    process.exit(1);
-  }
+  if (stale) process.exit(1);
 }

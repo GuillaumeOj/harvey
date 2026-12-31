@@ -3,7 +3,7 @@
 // Contract: .orchestrator/features/run-targeted-tests-locally/{spec,api-contract}.md
 // No network, no third-party dependency. CI runs the full suites.
 
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import { changedFiles, detectBase, isInHead, UsageError } from "./check-changed/git.ts";
 import { selectLint } from "./check-changed/lint.ts";
@@ -47,7 +47,9 @@ function fromArguments(root: string, cwd: string, files: string[]): ChangedFile[
     return path;
   });
   return [...new Set(paths)].sort().map((path) => {
-    const stat = statSync(resolve(root, path), { throwIfNoEntry: false });
+    // Not `throwIfNoEntry`: a path that goes through a file (`a.md/x`) still throws ENOTDIR.
+    const full = resolve(root, path);
+    const stat = existsSync(full) ? statSync(full) : undefined;
     if (stat?.isDirectory()) throw new UsageError(`not a file: ${path}`);
     if (!stat && !isInHead(root, path)) throw new UsageError(`no such file: ${path}`);
     return { path, status: stat ? "modified" : "deleted" };

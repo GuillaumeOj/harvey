@@ -119,5 +119,5 @@ test("an inherited GIT_DIR (git rebase -x in a worktree) is ignored, by the fixt
 
 test("isInHead", () => {
   const root = repository({ "dir/a": "1" });
-  expect([isInHead(root, "dir/a"), isInHead(root, "dir/b")]).toEqual([true, false]);
+  expect([isInHead(root, "dir/a"), isInHead(root, "dir/b"), isInHead(root, "dir")]).toEqual([true, false, false]);
 });

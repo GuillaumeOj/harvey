@@ -83,8 +83,17 @@ function rustFiles(root: string, dir: string): string[] {
     .sort();
 }
 
-/** The targets cargo finds by itself under `dir` (`<name>.rs`, `<name>/main.rs`), merged with the declared ones. */
-function targets(root: string, crateDir: string, dir: string, declared: unknown): Target[] {
+/**
+ * The targets cargo finds by itself under `dir` (`<name>.rs`, `<name>/main.rs`), merged with the declared ones.
+ * `fallback` is the file of a declared target that has no `path` and was not found under `dir`.
+ */
+function targets(
+  root: string,
+  crateDir: string,
+  dir: string,
+  declared: unknown,
+  fallback = (name: string) => `${dir}/${name}.rs`,
+): Target[] {
   const folder = join(crateDir, dir);
   const found = new Map<string, Target>();
   for (const path of rustFiles(root, folder)) {
@@ -93,7 +102,9 @@ function targets(root: string, crateDir: string, dir: string, declared: unknown)
   }
   for (const entry of (declared ?? []) as Table[]) {
     const name = String(entry.name);
-    const path = entry.path ? join(crateDir, String(entry.path)) : (found.get(name)?.path ?? "");
+    const path = entry.path
+      ? join(crateDir, String(entry.path))
+      : (found.get(name)?.path ?? join(crateDir, fallback(name)));
     found.set(name, { name, path, features: (entry["required-features"] ?? []) as string[] });
   }
   return [...found.values()].sort(byName);
@@ -135,7 +146,9 @@ function loadCrate(root: string, dir: string, read: Read): Crate {
   const libPath = join(dir, String(table(manifest.lib).path ?? "src/lib.rs"));
   const mainPath = join(dir, "src/main.rs");
 
-  const bins = targets(root, dir, "src/bin", manifest.bin);
+  // A `[[bin]]` named after the package, without `path`, is src/main.rs.
+  const binFile = (bin: string) => (bin === name && sources.includes(mainPath) ? "src/main.rs" : `src/bin/${bin}.rs`);
+  const bins = targets(root, dir, "src/bin", manifest.bin, binFile);
   if (sources.includes(mainPath) && !bins.some((bin) => bin.path === mainPath)) {
     bins.push({ name, path: mainPath, features: [] });
   }
@@ -331,8 +344,9 @@ function testSteps({ crate, units, bins, tests }: Plan): Step[] {
   if (units.size > 0) {
     // The trailing `::` keeps `error` from matching every test with "error" in its name.
     const filters = [...units].sort().map((module) => `${module}::`);
-    // Without a library, the modules belong to src/main.rs.
-    const target = crate.lib ? ["--lib"] : ["--bin", crate.name];
+    // Without a library, the modules belong to src/main.rs, whose binary a `[[bin]]` may rename.
+    const main = crate.bins.find((bin) => bin.path === `${crate.dir}/src/main.rs`);
+    const target = crate.lib ? ["--lib"] : ["--bin", main?.name ?? crate.name];
     steps.push({ name: `${crate.name} unit tests`, cmd: cargoTest(crate, target, fake, filters) });
   }
   if (bins.size > 0) {

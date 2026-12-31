@@ -84,6 +84,7 @@ describe("command line", () => {
     [["--base", "nope"], "check: unknown base: nope"],
     [["--base", "main", "a.md"], "check: --base and files exclude each other"],
     [["missing.md"], "check: no such file: missing.md"],
+    [["a.md/x"], "check: no such file: a.md/x"],
     [["dir"], "check: not a file: dir"],
     [["../a.md"], "check: not a file of this repository: ../a.md"],
   ])("%p is a usage error, exit 2", (args, message) => {
@@ -197,6 +198,14 @@ describe("unchanged.ts", () => {
     expect(err).toContain("bindings.ts was out of date");
     // The file is now right: the next run passes.
     expect(unchanged(root, ...regenerate).code).toBe(0);
+  });
+
+  test("a command that changes the file and then fails still says the file was out of date", () => {
+    const root = tree({ "bindings.ts": "stale" });
+    const code = 'await Bun.write("bindings.ts", "fresh"); process.exit(7)';
+    const result = unchanged(root, "bindings.ts", "--", ...bun(code));
+    expect(result.code).toBe(7);
+    expect(result.err).toContain("bindings.ts was out of date");
   });
 
   test("passes the command's failure on; needs a file and a command", () => {
