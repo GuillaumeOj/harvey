@@ -35,7 +35,8 @@ Two other places have the same weakness:
 1. **One helper for every wait that crosses a page load**, `e2e/support/document.ts`: it lowers the session's script
    timeout to 2 s during the wait, polls until the condition is true or 30 s have passed, then restores the previous
    script timeout, also on failure. A lost script then costs 2 s and the next one runs on the new page.
-2. **The navigation script answers before it navigates**: it schedules `location.assign` with a short timer. The
+2. **The navigation script answers before it navigates**: it schedules `location.assign` with a short timer. It runs
+   under the 2 s script timeout too, and losing its result is not an error: the wait decides (added in review). The
    condition that follows must be false on the old page (`window.__harveyLatency` exists on the long-note page only).
 3. Both waits use the helper: `editor-latency.e2e.ts` and `wdio.conf.ts`.
 4. **A regression test that does not depend on timing**, last in `driver.e2e.ts`: the condition reloads the page and
@@ -51,7 +52,7 @@ No product code, dependency or CI workflow changes. There is no `api-contract.md
 
 | # | Node | Task | Files |
 | --- | --- | --- | --- |
-| 1 | back | Helper, both call sites, regression test, docs; reviewed by front | `e2e/`, `docs/testing-e2e.md` |
+| 1 | back | Helper, both call sites, regression test, docs; reviewed by lead (no front on this run) | `e2e/`, `docs/testing-e2e.md` |
 
 ## 5. Acceptance
 
