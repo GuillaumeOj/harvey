@@ -22,6 +22,8 @@ export interface KeyFlowOptions {
   onAlreadyConfirmed?: () => void;
   /** The Keychain has no key, or refused it. */
   onUnavailable?: () => void;
+  /** The host shows why `confirm` failed; without it the flow does, under the checkbox. */
+  onConfirmFailed?: (error: unknown) => void;
   /** The key was read, maybe after a refusal. */
   onAvailable?: () => void;
 }
@@ -42,6 +44,8 @@ export interface KeyFlow {
   saveFile: () => void;
   /** Resolves to true once the key is confirmed. Otherwise the flow says what is missing. */
   confirm: () => Promise<boolean>;
+  /** Reads the key again, after it could not be: the error comes back if it still cannot. */
+  retry: () => void;
 }
 
 const isAlreadySaved = (error: unknown) => {
@@ -185,7 +189,8 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
     } catch (error) {
       confirming.current = false;
       if (alive.current) {
-        setConfirmError(backupErrorMessage(error));
+        if (latest.current.onConfirmFailed) latest.current.onConfirmFailed(error);
+        else setConfirmError(backupErrorMessage(error));
         // A change that came meanwhile was not read.
         void load();
       }
@@ -201,5 +206,23 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
     if (next) setConfirmError(null);
   };
 
-  return { phase, busy, saved, actionError, ticked, setTicked, confirmError, checkboxRef, print, saveFile, confirm };
+  const retry = () => {
+    show({ kind: "loading" });
+    void load();
+  };
+
+  return {
+    phase,
+    busy,
+    saved,
+    actionError,
+    ticked,
+    setTicked,
+    confirmError,
+    checkboxRef,
+    print,
+    saveFile,
+    confirm,
+    retry,
+  };
 }

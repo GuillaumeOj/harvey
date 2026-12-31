@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
@@ -42,7 +42,18 @@ function KeySkeleton() {
  * The recovery key and what to do with it, without a title or a footer: the host brings them (backup-ux.md §4.2).
  * `blockClassName`: the background of the block, which must differ from the host's.
  */
-export function KeyFlowBody({ flow, blockClassName = "bg-background" }: { flow: KeyFlow; blockClassName?: string }) {
+export function KeyFlowBody({
+  flow,
+  blockClassName = "bg-background",
+  introClassName,
+  footnote,
+}: {
+  flow: KeyFlow;
+  blockClassName?: string;
+  introClassName?: string;
+  /** One more sentence under the checkbox. */
+  footnote?: ReactNode;
+}) {
   const id = useId();
   const { phase } = flow;
 
@@ -52,7 +63,7 @@ export function KeyFlowBody({ flow, blockClassName = "bg-background" }: { flow: 
   const dimmed = phase.kind === "loading" || flow.busy === "print" || flow.busy === "file";
   return (
     <div className="@container corps text-foreground">
-      <p>{t("backup.key.intro")}</p>
+      <p className={introClassName}>{t("backup.key.intro")}</p>
       {phase.kind === "unreadable" ? (
         <ErrorLine className="mt-3">{phase.message}</ErrorLine>
       ) : (
@@ -113,6 +124,7 @@ export function KeyFlowBody({ flow, blockClassName = "bg-background" }: { flow: 
               {flow.confirmError}
             </ErrorLine>
           )}
+          {footnote}
         </>
       )}
       {phase.kind === "shown" && <RecoverySheet text={phase.text} />}
