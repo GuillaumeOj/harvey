@@ -14,7 +14,7 @@ import { backupErrorMessage } from "@/lib/backup/messages";
 import { BACKUP_STATUS_KEY, type BackupStatus } from "@/lib/backup/status";
 import { ICON, ICON_SLOT } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
-import { canFocus, currentFocus, useLostFocus } from "@/lib/focus";
+import { canFocus, useLostFocus } from "@/lib/focus";
 import { asUtcInstant, formatDate } from "@/lib/format";
 import { unwrap } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
@@ -29,7 +29,8 @@ type KeyDialogId = "show" | "enter" | "replace";
 export interface KeyActions {
   state: KeyState;
   dialog: KeyDialogId | null;
-  open: (dialog: KeyDialogId) => void;
+  /** `from`: the button that gets the focus back (WebKit does not focus a clicked button). */
+  open: (dialog: KeyDialogId, from: HTMLElement) => void;
   /** Closes this dialog, if it is still the one on screen. */
   close: (dialog: KeyDialogId) => void;
   /** Under the text of the group: what the last command did, or why it failed. */
@@ -83,9 +84,8 @@ export function useKeyActions(status: BackupStatus): KeyActions {
   return {
     state: keyStateOf(status, keyMark),
     dialog,
-    open: (next) => {
-      // WebKit does not focus a clicked button.
-      opener.current = currentFocus();
+    open: (next, from) => {
+      opener.current = from;
       setMessage(null);
       setDialog(next);
     },
@@ -174,12 +174,12 @@ export function KeyGroup({ status, keys }: { status: BackupStatus; keys: KeyActi
   });
 
   // Keyed by what they do: a focused button that changes its job must not keep the focus silently.
-  const buttons: Record<KeyState, { label: string; primary?: boolean; run: () => void }[]> = {
+  const buttons: Record<KeyState, { label: string; primary?: boolean; run: (from: HTMLElement) => void }[]> = {
     confirmed: [{ label: t("backup.key.file"), run: () => void keys.saveFile() }],
-    unconfirmed: [{ label: t("backup.key.show"), run: () => keys.open("show") }],
+    unconfirmed: [{ label: t("backup.key.show"), run: (from) => keys.open("show", from) }],
     unavailable: [
-      { label: t("settings.backup.key.enter"), primary: true, run: () => keys.open("enter") },
-      { label: t("settings.backup.key.replace"), run: () => keys.open("replace") },
+      { label: t("settings.backup.key.enter"), primary: true, run: (from) => keys.open("enter", from) },
+      { label: t("settings.backup.key.replace"), run: (from) => keys.open("replace", from) },
     ],
     refused: [{ label: t("settings.error.retry"), run: () => void keys.replace() }],
   };
@@ -207,7 +207,7 @@ export function KeyGroup({ status, keys }: { status: BackupStatus; keys: KeyActi
                 className={cn(primary ? PRIMARY_BUTTON : SECONDARY_BUTTON, ROW_BUTTON)}
                 disabled={maintenance.active}
                 aria-disabled={keys.busy || undefined}
-                onClick={() => keys.busy || run()}
+                onClick={(event) => keys.busy || run(event.currentTarget)}
               >
                 {label}
               </Button>

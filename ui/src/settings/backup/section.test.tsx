@@ -15,6 +15,7 @@ import {
   makeFile,
   mockSettingsBackup,
   openBackupSection,
+  settingsTab,
 } from "@/test/settingsBackup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { SettingsApp } from "../SettingsApp";
@@ -764,6 +765,89 @@ describe("schedule and retention", () => {
     await waitFor(() => expect(field(DAILY)).toHaveFocus());
     expect(field(DAILY)).toHaveValue("7");
     expect(backend.count("settings_update")).toBe(1);
+  });
+
+  describe("a section asked for by the main window", () => {
+    const question = () => screen.findByRole("alertdialog", { name: "Garder moins de sauvegardes\u00a0?" });
+    const ask = (section: "general" | "about" | "backup") => act(() => events.settingsNavigate.emit({ section }));
+
+    async function typeLower() {
+      const backend = mockSettingsBackup();
+      const { user } = await openBackupSection();
+      await user.clear(field(DAILY));
+      await user.type(field(DAILY), "7");
+      const answer = async (name: string) => user.click(within(await question()).getByRole("button", { name }));
+      return { backend, user, answer };
+    }
+
+    it.each(["the field is focused", "the question is already open"])("waits for the answer, when %s", async (when) => {
+      const { backend, user, answer } = await typeLower();
+      if (when === "the question is already open") {
+        await user.keyboard("{Enter}");
+        await question();
+      }
+      await ask("general");
+      await question();
+      expect(settingsTab("Sauvegarde")).toHaveAttribute("aria-selected", "true");
+
+      await answer("Garder moins de sauvegardes");
+      await waitFor(() => expect(settingsTab("Général")).toHaveFocus());
+      expect(settingsTab("Général")).toHaveAttribute("aria-selected", "true");
+      expect(backend.settings["backup.retention.daily_days"]).toBe(7);
+    });
+
+    it("shows after « Annuler », which gives up the value only", async () => {
+      const { backend, answer } = await typeLower();
+      await ask("general");
+      await answer("Annuler");
+      await waitFor(() => expect(settingsTab("Général")).toHaveFocus());
+      expect(settingsTab("Général")).toHaveAttribute("aria-selected", "true");
+      expect(backend.count("settings_update")).toBe(0);
+    });
+
+    it("is the last one asked for", async () => {
+      const { answer } = await typeLower();
+      await ask("general");
+      await question();
+      await ask("about");
+      await answer("Annuler");
+      await waitFor(() => expect(settingsTab("À propos")).toHaveFocus());
+      expect(settingsTab("À propos")).toHaveAttribute("aria-selected", "true");
+    });
+
+    it("leaves the field and its value alone when it is the one on screen", async () => {
+      const { backend } = await typeLower();
+      await ask("backup");
+      await flush();
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(field(DAILY)).toHaveFocus();
+      expect(field(DAILY)).toHaveValue("7");
+      expect(backend.count("settings_update")).toBe(0);
+    });
+
+    it("gives up the one that waited when the one on screen is asked for", async () => {
+      const { answer } = await typeLower();
+      await ask("general");
+      await question();
+      await ask("backup");
+      expect(await question()).toBeInTheDocument();
+      await answer("Annuler");
+      await waitFor(() => expect(field(DAILY)).toHaveFocus());
+      await flush();
+      expect(settingsTab("Sauvegarde")).toHaveAttribute("aria-selected", "true");
+    });
+
+    it("shows when a maintenance closes the question, and nothing is written", async () => {
+      const { backend } = await typeLower();
+      await ask("general");
+      await question();
+      backend.maintenance = { active: true, restart_required: false };
+      await act(() => events.maintenanceChanged.emit(backend.maintenance));
+      await waitFor(() => expect(settingsTab("Général")).toHaveFocus());
+      expect(settingsTab("Général")).toHaveAttribute("aria-selected", "true");
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(backend.count("settings_update")).toBe(0);
+    });
   });
 });
 
