@@ -797,12 +797,9 @@ impl Inner {
 
     /// Whether `chosen` is another folder than `previous`, wherever that one is now.
     async fn is_elsewhere(&self, previous: BackupFolder, chosen: PathBuf) -> bool {
-        let place = self.place();
         let by_stored_path = previous.path != chosen;
-        self.probe_for(&previous)
-            .run(move || Some(!place.resolve(&previous).ok()?.is_at(&chosen)))
+        self.ask(previous, move |found| Ok(!found.is_at(&chosen)))
             .await
-            .flatten()
             .unwrap_or(by_stored_path)
     }
 
