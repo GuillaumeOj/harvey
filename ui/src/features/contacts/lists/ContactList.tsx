@@ -128,16 +128,13 @@ export function ContactList<T extends { id: string; archived_at: string | null }
   const none = status === "ready" && !filtered && totalCount === 0 && archivedCount === 0;
 
   const openRecord = (id: string) => void navigate({ to: page.path, params: { id } });
-  // Centred in the room left under the title.
   const empty = (
-    <div className="flex flex-1 flex-col justify-center">
-      <EmptyState
-        illustration={page.empty}
-        title={t(`empty.${page.empty}.title`)}
-        text={t(`empty.${page.empty}.text`)}
-        action={{ label: createLabel, onClick: create, icon: Plus }}
-      />
-    </div>
+    <EmptyState
+      illustration={page.empty}
+      title={t(`empty.${page.empty}.title`)}
+      text={t(`empty.${page.empty}.text`)}
+      action={{ label: createLabel, onClick: create, icon: Plus }}
+    />
   );
 
   return (
