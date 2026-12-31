@@ -37,7 +37,7 @@ export {
   type QuickCreateModalEntry,
   registerQuickCreateModal,
 } from "./quick-create/host";
-export { QuickCreateModal, type QuickCreateModalProps } from "./quick-create/QuickCreateModal";
+export { QuickCreateModal, type QuickCreateModalProps, useQuickCreateClose } from "./quick-create/QuickCreateModal";
 export { RowHandle } from "./RowHandle";
 export { SavedFeedback, useSavedFeedback } from "./SavedFeedback";
 export { SettingGroup } from "./SettingGroup";
