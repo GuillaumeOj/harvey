@@ -75,6 +75,8 @@ export function useBoardMoves(options: {
       const ref = clientRef(id);
       const record = await inRecordScope(client, ref, () => reload(client, ref)).catch(toastError);
       if (!record) return settle(id);
+      // Left during the read.
+      if (!mounted.current) return void toastError(outcome.error);
       ask({ kind: "billing", row, status, record, convert: { target, error: outcome.error } });
       // The card goes back, under the dialog.
       return unlock(id);

@@ -17,6 +17,8 @@ export const refValue = (
 export class FakeApp {
   contacts = new FakeContacts();
   clients = new FakeClients();
+  /** What `dashboard_get` answers. */
+  dashboard: () => unknown = () => ({ today: "2026-12-18", cards: {}, failed: [] });
 
   constructor() {
     this.contacts.refs = {
@@ -46,8 +48,10 @@ export class FakeApp {
     };
     // Last: it takes the place of the two mocks above.
     mockIPC(
-      (cmd, args) =>
-        (/^(client|prospect)_/.test(cmd) ? this.clients : this.contacts).handle(cmd, (args ?? {}) as never),
+      (cmd, args) => {
+        if (cmd === "dashboard_get") return this.dashboard();
+        return (/^(client|prospect)_/.test(cmd) ? this.clients : this.contacts).handle(cmd, (args ?? {}) as never);
+      },
       { shouldMockEvents: true },
     );
   }

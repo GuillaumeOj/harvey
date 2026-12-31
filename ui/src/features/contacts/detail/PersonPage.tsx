@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { SettingGroup } from "@/components/ui-kit";
 import { type MessageKey, t } from "@/i18n";
 import { useSetting } from "@/lib/settings";
+import { ClientRecordSection } from "../../clients/ClientRecordSection";
 import { type Person, personName } from "../keys";
 import { usePerson } from "../queries";
 import { AffiliationSection } from "./affiliations/AffiliationSection";
@@ -16,6 +17,7 @@ const SKELETON = [
   ["contacts.group.identity", 4],
   ["contacts.group.points", 3],
   ["contacts.group.companies", 2],
+  ["clients.record.title", 1],
   ["contacts.group.matter_roles", 1],
   ["contacts.group.notes", 3],
 ] as const satisfies readonly (readonly [MessageKey, number])[];
@@ -41,6 +43,7 @@ function PersonDetail({ id }: { id: string }) {
               <PersonIdentity person={person} shown={identityShown} />
               <ContactPoints recordRef={{ entity: "person", id }} points={person.contact_points} />
               <AffiliationSection entity="person" record={person} />
+              <ClientRecordSection contact={{ kind: "person", id, name: personName(person) }} record={person.client} />
               <SettingGroup title={t("contacts.group.matter_roles")} divided={false} spaced={false}>
                 <p className="corps p-4 text-muted-foreground">{t("contacts.matter_roles.empty")}</p>
               </SettingGroup>
