@@ -1,8 +1,8 @@
 import { Building2, LoaderCircle, TriangleAlert, User } from "lucide-react";
-import { useCallback, useId } from "react";
+import { useId } from "react";
 import { ON_TINT_SECONDARY_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
 import { t, tn } from "@/i18n";
-import { ICON, ICON_SLOT } from "@/lib/controlClasses";
+import { ARCHIVED_PILL, ICON, ICON_SLOT } from "@/lib/controlClasses";
 import type { DuplicateCandidate } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { scrollPanelIntoView } from "./scrollPanelIntoView";
@@ -18,6 +18,11 @@ export interface DuplicateWarningProps {
 
 const BUTTON = cn(ON_TINT_SECONDARY_BUTTON, WRAPPING_BUTTON);
 
+/** A ref callback: it runs when the box appears, not when its candidates change. */
+function reveal(node: HTMLDivElement | null) {
+  if (node) scrollPanelIntoView(node);
+}
+
 /**
  * « Un contact semblable existe déjà ». Advice, never a gate. Keep it mounted with an empty list: its live region must
  * exist before the first candidates to announce them. Focus never moves.
@@ -25,11 +30,7 @@ const BUTTON = cn(ON_TINT_SECONDARY_BUTTON, WRAPPING_BUTTON);
 export function DuplicateWarning({ candidates, checking = false, onOpen, onUse }: DuplicateWarningProps) {
   const titleId = useId();
   const title = candidates.length > 0 ? tn("contacts.duplicates.title", candidates.length) : "";
-  // A ref callback runs when the box appears, not when its candidates change.
-  const reveal = useCallback((node: HTMLDivElement | null) => {
-    if (node) scrollPanelIntoView(node);
-  }, []);
-  const Title = checking ? LoaderCircle : TriangleAlert;
+  const StatusIcon = checking ? LoaderCircle : TriangleAlert;
 
   return (
     <>
@@ -43,7 +44,7 @@ export function DuplicateWarning({ candidates, checking = false, onOpen, onUse }
         >
           <div className="flex items-start gap-2">
             <span className={ICON_SLOT}>
-              <Title
+              <StatusIcon
                 aria-hidden="true"
                 className={cn(ICON, "text-statut-attention", checking && "animate-spin motion-reduce:animate-none")}
               />
@@ -94,11 +95,7 @@ function Candidate({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2">
             <span className="corps-fort wrap-anywhere text-foreground">{name}</span>
-            {candidate.archived && (
-              <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-input etiquette px-1.5 text-muted-foreground">
-                {t("contacts.archived.badge")}
-              </span>
-            )}
+            {candidate.archived && <span className={ARCHIVED_PILL}>{t("contacts.archived.badge")}</span>}
           </div>
           <p className="corps mt-0.5 text-muted-foreground">
             {candidate.criteria.map((criterion) => t(`contacts.duplicates.criterion.${criterion}`)).join(" · ")}
