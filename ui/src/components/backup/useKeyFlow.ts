@@ -155,8 +155,9 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
     void run("file", "key_file", async () => {
       const exported = key.current;
       const result = await unwrap(options.commands.keyExport("file"));
-      if (alive.current && result.kind === "saved") latest.current.onAvailable?.();
-      if (!alive.current || result.kind !== "saved" || key.current !== exported) return;
+      if (!alive.current || result.kind !== "saved") return;
+      latest.current.onAvailable?.();
+      if (key.current !== exported) return;
       setSaved(true);
       options.announce(t("backup.key.file_done"));
     });

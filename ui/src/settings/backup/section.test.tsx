@@ -17,6 +17,8 @@ import {
   openBackupSection,
 } from "@/test/settingsBackup";
 import { teardownTauriMocks } from "@/test/tauri";
+import { SettingsApp } from "../SettingsApp";
+import { renderSettings } from "../testing";
 import { parseEntry } from "./NumberRow";
 
 beforeEach(() => {
@@ -28,6 +30,9 @@ const group = (name: string) => screen.getByRole("group", { name });
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const queryButton = (name: string) => screen.queryByRole("button", { name });
 const NOW = "Sauvegarder maintenant";
+/** What Rust sends after the write, whichever window made it. */
+const intervalChanged = () =>
+  act(() => events.entityChanged.emit({ entity: "settings", ids: ["backup.interval_hours"], source: "app" }));
 const UNREACHABLE = { alert: "folder_unreachable", folder_state: "unreachable" } as const;
 const NO_FOLDER: Partial<BackupStatus> = {
   alert: "folder_not_set",
@@ -87,8 +92,6 @@ describe("the section", () => {
   it("keeps the other groups when the status cannot be read, and reads it again", async () => {
     const backend = mockSettingsBackup();
     backend.answers.backup_status = fail({ kind: "internal" });
-    const { renderSettings } = await import("../testing");
-    const { SettingsApp } = await import("../SettingsApp");
     renderSettings(<SettingsApp />);
     expect(await screen.findByText("Impossible d’afficher cette section")).toBeInTheDocument();
     expect(await screen.findByRole("textbox", { name: /^Sauvegarder toutes les/ })).toBeEnabled();
@@ -616,6 +619,7 @@ describe("schedule and retention", () => {
     const reads = backend.count("backup_status");
     await user.clear(field(HOURS));
     await user.type(field(HOURS), "1{Enter}");
+    await intervalChanged();
     await announced("Sauvegarder toutes les : enregistré");
     await user.tab();
     await waitFor(() => expect(backend.count("backup_status")).toBe(reads + 1));
@@ -658,6 +662,7 @@ describe("schedule and retention", () => {
     expect(screen.queryByRole("textbox", { name: HOURS })).toBeNull();
     await act(async () => written.resolve(null));
     const reads = backend.count("backup_status");
+    await intervalChanged();
     await user.keyboard("{Meta>}{Shift>}[BracketLeft]{/Shift}{/Meta}");
     await screen.findByRole("textbox", { name: HOURS });
     await waitFor(() => expect(backend.count("backup_status")).toBe(reads + 1));

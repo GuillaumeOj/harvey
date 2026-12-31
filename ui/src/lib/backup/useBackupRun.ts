@@ -50,8 +50,8 @@ export function useBackupRun(options: BackupRunOptions): BackupRun {
   const waiting = useRef<"result" | "again" | null>(null);
   /** When the last refusal set `waiting`; `null` once the wait is over. */
   const [refusedAt, setRefusedAt] = useState<number | null>(null);
-  /** The backups that ended since the window opened, and how the last one did. */
-  const ended = useRef<{ count: number; outcome: BackupOutcome | null }>({ count: 0, outcome: null });
+  /** How a backup ended since the last attempt began. */
+  const ended = useRef<BackupOutcome | null>(null);
   const sayRunning = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const finish = (outcome: BackupOutcome) => {
@@ -73,14 +73,12 @@ export function useBackupRun(options: BackupRunOptions): BackupRun {
     }
     busy.current = true;
     // A change still waits for its backup: this attempt is it, unless it is refused too.
-    const followsChange = afterChange || waiting.current === "again";
-    waiting.current = null;
-    setRefusedAt(null);
+    const followsChange = takeWaiting() === "again" || afterChange;
     setRunError(null);
     setRun("running");
     clearTimeout(sayRunning.current);
     sayRunning.current = setTimeout(() => latest.current.announce(t("backup.running")), PROGRESS_DELAY_MS);
-    const before = ended.current.count;
+    ended.current = null;
     try {
       const outcome = await unwrap(latest.current.now());
       busy.current = false;
@@ -95,7 +93,7 @@ export function useBackupRun(options: BackupRunOptions): BackupRun {
         waiting.current = followsChange || waiting.current === "again" ? "again" : "result";
         setRefusedAt(Date.now());
         // Its end may be here before the refusal.
-        if (ended.current.count > before && ended.current.outcome) onEnded(ended.current.outcome);
+        if (ended.current) onEnded(ended.current);
         return;
       }
       waiting.current = null;
@@ -125,7 +123,7 @@ export function useBackupRun(options: BackupRunOptions): BackupRun {
 
   useEffect(() => {
     const off = listenWhileActive(events.backupFinished, "backup_finished", ({ outcome }) => {
-      ended.current = { count: ended.current.count + 1, outcome };
+      ended.current = outcome;
       listener.current(outcome);
     });
     return () => {

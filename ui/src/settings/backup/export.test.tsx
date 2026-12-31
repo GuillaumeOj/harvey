@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogs } from "@/i18n";
 import { events } from "@/lib/ipc";
 import { deferred } from "@/test/autosave";
-import { announced, flush, liveRegion, mockSettingsBackup } from "@/test/settingsBackup";
+import { announced, fail, flush, liveRegion, mockSettingsBackup } from "@/test/settingsBackup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { SettingsApp } from "../SettingsApp";
 import { renderSettings } from "../testing";
@@ -20,9 +20,6 @@ let exportAll: (args: Args) => unknown;
 let exportReveal: () => unknown;
 
 const DONE = { status: "done", tables: 14, rows: 1284 };
-const fail = (error: object) => () => {
-  throw error;
-};
 
 beforeEach(() => {
   calls = [];

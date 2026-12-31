@@ -1,7 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { ROW } from "@/components/backup/lines";
 import { t } from "@/i18n";
-import { BACKUP_STATUS_KEY } from "@/lib/backup/status";
 import { SettingGroup } from "../SettingGroup";
 import { NumberRow, rangeParams } from "./NumberRow";
 
@@ -10,7 +8,6 @@ const above48 = (hours: number) => (hours > 48 ? t("settings.backup.schedule.abo
 
 /** « Planification ». */
 export function ScheduleGroup() {
-  const client = useQueryClient();
   return (
     <SettingGroup title={t("settings.backup.schedule.title")} className="wrap-anywhere">
       <NumberRow
@@ -18,8 +15,6 @@ export function ScheduleGroup() {
         label={t("settings.backup.schedule.label")}
         help={t("settings.backup.schedule.help", rangeParams("backup.interval_hours"))}
         noteFor={above48}
-        // « Prochaine sauvegarde » depends on it, and no event says so.
-        onSaved={() => void client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY })}
       />
     </SettingGroup>
   );

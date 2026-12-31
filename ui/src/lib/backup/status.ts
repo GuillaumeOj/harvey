@@ -2,6 +2,7 @@ import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-q
 import { useCallback, useEffect } from "react";
 import type { BackupFailure, BackupStatus_Serialize as BackupStatus } from "@/bindings";
 import { events, type IpcError, listenWhileActive, unwrap } from "@/lib/ipc";
+import { onEntityChanged } from "@/lib/query/entityEvents";
 import { useWindowReturn } from "@/lib/query/useWindowReturn";
 import { useBackupCommands } from "./commands";
 
@@ -43,6 +44,12 @@ export function useBackupRefresh(): void {
     const offs = [
       listenWhileActive(events.backupFinished, "backup_finished", () => invalidate("backup", "dashboard")),
       listenWhileActive(events.backupChanged, "backup_changed", () => invalidate("backup", "dashboard", "onboarding")),
+      // « Prochaine sauvegarde » depends on it. Only this key: every section change writes a setting too.
+      onEntityChanged(({ entity, ids }) => {
+        if (entity === "settings" && ids.includes("backup.interval_hours")) {
+          void client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY });
+        }
+      }),
       listenWhileActive(events.maintenanceChanged, "maintenance_changed", () => invalidate("backup")),
     ];
     const timer = setInterval(() => {

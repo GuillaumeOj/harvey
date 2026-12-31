@@ -57,14 +57,13 @@ export interface NumberRowProps {
   noteFor?: (value: number) => string | null;
   /** Asked before a lower value is written. */
   confirmLower?: { title: string; body: string; action: string };
-  onSaved?: () => void;
 }
 
 /**
  * A whole number with its unit (backup-ux.md §3.2). Written on blur or `↩`. Unlike the rows of #42, an entry that is not
  * valid stays in the field with its message, so that the user sees what to correct; nothing is written until it is.
  */
-export function NumberRow({ settingKey, label, help, noteFor, confirmLower, onSaved }: NumberRowProps) {
+export function NumberRow({ settingKey, label, help, noteFor, confirmLower }: NumberRowProps) {
   const range: Range = RANGES[settingKey];
   const id = useId();
   const announce = useAnnounce();
@@ -131,7 +130,6 @@ export function NumberRow({ settingKey, label, help, noteFor, confirmLower, onSa
       () => {
         if (field.current) showSaved();
         announce(t("settings.saved_announce", { label }));
-        onSaved?.();
       },
       (failure: IpcError) => {
         if (failure.error.kind === "maintenance") maintenance.markActive();

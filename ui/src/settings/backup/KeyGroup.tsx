@@ -12,7 +12,7 @@ import { backupErrorMessage } from "@/lib/backup/messages";
 import { BACKUP_STATUS_KEY, type BackupStatus } from "@/lib/backup/status";
 import { ICON, ICON_SLOT } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
-import { useLostFocus } from "@/lib/focus";
+import { currentFocus, useLostFocus } from "@/lib/focus";
 import { asUtcInstant, formatDate } from "@/lib/format";
 import { unwrap } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
@@ -89,9 +89,8 @@ export function useKeyActions(status: BackupStatus): KeyActions {
     state: keyStateOf(status, keyMark),
     dialog,
     open: (next) => {
-      const active = document.activeElement;
       // WebKit does not focus a clicked button.
-      opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      opener.current = currentFocus();
       setMessage(null);
       setDialog(next);
     },
@@ -166,7 +165,14 @@ export function KeyGroup({ status, keys }: { status: BackupStatus; keys: KeyActi
   const root = useRef<HTMLDivElement>(null);
   const lostFocus = useLostFocus(root);
   const { state, buttonRef } = keys;
-  const confirmedAt = state === "confirmed" ? status.recovery_key_saved_at : null;
+  const savedAt = status.recovery_key_saved_at;
+  const [title, body] =
+    state === "confirmed"
+      ? [
+          savedAt && t("settings.backup.key.confirmed.title", { date: formatDate(asUtcInstant(savedAt)) }),
+          t("settings.backup.key.confirmed.body"),
+        ]
+      : [t(COPY[state][0]), t(COPY[state][1])];
 
   // Another state, other buttons: the focus stays in the group.
   useLayoutEffect(() => {
@@ -174,7 +180,7 @@ export function KeyGroup({ status, keys }: { status: BackupStatus; keys: KeyActi
   });
 
   // Keyed by what they do: a focused button that changes its job must not keep the focus silently.
-  const buttons = {
+  const buttons: Record<KeyState, { label: string; primary?: boolean; run: () => void }[]> = {
     confirmed: [{ label: t("backup.key.file"), run: () => void keys.saveFile() }],
     unconfirmed: [{ label: t("backup.key.show"), run: () => keys.open("show") }],
     unavailable: [
@@ -182,7 +188,7 @@ export function KeyGroup({ status, keys }: { status: BackupStatus; keys: KeyActi
       { label: t("settings.backup.key.replace"), run: () => keys.open("replace") },
     ],
     refused: [{ label: t("settings.error.retry"), run: () => void keys.replace() }],
-  }[state] as { label: string; primary?: boolean; run: () => void }[];
+  };
   const Icon = state === "confirmed" ? CheckIcon : TriangleAlertIcon;
 
   return (
@@ -196,22 +202,10 @@ export function KeyGroup({ status, keys }: { status: BackupStatus; keys: KeyActi
           />
         </span>
         <div className="min-w-0 flex-1">
-          {state === "confirmed" ? (
-            <>
-              <p className="corps-fort">
-                {confirmedAt &&
-                  t("settings.backup.key.confirmed.title", { date: formatDate(asUtcInstant(confirmedAt)) })}
-              </p>
-              <p className="corps mt-0.5">{t("settings.backup.key.confirmed.body")}</p>
-            </>
-          ) : (
-            <>
-              <p className="corps-fort">{t(COPY[state][0])}</p>
-              <p className="corps mt-0.5">{t(COPY[state][1])}</p>
-            </>
-          )}
+          <p className="corps-fort">{title}</p>
+          <p className="corps mt-0.5">{body}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {buttons.map(({ label, primary, run }, index) => (
+            {buttons[state].map(({ label, primary, run }, index) => (
               <Button
                 key={label}
                 ref={index === 0 ? buttonRef : undefined}
