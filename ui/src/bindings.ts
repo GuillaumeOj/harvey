@@ -180,7 +180,7 @@ export const commands = {
 	clientList: (filter: ClientListFilter_Deserialize, options?: InvokeOptions) => typedError<ClientPage_Serialize, AppError>(__TAURI_INVOKE("client_list", { filter }, options)),
 	/**  The client or prospect `id`, archived or not. */
 	clientGet: (id: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_get", { id }, options)),
-	/**  Makes a person or a company a prospect or a client. */
+	/**  Makes a person or a company, stored or new, a prospect or a client. */
 	clientCreate: (input: ClientCreate_Deserialize, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_create", { input }, options)),
 	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the record. */
 	clientUpdate: (id: string, patch: ClientPatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_update", { id, patch, expectedUpdatedAt }, options)),
@@ -190,8 +190,11 @@ export const commands = {
 	clientRestore: (id: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_restore", { id }, options)),
 	/**  Hard-deletes the client or prospect `id`, which no other data may reference. Its person or company stays. */
 	clientDelete: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("client_delete", { id }, options)),
-	/**  Turns the prospect `id` into a client. */
-	prospectConvert: (id: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("prospect_convert", { id }, options)),
+	/**
+	 *  Turns the prospect `id` into a client, with the `converted` status `prospect_status_id` (the default one when null),
+	 *  if `expected_updated_at`, when given, is the stored version.
+	 */
+	prospectConvert: (id: string, prospectStatusId: string | null, expectedUpdatedAt: string | null, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("prospect_convert", { id, prospectStatusId, expectedUpdatedAt }, options)),
 	/**  The records that may be the one being typed, archived ones included; none for a draft too short to compare. */
 	contactFindDuplicates: (draft: DuplicateDraft_Deserialize, options?: InvokeOptions) => typedError<DuplicateCandidate[], AppError>(__TAURI_INVOKE("contact_find_duplicates", { draft }, options)),
 };
@@ -628,9 +631,13 @@ export type ClientCreate = ClientCreate_Serialize | ClientCreate_Deserialize;
 
 /**  A new client or prospect. `Debug` shows the stage only. */
 export type ClientCreate_Deserialize = {
-	/**  Exactly one of `person_id` and `company_id`. */
+	/**  Exactly one of `person_id`, `company_id`, `new_person` and `new_company`. */
 	person_id?: string | null,
 	company_id?: string | null,
+	/**  A person to create in the same transaction. */
+	new_person?: PersonCreate_Deserialize | null,
+	/**  A company to create in the same transaction. */
+	new_company?: CompanyCreate_Deserialize | null,
 	stage: ClientStage,
 	/**  The default of the list when left out, like `client_status_id`. */
 	prospect_status_id?: string | null,
@@ -651,9 +658,13 @@ export type ClientCreate_Deserialize = {
 
 /**  A new client or prospect. `Debug` shows the stage only. */
 export type ClientCreate_Serialize = {
-	/**  Exactly one of `person_id` and `company_id`. */
+	/**  Exactly one of `person_id`, `company_id`, `new_person` and `new_company`. */
 	person_id: string | null,
 	company_id: string | null,
+	/**  A person to create in the same transaction. */
+	new_person: PersonCreate_Serialize | null,
+	/**  A company to create in the same transaction. */
+	new_company: CompanyCreate_Serialize | null,
 	stage: ClientStage,
 	/**  The default of the list when left out, like `client_status_id`. */
 	prospect_status_id: string | null,
@@ -822,6 +833,8 @@ export type ClientRow_Deserialize = {
 	kind: ContactKind,
 	/**  « Prénom Nom », or the company name. */
 	display_name: string,
+	/**  « Nom Prénom », or the company name: what the list is sorted by. */
+	list_name: string,
 	/**  The status of the current stage. */
 	status: RefTag_Deserialize,
 	expected_area?: RefTag_Deserialize | null,
@@ -841,6 +854,8 @@ export type ClientRow_Serialize = {
 	kind: ContactKind,
 	/**  « Prénom Nom », or the company name. */
 	display_name: string,
+	/**  « Nom Prénom », or the company name: what the list is sorted by. */
+	list_name: string,
 	/**  The status of the current stage. */
 	status: RefTag_Serialize,
 	expected_area: RefTag_Serialize | null,
@@ -1286,6 +1301,8 @@ export type DashboardCards = DashboardCards_Serialize | DashboardCards_Deseriali
 export type DashboardCards_Deserialize = {
 	/**  `Some` while no row exists in `client` (archived ones included). */
 	welcome?: Welcome | null,
+	/**  Live prospects per `open` status; an empty list when there is none. */
+	prospects_by_status?: ProspectsByStatus_Deserialize | null,
 };
 
 /**
@@ -1296,12 +1313,16 @@ export type DashboardCards_Deserialize = {
 export type DashboardCards_Serialize = {
 	/**  `Some` while no row exists in `client` (archived ones included). */
 	welcome: Welcome | null,
+	/**  Live prospects per `open` status; an empty list when there is none. */
+	prospects_by_status: ProspectsByStatus_Serialize | null,
 };
 
 /**  Names a section, for [`Dashboard::failed`] and logs. */
 export type DashboardSection = 
 /**  [`DashboardCards::welcome`]. */
-"welcome";
+"welcome" | 
+/**  [`DashboardCards::prospects_by_status`]. */
+"prospects_by_status";
 
 /**  What `dashboard_get` returns. */
 export type Dashboard_Deserialize = {
@@ -1984,6 +2005,47 @@ export type PickedBackup = {
 	file_name: string,
 };
 
+/**  One status and its live prospects. */
+export type ProspectStatusCount = ProspectStatusCount_Serialize | ProspectStatusCount_Deserialize;
+
+/**  One status and its live prospects. */
+export type ProspectStatusCount_Deserialize = {
+	/**  A status of semantic `open`, deactivated or not. */
+	status: RefTag_Deserialize,
+	/**  At least 1. */
+	count: number,
+};
+
+/**  One status and its live prospects. */
+export type ProspectStatusCount_Serialize = {
+	/**  A status of semantic `open`, deactivated or not. */
+	status: RefTag_Serialize,
+	/**  At least 1. */
+	count: number,
+};
+
+/**  The active prospects by status: counts only, no name. */
+export type ProspectsByStatus = ProspectsByStatus_Serialize | ProspectsByStatus_Deserialize;
+
+/**  The active prospects by status: counts only, no name. */
+export type ProspectsByStatus_Deserialize = {
+	/**  The statuses that have a prospect, in the order of their list. */
+	statuses: ProspectStatusCount_Deserialize[],
+};
+
+/**  The active prospects by status: counts only, no name. */
+export type ProspectsByStatus_Serialize = {
+	/**  The statuses that have a prospect, in the order of their list. */
+	statuses: ProspectStatusCount_Serialize[],
+};
+
+/**  How the prospects page shows its records. */
+export type ProspectsView = 
+/**  A sortable table. */
+"table" | 
+/**  A kanban, one column per status. */
+"board";
+
 /**  Every window must flush its editors, then answer `app_quit_ready({ token })`. */
 export type QuitRequested = {
 	token: number,
@@ -2465,6 +2527,8 @@ export type SettingsValues_Deserialize = {
 	"ui.settings_section"?: SettingsSection | null,
 	/**  Sort of each list view, by view id (device-local, FR-142). */
 	"ui.table_sorts"?: { [key in string]: TableSort } | null,
+	/**  The view the prospects page opens with (device-local, #59). */
+	"ui.prospects_view"?: ProspectsView | null,
 	/**
 	 *  The person form shows birth date, birth place and nationality (#58). The backend stores and returns them
 	 *  either way.
@@ -2490,6 +2554,8 @@ export type SettingsValues_Serialize = {
 	"ui.settings_section"?: SettingsSection,
 	/**  Sort of each list view, by view id (device-local, FR-142). */
 	"ui.table_sorts"?: { [key in string]: TableSort },
+	/**  The view the prospects page opens with (device-local, #59). */
+	"ui.prospects_view"?: ProspectsView,
 	/**
 	 *  The person form shows birth date, birth place and nationality (#58). The backend stores and returns them
 	 *  either way.
