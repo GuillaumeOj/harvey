@@ -550,6 +550,9 @@ not only the shared status: nothing else announces a confirmed key or a finished
 - **Backup failed**: error toast, 8 s, « La sauvegarde a échoué. {cause} » and the text button « Voir les détails », which
   opens Réglages › Sauvegarde. Shown only when `alert` is `null` once the status was read again: otherwise the strip says it.
 - **Restore complete**: success toast, 4 s, « Restauration terminée. », once the dashboard is shown.
+- Position: 16 px under the strip while it shows, whatever its height (its text can wrap), so that a toast never covers
+  its buttons. Without a visible strip, focus mode and onboarding included: 16 px under the toolbar, as today. A toast on
+  screen moves with the strip.
 - Action button: the style of « Annuler », under the message and aligned with its text, no countdown bar. « Annuler » does not move. `⌥⌘T` goes to it, as for « Annuler ». VoiceOver: « La
   sauvegarde a échoué. {cause} Voir les détails : ⌥⌘T. »
 
@@ -712,8 +715,9 @@ in the preview. The panel errors of « Choisir un fichier… » show under the l
 ### 8.9 Main window: « Restauration en cours… »
 
 The look of the opening screen (#40): window background, spinner, `h1` « Restauration en cours… », and « Harvey remplace vos
-données par celles de la sauvegarde. Ne quittez pas l’application. » It covers everything, sidebar and toolbar included, which
-become inert; open dialogs close. It shows at once and stays 600 ms at least.
+données par celles de la sauvegarde. Ne quittez pas l’application. » It covers everything, sidebar, toolbar and open dialogs included, which
+all become inert. It shows at once and stays 600 ms at least. Open dialogs do not close: after a failure they are still there
+with what was typed in them; after a success they go with the rest of the old page.
 
 - Focus on the `h1`, read once. App shortcuts are swallowed, except `⌘,`, `⌘W` and `⌘Q`.
 - **Success**: `backup_restored` comes, then `maintenance_changed { active: false }`. The screen leaves at the second, for the
@@ -726,6 +730,9 @@ become inert; open dialogs close. It shows at once and stays 600 ms at least.
   opens: `triangle-alert` in place of the spinner, `h1` « Rouvrez Harvey pour terminer », « Harvey doit redémarrer avant de
   pouvoir afficher vos données. Quittez-le, puis ouvrez-le à nouveau. », and the button « Quitter » (`startup.quit`,
   existing). The sentence is true whether the restore succeeded or failed. Focus on the `h1`, `role="alert"`. No toast.
+- **End events lost** (rare): `main__maintenance_status`, read every 2 s, says the maintenance is over but not how it
+  ended. The app starts afresh on the dashboard, without a toast, and pending texts are dropped: they could go into the
+  restored data.
 - Reduced motion: a still spinner.
 
 ### 8.10 Strings

@@ -4,3 +4,4 @@
  */
 import "./welcome";
 import "@/features/onboarding/dashboard";
+import "@/features/backup/dashboard";
