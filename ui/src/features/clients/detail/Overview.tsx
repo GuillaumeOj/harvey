@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { SettingGroup } from "@/components/ui-kit";
 import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
-import { FOCUS_RING, ICON, ICON_14 } from "@/lib/controlClasses";
+import { FOCUS_RING, ICON, ICON_14, SECTION_LINK } from "@/lib/controlClasses";
 import { formatIdentifier } from "@/lib/identifiers";
 import { cn } from "@/lib/utils";
 import { ENTITY } from "../../contacts/detail/entity";
@@ -41,10 +41,7 @@ function ContactCard({ record }: { record: Client }) {
           to={ENTITY[kind].page}
           params={{ id }}
           aria-label={t("clients.open_record_of", { name })}
-          className={cn(
-            "corps-fort inline-flex items-center gap-1 rounded-(--rayon-petit) text-primary hover:underline",
-            FOCUS_RING,
-          )}
+          className={cn(SECTION_LINK, FOCUS_RING)}
         >
           {t("clients.open_record")}
           <ArrowUpRightIcon className={ICON_14} strokeWidth={1.5} aria-hidden="true" />

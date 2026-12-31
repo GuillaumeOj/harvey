@@ -2,6 +2,10 @@
  * Class strings shared by the shell's controls (design/README.md). The focus ring is the full `--ring`, keyboard only;
  * `outline-solid` is explicit so a component's `outline-none` cannot hide it.
  */
+/** « Ouvrir la fiche » in a section: the text, then its arrow. */
+export const SECTION_LINK =
+  "corps-fort inline-flex items-center gap-1 rounded-(--rayon-petit) text-primary hover:underline";
+
 export const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
 
