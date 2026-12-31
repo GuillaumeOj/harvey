@@ -49,11 +49,14 @@ fn elapsed(from: UtcInstant, to: UtcInstant) -> SignedDuration {
 /// Since when scheduled attempts are possible: the start of the app, or the last wake of the Mac. It reads no clock.
 ///
 /// A wake is seen as a gap between two checks. Whatever else stops them for as long (a restore, a long attempt, a clock
-/// set forward) counts as one: the alert is then only a few minutes late.
+/// set forward) counts as one: the alert is then only a few minutes late, even when the checks never come back.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Awake {
     checked_at: UtcInstant,
     since: UtcInstant,
+    /// When a gap was first noticed, until the check that ends it. Not `now` each time: an attempt that never ends stops
+    /// the checks for good, and would hide the alert for as long.
+    noticed_at: Option<UtcInstant>,
 }
 
 impl Awake {
@@ -62,23 +65,34 @@ impl Awake {
         Self {
             checked_at: now,
             since: now,
+            noticed_at: None,
         }
     }
 
     /// The check of every minute, at `now`.
     pub fn check(&mut self, now: UtcInstant) {
-        self.since = self.since(now);
+        self.since = if self.is_gap(now) {
+            now
+        } else {
+            self.since.min(now)
+        };
         self.checked_at = now;
+        self.noticed_at = None;
     }
 
     /// The answer at `now`, which may come before the first check that follows a wake. Never later than `now`, even when
     /// the clock was set back.
-    pub fn since(&self, now: UtcInstant) -> UtcInstant {
-        if elapsed(self.checked_at, now) > ASLEEP {
-            now
-        } else {
-            self.since.min(now)
+    pub fn since(&mut self, now: UtcInstant) -> UtcInstant {
+        if !self.is_gap(now) {
+            return self.since.min(now);
         }
+        let noticed_at = self.noticed_at.map_or(now, |at| at.min(now));
+        self.noticed_at = Some(noticed_at);
+        noticed_at
+    }
+
+    fn is_gap(&self, now: UtcInstant) -> bool {
+        elapsed(self.checked_at, now) > ASLEEP
     }
 }
 
@@ -225,6 +239,23 @@ mod tests {
         clock.advance(MINUTE);
         awake.check(clock.now());
         assert_eq!(awake.since(clock.now()), checked);
+    }
+
+    #[test]
+    fn checks_that_never_come_back_hide_stale_only_once() {
+        let clock = clock();
+        let mut awake = Awake::new(clock.now());
+        clock.advance(HOUR);
+        let noticed = clock.now();
+        for _ in 0..3 {
+            assert_eq!(awake.since(clock.now()), noticed);
+            clock.advance(GRACE);
+        }
+        // They do come back, then stop again.
+        awake.check(clock.now());
+        assert_eq!(awake.since(clock.now()), clock.now());
+        clock.advance(HOUR);
+        assert_eq!(awake.since(clock.now()), clock.now());
     }
 
     #[test]

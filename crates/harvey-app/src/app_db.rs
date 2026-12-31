@@ -59,9 +59,11 @@ impl AppDb {
     ///
     /// Why the database cannot be opened.
     pub async fn maintenance_state(&self) -> Result<MaintenanceState, AppError> {
+        let held = self.in_maintenance().await;
+        // After the wait: a restore may have got stuck meanwhile, and its event must not be contradicted by this answer.
         let restart_required = self.restart_required.load(Ordering::Acquire);
         Ok(MaintenanceState {
-            active: restart_required || self.in_maintenance().await?,
+            active: restart_required || held?,
             restart_required,
         })
     }

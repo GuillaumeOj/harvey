@@ -88,7 +88,8 @@ struct Inner {
     last_local_run: Mutex<Option<UtcInstant>>,
     /// One permit, held by the attempt that runs, or that waits for `work`. Always taken before `work`.
     attempt: Arc<Semaphore>,
-    /// One permit, held by what makes a copy of the database: an attempt, or a local copy without a folder.
+    /// One permit, held by what makes a copy of the database: an attempt, or a local copy without a folder. Also by a
+    /// replacement of the key, which no copy may run beside.
     work: Arc<Semaphore>,
     on_event: Box<dyn Fn(BackupEvent) + Send + Sync>,
 }
@@ -321,8 +322,11 @@ impl BackupRunner {
     pub async fn replace_missing_key(&self, actor: Actor) -> Result<(), CoreError> {
         actor.require_app(RESOURCE)?;
         let inner = &self.0;
-        let _attempt = try_acquire(&inner.attempt).ok_or(IN_PROGRESS)?;
+        let attempt = try_acquire(&inner.attempt).ok_or(IN_PROGRESS)?;
+        // Enough to keep the backups out. Not `attempt` too: the status would show a backup while a Keychain prompt is
+        // open, and no event would correct it after a refusal.
         let _work = acquire(&inner.work).await?;
+        drop(attempt);
         // Not held: a Keychain prompt must not keep a restore waiting.
         drop(inner.service.try_read_live_db()?);
         inner.service.replace_missing_key(actor).await

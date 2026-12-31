@@ -501,8 +501,8 @@ the file 0600 through a temp file of the chosen folder and a rename. The path ne
 
 `backup_key_replace` (#66, settings window only) makes a new active key when this Mac's is gone from the Keychain. A key that
 can be read is `conflict { backup.key_present }`, and a Keychain that refuses or is locked is an error: only « not found »,
-or an item that is no key, counts as gone. No key is deleted. It takes the runner's attempt slot, so no backup runs
-beside it.
+or an item that is no key, counts as gone. No key is deleted. It is refused during an attempt, and no backup
+runs beside it.
 
 `window_print` (#66, `src/commands/window.rs`, both windows) asks for the print panel through Tauri's
 `WebviewWindow::print`, so no `core:*` permission is needed.

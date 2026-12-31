@@ -6,7 +6,7 @@ mod backup_common;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::{fmt, fs};
@@ -446,6 +446,63 @@ async fn a_lost_key_is_replaced_between_two_attempts() {
     let new = app.fx.svc.ensure_key(APP).await.unwrap().id();
     assert_eq!(app.fx.keys.list().unwrap(), [new]);
     assert!(app.status().await.recovery_key_saved_at.is_none());
+}
+
+/// A Keychain that asks the user, who takes time to refuse.
+#[derive(Debug)]
+struct AskingStore {
+    keys: Arc<FakeKeyStore>,
+    gate: Mutex<Option<(Sender<()>, Receiver<()>)>>,
+}
+
+impl KeyStore for AskingStore {
+    fn load(&self, id: &KeyId) -> Result<BackupKey, KeyStoreError> {
+        let gate = self.gate.lock().unwrap().take();
+        if let Some((asked, answered)) = gate {
+            asked.send(()).unwrap();
+            let _ = answered.recv();
+            return Err(KeyStoreError::AccessDenied);
+        }
+        self.keys.load(id)
+    }
+    fn store(&self, key: &BackupKey) -> Result<(), KeyStoreError> {
+        self.keys.store(key)
+    }
+    fn list(&self) -> Result<Vec<KeyId>, KeyStoreError> {
+        self.keys.list()
+    }
+    fn delete(&self, id: &KeyId) -> Result<(), KeyStoreError> {
+        self.keys.delete(id)
+    }
+}
+
+#[tokio::test]
+async fn a_key_replacement_that_waits_for_the_user_is_not_shown_as_a_backup() {
+    let keys = Arc::new(FakeKeyStore::new());
+    let store = Arc::new(AskingStore {
+        keys: Arc::clone(&keys),
+        gate: Mutex::default(),
+    });
+    let fx = Fixture::build(serde_json::Map::new(), keys, Arc::clone(&store) as _);
+    let app = App::over(fx).await;
+    app.choose(&app.folder).await.unwrap();
+    assert_eq!(app.now().await, OK);
+
+    let (asked, is_asked) = channel();
+    let (answer, answered) = channel::<()>();
+    *store.gate.lock().unwrap() = Some((asked, answered));
+    let runner = app.runner.clone();
+    let task = tokio::spawn(async move { runner.replace_missing_key(APP).await });
+    heard(is_asked).await;
+    assert!(!app.status().await.in_progress);
+    // No backup beside it all the same.
+    assert_eq!(app.tick(hours(5)).await, None);
+    drop(answer);
+    let refused = CoreError::PermissionDenied {
+        resource: "backup_key",
+    };
+    assert_eq!(task.await.unwrap(), Err(refused));
+    assert_eq!(app.log().len(), 1);
 }
 
 #[tokio::test]
@@ -904,6 +961,29 @@ async fn the_alert_of_a_backup_that_gets_old() {
 
     fs::rename(&app.folder, app.fx.root.path().join("away")).unwrap();
     assert_eq!(alert().await, Some(BackupAlert::FolderUnreachable));
+}
+
+/// The loop waits for the attempt it started, so no check comes after it.
+#[tokio::test]
+async fn a_scheduled_attempt_that_never_ends_does_not_hide_the_alert() {
+    let app = App::with_folder().await;
+    assert_eq!(app.now().await, OK);
+    app.change().await;
+    let (is_entered, open) = app.platform.fake.hold_next_write();
+    app.fx.clock.advance(hours(49));
+    let (runner, ctx) = (app.runner.clone(), app.ctx.clone());
+    let task = tokio::spawn(async move { runner.run_due(&ctx).await });
+    heard(is_entered).await;
+
+    app.fx.clock.advance(hours(1));
+    assert_eq!(app.status().await.alert, None);
+    app.fx.clock.advance(SignedDuration::from_mins(5));
+    let status = app.status().await;
+    assert!(status.in_progress);
+    assert_eq!(status.alert, Some(BackupAlert::Stale));
+    drop(open);
+    assert_eq!(task.await.unwrap(), Ok(Some(OK)));
+    assert_eq!(app.status().await.alert, None);
 }
 
 #[tokio::test]
