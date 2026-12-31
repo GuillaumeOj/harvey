@@ -6,9 +6,9 @@ import { commands, type DuplicateCandidate, type DuplicateDraft_Deserialize, typ
 export type DuplicateCheckDraft = DuplicateDraft_Deserialize;
 
 export interface DuplicateCheck {
-  /** Those of the draft, or of the previous one (then `checking` turns on) until the new answer. */
+  /** Those of the draft, or of the previous one until the new answer. */
   candidates: DuplicateCandidate[];
-  /** True once an answer has been awaited for `CHECKING_DELAY_MS`. */
+  /** True once a call has run for `CHECKING_DELAY_MS`; the debounce before it does not count. */
   checking: boolean;
 }
 
@@ -81,7 +81,6 @@ export function useDuplicateCheck(draft: DuplicateCheckDraft): DuplicateCheck {
   const candidates = asked === null || query.isError ? NONE : (query.data ?? previous);
   if (candidates !== previous) setPrevious(candidates);
 
-  const stale = typed !== settled && candidates.length > 0;
-  const checking = useLasting(stale || query.isFetching, CHECKING_DELAY_MS);
+  const checking = useLasting(query.isFetching, CHECKING_DELAY_MS);
   return { candidates, checking };
 }

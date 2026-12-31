@@ -33,6 +33,9 @@ The row is a master of its own, `Form / Duplicate candidate` (person or company;
 
 ## Checking
 
+The 200 ms count from the start of the call, not from the keystroke: the 300 ms before it shows nothing, and the panel
+stays unmarked.
+
 | Case | Look |
 | --- | --- |
 | No panel yet, after 200 ms | « Recherche de doublons… », 12 / 16 (`text-[0.75rem]/[1rem]`) `text-muted-foreground`, after a `loader-circle` in `ICON_14`, `gap-2`; under the last field, in the modal's status line (below): nothing moves |

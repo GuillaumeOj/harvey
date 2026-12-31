@@ -144,16 +144,18 @@ describe("useDuplicateCheck", () => {
     expect(calls[1]?.draft).toEqual(company);
   });
 
-  it("keeps the previous candidates, marked as checking after 200 ms, until the new answer", async () => {
+  it("keeps the previous candidates unmarked during the debounce, then as checking 200 ms into the call", async () => {
     const hook = setup();
     await wait(300);
     await answer(0, [candidate("a")]);
     hook.rerender(person({ last_name: "Aubry-Roux" }));
+    await wait(299);
+    expect(hook.result.current).toEqual({ candidates: [candidate("a")], checking: false });
+    await wait(1);
+    expect(calls).toHaveLength(2);
     await wait(199);
     expect(hook.result.current).toEqual({ candidates: [candidate("a")], checking: false });
     await wait(1);
-    expect(hook.result.current).toEqual({ candidates: [candidate("a")], checking: true });
-    await wait(100);
     expect(hook.result.current).toEqual({ candidates: [candidate("a")], checking: true });
     await answer(1, [candidate("b")]);
     expect(hook.result.current).toEqual({ candidates: [candidate("b")], checking: false });
@@ -168,6 +170,28 @@ describe("useDuplicateCheck", () => {
     expect(hook.result.current.checking).toBe(true);
     await answer(0, []);
     expect(hook.result.current.checking).toBe(false);
+  });
+
+  it.each([
+    ["without", []],
+    ["with", [candidate("a")]],
+  ])("is never checking when the answer is fast, %s candidates on screen", async (_label, shown) => {
+    const hook = setup();
+    const seen: boolean[] = [];
+    const step = async (ms: number) => {
+      for (let elapsed = 0; elapsed < ms; elapsed += 10) {
+        await wait(10);
+        seen.push(hook.result.current.checking);
+      }
+    };
+    await step(300);
+    await answer(0, shown);
+    hook.rerender(person({ last_name: "Aubert" }));
+    await step(300);
+    expect(calls).toHaveLength(2);
+    await answer(1, shown);
+    await step(500);
+    expect(seen).not.toContain(true);
   });
 
   it("ignores an answer that arrives out of order", async () => {
