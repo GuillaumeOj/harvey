@@ -100,6 +100,9 @@ counts are sample data. The restart banner in Réglages has no frame: it is `Set
 The « Backup failed » toast follows §7.2: « Voir les détails » is under the message, so the longest cause takes three lines
 (`35`). « Annuler » stays beside its message.
 
+`05` shows the key alone under the unreachable folder. With its last backup on 28/12, « Aucune sauvegarde depuis 3 jours »
+is true too and comes before the key: the rule of §2.2 is right, not the frame.
+
 No other copy was changed.
 
 ## Masters
@@ -162,7 +165,7 @@ Sizes in rem follow the text size; `gap-*`, `px-*` and `p-*` steps are fixed px.
 | « Voir les 70 sauvegardes… » | `TEXT_BUTTON`, its text aligned with the rows |
 | Skeleton | bars `rounded bg-surface-separateur` |
 | Number field | `h-[1.75rem] w-[4.5rem] rounded-(--rayon-petit) border border-input bg-card text-right tabular-nums corps` |
-| Unit | `corps`, 8 after the field, `w-[2.75rem]` |
+| Unit | `corps`, 8 after the field, `w-[2.75rem]`; its own width when the field is under the text |
 | Invalid | `border-destructive`; message under the help, `text-[0.75rem]/[1rem] text-destructive` with `circle-alert` |
 | Above 48 h | under the help: `info` `text-muted-foreground`, `text-[0.75rem]/[1rem] text-foreground` |
 | « Enregistré » | `SavedFeedback`, left of the field |
@@ -172,11 +175,11 @@ Sizes in rem follow the text size; `gap-*`, `px-*` and `p-*` steps are fixed px.
 | Element | Classes / tokens |
 | --- | --- |
 | Dialog | `w-(--kit-modale-largeur) rounded-(--rayon-grand) border border-border bg-card shadow-flottant` |
-| Size limits | `max-w-[calc(100vw-3rem)] max-h-[calc(100vh-3rem)]`; the body scrolls, title and buttons do not |
+| Size limits | `max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)]`, as the frames and the kit dialogs; the body scrolls, title and buttons do not |
 | Title | `titre-section text-foreground` |
 | Key block | `rounded-(--rayon-moyen) border border-input bg-background p-4`; key `font-mono text-[0.8125rem]/[1.125rem] whitespace-pre`, selectable |
 | Key block in onboarding | the same with `bg-card` |
-| Buttons | two `SECONDARY_BUTTON`, `gap-2`; stacked at 200 % |
+| Buttons | two `SECONDARY_BUTTON`, `gap-2`; stacked only where they do not fit side by side (`19e` stacks them too early) |
 | « Clé enregistrée… » | `check` `text-statut-succes`, `corps text-foreground` |
 | Errors | `circle-alert`, `corps text-destructive`, under the buttons or the checkbox |
 | Advice | `corps text-muted-foreground` |
@@ -240,7 +243,9 @@ The opening screen of #40: `bg-background`, a column of 30rem centred in the win
 - Buttons take `WRAPPING_BUTTON`. In the narrow column they fill the row and go under the text.
 - Facts put the value under its label.
 - At the minimum window, progress goes on its own line above the footer buttons.
-- The folder name truncates at the end; its full form is in the accessible name and in a tooltip.
+- Number field: at 200 % in the default window it narrows a little and the unit stays beside it (`19b`). At 640 px and
+  200 % the unit goes under it.
+- The folder name truncates at the end (`19b` cuts it in the middle: the text here is right); its full form is in the accessible name and in a tooltip.
 
 ### Printed sheet
 
