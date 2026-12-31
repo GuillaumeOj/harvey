@@ -442,18 +442,13 @@ impl Inner {
         let active = self.active_id().await?;
         let new = self
             .with_keys(move |keys| {
-                let own = match active {
-                    Some(id) => Some(id),
-                    // As `own_key` would choose.
-                    None => match keys.list()?.as_slice() {
-                        [id] => Some(id.clone()),
-                        _ => None,
-                    },
-                };
-                if let Some(id) = own
-                    && usable(keys, &id)?.is_some()
-                {
-                    return Ok(None);
+                // Without any, `own_key` would make one.
+                if active.is_some() || !keys.list()?.is_empty() {
+                    match own_key(keys, active.as_ref()) {
+                        Ok(_) => return Ok(None),
+                        Err(KeyStoreError::Missing | KeyStoreError::Invalid) => {}
+                        Err(e) => return Err(e),
+                    }
                 }
                 new_key(keys).map(Some)
             })

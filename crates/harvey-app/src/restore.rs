@@ -147,16 +147,17 @@ impl RestoreHost for AppHost {
     }
 }
 
+/// `None` before startup succeeded.
+fn running<R: Runtime>(app: &AppHandle<R>) -> Option<RestoreService> {
+    Some(app.try_state::<Startup>()?.ready()?.restore().clone())
+}
+
 /// The settings window, where the restore wizard is, was closed: stops a running prepare and deletes the prepared copy, which
 /// is not encrypted. A commit goes on. Returns at once.
 pub(crate) fn on_settings_closed<R: Runtime>(app: &AppHandle<R>) {
-    let Some(startup) = app.try_state::<Startup>() else {
+    let Some(restore) = running(app) else {
         return;
     };
-    let Some(state) = startup.ready() else {
-        return;
-    };
-    let restore = state.restore().clone();
     tauri::async_runtime::spawn(async move {
         if let Err(error) = restore.cancel(Actor::app()).await {
             tracing::warn!(%error, "restore not cancelled");
@@ -167,13 +168,10 @@ pub(crate) fn on_settings_closed<R: Runtime>(app: &AppHandle<R>) {
 /// The last chance to delete a prepared copy, which is not encrypted, when the process ends without the quit hooks (the
 /// user insisted) or with no time left for ours. Nothing before startup succeeded.
 pub(crate) fn on_exit<R: Runtime>(app: &AppHandle<R>) {
-    let Some(startup) = app.try_state::<Startup>() else {
+    let Some(restore) = running(app) else {
         return;
     };
-    let Some(state) = startup.ready() else {
-        return;
-    };
-    if let Err(error) = state.restore().cancel_now(Actor::app()) {
+    if let Err(error) = restore.cancel_now(Actor::app()) {
         tracing::warn!(%error, "restore not cancelled");
     }
 }

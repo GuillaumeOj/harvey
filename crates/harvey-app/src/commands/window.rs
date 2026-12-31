@@ -49,22 +49,15 @@ fn print<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), AppError> {
 #[cfg(test)]
 mod tests {
     use tauri::test::mock_app;
-    use tauri::utils::config::WindowConfig;
 
     use super::print;
+    use crate::test_support::open_window;
 
     #[test]
     fn any_window_can_print() {
         let app = mock_app();
         for label in [crate::MAIN_WINDOW, crate::settings_window::SETTINGS_WINDOW] {
-            let config = WindowConfig {
-                label: label.into(),
-                ..WindowConfig::default()
-            };
-            let window = crate::guarded_window(app.handle(), &config)
-                .unwrap()
-                .build()
-                .unwrap();
+            let window = open_window(&app, label);
             assert_eq!(print(&window), Ok(()));
         }
     }

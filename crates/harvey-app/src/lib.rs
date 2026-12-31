@@ -59,7 +59,7 @@ use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindowBuilder};
 use tauri_specta::Event;
 
 use crate::backup_schedule::BackupSchedule;
-use crate::events::{BackupNotice, EntityChanged};
+use crate::events::{EntityChanged, notify_backup};
 
 /// Label of the main window (`tauri.conf.json`, `capabilities/main.json`).
 pub const MAIN_WINDOW: &str = "main";
@@ -201,7 +201,7 @@ fn spawn_boot(app: AppHandle, data_dir: DataDir, local_dir: LocalDir) {
             }
         };
         let emitter = app.clone();
-        let on_backup = move |notice: BackupNotice| notice.emit(&emitter);
+        let on_backup = move |event| notify_backup(&emitter, event);
         let booted = tauri::async_runtime::spawn(startup::boot(
             data_dir,
             local_dir,

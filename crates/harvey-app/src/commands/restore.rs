@@ -103,10 +103,10 @@ pub async fn backup_recovery_key_import(
     text: TypedKey,
 ) -> Result<RecoveryKeyImport, AppError> {
     let state = startup.services().await?;
-    refuse_during_maintenance(state).await?;
+    state.db().refuse_during_maintenance().await?;
     let import = state.backup().import_recovery_key(Actor::app(), text.0);
     let active = import.await?.active;
-    state.notify_backup_changed();
+    state.backup_runner().announce_change();
     Ok(RecoveryKeyImport { active })
 }
 
@@ -120,7 +120,7 @@ async fn pick_file(
         .panel_slot()
         .take()
         .map_err(|_| AppError::conflict("backup.restore_in_progress"))?;
-    refuse_during_maintenance(state).await?;
+    state.db().refuse_during_maintenance().await?;
     let chosen = panel.choose().await.map_err(|PanelFailed| {
         tracing::warn!("the open panel failed");
         AppError::Storage
@@ -161,14 +161,6 @@ async fn keep_if_open<R: Runtime>(app: &AppHandle<R>, state: &AppState) -> Resul
     }
     state.restore().cancel(Actor::app()).await?;
     Err(AppError::conflict("backup.restore_cancelled"))
-}
-
-/// For the commands that do not use the database. Another problem with it is not theirs.
-pub(super) async fn refuse_during_maintenance(state: &AppState) -> Result<(), AppError> {
-    match state.db().in_maintenance().await {
-        Ok(true) => Err(AppError::Maintenance),
-        _ => Ok(()),
-    }
 }
 
 #[cfg(test)]

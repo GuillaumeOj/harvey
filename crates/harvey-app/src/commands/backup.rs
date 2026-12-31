@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize, Serializer};
 use tauri::{State, WebviewWindow};
 
 use super::alias::window_alias;
-use super::restore::refuse_during_maintenance;
 use crate::error::AppError;
 use crate::native_panel::PanelSlot;
 use crate::save_panel::{NativeSavePanel, SavePanel, write_private_file};
@@ -89,7 +88,7 @@ pub async fn backup_recovery_key_confirm_saved(
 ) -> Result<(), AppError> {
     let state = startup.services().await?;
     confirm_saved(state.backup()).await?;
-    state.notify_backup_changed();
+    state.backup_runner().announce_change();
     Ok(())
 }
 
@@ -105,11 +104,9 @@ window_alias!(
 #[specta::specta]
 pub async fn backup_key_replace(startup: State<'_, Startup>) -> Result<(), AppError> {
     let state = startup.services().await?;
-    refuse_during_maintenance(state).await?;
+    state.db().refuse_during_maintenance().await?;
     let runner = state.backup_runner();
-    runner.replace_missing_key(Actor::app()).await?;
-    state.notify_backup_changed();
-    Ok(())
+    Ok(runner.replace_missing_key(Actor::app()).await?)
 }
 
 async fn export(

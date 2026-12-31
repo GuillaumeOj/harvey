@@ -100,7 +100,6 @@ async fn pick(
         return Ok(BackupFolderChoice::Cancelled);
     };
     runner.choose_folder(Actor::app(), folder).await?;
-    state.notify_backup_changed();
     Ok(BackupFolderChoice::Chosen)
 }
 

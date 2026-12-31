@@ -147,11 +147,9 @@ pub enum BackupAlert {
 
 /// Where the folder panel opens. The user may go anywhere from there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "lowercase")]
 pub enum BackupFolderLocation {
     /// In iCloud Drive.
-    // Not what `snake_case` makes of it.
-    #[serde(rename = "icloud")]
     ICloud,
     /// Anywhere else: on this Mac or on another disk.
     Other,

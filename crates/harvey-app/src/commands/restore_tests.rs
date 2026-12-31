@@ -12,7 +12,6 @@ use harvey_core::{Clock, FakeClock, SystemClock};
 use harvey_db::{DataDir, Generation, LATEST_SCHEMA_VERSION, LocalDir, MIGRATIONS};
 use jiff::SignedDuration;
 use serde_json::{Value, json};
-use sqlx::{ConnectOptions, Connection};
 use tauri::test::{MockRuntime, mock_app};
 use tauri::{App, Listener, Manager};
 use tempfile::TempDir;
@@ -22,17 +21,15 @@ use super::*;
 use crate::backup_schedule::BackupSchedule;
 use crate::commands::backup_folder::{backup_list, backup_now};
 use crate::commands::settings_window::maintenance_status;
-use crate::events::{
-    BackupNotice, BackupRestored, EntityChanged, MaintenanceChanged, MaintenanceState,
-};
+use crate::events::{BackupRestored, EntityChanged, MaintenanceChanged, MaintenanceState};
 use crate::export::Exporter;
 use crate::on_quit::{BUDGET, OnQuitHooks};
 use crate::quit::{QuitHold, Step};
 use crate::restore::{RestoreShell, on_exit, on_settings_closed, register_quit_hook};
-use crate::startup::testing::{copies, data_dir, fake_platform, manage_shell};
+use crate::startup::testing::{copies, data_dir, fake_platform, manage_shell, outcomes};
 use crate::startup::{Platform, boot, take_app_lock};
 use crate::test_logs::CapturedLogs;
-use crate::test_support::{parse, restore_guard};
+use crate::test_support::{open_window, parse, restore_guard, sql};
 
 /// The period of the change feed.
 const PERIOD: Duration = Duration::from_millis(10);
@@ -105,8 +102,7 @@ impl Env {
         }
         let startup = Startup::pending(take_app_lock(&data_dir(tmp.path())).unwrap());
         let handle = app.handle().clone();
-        let outcomes = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::clone(&outcomes);
+        let (outcomes, on_backup) = outcomes();
         let platform = Platform {
             clock,
             ..fake_platform()
@@ -117,11 +113,7 @@ impl Env {
             platform,
             PERIOD,
             move |event| event.emit(&handle).unwrap(),
-            move |notice| {
-                if let BackupNotice::Finished(outcome) = notice {
-                    sink.lock().unwrap().push(outcome);
-                }
-            },
+            on_backup,
             shell,
         );
         startup.finish(booted.await);
@@ -873,31 +865,11 @@ async fn no_path_no_name_and_no_key_in_logs_or_errors() {
 // ---- What the windows hear of a commit that fails, or that cannot end (#66) ----
 
 impl Env {
-    async fn sql(&self, sql: &'static str) {
-        let database = data_dir(self.tmp.path()).database();
-        let options = sqlx::sqlite::SqliteConnectOptions::new().filename(database);
-        let mut conn = options.connect().await.unwrap();
-        sqlx::raw_sql(sql).execute(&mut conn).await.unwrap();
-        conn.close().await.unwrap();
-    }
-
     /// The safety copy cannot be written: the commit fails under the lock.
     fn block_the_safety_copy(&self) {
         let snapshots = data_dir(self.tmp.path()).snapshots_dir();
         let _ = std::fs::remove_dir_all(&snapshots);
         std::fs::write(&snapshots, "").unwrap();
-    }
-
-    /// The settings window, which the prepare command looks for.
-    fn open_settings(&self) -> WebviewWindow<MockRuntime> {
-        let config = tauri::utils::config::WindowConfig {
-            label: SETTINGS_WINDOW.into(),
-            ..Default::default()
-        };
-        crate::guarded_window(self.app.handle(), &config)
-            .unwrap()
-            .build()
-            .unwrap()
     }
 
     async fn until_no_plaintext(&self) {
@@ -910,15 +882,16 @@ impl Env {
     }
 }
 
-const SAFETY_COPY_FAILED: fn() -> AppError =
-    || AppError::validation("backup", "backup.safety_copy_failed");
+fn safety_copy_failed() -> AppError {
+    AppError::validation("backup", "backup.safety_copy_failed")
+}
 
 #[tokio::test]
 async fn a_failed_commit_says_nothing_of_a_restore() {
     let env = Env::new().await;
     let id = env.ready().await;
     env.block_the_safety_copy();
-    assert_eq!(env.commit(&id).await, Err(SAFETY_COPY_FAILED()));
+    assert_eq!(env.commit(&id).await, Err(safety_copy_failed()));
     assert_eq!(
         env.events(3).await,
         [maintenance(true), maintenance(false), wildcard()]
@@ -931,17 +904,16 @@ async fn a_maintenance_that_cannot_end_asks_for_a_restart() {
     for fails in [false, true] {
         let env = Env::new().await;
         // In the backup too, so that it is still there after the copy.
-        env.sql(
+        sql(
+            env.tmp.path(),
             "CREATE TRIGGER stuck BEFORE UPDATE ON maintenance WHEN NEW.state = 'idle' \
              BEGIN SELECT RAISE(ABORT, 'stuck'); END",
         )
         .await;
         let id = env.ready().await;
-        if fails {
-            env.block_the_safety_copy();
-        }
         let want = if fails {
-            Err(SAFETY_COPY_FAILED())
+            env.block_the_safety_copy();
+            Err(safety_copy_failed())
         } else {
             Ok(())
         };
@@ -1041,7 +1013,7 @@ async fn a_copy_prepared_for_a_closed_window_is_not_kept() {
         Err(AppError::conflict("backup.restore_expired"))
     );
 
-    let _window = env.open_settings();
+    let _window = open_window(&env.app, SETTINGS_WINDOW);
     env.prepared(&env.backup().await).await;
     assert_eq!(keep_if_open(env.app.handle(), state).await, Ok(()));
     assert!(env.has_plaintext());

@@ -43,9 +43,9 @@ const NOT_SET: CoreError = CoreError::Validation {
 /// What a [`BackupRunner`] announces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackupEvent {
-    /// An attempt runs: [`status`](BackupRunner::status) shows it.
-    Started,
-    /// It ended, skipped or not, and [`status`](BackupRunner::status) shows how.
+    /// [`status`](BackupRunner::status) shows something new: an attempt runs, or the folder or the key changed.
+    Changed,
+    /// An attempt ended, skipped or not, and [`status`](BackupRunner::status) shows how.
     Finished(BackupOutcome),
 }
 
@@ -104,7 +104,7 @@ impl fmt::Debug for BackupRunner {
 impl BackupRunner {
     /// Reads the backup log, so call it once, at startup: the launch backup and the interval count from now.
     ///
-    /// `on_event` hears of the start and the end of every attempt, skipped ones included.
+    /// `on_event` hears of the start and the end of every attempt, skipped ones included, and of the other changes.
     #[must_use]
     pub fn new(
         service: BackupService,
@@ -127,6 +127,11 @@ impl BackupRunner {
             work: Arc::new(Semaphore::new(1)),
             on_event: Box::new(on_event),
         }))
+    }
+
+    /// Announces [`BackupEvent::Changed`], after a change made through the [`BackupService`], which announces nothing.
+    pub fn announce_change(&self) {
+        (self.0.on_event)(BackupEvent::Changed);
     }
 
     /// Makes the backup that is due now, if any, and returns its outcome. Call it every minute. `None`: nothing is due,
@@ -306,7 +311,9 @@ impl BackupRunner {
                 .service
                 .settings()
                 .device_set(BACKUP_FOLDER, &Some(chosen), inner.service.now())
-                .await
+                .await?;
+            (inner.on_event)(BackupEvent::Changed);
+            Ok(())
         });
         task.await.unwrap_or_else(|_| Err(task_failed()))
     }
@@ -329,7 +336,9 @@ impl BackupRunner {
         drop(attempt);
         // Not held: a Keychain prompt must not keep a restore waiting.
         drop(inner.service.try_read_live_db()?);
-        inner.service.replace_missing_key(actor).await
+        inner.service.replace_missing_key(actor).await?;
+        self.announce_change();
+        Ok(())
     }
 
     /// What a screen shows about the backups. It writes nothing, and a folder that does not answer within 5 s is
@@ -513,7 +522,7 @@ impl Inner {
     ) -> LoggedOutcome {
         let started = Instant::now();
         let open = self.log().start(trigger, self.service.now());
-        (self.on_event)(BackupEvent::Started);
+        (self.on_event)(BackupEvent::Changed);
         // A task again: a panic must not leave the entry open.
         let work = tokio::spawn({
             let inner = Arc::clone(&self);

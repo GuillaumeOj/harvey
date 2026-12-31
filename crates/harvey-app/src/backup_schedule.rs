@@ -111,15 +111,13 @@ mod tests {
     use harvey_core::backup::{BackupHistory, BackupScheduler, BackupTrigger, FakePlatform};
     use harvey_core::{Actor, Clock, FakeClock};
     use jiff::SignedDuration;
-    use sqlx::sqlite::SqliteConnectOptions;
-    use sqlx::{ConnectOptions, Connection};
     use tempfile::TempDir;
 
     use super::*;
-    use crate::events::BackupNotice;
     use crate::quit::{QuitHold, Step};
     use crate::startup::Platform;
-    use crate::startup::testing::{boot_in, data_dir, fake_platform};
+    use crate::startup::testing::{boot_in, fake_platform, outcomes};
+    use crate::test_support::sql;
 
     const FOUR_HOURS: SignedDuration = SignedDuration::from_hours(4);
 
@@ -220,14 +218,6 @@ mod tests {
         task.abort();
     }
 
-    /// Runs `sql` on the database of `root`, outside the app.
-    async fn sql(root: &TempDir, sql: &'static str) {
-        let options = SqliteConnectOptions::new().filename(data_dir(root.path()).database());
-        let mut conn = options.connect().await.unwrap();
-        sqlx::query(sql).execute(&mut conn).await.unwrap();
-        conn.close().await.unwrap();
-    }
-
     /// A damaged database cannot say its generation: it is backed up all the same. Before the first good check, the next
     /// one tries again.
     #[tokio::test]
@@ -235,11 +225,11 @@ mod tests {
         let app = App::quitting().await;
         app.choose_folder().await;
         let schedule = BackupSchedule::new(&app.state);
-        sql(&app.root, "ALTER TABLE maintenance RENAME TO damaged").await;
+        sql(app.root.path(), "ALTER TABLE maintenance RENAME TO damaged").await;
         schedule.check().await.unwrap_err();
-        sql(&app.root, "ALTER TABLE damaged RENAME TO maintenance").await;
+        sql(app.root.path(), "ALTER TABLE damaged RENAME TO maintenance").await;
         assert_eq!(schedule.check().await, Ok(None));
-        sql(&app.root, "ALTER TABLE maintenance RENAME TO damaged").await;
+        sql(app.root.path(), "ALTER TABLE maintenance RENAME TO damaged").await;
         assert_eq!(schedule.check().await, Ok(None));
         let outcome = schedule.back_up_on_quit().await;
         assert_eq!(outcome, Ok(Some(BackupOutcome::Ok)));
@@ -260,16 +250,10 @@ mod tests {
         async fn quitting() -> Self {
             let root = tempfile::tempdir().unwrap();
             let platform = Arc::new(FakePlatform::new());
-            let outcomes = Arc::new(Mutex::new(Vec::new()));
-            let sink = Arc::clone(&outcomes);
+            let (outcomes, on_backup) = outcomes();
             let parts = Platform {
                 folders: Arc::clone(&platform) as _,
                 ..fake_platform()
-            };
-            let on_backup = move |notice| {
-                if let BackupNotice::Finished(outcome) = notice {
-                    sink.lock().unwrap().push(outcome);
-                }
             };
             let state = boot_in(root.path(), parts, |_| {}, on_backup)
                 .await

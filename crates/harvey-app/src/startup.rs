@@ -7,7 +7,6 @@
 //! recover from an operation that crashed, seed the lists, start the change feed. Commands wait for the result through
 //! [`Startup::services`]; `app_ready` returns it to the UI.
 
-use std::fmt;
 use std::fs::{DirBuilder, File, OpenOptions, TryLockError};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::sync::Arc;
@@ -15,7 +14,7 @@ use std::time::Duration;
 
 use harvey_core::backup::restore::RestoreService;
 use harvey_core::backup::{
-    BackupRunner, BackupService, DestinationPlatform, KeyStore, PreMigrationCopy,
+    BackupEvent, BackupRunner, BackupService, DestinationPlatform, KeyStore, PreMigrationCopy,
 };
 use harvey_core::contacts::{CompanyMentionSource, PersonMentionSource};
 use harvey_core::onboarding::OnboardingService;
@@ -32,7 +31,7 @@ use tokio::sync::SetOnce;
 use crate::app_db::AppDb;
 use crate::change_feed::{ChangeFeed, PoolChangeLog};
 use crate::error::AppError;
-use crate::events::{BackupNotice, EntityChanged};
+use crate::events::EntityChanged;
 use crate::filevault::FileVaultCheck;
 use crate::native_panel::PanelSlot;
 use crate::restore::{self, RestoreShell};
@@ -111,16 +110,6 @@ impl Platform {
     }
 }
 
-/// What [`boot`] got to tell the windows about the backups.
-#[derive(Clone)]
-struct BackupNotifier(Arc<dyn Fn(BackupNotice) + Send + Sync>);
-
-impl fmt::Debug for BackupNotifier {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("BackupNotifier").finish_non_exhaustive()
-    }
-}
-
 /// The services, once startup succeeded.
 #[derive(Debug)]
 pub struct AppState {
@@ -129,7 +118,6 @@ pub struct AppState {
     settings: Arc<SettingsService>,
     backup: BackupService,
     backup_runner: BackupRunner,
-    backup_notifier: BackupNotifier,
     restore: RestoreService,
     panel_slot: PanelSlot,
     mentions: Arc<MentionRegistry>,
@@ -170,11 +158,6 @@ impl AppState {
     /// The backups to the user's folder (#63), over [`AppState::backup`].
     pub fn backup_runner(&self) -> &BackupRunner {
         &self.backup_runner
-    }
-
-    /// Tells the windows to read `backup_status` again. The attempts do it by themselves.
-    pub fn notify_backup_changed(&self) {
-        (self.backup_notifier.0)(BackupNotice::Changed);
     }
 
     /// The restore of a backup (#65).
@@ -278,7 +261,7 @@ pub async fn boot<E, B>(
 ) -> Result<AppState, AppError>
 where
     E: Fn(EntityChanged) + Send + 'static,
-    B: Fn(BackupNotice) + Send + Sync + 'static,
+    B: Fn(BackupEvent) + Send + Sync + 'static,
 {
     boot_db(
         data_dir, local_dir, platform, period, emit, on_backup, shell,
@@ -300,7 +283,7 @@ async fn boot_db<E, B>(
 ) -> Result<AppState, AppError>
 where
     E: Fn(EntityChanged) + Send + 'static,
-    B: Fn(BackupNotice) + Send + Sync + 'static,
+    B: Fn(BackupEvent) + Send + Sync + 'static,
 {
     let clock = platform.clock;
     let settings = Arc::new(SettingsService::new(
@@ -349,11 +332,7 @@ where
         .map_err(startup)?;
     let feed = Arc::new(feed);
     // As late as possible: the launch backup and the interval count from here.
-    let notifier = BackupNotifier(Arc::new(on_backup));
-    let backup_runner = BackupRunner::new(backup.clone(), platform.folders, local_dir, {
-        let notifier = notifier.clone();
-        move |event| (notifier.0)(event.into())
-    });
+    let backup_runner = BackupRunner::new(backup.clone(), platform.folders, local_dir, on_backup);
     let restore = restore::service(
         config,
         backup.clone(),
@@ -369,7 +348,6 @@ where
         settings,
         backup,
         backup_runner,
-        backup_notifier: notifier,
         restore,
         panel_slot: PanelSlot::default(),
         onboarding: OnboardingService::default(),
@@ -381,18 +359,18 @@ where
 #[cfg(test)]
 pub(crate) mod testing {
     use std::path::{Path, PathBuf};
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use harvey_core::SystemClock;
-    use harvey_core::backup::{FakeKeyStore, FakePlatform};
+    use harvey_core::backup::{BackupEvent, BackupOutcome, FakeKeyStore, FakePlatform};
     use harvey_db::{DataDir, LocalDir};
     use tauri::test::{MockRuntime, mock_app};
     use tauri::{App, Manager};
 
     use super::{AppState, Platform, Startup, boot, take_app_lock};
     use crate::error::AppError;
-    use crate::events::{BackupChanged, BackupFinished, BackupNotice, EntityChanged};
+    use crate::events::{BackupChanged, BackupFinished, EntityChanged, notify_backup};
     use crate::export::Exporter;
     use crate::navigator::Navigator;
     use crate::restore::RestoreShell;
@@ -424,7 +402,7 @@ pub(crate) mod testing {
         root: &Path,
         platform: Platform,
         emit: impl Fn(EntityChanged) + Send + 'static,
-        on_backup: impl Fn(BackupNotice) + Send + Sync + 'static,
+        on_backup: impl Fn(BackupEvent) + Send + Sync + 'static,
     ) -> Result<AppState, AppError> {
         boot(
             data_dir(root),
@@ -451,6 +429,21 @@ pub(crate) mod testing {
         app.manage(Arc::new(Exporter::platform(app.handle())));
     }
 
+    /// The outcomes of the attempts, and the callback of [`boot`] that collects them.
+    pub fn outcomes() -> (
+        Arc<Mutex<Vec<BackupOutcome>>>,
+        impl Fn(BackupEvent) + Send + Sync + 'static,
+    ) {
+        let outcomes = Arc::<Mutex<Vec<_>>>::default();
+        let sink = Arc::clone(&outcomes);
+        let on_backup = move |event| {
+            if let BackupEvent::Finished(outcome) = event {
+                sink.lock().unwrap().push(outcome);
+            }
+        };
+        (outcomes, on_backup)
+    }
+
     /// A mock app over a [`Startup`] that booted in `root`, so that the commands are called as they are. It emits the events
     /// of the backups.
     pub(crate) async fn booted_app(
@@ -464,7 +457,7 @@ pub(crate) mod testing {
             .events(tauri_specta::collect_events![BackupChanged, BackupFinished])
             .mount_events(&app);
         let handle = app.handle().clone();
-        let on_backup = move |notice: BackupNotice| notice.emit(&handle);
+        let on_backup = move |event| notify_backup(&handle, event);
         startup.finish(boot_in(root, platform, emit, on_backup).await);
         app.manage(startup);
         app

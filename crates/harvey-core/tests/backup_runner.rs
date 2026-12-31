@@ -420,9 +420,11 @@ async fn the_start_of_an_attempt_is_announced_before_its_end() {
     assert_eq!(
         *events.lock().unwrap(),
         [
-            BackupEvent::Started,
+            // The folder.
+            BackupEvent::Changed,
+            BackupEvent::Changed,
             BackupEvent::Finished(OK),
-            BackupEvent::Started,
+            BackupEvent::Changed,
             BackupEvent::Finished(SKIPPED),
         ]
     );

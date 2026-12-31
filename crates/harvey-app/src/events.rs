@@ -1,5 +1,6 @@
 //! Events the app emits to the webview. Payloads carry ids only, never field values (NFR-02).
 
+use harvey_core::backup::BackupEvent;
 use serde::{Deserialize, Serialize};
 
 /// The `change_log.source` of a change: who made it.
@@ -192,36 +193,15 @@ impl tauri_specta::Event for BackupRestored {
     const NAME: &'static str = "backup-restored";
 }
 
-/// What the windows hear about the backups.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BackupNotice {
-    /// [`BackupChanged`]
-    Changed,
-    /// [`BackupFinished`]
-    Finished(harvey_core::backup::BackupOutcome),
-}
-
-impl From<harvey_core::backup::BackupEvent> for BackupNotice {
-    fn from(event: harvey_core::backup::BackupEvent) -> Self {
-        use harvey_core::backup::BackupEvent;
-        match event {
-            BackupEvent::Started => Self::Changed,
-            BackupEvent::Finished(outcome) => Self::Finished(outcome),
-        }
-    }
-}
-
-impl BackupNotice {
-    /// Tells every window.
-    pub fn emit<R: tauri::Runtime>(self, app: &tauri::AppHandle<R>) {
-        use tauri_specta::Event;
-        let emitted = match self {
-            Self::Changed => BackupChanged.emit(app),
-            Self::Finished(outcome) => BackupFinished { outcome }.emit(app),
-        };
-        if emitted.is_err() {
-            tracing::warn!(notice = ?self, "backup event could not be emitted");
-        }
+/// Tells every window what the runner announces.
+pub fn notify_backup<R: tauri::Runtime>(app: &tauri::AppHandle<R>, event: BackupEvent) {
+    use tauri_specta::Event;
+    let emitted = match event {
+        BackupEvent::Changed => BackupChanged.emit(app),
+        BackupEvent::Finished(outcome) => BackupFinished { outcome }.emit(app),
+    };
+    if emitted.is_err() {
+        tracing::warn!(?event, "backup event could not be emitted");
     }
 }
 

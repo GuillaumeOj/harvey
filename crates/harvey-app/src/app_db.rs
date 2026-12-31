@@ -53,6 +53,18 @@ impl AppDb {
         }
     }
 
+    /// For the commands that do not use the database. Another problem with it is not theirs.
+    ///
+    /// # Errors
+    ///
+    /// `Maintenance` while a migration or a restore holds the database.
+    pub async fn refuse_during_maintenance(&self) -> Result<(), AppError> {
+        match self.in_maintenance().await {
+            Ok(true) => Err(AppError::Maintenance),
+            _ => Ok(()),
+        }
+    }
+
     /// [`in_maintenance`](Self::in_maintenance), for the windows.
     ///
     /// # Errors
