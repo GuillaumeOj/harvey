@@ -25,9 +25,9 @@ Section numbers §1 to §14 are those of the brief's list.
 | D11 | « Follows the contact » | The words « Suit la fiche », and in the dialog « Laissez vide pour reprendre : {valeur} ». | No agreement to get wrong, and visible while typing (a placeholder is not). |
 | D12 | New contact in a creation modal | The typed search text pre-fills « Nom ». | No retyping after « no result ». |
 
-**For `lead`:** in « Nouveau client », a **foreign professional** whose contact has no address cannot be created: the
-server takes a missing address for France and requires SIREN and VAT number, and the modal has no address. The contract
-is kept; the modal says how to do it (§11.4). Changing that would be a backend addition.
+**Accepted limit** (`lead`): in « Nouveau client », a **foreign professional** whose contact has no address cannot be
+created: the server takes a missing address for France and requires SIREN and VAT number, and the modal has no address.
+The modal says how to do it (§11.4).
 
 ---
 
@@ -39,7 +39,7 @@ is kept; the modal says how to do it (§11.4). Changing that would be a backend 
 Clients                                                              [+ Nouveau client]
 [🔍 Rechercher par nom ⌘F]  [Filtrer]  (•) Afficher les archivés          42 clients
 Nom ▲                Personne/Société   Statut        Domaine                Dernière activité
-Hélène Aubry         Personne           (Actif)       Droit de la famille    —
+Aubry Hélène         Personne           (Actif)       Droit de la famille    —
 Benali Conseil       Société            (Inactif)     Droit des affaires     —
 
 Prospects                                  [▤ Tableau | ▥ Kanban]    [+ Nouveau prospect]
@@ -49,7 +49,7 @@ Columns:
 
 | Column | Width | Content |
 |--------|-------|---------|
-| Nom | `minmax(12rem, 2fr)` | `display_name` as sent (« Prénom Nom »); sorts in the server’s order (`sort: "name"`: persons by last name) |
+| Nom | `minmax(12rem, 2fr)` | `list_name` (« Nom Prénom », or the company name), like Personnes in #58; sorts by it |
 | Personne/Société | `9rem` | icon `user` / `building-2` + « Personne » / « Société » |
 | Statut | `minmax(9rem, 1fr)` | `StatusBadge` (deactivated = `inactive`); sorts by list order |
 | Domaine | `minmax(10rem, 1.5fr)` | label; empty: « — » + hidden « Non renseigné » |
@@ -57,7 +57,7 @@ Columns:
 
 Dropped by table width, in order: Dernière activité (< 50rem), Personne/Société (< 40rem), Domaine (< 31rem). Nom and
 Statut always stay. At 960 px and 100 % all five show. Default sort: Nom ascending. The page never orders names by
-comparing `display_name`, which starts with the first name.
+comparing `display_name`, which starts with the first name. Cards, pages and messages keep `display_name`.
 
 ### 1.2 Filters and states
 
@@ -81,7 +81,7 @@ comparing `display_name`, which starts with the first name.
 | Narrow window | 960 px, rail sidebar; and 150 % with columns dropped |
 
 Keys, focus and VoiceOver as #58 §1.6. Tab order: [Tableau/Kanban] → « Nouveau … » → search → Filtrer → switch → chips
-→ headers → grid. A row reads « Ligne 2 sur 43, Hélène Aubry, Personne, Actif, Droit de la famille, Aucune activité ».
+→ headers → grid. A row reads « Ligne 2 sur 43, Aubry Hélène, Personne, Actif, Droit de la famille, Aucune activité ».
 
 ## 2. Tableau / Kanban switch (Prospects)
 
@@ -134,7 +134,7 @@ Sorting has no effect on the board. `⌘F` and `⌘N` work in both.
 truncated: expected area ; first contact (`jj/mm/aaaa`, tabular, hidden text « Premier contact le ») ; source (hidden
 text « Source : »). Missing: left out (D4). In « Autres statuts » a fifth line: the `StatusBadge` `inactive`.
 Cards differ in height: the virtualised columns measure them.
-Order in a column: latest first contact first, undated last, then by name (the server’s name order, §1.1).
+Order in a column: latest first contact first, undated last, then by `list_name`.
 
 ### 3.3 States
 
