@@ -33,6 +33,21 @@ export const tag = (id: string): RefTag_Serialize => {
   return { id, label, color, semantic, active };
 };
 
+/** What the server answers to a conversion that lacks a SIREN. */
+export const BILLING_REFUSAL = {
+  kind: "validation",
+  key: "client.professional_requires_siren",
+  field: "billing_siren",
+} as const;
+
+/** `clientRecord` of a contact called `name`. */
+export const namedRecord = (id: string, name: string, fields: Partial<Client> = {}): Client =>
+  clientRecord({
+    id,
+    ...fields,
+    contact: { kind: fields.contact?.kind ?? "person", id: `c-${id}`, display_name: name, archived_at: null },
+  });
+
 export function clientRecord(fields: Partial<Client> = {}): Client {
   return {
     id: "k1",
@@ -114,13 +129,16 @@ export class FakeClients {
     });
   }
 
-  /** Holds the next `cmd` until the returned function is called. */
-  hold(cmd: string): () => void {
+  /** Holds the next `cmd` until the returned function is called; it then fails with `error`, when there is one. */
+  hold(cmd: string, error?: object): () => void {
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    this.before(cmd, () => held);
+    this.before(cmd, async () => {
+      await held;
+      if (error) throw error;
+    });
     return release;
   }
 

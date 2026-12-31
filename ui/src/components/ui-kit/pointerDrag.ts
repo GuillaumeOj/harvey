@@ -1,6 +1,6 @@
 import { DRAG_THRESHOLD_PX } from "./reorder";
 
-export interface PointerDragHandlers {
+interface PointerDragHandlers {
   /** How far the pointer has gone, against the threshold. Default: in any direction. */
   distance?: (event: PointerEvent) => number;
   /** The threshold is passed; `onMove` follows with the same event. */

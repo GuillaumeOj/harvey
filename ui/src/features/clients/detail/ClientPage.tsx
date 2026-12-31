@@ -2,7 +2,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { LoaderCircle, MailIcon, PhoneIcon, UserCheckIcon } from "lucide-react";
-import { type ReactElement, type Ref, useEffect, useId, useRef, useState } from "react";
+import { type ReactElement, type Ref, useId, useRef, useState } from "react";
 import { focusMainHeading } from "@/app/shell/focusHeading";
 import type { ContactPointKind } from "@/bindings";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { Hidden, Tip } from "@/components/ui-kit/Tip";
 import { t } from "@/i18n";
 import { ICON } from "@/lib/controlClasses";
+import { useMounted } from "@/lib/useMounted";
 import { cn } from "@/lib/utils";
 import { DetailFrame, SectionSkeletons } from "../../contacts/detail/DetailFrame";
 import { contactHref } from "../../contacts/detail/points/contactHref";
@@ -188,13 +189,7 @@ function useConversion(record: Client | undefined) {
   const [converting, setConverting] = useState(false);
   /** What the conversion was refused with, for the billing dialog. */
   const [refusal, setRefusal] = useState<{ error: unknown } | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
   const convert = async () => {
     if (busy.current || !record) return;

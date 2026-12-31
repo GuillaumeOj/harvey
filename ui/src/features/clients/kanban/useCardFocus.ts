@@ -1,12 +1,10 @@
 /** Which card of the board has the focus, through its moves and what changes elsewhere (clients-ux.md §6). */
-import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { focusMainHeading } from "@/app/shell/focusHeading";
-import { type BoardColumn, cardIn, neighbourOf } from "../board";
+import { type BoardColumn, hasCard, neighbourOf } from "../board";
 import { CARD, cardLink } from "./dom";
 
 type Columns = readonly BoardColumn[];
-
-const NONE: Columns = [];
 
 export function useCardFocus(
   boardRef: RefObject<HTMLElement | null>,
@@ -18,8 +16,6 @@ export function useCardFocus(
 ) {
   const [lastFocused, setLastFocused] = useState<string | null>(null);
   const [, render] = useState(0);
-  const latest = useRef(columns);
-  latest.current = columns;
   /** The board as it was at the start of each move in progress: a card that leaves gives its focus to a neighbour there. */
   const origins = useRef(new Map<string, Columns>());
   const wanted = useRef<{ id: string; before: Columns } | null>(null);
@@ -37,7 +33,7 @@ export function useCardFocus(
     }
     if (!wanted.current) return;
     const { id: asked, before: board } = wanted.current;
-    const id = cardIn(columns, asked) ? asked : neighbourOf(board, columns, asked);
+    const id = hasCard(columns, asked) ? asked : neighbourOf(board, columns, asked);
     if (id === null) {
       wanted.current = null;
       inBoard.current = false;
@@ -57,34 +53,28 @@ export function useCardFocus(
     link.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
 
-  const focusCard = useCallback((id: string, before: Columns = latest.current) => {
+  const focusCard = (id: string, before: Columns = columns) => {
     wanted.current = { id, before };
     render((n) => n + 1);
-  }, []);
+  };
   /** A move starts: the focus goes with the card. */
-  const follow = useCallback(
-    (id: string) => {
-      origins.current.set(id, latest.current);
-      focusCard(id);
-    },
-    [focusCard],
-  );
+  const follow = (id: string) => {
+    origins.current.set(id, columns);
+    focusCard(id);
+  };
   /** It has ended: the focus goes to the card, or to a neighbour, unless the user has taken it elsewhere. */
-  const settle = useCallback(
-    (id: string) => {
-      const before = origins.current.get(id);
-      origins.current.delete(id);
-      const active = document.activeElement;
-      const free = !active || active === document.body || active.closest(`[${CARD}]`)?.getAttribute(CARD) === id;
-      if (free) focusCard(id, before);
-    },
-    [focusCard],
-  );
+  const settle = (id: string) => {
+    const before = origins.current.get(id);
+    origins.current.delete(id);
+    const active = document.activeElement;
+    const free = !active || active === document.body || active.closest(`[${CARD}]`)?.getAttribute(CARD) === id;
+    if (free) focusCard(id, before);
+  };
 
   const first = columns.find((column) => column.cards.length > 0)?.cards[0]?.row.id ?? null;
   return {
     /** The one card in the Tab order. */
-    tabStop: lastFocused !== null && cardIn(ready ? columns : NONE, lastFocused) ? lastFocused : first,
+    tabStop: ready && lastFocused !== null && hasCard(columns, lastFocused) ? lastFocused : first,
     focusCard,
     follow,
     settle,

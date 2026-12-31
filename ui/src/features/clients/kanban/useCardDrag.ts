@@ -10,7 +10,6 @@ import {
 import { startPointerDrag } from "@/components/ui-kit/pointerDrag";
 import { rootFontPx } from "@/components/ui-kit/rootFontPx";
 import { OTHER_COLUMN } from "../board";
-import { cardOfRow, type MoveCard } from "../move";
 import type { ClientRow } from "../queries";
 import { CARDS, COLUMN, cardLink } from "./dom";
 
@@ -18,7 +17,7 @@ const EDGE_REM = 3;
 /** At the very edge, or past it. */
 const MAX_SCROLL_PX_PER_S = 1200;
 /** The card goes back to its place in this time (§4). */
-export const RETURN_MS = 120;
+const RETURN_MS = 120;
 
 export interface CardDrag {
   row: ClientRow;
@@ -34,8 +33,8 @@ export interface CardDrag {
 
 interface CardDragOptions {
   boardRef: RefObject<HTMLElement | null>;
-  /** Dropped on another column that takes cards. `card`: the prospect as it was when picked up. */
-  onDrop: (row: ClientRow, card: MoveCard, column: string) => void;
+  /** Dropped on another column that takes cards. `row`: the prospect as it was when picked up. */
+  onDrop: (row: ClientRow, column: string) => void;
   /** Let go anywhere else, except on its own column. */
   onCancel: (row: ClientRow) => void;
 }
@@ -107,10 +106,10 @@ export function useCardDrag(options: CardDragOptions) {
     if (event.button !== 0 || event.ctrlKey || dragRef.current) return;
     const down = { clientX: event.clientX, clientY: event.clientY };
     const box = event.currentTarget.getBoundingClientRect();
-    const card = cardOfRow(row);
     const pointer = { x: down.clientX, y: down.clientY };
     let frame = 0;
     let last = 0;
+    let edge = 0;
 
     const columnUnder = (board: HTMLElement): HTMLElement | null => {
       if (!within(board.getBoundingClientRect(), pointer.x, pointer.y)) return null;
@@ -121,8 +120,9 @@ export function useCardDrag(options: CardDragOptions) {
       const { current: board } = latest.current.boardRef;
       const { current: held } = dragRef;
       if (!board || !held) return null;
-      place(pointer.x - down.clientX, pointer.y - down.clientY);
+      // Read before it is written: the page is laid out once.
       const column = columnUnder(board);
+      place(pointer.x - down.clientX, pointer.y - down.clientY);
       const over = column?.getAttribute(COLUMN) ?? null;
       if (over !== held.over) setDrag({ ...held, over });
       return column;
@@ -131,7 +131,6 @@ export function useCardDrag(options: CardDragOptions) {
     const tick = (now: number) => {
       const step = MAX_SCROLL_PX_PER_S * Math.min(0.05, last === 0 ? 0 : (now - last) / 1000);
       last = now;
-      const edge = EDGE_REM * rootFontPx();
       const { current: board } = latest.current.boardRef;
       const area = board?.getBoundingClientRect();
       if (board && area && pointer.y >= area.top && pointer.y <= area.bottom) {
@@ -156,6 +155,7 @@ export function useCardDrag(options: CardDragOptions) {
     const stop = startPointerDrag(down, {
       onStart: () => {
         const rect = { left: box.left, top: box.top, width: box.width };
+        edge = EDGE_REM * rootFontPx();
         setDrag({ row, from, over: from, rect, returning: false });
         frame = requestAnimationFrame(tick);
       },
@@ -169,13 +169,12 @@ export function useCardDrag(options: CardDragOptions) {
         pointer.x = ev.clientX;
         pointer.y = ev.clientY;
         update();
-        const over = dragRef.current?.over ?? null;
-        if (over !== from && (over === null || over === OTHER_COLUMN)) return cancel();
         const held = end();
         if (!held) return;
-        if (over === from) return goBack(held);
+        if (held.over === from) return goBack(held);
+        if (held.over === null || held.over === OTHER_COLUMN) return cancel();
         setDrag(null);
-        latest.current.onDrop(row, card, over);
+        latest.current.onDrop(row, held.over);
       },
       onLost: cancel,
       onCancel: () => {

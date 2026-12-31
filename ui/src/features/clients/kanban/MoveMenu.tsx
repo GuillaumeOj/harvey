@@ -10,29 +10,23 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LIST_PALETTE } from "@/components/ui-kit";
+import { StatusDot } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-import type { MoveCard } from "../move";
 import type { ClientRow } from "../queries";
 
 /** The prospect as the user saw it when they opened the menu, and where the menu goes. */
 export interface MenuOf {
   row: ClientRow;
-  card: MoveCard;
   /** The « … » button. */
   anchor: DOMRect;
   /** What the focus goes back to. */
   opener: HTMLElement;
 }
 
-export function StatusDot({ color }: Pick<RefValue_Serialize, "color">) {
-  return <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", LIST_PALETTE[color].dot)} />;
-}
-
 /** Inside a `DropdownMenu` that is there before the menu opens: Radix then knows a key opened it, and starts on an item. */
 export function MoveMenu({
-  of: { card, anchor, opener },
+  of: { row, anchor, opener },
   statuses,
   onMove,
   onOpenRecord,
@@ -70,7 +64,7 @@ export function MoveMenu({
         <DropdownMenuLabel id={titleId}>{t("clients.move.menu_title")}</DropdownMenuLabel>
         <DropdownMenuGroup aria-labelledby={titleId}>
           {others.map((status) => {
-            const current = status.id === card.statusId;
+            const current = status.id === row.status.id;
             return (
               <DropdownMenuItem
                 key={status.id}

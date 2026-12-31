@@ -2,7 +2,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToasts } from "@/components/ui-kit";
-import { clientRecord, tag } from "@/test/clients";
+import { clientRecord, namedRecord, tag } from "@/test/clients";
 import { FakeApp, setUpClientsApp } from "@/test/clientsApp";
 import { archivedSwitch, expectNames, renderContactsApp, search, stubGridViewport } from "@/test/contactsApp";
 
@@ -83,15 +83,13 @@ it("opens the table for ?statut whatever the remembered view, and Kanban takes t
 
 describe("the board's own reads", () => {
   const cards = async () => within(await board()).findAllByRole("listitem");
-  const prospect = (id: string, name: string, fields: Parameters<typeof clientRecord>[0] = {}) =>
-    clientRecord({ id, ...fields, contact: { kind: "person", id: `c-${id}`, display_name: name, archived_at: null } });
 
   beforeEach(() => {
     app.clients.records.clear();
     app.clients.add(
-      prospect("a", "Aubry", { expected_area: tag("family") }),
-      prospect("b", "Benali", { prospect_status: tag("met") }),
-      prospect("z", "Zola", { archived_at: "2026-01-01T00:00:00.000Z" }),
+      namedRecord("a", "Aubry", { expected_area: tag("family") }),
+      namedRecord("b", "Benali", { prospect_status: tag("met") }),
+      namedRecord("z", "Zola", { archived_at: "2026-01-01T00:00:00.000Z" }),
     );
   });
 
