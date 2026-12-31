@@ -17,7 +17,7 @@ export async function skipOnboarding(): Promise<void> {
   await $(byRole("button", "Passer cette étape")).click();
   await onStep("Profil du cabinet");
   await $(byRole("button", "Passer cette étape")).click();
-  await onStep("Où enregistrer vos sauvegardes ?");
+  await onStep("Où enregistrer vos sauvegardes ?");
   await $(byRole("button", "Passer cette étape")).click();
   await onStep("Presque terminé");
   await $(byRole("button", "Commencer")).click();

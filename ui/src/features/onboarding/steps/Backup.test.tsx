@@ -20,7 +20,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const FOLDER_TITLE = "Où enregistrer vos sauvegardes ?";
+const FOLDER_TITLE = "Où enregistrer vos sauvegardes ?";
 const KEY_TITLE = "Votre clé de secours";
 const MISSING = "Choisissez un dossier, ou passez cette étape.";
 const DONE = "Première sauvegarde enregistrée.";
