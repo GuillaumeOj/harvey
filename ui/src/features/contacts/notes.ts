@@ -6,14 +6,14 @@ import type { EditorDocument } from "@/components/editor/schema";
 import { API } from "./api";
 import { isGone } from "./gone";
 import { type ContactEntity, type RecordRef, scopeId } from "./keys";
-import { inScope, store } from "./writes";
+import { inRecordScope, store } from "./writes";
 
 export function notesAdapter<E extends ContactEntity>(client: QueryClient, ref: RecordRef<E>) {
   return {
     recordKey: scopeId(ref),
     /** Sends the version of the editor's session, not the cached one: the session rebases on a conflict. */
     save: (document: EditorDocument | null, expectedUpdatedAt: string): Promise<SaveResult> =>
-      inScope(client, scopeId(ref), async () => {
+      inRecordScope(client, ref, async () => {
         // Deleted by this window: nothing left to save, and no notice to raise.
         if (isGone(ref)) return { updatedAt: expectedUpdatedAt };
         const notes = (document ?? []) as unknown as RichTextDocument;

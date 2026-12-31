@@ -2,7 +2,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { focusMainHeading } from "@/app/shell/focusHeading";
 import type { Civility } from "@/bindings";
 import { QuickCreateModal, SelectField, TextField, toast } from "@/components/ui-kit";
 import { type MessageKey, t } from "@/i18n";
@@ -39,8 +38,8 @@ export function NewPersonModal({ onClose }: { onClose: () => void }) {
       throw onFormField(error, points);
     });
     toast.success(t("contacts.person.created"));
-    await navigate({ to: "/personnes/$id", params: { id: person.id } });
-    return focusMainHeading;
+    // Once the modal has closed: the page being left may ask first, and the shell focuses the new page's heading.
+    return () => void navigate({ to: "/personnes/$id", params: { id: person.id } });
   };
 
   return (

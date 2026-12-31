@@ -146,21 +146,25 @@ export class PointFieldError extends IpcError {
 
 type Operation = (list: ContactPoint[]) => ContactPointInput[] | null;
 
-/** Applies `operation` to the list stored when the write starts; a `null` result sends nothing. */
+/**
+ * Applies `operation` to the list stored when the write starts; a `null` result sends nothing. Resolves with `false`
+ * when this window has deleted the record: nothing was written.
+ */
 async function writeContactPoints(
   client: QueryClient,
   ref: RecordRef,
   operation: Operation,
   submitted?: string | null,
-): Promise<void> {
+): Promise<boolean> {
   let sent: ContactPointInput[] = [];
   try {
-    await writeRecord(client, ref, (current) => {
+    const record = await writeRecord(client, ref, (current) => {
       const next = operation(current.contact_points);
       if (next === null) return null;
       sent = arrange(next, ref.entity === "company");
       return { contact_points: sent };
     });
+    return record !== null;
   } catch (error) {
     const field = submitted === undefined ? null : pointErrorField(error, sent, submitted);
     throw field === null ? error : new PointFieldError(error as IpcError, field);
@@ -182,8 +186,21 @@ const COMPARED = [
   "is_primary",
 ] as const;
 
+type ComparedField = (typeof COMPARED)[number];
+
 /** An absent field, `null` and `""` are all empty. */
 const empty = (value: unknown) => value ?? "";
+
+/**
+ * What a form opened on `base` would write over `stored`: its values, the primary flag it did not touch keeping its
+ * stored value, and the fields that moved meanwhile to something else than what it holds.
+ */
+export function compareOpened(stored: ContactPoint, base: ContactPoint, values: ContactPointValues) {
+  const keepPrimary = Boolean(values.is_primary) === base.is_primary;
+  const mine: ContactPointValues = keepPrimary ? { ...values, is_primary: stored.is_primary } : values;
+  const moved: ComparedField[] = COMPARED.filter((f) => stored[f] !== base[f] && empty(stored[f]) !== empty(mine[f]));
+  return { mine, moved };
+}
 
 /**
  * The list with the form of `base`, the point as the form opened it, saved over it. A field of the stored point that
@@ -193,10 +210,8 @@ const empty = (value: unknown) => value ?? "";
 function editOpened(list: ContactPoint[], base: ContactPoint, values: ContactPointValues) {
   const stored = list.find((p) => p.id === base.id);
   if (!stored) throw new ChangedElsewhere(["id"]);
-  const keepPrimary = Boolean(values.is_primary) === base.is_primary;
-  const mine: ContactPointValues = keepPrimary ? { ...values, is_primary: stored.is_primary } : values;
-  const changed = COMPARED.filter((f) => stored[f] !== base[f] && empty(stored[f]) !== empty(mine[f]));
-  if (changed.length > 0) throw new ChangedElsewhere(changed);
+  const { mine, moved } = compareOpened(stored, base, values);
+  if (moved.length > 0) throw new ChangedElsewhere(moved);
   return edit(list, base.id, mine);
 }
 
@@ -242,8 +257,11 @@ export async function removeContactPoint(client: QueryClient, ref: RecordRef, id
   return removed;
 }
 
-export const putBackContactPoint = (client: QueryClient, ref: RecordRef, removed: Removed) =>
-  writeContactPoints(client, ref, (list) => putBack(list, removed));
+/** « Annuler » of a removal. It rejects once the record is deleted: there is nothing to say « undone » about. */
+export async function putBackContactPoint(client: QueryClient, ref: RecordRef, removed: Removed): Promise<void> {
+  const written = await writeContactPoints(client, ref, (list) => putBack(list, removed));
+  if (!written) throw new IpcError({ kind: "not_found" });
+}
 
 export const moveContactPoint = (client: QueryClient, ref: RecordRef, id: string, to: number) =>
   writeContactPoints(client, ref, (list) => move(list, id, to, ref.entity === "company"));

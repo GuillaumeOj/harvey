@@ -68,6 +68,19 @@ export function attachSession(session: AutosaveSession): () => void {
   };
 }
 
+/** The session kept for `recordKey`, whose editor may be gone: for a page that shows only its notice (#58). */
+export function heldSession(recordKey: string): AutosaveSession | undefined {
+  return entries.get(recordKey)?.session;
+}
+
+/** Forgets the session of a deleted record and what it could not save, unless an editor shows it. */
+export function discardSession(recordKey: string): void {
+  const entry = entries.get(recordKey);
+  if (!entry || entry.mounts > 0) return;
+  entries.delete(recordKey);
+  entry.session.discard();
+}
+
 function release(entry: Entry): void {
   if (entry.mounts > 0 || !entry.session.disposable) return;
   const key = entry.session.recordKey;

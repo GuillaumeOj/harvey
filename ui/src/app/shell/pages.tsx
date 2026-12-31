@@ -14,9 +14,17 @@ export function useDocumentTitle(page: string): void {
   }, [page]);
 }
 
-/** The centred block of the placeholder and not-found pages: illustration, `h1`, then the rest. */
-function PageBlock({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
-  useDocumentTitle(title);
+interface PageBlockProps {
+  icon: LucideIcon;
+  title: string;
+  /** The page named in the window title; default `title`. */
+  windowTitle?: string;
+  children: ReactNode;
+}
+
+/** The centred block of a page with nothing to show (not found, deleted record): illustration, `h1`, then the rest. */
+export function PageBlock({ icon: Icon, title, windowTitle = title, children }: PageBlockProps) {
+  useDocumentTitle(windowTitle);
   return (
     <div className="flex min-h-full flex-col items-center justify-center px-6 pt-8 pb-[16vh]">
       <div className="mx-auto flex max-w-90 flex-col items-center text-center">

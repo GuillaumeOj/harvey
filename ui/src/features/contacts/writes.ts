@@ -6,7 +6,7 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { API, type Creates, type Patches } from "./api";
-import { retryStale } from "./errors";
+import { isNotFound, retryStale } from "./errors";
 import { forget, isGone, markGone, unmarkGone } from "./gone";
 import { type ContactEntity, detailKey, type RecordRef, type Records, scopeId } from "./keys";
 
@@ -20,6 +20,21 @@ export function inScope<T>(client: QueryClient, scope: string | null, write: () 
       ...(scope !== null && { scope: { id: scope } }),
     })
     .execute();
+}
+
+/**
+ * `inScope` for a write of `ref`. A record found deleted elsewhere is read again, so that its page says so without
+ * waiting for the `entity_changed`.
+ */
+export function inRecordScope<T>(client: QueryClient, ref: RecordRef, write: () => Promise<T>): Promise<T> {
+  return inScope(client, scopeId(ref), async () => {
+    try {
+      return await write();
+    } catch (error) {
+      if (isNotFound(error)) void client.invalidateQueries({ queryKey: detailKey(ref), exact: true });
+      throw error;
+    }
+  });
 }
 
 /** Puts an answer in the cache, after cancelling a refetch that may have read the row before the write. */
@@ -51,7 +66,7 @@ export function writeRecord<E extends ContactEntity>(
   ref: RecordRef<E>,
   build: (current: Records[E]) => Patches[E] | null,
 ): Promise<Records[E] | null> {
-  return inScope(client, scopeId(ref), async () => {
+  return inRecordScope(client, ref, async () => {
     if (isGone(ref)) return null;
     const attempt = async (current: Records[E]) => {
       const patch = build(current);
@@ -81,7 +96,7 @@ function setArchived<E extends ContactEntity>(
   ref: RecordRef<E>,
   archived: boolean,
 ): Promise<Records[E]> {
-  return inScope(client, scopeId(ref), async () => {
+  return inRecordScope(client, ref, async () => {
     const record = await API[ref.entity][archived ? "archive" : "restore"](ref.id);
     await store(client, ref, record);
     return record;
@@ -96,7 +111,7 @@ export const restoreRecord = <E extends ContactEntity>(client: QueryClient, ref:
 
 /** Hard delete. On success the unsaved state of the record is dropped; a refusal leaves everything as it was. */
 export function deleteRecord(client: QueryClient, ref: RecordRef): Promise<void> {
-  return inScope(client, scopeId(ref), async () => {
+  return inRecordScope(client, ref, async () => {
     markGone(ref);
     try {
       await API[ref.entity].remove(ref.id);

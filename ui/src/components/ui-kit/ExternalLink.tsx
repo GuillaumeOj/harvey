@@ -9,6 +9,8 @@ export type ExternalLinkProps = {
   href: string;
   /** The link's text; the URL itself without it. */
   children?: string;
+  /** The accessible name, when the text alone does not say what the link does (« Écrire à … »). */
+  label?: string;
   /** A link alone on its line (a detail field): the text is cut, never the icon, and the URL is the tooltip. */
   truncate?: boolean;
   className?: string;
@@ -24,7 +26,7 @@ const graphemes = new Intl.Segmenter("fr-FR");
  * through `openLink`, and the webview never navigates. An `https` link carries the icon and tells a screen reader
  * that it opens the browser.
  */
-export function ExternalLink({ href, children, truncate = false, className }: ExternalLinkProps) {
+export function ExternalLink({ href, children, label, truncate = false, className }: ExternalLinkProps) {
   const web = /^\s*https:/i.test(href);
   // The icon must not start a line: in running text the label's last character stays with it, unbreakable.
   let head = children ?? href;
@@ -40,6 +42,7 @@ export function ExternalLink({ href, children, truncate = false, className }: Ex
   return (
     <a
       href={href}
+      aria-label={label && web ? `${label} ${t("link.external_suffix")}` : label}
       title={truncate ? href : undefined}
       // ⌘-click and Enter are clicks too.
       onClick={open}
