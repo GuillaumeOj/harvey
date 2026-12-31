@@ -590,8 +590,8 @@ thin adapters over `RestoreService`: `backup_restore_pick_file`, `backup_restore
   `maintenance_changed { active: true }`, `backup_restored`, `maintenance_changed { active: false }`, then the feed's wildcard
   `entity_changed`, always in this order. A commit that fails under the lock sends the same without `backup_restored`.
   When the maintenance cannot be ended, the windows get `maintenance_changed { active: true, restart_required: true }`
-  instead of the last three, whether the content was replaced or not, and `maintenance_status` answers the same until
-  Harvey quits.
+  instead of `backup_restored` and `{ active: false }`, whether the content was replaced or not (the wildcard may still
+  follow), and `maintenance_status` answers the same until Harvey quits.
 - **The settings window closes** (#66): a running prepare stops and the prepared copy, which is not encrypted, is deleted.
 - An operation of several steps that a commit cuts between two of them gets `maintenance`, like any later one.
 - A commit runs to its end when the window closes, and a quit waits for it within the on-quit budget. Past that, it is a

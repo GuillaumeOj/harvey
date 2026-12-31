@@ -75,14 +75,17 @@ the integrity check) and plain otherwise. Facts are always there, « — » is n
 | 1 | `alert: integrity_failed` | `shield-alert`, error | Vos données semblent endommagées | Harvey ne supprime plus aucune ancienne sauvegarde. Exportez d’abord vos données, en bas de cette page, puis restaurez une sauvegarde antérieure au problème. |
 | 2 | `folder_not_set` | `triangle-alert` | Vos données ne sont pas sauvegardées | Choisissez un dossier : Harvey y enregistrera des copies chiffrées. |
 | 3 | `folder_unreachable` | `triangle-alert` | Le dossier de sauvegarde est inaccessible | `backup.failure.folder_unreachable.action` (§9.1) |
-| 4 | `stale`, one success at least | `triangle-alert` | Aucune sauvegarde depuis {count} jours | failure sentences (§9.1) if the last attempt failed, else: Sauvegardez maintenant, ou laissez Harvey ouvert : la prochaine sauvegarde se fera toute seule. |
-| 5 | `stale`, no success | `triangle-alert` | Aucune sauvegarde n’a encore réussi | failure sentences |
-| 6 | last attempt failed, no `alert` | `triangle-alert` | La dernière sauvegarde a échoué | failure sentences |
+| 4 | `stale`, `covered_at` set | `triangle-alert` | Aucune sauvegarde depuis {count} jours | failure sentences (§9.1) if the last attempt failed, else: Sauvegardez maintenant, ou laissez Harvey ouvert : la prochaine sauvegarde se fera toute seule. |
+| 5 | `stale`, `covered_at` and `last_success_at` null | `triangle-alert` | Aucune sauvegarde n’a encore réussi | failure sentences |
+| 6 | last attempt failed, no `alert`; or `stale`, `covered_at` null and `last_success_at` set | `triangle-alert` | La dernière sauvegarde a échoué | failure sentences |
 | 7 | key not confirmed | `key-round`, attention | Clé de secours non confirmée | Sans elle, vos sauvegardes seraient illisibles sur un autre Mac. |
 | 8 | no attempt yet | `clock`, secondary | Première sauvegarde à venir | Harvey va enregistrer une première copie chiffrée dans votre dossier. |
 | 9 | healthy | `check`, success | Vos données sont sauvegardées | La dernière copie est complète. / after `skipped_no_change`: Rien n’a changé depuis la dernière copie : elle est toujours complète. |
 
 - `{count}`: whole days since `covered_at`, the instant that `alert` uses. Always 2 or more.
+- **`covered_at` null, `last_success_at` set**: every success is dated in the future, because the clock was set back. There is
+  no count to give, and « n’a encore réussi » would be false. The strip (§6) then says « La dernière sauvegarde a échoué. »
+  and the cause, and the chip (§7.1) « dernier essai échoué ».
 - **Other problems**: every other line of 1 to 7 that is also true, title only. A failure that says the same as the
   headline is left out: `folder_unreachable` under 3, `integrity_failed` under 1, any failure under 4 or 5.
 - Key not confirmed carries « Afficher la clé… », as headline or as a row. With no folder, it is not shown: one thing at a
@@ -498,6 +501,7 @@ on the right. No close button.
 | `backup.banner.no_folder.title` / `.body` | table |
 | `backup.banner.unreachable.title` / `.body_external` / `.body` | table |
 | `backup.banner.stale.title` / `backup.banner.never.title` | table |
+| `backup.banner.failed.title` | La dernière sauvegarde a échoué. |
 | `backup.banner.settings` | Ouvrir les réglages |
 
 `backup.now`, `backup.running` and `backup.done` are reused. `dashboard.welcome.settings` has the same text but belongs to the
@@ -514,7 +518,7 @@ The #45 chip, a button that opens Réglages › Sauvegarde. First match wins:
 | `integrity_failed` | warning | Sauvegarde chiffrée · données endommagées |
 | `folder_not_set` | warning | Sauvegarde · aucun dossier |
 | `folder_unreachable` (shared status query) | warning | Sauvegarde chiffrée · dossier inaccessible |
-| `stale`, with / without a success | warning | Sauvegarde chiffrée · aucune depuis {count} jours / aucune réussie |
+| `stale`, chosen as in §2.2 | warning | Sauvegarde chiffrée · aucune depuis {count} jours / aucune réussie |
 | `last_attempt_failed` | warning | Sauvegarde chiffrée · dernier essai échoué |
 | key not confirmed | warning | Sauvegarde chiffrée · clé de secours à conserver |
 | no success yet | neutral, `clock` | Sauvegarde chiffrée · première à venir |
