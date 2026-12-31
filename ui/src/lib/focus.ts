@@ -6,6 +6,10 @@ export function currentFocus(): HTMLElement | null {
   return active instanceof HTMLElement && active !== document.body ? active : null;
 }
 
+/** False for a control that is gone or disabled: the focus goes elsewhere. */
+export const canFocus = (element: HTMLElement | null): element is HTMLElement =>
+  element?.isConnected === true && !element.matches(":disabled");
+
 /**
  * Where focus went missing inside `root`. One document `focusin` listener records the node focused last inside
  * `root` (anything focused outside clears it). The returned check gives that node back when it has since been

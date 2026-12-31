@@ -244,6 +244,50 @@ describe("the first backup", () => {
   });
 });
 
+describe("a first backup that waits for another one", () => {
+  /** The old backup still runs when the folder is chosen; the user leaves the step and comes back before it ends. */
+  const waiting = async () => {
+    const opened = await open();
+    const { app, command, user } = opened;
+    command("main__backup_now", () => {
+      app.status = { ...app.status, in_progress: true };
+      throw { kind: "conflict", key: "backup.in_progress" };
+    });
+    await user.click(button("Choisir dans iCloud Drive…"));
+    await waitFor(() => expect(app.count("main__backup_now")).toBe(1));
+    await user.click(button("Retour"));
+    await h1("Profil du cabinet");
+    await user.click(button("Continuer"));
+    await h1(FOLDER_TITLE);
+    expect(screen.queryByText(DONE)).toBeNull();
+
+    let end: (outcome: BackupOutcome) => void = () => {};
+    command("main__backup_now", () => new Promise<BackupOutcome>((resolve) => (end = resolve)));
+    await finished(app, { kind: "ok" });
+    await waitFor(() => expect(app.count("main__backup_now")).toBe(2));
+    // The end of the old backup says nothing of the new folder.
+    expect(screen.queryByText(DONE)).toBeNull();
+    return { ...opened, end: (outcome: BackupOutcome) => act(async () => end(outcome)) };
+  };
+
+  it("is asked for again after a detour, and only that one counts as saved", async () => {
+    const { app, end } = await waiting();
+    await end({ kind: "ok" });
+    expect(await screen.findByText(DONE)).toBeInTheDocument();
+    expect(app.count("main__backup_now")).toBe(2);
+  });
+
+  it("says so when the second one fails", async () => {
+    const { app, end } = await waiting();
+    app.status = { ...app.status, last_attempt: failedAttempt("backup.disk_full") };
+    await end({ kind: "failed", key: "backup.disk_full" });
+    await finished(app, { kind: "failed", key: "backup.disk_full" });
+    expect(await screen.findByText("La première sauvegarde a échoué")).toBeInTheDocument();
+    expect(screen.queryByText(DONE)).toBeNull();
+    expect(app.count("main__backup_now")).toBe(2);
+  });
+});
+
 describe("the recovery key", () => {
   it("is shown on a second screen, then confirmed, and the step is done", async () => {
     const { backend, app, user, baseElement, client } = await open();

@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 export const FOOTER_BUTTON = cn(WRAPPING_BUTTON, "@max-[24rem]:flex-1");
 
 /** Which sides of a scrolling box cut its content. */
-function useCuts() {
+export function useCuts() {
   const [cuts, setCuts] = useState({ top: false, bottom: false });
   const observer = useRef<ResizeObserver>(undefined);
   const node = useRef<HTMLDivElement | null>(null);
@@ -36,18 +36,23 @@ function useCuts() {
 }
 
 /**
- * The dialog of the two key screens: the title and the buttons stay, the body scrolls. Its content is mounted only
- * while it is open: the key goes with it.
+ * The dialog of the two key screens and of the restore wizard: the title and the buttons stay, the body scrolls. Its
+ * content is mounted only while it is open: the key goes with it.
  */
 export function KeyModal({
   open,
   onClose,
   onReturnFocus,
+  scrimCloses = true,
+  className,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   onReturnFocus: () => void;
+  /** A click beside the dialog closes it. */
+  scrimCloses?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   useModalOpen(open);
@@ -56,7 +61,11 @@ export function KeyModal({
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
-        className="max-h-[calc(100vh-2rem)] w-(--kit-modale-largeur) max-w-[calc(100vw-2rem)] bg-card wrap-anywhere"
+        className={cn(
+          "max-h-[calc(100vh-2rem)] w-(--kit-modale-largeur) max-w-[calc(100vw-2rem)] bg-card wrap-anywhere",
+          className,
+        )}
+        onInteractOutside={(event) => scrimCloses || event.preventDefault()}
         onOpenAutoFocus={(event) => {
           // The content focuses its own element: the title, or the field.
           event.preventDefault();

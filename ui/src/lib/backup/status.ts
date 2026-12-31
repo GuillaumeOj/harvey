@@ -10,6 +10,7 @@ export type { BackupStatus };
 
 /** The root of every backup query: the status (both windows) and the list (settings window). */
 export const BACKUP_KEY = ["backup"] as const;
+export const BACKUP_LIST_KEY = [...BACKUP_KEY, "list"] as const;
 export const BACKUP_STATUS_KEY = ["backup", "status"] as const;
 
 /** Nothing announces an unplugged disk: the status is read again this often while the window is visible. */

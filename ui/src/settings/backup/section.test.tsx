@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { BackupStatus } from "@/lib/backup/status";
 import { DONE_MS, IDLE_GRACE_MS, PROGRESS_DELAY_MS } from "@/lib/backup/useBackupRun";
 import { events } from "@/lib/ipc";
@@ -149,6 +149,25 @@ describe("the section", () => {
     for (const control of within(panel).getAllByRole("button")) expect(control).toBeDisabled();
     for (const control of within(panel).getAllByRole("textbox")) expect(control).toBeDisabled();
     expect(panel.parentElement).toHaveTextContent("Maintenance en cours");
+  });
+
+  it("is usable as soon as a maintenance ends, even before the refused status is read again", async () => {
+    const backend = mockSettingsBackup();
+    await openBackupSection();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    backend.maintenance = { active: true, restart_required: false };
+    backend.answers.backup_status = fail({ kind: "maintenance" });
+    await act(() => events.maintenanceChanged.emit(backend.maintenance));
+    // Until the query gives up: 1 + 2 + 4 s.
+    await act(() => vi.advanceTimersByTimeAsync(7500));
+    expect(button(NOW)).toBeDisabled();
+    backend.answers.backup_status = () => new Promise(() => {});
+    backend.maintenance = { active: false, restart_required: false };
+    await act(() => events.maintenanceChanged.emit(backend.maintenance));
+    await flush();
+    expect(screen.getByText("Maintenance terminée")).toBeInTheDocument();
+    expect(button(NOW)).toBeEnabled();
   });
 
   it("asks to reopen Harvey when only a restart ends the maintenance", async () => {

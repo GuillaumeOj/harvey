@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { commands, events, listenWhileActive, type MaintenanceState, unwrap } from "@/lib/ipc";
 
 /** How long the « Maintenance terminée » banner stays (ux §6.3). */
@@ -70,5 +70,8 @@ export function useMaintenance(): Maintenance {
     return () => clearTimeout(timer);
   }, [phase]);
 
-  return { phase, restartRequired, markActive: () => setPhase("on") };
+  // Always the same function: `useReportMaintenanceRead` would else call it again at each render, and a refusal from
+  // before the end, kept by its query until the next answer, would bring the banner back.
+  const markActive = useCallback(() => setPhase("on"), []);
+  return { phase, restartRequired, markActive };
 }

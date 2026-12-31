@@ -12,10 +12,10 @@ export const showsErrorBlock = (error: IpcError): boolean => error.error.kind !=
  */
 export function useReportMaintenanceRead(error: IpcError | null): void {
   const { markActive } = useMaintenanceContext();
-  const refused = error?.error.kind === "maintenance";
+  // By error: a read refused twice may show no render between the two, and one kept by its query is reported once.
   useEffect(() => {
-    if (refused) markActive();
-  }, [refused, markActive]);
+    if (error?.error.kind === "maintenance") markActive();
+  }, [error, markActive]);
 }
 
 /**

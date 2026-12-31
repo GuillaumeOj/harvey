@@ -1,13 +1,12 @@
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { commands, type RecoveryKeyImport } from "@/bindings";
-import { ErrorLine } from "@/components/backup/lines";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/input";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
 import { backupErrorMessage } from "@/lib/backup/messages";
 import { unwrap } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
+import { KeyField } from "./KeyField";
 import { FOOTER_BUTTON, KeyModal, KeyModalLayout } from "./KeyModal";
 
 function Content({
@@ -21,7 +20,6 @@ function Content({
   onClose: () => void;
   onImported: (result: RecoveryKeyImport) => void;
 }) {
-  const id = useId();
   // The key lives here only: not in a form, a query or a mutation, whose state would outlive the dialog.
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -70,42 +68,17 @@ function Content({
         </>
       }
     >
-      <label htmlFor={id} className="corps-fort mb-1 block text-foreground">
-        {t("backup.key.block_label")}
-      </label>
-      <Textarea
+      <KeyField
         ref={field}
-        id={id}
-        data-initial-focus
-        rows={3}
-        value={text}
-        readOnly={busy}
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        aria-invalid={error !== null || undefined}
-        aria-describedby={error ? `${id}-help ${id}-error` : `${id}-help`}
-        className="min-h-0 resize-none font-mono read-only:border-input read-only:bg-card"
-        onChange={(event) => {
-          setText(event.target.value);
+        text={text}
+        error={error}
+        busy={busy}
+        onChange={(next) => {
+          setText(next);
           setError(null);
         }}
-        onKeyDown={(event) => {
-          // A pasted line break stays harmless: only the key press validates.
-          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          void submit();
-        }}
+        onSubmit={() => void submit()}
       />
-      <p id={`${id}-help`} className="corps mt-1 text-muted-foreground">
-        {t("settings.backup.restore.key.help")}
-      </p>
-      {error && (
-        <ErrorLine id={`${id}-error`} className="mt-2">
-          {error}
-        </ErrorLine>
-      )}
     </KeyModalLayout>
   );
 }

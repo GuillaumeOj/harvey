@@ -3,6 +3,7 @@ import { type Ref, useEffect, useId, useRef } from "react";
 import { ROW, ROW_BUTTON, SMALL } from "@/components/backup/lines";
 import { Button } from "@/components/ui/button";
 import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
+import { ProgressBar } from "@/components/ui-kit/ProgressBar";
 import { t } from "@/i18n";
 import { ICON_SLOT } from "@/lib/controlClasses";
 import { formatInteger } from "@/lib/format";
@@ -19,17 +20,7 @@ function Progress({ done, total }: ExportProgress) {
   return (
     <div className="flex flex-col gap-2">
       <p className="corps-fort text-foreground">{title}</p>
-      <div
-        role="progressbar"
-        aria-label={title}
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={done}
-        aria-valuetext={count}
-        className="h-[0.375rem] w-full overflow-hidden rounded-full bg-border"
-      >
-        <div className="h-full rounded-full bg-primary" style={{ width: `${total > 0 ? (100 * done) / total : 0}%` }} />
-      </div>
+      <ProgressBar label={title} value={done} max={total} valueText={count} />
       {count && <p className={cn(SMALL, "text-muted-foreground tabular-nums")}>{count}</p>}
     </div>
   );
