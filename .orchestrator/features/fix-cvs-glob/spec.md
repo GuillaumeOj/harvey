@@ -47,6 +47,19 @@ break would show in the `e2e` job.
 **Alternative, not chosen**: a 90-day ignore. It changes no code, but leaves the vulnerable versions in place and has to be
 renewed.
 
+## Amendment, 2026-12-31: `glob` 15.0.14
+
+`osv-scan` failed on PR #447 on a second advisory, published on 2026-12-31 at 00:30 UTC: GHSA-w4g8-mp59-hhc3 (low).
+It affects `glob` 9.2.0 to 15.0.13, so also the versions on `main`, and is fixed in 15.0.14. With an `ignore` option,
+some patterns still read directories that `childrenIgnored()` excludes. No installed package other than `glob` mentions
+`childrenIgnored`.
+
+- The override becomes `"glob": "15.0.14"`, which requires `minimatch ^11.0.26`: the lock moves from 11.0.25 to 11.0.26.
+  `path-scurry` stays at 4.1.5.
+- Both versions date from 2026-12-25 and reach the 7-day delay on 2027-01-01 at 21:53 UTC. The user waived the delay
+  for these two packages on 2026-12-31.
+- This replaces 15.0.5 and "`minimatch` out of scope" elsewhere in this spec. The rest is unchanged.
+
 ## Out of scope
 
 - Versions of `mocha`, `@wdio/*`, `minimatch` and any other package; `e2e/package.json` and application code.

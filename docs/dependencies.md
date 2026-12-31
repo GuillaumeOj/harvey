@@ -110,7 +110,7 @@ upgraded. It is removed once they accept the fix. Current overrides:
 
 | Override | Advisory | Removed when |
 | --- | --- | --- |
-| `glob` | GHSA-ph72-6qx5-m2gq | `mocha` and `@wdio/config` accept `glob` >= 15.0.5 |
+| `glob` | GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3 | `mocha` and `@wdio/config` accept `glob` >= 15.0.14 |
 
 Where an ignore goes depends on the scanner:
 
