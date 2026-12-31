@@ -72,7 +72,7 @@ export function mockSettingsBackup(status: Partial<BackupStatus> = {}) {
         case "backup_now":
           return { kind: "ok" } satisfies BackupOutcome;
         case "backup_pick_folder":
-          return { kind: "chosen" };
+          return { kind: "chosen", moved: false };
         case "backup_recovery_key_export":
           return (args as { mode: string }).mode === "display"
             ? { kind: "displayed", text: FAKE_KEY }

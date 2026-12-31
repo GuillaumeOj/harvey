@@ -129,7 +129,7 @@ export function FolderPicker({
       const choice = await unwrap(pickFolder(location));
       if (choice.kind === "chosen") {
         toAnnounce.current = true;
-        if (folder) setMoved(true);
+        setMoved(choice.moved);
         onChosen();
       }
     } catch (reason) {

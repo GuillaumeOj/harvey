@@ -274,6 +274,7 @@ describe("the folder", () => {
 
   it("backs up again once the backup that still writes to the previous folder has ended", async () => {
     const backend = mockSettingsBackup({ in_progress: true });
+    backend.answers.backup_pick_folder = () => ({ kind: "chosen", moved: true });
     const { user } = await openBackupSection();
     backend.answers.backup_now = fail(IN_PROGRESS);
     await user.click(button("Changer…"));
@@ -289,6 +290,28 @@ describe("the folder", () => {
     expect(backend.count("backup_now")).toBe(2);
     await finished(backend, { kind: "ok" });
     expect(backend.count("backup_now")).toBe(2);
+  });
+
+  it("speaks of the previous folder only when another one was chosen, and backs up each time", async () => {
+    const backend = mockSettingsBackup(NO_FOLDER);
+    const { user } = await openBackupSection();
+    const note = "Les sauvegardes précédentes sont restées dans l’ancien dossier.";
+    const change = async (moved: boolean) => {
+      backend.answers.backup_pick_folder = () => ({ kind: "chosen", moved });
+      await user.click(button("Changer…"));
+      await user.click(await screen.findByRole("menuitem", { name: "Dans un autre dossier…" }));
+      await flush();
+    };
+    await user.click(button("Choisir un dossier…"));
+    await changed(backend, { alert: null, folder_state: "ok", folder: { name: "Copies", kind: "external" } });
+    expect(group("Dossier")).not.toHaveTextContent(note);
+    expect(backend.count("backup_now")).toBe(1);
+    await change(false);
+    expect(group("Dossier")).not.toHaveTextContent(note);
+    expect(backend.count("backup_now")).toBe(2);
+    await change(true);
+    expect(group("Dossier")).toHaveTextContent(note);
+    expect(backend.count("backup_now")).toBe(3);
   });
 
   it("still backs up to the new folder when « Sauvegarder maintenant » is refused meanwhile", async () => {
