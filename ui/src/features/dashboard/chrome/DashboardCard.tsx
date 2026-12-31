@@ -30,6 +30,8 @@ export interface DashboardCardProps {
   /** Four skeleton bars instead of three. */
   wide?: boolean | undefined;
   retry?: RetryProps | undefined;
+  /** The loading body, when the bars do not fit. */
+  skeleton?: ReactNode;
   className?: string | undefined;
   children?: ReactNode | undefined;
 }
@@ -46,6 +48,7 @@ export function DashboardCard({
   emptyText,
   wide = false,
   retry,
+  skeleton,
   className,
   children,
 }: DashboardCardProps) {
@@ -78,13 +81,14 @@ export function DashboardCard({
         )}
       </div>
       <div className="flex flex-1 flex-col">
-        {state === "loading" && (
-          <div className="flex flex-col gap-2">
-            {(wide ? BARS_SPAN_2 : BARS_SPAN_1).map((width) => (
-              <Bar key={width} className={cn("h-3 rounded-(--rayon-petit)", width)} />
-            ))}
-          </div>
-        )}
+        {state === "loading" &&
+          (skeleton ?? (
+            <div className="flex flex-col gap-2">
+              {(wide ? BARS_SPAN_2 : BARS_SPAN_1).map((width) => (
+                <Bar key={width} className={cn("h-3 rounded-(--rayon-petit)", width)} />
+              ))}
+            </div>
+          ))}
         {state === "empty" && <p className="corps min-h-14 text-muted-foreground">{emptyText}</p>}
         {state === "error" && (
           <div className="flex flex-col items-start gap-2 @min-[30rem]:flex-row @min-[30rem]:items-center @min-[30rem]:gap-4">
@@ -129,6 +133,7 @@ export function CardsRegion({ defs, data }: { defs: AnyCardDef[]; data: Dashboar
             emptyText={def.emptyKey && t(def.emptyKey)}
             wide={Math.max(span.wide, span.regular) > 1}
             retry={retry}
+            skeleton={def.skeleton && <def.skeleton />}
             className={spanClasses(span)}
           >
             {content}

@@ -22,11 +22,12 @@ export { type FieldNote, fieldNotes } from "./form/fieldNotes";
 export { mapAppErrorToForm } from "./form/mapAppErrorToForm";
 export { DateField, DurationField, MoneyField, TimeField } from "./form/ParsedFields";
 export { RadioGroupField } from "./form/RadioGroupField";
-export { RefValuePicker } from "./form/RefValuePicker";
+export { RefValuePicker, refOptions } from "./form/RefValuePicker";
 export { RichTextSlot } from "./form/RichTextSlot";
 export { SelectField } from "./form/SelectField";
 export { savedAnnouncement } from "./form/savedAnnouncement";
 export { centsSchema, localDateSchema, secondsSchema, timeSchema } from "./form/schemas";
+export { TextareaField } from "./form/TextareaField";
 export { TextField } from "./form/TextField";
 export { ToggleField } from "./form/ToggleField";
 export { InlineError } from "./InlineError";
@@ -37,11 +38,19 @@ export {
   type QuickCreateModalEntry,
   registerQuickCreateModal,
 } from "./quick-create/host";
-export { QuickCreateModal, type QuickCreateModalProps, useQuickCreateClose } from "./quick-create/QuickCreateModal";
+export {
+  QuickCreateModal,
+  type QuickCreateModalProps,
+  ShownError,
+  useQuickCreateClose,
+} from "./quick-create/QuickCreateModal";
 export { RowHandle } from "./RowHandle";
 export { SavedFeedback, useSavedFeedback } from "./SavedFeedback";
+export { type Segment, SegmentedControl } from "./SegmentedControl";
 export { SettingGroup } from "./SettingGroup";
 export { StatusBadge, type StatusBadgeProps } from "./StatusBadge";
+export { StatusDot } from "./StatusDot";
+export { TabList, TabPanel } from "./Tabs";
 export { getToasts, toast, toastUndo } from "./toast/store";
 export { Toaster } from "./toast/Toaster";
 export { toastError } from "./toast/toastError";

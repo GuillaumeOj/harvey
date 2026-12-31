@@ -9,7 +9,6 @@ import { Label } from "@/components/ui/label";
 import {
   Combobox,
   type ComboboxOption,
-  type ComboboxSearchResult,
   DateField,
   Field,
   QuickCreateModal,
@@ -20,12 +19,14 @@ import {
 import { useFieldControl } from "@/components/ui-kit/form/Field";
 import { t } from "@/i18n";
 import { appErrorOf } from "@/lib/errors";
-import { commands, IpcError, unwrap } from "@/lib/ipc";
-import { refValueKeys, useRefList } from "@/lib/reference/useRefList";
+import { IpcError } from "@/lib/ipc";
+import { useRefList } from "@/lib/reference/useRefList";
 import { type Affiliation, useAffiliationWrites } from "../../affiliations";
 import { API } from "../../api";
 import { isNotFound } from "../../errors";
-import { type ContactEntity, detailKey, personName, type Records } from "../../keys";
+import { type ContactEntity, detailKey, type Records } from "../../keys";
+import { SEARCH } from "../../search";
+import { referenceMissing } from "../../writes";
 import { ENTITY } from "../entity";
 
 /** The most propositions of the other side; a last line then asks to refine the text. */
@@ -51,27 +52,6 @@ function valuesOf(entity: ContactEntity, affiliation: Affiliation | null): Value
   };
 }
 
-/** Live records only (spec #58 decision 23). */
-async function searchPersons(query: string): Promise<ComboboxSearchResult> {
-  const { rows, total } = await unwrap(commands.personList({ query, archived: "exclude", limit: SEARCH_LIMIT }));
-  const options = rows.map((row) => ({
-    value: row.id,
-    label: personName(row),
-    ...(row.profession && { detail: row.profession }),
-  }));
-  return { options, more: total > rows.length };
-}
-
-async function searchCompanies(query: string): Promise<ComboboxSearchResult> {
-  const { rows, total } = await unwrap(commands.companyList({ query, archived: "exclude", limit: SEARCH_LIMIT }));
-  const options = rows.map((row) => ({
-    value: row.id,
-    label: row.name,
-    ...(row.city && { detail: row.city }),
-  }));
-  return { options, more: total > rows.length };
-}
-
 function PartyControl({ other }: { other: ContactEntity }) {
   const { control } = useFormContext<Values>();
   const { field } = useController({ control, name: "party" });
@@ -84,7 +64,7 @@ function PartyControl({ other }: { other: ContactEntity }) {
       value={field.value}
       onChange={field.onChange}
       onBlur={field.onBlur}
-      search={other === "person" ? searchPersons : searchCompanies}
+      search={(query) => SEARCH[other](query, SEARCH_LIMIT)}
       emptyText={t(`contacts.affiliation.no_${other}`)}
       emptyHint={t("contacts.affiliation.create_first")}
     />
@@ -162,8 +142,7 @@ export function AffiliationDialog<E extends ContactEntity>({
       if (!isNotFound(error)) return error;
       return new IpcError({ kind: "validation", field: "party", key: "affiliation.party_gone" });
     }
-    void client.invalidateQueries({ queryKey: refValueKeys.all });
-    return new IpcError({ kind: "validation", field: "role_id", key: "reference_missing" });
+    return referenceMissing(client, "role_id");
   };
 
   const add = async ({ party, role_id, start_date, end_date, is_primary_contact }: Values) => {
@@ -198,10 +177,7 @@ export function AffiliationDialog<E extends ContactEntity>({
     } catch (error) {
       if (isNotFound(error)) {
         await client.refetchQueries({ queryKey: pageKey, exact: true });
-        if (stored(current.id)) {
-          void client.invalidateQueries({ queryKey: refValueKeys.all });
-          throw new IpcError({ kind: "validation", field: "role_id", key: "reference_missing" });
-        }
+        if (stored(current.id)) throw referenceMissing(client, "role_id");
         setDeleted(true);
         throw new IpcError({ kind: "conflict", key: "affiliation.deleted_elsewhere" });
       }

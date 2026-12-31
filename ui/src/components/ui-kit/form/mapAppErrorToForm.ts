@@ -10,14 +10,16 @@ export function validationMessageKey(key: string): MessageKey {
 
 /**
  * Puts a server `validation` error on the form field it names (the command input's snake_case name) and focuses it.
- * Returns `false`, touching nothing, for any other error or a field the form does not have: the caller then shows
+ * Returns `false`, touching nothing, for any other error or a field the form does not show: the caller then shows
  * `formatAppError(err)` in its banner or a toast.
  */
 export function mapAppErrorToForm<V extends FieldValues>(err: unknown, form: UseFormReturn<V>): boolean {
   const error = appErrorOf(err);
   if (error?.kind !== "validation") return false;
   // `_f` marks a registered field; a bare prefix such as `client` (of `client.name`) is only a container.
-  if (!get(form.control._fields, `${error.field}._f`)) return false;
+  // A field that is no longer on screen would hide its error.
+  const field: { mount?: boolean } | undefined = get(form.control._fields, `${error.field}._f`);
+  if (!field || field.mount === false) return false;
   const name = error.field as Path<V>;
   form.setError(name, { type: "server", message: t(validationMessageKey(error.key)) });
   form.setFocus(name);

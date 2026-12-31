@@ -42,7 +42,7 @@ describe("useBackupFailureToast", () => {
       message: "La sauvegarde a échoué. Il n’y a plus assez de place dans le dossier de sauvegarde.",
     });
     expect(item?.action?.label).toBe("Voir les détails");
-    item?.action?.onAction();
+    void item?.action?.run();
     await waitFor(() =>
       expect(backend.calls).toContainEqual({ cmd: "settings_window_open", args: { section: "backup" } }),
     );

@@ -16,7 +16,9 @@ export const KIND: Record<ContactPointKind, { one: MessageKey; group: MessageKey
 };
 
 /** An address on up to 4 lines, without the country when it is France. */
-export function addressLines(point: ContactPoint): string[] {
+export function addressLines(
+  point: Pick<ContactPoint, "address_line1" | "address_line2" | "postal_code" | "city" | "country">,
+): string[] {
   const { address_line1, address_line2, postal_code, city, country } = point;
   return [
     address_line1,

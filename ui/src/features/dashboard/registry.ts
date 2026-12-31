@@ -57,6 +57,8 @@ export interface DashboardCardDef<K extends DashboardSection = DashboardSection,
   /** Cards and strip cells: true → the empty state with `emptyKey`. */
   isEmpty?: (section: S) => boolean;
   emptyKey?: MessageKey;
+  /** Cards: drawn while the payload is read, in place of the bars. */
+  skeleton?: ComponentType;
   /** The KPI band's error line, when it says more than « Impossible de charger ». */
   errorKey?: MessageKey;
   /** Cards: the warning accent (content state only). */
