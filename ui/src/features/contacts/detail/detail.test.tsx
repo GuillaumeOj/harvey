@@ -66,6 +66,7 @@ describe("the frame", () => {
       "Identité",
       "Coordonnées",
       "Sociétés",
+      "Fiche client",
       "Rôles dans les dossiers",
       "Notes",
     ]);
@@ -115,6 +116,12 @@ describe("the frame", () => {
     await changed("person", "p1");
     await waitFor(() => expect(server.of("person_get")).toHaveLength(3));
     await heading("Hélène Aubry");
+  });
+
+  it("says that the database is unavailable, not that a save failed, when it cannot be read", async () => {
+    server.fail("person_get", { kind: "storage" });
+    await renderContactsApp("/personnes/p1", { settled: true });
+    expect(await screen.findByRole("alert")).toHaveTextContent("La base de données est momentanément indisponible.");
   });
 
   it("moves the focus from « Réessayer » to the name when the page recovers by itself", async () => {

@@ -8,13 +8,21 @@ import { type ContactBilling, defaultType, isProfessional, type TypeValues } fro
 type RefValues = readonly RefValue_Serialize[] | undefined;
 
 function AreaField({ areas }: { areas: RefValues }) {
-  return <RefValuePicker name="expected_area_id" label={t("clients.field.area")} values={areas ?? []} clearable />;
+  return (
+    <RefValuePicker
+      name="expected_area_id"
+      label={t("clients.field.area")}
+      values={areas ?? []}
+      clearable
+      dot={false}
+    />
+  );
 }
 
 export function ProspectFields({ sources, areas }: { sources: RefValues; areas: RefValues }) {
   return (
     <>
-      <RefValuePicker name="source_id" label={t("clients.field.source")} values={sources ?? []} clearable />
+      <RefValuePicker name="source_id" label={t("clients.field.source")} values={sources ?? []} clearable dot={false} />
       <DateField name="first_contact_date" label={t("clients.field.first_contact")} />
       <AreaField areas={areas} />
     </>

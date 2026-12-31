@@ -12,7 +12,9 @@ import type { ClientRow } from "../queries";
 import { Clamped } from "./Clamped";
 import type { DropKind } from "./Column";
 
-const BOX = "corps flex flex-col gap-1 rounded-(--rayon-petit) border bg-card p-2 text-muted-foreground";
+/** The border counts in the 8 px of padding: with 9, a name has too little room for a word such as « Transports ». */
+const BOX =
+  "corps flex flex-col gap-1 rounded-(--rayon-petit) border bg-card p-[calc(0.5rem-1px)] text-muted-foreground";
 
 const firstContact = (row: ClientRow) => row.first_contact_date && formatDate(asLocalDate(row.first_contact_date));
 
@@ -129,7 +131,7 @@ export const Card = memo(function Card({
           tabIndex={tabIndex}
           aria-label={t("clients.card.move", { name })}
           aria-haspopup="menu"
-          className={cn(SMALL_ICON_BUTTON, "absolute top-2 right-2 mt-px mr-px rounded-(--rayon-petit)")}
+          className={cn(SMALL_ICON_BUTTON, "absolute top-2 right-2 rounded-(--rayon-petit)")}
           onFocus={() => actions.current.onFocus(row.id)}
           onClick={(event) => actions.current.onMenu(row, event.currentTarget)}
         >

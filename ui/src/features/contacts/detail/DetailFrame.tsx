@@ -11,7 +11,7 @@ import { openQuickCreate, SettingGroup } from "@/components/ui-kit";
 import { ON_TINT_SECONDARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { type MessageKey, t } from "@/i18n";
 import { FOCUS_RING, ICON, ICON_14 } from "@/lib/controlClasses";
-import { formatAppError } from "@/lib/errors";
+import { formatReadError } from "@/lib/errors";
 import { asUtcInstant, formatDate } from "@/lib/format";
 import type { IpcError } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
@@ -177,7 +177,7 @@ export function DetailFrame<R extends { archived_at: string | null }>({
       {failed ? (
         <div className="-mt-3 flex flex-col items-start gap-4">
           <p role="alert" className="corps text-muted-foreground">
-            {formatAppError(query.error)}
+            {formatReadError(query.error)}
           </p>
           <Button
             variant="outline"
