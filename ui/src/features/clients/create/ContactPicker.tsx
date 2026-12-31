@@ -76,7 +76,11 @@ function SearchControl({
       onBlur={field.onBlur}
       search={async (query) => {
         latest.current = query;
-        const result = await searchContacts(query);
+        const result = await searchContacts(query).catch((error) => {
+          // The list says that the search failed: an earlier « no contact » must not stay beside it.
+          if (latest.current === query) onEmpty(null);
+          throw error;
+        });
         // Before anything is typed, an empty database is no failed search.
         if (latest.current === query) onEmpty(query.trim() && result.options.length === 0 ? query : null);
         return result;

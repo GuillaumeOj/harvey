@@ -69,15 +69,23 @@ export function ProspectBoard({
   });
   // The card held, or the one of the menu, left the board: archived or converted elsewhere, or searched away.
   const gone = (id: string | undefined) => id !== undefined && (!ready || !hasCard(columns, id));
+  /** The board when the menu opened: where a card that leaves it meanwhile was. */
+  const menuBoard = useRef(columns);
   const dragGone = gone(drag?.row.id);
   const menuGone = gone(menu?.row.id);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when the card leaves, with what the page holds then.
   useEffect(() => {
     if (dragGone) abort();
-    if (menuGone) setMenu(null);
+    if (menu && menuGone) {
+      setMenu(null);
+      // The menu had the focus: it goes to a neighbour, or the title.
+      focus.focusCard(menu.row.id, menuBoard.current);
+    }
   }, [dragGone, menuGone, abort]);
 
   const onMenu = (row: ClientRow, opener: HTMLElement) => {
     const button = opener.closest(`[${CARD}]`)?.querySelector("button") ?? opener;
+    menuBoard.current = columns;
     setMenu({ row, anchor: button.getBoundingClientRect(), opener });
   };
   const onKeyDown = (row: ClientRow, event: KeyboardEvent<HTMLElement>) => {
