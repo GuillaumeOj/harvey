@@ -765,6 +765,30 @@ describe("schedule and retention", () => {
     expect(field(DAILY)).toHaveValue("7");
     expect(backend.count("settings_update")).toBe(1);
   });
+
+  it.each(["the field is focused", "the question is already open"])(
+    "keeps the section asked for by the main window until the question is answered, when %s",
+    async (when) => {
+      const backend = mockSettingsBackup();
+      const { user } = await openBackupSection();
+      const question = () => screen.findByRole("alertdialog", { name: "Garder moins de sauvegardes\u00a0?" });
+      const tab = (name: string) => screen.getByRole("tab", { name, hidden: true });
+      await user.clear(field(DAILY));
+      await user.type(field(DAILY), "7");
+      if (when === "the question is already open") {
+        await user.keyboard("{Enter}");
+        await question();
+      }
+      await act(() => events.settingsNavigate.emit({ section: "general" }));
+      const dialog = await question();
+      expect(tab("Sauvegarde")).toHaveAttribute("aria-selected", "true");
+
+      await user.click(within(dialog).getByRole("button", { name: "Garder moins de sauvegardes" }));
+      await waitFor(() => expect(tab("Général")).toHaveFocus());
+      expect(tab("Général")).toHaveAttribute("aria-selected", "true");
+      expect(backend.settings["backup.retention.daily_days"]).toBe(7);
+    },
+  );
 });
 
 it("reads the dates of the status in the words of the design", async () => {

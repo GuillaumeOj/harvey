@@ -1,9 +1,9 @@
 import { useQueryClient, useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Check, TriangleAlert, Wrench } from "lucide-react";
-import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useWindowInactiveAttribute } from "@/app/shell/windowInactive";
-import { isModalOpen } from "@/app/shortcuts";
+import { isModalOpen, onModalsClosed } from "@/app/shortcuts";
 import type { SettingsSection } from "@/bindings";
 import { AnnounceProvider } from "@/components/ui-kit/announce";
 import { t } from "@/i18n";
@@ -180,15 +180,37 @@ export function SettingsApp() {
 
   // `settings_navigate` (spec 11): the main window asked for a section while this window was open. Rust already stored
   // it, so only the pick and the focus move here.
-  useEffect(
-    () =>
-      listenWhileActive(events.settingsNavigate, "settings_navigate", ({ section }) => {
-        leaveField();
-        setPicked(section);
-        document.getElementById(tabId(section))?.focus();
-      }),
-    [],
-  );
+  /** The section asked for while a question was open: it shows once that is answered. */
+  const asked = useRef<SettingsSection | null>(null);
+  const showAsked = useEffectEvent(() => {
+    const section = asked.current;
+    if (section === null) return;
+    asked.current = null;
+    setPicked(section);
+    document.getElementById(tabId(section))?.focus();
+  });
+  const navigate = useEffectEvent((section: SettingsSection) => {
+    asked.current = section;
+    // A confirmation goes with its section: it is answered first.
+    if (leaveField() && !document.querySelector('[role="alertdialog"]')) showAsked();
+    // The stored section is the new one already: the one on screen is held.
+    else setPicked(selected.id);
+  });
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A tick later: a closing dialog gives the focus back first, and would take it from the tab.
+    const offClosed = onModalsClosed(() => {
+      timer = setTimeout(() => showAsked());
+    });
+    const offNavigate = listenWhileActive(events.settingsNavigate, "settings_navigate", ({ section }) =>
+      navigate(section),
+    );
+    return () => {
+      clearTimeout(timer);
+      offClosed();
+      offNavigate();
+    };
+  }, []);
 
   // Opening the window focuses the selected item, once the stored section is known.
   const settled = !stored.isPending;
