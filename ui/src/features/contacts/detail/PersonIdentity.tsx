@@ -87,7 +87,8 @@ function Civility({ label, binding }: { label: string; binding: FieldBinding }) 
             {...control}
             className={cn(
               className,
-              "pr-2 not-focus-visible:not-hover:not-data-[state=open]:[&>svg]:opacity-0",
+              // A button always matches `:read-only`, which greys a kit control.
+              "read-only:bg-transparent pr-2 not-focus-visible:not-hover:not-data-[state=open]:[&>svg]:opacity-0",
               value === "" && "text-muted-foreground",
             )}
             // `↩` opens the list; only `Échap` is the field's.
