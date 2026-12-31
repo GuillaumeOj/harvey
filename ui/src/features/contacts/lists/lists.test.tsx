@@ -1,9 +1,21 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import type userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/lib/ipc";
 import { affiliation, company, contactPoint, FakeContacts, person } from "@/test/contacts";
-import { renderContactsApp, setUpContactsApp, stubGridViewport } from "@/test/contactsApp";
+import {
+  archivedSwitch,
+  bodyRows,
+  expectNames,
+  grid,
+  header,
+  names,
+  press,
+  renderContactsApp,
+  search,
+  setUpContactsApp,
+  stubGridViewport,
+} from "@/test/contactsApp";
 
 let server: FakeContacts;
 let tearDown: () => Promise<void>;
@@ -26,18 +38,6 @@ afterEach(async () => {
 /** The refetch of everything once `entity_changed` is listened to is done, so a queued failure is not its. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 200));
 const heading = () => screen.getByRole("heading", { level: 1 });
-const grid = () => screen.getByRole("grid");
-const bodyRows = () => within(grid()).queryAllByRole("row").slice(1);
-/** The first cell of every row shown, in order. */
-const names = () => bodyRows().map((row) => row.querySelector('[data-column-id="name"]')?.textContent ?? "(no name)");
-const expectNames = (...expected: string[]) => waitFor(() => expect(names()).toEqual(expected));
-const header = (name: string) => within(grid()).getByRole("button", { name });
-const search = () => screen.getByRole("textbox", { name: "Rechercher dans la liste" });
-const archivedSwitch = () => screen.getByRole("switch", { name: "Afficher les archivés" });
-const press = (key: string, init: KeyboardEventInit = {}) =>
-  act(() => {
-    fireEvent.keyDown(document.activeElement ?? document.body, { key, metaKey: true, ...init });
-  });
 
 function seedPersons() {
   const points = (email: string, phone: string) => [
@@ -373,11 +373,14 @@ describe("Sociétés", () => {
     await expectNames("Benali");
     await act(() => router.navigate({ to: "/temps" }));
     client.removeQueries({ predicate: (query) => JSON.stringify(query.queryKey).includes('"query":"ben"') });
-    const release = server.hold("company_list");
+    // The page reads the whole list, then the search.
+    const releases = [server.hold("company_list"), server.hold("company_list")];
     await act(() => router.navigate({ to: "/societes" }));
     expect(grid()).toHaveAttribute("aria-busy", "true");
     expect(names()).toEqual([]);
-    act(release);
+    act(() => {
+      for (const release of releases) release();
+    });
     await expectNames("Benali");
   });
 

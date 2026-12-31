@@ -1,20 +1,16 @@
 /** The fields of the record itself in the two creation modals (clients-ux.md §11.2). */
-import { useFormContext, useWatch } from "react-hook-form";
 import type { RefValue_Serialize } from "@/bindings";
 import { DateField, RadioGroupField, SelectField, TextField } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import { formatIdentifier } from "@/lib/identifiers";
-import { type ClientValues, type ContactBilling, defaultType, isProfessional, NONE } from "./clientForm";
+import { type ContactBilling, defaultType, isProfessional, NONE, type TypeValues } from "./clientForm";
 
 type RefValues = readonly RefValue_Serialize[] | undefined;
 
 const optionsOf = (values: RefValues) => [
   // Takes a choice back.
   { value: NONE, label: t("contacts.empty_value") },
-  ...(values ?? [])
-    .filter((value) => value.active)
-    .sort((a, b) => a.position - b.position)
-    .map(({ id, label }) => ({ value: id, label })),
+  ...(values ?? []).filter((value) => value.active).map(({ id, label }) => ({ value: id, label })),
 ];
 
 function AreaField({ areas }: { areas: RefValues }) {
@@ -33,10 +29,18 @@ export function ProspectFields({ sources, areas }: { sources: RefValues; areas: 
 
 const fallbackHelp = (value: string) => t("clients.billing.fallback", { value });
 
-export function ClientFields({ areas, billing }: { areas: RefValues; billing: ContactBilling | undefined }) {
-  const { control } = useFormContext<ClientValues>();
-  const [mode, person_id, is_professional] = useWatch({ control, name: ["mode", "person_id", "is_professional"] });
-  const { siren = null, vatNumber = null, foreign = false } = (mode === "chosen" && billing) || {};
+export function ClientFields({
+  areas,
+  billing,
+  type,
+}: {
+  areas: RefValues;
+  billing: ContactBilling | undefined;
+  /** What the form holds about the type of client. */
+  type: TypeValues;
+}) {
+  const { mode } = type;
+  const { siren = null, vatNumber = null, foreign = false } = billing ?? {};
   const vatHelp = vatNumber
     ? fallbackHelp(formatIdentifier("vat_number", vatNumber))
     : foreign
@@ -50,13 +54,13 @@ export function ClientFields({ areas, billing }: { areas: RefValues; billing: Co
         label={t("clients.billing.type")}
         required
         orientation="horizontal"
-        fallback={defaultType({ mode, person_id })}
+        fallback={defaultType(type)}
         options={[
           { value: "professional", label: t("clients.billing.professional") },
           { value: "consumer", label: t("clients.billing.consumer") },
         ]}
       />
-      {isProfessional({ mode, person_id, is_professional }) && (
+      {isProfessional(type) && (
         <>
           {/* A new company has its own SIREN field. */}
           {mode !== "new_company" && (
