@@ -2,7 +2,8 @@
 //! only, no path crosses IPC; `Internal` keys are refused by the service.
 //!
 //! The commands belong to the settings window (`capabilities/settings.json`). The main window reads and writes
-//! settings of its own (`ui.sidebar_collapsed`, `ui.table_sorts`, `ui.prospects_view`), so it gets the WS3 wrappers `main__settings_get` / `main__settings_update`.
+//! settings of its own (`ui.sidebar_collapsed`, `ui.table_sorts`, `ui.prospects_view`), so it gets the
+//! WS3 wrappers `main__settings_get` / `main__settings_update`.
 
 use harvey_core::settings::{Scope, SettingsService, SettingsValues};
 use harvey_core::{CoreError, Ctx};

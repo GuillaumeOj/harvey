@@ -22,7 +22,8 @@ pub struct DashboardQuery {
 /// One method per section. The service calls them all with the connection of ONE read transaction, so the cards
 /// show the same snapshot; a fake ignores `conn`.
 ///
-/// The futures are `Send` as `ctx.read` requires. A method returns `Ok(None)` when its card has nothing to show.
+/// The futures are `Send` as `ctx.read` requires. A method whose card can have nothing to show
+/// returns an `Option`, `None` then.
 pub trait DashboardRepo: Send + Sync {
     /// `Some(Welcome {})` while `client` has no row, archived ones included.
     fn welcome<'c>(
@@ -31,12 +32,12 @@ pub trait DashboardRepo: Send + Sync {
         query: DashboardQuery,
     ) -> impl Future<Output = Result<Option<Welcome>, CoreError>> + Send + 'c;
 
-    /// Live prospects per status of semantic `open`, in the order of the list. Always `Some`.
+    /// Live prospects per status of semantic `open`, in the order of the list.
     fn prospects_by_status<'c>(
         &'c self,
         conn: &'c mut SqliteConnection,
         query: DashboardQuery,
-    ) -> impl Future<Output = Result<Option<ProspectsByStatus>, CoreError>> + Send + 'c;
+    ) -> impl Future<Output = Result<ProspectsByStatus, CoreError>> + Send + 'c;
 }
 
 /// The SQL implementation.
@@ -56,7 +57,7 @@ impl DashboardRepo for SqlDashboardRepo {
         &'c self,
         conn: &'c mut SqliteConnection,
         _query: DashboardQuery,
-    ) -> Result<Option<ProspectsByStatus>, CoreError> {
+    ) -> Result<ProspectsByStatus, CoreError> {
         let statuses = client::prospect_counts(conn, RefSemantic::Open.as_str())
             .await?
             .into_iter()
@@ -67,6 +68,6 @@ impl DashboardRepo for SqlDashboardRepo {
                 })
             })
             .collect::<Result<_, CoreError>>()?;
-        Ok(Some(ProspectsByStatus { statuses }))
+        Ok(ProspectsByStatus { statuses })
     }
 }
