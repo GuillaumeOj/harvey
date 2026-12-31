@@ -213,7 +213,7 @@ only:
 | Keychain | Key of the copy |
 | --- | --- |
 | the active key is there | that key |
-| nothing is active, and nothing or one usable key is stored | the usual rule: created or adopted, and made active |
+| nothing is active, and nothing or one usable key is stored | the usual rule: created or adopted, and made active. If `local.json` cannot be written, the start goes on and the next backup adopts it |
 | the active key is missing or unreadable, or several are stored and none is active | another stored key that loads, else a new one: stored, **not** made active |
 | access refused, or Keychain locked | none: `SnapshotFailed`, and the next launch asks again. The key may well be there |
 

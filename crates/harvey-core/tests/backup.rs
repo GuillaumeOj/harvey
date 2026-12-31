@@ -714,6 +714,25 @@ async fn the_copy_uses_the_active_key_or_adopts_the_only_one() {
     }
 }
 
+/// The settings file refuses the id: no reason to keep the user out.
+#[tokio::test]
+async fn a_key_that_cannot_be_made_active_does_not_stop_a_migration() {
+    // Created, then adopted.
+    for has_key in [false, true] {
+        let fx = Fixture::new();
+        if has_key {
+            key_in(&fx.keys);
+        }
+        *fx.device.refuse.lock().unwrap() = Some(KEY_REF);
+        migrate_with_copy(&fx).await.unwrap();
+        let stored = fx.keys.list().unwrap();
+        assert_eq!(stored, [key_of(&fx, &fx.safety_copies()[0]).await]);
+        assert_eq!(fx.stored(KEY_REF), Value::Null);
+        *fx.device.refuse.lock().unwrap() = None;
+        assert_eq!(fx.svc.ensure_key(APP).await.unwrap().id(), stored[0]);
+    }
+}
+
 #[tokio::test]
 async fn a_missing_key_does_not_stop_a_migration_and_changes_nothing_for_the_backups() {
     let gone = BackupKey::generate().id();

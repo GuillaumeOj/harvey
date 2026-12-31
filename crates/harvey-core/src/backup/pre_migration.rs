@@ -51,7 +51,7 @@ impl MigrationHooks for PreMigrationCopy {
                 Ok(LiveDb::Failed) => tracing::warn!(
                     from,
                     to,
-                    "the live database is damaged; its pre-migration copy is sound"
+                    "live database damaged; a pre-migration copy was made"
                 ),
                 Err(error) => {
                     tracing::error!(%error, from, to, "pre-migration copy failed");

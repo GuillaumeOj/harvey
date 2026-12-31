@@ -511,7 +511,8 @@ folder is `harvey-backup::destination`'s. `harvey-app` only connects them:
   damaged database, an invalid value) counts as the default 4 h, with a warning. Errors, a maintenance
   included, are logged by kind, a panic stays in its task, and the loop goes on.
 - **On quit**: the hook waits for the running attempt, then backs up what changed since, within its 8 s. Past them the
-  process ends under the write, which leaves at worst a hidden `.Harvey-<uuid>.partial` that the next backup deletes.
+  process ends under the write. That leaves a hidden `.Harvey-<uuid>.partial`, which the next backup deletes, or, during
+  the final read-back, a complete file that the log does not know: it is never `verified`, so the pruning never deletes it.
 - **Event**: `backup-finished` (`BackupFinished { outcome }`) to every window after every attempt, skipped ones included.
 - **Pruning** (`harvey-core::backup::runner::prune`, #64): the last step of an attempt that ended `ok`, once its entry is
   in the log and before the event, so `in_progress` is still true. `harvey-backup::plan_prune` decides,

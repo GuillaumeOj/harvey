@@ -437,8 +437,10 @@ impl Inner {
                 Ok((key, ordinary && ids.is_empty()))
             })
             .await?;
-        if activate {
-            self.activate(&key.id()).await?;
+        // The key is stored, which is all that the copy needs: the next `ensure_key` adopts it. A `local.json` that cannot be
+        // written must not lock the user out.
+        if activate && let Err(error) = self.activate(&key.id()).await {
+            tracing::warn!(%error, "backup key of the pre-migration copy not made active");
         }
         Ok(key)
     }

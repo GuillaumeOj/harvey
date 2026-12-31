@@ -142,16 +142,20 @@ pub(crate) fn save(
     private_dir(&dir)?;
     sync_file(file.file())?;
     let mut name = BackupName::new(created_at, time_zone);
-    loop {
+    let path = loop {
         let path = dir.join(name.with_prefix(prefix));
         // A link, because a rename would replace a file that is there. The temp name goes when the caller drops `file`.
         match fs::hard_link(file.path(), &path) {
-            Ok(()) => break,
+            Ok(()) => break path,
             Err(e) if e.kind() == ErrorKind::AlreadyExists => name = name.next(),
             Err(e) => return Err(e.into()),
         }
+    };
+    if let Err(e) = sync_dir(&dir) {
+        // The caller records nothing on an error, so a copy left here would be one that nobody knows about.
+        let _ = fs::remove_file(&path);
+        return Err(e.into());
     }
-    sync_dir(&dir)?;
     Ok(name)
 }
 
