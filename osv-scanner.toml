@@ -61,19 +61,9 @@ ignoreUntil = 2027-02-28
 reason = "katex 0.16.47 prototype pollution (fixed in 0.18.2): dev-only: pulled by markdownlint-cli2 via micromark-extension-math, which accepts only katex ^0.16; no compatible fix, never shipped, tracked in #22"
 
 [[IgnoredVulns]]
-id = "GHSA-qxr8-q827-836c"
-ignoreUntil = 2027-02-28
-reason = "glob 13.0.7 ignore-pattern brace expansion DoS (fixed in 14.0.6): dev-only, e2e harness (mocha via @wdio/mocha-framework pins glob ^13); patterns are ours, never user input; no compatible fix and npm overrides are forbidden by deps-exact, tracked in #22"
-
-[[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2027-02-28
 reason = "minimatch 10.2.6 globparts amplification DoS (fixed in 11.0.1): dev-only, e2e harness (mocha and readdir-glob pin minimatch ^10); patterns are ours, never user input; no compatible fix and npm overrides are forbidden by deps-exact, tracked in #22"
-
-[[IgnoredVulns]]
-id = "GHSA-c6wh-w8c3-cv3g"
-ignoreUntil = 2027-02-28
-reason = "glob 13.0.7 absolute `ignore` pattern bypassed when root/cwd contains braces (fixed in 14.0.6): dev-only, e2e harness (mocha 12.0.3, latest, via @wdio/mocha-framework pins glob ^13; 13.0.7 is the last 13.x); spec patterns and paths are ours, never user input; no compatible fix and npm overrides are forbidden by deps-exact, tracked in #22"
 
 [[IgnoredVulns]]
 id = "GHSA-c859-jr93-m5j4"
