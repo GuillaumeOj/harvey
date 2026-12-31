@@ -21,6 +21,7 @@ import { toastConverted, toastRefused } from "../dialogs/outcome";
 import { KIND } from "../kind";
 import { cardOfClient, type MoveOutcome, moveProspect } from "../move";
 import { CLIENT_LISTS, type ClientRow, useClient } from "../queries";
+import { settledClient } from "../writes";
 import { CLIENT_TABS, type ClientTabId, clientTab } from "./tabs";
 
 const SKELETON = [
@@ -199,7 +200,8 @@ function useConversion(record: Client | undefined) {
     if (busy.current || !record) return;
     busy.current = true;
     setConverting(true);
-    const outcome = await moveProspect(client, cardOfClient(record), TARGET);
+    // A field just changed may still be saving: its save is no change made elsewhere.
+    const outcome = await moveProspect(client, cardOfClient(await settledClient(client, record)), TARGET);
     busy.current = false;
     setConverting(false);
     if (outcome.kind === "billing") setRefusal({ error: outcome.error });

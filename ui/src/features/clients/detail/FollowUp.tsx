@@ -1,4 +1,5 @@
 /** « Suivi » (clients-ux.md §8.1): the record's own fields, autosaved. */
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { RefTag_Serialize } from "@/bindings";
 import { refOptions, SettingGroup } from "@/components/ui-kit";
@@ -14,7 +15,8 @@ import {
 } from "../../contacts/detail/RecordField";
 import type { Client } from "../../contacts/keys";
 import { LOST_REASON_MAX, LostDialog } from "../dialogs/LostDialog";
-import { cardOfClient } from "../move";
+import { cardOfClient, type MoveCard } from "../move";
+import { settledClient } from "../writes";
 import { CLIENT_FIELD_LABELS, type ClientField, clientFields, saveClientFields } from "./clientFields";
 
 /** The choices of a list, the current one included while the list is not read, or once it has left it. */
@@ -36,6 +38,7 @@ function useKept(shown: boolean): boolean {
 }
 
 export function FollowUp({ record }: { record: Client }) {
+  const client = useQueryClient();
   const of = useRecordFields<Client, ClientField>({
     entity: "client",
     record,
@@ -57,18 +60,16 @@ export function FollowUp({ record }: { record: Client }) {
   const hasFirstContact = useKept(record.first_contact_date !== null) || prospect;
 
   /** The `lost` status chosen: it is saved with its reason, by the dialog. */
-  const [losing, setLosing] = useState<{ id: string; label: string } | null>(null);
+  const [losing, setLosing] = useState<{ id: string; label: string; card: MoveCard } | null>(null);
   const lost = statusTag?.semantic === "lost";
   const askReason = (id: string): boolean => {
     const chosen = statuses.values.find((entry) => entry.id === id);
     if (!prospect || lost || chosen?.semantic !== "lost") return false;
-    setLosing({ id, label: chosen.label });
+    // A status just chosen may still be saving: its save is no change made elsewhere.
+    void settledClient(client, record).then((seen) => setLosing({ id, label: chosen.label, card: cardOfClient(seen) }));
     return true;
   };
   const rootRef = useRef<HTMLDivElement>(null);
-  /** The record when the status was chosen. */
-  const card = useRef(cardOfClient(record));
-  if (losing === null) card.current = cardOfClient(record);
 
   return (
     <div ref={rootRef} className="contents">
@@ -103,11 +104,15 @@ export function FollowUp({ record }: { record: Client }) {
       </SettingGroup>
       {losing && (
         <LostDialog
-          card={card.current}
+          card={losing.card}
           name={record.contact.display_name}
           status={losing}
           opener={rootRef.current?.querySelector<HTMLElement>('[role="combobox"]')}
-          onClose={() => setLosing(null)}
+          onClose={(outcome) => {
+            // A choice refused earlier must not hide the status just recorded.
+            if (outcome?.kind === "moved") status.binding.revert();
+            setLosing(null);
+          }}
         />
       )}
     </div>
@@ -118,7 +123,8 @@ function ShortCode({ label, binding }: ReturnType<ReturnType<typeof useRecordFie
   return (
     <RecordText
       label={label}
-      binding={{ ...binding, onChange: (text) => binding.onChange(text.toUpperCase()) }}
+      binding={binding}
+      uppercase
       width="max-w-40"
       maxLength={10}
       spellCheck={false}
