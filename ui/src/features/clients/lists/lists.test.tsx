@@ -142,6 +142,20 @@ describe("Prospects", () => {
     expect(screen.getByText("1 sur 3 prospects")).toBeInTheDocument();
   });
 
+  it("names a chosen value deleted from its list, never by its id", async () => {
+    const { user } = await renderContactsApp("/prospects");
+    await expectNames("Aubry Hélène", "Benali Conseil", "Castel Zoé");
+    await openFilters(user);
+    await user.click(screen.getByRole("checkbox", { name: "Affaires" }));
+    await expectNames("Benali Conseil");
+    expect(screen.getByRole("group", { name: /^Domaine\s*: Affaires$/ })).toBeInTheDocument();
+    app.contacts.refs.practice_area = app.contacts.refs.practice_area?.filter((area) => area.id !== "business") ?? [];
+    await act(() => events.entityChanged.emit({ entity: "ref_value", ids: ["business"], source: "app" }));
+    expect(await screen.findByRole("group", { name: /^Domaine\s*: Élément supprimé$/ })).toBeInTheDocument();
+    // It can still be taken back in the popover.
+    expect(screen.getByRole("checkbox", { name: "Élément supprimé" })).toBeChecked();
+  });
+
   it("shows the archived ones, searches with ⌘F, and finds both again after a visit to a page", async () => {
     const { router, user } = await renderContactsApp("/prospects");
     await expectNames("Aubry Hélène", "Benali Conseil", "Castel Zoé");
