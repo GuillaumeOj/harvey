@@ -7,10 +7,10 @@ import type { ClientPatch_Deserialize, RefSemantic } from "@/bindings";
 import { appErrorOf } from "@/lib/errors";
 import { commands, unwrap } from "@/lib/ipc";
 import { API } from "../contacts/api";
-import { isStale } from "../contacts/errors";
+import { retryStale } from "../contacts/errors";
 import { isGone } from "../contacts/gone";
-import { type Client, detailKey, scopeId } from "../contacts/keys";
-import { inScope, reload, store } from "../contacts/writes";
+import { type Client, detailKey } from "../contacts/keys";
+import { inRecordScope, reload, store } from "../contacts/writes";
 import { CLIENT_LISTS, type ClientRow } from "./queries";
 import { clientRef } from "./writes";
 
@@ -94,6 +94,7 @@ const rereadLists = (client: QueryClient) => client.invalidateQueries({ queryKey
 /** Puts an accepted move in the cache, so that the card does not jump back before `entity_changed`. */
 async function patchCache(client: QueryClient, record: Client): Promise<void> {
   const ref = clientRef(record.id);
+  const reading = client.isFetching({ queryKey: CLIENT_LISTS }) > 0;
   await client.cancelQueries({ queryKey: CLIENT_LISTS });
   const status = record.prospect_status;
   client.setQueriesData<ClientRow[] | number>({ queryKey: CLIENT_LISTS }, (rows) => {
@@ -103,8 +104,8 @@ async function patchCache(client: QueryClient, record: Client): Promise<void> {
     return rows.map((row) => (row.id === record.id ? { ...row, status, updated_at: record.updated_at } : row));
   });
   if (client.getQueryData(detailKey(ref)) !== undefined) await store(client, ref, record);
-  // Restarts the reads just cancelled, and applies the filters to the moved row.
-  void rereadLists(client);
+  // Restarts the reads just cancelled; else the write's `entity_changed` reads the lists again.
+  if (reading) void rereadLists(client);
 }
 
 export function moveProspect(
@@ -118,7 +119,19 @@ export function moveProspect(
   if (plan.kind === "reason_required") return Promise.resolve({ kind: "reason_required" });
   const ref = clientRef(card.id);
 
-  const send = async (version: string): Promise<MoveOutcome> => {
+  /** `reread` is the stored record after a stale write: sent again only if what the user saw of it still holds. */
+  const attempt = async ({ version, reread }: { version: string; reread?: Client }): Promise<MoveOutcome> => {
+    if (reread !== undefined) {
+      if (reread.stage !== "prospect") {
+        await rereadLists(client);
+        return { kind: "already_converted" };
+      }
+      const now = cardOfClient(reread);
+      if (now.statusId !== card.statusId || now.archived !== card.archived) {
+        await rereadLists(client);
+        return { kind: "changed", record: reread };
+      }
+    }
     const record =
       plan.kind === "update"
         ? await API.client.update(card.id, plan.patch, version)
@@ -127,47 +140,24 @@ export function moveProspect(
     return { kind: plan.kind === "update" ? "moved" : "converted", record };
   };
 
-  /** A stale write: sent once more only when what the user saw of the status and the archived state still holds. */
-  const sendAgain = async (): Promise<MoveOutcome> => {
-    const record = await reload(client, ref);
-    if (record.stage !== "prospect") {
-      await rereadLists(client);
-      return { kind: "already_converted" };
-    }
-    const now = cardOfClient(record);
-    if (now.statusId !== card.statusId || now.archived !== card.archived) {
-      await rereadLists(client);
-      return { kind: "changed", record };
-    }
-    return send(record.updated_at);
-  };
-
   const refused = async (error: unknown): Promise<MoveOutcome> => {
     const failure = appErrorOf(error);
-    if (failure?.kind === "conflict" && failure.key === "client.already_converted") {
-      void client.invalidateQueries({ queryKey: detailKey(ref), exact: true });
-      await rereadLists(client);
-      return { kind: "already_converted" };
-    }
     if (plan.kind === "convert" && failure?.kind === "validation" && BILLING_KEYS.has(failure.key)) {
       return { kind: "billing", error };
     }
-    if (failure?.kind === "not_found") {
-      void client.invalidateQueries({ queryKey: detailKey(ref), exact: true });
-      await rereadLists(client);
-    }
-    return { kind: "failed", error };
+    const converted = failure?.kind === "conflict" && failure.key === "client.already_converted";
+    // `inRecordScope` has already read a record found deleted again.
+    if (converted) void client.invalidateQueries({ queryKey: detailKey(ref), exact: true });
+    if (converted || failure?.kind === "not_found") await rereadLists(client);
+    return converted ? { kind: "already_converted" } : { kind: "failed", error };
   };
 
-  return inScope(client, scopeId(ref), async (): Promise<MoveOutcome> => {
+  return inRecordScope(client, ref, async (): Promise<MoveOutcome> => {
     if (isGone(ref)) return { kind: "unchanged" };
-    try {
-      return await send(card.updatedAt).catch((error: unknown) => {
-        if (!isStale(error)) throw error;
-        return sendAgain();
-      });
-    } catch (error) {
-      return refused(error);
-    }
-  });
+    const reread = async () => {
+      const record = await reload(client, ref);
+      return { version: record.updated_at, reread: record };
+    };
+    return retryStale({ version: card.updatedAt }, reread, attempt);
+  }).catch(refused);
 }

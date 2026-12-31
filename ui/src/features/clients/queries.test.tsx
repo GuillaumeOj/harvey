@@ -1,10 +1,10 @@
-import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createInvalidator } from "@/lib/query/entityEvents";
 import { refValueKeys } from "@/lib/reference/useRefList";
 import { clientRecord, FakeClients, tag } from "@/test/clients";
+import { wrapperOf } from "@/test/contacts";
 import { teardownTauriMocks } from "@/test/tauri";
 import { resetGone } from "../contacts/gone";
 import { detailKey, listKey } from "../contacts/keys";
@@ -26,10 +26,7 @@ afterEach(async () => {
   await teardownTauriMocks();
 });
 
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={client}>{children}</QueryClientProvider>
-);
-const render = <T,>(hook: () => T) => renderHook(hook, { wrapper });
+const render = <T,>(hook: () => T) => renderHook(hook, { wrapper: wrapperOf(client) });
 const DETAIL = detailKey(clientRef("k1"));
 
 describe("reads", () => {
@@ -67,7 +64,7 @@ describe("reads", () => {
 
   it("keeps the previous rows of the same stage only", async () => {
     const view = renderHook((params: ClientListParams) => useClientList(params), {
-      wrapper,
+      wrapper: wrapperOf(client),
       initialProps: { stage: "prospect" },
     });
     await waitFor(() => expect(view.result.current.data).toHaveLength(1));
