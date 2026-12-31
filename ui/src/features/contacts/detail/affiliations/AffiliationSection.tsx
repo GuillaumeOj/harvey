@@ -1,9 +1,8 @@
 /** « Sociétés » of a person, « Personnes rattachées » of a company (contacts-ux.md §7). */
-import { Link } from "@tanstack/react-router";
 import { PencilIcon, PlusIcon, UnlinkIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog, SettingGroup, StatusBadge, useAnnounce } from "@/components/ui-kit";
+import { ConfirmDialog, SettingGroup, useAnnounce } from "@/components/ui-kit";
 import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
 import { FOCUS_RING, ICON, ROW_ICON_BUTTON } from "@/lib/controlClasses";
@@ -12,78 +11,17 @@ import { cn } from "@/lib/utils";
 import { type Affiliation, useAffiliationWrites } from "../../affiliations";
 import type { ContactEntity, Records } from "../../keys";
 import { ENTITY } from "../entity";
-import { ArchivedPill, PrimaryPill } from "../pills";
 import { useFocusAfter } from "../useFocusAfter";
 import { AffiliationDialog } from "./AffiliationDialog";
-import { periodText } from "./dates";
+import { AffiliationList, inOrder } from "./AffiliationList";
 
 type FocusTarget = "add" | `edit:${string}` | `remove:${string}`;
 
 const focusId = (target: FocusTarget) => ({ "data-affiliation-focus": target });
 
-interface RowProps {
-  entity: ContactEntity;
-  affiliation: Affiliation;
-  onEdit: () => void;
-  onRemove: () => void;
-}
-
-function Row({ entity, affiliation, onEdit, onRemove }: RowProps) {
-  const { other } = ENTITY[entity];
-  const { id, role, is_primary_contact } = affiliation;
-  const party = affiliation[other];
-  const names = { name: party.display_name, role: role.label };
-  const period = periodText(affiliation.start_date, affiliation.end_date);
-  return (
-    <li className="flex min-h-[4.75rem] items-center gap-2 py-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to={ENTITY[other].page}
-            params={{ id: party.id }}
-            className={cn(
-              "corps min-w-0 rounded-(--rayon-petit) wrap-anywhere text-primary underline hover:decoration-2",
-              FOCUS_RING,
-            )}
-          >
-            {party.display_name}
-          </Link>
-          {is_primary_contact && <PrimaryPill>{t("contacts.affiliation.primary")}</PrimaryPill>}
-          {party.archived && <ArchivedPill />}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge color={role.color} label={role.label} inactive={!role.active} size="detail" />
-          {period && <span className="corps text-muted-foreground tabular-nums">{period}</span>}
-        </div>
-      </div>
-      <div className="flex shrink-0 gap-1">
-        <button
-          type="button"
-          {...focusId(`edit:${id}`)}
-          aria-label={t("contacts.affiliation.edit", names)}
-          onClick={onEdit}
-          className={cn(ROW_ICON_BUTTON, FOCUS_RING)}
-        >
-          <PencilIcon className={ICON} strokeWidth={1.5} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          {...focusId(`remove:${id}`)}
-          aria-label={t("contacts.affiliation.remove", names)}
-          onClick={onRemove}
-          className={cn(ROW_ICON_BUTTON, FOCUS_RING)}
-        >
-          <UnlinkIcon className={ICON} strokeWidth={1.5} aria-hidden="true" />
-        </button>
-      </div>
-    </li>
-  );
-}
-
 export function AffiliationSection<E extends ContactEntity>({ entity, record }: { entity: E; record: Records[E] }) {
   const writes = useAffiliationWrites();
   const announce = useAnnounce();
-  const headingId = useId();
   // Read with the page: the dialog's « Rôle » takes the focus as it opens.
   useRefList("affiliation_role");
   /**
@@ -101,9 +39,7 @@ export function AffiliationSection<E extends ContactEntity>({ entity, record }: 
   /** Where the focus goes once the confirmation has closed; set when the removal has worked. */
   const afterRemoval = useRef<FocusTarget | null>(null);
 
-  const active = record.affiliations.filter((entry) => entry.active);
-  const past = record.affiliations.filter((entry) => !entry.active);
-  const shown = [...active, ...past];
+  const shown = inOrder(record.affiliations);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const { focusAfter } = useFocusAfter<FocusTarget>(rootRef, "data-affiliation-focus");
@@ -122,29 +58,32 @@ export function AffiliationSection<E extends ContactEntity>({ entity, record }: 
     announce(t("contacts.affiliation.removed"));
   };
 
-  const rows = (entries: Affiliation[], labelledBy?: string) => (
-    <ul aria-labelledby={labelledBy} className="flex flex-col divide-y divide-surface-separateur">
-      {entries.map((entry) => (
-        <Row
-          key={entry.id}
-          entity={entity}
-          affiliation={entry}
-          onEdit={() => openDialog(entry)}
-          onRemove={() => askRemoval(entry)}
-        />
-      ))}
-    </ul>
-  );
-
-  const group = (key: "active" | "past", entries: Affiliation[]) =>
-    entries.length > 0 && (
-      <div className="pt-3">
-        <h3 id={`${headingId}-${key}`} className="corps-fort text-foreground">
-          {t(`contacts.affiliation.${key}`)}
-        </h3>
-        {rows(entries, `${headingId}-${key}`)}
+  const actionsOf = (affiliation: Affiliation) => {
+    const { id, role } = affiliation;
+    const names = { name: affiliation[ENTITY[entity].other].display_name, role: role.label };
+    return (
+      <div className="flex shrink-0 gap-1">
+        <button
+          type="button"
+          {...focusId(`edit:${id}`)}
+          aria-label={t("contacts.affiliation.edit", names)}
+          onClick={() => openDialog(affiliation)}
+          className={cn(ROW_ICON_BUTTON, FOCUS_RING)}
+        >
+          <PencilIcon className={ICON} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          {...focusId(`remove:${id}`)}
+          aria-label={t("contacts.affiliation.remove", names)}
+          onClick={() => askRemoval(affiliation)}
+          className={cn(ROW_ICON_BUTTON, FOCUS_RING)}
+        >
+          <UnlinkIcon className={ICON} strokeWidth={1.5} aria-hidden="true" />
+        </button>
       </div>
     );
+  };
 
   return (
     <div ref={rootRef} className="contents">
@@ -159,18 +98,7 @@ export function AffiliationSection<E extends ContactEntity>({ entity, record }: 
           </Button>
         }
       >
-        <div className="px-4">
-          {shown.length === 0 ? (
-            <p className="corps py-4 text-muted-foreground">{t(`contacts.affiliation.empty_${entity}`)}</p>
-          ) : past.length === 0 ? (
-            rows(active)
-          ) : (
-            <>
-              {group("active", active)}
-              {group("past", past)}
-            </>
-          )}
-        </div>
+        <AffiliationList entity={entity} affiliations={record.affiliations} actionsOf={actionsOf} />
       </SettingGroup>
       {editing && (
         <AffiliationDialog

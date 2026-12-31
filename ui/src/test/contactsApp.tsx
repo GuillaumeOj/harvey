@@ -22,18 +22,31 @@ function Invalidation() {
   return null;
 }
 
-export async function renderContactsApp(path: string) {
+/**
+ * `settled`: the page mounts once the app has read everything again, as it does 100 ms after it starts to listen
+ * (`useEntityChangedInvalidation`). For a test whose first read fails: that second read would repair the page.
+ */
+export async function renderContactsApp(path: string, { settled = false }: { settled?: boolean } = {}) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } });
   const router = createAppRouter(client, createMemoryHistory({ initialEntries: [path] }));
-  render(
+  const app = (withPage: boolean) => (
     <QueryClientProvider client={client}>
       <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
         <Invalidation />
-        <RouterProvider router={router} />
+        {withPage && <RouterProvider router={router} />}
       </SettingsCommandsProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  if (settled) {
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const { rerender } = render(app(false));
+    await waitFor(() => expect(invalidate).toHaveBeenCalled());
+    invalidate.mockRestore();
+    rerender(app(true));
+  } else {
+    render(app(true));
+  }
   await screen.findByRole("heading", { level: 1 });
   return { client, router, user: userEvent.setup() };
 }

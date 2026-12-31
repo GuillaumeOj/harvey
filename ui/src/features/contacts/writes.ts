@@ -5,6 +5,8 @@
  */
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { IpcError } from "@/lib/ipc";
+import { refValueKeys } from "@/lib/reference/useRefList";
 import { API, type Creates, type Patches } from "./api";
 import { isNotFound, retryStale } from "./errors";
 import { forget, isGone, markGone, unmarkGone } from "./gone";
@@ -39,6 +41,12 @@ export function inRecordScope<T>(
       throw error;
     }
   });
+}
+
+/** What to say in `field` of a value deleted from its reference list meanwhile. The lists are read again. */
+export function referenceMissing(client: QueryClient, field: string): IpcError {
+  void client.invalidateQueries({ queryKey: refValueKeys.all });
+  return new IpcError({ kind: "validation", field, key: "reference_missing" });
 }
 
 /** Puts an answer in the cache, after cancelling a refetch that may have read the row before the write. */

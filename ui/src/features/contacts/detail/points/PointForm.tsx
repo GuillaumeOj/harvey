@@ -35,7 +35,8 @@ import {
 } from "../../contactPoints";
 import { ChangedElsewhere } from "../../errors";
 import type { RecordRef } from "../../keys";
-import { countryOption, countryOptions, FRANCE } from "./countries";
+import { CountryField } from "./CountryField";
+import { FRANCE } from "./countries";
 import { KIND } from "./pointText";
 import { usePointForms } from "./usePointForms";
 
@@ -194,9 +195,7 @@ export function PointForm({
                 <TextField {...text} name="city" label={t("firm.field.city")} />
               </div>
             </div>
-            <Field name="country" label={t("firm.field.country")} readOnly={saving} required>
-              <CountryControl />
-            </Field>
+            <CountryField name="country" readOnly={saving} />
           </>
         ) : (
           <TextField
@@ -283,24 +282,6 @@ function LabelControl({ suggestions }: { suggestions: readonly string[] }) {
       onValueChange={field.onChange}
       onBlur={field.onBlur}
       suggestions={suggestions}
-      wrapperClassName="max-w-72"
-    />
-  );
-}
-
-function CountryControl() {
-  const { control } = useFormContext<Values>();
-  const { field } = useController({ control, name: "country" });
-  return (
-    <Combobox
-      {...useFieldControl()}
-      mode="choice"
-      ref={field.ref}
-      name={field.name}
-      value={countryOption(field.value)}
-      onChange={(option) => field.onChange(option.value)}
-      onBlur={field.onBlur}
-      options={countryOptions()}
       wrapperClassName="max-w-72"
     />
   );

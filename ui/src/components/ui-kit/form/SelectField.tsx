@@ -9,21 +9,27 @@ export interface SelectOption {
   label: string;
 }
 
+/** « Non renseigné »: Radix has no empty value, the form holds `""`. */
+export const NO_VALUE = "none";
+
 interface ListSelectProps {
   name: string;
+  /** « Non renseigné » comes first, to take a choice back. */
+  clearable?: boolean;
   options: readonly { value: string; content: ReactNode }[];
 }
 
 /** The select both `SelectField` and `RefValuePicker` draw: a form-kit trigger wired to the enclosing `Field`. */
-export function ListSelect({ name, options }: ListSelectProps) {
+export function ListSelect({ name, options, clearable = false }: ListSelectProps) {
   const { control } = useFormContext<FieldValues>();
   const { field } = useController({ control, name });
   const { id, disabled, readOnly, ...attrs } = useFieldControl();
-  const empty = options.length === 0;
+  const empty = !clearable && options.length === 0;
+  const value = typeof field.value === "string" ? field.value : "";
   return (
     <Select
-      value={typeof field.value === "string" ? field.value : ""}
-      onValueChange={(next) => field.onChange(next)}
+      value={clearable ? value || NO_VALUE : value}
+      onValueChange={(next) => field.onChange(clearable && next === NO_VALUE ? "" : next)}
       disabled={disabled || empty || readOnly}
       name={field.name}
     >
@@ -39,6 +45,7 @@ export function ListSelect({ name, options }: ListSelectProps) {
         <SelectValue placeholder={empty ? t("form.select.empty") : t("form.select.placeholder")} />
       </SelectTrigger>
       <SelectContent>
+        {clearable && <SelectItem value={NO_VALUE}>{t("contacts.empty_value")}</SelectItem>}
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value}>
             {option.content}

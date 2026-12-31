@@ -5,7 +5,7 @@ import { appErrorOf } from "@/lib/errors";
 import { todayLocalDate } from "@/lib/format";
 import { compactIdentifier } from "@/lib/identifiers";
 import { IpcError } from "@/lib/ipc";
-import { type ContactPointInput, headOfficeOf } from "../../contacts/contactPoints";
+import { billingAddressOf, type ContactPointInput } from "../../contacts/contactPoints";
 import { type CompanyValues, companyInput, companySchema, EMPTY_COMPANY } from "../../contacts/create/NewCompanyModal";
 import { EMPTY_PERSON, type PersonValues, personInput, personSchema } from "../../contacts/create/NewPersonModal";
 import { onFormField } from "../../contacts/create/submit";
@@ -15,9 +15,6 @@ import type { Company, ContactEntity, Person } from "../../contacts/keys";
 /** A contact as the search or the page that opens the modal gives it. */
 export type ContactChoice = { kind: ContactEntity; id: string; name: string };
 
-/** « Non renseigné » in a list: a select cannot hold an empty value. */
-export const NONE = "none";
-
 const base = z.object({
   /** Where the contact comes from: searched, chosen, or created with the record. */
   mode: z.enum(["search", "chosen", "new_person", "new_company"]),
@@ -26,6 +23,7 @@ const base = z.object({
   // Checked below, only when they are what is created.
   new_person: z.custom<PersonValues>(),
   new_company: z.custom<CompanyValues>(),
+  /** `""` for none, as `expected_area_id`. */
   source_id: z.string(),
   first_contact_date: z.string().nullable(),
   expected_area_id: z.string(),
@@ -42,9 +40,9 @@ export function initialValues(contact: ContactChoice | null): ClientValues {
     person_id: contact,
     new_person: EMPTY_PERSON,
     new_company: EMPTY_COMPANY,
-    source_id: NONE,
+    source_id: "",
     first_contact_date: todayLocalDate(),
-    expected_area_id: NONE,
+    expected_area_id: "",
     is_professional: "",
     billing_siren: "",
     billing_vat_number: "",
@@ -68,13 +66,9 @@ export interface ContactBilling {
   foreign: boolean;
 }
 
-/** As the server resolves it: the primary address, else a company's head office, else the first one. */
 export function contactBilling(record: Person | Company): ContactBilling {
   const isCompany = "siren" in record;
-  const addresses = record.contact_points.filter((point) => point.kind === "address");
-  const address =
-    addresses.find((point) => point.is_primary) ?? (isCompany ? headOfficeOf(addresses) : undefined) ?? addresses[0];
-  const country = address?.country ?? FRANCE;
+  const country = billingAddressOf(record.contact_points, isCompany)?.country ?? FRANCE;
   return {
     siren: isCompany ? record.siren : null,
     vatNumber: isCompany ? record.vat_number : null,
@@ -124,12 +118,12 @@ export function clientInput(stage: ClientStage, values: ClientValues): ClientCre
   const input: ClientCreate_Deserialize = {
     stage,
     ...contactInput(values),
-    ...(values.expected_area_id !== NONE && { expected_area_id: values.expected_area_id }),
+    ...(values.expected_area_id && { expected_area_id: values.expected_area_id }),
   };
   if (stage === "prospect") {
     return {
       ...input,
-      ...(values.source_id !== NONE && { source_id: values.source_id }),
+      ...(values.source_id && { source_id: values.source_id }),
       // Left out, it would be today: `""` says none.
       first_contact_date: values.first_contact_date ?? "",
     };
