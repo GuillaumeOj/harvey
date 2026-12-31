@@ -28,6 +28,9 @@ import { Form } from "../form/Form";
 import { mapAppErrorToForm } from "../form/mapAppErrorToForm";
 import { QuickCreateReturnTo } from "./host";
 
+/** Thrown by `onSubmit` for a failure its own fields already show: no banner. */
+export class ShownError extends Error {}
+
 export interface QuickCreateModalProps<V extends FieldValues> {
   title: MessageKey;
   form: UseFormReturn<V>;
@@ -50,6 +53,8 @@ export interface QuickCreateModalProps<V extends FieldValues> {
   statusLine?: ReactNode;
   /** The submit button is `aria-disabled` and submitting does nothing. */
   submitDisabled?: boolean;
+  /** The id of what says why the submit button is disabled. */
+  submitDescribedBy?: string | undefined;
   /** The fields. */
   children: ReactNode;
 }
@@ -91,6 +96,7 @@ export function QuickCreateModal<V extends FieldValues>({
   submitLabel = submitVerb.label,
   statusLine,
   submitDisabled = false,
+  submitDescribedBy,
   children,
 }: QuickCreateModalProps<V>) {
   useModalOpen(open);
@@ -151,7 +157,7 @@ export function QuickCreateModal<V extends FieldValues>({
       afterClose.current = (await onSubmit(values)) || null;
       onOpenChange(false);
     } catch (error) {
-      if (!mapAppErrorToForm(error, form)) {
+      if (!(error instanceof ShownError) && !mapAppErrorToForm(error, form)) {
         setBanner(formatAppError(error));
         // After the unlock re-renders the footer.
         setTimeout(() => submitRef.current?.focus(), 0);
@@ -275,6 +281,7 @@ export function QuickCreateModal<V extends FieldValues>({
                 className={cn(PRIMARY_BUTTON, "aria-disabled:opacity-50")}
                 aria-busy={submitting || undefined}
                 aria-disabled={submitDisabled || undefined}
+                aria-describedby={submitDescribedBy}
                 aria-keyshortcuts="Meta+Enter"
                 onClick={(event) => busy.current && event.preventDefault()}
               >

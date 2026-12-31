@@ -1,15 +1,15 @@
-/** The cells both contact lists draw (contacts-ux.md §1.2). */
-import { t } from "@/i18n";
+/** The cells the lists draw (contacts-ux.md §1.2). */
+import { type MessageKey, t } from "@/i18n";
 
-/** A missing value: a muted dash for the eye, « Non renseigné » for a screen reader. */
-export function Value({ text }: { text: string | null }) {
+/** A missing value: a muted dash for the eye, `missing` (« Non renseigné ») for a screen reader. */
+export function Value({ text, missing = "contacts.empty_value" }: { text: string | null; missing?: MessageKey }) {
   if (text) return text;
   return (
     <>
       <span aria-hidden="true" className="text-muted-foreground">
         —
       </span>
-      <span className="sr-only">{t("contacts.empty_value")}</span>
+      <span className="sr-only">{t(missing)}</span>
     </>
   );
 }

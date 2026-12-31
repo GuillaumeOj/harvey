@@ -9,7 +9,6 @@ import { Label } from "@/components/ui/label";
 import {
   Combobox,
   type ComboboxOption,
-  type ComboboxSearchResult,
   DateField,
   Field,
   QuickCreateModal,
@@ -20,12 +19,13 @@ import {
 import { useFieldControl } from "@/components/ui-kit/form/Field";
 import { t } from "@/i18n";
 import { appErrorOf } from "@/lib/errors";
-import { commands, IpcError, unwrap } from "@/lib/ipc";
+import { IpcError } from "@/lib/ipc";
 import { refValueKeys, useRefList } from "@/lib/reference/useRefList";
 import { type Affiliation, useAffiliationWrites } from "../../affiliations";
 import { API } from "../../api";
 import { isNotFound } from "../../errors";
-import { type ContactEntity, detailKey, personName, type Records } from "../../keys";
+import { type ContactEntity, detailKey, type Records } from "../../keys";
+import { SEARCH } from "../../search";
 import { ENTITY } from "../entity";
 
 /** The most propositions of the other side; a last line then asks to refine the text. */
@@ -51,27 +51,6 @@ function valuesOf(entity: ContactEntity, affiliation: Affiliation | null): Value
   };
 }
 
-/** Live records only (spec #58 decision 23). */
-async function searchPersons(query: string): Promise<ComboboxSearchResult> {
-  const { rows, total } = await unwrap(commands.personList({ query, archived: "exclude", limit: SEARCH_LIMIT }));
-  const options = rows.map((row) => ({
-    value: row.id,
-    label: personName(row),
-    ...(row.profession && { detail: row.profession }),
-  }));
-  return { options, more: total > rows.length };
-}
-
-async function searchCompanies(query: string): Promise<ComboboxSearchResult> {
-  const { rows, total } = await unwrap(commands.companyList({ query, archived: "exclude", limit: SEARCH_LIMIT }));
-  const options = rows.map((row) => ({
-    value: row.id,
-    label: row.name,
-    ...(row.city && { detail: row.city }),
-  }));
-  return { options, more: total > rows.length };
-}
-
 function PartyControl({ other }: { other: ContactEntity }) {
   const { control } = useFormContext<Values>();
   const { field } = useController({ control, name: "party" });
@@ -84,7 +63,7 @@ function PartyControl({ other }: { other: ContactEntity }) {
       value={field.value}
       onChange={field.onChange}
       onBlur={field.onBlur}
-      search={other === "person" ? searchPersons : searchCompanies}
+      search={(query) => SEARCH[other](query, SEARCH_LIMIT)}
       emptyText={t(`contacts.affiliation.no_${other}`)}
       emptyHint={t("contacts.affiliation.create_first")}
     />

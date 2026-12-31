@@ -1,5 +1,5 @@
 /** « Sociétés » (contacts-ux.md §1). */
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import type { ColumnDef, FilterDef } from "@/components/ui-kit";
 import { collator } from "@/components/ui-kit/data-table/model";
 import { formatIdentifier } from "@/lib/identifiers";
@@ -7,6 +7,7 @@ import { useListViewState } from "../listViewState";
 import { type CompanyRow, useCompanyList } from "../queries";
 import { ContactList, listStatus } from "./ContactList";
 import { allNames, Names, Value } from "./cells";
+import { useSearchedRows } from "./useSearchedRows";
 
 const COLUMNS: readonly ColumnDef<CompanyRow>[] = [
   {
@@ -79,25 +80,19 @@ export function CompaniesPage() {
     { query: view.search, archived: view.showArchived, legal_forms: legalForms },
     { enabled: searched },
   );
-  const [inScope, archivedCount] = useMemo(() => {
-    const live = all.data?.filter((row) => row.archived_at === null);
-    return [view.showArchived ? all.data : live, all.data && live && all.data.length - live.length];
-  }, [all.data, view.showArchived]);
-
-  // The rows shown last stay while a new search runs; a page reopened on a search has none and waits for its answer.
-  const shown = useRef<readonly CompanyRow[]>(undefined);
-  const answer = !searched ? inScope : found.isPlaceholderData ? undefined : found.data;
-  shown.current = answer ?? shown.current;
-
+  const { rows, inScope, archivedCount, reads } = useSearchedRows({
+    all,
+    found,
+    searched,
+    showArchived: view.showArchived,
+  });
   const filters = useMemo(() => legalFormFilter(inScope ?? NO_ROWS, legalForms), [inScope, legalForms]);
-  // Over earlier rows, only a search's failure counts.
-  const reads = searched && (shown.current === undefined || found.isError) ? [all, found] : [all];
 
   return (
     <ContactList
       entity="company"
       columns={COLUMNS}
-      rows={shown.current ?? NO_ROWS}
+      rows={rows ?? NO_ROWS}
       filters={filters}
       view={view}
       onViewChange={setView}

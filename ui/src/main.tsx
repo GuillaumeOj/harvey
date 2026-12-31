@@ -8,6 +8,8 @@ import { RestoreGate } from "@/features/backup/RestoreGate";
 import { OnboardingGate } from "@/features/onboarding";
 import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import { createQueryClient } from "@/lib/query/client";
+// In the order of the « + » menu.
+import "@/features/clients";
 import "@/features/contacts";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { StartupGate } from "@/startup/StartupGate";
