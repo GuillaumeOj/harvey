@@ -13,7 +13,7 @@ import { addDays, dateParts, formatDate, type LocalDate, localDateOf, todayLocal
 import { parseLocalDate } from "@/lib/parse";
 import { cn } from "@/lib/utils";
 import { SECONDARY_BUTTON, TEXT_BUTTON } from "../buttons";
-import { LIST_PALETTE } from "../listPalette";
+import { StatusDot } from "../StatusDot";
 import { isFilterActive, isRangeInverted } from "./model";
 import type { DateRangeValue, FilterDef, FilterValue } from "./types";
 
@@ -116,7 +116,7 @@ function OptionRow({
   return (
     <div className="flex h-7 items-center gap-2">
       {children}
-      {color && <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", LIST_PALETTE[color].dot)} />}
+      {color && <StatusDot color={color} />}
       <Label htmlFor={id} className="corps">
         {label}
       </Label>

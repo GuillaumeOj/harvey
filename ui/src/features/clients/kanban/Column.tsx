@@ -1,16 +1,18 @@
 /** A status of the board: its header and its cards, drawn as they scroll into view (clients-ux.md §3, §4). */
-import { defaultRangeExtractor, measureElement, useVirtualizer } from "@tanstack/react-virtual";
+import { measureElement, type Range, useVirtualizer } from "@tanstack/react-virtual";
 import { UserCheckIcon } from "lucide-react";
-import { memo, type ReactNode, useCallback, useId, useRef, useState } from "react";
+import { memo, type ReactNode, type RefObject, useCallback, useId, useRef, useState } from "react";
 import type { RefValue_Serialize } from "@/bindings";
+import { StatusDot } from "@/components/ui-kit";
+import { keepInRange } from "@/components/ui-kit/keepInRange";
 import { rootFontPx } from "@/components/ui-kit/rootFontPx";
 import { t, tn } from "@/i18n";
+import { ICON_SLOT } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import { type BoardCard, type BoardColumn, columnKey, targetOf } from "../board";
 import { Card, type CardActions, linesOf } from "./Card";
 import { Clamped } from "./Clamped";
 import { CARD, CARDS, COLUMN } from "./dom";
-import { StatusDot } from "./MoveMenu";
 
 export const COLUMN_WIDTH = "flex min-w-34 max-w-72 flex-1 flex-col gap-1";
 export const COLUMN_HEADER = "flex h-11 shrink-0 items-start gap-1.5 px-2 py-1";
@@ -57,7 +59,7 @@ function DropStrip({ kind }: { kind: DropKind }) {
   );
 }
 
-export interface ColumnProps {
+interface ColumnProps {
   column: BoardColumn;
   /** The card in the Tab order, when it is here. */
   tabStop: string | null;
@@ -65,7 +67,7 @@ export interface ColumnProps {
   held: string | null;
   /** A card of another column is over this one. */
   over: boolean;
-  actions: CardActions;
+  actions: RefObject<CardActions>;
 }
 
 export const Column = memo(function Column({ column, tabStop, held, over, actions }: ColumnProps) {
@@ -83,7 +85,7 @@ export const Column = memo(function Column({ column, tabStop, held, over, action
             : tn("clients.board.column", cards.length, { status: label })}
         </h2>
         {status && (
-          <span className="flex h-[1.125rem] items-center">
+          <span className={ICON_SLOT}>
             <StatusDot color={status.color} />
           </span>
         )}
@@ -152,7 +154,8 @@ function Cards({
   const virtualizer = useVirtualizer({
     count: cards.length,
     getScrollElement: () => scrollRef.current,
-    getItemKey: (index) => cards[index]?.row.id ?? index,
+    // The same function as long as the cards are: a new one makes it measure the whole column again.
+    getItemKey: useCallback((index: number) => cards[index]?.row.id ?? index, [cards]),
     estimateSize: (index) => sizeOf(cards[index], scale),
     // A card not laid out yet has no height: its estimate stands.
     measureElement: (element, entry, instance) =>
@@ -160,13 +163,7 @@ function Cards({
     gap: SIZES.gap * scale,
     paddingEnd: SIZES.padding * scale,
     overscan: OVERSCAN,
-    rangeExtractor: useCallback(
-      (range: Parameters<typeof defaultRangeExtractor>[0]) => {
-        const shown = defaultRangeExtractor(range);
-        return kept < 0 || shown.includes(kept) ? shown : [...shown, kept].sort((a, b) => a - b);
-      },
-      [kept],
-    ),
+    rangeExtractor: useCallback((range: Range) => keepInRange(range, kept), [kept]),
   });
   return (
     <div
@@ -199,7 +196,8 @@ function Cards({
                 style={{ transform: `translateY(${start}px)` }}
               >
                 <Card
-                  card={card}
+                  row={card.row}
+                  pending={card.pending}
                   column={columnKey(column)}
                   tabStop={id === tabStop}
                   held={id === held}

@@ -71,7 +71,7 @@ export function useClientListPage(
     searched,
     showArchived,
     waiting,
-    view: board ? "board" : "table",
+    scope: board ? "board" : "table",
   });
 
   const columns = useMemo(() => clientColumns(statuses), [statuses]);
@@ -106,7 +106,7 @@ export function useClientListPage(
       itemNoun: { one: `clients.noun.${stage}.one`, other: `clients.noun.${stage}.other` },
       ...read,
       // The answer kept for another search is not one to show.
-      status: (waiting || rows === undefined) && status === "ready" ? "loading" : status,
+      status: rows === undefined && status === "ready" ? "loading" : status,
       totalCount: inScope?.length,
       archivedCount,
     },

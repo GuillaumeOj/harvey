@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/bindings";
 import { getToasts } from "@/components/ui-kit";
 import type { Client } from "@/features/contacts/keys";
-import { clientRecord, tag } from "@/test/clients";
+import { BILLING_REFUSAL, clientRecord, tag } from "@/test/clients";
 import { FakeApp, setUpClientsApp } from "@/test/clientsApp";
 import { affiliation, company, contactPoint, person } from "@/test/contacts";
 import { renderContactsApp, stubGridViewport } from "@/test/contactsApp";
@@ -719,14 +719,11 @@ describe("the conversion", () => {
 
   it("refused for its billing once the user has left the page: still says why", async () => {
     const { user, router } = await show(firm());
-    const release = app.clients.hold("prospect_convert");
+    const release = app.clients.hold("prospect_convert", BILLING_REFUSAL);
     await convert(user);
     await waitFor(() => expect(app.clients.of("prospect_convert")).toHaveLength(1));
     await act(() => router.navigate({ to: "/personnes" }));
     await heading("Personnes");
-    vi.spyOn(app.clients, "change").mockImplementation(() => {
-      throw { kind: "validation", key: "client.professional_requires_siren", field: "billing_siren" };
-    });
     act(release);
     await waitFor(() => expect(getToasts()).toMatchObject([{ kind: "error" }]));
     expect(messages()[0]).toContain("Le SIREN est obligatoire");

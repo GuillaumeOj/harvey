@@ -6,11 +6,14 @@ import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToasts } from "@/components/ui-kit";
 import { runAction } from "@/components/ui-kit/toast/store";
+import { formatDate } from "@/lib/format";
 import { events } from "@/lib/ipc";
-import { clientRecord, STATUSES, status, tag } from "@/test/clients";
+import { BILLING_REFUSAL, namedRecord, STATUSES, status, tag } from "@/test/clients";
 import { FakeApp, refValue, setUpClientsApp } from "@/test/clientsApp";
 import { renderContactsApp, search, stubGridViewport } from "@/test/contactsApp";
 import type { Client } from "../../contacts/keys";
+
+vi.mock("@/lib/format", { spy: true });
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -19,15 +22,12 @@ let tearDown: () => Promise<void>;
 
 const ARCHIVED = "2026-01-01T00:00:00.000Z";
 
-function prospect(id: string, name: string, statusId: string, fields: Partial<Client> = {}): Client {
-  const { contact, ...rest } = fields;
-  return clientRecord({
-    id,
-    prospect_status: tag(statusId),
-    contact: { kind: contact?.kind ?? "person", id: `c-${id}`, display_name: name, archived_at: null },
-    ...rest,
-  });
-}
+const prospect = (id: string, name: string, statusId: string, fields: Partial<Client> = {}): Client =>
+  namedRecord(id, name, { prospect_status: tag(statusId), ...fields });
+
+/** The backend says that a record has changed. */
+const changed = (id: string, entity: "client" | "ref_value" = "client") =>
+  act(() => events.entityChanged.emit({ entity, ids: [id], source: "mcp" }));
 
 beforeEach(() => {
   app = new FakeApp();
@@ -186,7 +186,7 @@ describe.each([
     expect(written()).toEqual([]);
     await user.type(within(dialog).getByRole("textbox"), "Trop loin");
     // The lists are read again meanwhile: the dialog and what is typed stay.
-    await act(() => events.entityChanged.emit({ entity: "client", ids: ["dan"], action: "updated" } as never));
+    await changed("dan");
     await user.click(within(dialog).getByRole("button", { name: "Marquer comme perdu" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(written()).toEqual([{ prospect_status_id: "lost", lost_reason: "Trop loin" }]);
@@ -215,12 +215,7 @@ describe.each([
     await waitFor(() => expect(link("bob")).toHaveFocus());
   });
 
-  const refuseBilling = () =>
-    app.clients.fail("prospect_convert", {
-      kind: "validation",
-      key: "client.professional_requires_siren",
-      field: "billing_siren",
-    });
+  const refuseBilling = () => app.clients.fail("prospect_convert", BILLING_REFUSAL);
 
   it("asks for the billing profile a conversion was refused for, then converts the saved record", async () => {
     app.clients.change("ana", { is_professional: true });
@@ -357,11 +352,11 @@ describe("at rest", () => {
     await open();
     act(() => link("ana").focus());
     app.clients.change("ana", { prospect_status: tag("met") });
-    await act(() => events.entityChanged.emit({ entity: "client", ids: ["ana"], action: "updated" } as never));
+    await changed("ana");
     await waitFor(() => expect(names("met")).toContain("Ana"));
     await waitFor(() => expect(link("ana")).toHaveFocus());
     app.contacts.refs.prospect_status = [...STATUSES, status("later", "open", 9, { label: "Plus tard" })];
-    await act(() => events.entityChanged.emit({ entity: "ref_value", ids: ["later"], action: "created" } as never));
+    await changed("later", "ref_value");
     expect(await screen.findByRole("heading", { name: "Plus tard, 0 prospect" })).toBeInTheDocument();
   });
 
@@ -372,7 +367,7 @@ describe("at rest", () => {
     expect(await screen.findByText("0 prospect")).toBeInTheDocument();
     expect(within(board()).getAllByText("Aucun prospect")).toHaveLength(4);
     app.clients.records.clear();
-    await act(() => events.entityChanged.emit({ entity: "client", ids: ["gone"], action: "deleted" } as never));
+    await changed("gone");
     await waitFor(() => expect(screen.queryByRole("region", { name: "Kanban des prospects" })).toBeNull());
     expect(screen.getByRole("radio", { name: "Kanban" })).toBeChecked();
     expect(screen.getAllByRole("button", { name: "Nouveau prospect" })).toHaveLength(1);
@@ -489,7 +484,7 @@ describe("the drag", () => {
     layOut();
     pickUp("ana");
     app.clients.change("ana", { archived_at: ARCHIVED });
-    await act(() => events.entityChanged.emit({ entity: "client", ids: ["ana"], action: "archived" } as never));
+    await changed("ana");
     await waitFor(() => expect(lifted()).toBeNull());
     fireEvent.pointerUp(window, at("met"));
     expect(written()).toEqual([]);
@@ -500,7 +495,7 @@ describe("the drag", () => {
     layOut();
     pickUp("ana");
     app.clients.change("ana", { prospect_status: tag("lost") });
-    await act(() => events.entityChanged.emit({ entity: "client", ids: ["ana"], action: "updated" } as never));
+    await changed("ana");
     await waitFor(() => expect(names("lost")).toContain("Ana"));
     hover("met");
     fireEvent.pointerUp(window, at("met"));
@@ -617,7 +612,7 @@ describe("without a mouse", () => {
     await user.keyboard("d");
     await screen.findByRole("menu");
     app.clients.change("dan", { archived_at: ARCHIVED });
-    await act(() => events.entityChanged.emit({ entity: "client", ids: ["dan"], action: "archived" } as never));
+    await changed("dan");
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
   });
 
@@ -645,15 +640,7 @@ describe("several moves at once", () => {
   it("asks one question at a time", async () => {
     app.clients.change("ana", { is_professional: true });
     const { user } = await open();
-    const refusal = { kind: "validation", key: "client.professional_requires_siren", field: "billing_siren" };
-    let refuse!: () => void;
-    app.clients.before(
-      "prospect_convert",
-      () =>
-        new Promise((_, reject) => {
-          refuse = () => reject(refusal);
-        }),
-    );
+    const refuse = app.clients.hold("prospect_convert", BILLING_REFUSAL);
     await byMenu(user, "ana", "won");
     await byMenu(user, "bob", "lost");
     const lost = await screen.findByRole("dialog", { name: "Marquer comme perdu" });
@@ -668,17 +655,24 @@ describe("several moves at once", () => {
 
   it("still says why a conversion was refused once the user has left the board", async () => {
     const { user } = await open();
-    const release = app.clients.hold("prospect_convert");
-    app.clients.records.set("ana", { ...(app.clients.records.get("ana") as Client) });
+    const release = app.clients.hold("prospect_convert", BILLING_REFUSAL);
     await byMenu(user, "ana", "won");
     await user.click(screen.getByRole("radio", { name: "Tableau" }));
     await screen.findByRole("grid");
-    const convert = vi.spyOn(app.clients, "change").mockImplementation(() => {
-      throw { kind: "validation", key: "client.professional_requires_siren", field: "billing_siren" };
-    });
     release();
     await waitFor(() => expect(getToasts()).toMatchObject([{ kind: "error" }]));
-    expect(convert).toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+});
+
+it("does not draw again a card the move does not touch", async () => {
+  await open();
+  layOut();
+  vi.mocked(formatDate).mockClear();
+  pickUp("cleo");
+  hover("met");
+  fireEvent.pointerUp(window, at("met"));
+  await waitFor(() => expect(said()).toBe("Prospect Cléo déplacé vers met."));
+  // Ana gives its Tab stop away; nothing changes for Bob, whose date is this one.
+  expect(formatDate).not.toHaveBeenCalledWith("2026-03-01");
 });
