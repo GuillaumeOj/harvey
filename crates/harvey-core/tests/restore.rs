@@ -749,7 +749,7 @@ async fn assert_nothing_happened(
     assert!(!env.hook.has_run(Step::AfterRestore), "{step}");
     let events = env.take_events();
     if !events.is_empty() {
-        assert_eq!(events, FULL, "{step}");
+        assert_eq!(events, FAILED_UNDER_LOCK, "{step}");
     }
 
     *env.hook.fail.lock().unwrap() = None;
@@ -935,11 +935,11 @@ async fn a_maintenance_that_cannot_end_is_left_to_the_next_start() {
         }
         let result = env.commit(&id).await;
         env.clock.armed.store(false, Ordering::SeqCst);
-        // Restored or not, that is the answer; but the app still refuses everything, so no window hears otherwise.
+        // Restored or not, that is the answer; but the app still refuses everything, so the windows only hear that Harvey must restart.
         assert_eq!(result, if fails { Err(FAILED) } else { Ok(()) });
         let events = env.take_events();
         assert_eq!(events[..3], FULL[..3]);
-        assert_eq!(events[3..], [Event::Resumed]);
+        assert_eq!(events[3..], [Event::RestartRequired, Event::Resumed]);
         assert!(!lock_held(&env.fx.dir));
         release(&writer);
         assert_eq!(env.row().await, ("restoring".into(), 0));

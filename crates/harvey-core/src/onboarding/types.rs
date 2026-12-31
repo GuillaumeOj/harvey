@@ -5,6 +5,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::BackupSetup;
 use crate::UtcInstant;
 use crate::settings::{FirmProfile, FirmProfilePatch, SettingsSection};
 
@@ -100,6 +101,15 @@ pub enum FileVaultStatus {
     Inactive,
     /// The check failed or timed out.
     Unknown,
+}
+
+/// What the app reads outside the database, and passes to every call of the [`OnboardingService`](super::OnboardingService).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeviceFacts {
+    /// For the welcome step.
+    pub filevault: FileVaultStatus,
+    /// For the backup step.
+    pub backup: BackupSetup,
 }
 
 /// One available step, as the UI shows it.

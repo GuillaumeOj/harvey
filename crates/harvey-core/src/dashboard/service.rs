@@ -1,7 +1,8 @@
 //! `DashboardService`: every section on one snapshot, a failing section isolated.
 
 use super::{
-    Dashboard, DashboardCards, DashboardQuery, DashboardRepo, DashboardSection, SqlDashboardRepo,
+    BackupSection, Dashboard, DashboardCards, DashboardQuery, DashboardRepo, DashboardSection,
+    SqlDashboardRepo,
 };
 use crate::{CoreError, Ctx, LocalDate};
 
@@ -33,18 +34,24 @@ impl<R: DashboardRepo> DashboardService<R> {
         self.ctx.clock().today()
     }
 
-    /// Every section for `today`, read in one transaction.
+    /// Every section for `today`, read in one transaction. `backup` comes from the caller, which has the device's facts;
+    /// an error there is that of its section.
     ///
     /// # Errors
     ///
     /// `Storage`, `Maintenance` or `SchemaMismatch` from any section, or a database error. Any other section error
     /// leaves that section `None` and lists it in [`Dashboard::failed`].
-    pub async fn get(&self, today: LocalDate) -> Result<Dashboard, CoreError> {
+    pub async fn get(
+        &self,
+        today: LocalDate,
+        backup: Result<Option<BackupSection>, CoreError>,
+    ) -> Result<Dashboard, CoreError> {
         let query = DashboardQuery {
             today,
             now: self.ctx.clock().now(),
         };
         let repo = &self.repo;
+        let backup = &backup;
         self.ctx
             .read(|conn| {
                 Box::pin(async move {
@@ -55,9 +62,11 @@ impl<R: DashboardRepo> DashboardService<R> {
                         repo.welcome(conn, query).await,
                         &mut failed,
                     )?;
+                    let backup =
+                        run_section(DashboardSection::Backup, backup.clone(), &mut failed)?;
                     Ok(Dashboard {
                         today,
-                        cards: DashboardCards { welcome },
+                        cards: DashboardCards { welcome, backup },
                         failed,
                     })
                 })

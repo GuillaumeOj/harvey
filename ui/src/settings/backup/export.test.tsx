@@ -430,7 +430,7 @@ describe("« Afficher dans le Finder »", () => {
 });
 
 describe("maintenance", () => {
-  const change = (active: boolean) => act(() => events.maintenanceChanged.emit({ active }));
+  const change = (active: boolean) => act(() => events.maintenanceChanged.emit({ active, restart_required: false }));
 
   it("disables the controls, keeps the result and « Afficher dans le Finder », then re-enables", async () => {
     const { user, button } = await open();

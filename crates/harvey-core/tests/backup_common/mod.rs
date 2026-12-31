@@ -14,8 +14,8 @@ use harvey_backup::{
     CoordinatedWrite, CoordinationError, DownloadState, FakePlatform, FolderKind, ResolvedBookmark,
 };
 use harvey_core::backup::{
-    BackupOutcome, BackupRunner, BackupService, DestinationPlatform, FakeKeyStore, KeyStore,
-    KeyStoreError,
+    BackupEvent, BackupOutcome, BackupRunner, BackupService, DestinationPlatform, FakeKeyStore,
+    KeyStore, KeyStoreError,
 };
 use harvey_core::migrate::testing::migrated_to;
 use harvey_core::settings::{
@@ -165,7 +165,11 @@ impl Fixture {
         on_finished: impl Fn(BackupOutcome) + Send + Sync + 'static,
     ) -> BackupRunner {
         let local = LocalDir::from_path(self.root.path().join("local")).unwrap();
-        BackupRunner::new(self.svc.clone(), platform, local, on_finished)
+        BackupRunner::new(self.svc.clone(), platform, local, move |event| {
+            if let BackupEvent::Finished(outcome) = event {
+                on_finished(outcome);
+            }
+        })
     }
 
     /// The shortest retention: one hour, one day, one month.

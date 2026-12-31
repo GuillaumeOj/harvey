@@ -16,6 +16,8 @@
 //! 3. Add one `run_section` call to `DashboardService::get`, and a fake-repo test.
 //! 4. Regenerate `ui/src/bindings.ts` and register the UI card.
 //!
+//! The backup section is not a query: its facts are not in the database, so the caller passes them to `get`.
+//!
 //! The cards belong to their own issues (agenda #107, timers and invoices #123, prospects #59, matters #74, backup
 //! #66, MCP approvals #127); #45 owns the framework and `welcome`. Logs carry section names and error kinds only,
 //! never values. The list of reserved names and the UI side are in
@@ -27,7 +29,9 @@ mod types;
 
 pub use repo::{DashboardQuery, DashboardRepo, SqlDashboardRepo};
 pub use service::DashboardService;
-pub use types::{Dashboard, DashboardCards, DashboardSection, Welcome};
+pub use types::{
+    BackupSection, Dashboard, DashboardBackupAlert, DashboardCards, DashboardSection, Welcome,
+};
 
 #[cfg(test)]
 mod tests;

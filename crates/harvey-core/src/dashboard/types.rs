@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::LocalDate;
+use crate::{LocalDate, UtcInstant};
 
 /// What `dashboard_get` returns.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -23,6 +23,37 @@ pub struct Dashboard {
 pub struct DashboardCards {
     /// `Some` while no row exists in `client` (archived ones included).
     pub welcome: Option<Welcome>,
+    /// The state of the backups (#66). `None` where the build has no backup, or when the section failed.
+    pub backup: Option<BackupSection>,
+}
+
+/// The « Sauvegarde » chip. Built without looking at the folder, which may take seconds: a folder that does not answer is
+/// for `backup_status` to say.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct BackupSection {
+    /// The most serious problem.
+    pub alert: Option<DashboardBackupAlert>,
+    /// The end of the last attempt that wrote a file.
+    pub last_success_at: Option<UtcInstant>,
+    /// The last attempt that ended failed.
+    pub last_attempt_failed: bool,
+    /// The user confirmed that the recovery key is saved.
+    pub recovery_key_saved: bool,
+    /// Always true: there is no other kind of backup.
+    pub encrypted: bool,
+}
+
+/// The `alert` of `backup_status`, without the folder that does not answer. Declared here: this module is built without
+/// the `backup` feature too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum DashboardBackupAlert {
+    /// The live database is damaged.
+    IntegrityFailed,
+    /// The user chose no folder yet.
+    FolderNotSet,
+    /// Nothing covered the data for too long.
+    Stale,
 }
 
 /// The welcome card: no fields yet.
@@ -35,6 +66,8 @@ pub struct Welcome {}
 pub enum DashboardSection {
     /// [`DashboardCards::welcome`].
     Welcome,
+    /// [`DashboardCards::backup`].
+    Backup,
 }
 
 impl DashboardSection {
@@ -43,6 +76,7 @@ impl DashboardSection {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Welcome => "welcome",
+            Self::Backup => "backup",
         }
     }
 }
