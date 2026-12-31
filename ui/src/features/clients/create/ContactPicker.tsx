@@ -1,5 +1,5 @@
 /** The contact of a new client or prospect (clients-ux.md §11.1): searched, chosen, or created with it. */
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { useController, useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxSearchResult, Field, SEARCH_MAX_LENGTH } from "@/components/ui-kit";
@@ -56,6 +56,8 @@ function SearchControl({
 }: Omit<ContactSearchProps, "onCreate"> & { onEmpty: (query: string | null) => void }) {
   const { control } = useFormContext<ClientValues>();
   const { field } = useController({ control, name: "person_id" });
+  /** The last text searched: an answer to an earlier one that arrives after it says nothing. */
+  const latest = useRef("");
   return (
     <Combobox
       {...useFieldControl()}
@@ -73,8 +75,9 @@ function SearchControl({
       }}
       onBlur={field.onBlur}
       search={async (query) => {
+        latest.current = query;
         const result = await searchContacts(query);
-        onEmpty(result.options.length === 0 ? query : null);
+        if (latest.current === query) onEmpty(result.options.length === 0 ? query : null);
         return result;
       }}
       emptyText={null}
