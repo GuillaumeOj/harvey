@@ -207,6 +207,7 @@ text-muted-foreground`. The failure is a `Notice` in the attention tone with an 
 | --- | --- |
 | Chip | the #45 chip, unchanged: label `corps-fort`, value `corps`. Neutral takes `clock` `text-muted-foreground` |
 | Toast action | `TEXT_BUTTON` with `-ml-1`, 8 under the message, so that its label lines up with the text. No countdown bar |
+| Toast position | 16 under the strip while it shows, else 16 under the toolbar (unchanged). The strip's height varies: measure it. Not drawn |
 
 ### Wizard
 
