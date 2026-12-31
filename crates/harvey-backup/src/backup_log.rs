@@ -3,8 +3,8 @@
 //!
 //! Format: `{ "version": 1, "entries": [ … ], "local_copy": { … }, "doubtful_copies": [ … ] }`, oldest entry
 //! first, replaced whole through a temp file. A field that this version does not know is ignored, so that a downgrade
-//! does not lose the log; an optional one is added without a new version. It holds no path and no folder name; the backups' own file names are in it, but never
-//! in a log line or a `Debug`.
+//! does not lose the log; an optional one is added without a new version. It holds no path and no folder name; the
+//! backups' own file names are in it, but never in a log line or a `Debug`.
 
 use std::collections::BTreeSet;
 use std::fmt;
