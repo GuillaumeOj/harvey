@@ -3,6 +3,7 @@ import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as recoverySheet from "@/components/backup/RecoverySheet";
 import { getToasts } from "@/components/ui-kit";
+import { events } from "@/lib/ipc";
 import { deferred } from "@/test/autosave";
 import { failedAttempt } from "@/test/backup";
 import {
@@ -426,6 +427,17 @@ describe("a lost key: entering the recovery key", () => {
   });
 });
 
+it("changes the section at once under the dialog where the key is typed", async () => {
+  const backend = mockSettingsBackup(LOST);
+  const { user } = await openBackupSection();
+  await user.click(inGroup("Saisir ma clé…"));
+  await screen.findByRole("dialog");
+  await act(() => events.settingsNavigate.emit({ section: "general" }));
+  expect(screen.getByRole("tab", { name: "Général" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(backend.count("backup_recovery_key_import")).toBe(0);
+});
+
 describe("a lost key: creating a new one", () => {
   async function replace() {
     const view = await openBackupSection();
@@ -448,6 +460,23 @@ describe("a lost key: creating a new one", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Votre clé de secours" })).toHaveFocus());
     expect(backend.count("backup_now")).toBe(1);
+  });
+
+  it("keeps the section asked for by the main window until the new key is closed", async () => {
+    mockSettingsBackup({ ...LOST, ...UNCONFIRMED });
+    const { user, go } = await replace();
+    const tab = (name: string) => screen.getByRole("tab", { name, hidden: true });
+    await act(() => events.settingsNavigate.emit({ section: "general" }));
+    await go();
+    await within(await screen.findByRole("dialog")).findByText(/AGE-SECRET/);
+    // A second request waits too: the key is kept from this dialog.
+    await act(() => events.settingsNavigate.emit({ section: "about" }));
+    await flush();
+    expect(tab("Sauvegarde")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(tab("À propos")).toHaveFocus());
+    expect(tab("À propos")).toHaveAttribute("aria-selected", "true");
   });
 
   it("does nothing when it is cancelled", async () => {
