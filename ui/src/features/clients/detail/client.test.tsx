@@ -257,6 +257,18 @@ describe("« Suivi »", () => {
     await waitFor(() => expect(patches().at(-1)).toEqual({ expected_area_id: "" }));
   });
 
+  it("shows a colour dot on the status only", async () => {
+    const website = { id: "website", label: "Site web", color: "bordeaux", semantic: null, active: true } as const;
+    const business = { id: "business", label: "Affaires", color: "ardoise", semantic: null, active: true } as const;
+    await show(prospect({ source: website, expected_area: business }));
+    const dot = async (name: string) => (await list(name)).querySelector(".rounded-full");
+    expect(await dot("Statut")).not.toBeNull();
+    expect(await list("Source")).toHaveTextContent("Site web");
+    expect(await dot("Source")).toBeNull();
+    expect(await list("Domaine envisagé")).toHaveTextContent("Affaires");
+    expect(await dot("Domaine envisagé")).toBeNull();
+  });
+
   it("writes the short code in capitals and shows a taken one under its field", async () => {
     app.clients.before("client_update", () => {
       throw { kind: "conflict", key: "client.short_code_taken" };
@@ -424,6 +436,15 @@ describe("« Contact » and « Profil de facturation »", () => {
     expect(await list("Statut")).toBeInTheDocument();
     await user.click(retry);
     expect(await within(card).findByText("Gérante")).toBeInTheDocument();
+  });
+
+  it("says that the database is unavailable when the contact cannot be read", async () => {
+    app.contacts.fail("person_get", { kind: "storage" });
+    await show();
+    const card = await group("Contact");
+    expect(await within(card).findByRole("alert")).toHaveTextContent(
+      "La base de données est momentanément indisponible.",
+    );
   });
 
   it("marks what follows the contact, and what a professional client in France misses", async () => {

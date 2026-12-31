@@ -536,6 +536,7 @@
   "quick_create.label": "Nouveau",
   "quick_create.submit": "Créer",
   "quick_create.submitting": "Création…",
+  "read_error.storage": "La base de données est momentanément indisponible.",
   "ref.active.aria": "{label} : actif",
   "ref.active.disabled_default": "Choisissez d’abord une autre valeur par défaut.",
   "ref.active.disabled_last": "C’est la seule valeur active qui équivaut à « {meaning} ». Activez-en une autre d’abord.",
