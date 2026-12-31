@@ -237,7 +237,9 @@ describe("editing", () => {
     await closed();
     await user.click(await button(EDIT("Atelier Aubry")));
     await user.click((await dialog()).getByRole("combobox", { name: "Rôle" }));
-    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Gérantdésactivé", "Associé"]);
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Gérant désactivé", "Associé"]);
+    // Two words, not « Gérantdésactivé », for a screen reader.
+    expect(screen.getByRole("option", { name: "Gérant désactivé" })).toBeInTheDocument();
   });
 });
 

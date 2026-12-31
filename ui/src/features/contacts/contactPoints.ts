@@ -50,18 +50,25 @@ export function add(list: readonly ContactPoint[], values: ContactPointValues): 
   return onePrimary([...list, { ...values }], list.length);
 }
 
-/** `null` when the point is gone. */
+/**
+ * `null` when the point is gone. A company's head office stays it while it keeps the label: an edit that labels an
+ * address stored before it does not take its place.
+ */
 export function edit(
   list: readonly ContactPoint[],
   id: string,
   values: ContactPointValues,
+  company: boolean,
 ): ContactPointInput[] | null {
   const index = list.findIndex((p) => p.id === id);
   if (index === -1) return null;
-  return onePrimary(
+  const next = onePrimary(
     list.map((p, i) => (i === index ? { ...values, id } : p)),
     index,
   );
+  const headId = company ? headOfficeOf(list)?.id : undefined;
+  const head = next.find((p) => p.id === headId && isHeadOffice(p));
+  return head ? [head, ...next.filter((p) => p !== head)] : next;
 }
 
 export function remove(list: readonly ContactPoint[], id: string): ContactPointInput[] | null {
@@ -224,16 +231,17 @@ export function compareOpened(stored: ContactPoint, base: ContactPoint, values: 
  * moved meanwhile, or the point being removed, refuses the write (`ChangedElsewhere`). The primary flag the form did not
  * touch keeps its stored value.
  */
-function editOpened(list: ContactPoint[], base: ContactPoint, values: ContactPointValues) {
+function editOpened(list: ContactPoint[], base: ContactPoint, values: ContactPointValues, company: boolean) {
   const stored = list.find((p) => p.id === base.id);
   if (!stored) throw new ChangedElsewhere(["id"]);
   const { mine, moved } = compareOpened(stored, base, values);
   if (moved.length > 0) throw new ChangedElsewhere(moved);
-  return edit(list, base.id, mine);
+  return edit(list, base.id, mine, company);
 }
 
 export function editContactPoint(client: QueryClient, ref: RecordRef, base: ContactPoint, values: ContactPointValues) {
-  return writeContactPoints(client, ref, (list) => editOpened(list, base, values), base.id);
+  const company = ref.entity === "company";
+  return writeContactPoints(client, ref, (list) => editOpened(list, base, values, company), base.id);
 }
 
 /**
@@ -254,7 +262,7 @@ export function saveHeadOffice(client: QueryClient, id: string, base: ContactPoi
         label: HEAD_OFFICE,
         is_primary: base?.is_primary || !taken,
       };
-      return base ? editOpened(list, base, point) : add(list, point);
+      return base ? editOpened(list, base, point, true) : add(list, point);
     },
     base?.id ?? null,
   );

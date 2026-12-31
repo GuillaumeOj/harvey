@@ -20,7 +20,7 @@ type Values = z.infer<typeof schema>;
 
 const TITLE: MessageKey = "empty.personnes.action";
 
-const EMPTY: Values = { last_name: "", first_name: "", civility: "", profession: "", email: "", phone: "" };
+const EMPTY: Values = { last_name: "", first_name: "", civility: "none", profession: "", email: "", phone: "" };
 
 export function NewPersonModal({ onClose }: { onClose: () => void }) {
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: EMPTY });
@@ -32,7 +32,7 @@ export function NewPersonModal({ onClose }: { onClose: () => void }) {
     const person = await create({
       ...filled(others),
       last_name,
-      ...(civility !== "" && civility !== "none" && { civility: civility as Civility }),
+      ...(civility !== "none" && { civility: civility as Civility }),
       contact_points: points,
     }).catch((error) => {
       throw onFormField(error, points);

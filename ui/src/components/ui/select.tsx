@@ -7,8 +7,16 @@ import { CONTROL } from "./input";
 
 // shadcn/ui `select`, vendored: the trigger is a form-kit control, the list a floating popover.
 const Select = SelectPrimitive.Root;
-const SelectValue = SelectPrimitive.Value;
 const SelectGroup = SelectPrimitive.Group;
+
+/** The chosen item's content, as Radix copies it in the trigger. Radix drops `className`: `SelectTrigger` styles it. */
+function SelectValue(props: React.ComponentProps<typeof SelectPrimitive.Value>) {
+  return <SelectPrimitive.Value data-slot="select-value" {...props} />;
+}
+
+/** The row of `SelectItem`, given to the trigger's value: a dot, a label cut short, what follows it. */
+const VALUE_ROW =
+  "*:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 *:data-[slot=select-value]:overflow-hidden";
 
 /** A group heading in the list: not selectable (design/README.md #44, « Statuts » / « Autres listes »). */
 function SelectLabel({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.Label>) {
@@ -25,7 +33,12 @@ function SelectTrigger({ className, children, ...props }: React.ComponentProps<t
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
-      className={cn(CONTROL, "justify-between text-left data-[placeholder]:text-muted-foreground", className)}
+      className={cn(
+        CONTROL,
+        "justify-between text-left data-[placeholder]:text-muted-foreground",
+        VALUE_ROW,
+        className,
+      )}
       {...props}
     >
       {children}
@@ -70,7 +83,8 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
       )}
       {...props}
     >
-      <span className="flex min-w-0 flex-1 items-center gap-2">
+      {/* Radix drops `ItemText`'s `className` too: the row is given to its span from here. */}
+      <span className="flex min-w-0 flex-1 items-center gap-2 *:flex *:min-w-0 *:items-center *:gap-2">
         <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
       </span>
       <SelectPrimitive.ItemIndicator>

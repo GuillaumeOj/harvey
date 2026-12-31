@@ -1,8 +1,10 @@
 /** « Siège social » of a company: the address labelled so, apart from its other contact points (contacts-ux.md §4.2). */
+import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SettingGroup } from "@/components/ui-kit";
 import { SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { t } from "@/i18n";
+import { ICON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import { headOfficeOf } from "../../contactPoints";
 import type { Company } from "../../keys";
@@ -21,7 +23,7 @@ export function HeadOffice({ company }: { company: Company }) {
   return (
     <SettingGroup title={t("contacts.head_office")} divided={false} spaced={false}>
       {open === "head" ? (
-        <div className="p-4">
+        <div className="p-3">
           <PointForm
             recordRef={recordRef}
             kind="address"
@@ -31,7 +33,7 @@ export function HeadOffice({ company }: { company: Company }) {
           />
         </div>
       ) : head ? (
-        <div className="flex flex-wrap items-start gap-3 p-4">
+        <div className="flex flex-wrap items-start gap-3 p-3">
           <address className="corps min-w-0 flex-1 basis-40 wrap-anywhere text-foreground not-italic">
             {addressLines(head).map((line, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: two lines of an address may be the same.
@@ -62,7 +64,7 @@ export function HeadOffice({ company }: { company: Company }) {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col items-start gap-3 p-4">
+        <div className="flex flex-col items-start gap-3 p-3">
           <p className="corps text-muted-foreground">{t("contacts.head_office.empty")}</p>
           <Button
             variant="outline"
@@ -71,6 +73,7 @@ export function HeadOffice({ company }: { company: Company }) {
             {...buttonProps}
             onClick={() => !full && show("head")}
           >
+            <PlusIcon className={ICON} strokeWidth={1.5} aria-hidden="true" />
             {t("contacts.head_office.add")}
           </Button>
           {reason}

@@ -42,10 +42,10 @@ describe("operations", () => {
   });
 
   it("edits in place", () => {
-    const next = edit(list, "m2", { kind: "email", value: "n@exemple.fr", is_primary: true });
+    const next = edit(list, "m2", { kind: "email", value: "n@exemple.fr", is_primary: true }, false);
     expect(next?.[1]).toMatchObject({ id: "m2", value: "n@exemple.fr" });
     expect(primaries(next)).toEqual(["m2", "t1"]);
-    expect(edit(list, "zz", { kind: "email" })).toBeNull();
+    expect(edit(list, "zz", { kind: "email" }, false)).toBeNull();
   });
 
   it("removes", () => {
@@ -96,6 +96,19 @@ describe("operations", () => {
   it("puts a removed head office back before a second one", () => {
     const next = putBack([second, office], { point: head, index: 2, headOffice: true });
     expect(ids(arrange(next, true))).toEqual([null, "h2", "d1"]);
+  });
+
+  it("keeps the head office through an edit that labels an address stored before it", () => {
+    const addresses = [office, head];
+    const labelled = { kind: "address" as const, city: "Paris", label: HEAD_OFFICE };
+    expect(ids(arrange(edit(addresses, "d1", labelled, true) ?? [], true))).toEqual(["h1", "d1"]);
+    // A person has no head office: the list is edited in place.
+    expect(ids(edit(addresses, "d1", labelled, false))).toEqual(["d1", "h1"]);
+  });
+
+  it("hands the head office to the next labelled address when an edit takes its label off", () => {
+    const next = edit([head, office, second], "h1", { kind: "address", city: "Nantes", label: null }, true);
+    expect(ids(arrange(next ?? [], true))).toEqual(["h2", "h1", "d1"]);
   });
 
   it("sets the primary of one kind only", () => {
@@ -235,6 +248,15 @@ describe("the « Siège social » block", () => {
     server.change("c1", { contact_points: [{ ...billing, label: HEAD_OFFICE }] });
     await expect(saveHeadOffice(client, "c1", null, values)).rejects.toBeInstanceOf(ChangedElsewhere);
     expect(stored()).toHaveLength(1);
+  });
+
+  it("is not replaced by an address labelled so that was stored before it", async () => {
+    const lyon = { ...billing, id: "b2", city: "Lyon", label: HEAD_OFFICE, is_primary: false };
+    server.change("c1", { contact_points: [billing, lyon] });
+    client = server.client();
+    await editContactPoint(client, { entity: "company", id: "c1" }, billing, { ...billing, label: HEAD_OFFICE });
+    expect(stored().map((p) => p.city)).toEqual(["Lyon", "Paris"]);
+    expect(headOfficeOf(stored())?.id).toBe("b2");
   });
 
   it("comes back first after its removal", async () => {

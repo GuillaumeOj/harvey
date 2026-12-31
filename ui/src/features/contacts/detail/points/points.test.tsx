@@ -598,6 +598,19 @@ describe("« Siège social »", () => {
     );
   });
 
+  it("keeps the registered address when another one, stored before it, is labelled so", async () => {
+    const paris = contactPoint("a1", { kind: "address", value: null, address_line1: "3 rue de Rivoli", city: "Paris" });
+    server.change("c1", { contact_points: [paris, { ...HEAD, city: "Lyon" }] });
+    const { user } = await openCompany();
+    await user.click(await button(/^Modifier 3 rue de Rivoli/));
+    await user.type(await screen.findByRole("combobox", { name: /Libellé/ }), "Siège social{Escape}");
+    await user.click(await button("Enregistrer"));
+    await waitFor(() => expect(order("c1")).toEqual(["h1", "a1"]));
+    const block = within(screen.getByRole("group", { name: "Siège social" }));
+    expect(block.getByText(/Lyon/)).toBeInTheDocument();
+    expect(block.queryByText(/Paris/)).toBeNull();
+  });
+
   it("takes in an address labelled so, and cancels back to the button that opened", async () => {
     server.change("c1", { contact_points: [{ ...HEAD, label: "Bureau" }] });
     const { user } = await openCompany();

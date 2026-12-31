@@ -13,7 +13,12 @@ function Chip({ color, label, inactive }: { color: RefColor; label: string; inac
     <>
       <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", LIST_PALETTE[color].dot)} />
       <span className="truncate">{label}</span>
-      {inactive && <span className="shrink-0 text-muted-foreground italic">{t("form.inactive")}</span>}
+      {inactive && (
+        <>
+          {/* Not drawn in the flex row: it keeps the two words apart for a screen reader. */}{" "}
+          <span className="shrink-0 text-muted-foreground italic">{t("form.inactive")}</span>
+        </>
+      )}
     </>
   );
 }

@@ -107,27 +107,34 @@ export function DetailFrame<E extends ContactEntity>({
       )}
       <header className="mt-3 mb-6 flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          {/* The same element from loading to loaded: it keeps the focus the navigation gave it. */}
-          <h1 ref={headingRef} tabIndex={-1} className="titre-page wrap-anywhere text-foreground outline-none">
-            {record ? (
-              nameOf(record)
-            ) : failed ? (
-              t("contacts.read_error.title")
-            ) : (
-              <>
-                <span className="sr-only">{t("contacts.loading")}</span>
-                <span
-                  aria-hidden="true"
-                  className="block h-[1.75rem] w-[16.25rem] max-w-full rounded-(--rayon-petit) bg-surface-separateur"
-                />
-              </>
-            )}
-          </h1>
+          {/* « Archivée » follows the name, under it once the name takes the whole line. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {/* The same element from loading to loaded: it keeps the focus the navigation gave it. */}
+            <h1
+              ref={headingRef}
+              tabIndex={-1}
+              className={cn("titre-page min-w-0 wrap-anywhere text-foreground outline-none", loading && "flex-1")}
+            >
+              {record ? (
+                nameOf(record)
+              ) : failed ? (
+                t("contacts.read_error.title")
+              ) : (
+                <>
+                  <span className="sr-only">{t("contacts.loading")}</span>
+                  <span
+                    aria-hidden="true"
+                    className="block h-[1.75rem] w-[16.25rem] max-w-full rounded-(--rayon-petit) bg-surface-separateur"
+                  />
+                </>
+              )}
+            </h1>
+            {archived !== null && <ArchivedPill />}
+          </div>
           {subtitle && <p className="corps mt-1 wrap-anywhere text-muted-foreground">{subtitle}</p>}
         </div>
         {record && (
           <div className="flex min-h-(--coque-controle) shrink-0 items-center gap-2">
-            {archived !== null && <ArchivedPill />}
             <RecordActions entity={entity} id={id} name={nameOf(record)} archived={archived !== null} />
           </div>
         )}

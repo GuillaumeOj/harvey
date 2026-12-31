@@ -59,6 +59,7 @@ describe("Nouvelle personne", () => {
     const { router, user } = await renderContactsApp("/personnes");
     pressNew();
     await dialog("Nouvelle personne");
+    expect(screen.getByRole("combobox", { name: /^Civilité/ })).toHaveTextContent("Non renseigné");
     await user.keyboard("{Enter}");
     expect(await screen.findByText("Saisissez le nom.")).toBeInTheDocument();
     expect(field(/^Nom/)).toHaveFocus();

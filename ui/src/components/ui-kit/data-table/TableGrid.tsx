@@ -524,7 +524,8 @@ export function TableGrid<T>({
         }}
         className={cn("relative min-h-0 overflow-auto", body === undefined && "flex-1")}
       >
-        <div className="min-w-full" style={{ width: "max-content" }}>
+        {/* As wide as the frame, and wider only when the columns' minimum widths do not fit: then it scrolls. */}
+        <div className="min-w-full" style={{ width: "min-content" }}>
           <div
             role="rowgroup"
             className={cn(

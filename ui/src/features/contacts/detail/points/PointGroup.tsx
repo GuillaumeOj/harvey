@@ -132,7 +132,7 @@ export function PointGroup({ recordRef, kind, points, gone, all }: PointGroupPro
           const order = drag?.mode === "keyboard" ? drag.order.indexOf(id) : undefined;
           if (editing === id) {
             return (
-              <li key={id} data-point-row={id} style={{ order }} className="py-1">
+              <li key={id} data-point-row={id} style={{ order }} className="px-2 py-1">
                 {form(id)}
               </li>
             );
@@ -165,7 +165,7 @@ export function PointGroup({ recordRef, kind, points, gone, all }: PointGroupPro
         <DropIndicator drag={drag} as="li" />
       </ul>
       {adding && (
-        <div className="py-1">
+        <div className="px-2 py-1">
           <PointForm
             recordRef={recordRef}
             kind={kind}

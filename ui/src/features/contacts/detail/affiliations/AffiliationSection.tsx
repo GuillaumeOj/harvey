@@ -42,7 +42,7 @@ function Row({ entity, affiliation, onEdit, onRemove }: RowProps) {
             to={ENTITY[other].page}
             params={{ id: party.id }}
             className={cn(
-              "corps min-w-0 rounded-(--rayon-petit) wrap-anywhere text-primary hover:underline",
+              "corps min-w-0 rounded-(--rayon-petit) wrap-anywhere text-primary underline hover:decoration-2",
               FOCUS_RING,
             )}
           >
