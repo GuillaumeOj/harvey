@@ -124,8 +124,6 @@ describe("AppShell", () => {
     ["/prospects", "Prospects"],
     ["/dossiers", "Dossiers"],
     ["/dossiers/2026-0042", "Dossiers"],
-    ["/personnes/abc", "Personnes"],
-    ["/societes/abc", "Sociétés"],
     ["/temps", "Temps"],
     ["/facturation", "Facturation"],
     ["/agenda", "Agenda"],

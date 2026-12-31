@@ -4,8 +4,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { createElement, type ReactNode } from "react";
 import type { Affiliation_Serialize, ContactPoint_Serialize } from "@/bindings";
+import type { Doc } from "@/components/editor/autosave/session";
 import { headOfficeOf } from "@/features/contacts/contactPoints";
 import { type Company, detailKey, type Person } from "@/features/contacts/keys";
+import { modelMarkdown, modelRebase } from "./autosave";
 
 export function contactPoint(id: string, fields: Partial<ContactPoint_Serialize> = {}): ContactPoint_Serialize {
   return {
@@ -163,6 +165,13 @@ export class FakeContacts {
       this.settings[args.key as string] = args.value;
       return null;
     }
+    if (cmd === "rich_text_rebase") {
+      const { base, unconfirmed, local, latest } = args as Record<string, Doc>;
+      return (await modelRebase(base ?? null, unconfirmed ?? null, local ?? null, latest ?? null)).data;
+    }
+    if (cmd === "rich_text_to_markdown") return (await modelMarkdown(args.document as Doc)).data;
+    if (["link_open", "settings_window_open", "app_quit_ready"].includes(cmd)) return null;
+    if (cmd === "window_focus_fullscreen") return { fullscreen: false, transition: false };
     if (cmd.startsWith("affiliation_")) return this.affiliation(cmd, args);
     const [entity, action] = cmd.split("_") as [Entity, string];
     const map = (entity === "person" ? this.persons : this.companies) as Map<string, Person>;

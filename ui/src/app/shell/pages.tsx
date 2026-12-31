@@ -20,10 +20,12 @@ interface PageBlockProps {
   /** The page named in the window title; default `title`. */
   windowTitle?: string;
   children: ReactNode;
+  /** Wider than the text column, under it. */
+  footer?: ReactNode;
 }
 
 /** The centred block of a page with nothing to show (not found, deleted record): illustration, `h1`, then the rest. */
-export function PageBlock({ icon: Icon, title, windowTitle = title, children }: PageBlockProps) {
+export function PageBlock({ icon: Icon, title, windowTitle = title, children, footer }: PageBlockProps) {
   useDocumentTitle(windowTitle);
   return (
     <div className="flex min-h-full flex-col items-center justify-center px-6 pt-8 pb-[16vh]">
@@ -35,6 +37,7 @@ export function PageBlock({ icon: Icon, title, windowTitle = title, children }: 
         </h1>
         {children}
       </div>
+      {footer && <div className="mt-8 w-full max-w-140">{footer}</div>}
     </div>
   );
 }

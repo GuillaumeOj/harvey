@@ -1,0 +1,45 @@
+import { useParams } from "@tanstack/react-router";
+import type { MessageKey } from "@/i18n";
+import { headOfficeOf } from "../contactPoints";
+import type { Company } from "../keys";
+import { useCompany } from "../queries";
+import { CompanyIdentity } from "./CompanyIdentity";
+import { DetailFrame } from "./DetailFrame";
+import { Notes } from "./Notes";
+
+const SKELETON = [
+  ["contacts.group.identity", 6],
+  ["contacts.head_office", 2],
+  ["contacts.group.points", 3],
+  ["contacts.group.notes", 3],
+] as const satisfies readonly (readonly [MessageKey, number])[];
+
+const nameOf = (company: Company) => company.name;
+const subtitleOf = (company: Company) => [company.legal_form, headOfficeOf(company.contact_points)?.city];
+
+/** `/societes/$id` (contacts-ux.md §4). */
+export function CompanyPage() {
+  const { id } = useParams({ from: "/societes/$id" });
+  return <CompanyDetail key={id} id={id} />;
+}
+
+function CompanyDetail({ id }: { id: string }) {
+  return (
+    <DetailFrame
+      entity="company"
+      id={id}
+      query={useCompany(id)}
+      nameOf={nameOf}
+      subtitleOf={subtitleOf}
+      skeleton={SKELETON}
+    >
+      {(company) => (
+        <>
+          <CompanyIdentity company={company} />
+          {/* « Personnes rattachées » (the affiliations) goes here. */}
+          <Notes entity="company" record={company} name={nameOf(company)} />
+        </>
+      )}
+    </DetailFrame>
+  );
+}

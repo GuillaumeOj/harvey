@@ -6,6 +6,8 @@ import {
   createRouter,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { CompanyPage } from "@/features/contacts/detail/CompanyPage";
+import { PersonPage } from "@/features/contacts/detail/PersonPage";
 import { CompaniesPage } from "@/features/contacts/lists/CompaniesPage";
 import { PersonsPage } from "@/features/contacts/lists/PersonsPage";
 import { DashboardPage } from "@/features/dashboard";
@@ -45,8 +47,8 @@ const routeTree = rootRoute.addChildren([
   ),
   placeholder("/clients/$id", "nav.clients"),
   placeholder("/dossiers/$id", "nav.dossiers"),
-  placeholder("/personnes/$id", "nav.personnes"),
-  placeholder("/societes/$id", "nav.societes"),
+  createRoute({ getParentRoute: () => rootRoute, path: "/personnes/$id", component: PersonPage }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/societes/$id", component: CompanyPage }),
   placeholder("/validations", "nav.validations"),
 ]);
 

@@ -190,7 +190,8 @@ export class FieldAutosave<R, F extends string> {
     const { normalize, display } = this.config.fields;
     if (edit) edit.text = display(field, normalize(field, edit.text));
     const group = this.groupOf(field);
-    this.commitGroup(group);
+    // A conflict waits for its button, which a click reaches after this blur: a save refused meanwhile would undo it.
+    if (!this.fieldsOf(group).some((f) => this.notes.get(f) === "conflict")) this.commitGroup(group);
     if (edit && !this.saving.has(group) && !this.isDirty(field) && !this.notes.has(field) && !this.errors.has(field)) {
       this.clear(field);
     }

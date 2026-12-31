@@ -1,0 +1,48 @@
+import { useParams } from "@tanstack/react-router";
+import { SettingGroup } from "@/components/ui-kit";
+import { type MessageKey, t } from "@/i18n";
+import type { Person } from "../keys";
+import { usePerson } from "../queries";
+import { DetailFrame } from "./DetailFrame";
+import { Notes } from "./Notes";
+import { PersonIdentity } from "./PersonIdentity";
+
+const SKELETON = [
+  ["contacts.group.identity", 4],
+  ["contacts.group.points", 3],
+  ["contacts.group.matter_roles", 1],
+  ["contacts.group.notes", 3],
+] as const satisfies readonly (readonly [MessageKey, number])[];
+
+const nameOf = (person: Person) => [person.first_name, person.last_name].filter(Boolean).join(" ");
+const subtitleOf = ({ civility, profession }: Person) => [civility && t(`contacts.civility.${civility}`), profession];
+
+/** `/personnes/$id` (contacts-ux.md §3). */
+export function PersonPage() {
+  const { id } = useParams({ from: "/personnes/$id" });
+  return <PersonDetail key={id} id={id} />;
+}
+
+function PersonDetail({ id }: { id: string }) {
+  return (
+    <DetailFrame
+      entity="person"
+      id={id}
+      query={usePerson(id)}
+      nameOf={nameOf}
+      subtitleOf={subtitleOf}
+      skeleton={SKELETON}
+    >
+      {(person) => (
+        <>
+          <PersonIdentity person={person} />
+          {/* « Sociétés » (the affiliations) goes here. */}
+          <SettingGroup title={t("contacts.group.matter_roles")} divided={false} spaced={false}>
+            <p className="corps p-4 text-muted-foreground">{t("contacts.matter_roles.empty")}</p>
+          </SettingGroup>
+          <Notes entity="person" record={person} name={nameOf(person)} />
+        </>
+      )}
+    </DetailFrame>
+  );
+}

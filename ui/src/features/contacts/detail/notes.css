@@ -1,0 +1,19 @@
+/*
+ * The notes of a record (#58): the editor in a card, its status row beside the section's title. The card is drawn on
+ * the editor itself: a `@container` around it would hold the full-window layer of the focus mode.
+ */
+.contacts-notes .harvey-focus:not([data-active]) {
+  & .harvey-focus-bar {
+    max-width: none;
+    min-height: 1.75rem;
+  }
+  & .harvey-editor {
+    padding: 1.25rem var(--espace-6);
+    border: 1px solid var(--surface-bordure);
+    border-radius: var(--rayon-moyen);
+    background: var(--surface-surface);
+  }
+  & .bn-editor {
+    min-height: 9.5rem;
+  }
+}
