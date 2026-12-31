@@ -165,3 +165,65 @@ In a scratchpad of this machine, which can be cleared. Nothing of it is committe
 - **9**: the app stays as it is. Every dialog stops at 85vh and scrolls.
 - **3, failed write**: the existing text of the app stays, for every write.
 - **Negligible**: nothing changes.
+
+## After the fixes
+
+Run on integration `ef79dbf4` (the fixes of task 834, and the two later changes to the drag and to « Nouveau client »). No product code was changed.
+
+Result: **the six fixes and the two later changes are right, in light and dark. Nothing else moved. One thing is left, older than the fixes: « Réessayer » loses the focus on the lists, the kanban and the contact block.**
+
+Same method as above. The new checks are in one more script, `fix.mjs`. The build of the first check (`f8c00e1a`) went through the same scripts, to tell what changed from what was already there. Its targeted checks ran in light only, and not for card names and focus, which the first check covers.
+
+### Right
+
+| Check | Result |
+| --- | --- |
+| Card names, 960 px and 1200 px with 7 columns (`prospects-21`, `25`, `26`, `44`, `45`) | « Transports / Vasseur », « Les Amis / du Marais », « Droit des sociétés » in full. The name has 68 px for 67.4 |
+| Card names, 1200 px with 6 columns (`prospects-20`) | « Paul Dupont » on 1 line, « Les Amis du / Marais ». Cards are 2 px shorter, as in the frame |
+| Lifted card | same size and same line breaks as the card it comes from, at both widths |
+| « Continuer la saisie » (click and `↩`), second `Échap` | the focus goes back to the field it left: « Marquer comme perdu », « Nouveau client », « Nouveau prospect », billing dialog from the board and from the page |
+| « Abandonner » | the focus goes to the card, « Nouveau client », « Nouveau prospect » or « Modifier » |
+| Failed reads: `clients-10`, `prospects-32`, `record-26`, prospects table, persons and companies lists, a person's page, a company's page, the contact block of a client | « La base de données est momentanément indisponible. », and no text about saving |
+| « Réessayer » on a record's page | the focus goes to the title, whether the read fails again or works |
+| Conversion toast (`prospects-50`), « Client archivé » (`record-70`) | 1 line, 46 px high. By hover or keyboard, « Fermer » takes the place of the icon; the message and the action keep the same position to 0.1 px |
+| « Fermer » | works by click and by `⌥⌘T`, `Tab`, `↩`; with the keyboard, the focus goes back to where it was |
+| Error toast | same positions as before, « Fermer » always visible at the right |
+| « Annuler » toast | same height and texts as before. As intended by the fix, « Annuler » is now at the right edge (32 px further) and « Fermer » is on the icon |
+| Empty states: clients, prospects (table and kanban), persons, companies | centred: same room above and below, at 1200 x 800 and 960 x 640 |
+| Dots | on Statut only, closed and open list, on a client's and a prospect's page. None on Domaine envisagé and Source in the creation modals |
+| Contact search, empty database | nothing before typing, « Aucun contact ne correspond. » after typing, nothing again once the text is erased or only spaces |
+| `Échap` during a drag | the release opens nothing; the next click opens the page, also when the window never saw the release (it did not on `f8c00e1a`) |
+| « Nouveau client », SIREN and N° de TVA | kept with the same contact after « Changer »; empty with another contact, and still empty back on the first one |
+
+### Not right
+
+| Where | What happens |
+| --- | --- |
+| « Réessayer » on the four lists, the kanban and the contact block of a client's page | the focus falls on `<body>`, whether the read fails again or works. `f8c00e1a` does the same: not brought by the fixes. A record's page is right |
+
+Seen once, not explained: after a click on « Fermer », the « Client archivé » toast was still in the page 0.4 s later. Eight browsers were running at the same time. It did not happen again in 12 tries, where the toast was gone within 0.13 s.
+
+### Full pass
+
+- Drag script (light and dark) and keyboard script: same results as `f8c00e1a`, except the focus after the second `Échap`, now right. Auto-scroll offsets differ by a few px: cards are shorter, and timing varies.
+- 72 screens of `scenes.mjs` in light and dark, plus the six errors of `record-43`: no step failed, no app exception.
+- Pictures compared by program with those of `f8c00e1a`: the ones that differ show a card, a toast, an empty state, a failed read or a dot, or differ only by the text cursor. (`record-41`: the dot of Source, behind the dialog.)
+- The pictures of the fixed screens were viewed in light and dark.
+
+### Not run
+
+- WKWebView, trackpad and VoiceOver, as above.
+- A release really lost by the window: the check hides it from the app inside the page.
+- A card that leaves the kanban while its menu is open, and a contact search that fails (both changed in task 834).
+
+### Pictures and scripts
+
+In a scratchpad of this machine, which can be cleared.
+
+| What | Path |
+| --- | --- |
+| Toasts: before (light only), at rest, hover, « Fermer », keyboard | `/private/tmp/claude-501/s/328528601063/scratchpad/view/toasts-light.png`, `/private/tmp/claude-501/s/328528601063/scratchpad/view/toasts-dark.png` |
+| Lifted cards | `/private/tmp/claude-501/s/328528601063/scratchpad/view/lifted-light.png`, `/private/tmp/claude-501/s/328528601063/scratchpad/view/lifted-dark.png` |
+| Empty states | `/private/tmp/claude-501/s/328528601063/scratchpad/view/empty-light.png`, `/private/tmp/claude-501/s/328528601063/scratchpad/view/empty-dark.png` |
+| Frame at the left, app at the right | `/private/tmp/claude-501/s/328528601063/scratchpad/cmp/<frame>-<light or dark>.png` |
+| Script of the new checks | `/private/tmp/claude-501/s/328528601063/scratchpad/drv/fix.mjs` |
