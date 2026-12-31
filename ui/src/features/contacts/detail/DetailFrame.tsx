@@ -53,8 +53,17 @@ export function DetailFrame<E extends ContactEntity>({
   const record = query.data;
   const archived = record?.archived_at ?? null;
 
-  // « Restaurer » and « Réessayer » go away once they have worked: the name takes the focus they had.
+  // « Restaurer » and « Réessayer » go away once they have worked, or once the record is restored or read otherwise:
+  // the name takes the focus they had. React reports no blur for a focused element that it removes.
   const focusName = useRef(false);
+  const givesFocusToName = {
+    onFocus: () => {
+      focusName.current = true;
+    },
+    onBlur: () => {
+      focusName.current = false;
+    },
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when either button may have gone.
   useEffect(() => {
     if (!focusName.current || archived !== null || record === undefined) return;
@@ -96,6 +105,7 @@ export function DetailFrame<E extends ContactEntity>({
           <button
             type="button"
             className={ON_TINT_SECONDARY_BUTTON}
+            {...givesFocusToName}
             onClick={() => {
               focusName.current = true;
               void archiving.restore();
@@ -147,6 +157,7 @@ export function DetailFrame<E extends ContactEntity>({
           <Button
             variant="outline"
             className={SECONDARY_BUTTON}
+            {...givesFocusToName}
             onClick={() => {
               focusName.current = true;
               void query.refetch();

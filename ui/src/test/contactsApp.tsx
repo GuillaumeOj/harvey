@@ -24,26 +24,45 @@ function Invalidation() {
   return null;
 }
 
-/** `withRestore`: under the `RestoreGate`, as in `main.tsx`. */
-export async function renderContactsApp(path: string, { withRestore = false } = {}) {
+/**
+ * `settled`: the page mounts once the app has read everything again, as it does 100 ms after it starts to listen
+ * (`useEntityChangedInvalidation`). For a test whose first read fails: that second read would repair the page.
+ *
+ * `withRestore`: under the `RestoreGate`, as in `main.tsx`.
+ */
+export async function renderContactsApp(
+  path: string,
+  { settled = false, withRestore = false }: { settled?: boolean; withRestore?: boolean } = {},
+) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } });
   const router = createAppRouter(client, createMemoryHistory({ initialEntries: [path] }));
-  const app = <RouterProvider router={router} />;
-  render(
+  const page = withRestore ? (
+    <RestoreGate onFreshStart={() => void router.navigate({ to: "/", replace: true })}>
+      <RouterProvider router={router} />
+    </RestoreGate>
+  ) : (
+    <RouterProvider router={router} />
+  );
+  const app = (withPage: boolean) => (
     <QueryClientProvider client={client}>
       <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
         <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
           <Invalidation />
-          {withRestore ? (
-            <RestoreGate onFreshStart={() => void router.navigate({ to: "/", replace: true })}>{app}</RestoreGate>
-          ) : (
-            app
-          )}
+          {withPage && page}
         </BackupCommandsProvider>
       </SettingsCommandsProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  if (settled) {
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const { rerender } = render(app(false));
+    await waitFor(() => expect(invalidate).toHaveBeenCalled());
+    invalidate.mockRestore();
+    rerender(app(true));
+  } else {
+    render(app(true));
+  }
   await screen.findByRole("heading", { level: 1 });
   return { client, router, user: userEvent.setup() };
 }
