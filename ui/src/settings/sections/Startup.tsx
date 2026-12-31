@@ -1,5 +1,5 @@
+import { SettingGroup } from "@/components/ui-kit/SettingGroup";
 import { t } from "@/i18n";
-import { SettingGroup } from "../SettingGroup";
 import { SkeletonRow } from "../SettingRow";
 import { LoginItemRow } from "../startup/LoginItemRow";
 import { useLoginItem } from "../startup/useLoginItem";

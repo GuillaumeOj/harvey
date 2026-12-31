@@ -11,8 +11,3 @@ export interface MaintenanceContextValue {
 export const MaintenanceContext = createContext<MaintenanceContextValue>({ active: false, markActive: () => {} });
 
 export const useMaintenanceContext = (): MaintenanceContextValue => useContext(MaintenanceContext);
-
-/** Posts a message to the window's one polite live region (« Langue : enregistré », ux §3.2). */
-export const AnnounceContext = createContext<(message: string) => void>(() => {});
-
-export const useAnnounce = (): ((message: string) => void) => useContext(AnnounceContext);

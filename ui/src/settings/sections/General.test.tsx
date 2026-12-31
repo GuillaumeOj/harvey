@@ -3,13 +3,14 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FirmProfile_Serialize as FirmProfile } from "@/bindings";
+import { AnnounceContext } from "@/components/ui-kit/announce";
+import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@/components/ui-kit/form/saveTiming";
 import { events } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { EMPTY_PROFILE, FILLED_PROFILE } from "@/test/firm";
 import { teardownTauriMocks } from "@/test/tauri";
-import { AnnounceContext, MaintenanceContext } from "../context";
+import { MaintenanceContext } from "../context";
 import { SAVING_VISIBLE_AFTER_MS } from "../firm/FirmProfileForm";
-import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SavedFeedback";
 import { DEBOUNCE_MS } from "../SettingRow";
 import { renderSettings } from "../testing";
 import { General } from "./General";
@@ -27,6 +28,10 @@ let gets: number;
 /** The answer of the next updates, in order; an empty queue merges the patch like the backend. */
 let answers: ((update: Update) => unknown)[];
 let version: number;
+/** The stored identity-fields setting, its writes, and the failure of the next one. */
+let identityFields: boolean;
+let settingWrites: unknown[];
+let settingFailure: unknown;
 
 /** The backend's merge: "" clears, a newer `updated_at` only when something changed. */
 function merge({ patch, expectedUpdatedAt }: Update): FirmProfile {
@@ -46,8 +51,18 @@ beforeEach(() => {
   gets = 0;
   answers = [];
   version = 0;
+  identityFields = false;
+  settingWrites = [];
+  settingFailure = undefined;
   mockIPC(
     (cmd, args) => {
+      if (cmd === "settings_get") return { "contacts.person_identity_fields_enabled": identityFields };
+      if (cmd === "settings_update") {
+        settingWrites.push(args);
+        if (settingFailure) throw settingFailure;
+        identityFields = (args as { value: boolean }).value;
+        return null;
+      }
       if (cmd === "firm_profile_get") {
         gets += 1;
         return stored;
@@ -112,8 +127,9 @@ describe("Général: display", () => {
   it("shows the skeleton, then the empty profile with its placeholders and « France »", async () => {
     stored = EMPTY_PROFILE;
     renderGeneral();
-    expect(screen.getByText("Chargement des réglages")).toBeInTheDocument();
-    expect(screen.getByText(/Ces informations figurent sur vos factures/)).toBeInTheDocument();
+    // One for the profile cards, one for the contacts switch.
+    expect(screen.getAllByText("Chargement des réglages")).toHaveLength(2);
+    expect(screen.getByText(/Les informations du cabinet figurent sur vos factures/)).toBeInTheDocument();
     await ready();
     expect(screen.getByRole("group", { name: "Cabinet" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Adresse" })).toBeInTheDocument();
@@ -539,10 +555,59 @@ describe("Général: maintenance", () => {
   it("raises the banner when the read answers Maintenance, and keeps the skeleton", async () => {
     const markActive = vi.fn();
     mockIPC((cmd) => {
-      if (cmd === "firm_profile_get") throw { kind: "maintenance" };
+      if (cmd === "firm_profile_get" || cmd === "settings_get") throw { kind: "maintenance" };
     });
     renderGeneral({ maintenance: { active: false, markActive } });
     await waitFor(() => expect(markActive).toHaveBeenCalled());
-    expect(screen.getByText("Chargement des réglages")).toBeInTheDocument();
+    expect(screen.getAllByText("Chargement des réglages")).toHaveLength(2);
+  });
+});
+
+describe("Général: contacts", () => {
+  const toggle = () => screen.findByRole("switch", { name: "Date et lieu de naissance, nationalité" });
+
+  it("is off by default, with its help, after the identifiers", async () => {
+    renderGeneral();
+    const control = await toggle();
+    await ready();
+    expect(control).not.toBeChecked();
+    expect(control).toHaveAccessibleDescription(/Masqués par défaut.*sans les supprimer\./);
+    expect(screen.getByRole("group", { name: "Contacts" })).toContainElement(control);
+    expect(screen.getByRole("group", { name: "Identifiants" }).compareDocumentPosition(control)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("saves at once from the keyboard and announces it, both ways", async () => {
+    const user = userEvent.setup();
+    const announce = vi.fn();
+    renderGeneral({ announce });
+    const control = await toggle();
+    control.focus();
+    await user.keyboard(" ");
+    await waitFor(() =>
+      expect(settingWrites).toEqual([{ key: "contacts.person_identity_fields_enabled", value: true }]),
+    );
+    expect(control).toBeChecked();
+    await waitFor(() =>
+      expect(announce).toHaveBeenCalledWith(`Date et lieu de naissance, nationalité${N}: enregistré`),
+    );
+    await user.keyboard(" ");
+    await waitFor(() => expect(identityFields).toBe(false));
+    expect(control).not.toBeChecked();
+  });
+
+  it("rolls back a refused write", async () => {
+    settingFailure = { kind: "internal", key: "error.internal" };
+    renderGeneral();
+    const control = await toggle();
+    fireEvent.click(control);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(control).not.toBeChecked();
+  });
+
+  it("is disabled during maintenance", async () => {
+    renderGeneral({ maintenance: { active: true, markActive: () => {} } });
+    expect(await toggle()).toBeDisabled();
   });
 });

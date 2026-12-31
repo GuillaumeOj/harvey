@@ -28,3 +28,7 @@ export const ICON_14 = "size-[0.875rem] shrink-0";
 
 /** Centres an icon or a radio on the first line of the `corps` text beside it. */
 export const ICON_SLOT = "flex h-[1.125rem] shrink-0 items-center";
+
+/** 28 px ghost button of a list row; an `aria-disabled` one stays focusable. The caller adds `FOCUS_RING`. */
+export const ROW_ICON_BUTTON =
+  "inline-flex size-7 shrink-0 items-center justify-center rounded-(--rayon-petit) text-muted-foreground hover:bg-surface-separateur hover:text-foreground aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground";

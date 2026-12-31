@@ -1,0 +1,36 @@
+/**
+ * The search, filters and archived switch of each list, kept while the app runs so going back finds them (spec #58
+ * decision 11). In memory only: they hold what the user typed.
+ */
+import { useCallback, useSyncExternalStore } from "react";
+import type { TableQuery } from "@/components/ui-kit/data-table/types";
+
+export type ListView = "contacts.persons" | "contacts.companies";
+export type ListViewState = Pick<TableQuery, "search" | "filters" | "showArchived">;
+
+const INITIAL: ListViewState = { search: "", filters: {}, showArchived: false };
+
+const states = new Map<ListView, ListViewState>();
+const listeners = new Set<() => void>();
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+export function useListViewState(view: ListView): [ListViewState, (change: Partial<ListViewState>) => void] {
+  const state = useSyncExternalStore(subscribe, () => states.get(view) ?? INITIAL);
+  const update = useCallback(
+    (change: Partial<ListViewState>) => {
+      states.set(view, { ...(states.get(view) ?? INITIAL), ...change });
+      for (const listener of listeners) listener();
+    },
+    [view],
+  );
+  return [state, update];
+}
+
+/** For tests. */
+export function resetListViewState(): void {
+  states.clear();
+}

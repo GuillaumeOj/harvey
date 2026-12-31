@@ -12,16 +12,18 @@ A group is a divider: an empty page named `--- <Group>`.
 | **Foundations** | Brand guide | Voice, colour, type, icons, tokens |
 | | App icon | The icon and how it was chosen |
 | | Components | Every shared master, by kind |
-| | UI kit | Data table, quick-create modal, toasts, confirm dialog, form kit, status badge, empty state |
+| | UI kit | Data table, quick-create modal, toasts, confirm dialog, form kit, combobox, status badge, empty state |
 | **Main window** | App shell | Window, sidebar, toolbar, search, shortcuts |
 | | Dashboard | Cards, widgets, page states, onboarding reminder |
+| | People | Persons: list, page, contact points, affiliations, create, archive and delete |
+| | Companies | Companies: the same, plus identifiers and head office |
 | | Links | External links and the error toast |
 | **Editor** | Editor · Writing | Compact and document editors, slash menu, toolbar, links, side menu, paste notice |
 | | Editor · Mentions and dates | « @ » menu, date picker, chips |
 | | Editor · Autosave | Save status and conflict notices |
 | | Editor · Focus mode | Focus bar, notice, fallback |
 | **Settings window** | Settings · Window | Sizes, sidebar, rows, maintenance |
-| | Settings · General | Firm details |
+| | Settings · General | Firm details, contacts (identity-fields switch) |
 | | Settings · Choice lists | Rows, rename, reorder, add, delete |
 | | Settings · Backup | Export of all data |
 | | Settings · Startup | Login item and menu bar |
@@ -59,6 +61,7 @@ The start of a master's name decides its section. When you add a prefix, add it 
 | Choice lists | `Ref /` |
 | Editor | `Editor /`, `Chip /` |
 | Onboarding | `Onboarding /` |
+| Records and combobox | `Record /`, `Combobox` |
 
 ## Check
 

@@ -2,6 +2,7 @@ import type {
   FirmProfile_Serialize as FirmProfile,
   FirmProfilePatch_Deserialize as FirmProfilePatch,
 } from "@/bindings";
+import { compactIdentifier, formatIdentifier } from "@/lib/identifiers";
 
 /** The editable fields of Général, in DOM order (general-ux.md §7). Country is shown read-only, outside this list. */
 export const FIRM_FIELDS = [
@@ -42,36 +43,14 @@ export type FirmValues = Record<FirmField, string>;
  * spaces. "" means empty.
  */
 export function normalize(field: FirmField, text: string): string {
-  if (isIdentifier(field)) {
-    const compact = text.replace(/\s/gu, "");
-    return field === "vat_number" ? compact.toUpperCase() : compact;
-  }
+  if (field === "siren" || field === "siret" || field === "vat_number") return compactIdentifier(field, text);
   return (field === "name" ? text.replace(/[\r\n]+/g, " ") : text).trim();
 }
 
-const NBSP = "\u00a0";
-
-/** Groups of digits, joined by no-break spaces so a number never wraps. */
-const group = (text: string, sizes: readonly number[]): string => {
-  const parts: string[] = [];
-  let at = 0;
-  for (const size of sizes) {
-    parts.push(text.slice(at, at + size));
-    at += size;
-  }
-  return parts.join(NBSP);
-};
-
-/**
- * How a stored value shows (general-ux.md D5): SIREN `732 829 320`, SIRET `732 829 320 00074`, VAT
- * `FR44 732 829 320`. A value of another shape (an invalid draft) shows as it is.
- */
+/** How a stored value shows: the identifiers grouped (lib/identifiers.ts), the rest as it is. */
 export function display(field: FirmField, value: string | null | undefined): string {
   const text = value ?? "";
-  if (field === "siren" && /^\d{9}$/.test(text)) return group(text, [3, 3, 3]);
-  if (field === "siret" && /^\d{14}$/.test(text)) return group(text, [3, 3, 3, 5]);
-  if (field === "vat_number" && /^FR\d{11}$/.test(text)) return group(text, [4, 3, 3, 3]);
-  return text;
+  return field === "siren" || field === "siret" || field === "vat_number" ? formatIdentifier(field, text) : text;
 }
 
 /** The field's display re-formatted from its own text: a typed identifier groups on blur. */

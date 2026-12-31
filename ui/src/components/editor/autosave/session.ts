@@ -207,6 +207,17 @@ export class AutosaveSession {
     this.settle();
   }
 
+  /** Gives up what is unsaved: nothing more is sent, and a save still running raises no notice. */
+  discard(): void {
+    this.deleted = true;
+    this.dirty = false;
+    this.notice = null;
+    this.recoverable = [];
+    this.clearTimers();
+    this.emit();
+    this.settle();
+  }
+
   /**
    * Every recoverable version as Markdown, newest first, `---`-separated, to the clipboard. True when copied. Call it
    * from the click itself: WebKit only lets a user gesture write the clipboard, and the Markdown export is an IPC
@@ -403,6 +414,11 @@ export class AutosaveSession {
    * (the save is retried as it was, and meets a conflict again if there was one); anything else → failed.
    */
   private fail(error: unknown): void {
+    // Given up while the save ran.
+    if (this.deleted) {
+      this.finish("idle");
+      return;
+    }
     const kind = errorKind(error);
     this.dirty = true;
     if (kind === "not_found") this.markDeleted();

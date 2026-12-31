@@ -34,7 +34,7 @@ export function ListSelect({ name, options }: ListSelectProps) {
         aria-invalid={attrs["aria-invalid"]}
         aria-required={attrs["aria-required"]}
         aria-describedby={attrs["aria-describedby"]}
-        className={readOnly ? "[&>svg]:hidden" : undefined}
+        className={readOnly ? "border-transparent bg-muted [&>svg]:hidden" : undefined}
       >
         <SelectValue placeholder={empty ? t("form.select.empty") : t("form.select.placeholder")} />
       </SelectTrigger>

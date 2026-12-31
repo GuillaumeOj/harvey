@@ -68,6 +68,19 @@ export function attachSession(session: AutosaveSession): () => void {
   };
 }
 
+/** The session kept for `recordKey`, whose editor may be gone: for a page that shows only its notice (#58). */
+export function heldSession(recordKey: string): AutosaveSession | undefined {
+  return entries.get(recordKey)?.session;
+}
+
+/** Forgets the session of a deleted record and what it could not save, unless an editor shows it. */
+export function discardSession(recordKey: string): void {
+  const entry = entries.get(recordKey);
+  if (!entry || entry.mounts > 0) return;
+  entries.delete(recordKey);
+  entry.session.discard();
+}
+
 function release(entry: Entry): void {
   if (entry.mounts > 0 || !entry.session.disposable) return;
   const key = entry.session.recordKey;
@@ -83,9 +96,25 @@ function release(entry: Entry): void {
   }
 }
 
-/** Flushes every session of this window; resolves when each one is idle (or waiting: offline, failed). */
+/**
+ * Something else with text to save before the window goes (#58: the fields of a record). `flush` saves what is pending
+ * and resolves once nothing is in flight; it must not wait for what cannot be saved (refused, conflicting).
+ */
+export type Flushable = { flush: () => Promise<void> };
+
+const flushables = new Set<Flushable>();
+
+/** Adds `flushable` to what `flushAll` saves; returns the removal. */
+export function registerFlushable(flushable: Flushable): () => void {
+  flushables.add(flushable);
+  return () => {
+    flushables.delete(flushable);
+  };
+}
+
+/** Flushes every session and flushable of this window; resolves when each one is idle (or waiting: offline, failed). */
 export async function flushAll(): Promise<void> {
-  await Promise.all([...entries.values()].map((entry) => entry.session.flush()));
+  await Promise.all([...[...entries.values()].map((entry) => entry.session), ...flushables].map((s) => s.flush()));
 }
 
 /** For tests: how many sessions the registry holds. */
@@ -97,6 +126,7 @@ export function sessionCount(): number {
 export function resetRegistry(): void {
   entries.clear();
   confirmed.clear();
+  flushables.clear();
 }
 
 /** `events.quitRequested`'s shape (a typed tauri-specta event). */

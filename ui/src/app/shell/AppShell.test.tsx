@@ -7,7 +7,8 @@ import axe from "axe-core";
 import { Rocket } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { QuickCreateModal, registerQuickCreateModal, TextField, toast } from "@/components/ui-kit";
+import { openQuickCreate, QuickCreateModal, registerQuickCreateModal, TextField, toast } from "@/components/ui-kit";
+import { useAnnounce } from "@/components/ui-kit/announce";
 import { resetToasts } from "@/components/ui-kit/toast/store";
 import { events } from "@/lib/ipc";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
@@ -123,10 +124,6 @@ describe("AppShell", () => {
     ["/prospects", "Prospects"],
     ["/dossiers", "Dossiers"],
     ["/dossiers/2026-0042", "Dossiers"],
-    ["/personnes", "Personnes"],
-    ["/personnes/abc", "Personnes"],
-    ["/societes", "Sociétés"],
-    ["/societes/abc", "Sociétés"],
     ["/temps", "Temps"],
     ["/facturation", "Facturation"],
     ["/agenda", "Agenda"],
@@ -562,5 +559,28 @@ describe("accessibility (axe)", () => {
   it("has no violation on « Page introuvable »", async () => {
     await renderApp("/x");
     expect(await run()).toEqual([]);
+  });
+});
+
+function Announces() {
+  const announce = useAnnounce();
+  return (
+    <button type="button" onClick={() => announce("Rattachement retiré.")}>
+      Annoncer
+    </button>
+  );
+}
+
+describe("announcements", () => {
+  it("gives the main window a live region, outside the shell, that open modals announce into", async () => {
+    const remove = registerQuickCreateModal({ id: "announces", labelKey: "nav.clients", render: () => <Announces /> });
+    const { user } = await renderApp();
+    act(() => openQuickCreate("announces"));
+    await user.click(screen.getByRole("button", { name: "Annoncer" }));
+    const region = document.querySelector("[data-announcer]") as HTMLElement;
+    expect(region).toHaveAttribute("aria-live", "polite");
+    expect(region.closest("[data-app-shell]")).toBeNull();
+    await waitFor(() => expect(region).toHaveTextContent("Rattachement retiré."));
+    remove();
   });
 });

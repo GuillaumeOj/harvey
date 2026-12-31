@@ -1,5 +1,7 @@
 import { useCallback } from "react";
 import type { FirmProfilePatch_Deserialize as FirmProfilePatch } from "@/bindings";
+import { Switch } from "@/components/ui/switch";
+import { SettingGroup } from "@/components/ui-kit/SettingGroup";
 import { type MessageKey, t } from "@/i18n";
 import { IpcError } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
@@ -7,6 +9,7 @@ import { useMaintenanceContext } from "../context";
 import { FirmProfileForm, GROUP_CARD, GROUP_TITLE } from "../firm/FirmProfileForm";
 import { useFirmProfile, useSaveFirmProfile } from "../firm/useFirmProfile";
 import { showsErrorBlock, useReportMaintenanceRead } from "../loading";
+import { SettingRow } from "../SettingRow";
 
 const SKELETON_GROUPS: readonly [MessageKey, number][] = [
   ["settings.general.group.firm", 2],
@@ -37,7 +40,31 @@ function GeneralSkeleton() {
   );
 }
 
-/** Settings › Général: the firm's identity, autosaved field by field (spec decisions 7–9). */
+/** What the person pages collect (#58): the optional identity fields are off by default. */
+function ContactsGroup() {
+  return (
+    <SettingGroup title={t("settings.general.group.contacts")} spaced={false}>
+      <SettingRow
+        settingKey="contacts.person_identity_fields_enabled"
+        label={t("settings.contacts.identity.label")}
+        help={t("settings.contacts.identity.help")}
+        controlKind="toggle"
+      >
+        {({ id, value, onChange, disabled, describedBy }) => (
+          <Switch
+            id={id}
+            checked={value}
+            onCheckedChange={onChange}
+            disabled={disabled}
+            aria-describedby={describedBy}
+          />
+        )}
+      </SettingRow>
+    </SettingGroup>
+  );
+}
+
+/** Settings › Général: the firm's identity, autosaved field by field (spec decisions 7–9), then the contacts. */
 export function General() {
   const maintenance = useMaintenanceContext();
   // Only a first read failure shows the error block: a failed refetch keeps the form, and what the user typed in it.
@@ -61,11 +88,14 @@ export function General() {
   return (
     <div className="flex flex-col gap-4">
       <p className="corps text-texte-secondaire">{t("settings.general.intro")}</p>
-      {query.data ? (
-        <FirmProfileForm variant="settings" profile={query.data} onSave={onSave} disabled={maintenance.active} />
-      ) : (
-        <GeneralSkeleton />
-      )}
+      <div className="flex flex-col gap-6">
+        {query.data ? (
+          <FirmProfileForm variant="settings" profile={query.data} onSave={onSave} disabled={maintenance.active} />
+        ) : (
+          <GeneralSkeleton />
+        )}
+        <ContactsGroup />
+      </div>
     </div>
   );
 }

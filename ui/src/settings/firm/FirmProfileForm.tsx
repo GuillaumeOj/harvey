@@ -1,4 +1,3 @@
-import { CheckIcon, CircleDashedIcon, InfoIcon, LoaderCircleIcon } from "lucide-react";
 import {
   type ChangeEvent,
   type KeyboardEvent,
@@ -15,16 +14,22 @@ import type {
   FirmProfilePatch_Deserialize as FirmProfilePatch,
 } from "@/bindings";
 import { Input, Textarea } from "@/components/ui/input";
+import { useAnnounce } from "@/components/ui-kit/announce";
 import { Field, useFieldControl } from "@/components/ui-kit/form/Field";
+import { type FieldNote, fieldNotes } from "@/components/ui-kit/form/fieldNotes";
 import { mapAppErrorToForm, validationMessageKey } from "@/components/ui-kit/form/mapAppErrorToForm";
+import { SaveFeedback, type SaveFeedbackState } from "@/components/ui-kit/form/SaveFeedback";
+import { savedAnnouncement } from "@/components/ui-kit/form/savedAnnouncement";
+import {
+  DEBOUNCE_MS,
+  SAVED_FADE_MS,
+  SAVED_VISIBLE_MS,
+  SAVING_VISIBLE_AFTER_MS,
+} from "@/components/ui-kit/form/saveTiming";
 import { blocksTyping, counterText } from "@/components/ui-kit/form/TextField";
 import { type MessageKey, t } from "@/i18n";
-import { ICON_14 } from "@/lib/controlClasses";
 import { appErrorOf, formatAppError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import { useAnnounce } from "../context";
-import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SavedFeedback";
-import { DEBOUNCE_MS } from "../SettingRow";
 import {
   changedPatch,
   display,
@@ -43,8 +48,7 @@ import {
   valuesOf,
 } from "./fields";
 
-/** « Enregistrement… » shows only for a save slower than this (general-ux.md §6.4). */
-export const SAVING_VISIBLE_AFTER_MS = 400;
+export { SAVING_VISIBLE_AFTER_MS };
 
 export type FirmProfileFormVariant = "settings" | "onboarding";
 
@@ -63,9 +67,7 @@ export interface FirmProfileFormProps {
   disabled?: boolean;
 }
 
-/** A note under a field: held after a failed group save or by maintenance, or the conflict notice. */
-type Note = "held" | "maintenance" | "conflict";
-type Feedback = "saving" | "shown" | "fading";
+type Feedback = SaveFeedbackState;
 
 const labelOf = (field: FirmField): string => t(`firm.field.${field}` satisfies MessageKey);
 
@@ -98,67 +100,13 @@ export const GROUP_CARD = "rounded-(--rayon-moyen) border border-surface-bordure
 interface FieldHandlers {
   variant: FirmProfileFormVariant;
   disabled: boolean;
-  notes: Partial<Record<FirmField, Note>>;
+  notes: Partial<Record<FirmField, FieldNote>>;
   feedback: Partial<Record<FirmField, Feedback>>;
   onEdit: (field: FirmField) => void;
   onCommit: (field: FirmField) => void;
   onRevert: (field: FirmField) => boolean;
   /** The field that has focus, or `null` once it loses it. */
   onFocusChange: (field: FirmField | null) => void;
-}
-
-function FeedbackSlot({ state }: { state: Feedback | undefined }) {
-  if (!state) return null;
-  const saving = state === "saving";
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "etiquette inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-texte-secondaire transition-opacity duration-150 motion-reduce:transition-none",
-        state === "fading" && "opacity-0",
-      )}
-    >
-      {saving ? (
-        <LoaderCircleIcon className={cn(ICON_14, "animate-spin motion-reduce:animate-none")} strokeWidth={1.5} />
-      ) : (
-        <CheckIcon className={cn(ICON_14, "text-statut-succes")} strokeWidth={1.5} />
-      )}
-      {t(saving ? "firm.saving" : "settings.saved")}
-    </span>
-  );
-}
-
-function HeldNote({ id, maintenance }: { id: string; maintenance: boolean }) {
-  return (
-    <p id={id} role="status" className="etiquette flex items-start gap-2 text-texte-secondaire">
-      <CircleDashedIcon className={cn(ICON_14, "mt-0.5")} strokeWidth={1.5} aria-hidden="true" />
-      <span>{t(maintenance ? "firm.held.maintenance" : "firm.held")}</span>
-    </p>
-  );
-}
-
-function ConflictNotice({ id, onRetry, disabled }: { id: string; onRetry: () => void; disabled: boolean }) {
-  return (
-    <div id={id} className="flex gap-2 rounded-(--rayon-petit) bg-statut-attention-fond px-2.5 py-2">
-      <InfoIcon className={cn(ICON_14, "mt-0.5 text-statut-attention")} strokeWidth={1.5} aria-hidden="true" />
-      <div className="min-w-0">
-        <p role="alert" className="etiquette text-texte-principal">
-          {t("error.conflict")}
-        </p>
-        <p className="etiquette flex flex-wrap gap-x-6 text-texte-secondaire">
-          <span>{t("firm.conflict.held")}</span>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={onRetry}
-            className="etiquette text-marque-primaire underline disabled:opacity-50"
-          >
-            {t("firm.conflict.retry")}
-          </button>
-        </p>
-      </div>
-    </div>
-  );
 }
 
 /** The input (or, for the name, a 1–3 line auto-growing textarea) of one field. */
@@ -258,18 +206,18 @@ function FirmTextField({ field, handlers }: { field: FirmField; handlers: FieldH
       counter={counter}
       marker={false}
       alertError={handlers.variant === "settings"}
-      labelAside={handlers.variant === "settings" ? <FeedbackSlot state={handlers.feedback[field]} /> : undefined}
+      labelAside={
+        handlers.variant === "settings" ? (
+          <SaveFeedback
+            state={handlers.feedback[field]}
+            savingLabel={t("firm.saving")}
+            savedLabel={t("settings.saved")}
+          />
+        ) : undefined
+      }
       notes={
         note
-          ? {
-              ids: [noteId],
-              content:
-                note === "conflict" ? (
-                  <ConflictNotice id={noteId} disabled={handlers.disabled} onRetry={() => handlers.onCommit(field)} />
-                ) : (
-                  <HeldNote id={noteId} maintenance={note === "maintenance"} />
-                ),
-            }
+          ? fieldNotes(note, noteId, { disabled: handlers.disabled, onRetry: () => handlers.onCommit(field) })
           : undefined
       }
     >
@@ -364,7 +312,7 @@ export function FirmProfileForm({
   const form = useForm<FirmValues>({ defaultValues: valuesOf(profile) });
   const { getValues, setValue, setError, clearErrors } = form;
   const announce = useAnnounce();
-  const [notes, setNotes] = useState<Partial<Record<FirmField, Note>>>({});
+  const [notes, setNotes] = useState<Partial<Record<FirmField, FieldNote>>>({});
   const [feedback, setFeedback] = useState<Partial<Record<FirmField, Feedback>>>({});
   const profileRef = useRef(profile);
   const disabledRef = useRef(disabled);
@@ -375,7 +323,8 @@ export function FirmProfileForm({
   const feedbackTimers = useRef<Partial<Record<FirmField, ReturnType<typeof setTimeout>[]>>>({});
   const slowTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
-  const setNote = (fields: readonly FirmField[], note: Note | null) => setNotes((prev) => withKeys(prev, fields, note));
+  const setNote = (fields: readonly FirmField[], note: FieldNote | null) =>
+    setNotes((prev) => withKeys(prev, fields, note));
 
   const setFeedbackOf = (field: FirmField, state: Feedback | null, timers: ReturnType<typeof setTimeout>[] = []) => {
     for (const timer of feedbackTimers.current[field] ?? []) clearTimeout(timer);
@@ -443,12 +392,7 @@ export function FirmProfileForm({
         setNote([...done, ...consistent], null);
         if (stored.updated_at === before.updated_at || done.length === 0) return;
         for (const f of done) showSaved(f);
-        const labels = done.map(labelOf);
-        announce(
-          labels.length === 1
-            ? t("settings.saved_announce", { label: labels[0] as string })
-            : t("firm.saved_announce_many", { labels: labels.join(", ") }),
-        );
+        announce(savedAnnouncement(done.map(labelOf)));
       },
       (err: unknown) => {
         settle();
@@ -536,7 +480,10 @@ export function FirmProfileForm({
     const values = getValues();
     setNotes(
       Object.fromEntries(
-        FIRM_FIELDS.filter((f) => isDirty(f, values[f], profileRef.current)).map((f) => [f, "maintenance" as Note]),
+        FIRM_FIELDS.filter((f) => isDirty(f, values[f], profileRef.current)).map((f) => [
+          f,
+          "maintenance" as FieldNote,
+        ]),
       ),
     );
     setFeedback({});

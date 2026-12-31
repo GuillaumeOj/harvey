@@ -4,12 +4,12 @@ import type { LoginItemStatus } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { ON_TINT_SECONDARY_BUTTON, SECONDARY_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
+import { InlineError } from "@/components/ui-kit/InlineError";
+import { SavedFeedback } from "@/components/ui-kit/SavedFeedback";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { InlineError } from "../InlineError";
 import { Notice } from "../Notice";
-import { SavedFeedback } from "../SavedFeedback";
-import { ROW_BASE } from "../SettingGroup";
+import { ROW_BASE } from "../rowClasses";
 import type { useLoginItem } from "./useLoginItem";
 
 type Props = Omit<ReturnType<typeof useLoginItem>, "status"> & { status: LoginItemStatus };

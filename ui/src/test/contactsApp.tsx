@@ -1,0 +1,66 @@
+// The whole app on a contact page, over `FakeContacts`.
+import { QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
+import { mockWindows } from "@tauri-apps/api/mocks";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { vi } from "vitest";
+import { createAppRouter } from "@/app/routes";
+import { resetRegistry } from "@/components/editor/autosave/registry";
+import { resetToasts } from "@/components/ui-kit/toast/store";
+import { resetFieldAutosaves } from "@/features/contacts/autosave/fieldAutosave";
+import { registerContactModals } from "@/features/contacts/create/register";
+import { resetGone } from "@/features/contacts/gone";
+import { resetListViewState } from "@/features/contacts/listViewState";
+import { createQueryClient } from "@/lib/query/client";
+import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
+import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
+import { teardownTauriMocks } from "./tauri";
+
+function Invalidation() {
+  useEntityChangedInvalidation();
+  return null;
+}
+
+export async function renderContactsApp(path: string) {
+  const client = createQueryClient();
+  client.setDefaultOptions({ queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } });
+  const router = createAppRouter(client, createMemoryHistory({ initialEntries: [path] }));
+  render(
+    <QueryClientProvider client={client}>
+      <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
+        <Invalidation />
+        <RouterProvider router={router} />
+      </SettingsCommandsProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByRole("heading", { level: 1 });
+  return { client, router, user: userEvent.setup() };
+}
+
+/** jsdom has no layout: a list's grid gets a 600 px viewport and `width()` px. Undone by `vi.restoreAllMocks`. */
+export function stubGridViewport(width: () => number = () => 1200): void {
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute("role") === "grid" ? 600 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute("role") === "grid" ? width() : 0;
+  });
+}
+
+/** Registers the quick-create modals; returns the teardown of the test. */
+export function setUpContactsApp(): () => Promise<void> {
+  window.innerWidth = 1200;
+  mockWindows("main");
+  // Removing the modals closes the one a test left open: the host outlives the render.
+  const unregister = registerContactModals();
+  return async () => {
+    unregister();
+    resetListViewState();
+    resetFieldAutosaves();
+    resetRegistry();
+    resetGone();
+    resetToasts();
+    await teardownTauriMocks();
+  };
+}

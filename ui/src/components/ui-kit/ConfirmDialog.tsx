@@ -28,9 +28,6 @@ export interface ConfirmDialogProps {
   title: string;
   /** What is lost and that it cannot be undone. */
   consequences: ReactNode;
-  confirmLabel: string;
-  /** The typed-confirmation variant: the button stays disabled until this text is typed. */
-  confirmText?: string;
   /** Default « Annuler ». */
   cancelLabel?: string;
   /** `neutral` for a confirmation that destroys nothing (« Abandonner la saisie ? »). Default `destructive`. */
@@ -42,8 +39,12 @@ export interface ConfirmDialogProps {
   alternative?: { label: string; onSelect: () => void };
   /** Moves focus when the dialog closes (there is no Radix trigger to return to). */
   onReturnFocus?: () => void;
+  /** Without it and `onConfirm` there is nothing to confirm (a refusal): the dialog only closes. */
+  confirmLabel?: string;
+  /** The typed-confirmation variant: the button stays disabled until this text is typed. */
+  confirmText?: string;
   /** Busy while pending; a rejection keeps the dialog open with the error under the consequences. */
-  onConfirm: () => void | Promise<void>;
+  onConfirm?: () => void | Promise<void>;
 }
 
 /** The confirmation of a destructive action (`role="alertdialog"`, kit-ux.md §4). Initial focus is « Annuler ». */
@@ -79,7 +80,7 @@ export function ConfirmDialog({
   }, [open]);
 
   const confirm = async () => {
-    if (busy || !matched) return;
+    if (busy || !matched || !onConfirm) return;
     setBusy(true);
     setError(null);
     try {
@@ -150,7 +151,7 @@ export function ConfirmDialog({
             {busy
               ? t("confirm.busy")
               : typedRequired && matched
-                ? t("confirm.typed.ready", { label: confirmLabel })
+                ? t("confirm.typed.ready", { label: confirmLabel ?? "" })
                 : ""}
           </span>
           <AlertDialogDescription asChild>
@@ -207,20 +208,22 @@ export function ConfirmDialog({
               {cancelLabel ?? t("confirm.cancel")}
             </Button>
           </AlertDialogCancel>
-          <Button
-            variant={stacked ? "outline" : "default"}
-            className={cn(
-              stacked ? SECONDARY_BUTTON : tone === "neutral" ? PRIMARY_BUTTON : DESTRUCTIVE_BUTTON,
-              buttonLayout,
-            )}
-            disabled={!matched}
-            aria-busy={busy || undefined}
-            aria-disabled={busy || undefined}
-            onClick={() => void confirm()}
-          >
-            {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-            {confirmLabel}
-          </Button>
+          {confirmLabel !== undefined && onConfirm && (
+            <Button
+              variant={stacked ? "outline" : "default"}
+              className={cn(
+                stacked ? SECONDARY_BUTTON : tone === "neutral" ? PRIMARY_BUTTON : DESTRUCTIVE_BUTTON,
+                buttonLayout,
+              )}
+              disabled={!matched}
+              aria-busy={busy || undefined}
+              aria-disabled={busy || undefined}
+              onClick={() => void confirm()}
+            >
+              {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+              {confirmLabel}
+            </Button>
+          )}
         </div>
       </AlertDialogContent>
     </AlertDialog>

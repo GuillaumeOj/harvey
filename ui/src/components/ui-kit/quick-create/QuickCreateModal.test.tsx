@@ -19,11 +19,13 @@ const schema = z.object({
 type Values = z.infer<typeof schema>;
 
 interface ModalProps {
-  onSubmit?: (values: Values) => Promise<void>;
+  onSubmit?: (values: Values) => Promise<undefined | (() => void)> | Promise<void>;
   onClose?: () => void;
+  submitVerb?: { label: "firm.conflict.retry"; busy: "firm.saving" };
+  submitDisabled?: boolean;
 }
 
-function NewClient({ onSubmit = async () => {}, onClose = () => {} }: ModalProps) {
+function NewClient({ onSubmit = async () => {}, onClose = () => {}, submitVerb, submitDisabled }: ModalProps) {
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { name: "", email: "", note: "" } });
   return (
     <QuickCreateModal
@@ -32,6 +34,8 @@ function NewClient({ onSubmit = async () => {}, onClose = () => {} }: ModalProps
       form={form}
       onSubmit={onSubmit}
       onOpenChange={(open) => !open && onClose()}
+      {...(submitVerb && { submitVerb })}
+      {...(submitDisabled !== undefined && { submitDisabled })}
     >
       <TextField name="name" label="Nom" required />
       <TextField name="email" label="Adresse e-mail" />
@@ -247,5 +251,43 @@ describe("quick-create host", () => {
     expect(screen.getByText("Autre")).toBeInTheDocument();
     act(() => offOther());
     expect(screen.queryByText("Autre")).toBeNull();
+  });
+});
+
+describe("QuickCreateModal: submit verb, disabled submit and focus after", () => {
+  it("names the button and the footer hint after the verb, idle and busy", async () => {
+    let finish = () => {};
+    const onSubmit = () => new Promise<void>((resolve) => (finish = resolve));
+    const { user, dialog } = await openPage({
+      onSubmit,
+      submitVerb: { label: "firm.conflict.retry", busy: "firm.saving" },
+    });
+    expect(within(dialog).getAllByText("Enregistrer ma saisie")).toHaveLength(2);
+    await user.keyboard("Martin{Enter}");
+    expect(await within(dialog).findByRole("button", { name: "Enregistrement…" })).toHaveAttribute("aria-busy", "true");
+    await act(async () => finish());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("does nothing on submit while disabled, the button staying focusable", async () => {
+    const onSubmit = vi.fn(async () => {});
+    const { user, dialog } = await openPage({ onSubmit, submitDisabled: true });
+    const button = within(dialog).getByRole("button", { name: "Créer" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toBeEnabled();
+    await user.keyboard("Martin{Enter}");
+    await user.click(button);
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("lets a successful submit say where focus goes, instead of the opener", async () => {
+    const target = document.createElement("button");
+    document.body.append(target);
+    const { user } = await openPage({ onSubmit: async () => () => target.focus() });
+    await user.keyboard("Martin{Enter}");
+    await waitFor(() => expect(target).toHaveFocus());
+    target.remove();
   });
 });

@@ -6,6 +6,10 @@ import {
   createRouter,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { CompanyPage } from "@/features/contacts/detail/CompanyPage";
+import { PersonPage } from "@/features/contacts/detail/PersonPage";
+import { CompaniesPage } from "@/features/contacts/lists/CompaniesPage";
+import { PersonsPage } from "@/features/contacts/lists/PersonsPage";
 import { DashboardPage } from "@/features/dashboard";
 import type { MessageKey } from "@/i18n";
 import { MAIN_SETTINGS_COMMANDS, settingQuery } from "@/lib/settings";
@@ -15,7 +19,7 @@ import { NotFoundPage, PlaceholderPage } from "./shell/pages";
 
 /**
  * The typed route tree (spec decision 1, api-contract.md Routes): code-based, hash history so a reload keeps the page
- * under `tauri://`. Every route shows « Bientôt disponible » until its feature lands; detail pages show their section.
+ * under `tauri://`. A route shows « Bientôt disponible » until its feature lands; detail pages show their section.
  */
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   // The sidebar's stored state before the first paint, so a collapsed sidebar does not open then close at launch.
@@ -36,11 +40,15 @@ function placeholder<const P extends string>(path: P, titleKey: MessageKey) {
 
 const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: () => rootRoute, path: "/", component: DashboardPage }),
-  ...NAV_ITEMS.filter((item) => item.to !== "/").map((item) => placeholder(item.to, item.labelKey)),
+  createRoute({ getParentRoute: () => rootRoute, path: "/personnes", component: PersonsPage }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/societes", component: CompaniesPage }),
+  ...NAV_ITEMS.filter((item) => !["/", "/personnes", "/societes"].includes(item.to)).map((item) =>
+    placeholder(item.to, item.labelKey),
+  ),
   placeholder("/clients/$id", "nav.clients"),
   placeholder("/dossiers/$id", "nav.dossiers"),
-  placeholder("/personnes/$id", "nav.personnes"),
-  placeholder("/societes/$id", "nav.societes"),
+  createRoute({ getParentRoute: () => rootRoute, path: "/personnes/$id", component: PersonPage }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/societes/$id", component: CompanyPage }),
   placeholder("/validations", "nav.validations"),
 ]);
 

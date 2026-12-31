@@ -16,7 +16,18 @@ const ev = (entity: string, ids: string[] = ["1"]): EntityChanged => ({ entity, 
 
 describe("rootsFor", () => {
   it("adds the derived roots to the entity", () => {
-    expect(rootsFor(ev("person"))).toEqual(["person", ...DEFAULT_DERIVED]);
+    expect(rootsFor(ev("matter"))).toEqual(["matter", ...DEFAULT_DERIVED]);
+  });
+
+  // Spec #58 decision 2.
+  it.each([
+    ["person_company", ["person", "company"]],
+    ["contact_point", ["person", "company"]],
+    ["person", ["company"]],
+    ["company", ["person"]],
+    ["ref_value", ["person", "company"]],
+  ])("invalidates what shows %s", (entity, also) => {
+    expect(rootsFor(ev(entity))).toEqual([entity, ...DEFAULT_DERIVED, ...also]);
   });
   it("returns null for a wildcard", () => {
     expect(rootsFor(ev("*", []))).toBeNull();
@@ -41,7 +52,13 @@ describe("createInvalidator", () => {
     inv.push(ev("matter"));
     expect(spy).not.toHaveBeenCalled();
     vi.advanceTimersByTime(100);
-    expect(spy.mock.calls.map((c) => c[0]?.queryKey?.[0]).sort()).toEqual(["dashboard", "matter", "person", "search"]);
+    expect(spy.mock.calls.map((c) => c[0]?.queryKey?.[0]).sort()).toEqual([
+      "company",
+      "dashboard",
+      "matter",
+      "person",
+      "search",
+    ]);
   });
 
   it("a wildcard invalidates everything, once", () => {
@@ -117,12 +134,12 @@ describe("onEntityChanged and the hook", () => {
     await vi.waitFor(() => expect(spy).toHaveBeenCalledWith());
     spy.mockClear();
     await emit(ev("person"));
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
-    expect(spy.mock.calls.map((c) => c[0]?.queryKey?.[0]).sort()).toEqual(["dashboard", "person", "search"]);
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(4));
+    expect(spy.mock.calls.map((c) => c[0]?.queryKey?.[0]).sort()).toEqual(["company", "dashboard", "person", "search"]);
     view.unmount();
     await emit(ev("matter"));
     await new Promise((r) => setTimeout(r, 150));
-    expect(spy).toHaveBeenCalledTimes(3);
+    expect(spy).toHaveBeenCalledTimes(4);
   });
 });
 

@@ -25,7 +25,13 @@ function SelectTrigger({ className, children, ...props }: React.ComponentProps<t
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
-      className={cn(CONTROL, "justify-between text-left data-[placeholder]:text-muted-foreground", className)}
+      className={cn(
+        CONTROL,
+        "justify-between text-left data-[placeholder]:text-muted-foreground",
+        // The chosen value's span can shrink, so that a long one is cut short.
+        "[&>span]:min-w-0 [&>span]:overflow-hidden",
+        className,
+      )}
       {...props}
     >
       {children}
@@ -71,7 +77,10 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
       {...props}
     >
       <span className="flex min-w-0 flex-1 items-center gap-2">
-        <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+        <SelectPrimitive.ItemText>
+          {/* Radix copies these children into the trigger: the row is theirs, so both lay out alike. */}
+          <span className="flex min-w-0 items-center gap-2">{children}</span>
+        </SelectPrimitive.ItemText>
       </span>
       <SelectPrimitive.ItemIndicator>
         <CheckIcon className={cn(ICON, "text-primary")} aria-hidden="true" />

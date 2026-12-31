@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { usePageFilter } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
 import { type MessageKey, t, tn } from "@/i18n";
+import { formatInteger } from "@/lib/format";
 import { SECONDARY_BUTTON } from "../buttons";
 import { BulkActionBar } from "./BulkActionBar";
 import { FilterChips, FilterPopover } from "./filters";
@@ -53,7 +54,7 @@ function CompactBlock({
 /**
  * The list of every Harvey screen (spec decisions 3, 4, 6, 14; kit-ux.md §1): toolbar (search, filters, archived
  * switch, count) or bulk bar, filter chips, then a virtual `role="grid"`. Client mode sorts, filters and searches
- * itself; server mode reports each change through `onQueryChange`.
+ * itself; server mode reports each change through `onQueryChange` and only sorts, the columns that have a `sortValue`.
  */
 export function DataTable<T>(props: DataTableProps<T>) {
   const {
@@ -74,6 +75,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     searchPlaceholder = "table.search.placeholder",
     itemNoun,
     totalCount,
+    archivedCount,
     errorDetail,
   } = props;
   const model = useDataTableModel(props);
@@ -113,8 +115,17 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const count = !ready
     ? ""
     : filtered && total !== undefined
-      ? t("table.count.filtered", { count: shown, total, noun: nounFor(total) })
-      : t("table.count", { count: shown, noun: nounFor(shown) });
+      ? t("table.count.filtered", { count: formatInteger(shown), total: formatInteger(total), noun: nounFor(total) })
+      : t("table.count", { count: formatInteger(shown), noun: nounFor(shown) });
+  const noneShown = shown === 0 && !filtered && (totalCount ?? 0) === 0;
+  // Only asked when nothing shows. Unknown (server mode, not read yet) is not « none »: the list is then neither empty
+  // nor only archived.
+  const hasArchived = () => {
+    if (!isArchived) return false;
+    if (archivedCount !== undefined) return archivedCount > 0;
+    return mode === "client" ? rows.some(isArchived) : undefined;
+  };
+  const archived = noneShown ? hasArchived() : undefined;
 
   useEffect(() => {
     if (countTick === 0) return;
@@ -182,17 +193,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const isSortable = (column: ColumnDef<T>) =>
     column.sortValue !== undefined || (mode === "server" && column.sortable === true);
 
-  // Server mode with archived rows hidden: an empty page may still have archived records, so the switch stays.
-  const archivedMayHide = mode === "server" && isArchived !== undefined && !query.showArchived;
-  if (
-    ready &&
-    sortReady &&
-    rows.length === 0 &&
-    !searchActive &&
-    !filtersActive &&
-    !archivedMayHide &&
-    empty !== undefined
-  ) {
+  if (ready && sortReady && noneShown && archived === false && empty !== undefined) {
     return <div className="flex min-h-0 flex-1 flex-col">{empty}</div>;
   }
 
@@ -225,7 +226,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
           }}
         />
       );
-    } else if (mode === "client" && isArchived && !query.showArchived && rows.length > 0) {
+    } else if (!query.showArchived && archived) {
       body = (
         <CompactBlock
           title={t("table.empty.archived.title")}
@@ -316,6 +317,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
         rows={visibleRows}
         getRowId={getRowId}
         isArchived={isArchived}
+        feminine={itemNoun?.gender === "feminine"}
         onOpenRow={onOpenRow}
         selectable={selectable}
         selection={selection}

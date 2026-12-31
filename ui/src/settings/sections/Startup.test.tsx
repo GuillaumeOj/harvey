@@ -4,10 +4,11 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginItemStatus } from "@/bindings";
+import { AnnounceContext } from "@/components/ui-kit/announce";
+import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@/components/ui-kit/form/saveTiming";
 import { createQueryClient } from "@/lib/query/client";
 import { deferred } from "@/test/autosave";
-import { AnnounceContext, MaintenanceContext } from "../context";
-import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "../SavedFeedback";
+import { MaintenanceContext } from "../context";
 import { BUSY_VISIBLE_AFTER_MS } from "../startup/useLoginItem";
 import { renderSettings } from "../testing";
 import { SectionBoundary } from "./ReadError";

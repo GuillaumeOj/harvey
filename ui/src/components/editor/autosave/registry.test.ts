@@ -4,7 +4,9 @@ import { deferred, doc, ipcError, modelMarkdown, modelRebase } from "@/test/auto
 import {
   acquireSession,
   attachSession,
+  discardSession,
   flushAll,
+  heldSession,
   installFlushListeners,
   resetRegistry,
   sessionCount,
@@ -271,5 +273,43 @@ describe("installFlushListeners", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(calls).toContainEqual([command, { token: 3 }]);
     clearMocks();
+  });
+});
+
+describe("discardSession", () => {
+  const gone = () => vi.fn(async (): Promise<SaveResult> => Promise.reject(ipcError("not_found")));
+
+  it("forgets the notice of a deleted record", async () => {
+    const session = acquireSession("person:1", doc("A"), "v0", options(gone()));
+    const detach = attachSession(session);
+    session.edit(doc("B"));
+    detach();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heldSession("person:1")?.getSnapshot().notice).toEqual({ kind: "deleted" });
+    discardSession("person:1");
+    expect(sessionCount()).toBe(0);
+    expect(heldSession("person:1")).toBeUndefined();
+  });
+
+  it("stops a save still running, and its retries", async () => {
+    const answer = deferred<SaveResult>();
+    const save = vi.fn((_d: Doc, _e: string) => answer.promise);
+    const session = acquireSession("person:1", doc("A"), "v0", options(save));
+    const detach = attachSession(session);
+    session.edit(doc("B"));
+    detach();
+    discardSession("person:1");
+    answer.reject(ipcError("storage"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(session.getSnapshot().notice).toBeNull();
+    await flushAll();
+  });
+
+  it("leaves the session of a mounted editor alone", () => {
+    attachSession(acquireSession("person:1", doc("A"), "v0", options(okSave())));
+    discardSession("person:1");
+    expect(sessionCount()).toBe(1);
+    discardSession("person:2");
   });
 });

@@ -10,7 +10,7 @@ import { ON_TINT_SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { ON_TINT_ICON_BUTTON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import { useLiveRegion } from "../live-region";
-import { harveyFr } from "../locale/fr";
+import { harveyFr } from "../locale/harvey";
 import type { AutosaveNoticeState } from "./session";
 
 export const REBASED_VISIBLE_MS = 10_000;

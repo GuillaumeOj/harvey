@@ -1,10 +1,7 @@
 import { CheckIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@/components/ui-kit/form/saveTiming";
 import { cn } from "@/lib/utils";
-
-/** « Enregistré » stays this long, then fades (ux §3.2). */
-export const SAVED_VISIBLE_MS = 2000;
-export const SAVED_FADE_MS = 150;
 
 export type Saved = "shown" | "fading" | null;
 

@@ -1,17 +1,19 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useAnnounce } from "@/components/ui-kit/announce";
+import { DEBOUNCE_MS } from "@/components/ui-kit/form/saveTiming";
+import { InlineError } from "@/components/ui-kit/InlineError";
+import { SavedFeedback, useSavedFeedback } from "@/components/ui-kit/SavedFeedback";
 import { catalogs, type MessageKey, t } from "@/i18n";
 import { formatAppError } from "@/lib/errors";
 import type { IpcError } from "@/lib/ipc";
 import { type SettingKey, type SettingUpdate, type SettingValue, useSetting, useUpdateSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
-import { useAnnounce, useMaintenanceContext } from "./context";
-import { InlineError } from "./InlineError";
+import { useMaintenanceContext } from "./context";
 import { showsErrorBlock, useReportMaintenanceRead } from "./loading";
-import { SavedFeedback, useSavedFeedback } from "./SavedFeedback";
-import { ROW_BASE } from "./SettingGroup";
+import { ROW_BASE } from "./rowClasses";
 
 /** A text field saves this long after the last keystroke (spec decision 9). */
-export const DEBOUNCE_MS = 600;
+export { DEBOUNCE_MS };
 
 /** What the control of a row receives. */
 export interface RowControl<V> {

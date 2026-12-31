@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useState } from "react";
@@ -192,5 +192,27 @@ describe("ConfirmDialog", () => {
     expect(await run()).toEqual([]);
     rerender(<Host confirmText="x" />);
     expect(await run()).toEqual([]);
+  });
+});
+
+describe("ConfirmDialog without a confirmation", () => {
+  it("offers only the way out, focused", async () => {
+    const onOpenChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ConfirmDialog
+        open
+        onOpenChange={onOpenChange}
+        title="Suppression impossible"
+        consequences={<p>La fiche est déjà archivée.</p>}
+        cancelLabel="Fermer"
+      />,
+    );
+    const dialog = await screen.findByRole("alertdialog", { name: "Suppression impossible" });
+    expect(within(dialog).getAllByRole("button")).toHaveLength(1);
+    const close = within(dialog).getByRole("button", { name: "Fermer" });
+    expect(close).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

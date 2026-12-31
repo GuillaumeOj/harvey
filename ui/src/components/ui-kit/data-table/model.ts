@@ -21,7 +21,7 @@ export function matchesSearch(haystack: string, search: string): boolean {
   return words.every((word) => folded.includes(word));
 }
 
-const collator = new Intl.Collator("fr");
+export const collator = new Intl.Collator("fr");
 
 /** Ascending compare of two sort values; `null` is handled by the caller (always last). */
 function compareValues(a: string | number, b: string | number): number {
@@ -70,7 +70,7 @@ export function applyQuery<T>(
   isArchived?: (row: T) => boolean,
 ): T[] {
   const searchable = columns.filter((c) => c.searchValue);
-  let result = rows.filter((row) => {
+  const result = rows.filter((row) => {
     if (isArchived && !query.showArchived && isArchived(row)) return false;
     for (const def of filters) {
       const value = query.filters[def.id];
@@ -80,20 +80,26 @@ export function applyQuery<T>(
     return matchesSearch(searchable.map((c) => c.searchValue?.(row) ?? "").join(" "), query.search);
   });
 
-  const column = query.sort ? columns.find((c) => c.id === query.sort?.column) : undefined;
-  if (query.sort && column?.sortValue) {
-    const sign = query.sort.direction === "asc" ? 1 : -1;
-    const value = column.sortValue;
-    // Decorate once, sort stable (Array.prototype.sort is stable); null always last, whatever the direction.
-    result = result
-      .map((row) => ({ row, key: value(row) }))
-      .sort((a, b) => {
-        if (a.key === null || b.key === null) return a.key === b.key ? 0 : a.key === null ? 1 : -1;
-        return sign * compareValues(a.key, b.key);
-      })
-      .map(({ row }) => row);
-  }
-  return result;
+  return sortRows(result, columns, query.sort);
+}
+
+/**
+ * `rows` in the order of `sort` (French collation, `null` last whatever the direction, stable). The same array when
+ * there is nothing to sort by. Also used by a page that sorts rows the server searched and filtered.
+ */
+export function sortRows<T>(rows: T[], columns: readonly ColumnDef<T>[], sort: TableSortState): T[] {
+  const column = sort ? columns.find((c) => c.id === sort.column) : undefined;
+  if (!sort || !column?.sortValue) return rows;
+  const sign = sort.direction === "asc" ? 1 : -1;
+  const value = column.sortValue;
+  // Decorate once, sort stable (Array.prototype.sort is stable).
+  return rows
+    .map((row) => ({ row, key: value(row) }))
+    .sort((a, b) => {
+      if (a.key === null || b.key === null) return a.key === b.key ? 0 : a.key === null ? 1 : -1;
+      return sign * compareValues(a.key, b.key);
+    })
+    .map(({ row }) => row);
 }
 
 /**
