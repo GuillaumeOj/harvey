@@ -57,6 +57,8 @@ export function useCardFocus(
     wanted.current = { id, before };
     render((n) => n + 1);
   };
+  /** The card left while a menu had the focus: a neighbour of where it was before the menu opened takes it. */
+  const focusNeighbourOf = (id: string) => focusCard(id, shown.current);
   /** A move starts: the focus goes with the card. */
   const follow = (id: string) => {
     origins.current.set(id, columns);
@@ -76,6 +78,7 @@ export function useCardFocus(
     /** The one card in the Tab order. */
     tabStop: ready && lastFocused !== null && hasCard(columns, lastFocused) ? lastFocused : first,
     focusCard,
+    focusNeighbourOf,
     follow,
     settle,
     onCardFocus: setLastFocused,

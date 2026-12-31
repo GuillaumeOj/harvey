@@ -227,6 +227,7 @@ describe("Personnes", () => {
     }
     const { user } = await renderContactsApp("/personnes");
     expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de charger la liste");
+    expect(screen.getByRole("alert")).toHaveTextContent("La base de données est momentanément indisponible.");
     expect(bodyRows()).toHaveLength(0);
     broken = false;
     await user.click(screen.getByRole("button", { name: "Réessayer" }));

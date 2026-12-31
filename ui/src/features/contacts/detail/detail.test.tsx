@@ -66,6 +66,7 @@ describe("the frame", () => {
       "Identité",
       "Coordonnées",
       "Sociétés",
+      "Fiche client",
       "Rôles dans les dossiers",
       "Notes",
     ]);
@@ -115,6 +116,25 @@ describe("the frame", () => {
     await changed("person", "p1");
     await waitFor(() => expect(server.of("person_get")).toHaveLength(3));
     await heading("Hélène Aubry");
+  });
+
+  it("moves the focus to the title when « Réessayer » fails again", async () => {
+    server.fail("person_get", { kind: "internal" });
+    const { user } = await renderContactsApp("/personnes/p1", { settled: true });
+    await screen.findByRole("button", { name: "Réessayer" });
+    // A read that takes a while, then fails: the button is gone while it runs.
+    const refuse = server.hold("person_get", { kind: "internal" });
+    await user.click(screen.getByRole("button", { name: "Réessayer" }));
+    await heading("Chargement de la fiche");
+    act(() => refuse());
+    await screen.findByRole("button", { name: "Réessayer" });
+    await waitFor(async () => expect(await heading("Impossible d’afficher cette fiche")).toHaveFocus());
+  });
+
+  it("says that the database is unavailable, not that a save failed, when it cannot be read", async () => {
+    server.fail("person_get", { kind: "storage" });
+    await renderContactsApp("/personnes/p1", { settled: true });
+    expect(await screen.findByRole("alert")).toHaveTextContent("La base de données est momentanément indisponible.");
   });
 
   it("moves the focus from « Réessayer » to the name when the page recovers by itself", async () => {
