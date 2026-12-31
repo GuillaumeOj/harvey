@@ -59,6 +59,23 @@ function pointOf(kind: ContactPointKind, values: Values): ContactPointValues {
   };
 }
 
+const ADDRESS = ["address_line1", "address_line2", "postal_code", "city", "country"] as const;
+
+/**
+ * What « Enregistrer ma saisie » writes over `stored`: what was typed or checked since the form `opened`, and the stored
+ * value of the rest. An address is one: it is all the form's or all the stored one.
+ */
+function mineOver(typed: Values, opened: Values, stored: Values): Values {
+  const touched = (field: (typeof TEXTS)[number]) => typed[field].trim() !== opened[field].trim();
+  const address = ADDRESS.some(touched);
+  const texts = TEXTS.map((field) => {
+    const mine = (ADDRESS as readonly string[]).includes(field) ? address : touched(field);
+    return [field, (mine ? typed : stored)[field]];
+  });
+  const primary = typed.is_primary === opened.is_primary ? stored : typed;
+  return { ...(Object.fromEntries(texts) as Omit<Values, "is_primary">), is_primary: primary.is_primary };
+}
+
 const SUGGESTIONS: Record<ContactPointKind, readonly MessageKey[]> = {
   email: ["contacts.point.suggest.professional", "contacts.point.suggest.personal"],
   phone: ["contacts.point.suggest.mobile", "contacts.point.suggest.office", "contacts.point.suggest.home"],
@@ -239,10 +256,8 @@ export function PointForm({
           fieldNotes("conflict", noticeId, {
             disabled: false,
             onRetry: () => {
-              // An untouched primary flag keeps its stored value: « Ma saisie » is what was typed or checked.
-              if (base && form.getValues("is_primary") === base.is_primary) {
-                form.setValue("is_primary", stored.is_primary);
-              }
+              const mine = mineOver(form.getValues(), valuesOf(base, firstOfKind), valuesOf(stored, false));
+              form.reset(mine, { keepDefaultValues: true });
               // What is stored now is what the form is saved over.
               setBase(stored);
               void save(stored);

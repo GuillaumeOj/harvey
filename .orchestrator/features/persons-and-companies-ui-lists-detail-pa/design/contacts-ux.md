@@ -301,6 +301,11 @@ Then « Annuler » and « Enregistrer ».
 - **Conflict** (the point changed elsewhere, before or during the save): notice in the form (#43 §6.5: `error.conflict`,
   `firm.conflict.held`, button `firm.conflict.retry`); the typed values stay. Point deleted elsewhere: notice
   « Cette coordonnée a été supprimée ailleurs. » + « L’ajouter à nouveau ».
+- **« Ma saisie »** is what was typed or checked since the form opened. `firm.conflict.retry` writes it over the stored
+  point, and every field left untouched keeps its stored value: value, label, « principale ». The address (both lines,
+  postal code, city, country) is one: if any of them was touched, the form's whole address is written, else the stored
+  one is kept, never a mix of two. The same holds for « Siège social », also when another address took its place.
+  « L’ajouter à nouveau » writes the whole form.
 
 ### 5.4 Immediate actions
 

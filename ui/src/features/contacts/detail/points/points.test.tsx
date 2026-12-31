@@ -318,6 +318,63 @@ describe("the form", () => {
     await waitFor(() => expect(points()[1]).toMatchObject({ value: "nouveau@exemple.org", is_primary: true }));
   });
 
+  /** `id` as another window leaves it, once the form is open and typed into. */
+  const changePoint = async (id: string, fields: object) => {
+    server.change("p1", { contact_points: points().map((p) => (p.id === id ? { ...p, ...fields } : p)) });
+    await changed("person", "p1");
+  };
+  const keepMine = async (user: UserEvent) => user.click(await button("Enregistrer ma saisie"));
+
+  it("keeps a label changed elsewhere, which was not touched", async () => {
+    const { user } = await openPerson();
+    await changedForm(user);
+    await changePoint("e2", { label: "Ailleurs" });
+    await keepMine(user);
+    await waitFor(() => expect(points()[1]).toMatchObject({ value: "nouveau@exemple.org", label: "Ailleurs" }));
+  });
+
+  const ADDRESS = contactPoint("a1", {
+    kind: "address",
+    label: "Domicile",
+    value: null,
+    address_line1: "12 rue des Lilas",
+    postal_code: "44000",
+    city: "Nantes",
+    country: "FR",
+  });
+  const elsewhere = { address_line1: "3 quai Neuf", postal_code: "35000", city: "Rennes" };
+  async function openAddress() {
+    server.change("p1", { contact_points: [ADDRESS] });
+    const app = await openPerson();
+    await app.user.click(await button(/^Modifier 12 rue/));
+    return app;
+  }
+
+  it("keeps an address changed elsewhere when only the label was typed", async () => {
+    const { user } = await openAddress();
+    const label = await screen.findByRole("combobox", { name: /Libellé/ });
+    await user.clear(label);
+    await user.type(label, "Bureau{Escape}");
+    await changePoint("a1", elsewhere);
+    await keepMine(user);
+    await waitFor(() => expect(points()[0]).toMatchObject({ ...elsewhere, label: "Bureau" }));
+  });
+
+  it("writes the whole address of the form once one of its lines was typed", async () => {
+    const { user } = await openAddress();
+    await user.type(await input("Adresse"), " bis");
+    await changePoint("a1", { city: "Rennes", label: "Ailleurs" });
+    await keepMine(user);
+    await waitFor(() =>
+      expect(points()[0]).toMatchObject({
+        address_line1: "12 rue des Lilas bis",
+        postal_code: "44000",
+        city: "Nantes",
+        label: "Ailleurs",
+      }),
+    );
+  });
+
   it("does not overwrite when the save itself finds out", async () => {
     const { user } = await openPerson();
     await changedForm(user);
@@ -508,6 +565,23 @@ describe("« Siège social »", () => {
     expect(await screen.findByText("Cet élément a été modifié entre-temps.")).toBeInTheDocument();
     await user.click(await button("Enregistrer ma saisie"));
     await waitFor(() => expect(points("c1")).toMatchObject([{ id: "h2", city: "Nantes Sud" }]));
+  });
+
+  it("writes the whole address of the form over another one that took its place", async () => {
+    server.change("c1", { contact_points: [HEAD] });
+    const { user } = await openCompany();
+    await user.click(await button("Modifier"));
+    await user.type(await input("Ville"), " Sud");
+    server.change("c1", {
+      contact_points: [{ ...HEAD, id: "h2", address_line1: "3 quai Neuf", postal_code: "35000", city: "Rennes" }],
+    });
+    await changed("company", "c1");
+    await user.click(await button("Enregistrer ma saisie"));
+    await waitFor(() =>
+      expect(points("c1")).toMatchObject([
+        { id: "h2", address_line1: "12 rue des Lilas", postal_code: "44000", city: "Nantes Sud" },
+      ]),
+    );
   });
 
   it("takes in an address labelled so, and cancels back to the button that opened", async () => {
