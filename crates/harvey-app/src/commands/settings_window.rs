@@ -7,6 +7,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use super::BuildChannel;
+use super::alias::window_alias;
 use crate::error::AppError;
 use crate::events::MaintenanceState;
 use crate::settings_window::{self, TauriWindows};
@@ -68,14 +69,17 @@ pub async fn settings_about(
     ))
 }
 
-/// Whether a migration or a restore holds the database.
+/// Whether a migration or a restore holds the database, and whether only a restart of Harvey can end it.
 #[tauri::command]
 #[specta::specta]
 pub async fn maintenance_status(startup: State<'_, Startup>) -> Result<MaintenanceState, AppError> {
-    let state = startup.services().await?;
-    let active = state.db().in_maintenance().await?;
-    Ok(MaintenanceState { active })
+    startup.services().await?.db().maintenance_state().await
 }
+
+window_alias!(
+    main,
+    async maintenance_status(startup: State<'_, Startup>) -> Result<MaintenanceState, AppError>
+);
 
 /// `PRAGMA user_version` of the open database.
 async fn schema_version(ctx: &Ctx) -> Result<u32, CoreError> {

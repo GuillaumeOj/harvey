@@ -15,13 +15,13 @@ use backup_common::{APP, Fixture, Logs, Platform, Step, T0, heard};
 use harvey_backup::{CoordinationError, DownloadState, FolderKind};
 use harvey_core::backup::restore::BackupLocator;
 use harvey_core::backup::{
-    BackupAttempt, BackupDownload, BackupFailure, BackupFile, BackupFolderKind, BackupFolderState,
-    BackupKey, BackupOutcome, BackupRunner, BackupStatus, FakeKeyStore, KeyId, KeyStore,
-    KeyStoreError, LiveDbIntegrity,
+    BackupAlert, BackupAttempt, BackupDownload, BackupEvent, BackupFailure, BackupFile,
+    BackupFolderKind, BackupFolderLocation, BackupFolderState, BackupKey, BackupOutcome,
+    BackupRunner, BackupStatus, FakeKeyStore, KeyId, KeyStore, KeyStoreError, LiveDbIntegrity,
 };
 use harvey_core::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BackupFolder};
 use harvey_core::{Actor, Clock, CoreError, Ctx, UtcInstant};
-use harvey_db::LATEST_SCHEMA_VERSION;
+use harvey_db::{LATEST_SCHEMA_VERSION, LocalDir};
 use jiff::SignedDuration;
 use serde_json::{Value, json};
 use sqlx::sqlite::SqliteConnectOptions;
@@ -32,6 +32,9 @@ const SKIPPED: BackupOutcome = BackupOutcome::SkippedNoChange;
 const IN_PROGRESS: CoreError = CoreError::Conflict {
     key: "backup.in_progress",
 };
+
+const ICLOUD: BackupFolderLocation = BackupFolderLocation::ICloud;
+const OTHER: BackupFolderLocation = BackupFolderLocation::Other;
 
 const fn failed(key: BackupFailure) -> BackupOutcome {
     BackupOutcome::Failed { key }
@@ -400,6 +403,52 @@ async fn a_second_backup_is_refused_and_a_scheduled_one_dropped() {
 }
 
 #[tokio::test]
+async fn the_start_of_an_attempt_is_announced_before_its_end() {
+    let app = App::new().await;
+    let local = LocalDir::from_path(app.fx.root.path().join("local")).unwrap();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&events);
+    let platform = Arc::clone(&app.platform) as _;
+    let on_event = move |event| sink.lock().unwrap().push(event);
+    let runner = BackupRunner::new(app.fx.svc.clone(), platform, local, on_event);
+    // No folder: a local copy only, and nothing to announce.
+    runner.back_up_on_quit(&app.ctx).await.unwrap();
+    assert_eq!(*events.lock().unwrap(), []);
+    runner.choose_folder(APP, &app.folder).await.unwrap();
+    runner.back_up_now(&app.ctx).await.unwrap();
+    runner.back_up_on_quit(&app.ctx).await.unwrap();
+    assert_eq!(
+        *events.lock().unwrap(),
+        [
+            BackupEvent::Started,
+            BackupEvent::Finished(OK),
+            BackupEvent::Started,
+            BackupEvent::Finished(SKIPPED),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_lost_key_is_replaced_between_two_attempts() {
+    let app = App::with_folder().await;
+    let held = app.held().await;
+    let refused = app.runner.replace_missing_key(APP).await;
+    assert_eq!(refused, Err(IN_PROGRESS));
+    drop(held.open);
+    held.task.await.unwrap().unwrap();
+
+    let old = app.fx.svc.ensure_key(APP).await.unwrap().id();
+    app.fx.keys.delete(&old).unwrap();
+    assert_eq!(app.now().await, failed(BackupFailure::KeyUnavailable));
+    app.runner.replace_missing_key(APP).await.unwrap();
+    // Nothing changed but the key: a backup all the same.
+    assert_eq!(app.quit().await, OK);
+    let new = app.fx.svc.ensure_key(APP).await.unwrap().id();
+    assert_eq!(app.fx.keys.list().unwrap(), [new]);
+    assert!(app.status().await.recovery_key_saved_at.is_none());
+}
+
+#[tokio::test]
 async fn an_attempt_outlives_its_caller_and_quit_waits_for_it() {
     for changed in [false, true] {
         let app = App::with_folder().await;
@@ -511,6 +560,9 @@ async fn without_a_folder_only_a_local_copy_is_made() {
             "encrypted": true,
             "live_db_integrity": "unknown",
             "recovery_key_saved_at": null,
+            "covered_at": null,
+            "alert": "folder_not_set",
+            "icloud_available": false,
         })
     );
 }
@@ -619,22 +671,42 @@ async fn a_refused_folder_keeps_the_previous_one() {
 }
 
 #[tokio::test]
-async fn the_panel_opens_in_the_current_folder_else_in_icloud_drive() {
+async fn the_panel_opens_where_the_location_says() {
     let app = App::new().await;
-    let panel = || async { app.runner.panel_folder(APP).await.unwrap() };
-    assert_eq!(panel().await, None);
+    let icloud = || async { app.runner.panel_folder(APP, ICLOUD).await.unwrap() };
+    let other = || async { app.runner.panel_folder(APP, OTHER).await.unwrap() };
+    let home = std::env::home_dir();
+    assert_eq!((icloud().await, other().await), (None, home.clone()));
+    assert!(!app.status().await.icloud_available);
     let root = app.fx.folder("iCloud");
     app.platform.fake.set_icloud_drive(&root);
-    assert_eq!(panel().await, Some(root.clone()));
+    assert!(app.status().await.icloud_available);
+    assert_eq!(
+        (icloud().await, other().await),
+        (Some(root.clone()), home.clone())
+    );
     // Asking created nothing.
     assert!(files(&root).is_empty());
     let subfolder = app.fx.folder("iCloud/Harvey Backups");
-    assert_eq!(panel().await, Some(subfolder.clone()));
+    assert_eq!(icloud().await, Some(subfolder.clone()));
 
+    // The current folder, for the location where it is.
+    let current = Some(app.folder.clone());
     app.choose(&app.folder).await.unwrap();
-    assert_eq!(panel().await, Some(app.folder.clone()));
+    for kind in [FolderKind::Local, FolderKind::External] {
+        app.platform.fake.set_folder_kind(kind);
+        assert_eq!(
+            (icloud().await, other().await),
+            (Some(subfolder.clone()), current.clone())
+        );
+    }
+    app.platform.fake.set_folder_kind(FolderKind::ICloudDrive);
+    assert_eq!((icloud().await, other().await), (current, home.clone()));
+
     fs::remove_dir(&app.folder).unwrap();
-    assert_eq!(panel().await, Some(subfolder));
+    assert_eq!(icloud().await, Some(subfolder));
+    app.platform.fake.set_folder_kind(FolderKind::Local);
+    assert_eq!(other().await, home);
 }
 
 #[tokio::test]
@@ -773,7 +845,83 @@ async fn the_status_after_a_backup() {
             "encrypted": true,
             "live_db_integrity": "ok",
             "recovery_key_saved_at": T0,
+            "covered_at": T0,
+            "alert": null,
+            "icloud_available": false,
         })
+    );
+}
+
+/// The alert, from the log and the checks of every minute.
+#[tokio::test]
+async fn the_alert_of_a_backup_that_gets_old() {
+    let app = App::new().await;
+    let alert = || async { app.status().await.alert };
+    let minutes = SignedDuration::from_mins;
+    assert_eq!(alert().await, Some(BackupAlert::FolderNotSet));
+    app.choose(&app.folder).await.unwrap();
+    // Before any attempt.
+    app.fx.clock.advance(minutes(2));
+    assert_eq!(alert().await, None);
+    assert_eq!(app.now().await, OK);
+
+    // Nothing changed: skipped, and covered all the same.
+    let saved = app.status().await.covered_at;
+    assert_eq!(app.tick(hours(47)).await, Some(SKIPPED));
+    let covered = saved.map(|at| plus(at, hours(47)));
+    let status = app.status().await;
+    assert_eq!(
+        (status.last_success_at, status.covered_at),
+        (saved, covered)
+    );
+    app.fx.keys.set_failure(Some(KeyStoreError::Locked));
+    app.change().await;
+    assert_eq!(
+        app.tick(hours(5)).await,
+        Some(failed(BackupFailure::KeyUnavailable))
+    );
+    for _ in 0..6 {
+        app.tick(minutes(1)).await;
+    }
+    // Over 48 h after the last file, and 5 h after the last skip.
+    assert_eq!(alert().await, None);
+
+    // The Mac sleeps until 50 h after the skip, and the attempt that follows fails.
+    app.fx.clock.advance(hours(45));
+    assert_eq!(alert().await, None);
+    assert!(app.tick(minutes(1)).await.is_some());
+    for _ in 0..4 {
+        app.tick(minutes(1)).await;
+        assert_eq!(alert().await, None);
+    }
+    app.tick(minutes(1)).await;
+    let status = app.status().await;
+    // The failures since change nothing to it.
+    assert_eq!(
+        (status.alert, status.covered_at),
+        (Some(BackupAlert::Stale), covered)
+    );
+
+    fs::rename(&app.folder, app.fx.root.path().join("away")).unwrap();
+    assert_eq!(alert().await, Some(BackupAlert::FolderUnreachable));
+}
+
+#[tokio::test]
+async fn a_success_dated_in_the_future_covers_nothing() {
+    let app = App::with_folder().await;
+    app.fx.clock.advance(hours(24));
+    assert_eq!(app.now().await, OK);
+    app.fx.clock.advance(-hours(24));
+    app.change().await;
+    app.fx.keys.set_failure(Some(KeyStoreError::Locked));
+    app.now().await;
+    for _ in 0..6 {
+        app.tick(SignedDuration::from_mins(1)).await;
+    }
+    let status = app.status().await;
+    assert_eq!(
+        (status.alert, status.covered_at),
+        (Some(BackupAlert::Stale), None)
     );
 }
 
@@ -843,10 +991,11 @@ async fn only_the_app_may_call_the_runner() {
             runner.back_up_on_quit(&ctx).await.err(),
             runner.status(&ctx).await.err(),
             runner.list(actor).await.err(),
-            runner.panel_folder(actor).await.err(),
+            runner.panel_folder(actor, OTHER).await.err(),
+            runner.replace_missing_key(actor).await.err(),
             runner.choose_folder(actor, &app.folder).await.err(),
         ];
-        assert_eq!(errors, [Some(denied); 7]);
+        assert_eq!(errors, [Some(denied); 8]);
     }
     assert!(app.log().is_empty());
     assert!(app.files().is_empty());

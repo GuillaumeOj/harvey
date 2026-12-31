@@ -120,6 +120,41 @@ pub struct BackupStatus {
     pub live_db_integrity: LiveDbIntegrity,
     /// When the user confirmed that the recovery key is saved.
     pub recovery_key_saved_at: Option<UtcInstant>,
+    /// When the data was last known to be in a backup: the end of the last attempt that ended `ok` or `skipped_no_change`,
+    /// whatever came after. `alert` counts from it. `None` also when that date is in the future (the clock was set back).
+    pub covered_at: Option<UtcInstant>,
+    /// The most serious problem. It says nothing about a last attempt that failed less than 48 h ago, nor about a
+    /// recovery key that is not saved.
+    pub alert: Option<BackupAlert>,
+    /// iCloud Drive exists on this Mac.
+    pub icloud_available: bool,
+}
+
+/// What is wrong with the backups, the most serious first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum BackupAlert {
+    /// The live database is damaged.
+    IntegrityFailed,
+    /// The user chose no folder yet.
+    FolderNotSet,
+    /// The folder is missing, unmounted or read-only, or it does not answer.
+    FolderUnreachable,
+    /// The data was last known to be in a backup over 48 h ago, or never was and the last attempt failed. Never in
+    /// the 5 minutes after a start of the app or a wake of the Mac.
+    Stale,
+}
+
+/// Where the folder panel opens. The user may go anywhere from there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum BackupFolderLocation {
+    /// In iCloud Drive.
+    // Not what `snake_case` makes of it.
+    #[serde(rename = "icloud")]
+    ICloud,
+    /// Anywhere else: on this Mac or on another disk.
+    Other,
 }
 
 /// Whether the backup folder answers.

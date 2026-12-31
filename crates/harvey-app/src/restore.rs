@@ -13,10 +13,11 @@ use harvey_core::reference::ReferenceService;
 use harvey_core::{Actor, Ctx};
 use harvey_db::DbConfig;
 use tauri::{AppHandle, Manager, Runtime};
+use tauri_specta::Event;
 
 use crate::app_db::AppDb;
 use crate::change_feed::ChangeFeed;
-use crate::events::notify_maintenance;
+use crate::events::{BackupRestored, MaintenanceState, notify_maintenance};
 use crate::export::Exporter;
 use crate::icloud;
 use crate::on_quit::{BUDGET, OnQuitHooks};
@@ -27,8 +28,10 @@ pub struct RestoreShell {
     /// The app's only one: a commit keeps the exports out.
     pub exporter: Arc<Exporter>,
     pub cloud: Arc<dyn CloudDownload>,
-    /// Tells every window that the maintenance started or ended.
-    pub maintenance_changed: Box<dyn Fn(bool) + Send + Sync>,
+    /// Tells every window that the maintenance started, ended, or cannot end.
+    pub maintenance_changed: Box<dyn Fn(MaintenanceState) + Send + Sync>,
+    /// Tells every window that the content was replaced.
+    pub restored: Box<dyn Fn() + Send + Sync>,
 }
 
 impl fmt::Debug for RestoreShell {
@@ -41,11 +44,16 @@ impl RestoreShell {
     /// The shell of `app`, over the [`Exporter`] it manages.
     pub fn new<R: Runtime>(app: &AppHandle<R>) -> Self {
         let exporter = Arc::clone(&app.state::<Arc<Exporter>>());
-        let app = app.clone();
+        let (for_maintenance, for_restored) = (app.clone(), app.clone());
         Self {
             exporter,
             cloud: icloud::platform(),
-            maintenance_changed: Box::new(move |active| notify_maintenance(&app, active)),
+            maintenance_changed: Box::new(move |state| notify_maintenance(&for_maintenance, state)),
+            restored: Box::new(move || {
+                if BackupRestored.emit(&for_restored).is_err() {
+                    tracing::warn!("backup_restored could not be emitted");
+                }
+            }),
         }
     }
 }
@@ -119,9 +127,41 @@ impl RestoreHost for AppHost {
         })
     }
 
-    fn maintenance_changed(&self, active: bool) {
-        (self.shell.maintenance_changed)(active);
+    fn restored(&self) {
+        (self.shell.restored)();
     }
+
+    fn maintenance_changed(&self, active: bool) {
+        (self.shell.maintenance_changed)(MaintenanceState {
+            active,
+            restart_required: false,
+        });
+    }
+
+    fn restart_required(&self) {
+        self.db.require_restart();
+        (self.shell.maintenance_changed)(MaintenanceState {
+            active: true,
+            restart_required: true,
+        });
+    }
+}
+
+/// The settings window, where the restore wizard is, was closed: stops a running prepare and deletes the prepared copy, which
+/// is not encrypted. A commit goes on. Returns at once.
+pub(crate) fn on_settings_closed<R: Runtime>(app: &AppHandle<R>) {
+    let Some(startup) = app.try_state::<Startup>() else {
+        return;
+    };
+    let Some(state) = startup.ready() else {
+        return;
+    };
+    let restore = state.restore().clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = restore.cancel(Actor::app()).await {
+            tracing::warn!(%error, "restore not cancelled");
+        }
+    });
 }
 
 /// The last chance to delete a prepared copy, which is not encrypted, when the process ends without the quit hooks (the

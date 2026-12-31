@@ -494,20 +494,29 @@ editors (2 s at most), then the on-quit hooks run, then the process ends. The en
 
 ### Recovery key commands
 
-`src/commands/backup.rs`, settings window only (#62): `backup_recovery_key_export(display | file)` and
+`src/commands/backup.rs` (#62), in the settings window, and in the main one through [wrappers](#the-ws3-convention) (#66): `backup_recovery_key_export(display | file)` and
 `backup_recovery_key_confirm_saved`, thin adapters over `BackupService`. In `file` mode, `src/save_panel.rs` shows an
 `NSSavePanel` sheet from Rust (behind the `SavePanel` trait, faked in tests), one native panel at a time, then writes
 the file 0600 through a temp file of the chosen folder and a rename. The path never reaches the webview or a log.
+
+`backup_key_replace` (#66, settings window only) makes a new active key when this Mac's is gone from the Keychain. A key that
+can be read is `conflict { backup.key_present }`, and a Keychain that refuses or is locked is an error: only « not found »,
+or an item that is no key, counts as gone. No key is deleted. It takes the runner's attempt slot, so no backup runs
+beside it.
+
+`window_print` (#66, `src/commands/window.rs`, both windows) asks for the print panel through Tauri's
+`WebviewWindow::print`, so no `core:*` permission is needed.
 
 ### Backups to the user's folder
 
 What a backup is, when one is due and what is skipped is `BackupRunner`'s (`harvey-core::backup`, #63); the destination
 folder is `harvey-backup::destination`'s. `harvey-app` only connects them:
 
-- **Commands** (`src/commands/backup_folder.rs`, settings window only): `backup_status`, `backup_now`, `backup_list`,
-  `backup_pick_folder`. An attempt that failed is a result of `backup_now`; an error means that nothing was attempted.
+- **Commands** (`src/commands/backup_folder.rs`, settings window): `backup_status`, `backup_now`, `backup_list`,
+  `backup_pick_folder(location)`. The main window has wrappers for all but `backup_list` (#66). An attempt that failed is a result of `backup_now`; an error means that nothing was attempted.
 - **Folder panel** (`src/folder_panel.rs`): an `NSOpenPanel` sheet behind the `FolderPanel` trait, faked in tests. It
-  opens in the current folder if it answers, else in iCloud Drive. It shares its slot (`src/native_panel.rs`) with the save
+  opens in the current folder if it answers and is on the asked side (`icloud` or `other`), else in iCloud Drive or in the
+  home folder. It shares its slot (`src/native_panel.rs`) with the save
   panel and the restore's open panel: a second one is `conflict { backup.save_panel_open }`. The path goes from the panel
   to the runner, never to the webview or a log.
 - **Loop** (`src/backup_schedule.rs`): 30 s after a successful boot, then every 60 s, it asks `run_due`. Short steps,
@@ -519,7 +528,12 @@ folder is `harvey-backup::destination`'s. `harvey-app` only connects them:
 - **On quit**: the hook waits for the running attempt, then backs up what changed since, within its 8 s. Past them the
   process ends under the write. That leaves a hidden `.Harvey-<uuid>.partial`, which the next backup deletes, or, during
   the final read-back, a complete file that the log does not know: it is never `verified`, so the pruning never deletes it.
-- **Event**: `backup-finished` (`BackupFinished { outcome }`) to every window after every attempt, skipped ones included.
+- **Alert** (`harvey-core::backup::alert`, #66): the most serious problem of `backup_status`, a pure function of the facts.
+  In order: `integrity_failed`, `folder_not_set`, `folder_unreachable`, `stale` (nothing covered the data for more than
+  48 h). `stale` waits 5 minutes after a start or a wake, so that a scheduled backup can run first. A wake is a gap of more
+  than 3 minutes between two checks of the loop.
+- **Events**, to every window: `backup-finished` (`BackupFinished { outcome }`) after every attempt, skipped ones included;
+  `backup-changed` (#66, no payload) when an attempt starts, a folder is chosen, or a key is confirmed, imported or replaced.
 - **Pruning** (`harvey-core::backup::runner::prune`, #64): the last step of an attempt that ended `ok`, once its entry is
   in the log and before the event, so `in_progress` is still true. `harvey-backup::plan_prune` decides,
   `Destination::delete` deletes. A backup whose log entry says `live_db: failed` never takes a sound one's place: each
@@ -573,8 +587,12 @@ thin adapters over `RestoreService`: `backup_restore_pick_file`, `backup_restore
   `export.in_progress`; the destination waiting for a confirmation is forgotten), pauses the change feed, then closes the
   pools of `AppDb`. The next command reopens them: no restart, but never keep a `Ctx`.
 - **Events**: `backup_restore_progress` to the settings window during a prepare. During a commit, to every window:
-  `maintenance_changed { active: true }`, then `{ active: false }`, then the feed's wildcard `entity_changed`, always in
-  this order. A commit that fails under the lock sends the same three.
+  `maintenance_changed { active: true }`, `backup_restored`, `maintenance_changed { active: false }`, then the feed's wildcard
+  `entity_changed`, always in this order. A commit that fails under the lock sends the same without `backup_restored`.
+  When the maintenance cannot be ended, the windows get `maintenance_changed { active: true, restart_required: true }`
+  instead of the last three, whether the content was replaced or not, and `maintenance_status` answers the same until
+  Harvey quits.
+- **The settings window closes** (#66): a running prepare stops and the prepared copy, which is not encrypted, is deleted.
 - An operation of several steps that a commit cuts between two of them gets `maintenance`, like any later one.
 - A commit runs to its end when the window closes, and a quit waits for it within the on-quit budget. Past that, it is a
   crash, which the next start recovers from.

@@ -12,6 +12,7 @@ use harvey_core::{Clock, FakeClock, SystemClock};
 use harvey_db::{DataDir, Generation, LATEST_SCHEMA_VERSION, LocalDir, MIGRATIONS};
 use jiff::SignedDuration;
 use serde_json::{Value, json};
+use sqlx::{ConnectOptions, Connection};
 use tauri::test::{MockRuntime, mock_app};
 use tauri::{App, Listener, Manager};
 use tempfile::TempDir;
@@ -21,11 +22,13 @@ use super::*;
 use crate::backup_schedule::BackupSchedule;
 use crate::commands::backup_folder::{backup_list, backup_now};
 use crate::commands::settings_window::maintenance_status;
-use crate::events::{EntityChanged, MaintenanceChanged, MaintenanceState};
+use crate::events::{
+    BackupNotice, BackupRestored, EntityChanged, MaintenanceChanged, MaintenanceState,
+};
 use crate::export::Exporter;
 use crate::on_quit::{BUDGET, OnQuitHooks};
 use crate::quit::{QuitHold, Step};
-use crate::restore::{RestoreShell, on_exit, register_quit_hook};
+use crate::restore::{RestoreShell, on_exit, on_settings_closed, register_quit_hook};
 use crate::startup::testing::{copies, data_dir, fake_platform, manage_shell};
 use crate::startup::{Platform, boot, take_app_lock};
 use crate::test_logs::CapturedLogs;
@@ -78,6 +81,7 @@ impl Env {
             .events(tauri_specta::collect_events![
                 EntityChanged,
                 MaintenanceChanged,
+                BackupRestored,
                 BackupRestoreProgress
             ])
             .mount_events(&app);
@@ -85,6 +89,7 @@ impl Env {
         for name in [
             EntityChanged::NAME,
             MaintenanceChanged::NAME,
+            BackupRestored::NAME,
             BackupRestoreProgress::NAME,
         ] {
             let sink = Arc::clone(&events);
@@ -112,7 +117,11 @@ impl Env {
             platform,
             PERIOD,
             move |event| event.emit(&handle).unwrap(),
-            move |outcome| sink.lock().unwrap().push(outcome),
+            move |notice| {
+                if let BackupNotice::Finished(outcome) = notice {
+                    sink.lock().unwrap().push(outcome);
+                }
+            },
             shell,
         );
         startup.finish(booted.await);
@@ -270,7 +279,14 @@ fn wildcard() -> (&'static str, Value) {
 }
 
 fn maintenance(active: bool) -> (&'static str, Value) {
-    (MaintenanceChanged::NAME, json!({ "active": active }))
+    (
+        MaintenanceChanged::NAME,
+        json!({ "active": active, "restart_required": false }),
+    )
+}
+
+fn restored() -> (&'static str, Value) {
+    (BackupRestored::NAME, Value::Null)
 }
 
 #[tokio::test]
@@ -282,13 +298,21 @@ async fn a_restore_tells_the_windows_and_the_commands_work_after_it() {
     // No other command came first to reopen the database.
     assert_eq!(
         maintenance_status(env.startup()).await,
-        Ok(MaintenanceState { active: false })
+        Ok(MaintenanceState {
+            active: false,
+            restart_required: false
+        })
     );
     assert!(env.has("Before").await);
     assert!(!env.has("After").await);
     assert_eq!(
-        env.events(3).await,
-        [maintenance(true), maintenance(false), wildcard()]
+        env.events(4).await,
+        [
+            maintenance(true),
+            restored(),
+            maintenance(false),
+            wildcard()
+        ]
     );
     assert_eq!(
         env.state().await.db().managed().generation(),
@@ -844,4 +868,181 @@ async fn no_path_no_name_and_no_key_in_logs_or_errors() {
         assert!(!logs.contains(secret), "{secret} in {logs}");
         assert!(!errors.contains(secret), "{secret} in {errors}");
     }
+}
+
+// ---- What the windows hear of a commit that fails, or that cannot end (#66) ----
+
+impl Env {
+    async fn sql(&self, sql: &'static str) {
+        let database = data_dir(self.tmp.path()).database();
+        let options = sqlx::sqlite::SqliteConnectOptions::new().filename(database);
+        let mut conn = options.connect().await.unwrap();
+        sqlx::raw_sql(sql).execute(&mut conn).await.unwrap();
+        conn.close().await.unwrap();
+    }
+
+    /// The safety copy cannot be written: the commit fails under the lock.
+    fn block_the_safety_copy(&self) {
+        let snapshots = data_dir(self.tmp.path()).snapshots_dir();
+        let _ = std::fs::remove_dir_all(&snapshots);
+        std::fs::write(&snapshots, "").unwrap();
+    }
+
+    /// The settings window, which the prepare command looks for.
+    fn open_settings(&self) -> WebviewWindow<MockRuntime> {
+        let config = tauri::utils::config::WindowConfig {
+            label: SETTINGS_WINDOW.into(),
+            ..Default::default()
+        };
+        crate::guarded_window(self.app.handle(), &config)
+            .unwrap()
+            .build()
+            .unwrap()
+    }
+
+    async fn until_no_plaintext(&self) {
+        let gone = async {
+            while self.has_plaintext() {
+                tokio::time::sleep(PERIOD).await;
+            }
+        };
+        tokio::time::timeout(WAIT, gone).await.unwrap();
+    }
+}
+
+const SAFETY_COPY_FAILED: fn() -> AppError =
+    || AppError::validation("backup", "backup.safety_copy_failed");
+
+#[tokio::test]
+async fn a_failed_commit_says_nothing_of_a_restore() {
+    let env = Env::new().await;
+    let id = env.ready().await;
+    env.block_the_safety_copy();
+    assert_eq!(env.commit(&id).await, Err(SAFETY_COPY_FAILED()));
+    assert_eq!(
+        env.events(3).await,
+        [maintenance(true), maintenance(false), wildcard()]
+    );
+    assert!(env.has("After").await);
+}
+
+#[tokio::test]
+async fn a_maintenance_that_cannot_end_asks_for_a_restart() {
+    for fails in [false, true] {
+        let env = Env::new().await;
+        // In the backup too, so that it is still there after the copy.
+        env.sql(
+            "CREATE TRIGGER stuck BEFORE UPDATE ON maintenance WHEN NEW.state = 'idle' \
+             BEGIN SELECT RAISE(ABORT, 'stuck'); END",
+        )
+        .await;
+        let id = env.ready().await;
+        if fails {
+            env.block_the_safety_copy();
+        }
+        let want = if fails {
+            Err(SAFETY_COPY_FAILED())
+        } else {
+            Ok(())
+        };
+        assert_eq!(env.commit(&id).await, want);
+        let events: Vec<_> = env.events(2).await;
+        let of_the_windows: Vec<_> = events
+            .into_iter()
+            .filter(|(name, _)| *name != EntityChanged::NAME)
+            .collect();
+        let restart = json!({ "active": true, "restart_required": true });
+        assert_eq!(
+            of_the_windows,
+            [maintenance(true), (MaintenanceChanged::NAME, restart)],
+            "{fails}"
+        );
+        for _ in 0..2 {
+            assert_eq!(
+                maintenance_status(env.startup()).await,
+                Ok(MaintenanceState {
+                    active: true,
+                    restart_required: true
+                })
+            );
+        }
+    }
+}
+
+// ---- The settings window closes (decision 21 of #66) ----
+
+#[tokio::test]
+async fn closing_the_settings_window_deletes_the_prepared_copy() {
+    let env = Env::new().await;
+    on_settings_closed(env.app.handle());
+    let id = env.ready().await;
+    assert!(env.has_plaintext());
+    on_settings_closed(env.app.handle());
+    env.until_no_plaintext().await;
+    assert_eq!(
+        env.commit(&id).await,
+        Err(AppError::conflict("backup.restore_expired"))
+    );
+}
+
+#[tokio::test]
+async fn closing_the_settings_window_stops_a_running_prepare() {
+    // A download that does not end.
+    let env = Env::with_cloud(Some(FakeCloudDownload {
+        steps: vec![None],
+        outcome: None,
+    }))
+    .await;
+    let path = env.backup().await;
+    let token = env.pick(&path).await;
+    let close = async {
+        while env.events.lock().unwrap().is_empty() {
+            tokio::time::sleep(PERIOD).await;
+        }
+        on_settings_closed(env.app.handle());
+    };
+    let both = async { tokio::join!(env.prepare_token(&token), close) };
+    let (prepared, ()) = tokio::time::timeout(WAIT, both).await.unwrap();
+    assert_eq!(
+        prepared.unwrap_err(),
+        AppError::conflict("backup.restore_cancelled")
+    );
+    env.until_no_plaintext().await;
+}
+
+#[tokio::test]
+async fn closing_the_settings_window_lets_a_commit_end() {
+    let env = Env::new().await;
+    let id = env.ready().await;
+    let paused = env.state().await.change_feed().pause().await;
+    let close = async {
+        env.commit_started().await;
+        on_settings_closed(env.app.handle());
+        tokio::time::sleep(A_WHILE).await;
+        paused.resume();
+    };
+    let (committed, ()) = tokio::join!(env.commit(&id), close);
+    assert_eq!(committed, Ok(()));
+    assert!(!env.has("After").await);
+}
+
+#[tokio::test]
+async fn a_copy_prepared_for_a_closed_window_is_not_kept() {
+    let env = Env::new().await;
+    let id = env.ready().await;
+    let state = env.state().await;
+    assert_eq!(
+        keep_if_open(env.app.handle(), state).await,
+        Err(AppError::conflict("backup.restore_cancelled"))
+    );
+    assert!(!env.has_plaintext());
+    assert_eq!(
+        env.commit(&id).await,
+        Err(AppError::conflict("backup.restore_expired"))
+    );
+
+    let _window = env.open_settings();
+    env.prepared(&env.backup().await).await;
+    assert_eq!(keep_if_open(env.app.handle(), state).await, Ok(()));
+    assert!(env.has_plaintext());
 }

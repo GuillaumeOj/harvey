@@ -116,6 +116,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::events::BackupNotice;
     use crate::quit::{QuitHold, Step};
     use crate::startup::Platform;
     use crate::startup::testing::{boot_in, data_dir, fake_platform};
@@ -265,7 +266,11 @@ mod tests {
                 folders: Arc::clone(&platform) as _,
                 ..fake_platform()
             };
-            let on_backup = move |outcome| sink.lock().unwrap().push(outcome);
+            let on_backup = move |notice| {
+                if let BackupNotice::Finished(outcome) = notice {
+                    sink.lock().unwrap().push(outcome);
+                }
+            };
             let state = boot_in(root.path(), parts, |_| {}, on_backup)
                 .await
                 .unwrap();
