@@ -61,3 +61,8 @@ export function formatAppError(err: unknown): string {
   if (!error) return t("error.internal");
   return ("key" in error ? keyMessage(error.kind, error.key) : undefined) ?? messageFor(error);
 }
+
+/** `formatAppError` for a failed read: the `storage` message speaks of a save, so a read has its own. */
+export function formatReadError(err: unknown): string {
+  return appErrorOf(err)?.kind === "storage" ? t("read_error.storage") : formatAppError(err);
+}
