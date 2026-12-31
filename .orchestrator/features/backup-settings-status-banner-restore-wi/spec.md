@@ -37,8 +37,8 @@ back tasks do not wait for the design.
 1. **Rust decides what is wrong.** `BackupStatus` gains `alert`, computed in `harvey-core` with the `Clock`, so that both
    windows and the dashboard agree. One value, the most serious first: `integrity_failed`, `folder_not_set`,
    `folder_unreachable`, `stale`, or `null`.
-2. **`stale`**: more than 48 h since the data was last known to be backed up. That is the last success, or the last
-   attempt if it ended as `skipped_no_change`. With no success ever, it is `stale` as soon as an attempt failed.
+2. **`stale`**: more than 48 h since the data was last known to be backed up. That is the last
+   attempt that ended as `ok` or `skipped_no_change`. With no success ever, it is `stale` as soon as an attempt failed.
 3. **No flash on Monday morning.** When the app starts or the Mac wakes with a backup due, that backup gets 5 minutes to
    end before `stale` shows.
 4. **Main-window banner**, at the top of the content area on every page, driven by `alert`. It cannot be dismissed: it
@@ -72,9 +72,11 @@ back tasks do not wait for the design.
     dropped when the flow closes.
 14. **Printing**: `window_print`, a small Rust command that opens the macOS print panel for the calling window. The page
     prints the recovery sheet alone, through print CSS. No `core:webview` permission is added to a capability.
-15. **Lost key** (`backup_key_replace`): offered only when the Keychain answers that the key is missing, never when access
-    was refused. The first choice is to enter the recovery key. Creating a new key needs a confirmation which says that
-    the older backups will still need the old recovery key. The new key then goes through the flow of decision 12.
+15. **Lost key** (`backup_key_replace`): Rust creates a new key only when the active one is missing, never when the
+    Keychain refused access. The screen cannot tell the two apart beforehand, so it offers the action in both cases and
+    then shows why it was refused. The first choice is to enter the recovery key. Creating a new key needs a confirmation
+    which says that the older backups will still need the old recovery key. The new key then goes through the flow of
+    decision 12.
 
 ### Settings › Sauvegarde
 
@@ -99,7 +101,8 @@ back tasks do not wait for the design.
     `main__maintenance_status` when the window opens in the middle.
 24. **After a restore** (`backup_restored`), the main window starts afresh on the restored data: empty query cache, back
     to the dashboard, then the toast. Open editors drop their pending text **without saving it**: otherwise text typed
-    after the backup could be written into the restored database.
+    after the backup could be written into the restored database. So `backup_restored` comes **before** the end of the
+    maintenance, and autosaves wait from its start to its end: they resume, text intact, only if the restore failed.
 
 ### Onboarding step
 
