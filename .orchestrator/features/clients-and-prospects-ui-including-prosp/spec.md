@@ -46,7 +46,8 @@ These go beyond the issue, or settle something it leaves open.
 ### Lists
 
 7. `/clients` lists clients, `/prospects` lists prospects. Columns: **Nom, Personne/Société, Statut, Domaine, Dernière activité**
-   (« — » when null). All sort; Statut follows the order of its list. The default sort is Nom.
+   (« — » when null). All sort; Statut follows the order of its list. The default sort is Nom, which
+   reads « Nom Prénom » for a person (`list_name`), like the Personnes list.
 8. **Filters**: status, practice area, « Afficher les archivés ». The options are the active values, plus the deactivated ones still
    in use. `converted` is not offered on Prospects, since no prospect can have it.
 9. `/prospects?statut={id}` opens the table filtered on that status, whatever the remembered view. The dashboard card uses it.
@@ -68,7 +69,7 @@ These go beyond the issue, or settle something it leaves open.
     | the card's own column | nothing |
     | `open` | `client_update` with the status |
     | `lost` | dialog « Motif » (required, 500 characters at most), then `client_update` with the status and the reason; cancelled: the card goes back |
-    | `converted` | `prospect_convert` with that status; the card leaves; toast « Prospect converti en client » with a link to the page |
+    | `converted` | `prospect_convert` with that status and the version of the card; the card leaves; toast « Prospect converti en client » with a link to the page |
 
 15. **Refusals**: `client.already_converted` → toast « Ce prospect est déjà client », and the board is read again. A billing error
     → the billing dialog, whose button is « Enregistrer et convertir »; cancelled: the card goes back. `conflict.stale` → the
