@@ -42,51 +42,62 @@ const chosenIds = (view: ListViewState, filter: string): string[] => {
 export function useClientListPage(
   stage: ClientStage,
   view: ListViewState,
-  /** The view is about to change (a link with a status): the list shows as loading until it has. */
-  { waiting = false }: { waiting?: boolean } = {},
+  {
+    waiting = false,
+    board = false,
+  }: {
+    /** The view is about to change (a link with a status): the list shows as loading until it has. */
+    waiting?: boolean;
+    /** For the kanban: the status filter and the archived switch are the table's, and do not reach it (§2). */
+    board?: boolean;
+  } = {},
 ) {
   const statusList = useRefList(stage === "prospect" ? "prospect_status" : "client_status");
   const areaList = useRefList("practice_area");
   const statuses = statusList.data ?? NO_VALUES;
-  const statusIds = chosenIds(view, "status");
+  const statusIds = board ? NO_IDS : chosenIds(view, "status");
+  const showArchived = !board && view.showArchived;
   const areaIds = chosenIds(view, "area");
   const searched = view.search.trim() !== "" || statusIds.length > 0 || areaIds.length > 0;
 
   const all = useClientList({ stage, archived: true });
   const found = useClientList(
-    { stage, query: view.search, statusIds, areaIds, archived: view.showArchived },
+    { stage, query: view.search, statusIds, areaIds, archived: showArchived },
     { enabled: searched && !waiting },
   );
   const { rows, inScope, archivedCount, reads } = useSearchedRows({
     all,
     found,
     searched,
-    showArchived: view.showArchived,
+    showArchived,
     waiting,
+    view: board ? "board" : "table",
   });
 
   const columns = useMemo(() => clientColumns(statuses), [statuses]);
-  const filters = useMemo<FilterDef<ClientRow>[]>(
-    () => [
+  const filters = useMemo<FilterDef<ClientRow>[]>(() => {
+    const area: FilterDef<ClientRow> = {
+      id: "area",
+      label: "clients.column.area",
+      kind: "multi_select",
+      options: options(areaList.data, areaIds, stage),
+    };
+    if (board) return [area];
+    return [
       {
         id: "status",
         label: "clients.field.status",
         kind: "multi_select",
         options: options(statusList.data, statusIds, stage),
       },
-      {
-        id: "area",
-        label: "clients.column.area",
-        kind: "multi_select",
-        options: options(areaList.data, areaIds, stage),
-      },
-    ],
-    [statusList.data, areaList.data, statusIds, areaIds, stage],
-  );
+      area,
+    ];
+  }, [statusList.data, areaList.data, statusIds, areaIds, stage, board]);
   const { status, ...read } = listStatus([...reads, statusList, areaList]);
 
   return {
     columns,
+    statuses,
     list: {
       rows: rows ?? NO_ROWS,
       filters,
@@ -94,7 +105,8 @@ export function useClientListPage(
       searchPlaceholder: "clients.search",
       itemNoun: { one: `clients.noun.${stage}.one`, other: `clients.noun.${stage}.other` },
       ...read,
-      status: waiting && status === "ready" ? "loading" : status,
+      // The answer kept for another search is not one to show.
+      status: (waiting || rows === undefined) && status === "ready" ? "loading" : status,
       totalCount: inScope?.length,
       archivedCount,
     },
