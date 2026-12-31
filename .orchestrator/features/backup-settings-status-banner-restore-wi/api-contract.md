@@ -37,7 +37,16 @@ type BackupFolderLocation = "icloud" | "other";
 
 - `icloud`: the panel opens on the current folder if it is in iCloud Drive and answers, else on the suggested one.
 - `other`: on the current folder if it is not in iCloud Drive and answers, else on the home folder.
-- The location only says where the panel opens. The user may go anywhere, and the result and errors are those of #63.
+- The location only says where the panel opens. The user may go anywhere, and the errors are those of #63.
+
+```ts
+type BackupFolderChoice = { kind: "chosen"; moved: boolean } | { kind: "cancelled" };
+```
+
+- `moved`: another backup folder was set before and the new one is a different folder, so the earlier backups stay in
+  the old one. `false` for the first choice and for the same folder again: also the root of iCloud Drive (`Harvey Backups`)
+  chosen twice, and a folder renamed or moved since, when its bookmark finds it. A previous folder that does not answer
+  within 5 s is compared by its stored path.
 
 ## New commands
 

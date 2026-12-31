@@ -36,6 +36,7 @@ describe("BackupChip", () => {
       DAYS_3,
       "Attention Sauvegarde chiffrée · aucune depuis 3 jours",
     ],
+    ["stale, known to the shared status only", {}, DAYS_3, "Attention Sauvegarde chiffrée · aucune depuis 3 jours"],
     [
       "stale, no success ever",
       { alert: "stale", last_success_at: null },
