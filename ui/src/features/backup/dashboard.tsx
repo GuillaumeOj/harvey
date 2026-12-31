@@ -1,6 +1,6 @@
 import { Check, Clock } from "lucide-react";
 import { openSettings } from "@/app/settingsWindow";
-import type { BackupSection_Serialize as BackupSection } from "@/bindings";
+import type { BackupAlert, BackupSection_Serialize as BackupSection } from "@/bindings";
 import { type ChipTone, StatusChip } from "@/features/dashboard/chrome/StatusChips";
 import { Bar } from "@/features/dashboard/chrome/shared";
 import { DASHBOARD_ORDER, registerDashboardCard } from "@/features/dashboard/registry";
@@ -34,11 +34,16 @@ function staleChip(stale: StaleKind): Chip {
 }
 
 /** First match wins (backup-ux.md §7.1). `stale` is `undefined` while its date is not known yet. */
-function chipOf(section: BackupSection, unreachable: boolean, stale: StaleKind | undefined): Chip | null {
+function chipOf(
+  section: BackupSection,
+  live: BackupAlert | null | undefined,
+  stale: StaleKind | undefined,
+): Chip | null {
   if (section.alert === "integrity_failed") return warning("dashboard.backup.integrity");
   if (section.alert === "folder_not_set") return warning("dashboard.backup.no_folder");
-  if (unreachable) return warning("dashboard.backup.unreachable");
-  if (section.alert === "stale") return stale ? staleChip(stale) : null;
+  if (live === "folder_unreachable") return warning("dashboard.backup.unreachable");
+  // The status is read again on a timer, the section is not: the strip may be first to say it.
+  if (section.alert === "stale" || live === "stale") return stale ? staleChip(stale) : null;
   if (section.last_attempt_failed) return warning("dashboard.backup.failed");
   if (!section.recovery_key_saved) return warning("dashboard.backup.key");
   if (section.last_success_at === null) {
@@ -49,7 +54,7 @@ function chipOf(section: BackupSection, unreachable: boolean, stale: StaleKind |
 
 /**
  * The « Sauvegarde » chip: the dashboard section, completed by the shared status query for what the section does not
- * know, the folder that does not answer and the date the strip counts from.
+ * know yet or at all: a folder that does not answer, a backup gone stale and the date the strip counts from.
  */
 export function BackupChip({ section }: { section: BackupSection }) {
   const { data, dataUpdatedAt, isPending } = useBackupStatus();
@@ -58,7 +63,7 @@ export function BackupChip({ section }: { section: BackupSection }) {
     : isPending
       ? undefined
       : staleKind({ covered_at: section.last_success_at, last_success_at: section.last_success_at }, Date.now());
-  const chip = chipOf(section, data?.alert === "folder_unreachable", stale);
+  const chip = chipOf(section, data?.alert, stale);
   if (!chip) return <Bar className="h-6 w-28 rounded-full" />;
   const icon =
     chip.tone === "ok" ? (
