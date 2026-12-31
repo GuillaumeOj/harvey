@@ -33,7 +33,8 @@ export const cardOfRow = (row: ClientRow): MoveCard => ({
 });
 
 export function cardOfClient(record: Client): MoveCard {
-  const status = record.prospect_status ?? record.client_status;
+  // A converted client keeps the prospect status it was converted with: the stage says which one counts.
+  const status = record.stage === "prospect" ? record.prospect_status : record.client_status;
   return {
     id: record.id,
     statusId: status?.id ?? "",

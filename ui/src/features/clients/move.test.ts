@@ -91,7 +91,7 @@ describe("cards", () => {
   });
 
   it("takes the status of the stage a record has", () => {
-    const converted = clientRecord({ stage: "client", prospect_status: null, client_status: tag("active") });
+    const converted = clientRecord({ stage: "client", prospect_status: tag("won"), client_status: tag("active") });
     expect(cardOfClient(converted).statusId).toBe("active");
     expect(cardOfClient({ ...converted, client_status: null })).toMatchObject({ statusId: "", semantic: null });
   });
