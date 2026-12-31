@@ -198,6 +198,14 @@ export function Combobox(props: ComboboxProps) {
     setMoved(null);
     setAnswer(null);
   };
+  /**
+   * Asked for by `↓` or the chevron while no list shows. Free text that matched nothing left it open with nothing to
+   * draw: the whole list shows again, as on any opening.
+   */
+  const reveal = () => {
+    setTyped(false);
+    openList();
+  };
   const choose = (option: ComboboxOption) => {
     if (mode === "free") {
       onValueChange?.(option.value);
@@ -225,7 +233,7 @@ export function Combobox(props: ComboboxProps) {
     if ((event.key === "ArrowDown" || event.key === "ArrowUp") && plain && !event.shiftKey && !locked) {
       event.preventDefault();
       if (shown) move(event.key === "ArrowDown" ? 1 : -1);
-      else openList();
+      else reveal();
     } else if (event.key === "Enter" && plain) {
       if (!shown) setDraft(null);
       else {
@@ -301,8 +309,8 @@ export function Combobox(props: ComboboxProps) {
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               inputRef.current?.focus();
-              if (open) close();
-              else openList();
+              if (shown) close();
+              else reveal();
             }}
           >
             <ChevronDown className={ICON} strokeWidth={1.5} aria-hidden="true" />

@@ -444,6 +444,20 @@ describe("a changed form", () => {
     expect(server.of("person_update")).toHaveLength(0);
   });
 
+  it("stays open, still guarded, when the same kind is added again", async () => {
+    const { user, router } = await openPerson();
+    await addPoint(user, "Courriel");
+    const field = await input("Courriel");
+    await user.type(field, "nouveau@exemple.org");
+    await addPoint(user, "Courriel");
+    await waitFor(() => expect(field).toHaveFocus());
+    noDialog();
+    expect(field).toHaveValue("nouveau@exemple.org");
+    await user.click(within(screen.getByRole("main")).getByRole("link", { name: "Personnes" }));
+    await discardDialog();
+    expect(router.state.location.pathname).toBe("/personnes/p1");
+  });
+
   it("asks before the page is left", async () => {
     const { user, router } = await openPerson();
     const field = await changedForm(user);

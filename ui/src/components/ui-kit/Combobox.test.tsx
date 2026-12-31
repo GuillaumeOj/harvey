@@ -125,6 +125,18 @@ describe("Combobox: free text", () => {
     expect(input()).toHaveValue("etuzz");
   });
 
+  it("shows the whole list again on ↓ or the chevron after a text that matched nothing", async () => {
+    const user = userEvent.setup();
+    render(<Free />);
+    await user.type(input(), "zz");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.keyboard("{ArrowDown}");
+    expect(options()).toEqual(FORMS);
+    await user.type(input(), "zz");
+    await user.click(screen.getByRole("button", { name: "Afficher les propositions" }));
+    expect(options()).toEqual(FORMS);
+  });
+
   it("shows the whole list on a filled field, the value checked and nothing highlighted", async () => {
     const user = userEvent.setup();
     render(<Free initial="SAS" />);

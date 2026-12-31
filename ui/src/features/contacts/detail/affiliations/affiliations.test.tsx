@@ -168,6 +168,22 @@ describe("adding", () => {
     expect(screen.getByText(/sera remplacé/)).toBeInTheDocument();
   });
 
+  it("says nothing of a replacement on the link that is already the primary contact", async () => {
+    server.setAffiliation("a1", { ...manager, is_primary_contact: true });
+    const { user } = await renderContactsApp("/personnes/p1");
+    await user.click(await button(EDIT("Atelier Aubry")));
+    expect(await primaryBox()).toBeChecked();
+    expect(screen.queryByText(/sera remplacé/)).not.toBeInTheDocument();
+  });
+
+  it("tells companies apart by their city", async () => {
+    const head = contactPoint("h1", { kind: "address", label: "Siège social", city: "Nantes" });
+    server.companies.set("c2", company({ id: "c2", name: "SCI des Tilleuls", contact_points: [head] }));
+    const { user } = await renderContactsApp("/personnes/p2");
+    await openAdd(user);
+    await pick(user, "Société", "tilleuls", /SCI des Tilleuls.*Nantes/);
+  });
+
   it("asks for the other side and the role", async () => {
     server.roles = [role("r2", "Associé")];
     const { user } = await renderContactsApp("/personnes/p1");

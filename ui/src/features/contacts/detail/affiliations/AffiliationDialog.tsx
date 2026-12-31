@@ -67,7 +67,7 @@ async function searchCompanies(query: string): Promise<ComboboxSearchResult> {
   const options = rows.map((row) => ({
     value: row.id,
     label: row.name,
-    ...(row.legal_form && { detail: row.legal_form }),
+    ...(row.city && { detail: row.city }),
   }));
   return { options, more: total > rows.length };
 }
@@ -224,10 +224,12 @@ export function AffiliationDialog<E extends ContactEntity>({
     return () => onDone(id);
   };
 
-  // On the person's page the company's contacts are not known: the note shows whenever the box is checked.
+  // A link that is already the primary contact replaces none. On the person's page the company's contacts are not
+  // known: else the note shows whenever the box is checked.
   const replaces =
-    entity === "person" ||
-    record.affiliations.some((entry) => entry.is_primary_contact && entry.id !== affiliation?.id);
+    !base?.is_primary_contact &&
+    (entity === "person" ||
+      record.affiliations.some((entry) => entry.is_primary_contact && entry.id !== affiliation?.id));
 
   return (
     <QuickCreateModal

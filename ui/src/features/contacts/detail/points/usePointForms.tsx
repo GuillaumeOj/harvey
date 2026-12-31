@@ -95,13 +95,19 @@ export function PointFormsProvider({ children }: { children: ReactNode }) {
     };
     return {
       open,
-      show: (form) =>
+      show: (form) => {
+        // The form asked for is the one open (« Ajouter » the same kind again): nothing to give up, the focus goes back.
+        if (form === open) {
+          lastFocus.current?.focus();
+          return;
+        }
         void ask().then((leave) => {
           if (!leave) return;
           changed.current = false;
           cancelFocus();
           setOpen(form);
-        }),
+        });
+      },
       close,
       setChanged: (next) => {
         changed.current = next;
