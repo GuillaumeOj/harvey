@@ -18,7 +18,7 @@
     "@wdio/spec-reporter": "10.2.0",
     "@wdio/types": "10.2.0",
     "expect-webdriverio": "8.1.0",
-    "typescript": "5.9.3",
+    "typescript": "7.1.2",
     "webdriverio": "10.2.0"
   }
 }
