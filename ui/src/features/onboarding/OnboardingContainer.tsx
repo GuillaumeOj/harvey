@@ -154,10 +154,8 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
   const [stepError, setStepError] = useState<unknown>(undefined);
   const [slot, setSlot] = useState<SlotMessage | null>(null);
   const [announcement, setAnnouncement] = useState("");
-  // Of the step's screen, what the pied shows; the functions stay in the ref.
-  const [innerBack, setInnerBack] = useState(false);
-  const [continues, setContinues] = useState(false);
-  const actions = useRef<StepActions | null>(null);
+  /** Of the screen the step shows; the step takes them back as it leaves. */
+  const [actions, setActions] = useState<StepActions | null>(null);
   const busyRef = useRef(false);
   const payload = useRef<OnboardingPayload | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -171,16 +169,13 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
   const primaryLabel = t(
     def.id === "done"
       ? "onboarding.action.start"
-      : mode === "new_steps" && last && !continues
+      : mode === "new_steps" && last && !actions?.continues
         ? "onboarding.action.finish"
         : "onboarding.action.continue",
   );
 
   const goTo = useCallback((next: number) => {
     payload.current = null;
-    actions.current = null;
-    setInnerBack(false);
-    setContinues(false);
     setDirty(false);
     setStepError(undefined);
     setSlot(null);
@@ -213,7 +208,7 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
     setStepError(undefined);
     const timer = setTimeout(() => setSlow(true), SAVING_VISIBLE_AFTER_MS);
     try {
-      if (sent.kind !== "skip" && (await actions.current?.next()) === false) return;
+      if (sent.kind !== "skip" && (await actions?.next()) === false) return;
       await completeStep(def.id, sent);
       if (last) onFinished();
       else goTo(index + 1);
@@ -241,7 +236,7 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
   const skip = () => void send({ kind: "skip" });
   const back = () => {
     if (busyRef.current) return;
-    if (actions.current?.back) actions.current.back();
+    if (actions?.back) actions.back();
     else if (index > 0) goTo(index - 1);
   };
 
@@ -272,12 +267,6 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
 
   const setPayload = useCallback((next: OnboardingPayload | null) => {
     payload.current = next;
-  }, []);
-
-  const setActions = useCallback((next: StepActions | null) => {
-    actions.current = next;
-    setInnerBack(Boolean(next?.back));
-    setContinues(Boolean(next?.continues));
   }, []);
 
   const items: ProgressItem[] = flow.map((d, i) => ({
@@ -318,7 +307,7 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
           {/* biome-ignore lint/a11y/useSemanticElements: a named group of buttons (ux §12), not a form. */}
           <div role="group" aria-label={t("onboarding.actions.label")} className={cn(COLUMN, "@container")}>
             <div className="flex flex-wrap items-center justify-end gap-2 @max-[28rem]:justify-start">
-              {(index > 0 || innerBack) && (
+              {(index > 0 || actions?.back) && (
                 <DirtyHintButton dirty={dirty} busy={busy} onClick={back} className="me-auto @max-[28rem]:me-0">
                   {t("onboarding.action.back")}
                 </DirtyHintButton>

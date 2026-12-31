@@ -11,6 +11,9 @@ export const failureCause = (key: BackupFailure): string => t(`backup.failure.${
 /** What to do about it. Names parts of Réglages › Sauvegarde: only for that screen. */
 export const failureAction = (key: BackupFailure): string => t(`backup.failure.${nameOf(key)}.action`);
 
+/** The cause, then what to do about it. */
+export const failureSentences = (key: BackupFailure): string => `${failureCause(key)} ${failureAction(key)}`;
+
 /** What the caller was doing, for a `storage` failure, which has no key of its own. */
 export type BackupAction = "folder" | "key_file" | "print";
 

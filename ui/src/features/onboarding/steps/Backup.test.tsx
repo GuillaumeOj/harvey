@@ -7,6 +7,7 @@ import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/comma
 import { type BackupStatus, useBackupRefresh } from "@/lib/backup/status";
 import { events } from "@/lib/ipc";
 import { failedAttempt, makeStatus, settle } from "@/test/backup";
+import { changed, FAKE_KEY, fail, finished } from "@/test/settingsBackup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { OnboardingGate } from "../OnboardingGate";
 import { info, makeState, mockOnboarding, renderWithClient } from "../testing";
@@ -19,7 +20,6 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const KEY = "AGE-SECRET-KEY-1\nTEST TEST TEST TEST TEST\nTEST TEST TEST TEST TE";
 const FOLDER_TITLE = "Où enregistrer vos sauvegardes ?";
 const KEY_TITLE = "Votre clé de secours";
 const MISSING = "Choisissez un dossier, ou passez cette étape.";
@@ -35,10 +35,6 @@ const NO_FOLDER: Partial<BackupStatus> = {
   recovery_key_saved_at: null,
 };
 const UNCONFIRMED: Partial<BackupStatus> = { recovery_key_saved_at: null };
-
-const fail = (error: object) => () => {
-  throw error;
-};
 
 const FIRST_RUN = () =>
   makeState([info("welcome", "completed"), info("firm_profile", "completed"), info("backup"), info("done")]);
@@ -62,17 +58,6 @@ async function open(extra: Partial<BackupStatus> = NO_FOLDER, state = FIRST_RUN(
     status: makeStatus(extra),
     calls: [] as { cmd: string; args: unknown }[],
     count: (cmd: string) => app.calls.filter((c) => c.cmd === cmd).length,
-    /** Rust's word that something changed, with the status it then answers. */
-    change: async (next: Partial<BackupStatus>) => {
-      app.status = { ...app.status, ...next };
-      await act(() => events.backupChanged.emit());
-      await settle();
-    },
-    finished: async (outcome: BackupOutcome, next: Partial<BackupStatus> = {}) => {
-      app.status = { ...app.status, in_progress: false, ...next };
-      await act(() => events.backupFinished.emit({ outcome }));
-      await settle();
-    },
   };
   const command = (cmd: string, answer: (args: unknown) => unknown) => {
     backend.other[cmd] = (args) => {
@@ -96,7 +81,7 @@ async function open(extra: Partial<BackupStatus> = NO_FOLDER, state = FIRST_RUN(
     return { kind: "ok" } satisfies BackupOutcome;
   });
   command("main__backup_recovery_key_export", (args) =>
-    (args as { mode: string }).mode === "display" ? { kind: "displayed", text: KEY } : { kind: "saved" },
+    (args as { mode: string }).mode === "display" ? { kind: "displayed", text: FAKE_KEY } : { kind: "saved" },
   );
   command("main__backup_recovery_key_confirm_saved", () => {
     app.status = { ...app.status, recovery_key_saved_at: "2026-12-31T08:00:00Z" };
@@ -232,7 +217,7 @@ describe("the first backup", () => {
     const { app, user, end } = await running();
     app.status = { ...app.status, last_attempt: failedAttempt("backup.disk_full") };
     await end({ kind: "failed", key: "backup.disk_full" });
-    await app.finished({ kind: "failed", key: "backup.disk_full" });
+    await finished(app, { kind: "failed", key: "backup.disk_full" });
     expect(screen.getByText("La première sauvegarde a échoué")).toBeInTheDocument();
     expect(screen.getByText(/plus assez de place.*Libérez de l’espace/)).toBeInTheDocument();
     await toKey(user);
@@ -331,7 +316,7 @@ describe("the recovery key", () => {
     const { backend, command, app, user } = await open(UNCONFIRMED);
     await toKey(user);
     command("main__backup_recovery_key_export", fail({ kind: "conflict", key: "backup.recovery_key_already_saved" }));
-    await app.change({ recovery_key_saved_at: "2026-12-31T08:00:00Z" });
+    await changed(app, { recovery_key_saved_at: "2026-12-31T08:00:00Z" });
     expect(await screen.findByText("Clé de secours confirmée.")).toBeInTheDocument();
     await user.click(button("Continuer"));
     await h1("Tout est en place");
@@ -346,7 +331,7 @@ describe("the recovery key", () => {
     await user.click(button("Continuer"));
     expect(await screen.findByText("Clé de secours confirmée.")).toBeInTheDocument();
     command("main__backup_recovery_key_export", () => ({ kind: "displayed", text: "AGE-SECRET-KEY-1\nNEW" }));
-    await app.change({ recovery_key_saved_at: null });
+    await changed(app, { recovery_key_saved_at: null });
     await waitFor(() => expect(within(keyBlock()).getByText(/NEW/)).toBeInTheDocument());
     expect(checkbox()).not.toBeChecked();
   });
@@ -356,7 +341,7 @@ describe("the recovery key", () => {
     let refused = true;
     command("main__backup_recovery_key_export", () => {
       if (refused) throw { kind: "permission_denied", resource: "backup_key" };
-      return { kind: "displayed", text: KEY };
+      return { kind: "displayed", text: FAKE_KEY };
     });
     await user.click(button("Continuer"));
     const message = "Harvey n’a pas accès à la clé dans le Trousseau de macOS.";

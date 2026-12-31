@@ -70,8 +70,6 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
   const working = useRef(false);
   // While Rust confirms, the key on screen must not change under it.
   const confirming = useRef(false);
-  /** Confirmed by this flow: its own announcement of the change is not another window's. */
-  const confirmedHere = useRef(false);
   const alive = useRef(true);
   const reads = useRef(0);
   /** The read on its way: the key on screen may be an old one. */
@@ -79,12 +77,15 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
 
   /** The key on screen, for the async code: dropped with the phase. */
   const key = useRef<string | null>(null);
+  /** The kind of the phase, for the same code. */
+  const shownKind = useRef<KeyFlowPhase["kind"]>("loading");
 
   /** Another key, or none: what was printed, saved or ticked was about the one before. */
   const show = useCallback((next: KeyFlowPhase) => {
     const text = next.kind === "shown" ? next.text : null;
     if (text !== null && key.current === text) return;
     key.current = text;
+    shownKind.current = next.kind;
     setPhase(next);
     setSaved(false);
     setTickedState(false);
@@ -100,13 +101,13 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
     try {
       const result = await unwrap(latest.current.commands.keyExport("display"));
       if (!current() || result.kind !== "displayed") return;
-      confirmedHere.current = false;
       show({ kind: "shown", text: result.text });
       latest.current.onAvailable?.();
     } catch (error) {
       if (!current()) return;
       if (isAlreadySaved(error)) {
-        if (confirmedHere.current) return;
+        // Said already: by this flow, whose own confirmation announces a change too, or at an earlier one.
+        if (shownKind.current === "confirmed") return;
         show({ kind: "confirmed" });
         latest.current.onAlreadyConfirmed?.();
         return;
@@ -188,7 +189,6 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
       if (!alive.current || key.current !== kept) return false;
       confirming.current = true;
       await unwrap(options.commands.keyConfirmSaved());
-      confirmedHere.current = true;
       if (alive.current) show({ kind: "confirmed" });
       return true;
     } catch (error) {

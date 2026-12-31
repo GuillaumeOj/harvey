@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, useEffect, useRef } from "react";
 import { createRegistry } from "@/app/registry";
 import type { OnboardingStep } from "@/bindings";
 import type { MessageKey } from "@/i18n";
@@ -36,6 +36,22 @@ export interface StepActions {
   back?: () => void;
   /** The primary action does not end the step: it reads « Continuer », also where the flow ends. */
   continues?: boolean;
+}
+
+/** Gives the container the actions of the screen that calls it, and takes them back with the screen. */
+export function useStepActions(setActions: StepProps["setActions"], { next, back, continues }: StepActions): void {
+  // The latest functions, registered once: a registration per render would render the container, then the step again.
+  const latest = useRef({ next, back });
+  latest.current = { next, back };
+  const goesBack = back !== undefined;
+  useEffect(() => {
+    setActions({
+      next: () => latest.current.next(),
+      ...(goesBack && { back: () => latest.current.back?.() }),
+      ...(continues !== undefined && { continues }),
+    });
+    return () => setActions(null);
+  }, [setActions, goesBack, continues]);
 }
 
 /** `next` failed: `message` says why, under « Cette étape n’a pas pu être enregistrée. ». */

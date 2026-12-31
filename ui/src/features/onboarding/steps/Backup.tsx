@@ -1,37 +1,27 @@
-import { CheckIcon, HardDriveIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
-import {
-  createContext,
-  type ReactNode,
-  type RefObject,
-  useContext,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { HardDriveIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
+import { createContext, type ReactNode, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { openSettings } from "@/app/settingsWindow";
 import type { BackupFailure } from "@/bindings";
 import { FolderPicker } from "@/components/backup/FolderPicker";
 import { KeyFlowBody } from "@/components/backup/KeyFlowBody";
-import { ErrorLine, SMALL } from "@/components/backup/lines";
+import { DoneLine, ErrorLine, SMALL } from "@/components/backup/lines";
 import { useKeyFlow } from "@/components/backup/useKeyFlow";
 import { Button } from "@/components/ui/button";
 import { ON_TINT_SECONDARY_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
 import { ATTENTION_BOX } from "@/components/ui-kit/fileVault";
 import { t } from "@/i18n";
 import { useBackupCommands } from "@/lib/backup/commands";
-import { backupErrorMessage, failureAction, failureCause } from "@/lib/backup/messages";
+import { backupErrorMessage, failureCause, failureSentences } from "@/lib/backup/messages";
 import { type BackupStatus, isStuck, lastFailure, useBackupStatus } from "@/lib/backup/status";
 import { type BackupRun, useBackupRun, useLasting } from "@/lib/backup/useBackupRun";
 import { FOCUS_RING, ICON, ICON_SLOT } from "@/lib/controlClasses";
 import { useLostFocus } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import { ReadErrorRow } from "@/settings/backup/ReadErrorRow";
-import { registerOnboardingStep, type StepActions, StepError, type StepProps } from "../registry";
+import { registerOnboardingStep, StepError, type StepProps, useStepActions } from "../registry";
 
 /** The first backup of the folder chosen here: above the steps, so that leaving this one does not lose it. */
-const FirstBackupContext = createContext<(BackupRun & { said: RefObject<boolean> }) | null>(null);
+const FirstBackupContext = createContext<BackupRun | null>(null);
 
 const ignore = () => {};
 
@@ -39,12 +29,10 @@ function FirstBackupProvider({ children }: { children: ReactNode }) {
   const { now } = useBackupCommands();
   // The line of the step speaks for itself; a restore covers the whole flow.
   const run = useBackupRun({ now, announce: ignore, onMaintenance: ignore });
-  /** « En cours » is on screen: the next screen must not wait to say it again. */
-  const said = useRef(false);
-  return <FirstBackupContext value={{ ...run, said }}>{children}</FirstBackupContext>;
+  return <FirstBackupContext value={run}>{children}</FirstBackupContext>;
 }
 
-function useFirstBackup() {
+function useFirstBackup(): BackupRun {
   const run = useContext(FirstBackupContext);
   if (!run) throw new Error("FirstBackupProvider manquant");
   return run;
@@ -57,16 +45,14 @@ const CAUSE_ONLY: ReadonlySet<BackupFailure> = new Set([
   "backup.too_large",
 ]);
 
-/** How the first backup goes, at the end of both screens (backup-ux.md §5.3). It never blocks « Continuer ». */
-function FirstBackupLine({ status }: { status: BackupStatus | undefined }) {
-  const { run, runError, start, said } = useFirstBackup();
+/**
+ * How the first backup goes, at the end of both screens (backup-ux.md §5.3). It never blocks « Continuer ».
+ * `lasting`: it has run long enough to be said; the step knows, so that a change of screen does not wait again.
+ */
+function FirstBackupLine({ status, running, lasting }: FirstBackupState) {
+  const { run, runError, start } = useFirstBackup();
   const root = useRef<HTMLDivElement>(null);
   const lostFocus = useLostFocus(root);
-  // biome-ignore lint/complexity/useOptionalChain: `?.` would make this `boolean | undefined`.
-  const running = run === "running" || (status !== undefined && status.in_progress && !isStuck(status));
-  const lasting = useLasting(running);
-  if (lasting) said.current = true;
-  else if (!running && status) said.current = false;
   // « Réessayer » leaves with its notice.
   useLayoutEffect(() => {
     if (lostFocus()) root.current?.focus();
@@ -75,7 +61,7 @@ function FirstBackupLine({ status }: { status: BackupStatus | undefined }) {
   const line = () => {
     if (!status || status.folder_state === "not_set") return null;
     if (running) {
-      if (!said.current) return null;
+      if (!lasting) return null;
       return (
         <p className="corps flex items-center gap-2 text-foreground">
           <span className={ICON_SLOT}>
@@ -92,8 +78,7 @@ function FirstBackupLine({ status }: { status: BackupStatus | undefined }) {
     // Once it is done, the status that says otherwise is an old one.
     const failure = run === "done" ? null : lastFailure(status);
     const reason =
-      runError ??
-      (failure && [failureCause(failure), CAUSE_ONLY.has(failure) ? "" : failureAction(failure)].join(" ").trim());
+      runError ?? (failure && (CAUSE_ONLY.has(failure) ? failureCause(failure) : failureSentences(failure)));
     if (reason) {
       return (
         <div className={cn(ATTENTION_BOX, "flex gap-3 px-4 py-3")}>
@@ -116,14 +101,7 @@ function FirstBackupLine({ status }: { status: BackupStatus | undefined }) {
       );
     }
     if (run !== "done" && status.last_success_at === null) return null;
-    return (
-      <p className="corps flex items-center gap-2 text-foreground">
-        <span className={ICON_SLOT}>
-          <CheckIcon className={cn(ICON, "text-statut-succes")} strokeWidth={1.5} aria-hidden="true" />
-        </span>
-        {t("onboarding.backup.first.done")}
-      </p>
-    );
+    return <DoneLine>{t("onboarding.backup.first.done")}</DoneLine>;
   };
 
   return (
@@ -134,25 +112,16 @@ function FirstBackupLine({ status }: { status: BackupStatus | undefined }) {
   );
 }
 
-/** Gives the container the current screen's actions, and takes them back with the screen. */
-function useStepActions(setActions: StepProps["setActions"], { next, back, continues }: StepActions) {
-  const latest = useRef({ next, back });
-  latest.current = { next, back };
-  const goesBack = back !== undefined;
-  useEffect(() => {
-    setActions({
-      next: () => latest.current.next(),
-      ...(goesBack && { back: () => latest.current.back?.() }),
-      ...(continues !== undefined && { continues }),
-    });
-    return () => setActions(null);
-  }, [setActions, goesBack, continues]);
+interface FirstBackupState {
+  status: BackupStatus | undefined;
+  running: boolean;
+  lasting: boolean;
 }
 
-type ScreenProps = Pick<StepProps, "Heading" | "setActions" | "announce">;
+type ScreenProps = Pick<StepProps, "Heading" | "setActions" | "announce"> & { firstBackup: ReactNode };
 
 /** Screen 1: where the backups go (backup-ux.md §5.1). */
-function FolderScreen({ Heading, setActions, announce, toKey }: ScreenProps & { toKey: () => void }) {
+function FolderScreen({ Heading, setActions, announce, firstBackup, toKey }: ScreenProps & { toKey: () => void }) {
   const { pickFolder } = useBackupCommands();
   const query = useBackupStatus();
   const { data: status } = query;
@@ -210,7 +179,7 @@ function FolderScreen({ Heading, setActions, announce, toKey }: ScreenProps & { 
           </div>
         )
       )}
-      <FirstBackupLine status={status} />
+      {firstBackup}
       <div className="flex flex-col items-start gap-0.5">
         <button
           type="button"
@@ -229,8 +198,7 @@ function FolderScreen({ Heading, setActions, announce, toKey }: ScreenProps & { 
 }
 
 /** Screen 2: the recovery key (backup-ux.md §5.2). The key lives here, and leaves with the screen. */
-function KeyScreen({ Heading, setActions, announce, toFolder }: ScreenProps & { toFolder: () => void }) {
-  const { data: status } = useBackupStatus();
+function KeyScreen({ Heading, setActions, announce, firstBackup, toFolder }: ScreenProps & { toFolder: () => void }) {
   const failure = useRef<unknown>(undefined);
   const flow = useKeyFlow({
     commands: useBackupCommands(),
@@ -265,7 +233,7 @@ function KeyScreen({ Heading, setActions, announce, toFolder }: ScreenProps & { 
           footnote={<p className={cn(SMALL, "mt-1 text-texte-secondaire")}>{t("onboarding.backup.key.later")}</p>}
         />
       </div>
-      <FirstBackupLine status={status} />
+      {firstBackup}
     </div>
   );
 }
@@ -280,7 +248,13 @@ function BackupStep({ Heading, setActions, announce, focusHeading }: StepProps) 
     focusHeading();
   }, [screen, focusHeading]);
 
-  const props = { Heading, setActions, announce };
+  const { data: status } = useBackupStatus();
+  const { run } = useFirstBackup();
+  const running = run === "running" || Boolean(status?.in_progress && !isStuck(status));
+  const lasting = useLasting(running);
+  const firstBackup = <FirstBackupLine status={status} running={running} lasting={lasting} />;
+
+  const props = { Heading, setActions, announce, firstBackup };
   return screen === "folder" ? (
     <FolderScreen {...props} toKey={() => setScreen("key")} />
   ) : (
