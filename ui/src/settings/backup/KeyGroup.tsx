@@ -12,7 +12,7 @@ import { backupErrorMessage } from "@/lib/backup/messages";
 import { BACKUP_STATUS_KEY, type BackupStatus } from "@/lib/backup/status";
 import { ICON, ICON_SLOT } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
-import { currentFocus, useLostFocus } from "@/lib/focus";
+import { canFocus, currentFocus, useLostFocus } from "@/lib/focus";
 import { asUtcInstant, formatDate } from "@/lib/format";
 import { unwrap } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
@@ -21,7 +21,7 @@ import { SettingGroup } from "../SettingGroup";
 import { useBackup } from "./BackupProvider";
 import { EnterKeyDialog } from "./EnterKeyDialog";
 import { KeyDialog } from "./KeyDialog";
-import { type KeyMark, type KeyState, keyStateOf } from "./status";
+import { type KeyState, keyStateOf } from "./status";
 
 type KeyDialogId = "show" | "enter" | "replace";
 
@@ -50,7 +50,7 @@ export interface KeyActions {
 export function useKeyActions(status: BackupStatus): KeyActions {
   const client = useQueryClient();
   const { keyExport } = useBackupCommands();
-  const { keyMark, setKeyMark, keyRestored } = useBackup();
+  const { keyMark, markKey, keyRestored } = useBackup();
   const announce = useAnnounce();
   const maintenance = useMaintenanceContext();
   const [dialog, setDialog] = useState<KeyActions["dialog"]>(null);
@@ -59,10 +59,9 @@ export function useKeyActions(status: BackupStatus): KeyActions {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
 
-  const mark = (state: KeyMark["state"]) => setKeyMark({ state, attemptAt: status.last_attempt?.at ?? null });
   /** The Keychain refused, then answered. */
   const available = () => {
-    if (keyMark?.state === "unavailable") mark("restored");
+    if (keyMark?.state === "unavailable") markKey("restored");
   };
   const fail = (error: unknown, action?: "key_file") => {
     if (appErrorOf(error)?.kind === "maintenance") maintenance.markActive();
@@ -100,7 +99,7 @@ export function useKeyActions(status: BackupStatus): KeyActions {
           setMessage({ kind: "done", text: t("backup.key.file_done") });
           announce(t("backup.key.file_done"));
         } catch (error) {
-          if (appErrorOf(error)?.kind === "permission_denied") mark("unavailable");
+          if (appErrorOf(error)?.kind === "permission_denied") markKey("unavailable");
           else fail(error, "key_file");
         }
       }),
@@ -114,7 +113,7 @@ export function useKeyActions(status: BackupStatus): KeyActions {
         } catch (error) {
           setDialog(null);
           const app = appErrorOf(error);
-          if (app?.kind === "permission_denied") return mark("refused");
+          if (app?.kind === "permission_denied") return markKey("refused");
           if (app?.kind === "conflict" && app.key === "backup.key_present") keyRestored();
           fail(error);
         }
@@ -138,12 +137,11 @@ export function useKeyActions(status: BackupStatus): KeyActions {
       // The status that offered to show the key is old.
       void client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY });
     },
-    unavailable: () => mark("unavailable"),
+    unavailable: () => markKey("unavailable"),
     available,
     buttonRef,
     returnFocus: () => {
-      const from = opener.current;
-      (from?.isConnected && !from.matches(":disabled") ? from : buttonRef.current)?.focus();
+      (canFocus(opener.current) ? opener.current : buttonRef.current)?.focus();
     },
   };
 }

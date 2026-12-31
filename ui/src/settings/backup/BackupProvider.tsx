@@ -13,7 +13,8 @@ export interface BackupController extends BackupRun {
   /** The status card: a failure scrolls it into view. */
   cardRef: RefObject<HTMLDivElement | null>;
   keyMark: KeyMark | null;
-  setKeyMark: (mark: KeyMark) => void;
+  /** What the key was seen to be, until the next attempt says more. */
+  markKey: (state: KeyMark["state"]) => void;
   /** The key answers again: the section says so, and a backup proves it as soon as the wizard is closed. */
   keyRestored: () => void;
   /** The restore wizard. */
@@ -47,8 +48,9 @@ export function BackupProvider({ children }: { children: ReactNode }) {
   const readStatus = () => client.getQueryData<BackupStatus>(BACKUP_STATUS_KEY);
   /** The key answers again, and no backup has proved it yet (backup-ux.md §4.1). */
   const [toProve, setToProve] = useState(false);
+  const markKey = (state: KeyMark["state"]) => setKeyMark({ state, attemptAt: readStatus()?.last_attempt?.at ?? null });
   const keyRestored = () => {
-    setKeyMark({ state: "restored", attemptAt: readStatus()?.last_attempt?.at ?? null });
+    markKey("restored");
     setToProve(true);
   };
   const restore = useRestore({ onKeyAccepted: keyRestored });
@@ -80,7 +82,7 @@ export function BackupProvider({ children }: { children: ReactNode }) {
         ...backup,
         cardRef,
         keyMark,
-        setKeyMark,
+        markKey,
         keyRestored,
         restore,
         openRestore: (opener, file) => {

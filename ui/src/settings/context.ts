@@ -12,9 +12,6 @@ export interface MaintenanceContextValue {
   markActive: () => void;
 }
 
-export const MaintenanceContext = createContext<MaintenanceContextValue>({
-  active: false,
-  markActive: () => {},
-});
+export const MaintenanceContext = createContext<MaintenanceContextValue>({ active: false, markActive: () => {} });
 
 export const useMaintenanceContext = (): MaintenanceContextValue => useContext(MaintenanceContext);

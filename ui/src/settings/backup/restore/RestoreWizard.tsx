@@ -5,6 +5,7 @@ import { t } from "@/i18n";
 import { type RestoreErrorName, restoreErrorCopy } from "@/lib/backup/messages";
 import { formatWhenDate } from "@/lib/backup/when";
 import { ICON, ICON_SLOT } from "@/lib/controlClasses";
+import { canFocus } from "@/lib/focus";
 import { formatPercentBp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAnnounce } from "../../context";
@@ -90,7 +91,7 @@ function KeyStep({ step, busy, restore }: StepProps<KeyState> & { busy: boolean 
   }, [error?.id]);
 
   const submit = async () => {
-    if (!running && (await restore.submitKey(text))) setText("");
+    if (await restore.submitKey(text)) setText("");
   };
   return (
     <WizardLayout
@@ -330,8 +331,7 @@ export function RestoreWizard({ focusSection }: { focusSection: () => void }) {
       scrimCloses={false}
       className="w-[34rem]"
       onReturnFocus={() => {
-        const usable = (element: HTMLElement | null) => element?.isConnected && !element.matches(":disabled");
-        const target = [finished.current ? null : openerRef.current, restoreRef.current].find(usable);
+        const target = [finished.current ? null : openerRef.current, restoreRef.current].find(canFocus);
         if (target) target.focus();
         else focusSection();
       }}

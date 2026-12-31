@@ -2,13 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { BackupFile } from "@/bindings";
 import { BACKUP_KEY, BACKUP_LIST_KEY } from "@/lib/backup/status";
+import { PROGRESS_DELAY_MS } from "@/lib/backup/useBackupRun";
 import { appErrorOf } from "@/lib/errors";
 import { commands, events, listenDuring, type RestoreProgress_Serialize, unwrap } from "@/lib/ipc";
 import { useMaintenanceContext } from "../../context";
 import { type Chosen, CLOSED, type RestoreEvent, type RestoreState, restoreReducer } from "./machine";
 
-/** A prepare shorter than this shows nothing. */
-export const SHOW_AFTER_MS = 400;
 /** Once shown, the prepare screen and each of its sentences stay at least this long. */
 export const HOLD_MS = 600;
 
@@ -87,7 +86,7 @@ export function useRestore({ onKeyAccepted }: { onKeyAccepted: () => void }): Re
       send({ type: "prepare_shown", id });
       advance();
       since = performance.now();
-    }, SHOW_AFTER_MS);
+    }, PROGRESS_DELAY_MS);
     const held = () => Math.max(0, since + HOLD_MS - performance.now());
     const advance = () => {
       clearTimeout(next);
@@ -106,7 +105,7 @@ export function useRestore({ onKeyAccepted }: { onKeyAccepted: () => void }): Re
     };
 
     let off = ignore;
-    let answer: RestoreEvent | null = null;
+    let answer: RestoreEvent;
     try {
       await before;
       off = await listenDuring(events.backupRestoreProgress, "backup_restore_progress", ({ phase, pct }) => {
@@ -121,14 +120,14 @@ export function useRestore({ onKeyAccepted }: { onKeyAccepted: () => void }): Re
     } catch (reason) {
       const error = errorOf(reason);
       if (error?.kind === "not_found") forget(chosen);
-      if (preparing()) answer = { type: "prepare_failed", id, error };
+      answer = { type: "prepare_failed", id, error };
     } finally {
       off();
       clearTimeout(show);
       clearTimeout(next);
     }
     if (preparing()?.shown) await sleep(held());
-    if (answer) send(answer);
+    send(answer);
   };
 
   const prepare = (chosen: Chosen, afterKey = false) => {

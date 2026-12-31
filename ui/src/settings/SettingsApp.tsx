@@ -143,11 +143,10 @@ function MaintenanceBanner({ phase, restartRequired }: Pick<Maintenance, "phase"
 function leaveField(): boolean {
   const field = document.activeElement;
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return true;
-  // A dialog above the sections (the restore wizard) stays, and its field with it.
-  if (!document.getElementById(PANEL_ID)?.contains(field)) return true;
-  const before = isModalOpen();
+  // The field of a dialog writes nothing on its way out, and the restore wizard stays with its own.
+  if (isModalOpen()) return true;
   flushSync(() => field.blur());
-  return before || !isModalOpen();
+  return !isModalOpen();
 }
 
 /** The settings window: the section list, the section's name as the page heading, and the section itself. */

@@ -4,6 +4,7 @@ import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppError, RestorePreview_Serialize as RestorePreview, RestoreWarning_Serialize } from "@/bindings";
 import type { BackupStatus } from "@/lib/backup/status";
+import { PROGRESS_DELAY_MS } from "@/lib/backup/useBackupRun";
 import { events } from "@/lib/ipc";
 import { deferred } from "@/test/autosave";
 import {
@@ -20,7 +21,7 @@ import { teardownTauriMocks } from "@/test/tauri";
 import { registerRestoreDone } from "./doneSlot";
 import { READ_MS } from "./machine";
 import { SAY_PHASE_MS } from "./RestoreWizard";
-import { HOLD_MS, SHOW_AFTER_MS } from "./useRestore";
+import { HOLD_MS } from "./useRestore";
 
 beforeEach(() => {
   // jsdom has no layout.
@@ -460,7 +461,7 @@ describe("the prepare", () => {
     await user.keyboard("{Escape}");
     await closed();
     await act(async () => answer.reject(CANCELLED));
-    await flush(SHOW_AFTER_MS + 100);
+    await flush(PROGRESS_DELAY_MS + 100);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(backend.count("backup_restore_cancel")).toBe(1);
   });

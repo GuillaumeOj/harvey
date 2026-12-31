@@ -119,7 +119,7 @@ export function ChooseStep({
   const picking = step.picking !== null || busy === "file";
   const inert = step.picking !== null || busy !== null;
   const proceed = () => {
-    if (file && !inert) restore.choose(chosenFile(file));
+    if (file) restore.choose(chosenFile(file));
   };
   const hasList = !noFolder && !error && files?.length !== 0;
 
