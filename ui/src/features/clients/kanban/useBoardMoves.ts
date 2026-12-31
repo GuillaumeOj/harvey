@@ -70,11 +70,11 @@ export function useBoardMoves(options: {
     const outcome = await moveProspect(client, card, target);
     if (outcome.kind === "reason_required") return ask({ kind: "lost", row, status });
     if (outcome.kind === "billing") {
-      // The board is no longer there to ask: what the server said is all there is to tell.
-      if (!mounted.current) return void toastError(outcome.error);
       const ref = clientRef(id);
       const record = await inRecordScope(client, ref, () => reload(client, ref)).catch(toastError);
       if (!record) return settle(id);
+      // The board is no longer there to ask: what the server said is all there is to tell.
+      if (!mounted.current) return void toastError(outcome.error);
       ask({ kind: "billing", row, status, record, convert: { target, error: outcome.error } });
       // The card goes back, under the dialog.
       return unlock(id);
