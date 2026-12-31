@@ -1,9 +1,10 @@
-# Backup settings, key flow and onboarding step: hi-fi frames, part A (#66)
+# Backup screens: hi-fi frames (#66)
 
-Source: the shared `Harvey.figcraft` (Google Drive), pages **Settings · Backup** and **Onboarding**. Light on the left,
-dark on the right. Frame names start with `B` and the number of §12 of [`backup-ux.md`](backup-ux.md) (`B01`, `B02a`…).
+Source: the shared `Harvey.figcraft` (Google Drive), pages **Settings · Backup**, **Onboarding**, **Dashboard** and
+**App shell**. Light on the left, dark on the right. Frame names start with `B` and the number of §12 of [`backup-ux.md`](backup-ux.md) (`B01`, `B02a`…).
 The PNGs here are exports of those frames. Behaviour, copy, focus and VoiceOver are in `backup-ux.md`; this file gives the
-look, and says where the frames depart from that spec. Part B (banner, chip, toasts, wizard, restore screen) comes later.
+look, and says where the frames depart from that spec. Part A (01 to 29) is
+the settings section, the key flow and the onboarding; part B (30 to 55) is the banner, chip, toasts, wizard and restore screen.
 
 ## Files
 
@@ -48,6 +49,37 @@ strip, the English captions name the state: they are not UI.
 There is no 24 (the missing tick is in 15). Frame 25 is drawn taller than its window so that the whole message shows; the
 real window keeps its height and its body scrolls.
 
+### Part B
+
+The main window is 1200 × 800 and the settings window 760 × 540 unless noted.
+
+| File | Shows | UX spec |
+| --- | --- | --- |
+| `backup-30-dashboard-no-folder` | Strip and chip without a folder, over the welcome banner | §6, §7.1 |
+| `backup-31-dashboard-stale` | Strip and chip when stale, over the reminder of the key | §6, §7.1 |
+| `backup-32-strip-alert-strip` | Every variant of the strip, with the read-only folder, in progress and success | §6 |
+| `backup-33a-strip-on-clients`, `backup-33b-strip-on-clients-narrow` | Another page, then 960 × 640 with the text on two lines | §6 |
+| `backup-33c-strip-text-200` | 200 %: the buttons go under the text | §6, §10 |
+| `backup-34-strip-chip` | Every state of the chip, and its focus | §7.1 |
+| `backup-35-strip-toasts` | Backup failed, restore complete, restore failed | §7.2, §8.9 |
+| `backup-37-wizard-choose`, `backup-38-strip-choose-states` | List; loading, panel error, no folder, unreachable, empty | §8.2 |
+| `backup-39-wizard-prepare`, `backup-40-strip-prepare-phases` | Download at 42 %; the other phases, reduced motion | §8.3 |
+| `backup-41-wizard-key`, `backup-42-strip-key-states` | Key of another Mac; key missing, errors, busy | §8.4 |
+| `backup-43-wizard-preview`, `backup-44-wizard-preview-older` | Nothing lost; backup from an older version | §8.5 |
+| `backup-45-wizard-preview-warnings` | 3 invoices and 2 calendar items | §8.5 |
+| `backup-46a-wizard-preview-24-folded`, `backup-46b-wizard-preview-24-unfolded` | 24 invoices; unfolded, with the focus on the sixth | §8.5 |
+| `backup-47a-wizard-confirm`, `backup-47b-wizard-confirm-warnings` | Focus on « Annuler » | §8.6 |
+| `backup-48-wizard-restoring` | The maintenance banner is on behind it | §8.7 |
+| `backup-49a-wizard-done`, `backup-49b-strip-done-restart` | Done; with invoices and the slot of #108; restart needed | §8.7 |
+| `backup-50-wizard-error-newer`, `backup-51-strip-wizard-errors` | The error screens | §8.8 |
+| `backup-52a-wizard-minimum-choose`, `backup-52b-wizard-minimum-preview`, `backup-52c-wizard-minimum-confirm` | 640 × 460 | §10 |
+| `backup-53a-wizard-text-150-choose`, `backup-53b-wizard-text-150-key`, `backup-53c-wizard-text-150-preview` | 150 % | §10 |
+| `backup-53d-wizard-text-200-choose`, `backup-53e-wizard-text-200-key`, `backup-53f-wizard-text-200-preview` | 200 %. `53e` is scrolled to its end | §10 |
+| `backup-54-restore-screen-running`, `backup-55-restore-screen-restart` | Main window, everything covered | §8.9 |
+
+There is no 36. `33c` uses « Dossiers », a placeholder page, because the file has no 200 % frame of Clients. Invoices, names and
+counts are sample data. The restart banner in Réglages has no frame: it is `Settings / Banner` with the texts of §8.9.
+
 ## Departures from the UX spec
 
 1. **Small text is not `legende`.** `legende` is the uppercase, letter-spaced 11 px group title. Progress, help, hints,
@@ -60,12 +92,19 @@ real window keeps its height and its body scrolls.
    « Saisissez votre clé de secours » and « Continuer ». Accepted by `lead`.
 7. **Key flow in larger text**: a hairline shows on the side where the body is cut. At 200 %, « Plus tard » and
    « Confirmer » share the row at equal widths.
+8. **Wizard at 200 %**: the title scrolls with the body, and the way back takes its own line above « Annuler » and the main
+   button. With a fixed title, one line of the list would be left.
+9. **Height of the choose step**: 28rem while it loads or shows the list, so that nothing jumps. Without a list, the dialog
+   takes the height of its message.
+
+To know before building: in the « Backup failed » toast, the action stands beside the message as §7.2 asks, so the longest
+cause takes four short lines (`35`). It holds. Putting the action under the message would give two lines.
 
 No other copy was changed.
 
 ## Masters
 
-On the **Components** page. Eight are new, the rest existed. Layout frames are local to the pages.
+On the **Components** page. Those marked new come from this work. Layout frames are local to the pages.
 In the larger-text sections (`19a`, `19b`) the backup rows are plain frames, not instances: they stack, and an instance
 cannot change its direction.
 
@@ -75,6 +114,11 @@ cannot change its direction.
 | `Settings / Option card` | new | `Kind` iCloud Drive · iCloud unavailable · Other folder |
 | `Settings / Backup row` | new | `State` verified · unverified · evicted · downloading |
 | `Icon / key-round`, `Icon / shield-alert`, `Icon / cloud`, `Icon / cloud-download`, `Icon / folder` | new | none |
+| `Window / Alert strip` | new, part B | `Tone` attention · error · success, `State` rest · in progress |
+| `Control / Progress` | new, part B | `State` indeterminate · reduced motion. `Control / Progress bar` stays the determinate one |
+| `Toast / Action` | new, part B | none |
+| `Window / Wizard` | new, part B | none. A reference for the shell: the frames hold local copies, as an instance cannot hold another body |
+| `Radio`, `Toast / Success`, `Toast / Error`, `Control / Progress bar` | existing, part B | |
 | `Button / Secondary`, `Record / Confirm dialog`, `Menu / Item`, `Checkbox`, `Settings / Inline error`, `Settings / Saved feedback`, `Settings / Banner`, `Onboarding / Progress step` | existing | |
 
 Icons are Lucide 1.82.0 (`lucide-react`), `strokeWidth={1.5}` and `aria-hidden`. In that version `shield-alert` is an alias
@@ -146,6 +190,50 @@ The container, progress and footer of #46 are unchanged. The body uses the same 
 intro. « J’ai déjà des sauvegardes Harvey » is a `TEXT_BUTTON`, with its help under it in `text-[0.75rem]/[1rem]
 text-muted-foreground`. The failure is a `Notice` in the attention tone with an `ON_TINT_SECONDARY_BUTTON` inside.
 
+### Alert strip
+
+| Element | Classes / tokens |
+| --- | --- |
+| Strip | `flex flex-wrap items-start gap-2 border-b border-border px-6 py-2`, between the toolbar and the scroll area |
+| Tone | `bg-statut-attention-fond`, `bg-statut-erreur-fond` or `bg-statut-succes-fond` |
+| Icon | `size-[1rem] shrink-0`, `text-statut-attention`, `-erreur` or `-succes`, centred on the first line |
+| Text | one paragraph, `min-w-[20rem] flex-1 text-foreground`: title `corps-fort`, then body `corps` |
+| Buttons | 28 px high, `px-2`, `gap-2`: `ON_TINT_SECONDARY_BUTTON`, then `GHOST_BUTTON` with `hover:bg-marque-accent-teinte`, as its own hover does not show on a tint. When wrapped, they align with the text |
+| In progress | `loader-circle` `size-[1rem]` and `corps text-foreground`, in the place of the button |
+
+### Chip and toasts
+
+| Element | Classes / tokens |
+| --- | --- |
+| Chip | the #45 chip, unchanged: label `corps-fort`, value `corps`. Neutral takes `clock` `text-muted-foreground` |
+| Toast action | `TEXT_BUTTON`, where « Annuler » stands, without the countdown bar |
+
+### Wizard
+
+| Element | Classes / tokens |
+| --- | --- |
+| Dialog | `w-[34rem] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)]`, `rounded-(--rayon-grand) border border-border bg-card shadow-flottant` |
+| Title | `titre-section`, `px-6 pt-4 pb-2`; on result and error screens an icon `size-[1.25rem]` before it, `gap-2` |
+| Body | `px-6 py-2`, blocks 16 apart, `overflow-y-auto`; a `border-border` hairline on each side where it is cut |
+| Footer | `px-6 py-4 gap-2`: way back at the left (`GHOST_BUTTON`), « Annuler », then the main button |
+| « Choisir un fichier… » | `SECONDARY_BUTTON` at the left; the main button when there is no list |
+| Backup list | radio group in a `SettingGroup` card; row `px-4 py-(--reglages-ligne-padding-y) gap-3`; texts and icons of the backup row |
+| Panel error | in the footer, 12 above the buttons: `circle-alert`, `corps text-destructive` |
+| Date or file name, percentage | `corps text-muted-foreground`, `tabular-nums` |
+| Progress bar | 6 px high, track `bg-border`, fill `bg-primary`. Unknown: a 35 % segment that travels; reduced motion: still, half filled |
+| Key field | as in « Recovery key » above |
+| Warnings | `Notice`, attention; title `corps-fort`, body `corps` |
+| Lost items | columns 5.75rem, 5rem, rest, `gap-3`: number `font-mono`, or kind `corps-fort`; date `corps tabular-nums`; name `corps truncate` |
+| « Afficher les 24 factures » | `TEXT_BUTTON` in the notice |
+| Confirm | main button `DESTRUCTIVE_BUTTON`; each warning is `triangle-alert` `text-statut-attention` and `corps` |
+| Result icons | `circle-check` `text-statut-succes`, `triangle-alert` `text-statut-attention`, `circle-alert` `text-statut-erreur` |
+| Slot of #108 | the dashed box is not UI: nothing shows when it is empty |
+
+### Restore screen
+
+The opening screen of #40: `bg-background`, a column of 30rem centred in the window, spinner or `triangle-alert` 20 px, `h1`
+`titre-page`, text `corps text-muted-foreground`, then `PRIMARY_BUTTON` « Quitter » when a restart is needed.
+
 ### Larger text
 
 - Buttons take `WRAPPING_BUTTON`. In the narrow column they fill the row and go under the text.
@@ -191,6 +279,13 @@ Computed from `brand/tokens.json`, rounded down. Text needs 4.5:1, a control bor
 | Button border on the attention tint | `--surface-bordure-controle` | `--statut-attention-fond` | 3.25:1 ✓ | 3.82:1 ✓ | 3:1 |
 | Focus ring in a card | `--marque-accent` | `--surface-surface` | 5.88:1 ✓ | 7.70:1 ✓ | 3:1 |
 | Focus ring in onboarding | `--marque-accent` | `--surface-fond` | 5.26:1 ✓ | 8.39:1 ✓ | 3:1 |
+| Strip, success text | `--texte-principal` | `--statut-succes-fond` | 14.15:1 ✓ | 12.01:1 ✓ | 4.5:1 |
+| « Afficher les 24 factures » on the attention tint | `--marque-primaire` | `--statut-attention-fond` | 8.53:1 ✓ | 6.64:1 ✓ | 4.5:1 |
+| Strip, success icon | `--statut-succes` | `--statut-succes-fond` | 4.71:1 ✓ | 7.00:1 ✓ | 3:1 |
+| Button border on the error tint | `--surface-bordure-controle` | `--statut-erreur-fond` | 3.15:1 ✓ | 3.88:1 ✓ | 3:1 |
+| Focus ring on the attention tint | `--marque-accent` | `--statut-attention-fond` | 4.92:1 ✓ | 6.92:1 ✓ | 3:1 |
+| Attention icon on the restore screen | `--statut-attention` | `--surface-fond` | 4.98:1 ✓ | 8.94:1 ✓ | 3:1 |
+| Progress fill on its track | `--marque-primaire` | `--surface-bordure` | 6.72:1 ✓ | 5.89:1 ✓ | 3:1 |
 
 Disabled controls (50 %) are exempt. Card and row borders are decorative. No state relies on colour alone: each has its icon
 and its words.
