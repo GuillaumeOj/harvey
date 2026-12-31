@@ -20,22 +20,14 @@ const T0: UtcInstant = UtcInstant::from_millisecond_unchecked(1_780_000_000_000)
 /// A repository whose sections return canned results and ignore the connection.
 struct Fake {
     welcome: Result<Option<Welcome>, CoreError>,
-    prospects: Result<Option<ProspectsByStatus>, CoreError>,
+    prospects: Result<ProspectsByStatus, CoreError>,
 }
 
 /// `welcome` as given, no prospect.
 fn fake_welcome(welcome: Result<Option<Welcome>, CoreError>) -> Fake {
     Fake {
         welcome,
-        prospects: Ok(Some(ProspectsByStatus::default())),
-    }
-}
-
-/// `prospects` as given, no welcome.
-fn fake_prospects(prospects: Result<Option<ProspectsByStatus>, CoreError>) -> Fake {
-    Fake {
-        welcome: Ok(None),
-        prospects,
+        prospects: Ok(ProspectsByStatus::default()),
     }
 }
 
@@ -52,7 +44,7 @@ impl DashboardRepo for Fake {
         &'c self,
         _conn: &'c mut SqliteConnection,
         _query: DashboardQuery,
-    ) -> impl Future<Output = Result<Option<ProspectsByStatus>, CoreError>> + Send + 'c {
+    ) -> impl Future<Output = Result<ProspectsByStatus, CoreError>> + Send + 'c {
         std::future::ready(self.prospects.clone())
     }
 }
@@ -189,18 +181,6 @@ fn a_count() -> ProspectsByStatus {
 }
 
 #[tokio::test]
-async fn prospects_by_status_is_passed_on_even_when_empty() {
-    let env = env().await;
-    for section in [a_count(), ProspectsByStatus::default()] {
-        let repo = fake_prospects(Ok(Some(section.clone())));
-        let svc = DashboardService::with_repo(env.ctx.clone(), repo);
-        let dashboard = svc.get(day("2026-06-01")).await.unwrap();
-        assert_eq!(dashboard.cards.prospects_by_status, Some(section));
-        assert!(dashboard.failed.is_empty());
-    }
-}
-
-#[tokio::test]
 async fn a_failing_section_leaves_the_other_one() {
     let env = env().await;
     let get = async |repo: Fake| {
@@ -220,7 +200,7 @@ async fn a_failing_section_leaves_the_other_one() {
     let count = a_count();
     let dashboard = get(Fake {
         welcome: Err(CoreError::Internal),
-        prospects: Ok(Some(count.clone())),
+        prospects: Ok(count.clone()),
     })
     .await
     .unwrap();
@@ -232,7 +212,11 @@ async fn a_failing_section_leaves_the_other_one() {
         CoreError::Maintenance,
         CoreError::SchemaMismatch,
     ] {
-        assert_eq!(get(fake_prospects(Err(error))).await, Err(error));
+        let repo = Fake {
+            welcome: Ok(None),
+            prospects: Err(error),
+        };
+        assert_eq!(get(repo).await, Err(error));
     }
 }
 

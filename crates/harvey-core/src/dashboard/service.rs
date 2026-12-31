@@ -57,7 +57,7 @@ impl<R: DashboardRepo> DashboardService<R> {
                     )?;
                     let prospects_by_status = run_section(
                         DashboardSection::ProspectsByStatus,
-                        repo.prospects_by_status(conn, query).await,
+                        repo.prospects_by_status(conn, query).await.map(Some),
                         &mut failed,
                     )?;
                     Ok(Dashboard {
