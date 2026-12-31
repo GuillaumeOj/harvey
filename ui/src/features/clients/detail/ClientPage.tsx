@@ -2,11 +2,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { LoaderCircle, MailIcon, PhoneIcon, UserCheckIcon } from "lucide-react";
-import { type ReactElement, type Ref, useId, useRef, useState } from "react";
+import { type ReactElement, type Ref, useEffect, useId, useRef, useState } from "react";
 import { focusMainHeading } from "@/app/shell/focusHeading";
 import type { ContactPointKind } from "@/bindings";
 import { Button } from "@/components/ui/button";
-import { EmptyState, ExternalLink, StatusBadge, TabList, TabPanel, toast } from "@/components/ui-kit";
+import { EmptyState, ExternalLink, StatusBadge, TabList, TabPanel, toast, toastError } from "@/components/ui-kit";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
 import { Hidden, Tip } from "@/components/ui-kit/Tip";
 import { t } from "@/i18n";
@@ -188,6 +188,13 @@ function useConversion(record: Client | undefined) {
   const [converting, setConverting] = useState(false);
   /** What the conversion was refused with, for the billing dialog. */
   const [refusal, setRefusal] = useState<{ error: unknown } | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const convert = async () => {
     if (busy.current || !record) return;
@@ -197,9 +204,12 @@ function useConversion(record: Client | undefined) {
     const outcome = await moveProspect(client, cardOfClient(await settledClient(client, record)), TARGET);
     busy.current = false;
     setConverting(false);
-    if (outcome.kind === "billing") setRefusal({ error: outcome.error });
-    else if (outcome.kind === "changed") toast.error(t("error.conflict"));
-    else told(outcome);
+    if (outcome.kind === "billing") {
+      // The page is no longer there to ask: what the server said is all there is to tell.
+      if (mounted.current) setRefusal({ error: outcome.error });
+      else toastError(outcome.error);
+    } else if (outcome.kind === "changed") toast.error(t("error.conflict"));
+    else told(outcome, mounted.current);
   };
 
   return {
@@ -244,11 +254,14 @@ function ConvertButton({ ref, busy, onClick }: { ref: Ref<HTMLButtonElement>; bu
   );
 }
 
-/** The user is on the record's page: the toast has no link to it. The button goes: the name takes the focus. */
-function told(outcome: MoveOutcome): void {
+/**
+ * The user is on the record's page: the toast has no link to it. The button goes: the name takes the focus, unless the
+ * page was left meanwhile (`onPage`).
+ */
+function told(outcome: MoveOutcome, onPage: boolean): void {
   toastRefused(outcome);
   if (outcome.kind === "converted") toastConverted();
-  if (outcome.kind === "converted" || outcome.kind === "already_converted") focusMainHeading();
+  if (onPage && (outcome.kind === "converted" || outcome.kind === "already_converted")) focusMainHeading();
 }
 
 function ComingSoon() {
