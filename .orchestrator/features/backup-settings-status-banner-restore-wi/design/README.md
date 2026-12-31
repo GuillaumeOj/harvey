@@ -60,6 +60,8 @@ real window keeps its height and its body scrolls.
    « Saisissez votre clé de secours » and « Continuer ». `lead` to confirm.
 7. **Key flow in larger text**: a hairline shows on the side where the body is cut. At 200 %, « Plus tard » and
    « Confirmer » share the row at equal widths.
+8. **Status footer in larger text**: once stacked, « Sauvegarder maintenant » comes before « Restaurer… », where §10 puts the
+   primary button last. `Tab` follows that order too (§2.5): stack them in the DOM, not with `flex-col-reverse` or `order`.
 
 No other copy was changed.
 
