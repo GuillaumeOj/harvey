@@ -1,6 +1,7 @@
 import { useParams } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { MessageKey } from "@/i18n";
+import { ClientRecordSection } from "../../clients/ClientRecordSection";
 import { headOfficeOf } from "../contactPoints";
 import type { Company } from "../keys";
 import { useCompany } from "../queries";
@@ -17,6 +18,7 @@ const SKELETON = [
   ["contacts.head_office", 2],
   ["contacts.group.points", 3],
   ["contacts.group.persons", 2],
+  ["clients.record.title", 1],
   ["contacts.group.notes", 3],
 ] as const satisfies readonly (readonly [MessageKey, number])[];
 
@@ -41,6 +43,7 @@ function CompanyDetail({ id }: { id: string }) {
               <HeadOffice company={company} />
               <ContactPoints recordRef={{ entity: "company", id }} points={company.contact_points} />
               <AffiliationSection entity="company" record={company} />
+              <ClientRecordSection contact={{ kind: "company", id, name: nameOf(company) }} record={company.client} />
               <Notes entity="company" record={company} name={nameOf(company)} />
             </>
           ) : (
