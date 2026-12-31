@@ -663,6 +663,19 @@ describe("several moves at once", () => {
     await waitFor(() => expect(getToasts()).toMatchObject([{ kind: "error" }]));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("still says why when the board is left while the refused record is read", async () => {
+    const { user } = await open();
+    app.clients.fail("prospect_convert", BILLING_REFUSAL);
+    const release = app.clients.hold("client_get");
+    await byMenu(user, "ana", "won");
+    await waitFor(() => expect(app.clients.of("client_get")).toHaveLength(1));
+    await user.click(screen.getByRole("radio", { name: "Tableau" }));
+    await screen.findByRole("grid");
+    release();
+    await waitFor(() => expect(getToasts()).toMatchObject([{ kind: "error" }]));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });
 
 it("does not draw again a card the move does not touch", async () => {
