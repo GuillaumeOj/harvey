@@ -10,6 +10,7 @@ import {
   getToasts,
   pauseToasts,
   resumeToasts,
+  runAction,
   runUndo,
   subscribe,
   type ToastItem,
@@ -24,9 +25,12 @@ const ICONS = {
   undo: { Icon: CircleCheck, className: "text-statut-succes" },
 } satisfies Record<ToastKind, { Icon: typeof Info; className: string }>;
 
-/** What a screen reader hears when a toast appears: the message, and how to undo it for an undo toast. */
+/** What a screen reader hears when a toast appears: the message, and how to reach its « Annuler » or its action. */
 function announcement(item: ToastItem): string {
   const message = item.message.replace(/\n/g, ". ");
+  if (item.action) {
+    return t("toast.action.announce", { message, action: item.action.label, chord: chordOf("toasts") });
+  }
   return item.kind === "undo" ? t("toast.undo.announce", { message, chord: chordOf("toasts") }) : message;
 }
 
@@ -75,6 +79,20 @@ function ToastView({
       <div className="min-w-0 flex-1">
         <p className="corps text-foreground">{message}</p>
         {detail.length > 0 && <p className="corps text-muted-foreground">{detail.join(" ")}</p>}
+        {item.action && (
+          <button
+            type="button"
+            data-toast-action=""
+            onClick={() => {
+              onRemove();
+              runAction(item.id);
+            }}
+            // The negative margin lines the label up with the message, over the button's own padding.
+            className={cn(TEXT_BUTTON, "mt-2 -ml-1 h-auto min-h-5 text-left")}
+          >
+            {item.action.label}
+          </button>
+        )}
       </div>
       {isUndo && <Seconds id={item.id} />}
       {isUndo && (
@@ -277,9 +295,10 @@ export function Toaster() {
       {displayed.length > 0 && (
         <section
           aria-label={t("toast.region", { chord: chordOf("toasts") })}
+          // 16 px under the toolbar, or under the alert strip, which publishes its height (`BackupBanner`).
           // A live region (off: the announcer speaks) is kept out of a modal's aria-hidden lock.
           aria-live="off"
-          className="pointer-events-auto fixed top-[calc(var(--coque-barre-outils-hauteur)+16px)] right-4 z-[60] w-(--kit-toast-largeur) max-w-[90vw]"
+          className="pointer-events-auto fixed top-[calc(var(--coque-barre-outils-hauteur)+var(--bandeau-alerte-hauteur,0px)+16px)] right-4 z-[60] w-(--kit-toast-largeur) max-w-[90vw]"
           onPointerEnter={() => setHovered(true)}
           onPointerLeave={() => setHovered(false)}
           onFocus={() => setFocused(true)}

@@ -5,6 +5,7 @@ import { useWindowInactiveAttribute } from "@/app/shell/windowInactive";
 import type { SettingsSection } from "@/bindings";
 import { AnnounceProvider } from "@/components/ui-kit/announce";
 import { t } from "@/i18n";
+import { useBackupRefresh } from "@/lib/backup/status";
 import { FOCUS_RING, ICON } from "@/lib/controlClasses";
 import { events, listenWhileActive } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
@@ -130,6 +131,7 @@ export function SettingsApp() {
   const selected = sectionById(picked ?? stored.data);
   useWindowInactiveAttribute(root);
   // Both windows listen: a Device key written by the other window refreshes here (spec decision 12).
+  useBackupRefresh();
   useEntityChangedInvalidation();
 
   const select = useCallback(

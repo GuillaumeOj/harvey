@@ -28,6 +28,8 @@ export function escapeLeavesFocus(event: KeyboardEvent, layer: HTMLElement): boo
   if (event.key !== "Escape" || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return false;
   const target = event.target;
   if (!(target instanceof Node)) return false;
+  // A full-window screen covers the layer (the restore screen, #66): the key is not for it, even from the body.
+  if (layer.closest("[inert]") !== null) return false;
   const doc = layer.ownerDocument;
   // After BlockNote's `Escape` blurred the editor the focus is on the body, which is still "in" the layer for the user.
   const inLayer = layer.contains(target) || target === doc.body || target === doc.documentElement;

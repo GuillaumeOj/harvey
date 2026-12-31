@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RestoreScreen } from "@/features/backup/RestoreScreen";
 import { teardownTauriMocks } from "@/test/tauri";
 import { SAVING_VISIBLE_AFTER_MS } from "./OnboardingContainer";
 import { OnboardingGate } from "./OnboardingGate";
@@ -156,6 +157,20 @@ describe("container: keyboard", () => {
     await user.keyboard("{Meta>}{Enter}{/Meta}");
     await h1("Profil du cabinet");
     expect(backend.calls).toEqual([{ step: "welcome", payload: { kind: "complete" } }]);
+  });
+
+  it("under the restore screen (#66) no key moves or sends the step", async () => {
+    const { backend } = renderFlow(
+      mockOnboarding(makeState([info("welcome", "completed"), info("firm_profile"), info("done")])),
+    );
+    await h1("Profil du cabinet");
+    renderWithClient(<RestoreScreen restart={false} />);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "[", code: "BracketLeft", metaKey: true });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter", code: "Enter", metaKey: true });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter", code: "Enter" });
+    await act(async () => {});
+    expect(screen.getByRole("heading", { name: "Profil du cabinet", hidden: true })).toBeInTheDocument();
+    expect(backend.calls).toEqual([]);
   });
 
   it("⌘[ does nothing on the first step; Échap does nothing", async () => {

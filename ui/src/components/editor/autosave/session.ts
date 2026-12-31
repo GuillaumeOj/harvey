@@ -91,6 +91,10 @@ export class AutosaveSession {
   private dirty = false;
   private busy = false;
   private deleted = false;
+  /** A restore is running: nothing is saved until `setHeld(false)` (#66). */
+  private held: boolean;
+  /** The database was replaced under this session: it never saves again (#66). */
+  private discarded = false;
   private status: AutosaveStatus = "idle";
   private notice: AutosaveNoticeState = null;
   /** Documents of saves whose outcome is unknown, oldest first (cleared once the server confirms a version). */
@@ -112,8 +116,9 @@ export class AutosaveSession {
   /** Called whenever the session may have become idle (the registry releases a detached, idle session). */
   onSettled: (() => void) | undefined;
 
-  constructor(recordKey: string, value: Doc, baseUpdatedAt: string, options: SessionOptions) {
+  constructor(recordKey: string, value: Doc, baseUpdatedAt: string, options: SessionOptions, held = false) {
     this.recordKey = recordKey;
+    this.held = held;
     this.working = value;
     this.shown = value;
     this.base = value;
@@ -139,14 +144,19 @@ export class AutosaveSession {
     return !this.busy && !this.dirty && this.notice === null && this.recoverable.length === 0;
   }
 
+  /** The database was replaced under this session: it must not be registered again. */
+  get isDiscarded(): boolean {
+    return this.discarded;
+  }
+
   /** The working document, the user's typing included. */
   get document(): Doc {
     return this.working;
   }
 
-  /** The server-confirmed state, `null` once the record is gone. */
+  /** The server-confirmed state, `null` once the record or its database is gone. */
   get confirmed(): Confirmed | null {
-    return this.deleted ? null : { document: this.base, updatedAt: this.version };
+    return this.deleted || this.discarded ? null : { document: this.base, updatedAt: this.version };
   }
 
   /** A new editor mounts on this session: it starts from the working document. */
@@ -155,9 +165,35 @@ export class AutosaveSession {
     this.emit();
   }
 
-  /** Not running, and either clean or waiting (offline retry timer, failed). */
+  /** Not running, and either clean or waiting (offline retry timer, failed, held). */
   private isIdle(): boolean {
+    if (this.held || this.discarded) return true;
     return !this.busy && (!this.dirty || this.status === "offline" || this.status === "failed");
+  }
+
+  /**
+   * While held, no save is sent: edits, timers and flushes only keep the text, and a flush resolves at once. Letting
+   * go sends what is pending.
+   */
+  setHeld(held: boolean): void {
+    if (this.held === held) return;
+    this.held = held;
+    if (held) this.settle();
+    else void this.run();
+  }
+
+  /**
+   * Forgets the pending text without saving it, for good: the database it was typed for was replaced by a restore, so
+   * no later edit, timer, flush, unmount or answer still on its way may send it.
+   */
+  discard(): void {
+    this.discarded = true;
+    this.dirty = false;
+    this.unconfirmed = [];
+    this.recoverable = [];
+    this.notice = null;
+    this.clearTimers();
+    this.settle();
   }
 
   setEditor(editor: RichTextEditorHandle | null): void {
@@ -168,7 +204,7 @@ export class AutosaveSession {
 
   /** The editor's `onChange`. */
   edit(document: Doc): void {
-    if (this.deleted) return;
+    if (this.deleted || this.discarded) return;
     this.working = document;
     if (this.applying) {
       // The editor's own echo of a document the session put in place.
@@ -248,7 +284,7 @@ export class AutosaveSession {
   // ---- The loop ----------------------------------------------------------------------------------------------
 
   private async run(): Promise<void> {
-    if (this.busy || this.deleted || !this.dirty) return this.settle();
+    if (this.busy || this.deleted || this.discarded || this.held || !this.dirty) return this.settle();
     this.clearTimers();
     this.busy = true;
     const document = this.working;
@@ -261,6 +297,7 @@ export class AutosaveSession {
     try {
       result = await this.options.save(document, expected);
     } catch (error) {
+      if (this.discarded) return;
       const kind = errorKind(error);
       if (kind === "conflict") {
         this.dirty = true;
@@ -273,6 +310,7 @@ export class AutosaveSession {
       return this.fail(error);
     }
 
+    if (this.discarded) return;
     this.confirm({ document, updatedAt: result.updatedAt });
     this.resetCounters();
     this.busy = false;
@@ -306,6 +344,7 @@ export class AutosaveSession {
     }
 
     for (;;) {
+      if (this.discarded) return;
       const local = this.working;
       let outcome: RebaseOutcome;
       try {
@@ -314,6 +353,7 @@ export class AutosaveSession {
       } catch (error) {
         return this.fail(error);
       }
+      if (this.discarded) return;
       if (this.working !== local) {
         // Typed during the awaits: decide again on the fresh document (it counts as a rebase).
         this.rebases += 1;
@@ -414,6 +454,7 @@ export class AutosaveSession {
    * (the save is retried as it was, and meets a conflict again if there was one); anything else → failed.
    */
   private fail(error: unknown): void {
+    if (this.discarded) return;
     // Given up while the save ran.
     if (this.deleted) {
       this.finish("idle");

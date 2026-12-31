@@ -14,7 +14,7 @@ import {
 } from "react";
 import { openSettings } from "@/app/settingsWindow";
 import { useDocumentTitle } from "@/app/shell/pages";
-import { useMenuActions, useShortcutHandler, useShortcutListener } from "@/app/shortcuts";
+import { isModalOpen, useMenuActions, useShortcutHandler, useShortcutListener } from "@/app/shortcuts";
 import type { OnboardingStep, OnboardingStepInfo_Serialize as OnboardingStepInfo } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -234,6 +234,8 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
   // ⌘↩ from anywhere, ⌘[ back, ↩ on the page of a step that takes it; Échap does nothing (D10, D11, D12).
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || event.repeat) return;
+    // The restore screen (#66) covers the flow without unmounting it.
+    if (isModalOpen()) return;
     const plain = !event.shiftKey && !event.altKey && !event.ctrlKey;
     if (event.key === "Enter" && event.metaKey && plain) {
       event.preventDefault();
