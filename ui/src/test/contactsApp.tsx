@@ -8,6 +8,7 @@ import { vi } from "vitest";
 import { createAppRouter } from "@/app/routes";
 import { resetRegistry } from "@/components/editor/autosave/registry";
 import { resetToasts } from "@/components/ui-kit/toast/store";
+import { RestoreGate } from "@/features/backup/RestoreGate";
 import { resetFieldAutosaves } from "@/features/contacts/autosave/fieldAutosave";
 import { registerContactModals } from "@/features/contacts/create/register";
 import { resetGone } from "@/features/contacts/gone";
@@ -23,22 +24,36 @@ function Invalidation() {
   return null;
 }
 
-export async function renderContactsApp(path: string) {
+/** `withRestore`: under the `RestoreGate`, as in `main.tsx`. */
+export async function renderContactsApp(path: string, { withRestore = false } = {}) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } });
   const router = createAppRouter(client, createMemoryHistory({ initialEntries: [path] }));
+  const app = <RouterProvider router={router} />;
   render(
     <QueryClientProvider client={client}>
       <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
         <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
           <Invalidation />
-          <RouterProvider router={router} />
+          {withRestore ? (
+            <RestoreGate onFreshStart={() => void router.navigate({ to: "/", replace: true })}>{app}</RestoreGate>
+          ) : (
+            app
+          )}
         </BackupCommandsProvider>
       </SettingsCommandsProvider>
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { level: 1 });
   return { client, router, user: userEvent.setup() };
+}
+
+export type User = Awaited<ReturnType<typeof renderContactsApp>>["user"];
+
+/** Opens the « … » menu of the person shown and chooses `name`. */
+export async function chooseAction(user: User, name: string) {
+  await user.click(await screen.findByRole("button", { name: "Actions sur la personne" }));
+  await user.click(await screen.findByRole("menuitem", { name }));
 }
 
 /** jsdom has no layout: a list's grid gets a 600 px viewport and `width()` px. Undone by `vi.restoreAllMocks`. */

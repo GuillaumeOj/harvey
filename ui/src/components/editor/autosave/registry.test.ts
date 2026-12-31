@@ -10,6 +10,7 @@ import {
   heldSession,
   holdAutosaves,
   installFlushListeners,
+  registerFlushable,
   resetRegistry,
   sessionCount,
 } from "./registry";
@@ -375,6 +376,25 @@ describe("during a restore (#66)", () => {
       expect(save).toHaveBeenCalledOnce();
       expect(sessionCount()).toBe(0);
     }
+  });
+
+  it("holds and drops the flushables too, one registered meanwhile included, until they leave", () => {
+    const flushable = () => ({ flush: vi.fn(async () => {}), setHeld: vi.fn(), discard: vi.fn() });
+    const [first, second, gone] = [flushable(), flushable(), flushable()];
+    registerFlushable(first);
+    registerFlushable(gone)();
+    expect(first.setHeld).not.toHaveBeenCalled();
+    holdAutosaves(true);
+    registerFlushable(second);
+    expect([first, second].map((f) => f.setHeld.mock.calls)).toEqual([[[true]], [[true]]]);
+    holdAutosaves(false);
+    expect(first.setHeld).toHaveBeenLastCalledWith(false);
+    discardAutosaves();
+    expect([first, second].map((f) => f.discard.mock.calls.length)).toEqual([1, 1]);
+    discardAutosaves();
+    expect(first.discard).toHaveBeenCalledOnce();
+    expect(gone.setHeld).not.toHaveBeenCalled();
+    expect(gone.discard).not.toHaveBeenCalled();
   });
 
   it("discarded during a conflict: the resolution stops", async () => {

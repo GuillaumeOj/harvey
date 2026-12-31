@@ -3,7 +3,7 @@ import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { events } from "@/bindings";
 import { company, contactPoint, FakeContacts, person } from "@/test/contacts";
-import { renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
+import { chooseAction, renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
 
 let server: FakeContacts;
 let tearDown: () => Promise<void>;
@@ -502,8 +502,7 @@ describe("a changed form", () => {
     const { user, router } = await openPerson();
     const field = await changedForm(user);
     const remove = async () => {
-      await user.click(await button("Actions sur la personne"));
-      await user.click(await screen.findByRole("menuitem", { name: "Supprimer définitivement…" }));
+      await chooseAction(user, "Supprimer définitivement…");
       await user.click(await button("Supprimer définitivement"));
     };
     server.fail("person_delete", { kind: "conflict", key: "person.has_linked_data" });

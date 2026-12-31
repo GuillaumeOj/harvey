@@ -29,7 +29,8 @@ function Files({
   onSelect,
 }: {
   files: readonly BackupFile[];
-  selected: string;
+  /** `null`: the selected backup was deleted. */
+  selected: string | null;
   inert: boolean;
   onSelect: (id: string) => void;
 }) {
@@ -38,7 +39,8 @@ function Files({
     <RadioGroup
       aria-label={t("settings.backup.restore.choose.list_label")}
       aria-disabled={inert || undefined}
-      value={selected}
+      // Not `undefined`, which would leave the choice to the group.
+      value={selected ?? ""}
       onValueChange={(next) => inert || onSelect(next)}
       className={cn(CARD, "gap-0 divide-y divide-border")}
     >
@@ -108,9 +110,10 @@ export function ChooseStep({
   const error = useReadError(query);
   const files = noFolder || error ? undefined : query.data;
 
-  // Kept by id once it shows: a backup that comes meanwhile is not selected in its place.
+  // Kept by id once it shows: a backup that comes meanwhile is not selected in its place, and if it is deleted meanwhile,
+  // no other is chosen for the user.
   const [picked, setPicked] = useState<string | null>(null);
-  const file = files?.find(({ id }) => id === picked) ?? files?.[0];
+  const file = picked === null ? files?.[0] : files?.find(({ id }) => id === picked);
   const selected = file?.id ?? null;
   useEffect(() => {
     if (selected) setPicked(selected);
@@ -168,7 +171,7 @@ export function ChooseStep({
       ) : (
         <>
           <p>{t("settings.backup.restore.choose.intro")}</p>
-          {files && selected ? (
+          {files ? (
             <Files files={files} selected={selected} inert={inert} onSelect={setPicked} />
           ) : (
             <div className={CARD}>
