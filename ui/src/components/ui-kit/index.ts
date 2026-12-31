@@ -32,7 +32,6 @@ export { ToggleField } from "./form/ToggleField";
 export { InlineError } from "./InlineError";
 export { LIST_PALETTE } from "./listPalette";
 export {
-  closeQuickCreate,
   openQuickCreate,
   QuickCreateHost,
   type QuickCreateModalEntry,

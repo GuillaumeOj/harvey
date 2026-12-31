@@ -1,12 +1,9 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { BackupSection_Serialize as BackupSection } from "@/bindings";
-import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import type { BackupStatus } from "@/lib/backup/status";
-import { createQueryClient } from "@/lib/query/client";
-import { ago, HOUR, makeSection, makeStatus, mockBackup } from "@/test/backup";
+import { ago, HOUR, makeSection, makeStatus, mockBackup, renderBackup } from "@/test/backup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { BackupChip, formatChipWhen } from "./dashboard";
 
@@ -16,13 +13,7 @@ function renderChip(section: Partial<BackupSection>, status: Partial<BackupStatu
   const backend = mockBackup(status === "loading" ? { main__backup_status: () => new Promise(() => {}) } : {});
   if (status === "error") backend.statusError = { kind: "internal" };
   else if (status !== "loading") backend.status = makeStatus(status);
-  const view = render(
-    <QueryClientProvider client={createQueryClient()}>
-      <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
-        <BackupChip section={makeSection(section)} />
-      </BackupCommandsProvider>
-    </QueryClientProvider>,
-  );
+  const view = renderBackup(<BackupChip section={makeSection(section)} />);
   return { backend, ...view };
 }
 

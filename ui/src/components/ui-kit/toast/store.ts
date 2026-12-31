@@ -122,8 +122,7 @@ export function getToasts(): readonly ToastItem[] {
 export function resetToasts(): void {
   nextId = 0;
   paused = false;
-  queue = [];
-  publish([]);
+  toast.clear();
 }
 
 function add(kind: ToastKind, message: string, extra: Partial<Entry> = {}): string {

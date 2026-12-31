@@ -21,12 +21,11 @@ export function formatChipWhen(at: string, now: Date = new Date()): string {
   return shortDate.format(date);
 }
 
-type Chip = { tone: ChipTone; value: string; encrypted: boolean };
+type Chip = { tone: ChipTone; value: string };
 
 const warning = (key: MessageKey, params?: { count: number }): Chip => ({
   tone: "warning",
   value: t(key, params),
-  encrypted: true,
 });
 
 function staleChip(stale: StaleKind): Chip {
@@ -37,16 +36,15 @@ function staleChip(stale: StaleKind): Chip {
 /** First match wins (backup-ux.md §7.1). `stale` is `undefined` while its date is not known yet. */
 function chipOf(section: BackupSection, unreachable: boolean, stale: StaleKind | undefined): Chip | null {
   if (section.alert === "integrity_failed") return warning("dashboard.backup.integrity");
-  // Nothing to call encrypted: there is no backup.
-  if (section.alert === "folder_not_set") return { ...warning("dashboard.backup.no_folder"), encrypted: false };
+  if (section.alert === "folder_not_set") return warning("dashboard.backup.no_folder");
   if (unreachable) return warning("dashboard.backup.unreachable");
   if (section.alert === "stale") return stale ? staleChip(stale) : null;
   if (section.last_attempt_failed) return warning("dashboard.backup.failed");
   if (!section.recovery_key_saved) return warning("dashboard.backup.key");
   if (section.last_success_at === null) {
-    return { tone: "neutral", value: t("dashboard.backup.first"), encrypted: true };
+    return { tone: "neutral", value: t("dashboard.backup.first") };
   }
-  return { tone: "ok", value: formatChipWhen(section.last_success_at), encrypted: true };
+  return { tone: "ok", value: formatChipWhen(section.last_success_at) };
 }
 
 /**
@@ -72,7 +70,8 @@ export function BackupChip({ section }: { section: BackupSection }) {
     <StatusChip
       tone={chip.tone}
       icon={icon}
-      label={t(chip.encrypted ? "dashboard.backup.title_encrypted" : "dashboard.backup.title")}
+      // Without a folder there is no backup to call encrypted.
+      label={t(section.alert === "folder_not_set" ? "dashboard.backup.title" : "dashboard.backup.title_encrypted")}
       value={chip.value}
       onPress={() => openSettings("backup")}
     />

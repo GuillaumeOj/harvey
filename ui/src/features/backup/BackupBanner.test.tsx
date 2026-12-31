@@ -1,15 +1,12 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToasts } from "@/components/ui-kit";
 import { resetToasts } from "@/components/ui-kit/toast/store";
-import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import { BACKUP_STATUS_KEY, type BackupStatus } from "@/lib/backup/status";
-import { createQueryClient } from "@/lib/query/client";
 import { deferred } from "@/test/autosave";
-import { ago, failedAttempt, HOUR, makeStatus, mockBackup } from "@/test/backup";
+import { ago, failedAttempt, HOUR, makeStatus, mockBackup, renderBackup, settle } from "@/test/backup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { BackupBanner, DONE_MS } from "./BackupBanner";
 
@@ -20,16 +17,12 @@ function setup(status: Partial<BackupStatus>, statusError: unknown = null) {
   const backend = mockBackup();
   backend.statusError = statusError;
   backend.status = makeStatus(status);
-  const client = createQueryClient();
-  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   const heading = vi.fn(() => screen.getByRole("heading").focus());
-  const view = render(
-    <QueryClientProvider client={client}>
-      <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
-        <BackupBanner focusHeading={heading} />
-        <h1 tabIndex={-1}>Page</h1>
-      </BackupCommandsProvider>
-    </QueryClientProvider>,
+  const { client, ...view } = renderBackup(
+    <>
+      <BackupBanner focusHeading={heading} />
+      <h1 tabIndex={-1}>Page</h1>
+    </>,
   );
   const refresh = () => act(() => client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY }));
   const update = (next: Partial<BackupStatus>) => {
@@ -45,7 +38,6 @@ const NOW = "Sauvegarder maintenant";
 const SETTINGS = "Ouvrir les réglages";
 const button = (name: string) => screen.getByRole("button", { name });
 const labels = () => screen.getAllByRole("button").map((b) => b.textContent);
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
 
 const UNREACHABLE = { alert: "folder_unreachable", folder_state: "unreachable" } as const;
 const EXTERNAL = { ...UNREACHABLE, folder: { name: "Disque", kind: "external" } } as const;

@@ -1,17 +1,9 @@
-import { QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/lib/ipc";
-import { createQueryClient } from "@/lib/query/client";
-import { ago, failedAttempt, HOUR, makeStatus, mockBackup } from "@/test/backup";
+import { ago, failedAttempt, HOUR, makeStatus, mockBackup, renderBackup, settle } from "@/test/backup";
 import { teardownTauriMocks } from "@/test/tauri";
-import {
-  type BackupCommands,
-  BackupCommandsProvider,
-  MAIN_BACKUP_COMMANDS,
-  SETTINGS_BACKUP_COMMANDS,
-  useBackupCommands,
-} from "./commands";
+import { type BackupCommands, MAIN_BACKUP_COMMANDS, SETTINGS_BACKUP_COMMANDS, useBackupCommands } from "./commands";
 import { isStuck, lastFailure, STATUS_REFRESH_MS, staleKind, useBackupRefresh, useBackupStatus } from "./status";
 
 afterEach(async () => {
@@ -25,22 +17,13 @@ function Probe() {
 }
 
 function renderProbe(commands: BackupCommands = MAIN_BACKUP_COMMANDS) {
-  const client = createQueryClient();
-  render(
-    <QueryClientProvider client={client}>
-      <BackupCommandsProvider commands={commands}>
-        <Probe />
-      </BackupCommandsProvider>
-    </QueryClientProvider>,
-  );
+  const { client } = renderBackup(<Probe />, commands);
   return client;
 }
 
 function Bare() {
   return <p>{String(useBackupCommands())}</p>;
 }
-
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
 
 describe("the window's commands", () => {
   const names = {

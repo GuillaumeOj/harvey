@@ -1,14 +1,11 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BackupOutcome } from "@/bindings";
 import { getToasts } from "@/components/ui-kit";
 import { resetToasts } from "@/components/ui-kit/toast/store";
-import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import { BACKUP_STATUS_KEY } from "@/lib/backup/status";
 import { events } from "@/lib/ipc";
-import { createQueryClient } from "@/lib/query/client";
-import { failedAttempt, makeStatus, mockBackup } from "@/test/backup";
+import { failedAttempt, makeStatus, mockBackup, renderBackup, settle } from "@/test/backup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { useBackupFailureToast } from "./failureToast";
 
@@ -16,7 +13,6 @@ beforeEach(() => resetToasts());
 afterEach(teardownTauriMocks);
 
 const FULL: BackupOutcome = { kind: "failed", key: "backup.disk_full" };
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
 
 function Probe() {
   useBackupFailureToast();
@@ -25,14 +21,7 @@ function Probe() {
 
 async function setup() {
   const backend = mockBackup();
-  const client = createQueryClient();
-  render(
-    <QueryClientProvider client={client}>
-      <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
-        <Probe />
-      </BackupCommandsProvider>
-    </QueryClientProvider>,
-  );
+  const { client } = renderBackup(<Probe />);
   await settle();
   const finish = async (outcome: BackupOutcome) => {
     await act(() => events.backupFinished.emit({ outcome }));

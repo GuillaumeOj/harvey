@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { createContext, type ReactNode, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useEffect, useSyncExternalStore } from "react";
 import { registerQuickCreate } from "@/app/quickCreate";
 import { currentFocus } from "@/app/shell/dialogs";
 import type { MessageKey } from "@/i18n";
@@ -66,8 +66,7 @@ export function openQuickCreate(id: string, opener?: HTMLElement): void {
 /** The element the host's open modal gives focus back to on close; `undefined` outside the host. */
 export const QuickCreateReturnTo = createContext<HTMLElement | null | undefined>(undefined);
 
-/** Closes the open modal, if any, with what was typed in it. */
-export function closeQuickCreate(): void {
+function close(): void {
   update({ openId: null });
 }
 
@@ -75,10 +74,12 @@ export function closeQuickCreate(): void {
 export function QuickCreateHost() {
   const { entries, openId, returnTo } = useSyncExternalStore(subscribe, () => state);
   const entry = entries.find((e) => e.id === openId);
+  // The state outlives the shell: without this the modal would be open again when the shell comes back.
+  useEffect(() => close, []);
   // Keyed by id: each opening starts from a fresh modal (and form).
   return entry ? (
     <QuickCreateReturnTo.Provider key={entry.id} value={returnTo}>
-      {entry.render(closeQuickCreate)}
+      {entry.render(close)}
     </QuickCreateReturnTo.Provider>
   ) : null;
 }

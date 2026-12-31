@@ -43,15 +43,15 @@ export type RestoreErrorName = MessageKey extends infer K
     : never
   : never;
 
-const RESTORE_KEYS: Record<string, RestoreErrorName> = {
-  "backup.folder_unreachable": "folder_unreachable",
-  "backup.damaged": "damaged",
-  "backup.restore_in_progress": "restore_in_progress",
-  "backup.restore_expired": "restore_expired",
-  "export.in_progress": "export.in_progress",
-  "backup.in_progress": "in_progress",
-  "backup.safety_copy_failed": "safety_copy_failed",
-};
+const RESTORE_KEYS = new Map<string, RestoreErrorName>([
+  ["backup.folder_unreachable", "folder_unreachable"],
+  ["backup.damaged", "damaged"],
+  ["backup.restore_in_progress", "restore_in_progress"],
+  ["backup.restore_expired", "restore_expired"],
+  ["export.in_progress", "export.in_progress"],
+  ["backup.in_progress", "in_progress"],
+  ["backup.safety_copy_failed", "safety_copy_failed"],
+]);
 
 function restoreName(error: AppError | null, call: RestoreCall): RestoreErrorName {
   switch (error?.kind) {
@@ -65,7 +65,7 @@ function restoreName(error: AppError | null, call: RestoreCall): RestoreErrorNam
       return call === "import" ? "unknown" : `storage_${call}`;
     case "validation":
     case "conflict":
-      return Object.hasOwn(RESTORE_KEYS, error.key) ? (RESTORE_KEYS[error.key] ?? "unknown") : "unknown";
+      return RESTORE_KEYS.get(error.key) ?? "unknown";
     default:
       return "unknown";
   }

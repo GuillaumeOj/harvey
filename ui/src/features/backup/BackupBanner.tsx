@@ -6,7 +6,6 @@ import type { BackupAlert } from "@/bindings";
 import { useLiveRegion } from "@/components/editor/live-region";
 import { toast } from "@/components/ui-kit";
 import { GHOST_BUTTON, ON_TINT_SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
-import { useLostFocus } from "@/features/dashboard/element";
 import { t } from "@/i18n";
 import { useBackupCommands } from "@/lib/backup/commands";
 import { backupErrorMessage, failureCause } from "@/lib/backup/messages";
@@ -20,6 +19,7 @@ import {
 } from "@/lib/backup/status";
 import { ICON } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
+import { useLostFocus } from "@/lib/focus";
 import { unwrap } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 
@@ -105,33 +105,35 @@ const messageOf = ({ title, body }: Variant): string => [title, body].filter(Boo
  * `running`: the backup asked for here. `joined`: another one was already running, so its end is read in the status.
  * `done`: the success look.
  */
-type Run = "idle" | "running" | "joined" | "done";
+type Run =
+  | { kind: "idle" | "running" | "done" }
+  /** The last attempt known when the backup was asked for, and since when a status can tell how the joined one ended. */
+  | { kind: "joined"; lastAttemptAt: string | undefined; since: number };
 
 /** « Sauvegarder maintenant » from the strip. Scheduled backups never show here (D14). */
 function useStripBackup(status: BackupStatus | undefined, readAt: number, onFailed: () => void) {
   const client = useQueryClient();
   const { now } = useBackupCommands();
-  const [run, setRun] = useState<Run>("idle");
+  const [run, setRun] = useState<Run>({ kind: "idle" });
   const refresh = useCallback(() => client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY }), [client]);
-
-  // Known when the backup was asked for, and since when a status can tell how the joined one ended.
-  const joined = useRef<{ lastAttemptAt: string | undefined; since: number }>({ lastAttemptAt: undefined, since: 0 });
 
   const start = async () => {
     const lastAttemptAt = status?.last_attempt?.at;
-    setRun("running");
+    setRun({ kind: "running" });
     try {
       const outcome = await unwrap(now());
-      if (outcome.kind !== "failed") return setRun("done");
+      if (outcome.kind !== "failed") return setRun({ kind: "done" });
       await refresh();
       onFailed();
-      setRun("idle");
+      setRun({ kind: "idle" });
     } catch (error) {
       const app = appErrorOf(error);
-      joined.current = { lastAttemptAt, since: Date.now() };
+      const since = Date.now();
       await refresh();
-      if (app?.kind === "conflict" && app.key === "backup.in_progress") return setRun("joined");
-      setRun("idle");
+      if (app?.kind === "conflict" && app.key === "backup.in_progress") {
+        return setRun({ kind: "joined", lastAttemptAt, since });
+      }
+      setRun({ kind: "idle" });
       // A refusal about the folder is what the strip says.
       if (app?.kind !== "validation") toast.error(backupErrorMessage(error));
     }
@@ -139,25 +141,27 @@ function useStripBackup(status: BackupStatus | undefined, readAt: number, onFail
 
   useEffect(() => {
     // A status older than the conflict (the refresh failed) knows nothing of the backup that runs.
-    if (run !== "joined" || !status || status.in_progress || readAt < joined.current.since) return;
-    if (lastFailure(status) !== null) onFailed();
+    if (run.kind !== "joined" || !status || status.in_progress || readAt < run.since) return;
+    const failed = lastFailure(status) !== null;
+    if (failed) onFailed();
     // No new attempt: nothing was saved, so there is no success to tell.
-    const saved = lastFailure(status) === null && status.last_attempt?.at !== joined.current.lastAttemptAt;
-    setRun(saved ? "done" : "idle");
+    const saved = !failed && status.last_attempt?.at !== run.lastAttemptAt;
+    setRun({ kind: saved ? "done" : "idle" });
   }, [run, status, readAt, onFailed]);
 
+  const { kind } = run;
   // The success look goes after 4 s, and not before the status was read again: the old alert would flash.
   useEffect(() => {
-    if (run !== "done") return;
+    if (kind !== "done") return;
     let active = true;
     const shown = new Promise((resolve) => setTimeout(resolve, DONE_MS));
-    void Promise.all([shown, refresh()]).then(() => active && setRun("idle"));
+    void Promise.all([shown, refresh()]).then(() => active && setRun({ kind: "idle" }));
     return () => {
       active = false;
     };
-  }, [run, refresh]);
+  }, [kind, refresh]);
 
-  return { run, start: () => void start() };
+  return { run: kind, start: () => void start() };
 }
 
 /**
@@ -240,20 +244,19 @@ export function BackupBanner({ focusHeading }: { focusHeading: () => void }) {
   const shown = done
     ? { tone: "success" as const, icon: Check, title: t("backup.done"), body: null, canBackUp: false }
     : (variant ?? (run === "idle" ? null : held));
-  const Icon = shown?.icon;
 
   return (
     // Always there: focus mode makes inert what it finds when it starts, and an alert may come later.
     <div ref={wrapper} className="shrink-0">
       <div ref={liveRegion} role="status" aria-live="polite" aria-atomic="true" className="sr-only" />
-      {shown && Icon && (
+      {shown && (
         <section
           ref={strip}
           aria-label={t("backup.banner.label")}
           className={cn("flex items-start gap-2 border-b border-border px-6 py-2", TONES[shown.tone].strip)}
         >
           <span className="flex h-[1.75rem] shrink-0 items-center">
-            <Icon
+            <shown.icon
               className={cn(ICON, TONES[shown.tone].icon)}
               strokeWidth={1.5}
               {...(done ? { "aria-hidden": true } : { role: "img", "aria-label": t("dashboard.card.warning") })}

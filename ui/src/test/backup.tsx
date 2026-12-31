@@ -1,12 +1,17 @@
 // Test helpers of the backup screens: a healthy status, and a small backend for the main window's commands.
+import { QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { act, render } from "@testing-library/react";
+import type { ReactNode } from "react";
 import type {
   BackupFailure,
   BackupOutcome,
   BackupSection_Serialize as BackupSection,
   MaintenanceState,
 } from "@/bindings";
+import { type BackupCommands, BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import type { BackupStatus } from "@/lib/backup/status";
+import { createQueryClient } from "@/lib/query/client";
 
 export const HOUR = 3_600_000;
 export const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
@@ -75,3 +80,17 @@ export function mockBackup(answers: Record<string, (args: unknown) => unknown> =
   );
   return backend;
 }
+
+/** Renders `ui` as a window does: its query client and its backup commands (the main window's by default). */
+export function renderBackup(ui: ReactNode, commands: BackupCommands = MAIN_BACKUP_COMMANDS) {
+  const client = createQueryClient();
+  const view = render(
+    <QueryClientProvider client={client}>
+      <BackupCommandsProvider commands={commands}>{ui}</BackupCommandsProvider>
+    </QueryClientProvider>,
+  );
+  return { client, ...view };
+}
+
+/** Lets the mocked commands and events, and the renders they cause, go through. */
+export const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));

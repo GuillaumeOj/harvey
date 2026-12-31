@@ -1,5 +1,5 @@
 import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import type { BackupFailure, BackupStatus_Serialize as BackupStatus } from "@/bindings";
 import { events, type IpcError, listenWhileActive, unwrap } from "@/lib/ipc";
 import { useWindowReturn } from "@/lib/query/useWindowReturn";
@@ -29,7 +29,10 @@ export function useBackupStatus(): UseQueryResult<BackupStatus, IpcError> {
 export function useBackupRefresh(): void {
   const client = useQueryClient();
   // One already on its way is new enough: the folder check may take seconds.
-  const refresh = () => void client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY }, { cancelRefetch: false });
+  const refresh = useCallback(
+    () => void client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY }, { cancelRefetch: false }),
+    [client],
+  );
   useWindowReturn(refresh);
 
   useEffect(() => {
@@ -42,14 +45,13 @@ export function useBackupRefresh(): void {
       listenWhileActive(events.maintenanceChanged, "maintenance_changed", () => invalidate("backup")),
     ];
     const timer = setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      void client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY }, { cancelRefetch: false });
+      if (document.visibilityState === "visible") refresh();
     }, STATUS_REFRESH_MS);
     return () => {
       for (const off of offs) off();
       clearInterval(timer);
     };
-  }, [client]);
+  }, [client, refresh]);
 }
 
 const DAY_MS = 24 * 60 * 60_000;

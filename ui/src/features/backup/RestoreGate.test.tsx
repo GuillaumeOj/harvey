@@ -1,5 +1,5 @@
-import { QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useQuery } from "@tanstack/react-query";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useShortcutHandler, useShortcutListener } from "@/app/shortcuts";
@@ -9,11 +9,9 @@ import { useRichTextAutosave } from "@/components/editor/autosave/useRichTextAut
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { getToasts, openQuickCreate, QuickCreateHost, registerQuickCreateModal, toastUndo } from "@/components/ui-kit";
 import { resetToasts } from "@/components/ui-kit/toast/store";
-import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import { events } from "@/lib/ipc";
-import { createQueryClient } from "@/lib/query/client";
 import { doc, texts } from "@/test/autosave";
-import { mockBackup } from "@/test/backup";
+import { mockBackup, renderBackup } from "@/test/backup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { RECHECK_MS, RESTORE_MIN_MS, RestoreGate } from "./RestoreGate";
 
@@ -47,6 +45,7 @@ function Page({ onSettings, onSearch }: { onSettings: () => void; onSearch: () =
       <button type="button" onClick={() => setOpen(true)}>
         Ouvrir
       </button>
+      <QuickCreateHost />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent aria-describedby={undefined}>
           <DialogTitle>Dialogue</DialogTitle>
@@ -60,18 +59,13 @@ function Page({ onSettings, onSearch }: { onSettings: () => void; onSearch: () =
 async function setup(active = false, restart_required = false) {
   const backend = mockBackup();
   backend.maintenance = { active, restart_required };
-  const client = createQueryClient();
   const onFreshStart = vi.fn();
   const onSettings = vi.fn();
   const onSearch = vi.fn();
-  const view = render(
-    <QueryClientProvider client={client}>
-      <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
-        <RestoreGate onFreshStart={onFreshStart}>
-          <Page onSettings={onSettings} onSearch={onSearch} />
-        </RestoreGate>
-      </BackupCommandsProvider>
-    </QueryClientProvider>,
+  const { client, ...view } = renderBackup(
+    <RestoreGate onFreshStart={onFreshStart}>
+      <Page onSettings={onSettings} onSearch={onSearch} />
+    </RestoreGate>,
   );
   await tick(10);
   return { ...view, backend, client, onFreshStart, onSettings, onSearch };
@@ -236,13 +230,14 @@ describe("a restore that succeeded", () => {
       render: () => <p>Création</p>,
     });
     await setup();
-    const host = render(<QuickCreateHost />);
     act(() => openQuickCreate("essai"));
     expect(screen.getByText("Création")).toBeInTheDocument();
     await maintenance(true);
     await restored();
+    await maintenance(false);
+    await tick(RESTORE_MIN_MS);
+    expect(page()).toBeInTheDocument();
     expect(screen.queryByText("Création")).toBeNull();
-    host.unmount();
     unregister();
   });
 });

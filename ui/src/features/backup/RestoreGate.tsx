@@ -2,12 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { currentFocus } from "@/app/shell/dialogs";
-import { focusMainHeading } from "@/app/shell/focusHeading";
 import type { MaintenanceState } from "@/bindings";
 import { discardAutosaves, holdAutosaves } from "@/components/editor/autosave/registry";
-import { closeQuickCreate, toast } from "@/components/ui-kit";
+import { toast } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import { useBackupCommands } from "@/lib/backup/commands";
+import { focusMainHeading } from "@/lib/focus";
 import { events, listenWhileActive, unwrap } from "@/lib/ipc";
 import { RestoreScreen } from "./RestoreScreen";
 
@@ -50,7 +50,6 @@ export function RestoreGate({ children, onFreshStart }: { children: ReactNode; o
   const startAfresh = useEffectEvent(() => {
     // Before the unmount: editors flush as they go.
     discardAutosaves();
-    closeQuickCreate();
     toast.clear();
     // Gone before the cache is: a mounted page would be left with queries the cache no longer has.
     flushSync(() => setMounted(false));
@@ -92,14 +91,17 @@ export function RestoreGate({ children, onFreshStart }: { children: ReactNode; o
     };
 
     const leave = (outcome: Outcome) => {
-      endTimer = undefined;
+      cancelEnd();
       clearInterval(poll);
-      if (!restored && (outcome === "unknown" || openedDuring)) startAfresh();
-      left.current = { outcome, fresh: restored || outcome === "unknown" || openedDuring, returnTo };
+      const fresh = restored || outcome === "unknown" || openedDuring;
+      // `backup_restored` already did it.
+      if (fresh && !restored) startAfresh();
+      left.current = { outcome, fresh, returnTo };
+      // The effect lives as long as the window: it must not keep the old page's DOM.
+      returnTo = null;
       current = "off";
       restored = false;
       openedDuring = false;
-      quietSince = null;
       holdAutosaves(false);
       setMounted(true);
       setPhase("off");
