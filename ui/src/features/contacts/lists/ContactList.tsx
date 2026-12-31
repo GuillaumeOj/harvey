@@ -10,7 +10,7 @@ import { PRIMARY_BUTTON } from "@/components/ui-kit/buttons";
 import { isQueryFiltered } from "@/components/ui-kit/data-table/model";
 import type { TableSortState } from "@/components/ui-kit/data-table/types";
 import { type MessageKey, t } from "@/i18n";
-import { formatAppError } from "@/lib/errors";
+import { formatReadError } from "@/lib/errors";
 import type { ListView, ListViewState } from "../listViewState";
 
 const DEFAULT_SORT: TableSortState = { column: "name", direction: "asc" };
@@ -23,7 +23,7 @@ export function listStatus(
   const failed = reads.filter((read) => read.isError && read.data === undefined);
   return {
     status: failed.length > 0 ? "error" : reads.some((read) => read.data === undefined) ? "loading" : "ready",
-    errorDetail: failed[0] ? formatAppError(failed[0].error) : undefined,
+    errorDetail: failed[0] ? formatReadError(failed[0].error) : undefined,
     onRetry: () => {
       for (const read of failed) void read.refetch();
     },

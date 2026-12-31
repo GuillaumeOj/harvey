@@ -71,9 +71,14 @@ export function ProspectBoard({
   const gone = (id: string | undefined) => id !== undefined && (!ready || !hasCard(columns, id));
   const dragGone = gone(drag?.row.id);
   const menuGone = gone(menu?.row.id);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when the card leaves, with what the page holds then.
   useEffect(() => {
     if (dragGone) abort();
-    if (menuGone) setMenu(null);
+    if (menu && menuGone) {
+      setMenu(null);
+      // The menu had the focus: it goes to a neighbour, or the title.
+      focus.focusNeighbourOf(menu.row.id);
+    }
   }, [dragGone, menuGone, abort]);
 
   const onMenu = (row: ClientRow, opener: HTMLElement) => {

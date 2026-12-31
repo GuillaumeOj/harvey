@@ -211,6 +211,27 @@ describe("QuickCreateModal", () => {
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     await user.click(await screen.findByRole("button", { name: "Abandonner" }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ouvrir" })).toHaveFocus());
+  });
+
+  it("gives the focus back to the field that had it when the input is kept", async () => {
+    const { user } = await openPage();
+    const email = screen.getByRole("textbox", { name: /^Adresse e-mail/ });
+    await user.type(email, "a@b.fr");
+    const ask = async (close: () => Promise<unknown>) => {
+      await close();
+      await screen.findByRole("alertdialog");
+    };
+    await ask(() => user.keyboard("{Escape}"));
+    await user.click(screen.getByRole("button", { name: "Continuer la saisie" }));
+    await waitFor(() => expect(email).toHaveFocus());
+    await ask(() => user.keyboard("{Escape}"));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(email).toHaveFocus());
+    // Asked from a button of the footer, which is no field.
+    await ask(() => user.click(screen.getByRole("button", { name: "Annuler" })));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(email).toHaveFocus());
   });
 });
 

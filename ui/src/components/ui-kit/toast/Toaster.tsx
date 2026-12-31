@@ -63,6 +63,9 @@ function ToastView({
   const { Icon, className: iconClass } = ICONS[item.kind];
   const [message, ...detail] = item.message.split("\n");
   const { action } = item;
+  // Beside an action, a hidden × would keep room that the message needs: it takes the place of the icon instead, so
+  // that nothing moves under the pointer. An error's stays visible, on the right.
+  const closeOnIcon = action !== undefined && item.kind !== "error";
   return (
     <li
       data-toast-kind={item.kind}
@@ -73,7 +76,12 @@ function ToastView({
         leaving && "pointer-events-none opacity-0 motion-safe:transition-opacity motion-safe:duration-100",
       )}
     >
-      <span className="flex h-5 shrink-0 items-center">
+      <span
+        className={cn(
+          "flex h-5 shrink-0 items-center",
+          closeOnIcon && "group-focus-within:invisible group-hover:invisible",
+        )}
+      >
         <Icon className={cn("size-[1rem]", iconClass)} aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1">
@@ -107,6 +115,7 @@ function ToastView({
           "flex size-5 shrink-0 items-center justify-center rounded-(--rayon-petit) text-muted-foreground hover:text-foreground",
           item.kind !== "error" &&
             "opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100",
+          closeOnIcon && "absolute top-3 left-3.5",
           FOCUS_RING,
         )}
       >
