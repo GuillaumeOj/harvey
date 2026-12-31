@@ -103,6 +103,9 @@ The « Backup failed » toast follows §7.2: « Voir les détails » is under th
 `05` shows the key alone under the unreachable folder. With its last backup on 28/12, « Aucune sauvegarde depuis 3 jours »
 is true too and comes before the key: the rule of §2.2 is right, not the frame.
 
+`42`, « Accepted, but it does not open this backup », keeps the text of the key. The rule of §8.4 is right, not the frame: an
+accepted key is dropped, so the field is empty. A key refused as invalid keeps its text.
+
 No other copy was changed.
 
 ## Masters
@@ -246,6 +249,7 @@ The opening screen of #40: `bg-background`, a column of 30rem centred in the win
 - At the minimum window, progress goes on its own line above the footer buttons.
 - Number field: at 200 % in the default window it narrows a little and the unit stays beside it (`19b`). At 640 px and
   200 % the unit goes under it.
+- Key step: when a key is refused, the message scrolls into view. At 200 % it would stay hidden under the footer.
 - The folder name truncates at the end (`19b` cuts it in the middle: the text here is right); its full form is in the accessible name and in a tooltip.
 
 ### Printed sheet
