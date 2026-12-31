@@ -234,6 +234,11 @@ export class FieldAutosave<R, F extends string> {
       const waits = (f: F) => this.errors.get(f)?.transient === false || this.notes.get(f) === "conflict";
       if (!fields.some(waits)) this.commitGroup(group);
     });
+    return this.idle();
+  }
+
+  /** Resolves when nothing is in flight, nor asked for behind what is. Sends nothing by itself. */
+  idle(): Promise<void> {
     if (this.saving.size === 0) return Promise.resolve();
     return new Promise((resolve) => this.waiters.push(resolve));
   }
@@ -537,6 +542,9 @@ export function register<R, F extends string>(key: string, controller: FieldAuto
     if (controllers.get(key) === (controller as unknown)) controllers.delete(key);
   };
 }
+
+/** Once the saves of the fields of `key` have ended, those asked for meanwhile included. */
+export const fieldsIdle = async (key: string): Promise<void> => controllers.get(key)?.idle();
 
 onForget((key) => {
   controllers.get(key)?.drop();

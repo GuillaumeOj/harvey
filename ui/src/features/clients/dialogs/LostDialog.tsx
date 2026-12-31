@@ -6,10 +6,8 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { QuickCreateModal, TextareaField, useAnnounce } from "@/components/ui-kit";
 import { t } from "@/i18n";
-import { isNotFound } from "../../contacts/errors";
 import { cardOfClient, type MoveCard, type MoveOutcome, moveProspect } from "../move";
-import { conflictError } from "./errors";
-import { toastRefused } from "./outcome";
+import { throwToRetry, toastRefused } from "./outcome";
 
 /** The server's limit. */
 export const LOST_REASON_MAX = 500;
@@ -49,12 +47,8 @@ export function LostDialog({ card, name, status, opener, onClose, afterMove }: L
       { id: status.id, semantic: "lost" },
       { reason: lost_reason },
     );
-    if (result.kind === "changed") {
-      seen.current = cardOfClient(result.record);
-      throw conflictError();
-    }
-    // The typed reason is worth keeping, unless there is no prospect left to give it to.
-    if (result.kind === "failed" && !isNotFound(result.error)) throw result.error;
+    if (result.kind === "changed") seen.current = cardOfClient(result.record);
+    throwToRetry(result);
     if (result.kind === "moved") announce(t("clients.move.done", { name, status: status.label }));
     else toastRefused(result);
     outcome.current = result;

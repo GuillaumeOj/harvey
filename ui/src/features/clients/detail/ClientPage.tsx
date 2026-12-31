@@ -4,12 +4,11 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import { LoaderCircle, MailIcon, PhoneIcon, UserCheckIcon } from "lucide-react";
 import { type ReactElement, type Ref, useId, useRef, useState } from "react";
 import { focusMainHeading } from "@/app/shell/focusHeading";
-import { usePageSection } from "@/app/shell/section";
 import type { ContactPointKind } from "@/bindings";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { ExternalLink, StatusBadge, TabList, TabPanel, toast } from "@/components/ui-kit";
+import { EmptyState, ExternalLink, StatusBadge, TabList, TabPanel, toast } from "@/components/ui-kit";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui-kit/buttons";
+import { Hidden, Tip } from "@/components/ui-kit/Tip";
 import { t } from "@/i18n";
 import { ICON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
@@ -19,7 +18,7 @@ import type { Client } from "../../contacts/keys";
 import { BillingDialog } from "../dialogs/BillingDialog";
 import { toastConverted, toastRefused } from "../dialogs/outcome";
 import { KIND } from "../kind";
-import { cardOfClient, type MoveOutcome, moveProspect } from "../move";
+import { cardOfClient, type MoveOutcome, moveProspect, statusOf } from "../move";
 import { CLIENT_LISTS, type ClientRow, useClient } from "../queries";
 import { settledClient } from "../writes";
 import { CLIENT_TABS, type ClientTabId, clientTab } from "./tabs";
@@ -55,7 +54,6 @@ function ClientDetail({ id, tab }: { id: string; tab: ClientTabId }) {
   const query = useClient(id);
   const listed = useListedStage(id);
   const stage = query.data?.stage ?? listed ?? "client";
-  usePageSection(stage === "client" ? "clients" : "prospects");
   const navigate = useNavigate();
   const idPrefix = useId();
   const Content = clientTab(tab);
@@ -73,12 +71,12 @@ function ClientDetail({ id, tab }: { id: string; tab: ClientTabId }) {
         query={query}
         nameOf={nameOf}
         headerOf={(record) => <Header record={record} />}
-        actionsOf={() => (
+        actions={
           <>
             {conversion.button}
             <NewMatter />
           </>
-        )}
+        }
         deleteTextOf={(record) => `clients.delete.text.${record.contact.kind}`}
       >
         {(record) => (
@@ -111,7 +109,7 @@ const nameOf = (record: Client) => record.contact.display_name;
 /** The kind and the status, then the first e-mail and phone. */
 function Header({ record }: { record: Client }) {
   const { stage, contact, contact_points } = record;
-  const status = stage === "prospect" ? record.prospect_status : record.client_status;
+  const status = statusOf(record);
   const first = (kind: ContactPointKind) => {
     const points = contact_points.filter((point) => point.kind === kind && point.value);
     return points.find((point) => point.is_primary) ?? points[0];
@@ -162,13 +160,8 @@ function Header({ record }: { record: Client }) {
 function Described({ id, text, children }: { id: string; text: string; children: ReactElement }) {
   return (
     <>
-      <Tooltip>
-        <TooltipTrigger asChild>{children}</TooltipTrigger>
-        <TooltipContent>{text}</TooltipContent>
-      </Tooltip>
-      <span id={id} hidden>
-        {text}
-      </span>
+      <Tip text={text}>{children}</Tip>
+      <Hidden id={id} text={text} />
     </>
   );
 }
@@ -260,9 +253,8 @@ function told(outcome: MoveOutcome): void {
 
 function ComingSoon() {
   return (
-    <div className="flex flex-col items-center gap-2 px-6 py-24 text-center">
-      <h2 className="titre-section text-foreground">{t("page.placeholder.title")}</h2>
-      <p className="corps text-muted-foreground">{t("page.placeholder.body")}</p>
+    <div className="px-6 pt-24">
+      <EmptyState title={t("page.placeholder.title")} text={t("page.placeholder.body")} />
     </div>
   );
 }
