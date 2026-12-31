@@ -97,8 +97,8 @@ counts are sample data. The restart banner in Réglages has no frame: it is `Set
 9. **Height of the choose step**: 28rem while it loads or shows the list, so that nothing jumps. Without a list, the dialog
    takes the height of its message.
 
-To know before building: in the « Backup failed » toast, the action stands beside the message as §7.2 asks, so the longest
-cause takes four short lines (`35`). It holds. Putting the action under the message would give two lines.
+The « Backup failed » toast follows §7.2: « Voir les détails » is under the message, so the longest cause takes three lines
+(`35`). « Annuler » stays beside its message.
 
 No other copy was changed.
 
@@ -206,7 +206,7 @@ text-muted-foreground`. The failure is a `Notice` in the attention tone with an 
 | Element | Classes / tokens |
 | --- | --- |
 | Chip | the #45 chip, unchanged: label `corps-fort`, value `corps`. Neutral takes `clock` `text-muted-foreground` |
-| Toast action | `TEXT_BUTTON`, where « Annuler » stands, without the countdown bar |
+| Toast action | `TEXT_BUTTON` with `-ml-1`, 8 under the message, so that its label lines up with the text. No countdown bar |
 
 ### Wizard
 
