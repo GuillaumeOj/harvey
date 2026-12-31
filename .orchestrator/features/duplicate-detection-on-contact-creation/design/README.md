@@ -33,6 +33,9 @@ The row is a master of its own, `Form / Duplicate candidate` (person or company;
 
 ## Checking
 
+The 200 ms count from the start of the call, not from the keystroke: the 300 ms before it shows nothing, and the panel
+stays unmarked.
+
 | Case | Look |
 | --- | --- |
 | No panel yet, after 200 ms | « Recherche de doublons… », 12 / 16 (`text-[0.75rem]/[1rem]`) `text-muted-foreground`, after a `loader-circle` in `ICON_14`, `gap-2`; under the last field, in the modal's status line (below): nothing moves |
@@ -103,9 +106,8 @@ The tint itself is faint on the card (1.20 light, 1.11 dark). It carries no mean
    - if the panel is too tall, its title and first row are enough;
    - no animation with « Réduire les animations ».
 2. **First « checking » state**: see « Checking » (agreed with `lead`, for the user to look at).
-3. **Open: the modal moves when its content grows.** It is centred, so its top goes up 44 px between `people-80` and
-   `people-81`, and the focused field 64 px with the scroll. The server-error banner already does the same. The question is
-   for every quick-create modal: accept it, as the frames show, or keep the top in place while the modal is open.
+3. **The modal moves when its content grows** (decided by the user: accepted as drawn). It is centred, so its top goes up
+   44 px between `people-80` and `people-81`, and the focused field 64 px with the scroll, as with the server-error banner.
 
 ## Files
 
