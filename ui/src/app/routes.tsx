@@ -53,8 +53,7 @@ const routeTree = rootRoute.addChildren([
     // `?statut={id}`: the table filtered on that status.
     validateSearch: ({ statut }: Record<string, unknown>): { statut?: string } =>
       typeof statut === "string" ? { statut } : {},
-    // The kanban (#59) comes as its `Board`, and with it the « Tableau / Kanban » switch.
-    component: () => <ProspectsPage />,
+    component: ProspectsPage,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: "/personnes", component: PersonsPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/societes", component: CompaniesPage }),
