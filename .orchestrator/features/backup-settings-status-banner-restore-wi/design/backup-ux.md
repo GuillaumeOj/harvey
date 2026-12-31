@@ -291,7 +291,7 @@ The third state cannot tell « missing » from « refused »: only `backup_key_r
 the next attempt: until then `last_attempt` still says `key_unavailable`. That is why each of the three starts a backup
 (`backup_now`) when a folder is set.
 
-**« Saisir ma clé… »**: a dialog with the field of §8.4. `active: true` → it closes, « Clé de secours enregistrée. » is
+**« Saisir ma clé… »**: a dialog with the title, the field and the « Continuer » button of §8.4, and « Annuler ». `active: true` → it closes, « Clé de secours enregistrée. » is
 announced, and a backup starts. `active: false` → the same, with « Cette clé servira à lire vos anciennes sauvegardes. »
 under the row.
 
@@ -843,6 +843,8 @@ need a title.
    `ErrorScreen` take their strings, icon and focus target as props (§8.9).
 
 ## 12. Frames for `ui`
+
+Where the frames depart from this document in layout or text size, [`README.md`](README.md) › « Departures » wins: `lead` accepted them.
 
 Light and dark for each. Settings 760 × 540 and main window 1 200 unless noted. A « strip » is one frame that holds several
 states of the same part.
