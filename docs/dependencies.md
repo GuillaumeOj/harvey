@@ -122,3 +122,10 @@ tracking issue must say what we are waiting for.
   ```
 
 Run both locally with the commands in [ci.md](ci.md).
+
+An exact override in the root `package.json` `overrides` is allowed when no parent release accepts the fixed version
+and the parents are checked to work with it. It is removed once they accept the fix. Current overrides:
+
+| Override | Advisory | Removed when |
+| --- | --- | --- |
+| `glob` 15.0.5 | GHSA-ph72-6qx5-m2gq | `mocha` and `@wdio/config` accept `glob` >= 15.0.5 |
