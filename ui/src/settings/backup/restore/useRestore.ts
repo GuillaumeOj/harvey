@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import type { BackupFile } from "@/bindings";
 import { BACKUP_KEY, BACKUP_LIST_KEY } from "@/lib/backup/status";
 import { appErrorOf } from "@/lib/errors";
-import { commands, events, listenWhileActive, type RestoreProgress_Serialize, unwrap } from "@/lib/ipc";
-import { type MaintenanceContextValue, useMaintenanceContext } from "../../context";
+import { commands, events, listenDuring, type RestoreProgress_Serialize, unwrap } from "@/lib/ipc";
+import { useMaintenanceContext } from "../../context";
 import { type Chosen, CLOSED, type RestoreEvent, type RestoreState, restoreReducer } from "./machine";
 
 /** A prepare shorter than this shows nothing. */
@@ -14,18 +14,6 @@ export const HOLD_MS = 600;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const ignore = () => {};
-
-/** Listens before the command of the caller is sent, until the caller stops it: these events carry no id. */
-const listenDuring = <T>(event: Parameters<typeof listenWhileActive<T>>[0], name: string, on: (payload: T) => void) =>
-  new Promise<() => void>((ready) => {
-    const off: () => void = listenWhileActive(
-      event,
-      name,
-      on,
-      () => ready(off),
-      () => ready(off),
-    );
-  });
 
 export interface RestoreController {
   state: RestoreState;
@@ -60,8 +48,6 @@ export function useRestore({ onKeyAccepted }: { onKeyAccepted: () => void }): Re
   const lastId = useRef(0);
   /** Settled once Rust holds no prepare and no copy that was given up: the next call waits for it. */
   const quiet = useRef<Promise<unknown>>(Promise.resolve());
-  const markActive = useRef<MaintenanceContextValue["markActive"]>(ignore);
-  markActive.current = maintenance.markActive;
 
   const send = (event: RestoreEvent) => {
     current.current = restoreReducer(current.current, event);
@@ -73,7 +59,7 @@ export function useRestore({ onKeyAccepted }: { onKeyAccepted: () => void }): Re
   };
   const errorOf = (reason: unknown) => {
     const error = appErrorOf(reason);
-    if (error?.kind === "maintenance") markActive.current();
+    if (error?.kind === "maintenance") maintenance.markActive();
     return error;
   };
 
@@ -98,17 +84,19 @@ export function useRestore({ onKeyAccepted }: { onKeyAccepted: () => void }): Re
     let latest: RestoreProgress_Serialize | null = null;
     let next: ReturnType<typeof setTimeout> | undefined;
     const show = setTimeout(() => {
-      since = performance.now();
       send({ type: "prepare_shown", id });
+      advance();
+      since = performance.now();
     }, SHOW_AFTER_MS);
     const held = () => Math.max(0, since + HOLD_MS - performance.now());
     const advance = () => {
       clearTimeout(next);
       const step = preparing();
-      if (!step || !latest) return;
+      // Until it is shown, one render for each percent would draw nothing.
+      if (!step?.shown || !latest) return;
       if (step.phase !== latest.phase) {
         // The phases that end meanwhile are skipped.
-        if (step.shown && held() > 0) {
+        if (held() > 0) {
           next = setTimeout(advance, held());
           return;
         }

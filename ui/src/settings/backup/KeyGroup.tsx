@@ -50,7 +50,7 @@ export interface KeyActions {
 export function useKeyActions(status: BackupStatus): KeyActions {
   const client = useQueryClient();
   const { keyExport } = useBackupCommands();
-  const { keyMark, setKeyMark, start } = useBackup();
+  const { keyMark, setKeyMark, keyRestored } = useBackup();
   const announce = useAnnounce();
   const maintenance = useMaintenanceContext();
   const [dialog, setDialog] = useState<KeyActions["dialog"]>(null);
@@ -60,11 +60,6 @@ export function useKeyActions(status: BackupStatus): KeyActions {
   const opener = useRef<HTMLElement | null>(null);
 
   const mark = (state: KeyMark["state"]) => setKeyMark({ state, attemptAt: status.last_attempt?.at ?? null });
-  /** The key answers again: the next backup proves it. */
-  const restored = () => {
-    mark("restored");
-    if (status.folder_configured) start({ afterChange: true });
-  };
   /** The Keychain refused, then answered. */
   const available = () => {
     if (keyMark?.state === "unavailable") mark("restored");
@@ -114,13 +109,13 @@ export function useKeyActions(status: BackupStatus): KeyActions {
       run(async () => {
         try {
           await unwrap(commands.backupKeyReplace());
-          restored();
+          keyRestored();
           setDialog("show");
         } catch (error) {
           setDialog(null);
           const app = appErrorOf(error);
           if (app?.kind === "permission_denied") return mark("refused");
-          if (app?.kind === "conflict" && app.key === "backup.key_present") restored();
+          if (app?.kind === "conflict" && app.key === "backup.key_present") keyRestored();
           fail(error);
         }
       }),
@@ -128,7 +123,7 @@ export function useKeyActions(status: BackupStatus): KeyActions {
       setDialog(null);
       announce(t("settings.backup.key.imported"));
       if (!active) setMessage({ kind: "note", text: t("settings.backup.key.imported_old") });
-      restored();
+      keyRestored();
     },
     confirmed: () => {
       available();

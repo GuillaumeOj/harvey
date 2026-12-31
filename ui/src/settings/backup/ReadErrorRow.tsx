@@ -7,6 +7,11 @@ import { ICON, ICON_SLOT } from "@/lib/controlClasses";
 import type { IpcError } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 
+export function readErrorMessage({ error }: IpcError, unreachable = t("settings.backup.list.unreachable")): string {
+  if (error.kind === "validation" && error.key === "backup.folder_unreachable") return unreachable;
+  return t(error.kind === "storage" ? "settings.error.read_storage" : "settings.error.read_internal");
+}
+
 /** A read that failed, in its own row: the rest of the section still works. `title`: what could not be read. */
 export function ReadErrorRow({
   title,
@@ -19,13 +24,6 @@ export function ReadErrorRow({
   retrying: boolean;
   onRetry: () => void;
 }) {
-  const { error: app } = error;
-  const key =
-    app.kind === "validation" && app.key === "backup.folder_unreachable"
-      ? "settings.backup.list.unreachable"
-      : app.kind === "storage"
-        ? "settings.error.read_storage"
-        : "settings.error.read_internal";
   return (
     <div className={cn(ROW, "flex items-start gap-2 text-foreground")}>
       <span className={ICON_SLOT}>
@@ -33,7 +31,7 @@ export function ReadErrorRow({
       </span>
       <div className="min-w-0 flex-1">
         {title && <p className="corps-fort">{title}</p>}
-        <p className="corps">{t(key)}</p>
+        <p className="corps">{readErrorMessage(error)}</p>
         <Button
           variant="outline"
           className={cn(SECONDARY_BUTTON, ROW_BUTTON, "mt-2")}

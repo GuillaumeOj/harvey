@@ -9,6 +9,7 @@ import {
   SECONDARY_BUTTON,
   WRAPPING_BUTTON,
 } from "@/components/ui-kit/buttons";
+import { t } from "@/i18n";
 import { FOCUS_RING, ICON } from "@/lib/controlClasses";
 import { useLostFocus } from "@/lib/focus";
 import { cn } from "@/lib/utils";
@@ -64,6 +65,14 @@ export function WizardButton({
   );
 }
 
+export function CancelButton(props: { onClick: () => void; "data-initial-focus"?: boolean }) {
+  return (
+    <WizardButton look="secondary" {...props}>
+      {t("confirm.cancel")}
+    </WizardButton>
+  );
+}
+
 /**
  * One step of the wizard (backup-ux.md §8.1): the title and the footer stay, the body scrolls. In a narrow dialog
  * (larger text) the title scrolls with the body, or one line of it would be left. The step takes the focus when it
@@ -113,7 +122,6 @@ export function WizardLayout({
     // biome-ignore lint/a11y/noStaticElementInteractions: `↩` is a shortcut to the main button, which is in the footer.
     <div
       ref={root}
-      data-above-sections
       className={cn(
         "@container flex min-h-0 flex-col overflow-hidden rounded-[calc(var(--rayon-grand)-1px)]",
         tall && "h-[28rem]",

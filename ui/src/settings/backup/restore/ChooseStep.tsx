@@ -12,13 +12,13 @@ import { BACKUP_KEY, useBackupStatus } from "@/lib/backup/status";
 import { formatWhenDate } from "@/lib/backup/when";
 import { ICON, ICON_SLOT } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
-import type { IpcError } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { useReadError } from "../../loading";
 import { BackupDetails, SkeletonRows, useBackupList } from "../BackupList";
+import { readErrorMessage } from "../ReadErrorRow";
 import { type ChooseStep as ChooseState, chosenFile } from "./machine";
 import type { RestoreController } from "./useRestore";
-import { WizardButton, WizardLayout } from "./WizardLayout";
+import { CancelButton, WizardButton, WizardLayout } from "./WizardLayout";
 
 const CARD = "rounded-(--rayon-moyen) border border-border bg-card";
 
@@ -81,13 +81,6 @@ function Message({ error = false, children }: { error?: boolean; children: React
   );
 }
 
-function readMessage({ error }: IpcError): string {
-  if (error.kind === "validation" && error.key === "backup.folder_unreachable") {
-    return t("settings.backup.restore.choose.unreachable");
-  }
-  return t(error.kind === "storage" ? "settings.error.read_storage" : "settings.error.read_internal");
-}
-
 /** The panel is refused while a restore or another panel holds the place: here, it is a panel. */
 function pickMessage(error: unknown): string {
   const app = appErrorOf(error);
@@ -145,9 +138,7 @@ export function ChooseStep({
       note={step.error !== null && <ErrorLine>{pickMessage(step.error)}</ErrorLine>}
       actions={
         <>
-          <WizardButton look="secondary" onClick={restore.close}>
-            {t("confirm.cancel")}
-          </WizardButton>
+          <CancelButton onClick={restore.close} />
           {hasList ? (
             <WizardButton look="primary" busy={busy === "list"} inert={!file || picking} onClick={proceed}>
               {t("settings.backup.restore.continue")}
@@ -162,7 +153,7 @@ export function ChooseStep({
         <Message>{t("settings.backup.restore.choose.no_folder")}</Message>
       ) : error ? (
         <Message error>
-          <p>{readMessage(error)}</p>
+          <p>{readErrorMessage(error, t("settings.backup.restore.choose.unreachable"))}</p>
           <Button
             variant="outline"
             className={cn(SECONDARY_BUTTON, WRAPPING_BUTTON, "mt-2")}

@@ -14,6 +14,8 @@ export interface BackupController extends BackupRun {
   cardRef: RefObject<HTMLDivElement | null>;
   keyMark: KeyMark | null;
   setKeyMark: (mark: KeyMark) => void;
+  /** The key answers again: the section says so, and a backup proves it as soon as the wizard is closed. */
+  keyRestored: () => void;
   /** The restore wizard. */
   restore: RestoreController;
   /**
@@ -43,14 +45,13 @@ export function BackupProvider({ children }: { children: ReactNode }) {
   const [keyMark, setKeyMark] = useState<KeyMark | null>(null);
   const client = useQueryClient();
   const readStatus = () => client.getQueryData<BackupStatus>(BACKUP_STATUS_KEY);
-  /** A key was accepted in the wizard: a backup must prove it (backup-ux.md §4.1). */
+  /** The key answers again, and no backup has proved it yet (backup-ux.md §4.1). */
   const [toProve, setToProve] = useState(false);
-  const restore = useRestore({
-    onKeyAccepted: () => {
-      setKeyMark({ state: "restored", attemptAt: readStatus()?.last_attempt?.at ?? null });
-      setToProve(true);
-    },
-  });
+  const keyRestored = () => {
+    setKeyMark({ state: "restored", attemptAt: readStatus()?.last_attempt?.at ?? null });
+    setToProve(true);
+  };
+  const restore = useRestore({ onKeyAccepted: keyRestored });
   const openerRef = useRef<HTMLElement>(null);
   const restoreRef = useRef<HTMLButtonElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -80,6 +81,7 @@ export function BackupProvider({ children }: { children: ReactNode }) {
         cardRef,
         keyMark,
         setKeyMark,
+        keyRestored,
         restore,
         openRestore: (opener, file) => {
           if (restore.state.name !== "closed") return;

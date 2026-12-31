@@ -26,7 +26,7 @@ import {
 } from "./machine";
 import { countLines, LostInvoices, WarningNotice, warningTitle } from "./PreviewParts";
 import type { RestoreController } from "./useRestore";
-import { WizardButton, WizardLayout } from "./WizardLayout";
+import { CancelButton, WizardButton, WizardLayout } from "./WizardLayout";
 
 /** A phase is said only once it has lasted. */
 export const SAY_PHASE_MS = 2000;
@@ -34,14 +34,6 @@ export const SAY_PHASE_MS = 2000;
 interface StepProps<S> {
   step: S;
   restore: RestoreController;
-}
-
-function Cancel({ restore, ...props }: { restore: RestoreController; "data-initial-focus"?: boolean }) {
-  return (
-    <WizardButton look="secondary" onClick={restore.close} {...props}>
-      {t("confirm.cancel")}
-    </WizardButton>
-  );
 }
 
 function Other({ restore }: { restore: RestoreController }) {
@@ -60,7 +52,7 @@ function PrepareStep({ step, restore }: StepProps<PrepareState>) {
     return () => clearTimeout(timer);
   }, [sentence, announce]);
   return (
-    <WizardLayout title={t("settings.backup.restore.prepare.title")} actions={<Cancel restore={restore} />}>
+    <WizardLayout title={t("settings.backup.restore.prepare.title")} actions={<CancelButton onClick={restore.close} />}>
       <p className="truncate text-muted-foreground tabular-nums" title={step.chosen.label}>
         {step.chosen.label}
       </p>
@@ -106,7 +98,7 @@ function KeyStep({ step, busy, restore }: StepProps<KeyState> & { busy: boolean 
       start={<Other restore={restore} />}
       actions={
         <>
-          <Cancel restore={restore} />
+          <CancelButton onClick={restore.close} />
           <WizardButton look="primary" busy={running} onClick={() => void submit()}>
             {t("settings.backup.restore.continue")}
           </WizardButton>
@@ -143,7 +135,7 @@ function PreviewStep({ step: { preview }, restore }: StepProps<PreviewState>) {
       start={<Other restore={restore} />}
       actions={
         <>
-          <Cancel restore={restore} />
+          <CancelButton onClick={restore.close} />
           <WizardButton look="primary" onClick={restore.toConfirm}>
             {t("settings.backup.restore.continue")}
           </WizardButton>
@@ -181,7 +173,7 @@ function ConfirmStep({ step: { preview }, restore }: StepProps<ConfirmState>) {
       }
       actions={
         <>
-          <Cancel restore={restore} data-initial-focus />
+          <CancelButton onClick={restore.close} data-initial-focus />
           <WizardButton look="destructive" onClick={restore.commit}>
             {t("settings.backup.restore.confirm.action")}
           </WizardButton>

@@ -144,7 +144,7 @@ function leaveField(): boolean {
   const field = document.activeElement;
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return true;
   // A dialog above the sections (the restore wizard) stays, and its field with it.
-  if (field.closest("[data-above-sections]")) return true;
+  if (!document.getElementById(PANEL_ID)?.contains(field)) return true;
   const before = isModalOpen();
   flushSync(() => field.blur());
   return before || !isModalOpen();

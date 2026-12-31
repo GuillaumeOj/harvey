@@ -1,11 +1,6 @@
 import { TriangleAlertIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import type {
-  RecordCount,
-  RestoreWarning_Serialize as RestoreWarning,
-  RestoreWarningItem_Serialize as RestoreWarningItem,
-  RestoreWarningKind,
-} from "@/bindings";
+import type { RecordCount, RestoreWarning_Serialize as RestoreWarning, RestoreWarningKind } from "@/bindings";
 import { TEXT_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
 import { catalogs, type PluralBase, t, tn } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
@@ -44,13 +39,12 @@ const itemDate = (date: string) => formatDate(date.length === 10 ? asLocalDate(d
 const SHOWN = 5;
 
 /** What is lost or left behind: reference, date and name. « Afficher les … » opens the rest in place. */
-export function LostItems({ kind, items }: { kind: RestoreWarningKind; items: readonly RestoreWarningItem[] }) {
+function LostItems({ warning: { kind, items } }: { warning: RestoreWarning }) {
   const [unfolded, setUnfolded] = useState(false);
   const firstNew = useRef<HTMLLIElement>(null);
   useLayoutEffect(() => {
     if (unfolded) firstNew.current?.focus();
   }, [unfolded]);
-  if (items.length === 0) return null;
   const invoices = kind === "invoices_after_backup";
   return (
     <>
@@ -96,11 +90,10 @@ export function WarningNotice({ warning }: { warning: RestoreWarning }) {
       icon={TriangleAlertIcon}
       title={warningTitle(warning)}
       body={t(`settings.backup.restore.warning.${WARNINGS[warning.kind]}.body`)}
-      className="[&>div]:flex-1"
     >
       {warning.items.length > 0 && (
         <div className="mt-2 flex flex-col gap-2">
-          <LostItems kind={warning.kind} items={warning.items} />
+          <LostItems warning={warning} />
         </div>
       )}
     </Notice>
@@ -113,7 +106,7 @@ export function LostInvoices({ warnings }: { warnings: readonly RestoreWarning[]
   return lost.map((warning) => (
     <section key={warning.kind} className="flex flex-col gap-1">
       <h3 className="corps-fort">{t("settings.backup.restore.done.invoices")}</h3>
-      <LostItems kind={warning.kind} items={warning.items} />
+      <LostItems warning={warning} />
     </section>
   ));
 }

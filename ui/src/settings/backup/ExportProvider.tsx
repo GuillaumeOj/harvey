@@ -11,7 +11,7 @@ import {
   type ExportOutcome,
   type ExportProgress,
   events,
-  listenWhileActive,
+  listenDuring,
   unwrap,
 } from "@/lib/ipc";
 import { useMaintenanceContext } from "../context";
@@ -90,22 +90,13 @@ export function ExportProvider({ children }: { children: ReactNode }) {
     setRevealError(null);
 
     let delay: ReturnType<typeof setTimeout> | undefined;
-    let off = () => {};
-    // The listener is in place before the command, and lives only as long as it: a late event changes nothing.
-    await new Promise<void>((ready) => {
-      off = listenWhileActive(
-        events.exportProgress,
-        "export_progress",
-        (next) => {
-          setProgress(next);
-          delay ??= setTimeout(() => {
-            setVisible(true);
-            announce(t("settings.backup.export.progress.title"));
-          }, PROGRESS_DELAY_MS);
-        },
-        ready,
-        ready,
-      );
+    // The listener lives only as long as the command: a late event changes nothing.
+    const off = await listenDuring(events.exportProgress, "export_progress", (next) => {
+      setProgress(next);
+      delay ??= setTimeout(() => {
+        setVisible(true);
+        announce(t("settings.backup.export.progress.title"));
+      }, PROGRESS_DELAY_MS);
     });
 
     try {

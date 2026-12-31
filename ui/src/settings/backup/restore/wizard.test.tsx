@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppError, RestorePreview_Serialize as RestorePreview, RestoreWarning_Serialize } from "@/bindings";
 import type { BackupStatus } from "@/lib/backup/status";
 import { events } from "@/lib/ipc";
+import { deferred } from "@/test/autosave";
 import {
   announced,
   FAKE_KEY,
@@ -88,16 +89,6 @@ const calendar: RestoreWarning_Serialize = {
     { reference: "Rendez-vous", date: null, label: null },
   ],
 };
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
 
 /** Réglages › Sauvegarde with three backups, and commands that all succeed. */
 async function setup(status: Partial<BackupStatus> = {}, preview = makePreview()) {
