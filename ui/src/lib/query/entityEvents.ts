@@ -8,13 +8,15 @@ export const DEFAULT_DERIVED: readonly string[] = ["dashboard", "search"];
 /** Extra derived root keys per entity. Features extend it. */
 export const DERIVED: Record<string, readonly string[]> = {
   // Affiliations and the names in the lists (#56 emits nothing for the two records).
-  person_company: ["person", "company"],
-  contact_point: ["person", "company"],
-  // The name and the archived flag of the other side of an affiliation.
-  person: ["company"],
-  company: ["person"],
-  // An affiliation role's label, colour and deactivated flag.
-  ref_value: ["person", "company"],
+  person_company: ["person", "company", "client"],
+  contact_point: ["person", "company", "client"],
+  // The name and the archived flag of the other side of an affiliation, and those of a client's contact.
+  person: ["company", "client"],
+  company: ["person", "client"],
+  // An affiliation role's label, colour and deactivated flag; the statuses, sources and areas of a client.
+  ref_value: ["person", "company", "client"],
+  // `Person.client` and `Company.client`, and the `in_use` of the reference values.
+  client: ["person", "company", "ref_value"],
 };
 
 const COALESCE_MS = 100;
