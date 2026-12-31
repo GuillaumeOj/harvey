@@ -1,7 +1,9 @@
 import { useQueryClient, useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Check, TriangleAlert, Wrench } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useWindowInactiveAttribute } from "@/app/shell/windowInactive";
+import { isModalOpen } from "@/app/shortcuts";
 import type { SettingsSection } from "@/bindings";
 import { AnnounceProvider } from "@/components/ui-kit/announce";
 import { t } from "@/i18n";
@@ -133,6 +135,18 @@ function MaintenanceBanner({ phase, restartRequired }: Pick<Maintenance, "phase"
   );
 }
 
+/**
+ * Leaves the focused field before its section goes, so that it writes what was typed: React sends no `blur` for an
+ * element it removes. False when the field asks for a confirmation first.
+ */
+function leaveField(): boolean {
+  const field = document.activeElement;
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return true;
+  const before = isModalOpen();
+  flushSync(() => field.blur());
+  return before || !isModalOpen();
+}
+
 /** The settings window: the section list, the section's name as the page heading, and the section itself. */
 export function SettingsApp() {
   const client = useQueryClient();
@@ -167,6 +181,7 @@ export function SettingsApp() {
   useEffect(
     () =>
       listenWhileActive(events.settingsNavigate, "settings_navigate", ({ section }) => {
+        leaveField();
         setPicked(section);
         document.getElementById(tabId(section))?.focus();
       }),
@@ -201,7 +216,9 @@ export function SettingsApp() {
       if (step === 0) return;
       event.preventDefault();
       const next = SECTIONS[SECTIONS.findIndex((s) => s.id === selected.id) + step];
-      if (next) select(next.id, document.activeElement?.getAttribute("role") === "tab");
+      if (!next) return;
+      const onTab = document.activeElement?.getAttribute("role") === "tab";
+      if (leaveField()) select(next.id, onTab);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BackupStatus } from "@/lib/backup/status";
-import { DONE_MS, PROGRESS_DELAY_MS } from "@/lib/backup/useBackupRun";
+import { DONE_MS, IDLE_GRACE_MS, PROGRESS_DELAY_MS } from "@/lib/backup/useBackupRun";
 import { events } from "@/lib/ipc";
 import { deferred } from "@/test/autosave";
 import { ago, failedAttempt, HOUR } from "@/test/backup";
@@ -100,6 +100,16 @@ describe("the section", () => {
     expect(screen.getByText("Impossible d’afficher cette section")).toBeInTheDocument();
     await act(async () => answer.resolve(backend.status));
     expect(await screen.findByText("Vos données sont sauvegardées")).toBeInTheDocument();
+  });
+
+  it("does not go on saying « sauvegardées » once the status cannot be read", async () => {
+    const backend = mockSettingsBackup();
+    await openBackupSection();
+    backend.answers.backup_status = fail({ kind: "internal" });
+    await changed(backend, {});
+    expect(screen.getByText("Impossible d’afficher cette section")).toBeInTheDocument();
+    expect(screen.queryByText("Vos données sont sauvegardées")).toBeNull();
+    expect(button("Exporter…")).toBeEnabled();
   });
 
   it("keeps an unreadable setting to its own row, and reads it again", async () => {
@@ -235,6 +245,32 @@ describe("Sauvegarder maintenant", () => {
     expect(within(group("État")).queryByText(/^Sauvegarde (en cours|terminée)/)).toBeNull();
   });
 
+  it("keeps its focused button while it tries an unreachable folder", async () => {
+    const backend = mockSettingsBackup(UNREACHABLE);
+    const { user } = await openBackupSection();
+    const answer = deferred<unknown>();
+    backend.answers.backup_now = () => answer.promise;
+    await user.click(button(NOW));
+    await changed(backend, { in_progress: true });
+    expect(button(NOW)).toHaveFocus();
+    expect(button(NOW)).toHaveAttribute("aria-disabled", "true");
+    await act(async () => answer.resolve({ kind: "failed", key: "backup.folder_unreachable" }));
+    await finished(backend, { kind: "failed", key: "backup.folder_unreachable" });
+    expect(button(NOW)).toHaveFocus();
+  });
+
+  it("keeps the focus in the card when its focused button goes or moves", async () => {
+    const backend = mockSettingsBackup({ recovery_key_saved_at: null });
+    await openBackupSection();
+    const card = within(group("État"));
+    act(() => card.getByRole("button", { name: "Afficher la clé…" }).focus());
+    await changed(backend, UNREACHABLE);
+    expect(card.getByRole("button", { name: "Afficher la clé…" })).toHaveFocus();
+    act(() => button(NOW).focus());
+    await changed(backend, { in_progress: true });
+    expect(card.getByRole("button", { name: "Restaurer…" })).toHaveFocus();
+  });
+
   it("has no progress and no button while a write is stuck", async () => {
     mockSettingsBackup({ ...UNREACHABLE, in_progress: true });
     await openBackupSection();
@@ -336,6 +372,31 @@ describe("the folder", () => {
     await finished(backend, { kind: "ok" });
     expect(backend.count("backup_now")).toBe(3);
   });
+
+  it("does not wait for ever for the end of what refused it", async () => {
+    const backend = mockSettingsBackup();
+    const { user } = await openBackupSection();
+    backend.answers.backup_now = fail(IN_PROGRESS);
+    await user.click(button("Changer…"));
+    await user.click(await screen.findByRole("menuitem", { name: "Dans un autre dossier…" }));
+    await flush();
+    backend.answers = {};
+    // No `backup_finished`: only a status with nothing running.
+    await changed(backend, {});
+    await flush(IDLE_GRACE_MS + 100);
+    expect(backend.count("backup_now")).toBe(2);
+
+    backend.answers.backup_now = fail(IN_PROGRESS);
+    await flush(DONE_MS);
+    await user.click(button(NOW));
+    await flush();
+    await changed(backend, {});
+    await flush(IDLE_GRACE_MS + 100);
+    expect(backend.count("backup_now")).toBe(3);
+    // A scheduled one, later: not what was asked for.
+    await finished(backend, { kind: "ok" });
+    expect(within(group("État")).queryByText("Sauvegarde terminée")).toBeNull();
+  }, 10_000);
 
   it("backs up again when the folder changes during a backup of this window", async () => {
     const backend = mockSettingsBackup();
@@ -561,6 +622,24 @@ describe("schedule and retention", () => {
     await waitFor(() => expect(backend.count("backup_status")).toBe(reads + 1));
     expect(backend.argsOf("settings_update")).toEqual([{ key: "backup.interval_hours", value: 1 }]);
     expect(group("Planification")).toHaveTextContent(/Enregistré.*heure$/);
+  });
+
+  it("writes what was typed when the section changes from the keyboard, and asks first for a lower retention", async () => {
+    const backend = mockSettingsBackup();
+    const { user } = await openBackupSection();
+    const nextSection = "{Meta>}{Shift>}[BracketRight]{/Shift}{/Meta}";
+    await user.clear(field(DAILY));
+    await user.type(field(DAILY), "7");
+    await user.keyboard(nextSection);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(screen.getByRole("tab", { name: "Sauvegarde", hidden: true })).toHaveAttribute("aria-selected", "true");
+    await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(field(DAILY)).toHaveFocus());
+    await user.clear(field(HOURS));
+    await user.type(field(HOURS), "8");
+    await user.keyboard(nextSection);
+    await waitFor(() => expect(backend.settings["backup.interval_hours"]).toBe(8));
+    expect(screen.getByRole("tab", { name: "Connecteur Claude" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("puts the saved value back with Échap", async () => {

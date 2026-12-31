@@ -1,5 +1,5 @@
 import { CheckIcon, LoaderCircleIcon, LockIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ErrorLine, SMALL } from "@/components/backup/lines";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +13,7 @@ import { type BackupStatus, isStuck } from "@/lib/backup/status";
 import { PROGRESS_DELAY_MS } from "@/lib/backup/useBackupRun";
 import { formatWhen } from "@/lib/backup/when";
 import { ICON, ICON_14, ICON_SLOT } from "@/lib/controlClasses";
+import { useLostFocus } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import { useMaintenanceContext } from "../context";
 import { SettingGroup } from "../SettingGroup";
@@ -74,14 +75,34 @@ export function StatusGroup({
   const { run, runError, start, cardRef, openRestore } = useBackup();
   const maintenance = useMaintenanceContext();
   const { headline, others } = statusLines(status, keyState, readAt);
-  const stuck = isStuck(status);
+  // Ours is not stuck: a failure on an unreachable folder ends by itself, and the button must keep the focus.
+  // A status read before it ended still counts it.
+  const oursUntil = useRef(0);
+  if (run === "running") oursUntil.current = Number.POSITIVE_INFINITY;
+  else if (oursUntil.current === Number.POSITIVE_INFINITY) oursUntil.current = Date.now();
+  const stuck = isStuck(status) && readAt > oursUntil.current;
   const active = !stuck && (run === "running" || status.in_progress);
   const progress = useLasting(active);
   const done = run === "done" && !active;
   const next = status.next_scheduled_at;
 
+  const root = useRef<HTMLElement | null>(null);
+  const showKeyRef = useRef<HTMLButtonElement>(null);
+  const restoreRef = useRef<HTMLButtonElement>(null);
+  const nowRef = useRef<HTMLButtonElement>(null);
+  const lostFocus = useLostFocus(root);
+  useLayoutEffect(() => {
+    root.current = cardRef.current?.parentElement ?? null;
+    const lost = lostFocus();
+    if (!lost) return;
+    // « Afficher la clé… » may have moved to another row.
+    const same = lost.textContent === t("backup.key.show") ? showKeyRef : nowRef;
+    (same.current ?? restoreRef.current)?.focus();
+  });
+
   const showKey = (tinted: boolean) => (
     <Button
+      ref={showKeyRef}
       variant="outline"
       className={cn(tinted ? ON_TINT_SECONDARY_BUTTON : SECONDARY_BUTTON, ROW_BUTTON)}
       disabled={maintenance.active}
@@ -137,6 +158,7 @@ export function StatusGroup({
         {/* Narrow: the progress takes a line of its own, above the buttons. */}
         <div className="flex flex-wrap items-center gap-2">
           <Button
+            ref={restoreRef}
             variant="outline"
             className={cn(SECONDARY_BUTTON, ROW_BUTTON)}
             disabled={maintenance.active}
@@ -165,6 +187,7 @@ export function StatusGroup({
           )}
           {status.folder_state !== "not_set" && !stuck && (
             <Button
+              ref={nowRef}
               className={cn(
                 PRIMARY_BUTTON,
                 ROW_BUTTON,

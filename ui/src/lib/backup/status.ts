@@ -15,9 +15,9 @@ export const BACKUP_STATUS_KEY = ["backup", "status"] as const;
 export const STATUS_REFRESH_MS = 5 * 60_000;
 
 /** `backup_status`, one query per window. `useBackupRefresh` keeps it fresh. */
-export function useBackupStatus(): UseQueryResult<BackupStatus, IpcError> {
+export function useBackupStatus({ enabled = true } = {}): UseQueryResult<BackupStatus, IpcError> {
   const { status } = useBackupCommands();
-  return useQuery<BackupStatus, IpcError>({ queryKey: BACKUP_STATUS_KEY, queryFn: () => unwrap(status()) });
+  return useQuery<BackupStatus, IpcError>({ queryKey: BACKUP_STATUS_KEY, queryFn: () => unwrap(status()), enabled });
 }
 
 /**

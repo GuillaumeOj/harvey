@@ -22,6 +22,8 @@ export interface KeyFlowOptions {
   onAlreadyConfirmed?: () => void;
   /** The Keychain has no key, or refused it. */
   onUnavailable?: () => void;
+  /** The key was read, maybe after a refusal. */
+  onAvailable?: () => void;
 }
 
 export interface KeyFlow {
@@ -66,6 +68,8 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
   const confirming = useRef(false);
   const alive = useRef(true);
   const reads = useRef(0);
+  /** The read on its way: the key on screen may be an old one. */
+  const reading = useRef<Promise<void> | null>(null);
 
   /** The key on screen, for the async code: dropped with the phase. */
   const key = useRef<string | null>(null);
@@ -82,15 +86,16 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
     setConfirmError(null);
   }, []);
 
-  const load = useCallback(async () => {
+  const read = useCallback(async () => {
     if (confirming.current) return;
     reads.current += 1;
-    const read = reads.current;
-    const current = () => alive.current && read === reads.current && !confirming.current;
+    const mine = reads.current;
+    const current = () => alive.current && mine === reads.current && !confirming.current;
     try {
       const result = await unwrap(latest.current.commands.keyExport("display"));
       if (!current() || result.kind !== "displayed") return;
       show({ kind: "shown", text: result.text });
+      latest.current.onAvailable?.();
     } catch (error) {
       if (!current()) return;
       if (isAlreadySaved(error)) {
@@ -103,11 +108,18 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
     }
   }, [show]);
 
+  const load = useCallback(async () => {
+    const mine = read();
+    reading.current = mine;
+    await mine;
+    if (reading.current === mine) reading.current = null;
+  }, [read]);
+
   // Read once the listener is live, so that no change falls in between.
   useEffect(() => {
     alive.current = true;
-    const read = () => void load();
-    const off = listenWhileActive(events.backupChanged, "backup_changed", read, read, read);
+    const reload = () => void load();
+    const off = listenWhileActive(events.backupChanged, "backup_changed", reload, reload, reload);
     return () => {
       alive.current = false;
       key.current = null;
@@ -143,6 +155,7 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
     void run("file", "key_file", async () => {
       const exported = key.current;
       const result = await unwrap(options.commands.keyExport("file"));
+      if (alive.current && result.kind === "saved") latest.current.onAvailable?.();
       if (!alive.current || result.kind !== "saved" || key.current !== exported) return;
       setSaved(true);
       options.announce(t("backup.key.file_done"));
@@ -157,16 +170,24 @@ export function useKeyFlow(options: KeyFlowOptions): KeyFlow {
       return false;
     }
     working.current = true;
-    confirming.current = true;
     setBusy("confirm");
     setConfirmError(null);
+    const kept = key.current;
     try {
+      // Rust confirms the active key, whichever it is: never one that this screen has not shown.
+      while (reading.current) await reading.current;
+      if (!alive.current || key.current !== kept) return false;
+      confirming.current = true;
       await unwrap(options.commands.keyConfirmSaved());
       if (alive.current) show({ kind: "confirmed" });
       return true;
     } catch (error) {
       confirming.current = false;
-      if (alive.current) setConfirmError(backupErrorMessage(error));
+      if (alive.current) {
+        setConfirmError(backupErrorMessage(error));
+        // A change that came meanwhile was not read.
+        void load();
+      }
       return false;
     } finally {
       working.current = false;

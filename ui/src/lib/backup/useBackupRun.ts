@@ -5,12 +5,16 @@ import { appErrorOf } from "@/lib/errors";
 import { events, listenWhileActive, unwrap } from "@/lib/ipc";
 import type { BackupCommands } from "./commands";
 import { backupErrorMessage, failureCause } from "./messages";
+import { useBackupStatus } from "./status";
 
 /** A backup shorter than this shows no progress. */
 export const PROGRESS_DELAY_MS = 400;
 
 /** How long « Sauvegarde terminée » stays. */
 export const DONE_MS = 4000;
+
+/** `backup_finished` may come a little after the status that says so. */
+export const IDLE_GRACE_MS = 1000;
 
 export interface BackupRunOptions {
   now: BackupCommands["now"];
@@ -26,10 +30,10 @@ export interface BackupRun {
   /** Why the backup was refused: nothing was attempted. */
   runError: string | null;
   /**
-   * Starts a backup. `newFolder`: one that already runs still writes to the previous folder, so another follows it, and
-   * only that one counts as done.
+   * Starts a backup. `afterChange`: the folder or the key has just changed. A backup that already runs began before, so
+   * another follows it, and only that one counts as done.
    */
-  start: (options?: { newFolder?: boolean }) => void;
+  start: (options?: { afterChange?: boolean }) => void;
 }
 
 /**
@@ -44,6 +48,8 @@ export function useBackupRun(options: BackupRunOptions): BackupRun {
   const busy = useRef(false);
   /** What the end of the backup that runs is awaited for: its result, or the start of another one. */
   const waiting = useRef<"result" | "again" | null>(null);
+  /** When the last refusal set `waiting`; `null` once the wait is over. */
+  const [refusedAt, setRefusedAt] = useState<number | null>(null);
   /** The backups that ended since the window opened, and how the last one did. */
   const ended = useRef<{ count: number; outcome: BackupOutcome | null }>({ count: 0, outcome: null });
   const sayRunning = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -60,15 +66,16 @@ export function useBackupRun(options: BackupRunOptions): BackupRun {
     }
   };
 
-  const attempt = async (newFolder: boolean) => {
+  const attempt = async (afterChange: boolean) => {
     if (busy.current) {
-      if (newFolder) waiting.current = "again";
+      if (afterChange) waiting.current = "again";
       return;
     }
     busy.current = true;
-    // A new folder still waits for its first backup: this attempt is it, unless it is refused too.
-    const forNewFolder = newFolder || waiting.current === "again";
+    // A change still waits for its backup: this attempt is it, unless it is refused too.
+    const followsChange = afterChange || waiting.current === "again";
     waiting.current = null;
+    setRefusedAt(null);
     setRunError(null);
     setRun("running");
     clearTimeout(sayRunning.current);
@@ -85,7 +92,8 @@ export function useBackupRun(options: BackupRunOptions): BackupRun {
       if (app?.kind === "conflict" && app.key === "backup.in_progress") {
         // Another backup runs: the status shows it.
         setRun("idle");
-        waiting.current = forNewFolder || waiting.current === "again" ? "again" : "result";
+        waiting.current = followsChange || waiting.current === "again" ? "again" : "result";
+        setRefusedAt(Date.now());
         // Its end may be here before the refusal.
         if (ended.current.count > before && ended.current.outcome) onEnded(ended.current.outcome);
         return;
@@ -101,6 +109,7 @@ export function useBackupRun(options: BackupRunOptions): BackupRun {
   const takeWaiting = () => {
     const taken = waiting.current;
     waiting.current = null;
+    setRefusedAt(null);
     return taken;
   };
 
@@ -125,11 +134,25 @@ export function useBackupRun(options: BackupRunOptions): BackupRun {
     };
   }, []);
 
+  // What held the place may never say that it ended (a key that was being replaced, a backup refused before it began):
+  // a later status that shows nothing running ends the wait as well.
+  const { data: status, dataUpdatedAt } = useBackupStatus({ enabled: refusedAt !== null });
+  const idle = refusedAt !== null && dataUpdatedAt > refusedAt && status?.in_progress === false;
+  const onIdle = useRef(() => {});
+  onIdle.current = () => {
+    if (!busy.current && takeWaiting() === "again") void attempt(true);
+  };
+  useEffect(() => {
+    if (!idle) return;
+    const timer = setTimeout(() => onIdle.current(), IDLE_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [idle]);
+
   useEffect(() => {
     if (run !== "done") return;
     const timer = setTimeout(() => setRun("idle"), DONE_MS);
     return () => clearTimeout(timer);
   }, [run]);
 
-  return { run, runError, start: ({ newFolder = false } = {}) => void attempt(newFolder) };
+  return { run, runError, start: ({ afterChange = false } = {}) => void attempt(afterChange) };
 }

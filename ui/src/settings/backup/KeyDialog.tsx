@@ -14,11 +14,12 @@ interface Outcomes {
   /** Confirmed before, in the other window. */
   onAlreadyConfirmed: () => void;
   onUnavailable: () => void;
+  onAvailable: () => void;
 }
 
-function Content({ onClose, onConfirmed, onAlreadyConfirmed, onUnavailable }: Outcomes) {
+function Content({ onClose, onConfirmed, onAlreadyConfirmed, onUnavailable, onAvailable }: Outcomes) {
   const announce = useAnnounce();
-  const flow = useKeyFlow({ commands: useBackupCommands(), announce, onAlreadyConfirmed, onUnavailable });
+  const flow = useKeyFlow({ commands: useBackupCommands(), announce, onAlreadyConfirmed, onUnavailable, onAvailable });
   const unreadable = flow.phase.kind === "unreadable";
   const loading = flow.phase.kind === "loading";
   const confirm = async () => {

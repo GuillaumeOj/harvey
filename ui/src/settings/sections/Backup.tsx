@@ -30,7 +30,7 @@ function StatusGroups({ status, readAt }: { status: BackupStatus; readAt: number
           readAt={readAt}
           pickFolder={pickFolder}
           announce={announce}
-          onChosen={() => start({ newFolder: true })}
+          onChosen={() => start({ afterChange: true })}
           onMaintenance={maintenance.markActive}
           disabled={maintenance.active}
         />
@@ -53,10 +53,11 @@ export function Backup() {
   const { data } = status;
   return (
     <>
-      {data ? (
-        <StatusGroups status={data} readAt={status.dataUpdatedAt} />
-      ) : error ? (
+      {error ? (
+        // Even over an older status: « sauvegardées » may not be true any more.
         <ReadError error={error} onRetry={() => void status.refetch()} />
+      ) : data ? (
+        <StatusGroups status={data} readAt={status.dataUpdatedAt} />
       ) : (
         LOADING.map((title) => (
           <SettingGroup key={title} title={t(title)}>

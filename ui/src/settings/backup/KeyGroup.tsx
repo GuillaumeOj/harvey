@@ -40,6 +40,7 @@ export interface KeyActions {
   confirmed: () => void;
   alreadyConfirmed: () => void;
   unavailable: () => void;
+  available: () => void;
   /** The first button of the group, whatever its state. */
   buttonRef: RefObject<HTMLButtonElement | null>;
   returnFocus: () => void;
@@ -62,7 +63,7 @@ export function useKeyActions(status: BackupStatus): KeyActions {
   /** The key answers again: the next backup proves it. */
   const restored = () => {
     mark("restored");
-    if (status.folder_configured) start();
+    if (status.folder_configured) start({ afterChange: true });
   };
   const fail = (error: unknown, action?: "key_file") => {
     if (appErrorOf(error)?.kind === "maintenance") maintenance.markActive();
@@ -127,6 +128,7 @@ export function useKeyActions(status: BackupStatus): KeyActions {
       restored();
     },
     confirmed: () => {
+      if (keyMark?.state === "unavailable") mark("restored");
       opener.current = null;
       setDialog(null);
       announce(t("backup.key.confirmed"));
@@ -139,6 +141,10 @@ export function useKeyActions(status: BackupStatus): KeyActions {
       void client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY });
     },
     unavailable: () => mark("unavailable"),
+    // The Keychain refused, then answered.
+    available: () => {
+      if (keyMark?.state === "unavailable") mark("restored");
+    },
     buttonRef,
     returnFocus: () => focusFirst(opener.current, buttonRef),
   };
@@ -265,6 +271,7 @@ export function KeyGroup({ status, keys }: { status: BackupStatus; keys: KeyActi
         onConfirmed={keys.confirmed}
         onAlreadyConfirmed={keys.alreadyConfirmed}
         onUnavailable={keys.unavailable}
+        onAvailable={keys.available}
         onReturnFocus={keys.returnFocus}
       />
       <EnterKeyDialog

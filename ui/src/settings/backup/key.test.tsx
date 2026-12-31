@@ -9,6 +9,7 @@ import {
   changed,
   FAKE_KEY,
   fail,
+  finished,
   flush,
   mockSettingsBackup,
   OTHER_KEY,
@@ -205,6 +206,62 @@ describe("the key flow", () => {
     expect(checkbox()).not.toBeChecked();
   });
 
+  it("does not confirm a key that is being replaced: shows the new one first", async () => {
+    const backend = mockSettingsBackup(UNCONFIRMED);
+    const { user } = await openBackupSection();
+    await show(user);
+    await user.click(checkbox());
+    const answer = deferred<unknown>();
+    backend.answers.backup_recovery_key_export = () => answer.promise;
+    await changed(backend, {});
+    await user.click(button("Confirmer"));
+    await act(async () => answer.resolve({ kind: "displayed", text: OTHER_KEY }));
+    await flush();
+    expect(backend.count("backup_recovery_key_confirm_saved")).toBe(0);
+    expect(block()).toHaveTextContent("AUTR");
+    expect(checkbox()).not.toBeChecked();
+    await user.click(checkbox());
+    await user.click(button("Confirmer"));
+    await waitFor(() => expect(backend.count("backup_recovery_key_confirm_saved")).toBe(1));
+  });
+
+  it("reads a change that came during a confirmation that failed", async () => {
+    const backend = mockSettingsBackup(UNCONFIRMED);
+    const { user } = await openBackupSection();
+    await show(user);
+    await user.click(checkbox());
+    const answer = deferred<unknown>();
+    backend.answers.backup_recovery_key_confirm_saved = () => answer.promise;
+    await user.click(button("Confirmer"));
+    backend.answers.backup_recovery_key_export = () => ({ kind: "displayed", text: OTHER_KEY });
+    await changed(backend, {});
+    await act(async () => answer.reject({ kind: "storage" }));
+    await waitFor(() => expect(block()).toHaveTextContent("AUTR"));
+    expect(checkbox()).not.toBeChecked();
+  });
+
+  it("forgets a refusal of the Keychain once the key was given again", async () => {
+    const backend = mockSettingsBackup(UNCONFIRMED);
+    const { user } = await openBackupSection();
+    await show(user);
+    let refused = true;
+    backend.answers.backup_recovery_key_export = ({ mode }: { mode: string }) => {
+      if (mode === "display") return { kind: "displayed", text: FAKE_KEY };
+      if (refused) throw REFUSED;
+      return { kind: "saved" };
+    };
+    await user.click(button("Enregistrer dans un fichier…"));
+    await screen.findByRole("alert");
+    refused = false;
+    await user.click(button("Enregistrer dans un fichier…"));
+    await within(dialog()).findByText("Clé enregistrée dans le fichier.");
+    await user.click(checkbox());
+    await user.click(button("Confirmer"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await changed(backend, { recovery_key_saved_at: "2026-12-12T09:00:00Z" });
+    expect(group()).toHaveTextContent("Clé conservée le 12/12/2026");
+  });
+
   it("closes when the other window confirmed the key", async () => {
     const backend = mockSettingsBackup(UNCONFIRMED);
     const { user } = await openBackupSection();
@@ -289,6 +346,18 @@ describe("a lost key: entering the recovery key", () => {
     expect(inGroup("Enregistrer dans un fichier…")).toHaveFocus();
     expect(document.documentElement.outerHTML).not.toContain("SAISIE");
     expectNoTrace(client, [TYPED]);
+  });
+
+  it("backs up again after a backup that began without the key", async () => {
+    const backend = mockSettingsBackup({ ...LOST, in_progress: true });
+    const { user, field } = await enter(backend);
+    backend.answers.backup_now = fail({ kind: "conflict", key: "backup.in_progress" });
+    await user.type(field, `${TYPED}{Enter}`);
+    await waitFor(() => expect(backend.count("backup_now")).toBe(1));
+    await flush();
+    backend.answers = {};
+    await finished(backend, { kind: "failed", key: "backup.key_unavailable" });
+    expect(backend.count("backup_now")).toBe(2);
   });
 
   it("says when the key only opens older backups", async () => {
