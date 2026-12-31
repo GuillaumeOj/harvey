@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { clientRecord, clientRow, STATUSES, tag } from "@/test/clients";
-import { type BoardColumn, boardColumns } from "./board";
+import { clientRecord, clientRow, STATUSES, status, tag } from "@/test/clients";
+import { type BoardColumn, boardColumns, cardAfterKey, neighbourOf, targetOf } from "./board";
 
 const row = (id: string, status = "new", first: string | null = null, name = id) =>
   clientRow(clientRecord({ id, prospect_status: tag(status), first_contact_date: first }), { list_name: name });
@@ -57,4 +57,52 @@ describe("boardColumns", () => {
         .map((c) => c.row.id),
     ).toEqual(["converting", "moving"]);
   });
+});
+
+describe("the focus on the board", () => {
+  const columns = boardColumns(STATUSES, [
+    row("a"),
+    row("b"),
+    row("c"),
+    row("m", "met"),
+    row("x", "lost"),
+    row("y", "lost"),
+  ]);
+  const without = (...ids: string[]) =>
+    columns.map((column) => ({ ...column, cards: column.cards.filter((card) => !ids.includes(card.row.id)) }));
+
+  it.each([
+    ["a", "ArrowDown", "b"],
+    ["a", "ArrowUp", null],
+    ["c", "ArrowDown", null],
+    ["b", "End", "c"],
+    ["b", "Home", "a"],
+    ["a", "ArrowLeft", null],
+    ["c", "ArrowRight", "m"],
+    ["m", "ArrowRight", "x"],
+    ["y", "ArrowLeft", "m"],
+    ["y", "ArrowRight", null],
+    ["a", "Enter", null],
+    ["unknown", "ArrowDown", null],
+  ])("%s, %s: %s", (id, key, to) => {
+    expect(cardAfterKey(columns, id, key)).toBe(to);
+  });
+
+  it.each([
+    ["the next card", ["b"], "b", "c"],
+    ["the previous one", ["c"], "c", "b"],
+    ["one still there", ["a", "b"], "a", "c"],
+    ["the nearest column", ["m"], "m", "a"],
+    ["the nearest column with cards", ["a", "b", "c", "m"], "a", "x"],
+    ["the first card, for one never seen", [], "unknown", "a"],
+    ["none on an empty board", ["a", "b", "c", "m", "x", "y"], "a", null],
+  ])("goes to %s", (_, gone, id, to) => {
+    expect(neighbourOf(columns, without(...gone), id)).toBe(to);
+  });
+});
+
+it("can only move a card to an open, lost or converted status", () => {
+  expect(targetOf(null)).toBeNull();
+  expect(targetOf(status("odd", "active", 0))).toBeNull();
+  expect(targetOf(status("won", "converted", 0))).toEqual({ id: "won", semantic: "converted" });
 });

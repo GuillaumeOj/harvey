@@ -45,3 +45,71 @@ export function boardColumns(
   for (const column of columns) column.cards.sort(byFirstContact);
   return columns;
 }
+
+/** The key of « Autres statuts » among the columns. */
+export const OTHER_COLUMN = "other";
+export const columnKey = ({ status }: BoardColumn): string => status?.id ?? OTHER_COLUMN;
+
+/** What a card can be moved to in the column of `status`; `null` where nothing can be dropped. */
+export function targetOf(status: RefValue_Serialize | null): MoveTarget | null {
+  const semantic = status?.semantic;
+  if (semantic !== "open" && semantic !== "lost" && semantic !== "converted") return null;
+  return { id: status?.id as string, semantic };
+}
+
+const placeOf = (columns: readonly BoardColumn[], id: string) => {
+  for (const [column, { cards }] of columns.entries()) {
+    const rank = cards.findIndex((card) => card.row.id === id);
+    if (rank >= 0) return { column, rank };
+  }
+  return null;
+};
+
+export const cardIn = (columns: readonly BoardColumn[], id: string): BoardCard | null => {
+  const place = placeOf(columns, id);
+  return place && (columns[place.column]?.cards[place.rank] ?? null);
+};
+
+/** The nearest column with cards on one side of `from`, or on the closer of the two (`from` included). */
+function nearestCards(columns: readonly BoardColumn[], from: number, side?: -1 | 1): readonly BoardCard[] {
+  for (let distance = side ? 1 : 0; distance < columns.length; distance += 1) {
+    for (const way of side ? [side] : [-1, 1]) {
+      const cards = columns[from + way * distance]?.cards ?? [];
+      if (cards.length > 0) return cards;
+    }
+  }
+  return [];
+}
+
+/** Where a key leads from a card (clients-ux.md §6.1); `null` when it leads nowhere. */
+export function cardAfterKey(columns: readonly BoardColumn[], id: string, key: string): string | null {
+  const place = placeOf(columns, id);
+  if (!place) return null;
+  const { column, rank } = place;
+  const cards = columns[column]?.cards ?? [];
+  const sideways = (side: -1 | 1) => {
+    const others = nearestCards(columns, column, side);
+    return others[Math.min(rank, others.length - 1)];
+  };
+  const to: Record<string, BoardCard | undefined> = {
+    ArrowUp: cards[rank - 1],
+    ArrowDown: cards[rank + 1],
+    ArrowLeft: sideways(-1),
+    ArrowRight: sideways(1),
+    Home: cards[0],
+    End: cards.at(-1),
+  };
+  return to[key]?.row.id ?? null;
+}
+
+/**
+ * Which card takes the focus of one that left the board (§6.3): the next of the column it had in `before`, else the
+ * previous, else the first of the nearest column that has one. `null`: the board has no card.
+ */
+export function neighbourOf(before: readonly BoardColumn[], now: readonly BoardColumn[], id: string): string | null {
+  const place = placeOf(before, id);
+  const cards = (place && before[place.column]?.cards) || [];
+  const rank = place?.rank ?? 0;
+  const near = [...cards.slice(rank + 1), ...cards.slice(0, rank).reverse()].find((card) => cardIn(now, card.row.id));
+  return (near ?? nearestCards(now, place?.column ?? 0)[0])?.row.id ?? null;
+}

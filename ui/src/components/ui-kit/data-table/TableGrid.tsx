@@ -20,6 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { t } from "@/i18n";
 import { ARCHIVED_PILL, FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
+import { rootFontPx } from "../rootFontPx";
 import { selectRange } from "./model";
 import type { ColumnDef, TableSortState } from "./types";
 
@@ -37,11 +38,6 @@ const INTERACTIVE = "a[href], button, input, select, textarea, label, [contented
 const TABBABLE = 'a[href], button, input, select, textarea, [contenteditable], [tabindex]:not([tabindex="-1"])';
 /** Tabbable cell content not yet taken out of the tab order. */
 const ROVING_HIDE = `[data-cell] :is(${TABBABLE}):not([data-roving-hidden])`;
-
-function rootFontPx(): number {
-  const size = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return Number.isFinite(size) && size > 0 ? size : 16;
-}
 
 /** Imperative access for the toolbar: `↓` / `Échap` from the search field land on the grid. */
 export interface GridApi {
