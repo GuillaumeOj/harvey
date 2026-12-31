@@ -3,10 +3,11 @@
 Every pull request and every push to `main` runs one workflow, [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
 (`name: CI`). A newer push to the same pull request cancels the run in progress; pushes to `main` are never cancelled.
 
-The jobs call the same scripts and commands as the pre-commit hook and the on-demand `check` hook (`lefthook.yml`,
+The jobs call the same scripts and commands as the pre-commit hook and the on-demand `check-all` hook (`lefthook.yml`,
 see [dev-setup.md](dev-setup.md)), with no CI-only flags, so the commands below reproduce a CI failure locally.
-`bunx lefthook run check` runs the clippy, test and typecheck jobs' commands in one go. The hooks skip the coverage
-thresholds and the coverage gate, which only the `test-*` jobs and their commands below run.
+`bunx lefthook run check-all` runs the clippy, test and typecheck jobs' commands in one go; `bun run check` covers only
+the files the branch changed. The hooks skip the coverage thresholds and the coverage gate, which only the `test-*` jobs
+and their commands below run.
 
 ## Jobs
 

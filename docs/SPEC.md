@@ -713,7 +713,7 @@ Events: `entity_changed { entity, ids, source }`, `timer_changed`, `calendar_syn
 | SQL migrations | `sqlfluff` (SQLite dialect; per-file excludes for FTS5/trigger files) | `sqlfluff lint` | — | migrations test |
 | Markdown / YAML / JSON | Biome (JSON), `markdownlint`, `yamllint` | same | — | — |
 
-Local: **lefthook** — format + lint on staged files at pre-commit, type checks and unit tests on demand (`lefthook run check`) and in CI.
+Local: **lefthook** — format + lint on staged files at pre-commit, checks and nearest tests of the changed files on demand (`bun run check`), full suites in CI.
 
 ### 12.3 CI (GitHub Actions)
 

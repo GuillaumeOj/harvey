@@ -279,9 +279,26 @@ bunx lefthook install
   `scripts/sqlfluff.sh fix` + `lint` (migrations), markdownlint-cli2 (Markdown), `scripts/yamllint.sh` (YAML),
   `scripts/swift-format.sh format` + `lint` (Swift), and `bun scripts/deps-exact.ts` when a dependency or toolchain
   file is staged. Formatters re-stage the files they fix; linters block the commit.
-- **check** (parallel, on demand): clippy with `-D warnings`, the UI typecheck, `cargo test` with `fake-platform`, and
-  the UI tests. It is not a git hook, so it never runs by itself; run it with `bunx lefthook run check`, before you
-  push or after CI reports a failure.
+- **check** (on demand): the same as `bun run check` (below).
+- **check-all** (parallel, on demand): clippy with `-D warnings`, the UI typecheck, `cargo test` with `fake-platform`,
+  and the UI tests, on the whole repository. Heavy: CI runs all of it.
+
+Neither `check` nor `check-all` is a git hook, so they never run by themselves.
+
+#### Checking what you changed
+
+Run this from the repository root (in `ui/`, `bun run check` is the UI's own Biome script), before you push:
+
+```sh
+bun run check                          # the files the branch changed
+bun run check ui/src/lib/format.ts     # these files only
+bun run check --dry-run                # print the plan, run nothing
+```
+
+The changed files are those committed since the merge base with the base branch (`--base <ref>`; else the feature's
+integration branch on a team branch, else `origin/main`, then `main`), plus staged, unstaged and untracked ones.
+Format and lint fix what they can and stage nothing. Then come the typechecks, the nearest tests and, for each changed
+crate, clippy. Steps run one at a time, and what the run does not cover is listed as "left to CI".
 
 No hook runs on `git push`: the push stays fast and CI is the gate for clippy, tests and typecheck. To get the checks
 back on push locally, create an untracked `lefthook-local.yml` (git ignores it):
@@ -302,7 +319,7 @@ pre-push:
         PERF_BUDGET_FACTOR: "5"
 ```
 
-Keep the commands in step with `check` in `lefthook.yml`, then run `bunx lefthook install` again: lefthook only
+Keep the commands in step with `check-all` in `lefthook.yml`, then run `bunx lefthook install` again: lefthook only
 wires the git hooks that the merged config defines when it installs.
 
 Generated files are never linted: `brand/generated/`, `ui/src/bindings.ts`, `.sqlx/`, `Package.resolved`,
@@ -337,8 +354,9 @@ It checks every `package.json`, `Cargo.toml`, `Package.swift`, `requirements*.in
 
 ### Full-repo commands (what CI runs)
 
-The same commands, with no file arguments, run on the whole repository. CI (#21) calls these, except that it runs the
-Rust and UI tests under coverage (`cargo llvm-cov`, `test:coverage`, see [ci.md](ci.md)):
+The same commands, with no file arguments, run on the whole repository. They are heavy: while working, use
+`bun run check` (above). CI (#21) calls these, except that it runs the Rust and UI tests under coverage
+(`cargo llvm-cov`, `test:coverage`, see [ci.md](ci.md)):
 
 ```sh
 scripts/fmt.sh --check
