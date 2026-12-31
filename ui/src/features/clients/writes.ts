@@ -5,13 +5,12 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { ClientPatch_Deserialize } from "@/bindings";
-import { IpcError } from "@/lib/ipc";
-import { refValueKeys } from "@/lib/reference/useRefList";
 import { API } from "../contacts/api";
+import { fieldsIdle } from "../contacts/autosave/fieldAutosave";
 import { isNotFound, isStale } from "../contacts/errors";
 import { isGone } from "../contacts/gone";
-import { type Client, detailKey, type RecordRef } from "../contacts/keys";
-import { inRecordScope, reload, store, useCreateRecord, useRecordWrites } from "../contacts/writes";
+import { type Client, detailKey, type RecordRef, scopeId } from "../contacts/keys";
+import { inRecordScope, referenceMissing, reload, store, useCreateRecord, useRecordWrites } from "../contacts/writes";
 
 export const clientRef = (id: string): RecordRef<"client"> => ({ entity: "client", id });
 
@@ -51,13 +50,14 @@ export async function explainMissing(client: QueryClient, id: string, field: str
   } catch (unread) {
     return unread;
   }
-  void client.invalidateQueries({ queryKey: refValueKeys.all });
-  return new IpcError({ kind: "validation", field, key: "reference_missing" });
+  return referenceMissing(client, field);
 }
 
 /** The cached record once the writes already asked for have ended, for an action that must follow them. */
 export async function settledClient(client: QueryClient, record: Client): Promise<Client> {
   const ref = clientRef(record.id);
+  // A field changed again during its save is only sent after it.
+  await fieldsIdle(scopeId(ref));
   await inRecordScope(client, ref, async () => {});
   return client.getQueryData<Client>(detailKey(ref)) ?? record;
 }

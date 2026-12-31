@@ -2,7 +2,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 
-export interface TabItem<T extends string> {
+interface TabItem<T extends string> {
   id: T;
   label: string;
 }

@@ -35,7 +35,7 @@ const line = {
   conflict: "shadow-[inset_0_0_0_1px_var(--statut-attention)]",
 };
 
-interface RecordFieldProps {
+export interface RecordFieldProps {
   label: string;
   binding: FieldBinding;
   required?: boolean;

@@ -80,9 +80,10 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+/** Settled: a change made elsewhere is only seen when a test says so, not by the second read of a page just opened. */
 const show = (...record: Client[]) => {
   app.clients.add(...record);
-  return renderContactsApp("/clients/k1");
+  return renderContactsApp("/clients/k1", { settled: true });
 };
 const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
 /** The card of the loaded page, not its skeleton. */
@@ -417,7 +418,6 @@ describe("« Contact » and « Profil de facturation »", () => {
 
   it("offers to read the contact again after a failure, the rest of the page being there", async () => {
     app.contacts.fail("person_get", { kind: "internal" });
-    app.contacts.fail("person_get", { kind: "internal" });
     const { user } = await show();
     const card = await group("Contact");
     const retry = await within(card).findByRole("button", { name: "Réessayer" });
@@ -649,6 +649,19 @@ describe("the conversion", () => {
     await user.click(inDialog().getByRole("button", { name: "Enregistrer et convertir" }));
     expect(await inDialog().findByRole("alert")).toHaveTextContent("Une erreur inattendue");
     expect(stored()).toMatchObject({ stage: "prospect", billing_name: "Benali SAS" });
+  });
+
+  it("waits for a status chosen again while the first one is saving", async () => {
+    const { user } = await show();
+    const release = app.clients.hold("client_update");
+    await pick(user, "Statut", "met");
+    await waitFor(() => expect(app.clients.of("client_update")).toHaveLength(1));
+    await pick(user, "Statut", "new");
+    await convert(user);
+    act(release);
+    await waitFor(() => expect(stored().stage).toBe("client"));
+    expect(patches()).toEqual([{ prospect_status_id: "met" }, { prospect_status_id: "new" }]);
+    await waitFor(() => expect(messages()).toEqual(["Prospect converti en client"]));
   });
 
   it("follows the save of a status just chosen", async () => {

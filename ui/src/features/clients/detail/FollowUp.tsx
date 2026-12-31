@@ -7,6 +7,7 @@ import { t } from "@/i18n";
 import { asUtcInstant, formatDate } from "@/lib/format";
 import { useRefList } from "@/lib/reference/useRefList";
 import {
+  type RecordFieldProps,
   RecordFields,
   RecordSelect,
   RecordText,
@@ -15,7 +16,7 @@ import {
 } from "../../contacts/detail/RecordField";
 import type { Client } from "../../contacts/keys";
 import { LOST_REASON_MAX, LostDialog } from "../dialogs/LostDialog";
-import { cardOfClient, type MoveCard } from "../move";
+import { cardOfClient, type MoveCard, statusOf } from "../move";
 import { settledClient } from "../writes";
 import { CLIENT_FIELD_LABELS, type ClientField, clientFields, saveClientFields } from "./clientFields";
 
@@ -48,13 +49,9 @@ export function FollowUp({ record }: { record: Client }) {
   });
   const prospect = record.stage === "prospect";
   const statusField = prospect ? "prospect_status_id" : "client_status_id";
-  const statusTag = prospect ? record.prospect_status : record.client_status;
+  const statusTag = statusOf(record);
   const statusOptions = useOptions(prospect ? "prospect_status" : "client_status");
-  const areaOptions = useOptions("practice_area");
-  const sourceOptions = useOptions("prospect_source");
   const status = of(statusField);
-  const area = of("expected_area_id");
-  const source = of("source_id");
   const statuses = statusOptions(statusTag, status.binding.value);
   const hasSource = useKept(record.source !== null) || prospect;
   const hasFirstContact = useKept(record.first_contact_date !== null) || prospect;
@@ -77,24 +74,19 @@ export function FollowUp({ record }: { record: Client }) {
         <RecordFields>
           <RecordSelect {...status} width="max-w-64" options={statuses.options} onChoose={askReason} />
           {prospect && lost && <RecordText {...of("lost_reason")} required multiline maxLength={LOST_REASON_MAX} />}
-          <RecordSelect
-            {...area}
-            width="max-w-64"
-            clearable
-            options={areaOptions(record.expected_area, area.binding.value).options}
-          />
-          {hasSource && (
-            <RecordSelect
-              {...source}
-              width="max-w-64"
-              clearable
-              options={sourceOptions(record.source, source.binding.value).options}
-            />
-          )}
+          <ListField list="practice_area" current={record.expected_area} field={of("expected_area_id")} />
+          {hasSource && <ListField list="prospect_source" current={record.source} field={of("source_id")} />}
           {hasFirstContact && (
             <RecordText {...of("first_contact_date")} width="max-w-40" example={t("form.date.placeholder")} />
           )}
-          <ShortCode {...of("short_code")} />
+          <RecordText
+            {...of("short_code")}
+            uppercase
+            width="max-w-40"
+            maxLength={10}
+            spellCheck={false}
+            help={t("clients.field.short_code.help")}
+          />
           {!prospect && record.converted_at !== null && (
             <RecordValue label={t("clients.field.converted_at")}>
               {formatDate(asUtcInstant(record.converted_at))}
@@ -119,16 +111,16 @@ export function FollowUp({ record }: { record: Client }) {
   );
 }
 
-function ShortCode({ label, binding }: ReturnType<ReturnType<typeof useRecordFields<Client, ClientField>>>) {
-  return (
-    <RecordText
-      label={label}
-      binding={binding}
-      uppercase
-      width="max-w-40"
-      maxLength={10}
-      spellCheck={false}
-      help={t("clients.field.short_code.help")}
-    />
-  );
+/** A choice of a reference list, which can be taken back. The list is only read where the field shows. */
+function ListField({
+  list,
+  current,
+  field,
+}: {
+  list: "practice_area" | "prospect_source";
+  current: RefTag_Serialize | null;
+  field: Omit<RecordFieldProps, "children">;
+}) {
+  const { options } = useOptions(list)(current, field.binding.value);
+  return <RecordSelect {...field} width="max-w-64" clearable options={options} />;
 }

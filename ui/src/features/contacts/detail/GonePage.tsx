@@ -14,7 +14,7 @@ import { type RecordEntity, scopeId } from "../keys";
 import { RECORD } from "./entity";
 
 export function GonePage({ entity, id }: { entity: RecordEntity; id: string }) {
-  const { title, list, back } = RECORD[entity];
+  const { section, list, back } = RECORD[entity];
   const key = scopeId({ entity, id });
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [session, setSession] = useState<AutosaveSession>();
@@ -42,7 +42,7 @@ export function GonePage({ entity, id }: { entity: RecordEntity; id: string }) {
     <PageBlock
       icon={FileQuestion}
       title={t("contacts.gone.title")}
-      windowTitle={t(title)}
+      windowTitle={t(`nav.${section}`)}
       headingRef={headingRef}
       footer={
         session && (
