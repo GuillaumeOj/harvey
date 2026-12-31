@@ -9,7 +9,9 @@ use std::time::Duration;
 
 use common::*;
 use harvey_db::maintenance::{Generation, MaintenanceOp};
-use harvey_db::migrate::{HookFuture, MigrationHooks, NoopHooks, run, run_with, testing};
+use harvey_db::migrate::{
+    HookFuture, MigrationHooks, NoopHooks, PreMigrationSnapshot, run, run_with, testing,
+};
 use harvey_db::time::{Clock, FakeClock, UtcInstant, fixtures};
 use harvey_db::{
     DataDir, Db, DbError, LATEST_SCHEMA_VERSION, MIGRATIONS, MaintenanceGuard, MaintenanceHooks,
@@ -347,12 +349,8 @@ impl ProbingSnapshot {
     }
 }
 
-impl MigrationHooks for ProbingSnapshot {
-    fn acquire_maintenance(&self) -> HookFuture<'_> {
-        unreachable!("only the snapshot is delegated")
-    }
-
-    fn pre_migration_snapshot<'a>(&'a self, db: &'a Db, _: u32, _: u32) -> HookFuture<'a> {
+impl PreMigrationSnapshot for ProbingSnapshot {
+    fn snapshot<'a>(&'a self, db: &'a Db, _: u32, _: u32) -> HookFuture<'a> {
         Box::pin(async move {
             let second = MaintenanceGuard::acquire(db, MaintenanceOp::Restore, self.clock.clone())
                 .await
@@ -367,10 +365,6 @@ impl MigrationHooks for ProbingSnapshot {
                 Ok(())
             }
         })
-    }
-
-    fn release_maintenance(&self) -> HookFuture<'_> {
-        unreachable!("only the snapshot is delegated")
     }
 }
 

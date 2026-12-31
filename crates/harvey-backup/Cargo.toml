@@ -61,6 +61,7 @@ objc2-security = { workspace = true, features = ["std", "SecBase", "SecItem"] }
 # Self dependency: plain `cargo test -p harvey-backup` gets the fake key store on macOS too.
 harvey-backup = { path = ".", features = ["test-util"] }
 harvey-db = { workspace = true, features = ["migrate", "test-util"] }
+proptest = { workspace = true }
 tokio = { workspace = true, features = [
   "rt",
   "rt-multi-thread",

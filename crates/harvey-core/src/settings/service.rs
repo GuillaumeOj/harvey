@@ -470,17 +470,97 @@ pub(crate) async fn shared_get_in<T: SettingValue>(
     conn: &mut SqliteConnection,
     setting: Setting<T>,
 ) -> Result<T, CoreError> {
+    let stored = shared_stored_in(conn, &setting).await?;
+    setting.decode(&effective(&setting, stored)?)
+}
+
+/// [`shared_get_in`] for a caller that must not take the default for a stored value that is not valid.
+///
+/// # Errors
+///
+/// `Validation` when the stored value does not decode or is refused by the validator; a database error.
+#[cfg(feature = "backup")]
+pub(crate) async fn shared_get_valid_in<T: SettingValue>(
+    conn: &mut SqliteConnection,
+    setting: Setting<T>,
+) -> Result<T, CoreError> {
+    match shared_stored_in(conn, &setting).await? {
+        Some(stored) => setting.decode(&stored),
+        None => Ok(setting.default_value()),
+    }
+}
+
+/// A `settings` row, as it is in the table.
+#[cfg(feature = "backup")]
+#[derive(sqlx::FromRow)]
+pub(crate) struct SettingRow {
+    value_json: String,
+    created_at: String,
+    updated_at: String,
+    created_by: String,
+    updated_by: String,
+}
+
+/// The row of a `Shared` setting whose value is valid; `None` when there is none.
+///
+/// # Errors
+///
+/// As [`shared_get_valid_in`].
+#[cfg(feature = "backup")]
+pub(crate) async fn shared_valid_row_in<T: SettingValue>(
+    conn: &mut SqliteConnection,
+    setting: Setting<T>,
+) -> Result<Option<SettingRow>, CoreError> {
+    let row: Option<SettingRow> = sqlx::query_as(
+        "SELECT value_json, created_at, updated_at, created_by, updated_by FROM settings WHERE key = ?",
+    )
+    .bind(setting.key)
+    .fetch_optional(conn)
+    .await?;
+    if let Some(row) = &row {
+        setting.decode(&parse_stored(&row.value_json))?;
+    }
+    Ok(row)
+}
+
+/// Makes the row of `key` the given one. No `change_log` row: for a database that is about to replace another.
+///
+/// # Errors
+///
+/// A database error.
+#[cfg(feature = "backup")]
+pub(crate) async fn shared_replace_row_in(
+    conn: &mut SqliteConnection,
+    key: &'static str,
+    row: SettingRow,
+) -> Result<(), CoreError> {
+    sqlx::query(
+        "INSERT OR REPLACE INTO settings (key, value_json, created_at, updated_at, created_by, updated_by) \
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(key)
+    .bind(row.value_json)
+    .bind(row.created_at)
+    .bind(row.updated_at)
+    .bind(row.created_by)
+    .bind(row.updated_by)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+async fn shared_stored_in<T: SettingValue>(
+    conn: &mut SqliteConnection,
+    setting: &Setting<T>,
+) -> Result<Option<Value>, CoreError> {
     debug_assert_eq!(
         setting.scope,
         Scope::Shared,
         "{} is not shared",
         setting.key
     );
-    let stored = stored_row(conn, setting.key).await?;
-    setting.decode(&effective(
-        &setting,
-        stored.map(|(text, _)| parse_stored(&text)),
-    )?)
+    let row = stored_row(conn, setting.key).await?;
+    Ok(row.map(|(text, _)| parse_stored(&text)))
 }
 
 /// Writes a `Shared` setting inside an open write transaction, unless `value` is the value already in effect.

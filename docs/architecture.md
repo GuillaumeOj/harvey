@@ -95,7 +95,7 @@ and `harvey-ffi` are thin adapters over it.
 | `identifiers` | SIREN, SIRET and VAT number rules, shared by the firm profile and companies | #55 |
 | `linked_data` | `LINKED_DATA`: the foreign keys that refuse a person's, company's or client's hard delete | #54 |
 | `contacts`, `reference`, `matters`, `numbering`, `richtext`, `notes`, `files`, `time` | domain services | SPEC §3.1–§3.8 |
-| `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups; `BackupRunner`: backups to the chosen folder, when they are due, their status and list | #62, #63 |
+| `backup` (feature `backup`) | `BackupService`: this Mac's backup key, recovery key, encrypted backups; `BackupRunner`: backups to the chosen folder, when they are due, their status and list, the deletion of the old ones, the local copies; `PreMigrationCopy`: the copy before a migration | #62, #63, #64 |
 | `backup::restore` (feature `backup`) | `RestoreService`, `RestoreHook`, `RestoreImpactProvider` | #65 |
 | `billing`, `calendar`, `dashboard`, `search`, `settings`, `mcp_policy` | domain services | SPEC §3.10–§3.15, §4 |
 
@@ -109,13 +109,17 @@ issue that introduces the table. Services call them inside `ctx.read` / `ctx.wri
 ### Restore hooks
 
 A feature takes part in a [restore](database.md#restore) by adding its line to `registry()` in
-`crates/harvey-app/src/restore.rs`, which builds the `RestoreRegistry` at startup. M1 has one hook, `SeedLists`:
-its `after_restore` seeds the reference lists that an older backup does not have, as a start does.
+`crates/harvey-app/src/restore.rs`, which builds the `RestoreRegistry` at startup. M1 has two hooks:
+
+- `SeedLists`: its `after_restore` seeds the reference lists that an older backup does not have, as a start does;
+- `KeepRetention` (#64, in `harvey-core`): its `before_copy` gives the prepared copy the live rows of the three
+  [retention settings](database.md#settings).
 
 ```rust
 fn registry() -> RestoreRegistry {
     let mut registry = RestoreRegistry::default();
     registry.register_hook(Arc::new(SeedLists));
+    registry.register_hook(Arc::new(KeepRetention));
     registry.register_hook(Arc::new(MatterNumbering));         // a RestoreHook
     registry.register_impact(Arc::new(InvoicesAfterBackup));   // a RestoreImpactProvider
     registry
@@ -401,10 +405,12 @@ capability file, regenerate the bindings.
    held by the managed `Startup` for the life of the process, even when startup fails.
 4. `setup` manages `Startup`, spawns `boot` on the Tauri async runtime and creates the main window at once.
 5. `boot`: build the settings service and the `BackupService` over it (`startup::Platform`: the login keychain under
-   `com.harvey[.dev].backup-key`, the in-memory store with `fake-platform`; building it reads nothing, so no prompt
-   appears at launch), empty `<data dir>/tmp/` (what a crash left of a backup; a failure is logged by kind and does not
+   `com.harvey[.dev].backup-key`, the in-memory store with `fake-platform`; building it reads nothing, so an ordinary
+   launch shows no prompt), empty `<data dir>/tmp/` (what a crash left of a backup; a failure is logged by kind and does not
    stop startup), then, in this order:
-   1. `Db::open` in the App role, and `migrate::run` under `MaintenanceHooks` (no snapshot until #64);
+   1. `Db::open` in the App role, and `migrate::run` under `MaintenanceHooks`, whose snapshot is `PreMigrationCopy`
+      ([The copy before a migration](database.md#the-copy-before-a-migration)). When the schema is older, that copy is the
+      only access to the Keychain during the startup;
    2. `recover`: if a migration or a restore crashed, the `maintenance` row goes back to `idle` with generation + 1.
       That `Db` is then closed;
    3. `ManagedDb::open`. `AppDb` (`src/app_db.rs`) wraps it with the clock: the only database handle of `AppState`;
@@ -503,12 +509,24 @@ folder is `harvey-backup::destination`'s. `harvey-app` only connects them:
   damaged database, an invalid value) counts as the default 4 h, with a warning. Errors, a maintenance
   included, are logged by kind, a panic stays in its task, and the loop goes on.
 - **On quit**: the hook waits for the running attempt, then backs up what changed since, within its 8 s. Past them the
-  process ends under the write, which leaves at worst a hidden `.Harvey-<uuid>.partial` that the next backup deletes.
+  process ends under the write. That leaves a hidden `.Harvey-<uuid>.partial`, which the next backup deletes, or, during
+  the final read-back, a complete file that the log does not know: it is never `verified`, so the pruning never deletes it.
 - **Event**: `backup-finished` (`BackupFinished { outcome }`) to every window after every attempt, skipped ones included.
-- **Log**: trigger, outcome and duration. No path, folder name or file name.
+- **Pruning** (`harvey-core::backup::runner::prune`, #64): the last step of an attempt that ended `ok`, once its entry is
+  in the log and before the event, so `in_progress` is still true. `harvey-backup::plan_prune` decides,
+  `Destination::delete` deletes. A backup whose log entry says `live_db: failed` never takes a sound one's place: each
+  day and month keeps its newest of each. Nothing is deleted when the live database is damaged, when one of the three retention
+  settings cannot be read, when the folder does not answer, when a new listing does not show the new backup, verified, or
+  while a restore prepares a backup, which may be one of the old ones.
+  Whatever happens, the outcome stays `ok`: a pruning that did not run is a warning in the logs, and the next backup tries
+  again.
+- **Local copies** (`harvey-core::backup::runner::local`, #64): each attempt, and each check of the loop or quit without a
+  folder, also keeps an encrypted copy in `<data dir>/snapshots/` when the data changed since the last one. What is kept
+  there, and until when: [Local copies](database.md#local-copies).
+- **Log**: trigger, outcome and duration, then how many old backups were deleted. No path, folder name or file name.
 
-**Known limit: a write has no timeout.** Coordination gives up after 60 s and a status after 5 s, but a network volume that
-stops answering in the middle of a write blocks that attempt until macOS gives up on the volume or Harvey ends. Until then
+**Known limit: a write has no timeout**, nor has a deletion. Coordination gives up after 60 s and a status after 5 s, but
+a network volume that stops answering in the middle of a write blocks that attempt until macOS gives up on the volume or Harvey ends. Until then
 `backup_now` is `conflict { backup.in_progress }`, no scheduled backup runs, and `folder_state` is `unreachable`. A second
 writer beside a blocked one would be worse. Quitting does not wait for it: `app.exit(0)` ends
 in `process::exit` and AppKit ends the process itself, and neither shuts the Tokio runtime down.
@@ -525,7 +543,8 @@ in `process::exit` and AppKit ends the process itself, and neither shuts the Tok
   too.
 
 `backup_recovery_key_import(text)` (#65, `src/commands/restore.rs`) stores a typed key. The text is in a zeroising wrapper
-as soon as it is deserialized. The key becomes this Mac's own only when there is none.
+as soon as it is deserialized. The key becomes this Mac's own when there is none to keep: none is
+active, the active one is missing, or the user never confirmed that it is saved.
 
 ### Restore
 

@@ -1,9 +1,12 @@
 //! `backup-log.json`: what the backup attempts did (decisions 12 to 15 of #63). Outside the database, so that a restore
 //! does not touch it.
 //!
-//! Format: `{ "version": 1, "entries": [ … ] }`, oldest first, replaced whole through a temp file. It holds no path and
-//! no folder name; the backups' own file names are in it, but never in a log line or a `Debug`.
+//! Format: `{ "version": 1, "entries": [ … ], "local_copy": { … }, "doubtful_copies": [ … ] }`, oldest entry
+//! first, replaced whole through a temp file. A field that this version does not know is ignored, so that a downgrade
+//! does not lose the log; an optional one is added without a new version. It holds no path and no folder name; the
+//! backups' own file names are in it, but never in a log line or a `Debug`.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
@@ -14,12 +17,13 @@ use harvey_db::DataDir;
 use harvey_db::time::UtcInstant;
 use serde::{Deserialize, Serialize};
 
-use crate::destination::{DestinationError, WrittenBackup};
+use crate::destination::{BackupName, DestinationError, WrittenBackup};
+use crate::local_copy::LocalCopy;
 use crate::snapshot::LiveDb;
 use crate::sys::sync_file;
 
 const VERSION: u32 = 1;
-/// Entries without a file that are kept. Those with one go away with their file (#64).
+/// Entries without a file that are kept, those of a pruned file included. Those with one stay as long as their file (#64).
 const MAX_WITHOUT_FILE: usize = 200;
 const FAILED_PREFIX: &str = "failed:";
 
@@ -176,6 +180,9 @@ pub struct BackupLogEntry {
     pub outcome: Option<BackupOutcome>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<WrittenBackup>,
+    /// When Harvey deleted [`file`](Self::file) to make room (#64): the entry stays, as history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pruned_at: Option<UtcInstant>,
     /// With [`generation`](Self::generation), what the next attempt compares to tell whether anything changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_change_log_id: Option<i64>,
@@ -195,6 +202,7 @@ impl BackupLogEntry {
             finished_at: None,
             outcome: None,
             file: None,
+            pruned_at: None,
             last_change_log_id: None,
             generation: None,
             live_db: None,
@@ -206,6 +214,12 @@ impl BackupLogEntry {
     pub fn ended_at(&self) -> UtcInstant {
         self.finished_at.unwrap_or(self.started_at)
     }
+
+    /// The backup it wrote, unless Harvey has deleted it since. The user may have.
+    #[must_use]
+    pub fn unpruned_file(&self) -> Option<&WrittenBackup> {
+        self.file.as_ref().filter(|_| self.pruned_at.is_none())
+    }
 }
 
 /// The attempt that [`BackupLog::start`] opened, the last entry, to complete it. Not `Clone`: an attempt ends once.
@@ -216,6 +230,24 @@ pub struct OpenAttempt(());
 struct Document {
     version: u32,
     entries: Vec<BackupLogEntry>,
+    /// The last regular copy in `snapshots/` (#64). It is no backup, so it has no entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    local_copy: Option<LocalCopy>,
+    /// The regular copies made while the live database was damaged, which the rotation counts apart. A copy that is not
+    /// here counts as sound.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    doubtful_copies: BTreeSet<BackupName>,
+}
+
+impl Default for Document {
+    fn default() -> Self {
+        Self {
+            version: VERSION,
+            entries: Vec::new(),
+            local_copy: None,
+            doubtful_copies: BTreeSet::new(),
+        }
+    }
 }
 
 /// The attempts, oldest first, and their file. The app holds one: a second one would write over its changes.
@@ -245,7 +277,7 @@ impl BackupLog {
     #[must_use]
     pub fn load(data_dir: &DataDir, now: UtcInstant) -> Self {
         let path = data_dir.backup_log();
-        let mut entries = read(&path).unwrap_or_else(|kind| {
+        let mut document = read(&path).unwrap_or_else(|kind| {
             tracing::warn!(
                 ?kind,
                 "backup log unreadable; moved aside, starting a new one"
@@ -253,26 +285,59 @@ impl BackupLog {
             if let Err(e) = fs::rename(&path, corrupt_path(&path, now)) {
                 tracing::warn!(kind = ?e.kind(), "backup log cannot be moved aside");
             }
-            Vec::new()
+            Document::default()
         });
-        for entry in &mut entries {
+        for entry in &mut document.entries {
             entry
                 .outcome
                 .get_or_insert(BackupOutcome::Failed(BackupFailure::Interrupted));
         }
-        Self {
-            path,
-            document: Document {
-                version: VERSION,
-                entries,
-            },
-        }
+        Self { path, document }
     }
 
     /// Oldest first. The last one is open while an attempt runs.
     #[must_use]
     pub fn entries(&self) -> &[BackupLogEntry] {
         &self.document.entries
+    }
+
+    /// The last regular copy kept in `snapshots/`, if one was recorded. Its file may be gone.
+    #[must_use]
+    pub fn local_copy(&self) -> Option<&LocalCopy> {
+        self.document.local_copy.as_ref()
+    }
+
+    /// Records `copy`, whose file is in place, instead of the one before, and in the same save whether it is `doubtful`:
+    /// made while the live database was damaged. It may be called while an attempt is open.
+    pub fn set_local_copy(&mut self, copy: LocalCopy, doubtful: bool) {
+        // A name that was freed by hand may be taken again.
+        if doubtful {
+            self.document.doubtful_copies.insert(copy.name.clone());
+        } else {
+            self.document.doubtful_copies.remove(&copy.name);
+        }
+        self.document.local_copy = Some(copy);
+        self.save();
+    }
+
+    /// The names of the regular copies recorded as doubtful.
+    #[must_use]
+    pub fn doubtful_copies(&self) -> &BTreeSet<BackupName> {
+        &self.document.doubtful_copies
+    }
+
+    /// Drops the doubtful names whose file is gone from the `snapshots/` of `data_dir`, so that the record does not grow
+    /// for ever. A file that cannot be asked about stays. Blocking.
+    pub fn forget_missing_copies(&mut self, data_dir: &DataDir) {
+        let dir = data_dir.snapshots_dir();
+        let before = self.document.doubtful_copies.len();
+        self.document.doubtful_copies.retain(|name| {
+            let found = fs::symlink_metadata(dir.join(name.file_name()));
+            !found.is_err_and(|e| e.kind() == ErrorKind::NotFound)
+        });
+        if self.document.doubtful_copies.len() != before {
+            self.save();
+        }
     }
 
     /// Records that an attempt starts, so that a crash leaves a trace. One at a time: complete it before the next.
@@ -300,6 +365,24 @@ impl BackupLog {
         self.save();
     }
 
+    /// Records that the files `names` were deleted at `now`, as [`Destination::delete`](crate::Destination::delete)
+    /// returned them. A name that the log does not know changes nothing. It may be called while an attempt is open.
+    pub fn mark_pruned(&mut self, names: &[BackupName], now: UtcInstant) {
+        let mut changed = false;
+        for entry in &mut self.document.entries {
+            if entry
+                .unpruned_file()
+                .is_some_and(|file| names.contains(&file.name))
+            {
+                entry.pruned_at = Some(now);
+                changed = true;
+            }
+        }
+        if changed {
+            self.save();
+        }
+    }
+
     fn save(&mut self) {
         self.drop_oldest_without_file();
         let written = serde_json::to_vec_pretty(&self.document)
@@ -312,10 +395,11 @@ impl BackupLog {
 
     fn drop_oldest_without_file(&mut self) {
         let entries = &mut self.document.entries;
-        let without_file = entries.iter().filter(|e| e.file.is_none()).count();
+        let has_no_file = |entry: &BackupLogEntry| entry.unpruned_file().is_none();
+        let without_file = entries.iter().filter(|e| has_no_file(e)).count();
         let mut excess = without_file.saturating_sub(MAX_WITHOUT_FILE);
         entries.retain(|entry| {
-            let dropped = excess > 0 && entry.file.is_none();
+            let dropped = excess > 0 && has_no_file(entry);
             excess -= usize::from(dropped);
             !dropped
         });
@@ -323,13 +407,13 @@ impl BackupLog {
 }
 
 /// A missing file is an empty log. Errors are kinds only: serde's messages quote the content.
-fn read(path: &Path) -> Result<Vec<BackupLogEntry>, ErrorKind> {
+fn read(path: &Path) -> Result<Document, ErrorKind> {
     let json = match fs::read(path) {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Document::default()),
         json => json.map_err(|e| e.kind())?,
     };
     match serde_json::from_slice::<Document>(&json) {
-        Ok(document) if document.version == VERSION => Ok(document.entries),
+        Ok(document) if document.version == VERSION => Ok(document),
         _ => Err(ErrorKind::InvalidData),
     }
 }
@@ -559,6 +643,188 @@ mod tests {
             BackupLog::load(&dir, at("10:00:00")).entries(),
             log.entries()
         );
+    }
+
+    fn finished(log: &mut BackupLog, file: WrittenBackup) {
+        let id = log.start(BackupTrigger::Interval, at("09:30:00"));
+        log.complete(id, BackupOutcome::Ok, at("09:31:00"), |e| {
+            e.file = Some(file);
+        });
+    }
+
+    fn named(name: &str) -> WrittenBackup {
+        WrittenBackup {
+            name: name.parse().unwrap(),
+            ..written()
+        }
+    }
+
+    #[test]
+    fn a_pruned_file_keeps_its_entry() {
+        let (_root, dir) = data_dir();
+        let mut log = BackupLog::load(&dir, at("09:00:00"));
+        let other = named("Harvey-20261201-103045-2.harvey-backup");
+        finished(&mut log, written());
+        finished(&mut log, other.clone());
+        let before = fs::read_to_string(dir.backup_log()).unwrap();
+        assert!(!before.contains("pruned_at"));
+
+        // While the next attempt is open, as at the end of a backup.
+        let id = log.start(BackupTrigger::Manual, at("10:00:00"));
+        let unknown = named("Harvey-20200101-000000.harvey-backup").name;
+        log.mark_pruned(&[written().name, unknown], at("10:00:01"));
+        let pruned = &log.entries()[0];
+        assert_eq!(pruned.pruned_at, Some(at("10:00:01")));
+        assert_eq!(
+            (&pruned.file, pruned.unpruned_file()),
+            (&Some(written()), None)
+        );
+        assert_eq!(log.entries()[1].unpruned_file(), Some(&other));
+        assert_eq!(log.entries()[2].outcome, None);
+        // The first date stays.
+        log.mark_pruned(&[written().name], at("11:00:00"));
+        assert_eq!(log.entries()[0].pruned_at, Some(at("10:00:01")));
+
+        log.complete(id, BackupOutcome::Ok, at("10:00:02"), |_| {});
+        let json: serde_json::Value =
+            serde_json::from_slice(&fs::read(dir.backup_log()).unwrap()).unwrap();
+        assert_eq!(json["entries"][0]["pruned_at"], "2026-12-01T10:00:01.000Z");
+        let again = BackupLog::load(&dir, at("12:00:00"));
+        assert_eq!(again.entries(), log.entries());
+    }
+
+    #[test]
+    fn a_log_from_before_the_pruning_loads() {
+        let (_root, dir) = data_dir();
+        let json = r#"{"version":1,"entries":[{"trigger":"manual","started_at":"2026-12-01T09:30:44.000Z",
+            "finished_at":"2026-12-01T09:31:00.000Z","outcome":"ok","file":{
+            "name":"Harvey-20261201-103045.harvey-backup","created_at":"2026-12-01T09:30:45.000Z",
+            "key_id":"0123456789abcdef","size":1,"sha256":"ab","verified":true}}]}"#;
+        fs::write(dir.backup_log(), json).unwrap();
+        let log = BackupLog::load(&dir, at("10:00:00"));
+        let [entry] = log.entries() else {
+            panic!("one entry");
+        };
+        assert_eq!((entry.pruned_at, log.local_copy()), (None, None));
+        assert!(log.doubtful_copies().is_empty());
+        assert!(entry.unpruned_file().is_some());
+        assert_eq!(files(&dir), ["backup-log.json"]);
+    }
+
+    #[test]
+    fn the_last_local_copy_is_recorded() {
+        let (_root, dir) = data_dir();
+        let mut log = BackupLog::load(&dir, at("09:00:00"));
+        assert_eq!(log.local_copy(), None);
+        let copy = |time| LocalCopy {
+            name: written().name,
+            created_at: at(time),
+            key_id: written().key_id,
+            size: 1234,
+            last_change_log_id: Some(42),
+            generation: Some(3),
+        };
+        // While an attempt is open: its entry stays open.
+        let id = log.start(BackupTrigger::Launch, at("09:30:00"));
+        log.set_local_copy(copy("09:30:01"), false);
+        log.set_local_copy(copy("09:30:02"), false);
+        assert_eq!(log.entries()[0].outcome, None);
+        log.complete(id, BackupOutcome::Ok, at("09:31:00"), |_| {});
+        let json: serde_json::Value =
+            serde_json::from_slice(&fs::read(dir.backup_log()).unwrap()).unwrap();
+        assert_eq!(
+            json["local_copy"],
+            serde_json::json!({
+                "name": "Harvey-20261201-103045.harvey-backup",
+                "created_at": "2026-12-01T09:30:02.000Z",
+                "key_id": "0123456789abcdef",
+                "size": 1234,
+                "last_change_log_id": 42,
+                "generation": 3,
+            })
+        );
+        let again = BackupLog::load(&dir, at("10:00:00"));
+        assert_eq!(again.local_copy(), Some(&copy("09:30:02")));
+        assert_eq!(again.entries(), log.entries());
+    }
+
+    #[test]
+    fn doubtful_copies_are_recorded_until_their_file_is_gone() {
+        let (_root, dir) = data_dir();
+        let mut log = BackupLog::load(&dir, at("09:00:00"));
+        let copy = |name: &str| LocalCopy {
+            name: name.parse().unwrap(),
+            created_at: at("09:30:00"),
+            key_id: written().key_id,
+            size: 1,
+            last_change_log_id: None,
+            generation: None,
+        };
+        let [first, second] = [
+            "Harvey-20261201-103045.harvey-backup",
+            "Harvey-20261201-103046.harvey-backup",
+        ];
+        log.set_local_copy(copy(first), true);
+        log.set_local_copy(copy(second), true);
+        assert!(!format!("{log:?}").contains("Harvey-"));
+        let recorded = |log: &BackupLog| log.doubtful_copies().len();
+        assert_eq!(recorded(&BackupLog::load(&dir, at("10:00:00"))), 2);
+
+        fs::create_dir(dir.snapshots_dir()).unwrap();
+        fs::write(dir.snapshots_dir().join(second), "x").unwrap();
+        log.forget_missing_copies(&dir);
+        let again = BackupLog::load(&dir, at("10:00:00"));
+        assert_eq!(
+            again.doubtful_copies(),
+            &BTreeSet::from([copy(second).name])
+        );
+        // The name, freed and taken again by a sound copy.
+        log.set_local_copy(copy(second), false);
+        assert_eq!(recorded(&log), 0);
+        assert!(
+            !fs::read_to_string(dir.backup_log())
+                .unwrap()
+                .contains("doubtful")
+        );
+    }
+
+    /// As an older Harvey does with the fields of this one.
+    #[test]
+    fn unknown_fields_are_ignored() {
+        let (_root, dir) = data_dir();
+        let json = r#"{"version":1,"later":{"a":1},"entries":[{"trigger":"manual","later":[1],
+            "started_at":"2026-12-01T09:30:44.000Z","outcome":"skipped_no_change"}],"local_copy":{
+            "name":"Harvey-20261201-103045.harvey-backup","created_at":"2026-12-01T09:30:45.000Z",
+            "key_id":"0123456789abcdef","size":1,"later":true}}"#;
+        fs::write(dir.backup_log(), json).unwrap();
+        let log = BackupLog::load(&dir, at("10:00:00"));
+        assert_eq!(log.entries().len(), 1);
+        assert_eq!(log.local_copy().unwrap().generation, None);
+        assert_eq!(files(&dir), ["backup-log.json"]);
+    }
+
+    #[test]
+    fn pruned_entries_count_among_those_without_a_file() {
+        let (_root, dir) = data_dir();
+        let mut log = BackupLog::load(&dir, at("09:00:00"));
+        let mut entry = BackupLogEntry::started(BackupTrigger::Interval, at("08:00:00"));
+        entry.outcome = Some(BackupOutcome::Ok);
+        entry.file = Some(named("Harvey-20200101-000000.harvey-backup"));
+        // The oldest of all, and it stays.
+        log.document.entries.push(entry.clone());
+        for i in 0..150 {
+            entry.last_change_log_id = Some(i);
+            entry.file = Some(written());
+            log.document.entries.push(entry.clone());
+            entry.file = None;
+            log.document.entries.push(entry.clone());
+        }
+        log.mark_pruned(&[written().name], at("09:30:00"));
+        assert_eq!(log.entries().len(), 201);
+        assert!(log.entries()[0].unpruned_file().is_some());
+        // 100 went, half of them pruned ones.
+        assert_eq!(log.entries()[1].last_change_log_id, Some(50));
+        assert_eq!(log.entries()[1].pruned_at, Some(at("09:30:00")));
     }
 
     #[test]

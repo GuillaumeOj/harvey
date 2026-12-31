@@ -120,7 +120,7 @@ async fn under_lock(
         // 3.
         parts.host.close_pools().await?;
         // 4. Under the lock: a write made after this copy would be in neither database.
-        let copied = parts.backup.save_local_copy(actor, key, SAFETY_COPY).await;
+        let copied = parts.backup.save_safety_copy(actor, key, SAFETY_COPY).await;
         let live_db = copied.map_err(|error| {
             tracing::error!(%error, "safety copy failed");
             SAFETY_COPY_FAILED

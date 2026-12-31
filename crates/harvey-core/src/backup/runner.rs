@@ -1,4 +1,8 @@
-//! [`BackupRunner`]: the backups to the folder that the user chose, by themselves or on demand (#63).
+//! [`BackupRunner`]: the backups to the folder that the user chose, by themselves or on demand (#63), the deletion of the
+//! old ones after each, and the local copies (#64).
+
+mod local;
+mod prune;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -7,9 +11,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use harvey_backup::{
-    BackupFailure, BackupLog, BackupLogEntry, BackupOutcome as LoggedOutcome, BackupTrigger,
-    Destination, DestinationError, DestinationPlatform, FolderHealth, FolderKind, FolderProbe,
-    ListedBackup, LiveDb, PROBE_LIMIT, WAKE_LIMIT, WrittenBackup,
+    BackupFailure, BackupLog, BackupLogEntry, BackupMeta, BackupOutcome as LoggedOutcome,
+    BackupTrigger, Destination, DestinationError, DestinationPlatform, EncryptedBackup,
+    FolderHealth, FolderKind, FolderProbe, KeyId, ListedBackup, LiveDb, PROBE_LIMIT, WAKE_LIMIT,
+    WrittenBackup,
 };
 use harvey_db::maintenance::read_state;
 use harvey_db::{DataDir, LocalDir, MaintenanceStatus};
@@ -17,6 +22,7 @@ use jiff::SignedDuration;
 use jiff::tz::TimeZone;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+use self::prune::JustWritten;
 use super::error::{IN_PROGRESS, NOT_FOUND, folder_refused, snapshot_failure};
 use super::restore::{BackupLocator, RestoreFuture};
 use super::scheduler::{BackupHistory, BackupScheduler};
@@ -26,7 +32,7 @@ use super::types::{
     LiveDbIntegrity,
 };
 use crate::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BackupFolder};
-use crate::{Actor, CoreError, Ctx};
+use crate::{Actor, CoreError, Ctx, UtcInstant};
 
 const NOT_SET: CoreError = CoreError::Validation {
     field: "folder",
@@ -41,9 +47,15 @@ const NOT_SET: CoreError = CoreError::Validation {
 /// [`Source::App`](crate::Source::App) only: anyone else gets `PermissionDenied { resource: "backup" }`. Needs a Tokio
 /// runtime with its timer.
 ///
-/// Known limit: a write has no timeout. If a network volume stops answering in the middle of one, that attempt goes on
-/// until macOS gives up on the volume or the app ends. Meanwhile `back_up_now` is a conflict, nothing else runs, and the
-/// status says that the folder is unreachable. A second writer beside a blocked one would be worse. The blocked thread
+/// Whenever the data changed, a local copy is kept in `snapshots/` too, whatever happens to the folder, and also when none
+/// is set. It is not a backup: alone, it has no log entry, no outcome and no announcement, and a failure is a warning.
+///
+/// An attempt that wrote a backup then deletes those that the retention settings no longer keep, before it is announced.
+/// Whatever comes of that, the outcome stays `ok`.
+///
+/// Known limit: a write has no timeout, nor has a deletion. If a network volume stops answering in the middle of one,
+/// that attempt goes on until macOS gives up on the volume or the app ends. Meanwhile `back_up_now` is a conflict,
+/// nothing else runs, and the status says that the folder is unreachable. A second writer beside a blocked one would be worse. The blocked thread
 /// does not hold up the end of the process, nor a restore: a commit and an attempt exclude each other only while the
 /// attempt reads the live database.
 #[derive(Clone)]
@@ -60,8 +72,12 @@ struct Inner {
     /// Never held across an `await`, as `scheduler`.
     log: Mutex<BackupLog>,
     scheduler: Mutex<BackupScheduler>,
-    /// One permit, held by the running attempt.
-    slot: Arc<Semaphore>,
+    /// The end of the last run without a folder, whatever came of it: a copy that fails is not tried again every minute.
+    last_local_run: Mutex<Option<UtcInstant>>,
+    /// One permit, held by the attempt that runs, or that waits for `work`. Always taken before `work`.
+    attempt: Arc<Semaphore>,
+    /// One permit, held by what makes a copy of the database: an attempt, or a local copy without a folder.
+    work: Arc<Semaphore>,
     on_finished: Box<dyn Fn(BackupOutcome) + Send + Sync>,
 }
 
@@ -93,13 +109,15 @@ impl BackupRunner {
             local_dir,
             probe: Mutex::default(),
             interval_unreadable: AtomicBool::new(false),
-            slot: Arc::new(Semaphore::new(1)),
+            last_local_run: Mutex::default(),
+            attempt: Arc::new(Semaphore::new(1)),
+            work: Arc::new(Semaphore::new(1)),
             on_finished: Box::new(on_finished),
         }))
     }
 
     /// Makes the backup that is due now, if any, and returns its outcome. Call it every minute. `None`: nothing is due,
-    /// no folder is set, or another attempt is running.
+    /// another attempt is running, or no folder is set. Then only a local copy is made, at the same times.
     ///
     /// An interval that cannot be read counts as the default one.
     ///
@@ -112,30 +130,46 @@ impl BackupRunner {
         let inner = &self.0;
         // Before the scheduler, which decides about the launch once. A database that cannot say is backed up all the
         // same (see `back_up`).
-        let (state, interval) = {
-            let _reading = inner.service.try_read_live_db()?;
-            let state = maintenance(ctx).await;
-            if let Ok((MaintenanceStatus::Held(_), _)) = state {
-                return Err(CoreError::Maintenance);
-            }
-            (state, inner.interval(ctx).await?)
-        };
+        let _ = inner.state_if_idle(ctx).await?;
+        let interval = inner.interval(ctx).await?;
         let folder = inner.folder().await?;
-        let history = history(inner.log().entries());
-        let due = inner
-            .scheduler()
-            .due(inner.service.now(), interval, history);
-        let (Some(trigger), Some(folder)) = (due, folder) else {
+        let history = match &folder {
+            Some(_) => history(inner.log().entries()),
+            None => inner.local_history(),
+        };
+        // A copy, until it is sure that no maintenance has started meanwhile.
+        let mut scheduler = *inner.scheduler();
+        let due = scheduler.due(inner.service.now(), interval, history);
+        let Some(trigger) = due else {
+            *inner.scheduler() = scheduler;
             return Ok(None);
         };
-        let Ok(slot) = Arc::clone(&inner.slot).try_acquire_owned() else {
+        let target = match folder {
+            Some(folder) => {
+                let Some(attempt) = try_acquire(&inner.attempt) else {
+                    return Ok(None);
+                };
+                Some((folder, attempt))
+            }
+            None => None,
+        };
+        let Some(work) = try_acquire(&inner.work) else {
             return Ok(None);
         };
+        // Again: a restore may have ended since the first look.
+        let state = inner.state_if_idle(ctx).await?;
+        *inner.scheduler() = scheduler;
+        let Some((folder, attempt)) = target else {
+            Arc::clone(inner).run_local(ctx, work, state).await;
+            return Ok(None);
+        };
+        let slot = Slot { work, attempt };
         let outcome = self.attempt(ctx, trigger, folder, slot, state).await;
         Ok(Some(outcome))
     }
 
-    /// Makes a backup now, even if nothing changed. An attempt that failed is an outcome, not an error.
+    /// Makes a backup now, even if nothing changed. An attempt that failed is an outcome, not an error. It waits for a
+    /// local copy made without a folder, which the user knows nothing about.
     ///
     /// # Errors
     ///
@@ -143,38 +177,44 @@ impl BackupRunner {
     /// `Conflict { key: "backup.in_progress" }`; `Maintenance` during the commit of a restore; `Storage`.
     pub async fn back_up_now(&self, ctx: &Ctx) -> Result<BackupOutcome, CoreError> {
         ctx.actor().require_app(RESOURCE)?;
-        let folder = self.0.folder().await?.ok_or(NOT_SET)?;
-        let slot = Arc::clone(&self.0.slot)
-            .try_acquire_owned()
-            .map_err(|_| IN_PROGRESS)?;
+        let inner = &self.0;
+        inner.folder().await?.ok_or(NOT_SET)?;
+        let attempt = try_acquire(&inner.attempt).ok_or(IN_PROGRESS)?;
+        let work = acquire(&inner.work).await?;
+        // Both after the wait, during which the user may have chosen another folder, or restored a backup.
+        let folder = inner.folder().await?.ok_or(NOT_SET)?;
         let state = {
-            let _reading = self.0.service.try_read_live_db()?;
+            let _reading = inner.service.try_read_live_db()?;
             maintenance(ctx).await
         };
+        let slot = Slot { work, attempt };
         Ok(self
             .attempt(ctx, BackupTrigger::Manual, folder, slot, state)
             .await)
     }
 
-    /// The backup of the on-quit hook: waits for the running attempt and for the commit of a restore, then backs up what
-    /// changed since. The caller sets the limit, by dropping the future. `None` when no folder is set.
+    /// The backup of the on-quit hook: waits for what is running and for the commit of a restore, then backs up what
+    /// changed since. The caller sets the limit, by dropping the future. `None` when no folder is set: a local copy only.
     ///
     /// # Errors
     ///
     /// `Storage` when the settings cannot be read.
     pub async fn back_up_on_quit(&self, ctx: &Ctx) -> Result<Option<BackupOutcome>, CoreError> {
         ctx.actor().require_app(RESOURCE)?;
-        let slot = Arc::clone(&self.0.slot)
-            .acquire_owned()
-            .await
-            .map_err(|_| task_failed())?; // Never closed.
-        let Some(folder) = self.0.folder().await? else {
-            return Ok(None);
-        };
+        let inner = &self.0;
+        let attempt = acquire(&inner.attempt).await?;
+        let work = acquire(&inner.work).await?;
+        let folder = inner.folder().await?;
         let state = {
-            let _reading = self.0.service.read_live_db().await;
+            let _reading = inner.service.read_live_db().await;
             maintenance(ctx).await
         };
+        let Some(folder) = folder else {
+            drop(attempt);
+            Arc::clone(inner).run_local(ctx, work, state).await;
+            return Ok(None);
+        };
+        let slot = Slot { work, attempt };
         Ok(Some(
             self.attempt(ctx, BackupTrigger::Quit, folder, slot, state)
                 .await,
@@ -265,7 +305,7 @@ impl BackupRunner {
         };
 
         // Read after the folder, which may take seconds.
-        let in_progress = inner.slot.available_permits() == 0;
+        let in_progress = folder.is_some() && inner.attempt.available_permits() == 0;
         let log = inner.log();
         let entries = log.entries();
         let history = history(entries);
@@ -331,7 +371,7 @@ impl BackupRunner {
         ctx: &Ctx,
         trigger: BackupTrigger,
         folder: BackupFolder,
-        slot: OwnedSemaphorePermit,
+        slot: Slot,
         state: MaintenanceState,
     ) -> BackupOutcome {
         let inner = Arc::clone(&self.0);
@@ -348,13 +388,52 @@ impl BackupLocator for BackupRunner {
     }
 }
 
+/// What an attempt holds until its end. Dropped in this order: the next attempt finds `work` free.
+struct Slot {
+    #[expect(dead_code, reason = "held")]
+    work: OwnedSemaphorePermit,
+    #[expect(dead_code, reason = "held")]
+    attempt: OwnedSemaphorePermit,
+}
+
+fn try_acquire(semaphore: &Arc<Semaphore>) -> Option<OwnedSemaphorePermit> {
+    Arc::clone(semaphore).try_acquire_owned().ok()
+}
+
+async fn acquire(semaphore: &Arc<Semaphore>) -> Result<OwnedSemaphorePermit, CoreError> {
+    let permit = Arc::clone(semaphore).acquire_owned().await;
+    permit.map_err(|_| task_failed()) // Never closed.
+}
+
+/// The database now, or as a copy recorded it: nothing changed when both are the same. A copy whose generation is unknown
+/// has none.
+#[derive(PartialEq, Eq)]
+struct Current {
+    generation: i64,
+    last_change_log_id: Option<i64>,
+    key_id: KeyId,
+}
+
 /// What an attempt found out, for its log entry.
 #[derive(Default)]
 struct Facts {
-    file: Option<WrittenBackup>,
     last_change_log_id: Option<i64>,
     generation: Option<i64>,
     live_db: Option<LiveDb>,
+}
+
+impl Facts {
+    /// What a snapshot, or its failure, says about the live database.
+    fn note(&mut self, snapshot: &Result<Arc<EncryptedBackup>, BackupFailure>) {
+        match snapshot {
+            Ok(backup) => {
+                self.live_db = Some(backup.live_db());
+                self.last_change_log_id = backup.manifest().last_change_log_id;
+            }
+            Err(BackupFailure::IntegrityFailed) => self.live_db = Some(LiveDb::Failed),
+            Err(_) => {}
+        }
+    }
 }
 
 impl Inner {
@@ -364,7 +443,7 @@ impl Inner {
         ctx: Ctx,
         trigger: BackupTrigger,
         folder: BackupFolder,
-        slot: OwnedSemaphorePermit,
+        slot: Slot,
         state: MaintenanceState,
     ) -> LoggedOutcome {
         let started = Instant::now();
@@ -372,6 +451,7 @@ impl Inner {
         // A task again: a panic must not leave the entry open.
         let work = tokio::spawn({
             let inner = Arc::clone(&self);
+            let ctx = ctx.clone();
             async move {
                 let mut facts = Facts::default();
                 let result = inner
@@ -383,64 +463,112 @@ impl Inner {
         let (result, facts) = work
             .await
             .unwrap_or_else(|_| (Err(BackupFailure::Unexpected), Facts::default()));
-        let outcome = result.unwrap_or_else(LoggedOutcome::Failed);
+        let (outcome, just_written) = match result {
+            Ok(Some(new)) => (LoggedOutcome::Ok, Some(new)),
+            Ok(None) => (LoggedOutcome::SkippedNoChange, None),
+            Err(failure) => (LoggedOutcome::Failed(failure), None),
+        };
         self.log()
             .complete(open, outcome, self.service.now(), |entry| {
-                entry.file = facts.file;
+                entry.file = just_written.as_ref().map(|new| new.file.clone());
                 entry.last_change_log_id = facts.last_change_log_id;
                 entry.generation = facts.generation;
                 entry.live_db = facts.live_db;
             });
         tracing::info!(?trigger, %outcome, duration = ?started.elapsed(), "backup attempt finished");
+        if let Some(new) = just_written {
+            Arc::clone(&self).prune_and_report(ctx, new).await;
+        }
         // First, so that a screen that refreshes on the announcement does not see it running.
         drop(slot);
         (self.on_finished)(outcome.into());
         outcome
     }
 
+    /// Only the logs say how it went: the backup itself is good.
+    async fn prune_and_report(self: Arc<Self>, ctx: Ctx, new: JustWritten) {
+        // A task again: a panic must not change the outcome.
+        let pruning = tokio::spawn(async move { self.prune(&ctx, new).await });
+        match pruning.await {
+            Ok(Ok(done)) if done.left > 0 => tracing::warn!(
+                deleted = done.deleted,
+                left = done.left,
+                "some old backups not deleted"
+            ),
+            Ok(Ok(done)) => tracing::info!(deleted = done.deleted, "old backups pruned"),
+            Ok(Err(reason)) => tracing::warn!(%reason, "old backups not pruned"),
+            Err(_) => tracing::warn!("old backups not pruned: the task failed"),
+        }
+    }
+
+    /// `None`: nothing changed since the last backup, which is still there.
+    ///
+    /// The local copy comes first, and does not wait for the folder, which may take long to answer or never do.
     async fn back_up(
-        &self,
+        self: &Arc<Self>,
         ctx: &Ctx,
         trigger: BackupTrigger,
         folder: BackupFolder,
         state: MaintenanceState,
         facts: &mut Facts,
-    ) -> Result<LoggedOutcome, BackupFailure> {
+    ) -> Result<Option<JustWritten>, BackupFailure> {
         // Read before the snapshot: a restore in between must look like a change to the next attempt. None is held up
         // meanwhile: the folder may take long to answer, and its write may never end.
-        match state {
-            Ok((MaintenanceStatus::Idle, generation)) => facts.generation = Some(generation),
-            Ok((MaintenanceStatus::Held(_), _)) => return Err(BackupFailure::SnapshotFailed),
-            // A damaged database is backed up all the same, if it can be copied.
-            Err(e) => tracing::warn!(error = %e, "backup: database generation unknown"),
-        }
+        facts.generation = usable_generation(state)?;
         // A quit has no time to wait for a disk that sleeps.
         let limit = match trigger {
             BackupTrigger::Quit => PROBE_LIMIT,
             BackupTrigger::Launch | BackupTrigger::Interval | BackupTrigger::Manual => WAKE_LIMIT,
         };
-        let (destination, files) = self.open_folder(&folder, limit).await?;
-        if trigger != BackupTrigger::Manual && self.is_unchanged(ctx, facts, &files).await {
-            return Ok(LoggedOutcome::SkippedNoChange);
+        let current = self.current(ctx, facts.generation).await;
+        let opening = self.open_folder(&folder, limit);
+        let (opened, copied) = if self.is_local_copy_current(current.as_ref()).await {
+            // No snapshot for a folder that does not answer.
+            (opening.await, None)
+        } else {
+            // To the end of both, whatever becomes of the other.
+            let copying = self.snapshot_and_keep(ctx, facts.generation);
+            let (opened, copied) = tokio::join!(opening, copying);
+            facts.note(&copied);
+            (opened, Some(copied))
+        };
+        let (destination, files) = opened?;
+        if trigger != BackupTrigger::Manual
+            && let Some(current) = current
+            && self.is_in_folder(&current, &files)
+        {
+            facts.last_change_log_id = current.last_change_log_id;
+            return Ok(None);
         }
 
-        let backup = self
-            .service
-            .snapshot_encrypted(ctx.actor(), ctx.db())
-            .await
-            .map_err(snapshot_failure)
-            .inspect_err(|failure| {
-                if *failure == BackupFailure::IntegrityFailed {
-                    facts.live_db = Some(LiveDb::Failed);
-                }
-            })?;
-        facts.live_db = Some(backup.live_db());
-        facts.last_change_log_id = backup.manifest().last_change_log_id;
+        let made = if let Some(copied) = copied {
+            copied
+        } else {
+            let made = self.snapshot(ctx).await;
+            facts.note(&made);
+            made
+        };
+        let backup = made?;
+        let live_db = backup.live_db();
         let time_zone = self.service.clock().time_zone();
-        let written =
-            tokio::task::spawn_blocking(move || destination.write(&backup, &time_zone)).await;
-        facts.file = Some(written.map_err(|_| BackupFailure::Unexpected)??);
-        Ok(LoggedOutcome::Ok)
+        let written = tokio::task::spawn_blocking({
+            let destination = destination.clone();
+            move || destination.write(&backup, &time_zone)
+        })
+        .await;
+        Ok(Some(JustWritten {
+            folder,
+            destination,
+            file: written.map_err(|_| BackupFailure::Unexpected)??,
+            live_db,
+            limit,
+        }))
+    }
+
+    /// An encrypted snapshot of the live database. A restore's commit waits for its first part only.
+    async fn snapshot(&self, ctx: &Ctx) -> Result<Arc<EncryptedBackup>, BackupFailure> {
+        let made = self.service.snapshot_encrypted(ctx.actor(), ctx.db()).await;
+        made.map(Arc::new).map_err(snapshot_failure)
     }
 
     /// What `question` finds in the folder, for a screen that waits: no answer within 5 s is an unreachable folder.
@@ -503,9 +631,9 @@ impl Inner {
             .await
     }
 
-    /// Whether the last good backup has the last change too, opens with the active key, and is still among `files`. Then
-    /// the last change is in `facts`. A doubt is a change.
-    async fn is_unchanged(&self, ctx: &Ctx, facts: &mut Facts, files: &[ListedBackup]) -> bool {
+    /// `None`: the database, its `generation` or the settings cannot say, which counts as a change.
+    async fn current(&self, ctx: &Ctx, generation: Option<i64>) -> Option<Current> {
+        let generation = generation?;
         let last_change = ctx
             .read(|conn| {
                 Box::pin(async move {
@@ -515,26 +643,36 @@ impl Inner {
                 })
             })
             .await;
-        let (Some(generation), Ok(last_change), Ok(Some(active_key))) = (
-            facts.generation,
-            last_change,
-            self.service.active_key_id().await,
-        ) else {
-            return false;
-        };
+        Some(Current {
+            generation,
+            last_change_log_id: last_change.ok()?,
+            key_id: self.service.active_key_id().await.ok()??,
+        })
+    }
+
+    /// Whether the last good backup has everything that `current` has, and is still among `files`.
+    fn is_in_folder(&self, current: &Current, files: &[ListedBackup]) -> bool {
         let log = self.log();
         let last_good = log.entries().iter().rev().find(|entry| is_success(entry));
-        let is_unchanged = last_good.is_some_and(|last| {
-            last.generation == Some(generation)
-                && last.last_change_log_id == last_change
-                && last.file.as_ref().is_some_and(|written| {
-                    written.key_id == active_key && files.iter().any(|file| is_file(written, file))
-                })
-        });
-        if is_unchanged {
-            facts.last_change_log_id = last_change;
+        let copied = last_good.and_then(|last| Some((last, last.unpruned_file()?)));
+        copied.is_some_and(|(last, written)| {
+            let state = last.generation.map(|generation| Current {
+                generation,
+                last_change_log_id: last.last_change_log_id,
+                key_id: written.key_id.clone(),
+            });
+            state.as_ref() == Some(current) && files.iter().any(|file| is_file(written, file))
+        })
+    }
+
+    /// What runs on the database and its generation, when backups may start.
+    async fn state_if_idle(&self, ctx: &Ctx) -> Result<MaintenanceState, CoreError> {
+        let _reading = self.service.try_read_live_db()?;
+        let state = maintenance(ctx).await;
+        if let Ok((MaintenanceStatus::Held(_), _)) = state {
+            return Err(CoreError::Maintenance);
         }
-        is_unchanged
+        Ok(state)
     }
 
     async fn look_at(&self, folder: &BackupFolder) -> (BackupFolderState, BackupFolderInfo) {
@@ -662,6 +800,19 @@ async fn maintenance(ctx: &Ctx) -> MaintenanceState {
     .await
 }
 
+/// The generation to record with a copy; `None` when the database cannot say. It is copied all the same, if it can be.
+fn usable_generation(state: MaintenanceState) -> Result<Option<i64>, BackupFailure> {
+    match state {
+        Ok((MaintenanceStatus::Idle, generation)) => Ok(Some(generation)),
+        Ok((MaintenanceStatus::Held(_), _)) => Err(BackupFailure::SnapshotFailed),
+        Err(e) => {
+            tracing::warn!(error = %e, "backup: database generation unknown");
+            Ok(None)
+        }
+    }
+}
+
+/// A backup that was pruned since still counts: it was made, and that is what says when the next one is due.
 fn history(entries: &[BackupLogEntry]) -> BackupHistory {
     let last_success = entries.iter().rev().find(|entry| is_success(entry));
     BackupHistory {
@@ -695,25 +846,41 @@ fn folder_info(folder: &Path, kind: FolderKind) -> BackupFolderInfo {
     }
 }
 
-/// `file`, with what the log knows about it.
-fn backup_file(
+/// `file`, with what the log knows about it. The screens and the retention both read this, so what is shown as verified
+/// is exactly what may be deleted.
+fn backup_meta(
     file: &ListedBackup,
     entries: &[BackupLogEntry],
     time_zone: &TimeZone,
-) -> BackupFile {
-    let logged = entries
-        .iter()
-        .rev()
-        .filter_map(|entry| entry.file.as_ref())
-        .find(|logged| logged.name == file.name);
-    BackupFile {
+) -> BackupMeta {
+    let found = entries.iter().rev().find_map(|entry| {
+        let logged = entry.unpruned_file()?;
+        (logged.name == file.name).then_some((entry, logged))
+    });
+    let logged = found.map(|(_, logged)| logged);
+    BackupMeta {
+        name: file.name.clone(),
         created_at: logged.map_or_else(
             || file.name.created_at(time_zone),
             |logged| logged.created_at,
         ),
         verified: logged.is_some_and(|logged| logged.verified && is_file(logged, file)),
-        id: file.name.file_name(),
+        doubtful: found.is_some_and(|(entry, _)| entry.live_db == Some(LiveDb::Failed)),
+    }
+}
+
+/// `file`, as a screen shows it.
+fn backup_file(
+    file: &ListedBackup,
+    entries: &[BackupLogEntry],
+    time_zone: &TimeZone,
+) -> BackupFile {
+    let meta = backup_meta(file, entries, time_zone);
+    BackupFile {
+        id: meta.name.file_name(),
+        created_at: meta.created_at,
         size: file.size,
+        verified: meta.verified,
         download: file.download.into(),
     }
 }

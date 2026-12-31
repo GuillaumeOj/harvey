@@ -2414,6 +2414,12 @@ export type SettingsValues_Deserialize = {
 	"contacts.person_identity_fields_enabled"?: boolean | null,
 	/**  Hours between two automatic backups, from 1 to 168 (#63). */
 	"backup.interval_hours"?: number | null,
+	/**  Every backup is kept for this many hours, from 1 to 8760 (#64). */
+	"backup.retention.all_hours"?: number | null,
+	/**  The last backup of each day is kept for this many days, from 1 to 3650 (#64). */
+	"backup.retention.daily_days"?: number | null,
+	/**  The last backup of each month is kept for this many months, from 1 to 120 (#64). */
+	"backup.retention.monthly_months"?: number | null,
 };
 
 /**  The `Ui` settings, by dotted key: what `settings_get` returns. A key left out is `None` (not asked for). */
@@ -2433,6 +2439,12 @@ export type SettingsValues_Serialize = {
 	"contacts.person_identity_fields_enabled"?: boolean,
 	/**  Hours between two automatic backups, from 1 to 168 (#63). */
 	"backup.interval_hours"?: number,
+	/**  Every backup is kept for this many hours, from 1 to 8760 (#64). */
+	"backup.retention.all_hours"?: number,
+	/**  The last backup of each day is kept for this many days, from 1 to 3650 (#64). */
+	"backup.retention.daily_days"?: number,
+	/**  The last backup of each month is kept for this many months, from 1 to 120 (#64). */
+	"backup.retention.monthly_months"?: number,
 };
 
 /**  Sort direction of a list column. */

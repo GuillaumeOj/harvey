@@ -9,7 +9,7 @@ use harvey_core::backup::{BackupKey, BackupOutcome};
 use harvey_core::migrate::testing::migrated_to;
 use harvey_core::reference::{RefColor, RefCreate, RefList, ReferenceService};
 use harvey_core::{Clock, FakeClock, SystemClock};
-use harvey_db::{DataDir, Generation, LocalDir, MIGRATIONS};
+use harvey_db::{DataDir, Generation, LATEST_SCHEMA_VERSION, LocalDir, MIGRATIONS};
 use jiff::SignedDuration;
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_app};
@@ -26,7 +26,7 @@ use crate::export::Exporter;
 use crate::on_quit::{BUDGET, OnQuitHooks};
 use crate::quit::{QuitHold, Step};
 use crate::restore::{RestoreShell, on_exit, register_quit_hook};
-use crate::startup::testing::{data_dir, fake_platform, manage_shell};
+use crate::startup::testing::{copies, data_dir, fake_platform, manage_shell};
 use crate::startup::{Platform, boot, take_app_lock};
 use crate::test_logs::CapturedLogs;
 use crate::test_support::{parse, restore_guard};
@@ -68,7 +68,11 @@ impl Env {
     }
 
     async fn with(cloud: Option<FakeCloudDownload>, clock: Arc<dyn Clock>) -> Self {
-        let tmp = tempfile::tempdir().unwrap();
+        Self::over(tempfile::tempdir().unwrap(), cloud, clock).await
+    }
+
+    /// Boots on what is already in `tmp`.
+    async fn over(tmp: TempDir, cloud: Option<FakeCloudDownload>, clock: Arc<dyn Clock>) -> Self {
         let app = mock_app();
         tauri_specta::Builder::<MockRuntime>::new()
             .events(tauri_specta::collect_events![
@@ -328,6 +332,29 @@ async fn the_lists_that_an_older_backup_does_not_have_are_seeded() {
     tokio::time::timeout(WAIT, seeded).await.unwrap();
 }
 
+/// The way back after an update: neither the folder of the local copies nor the older schema is refused.
+#[tokio::test]
+async fn the_copy_made_before_a_migration_can_be_picked_and_restored() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = data_dir(tmp.path());
+    let older = LATEST_SCHEMA_VERSION - 1;
+    let db = migrated_to(dir.clone(), older, MIGRATIONS).await.unwrap();
+    db.close().await;
+    let env = Env::over(tmp, None, Arc::new(SystemClock)).await;
+    env.add("After").await.unwrap();
+
+    let copy = copies(&dir, "pre-migration-").remove(0);
+    let token = env.pick(&copy).await;
+    let preview = env.prepare_token(&token).await.unwrap();
+    assert_eq!(
+        (preview.schema_version, preview.will_migrate),
+        (older, true)
+    );
+    env.commit(&preview.prepared_id.to_string()).await.unwrap();
+    assert!(!env.has("After").await);
+    assert!(copy.exists());
+}
+
 #[tokio::test]
 async fn the_steps_of_a_prepare_are_told_in_order() {
     let env = Env::with_cloud(Some(FakeCloudDownload {
@@ -354,6 +381,23 @@ async fn the_steps_of_a_prepare_are_told_in_order() {
         .collect();
     phases.dedup();
     assert_eq!(phases, ["download", "decrypt", "check"]);
+}
+
+#[tokio::test]
+async fn a_restore_keeps_the_retention_settings() {
+    let env = Env::new().await;
+    let id = env.ready().await;
+    let state = env.state().await;
+    let ctx = state.ctx().await.unwrap();
+    let key = "backup.retention.daily_days";
+    let changed = state.settings().update(&ctx, key, json!(365));
+    changed.await.unwrap();
+
+    env.commit(&id).await.unwrap();
+    let ctx = state.ctx().await.unwrap();
+    let keys = [key.to_owned()];
+    let values = state.settings().get_exposed(&ctx, Some(&keys)).await;
+    assert_eq!(values.unwrap()[key], json!(365));
 }
 
 #[tokio::test]

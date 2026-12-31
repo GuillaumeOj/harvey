@@ -60,6 +60,8 @@ pub(super) async fn run(
     ensure_idle(&mut live).await.map_err(database)?;
     let live_page_size = page_size(&mut live).await?;
 
+    // The download may take minutes, and a scheduled backup must not delete the file meanwhile.
+    let _keeping = parts.backup.keep_backup_files();
     let path = locate(inner, source).await?;
     let download = |pct| step(&report, RestorePhase::Download, pct);
     parts.cloud.ensure_local(&path, &download).await?;

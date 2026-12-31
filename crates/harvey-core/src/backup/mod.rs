@@ -3,7 +3,8 @@
 //!
 //! - [`BackupService`]: this Mac's backup key, its recovery key, and encrypted backups.
 //! - [`BackupRunner`]: the backups to the user's folder (#63): when they run ([`BackupScheduler`]), one attempt at a
-//!   time, the backup log, the status and the list.
+//!   time, the backup log, the status and the list. It also keeps the local copies (#64), with or without a folder.
+//! - [`PreMigrationCopy`]: the copy that the migration runner keeps before it changes the schema (#64).
 //! - The key itself is in a [`KeyStore`] (the login keychain on macOS). Which one is active, and whether its recovery
 //!   key is saved, are two `Device`, `Internal` settings: [`BACKUP_KEY_REF`](crate::settings::BACKUP_KEY_REF) and
 //!   [`BACKUP_RECOVERY_KEY_SAVED_AT`](crate::settings::BACKUP_RECOVERY_KEY_SAVED_AT).
@@ -14,6 +15,7 @@
 
 mod error;
 pub mod export;
+mod pre_migration;
 pub mod restore;
 mod runner;
 mod scheduler;
@@ -32,6 +34,7 @@ pub use harvey_backup::{
 pub use harvey_backup::{FakeKeyStore, FakePlatform};
 #[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
 pub use harvey_backup::{KeychainKeyStore, MacPlatform};
+pub use pre_migration::PreMigrationCopy;
 pub use runner::BackupRunner;
 pub use scheduler::{BackupHistory, BackupScheduler};
 pub use service::{BackupService, KeyImport};

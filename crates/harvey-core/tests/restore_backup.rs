@@ -5,19 +5,22 @@ mod backup_common;
 mod restore_common;
 
 use std::os::unix::fs::symlink;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::{fs, thread};
 
-use backup_common::{APP, Fixture};
-use harvey_core::backup::restore::{AlwaysLocal, RestoreRegistry, RestoreSource};
+use backup_common::{APP, Fixture, Platform, heard};
+use harvey_core::backup::restore::{
+    AlwaysLocal, CloudDownload, RestoreFuture, RestoreRegistry, RestoreSource,
+};
 use harvey_core::backup::{BackupOutcome, BackupService};
 use harvey_core::{Clock, CoreError, Ctx, FakeClock, UtcInstant};
 use harvey_db::Db;
 use harvey_db::time::{SignedDuration, TimeZone};
 use restore_common::*;
+use tokio::sync::Semaphore;
 use tokio::time::{Instant, timeout};
 
 const NOT_FOUND: CoreError = CoreError::NotFound { entity: "backup" };
@@ -142,12 +145,6 @@ impl Both {
     }
 }
 
-async fn heard(is_entered: Receiver<()>) {
-    tokio::task::spawn_blocking(move || is_entered.recv().unwrap())
-        .await
-        .unwrap();
-}
-
 // ---- Listed backups ----
 
 #[tokio::test]
@@ -164,6 +161,71 @@ async fn a_listed_backup_is_restored() {
     let preview = env.svc.prepare(APP, source, |_| {}).await.unwrap();
     env.commit(&preview.prepared_id.to_string()).await.unwrap();
     assert_eq!(both.live_people().await, 3);
+}
+
+/// A download that says when it starts, and ends with a permit of `done`.
+struct SlowCloud {
+    started: Semaphore,
+    done: Semaphore,
+}
+
+impl CloudDownload for SlowCloud {
+    fn ensure_local<'a>(
+        &'a self,
+        _: &'a Path,
+        _: &'a (dyn Fn(Option<u8>) + Send + Sync),
+    ) -> RestoreFuture<'a, ()> {
+        Box::pin(async move {
+            self.started.add_permits(1);
+            self.done.acquire().await.unwrap().forget();
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_backup_is_not_pruned_while_a_restore_prepares_it() {
+    let cloud = Arc::new(SlowCloud {
+        started: Semaphore::new(0),
+        done: Semaphore::new(0),
+    });
+    let env = Env::with(RestoreRegistry::default(), Arc::clone(&cloud) as _).await;
+    let db = Db::open(config(&env.fx.dir)).await.unwrap();
+    let ctx = Ctx::new(Arc::new(db), Arc::new(env.fx.clock.clone()), APP);
+    let folder = env.fx.folder("backups");
+    env.runner.choose_folder(APP, &folder).await.unwrap();
+    env.fx.keep_the_least(&ctx).await;
+    // Two of the same evening, then one the day after: the first one is due.
+    env.runner.back_up_now(&ctx).await.unwrap();
+    let id = env.runner.list(APP).await.unwrap().remove(0).id;
+    let first = folder.join(&id);
+    env.fx.clock.advance(SignedDuration::from_mins(10));
+    env.runner.back_up_now(&ctx).await.unwrap();
+
+    let preparing = tokio::spawn({
+        let svc = env.svc.clone();
+        async move { svc.prepare(APP, RestoreSource::Listed { id }, |_| {}).await }
+    });
+    cloud.started.acquire().await.unwrap().forget();
+    env.fx.clock.advance(SignedDuration::from_hours(3));
+    // The user may as well have picked one of the local copies.
+    for day in ["01", "02", "03"] {
+        let old = format!("Harvey-202001{day}-000000.harvey-backup");
+        fs::write(env.fx.dir.snapshots_dir().join(old), "old").unwrap();
+    }
+    env.exec(&people("during", 1)).await;
+    let outcome = env.runner.back_up_now(&ctx).await;
+    assert_eq!(outcome, Ok(BackupOutcome::Ok));
+    assert!(first.exists());
+    assert_eq!(env.fx.safety_copies().len(), 5);
+    cloud.done.add_permits(1);
+    preparing.await.unwrap().unwrap();
+
+    // The next one deletes it.
+    env.exec(&people("after", 1)).await;
+    env.runner.back_up_now(&ctx).await.unwrap();
+    assert!(!first.exists());
+    assert_eq!(env.fx.safety_copies().len(), 3);
 }
 
 #[tokio::test]
@@ -320,4 +382,28 @@ async fn a_write_that_does_not_end_holds_up_no_restore() {
     // It says nothing about the restored database.
     assert_eq!(both.quit().await, BackupOutcome::Ok);
     assert_eq!(both.quit().await, BackupOutcome::SkippedNoChange);
+}
+
+#[tokio::test]
+async fn a_folder_that_does_not_answer_holds_up_no_restore() {
+    let both = Both::ready().await;
+    let platform = Arc::new(Platform::default());
+    let runner = both.env.fx.runner(Arc::clone(&platform) as _, |_| {});
+    let (release, stuck) = channel::<()>();
+    *platform.stuck.lock().unwrap() = Some(stuck);
+    let backup = tokio::spawn({
+        let ctx = both.ctx.clone();
+        async move { runner.back_up_now(&ctx).await }
+    });
+    timeout(WAIT, both.env.fx.first_safety_copy())
+        .await
+        .unwrap();
+    // Less than the 10 s of a commit that has to wait.
+    let commit = timeout(Duration::from_secs(9), both.env.commit(&both.id));
+    commit.await.unwrap().unwrap();
+    assert_eq!(both.live_people().await, 7);
+
+    drop(release);
+    assert_eq!(backup.await.unwrap(), Ok(BackupOutcome::Ok));
+    assert_eq!(both.saved_people().await, 3);
 }

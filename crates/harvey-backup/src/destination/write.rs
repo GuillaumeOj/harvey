@@ -9,7 +9,7 @@ use super::DestinationError;
 use super::name::{BackupName, is_partial_name, random_partial_name};
 use super::platform::DestinationPlatform;
 use crate::hash::Hashing;
-use crate::sys::{bypass_cache, rename_exclusive, sync_file};
+use crate::sys::{bypass_cache, rename_exclusive, sync_dir, sync_file};
 
 const BUFFER: usize = 256 * 1024;
 /// Names tried for one backup. Two in the same second are rare: so many taken names mean that something is wrong.
@@ -71,9 +71,7 @@ pub(super) fn write(
 
     let (name, path) = rename(&partial, folder, name).map_err(failed)?;
     written.0 = Some(path.clone());
-    File::open(folder)
-        .and_then(|f| sync_file(&f))
-        .map_err(failed)?;
+    sync_dir(folder).map_err(failed)?;
     observer(Step::Renamed, &path);
 
     match read_back(&path) {

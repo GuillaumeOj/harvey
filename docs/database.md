@@ -20,8 +20,9 @@ Next to `harvey.sqlite` the type gives the paths of `maintenance.lock`, `harvey-
 files of `harvey-backup`), `backup-log.json` and `high-water-mark.json`. `maintenance.lock` is created by the
 [maintenance holder](#maintenance-lock-and-generation) and `tmp/` (0700) by the first backup; Harvey.app empties `tmp/`
 at each startup, under the app lock and before the migrations. `backup-log.json` (0600) has one entry per backup
-attempt, without path or folder name; it is outside the database, so a restore does not touch it, and an unreadable one
-is moved aside. `snapshots/` (0700) is created by the first safety copy of a [restore](#restore).
+attempt, without path or folder name; the entry of a backup that the retention deleted stays, with `pruned_at`, and the
+last 200 entries without a file are kept. The log is outside the database, so a restore does not touch it, and an
+unreadable one is moved aside. `snapshots/` (0700) is created by the first [local copy](#local-copies).
 `high-water-mark.json` and `high-water-mark.lock` are created by the first [raised mark](#high-water-marks).
 `LocalDir` (`HARVEY_LOCAL_DIR`, else `~/Library/Application Support/com.harvey[.dev]/`) holds device-local settings: `local.json` ([Settings](#settings)).
 
@@ -195,7 +196,42 @@ let outcome = harvey_core::migrate::run(&db, &hooks).await?;   // UpToDate { ver
 
 The hooks are async (`HookFuture`, a boxed future, so `&dyn MigrationHooks` works). `NoopHooks` does nothing; it is
 used in tests. `MaintenanceHooks` (#35) takes the [maintenance lock](#maintenance-lock-and-generation) for the run; the
-encrypted snapshot (#64) will plug into it.
+snapshot is the `PreMigrationSnapshot` that it is given: `PreMigrationCopy` in Harvey.app.
+
+### The copy before a migration
+
+`harvey_core::backup::PreMigrationCopy` (#64) is the snapshot of Harvey.app. Under the maintenance lock, it
+keeps `snapshots/pre-migration-v<from>-to-v<to>-YYYYMMDD-HHMMSS.harvey-backup` (local time), in the format of the
+[backups](adr/007-backup-encryption.md). Nothing deletes it. Any failure is `SnapshotFailed`: the schema is not touched and
+Harvey does not start. Each start whose migration then fails leaves one more copy.
+
+The runner does not call it from version 0 nor when the schema is up to date: no copy, and no access to the Keychain.
+
+**Its key.** The recovery key cannot be typed before Harvey starts, so a missing key must not stop the start. For this copy
+only:
+
+| Keychain | Key of the copy |
+| --- | --- |
+| the active key is there | that key |
+| nothing is active, and nothing or one usable key is stored | the usual rule: created or adopted, and made active. If `local.json` cannot be written, the start goes on and the next backup adopts it |
+| the active key is missing or unreadable, or several are stored and none is active | another stored key that loads, else a new one: stored, **not** made active |
+| access refused, or Keychain locked | none: `SnapshotFailed`, and the next launch asks again. The key may well be there |
+
+In the third case this Mac can open the copy, and the other backups still ask for the recovery key.
+
+### Local copies
+
+The files of `<data dir>/snapshots/`, 0600 and encrypted. They do not depend on the backup folder and are not in
+`backup_list`. None is ever replaced: a second one of the same second ends with `-2`.
+
+| File | Written | Deleted |
+| --- | --- | --- |
+| `Harvey-…` | with a backup, or without a folder at the same times, when the data changed since the last one | all but the 3 newest sound ones and the newest one made while the live database was damaged. Nothing is deleted while it is damaged |
+| `pre-migration-v<from>-to-v<to>-…` | before each migration | never |
+| `pre-restore-…` | before each [restore](#restore) | never |
+
+Any of them can be restored through the file panel: see [Going back by hand](#going-back-by-hand). An older schema is
+migrated in the private copy, as for any backup.
 
 ### Errors
 
@@ -375,7 +411,7 @@ The copy is deleted by the next prepare, a cancel, a successful commit, after 30
 | 2 | `MaintenanceGuard::acquire(Restore)`, then `maintenance_changed(true)` | nothing changed |
 | 3 | `RestoreHost::close_pools` | 8, then the error |
 | 4 | Safety copy `snapshots/pre-restore-YYYYMMDD-HHMMSS.harvey-backup` (local time), encrypted. None, no restore | same |
-| 5 | `before_copy` hooks, then the live counters go to the [high-water marks](#high-water-marks) | same |
+| 5 | `before_copy` hooks (the [retention settings](#settings)), then the live counters go to the [high-water marks](#high-water-marks) | same |
 | 6 | `raise_counters` hooks, in the prepared copy. One transaction with `before_copy` | same |
 | 7 | `copy_into_live` | same |
 | 8 | `guard.finish()`; if it fails, `recover` once | the row waits for the next start |
@@ -396,7 +432,7 @@ The copy is deleted by the next prepare, a cancel, a successful commit, after 30
 `<data dir>` is the App Group container (`DataDir`), under `~/Library/Group Containers/`, which the Finder hides: use ⇧⌘G in
 the Finder or in the open panel.
 
-- Harvey starts: restore the `pre-restore-…` file of `<data dir>/snapshots/` like any backup, by choosing the file
+- Harvey starts: restore a file of `<data dir>/snapshots/` like any backup, by choosing the file
   (`backup_restore_pick_file`). It is encrypted with this Mac's key.
 - Harvey does not start: quit Claude Desktop and Harvey, move `harvey.sqlite` with its `-wal` and `-shm` out of `<data dir>`,
   start Harvey on a new database, then restore the same way. The high-water marks are still there, so no number comes
@@ -422,14 +458,14 @@ database, so a restore cannot make a number come back.
 ## Settings
 
 Every setting is declared once in `crates/harvey-core/src/settings/registry.rs`, with the `settings!` macro: a key
-(`domain.name`, `[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*`), a Rust type, a default, a scope, an exposure and an optional
+(`domain.name` or `domain.group.name`, each part `[a-z][a-z0-9_]*`), a Rust type, a default, a scope, an exposure and an optional
 validator. The macro generates a typed handle per key (`WIDGET_REFERENCE_ONLY: Setting<bool>`), the type-erased
 `REGISTRY` and `SettingsValues`: one optional field per `Ui` key, serde-renamed to the dotted key, exported to
 TypeScript. Features add their keys to that table.
 
 | Scope | Stored in | `change_log` | Restored with a backup |
 | --- | --- | --- | --- |
-| `Shared` | the `settings` table (`key`, `value_json`, audit columns) | yes | yes |
+| `Shared` | the `settings` table (`key`, `value_json`, audit columns) | yes | yes, but the retention |
 | `Device` | `local.json` in `LocalDir` | no | no |
 
 `Ui` settings are readable and writable by the webview (`settings_get` / `settings_update`); `Internal` ones by Rust
@@ -450,6 +486,22 @@ runs before the transaction, because a write transaction must record a change. D
 **Backup settings.** `backup.interval_hours` is `Shared`, `Ui` (1 to 168, default 4). `backup.folder` (path and
 bookmark together), `backup.key_ref` and `backup.recovery_key_saved_at` are `Device`, `Internal`: they belong to one Mac,
 and the path never reaches the webview.
+
+The retention (#64) has three more `Shared`, `Ui` settings, whole numbers:
+
+| Key | Default | Range | Keeps |
+| --- | --- | --- | --- |
+| `backup.retention.all_hours` | 48 | 1 to 8 760 | every backup that is at most this old |
+| `backup.retention.daily_days` | 30 | 1 to 3 650 | the last backup of today and of each of this many days before |
+| `backup.retention.monthly_months` | 12 | 1 to 120 | the last backup of this month and of each of this many months before |
+
+A change deletes nothing by itself: it applies after the next good backup. Before a deletion, and only there, a stored
+value that is not valid does not count as the default: nothing is deleted.
+
+Although `Shared`, the three survive a [restore](#restore), which keeps the live values (`KeepRetention`): with older
+ones, the next backup could delete history that the user chose to keep. A setting without a live row was never chosen on
+this Mac, and keeps the value of the backup, as on a new Mac. A live value that cannot be read or is not valid does not stop the restore: the restored one stays, with a warning.
+The row is copied as it is, `updated_by` included, and no `change_log` row is added.
 
 **`local.json`.** `harvey_db::LocalSettingsFile` does the I/O, `harvey-core` implements `DeviceStore` on it.
 

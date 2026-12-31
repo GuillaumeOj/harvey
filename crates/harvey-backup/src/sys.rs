@@ -37,6 +37,11 @@ pub fn sync_file(file: &File) -> io::Result<()> {
     or_plain_sync(file.sync_all(), file)
 }
 
+/// Sends the entries of `folder` to its volume, so that a new, renamed or deleted file stays so after a power cut.
+pub(crate) fn sync_dir(folder: &Path) -> io::Result<()> {
+    File::open(folder).and_then(|folder| sync_file(&folder))
+}
+
 #[allow(unsafe_code)] // std has no plain `fsync` on macOS.
 fn or_plain_sync(full: io::Result<()>, file: &File) -> io::Result<()> {
     match full {
@@ -46,6 +51,12 @@ fn or_plain_sync(full: io::Result<()>, file: &File) -> io::Result<()> {
         }
         done => done,
     }
+}
+
+/// Whether `path` is a regular file of `size` bytes. It asks for the attributes of the file itself, not of what a link
+/// leads to, and never opens it: that is what would download an evicted one.
+pub(crate) fn is_file_of_size(path: &Path, size: u64) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() == size)
 }
 
 /// Renames `from` to `to`, and fails with [`ErrorKind::AlreadyExists`] instead of replacing `to`.

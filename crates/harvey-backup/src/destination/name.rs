@@ -10,7 +10,7 @@ use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 
-const PREFIX: &str = "Harvey-";
+pub(crate) const PREFIX: &str = "Harvey-";
 const SUFFIX: &str = ".harvey-backup";
 const PARTIAL_PREFIX: &str = ".Harvey-";
 const PARTIAL_SUFFIX: &str = ".partial";

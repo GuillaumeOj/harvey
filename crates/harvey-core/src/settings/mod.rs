@@ -21,6 +21,7 @@ pub use device::{DeviceStore, LocalSettingsFile};
 pub use firm::{FirmProfile, FirmProfilePatch, VatRegime};
 pub use registry::{
     BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BACKUP_KEY_REF, BACKUP_RECOVERY_KEY_SAVED_AT,
+    BACKUP_RETENTION_ALL_HOURS, BACKUP_RETENTION_DAILY_DAYS, BACKUP_RETENTION_MONTHLY_MONTHS,
     BackupFolder, CONTACTS_PERSON_IDENTITY_FIELDS_ENABLED, ErasedSetting, Exposure,
     ONBOARDING_COMPLETED_AT, ONBOARDING_REMINDER_DISMISSED_AT, ONBOARDING_STEPS, REGISTRY,
     Registry, STARTUP_LOGIN_ITEM_DEFAULTED, Scope, Setting, SettingValue, SettingsSection,
@@ -32,3 +33,5 @@ pub use service::SettingsService;
 pub(crate) use service::{
     ensure_app, firm_profile_apply, firm_profile_in, shared_get_in, shared_set_in,
 };
+#[cfg(feature = "backup")]
+pub(crate) use service::{shared_get_valid_in, shared_replace_row_in, shared_valid_row_in};

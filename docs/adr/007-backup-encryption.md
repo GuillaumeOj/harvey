@@ -418,6 +418,21 @@ These checks are part of **#62's acceptance** (4 when #117 can sign).
   `age -d -i Harvey-cle-de-recuperation.txt Harvey-….harvey-backup | tar x`
   gives `manifest.json` and `harvey.sqlite`, checkable with
   `shasum -a 256 harvey.sqlite` against `db_sha256`.
+- **Which key an import makes active** (#65, changed by #64): the imported
+  key becomes this Mac's backup key, marked as saved, when there is no active
+  key, when the active one is missing or unreadable, or when the user **never
+  confirmed that the active one is saved**. Harvey makes a key by itself for
+  its first local copy, 30 s after the first launch: without this last case, a
+  user who restores on a new Mac would have a second key to save. The replaced
+  key stays in the Keychain and still opens its own files. A usable key
+  confirmed as saved is never replaced by an import. Accepted limit: folder
+  backups already made with a replaced, never-saved key can only be opened on
+  this Mac; the next backup uses the imported key.
+- **The copy before a migration** (#64) is the one exception to "a missing key
+  is never replaced": the user cannot type the recovery key before Harvey
+  starts. That copy uses another stored key, or a new one that is stored but
+  not made active, so only this Mac opens it. A refused or locked Keychain
+  still stops the start: the key may be there.
 - **UX constraints for #66**:
   - shown on screen **once**, at setup; afterwards Settings › Sauvegarde
     offers only the export to a file (`backup_recovery_key_export`), never a
@@ -551,6 +566,14 @@ Follow-ups:
 - **#63** (writer): the backup log records, per file, the name, `created_at`,
   key id, size and **SHA-256 of the encrypted file**, and the writer
   verifies the read-back against it.
+- **#64** (retention): it deletes only a file that this Mac's backup log
+  knows as written and read back, with its logged size. A file that the log
+  does not know (another Mac's, or older than a lost log) is never deleted.
+  Dates come from the log's `created_at`. It runs only after a good backup,
+  and not while the live database is damaged. The log keeps the entry of a
+  deleted file, with `pruned_at`. A backup made while the live database was
+  damaged never takes a sound one's place, and a restore keeps the retention
+  settings of the live database.
 - **#116** (release pipeline): no `--cfg` flag needed; see Alternatives for
   the provisioning-profile option.
 

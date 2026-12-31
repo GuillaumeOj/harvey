@@ -241,7 +241,7 @@ async fn a_database_without_a_schema_version_is_damaged() {
     exec(&other.dir.database(), "PRAGMA user_version = 0").await;
     // No `Db` opens it, but a safety copy does not need one.
     let key = env.fx.svc.ensure_key(APP).await.unwrap();
-    other.svc.save_local_copy(APP, key, "x").await.unwrap();
+    other.svc.save_safety_copy(APP, key, "x").await.unwrap();
     let path = other.safety_copies().remove(0);
     assert_eq!(env.prepare(&path).await.unwrap_err(), DAMAGED);
 }
@@ -303,6 +303,7 @@ async fn the_recovery_key_opens_the_backup_of_another_mac() {
         let env = Env::new().await;
         if has_key {
             env.fx.svc.ensure_key(APP).await.unwrap();
+            env.fx.svc.confirm_recovery_key_saved(APP).await.unwrap();
         }
         let old = BackupKey::generate();
         let path = env.backup_with(LATEST, &people("old", 1), &old).await;

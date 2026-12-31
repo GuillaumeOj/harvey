@@ -1,6 +1,7 @@
 //! The folder that the user chose for the backups (§6.5): is it allowed, does it answer, what is in it, and how a file
-//! gets there. Harvey never creates it again: a missing folder is an unplugged disk, not an empty one.
+//! gets there, or is deleted. Harvey never creates it again: a missing folder is an unplugged disk, not an empty one.
 
+mod delete;
 #[cfg(any(
     not(target_os = "macos"),
     feature = "fake-platform",
@@ -14,7 +15,7 @@ mod platform;
 mod probe;
 mod write;
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, DirEntry, OpenOptions};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -34,6 +35,7 @@ use serde::{Deserialize, Serialize};
 pub use self::fake::FakePlatform;
 #[cfg(all(target_os = "macos", not(feature = "fake-platform")))]
 pub use self::macos::MacPlatform;
+pub(crate) use self::name::PREFIX;
 use self::name::random_partial_name;
 pub use self::name::{BackupName, BackupNameInvalid};
 pub use self::platform::{
@@ -244,11 +246,8 @@ impl Destination {
     pub fn list(&self) -> Result<Vec<ListedBackup>, DestinationError> {
         let unreachable = |_| DestinationError::FolderUnreachable;
         let mut found = Vec::new();
-        for entry in fs::read_dir(&self.folder).map_err(unreachable)? {
-            let entry = entry.map_err(unreachable)?;
-            let Some(name) = BackupName::from_os(&entry.file_name()) else {
-                continue;
-            };
+        for entry in backup_entries(&self.folder).map_err(unreachable)? {
+            let (name, entry) = entry.map_err(unreachable)?;
             // An error: deleted meanwhile.
             let Ok(meta) = entry.metadata() else {
                 continue;
@@ -274,9 +273,9 @@ impl Destination {
     pub fn find(&self, name: &BackupName) -> Result<Option<PathBuf>, DestinationError> {
         let unreachable = |_| DestinationError::FolderUnreachable;
         // Not the path at once: a volume that ignores case would accept a name that is not listed.
-        for entry in fs::read_dir(&self.folder).map_err(unreachable)? {
-            let entry = entry.map_err(unreachable)?;
-            if BackupName::from_os(&entry.file_name()).as_ref() == Some(name) {
+        for entry in backup_entries(&self.folder).map_err(unreachable)? {
+            let (found, entry) = entry.map_err(unreachable)?;
+            if found == *name {
                 let is_file = entry.metadata().is_ok_and(|meta| meta.is_file());
                 return Ok(is_file.then(|| entry.path()));
             }
@@ -313,25 +312,61 @@ impl Destination {
         })
     }
 
+    /// Deletes `backups`, as [`list`](Self::list) showed them, in one coordinated write of the folder, and returns the
+    /// names of the deleted ones, for [`BackupLog::mark_pruned`](crate::BackupLog::mark_pruned).
+    ///
+    /// Each file is checked again just before: one that is gone, that is no regular file any more or whose size changed
+    /// is left alone. So is one that the system refuses to delete, and the others still go. A backup that is in iCloud
+    /// only is deleted without being downloaded.
+    ///
+    /// # Errors
+    ///
+    /// Nothing was deleted: [`DestinationError::FolderUnreachable`], [`DestinationError::Busy`], or
+    /// [`DestinationError::WriteFailed`] when the system refused the coordinated write.
+    pub fn delete(&self, backups: &[ListedBackup]) -> Result<Vec<BackupName>, DestinationError> {
+        self.delete_with(backups, &|path| fs::remove_file(path))
+    }
+
+    fn delete_with(
+        &self,
+        backups: &[ListedBackup],
+        remove: delete::Remove<'_>,
+    ) -> Result<Vec<BackupName>, DestinationError> {
+        if backups.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.coordinate(|folder| {
+            delete::delete(folder, backups, remove).map_err(|_| DestinationError::FolderUnreachable)
+        })
+    }
+
     fn write_source(
         &self,
         source: &Source<'_>,
         name: &BackupName,
         observer: write::Observer<'_>,
     ) -> Result<BackupName, DestinationError> {
+        let platform = self.platform.as_ref();
+        self.coordinate(|folder| write::write(folder, source, name, platform, observer))
+    }
+
+    /// Runs `change` on the folder while no other program uses it.
+    fn coordinate<T: Send>(
+        &self,
+        mut change: impl FnMut(&Path) -> Result<T, DestinationError> + Send,
+    ) -> Result<T, DestinationError> {
         // Before the wait for the other programs, which has nothing to say about a missing folder.
         if !self.folder.is_dir() {
             return Err(DestinationError::FolderUnreachable);
         }
         let mut result = Err(DestinationError::WriteFailed);
-        let platform = self.platform.as_ref();
-        platform
+        self.platform
             .coordinate_writing(&self.folder, COORDINATION_LIMIT, &mut |folder| {
                 // Where the folder is now: it may have been moved during the wait.
                 result = if leads_to_trash(folder) {
                     Err(DestinationError::FolderUnreachable)
                 } else {
-                    write::write(folder, source, name, platform, observer)
+                    change(folder)
                 };
             })
             .map_err(|e| match e {
@@ -341,6 +376,17 @@ impl Destination {
             })?;
         result
     }
+}
+
+/// What has the exact name of a backup in `folder`, as the volume spells it: a file, a link or a folder.
+pub(crate) fn backup_entries(
+    folder: &Path,
+) -> io::Result<impl Iterator<Item = io::Result<(BackupName, DirEntry)>>> {
+    Ok(fs::read_dir(folder)?.filter_map(|entry| {
+        entry
+            .map(|entry| Some((BackupName::from_os(&entry.file_name())?, entry)))
+            .transpose()
+    }))
 }
 
 /// Decision 3 of #63, the part that touches nothing.

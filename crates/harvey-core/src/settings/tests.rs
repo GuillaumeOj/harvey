@@ -661,14 +661,14 @@ async fn a_restore_resets_shared_values_and_keeps_device_ones() {
 
 // ---------- registries ----------
 
-/// `[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*`.
+/// Two or three parts `[a-z][a-z0-9_]*`, with dots between them.
 fn well_formed(key: &str) -> bool {
     let part = |p: &str| {
         let mut chars = p.chars();
         chars.next().is_some_and(|c| c.is_ascii_lowercase())
             && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
     };
-    key.split_once('.').is_some_and(|(a, b)| part(a) && part(b))
+    (2..=3).contains(&key.split('.').count()) && key.split('.').all(part)
 }
 
 fn check_registry(registry: &Registry, values_keys: &[&str]) {
@@ -713,7 +713,10 @@ fn the_production_registry_is_sound() {
             "ui.settings_section",
             "ui.table_sorts",
             "contacts.person_identity_fields_enabled",
-            "backup.interval_hours"
+            "backup.interval_hours",
+            "backup.retention.all_hours",
+            "backup.retention.daily_days",
+            "backup.retention.monthly_months"
         ]
     );
     // Every Ui key of the values struct, filled from the defaults, round-trips through the struct.
@@ -769,7 +772,7 @@ fn the_production_registry_is_sound() {
     );
     assert_eq!(
         format!("{REGISTRY:?}"),
-        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "contacts.person_identity_fields_enabled", "backup.interval_hours", "ui.window_state", "ui.settings_window_state", "backup.key_ref", "backup.recovery_key_saved_at", "backup.folder", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at", "startup.login_item_defaulted"]"#
+        r#"["widget.reference_only", "ui.sidebar_collapsed", "ui.settings_section", "ui.table_sorts", "contacts.person_identity_fields_enabled", "backup.interval_hours", "backup.retention.all_hours", "backup.retention.daily_days", "backup.retention.monthly_months", "ui.window_state", "ui.settings_window_state", "backup.key_ref", "backup.recovery_key_saved_at", "backup.folder", "onboarding.steps", "onboarding.completed_at", "onboarding.reminder_dismissed_at", "startup.login_item_defaulted"]"#
     );
     for key in [
         ONBOARDING_STEPS.key,
@@ -802,22 +805,30 @@ fn the_production_registry_is_sound() {
 }
 
 #[test]
-fn the_backup_interval_is_one_hour_to_one_week() {
-    let setting = BACKUP_INTERVAL_HOURS;
-    assert_eq!(
-        (setting.scope, setting.exposure),
-        (Scope::Shared, Exposure::Ui)
-    );
-    assert_eq!(setting.default_value(), 4);
-    for hours in [1, 4, 168] {
-        assert_eq!(setting.decode(&json!(hours)), Ok(hours));
-    }
-    for hours in [-1, 0, 169] {
-        let refused = CoreError::Validation {
-            field: "backup.interval_hours",
-            key: "settings.invalid_value",
-        };
-        assert_eq!(setting.decode(&json!(hours)), Err(refused));
+fn the_backup_settings_have_their_ranges() {
+    for (setting, default, max) in [
+        (BACKUP_INTERVAL_HOURS, 4, 168),
+        (BACKUP_RETENTION_ALL_HOURS, 48, 8_760),
+        (BACKUP_RETENTION_DAILY_DAYS, 30, 3_650),
+        (BACKUP_RETENTION_MONTHLY_MONTHS, 12, 120),
+    ] {
+        assert_eq!(
+            (setting.scope, setting.exposure),
+            (Scope::Shared, Exposure::Ui)
+        );
+        assert_eq!(setting.default_value(), default);
+        for value in [1, default, max] {
+            assert_eq!(setting.decode(&json!(value)), Ok(value));
+        }
+        for value in [i32::MIN, -1, 0, max + 1, i32::MAX] {
+            let refused = CoreError::Validation {
+                field: setting.key,
+                key: "settings.invalid_value",
+            };
+            assert_eq!(setting.decode(&json!(value)), Err(refused));
+        }
+        // Whole numbers only.
+        assert!(setting.decode(&json!(1.5)).is_err());
     }
 }
 
