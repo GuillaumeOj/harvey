@@ -10,10 +10,22 @@ function scrollerOf(element: Element): HTMLElement | null {
   return null;
 }
 
+/** The focused field of `scroller`. An open list holds the focus outside of it: the field is then the one it opened from. */
+function focusedFieldIn(scroller: HTMLElement): Element | null {
+  const focused = document.activeElement;
+  if (!focused || scroller.contains(focused)) return focused;
+  const openers = [...scroller.querySelectorAll('[aria-expanded="true"][aria-controls]')];
+  return (
+    openers.find((opener) => document.getElementById(opener.getAttribute("aria-controls") ?? "")?.contains(focused)) ??
+    null
+  );
+}
+
 /** The focused field of the same scrolling body, when it comes after `element` and is not inside it. */
 export function focusedFieldAfter(element: HTMLElement): Element | null {
-  const focused = document.activeElement;
-  if (!focused || element.contains(focused) || !scrollerOf(element)?.contains(focused)) return null;
+  const scroller = scrollerOf(element);
+  const focused = scroller && focusedFieldIn(scroller);
+  if (!focused || element.contains(focused)) return null;
   return element.compareDocumentPosition(focused) & Node.DOCUMENT_POSITION_FOLLOWING ? focused : null;
 }
 
@@ -44,8 +56,8 @@ export function scrollPanelIntoView(panel: HTMLElement): void {
   const bottom =
     box.height + padding > view.height && firstRow ? firstRow.getBoundingClientRect().bottom : box.bottom + padding;
   let distance = bottom - view.bottom;
-  const focused = document.activeElement;
-  const typing = focused !== null && scroller.contains(focused) && !panel.contains(focused);
+  const focused = focusedFieldIn(scroller);
+  const typing = focused !== null && !panel.contains(focused);
   const kept = (typing ? focused : scroller.querySelector(`[${FORM_BANNER_ATTRIBUTE}]`))?.getBoundingClientRect();
   // One already scrolled out above has nothing left to keep in view.
   if (kept && kept.bottom > view.top) distance = Math.min(distance, kept.top - view.top - FOCUS_MARGIN);

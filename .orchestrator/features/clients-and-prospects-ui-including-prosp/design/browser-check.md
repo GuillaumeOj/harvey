@@ -246,7 +246,7 @@ Same method as above, in windows of 1200 x 800 and 960 x 640, plus 1200 x 1200 f
 | D4 | visible | « Nom » or « Prénom » typed last, 960 x 640, in all the windows with a person | With « Nom », the panel is entirely below the visible part; with « Prénom », only its top shows |
 | D5 | negligible | `clients-63` | Heading row 3 to 4 px tighter, « Non renseigné » in the normal text colour (already listed above). Same total height |
 
-Decisions (lead): D1 is fixed, D3 gets the « Archivée » pill, D2, D4 and D5 stay as they are. See « After the fixes of D1 and D3 » below: one case of D1 is left, with an open list.
+Decisions (lead): D1 is fixed, D3 gets the « Archivée » pill, D2, D4 and D5 stay as they are. See « After the fixes of D1 and D3 » below: the case of D1 with an open list was fixed after that check.
 
 **D1.** At a normal pace: type the end of a phone number, `Tab` at once to « Domaine envisagé » or « Source ». The panel comes 300 ms later. In 11 of 12 tries (client and prospect, one or two `Tab`, both sizes) the focused field ended hidden or cut by the footer; the text typed then is not seen. With an open list, the list follows its field and stays usable. The panel itself is in view each time. The brief of #60 says « the field being typed in stays visible »: `scrollPanelIntoView` only protects a field above the panel, which was enough in the contact windows, where nothing follows it. Proposal, not tried: when the focused field is under the panel, scroll by what the panel added, so that the field does not move. Same result with Chromium's scroll anchoring turned off.
 
@@ -304,20 +304,30 @@ In a scratchpad of this machine, which can be cleared. `<t>` is `light` or `dark
 
 ### After the fixes of D1 and D3
 
-Run on integration `2a455312`, same method, light and dark. No product code was changed. **D3 is right. D1 is right in the 12 tries, and still wrong with an open list.**
+Run on integration `2a455312`, same method, light and dark. No product code was changed. **D3 is right. D1 is right in the 12 tries; it was wrong with an open list, fixed since.**
 
 | Check | Result |
 | --- | --- |
 | D1, the 12 tries (client with a person or a company, prospect with a person; one or two `Tab`; both sizes), scroll anchoring on and off | **right**: 0 px of movement at every frame, field always fully visible, focus kept, panel and its first row in view |
-| D1, the 6 tries with an open list (« Domaine envisagé », « Source »), anchoring on and off | **wrong**, see below |
+| D1, the 6 tries with an open list (« Domaine envisagé », « Source »), anchoring on and off | **wrong** on `2a455312`, right since the fix below |
 | Panel that comes, then goes, with the focus in a field under it, one and three candidates (light only) | right, 0 px. With three at 960 x 640, the first row can be out of view: the field wins, as intended |
 | Focus in the field above that completes the match, client, prospect and the two contact windows, anchoring on and off | right: field and first row in view |
 | Refused creation, the same four windows | right: banner in view, focus on « Créer quand même », a second `↩` creates |
 | D3, client and prospect: after « Utiliser ce contact » (person), and from the page of an archived person or company | right: « Archivée » after the name; nothing on a live contact |
 
-**D1 with an open list.** `Tab` to the list, `↩` at once, then the panel comes. The list and its field move by 69 to 184 px. In 5 of the 6 tries the field ends below the visible part (client with a company at 960 x 640 is the exception). After a choice or `Échap`, the focus goes back to that hidden field, and nothing scrolls it into view: the chosen value is not seen (list closed in the four tries with a person; not tried with a company). The list moves under a still pointer, so a click can land on another line; seen in some tries, not in all. The movement is the same as before the fix: the first check called this case usable, without closing the list. Cause, read in the code: the focus is then in the list, outside the scrolled body, so `focusedFieldAfter` finds no field, and `scrollPanelIntoView` scrolls for the panel. Proposal, not tried: when the focus is in an open list, hold the field that opened it.
+**D1 with an open list, before its fix.** `Tab` to the list, `↩` at once, then the panel comes. The list and its field move by 69 to 184 px. In 5 of the 6 tries the field ends below the visible part (client with a company at 960 x 640 is the exception). After a choice or `Échap`, the focus goes back to that hidden field, and nothing scrolls it into view: the chosen value is not seen (list closed in the four tries with a person; not tried with a company). The list moves under a still pointer, so a click can land on another line; seen in some tries, not in all. The movement is the same as before the fix: the first check called this case usable, without closing the list. Cause, read in the code: the focus is then in the list, outside the scrolled body, so `focusedFieldAfter` finds no field, and `scrollPanelIntoView` scrolls for the panel.
+
+**Fixed:** when the focus is in an open list, `scrollPanelIntoView.ts` holds the field that opened it. Run on a build of `2a455312` with the fix, light only:
+
+- the 6 tries, anchoring on and off: list and field move 0 px, the field stays fully visible;
+- after a choice by keyboard, a click or `Échap` (four tries with a person): the focus is on a visible field;
+- still right: the 12 tries, the focus in the field above, the refused creation, the two contact windows.
+
+Not run with the fix: dark, closing the list with a company, the panel that goes away while a list is open. That build also had two other changes, not kept (focus after « Réessayer » and after closing a modal).
 
 Negligible: a field that `Tab` brings to the very bottom has the lower edge of its focus ring cut by the footer, before the panel comes as after.
+
+Known, not fixed here, like « Réessayer » above: a modal whose opener has left the page (a prospect converted elsewhere while its billing dialog is open) loses the focus on closing. Read in the code, not run in the browser.
 
 Not run: WKWebView, trackpad, VoiceOver, text at 150 %, the real backend, and everything else of this section.
 
