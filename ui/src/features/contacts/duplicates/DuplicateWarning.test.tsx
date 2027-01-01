@@ -213,6 +213,22 @@ describe("DuplicateWarning scrolling", () => {
     }
   });
 
+  it("does not move the field whose list is open, the focus being in the list", () => {
+    const { scroller, show } = layoutBefore();
+    const field = screen.getByRole("textbox");
+    field.setAttribute("aria-expanded", "true");
+    field.setAttribute("aria-controls", "open-list");
+    render(
+      <div id="open-list">
+        <button type="button">Option</button>
+      </div>,
+    );
+    screen.getByRole("button", { name: "Option" }).focus();
+    show([candidate()]);
+    expect(scroller.scrollTop).toBe(76);
+    expect(field.getBoundingClientRect().top).toBe(300);
+  });
+
   it("corrects nothing when the browser already kept the field in place", () => {
     const { scroller, show } = layoutBefore({ anchored: true });
     show([candidate()]);
