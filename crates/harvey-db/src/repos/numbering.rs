@@ -114,12 +114,12 @@ pub async fn insert_scheme(conn: &mut SqliteConnection, row: &SchemeRow) -> Resu
     insert(conn, "INSERT", row).await
 }
 
-/// Inserts `row` unless a constraint refuses it (its id is there already, above all). For a restore, which carries
-/// rows over from a database it cannot trust.
+/// Inserts `row` unless a unique, `NOT NULL` or `CHECK` constraint refuses it (its id is there already, above all).
+/// For a restore, which carries rows over from a database it cannot trust.
 ///
 /// # Errors
 ///
-/// A database error other than a refused row.
+/// A database error, a foreign key included: `OR IGNORE` does not cover those.
 pub async fn insert_scheme_if_absent(
     conn: &mut SqliteConnection,
     row: &SchemeRow,

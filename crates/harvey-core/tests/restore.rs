@@ -841,6 +841,9 @@ async fn the_numbering_hook_stands_a_second_run() {
     assert_eq!(allocate_matter(&live_env).await, "N001");
     let mut live = live_env.live_conn().await;
     let mut prepared = prepared_env.live_conn().await;
+    let mut untouched = content(&prepared_env.live()).await;
+    untouched.remove("numbering_scheme");
+    untouched.remove("numbering_counter");
     let mut first = None;
     for _ in 0..2 {
         NumberingCounters
@@ -858,12 +861,16 @@ async fn the_numbering_hook_stands_a_second_run() {
             .await
             .unwrap();
         let mut now = content(&prepared_env.live()).await;
-        // `sqlite_sequence` and the rest do not move: only the two numbering tables were written.
         let now = (
             now.remove("numbering_scheme").unwrap(),
             now.remove("numbering_counter").unwrap(),
         );
         assert_eq!((now.0.0, now.1.0), (2, 1));
+        // The hook writes the two numbering tables only.
+        let mut rest = content(&prepared_env.live()).await;
+        rest.remove("numbering_scheme");
+        rest.remove("numbering_counter");
+        assert_eq!(rest, untouched);
         if let Some(first) = &first {
             assert_eq!(&now, first);
         }

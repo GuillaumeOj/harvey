@@ -62,7 +62,8 @@ impl RestoreShell {
     }
 }
 
-/// The restore hooks and impact providers. Each feature adds its line here: the invoices (#99), the calendar (#108). See `docs/architecture.md` › Restore hooks.
+/// The restore hooks and impact providers. Each feature adds its line here: the invoices (#99), the calendar (#108).
+/// See `docs/architecture.md` › Restore hooks.
 fn registry() -> RestoreRegistry {
     let mut registry = RestoreRegistry::default();
     registry.register_hook(Arc::new(SeedLists));

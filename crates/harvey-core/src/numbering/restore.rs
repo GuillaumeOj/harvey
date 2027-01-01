@@ -20,7 +20,6 @@ const PREFIX: &str = "numbering";
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NumberingCounters;
 
-#[cfg(test)]
 fn mark_key(key: &CounterKey) -> String {
     let CounterKey {
         target,
@@ -59,10 +58,14 @@ fn parse_mark(mark: &str) -> Option<CounterKey> {
 
 /// The mark of a live counter, if the row makes one that the file and [`parse_mark`] accept.
 fn live_mark(row: &repo::CounterRow) -> Option<(String, i64)> {
-    let mark = format!(
-        "{PREFIX}:{}:{}:{}:{}:{}",
-        row.target, row.reset, row.scope, row.period_key, row.scope_key
-    );
+    let key = CounterKey {
+        target: NumberingTarget::parse(&row.target)?,
+        reset: NumberingReset::parse(&row.reset)?,
+        scope: NumberingScope::parse(&row.scope)?,
+        period_key: row.period_key.clone(),
+        scope_key: row.scope_key.clone(),
+    };
+    let mark = mark_key(&key);
     let readable = parse_mark(&mark).is_some() && u32::try_from(row.next_value).is_ok();
     readable.then_some((mark, row.next_value))
 }

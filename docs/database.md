@@ -411,7 +411,7 @@ The copy is deleted by the next prepare, a cancel, a successful commit, after 30
 | 2 | `MaintenanceGuard::acquire(Restore)`, then `maintenance_changed(true)` | nothing changed |
 | 3 | `RestoreHost::close_pools` | 8, then the error |
 | 4 | Safety copy `snapshots/pre-restore-YYYYMMDD-HHMMSS.harvey-backup` (local time), encrypted. None, no restore | same |
-| 5 | `before_copy` hooks (the [retention settings](#settings)), then the live counters go to the [high-water marks](#high-water-marks) | same |
+| 5 | `before_copy` hooks (the [retention settings](#settings), the numbering schemes), then the live counters go to the [high-water marks](#high-water-marks) | same |
 | 6 | `raise_counters` hooks, in the prepared copy. One transaction with `before_copy` | same |
 | 7 | `copy_into_live` | same |
 | 8 | `guard.finish()`; if it fails, `recover` once | the row waits for the next start |
@@ -465,7 +465,9 @@ Marks are raised from the live counters when a restore commits, not at each allo
 - a restore keeps every number given before it, by the live database or by an earlier restore;
 - when the live numbering tables cannot be read at that moment, the restore goes on with a warning, and the numbers
   given since the last restore are not protected;
-- a mark for a reset and scope that neither the backup nor the live database has a scheme for raises nothing.
+- a mark for a reset and scope that neither the backup nor the live database has a scheme for raises nothing;
+- with a per-area scope, the key holds the area's id. An area created after the backup is gone after the restore: one
+  created again with the same code has another id, and its count starts at 1.
 
 ## Settings
 
