@@ -31,4 +31,5 @@ CREATE TABLE matter (
 CREATE UNIQUE INDEX ux_matter_reference ON matter (reference);
 CREATE INDEX ix_matter_client_id ON matter (client_id);
 CREATE INDEX ix_matter_status_id ON matter (status_id);
-CREATE INDEX ix_matter_archived_at ON matter (archived_at);
+CREATE INDEX ix_matter_archived_at ON matter (archived_at)
+WHERE archived_at IS NOT NULL;

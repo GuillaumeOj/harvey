@@ -403,7 +403,8 @@ included.
 | `mcp_excluded` | `INTEGER NOT NULL` | `0` (default) or `1`. |
 
 Indexes: `ux_matter_reference` (also what the number generator looks up), `ix_matter_client_id`,
-`ix_matter_status_id`, `ix_matter_archived_at`. The two list columns follow the
+`ix_matter_status_id`, `ix_matter_archived_at` (archived matters only, so that no query of the live ones, nearly all of them,
+uses it). The two list columns follow the
 [referencing-column template](#referencing-column-template).
 
 ## Writing a migration
