@@ -4,12 +4,19 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use harvey_core::{CoreError, Id};
+use serde_json::Value;
 use tauri::test::MockRuntime;
 use tauri::{App, Manager, State};
 
+use crate::error::AppError;
 use crate::events::EntityChanged;
 use crate::startup::Startup;
 use crate::startup::testing::{booted_app, fake_platform};
+
+/// `error` as the webview receives it.
+pub(super) fn json_of(error: Option<AppError>) -> Value {
+    serde_json::to_value(error.expect("an error")).unwrap()
+}
 
 /// An app over a temporary database, so that the commands are called as they are, and the events of its change feed.
 pub(super) struct Fixture {

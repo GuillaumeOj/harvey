@@ -109,7 +109,7 @@ mod tests {
     use super::*;
     use crate::commands::company::company_create;
     use crate::commands::matter::{matter_create, matter_get};
-    use crate::commands::test_support::Fixture;
+    use crate::commands::test_support::{Fixture, json_of};
     use crate::events::EntitySource;
     use crate::test_support::parse;
 
@@ -125,10 +125,6 @@ mod tests {
     async fn prospect(f: &Fixture) -> Client {
         let input = json!({ "company_id": company(f).await, "stage": "prospect" });
         client_create(f.startup(), parse(input)).await.unwrap()
-    }
-
-    fn json_of(error: Option<AppError>) -> Value {
-        serde_json::to_value(error.expect("an error")).unwrap()
     }
 
     fn billing() -> Value {

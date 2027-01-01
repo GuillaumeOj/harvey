@@ -147,8 +147,8 @@ Texts are trimmed. The merged record (stored + patch) is checked in this order; 
 
 ## Events
 
-Any effective change emits `entity_changed` for `matter` with the matter's id. A client cascade emits `client` and one `matter`
-per archived matter. A matter's queries also show data of `client`, `person`, `company` and `ref_value`; `RefValue.in_use` and the
+Any effective change emits `entity_changed` for `matter` with the matter's id. A client cascade emits one `matter` per
+archived matter, and `client` only if the client was not archived already. A matter's queries also show data of `client`, `person`, `company` and `ref_value`; `RefValue.in_use` and the
 numbering preview can change with a `matter`. #73 adds these to `entityEvents.ts` with its queries.
 
 ## For the next backend issues

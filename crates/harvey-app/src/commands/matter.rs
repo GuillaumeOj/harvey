@@ -90,11 +90,11 @@ pub async fn matter_reference_preview(
 #[cfg(test)]
 mod tests {
     use harvey_core::CoreError;
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::*;
     use crate::commands::client::{client_archive, client_create};
-    use crate::commands::test_support::Fixture;
+    use crate::commands::test_support::{Fixture, json_of};
     use crate::events::EntitySource;
     use crate::test_support::parse;
 
@@ -107,10 +107,6 @@ mod tests {
     async fn create(f: &Fixture, client_id: Id, title: &str) -> Result<Matter, AppError> {
         let input = json!({ "client_id": client_id, "title": title });
         matter_create(f.startup(), parse(input)).await
-    }
-
-    fn json_of(error: Option<AppError>) -> Value {
-        serde_json::to_value(error.expect("an error")).unwrap()
     }
 
     #[tokio::test]
