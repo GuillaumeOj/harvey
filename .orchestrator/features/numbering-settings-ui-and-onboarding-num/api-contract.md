@@ -88,6 +88,10 @@ type OnboardingNumbering = {
 `needs_attention` of a skipped `numbering` step is false once the active scheme is not the seeded one, or a matter counter
 exists. This check must not turn a completion into a skip: see decision 22.
 
+The state now also derives from the scheme and the counters, and the UI keeps it with `staleTime: Infinity`. So
+`entity_changed` for `numbering_scheme`, `numbering_counter` and, from #70, `matter` must invalidate `["onboarding"]`, as
+`settings` and `firm_profile` do (`front` adds them in `ui/src/features/onboarding/query.ts`).
+
 A new scheme sends `entity_changed` for `numbering_scheme`, as `numbering_update` does, so that an open settings window
 refreshes.
 

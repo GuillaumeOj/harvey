@@ -156,6 +156,13 @@ error shows under the group. The form never changes a choice.
 | Preview call failed | « – », `circle-alert`, « Impossible de calculer l’aperçu. » and « Réessayer ». « Enregistrer » is disabled (no checked preview). |
 | Preview refused in maintenance | Keeps the last answer; the window banner speaks. Refetched when it ends. |
 
+The state and every preview are read again on `entity_changed` of `numbering_scheme`, `numbering_counter`, `ref_value` (a
+code added in Listes de choix, an area deactivated) and, from #70, `matter` (a new matter moves the counter and sends no
+`numbering_counter`). Without `ref_value`, the warning above would stay for the 30 s `staleTime` after the code is added.
+
+They are also read again when the local day changes while the section is open, a midnight slept through included (the two
+checks of `useMidnightRefresh` in `features/dashboard/query.ts`): the year, the month and the counter depend on the day.
+
 « Ouvrir Listes de choix » selects that section with the list « Domaines d’activité » chosen, through the guard of §6 when
 the form has changes. Focus goes to the « Listes de choix » tab, as for any section change.
 
@@ -258,7 +265,7 @@ because it was never asked for.
 - Buttons « Annuler », « Appliquer ».
 
 After success: dialog closes, « Enregistré » shows 2 s beside the button, focus goes to the field, announced (§9). The
-`entity_changed` of `numbering_counter` is the one trigger that refreshes the state and the preview. On
+`entity_changed` of `numbering_counter` refreshes the state and the preview (§3): no read of its own. On
 `next_below_current` (the counter moved meanwhile): the dialog closes, data refetches, the field error shows. Other
 failures stay in the dialog, which offers « Appliquer » again. « Annuler » returns focus to « Appliquer ».
 
@@ -316,8 +323,10 @@ Container of #46, between « Sauvegarde » and « Terminé » (« Étape 4 sur 5
 - `current` changing elsewhere moves the selection only if the user has not picked.
 
 **Custom format in force** (D20): block above the rows, « Votre format actuel » and the pattern in mono (wraps), then
-« Continuer le conserve. » No row is selected. After a pick the sentence becomes « Continuer remplacera ce format. » and a
-link button « Conserver mon format actuel » appears; it clears the selection and focuses the first row.
+« {action} le conserve. » No row is selected. After a pick the sentence becomes « {action} remplacera ce format. » and a
+link button « Conserver mon format actuel » appears; it clears the selection and focuses the first row. `{action}` is the
+label of the primary button, which the container passes to the step: « Continuer » on a first run, « Terminer » when the
+step comes last in « Nouvelles étapes » (D24), the usual way to meet a custom format here.
 
 **Failed save**: the container's existing slot (`errorSlot`): « Cette étape n’a pas pu être enregistrée. » and its
 sentence. Selection kept, focus on « Continuer ». The container has no maintenance look of its own: this is its
@@ -500,8 +509,8 @@ Onboarding:
 | `onboarding.numbering.area_codes` | Utilise le code du domaine d’activité, modifiable dans Réglages › Listes de choix. |
 | `onboarding.numbering.custom_hint` | Pour un format sur mesure, ou pour fixer le prochain numéro, ouvrez Réglages › Numérotation après la configuration. |
 | `onboarding.numbering.current` | Votre format actuel |
-| `onboarding.numbering.current.keep` | Continuer le conserve. |
-| `onboarding.numbering.current.replace` | Continuer remplacera ce format. |
+| `onboarding.numbering.current.keep` | {action} le conserve. |
+| `onboarding.numbering.current.replace` | {action} remplacera ce format. |
 | `onboarding.numbering.current.restore` | Conserver mon format actuel |
 
 ## 11. Frames for `ui`
