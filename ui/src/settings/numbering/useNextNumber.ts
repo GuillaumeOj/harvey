@@ -4,7 +4,7 @@ import { useAnnounce } from "@/components/ui-kit/announce";
 import { useSavedFeedback } from "@/components/ui-kit/SavedFeedback";
 import { t } from "@/i18n";
 import { appErrorOf } from "@/lib/errors";
-import type { NumberingReset } from "@/lib/ipc";
+import type { NumberingPreviewInput_Serialize as NumberingPreviewInput, NumberingReset } from "@/lib/ipc";
 import { useMaintenanceContext } from "../context";
 import { issueMessage } from "./model";
 import { refreshNumbering, useSetNext } from "./query";
@@ -31,6 +31,8 @@ export interface NextRequest {
   area: string | null;
   clientSample: boolean;
   reset: NumberingReset;
+  /** The saved scheme and the area it was asked for. */
+  input: NumberingPreviewInput;
 }
 
 /** The whole number typed: `null` for an empty field, `NaN` for anything else. */
@@ -144,14 +146,19 @@ export function useNextNumber(form: NumberingFormState) {
         area: perArea ? (form.area?.label ?? null) : null,
         clientSample: form.input.client_short_code !== null,
         reset: form.scheme.reset,
+        input: form.input,
       });
       setConfirming(true);
     },
     close: () => setConfirming(false),
-    /** Moves the counter. It rejects with what the dialog shows; a counter that moved meanwhile shows at the field. */
+    /**
+     * Moves the counter. It rejects with what the dialog shows; a counter that moved meanwhile shows at the field. So
+     * does a number that no longer gives the confirmed reference (the scheme, the area or the year changed under the
+     * question): it is not applied, as the counter could not go back.
+     */
     apply: async () => {
-      if (!request) return;
-      const { value, reference } = request;
+      if (!request || request.input !== form.input || request.reference !== reference) return;
+      const { value } = request;
       try {
         await setNext.mutateAsync({
           input: {

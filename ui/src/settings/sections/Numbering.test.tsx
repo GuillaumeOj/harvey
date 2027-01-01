@@ -794,6 +794,40 @@ describe("Numérotation: « Prochain numéro »", () => {
     expect(inNext().queryByText("Enregistré")).toBeNull();
   });
 
+  it.each([
+    [
+      "the scheme changes",
+      () => {
+        backend.stored = scheme({ pattern: "{YY}/{SEQ:3}", reset: "yearly", scope: "global" });
+        return backend.changed("numbering_scheme");
+      },
+      "N-43",
+    ],
+    [
+      "the reference changes",
+      () => {
+        backend.preview = ({ start_at }) => ({ reference: `M-${start_at ?? 42}`, next_value: 42, errors: [] });
+        return backend.changed("matter");
+      },
+      "M-43",
+    ],
+  ])("applies nothing when %s during the confirmation, and shows the new result", async (_, change, reference) => {
+    const { user } = await open();
+    enter("43");
+    await canApply();
+    await user.click(apply());
+    const question = await dialog();
+    const { length } = starts();
+    await act(change);
+    await waitFor(() => expect(starts().length).toBeGreaterThan(length));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    await user.click(within(question).getByRole("button", { name: "Appliquer" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(backend.nexts).toEqual([]);
+    expect(number()).toHaveValue("43");
+    await result(new RegExp(`Référence obtenue\\s: ${reference}$`));
+  });
+
   it("keeps any other failure in the dialog, and can apply again", async () => {
     const { user } = await open();
     enter("43");
