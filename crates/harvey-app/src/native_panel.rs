@@ -33,10 +33,11 @@ impl Drop for OpenPanel<'_> {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", not(feature = "e2e")))]
 pub(crate) use macos::ask;
 
-#[cfg(target_os = "macos")]
+// The e2e build has no native panel left.
+#[cfg(all(target_os = "macos", not(feature = "e2e")))]
 mod macos {
     use std::cell::Cell;
     use std::path::PathBuf;

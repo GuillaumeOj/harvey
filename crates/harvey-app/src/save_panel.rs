@@ -1,5 +1,7 @@
 //! The native "save as" panel (`NSSavePanel`, no Tauri plugin, §6.10) behind [`SavePanel`], and the private file
 //! written where the user chose. The chosen path stays in Rust: it is never returned to the webview, nor logged.
+//!
+//! The e2e test build opens no panel: it answers from `e2e_panels`.
 
 use std::fs::Permissions;
 use std::future::Future;
@@ -25,7 +27,7 @@ pub trait SavePanel: Send + Sync {
 #[derive(Debug)]
 pub struct NativeSavePanel<R: Runtime>(pub WebviewWindow<R>);
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", not(feature = "e2e")))]
 impl<R: Runtime> SavePanel for NativeSavePanel<R> {
     async fn choose(&self, default_name: &'static str) -> Result<Option<PathBuf>, PanelFailed> {
         use objc2_app_kit::NSSavePanel;
@@ -40,10 +42,19 @@ impl<R: Runtime> SavePanel for NativeSavePanel<R> {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), not(feature = "e2e")))]
 impl<R: Runtime> SavePanel for NativeSavePanel<R> {
     async fn choose(&self, _default_name: &'static str) -> Result<Option<PathBuf>, PanelFailed> {
         Err(PanelFailed)
+    }
+}
+
+#[cfg(feature = "e2e")]
+impl<R: Runtime> SavePanel for NativeSavePanel<R> {
+    async fn choose(&self, default_name: &'static str) -> Result<Option<PathBuf>, PanelFailed> {
+        use crate::e2e_panels::{file_answer, pick_path};
+
+        Ok(file_answer(pick_path(), default_name))
     }
 }
 
