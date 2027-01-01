@@ -165,3 +165,19 @@ Ownership: `back` owns `crates/**`, `docs/**`, `Cargo.*` and the generated `ui/s
   overwrite a scheme that was just saved in Réglages.
 - **Task 4**: `keyMessage` needs a `params` argument, `RadioOptions` a `disabled` per option, and the format cards of
   Réglages a manual selection (arrows move the focus only). The shared `Field` stays as it is: one `InlineError` per message.
+- **Task 4**: `⌘S` and `↩` pressed before the preview answers wait for it, then save if the format is valid
+  (`design/numbering-ux.md` §4.2).
+- **Tasks 4 and 5**: the state and the previews also refresh on `ref_value` and when the local day changes
+  (`design/numbering-ux.md` §3). The hook is shared with the dashboard.
+- **Design**: validated by the user on 2027-01-01. `design/README.md` maps each element to its class.
+
+## Follow-up issue to open
+
+Decided by the user: not in this feature.
+
+> **Réglages: the sidebar leaves no room for the page at 200 % text**
+>
+> The sidebar of the settings window is `14rem` wide. At 200 % text it takes 448 px, so at the minimum width (640 px) the
+> page keeps about 144 px. Every section is concerned. At 150 % the page keeps 256 px, which works.
+>
+> To decide: a narrower or collapsible sidebar at large text, or a minimum window width that follows the text size.

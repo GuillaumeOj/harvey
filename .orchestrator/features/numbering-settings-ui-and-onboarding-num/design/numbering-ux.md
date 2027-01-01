@@ -96,8 +96,8 @@ In order: field, chips, width stepper, reset, scope. It appears under the cards;
 
 - **Field** « Modèle »: one line, mono, full width, no autocorrect, no autocapitalisation, no spellcheck. No `maxlength`
   (an insertion must not be cut silently). The counter « 87 / 100 » shows under it as `counterText(length, 100)` does
-  (from 80 characters). Long patterns scroll inside the field. `↩` saves when « Enregistrer » is enabled, else does
-  nothing.
+  (from 80 characters). Long patterns scroll inside the field. `↩` saves as `⌘S` does
+  (§4.2).
 - **Chips**, label « Ajouter au modèle », a `role="toolbar"` (one tab stop, `←` `→`, `Home`, `End`), wrapping:
 
 | Chip (visible) | Inserts |
@@ -226,7 +226,9 @@ status text left, buttons right; the row wraps with « Enregistrer » last.
 - « Enregistré » and the 400 ms label use `useSavedFeedback` and `SAVING_VISIBLE_AFTER_MS`.
 - `numbering_update` returns the new state: it goes in the cache and the checked preview stays; no read of its own, the event of §3
   reads once.
-- `⌘S` anywhere in the section = « Enregistrer » when enabled.
+- `⌘S` anywhere in the section = « Enregistrer » when enabled. While the preview is pending, `⌘S` and `↩` in « Modèle » flush
+  the debounce, wait for the answer, then save if it has no blocking error, as §6 does. Otherwise nothing is saved: the
+  errors, or the failed preview, show as usual. An edit made during the wait cancels the save.
 - A save refused by the server shows the field errors through a new preview; focus stays on the button.
 - Typed values are compared trimmed with the stored pattern, reset and scope. Back to the stored values means no change.
 

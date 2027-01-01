@@ -42,7 +42,8 @@ body scrolls. Names, areas and numbers are sample data.
 
 1. **Larger text at 200 % is drawn at 760, not 640.** The sidebar is `14rem`: at 200 % it takes 448 px, and a 640 px
    window would leave a 144 px column. That is a limit of the settings window, not of this section. 150 % is drawn at 640
-   (256 px column). Proposal: accept it here, and treat the sidebar at large text in its own issue.
+   (256 px column). Decided by the user: accepted here, the sidebar at large text
+   gets its own issue.
 2. **Small text is not `legende`**, as the first spec said. `legende` is the uppercase 11 px group title. Card lines, help, hints, « Prochaine
    référence » and status texts use `text-[0.75rem]/[1rem]`, as in Sauvegarde.
 3. **Hover of a card is `surface-separateur`**, where the first spec had `surface-survol`. On `survol` the empty circle has a contrast of
