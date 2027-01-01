@@ -55,16 +55,21 @@ export function byField(label: string): string {
   return `//*[@id=//label[${name}]/@for]`;
 }
 
+/** `selector` (one of the xpath ones here), looked for inside the elements of `container` only. */
+export function within(container: string, selector: string): string {
+  return `${container}${selector}`;
+}
+
+const innermost = (test: string) => `//*[${test} and not(.//*[${test}])]`;
+
 /** The innermost element that shows exactly `text`. */
 export function byText(text: string): string {
-  const test = `normalize-space(.)=${xpathLiteral(text)}`;
-  return `//*[${test} and not(.//*[${test}])]`;
+  return innermost(`normalize-space(.)=${xpathLiteral(text)}`);
 }
 
 /** The innermost element whose text starts with `prefix`. */
 export function byTextStartingWith(prefix: string): string {
-  const test = `starts-with(normalize-space(.), ${xpathLiteral(prefix)})`;
-  return `//*[${test} and not(.//*[${test}])]`;
+  return innermost(`starts-with(normalize-space(.), ${xpathLiteral(prefix)})`);
 }
 
 /** Element by its accessible name or label, e.g. `byLabel("e2e-probe")` (WebdriverIO `aria/` strategy). */

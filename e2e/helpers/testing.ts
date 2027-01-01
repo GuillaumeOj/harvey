@@ -3,7 +3,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sqlite } from "./sqlite.ts";
+import { databaseIn, sqlite } from "./sqlite.ts";
 
 const folders: string[] = [];
 
@@ -18,7 +18,7 @@ export async function removeFolders(): Promise<void> {
 }
 
 export async function run(dataDir: string, sql: string): Promise<void> {
-  const { error } = await sqlite(join(dataDir, "harvey.sqlite"), sql, { readonly: false });
+  const { error } = await sqlite(databaseIn(dataDir), sql, { readonly: false });
   if (error !== undefined) throw new Error(error);
 }
 

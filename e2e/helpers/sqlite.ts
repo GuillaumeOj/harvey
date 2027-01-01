@@ -1,10 +1,13 @@
 // The system `sqlite3`, without a shell and without the user's `~/.sqliterc`.
 
 import { execFile } from "node:child_process";
+import { join } from "node:path";
 
 const SQLITE = "/usr/bin/sqlite3";
 const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 const BUSY_TIMEOUT_MS = 5_000;
+
+export const databaseIn = (dataDir: string) => join(dataDir, "harvey.sqlite");
 
 export interface SqliteRun {
   readonly stdout: string;

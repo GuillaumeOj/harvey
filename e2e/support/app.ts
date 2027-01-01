@@ -213,13 +213,11 @@ export async function stopApp(keepData: boolean): Promise<void> {
     clearTimeout(killer);
   }
   await new Promise<void>((done) => app.log.end(done));
-  if (keepData) {
-    const target = join(app.artifactsDir, "data");
-    await cp(app.dataDir, join(target, "data"), { recursive: true }).catch(() => undefined);
-    await cp(app.localDir, join(target, "local"), { recursive: true }).catch(() => undefined);
-    await cp(app.backupDir, join(target, "backup"), { recursive: true }).catch(() => undefined);
+  const folders = { data: app.dataDir, local: app.localDir, backup: app.backupDir };
+  for (const [name, folder] of Object.entries(folders)) {
+    if (keepData) {
+      await cp(folder, join(app.artifactsDir, "data", name), { recursive: true }).catch(() => undefined);
+    }
+    await rm(folder, { recursive: true, force: true });
   }
-  await rm(app.dataDir, { recursive: true, force: true });
-  await rm(app.localDir, { recursive: true, force: true });
-  await rm(app.backupDir, { recursive: true, force: true });
 }

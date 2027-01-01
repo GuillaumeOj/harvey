@@ -64,7 +64,7 @@ The driver sees only the web content. These stay on the manual release checklist
 - native menus (application menu, context menus);
 - the menu bar tray icon and its menu;
 - native file pickers and save panels. The test build opens none for the backup folder and the recovery key file
-  (`HARVEY_E2E_PICK_PATH`), nor for a restore or an export (`HARVEY_FAKE_*`), so the screens behind them are tested;
+  (`HARVEY_E2E_PICK_PATH`), nor for a restore or an export (`HARVEY_FAKE_*`), so the screens behind them can be tested;
   the panels themselves stay manual;
 - drag from Finder;
 - EventKit and other TCC prompts (permissions);

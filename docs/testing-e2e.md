@@ -86,7 +86,7 @@ that holds `e2e.counter` or `HARVEY_E2E_` fails `scripts/release/40-verify.sh` (
 
 ## Helpers
 
-`e2e/helpers/` uses `node:` modules and the system `sqlite3` only:
+The database helpers of `e2e/helpers/` use `node:` modules and the system `sqlite3` only; `pages/` drives the app:
 
 - `db-fingerprint.ts`: `fingerprint(dataDir)` gives, for each table of the database, its row count and a SHA-256 of its
   rows, read in one transaction. `maintenance` (a restore raises its generation), `sqlite_*` (the `change_log` ids keep

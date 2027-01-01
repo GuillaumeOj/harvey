@@ -1,7 +1,7 @@
 // What every page object does: wait for what the screen shows, then act. Never a pause.
 
 import { $, browser } from "@wdio/globals";
-import { byEveryRole, byField, byRole } from "../../support/selectors.ts";
+import { byField, byRole, byText } from "../../support/selectors.ts";
 import { label } from "./labels.ts";
 
 /** For what waits on the disk: a backup, a restore, a new window. */
@@ -11,8 +11,8 @@ export async function shown(selector: string, timeout?: number): Promise<void> {
   await $(selector).waitForDisplayed(timeout === undefined ? {} : { timeout });
 }
 
-export async function gone(selector: string, timeout?: number): Promise<void> {
-  await $(selector).waitForExist({ reverse: true, ...(timeout !== undefined && { timeout }) });
+export async function gone(selector: string): Promise<void> {
+  await $(selector).waitForExist({ reverse: true });
 }
 
 /** Clicks once the control is there and takes clicks: the UI's busy buttons stay enabled, with `aria-disabled`. */
@@ -54,5 +54,13 @@ export async function keepRecoveryKey(): Promise<void> {
   });
   const box = byField(label("backup.key.checkbox"));
   await press(box);
-  await shown(`${byEveryRole("checkbox")}[@aria-checked="true"]`);
+  await browser.waitUntil(async () => (await $(box).getAttribute("aria-checked")) === "true", {
+    timeoutMsg: "the recovery key box did not get ticked",
+  });
+}
+
+/** « Choisir un dossier… », until the folder shows. `folderName`: the base name of the folder the panel answers. */
+export async function pickOtherFolder(folderName: string): Promise<void> {
+  await press(byRole("button", label("backup.folder.other.button")));
+  await shown(byText(folderName));
 }

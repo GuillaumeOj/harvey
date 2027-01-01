@@ -449,7 +449,8 @@ jobs:
           PERF_BUDGET_FACTOR: "5"
         run: bun run --cwd e2e test
 
-      # Always: e2e/artifacts/editor-latency/results.json carries the CI numbers on success too.
+      # Always: e2e/artifacts/editor-latency/results.json (editor-latency-retry/ after a retry) carries the CI numbers on
+      # success too.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:

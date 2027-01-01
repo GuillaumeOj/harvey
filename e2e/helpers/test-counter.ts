@@ -3,14 +3,14 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { sqlite } from "./sqlite.ts";
+import { databaseIn, sqlite } from "./sqlite.ts";
 
 const SETTING = "e2e.counter";
 const MARK = "e2e:counter";
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
 function databaseOf(dataDir: string): string {
-  const database = join(dataDir, "harvey.sqlite");
+  const database = databaseIn(dataDir);
   // `sqlite3` would create an empty one.
   if (!existsSync(database)) throw new Error(`no database at ${database}`);
   return database;

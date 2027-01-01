@@ -3,11 +3,11 @@
 import { onStep } from "../../support/onboarding.ts";
 import { byRole, byText } from "../../support/selectors.ts";
 import { label } from "./labels.ts";
-import { fill, keepRecoveryKey, press, SLOW_MS, shown } from "./ui.ts";
+import { fill, keepRecoveryKey, pickOtherFolder, press, SLOW_MS, shown } from "./ui.ts";
 
 export const continueStep = () => press(byRole("button", label("onboarding.action.continue")));
 export const skipStep = () => press(byRole("button", label("onboarding.action.skip")));
-export const startApp = () => press(byRole("button", label("onboarding.action.start")));
+export const finishOnboarding = () => press(byRole("button", label("onboarding.action.start")));
 
 export interface FirmProfile {
   readonly name: string;
@@ -32,8 +32,7 @@ export async function fillFirmProfile(profile: FirmProfile): Promise<void> {
 /** Picks the folder of the backup step and waits for the first backup. `folderName`: the base name of the folder. */
 export async function chooseBackupFolder(folderName: string): Promise<void> {
   await onStep(label("onboarding.backup.folder.title"));
-  await press(byRole("button", label("backup.folder.other.button")));
-  await shown(byText(folderName));
+  await pickOtherFolder(folderName);
   await shown(byText(label("onboarding.backup.first.done")), SLOW_MS);
 }
 

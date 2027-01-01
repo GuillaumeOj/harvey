@@ -2,8 +2,7 @@
 // Errors name a table, never the content of a row.
 
 import { createHash } from "node:crypto";
-import { join } from "node:path";
-import { sqlite } from "./sqlite.ts";
+import { databaseIn, sqlite } from "./sqlite.ts";
 
 export interface TableFingerprint {
   readonly count: number;
@@ -32,10 +31,11 @@ const identifier = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const literal = (text: string) => `'${text.replaceAll("'", "''")}'`;
 const lines = (output: string) => output.split("\n").filter((line) => line !== "");
 
+const inTableOrder = (columns: Table["columns"]) => [...columns].sort((a, b) => a.cid - b.cid);
+
 /** One line of JSON per row: each column through `quote()`, so that `NULL`, `''`, `1` and `'1'` differ. */
 function selectRows({ table, wr, columns }: Table, except: string | undefined): string {
-  const ordered = [...columns].sort((a, b) => a.cid - b.cid);
-  const values = ordered.map((column) => `quote(${identifier(column.name)})`);
+  const values = inTableOrder(columns).map((column) => `quote(${identifier(column.name)})`);
   const order = columns
     .filter((column) => column.pk > 0)
     .sort((a, b) => a.pk - b.pk)
@@ -55,7 +55,7 @@ export async function fingerprint(
   dataDir: string,
   options: { exceptRows?: Readonly<Record<string, string>> } = {},
 ): Promise<Fingerprint> {
-  const database = join(dataDir, "harvey.sqlite");
+  const database = databaseIn(dataDir);
   const exceptRows = options.exceptRows ?? {};
 
   // The queries need the columns; the read below lists them again, so that a schema that moved in between is seen.
@@ -102,7 +102,7 @@ export async function fingerprint(
   return Object.fromEntries(
     tables.map(({ table, columns }) => {
       const read = rows.get(table) ?? [];
-      const names = [...columns].sort((a, b) => a.cid - b.cid).map((column) => column.name);
+      const names = inTableOrder(columns).map((column) => column.name);
       // JSON escapes every line break, so a line is one row.
       const sha256 = createHash("sha256")
         .update([JSON.stringify(names), ...read].join("\n"))
