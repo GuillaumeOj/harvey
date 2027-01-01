@@ -5,8 +5,10 @@ mod common;
 
 use std::sync::{Arc, Mutex};
 
-use common::T0;
-use common::contacts::{Fixture, STALE, conflict, invalid, mention_doc, text_doc, with};
+use common::contacts::{
+    Fixture, NO_CLIENT, NO_VALUE, STALE, conflict, invalid, mention_doc, text_doc, with,
+};
+use common::{T0, second_process};
 use harvey_core::contacts::{
     Client, ClientArchiveOptions, ClientStage, ContactKind, ContactService,
 };
@@ -22,15 +24,10 @@ use harvey_core::richtext::{
     DELETED_MENTION_LABEL, MentionEntity, MentionRegistry, MentionResolver, MentionTarget,
     Resolution,
 };
-use harvey_core::{Actor, CoreError, Ctx, Id, UtcInstant, WriteTx};
-use harvey_db::{Db, DbConfig, MIGRATIONS, OpenRole};
+use harvey_core::{Actor, CoreError, Id, UtcInstant, WriteTx};
 use serde_json::{Value, json};
 
 const NO_MATTER: CoreError = CoreError::NotFound { entity: "matter" };
-const NO_CLIENT: CoreError = CoreError::NotFound { entity: "client" };
-const NO_VALUE: CoreError = CoreError::NotFound {
-    entity: "ref_value",
-};
 const TAKEN: CoreError = conflict("matter.reference_taken");
 const CASCADE: ClientArchiveOptions = ClientArchiveOptions {
     archive_open_matters: true,
@@ -350,10 +347,7 @@ async fn a_new_matter_is_open_whatever_the_default() {
 async fn the_client_must_be_live() {
     let f = Fixture::seeded().await;
     let client = f.dupont().await;
-    f.svc
-        .client_archive(client.id, ClientArchiveOptions::default())
-        .await
-        .unwrap();
+    f.archive_client(client.id).await.unwrap();
     let writes = f.log().await.len();
     // Said before the title.
     let refused = f.create(&client, json!({ "title": "" })).await;
@@ -369,14 +363,7 @@ async fn the_client_must_be_live() {
 async fn two_connections_create_without_a_duplicate_or_a_gap() {
     let f = Fixture::seeded().await;
     let client = f.dupont().await.id;
-    let config = DbConfig::new(
-        f.ctx.db().data_dir().clone(),
-        OpenRole::Client {
-            expected_version: u32::try_from(MIGRATIONS.len()).unwrap() + 1,
-        },
-    );
-    let other = Arc::new(Db::open(config).await.unwrap());
-    let other = Ctx::new(other, Arc::new(f.clock.clone()), Actor::mcp());
+    let other = second_process(&f.ctx, &f.clock).await;
     let tasks: Vec<_> = [f.ctx.clone(), other]
         .into_iter()
         .map(|ctx| {
@@ -708,10 +695,7 @@ async fn archive_runs_the_hooks_and_restore_does_not() {
     // An archived matter can be edited, and restored while its client is archived.
     let edited = f.update(&archived, json!({ "title": "T" })).await.unwrap();
     assert!(edited.archived_at.is_some());
-    f.svc
-        .client_archive(client.id, ClientArchiveOptions::default())
-        .await
-        .unwrap();
+    f.archive_client(client.id).await.unwrap();
     let restored = matters.restore(matter.id).await.unwrap();
     assert_eq!(restored.archived_at, None);
     assert!(restored.client.archived_at.is_some());

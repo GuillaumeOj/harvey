@@ -3,7 +3,9 @@
 //! points.
 
 use ContactPointKind::Address;
-use harvey_core::contacts::{ContactPoint, ContactPointInput, ContactPointKind, ContactService};
+use harvey_core::contacts::{
+    Client, ClientArchiveOptions, ContactPoint, ContactPointInput, ContactPointKind, ContactService,
+};
 use harvey_core::linked_data::LinkedData;
 use harvey_core::reference::{
     RefColor, RefCreate, RefList, RefPatch, RefSemantic, RefValue, ReferenceService,
@@ -90,6 +92,12 @@ impl Fixture {
             ..RefPatch::default()
         };
         self.refs().update(id, &patch).await.unwrap();
+    }
+
+    /// Archives the client `id`, not its matters.
+    pub async fn archive_client(&self, id: Id) -> Result<Client, CoreError> {
+        let options = ClientArchiveOptions::default();
+        self.svc.client_archive(id, options).await
     }
 
     /// Runs `sql` with `binds`, behind the service's back.
@@ -280,6 +288,10 @@ pub fn invalid(field: &'static str, key: &'static str) -> CoreError {
 
 pub const STALE: CoreError = CoreError::Conflict {
     key: "conflict.stale",
+};
+pub const NO_CLIENT: CoreError = CoreError::NotFound { entity: "client" };
+pub const NO_VALUE: CoreError = CoreError::NotFound {
+    entity: "ref_value",
 };
 pub const NO_POINT: CoreError = CoreError::NotFound {
     entity: "contact_point",

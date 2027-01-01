@@ -10,6 +10,7 @@ use crate::contacts::shared::{display_name, list_name};
 use crate::contacts::{
     ArchivedFilter, ClientStage, ContactKind, ascending, default_limit, kind_and_id,
 };
+use crate::fields::clean;
 use crate::reference::{RefColor, RefSemantic, RefTag};
 use crate::richtext::RichTextDocument;
 use crate::settings::SortDirection;
@@ -152,7 +153,7 @@ impl fmt::Debug for MatterPatch {
 impl From<MatterCreate> for MatterPatch {
     /// The patch that turns a blank matter of the right client into this one. A blank date or reference is one left out.
     fn from(input: MatterCreate) -> Self {
-        let given = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
+        let given = |text: Option<String>| text.as_deref().and_then(clean);
         Self {
             client_id: Some(input.client_id),
             title: Some(input.title),

@@ -35,7 +35,6 @@ mod types;
 pub use affiliation_types::{
     Affiliation, AffiliationCreate, AffiliationParty, AffiliationPatch, AffiliationRole,
 };
-pub(crate) use client_billing::Contact;
 pub use client_billing::billing_profile;
 pub(crate) use client_types::kind_and_id;
 pub use client_types::{

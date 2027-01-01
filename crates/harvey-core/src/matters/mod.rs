@@ -1,7 +1,7 @@
 //! Owned by SPEC §3.3 Matters (#70): the matters (dossiers) of a client, their reference, their status and their archive.
 //!
 //! - [`MatterService`]: list, create, update, archive, restore, and the preview of the next reference.
-//! - [`create_matter`]: a creation on an open transaction, which [`MatterService::create`] calls.
+//! - `service::create_matter`: a creation on an open transaction, which [`MatterService::create`] calls.
 //! - [`MATTER_ARCHIVED_HOOKS`]: what runs in the transaction that archives a matter, whoever archives it.
 //! - [`MatterMentionSource`]: the current label of a mentioned matter.
 //!
@@ -17,7 +17,7 @@ mod types;
 pub(crate) use archive::archive_open_matters;
 pub use archive::{ArchiveHooks, HookFuture, MATTER_ARCHIVED_HOOKS, MatterArchivedHook};
 pub use mentions::MatterMentionSource;
-pub use service::{MatterService, create_matter};
+pub use service::MatterService;
 pub use types::{
     AreaTag, Matter, MatterClient, MatterCreate, MatterListClient, MatterListFilter, MatterPage,
     MatterPatch, MatterRow, MatterSort,

@@ -7,7 +7,7 @@ use sqlx::SqliteConnection;
 
 use super::types::MatterPatch;
 use crate::contacts::shared::{NotesPatch, set_notes};
-use crate::fields::{ensure_length, invalid, set_date, set_parsed};
+use crate::fields::{ensure_length, invalid, set_parsed};
 use crate::fold::fold;
 use crate::reference::{self, MatterSemantic, RefAssignment, RefList, in_tx};
 use crate::{CoreError, Id, UtcInstant};
@@ -49,33 +49,27 @@ pub(super) async fn merged(
         }
         ensure_length("reference", Some(&next.reference), MAX_TEXT, TOO_LONG)?;
     }
-    let bad_date = ("opened_date", "matter.opened_date_invalid");
+    let bad_date = invalid("opened_date", "matter.opened_date_invalid");
     let mut opened = Some(next.opened_date);
-    set_date(
-        &mut opened,
-        patch.opened_date.as_deref(),
-        bad_date.0,
-        bad_date.1,
-    )?;
-    next.opened_date = opened.ok_or(invalid(bad_date.0, bad_date.1))?;
+    set_parsed(&mut opened, patch.opened_date.as_deref(), bad_date)?;
+    next.opened_date = opened.ok_or(bad_date)?;
 
     if let Some(status) = patch.status_id {
         next.status_id = status;
     }
     // A text that is not an id names no value.
-    let unknown = CoreError::NotFound {
-        entity: reference::ENTITY,
-    };
     set_parsed(
         &mut next.practice_area_id,
         patch.practice_area_id.as_deref(),
-        unknown,
+        reference::NOT_FOUND,
     )?;
     in_tx::ensure_assignable(conn, &assignments(row, &next)).await?;
     if next.status_id != row.status_id {
-        let before = semantic(conn, row.status_id).await?;
-        let after = semantic(conn, next.status_id).await?;
-        next.closed_at = closed_at(before, after, row.closed_at, now);
+        // FR-20. `closed_at` is set exactly when the status is closed, so the stored one says where the matter comes from.
+        next.closed_at = match semantic(conn, next.status_id).await? {
+            MatterSemantic::Open => None,
+            MatterSemantic::Closed => row.closed_at.or(Some(now)),
+        };
     }
     set_notes(
         &mut next.summary_json,
@@ -112,22 +106,6 @@ async fn semantic(conn: &mut SqliteConnection, id: Id) -> Result<MatterSemantic,
         // `trg_matter_status_id_list_*`: a stored status is of a list whose values all have a semantic.
         .ok_or(CoreError::Internal)?
         .try_into()
-}
-
-/// When a matter that goes from a status to another was closed (FR-20): `now` when it closes, nothing when it opens
-/// again, the `stored` instant otherwise.
-fn closed_at(
-    before: MatterSemantic,
-    after: MatterSemantic,
-    stored: Option<UtcInstant>,
-    now: UtcInstant,
-) -> Option<UtcInstant> {
-    match (before, after) {
-        (MatterSemantic::Open, MatterSemantic::Closed) => Some(now),
-        (MatterSemantic::Closed, MatterSemantic::Open) => None,
-        (MatterSemantic::Open, MatterSemantic::Open)
-        | (MatterSemantic::Closed, MatterSemantic::Closed) => stored,
-    }
 }
 
 /// The folded title, a line feed, the folded reference. [`fold`] leaves no line feed in either, and it sorts before any

@@ -1,10 +1,13 @@
 //! What persons, companies and clients share besides the points: the notes of a patch, the search and the page of a
 //! list, the display name of a person. Matters (#70) use most of it too.
 
-use harvey_db::repos::contact_point::ContactPointRow;
+use harvey_db::repos::contact_point::{ContactPointRow, Owner};
 use harvey_db::repos::person::{Archived, Direction};
+use harvey_db::repos::{company, person};
+use sqlx::SqliteConnection;
 
 use super::types::{ArchivedFilter, ContactPoint};
+use super::{COMPANY, PERSON};
 use crate::fields::{clean, invalid};
 use crate::fold::fold;
 use crate::richtext::{RichText, RichTextColumns, RichTextDocument, RichTextError};
@@ -105,6 +108,29 @@ pub(crate) fn display_name(first_name: Option<&str>, last_name: &str) -> String 
     match first_name {
         Some(first_name) => format!("{first_name} {last_name}"),
         None => last_name.to_owned(),
+    }
+}
+
+/// The [`display_name`] of the person or the company `owner`, archived or not. It reads nothing else of it.
+///
+/// # Errors
+///
+/// `NotFound { entity: "person" | "company" }`; a database error.
+pub(crate) async fn contact_name(
+    conn: &mut SqliteConnection,
+    owner: Owner,
+) -> Result<String, CoreError> {
+    match owner {
+        Owner::Person(id) => person::names(conn, &[id])
+            .await?
+            .pop()
+            .map(|name| display_name(name.first_name.as_deref(), &name.last_name))
+            .ok_or(CoreError::NotFound { entity: PERSON }),
+        Owner::Company(id) => company::names(conn, &[id])
+            .await?
+            .pop()
+            .map(|company| company.name)
+            .ok_or(CoreError::NotFound { entity: COMPANY }),
     }
 }
 

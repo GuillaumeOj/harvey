@@ -10,9 +10,10 @@ use super::matter::{merged, row_json, search_title};
 use super::types::{Matter, MatterClient, MatterCreate, MatterListFilter, MatterPage, MatterPatch};
 use super::{AreaTag, MATTER};
 use crate::contacts::shared::{
-    NOTHING_TO_DO, list_text, or_unchanged, parse_notes, search_words, stored_notes,
+    NOTHING_TO_DO, NotesPatch, contact_name, list_text, or_unchanged, parse_notes, search_words,
+    stored_notes,
 };
-use crate::contacts::{CLIENT, ClientStage, Contact, kind_and_id};
+use crate::contacts::{CLIENT, ClientStage, kind_and_id};
 use crate::fields::invalid;
 use crate::numbering::{
     AllocateCtx, NumberingPreview, NumberingTarget, allocate, creation_date, preview_active,
@@ -115,12 +116,14 @@ impl MatterService {
     ///
     /// Those of [`create_matter`].
     pub async fn create(&self, input: MatterCreate) -> Result<Matter, CoreError> {
-        let input = &input;
+        let client_id = input.client_id;
+        let patch = &MatterPatch::from(input);
+        let summary = &parse_notes(patch.summary.as_ref());
         let clock = self.ctx.clock().as_ref();
         self.ctx
             .write(|tx| {
                 Box::pin(async move {
-                    let row = create_matter(tx, clock, input).await?;
+                    let row = create_matter(tx, clock, client_id, patch, summary).await?;
                     complete(tx.conn(), row).await
                 })
             })
@@ -239,7 +242,7 @@ impl MatterService {
     }
 }
 
-/// Writes the new matter of `input` in the caller's transaction, with its `change_log` row: open unless a closed status
+/// Writes the new matter of `client_id` that `patch` and its parsed `summary` describe in the caller's transaction, with its `change_log` row: open unless a closed status
 /// is given, opened today unless a date is, and with the next reference unless one is. A reference given by hand never
 /// moves the counter.
 ///
@@ -248,20 +251,20 @@ impl MatterService {
 /// `NotFound` for an unknown client or list value; `Validation { field, key }`: see the table of `api-contract.md`;
 /// `Conflict { key: "matter.reference_taken" }`. No number is lost once the caller's transaction rolls back. A database
 /// error.
-pub async fn create_matter(
+pub(super) async fn create_matter(
     tx: &mut WriteTx<'_>,
     clock: &dyn Clock,
-    input: &MatterCreate,
+    client_id: Id,
+    patch: &MatterPatch,
+    summary: &NotesPatch,
 ) -> Result<repo::MatterRow, CoreError> {
-    let patch = MatterPatch::from(input.clone());
-    let summary = parse_notes(patch.summary.as_ref());
     let (today, now) = (creation_date(tx, clock), tx.now());
-    let client = client(tx.conn(), input.client_id).await?;
+    let client = client(tx.conn(), client_id).await?;
     if client.archived_at.is_some() {
         return Err(invalid("client_id", "matter.client_archived"));
     }
     let blank = blank_row(tx, client.id, today).await?;
-    let mut row = merged(tx.conn(), &blank, &patch, &summary, now).await?;
+    let mut row = merged(tx.conn(), &blank, patch, summary, now).await?;
     if patch.reference.is_none() {
         let ctx = AllocateCtx {
             local_date: today,
@@ -291,7 +294,6 @@ async fn client(conn: &mut SqliteConnection, id: Id) -> Result<client_repo::Clie
 /// The matter of `row` with its client and its list values.
 async fn complete(conn: &mut SqliteConnection, row: repo::MatterRow) -> Result<Matter, CoreError> {
     let client = client(conn, row.client_id).await?;
-    let contact = Contact::load(conn, client.owner).await?;
     let practice_area = match row.practice_area_id {
         Some(id) => Some(area_tag(conn, id).await?),
         None => None,
@@ -302,7 +304,7 @@ async fn complete(conn: &mut SqliteConnection, row: repo::MatterRow) -> Result<M
             id: client.id,
             stage: ClientStage::parse(&client.stage)?,
             kind: kind_and_id(client.owner).0,
-            display_name: contact.display_name,
+            display_name: contact_name(conn, client.owner).await?,
             archived_at: client.archived_at,
         },
         status: in_tx::tag_of(conn, row.status_id).await?,
@@ -321,9 +323,9 @@ async fn complete(conn: &mut SqliteConnection, row: repo::MatterRow) -> Result<M
 
 /// The practice area `id` as a matter shows it.
 async fn area_tag(conn: &mut SqliteConnection, id: Id) -> Result<AreaTag, CoreError> {
-    let row = ref_value::get(conn, id).await?.ok_or(CoreError::NotFound {
-        entity: reference::ENTITY,
-    })?;
+    let row = ref_value::get(conn, id)
+        .await?
+        .ok_or(reference::NOT_FOUND)?;
     repo::AreaTagRow::from(row).try_into()
 }
 
