@@ -3,7 +3,8 @@
 Review by `ui` of the integration branch at `dfbd9be5`, against the frames the user validated on 2027-01-01.
 
 **Result: three points must be fixed before the pull request.** M1 and M2 are differences with the frames, each a change
-of classes on one element. M3 is a loss of unsaved changes, found while reading the code. Seven findings are minor. Every difference listed in `built-differences.md` is accepted.
+of classes on one element. M3 is a loss of unsaved changes, found while reading the code. Seven findings are minor.
+Every difference listed in `built-differences.md` is accepted.
 
 How: the real components, built with Vite and a fake engine, in headless Chromium at ×2, each next to its PNG. All the
 frames were compared in light and dark. The states of 07 to 10 were rendered one by one, except the two listed at the
