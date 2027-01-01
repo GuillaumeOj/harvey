@@ -1,5 +1,5 @@
-//! The only numbering counter there is until matters (#69) and invoices (#99) exist: a fake one for the end-to-end test
-//! of the restore (#68). The restore engine and the high-water mark file it goes through are the production ones.
+//! A fake numbering counter for the end-to-end test of the restore (#68): no command can allocate a real number before
+//! matters (#70). The restore engine and the high-water mark file it goes through are the production ones.
 
 use std::collections::BTreeMap;
 

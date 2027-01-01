@@ -1,5 +1,6 @@
 //! The commands around a maintenance operation (#65): refused during it, back after it without a restart.
 
+use harvey_core::numbering::NumberingTarget;
 use harvey_core::reference::RefList;
 use harvey_core::settings::{SettingsSection, UI_SETTINGS_SECTION, WindowFrame};
 use harvey_core::{Id, UtcInstant};
@@ -8,7 +9,7 @@ use serde_json::json;
 use tauri::test::MockRuntime;
 use tauri::{App, Manager, State};
 
-use super::{dashboard, firm_profile, mention, onboarding, person, reference, settings};
+use super::{dashboard, firm_profile, mention, numbering, onboarding, person, reference, settings};
 use crate::error::AppError;
 use crate::settings_window::{TauriWindows, WindowManager};
 use crate::startup::Startup;
@@ -19,6 +20,15 @@ use crate::test_support::{parse, restore_guard};
 async fn call_all(app: &App<MockRuntime>) -> Vec<(&'static str, Option<AppError>)> {
     let s = || -> State<'_, Startup> { app.state() };
     let person = json!({ "last_name": "Dupont" });
+    // The seeded scheme and value: both writes change nothing.
+    let scheme = json!({
+        "target": "matter", "pattern": "{YYYY}-{SEQ:4}", "reset": "yearly", "scope": "global"
+    });
+    let next = json!({ "target": "matter", "value": 1, "practice_area_id": null });
+    let sample = json!({
+        "target": "matter", "pattern": "{SEQ:1}", "reset": "never", "scope": "global",
+        "practice_area_id": null, "client_short_code": null
+    });
     vec![
         (
             "person_list",
@@ -52,6 +62,24 @@ async fn call_all(app: &App<MockRuntime>) -> Vec<(&'static str, Option<AppError>
         (
             "mention_resolve",
             mention::mention_resolve(s(), Vec::new()).await.err(),
+        ),
+        (
+            "numbering_get",
+            numbering::numbering_get(s(), NumberingTarget::Matter)
+                .await
+                .err(),
+        ),
+        (
+            "numbering_update",
+            numbering::numbering_update(s(), parse(scheme)).await.err(),
+        ),
+        (
+            "numbering_preview",
+            numbering::numbering_preview(s(), parse(sample)).await.err(),
+        ),
+        (
+            "numbering_set_next",
+            numbering::numbering_set_next(s(), parse(next)).await.err(),
         ),
     ]
 }

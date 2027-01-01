@@ -351,6 +351,37 @@ Indexes, all unique and partial, archived records included: `ux_client_person_id
 `ux_client_short_code`. The four list columns follow the
 [referencing-column template](#referencing-column-template).
 
+### `numbering_scheme`, `numbering_counter`
+
+Reference numbering (SPEC §3.4, FR-137, #69), from `0010_numbering.sql`. The SQL is in `harvey_db::repos::numbering`,
+the rules in `harvey_core::numbering`.
+
+`numbering_scheme`: one row per scheme ever saved. A change deactivates the row and inserts another; audit columns
+included.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key, UUIDv7. The seeded matter scheme is `0190a5c0-0000-7000-8000-000000000002`. |
+| `target` | `TEXT NOT NULL` | `matter` or `invoice`. |
+| `pattern` | `TEXT NOT NULL` | 1 to 100 characters (grammar: SPEC Appendix B). |
+| `reset` | `TEXT NOT NULL` | `never`, `yearly` or `monthly`. |
+| `scope` | `TEXT NOT NULL` | `global` or `practice_area`; an invoice scheme is `global`. |
+| `active` | `INTEGER NOT NULL` | `0` or `1`; one active scheme per target (`ux_numbering_scheme_target_active`). |
+
+The seed is the matter scheme `{YYYY}-{SEQ:4}`, `yearly`, `global`. There is no invoice scheme yet (#94).
+
+`numbering_counter`: the primary key is (`scheme_id`, `period_key`, `scope_key`); audit columns included.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `scheme_id` | `TEXT NOT NULL` | `numbering_scheme`, `ON DELETE RESTRICT`. |
+| `period_key` | `TEXT NOT NULL` | `''` (never reset), `YYYY` or `YYYY-MM`. |
+| `scope_key` | `TEXT NOT NULL` | A `ref_value.id` or `''`. No foreign key: `''` is no id, and a counter must not stop the deletion of an unused area. |
+| `next_value` | `INTEGER NOT NULL` | At least 1. |
+
+The schemes of a target with the same `reset` and `scope` count together: the next value of a period and scope key is
+the highest `next_value` of their rows, or 1. A write goes to the row of the active scheme.
+
 ## Writing a migration
 
 **Never edit a released migration; add a new one.**

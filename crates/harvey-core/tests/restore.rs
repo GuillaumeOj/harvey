@@ -19,10 +19,14 @@ use harvey_core::backup::restore::{
     RestoreWarningItem, RestoreWarningKind,
 };
 use harvey_core::backup::{BackupKey, KeyStoreError};
-use harvey_core::{Actor, Clock, CoreError};
+use harvey_core::numbering::{
+    AllocateCtx, NumberingCounters, NumberingReset, NumberingScope, NumberingService,
+    NumberingTarget, NumberingUpdate, allocate,
+};
+use harvey_core::{Actor, Change, Clock, CoreError, Ctx, Id};
 use harvey_db::time::SignedDuration;
 use harvey_db::{
-    DbConfig, DbError, HighWaterMarks, MaintenanceGuard, MaintenanceOp, ManagedDb, OpenRole,
+    Db, DbConfig, DbError, HighWaterMarks, MaintenanceGuard, MaintenanceOp, ManagedDb, OpenRole,
     Recovery,
 };
 use restore_common::*;
@@ -716,6 +720,155 @@ async fn a_counter_ends_at_the_highest_of_the_file_the_live_and_the_restored_val
         // The file learns the live value: it matters when the live database is gone.
         let expected = BTreeMap::from([(COUNTER.to_owned(), file.max(live)), ("other".into(), 3)]);
         assert_eq!(marks.read(now).unwrap(), expected);
+    }
+}
+
+// ---- Numbering (#69) ----
+
+/// A context on the live database, as a client of the app. The caller closes its database.
+async fn client_ctx(env: &Env) -> Ctx {
+    let db = Db::open(DbConfig::new(
+        env.fx.dir.clone(),
+        OpenRole::Client {
+            expected_version: LATEST,
+        },
+    ))
+    .await
+    .unwrap();
+    Ctx::new(Arc::new(db), Arc::new(env.clock.clone()), APP)
+}
+
+/// The next matter reference of the live database, through the real `allocate`.
+async fn allocate_matter(env: &Env) -> String {
+    let ctx = client_ctx(env).await;
+    let reference = ctx
+        .write(|tx| {
+            Box::pin(async move {
+                let input = AllocateCtx {
+                    local_date: "2026-06-15".parse().unwrap(),
+                    practice_area_id: None,
+                    client_short_code: None,
+                };
+                let reference = allocate(tx, NumberingTarget::Matter, &input).await?;
+                tx.record(Change::create("matter", Id::new(), serde_json::json!({})))
+                    .await?;
+                Ok(reference)
+            })
+        })
+        .await
+        .unwrap();
+    ctx.db().close().await;
+    reference
+}
+
+async fn change_scheme(env: &Env, pattern: &str, reset: NumberingReset) {
+    let ctx = client_ctx(env).await;
+    NumberingService::new(ctx.clone())
+        .update(&NumberingUpdate {
+            target: NumberingTarget::Matter,
+            pattern: pattern.to_owned(),
+            reset,
+            scope: NumberingScope::Global,
+        })
+        .await
+        .unwrap();
+    ctx.db().close().await;
+}
+
+async fn numbering_env() -> Env {
+    let mut registry = RestoreRegistry::default();
+    registry.register_hook(Arc::new(NumberingCounters));
+    let env = Env::with(registry, Arc::new(AlwaysLocal)).await;
+    env.hook.quiet.store(true, Ordering::SeqCst);
+    env
+}
+
+#[tokio::test]
+async fn no_number_comes_back_after_a_restore() {
+    let env = numbering_env().await;
+    for n in 1..=3 {
+        assert_eq!(allocate_matter(&env).await, format!("2026-000{n}"));
+    }
+    let path = env.backup().await;
+    assert_eq!(allocate_matter(&env).await, "2026-0004");
+    // A family that the backup does not have.
+    change_scheme(&env, "{YYYY}{MM}-{SEQ:3}", NumberingReset::Monthly).await;
+    assert_eq!(allocate_matter(&env).await, "202606-001");
+    assert_eq!(allocate_matter(&env).await, "202606-002");
+
+    let id = env.prepared(&path).await;
+    env.commit(&id).await.unwrap();
+
+    // The scheme of the backup is active again, and its count is the live one.
+    assert_eq!(allocate_matter(&env).await, "2026-0005");
+    change_scheme(&env, "{YYYY}{MM}-{SEQ:3}", NumberingReset::Monthly).await;
+    assert_eq!(allocate_matter(&env).await, "202606-003");
+
+    let marks = HighWaterMarks::new(env.fx.dir.clone());
+    let marks = marks.read(env.clock.now()).unwrap();
+    assert_eq!(marks["numbering:matter:yearly:global:2026:"], 5);
+    assert_eq!(marks["numbering:matter:monthly:global:2026-06:"], 3);
+}
+
+#[tokio::test]
+async fn a_damaged_live_counter_does_not_stop_the_restore() {
+    for damage in [
+        "UPDATE numbering_counter SET next_value = 5000000000",
+        "DROP TABLE numbering_counter; DROP TABLE numbering_scheme",
+    ] {
+        let env = numbering_env().await;
+        assert_eq!(allocate_matter(&env).await, "2026-0001");
+        let path = env.backup().await;
+        let marks = HighWaterMarks::new(env.fx.dir.clone());
+        let key = "numbering:matter:yearly:global:2026:";
+        marks.raise(&[(key, 40)], env.clock.now()).unwrap();
+        env.exec(damage).await;
+        let id = env.prepared(&path).await;
+        env.commit(&id).await.unwrap();
+        assert_eq!(allocate_matter(&env).await, "2026-0040", "{damage}");
+    }
+}
+
+/// A commit whose copy fails has already committed the prepared copy: the hook runs again on it.
+#[tokio::test]
+async fn the_numbering_hook_stands_a_second_run() {
+    let live_env = numbering_env().await;
+    let prepared_env = numbering_env().await;
+    change_scheme(&live_env, "N{SEQ:3}", NumberingReset::Never).await;
+    assert_eq!(allocate_matter(&live_env).await, "N001");
+    let mut live = live_env.live_conn().await;
+    let mut prepared = prepared_env.live_conn().await;
+    let mut untouched = content(&prepared_env.live()).await;
+    untouched.remove("numbering_scheme");
+    untouched.remove("numbering_counter");
+    let mut first = None;
+    for _ in 0..2 {
+        NumberingCounters
+            .before_copy(&mut live, &mut prepared)
+            .await
+            .unwrap();
+        let marks: BTreeMap<String, i64> = NumberingCounters
+            .live_counters(&mut live)
+            .await
+            .unwrap()
+            .into_iter()
+            .collect();
+        NumberingCounters
+            .raise_counters(&mut prepared, &marks)
+            .await
+            .unwrap();
+        let mut rest = content(&prepared_env.live()).await;
+        let now = (
+            rest.remove("numbering_scheme").unwrap(),
+            rest.remove("numbering_counter").unwrap(),
+        );
+        assert_eq!((now.0.0, now.1.0), (2, 1));
+        // The hook writes the two numbering tables only.
+        assert_eq!(rest, untouched);
+        if let Some(first) = &first {
+            assert_eq!(&now, first);
+        }
+        first = Some(now);
     }
 }
 

@@ -19,6 +19,7 @@ pub mod links;
 pub mod privacy;
 pub mod repo;
 pub mod telemetry;
+mod text_enum;
 pub mod units;
 pub mod versioned;
 

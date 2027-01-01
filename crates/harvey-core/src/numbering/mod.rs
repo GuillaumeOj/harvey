@@ -1,3 +1,49 @@
-//! Owned by SPEC §3.4 Matter reference numbering: will hold the numbering pattern grammar and the reference counter.
+//! Owned by SPEC §3.4 Matter reference numbering (FR-30 – FR-34, Appendix B): the numbering pattern grammar, the
+//! reference counters and the schemes.
 //!
-//! Empty on purpose until that epic lands.
+//! - [`Pattern`]: a parsed pattern; [`Pattern::parse`] reads it and `Display` prints it back.
+//! - [`validate`]: every error of a pattern with its reset, scope and target.
+//! - [`render`]: the reference of one sequence value; [`period_key`] and [`scope_key`] name its counter.
+//! - [`PRESETS`]: the schemes offered to the user.
+//! - [`allocate`]: the next unique reference, in the transaction that inserts the record. [`REFERENCE_COLUMNS`] says
+//!   where references are stored.
+//! - [`NumberingService`]: get, change and preview a scheme, and set its next value.
+//! - `NumberingCounters` (feature `backup`): the counters through a restore.
+//!
+//! Errors and logs never carry a pattern, a reference or a code, and `Debug` output never carries the user's (that of
+//! a [`NumberingPreset`] shows its built-in pattern).
+
+mod allocate;
+mod counter;
+mod error;
+mod pattern;
+mod registry;
+mod render;
+#[cfg(feature = "backup")]
+mod restore;
+mod service;
+mod types;
+mod validate;
+
+#[cfg(any(test, feature = "test-util"))]
+pub use allocate::allocate_with_columns;
+pub use allocate::{AllocateCtx, allocate, creation_date};
+pub use error::NumberingError;
+pub use pattern::{MAX_PATTERN_CHARS, Pattern};
+pub use registry::{REFERENCE_COLUMNS, ReferenceColumn};
+pub use render::{RenderCtx, missing_codes, period_key, render, scope_key};
+#[cfg(feature = "backup")]
+pub use restore::NumberingCounters;
+pub use service::NumberingService;
+pub use types::{
+    NumberingIssue, NumberingPreset, NumberingPreview, NumberingPreviewInput, NumberingReset,
+    NumberingScheme, NumberingScope, NumberingSetNext, NumberingState, NumberingTarget,
+    NumberingUpdate, PRESETS,
+};
+pub use validate::validate;
+
+/// The `change_log.entity` of a scheme change, and the `NotFound` of a target without a scheme.
+pub const SCHEME_ENTITY: &str = "numbering_scheme";
+
+/// The `change_log.entity` of `set_next`; its entity id is the scheme's.
+pub const COUNTER_ENTITY: &str = "numbering_counter";

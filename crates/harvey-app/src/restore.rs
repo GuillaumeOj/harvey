@@ -9,6 +9,7 @@ use harvey_core::backup::restore::{
     RestoreRegistry, RestoreService,
 };
 use harvey_core::backup::{BackupRunner, BackupService};
+use harvey_core::numbering::NumberingCounters;
 use harvey_core::reference::ReferenceService;
 use harvey_core::{Actor, Ctx};
 use harvey_db::DbConfig;
@@ -61,12 +62,13 @@ impl RestoreShell {
     }
 }
 
-/// The restore hooks and impact providers. Each feature adds its line here: the numbering counters (#69), the invoices
-/// (#99), the calendar (#108). See `docs/architecture.md` › Restore hooks.
+/// The restore hooks and impact providers. Each feature adds its line here: the invoices (#99), the calendar (#108).
+/// See `docs/architecture.md` › Restore hooks.
 fn registry() -> RestoreRegistry {
     let mut registry = RestoreRegistry::default();
     registry.register_hook(Arc::new(SeedLists));
     registry.register_hook(Arc::new(KeepRetention));
+    registry.register_hook(Arc::new(NumberingCounters));
     // Last, and never in a release (40-verify check 6).
     #[cfg(feature = "e2e")]
     registry.register_hook(Arc::new(crate::e2e_counter::E2eCounter));

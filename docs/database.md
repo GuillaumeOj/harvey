@@ -411,7 +411,7 @@ The copy is deleted by the next prepare, a cancel, a successful commit, after 30
 | 2 | `MaintenanceGuard::acquire(Restore)`, then `maintenance_changed(true)` | nothing changed |
 | 3 | `RestoreHost::close_pools` | 8, then the error |
 | 4 | Safety copy `snapshots/pre-restore-YYYYMMDD-HHMMSS.harvey-backup` (local time), encrypted. None, no restore | same |
-| 5 | `before_copy` hooks (the [retention settings](#settings)), then the live counters go to the [high-water marks](#high-water-marks) | same |
+| 5 | `before_copy` hooks (the [retention settings](#settings), the numbering schemes), then the live counters go to the [high-water marks](#high-water-marks) | same |
 | 6 | `raise_counters` hooks, in the prepared copy. One transaction with `before_copy` | same |
 | 7 | `copy_into_live` | same |
 | 8 | `guard.finish()`; if it fails, `recover` once | the row waits for the next start |
@@ -436,8 +436,8 @@ the Finder or in the open panel.
 - Harvey starts: restore a file of `<data dir>/snapshots/` like any backup, by choosing the file
   (`backup_restore_pick_file`). It is encrypted with this Mac's key.
 - Harvey does not start: quit Claude Desktop and Harvey, move `harvey.sqlite` with its `-wal` and `-shm` out of `<data dir>`,
-  start Harvey on a new database, then restore the same way. The high-water marks are still there, so no number comes
-  back.
+  start Harvey on a new database, then restore the same way. The high-water marks are still there, but they hold the
+  numbering counters only as of the last restore (see [High-water marks](#high-water-marks)).
 
 ## High-water marks
 
@@ -455,6 +455,19 @@ database, so a restore cannot make a number come back.
   of waiting, then `Busy`) and replaces the file atomically (`0600`).
 - A corrupt file is moved to `high-water-mark.json.corrupt-<UTC timestamp>` and logged without its content; the marks start
   again empty. A file that cannot be read (permissions, disk) is an error and stays: its marks may be fine.
+
+The numbering counters (#69) are marked as `numbering:<target>:<reset>:<scope>:<period_key>:<scope_key>`, for example
+`numbering:matter:yearly:global:2026:`. The key names the schemes that count together, not one scheme, so a mark still
+counts when the scheme was changed after the backup. The value is the next one to give.
+
+Marks are raised from the live counters when a restore commits, not at each allocation. So:
+
+- a restore keeps every number given before it, by the live database or by an earlier restore;
+- when the live numbering tables cannot be read at that moment, the restore goes on with a warning, and the numbers
+  given since the last restore are not protected;
+- a mark for a reset and scope that neither the backup nor the live database has a scheme for raises nothing;
+- with a per-area scope, the key holds the area's id. An area created after the backup is gone after the restore: one
+  created again with the same code has another id, and its count starts at 1.
 
 ## Settings
 

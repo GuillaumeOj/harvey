@@ -109,18 +109,20 @@ issue that introduces the table. Services call them inside `ctx.read` / `ctx.wri
 ### Restore hooks
 
 A feature takes part in a [restore](database.md#restore) by adding its line to `registry()` in
-`crates/harvey-app/src/restore.rs`, which builds the `RestoreRegistry` at startup. M1 has two hooks:
+`crates/harvey-app/src/restore.rs`, which builds the `RestoreRegistry` at startup. There are three hooks:
 
 - `SeedLists`: its `after_restore` seeds the reference lists that an older backup does not have, as a start does;
 - `KeepRetention` (#64, in `harvey-core`): its `before_copy` gives the prepared copy the live rows of the three
-  [retention settings](database.md#settings).
+  [retention settings](database.md#settings);
+- `NumberingCounters` (#69, in `harvey-core`): keeps the [numbering counters](database.md#high-water-marks) going up.
+  Its `before_copy` copies the schemes that the backup lacks.
 
 ```rust
 fn registry() -> RestoreRegistry {
     let mut registry = RestoreRegistry::default();
     registry.register_hook(Arc::new(SeedLists));
     registry.register_hook(Arc::new(KeepRetention));
-    registry.register_hook(Arc::new(MatterNumbering));         // a RestoreHook
+    registry.register_hook(Arc::new(NumberingCounters));       // a RestoreHook
     registry.register_impact(Arc::new(InvoicesAfterBackup));   // a RestoreImpactProvider
     registry
 }
@@ -128,8 +130,7 @@ fn registry() -> RestoreRegistry {
 
 | Issue | Registers | To |
 | --- | --- | --- |
-| #69 | a hook: `live_counters`, `raise_counters` | keep the matter numbers going up |
-| #99 | a hook: the same two for the invoices, and `before_copy`; an impact provider | keep the invoices to enter again, and list them in the preview |
+| #99 | a hook: `before_copy`; an impact provider (`NumberingCounters` already covers the invoice counters) | keep the invoices to enter again, and list them in the preview |
 | #108 | a hook: `after_restore`; an impact provider | reconcile the calendar, and list its items in the preview |
 
 Hooks run in registration order. The e2e test build registers one more, last: `E2eCounter`, a fake counter in the
@@ -371,6 +372,43 @@ has its own version. It has no rich-text field. The rules read the semantic of a
   `contacts/client_service.rs`. #70 adds the cascade to the matters there.
 - **Hard delete**: app-only, refused by a registered link or a foreign key (`client.has_linked_data`); it deletes the
   client record, not its contact.
+
+### Numbering (`numbering`, #69)
+
+Matter references and, from #94, invoice numbers (SPEC §3.4, Appendix B). The tables are in
+[`schema.md`](schema.md#numbering_scheme-numbering_counter).
+
+- **Engine** (no I/O): `Pattern` parses and prints a pattern, `validate` gives every error of a pattern with its reset,
+  scope and target, `render` makes the reference of one sequence value, `missing_codes` says which codes it lacks,
+  `period_key` and `scope_key` name its counter. `PRESETS` are the ready-made schemes. An error carries a field and a
+  message key, never a pattern or a reference.
+- **Families and the next value**: the schemes of one target with the same reset and scope, active or not, count
+  together. The next value of a period and scope key is the highest counter of the family, or 1, and a write goes to the
+  row of the active scheme. So a new pattern keeps the count, and another reset or scope starts at 1 or finds its
+  earlier count. A counter never goes down; [a restore](#restore-hooks) keeps it so.
+- **Service** (`NumberingService`): `get`, `update` (the old row stays, inactive), `preview` (read only, for a scheme
+  that is not saved) and `set_next`. The four `numbering_*` commands are thin adapters, granted to the settings window.
+- **References already in use**: `REFERENCE_COLUMNS` lists the columns that hold references. A number that one of them
+  already has is skipped.
+
+**How a feature numbers its records** (#70 for matters, #94 for invoices): call `allocate` on the `WriteTx` that
+inserts the record. It moves the counter in that transaction, so a refused record loses no number. It writes no
+`change_log` row: the caller's `create` row holds the reference.
+
+```rust
+let input = AllocateCtx {
+    local_date: creation_date(tx, clock),   // the date of `tx.now()`, not a `today()` read before the transaction
+    practice_area_id,
+    client_short_code,
+};
+let reference = allocate(tx, NumberingTarget::Matter, &input).await?;
+```
+
+Each of them also:
+
+- appends its column to `REFERENCE_COLUMNS` (#70: `matter.reference`), and adds a test that the column is there;
+- indexes that column, which is searched for each candidate number (a `UNIQUE` constraint does);
+- #94 also adds the invoice scheme and its own rules, before `update` and `set_next` are used for invoices.
 
 ## IPC (`harvey-app`)
 

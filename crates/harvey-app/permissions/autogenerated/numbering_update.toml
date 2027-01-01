@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-numbering-update"
+description = "Enables the numbering_update command without any pre-configured scope."
+commands.allow = ["numbering_update"]
+
+[[permission]]
+identifier = "deny-numbering-update"
+description = "Denies the numbering_update command without any pre-configured scope."
+commands.deny = ["numbering_update"]

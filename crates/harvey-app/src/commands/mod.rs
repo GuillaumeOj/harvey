@@ -18,6 +18,7 @@ mod login_item;
 mod maintenance_tests;
 mod mention;
 mod names;
+mod numbering;
 mod onboarding;
 mod person;
 mod reference;
@@ -130,7 +131,11 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 client::client_restore,
                 client::client_delete,
                 client::prospect_convert,
-                contact::contact_find_duplicates
+                contact::contact_find_duplicates,
+                numbering::numbering_get,
+                numbering::numbering_update,
+                numbering::numbering_preview,
+                numbering::numbering_set_next
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -295,6 +300,30 @@ mod tests {
             "export type FocusFullscreenState = ",
             "focusFullscreenChanged: makeEvent<FocusFullscreenChanged, FocusFullscreenChanged>(\"focus-fullscreen-changed\")",
             "quitRequested: makeEvent<QuitRequested, QuitRequested>(\"quit-requested\")",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_numbering_commands_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "numberingGet: ",
+            "numberingUpdate: ",
+            "numberingPreview: ",
+            "numberingSetNext: ",
+            "export type NumberingTarget = ",
+            "export type NumberingReset = ",
+            "export type NumberingScope = ",
+            "export type NumberingScheme = ",
+            "export type NumberingPreset = ",
+            "export type NumberingState = ",
+            "export type NumberingUpdate = ",
+            "export type NumberingPreviewInput = ",
+            "export type NumberingPreview = ",
+            "export type NumberingIssue = ",
+            "export type NumberingSetNext = ",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }
