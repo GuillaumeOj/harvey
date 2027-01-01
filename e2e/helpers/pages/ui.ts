@@ -43,9 +43,16 @@ export async function pressKey(selector: string, key: string): Promise<void> {
   await $(selector).addValue(key);
 }
 
+/** The modal on screen: a confirmation is an `alertdialog`. */
+export const MODAL = '//*[@role="dialog"]';
+
+/** The control of a label. Under a modal, only the modal's: the page behind may have a field of the same name. */
+export const currentField = (field: string) => `${byField(field)}[ancestor::*[@role="dialog"] or not(${MODAL})]`;
+
 export async function fill(field: string, value: string): Promise<void> {
-  await shown(byField(field));
-  await $(byField(field)).setValue(value);
+  const control = currentField(field);
+  await shown(control);
+  await $(control).setValue(value);
 }
 
 export async function fieldValue(field: string): Promise<string> {

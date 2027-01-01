@@ -95,18 +95,37 @@ The database and file helpers of `e2e/helpers/` use `node:` modules and the syst
   going up), virtual tables and their shadow tables are left out; `exceptRows` leaves out rows.
   `changedTables(before, after)` names the tables that differ.
 - `backup-files.ts`: the names of the backups in the folder, and of the safety copies in `snapshots/`.
-- `ipc.ts`: `refusalOf(command, args)` calls a command of the app from the current window.
-- `clients.ts`: `createClient`, through the IPC of the main window, until the clients have their screens.
+- `ipc.ts`: `invoke(command, args)` calls a command of the app from the current window and gives its answer;
+  `refusalOf(command, args)` gives the error that it is refused with.
+- `clients.ts`: `createClient`, through the IPC of the main window, for a spec that only needs a client to exist.
+- `app-log.ts`: `namesInLog(names)` gives those of the names that `app.log` holds: none, since no client data is logged.
 - `test-counter.ts`: `setLiveCounter` (the only write to the database from outside the app), `liveCounter`,
   `counterMark`.
 - `pages/`: page objects for the onboarding, the settings window, Réglages › Sauvegarde, the restore wizard and the
-  contacts. They read their labels from `ui/src/i18n/fr.json` and wait on what the screen shows, never on a delay.
+  contacts. They read their labels from `ui/src/i18n/fr.json` and wait on what the screen shows, never on a delay. Those
+  of the main window:
+  - `sidebar.ts` (`goTo`), `data-table.ts` (the rows of a list), `record-page.ts` (the page of a record, its id);
+  - `quick-create.ts` (the modal on screen), `fields.ts` (lists and search fields), `toasts.ts`;
+  - `contacts.ts`, `affiliations.ts`, `client-record.ts`, `kanban.ts`.
 
 Their tests run with `bun test e2e/helpers`, also in the `e2e` job.
 
 The plugin clicks with `element.click()` and types from JavaScript ([ADR-005](adr/005-macos-e2e.md)). A control that
 listens to `pointerdown` alone does not react to a click: a Radix `DropdownMenu` is opened with `pressKey(…,
-Key.ArrowDown)`.
+Key.ArrowDown)`, and its items take a click. For a list (Radix `Select`), use `chooseOption`; for a search field
+(`Combobox`), `searchAndChoose`.
+
+A modal can have a field or a button of the same name as the page behind it (« Nom », « N° de TVA »): `fill`,
+`chooseOption`, `searchAndChoose` and `fieldError` find the modal's field. For its buttons use `submitModal`: `press` takes
+the first of the page.
+
+To drag a kanban card, use `dragCard(name, status)`. For another drag, do as it does:
+
+- `browser.action("pointer")` sends its events to what is under the point: scroll the source and the target into the
+  window first, then give whole viewport coordinates.
+- End each `perform` with `perform(true)` and the same pointer `id` until the release: otherwise the button is released.
+- Move past the threshold of the drag, then to the target, and release only once the screen shows that it takes the drop.
+- When something fails, call `browser.releaseActions()`, or the button stays down for the next test.
 
 ## Add a spec
 
