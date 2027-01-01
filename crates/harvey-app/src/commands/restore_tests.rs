@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use harvey_core::backup::restore::FakeCloudDownload;
+use harvey_core::backup::restore::{FakeCloudDownload, RestoreHook};
 use harvey_core::backup::{BackupKey, BackupOutcome};
 use harvey_core::migrate::testing::migrated_to;
 use harvey_core::reference::{RefColor, RefCreate, RefList, ReferenceService};
@@ -21,6 +21,7 @@ use super::*;
 use crate::backup_schedule::BackupSchedule;
 use crate::commands::backup_folder::{backup_list, backup_now};
 use crate::commands::settings_window::maintenance_status;
+use crate::e2e_counter::E2eCounter;
 use crate::events::{BackupRestored, EntityChanged, MaintenanceChanged, MaintenanceState};
 use crate::export::Exporter;
 use crate::on_quit::{BUDGET, OnQuitHooks};
@@ -71,8 +72,28 @@ impl Env {
         Self::over(tempfile::tempdir().unwrap(), cloud, clock).await
     }
 
+    /// With the test counter of the e2e build.
+    async fn with_counter() -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        // With the `e2e` feature (`--all-features`), the registry of the app already has it.
+        let mut hooks: Vec<Arc<dyn RestoreHook>> = Vec::new();
+        if !cfg!(feature = "e2e") {
+            hooks.push(Arc::new(E2eCounter));
+        }
+        Self::build(tmp, None, Arc::new(SystemClock), hooks).await
+    }
+
     /// Boots on what is already in `tmp`.
     async fn over(tmp: TempDir, cloud: Option<FakeCloudDownload>, clock: Arc<dyn Clock>) -> Self {
+        Self::build(tmp, cloud, clock, Vec::new()).await
+    }
+
+    async fn build(
+        tmp: TempDir,
+        cloud: Option<FakeCloudDownload>,
+        clock: Arc<dyn Clock>,
+        hooks: Vec<Arc<dyn RestoreHook>>,
+    ) -> Self {
         let app = mock_app();
         tauri_specta::Builder::<MockRuntime>::new()
             .events(tauri_specta::collect_events![
@@ -97,6 +118,9 @@ impl Env {
         }
         manage_shell(&app);
         let mut shell = RestoreShell::new(app.handle());
+        for hook in hooks {
+            shell.registry.register_hook(hook);
+        }
         if let Some(cloud) = cloud {
             shell.cloud = Arc::new(cloud);
         }
@@ -397,6 +421,59 @@ async fn the_steps_of_a_prepare_are_told_in_order() {
         .collect();
     phases.dedup();
     assert_eq!(phases, ["download", "decrypt", "check"]);
+}
+
+/// The counter ends at max(current, restored), and its row does not disturb the settings.
+#[tokio::test]
+async fn a_restore_never_takes_the_test_counter_back() {
+    const SET: &str = "INSERT INTO settings (key, value_json, created_at, updated_at, created_by, updated_by) \
+         SELECT 'e2e.counter', '3', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', id, id FROM user";
+    let env = Env::with_counter().await;
+    let state = env.state().await;
+    sql(env.tmp.path(), SET).await;
+    let path = env.backup().await;
+
+    // The current one is higher, then the restored one.
+    for (current, expected) in [
+        (
+            "UPDATE settings SET value_json = '7' WHERE key = 'e2e.counter'",
+            "7",
+        ),
+        (
+            "UPDATE settings SET value_json = '1' WHERE key = 'e2e.counter'",
+            "7",
+        ),
+    ] {
+        sql(env.tmp.path(), current).await;
+        let id = env.prepared(&path).await;
+        env.commit(&id).await.unwrap();
+
+        let ctx = state.ctx().await.unwrap();
+        let value: String = ctx
+            .read(|c| {
+                Box::pin(async move {
+                    let query = "SELECT value_json FROM settings WHERE key = 'e2e.counter'";
+                    Ok(sqlx::query_scalar(query).fetch_one(c).await?)
+                })
+            })
+            .await
+            .unwrap();
+        assert_eq!(value, expected);
+    }
+
+    // The settings registry does not know the key.
+    let ctx = state.ctx().await.unwrap();
+    let all = state.settings().get_exposed(&ctx, None).await.unwrap();
+    assert!(!all.contains_key("e2e.counter"));
+    let key = "backup.retention.daily_days";
+    state
+        .settings()
+        .update(&ctx, key, json!(365))
+        .await
+        .unwrap();
+    let keys = [key.to_owned()];
+    let values = state.settings().get_exposed(&ctx, Some(&keys)).await;
+    assert_eq!(values.unwrap()[key], json!(365));
 }
 
 #[tokio::test]

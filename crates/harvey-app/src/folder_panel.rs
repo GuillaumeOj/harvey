@@ -1,5 +1,7 @@
 //! The native folder panel (`NSOpenPanel`, no Tauri plugin, §6.10) behind [`FolderPanel`], for the backup folder (#63).
 //! The path stays in Rust: it is never returned to the webview, nor logged.
+//!
+//! The e2e test build opens no panel: it answers from `e2e_panels`.
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -18,11 +20,11 @@ pub trait FolderPanel: Send + Sync {
 }
 
 /// The macOS folder panel, as a sheet of `window`: one folder, which the user can create there. On other systems (CI
-/// builds) it always fails.
+/// builds) it always fails. In the e2e build, on every system, no panel opens.
 #[derive(Debug)]
 pub struct NativeFolderPanel<R: Runtime>(pub WebviewWindow<R>);
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", not(feature = "e2e")))]
 impl<R: Runtime> FolderPanel for NativeFolderPanel<R> {
     async fn choose(&self, start: Option<PathBuf>) -> Result<Option<PathBuf>, PanelFailed> {
         use objc2_app_kit::NSOpenPanel;
@@ -47,9 +49,18 @@ impl<R: Runtime> FolderPanel for NativeFolderPanel<R> {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), not(feature = "e2e")))]
 impl<R: Runtime> FolderPanel for NativeFolderPanel<R> {
     async fn choose(&self, _start: Option<PathBuf>) -> Result<Option<PathBuf>, PanelFailed> {
         Err(PanelFailed)
+    }
+}
+
+#[cfg(feature = "e2e")]
+impl<R: Runtime> FolderPanel for NativeFolderPanel<R> {
+    async fn choose(&self, _start: Option<PathBuf>) -> Result<Option<PathBuf>, PanelFailed> {
+        use crate::e2e_panels::{folder_answer, pick_path};
+
+        Ok(folder_answer(pick_path()))
     }
 }
