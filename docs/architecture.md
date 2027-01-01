@@ -132,7 +132,9 @@ fn registry() -> RestoreRegistry {
 | #99 | a hook: the same two for the invoices, and `before_copy`; an impact provider | keep the invoices to enter again, and list them in the preview |
 | #108 | a hook: `after_restore`; an impact provider | reconcile the calendar, and list its items in the preview |
 
-Hooks run in registration order.
+Hooks run in registration order. The e2e test build registers one more, last: `E2eCounter`, a fake counter in the
+`settings` row `e2e.counter`, so that [the end-to-end restore](testing-e2e.md) has a number to protect. Never in a
+release.
 
 - `RestoreHook`: `before_copy`, `live_counters` and `raise_counters` run under the maintenance lock, on a read-only live
   connection and inside one transaction of the prepared copy. Local work only, seconds at most; an error stops the

@@ -93,6 +93,10 @@ main_strings="$(strings -a "${main_exe}" | ROOT="${ROOT}" awk '{
 if grep -i 'webdriver' >/dev/null <<<"${main_strings}"; then
   fail "6: no e2e/devtools" "the main binary contains 'webdriver'"
 fi
+# The test hooks of the e2e build: the variable of its panels and the row of its counter.
+if grep -E 'HARVEY_E2E_|e2e\.counter' >/dev/null <<<"${main_strings}"; then
+  fail "6: no e2e/devtools" "the main binary contains an e2e test hook"
+fi
 if grep -F "${E2E_IDENTIFIER}" >/dev/null <<<"${main_strings}"; then
   fail "6: no e2e/devtools" "the main binary embeds the e2e identifier ${E2E_IDENTIFIER}"
 fi

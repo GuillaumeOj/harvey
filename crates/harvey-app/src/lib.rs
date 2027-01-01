@@ -16,9 +16,13 @@ pub mod change_feed;
 pub mod commands;
 #[cfg(test)]
 mod e2e_config;
+#[cfg(any(test, feature = "e2e"))]
+mod e2e_counter;
 // Only in the e2e build and tests, so a release binary never carries the e2e identifier (40-verify check 6).
 #[cfg(any(test, feature = "e2e"))]
 pub mod e2e_guard;
+#[cfg(any(test, feature = "e2e"))]
+mod e2e_panels;
 pub mod error;
 pub mod events;
 pub mod export;
