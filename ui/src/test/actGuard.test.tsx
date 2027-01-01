@@ -11,7 +11,10 @@ watchConsoleError();
 afterAll(() => {
   console.error = original;
 });
-beforeEach(() => printed.mockClear());
+// A block body: `mockClear` returns the mock, and a function returned by `beforeEach` is run as a teardown.
+beforeEach(() => {
+  printed.mockClear();
+});
 
 let update: () => void = () => {};
 function Probe() {
@@ -65,14 +68,20 @@ describe("act guard", () => {
     update();
   });
 
-  describe("at teardown", () => {
-    // Returned by `beforeEach`: runs after every `afterEach`.
-    beforeEach(() => () => update());
+  describe("in an afterEach", () => {
+    // Runs before Testing Library's cleanup: the page is still mounted.
     afterEach(() => update());
 
     it.fails("fails the test for an update while it is torn down", () => {
       render(<Probe />);
     });
+  });
+
+  describe("in a teardown returned by beforeEach", () => {
+    // Runs after every `afterEach`, cleanup included: nothing is mounted any more, so React itself would say nothing.
+    beforeEach(() => () => console.error("You called act(async () => ...) without await."));
+
+    it.fails("fails the test for a report made that late", () => {});
   });
 
   it("starts clean for the next test", () => {

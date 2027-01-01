@@ -38,7 +38,7 @@ that replaces `console.error` with its own mock is not covered while the mock is
 For the third, use `await act(async () => {})` only when nothing visible marks the end, and never a fixed sleep.
 
 Under an AI agent, Vitest picks a reporter that hides the console output of passing tests. To see it:
-`bun run test <file> --reporter=default --silent=false`.
+`bun run --cwd ui test <file> --reporter=default --silent=false`.
 
 ## Tokens
 

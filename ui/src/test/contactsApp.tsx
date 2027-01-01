@@ -96,7 +96,7 @@ export function setUpContactsApp(): () => Promise<void> {
   const unregister = registerContactModals();
   return async () => {
     unmount();
-    // Removing the modals closes the one a test left open: their host outlives the render.
+    // The registry of the modals is module state: it outlives the render.
     unregister();
     resetListViewState();
     resetFieldAutosaves();

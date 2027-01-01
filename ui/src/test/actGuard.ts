@@ -6,7 +6,7 @@ const ACT_PROBLEMS = [
   "not wrapped in act(",
   "not configured to support act(",
   "overlapping act() calls",
-  "without await",
+  "act(async () => ...) without await",
   "`act` call was not awaited",
 ];
 
