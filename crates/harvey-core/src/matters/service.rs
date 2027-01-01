@@ -5,7 +5,7 @@ use harvey_db::repos::matter::{self as repo, MatterQuery};
 use harvey_db::repos::{client as client_repo, ref_value};
 use sqlx::SqliteConnection;
 
-use super::archive::{ArchiveHooks, MATTER_ARCHIVED_HOOKS, archive};
+use super::archive::{ArchiveHooks, MATTER_ARCHIVED_HOOKS, archive, restore};
 use super::matter::{merged, row_json, search_title};
 use super::types::{Matter, MatterClient, MatterCreate, MatterListFilter, MatterPage, MatterPatch};
 use super::{AreaTag, MATTER};
@@ -195,14 +195,7 @@ impl MatterService {
             .write(|tx| {
                 Box::pin(async move {
                     let before = repo::get(tx.conn(), id).await?.ok_or(NOT_FOUND)?;
-                    if before.archived_at.is_none() {
-                        return Err(NOTHING_TO_DO);
-                    }
-                    let after = repo::MatterRow {
-                        archived_at: None,
-                        ..before.clone()
-                    };
-                    let row = save(tx, &before, after, Action::RESTORE).await?;
+                    let row = restore(tx, &before).await?;
                     complete(tx.conn(), row).await
                 })
             })

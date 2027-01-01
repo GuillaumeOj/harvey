@@ -283,6 +283,15 @@ impl From<ClientCreate> for ClientPatch {
     }
 }
 
+/// What `client_archive` did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct ClientArchived {
+    /// The client as it is now.
+    pub client: Client,
+    /// The matters this call archived, oldest first; empty without the cascade.
+    pub matter_ids: Vec<Id>,
+}
+
 /// What `client_archive` does besides archiving the record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ClientArchiveOptions {

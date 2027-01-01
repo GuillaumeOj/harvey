@@ -38,9 +38,9 @@ pub use affiliation_types::{
 pub use client_billing::billing_profile;
 pub(crate) use client_types::kind_and_id;
 pub use client_types::{
-    BillingAddress, Client, ClientArchiveOptions, ClientBilling, ClientContact, ClientCreate,
-    ClientLink, ClientListFilter, ClientPage, ClientPatch, ClientRow, ClientSort, ClientStage,
-    ContactKind,
+    BillingAddress, Client, ClientArchiveOptions, ClientArchived, ClientBilling, ClientContact,
+    ClientCreate, ClientLink, ClientListFilter, ClientPage, ClientPatch, ClientRow, ClientSort,
+    ClientStage, ContactKind,
 };
 pub use company_types::{
     Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch, CompanyRow, CompanySort,

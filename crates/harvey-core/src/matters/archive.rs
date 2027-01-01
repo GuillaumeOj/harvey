@@ -1,10 +1,11 @@
-//! Archiving a matter: the one function that does it, and the hooks that run with it.
+//! Archiving and restoring a matter: the one function that does each, and the hooks that run with an archive.
 
 use std::fmt;
 use std::pin::Pin;
 
 use harvey_db::repos::matter::{self as repo, MatterRow};
 
+use super::MATTER;
 use super::service::save;
 use crate::contacts::shared::NOTHING_TO_DO;
 use crate::reference::{MatterSemantic, RefSemantic};
@@ -54,7 +55,7 @@ pub(super) async fn archive(
     Ok(row)
 }
 
-/// Archives the live matters of `client_id` whose status is `open`, oldest first, and returns how many.
+/// Archives the live matters of `client_id` whose status is `open`, oldest first, and returns their ids.
 ///
 /// # Errors
 ///
@@ -63,11 +64,56 @@ pub(crate) async fn archive_open_matters(
     tx: &mut WriteTx<'_>,
     client_id: Id,
     hooks: ArchiveHooks,
-) -> Result<usize, CoreError> {
+) -> Result<Vec<Id>, CoreError> {
     let open = RefSemantic::from(MatterSemantic::Open);
     let matters = repo::live_of_client(tx.conn(), client_id, open.as_str()).await?;
     for matter in &matters {
         archive(tx, matter, hooks).await?;
     }
-    Ok(matters.len())
+    Ok(matters.iter().map(|matter| matter.id).collect())
+}
+
+/// Restores the matter `before` in the caller's transaction: its row and its `change_log` row. The one place that does
+/// it. No hook runs.
+///
+/// # Errors
+///
+/// [`NOTHING_TO_DO`] when it is live already; a database error.
+pub(super) async fn restore(
+    tx: &mut WriteTx<'_>,
+    before: &MatterRow,
+) -> Result<MatterRow, CoreError> {
+    if before.archived_at.is_none() {
+        return Err(NOTHING_TO_DO);
+    }
+    let after = MatterRow {
+        archived_at: None,
+        ..before.clone()
+    };
+    save(tx, before, after, Action::RESTORE).await
+}
+
+/// Restores the matters `ids` of `client_id`, in their order, and returns how many were archived. A live one, or an id
+/// given before, is left as it is.
+///
+/// # Errors
+///
+/// `NotFound { entity: "matter" }` for an unknown id or a matter of another client; a database error.
+pub(crate) async fn restore_client_matters(
+    tx: &mut WriteTx<'_>,
+    client_id: Id,
+    ids: &[Id],
+) -> Result<usize, CoreError> {
+    let mut restored = 0;
+    for &id in ids {
+        let matter = repo::get(tx.conn(), id)
+            .await?
+            .filter(|matter| matter.client_id == client_id)
+            .ok_or(CoreError::NotFound { entity: MATTER })?;
+        if matter.archived_at.is_some() {
+            restore(tx, &matter).await?;
+            restored += 1;
+        }
+    }
+    Ok(restored)
 }

@@ -372,7 +372,9 @@ has its own version. It has no rich-text field. The rules read the semantic of a
   UTC instant or a local date; the greatest wins and is returned as a local date. It is empty until notes (#77), time
   entries (#84), calendar items (#103) and invoices (#93) append theirs.
 - **Archive**: `client_archive` and `client_restore` go through one function on the open `WriteTx`, `set_archived` in
-  `contacts/client_service.rs`. With `archive_open_matters`, it also [archives the open matters](#matters-matters-70).
+  `contacts/client_service.rs`. In the same transaction, `client_archive` with `archive_open_matters` also
+  [archives the open matters](#matters-matters-70) and returns their ids, and `client_restore` restores the matters
+  whose ids it is given.
 - **Hard delete**: app-only, refused by a registered link or a foreign key (`client.has_linked_data`); it deletes the
   client record, not its contact.
 
@@ -437,15 +439,19 @@ hard delete, so a client with a matter cannot be hard-deleted (`linked_data::LIN
   (`matter.client_immutable`).
 - **Archive**: one function archives a matter on an open `WriteTx`: the row, its `archive` row in `change_log`, then
   the hooks. `matter_archive` and the client cascade both call it. An archived matter is left as it is and no hook
-  runs. It can still be edited, and restored while its client is archived; a restore calls nothing.
+  runs. It can still be edited, and restored while its client is archived. One function restores it too, for
+  `matter_restore` and the client restore; a restore calls no hook.
 - **Hooks**: `MATTER_ARCHIVED_HOOKS` is a const registry that `MatterService` and `ContactService` both read, so no
   process forgets one. It is empty: to unpin (#74) or stop a timer (#84), implement `MatterArchivedHook` and append it.
   A hook runs in the archiving transaction, so its error rolls everything back, and it may run again on a retry:
   database work only. Tests inject theirs with `with_archive_hooks` on both services.
 - **Client cascade**: `client_archive` with `archive_open_matters` archives, in the client's transaction, each of its
   live matters whose status is `open`, oldest first, each with its own `change_log` row and hooks. Closed matters stay. A client
-  already archived still has its remaining open matters archived; without the flag it is left as it is. Restoring a
-  client restores no matter.
+  already archived still has its remaining open matters archived; without the flag it is left as it is. It returns the
+  ids it archived.
+- **Client restore**: `client_restore` restores the client, then the matters of `matter_ids`, all or nothing. A live
+  record is left as it is, and an id given twice counts once. An unknown matter, or one of another client, is
+  `not_found` and nothing is written. With no id, it restores no matter.
 - **List**: one query. References sort as text (`2026-10000` before `2026-9999`). The sort by client puts the client's
   id before the title, so two clients of one name are not mixed.
 - `mcp_excluded` is returned and never written (#112, #114).
