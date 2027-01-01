@@ -1,6 +1,7 @@
 //! [`NumberingError`]: what is wrong with a pattern, a scheme or the values of a reference.
 
 use crate::CoreError;
+use crate::fields::invalid;
 
 /// One refusal of the numbering engine. It holds no value: the pattern and the reference never reach it.
 ///
@@ -82,9 +83,6 @@ impl NumberingError {
 
 impl From<NumberingError> for CoreError {
     fn from(e: NumberingError) -> Self {
-        Self::Validation {
-            field: e.field(),
-            key: e.key(),
-        }
+        invalid(e.field(), e.key())
     }
 }

@@ -16,17 +16,17 @@ pub fn validate(
     target: NumberingTarget,
 ) -> Result<Pattern, Vec<NumberingError>> {
     let mut scan = scan(text);
-    let pattern = &scan.pattern;
+    let has = |segment| scan.segments.contains(&segment);
     let invoice = target == NumberingTarget::Invoice;
     let per_area = scope == NumberingScope::PracticeArea;
-    let has_year = pattern.has(&Segment::Year) || pattern.has(&Segment::ShortYear);
+    let has_year = has(Segment::Year) || has(Segment::ShortYear);
     let rules = [
         (
-            invoice && pattern.has(&Segment::Area),
+            invoice && has(Segment::Area),
             NumberingError::InvoiceAreaNotAllowed,
         ),
         (
-            invoice && pattern.has(&Segment::Client),
+            invoice && has(Segment::Client),
             NumberingError::InvoiceClientNotAllowed,
         ),
         (
@@ -34,11 +34,11 @@ pub fn validate(
             NumberingError::ResetRequiresYear,
         ),
         (
-            reset == NumberingReset::Monthly && !pattern.has(&Segment::Month),
+            reset == NumberingReset::Monthly && !has(Segment::Month),
             NumberingError::ResetRequiresMonth,
         ),
         (
-            !invoice && per_area && !pattern.has(&Segment::Area),
+            !invoice && per_area && !has(Segment::Area),
             NumberingError::ScopeRequiresArea,
         ),
         (invoice && per_area, NumberingError::InvoiceGlobalOnly),
@@ -48,11 +48,8 @@ pub fn validate(
             .into_iter()
             .filter_map(|(broken, error)| broken.then_some(error)),
     );
-    if scan.errors.is_empty() {
-        Ok(scan.pattern)
-    } else {
-        Err(scan.errors.into_iter().collect())
-    }
+    scan.into_pattern()
+        .map_err(|errors| errors.into_iter().collect())
 }
 
 #[cfg(test)]

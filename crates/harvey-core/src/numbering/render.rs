@@ -36,10 +36,10 @@ impl fmt::Debug for RenderCtx<'_> {
 pub fn render(pattern: &Pattern, ctx: &RenderCtx<'_>) -> Result<String, NumberingError> {
     let area_code = ctx.area_code.filter(|c| !c.is_empty());
     let client = ctx.client_short_code.filter(|c| !c.is_empty());
-    if area_code.is_none() && pattern.has(&Segment::Area) {
+    if area_code.is_none() && pattern.segments().contains(&Segment::Area) {
         return Err(NumberingError::AreaCodeMissing);
     }
-    if client.is_none() && pattern.has(&Segment::Client) {
+    if client.is_none() && pattern.segments().contains(&Segment::Client) {
         return Err(NumberingError::ClientShortCodeMissing);
     }
     let date = ctx.local_date.as_date();

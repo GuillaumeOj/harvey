@@ -2,9 +2,10 @@
 //! with `{{` for a literal `{`.
 
 use std::collections::BTreeSet;
-use std::fmt::{self, Write as _};
+use std::fmt;
 
 use super::NumberingError;
+use crate::fields::is_over;
 
 /// The longest pattern, in characters.
 pub const MAX_PATTERN_CHARS: usize = 100;
@@ -32,10 +33,23 @@ pub struct Pattern {
     segments: Vec<Segment>,
 }
 
-/// What a scan found, errors included: [`validate`](super::validate) needs the tokens of a refused pattern too.
+/// What a scan found. A refused text keeps its segments: [`validate`](super::validate) checks them too.
 pub(super) struct Scan {
-    pub(super) pattern: Pattern,
+    pub(super) segments: Vec<Segment>,
     pub(super) errors: BTreeSet<NumberingError>,
+}
+
+impl Scan {
+    /// The pattern of a text without error, which is the only way to make a [`Pattern`].
+    pub(super) fn into_pattern(self) -> Result<Pattern, BTreeSet<NumberingError>> {
+        if self.errors.is_empty() {
+            Ok(Pattern {
+                segments: self.segments,
+            })
+        } else {
+            Err(self.errors)
+        }
+    }
 }
 
 impl Pattern {
@@ -46,49 +60,65 @@ impl Pattern {
     ///
     /// The first error of the text, in the order of [`NumberingError`].
     pub fn parse(text: &str) -> Result<Self, NumberingError> {
-        let scan = scan(text);
-        match scan.errors.first() {
-            Some(&error) => Err(error),
-            None => Ok(scan.pattern),
-        }
-    }
-
-    pub(super) fn has(&self, segment: &Segment) -> bool {
-        self.segments.contains(segment)
+        // A refused text has at least one error.
+        scan(text)
+            .into_pattern()
+            .map_err(|errors| errors.into_iter().next().expect("an error"))
     }
 
     pub(super) fn segments(&self) -> &[Segment] {
         &self.segments
     }
+}
 
-    fn push_literal(&mut self, text: &str) {
-        if text.is_empty() {
-            return;
-        }
-        match self.segments.last_mut() {
-            Some(Segment::Literal(last)) => last.push_str(text),
-            _ => self.segments.push(Segment::Literal(text.to_owned())),
-        }
+fn push_literal(segments: &mut Vec<Segment>, text: &str) {
+    if text.is_empty() {
+        return;
     }
+    match segments.last_mut() {
+        Some(Segment::Literal(last)) => last.push_str(text),
+        _ => segments.push(Segment::Literal(text.to_owned())),
+    }
+}
+
+/// The segment of the token `{name}`.
+fn token(name: &str) -> Result<Segment, NumberingError> {
+    Ok(match name {
+        "YYYY" => Segment::Year,
+        "YY" => Segment::ShortYear,
+        "MM" => Segment::Month,
+        "AREA" => Segment::Area,
+        "CLIENT" => Segment::Client,
+        _ => {
+            let digits = name
+                .strip_prefix("SEQ:")
+                .filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+                .ok_or(NumberingError::UnknownToken)?;
+            let width = digits
+                .parse()
+                .ok()
+                .filter(|w| (1..=MAX_SEQ_WIDTH).contains(w))
+                .ok_or(NumberingError::SeqWidth)?;
+            Segment::Seq(width)
+        }
+    })
 }
 
 /// Reads the whole text, whatever its errors. A `{` that meets another `{` or the end before its `}` is
 /// unterminated, and the scan goes on from that other `{`.
 pub(super) fn scan(text: &str) -> Scan {
-    let mut pattern = Pattern {
-        segments: Vec::new(),
-    };
+    let mut segments = Vec::new();
     let mut errors = BTreeSet::new();
-    if text.chars().nth(MAX_PATTERN_CHARS).is_some() {
+    if is_over(Some(text), MAX_PATTERN_CHARS) {
         errors.insert(NumberingError::TooLong);
     }
     let mut sequences = 0_usize;
     let mut rest = text;
     while let Some(open) = rest.find('{') {
-        pattern.push_literal(&rest[..open]);
+        push_literal(&mut segments, &rest[..open]);
         let after = &rest[open + 1..];
         if let Some(next) = after.strip_prefix('{') {
-            pattern.push_literal("{");
+            push_literal(&mut segments, "{");
             rest = next;
             continue;
         }
@@ -99,56 +129,34 @@ pub(super) fn scan(text: &str) -> Scan {
             continue;
         };
         rest = next;
-        let segment = match &after[..end] {
-            "YYYY" => Segment::Year,
-            "YY" => Segment::ShortYear,
-            "MM" => Segment::Month,
-            "AREA" => Segment::Area,
-            "CLIENT" => Segment::Client,
-            token => {
-                let Some(digits) = token
-                    .strip_prefix("SEQ:")
-                    .filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
-                else {
-                    errors.insert(NumberingError::UnknownToken);
-                    continue;
-                };
-                // A bad width still counts as a sequence.
-                sequences += 1;
-                let Some(width) = digits
-                    .parse()
-                    .ok()
-                    .filter(|w| (1..=MAX_SEQ_WIDTH).contains(w))
-                else {
-                    errors.insert(NumberingError::SeqWidth);
-                    continue;
-                };
-                Segment::Seq(width)
+        let segment = token(&after[..end]);
+        // A bad width still counts as a sequence.
+        if matches!(segment, Ok(Segment::Seq(_)) | Err(NumberingError::SeqWidth)) {
+            sequences += 1;
+        }
+        match segment {
+            Ok(segment) => segments.push(segment),
+            Err(error) => {
+                errors.insert(error);
             }
-        };
-        pattern.segments.push(segment);
+        }
     }
-    pattern.push_literal(rest);
-    match sequences {
-        0 => errors.insert(NumberingError::SeqMissing),
-        1 => false,
-        _ => errors.insert(NumberingError::SeqMultiple),
-    };
-    Scan { pattern, errors }
+    push_literal(&mut segments, rest);
+    if sequences != 1 {
+        errors.insert(if sequences == 0 {
+            NumberingError::SeqMissing
+        } else {
+            NumberingError::SeqMultiple
+        });
+    }
+    Scan { segments, errors }
 }
 
 impl fmt::Display for Pattern {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for segment in &self.segments {
             match segment {
-                Segment::Literal(text) => {
-                    for c in text.chars() {
-                        if c == '{' {
-                            f.write_char('{')?;
-                        }
-                        f.write_char(c)?;
-                    }
-                }
+                Segment::Literal(text) => f.write_str(&text.replace('{', "{{"))?,
                 Segment::Year => f.write_str("{YYYY}")?,
                 Segment::ShortYear => f.write_str("{YY}")?,
                 Segment::Month => f.write_str("{MM}")?,
