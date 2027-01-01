@@ -21,7 +21,7 @@ exclamation mark. Sample data is fictitious. *(proposal for ui)* marks a size `u
 | D7 | Practice area at creation | Not preselected, even if the list has a default. | A silently chosen area would go into the reference for good. |
 | D8 | Client at creation | Under the field: « Le client ne pourra pas être modifié ensuite. » | Said once, where the choice is made. The page says nothing and offers nothing. |
 | D9 | Switching the party kind | Each kind keeps its own owner until the dialog closes; only the shown one is sent. | A new kind starts empty (spec 25), and switching back by mistake loses nothing. |
-| D10 | `⌘N` on a matter page | Parties tab: « Ajouter une partie ». Elsewhere: « Nouveau dossier ». | « One more of what I am looking at » (#58 D11). |
+| D10 | `⌘N` on a matter page | « Nouveau dossier », on every tab of this feature. | #73 asks for it. A later tab can take the chord for its own records, as #78 does for notes. |
 | D11 | Client › Dossiers « Nouveau dossier » | The header button serves the tab; the tab repeats it in its empty state only. | Two equal buttons on one screen add a Tab stop and no choice. |
 | D12 | Page width | 47rem, as the client page; the Résumé editor fills it. | Readable lines; seven tabs fit at 960 px and 150 %. |
 
@@ -350,7 +350,7 @@ PARTIES                                                          [Ajouter une pa
 ### 7.3 Keys, focus, VoiceOver
 
 Tab order: « Ajouter une partie » → per line: name link → edit → remove → « Notes » (and the links inside opened notes).
-`⌘N` adds a party. A list « Parties », each item read « Marc Adam, personne, Défendeur, Tribunal judiciaire de Nantes,
+`⌘N` opens « Nouveau dossier » (D10). A list « Parties », each item read « Marc Adam, personne, Défendeur, Tribunal judiciaire de Nantes,
 2e chambre, RG 26/04567 ». Buttons « Modifier la partie {name}, {role} », « Retirer la partie {name}, {role} ». Notes:
 « Notes, réduit, bouton ».
 
@@ -364,7 +364,7 @@ Tab order: « Ajouter une partie » → per line: name link → edit → remove 
 |---|-------|-------|
 | 1 | Type de partie | radio, horizontal: Personne (default) · Société · Nom libre |
 | 2 | Personne / Société / Nom | required. §8.2 |
-| 3 | Rôle | required, `RefValuePicker`, default preselected on add |
+| 3 | Rôle | required, `RefValuePicker`, « Choisir… » on add: nothing preselected, even if the list has a default (a party recorded as « Demandeur » by mistake would mislead) |
 | 4 | Juridiction (facultatif) | 200 |
 | 5 | Chambre (facultatif) | 200 |
 | 6 | N° RG (facultatif) | 200, mono |
@@ -512,7 +512,7 @@ Banner: « Dossier archivé le 12/01/2027. Il est masqué dans les listes. » + 
 
 ## 14. Around
 
-- **« + » menu:** entry « Dossier » (spec 14), glyph « matter ».
+- **« + » menu:** entry « Nouveau dossier » (`empty.dossiers.action`), worded as the entries already there; glyph « matter ».
 - **Glyph:** replaces `folder-open` in the sidebar, the « + » menu and mention chips and results. Decorative everywhere:
   the text names the thing.
 - **Mentions:** group « Dossiers » of the `@` menu, « référence · titre » cut at 200 with « … », live ones first. An
@@ -557,7 +557,6 @@ Under another name in this file: segment « Tous » = `table.filter.all` ; segme
 | `matters.column.opened` | Ouvert le |
 | `matters.filter.state` | Dossiers ouverts ou clos |
 | `matters.filter.open` | Ouverts |
-| `matters.new.menu` | Dossier |
 | `matters.new.client_placeholder` | Nom d’un client ou d’un prospect |
 | `matters.new.client_fixed` | Le client ne pourra pas être modifié ensuite. |
 | `matters.new.no_client` | Aucun client ni prospect ne correspond. |
