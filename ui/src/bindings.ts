@@ -202,8 +202,8 @@ export const commands = {
 	clientCreate: (input: ClientCreate_Deserialize, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_create", { input }, options)),
 	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the record. */
 	clientUpdate: (id: string, patch: ClientPatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_update", { id, patch, expectedUpdatedAt }, options)),
-	/**  Archives the client or prospect `id`. */
-	clientArchive: (id: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_archive", { id }, options)),
+	/**  Archives the client or prospect `id`; with `archive_open_matters`, its open matters too. */
+	clientArchive: (id: string, archiveOpenMatters: boolean, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_archive", { id, archiveOpenMatters }, options)),
 	/**  Restores the archived client or prospect `id`. */
 	clientRestore: (id: string, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("client_restore", { id }, options)),
 	/**  Hard-deletes the client or prospect `id`, which no other data may reference. Its person or company stays. */
@@ -213,6 +213,20 @@ export const commands = {
 	 *  if `expected_updated_at`, when given, is the stored version.
 	 */
 	prospectConvert: (id: string, prospectStatusId: string | null, expectedUpdatedAt: string | null, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("prospect_convert", { id, prospectStatusId, expectedUpdatedAt }, options)),
+	/**  One page of matters matching `filter`, and how many match. */
+	matterList: (filter: MatterListFilter_Deserialize, options?: InvokeOptions) => typedError<MatterPage_Serialize, AppError>(__TAURI_INVOKE("matter_list", { filter }, options)),
+	/**  The matter `id`, archived or not. */
+	matterGet: (id: string, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_get", { id }, options)),
+	/**  Adds a matter, with the next reference unless one is given. */
+	matterCreate: (input: MatterCreate_Deserialize, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_create", { input }, options)),
+	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the matter. */
+	matterUpdate: (id: string, patch: MatterPatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_update", { id, patch, expectedUpdatedAt }, options)),
+	/**  Archives the matter `id`. */
+	matterArchive: (id: string, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_archive", { id }, options)),
+	/**  Restores the archived matter `id`. */
+	matterRestore: (id: string, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_restore", { id }, options)),
+	/**  The reference a matter created now for this client and this practice area would get, or what it lacks. It only reads. */
+	matterReferencePreview: (clientId: string | null, practiceAreaId: string | null, options?: InvokeOptions) => typedError<NumberingPreview_Serialize, AppError>(__TAURI_INVOKE("matter_reference_preview", { clientId, practiceAreaId }, options)),
 	/**  The records that may be the one being typed, archived ones included; none for a draft too short to compare. */
 	contactFindDuplicates: (draft: DuplicateDraft_Deserialize, options?: InvokeOptions) => typedError<DuplicateCandidate[], AppError>(__TAURI_INVOKE("contact_find_duplicates", { draft }, options)),
 	/**  The active scheme of `target`, its next value and the presets. */
@@ -383,6 +397,37 @@ export type ArchivedFilter =
 "include" | 
 /**  Archived ones only. */
 "only";
+
+/**  A practice area as a matter shows it: a [`RefTag`] without a semantic, with its code. `Debug` shows the id only. */
+export type AreaTag = AreaTag_Serialize | AreaTag_Deserialize;
+
+/**  A practice area as a matter shows it: a [`RefTag`] without a semantic, with its code. `Debug` shows the id only. */
+export type AreaTag_Deserialize = {
+	/**  The id of the value. */
+	id: string,
+	/**  Its label. */
+	label: string,
+	/**  What `{AREA}` stands for in a reference. */
+	code?: string | null,
+	/**  The colour of its badge. */
+	color: RefColor,
+	/**  Whether it is still offered for other records. */
+	active: boolean,
+};
+
+/**  A practice area as a matter shows it: a [`RefTag`] without a semantic, with its code. `Debug` shows the id only. */
+export type AreaTag_Serialize = {
+	/**  The id of the value. */
+	id: string,
+	/**  Its label. */
+	label: string,
+	/**  What `{AREA}` stands for in a reference. */
+	code: string | null,
+	/**  The colour of its badge. */
+	color: RefColor,
+	/**  Whether it is still offered for other records. */
+	active: boolean,
+};
 
 /**  What is wrong with the backups, the most serious first. */
 export type BackupAlert = 
@@ -1762,6 +1807,274 @@ export type MaintenanceState = {
 	 *  Harvey quits.
 	 */
 	restart_required: boolean,
+};
+
+/**  A matter. `Debug` shows the id only. */
+export type Matter = Matter_Serialize | Matter_Deserialize;
+
+/**  The client of a [`Matter`]. `Debug` shows the id only. */
+export type MatterClient = MatterClient_Serialize | MatterClient_Deserialize;
+
+/**  The client of a [`Matter`]. `Debug` shows the id only. */
+export type MatterClient_Deserialize = {
+	/**  The id of the client record. */
+	id: string,
+	/**  Its stage: a prospect can have matters. */
+	stage: ClientStage,
+	/**  A person or a company. */
+	kind: ContactKind,
+	/**  « Prénom Nom », or the company name. */
+	display_name: string,
+	/**  When the client record was archived. */
+	archived_at?: string | null,
+};
+
+/**  The client of a [`Matter`]. `Debug` shows the id only. */
+export type MatterClient_Serialize = {
+	/**  The id of the client record. */
+	id: string,
+	/**  Its stage: a prospect can have matters. */
+	stage: ClientStage,
+	/**  A person or a company. */
+	kind: ContactKind,
+	/**  « Prénom Nom », or the company name. */
+	display_name: string,
+	/**  When the client record was archived. */
+	archived_at: string | null,
+};
+
+/**  A new matter. `Debug` shows the client's id only. */
+export type MatterCreate = MatterCreate_Serialize | MatterCreate_Deserialize;
+
+/**  A new matter. `Debug` shows the client's id only. */
+export type MatterCreate_Deserialize = {
+	client_id: string,
+	title: string,
+	practice_area_id?: string | null,
+	/**  When left out: the default of the list if it is `open`, else the first active `open` value. */
+	status_id?: string | null,
+	/**  `YYYY-MM-DD`. Today when left out or blank. */
+	opened_date?: string | null,
+	/**  Generated when left out or blank. */
+	reference?: string | null,
+	summary?: RichTextDocument | null,
+};
+
+/**  A new matter. `Debug` shows the client's id only. */
+export type MatterCreate_Serialize = {
+	client_id: string,
+	title: string,
+	practice_area_id: string | null,
+	/**  When left out: the default of the list if it is `open`, else the first active `open` value. */
+	status_id: string | null,
+	/**  `YYYY-MM-DD`. Today when left out or blank. */
+	opened_date: string | null,
+	/**  Generated when left out or blank. */
+	reference: string | null,
+	summary: RichTextDocument | null,
+};
+
+/**  The client of a [`MatterRow`]. `Debug` shows the id only. */
+export type MatterListClient = {
+	/**  The id of the client record. */
+	id: string,
+	/**  A person or a company. */
+	kind: ContactKind,
+	/**  « Prénom Nom », or the company name. */
+	display_name: string,
+	/**  « Nom Prénom », or the company name: what the sort by client follows. */
+	list_name: string,
+};
+
+/**  The search, filters, order and page of a matter list. `Debug` leaves the query out. */
+export type MatterListFilter = MatterListFilter_Serialize | MatterListFilter_Deserialize;
+
+/**  The search, filters, order and page of a matter list. `Debug` leaves the query out. */
+export type MatterListFilter_Deserialize = {
+	/**  The matters of one client; all by default. */
+	client_id?: string | null,
+	/**  Words to find in the title or the reference; empty is no search. */
+	query?: string | null,
+	/**  The status is any of these; none is all. */
+	status_ids?: string[],
+	/**  The semantic of the status is any of these; none is all. */
+	semantics?: RefSemantic[],
+	/**  The practice area is any of these; none is all. */
+	practice_area_ids?: string[],
+	/**  Live ones by default. About the matter, not its client. */
+	archived?: ArchivedFilter,
+	/**  By reference by default. */
+	sort?: MatterSort,
+	/**  Ascending by default. */
+	direction?: SortDirection,
+	/**  Rows to skip. */
+	offset?: number,
+	/**  The size of the page, 1 to 500; 100 by default. */
+	limit?: number,
+};
+
+/**  The search, filters, order and page of a matter list. `Debug` leaves the query out. */
+export type MatterListFilter_Serialize = {
+	/**  The matters of one client; all by default. */
+	client_id: string | null,
+	/**  Words to find in the title or the reference; empty is no search. */
+	query: string | null,
+	/**  The status is any of these; none is all. */
+	status_ids: string[],
+	/**  The semantic of the status is any of these; none is all. */
+	semantics: RefSemantic[],
+	/**  The practice area is any of these; none is all. */
+	practice_area_ids: string[],
+	/**  Live ones by default. About the matter, not its client. */
+	archived: ArchivedFilter,
+	/**  By reference by default. */
+	sort: MatterSort,
+	/**  Ascending by default. */
+	direction: SortDirection,
+	/**  Rows to skip. */
+	offset: number,
+	/**  The size of the page, 1 to 500; 100 by default. */
+	limit: number,
+};
+
+/**  One page of a matter list. `Debug` shows the ids only. */
+export type MatterPage = MatterPage_Serialize | MatterPage_Deserialize;
+
+/**  One page of a matter list. `Debug` shows the ids only. */
+export type MatterPage_Deserialize = {
+	/**  The matters of the page. */
+	rows: MatterRow_Deserialize[],
+	/**  The matters that match, all pages. */
+	total: number,
+};
+
+/**  One page of a matter list. `Debug` shows the ids only. */
+export type MatterPage_Serialize = {
+	/**  The matters of the page. */
+	rows: MatterRow_Serialize[],
+	/**  The matters that match, all pages. */
+	total: number,
+};
+
+/**  A change to a matter. `None` leaves a field as it is. `Debug` shows no field. */
+export type MatterPatch = MatterPatch_Serialize | MatterPatch_Deserialize;
+
+/**  A change to a matter. `None` leaves a field as it is. `Debug` shows no field. */
+export type MatterPatch_Deserialize = {
+	/**  Only the current client is accepted. */
+	client_id?: string | null,
+	title?: string | null,
+	/**  `Some("")` clears it. */
+	practice_area_id?: string | null,
+	status_id?: string | null,
+	/**  `YYYY-MM-DD`. */
+	opened_date?: string | null,
+	reference?: string | null,
+	/**  An empty document clears it. */
+	summary?: RichTextDocument | null,
+};
+
+/**  A change to a matter. `None` leaves a field as it is. `Debug` shows no field. */
+export type MatterPatch_Serialize = {
+	/**  Only the current client is accepted. */
+	client_id: string | null,
+	title: string | null,
+	/**  `Some("")` clears it. */
+	practice_area_id: string | null,
+	status_id: string | null,
+	/**  `YYYY-MM-DD`. */
+	opened_date: string | null,
+	reference: string | null,
+	/**  An empty document clears it. */
+	summary: RichTextDocument | null,
+};
+
+/**  One line of a matter list. `Debug` shows the id only. */
+export type MatterRow = MatterRow_Serialize | MatterRow_Deserialize;
+
+/**  One line of a matter list. `Debug` shows the id only. */
+export type MatterRow_Deserialize = {
+	id: string,
+	reference: string,
+	title: string,
+	client: MatterListClient,
+	status: RefTag_Deserialize,
+	practice_area?: AreaTag_Deserialize | null,
+	opened_date: string,
+	closed_at?: string | null,
+	archived_at?: string | null,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**  One line of a matter list. `Debug` shows the id only. */
+export type MatterRow_Serialize = {
+	id: string,
+	reference: string,
+	title: string,
+	client: MatterListClient,
+	status: RefTag_Serialize,
+	practice_area: AreaTag_Serialize | null,
+	opened_date: string,
+	closed_at: string | null,
+	archived_at: string | null,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**  What a matter list is sorted by. */
+export type MatterSort = 
+/**  As text: `2026-10000` comes before `2026-9999`. */
+"reference" | 
+/**  Without case or accents. */
+"title" | 
+/**  The date the matter was opened. */
+"opened_date" | 
+/**  Persons by last name and companies by name, without case or accents. */
+"client" | 
+/**  The position of the status in its list. */
+"status";
+
+/**  A matter. `Debug` shows the id only. */
+export type Matter_Deserialize = {
+	id: string,
+	reference: string,
+	title: string,
+	client: MatterClient_Deserialize,
+	status: RefTag_Deserialize,
+	practice_area?: AreaTag_Deserialize | null,
+	opened_date: string,
+	/**  Set exactly when the semantic of the status is `closed`. */
+	closed_at?: string | null,
+	/**  `None` when empty. */
+	summary?: RichTextDocument | null,
+	/**  Read only until #114. */
+	mcp_excluded: boolean,
+	archived_at?: string | null,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**  A matter. `Debug` shows the id only. */
+export type Matter_Serialize = {
+	id: string,
+	reference: string,
+	title: string,
+	client: MatterClient_Serialize,
+	status: RefTag_Serialize,
+	practice_area: AreaTag_Serialize | null,
+	opened_date: string,
+	/**  Set exactly when the semantic of the status is `closed`. */
+	closed_at: string | null,
+	/**  `None` when empty. */
+	summary: RichTextDocument | null,
+	/**  Read only until #114. */
+	mcp_excluded: boolean,
+	archived_at: string | null,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
 };
 
 /**  The entity a mention points at. */

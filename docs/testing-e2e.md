@@ -80,7 +80,7 @@ a spec restores a backup from the wizard's list.
 
 ## Test counter
 
-No command can allocate a real number before matters (#70). To prove that a restore never takes one back, the `e2e`
+The restore spec proves that a restore never takes a number back without creating a record that takes one: the `e2e`
 build registers one more restore hook, whose counter is the `settings` row `e2e.counter` and whose mark is
 `e2e:counter` in `high-water-mark.json`. The restore engine and the mark file are the production ones. A release binary
 that holds `e2e.counter` or `HARVEY_E2E_` fails `scripts/release/40-verify.sh` (check 6).

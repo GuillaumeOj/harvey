@@ -242,9 +242,9 @@ impl MatterService {
     }
 }
 
-/// Writes the new matter of `client_id` that `patch` and its parsed `summary` describe in the caller's transaction, with its `change_log` row: open unless a closed status
-/// is given, opened today unless a date is, and with the next reference unless one is. A reference given by hand never
-/// moves the counter.
+/// Writes the new matter of `client_id` that `patch` and its parsed `summary` describe in the caller's transaction,
+/// with its `change_log` row: open unless a closed status is given, opened today unless a date is, and with the next
+/// reference unless one is. A reference given by hand never moves the counter.
 ///
 /// # Errors
 ///

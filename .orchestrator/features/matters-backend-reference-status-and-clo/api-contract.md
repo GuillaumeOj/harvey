@@ -130,6 +130,11 @@ Texts are trimmed. The merged record (stored + patch) is checked in this order; 
 - `matter_reference_preview` puts the last two rows in `errors`, with `reference: null`. With `client_id: null` or
   `practice_area_id: null` it says what is missing for the same reason: the form decides whether to show it before the user has
   chosen. The reference of the created matter is the one `matter_create` returns, which may differ from the preview.
+- The preview checks less than a creation: an archived client or a deactivated practice area still gets a reference
+  (`matter_create` then answers `matter.client_archived` or `ref.inactive`). A value of another list is
+  `{ field: "practice_area_id", key: "ref.wrong_list" }`.
+- Archiving an archived matter and restoring a live one return it as it is: no write, no event.
+- The `archived` flag of a mentioned matter is the matter's own, not its client's.
 
 ## Conflicts
 
