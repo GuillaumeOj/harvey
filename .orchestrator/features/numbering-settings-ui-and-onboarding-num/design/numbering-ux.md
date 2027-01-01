@@ -12,7 +12,7 @@ UI copy is French with vouvoiement. In `fr.json`, put U+00A0 before `:` `?` `;` 
 | Point | Choice | Reason |
 |---|---|---|
 | Preset names | « Année et numéro », « Format court », « Domaine et année », « Personnalisé » | They name what the reference shows. |
-| Four cards | 2 × 2 at every normal width, 1 column when the group is under 24 rem | Four across gives 98 px per card at the 640 px minimum. |
+| Four cards | 2 × 2 at every normal width, 1 column when card A is under 22 rem | Four across gives 92 px per card at the 640 px minimum. |
 | Reset and scope | A sentence for a preset, controls only with « Personnalisé » | A preset has nothing to decide. |
 | Cards in Réglages | Arrows move the focus, `Espace` or `↩` selects | A selection overwrites pattern, reset and scope, so browsing must not select. |
 | Chip label | Meaning and token (« Année `{YYYY}` ») | The meaning explains, the token links the chip to the field. |
@@ -28,8 +28,9 @@ typed pattern that was not saved is gone. Manual selection (above) prevents the 
 
 ## 1. Section layout
 
-`h1` « Numérotation » (window header). Column per #42: 536 px at 760, **392 px at 640**. The section becomes
-`interactive` (the panel is no tab stop).
+`h1` « Numérotation » (window header). Column: 488 px at 760, **368 px at 640** (window − the 224 px sidebar of
+`--reglages-barre-laterale-largeur` − 2 × 24 px; the 200 px sidebar figures of `settings-ux.md` are out of date). The
+section becomes `interactive` (the panel is no tab stop).
 
 ```
 [maintenance banner]
@@ -194,7 +195,7 @@ status text left, buttons right; the row wraps with « Enregistrer » last.
 |---|---|---|---|
 | No change | none | hidden | disabled |
 | Changed, valid, preview current | Modifications non enregistrées. | shown | enabled |
-| Changed, preview pending | Modifications non enregistrées. | shown | disabled |
+| Changed, preview pending or failed | Modifications non enregistrées. | shown | disabled |
 | Changed, invalid | Corrigez les erreurs pour enregistrer. | shown | disabled |
 | In progress (label after 400 ms) | none | disabled | « Enregistrement… » |
 | Saved | `check` « Enregistré » for 2 s | hidden | disabled |
@@ -223,7 +224,7 @@ status text left, buttons right; the row wraps with « Enregistrer » last.
 | Not a whole number | « Saisissez un nombre entier. » |
 | Below current / below 1 / too large | The message of §4.1 under the field (`{next}` = `next_value`); line hidden; disabled. |
 | Form has unsaved changes | Field and button disabled, « Enregistrez vos modifications avant de changer le prochain numéro. » |
-| Area without a code, or no active area | Disabled, « Ajoutez un code à ce domaine pour changer son numéro. » (without area: « Activez un domaine d’activité pour changer son numéro. ») |
+| Area without a code, or no active area | Disabled, « Ajoutez un code à ce domaine pour changer le prochain numéro. » (without area: « Activez un domaine d’activité pour changer le prochain numéro. ») |
 | Preview call failed | « Impossible de calculer l’aperçu. », disabled; typing or « Réessayer » retries. |
 | Counter changed elsewhere | An untouched field takes the new number; a typed one is kept and checked again. |
 
@@ -234,6 +235,8 @@ because it was never asked for.
 
 - Title « Passer au numéro {value} ? »
 - « Le prochain dossier aura la référence {reference}. » (reference in mono)
+- With `{CLIENT}` in the pattern, right under it: « Aperçu avec le code client d’exemple DUPONT. »
+  (`settings.numbering.preview.client_sample`): the real reference takes the client's own code.
 - Per area: « Domaine d’activité : {area}. Les autres domaines ne changent pas. »
 - Yearly: « La numérotation repartira à 1 l’année prochaine. » Monthly: « La numérotation repartira à 1 le mois prochain. »
 - « Le compteur ne pourra pas revenir en arrière. »
@@ -269,6 +272,8 @@ chooses its variant. `role="alertdialog"`, named by the title, described by the 
 - A new request while the dialog is open replaces the target (a close wins over a section); the dialog does not move.
 - A request while the « Prochain numéro » confirmation is open waits for its answer.
 - A request for « Numérotation » itself does nothing.
+- The stored section (`ui.settings_section`) follows the screen. A click does not write it before the answer. The main
+  window's request has already stored its section (#42), so « Annuler » and a failed save write « Numérotation » back.
 
 ## 7. Onboarding step « Numérotation des dossiers »
 
@@ -460,8 +465,8 @@ Réglages:
 | `settings.numbering.next.result` | Référence obtenue : {reference} |
 | `settings.numbering.next.not_integer` | Saisissez un nombre entier. |
 | `settings.numbering.next.unsaved` | Enregistrez vos modifications avant de changer le prochain numéro. |
-| `settings.numbering.next.no_code` | Ajoutez un code à ce domaine pour changer son numéro. |
-| `settings.numbering.next.no_area` | Activez un domaine d’activité pour changer son numéro. |
+| `settings.numbering.next.no_code` | Ajoutez un code à ce domaine pour changer le prochain numéro. |
+| `settings.numbering.next.no_area` | Activez un domaine d’activité pour changer le prochain numéro. |
 | `settings.numbering.next.applied` | Prochain numéro : {value}. Prochaine référence : {reference}. |
 | `settings.numbering.confirm.title` | Passer au numéro {value} ? |
 | `settings.numbering.confirm.reference` | Le prochain dossier aura la référence {reference}. |
