@@ -27,9 +27,13 @@ function MattersSkeleton() {
             ))}
           </div>
         </div>
-        <div aria-hidden="true" className="flex flex-col gap-3 p-4">
-          <div className={cn(BAR, "h-2 w-28")} />
-          <div className={cn(BAR, "h-4 w-[7.25rem]")} />
+        <div aria-hidden="true" className="flex flex-col gap-1 p-4">
+          <div className="flex h-4 items-center">
+            <div className={cn(BAR, "h-2 w-28")} />
+          </div>
+          <div className="flex h-[1.625rem] items-center">
+            <div className={cn(BAR, "h-4 w-[7.25rem]")} />
+          </div>
         </div>
       </div>
     </SettingGroup>
