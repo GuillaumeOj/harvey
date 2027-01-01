@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/components/ui-kit/ConfirmDialog";
 import { InlineError } from "@/components/ui-kit/InlineError";
 import { SavedFeedback } from "@/components/ui-kit/SavedFeedback";
 import { type MessageKey, t } from "@/i18n";
-import { CARD, ICON_14 } from "@/lib/controlClasses";
+import { CARD, DISABLED_FIELD, ICON_14 } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import { FieldErrors } from "./FieldErrors";
 import { SAMPLE_CLIENT_CODE } from "./model";
@@ -123,7 +123,7 @@ export function NextNumberCard({ next, disabled }: { next: NextNumberState; disa
               event.preventDefault();
               ask();
             }}
-            className="h-[2rem] w-[8.75rem] max-w-full font-mono disabled:border-input disabled:bg-card disabled:opacity-50 @max-[22rem]:w-full"
+            className={cn("h-[2rem] w-[8.75rem] max-w-full font-mono", DISABLED_FIELD, "@max-[22rem]:w-full")}
           />
           <Button
             ref={applyButton}

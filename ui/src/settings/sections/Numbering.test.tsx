@@ -610,6 +610,13 @@ describe("Numérotation: « Prochain numéro »", () => {
     };
   });
 
+  /** With fake timers: lets a typed number settle, then be announced. */
+  const leaveAlone = async () => {
+    // The preview and its answer, then the announcement.
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    await act(() => vi.advanceTimersByTimeAsync(1200));
+  };
+
   it("shows the current number and its reference, with nothing to apply", async () => {
     const { container, user } = await open();
     expect(number()).toHaveValue("42");
@@ -702,11 +709,6 @@ describe("Numérotation: « Prochain numéro »", () => {
   it("announces a number left alone for a second, and the same error once", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { announced } = await open();
-    const leaveAlone = async () => {
-      // The preview and its answer, then the announcement.
-      await act(() => vi.advanceTimersByTimeAsync(600));
-      await act(() => vi.advanceTimersByTimeAsync(1200));
-    };
     for (const value of ["12", "13", "43"]) {
       enter(value);
       await leaveAlone();
@@ -720,7 +722,6 @@ describe("Numérotation: « Prochain numéro »", () => {
   it("says the same error again once it had gone", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { announced } = await open();
-    const leaveAlone = () => act(() => vi.advanceTimersByTimeAsync(1800));
     for (const value of ["abc", "", "abc"]) {
       enter(value);
       await leaveAlone();

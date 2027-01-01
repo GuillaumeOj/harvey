@@ -112,15 +112,13 @@ export function useNextNumber(form: NumberingFormState) {
   const showsError = result?.kind === "errors" || result?.kind === "failed";
   useEffect(() => {
     if (!showsError) toldError.current = null;
-  }, [showsError]);
-  useEffect(() => {
     if (message === null || (isError && toldError.current === message)) return;
     const timer = setTimeout(() => {
       toldError.current = isError ? message : null;
       announce(message);
     }, ANNOUNCE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [message, isError, announce]);
+  }, [message, isError, showsError, announce]);
 
   const perArea = form.scheme.scope === "practice_area";
   const area = perArea ? (form.area?.label ?? null) : null;

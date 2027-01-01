@@ -6,7 +6,7 @@ import { useAnnounce } from "@/components/ui-kit/announce";
 import { counterText } from "@/components/ui-kit/form/TextField";
 import { useRovingFocus } from "@/components/ui-kit/rovingFocus";
 import { type MessageKey, t } from "@/i18n";
-import { FOCUS_RING, ICON_14 } from "@/lib/controlClasses";
+import { DISABLED_FIELD, FOCUS_RING, ICON_14 } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import { FieldErrors } from "./FieldErrors";
 import { has, patternLength } from "./model";
@@ -131,7 +131,7 @@ export function PatternEditor({
             event.preventDefault();
             onEnter();
           }}
-          className="h-[2.25rem] font-mono disabled:border-input disabled:bg-card disabled:opacity-50"
+          className={cn("h-[2.25rem] font-mono", DISABLED_FIELD)}
         />
         {spoken && (
           <p id={`${id}-spoken`} className="sr-only">
