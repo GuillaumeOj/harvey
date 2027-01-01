@@ -64,7 +64,8 @@ Specs run one at a time (`maxInstances: 1`). After the suite the runner prints a
 
 ## Backup folder and native panels
 
-No native panel opens in the `e2e` build: a spec could not close it. The folder and save panels answer from
+No native file panel opens in the `e2e` build: a spec could not close it. The print panel (« Imprimer… » of the
+recovery key) is still native, so a spec never clicks it. The folder and save panels answer from
 `HARVEY_E2E_PICK_PATH`, which the harness sets to the spec's backup folder (`currentApp().backupDir`):
 
 | Panel | Answer in the `e2e` build |
@@ -114,6 +115,8 @@ Key.ArrowDown)`.
   `@wdio/globals`.
 - Each file gets its own app process and its own empty folders (`currentApp()` gives their paths): never rely on another
   spec having run, or on test order across files. Inside a file, tests share one app; put shared setup in `before`.
+- Module state is not shared between `wdio.conf.ts` and the specs (two loaders, two copies of a module): what both
+  read is kept on `globalThis`, as the running app is in `support/app.ts`.
 - Prepare fixtures through the app's IPC or `fake-platform`, not by clicking through the UI, when you can.
 - A second window (settings, tray popover) is a second handle named after its Tauri label:
   `await browser.switchToWindow("settings")`. Windows are opened by the app: the driver cannot create one.

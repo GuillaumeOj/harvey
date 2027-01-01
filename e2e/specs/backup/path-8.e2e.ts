@@ -63,7 +63,10 @@ async function restore(fileName: string): Promise<void> {
   await restartedAfterRestore();
 }
 
-describe("path 8: backup and restore", () => {
+describe("path 8: backup and restore", function () {
+  // Each test starts where the one before ended: after a failure the others only wait and fail.
+  this.bail(true);
+
   let backup: string;
   /** The data of `backup`, and the same without the counter. */
   let saved: Fingerprint;
