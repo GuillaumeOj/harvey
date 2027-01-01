@@ -77,9 +77,11 @@ FACTURES                                              h2
 | `area_year` | Domaine et année | Une suite par domaine d’activité, qui repart à 1 chaque année. | `FAM-2027-001` |
 | custom | Personnalisé | Composez votre propre modèle. | `pencil` icon, no example |
 
+- Grid 2 × 2; one column when card A is under 22 rem. One radio-card component serves these cards and the onboarding
+  rows (§7), with layout and activation as props.
 - Card: name (`corps-fort`), line (`legende`, secondary), example (mono) at the bottom. Equal height per row.
-- Selected: 2 px `--primaire` border **and** a `circle-check` 16 px at the top right. Unselected: 1 px border, empty circle.
-  Hover: `--surface-survol`. Focus: full `--ring`, outside the border.
+- Selected: 2 px `--primaire` border **and** a `circle-check` 16 px at the top right. Unselected: 1 px border, empty
+  circle. Hover: `--surface-survol`. Focus: full `--ring`, outside the border.
 - One tab stop (the selected card). `←` `→` `↑` `↓` move the focus in reading order and stop at the ends; `Espace` or
   `↩` selects. This is not the Radix radio group default (which selects on arrow).
 - The card shown at load is the preset whose pattern, reset and scope all match the stored scheme, else « Personnalisé »
@@ -93,22 +95,23 @@ FACTURES                                              h2
 In order: field, chips, width stepper, reset, scope. It appears under the cards; selecting the card does not move focus.
 
 - **Field** « Modèle »: one line, mono, full width, no autocorrect, no autocapitalisation, no spellcheck. No `maxlength`
-  (an insertion must not be cut silently). From 80 characters a counter « 87 / 100 » (`form.counter`) shows under it.
-  Long patterns scroll inside the field. `↩` saves when « Enregistrer » is enabled, else does nothing.
+  (an insertion must not be cut silently). The counter « 87 / 100 » shows under it as `counterText(length, 100)` does
+  (from 80 characters). Long patterns scroll inside the field. `↩` saves when « Enregistrer » is enabled, else does
+  nothing.
 - **Chips**, label « Ajouter au modèle », a `role="toolbar"` (one tab stop, `←` `→`, `Home`, `End`), wrapping:
 
-| Chip (visible) | Inserts | VoiceOver name |
-|---|---|---|
-| Année `{YYYY}` | `{YYYY}` | Insérer l’année sur quatre chiffres |
-| Année courte `{YY}` | `{YY}` | Insérer l’année sur deux chiffres |
-| Mois `{MM}` | `{MM}` | Insérer le mois |
-| Numéro `{SEQ:4}` | `{SEQ:n}`, n = the stepper value, 4 without one | Insérer le numéro |
-| Domaine `{AREA}` | `{AREA}` | Insérer le code du domaine d’activité |
-| Client `{CLIENT}` | `{CLIENT}` | Insérer le code client |
+| Chip (visible) | Inserts |
+|---|---|
+| Année `{YYYY}` | `{YYYY}` |
+| Année courte `{YY}` | `{YY}` |
+| Mois `{MM}` | `{MM}` |
+| Numéro `{SEQ:4}` | `{SEQ:n}`, n = the stepper value, 4 without one |
+| Domaine `{AREA}` | `{AREA}` |
+| Client `{CLIENT}` | `{CLIENT}` |
 
-  The token is `aria-hidden`. A chip inserts at the caret or replaces the selection, then focus returns to the field with
-  the caret after the token (D4). Without an earlier caret it appends. Chips are never disabled by the pattern: a second
-  number shows its error.
+  The token is `aria-hidden`, so the VoiceOver name is the visible word, under the toolbar name « Ajouter au modèle ». A
+  chip inserts at the caret or replaces the selection, then focus returns to the field with the caret after the token
+  (D4). Without an earlier caret it appends. Chips are never disabled by the pattern: a second number shows its error.
 - **Width** « Chiffres du numéro »: − value +, range 1 to 8, rewrites `{SEQ:n}` in the field. One `role="spinbutton"`
   (`↑` `↓`, `Home`, `End`); the two buttons are mouse targets out of the tab order and hidden from VoiceOver. Enabled only
   when the pattern holds exactly one number; otherwise it shows « – » and the help « Le modèle doit contenir un seul
@@ -118,8 +121,9 @@ In order: field, chips, width stepper, reset, scope. It appears under the cards;
 
 ### 2.3 Reset and scope
 
-Two radio groups, vertical, « Réinitialisation » (« Jamais », « Chaque année », « Chaque mois ») and « Portée »
-(« Globale », « Par domaine d’activité »). Standard radio behaviour.
+Two radio groups (`RadioOptions`, whose `help` line carries the reason; it gains a per-option `disabled`), vertical, «
+Réinitialisation » (« Jamais », « Chaque année », « Chaque mois ») and « Portée » (« Globale », « Par domaine d’activité
+»). Standard radio behaviour.
 
 An unavailable option is disabled, with its reason on a second line (D7):
 
@@ -136,16 +140,17 @@ error shows under the group. The form never changes a choice.
 
 - Heading « Prochaine référence » (`legende`), the reference below in mono, about 20 px, selectable, breaks anywhere when
   long.
-- **Area picker** « Domaine d’activité »: select of the active areas, shown when the pattern has `{AREA}` or the scope is
-  per area (D10). Starts on `practice_area_id`. An area without a code reads « Droit de la famille (sans code) ».
-  It sits right of the reference block; under it when the card is under 25.5 rem.
+- **Area picker** « Domaine d’activité »: select of the active areas (`useRefList("practice_area")`, inactive filtered
+  out), shown when the pattern has `{AREA}` or the scope is per area (D10). Starts on `practice_area_id`. An area
+  without a code reads « Droit de la famille (sans code) ». It sits right of the reference block; under it when the card
+  is under 25.5 rem.
 - `{CLIENT}`: the preview sends `DUPONT` and says « Aperçu avec le code client d’exemple DUPONT. »
 
 | State | Shows |
 |---|---|
 | First load | Skeleton bar in place of the reference, `aria-busy`. |
 | Updating (200 ms debounce, D9) | The previous reference stays, unchanged and undimmed, until the answer. No spinner, no flicker. |
-| Scheme errors | « – » and « Corrigez le modèle pour voir la prochaine référence. » (« Corrigez le format… » when the errors are only on reset or scope). |
+| Scheme errors | « – » and « Corrigez le format pour voir la prochaine référence. » |
 | Area without a code | « – », attention block (`triangle-alert`): « Le domaine « {area} » n’a pas de code. Ses dossiers ne pourront pas être numérotés. » Button « Ouvrir Listes de choix ». « Enregistrer » stays enabled (D8). |
 | No active area | Same block: « Aucun domaine d’activité n’est actif. » Same button. No picker. |
 | Preview call failed | « – », `circle-alert`, « Impossible de calculer l’aperçu. » and « Réessayer ». « Enregistrer » is disabled (no checked preview). |
@@ -154,7 +159,9 @@ error shows under the group. The form never changes a choice.
 « Ouvrir Listes de choix » selects that section with the list « Domaines d’activité » chosen, through the guard of §6 when
 the form has changes. Focus goes to the « Listes de choix » tab, as for any section change.
 
-A failed first read of the section (`numbering_get`) shows the #42 section error block with « Réessayer ».
+A failed first read of the section (`numbering_get`) shows the #42 section error block with « Réessayer »
+(`SectionBoundary`). The groups are `SettingGroup`, the two warning blocks `Notice` (tone attention, no live role: the
+announcer speaks).
 
 ## 4. Errors and save
 
@@ -163,7 +170,8 @@ A failed first read of the section (`numbering_get`) shows the #42 section error
 Each error sits under its field: `pattern` under the field (after the counter), `reset` and `scope` under their group.
 Several under one field stack, one line each with `circle-alert` 14 px, in the server's order. The field gets
 `aria-invalid` and a destructive border; `aria-describedby` lists all its messages. Errors follow the preview, so they
-change while typing; they are **not** `role="alert"`, the announcer speaks once after a pause (§9).
+change while typing; each is an `InlineError` with `alert={false}` (**not** `role="alert"`), the announcer speaks once
+after a pause (§9).
 
 | Key (`validation.` + server key) | French |
 |---|---|
@@ -183,8 +191,10 @@ change while typing; they are **not** `role="alert"`, the announcer speaks once 
 | `validation.numbering.next_too_large` | Le numéro ne peut pas dépasser 99999999. |
 | `validation.numbering.next_below_current` | Le numéro ne peut pas être inférieur au numéro actuel, {next}. |
 
-`validation.ref.wrong_list` exists and is reused. The `numbering.invoice.*` keys are for #94. `area_code_missing` and
-`client_short_code_missing` normally show as the blocks of §3, not as these field messages.
+Messages come from `keyMessage("validation", key)`, which gains a `params` argument passed to `t`, so that `{next}` is
+filled on every path (field and dialog). `validation.ref.wrong_list` exists and is reused. The `numbering.invoice.*`
+keys are for #94. `area_code_missing` and `client_short_code_missing` normally show as the blocks of §3, not as these
+field messages.
 
 ### 4.2 Footer of card A
 
@@ -199,10 +209,13 @@ status text left, buttons right; the row wraps with « Enregistrer » last.
 | Changed, invalid | Corrigez les erreurs pour enregistrer. | shown | disabled |
 | In progress (label after 400 ms) | none | disabled | « Enregistrement… » |
 | Saved | `check` « Enregistré » for 2 s | hidden | disabled |
-| Failed | `circle-alert` + `error.storage` / `error.internal` / `error.maintenance`, `role="alert"` | shown | enabled |
+| Failed | `circle-alert` + `formatAppError(err)`, `role="alert"` | shown | enabled |
 
 - Disabled here means `aria-disabled` (the button keeps focus), with the status text in `aria-describedby`.
-- « Annuler les modifications » restores the stored scheme and its card, with no question; focus goes to the selected card.
+- « Annuler les modifications » restores the stored scheme and its card, with no question; focus goes to the selected
+  card.
+- « Enregistré » and the 400 ms label use `useSavedFeedback` and `SAVING_VISIBLE_AFTER_MS`.
+- `numbering_update` returns the new state: it goes in the cache and the checked preview stays, with no second read.
 - `⌘S` anywhere in the section = « Enregistrer » when enabled.
 - A save refused by the server shows the field errors through a new preview; focus stays on the button.
 - Typed values are compared trimmed with the stored pattern, reset and scope. Back to the stored values means no change.
@@ -214,14 +227,15 @@ status text left, buttons right; the row wraps with « Enregistrer » last.
 - Per area (saved scope): second help line « Compteur du domaine « {area} », choisi dans l’aperçu ci-dessus. »
 - Field (numeric keyboard, mono, 9 characters at most, about 140 px), filled with the current number, and « Appliquer »
   (secondary). Digits as typed, no thousands separator. Under them « Référence obtenue : 2027-0043 ».
-- It always acts on the **saved** scheme (D12).
+- It always acts on the **saved** scheme (D12). It reads the preview of card A (`start_at: null`) for the current number
+  and the resulting reference; a call with `start_at` is made only for a typed number that differs.
 
 | State | Behaviour |
 |---|---|
 | Current value | « Appliquer » disabled (D14). « Référence obtenue » shows the next reference. |
 | Typing | Preview with `start_at` after 200 ms; the previous line stays until the answer; « Appliquer » disabled meanwhile. |
-| Empty | No error, line hidden, « Appliquer » disabled. Leaving the field empty restores the current number. |
-| Not a whole number | « Saisissez un nombre entier. » |
+| Empty | No call. No error, line hidden, « Appliquer » disabled. Leaving the field empty restores the current number. |
+| Not a whole number | No call. « Saisissez un nombre entier. » |
 | Below current / below 1 / too large | The message of §4.1 under the field (`{next}` = `next_value`); line hidden; disabled. |
 | Form has unsaved changes | Field and button disabled, « Enregistrez vos modifications avant de changer le prochain numéro. » |
 | Area without a code, or no active area | Disabled, « Ajoutez un code à ce domaine pour changer le prochain numéro. » (without area: « Activez un domaine d’activité pour changer le prochain numéro. ») |
@@ -238,14 +252,15 @@ because it was never asked for.
 - With `{CLIENT}` in the pattern, right under it: « Aperçu avec le code client d’exemple DUPONT. »
   (`settings.numbering.preview.client_sample`): the real reference takes the client's own code.
 - Per area: « Domaine d’activité : {area}. Les autres domaines ne changent pas. »
-- Yearly: « La numérotation repartira à 1 l’année prochaine. » Monthly: « La numérotation repartira à 1 le mois prochain. »
+- Yearly: « La numérotation repartira à 1 l’année prochaine. » Monthly: « La numérotation repartira à 1 le mois
+  prochain. »
 - « Le compteur ne pourra pas revenir en arrière. »
 - Buttons « Annuler », « Appliquer ».
 
 After success: dialog closes, « Enregistré » shows 2 s beside the button, focus goes to the field, announced (§9). The
-footer preview updates. On `next_below_current` (the counter moved meanwhile): the dialog closes, data refetches, the field
-error shows. Other failures stay in the dialog, which offers « Appliquer » again. « Annuler » returns focus to
-« Appliquer ».
+`entity_changed` of `numbering_counter` is the one trigger that refreshes the state and the preview. On
+`next_below_current` (the counter moved meanwhile): the dialog closes, data refetches, the field error shows. Other
+failures stay in the dialog, which offers « Appliquer » again. « Annuler » returns focus to « Appliquer ».
 
 ## 6. Leaving with unsaved changes
 
@@ -259,8 +274,8 @@ does not change until the answer.
 | Text | La numérotation des dossiers a des modifications non enregistrées. | La numérotation des dossiers ne peut pas être enregistrée pour le moment. Si vous quittez, vos modifications seront perdues. |
 | Buttons | « Enregistrer » (primary), « Annuler », « Abandonner » (stacked, kit `alternative`) | « Annuler », « Abandonner » (side by side, neutral) |
 
-Initial focus « Annuler ». `Échap` and the scrim = « Annuler ». A preview still pending is awaited before the dialog
-chooses its variant. `role="alertdialog"`, named by the title, described by the text.
+Initial focus « Annuler ». `Échap` and the scrim = « Annuler ». A pending debounce is flushed, and its answer awaited,
+before the dialog chooses its variant. `role="alertdialog"`, named by the title, described by the text.
 
 | Answer | Then | Focus |
 |---|---|---|
@@ -269,11 +284,14 @@ chooses its variant. `role="alertdialog"`, named by the title, described by the 
 | Abandonner | Drop changes, go (or close) | The target section's tab |
 | Annuler | Stay, nothing changes | Where it was: the field or control; from the list, the « Numérotation » tab |
 
-- A new request while the dialog is open replaces the target (a close wins over a section); the dialog does not move.
-- A request while the « Prochain numéro » confirmation is open waits for its answer.
-- A request for « Numérotation » itself does nothing.
-- The stored section (`ui.settings_section`) follows the screen. A click does not write it before the answer. The main
-  window's request has already stored its section (#42), so « Annuler » and a failed save write « Numérotation » back.
+- One path in `SettingsApp`: every trigger calls the same section request (target section, or close, plus an optional
+  list for « Ouvrir Listes de choix »), and the section registers its guard with it. It extends the existing `asked`
+  queue, so a new request replaces the target (a close wins), a request waits behind the « Prochain numéro »
+  confirmation, and a request for « Numérotation » does nothing.
+- The list is selected only when the navigation goes through.
+- Once a request is answered, the stored section (`ui.settings_section`) is the one on screen. A click does not write it
+  before; the main window's request has already written it (#42), so « Annuler » and a failed save write « Numérotation »
+  back.
 
 ## 7. Onboarding step « Numérotation des dossiers »
 
@@ -291,8 +309,8 @@ Container of #46, between « Sauvegarde » and « Terminé » (« Étape 4 sur 5
 
 - The preset in force is selected (D19). Standard radio behaviour (arrows select; nothing typed can be lost). One tab
   stop; with nothing selected it is the first row.
-- « Continuer » sends the selection; « Passer cette étape » changes nothing; no custom pattern here. `↩` does not
-  continue; `⌘↩` does.
+- « Continuer » sends the selection; « Passer cette étape » changes nothing; no custom pattern here. The step omits
+  `enterSubmits`, so the container already gives `⌘↩` and leaves `↩` alone.
 - A selection other than the initial one marks the step dirty (the container's « Les informations saisies ne seront pas
   enregistrées. » hint).
 - `current` changing elsewhere moves the selection only if the user has not picked.
@@ -301,9 +319,9 @@ Container of #46, between « Sauvegarde » and « Terminé » (« Étape 4 sur 5
 « Continuer le conserve. » No row is selected. After a pick the sentence becomes « Continuer remplacera ce format. » and a
 link button « Conserver mon format actuel » appears; it clears the selection and focuses the first row.
 
-**Failed save**: the container's message slot, « Cette étape n’a pas pu être enregistrée. » + `error.storage` /
-`error.internal` / `error.maintenance` / `error.not_found`. Selection kept, focus on « Continuer ». The container has no
-maintenance look of its own: this is its maintenance state.
+**Failed save**: the container's existing slot (`errorSlot`): « Cette étape n’a pas pu être enregistrée. » and its
+sentence. Selection kept, focus on « Continuer ». The container has no maintenance look of its own: this is its
+maintenance state.
 
 **End step** (existing #46 screens): skipped, « Presque terminé », row « Numérotation des dossiers », « Réglages ›
 Numérotation », « Ouvrir ». Done, « Tout est en place », no row. A skipped step already in use is not listed (D23).
@@ -353,7 +371,7 @@ items are skipped. `Échap` does nothing outside a select or dialog. Opening the
 | Same, invalid | each error message once, joined; not repeated while unchanged |
 | Area warning appears | the warning sentence |
 | « Référence obtenue » stable for 1 s | Référence obtenue : {reference} |
-| Saved | Numérotation des dossiers : enregistré |
+| Saved | Numérotation des dossiers : enregistré (`savedAnnouncement`) |
 | Number applied | Prochain numéro : {value}. Prochaine référence : {reference}. |
 | Changes cancelled | Modifications annulées. |
 
@@ -418,12 +436,6 @@ Réglages:
 | `settings.numbering.chip.seq` | Numéro |
 | `settings.numbering.chip.area` | Domaine |
 | `settings.numbering.chip.client` | Client |
-| `settings.numbering.chip.year.a11y` | Insérer l’année sur quatre chiffres |
-| `settings.numbering.chip.short_year.a11y` | Insérer l’année sur deux chiffres |
-| `settings.numbering.chip.month.a11y` | Insérer le mois |
-| `settings.numbering.chip.seq.a11y` | Insérer le numéro |
-| `settings.numbering.chip.area.a11y` | Insérer le code du domaine d’activité |
-| `settings.numbering.chip.client.a11y` | Insérer le code client |
 | `settings.numbering.chip.added` | {element} ajouté au modèle. |
 | `settings.numbering.width` | Chiffres du numéro |
 | `settings.numbering.width.unavailable` | Le modèle doit contenir un seul numéro. |
@@ -443,7 +455,6 @@ Réglages:
 | `settings.numbering.preview.area` | Domaine d’activité |
 | `settings.numbering.preview.area_no_code_option` | {area} (sans code) |
 | `settings.numbering.preview.client_sample` | Aperçu avec le code client d’exemple {code}. |
-| `settings.numbering.preview.fix_pattern` | Corrigez le modèle pour voir la prochaine référence. |
 | `settings.numbering.preview.fix_format` | Corrigez le format pour voir la prochaine référence. |
 | `settings.numbering.preview.area_no_code` | Le domaine « {area} » n’a pas de code. Ses dossiers ne pourront pas être numérotés. |
 | `settings.numbering.preview.no_area` | Aucun domaine d’activité n’est actif. |
@@ -457,7 +468,6 @@ Réglages:
 | `settings.numbering.cancelled` | Modifications annulées. |
 | `settings.numbering.save` | Enregistrer |
 | `settings.numbering.saving` | Enregistrement… |
-| `settings.numbering.saved_label` | Numérotation des dossiers |
 | `settings.numbering.next.title` | Prochain numéro |
 | `settings.numbering.next.help` | Pour reprendre une numérotation en cours. Le compteur peut avancer, jamais revenir en arrière. |
 | `settings.numbering.next.area` | Compteur du domaine « {area} », choisi dans l’aperçu ci-dessus. |
@@ -496,8 +506,8 @@ Onboarding:
 
 ## 11. Frames for `ui`
 
-Settings frames on page `Settings · Numbering`, step frames on `Onboarding`. Each light and dark; 760 × 540 unless said
-(full scrolled height where the content is longer).
+A state already shown in a full frame is not redrawn in a strip. Settings frames on page `Settings · Numbering`, step
+frames on `Onboarding`. Each light and dark; 760 × 540 unless said (full scrolled height where the content is longer).
 
 1. Preset « Année et numéro », at rest (whole section, « Factures » included).
 2. Same at 640 × 460.
