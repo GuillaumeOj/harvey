@@ -30,6 +30,10 @@ pub const RICH_TEXT_COLUMNS: &[RichTextColumn] = &[
         table: "matter",
         stem: "summary",
     },
+    RichTextColumn {
+        table: "matter_party",
+        stem: "notes",
+    },
 ];
 
 /// The mention half of a hard delete: every document that mentions `target` gets the deleted label

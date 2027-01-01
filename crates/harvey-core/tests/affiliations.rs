@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::contacts::{Fixture, Log, STALE, invalid};
+use common::contacts::{Fixture, Log, STALE, invalid, not_found};
 use common::{T0, ref_value};
 use harvey_core::contacts::{
     Affiliation, AffiliationCreate, AffiliationPatch, ArchivedFilter, Company, CompanyListFilter,
@@ -114,10 +114,6 @@ fn input((person, company, role): (Id, Id, Id), mut fields: Value) -> Affiliatio
     fields["company_id"] = json!(company);
     fields["role_id"] = json!(role);
     serde_json::from_value(fields).unwrap()
-}
-
-const fn not_found(entity: &'static str) -> CoreError {
-    CoreError::NotFound { entity }
 }
 
 fn later(instant: UtcInstant, ms: i64) -> UtcInstant {

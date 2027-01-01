@@ -492,7 +492,7 @@ Consequences: bookmarks are regular (app-scoped) bookmarks resolved by the app o
 | `person_company` | id, person_id, company_id, role_id, start_date, end_date, is_primary_contact |
 | `client` | id, person_id?, company_id? (exactly one; UNIQUE partial indexes on each), stage (prospect\|client), prospect_status_id, client_status_id, source_id, first_contact_date, converted_at, short_code, expected_area_id, lost_reason, is_professional, billing_name, billing_address_line1, billing_address_line2, billing_postal_code, billing_city, billing_country, billing_siren, billing_vat_number, mcp_excluded, archived_at |
 | `matter` | id, reference (UNIQUE), client_id, title, search_title, practice_area_id, status_id, opened_date, closed_at, summary_json/_text, mcp_excluded, archived_at |
-| `matter_party` | id, matter_id, person_id?, company_id?, free_name? (exactly one), role_id, court, chamber, case_number, notes_json/_text |
+| `matter_party` | id, matter_id, person_id?, company_id?, free_name? (exactly one), role_id, court, chamber, case_number, other_references, notes_json/_text, position |
 | `note` | id, client_id?, matter_id? (at least one; consistency trigger), type_id, occurred_at, duration_s, title, body_json/_text |
 | `file_link` | id, client_id?, matter_id?, fee_agreement_id?, invoice_id? (exactly one), path, bookmark (BLOB), display_name, kind (file\|folder), size, mime, state (ok\|missing\|volume_unavailable), last_checked_at |
 | `fee_agreement` | id, matter_id, version, status (draft\|signed\|amendment), is_current, kind (hourly\|flat\|subscription\|mixed), flat_amount_cents, subscription_cents, success_terms_json/_text, success_pct_bp, scope_json/_text, signed_date |
@@ -647,7 +647,7 @@ All commands typed with `specta`; bindings generated into `ui/src/bindings.ts`; 
 | Reference | `ref_list(list)`, `ref_create/update/reorder/deactivate/delete` |
 | Mentions | `mention_resolve(targets)` (#51): the current label of each `@` mention (`present`, `deleted`, `unknown`), at most 1 000 targets, read-only, main window only |
 | Numbering | `numbering_get(target)`, `numbering_update`, `numbering_preview`, `numbering_set_next` |
-| Matters | `matter_list/get/create/update/archive/restore`, `matter_reference_preview(client_id?, practice_area_id?)` (#70): the next reference or what it lacks, read-only; `matter_party_add/update/remove`, `matter_pin/unpin` |
+| Matters | `matter_list/get/create/update/archive/restore`, `matter_reference_preview(client_id?, practice_area_id?)` (#70): the next reference or what it lacks, read-only; `matter_party_list/add/update/remove` (#71), `matter_pin/unpin` |
 | Notes | `note_list(filter)`, `note_create/update/delete` |
 | Files | `file_pick(owner)` (native picker in Rust), `file_drop(token, owner)`, `file_link_open/reveal/quicklook/relink/remove`, `file_link_check` |
 | Time | `timer_get/start/pause/resume/stop`, `time_entry_list/create/update/delete` (unbilled only), `time_unbilled`, `time_unassigned` |

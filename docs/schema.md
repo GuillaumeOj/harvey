@@ -407,6 +407,28 @@ Indexes: `ux_matter_reference` (also what the number generator looks up), `ix_ma
 uses it). The two list columns follow the
 [referencing-column template](#referencing-column-template).
 
+### `matter_party`
+
+The parties of a matter (SPEC §7.2, FR-22, #71), from `0013_matter_party.sql` and `0014_matter_party_triggers.sql`. The
+SQL is in `harvey_db::repos::matter_party`. The `CHECK`s mirror the service rules and are a safety net. A party is
+deleted, never archived: there is no `archived_at`. Audit columns included.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key, UUIDv7. |
+| `matter_id` | `TEXT NOT NULL` | `matter`, `ON DELETE RESTRICT`. Never changes. |
+| `person_id`, `company_id` | `TEXT NULL` | `ON DELETE RESTRICT`. |
+| `free_name` | `TEXT NULL` | 1 to 200 characters. Exactly one of the three owner columns is set (`ck_matter_party_owner`), and it can change. |
+| `role_id` | `TEXT NOT NULL` | A value of `party_role`: foreign key `ON DELETE RESTRICT` and the two `ref.wrong_list` triggers. |
+| `court`, `chamber`, `case_number`, `other_references` | `TEXT NULL` | Lengths are the service's rule. `case_number` is free text (n° RG, n° de parquet, foreign numbers). |
+| `notes_json`, `notes_text` | `TEXT NULL` | Rich text. |
+| `position` | `INTEGER NOT NULL` | `>= 0`; the order within the matter. A new party goes last and a removal leaves a gap. |
+
+Indexes: `ix_matter_party_matter_id`, `ix_matter_party_person_id`, `ix_matter_party_company_id`,
+`ix_matter_party_role_id`, and two partial unique ones, `ux_matter_party_matter_id_person_id_role_id` and
+`ux_matter_party_matter_id_company_id_role_id`: a person or a company has a role once on a matter. Free names are not
+covered. Because the owner can change, `repos::matter_party::logged_ids` also reads the `update` rows of `change_log`.
+
 ## Writing a migration
 
 **Never edit a released migration; add a new one.**

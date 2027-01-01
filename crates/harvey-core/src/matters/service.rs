@@ -1,4 +1,4 @@
-//! [`MatterService`] (spec #70).
+//! [`MatterService`] (spec #70). Its party part is in `party_service`.
 
 use harvey_db::DbError;
 use harvey_db::repos::matter::{self as repo, MatterQuery};
@@ -25,11 +25,11 @@ use crate::{
 
 const NOT_FOUND: CoreError = CoreError::NotFound { entity: MATTER };
 
-/// The matters. Every mutation runs in one write transaction and records a `matter` change; a call that would change
-/// nothing writes nothing. There is no hard delete.
+/// The matters and their parties. Every mutation runs in one write transaction and records a `matter` or a
+/// `matter_party` change; a call that would change nothing writes nothing. A matter has no hard delete.
 #[derive(Debug, Clone)]
 pub struct MatterService {
-    ctx: Ctx,
+    pub(super) ctx: Ctx,
     hooks: ArchiveHooks,
 }
 

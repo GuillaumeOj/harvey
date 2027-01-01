@@ -21,8 +21,8 @@ pub struct LinkedData {
     pub column: &'static str,
 }
 
-/// Every referencing column but those of `contact_point`, which belongs to its owner and is deleted with it. #71 appends
-/// its own: `tests/schema_registries.rs` fails on a foreign key that is missing here.
+/// Every referencing column but those of `contact_point`, which belongs to its owner and is deleted with it.
+/// `tests/schema_registries.rs` fails on a foreign key that is missing here.
 pub const LINKED_DATA: &[LinkedData] = &[
     LinkedData {
         target: "person",
@@ -48,6 +48,16 @@ pub const LINKED_DATA: &[LinkedData] = &[
         target: "client",
         table: "matter",
         column: "client_id",
+    },
+    LinkedData {
+        target: "person",
+        table: "matter_party",
+        column: "person_id",
+    },
+    LinkedData {
+        target: "company",
+        table: "matter_party",
+        column: "company_id",
     },
 ];
 
