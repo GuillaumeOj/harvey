@@ -145,7 +145,7 @@ pub enum ClientSort {
 }
 
 /// The sorted name: `search_name` of the joined contact.
-const NAME: SortKey = SortKey::new("coalesce(p.search_name, co.search_name)");
+pub(super) const NAME: SortKey = SortKey::new("coalesce(p.search_name, co.search_name)");
 
 impl ClientSort {
     const fn keys(self) -> &'static [SortKey] {

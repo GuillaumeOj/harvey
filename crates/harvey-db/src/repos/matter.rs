@@ -7,6 +7,7 @@
 use sqlx::sqlite::SqliteRow;
 use sqlx::{AssertSqlSafe, QueryBuilder, Row, Sqlite, SqliteConnection};
 
+use super::client::NAME as CLIENT_NAME;
 pub use super::contact_point::Owner;
 pub use super::list_query::{Archived, Direction};
 use super::list_query::{SortKey, Window, fetch_page, non_empty, push_archived, push_in};
@@ -69,20 +70,14 @@ impl MatterRow {
     }
 }
 
-/// A practice area as a matter shows it: its tag and its code. `Debug` shows the id only.
+/// A practice area as a matter shows it: its tag and its code. `Debug` shows the tag only, which shows its id.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AreaTagRow {
     pub tag: RefTagRow,
     pub code: Option<String>,
 }
 
-impl ::core::fmt::Debug for AreaTagRow {
-    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-        f.debug_struct("AreaTagRow")
-            .field("id", &self.tag.id)
-            .finish_non_exhaustive()
-    }
-}
+redacted_debug!(AreaTagRow { tag });
 
 /// One row of a [`list`] page. `Debug` shows the id only.
 #[derive(Clone, PartialEq, Eq)]
@@ -135,7 +130,7 @@ impl MatterListRow {
     }
 }
 
-/// What a list is sorted by. Every sort goes on with the title, then the id.
+/// What a list is sorted by. Every sort goes on with the title (a reference is unique: nothing follows it), then the id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MatterSort {
     /// As text: `2026-10000` comes before `2026-9999`.
@@ -154,13 +149,10 @@ const TITLE: SortKey = SortKey::new("m.search_title");
 impl MatterSort {
     const fn keys(self) -> &'static [SortKey] {
         // Constants: a call of a `const fn` is not promoted to `'static` on its own.
-        const BY_REFERENCE: &[SortKey] = &[SortKey::new("m.reference"), TITLE];
+        const BY_REFERENCE: &[SortKey] = &[SortKey::new("m.reference")];
         const BY_TITLE: &[SortKey] = &[TITLE];
         const BY_OPENED_DATE: &[SortKey] = &[SortKey::new("m.opened_date"), TITLE];
-        const BY_CLIENT: &[SortKey] = &[
-            SortKey::new("coalesce(p.search_name, co.search_name)"),
-            TITLE,
-        ];
+        const BY_CLIENT: &[SortKey] = &[CLIENT_NAME, TITLE];
         // `st.id` keeps two values of one position apart, as `ref_value::list` orders them.
         const BY_STATUS: &[SortKey] = &[SortKey::new("st.position"), SortKey::new("st.id"), TITLE];
         match self {
@@ -231,7 +223,13 @@ fn list_columns() -> String {
 
 /// The `WHERE` clause of `query`. Words are searched with `instr`, so no character of theirs is special.
 fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &MatterQuery) {
-    push_archived(sql, "m", query.archived);
+    // Nearly every matter is live: `+` keeps SQLite off `ix_matter_archived_at`, so that the default page follows
+    // `ux_matter_reference` instead of reading and sorting them all.
+    let alias = match query.archived {
+        Archived::Exclude => "+m",
+        Archived::Include | Archived::Only => "m",
+    };
+    push_archived(sql, alias, query.archived);
     push_in(sql, "m.client_id", query.client_id);
     push_in(sql, "m.status_id", query.status_ids.iter().copied());
     push_in(sql, "st.semantic", query.semantics.iter().cloned());
@@ -437,8 +435,41 @@ pub async fn update(conn: &mut SqliteConnection, row: &MatterRow) -> Result<(), 
 
 #[cfg(test)]
 mod tests {
-    use super::super::list_query::{migrated_memory, plan_of};
+    use super::super::list_query::{migrated_memory, plan_of, plan_uses};
     use super::*;
+
+    #[tokio::test]
+    async fn the_default_page_follows_the_reference_index() {
+        let query = MatterQuery {
+            client_id: None,
+            words: Vec::new(),
+            status_ids: Vec::new(),
+            semantics: Vec::new(),
+            practice_area_ids: Vec::new(),
+            archived: Archived::Exclude,
+            sort: MatterSort::Reference,
+            direction: Direction::Asc,
+            offset: 0,
+            limit: 100,
+        };
+        let (uses, plan) = plan_uses(
+            &list_columns(),
+            FROM,
+            |sql| {
+                push_filter(sql, &query);
+                sql.push(" ORDER BY m.reference ASC, m.id ASC LIMIT 100");
+            },
+            "ux_matter_reference",
+        )
+        .await;
+        assert_eq!(uses, 1, "{plan:?}");
+        assert!(
+            !plan
+                .iter()
+                .any(|line| line.contains("USE TEMP B-TREE FOR ORDER BY")),
+            "{plan:?}"
+        );
+    }
 
     #[tokio::test]
     async fn names_and_the_matters_of_a_client_use_an_index() {
