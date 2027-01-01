@@ -2,21 +2,37 @@
 
 Spec refs: §11 E2E paths 2 and 3, §14 M1, §12.3 (`e2e` job). ADR-005, `docs/testing-e2e.md`.
 Companion: [`api-contract.md`](api-contract.md), the page objects and test ids that both specs use.
-The integration branch starts at `cf203eaa`, the merge of #59: #28, #58 and #59 are in.
+The integration branch starts at `cf203eaa`, the merge of #59, so #28, #58 and #59 are in. It is stacked on #68.
 
 ## Goal
 
 Prove on the real WKWebView that a person, a company and their affiliation lead to a client, and that a prospect goes
 through its statuses to a conversion that is final: by a kanban drop, once only, and never to « Perdu » without a reason.
 
-## First: #68 must be merged
+## Stacked on #68
 
 « E2E: backup/restore » (#68) is not on `main` yet. It brings what this feature would otherwise write a second time:
 page objects for persons, companies, modals and fields, the French labels read from `fr.json`, the selectors, the IPC
 helper, and the CI retry with the artefacts of both attempts.
 
-**Decision 1: the tasks start once #68 is on `main`.** The integration branch is then rebased and this feature only
-adds to that harness. Starting earlier means two versions of the same files and a conflict in each of them.
+**Decision 1: this feature is built on the branch of #68** (your choice), at `b9b7a52d` or later. That commit already
+contains `main`, and a trial merge with this branch has no conflict.
+
+- **You do the merge.** My merge tool takes only the branches of this feature, and I may not merge with git myself.
+  Run this in your terminal **before you approve**:
+
+  ```sh
+  git -C ~/dev/harvey.worktrees/e2e-contacts-paths-2-m1-part-and-3/integration merge --no-edit \
+    orch/e2e-backup-restore-path-8-and-onboarding/integration
+  ```
+
+  I check that it is there before I create a task.
+- **Later fixes in #68**: when one matters here, I ask you for the same command again.
+- **Few shared files**: new code goes in new files. Of the files of #68, only `contacts.ts`, `clients.ts`, `ipc.ts` and
+  `docs/testing-e2e.md` change, and only by additions, `clients.ts` aside (it returns the new id).
+- **The pull request of #68 goes first.** Opened before, ours would show the commits of #68 too. The work, the
+  reviews and the runs on your Mac do not wait for it; only the last step does. Once #68 is on `main`, I rebase, the
+  specs run again, and I ask for the pull request.
 
 ## Decisions
 
@@ -108,8 +124,10 @@ Matters, parties and the long note of path 2 (#76, #78), onboarding and backup (
 
 ## Risks
 
-- **#68 takes longer than expected**: this feature waits. The alternative is to stack on its branch, and then its pull
-  request has to be merged first all the same.
+- **#68 changes under us.** A renamed helper breaks the typecheck here, which shows at the next merge. If the branch of
+  #68 is *rebased* before it reaches `main`, its commits exist twice and my rebase may conflict; I then keep the version
+  of `main` for its files. Merging its pull request without rebasing the branch avoids this.
+- **#68 stays open for long**: this feature is finished but cannot be merged.
 - **A real bug may show up**: this is the first end-to-end run of these screens. A small one is fixed here; otherwise I
   ask you.
 - **The window on the CI runner may be smaller** than 1200 × 800, and the board then scrolls sideways. The kanban page

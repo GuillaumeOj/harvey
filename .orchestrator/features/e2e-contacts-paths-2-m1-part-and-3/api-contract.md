@@ -1,7 +1,8 @@
 # Contract: page objects and test ids (#61)
 
-`front` writes them (task 1), both specs use them. Base: the harness of #68 (`e2e/helpers/`, `e2e/support/selectors.ts`).
-Names already there stay. A signature may change during task 1 if the real screen asks for it: `front` updates this file
+`front` writes them (task 1), both specs use them. Base: the harness of #68 (`e2e/helpers/`, `e2e/support/selectors.ts`),
+on whose branch this one is stacked. Names already there stay, and new code goes in new files wherever it can: #68 is
+still open. A signature may change during task 1 if the real screen asks for it: `front` updates this file
 in the same commit, and it is then what `back` reads.
 
 ## Test ids (`ui/`)
@@ -78,7 +79,7 @@ follows the pointer.
 ## IPC (`e2e/helpers/ipc.ts`, `clients.ts`)
 
 `refusalOf(command, args)` stays. New: `invoke<T>(command, args): Promise<T>`, which throws with the `AppError` in its
-message. `createClient` returns the new id, and its comment no longer says that the screens do not exist.
+message. `createClient` returns the new id.
 
 Commands used (they exist, no change in `crates/`):
 
