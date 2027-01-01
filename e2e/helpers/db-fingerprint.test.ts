@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { fingerprint } from "./db-fingerprint.ts";
+import { changedTables, fingerprint } from "./db-fingerprint.ts";
 import { dataDirWith, emptyFolder, removeFolders, run } from "./testing.ts";
 
 const SCHEMA = `
@@ -142,5 +142,19 @@ Test', NULL);
   test("fails on a database without a table to compare", async () => {
     const dataDir = await dataDirWith("CREATE TABLE maintenance (id);");
     await expect(fingerprint(dataDir)).rejects.toThrow("no table to compare");
+  });
+});
+
+describe("changedTables", () => {
+  const two = { count: 2, sha256: "aa" };
+
+  test("is empty for the same data", () => {
+    expect(changedTables({ person: two }, { person: { ...two } })).toEqual([]);
+  });
+
+  test("names each table that differs, or that only one side has", () => {
+    const before = { company: two, gone: two, person: two, user: two };
+    const after = { company: { count: 2, sha256: "bb" }, added: two, person: { count: 3, sha256: "cc" }, user: two };
+    expect(changedTables(before, after)).toEqual(["added", "company", "gone", "person"]);
   });
 });

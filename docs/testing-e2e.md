@@ -86,11 +86,16 @@ that holds `e2e.counter` or `HARVEY_E2E_` fails `scripts/release/40-verify.sh` (
 
 ## Helpers
 
-The database helpers of `e2e/helpers/` use `node:` modules and the system `sqlite3` only; `pages/` drives the app:
+The database and file helpers of `e2e/helpers/` use `node:` modules and the system `sqlite3` only; `ipc.ts`,
+`clients.ts` and `pages/` drive the app:
 
 - `db-fingerprint.ts`: `fingerprint(dataDir)` gives, for each table of the database, its row count and a SHA-256 of its
   rows, read in one transaction. `maintenance` (a restore raises its generation), `sqlite_*` (the `change_log` ids keep
   going up), virtual tables and their shadow tables are left out; `exceptRows` leaves out rows.
+  `changedTables(before, after)` names the tables that differ.
+- `backup-files.ts`: the names of the backups in the folder, and of the safety copies in `snapshots/`.
+- `ipc.ts`: `refusalOf(command, args)` calls a command of the app from the current window.
+- `clients.ts`: `createClient`, through the IPC of the main window, until the clients have their screens.
 - `test-counter.ts`: `setLiveCounter` (the only write to the database from outside the app), `liveCounter`,
   `counterMark`.
 - `pages/`: page objects for the onboarding, the settings window, Réglages › Sauvegarde, the restore wizard and the

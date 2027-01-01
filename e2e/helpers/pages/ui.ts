@@ -26,6 +26,14 @@ export async function press(selector: string): Promise<void> {
   await element.click();
 }
 
+/** Clicks a box or a radio once, and waits until it is checked. */
+export async function check(selector: string): Promise<void> {
+  await press(selector);
+  await browser.waitUntil(async () => (await $(selector).getAttribute("aria-checked")) === "true", {
+    timeoutMsg: `${selector} did not get checked`,
+  });
+}
+
 /**
  * Sends a key to a control. The plugin's click is `element.click()`, with no `pointerdown`: a menu that opens on it
  * (Radix `DropdownMenu`) opens from the keyboard instead.
@@ -55,11 +63,7 @@ export async function keepRecoveryKey(): Promise<void> {
     timeout: SLOW_MS,
     timeoutMsg: "the recovery key did not show",
   });
-  const box = byField(label("backup.key.checkbox"));
-  await press(box);
-  await browser.waitUntil(async () => (await $(box).getAttribute("aria-checked")) === "true", {
-    timeoutMsg: "the recovery key box did not get ticked",
-  });
+  await check(byField(label("backup.key.checkbox")));
 }
 
 /** « Choisir un dossier… », until the folder shows. `folderName`: the base name of the folder the panel answers. */

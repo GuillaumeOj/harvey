@@ -2,9 +2,9 @@
 //
 // Run: bun run --cwd e2e build:app && bun run --cwd e2e test -- --spec specs/onboarding/onboarding-m1.e2e.ts
 
-import { readdir } from "node:fs/promises";
 import { basename } from "node:path";
 import { browser, expect } from "@wdio/globals";
+import { backupFiles } from "../../helpers/backup-files.ts";
 import { dashboardBackupDone, hasBackupBanner } from "../../helpers/pages/main-window.ts";
 import {
   chooseBackupFolder,
@@ -56,8 +56,7 @@ describe("onboarding M1", () => {
   });
 
   it("has written a backup file in the folder", async () => {
-    const files = await readdir(currentApp().backupDir);
-    expect(files.filter((name) => name.endsWith(".harvey-backup")).length).toBeGreaterThan(0);
+    expect((await backupFiles(currentApp().backupDir)).length).toBeGreaterThan(0);
   });
 
   it("shows the profile in Réglages › Général", async () => {

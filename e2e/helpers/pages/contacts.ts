@@ -1,5 +1,6 @@
 // Personnes and Sociétés, in the main window.
 
+import { browser } from "@wdio/globals";
 import { Key } from "webdriverio";
 import { byField, byRole, byRoleContaining } from "../../support/selectors.ts";
 import { label } from "./labels.ts";
@@ -27,23 +28,33 @@ async function goToList(title: "nav.personnes" | "nav.societes"): Promise<void> 
 export const goToPersons = () => goToList("nav.personnes");
 export const goToCompanies = () => goToList("nav.societes");
 
-/** Ends on the new person's page. */
-export async function createPerson(person: Person): Promise<void> {
+/** The id of the record whose page is on screen. */
+async function recordId(): Promise<string> {
+  const hash = await browser.execute(() => window.location.hash);
+  const id = /^#\/(?:personnes|societes)\/([0-9a-f-]{36})$/.exec(hash)?.[1];
+  if (id === undefined) throw new Error("the page on screen is not that of a record");
+  return id;
+}
+
+/** Ends on the new person's page. Returns their id. */
+export async function createPerson(person: Person): Promise<string> {
   await goToPersons();
   await press(byRole("button", label("empty.personnes.action")));
   await fill(label("contacts.field.name"), person.lastName);
   await fill(label("contacts.field.first_name"), person.firstName);
   await press(byRole("button", label("quick_create.submit")));
   await shown(heading(pageName(person)));
+  return recordId();
 }
 
-/** Ends on the new company's page. */
-export async function createCompany(name: string): Promise<void> {
+/** Ends on the new company's page. Returns its id. */
+export async function createCompany(name: string): Promise<string> {
   await goToCompanies();
   await press(byRole("button", label("empty.societes.action")));
   await fill(label("contacts.field.name"), name);
   await press(byRole("button", label("quick_create.submit")));
   await shown(heading(name));
+  return recordId();
 }
 
 /** Deletes the record from its page, and ends on the list without it. */
