@@ -29,4 +29,4 @@ pub use usage::{REF_USAGES, RefUsage};
 pub const ENTITY: &str = "ref_value";
 
 /// `NotFound` for a `ref_value` id.
-const NOT_FOUND: crate::CoreError = crate::CoreError::NotFound { entity: ENTITY };
+pub(crate) const NOT_FOUND: crate::CoreError = crate::CoreError::NotFound { entity: ENTITY };

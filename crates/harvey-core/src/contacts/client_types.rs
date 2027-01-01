@@ -34,7 +34,7 @@ impl ClientStage {
         }
     }
 
-    pub(super) fn parse(text: &str) -> Result<Self, CoreError> {
+    pub(crate) fn parse(text: &str) -> Result<Self, CoreError> {
         match text {
             "prospect" => Ok(Self::Prospect),
             "client" => Ok(Self::Client),
@@ -54,7 +54,7 @@ pub enum ContactKind {
 }
 
 /// The kind and the id of `owner`.
-pub(super) const fn kind_and_id(owner: Owner) -> (ContactKind, Id) {
+pub(crate) const fn kind_and_id(owner: Owner) -> (ContactKind, Id) {
     match owner {
         Owner::Person(id) => (ContactKind::Person, id),
         Owner::Company(id) => (ContactKind::Company, id),
@@ -281,6 +281,13 @@ impl From<ClientCreate> for ClientPatch {
             billing_vat_number: input.billing_vat_number,
         }
     }
+}
+
+/// What `client_archive` does besides archiving the record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ClientArchiveOptions {
+    /// Also archives the client's matters whose status is `open`, even when the client is archived already.
+    pub archive_open_matters: bool,
 }
 
 /// What a client list is sorted by.

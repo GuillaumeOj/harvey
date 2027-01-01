@@ -12,6 +12,7 @@ use harvey_db::migrate::{NoopHooks, run};
 use harvey_db::repos::client::ClientRow;
 use harvey_db::repos::company::CompanyRow;
 use harvey_db::repos::contact_point::{self as points, ContactPointRow, Owner};
+use harvey_db::repos::matter::MatterRow;
 use harvey_db::repos::person::PersonRow;
 use harvey_db::repos::ref_value::{self as ref_values, RefValueRow};
 use harvey_db::time::{Clock, FakeClock, UtcInstant, fixtures};
@@ -389,5 +390,29 @@ pub fn prospect(owner: Owner, status: Id) -> ClientRow {
         prospect_status_id: Some(status),
         client_status_id: None,
         ..client(owner, status)
+    }
+}
+
+/// A matter of `client_id` with the status `status`, opened on 2026-01-01, and nothing optional. Its title is its
+/// reference.
+pub fn matter(client_id: Id, status: Id, reference: &str) -> MatterRow {
+    MatterRow {
+        id: Id::new(),
+        reference: reference.into(),
+        client_id,
+        title: reference.into(),
+        search_title: reference.into(),
+        practice_area_id: None,
+        status_id: status,
+        opened_date: "2026-01-01".parse().unwrap(),
+        closed_at: None,
+        summary_json: None,
+        summary_text: None,
+        mcp_excluded: false,
+        archived_at: None,
+        created_at: at(T0),
+        updated_at: at(T0),
+        created_by: SEEDED_USER_ID,
+        updated_by: SEEDED_USER_ID,
     }
 }

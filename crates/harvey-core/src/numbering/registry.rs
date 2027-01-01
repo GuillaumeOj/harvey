@@ -13,6 +13,24 @@ pub struct ReferenceColumn {
     pub column: &'static str,
 }
 
-/// Every reference column: each feature that stores references appends its column here (#70: `matter.reference`), or
+/// Every reference column: each feature that stores references appends its column here, or
 /// [`allocate`](super::allocate) may give a number that a record already has.
-pub const REFERENCE_COLUMNS: &[ReferenceColumn] = &[];
+pub const REFERENCE_COLUMNS: &[ReferenceColumn] = &[ReferenceColumn {
+    target: NumberingTarget::Matter,
+    table: "matter",
+    column: "reference",
+}];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matter_references_are_registered() {
+        assert!(REFERENCE_COLUMNS.contains(&ReferenceColumn {
+            target: NumberingTarget::Matter,
+            table: "matter",
+            column: "reference",
+        }));
+    }
+}

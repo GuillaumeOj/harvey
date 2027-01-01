@@ -388,11 +388,11 @@ pub struct PersonListFilter {
     pub limit: u32,
 }
 
-pub(super) const fn ascending() -> SortDirection {
+pub(crate) const fn ascending() -> SortDirection {
     SortDirection::Asc
 }
 
-pub(super) const fn default_limit() -> u32 {
+pub(crate) const fn default_limit() -> u32 {
     100
 }
 

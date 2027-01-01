@@ -8,8 +8,8 @@ use sqlx::SqliteConnection;
 use super::client::{merged, row_json};
 use super::client_billing::{self as billing, Contact};
 use super::client_types::{
-    Client, ClientContact, ClientCreate, ClientLink, ClientListFilter, ClientPage, ClientPatch,
-    ClientRow, ClientStage, kind_and_id,
+    Client, ClientArchiveOptions, ClientContact, ClientCreate, ClientLink, ClientListFilter,
+    ClientPage, ClientPatch, ClientRow, ClientStage, kind_and_id,
 };
 use super::company_service::create_company;
 use super::company_types::CompanyPatch;
@@ -23,6 +23,7 @@ use super::{CLIENT, ContactKind};
 use crate::error::intern;
 use crate::fields::invalid;
 use crate::linked_data::{delete_refused, finish_hard_delete, refuse_linked};
+use crate::matters::{ArchiveHooks, archive_open_matters};
 use crate::reference::{ProspectSemantic, RefList, RefSemantic, RefTag, in_tx};
 use crate::{Action, Change, CoreError, Id, LocalDate, UtcInstant, WriteTx, ensure_version};
 
@@ -229,22 +230,29 @@ impl ContactService {
     }
 
     /// Archives the client or prospect `id`; one already archived is returned as it is. The person or the company is
-    /// left alone.
+    /// left alone. With `archive_open_matters`, the matters of the client whose status is `open` are archived in the same
+    /// transaction, those of a client already archived included.
     ///
     /// # Errors
     ///
-    /// `NotFound { entity: "client" }`; a database error.
-    pub async fn client_archive(&self, id: Id) -> Result<Client, CoreError> {
-        self.set_client_archived(id, true).await
+    /// `NotFound { entity: "client" }`; the error of a [`MatterArchivedHook`](crate::matters::MatterArchivedHook), and
+    /// then nothing is archived; a database error.
+    pub async fn client_archive(
+        &self,
+        id: Id,
+        options: ClientArchiveOptions,
+    ) -> Result<Client, CoreError> {
+        let cascade = options.archive_open_matters.then_some(self.archive_hooks);
+        self.set_client_archived(id, true, cascade).await
     }
 
-    /// Restores the archived client or prospect `id`; a live one is returned as it is.
+    /// Restores the archived client or prospect `id`; a live one is returned as it is. Its matters stay as they are.
     ///
     /// # Errors
     ///
     /// `NotFound { entity: "client" }`; a database error.
     pub async fn client_restore(&self, id: Id) -> Result<Client, CoreError> {
-        self.set_client_archived(id, false).await
+        self.set_client_archived(id, false, None).await
     }
 
     /// Hard-deletes the client or prospect `id` (FR-08), not its person or company. No `change_log` diff of the record
@@ -272,12 +280,17 @@ impl ContactService {
             .await
     }
 
-    async fn set_client_archived(&self, id: Id, archived: bool) -> Result<Client, CoreError> {
+    async fn set_client_archived(
+        &self,
+        id: Id,
+        archived: bool,
+        cascade: Option<ArchiveHooks>,
+    ) -> Result<Client, CoreError> {
         let done = self
             .ctx
             .write(|tx| {
                 Box::pin(async move {
-                    let row = set_archived(tx, id, archived).await?;
+                    let row = set_archived(tx, id, archived, cascade).await?;
                     with_contact(tx.conn(), row).await
                 })
             })
@@ -376,21 +389,42 @@ async fn converted_status(
     Ok(id)
 }
 
-/// Archives or restores the client `id` in the caller's transaction. The one place that does it: #70 archives the
-/// matters of the client here.
+/// Archives or restores the client `id` in the caller's transaction, then archives its open matters when `cascade` gives
+/// the hooks to run. The one place that does it.
 ///
 /// # Errors
 ///
-/// `NotFound { entity: "client" }`; [`NOTHING_TO_DO`] when it is so already; a database error.
+/// `NotFound { entity: "client" }`; [`NOTHING_TO_DO`] when it is so already and no matter was archived; the error of a
+/// hook; a database error.
 async fn set_archived(
     tx: &mut WriteTx<'_>,
     id: Id,
     archived: bool,
+    cascade: Option<ArchiveHooks>,
 ) -> Result<repo::ClientRow, CoreError> {
     let before = repo::get(tx.conn(), id).await?.ok_or(NOT_FOUND)?;
-    if before.archived_at.is_some() == archived {
+    let is_done = before.archived_at.is_some() == archived;
+    let row = if is_done {
+        before
+    } else {
+        save_archived(tx, &before, archived).await?
+    };
+    let matters = match cascade {
+        Some(hooks) => archive_open_matters(tx, id, hooks).await?,
+        None => 0,
+    };
+    if is_done && matters == 0 {
         return Err(NOTHING_TO_DO);
     }
+    Ok(row)
+}
+
+/// Writes `before` as archived or restored, with its `change_log` row.
+async fn save_archived(
+    tx: &mut WriteTx<'_>,
+    before: &repo::ClientRow,
+    archived: bool,
+) -> Result<repo::ClientRow, CoreError> {
     let mut after = before.clone();
     after.archived_at = archived.then(|| tx.now());
     let action = if archived {
@@ -398,7 +432,7 @@ async fn set_archived(
     } else {
         Action::RESTORE
     };
-    save(tx, &before, after, action).await
+    save(tx, before, after, action).await
 }
 
 /// The client record of the person or the company `owner`, if there is one.

@@ -17,6 +17,7 @@ use harvey_core::backup::{
     BackupEvent, BackupRunner, BackupService, DestinationPlatform, KeyStore, PreMigrationCopy,
 };
 use harvey_core::contacts::{CompanyMentionSource, PersonMentionSource};
+use harvey_core::matters::MatterMentionSource;
 use harvey_core::onboarding::OnboardingService;
 use harvey_core::reference::ReferenceService;
 use harvey_core::richtext::MentionRegistry;
@@ -241,6 +242,7 @@ fn mention_registry() -> Arc<MentionRegistry> {
     let mut registry = MentionRegistry::default();
     registry.register(Arc::new(PersonMentionSource));
     registry.register(Arc::new(CompanyMentionSource));
+    registry.register(Arc::new(MatterMentionSource));
     Arc::new(registry)
 }
 

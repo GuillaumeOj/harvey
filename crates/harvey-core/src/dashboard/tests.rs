@@ -10,7 +10,7 @@ use tempfile::TempDir;
 
 use super::service::{kind, run_section};
 use super::*;
-use crate::contacts::ContactService;
+use crate::contacts::{ClientArchiveOptions, ContactService};
 use crate::migrate::testing::migrated_to;
 use crate::reference::{RefColor, RefList, RefPatch, RefSemantic, RefTag, ReferenceService};
 use crate::{Actor, CoreError, Ctx, FakeClock, Id, LocalDate, UtcInstant};
@@ -306,7 +306,10 @@ async fn the_sql_repository_counts_live_open_prospects_only() {
     add("Nouveau").await;
     add("Nouveau").await;
     let archived = add("Nouveau").await;
-    contacts.client_archive(archived.id).await.unwrap();
+    contacts
+        .client_archive(archived.id, ClientArchiveOptions::default())
+        .await
+        .unwrap();
     add("Perdu").await;
     let converted = add("Contacté").await;
     contacts

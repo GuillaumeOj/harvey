@@ -4,7 +4,9 @@
 //!
 //! The commands belong to the main window (`capabilities/main.json`).
 
-use harvey_core::contacts::{Client, ClientCreate, ClientListFilter, ClientPage, ClientPatch};
+use harvey_core::contacts::{
+    Client, ClientArchiveOptions, ClientCreate, ClientListFilter, ClientPage, ClientPatch,
+};
 use harvey_core::{Id, UtcInstant};
 use tauri::State;
 
@@ -54,11 +56,18 @@ pub async fn client_update(
         .await?)
 }
 
-/// Archives the client or prospect `id`.
+/// Archives the client or prospect `id`; with `archive_open_matters`, its open matters too.
 #[tauri::command]
 #[specta::specta]
-pub async fn client_archive(startup: State<'_, Startup>, id: Id) -> Result<Client, AppError> {
-    Ok(service(&startup).await?.client_archive(id).await?)
+pub async fn client_archive(
+    startup: State<'_, Startup>,
+    id: Id,
+    archive_open_matters: bool,
+) -> Result<Client, AppError> {
+    let options = ClientArchiveOptions {
+        archive_open_matters,
+    };
+    Ok(service(&startup).await?.client_archive(id, options).await?)
 }
 
 /// Restores the archived client or prospect `id`.
@@ -99,7 +108,8 @@ mod tests {
 
     use super::*;
     use crate::commands::company::company_create;
-    use crate::commands::test_support::Fixture;
+    use crate::commands::matter::{matter_create, matter_get};
+    use crate::commands::test_support::{Fixture, json_of};
     use crate::events::EntitySource;
     use crate::test_support::parse;
 
@@ -115,10 +125,6 @@ mod tests {
     async fn prospect(f: &Fixture) -> Client {
         let input = json!({ "company_id": company(f).await, "stage": "prospect" });
         client_create(f.startup(), parse(input)).await.unwrap()
-    }
-
-    fn json_of(error: Option<AppError>) -> Value {
-        serde_json::to_value(error.expect("an error")).unwrap()
     }
 
     fn billing() -> Value {
@@ -152,7 +158,9 @@ mod tests {
             .unwrap();
         assert_eq!(converted.stage, ClientStage::Client);
 
-        let archived = client_archive(f.startup(), created.id).await.unwrap();
+        let archived = client_archive(f.startup(), created.id, false)
+            .await
+            .unwrap();
         assert!(archived.archived_at.is_some());
         let restored = client_restore(f.startup(), created.id).await.unwrap();
         assert!(restored.archived_at.is_none());
@@ -233,6 +241,31 @@ mod tests {
         let event = events.iter().find(|e| e.entity == "client").unwrap();
         assert_eq!(event.source, EntitySource::App);
         assert_eq!(event.ids, [client.id.to_string()]);
+    }
+
+    #[tokio::test]
+    async fn an_archive_takes_the_open_matters_when_asked() {
+        let f = Fixture::new().await;
+        let client_id = prospect(&f).await.id;
+        let input = json!({ "client_id": client_id, "title": "Divorce" });
+        let matter = matter_create(f.startup(), parse(input)).await.unwrap();
+        f.events_for(&["matter"]).await;
+        let archived_matter = async || {
+            matter_get(f.startup(), matter.id)
+                .await
+                .unwrap()
+                .archived_at
+        };
+
+        client_archive(f.startup(), client_id, false).await.unwrap();
+        assert!(archived_matter().await.is_none());
+
+        let seen = f.events_for(&["client"]).await.len();
+        client_archive(f.startup(), client_id, true).await.unwrap();
+        assert!(archived_matter().await.is_some());
+        let events = f.events_after(seen, &["matter"]).await;
+        let event = events.iter().find(|e| e.entity == "matter").unwrap();
+        assert_eq!(event.ids, [matter.id.to_string()]);
     }
 
     #[tokio::test]
