@@ -4,7 +4,7 @@ import { $, browser } from "@wdio/globals";
 import { appMounted } from "../../support/mounted.ts";
 import { byRole, byRoleStartingWith, byText, within } from "../../support/selectors.ts";
 import { label } from "./labels.ts";
-import { SLOW_MS, shown } from "./ui.ts";
+import { gone, SLOW_MS, shown } from "./ui.ts";
 
 const BANNER = byRole("region", label("backup.banner.label"));
 
@@ -22,6 +22,19 @@ export const hasBackupBanner = () => $(BANNER).isExisting();
 export async function dashboardBackupDone(): Promise<void> {
   const today = label("dashboard.backup.when.today", { time: "" });
   await shown(byRoleStartingWith("button", `${label("dashboard.backup.title_encrypted")} · ${today}`), SLOW_MS);
+}
+
+/**
+ * The restore has ended in this window too: the app has started afresh, on the dashboard. Another page must have been on
+ * screen before the restore, or its dashboard would pass for the new one.
+ */
+export async function restartedAfterRestore(): Promise<void> {
+  const title = label("page.title_suffix", { page: label("nav.dashboard") });
+  await browser.waitUntil(async () => (await browser.getTitle()) === title, {
+    timeout: SLOW_MS,
+    timeoutMsg: "the main window did not start afresh after the restore",
+  });
+  await gone(byRole("heading", label("backup.restoring.title")));
 }
 
 /** Reloads the window's page and waits until the app has mounted again. */

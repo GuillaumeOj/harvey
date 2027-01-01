@@ -113,3 +113,11 @@ export async function fingerprint(
     }),
   );
 }
+
+/** The tables that differ between the two, by name; one that only one of them has is different. */
+export function changedTables(before: Fingerprint, after: Fingerprint): string[] {
+  const names = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...names]
+    .filter((name) => before[name]?.sha256 !== after[name]?.sha256 || before[name]?.count !== after[name]?.count)
+    .sort();
+}

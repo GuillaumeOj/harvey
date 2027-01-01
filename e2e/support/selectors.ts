@@ -41,9 +41,9 @@ export function byRoleStartingWith(role: string, prefix: string): string {
   return `//*[(${roleTest(role)}) and (${name})]`;
 }
 
-/** Every element of a role, whatever its name: to pick one by its position in a list. */
-export function byEveryRole(role: string): string {
-  return `//*[${roleTest(role)}]`;
+/** The element of a role whose `value` is `value`: to pick the option of an exact record, when names can be the same. */
+export function byRoleAndValue(role: string, value: string): string {
+  return `//*[(${roleTest(role)}) and @value=${xpathLiteral(value)}]`;
 }
 
 /** An element of a role that shows `text` in one of its parts, e.g. a table row by one of its cells. */
