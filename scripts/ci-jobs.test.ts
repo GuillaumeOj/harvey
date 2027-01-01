@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 interface Job {
+  name?: string;
   "runs-on"?: unknown;
   needs?: string | string[];
   if?: unknown;
@@ -21,7 +22,7 @@ const LAST = "build-macos";
 function orderProblems({ jobs }: Workflow): string[] {
   const problems: string[] = [];
   const ubuntu: string[] = [];
-  const macos = new Map<string, Job>();
+  const macos: string[] = [];
   for (const [id, job] of Object.entries(jobs)) {
     if (job.if !== undefined) problems.push(`${id}: job-level if`);
     if (job["continue-on-error"] !== undefined) problems.push(`${id}: job-level continue-on-error`);
@@ -29,39 +30,40 @@ function orderProblems({ jobs }: Workflow): string[] {
     if (typeof label !== "string" || label.includes("${{")) problems.push(`${id}: runs-on is not a plain label`);
     else if (label.startsWith("ubuntu-")) ubuntu.push(id);
     else {
-      macos.set(id, job);
+      macos.push(id);
       // One job id, several runners at once.
       if (job.strategy !== undefined) problems.push(`${id}: matrix on a macOS job`);
     }
   }
 
-  // From the last job back to the first one: each macOS job needs exactly one other.
-  const chain = new Set<string>();
-  let first = LAST;
-  for (let id: string | undefined = LAST; id !== undefined && !chain.has(id); ) {
-    chain.add(id);
-    first = id;
-    const previous = needsOf(macos.get(id)).filter((need) => macos.has(need));
-    if (previous.length > 1) problems.push(`${id}: needs several macOS jobs (${previous.join(", ")})`);
-    id = previous[0];
+  // In file order: the first macOS job needs every Ubuntu job, each next one the job before it.
+  for (const [i, id] of macos.entries()) {
+    const expected = i === 0 ? ubuntu : macos.slice(i - 1, i);
+    const needs = [jobs[id]?.needs ?? []].flat();
+    if (!Bun.deepEquals(needs.toSorted(), expected.toSorted())) {
+      problems.push(`${id}: must need exactly ${expected.join(", ")}`);
+    }
   }
-  if (!macos.has(LAST)) problems.push(`${LAST}: no such macOS job`);
-  for (const id of macos.keys()) {
-    if (!chain.has(id)) problems.push(`${id}: outside the macOS chain that ends with ${LAST}`);
-  }
-
-  const gates = needsOf(macos.get(first));
-  for (const id of ubuntu) if (!gates.includes(id)) problems.push(`${first}: does not need ${id}`);
+  if (macos.at(-1) !== LAST) problems.push(`${LAST}: not the last macOS job`);
   return problems;
 }
 
-function needsOf(job: Job | undefined): string[] {
-  return [job?.needs ?? []].flat();
-}
+const read = (path: string) => readFileSync(resolve(import.meta.dir, "..", path), "utf8");
+const ci = Bun.YAML.parse(read(".github/workflows/ci.yml")) as Workflow;
 
 test("ci.yml: every Ubuntu job, then one macOS job at a time", () => {
-  const text = readFileSync(resolve(import.meta.dir, "../.github/workflows/ci.yml"), "utf8");
-  expect(orderProblems(Bun.YAML.parse(text) as Workflow)).toEqual([]);
+  expect(orderProblems(ci)).toEqual([]);
+});
+
+// A skipped required check counts as passed: a job left out of the list could fail, skip the next ones and be merged.
+test("docs/ci.md lists every job of ci.yml as a required check", () => {
+  const list = /\*\*required checks\*\*.*\n((?: {2}- `.+`\n)+)/.exec(read("docs/ci.md"))?.[1] ?? "";
+  const required = [...list.matchAll(/`(.+)`/g)].map(([, name]) => name);
+  expect(required.toSorted()).toEqual(
+    Object.entries(ci.jobs)
+      .map(([id, { name }]) => name ?? id)
+      .toSorted(),
+  );
 });
 
 describe("a broken order is reported", () => {
@@ -80,32 +82,21 @@ describe("a broken order is reported", () => {
   });
 
   test.each<[string, Workflow["jobs"], string[]]>([
-    ["an Ubuntu job that the first macOS job does not need", { docs: ubuntu }, ["first: does not need docs"]],
     [
-      "a macOS job without needs",
-      { widget: { "runs-on": "macos-15" } },
-      ["widget: outside the macOS chain that ends with build-macos"],
+      "an Ubuntu job that the first macOS job does not need",
+      { docs: ubuntu },
+      ["first: must need exactly lint, unit, docs"],
     ],
+    ["a macOS job that waits for no other", { second: { "runs-on": "macos-15" } }, ["second: must need exactly first"]],
     [
       "two macOS jobs after the same one",
-      { widget: { "runs-on": "macos-15", needs: ["first"] } },
-      ["widget: outside the macOS chain that ends with build-macos"],
-    ],
-    [
-      "two macOS jobs side by side, both needed by the last",
-      {
-        widget: { "runs-on": "macos-15", needs: ["first"] },
-        "build-macos": { "runs-on": "macos-15", needs: ["second", "widget"] },
-      },
-      [
-        "build-macos: needs several macOS jobs (second, widget)",
-        "widget: outside the macOS chain that ends with build-macos",
-      ],
+      { "build-macos": { "runs-on": "macos-15", needs: ["first"] } },
+      ["build-macos: must need exactly second"],
     ],
     [
       "a macOS job after build-macos",
       { widget: { "runs-on": "macos-15", needs: ["build-macos"] } },
-      ["widget: outside the macOS chain that ends with build-macos"],
+      ["build-macos: not the last macOS job"],
     ],
     ["a job-level if", { lint: { ...ubuntu, if: "always()" } }, ["lint: job-level if"]],
     [
@@ -116,10 +107,10 @@ describe("a broken order is reported", () => {
     [
       "a matrix over operating systems",
       // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression
-      { lint: { "runs-on": "${{ matrix.os }}", strategy: { matrix: { os: ["ubuntu-24.04", "macos-15"] } } } },
-      ["lint: runs-on is not a plain label"],
+      { docs: { "runs-on": "${{ matrix.os }}", strategy: { matrix: { os: ["ubuntu-24.04", "macos-15"] } } } },
+      ["docs: runs-on is not a plain label"],
     ],
-    ["a list of labels", { lint: { "runs-on": ["ubuntu-24.04"] } }, ["lint: runs-on is not a plain label"]],
+    ["a list of labels", { docs: { "runs-on": ["ubuntu-24.04"] } }, ["docs: runs-on is not a plain label"]],
     [
       "a matrix on a macOS job",
       { second: { "runs-on": "macos-15", needs: ["first"], strategy: { matrix: { shard: [1, 2] } } } },
@@ -131,6 +122,6 @@ describe("a broken order is reported", () => {
 
   test("no build-macos", () => {
     const { "build-macos": _last, ...jobs } = good;
-    expect(orderProblems({ jobs })).toContain("build-macos: no such macOS job");
+    expect(orderProblems({ jobs })).toContain("build-macos: not the last macOS job");
   });
 });

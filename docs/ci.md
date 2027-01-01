@@ -27,7 +27,8 @@ last.
 - The first macOS job `needs:` every Ubuntu job, and each next one `needs:` the previous one. When a job fails, GitHub
   skips the jobs after it.
 - No job has a job-level `if:` or `continue-on-error`: an `if: always()` would start a macOS job after a failure.
-- `scripts/ci-jobs.test.ts`, which `deps-exact` runs, fails when `ci.yml` leaves this order.
+- `scripts/ci-jobs.test.ts`, which `deps-exact` runs, fails when `ci.yml` leaves this order. It reads the
+  macOS jobs in file order.
 
 **GitHub counts a skipped required check as passed.** Only the job that failed blocks the merge, not those skipped after
 it. So every job that another one waits for must be a [required check](#branch-protection-on-main): if `e2e` were not
@@ -92,8 +93,8 @@ Applied by the repository owner in GitHub (Settings › Branches), from this lis
   - `e2e`
   - `build-macos`
 
-The list holds every job of `ci.yml`: a job left out could fail without blocking the merge, and hide the jobs skipped
-after it ([Job order](#job-order)). A job added later (see [Adding a job](#adding-a-job)) is added to this list in the same pull request.
+The list holds every job of `ci.yml` ([why](#job-order)); `scripts/ci-jobs.test.ts` compares the two. A job added later
+(see [Adding a job](#adding-a-job)) is added to this list in the same pull request.
 
 ## Run a job locally
 
@@ -184,8 +185,7 @@ git diff --exit-code ui/src/bindings.ts
 ```bash
 MACOS_ONLY_CRATES=harvey-backup,harvey-calendar,harvey-swift-bridge,harvey-app   # as in ci.yml
 COV_IGNORE='crates/harvey-mcp/(src/spike/|src/lib\.rs$|src/bin/harvey-mcp-(spike|launcher)\.rs$)'   # as in ci.yml
-IFS=, read -ra crates <<< "$MACOS_ONLY_CRATES"
-packages=(); for c in "${crates[@]}"; do packages+=(-p "$c"); done
+read -ra packages <<< "-p ${MACOS_ONLY_CRATES//,/ -p }"
 cargo test -p harvey-core --test concurrency --features concurrency-harness --locked
 cargo clippy "${packages[@]}" --all-targets --locked -- -D warnings
 cargo llvm-cov "${packages[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --lcov --output-path lcov.info

@@ -4,11 +4,8 @@
 # their jobs here (#88). `sign-notarize` is NOT here: it lives in a separate,
 # tag-only workflow (#117), so no secret is ever reachable from this one.
 #
-# Order: every Ubuntu job in parallel, then, once all are green, the macOS jobs
-# one after the other. GitHub runs at most 5 macOS jobs at once for the whole
-# project, so a run never holds more than one macOS runner, and none when an
-# Ubuntu job fails. scripts/ci-jobs.test.ts checks this order; no job has a
-# job-level `if:`, which could start it after a failure.
+# Order: every Ubuntu job, then the macOS jobs one at a time. The reason and the
+# rules are in docs/ci.md (« Job order »); scripts/ci-jobs.test.ts checks them.
 #
 # Job names are the required status checks of `main` (docs/ci.md): never rename
 # one without updating the branch protection.
@@ -40,7 +37,7 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # Ubuntu jobs: in parallel, all needed by the first macOS job (lint-swift).
+  # Ubuntu jobs, in parallel. The first macOS job needs all of them.
   # ---------------------------------------------------------------------------
 
   lint-rust:
@@ -330,7 +327,6 @@ jobs:
 
   lint-swift:
     name: lint-swift
-    # Every Ubuntu job: the macOS chain starts once all of them are green.
     needs:
       - lint-rust
       - lint-ui
@@ -394,10 +390,7 @@ jobs:
         with:
           bun-version: 1.4.2  # keep equal to `packageManager` in package.json
 
-      # The multi-process concurrency harness (#38, docs/testing-concurrency.md): real
-      # writer processes on one SQLite file. Its own step in both test-rust jobs, outside
-      # coverage: the target needs `concurrency-harness`, which the coverage run never
-      # enables.
+      # As in test-rust-ubuntu.
       - name: concurrency harness
         run: cargo test -p harvey-core --test concurrency --features concurrency-harness --locked
 
@@ -405,21 +398,14 @@ jobs:
       # is linted here.
       - name: clippy (macOS platform code)
         run: |
-          IFS=, read -ra crates <<< "$MACOS_ONLY_CRATES"
-          packages=()
-          for c in "${crates[@]}"; do packages+=(-p "$c"); done
+          read -ra packages <<< "-p ${MACOS_ONLY_CRATES//,/ -p }"
           cargo clippy "${packages[@]}" --all-targets --locked -- -D warnings
 
-      # The report takes the same package flags as the run, so it never covers a
-      # different set (`report` rejects `--features`). The run also executes
-      # harvey-app's `export_bindings` test, which rewrites ui/src/bindings.ts
-      # (checked below).
+      # As in test-rust-ubuntu.
       - name: cargo llvm-cov
         id: cov
         run: |
-          IFS=, read -ra crates <<< "$MACOS_ONLY_CRATES"
-          packages=()
-          for c in "${crates[@]}"; do packages+=(-p "$c"); done
+          read -ra packages <<< "-p ${MACOS_ONLY_CRATES//,/ -p }"
           cargo llvm-cov "${packages[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --lcov --output-path lcov.info
           cargo llvm-cov report "${packages[@]}" --locked --ignore-filename-regex "$COV_IGNORE" --json --output-path coverage.json
 
