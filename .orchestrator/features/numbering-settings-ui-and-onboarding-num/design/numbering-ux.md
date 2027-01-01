@@ -302,8 +302,8 @@ Container of #46, between « Sauvegarde » and « Terminé » (« Étape 4 sur 5
    numérotation actuelle. »
 3. Radiogroup « Format »: the three presets as full-width rows. Left: radio, name, line; right: example in mono (under the
    text when the column is under 24 rem). Selected: 2 px `--primaire` border and filled radio.
-4. Under the `area_year` line, always: « Chaque domaine d’activité doit avoir un code, à ajouter dans Réglages › Listes de
-   choix. »
+4. Under the `area_year` line, always: « Utilise le code du domaine d’activité, modifiable dans Réglages › Listes de
+   choix. » Every seeded area has a code, so it must not read as something left to do.
 5. « Pour un format sur mesure, ou pour fixer le prochain numéro, ouvrez Réglages › Numérotation après la
    configuration. » (secondary, plain text, no link).
 
@@ -497,7 +497,7 @@ Onboarding:
 | Key | French |
 |---|---|
 | `onboarding.numbering.intro` | Harvey attribue une référence à chaque nouveau dossier. Choisissez son format, par exemple pour continuer votre numérotation actuelle. |
-| `onboarding.numbering.area_codes` | Chaque domaine d’activité doit avoir un code, à ajouter dans Réglages › Listes de choix. |
+| `onboarding.numbering.area_codes` | Utilise le code du domaine d’activité, modifiable dans Réglages › Listes de choix. |
 | `onboarding.numbering.custom_hint` | Pour un format sur mesure, ou pour fixer le prochain numéro, ouvrez Réglages › Numérotation après la configuration. |
 | `onboarding.numbering.current` | Votre format actuel |
 | `onboarding.numbering.current.keep` | Continuer le conserve. |
