@@ -111,25 +111,35 @@ describe("DuplicateWarning", () => {
 describe("DuplicateWarning scrolling", () => {
   afterEach(() => vi.restoreAllMocks());
 
+  const box = (y: number, h: number) => ({ top: y, bottom: y + h, height: h }) as DOMRect;
+
+  /** The panel and a focused field, before or after it, in a scrolling body. */
+  function mount(field: "before" | "after") {
+    const input = <input aria-label="Nom" />;
+    const tree = (candidates: DuplicateCandidate[]) => (
+      <section style={{ overflowY: "auto", paddingBottom: "24px" }}>
+        {field === "before" && input}
+        <DuplicateWarning candidates={candidates} onOpen={() => {}} />
+        {field === "after" && input}
+      </section>
+    );
+    const view = render(tree([]));
+    screen.getByRole("textbox").focus();
+    return {
+      scroller: view.container.querySelector("section") as HTMLElement,
+      show: (candidates: DuplicateCandidate[]) => view.rerender(tree(candidates)),
+    };
+  }
+
   /** A scrolling body 100 to 500, the panel and its first row where each case says. */
   function layout({ top, height, field = 400 }: { top: number; height: number; field?: number }) {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function rect(this: Element) {
-      const box = (y: number, h: number) => ({ top: y, bottom: y + h, height: h }) as DOMRect;
       if (this.tagName === "SECTION") return box(100, 400);
       if (this.tagName === "INPUT") return box(field, 36);
       if (this.tagName === "LI") return box(top + 30, 60);
       return box(top, height);
     });
-    const tree = (candidates: DuplicateCandidate[]) => (
-      <section style={{ overflowY: "auto", paddingBottom: "24px" }}>
-        <input aria-label="Nom" />
-        <DuplicateWarning candidates={candidates} onOpen={() => {}} />
-      </section>
-    );
-    const view = render(tree([]));
-    const scroller = view.container.querySelector("section") as HTMLElement;
-    screen.getByRole("textbox").focus();
-    return { scroller, show: (candidates: DuplicateCandidate[]) => view.rerender(tree(candidates)) };
+    return mount("before");
   }
 
   it("shows the whole panel, once", () => {
@@ -179,38 +189,27 @@ describe("DuplicateWarning scrolling", () => {
     const GAP = 16;
     const rows = () => document.querySelectorAll("li").length;
     const shift = () => (rows() > 0 ? rows() * ROW + GAP : 0);
-    let scroller: HTMLElement | undefined;
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function rect(this: Element) {
-      const box = (y: number, h: number) => ({ top: y, bottom: y + h, height: h }) as DOMRect;
-      const scrolled = scroller?.scrollTop ?? 0;
+      const scrolled = document.querySelector("section")?.scrollTop ?? 0;
       if (this.tagName === "SECTION") return box(100, 400);
       if (this.tagName === "INPUT") return box(300 + (anchored ? 0 : shift()) - scrolled, 36);
       return box(284 - scrolled, rows() * ROW);
     });
-    const tree = (candidates: DuplicateCandidate[]) => (
-      <section style={{ overflowY: "auto", paddingBottom: "24px" }}>
-        <DuplicateWarning candidates={candidates} onOpen={() => {}} />
-        <input aria-label="Source" />
-      </section>
-    );
-    const view = render(tree([]));
-    scroller = view.container.querySelector("section") as HTMLElement;
-    const field = screen.getByRole("textbox");
-    field.focus();
-    return { scroller, field, show: (candidates: DuplicateCandidate[]) => view.rerender(tree(candidates)) };
+    return mount("after");
   }
 
   it("does not move a focused field after the panel, when it appears, changes size or goes", () => {
-    const { scroller, field, show } = layoutBefore();
-    for (const [candidates, scrolled] of [
+    const { scroller, show } = layoutBefore();
+    const steps: [DuplicateCandidate[], number][] = [
       [[candidate()], 76],
       [three, 196],
       [[candidate()], 76],
       [[], 0],
-    ] as const) {
-      show([...candidates]);
+    ];
+    for (const [candidates, scrolled] of steps) {
+      show(candidates);
       expect(scroller.scrollTop).toBe(scrolled);
-      expect(field.getBoundingClientRect().top).toBe(300);
+      expect(screen.getByRole("textbox").getBoundingClientRect().top).toBe(300);
     }
   });
 

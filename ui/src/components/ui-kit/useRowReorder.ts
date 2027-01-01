@@ -184,7 +184,6 @@ export function useRowReorder(options: RowReorderOptions) {
       if (inside && held) drop(held);
       else setDrag(null);
     };
-    pointerCleanup.current?.();
     pointerCleanup.current = startPointerDrag(event, {
       distance: (ev) => Math.abs(liftAt(ev)),
       onStart: () => latest.current.onPickUp?.(id),
