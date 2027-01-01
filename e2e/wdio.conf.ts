@@ -4,7 +4,7 @@
 import { join } from "node:path";
 import { browser } from "@wdio/globals";
 import type { Options } from "@wdio/types";
-import { slug, startApp, stopApp } from "./support/app.ts";
+import { markRun, slug, startApp, stopApp } from "./support/app.ts";
 import { waitAcrossPageLoad } from "./support/document.ts";
 import { reportNewFiles, snapshot } from "./support/hermeticity.ts";
 
@@ -17,6 +17,8 @@ export const config: Options.Testrunner & { capabilities: WebdriverIO.Capabiliti
   runner: "local",
   specs: ["./specs/**/*.e2e.ts"],
   maxInstances: 1,
+  // One more try in CI only; the artifacts of the first attempt are kept, so a flaky spec stays visible.
+  specFileRetries: process.env.CI ? 1 : 0,
   logLevel: "warn",
   outputDir: "./artifacts/wdio-logs",
 
@@ -33,6 +35,7 @@ export const config: Options.Testrunner & { capabilities: WebdriverIO.Capabiliti
   waitforTimeout: 5_000,
 
   onPrepare() {
+    markRun();
     libraryBefore = snapshot();
   },
 

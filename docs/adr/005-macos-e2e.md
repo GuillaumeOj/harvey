@@ -25,11 +25,11 @@ server can never ship.
   `crates/harvey-app/tauri.e2e.conf.json`, which `build.rs` merges into `TAURI_CONFIG`. Command:
   `bun run --cwd e2e build:app`, i.e. `bun run --cwd ui build --mode e2e && cargo build -p harvey-app --features e2e,fake-platform --locked --target-dir target/e2e`.
 - Harness in `e2e/` (`@harvey/e2e`, WebdriverIO + Mocha): one app process per spec file, each with fresh temp
-  `HARVEY_DATA_DIR` and `HARVEY_LOCAL_DIR` and a free loopback port, readiness polled on `GET /status`. Details and
+  `HARVEY_DATA_DIR`, `HARVEY_LOCAL_DIR` and backup folder and a free loopback port, readiness polled on `GET /status`. Details and
   commands: [`docs/testing-e2e.md`](../testing-e2e.md).
 - CI: the `e2e` job in `.github/workflows/ci.yml` (`macos-15`, 30 min limit, SHA-pinned actions, no secret, own
-  `rust-cache` key). It builds the test app, runs every spec, and uploads `e2e/artifacts/**` **on failure only**
-  (5 days).
+  `rust-cache` key). It builds the test app, runs every spec, and uploads `e2e/artifacts/**` on every run
+  (5 days). A failing spec file is retried once, in CI only.
 - Specs: `smoke.e2e.ts` (main window, title, heading, placeholder, version line, button) and `driver.e2e.ts`
   (the W3C matrix below, kept as a regression check: a plugin upgrade that breaks a command fails CI).
 
@@ -63,7 +63,9 @@ The driver sees only the web content. These stay on the manual release checklist
 
 - native menus (application menu, context menus);
 - the menu bar tray icon and its menu;
-- native file pickers and save panels;
+- native file pickers and save panels. The test build opens none for the backup folder and the recovery key file
+  (`HARVEY_E2E_PICK_PATH`), nor for a restore or an export (`HARVEY_FAKE_*`), so the screens behind them are tested;
+  the panels themselves stay manual;
 - drag from Finder;
 - EventKit and other TCC prompts (permissions);
 - notifications;
@@ -101,16 +103,16 @@ Smoke spec target: under 60 s on CI, excluding the build.
 
 ### Hermeticity findings
 
-Each spec file gets its own temp `HARVEY_DATA_DIR` and `HARVEY_LOCAL_DIR`, deleted after a passing spec and copied to
-`e2e/artifacts/<spec>/data/` after a failing one. The app does not read these variables yet (#31 wires them), so for
-now the isolation is on the harness side and the **hermeticity report** printed after the suite lists every new path
+Each spec file gets its own temp `HARVEY_DATA_DIR`, `HARVEY_LOCAL_DIR` and backup folder, deleted after a passing spec
+and copied to `e2e/artifacts/<spec>/data/` after a failing one. The app resolves its folders from the first two, and the
+**hermeticity report** printed after the suite lists every new path
 under `~/Library/{Application Support,Caches,WebKit}/com.harvey.e2e.dev`. The main window is `incognito`, but WKWebView
 may still create its container folder.
 
 **PENDING LIVE RUN:** the list of new paths observed after the suite.
 
 Known limitation (accepted): if a session never opens (app not ready, build error), the harness's temp data dirs stay
-in `$TMPDIR`; they are not copied to `e2e/artifacts`. Nothing in them is sensitive (fresh, empty dirs).
+in `$TMPDIR`; they are not copied to `e2e/artifacts`. Nothing in them is sensitive (they hold invented data only).
 
 ### How a later "E2E: …" issue adds a spec
 
@@ -145,7 +147,7 @@ differs: fonts, `-webkit-` features, input handling), which is why macOS stays t
 - Negative: the test build has its own cargo profile output (its own target dir `target/e2e`, feature set `e2e`): a second cold build
   and cache. Clippy and tests with `--all-features` also compile the `e2e` feature, in debug only.
 - Negative: native surfaces stay manual (list above).
-- Follow-ups: #31 wires `HARVEY_DATA_DIR` / `HARVEY_LOCAL_DIR`; the "E2E: …" issues add specs; the lead fills the pending-live-run
+- Follow-ups: the "E2E: …" issues add specs; the lead fills the pending-live-run
   lines above.
 
 ## Alternatives considered
@@ -168,7 +170,7 @@ differs: fonts, `-webkit-` features, input handling), which is why macOS stays t
   two-window variant of the test app.
 - Code: `crates/harvey-app/{build.rs,src/e2e_guard.rs,tauri.e2e.conf.json}`, `scripts/release/40-verify.sh`,
   `e2e/`, `.github/workflows/ci.yml` (`e2e` job).
-- Failure artifacts: the upload step is `if: failure()` with `if-no-files-found: ignore`; it is verified by reading the
+- Artifacts: the upload step is `if: always()` with `if-no-files-found: ignore`; it is verified by reading the
   workflow, not by a deliberately failing commit.
 
 ## Open questions
@@ -176,6 +178,6 @@ differs: fonts, `-webkit-` features, input handling), which is why macOS stays t
 - CI runtimes, cached build time, local suite runtime, live W3C column, hermeticity list: **pending live run**, filled
   by the lead from the first local run of `w3c-matrix.sh` / the suite and the first green `e2e` job.
 - Does the plugin's 2.0.0-next line change the API? Revisit when it is stable; `driver.e2e.ts` is the safety net.
-- WKWebView container created by `incognito` windows: confirm the hermeticity list once #31 lands, and tighten the
-  report into an assertion if it stays empty.
+- WKWebView container created by `incognito` windows: confirm the hermeticity list, and tighten the report into an
+  assertion if it stays empty.
 - Real EventKit / TCC flows stay manual until a decision on a signed, TCC-granted runner (not planned).

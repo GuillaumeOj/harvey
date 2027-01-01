@@ -2,14 +2,12 @@
 // A plugin upgrade that breaks one of these commands fails here.
 
 import { statSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
+import { currentApp } from "../support/app.ts";
 import { waitAcrossPageLoad } from "../support/document.ts";
 import { byLabel } from "../support/selectors.ts";
 
-const ARTIFACTS = join(dirname(fileURLToPath(import.meta.url)), "..", "artifacts", "driver");
 const ACCENTED = "« Éléonore Dupré-Çà, cœur »";
 
 declare global {
@@ -70,8 +68,7 @@ describe("driver capabilities", () => {
   });
 
   it("takes an element screenshot", async () => {
-    await mkdir(ARTIFACTS, { recursive: true });
-    const file = join(ARTIFACTS, "element.png");
+    const file = join(currentApp().artifactsDir, "element.png");
     await $(byLabel("e2e-probe")).saveScreenshot(file);
     expect(statSync(file).size).toBeGreaterThan(0);
   });

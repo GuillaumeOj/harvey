@@ -6,6 +6,7 @@
     "moduleResolution": "bundler",
     "moduleDetection": "force",
     "noEmit": true,
+    "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
@@ -18,5 +19,6 @@
     "noUnusedParameters": true,
     "types": ["node", "mocha", "@wdio/mocha-framework", "expect-webdriverio"]
   },
-  "include": ["*.ts", "support", "specs"]
+  "include": ["*.ts", "support", "specs", "helpers"],
+  "exclude": ["helpers/**/*.test.ts"]
 }

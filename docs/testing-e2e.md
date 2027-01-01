@@ -43,33 +43,77 @@ HARVEY_E2E_APP=/path/to/harvey-app bun run --cwd e2e test   # another binary
 
 For each spec file the harness (`e2e/support/app.ts`, driven from `e2e/wdio.conf.ts`):
 
-1. starts the binary with a fresh temp `HARVEY_DATA_DIR` and `HARVEY_LOCAL_DIR` and a free `127.0.0.1` port
-   (`TAURI_WEBDRIVER_PORT`);
+1. starts the binary with a fresh temp `HARVEY_DATA_DIR` and `HARVEY_LOCAL_DIR`, a fresh temp backup folder
+   (`HARVEY_E2E_PICK_PATH`) and a free `127.0.0.1` port (`TAURI_WEBDRIVER_PORT`);
 2. waits up to 60 s (`HARVEY_E2E_READY_TIMEOUT_MS` to change) for `GET /status` to report `ready: true`; on timeout the
    error carries the tail of the app's stderr;
 3. opens a session on the `main` window, waits until the app document has loaded and React has mounted `#root`
    (the plugin reports ready as soon as the window exists, and a page that loads later wipes any DOM change a spec
    made before it), then runs the spec;
-4. stops the app (SIGTERM, SIGKILL after 5 s) and deletes the temp dirs.
+4. stops the app (SIGTERM, SIGKILL after 5 s) and deletes the three temp folders.
 
-`harvey-db` resolves `HARVEY_DATA_DIR` and `HARVEY_LOCAL_DIR` (`paths::DataDir::resolve`, `paths::LocalDir::resolve`,
-see [`database.md`](database.md)). The app does not read them yet: that comes with its start-up (#36). Until then the
-isolation is only the harness side, and the hermeticity report is the check.
+The app resolves its folders from `HARVEY_DATA_DIR` and `HARVEY_LOCAL_DIR` (`paths::DataDir::resolve`,
+`paths::LocalDir::resolve`, see [`database.md`](database.md)). The `e2e` build also has `fake-platform`: the
+recovery key is kept in memory, never in the Keychain, and there is no iCloud.
+
+In CI a spec file that fails is run once more (`specFileRetries`), locally it is not. The artifacts of the first attempt
+stay in `artifacts/<spec>/` and those of the second go to `artifacts/<spec>-retry/`, so a flaky spec stays visible.
 
 Specs run one at a time (`maxInstances: 1`). After the suite the runner prints any new path under
 `~/Library/{Application Support,Caches,WebKit}/com.harvey.e2e.dev` (hermeticity report).
+
+## Backup folder and native panels
+
+No native panel opens in the `e2e` build: a spec could not close it. The folder and save panels answer from
+`HARVEY_E2E_PICK_PATH`, which the harness sets to the spec's backup folder (`currentApp().backupDir`):
+
+| Panel | Answer in the `e2e` build |
+| --- | --- |
+| Backup folder | the folder |
+| Save the recovery key | `<folder>/Harvey-cle-de-recuperation.txt` |
+| Backup to restore | `HARVEY_FAKE_RESTORE_FILE` |
+| Export | `HARVEY_FAKE_EXPORT_*` |
+
+With the variable unset or empty, a panel answers as if it were cancelled. The harness sets no `HARVEY_FAKE_*` variable:
+a spec restores a backup from the wizard's list.
+
+## Test counter
+
+No real counter exists yet (matters and invoices will bring them). To prove that a restore never takes one back, the
+`e2e` build registers one more restore hook, whose counter is the `settings` row `e2e.counter` and whose mark is
+`e2e:counter` in `high-water-mark.json`. The restore engine and the mark file are the production ones. A release binary
+that holds `e2e.counter` or `HARVEY_E2E_` fails `scripts/release/40-verify.sh` (check 6).
+
+## Helpers
+
+`e2e/helpers/` uses `node:` modules and the system `sqlite3` only:
+
+- `db-fingerprint.ts`: `fingerprint(dataDir)` gives, for each table of the database, its row count and a SHA-256 of its
+  rows, read in one transaction. `maintenance` (a restore raises its generation), `sqlite_*` (the `change_log` ids keep
+  going up), virtual tables and their shadow tables are left out; `exceptRows` leaves out rows.
+- `test-counter.ts`: `setLiveCounter` (the only write to the database from outside the app), `liveCounter`,
+  `counterMark`.
+- `pages/`: page objects for the onboarding, the settings window, Réglages › Sauvegarde, the restore wizard and the
+  contacts. They read their labels from `ui/src/i18n/fr.json` and wait on what the screen shows, never on a delay.
+
+Their tests run with `bun test e2e/helpers`, also in the `e2e` job.
+
+The plugin clicks with `element.click()` and types from JavaScript ([ADR-005](adr/005-macos-e2e.md)). A control that
+listens to `pointerdown` alone does not react to a click: a Radix `DropdownMenu` is opened with `pressKey(…,
+Key.ArrowDown)`.
 
 ## Add a spec
 
 - File: `e2e/specs/<area>.e2e.ts` (`settings.e2e.ts`, `tray.e2e.ts`, ...). Mocha `describe`/`it`; imports from
   `@wdio/globals`.
-- Each file gets its own app process and its own empty data dir: never rely on another spec having run, or on test
+- Each file gets its own app process and its own empty folders (`currentApp()` gives their paths): never rely on another spec having run, or on test
   order across files. Inside a file, tests share one app; put shared setup in `before`.
 - Prepare fixtures through the app's IPC or `fake-platform`, not by clicking through the UI, when you can.
 - A second window (settings, tray popover) is a second handle named after its Tauri label:
   `await browser.switchToWindow("settings")`. Windows are opened by the app: the driver cannot create one.
 - Selectors (`e2e/support/selectors.ts`): by accessible role and name (`byRole("button", "Commencer")`), by label
-  (`byLabel`), or by `data-testid` (`byTestId("app-info")`). Never by CSS class or DOM structure. Add a `data-testid`
+  (`byLabel`), by the field's label (`byField`), by shown text (`byText`), or by `data-testid`
+  (`byTestId("app-info")`). Never by CSS class or DOM structure. Add a `data-testid`
   to the UI only when role and name are not enough: kebab-case, `<area>-<thing>`.
 - A wait that crosses a page load (a navigation, a reload, the first load) goes through `waitAcrossPageLoad` or
   `navigateAndWait` (`e2e/support/document.ts`), never a bare `browser.waitUntil`: a script running during the load
@@ -84,7 +128,10 @@ Everything lands in `e2e/artifacts/<spec>/` (git-ignored; CI uploads it on every
 | --- | --- |
 | `app.log` | the app's stdout and stderr |
 | `<test>.png` | page screenshot taken when a test fails |
-| `data/` | copy of the temp data and local dirs, kept only when the spec failed |
+| `data/` | copy of the temp data, local and backup folders, kept only when the spec failed |
+
+Specs use invented data only: the artifacts hold the database, the backups and, if a spec saved it, a recovery key made
+for that run.
 
 `e2e/artifacts/wdio-logs/` holds the WebdriverIO worker logs. To debug interactively, launch the binary by hand with
 `TAURI_WEBDRIVER_PORT=4445 target/e2e/debug/harvey-app` and query it, e.g. `curl http://127.0.0.1:4445/status`.
@@ -96,6 +143,7 @@ failing with "UI not built" (the frontend was not built with `--mode e2e` before
 ## Limitations
 
 The embedded driver sees only the web content. Not drivable, hence on the [manual checklist](manual-checklist.md): native menus, tray icon and
-menu, native file pickers, drag from Finder, EventKit and TCC prompts, notifications, login item, quitting. Closing `main` through the driver hides it. `POST /window/new` is
+menu, native file pickers (the backup, key, restore and export panels are answered by environment variables instead, see
+above), drag from Finder, EventKit and TCC prompts, notifications, login item, quitting. Closing `main` through the driver hides it. `POST /window/new` is
 unsupported, and navigation to non-app URLs is refused by the app's own navigation guard. See [ADR-005](adr/005-macos-e2e.md) and
 `docs/adr/evidence/005-e2e/plugin-evaluation.md` for the command matrix.

@@ -437,6 +437,9 @@ jobs:
       - name: Typecheck the e2e harness
         run: bun run --cwd e2e typecheck
 
+      - name: Test the e2e helpers
+        run: bun test e2e/helpers
+
       - name: Build the e2e test app
         run: bun run --cwd e2e build:app
 
