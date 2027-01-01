@@ -127,7 +127,9 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
     form.setValue("person_id", choice, { shouldDirty: true });
     form.setValue("mode", next, { shouldDirty: true });
   };
-  const backToSearch = () => show("search", null);
+  /** What is being created stays on screen: no way to another contact meanwhile. */
+  const creating = useRef(false);
+  const backToSearch = () => !creating.current && show("search", null);
   const startNew = (kind: ContactEntity) => {
     const name = kind === "person" ? "new_person.last_name" : "new_company.name";
     const text = searchText.trim();
@@ -169,8 +171,11 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
 
   const submit = async (values: ClientValues) => {
     const input = clientInput(stage, values);
+    creating.current = true;
     const created = await create(input).catch(async (error) => {
-      throw await explain(error, input);
+      const shown = await explain(error, input);
+      creating.current = false;
+      throw shown;
     });
     toast.success(t(`clients.created.${stage}`));
     // Once the modal has closed: the page being left may ask first, and the shell focuses the new page's heading.

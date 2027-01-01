@@ -733,6 +733,21 @@ it("empties the type and the numbers typed for the new contact when a similar on
   expect(field(/^N° de TVA/)).toHaveValue("");
 });
 
+it("keeps the contact during the creation", async () => {
+  const { user } = await open("prospects");
+  await choose(user, /Hélène/);
+  const release = app.clients.hold("client_create", { kind: "storage" });
+  await user.click(button("Créer"));
+  await within(dialog()).findByRole("button", { name: "Création…" });
+  await user.click(button("Changer"));
+  expect(within(dialog()).getByRole("group", { name: "Contact" })).toHaveTextContent("Hélène Aubry");
+
+  release();
+  expect(await within(dialog()).findByRole("alert")).toBeInTheDocument();
+  await user.click(button("Changer"));
+  expect(contactSearch()).toBeInTheDocument();
+});
+
 it("opens with a contact already chosen, on the first field of the record", async () => {
   const { user } = await renderContactsApp("/");
   act(() => openNewClient("prospect", { kind: "company", id: "c1", name: "Aubry Conseil" }));
