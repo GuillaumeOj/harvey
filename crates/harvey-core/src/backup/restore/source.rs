@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use super::RestoreFuture;
+#[cfg(feature = "test-util")]
 use crate::CoreError;
 
 /// Finds the file of a backup of the backup folder: [`BackupRunner`](crate::backup::BackupRunner).
