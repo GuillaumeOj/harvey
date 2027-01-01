@@ -32,9 +32,8 @@ pub struct RestoreShell {
     pub maintenance_changed: Box<dyn Fn(MaintenanceState) + Send + Sync>,
     /// Tells every window that the content was replaced.
     pub restored: Box<dyn Fn() + Send + Sync>,
-    /// Registered after those of [`registry`]: a test runs the real engine with a hook that its build does not have.
-    #[cfg(test)]
-    pub extra_hooks: Vec<Arc<dyn RestoreHook>>,
+    /// The hooks and impact providers of [`registry`]. A test may add one that its build does not have.
+    pub registry: RestoreRegistry,
 }
 
 impl fmt::Debug for RestoreShell {
@@ -50,8 +49,7 @@ impl RestoreShell {
         let (for_maintenance, for_restored) = (app.clone(), app.clone());
         Self {
             exporter,
-            #[cfg(test)]
-            extra_hooks: Vec::new(),
+            registry: registry(),
             cloud: icloud::platform(),
             maintenance_changed: Box::new(move |state| notify_maintenance(&for_maintenance, state)),
             restored: Box::new(move || {
@@ -99,14 +97,9 @@ pub(crate) fn service(
     runner: BackupRunner,
     db: Arc<AppDb>,
     feed: Arc<ChangeFeed>,
-    shell: RestoreShell,
+    mut shell: RestoreShell,
 ) -> RestoreService {
-    #[cfg_attr(not(test), expect(unused_mut))]
-    let mut registry = registry();
-    #[cfg(test)]
-    for hook in &shell.extra_hooks {
-        registry.register_hook(Arc::clone(hook));
-    }
+    let registry = std::mem::take(&mut shell.registry);
     RestoreService::new(RestoreParts {
         config,
         backup,

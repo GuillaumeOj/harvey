@@ -20,7 +20,7 @@ pub trait FolderPanel: Send + Sync {
 }
 
 /// The macOS folder panel, as a sheet of `window`: one folder, which the user can create there. On other systems (CI
-/// builds) it always fails.
+/// builds) it always fails. In the e2e build, on every system, no panel opens.
 #[derive(Debug)]
 pub struct NativeFolderPanel<R: Runtime>(pub WebviewWindow<R>);
 

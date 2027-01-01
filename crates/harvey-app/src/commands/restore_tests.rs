@@ -75,7 +75,11 @@ impl Env {
     /// With the test counter of the e2e build.
     async fn with_counter() -> Self {
         let tmp = tempfile::tempdir().unwrap();
-        let hooks: Vec<Arc<dyn RestoreHook>> = vec![Arc::new(E2eCounter)];
+        // With the `e2e` feature (`--all-features`), the registry of the app already has it.
+        let mut hooks: Vec<Arc<dyn RestoreHook>> = Vec::new();
+        if !cfg!(feature = "e2e") {
+            hooks.push(Arc::new(E2eCounter));
+        }
         Self::build(tmp, None, Arc::new(SystemClock), hooks).await
     }
 
@@ -114,7 +118,9 @@ impl Env {
         }
         manage_shell(&app);
         let mut shell = RestoreShell::new(app.handle());
-        shell.extra_hooks = hooks;
+        for hook in hooks {
+            shell.registry.register_hook(hook);
+        }
         if let Some(cloud) = cloud {
             shell.cloud = Arc::new(cloud);
         }

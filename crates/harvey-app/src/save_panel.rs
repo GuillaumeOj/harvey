@@ -23,7 +23,8 @@ pub trait SavePanel: Send + Sync {
     ) -> impl Future<Output = Result<Option<PathBuf>, PanelFailed>> + Send;
 }
 
-/// The macOS save panel, as a sheet of `window`. On other systems (CI builds) it always fails.
+/// The macOS save panel, as a sheet of `window`. On other systems (CI builds) it always fails. In the e2e build, on
+/// every system, no panel opens.
 #[derive(Debug)]
 pub struct NativeSavePanel<R: Runtime>(pub WebviewWindow<R>);
 

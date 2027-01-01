@@ -54,31 +54,26 @@ impl RestoreHook for E2eCounter {
             let Some(&mark) = marks.get(MARK) else {
                 return Ok(());
             };
-            match counter(prepared).await? {
-                Some(restored) if restored >= mark => {}
-                Some(_) => {
-                    sqlx::query("UPDATE settings SET value_json = ? WHERE key = ?")
-                        .bind(mark.to_string())
-                        .bind(ROW)
-                        .execute(prepared)
-                        .await?;
-                }
-                None => {
-                    let (now, user) = (SystemClock.now(), Actor::app().user_id);
-                    sqlx::query(
-                        "INSERT INTO settings (key, value_json, created_at, updated_at, created_by, updated_by) \
-                         VALUES (?, ?, ?, ?, ?, ?)",
-                    )
-                    .bind(ROW)
-                    .bind(mark.to_string())
-                    .bind(now)
-                    .bind(now)
-                    .bind(user)
-                    .bind(user)
-                    .execute(prepared)
-                    .await?;
-                }
+            if counter(prepared)
+                .await?
+                .is_some_and(|restored| restored >= mark)
+            {
+                return Ok(());
             }
+            let (now, user) = (SystemClock.now(), Actor::app().user_id);
+            // Of a row that is there, only `value_json` changes.
+            sqlx::query(
+                "INSERT INTO settings (key, value_json, created_at, updated_at, created_by, updated_by) \
+                 VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json",
+            )
+            .bind(ROW)
+            .bind(mark.to_string())
+            .bind(now)
+            .bind(now)
+            .bind(user)
+            .bind(user)
+            .execute(prepared)
+            .await?;
             Ok(())
         })
     }
@@ -87,15 +82,16 @@ impl RestoreHook for E2eCounter {
 #[cfg(test)]
 mod tests {
     use harvey_core::migrate::testing::migrated_to;
-    use harvey_db::{DataDir, LATEST_SCHEMA_VERSION, MIGRATIONS};
+    use harvey_db::{LATEST_SCHEMA_VERSION, MIGRATIONS};
     use sqlx::ConnectOptions;
     use sqlx::sqlite::SqliteConnectOptions;
     use tempfile::TempDir;
 
     use super::*;
+    use crate::startup::testing::data_dir;
 
     /// A row of `settings`, every column.
-    type Row = (String, String, String, String, String, String);
+    type Row = (String, String, String, String, String);
 
     struct Env {
         conn: SqliteConnection,
@@ -106,7 +102,7 @@ mod tests {
         /// A migrated database, with the counter at `value` when given.
         async fn new(value: Option<i64>) -> Self {
             let tmp = tempfile::tempdir().unwrap();
-            let dir = DataDir::from_path(tmp.path().join("Harvey")).unwrap();
+            let dir = data_dir(tmp.path());
             let db = migrated_to(dir.clone(), LATEST_SCHEMA_VERSION, MIGRATIONS)
                 .await
                 .unwrap();
@@ -129,7 +125,7 @@ mod tests {
 
         async fn row(&mut self) -> Option<Row> {
             sqlx::query_as(
-                "SELECT value_json, created_at, updated_at, created_by, updated_by, key FROM settings WHERE key = ?",
+                "SELECT value_json, created_at, updated_at, created_by, updated_by FROM settings WHERE key = ?",
             )
             .bind(ROW)
             .fetch_optional(&mut self.conn)
