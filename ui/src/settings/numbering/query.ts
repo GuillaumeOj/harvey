@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { todayLocalDate } from "@/lib/format";
 import {
@@ -6,6 +6,7 @@ import {
   type IpcError,
   type NumberingPreview_Serialize as NumberingPreview,
   type NumberingPreviewInput_Serialize as NumberingPreviewInput,
+  type NumberingSetNext_Serialize as NumberingSetNext,
   type NumberingState_Serialize as NumberingState,
   type NumberingTarget,
   type NumberingUpdate,
@@ -30,11 +31,11 @@ export function useNumberingState(target: NumberingTarget) {
   });
 }
 
-/** One preview. No retry: the block says that it failed, with « Réessayer ». */
-export const previewQuery = (input: NumberingPreviewInput) =>
+/** One preview; `null` names none, for a query that does not run. No retry: the screen says that it failed. */
+export const previewQuery = (input: NumberingPreviewInput | null) =>
   queryOptions<NumberingPreview, IpcError>({
     queryKey: [ROOT, "preview", input],
-    queryFn: () => unwrap(commands.numberingPreview(input)),
+    queryFn: () => unwrap(commands.numberingPreview(input as NumberingPreviewInput)),
     retry: false,
   });
 
@@ -51,6 +52,25 @@ export function useSaveScheme() {
   });
 }
 
+/** Reads the state and the previews again. */
+export const refreshNumbering = (client: QueryClient) => client.invalidateQueries({ queryKey: [ROOT] });
+
+/**
+ * Moves the counter to `input.value`, whose next reference is `reference`. `preview` is the one of the saved scheme: it
+ * takes the new number at once, and the `entity_changed` reads the rest again.
+ */
+export function useSetNext() {
+  const client = useQueryClient();
+  return useMutation<null, IpcError, { input: NumberingSetNext; preview: NumberingPreviewInput; reference: string }>({
+    mutationFn: ({ input }) => unwrap(commands.numberingSetNext(input)),
+    onSuccess: async (_, { input, preview, reference }) => {
+      const { queryKey } = previewQuery(preview);
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, { reference, next_value: input.value, errors: [] });
+    },
+  });
+}
+
 /** Reads the state and the previews again when the local day changes: the year, the month and the counter follow it. */
 export function useNumberingDayRefresh(): void {
   const client = useQueryClient();
@@ -58,6 +78,6 @@ export function useNumberingDayRefresh(): void {
   const [day, setDay] = useState<string>(todayLocalDate);
   useDayRefresh(day, () => {
     setDay(todayLocalDate());
-    void client.invalidateQueries({ queryKey: [ROOT] });
+    void refreshNumbering(client);
   });
 }

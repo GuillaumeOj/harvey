@@ -1,5 +1,5 @@
 import { PencilIcon } from "lucide-react";
-import { useId, useLayoutEffect, useRef } from "react";
+import { type Ref, useId, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { RadioCards } from "@/components/ui-kit/RadioCards";
 import { type MessageKey, t } from "@/i18n";
@@ -22,7 +22,7 @@ const card = (value: FormatChoice, example?: string) => ({
 });
 
 /** The format of a target: a preset or a pattern of one's own, its preview, and « Enregistrer ». */
-export function FormatCard({ form }: { form: NumberingFormState }) {
+export function FormatCard({ form, saveRef }: { form: NumberingFormState; saveRef?: Ref<HTMLButtonElement> }) {
   const titleId = useId();
   const cards = useRef<HTMLDivElement>(null);
   const { draft, segments, presets, answer, disabled, edit } = form;
@@ -96,6 +96,7 @@ export function FormatCard({ form }: { form: NumberingFormState }) {
       <PreviewBlock view={form.view} areaPicker={form.areaPicker} disabled={disabled} onRetry={form.retryPreview} />
       <SaveFooter
         form={form}
+        saveRef={saveRef}
         onCancel={() => {
           flushSync(form.cancel);
           focusCard();

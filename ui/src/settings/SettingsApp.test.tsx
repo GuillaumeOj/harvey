@@ -358,6 +358,7 @@ describe("SettingsApp: Numérotation", () => {
     backend.preview = () => refused(["practice_area_id", "numbering.area_code_missing"]);
     await userEvent.click(area);
     await userEvent.click(await screen.findByRole("button", { name: "Ouvrir Listes de choix" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Abandonner" }));
     await waitFor(() => expect(selectedTab()).toHaveTextContent("Listes de choix"));
     expect(selectedTab()).toHaveFocus();
     expect(await screen.findByRole("combobox", { name: "Liste" })).toHaveTextContent("Domaines d’activité");

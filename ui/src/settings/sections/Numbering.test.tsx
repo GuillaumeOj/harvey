@@ -57,7 +57,7 @@ function renderSection(maintenance = false) {
 async function open(stored = backend.stored) {
   backend.stored = stored;
   const view = renderSection();
-  await screen.findByText(referenceOf(stored.pattern));
+  await answered(stored.pattern);
   // Everything is read a second time once the listener of `entity_changed` is registered.
   await waitFor(() => expect(backend.previews.length).toBeGreaterThan(1));
   await waitFor(() => expect(view.client.isFetching()).toBe(0));
@@ -74,7 +74,11 @@ const canSave = () => waitFor(() => expect(save()).not.toHaveAttribute("aria-dis
 const cannotSave = () => expect(save()).toHaveAttribute("aria-disabled", "true");
 const type = (value: string) => fireEvent.change(pattern(), { target: { value } });
 const pressSave = () => fireEvent.keyDown(window, { key: "s", metaKey: true });
-const answered = (value: string) => screen.findByText(referenceOf(value));
+const inPreview = () => within(screen.getByRole("region", { name: "Prochaine référence" }));
+const inNext = () => within(screen.getByRole("heading", { name: "Prochain numéro" }).closest("div.p-4") as HTMLElement);
+/** The reference of the preview: « Prochain numéro » repeats it. */
+const shows = (reference: string) => waitFor(() => expect(inPreview().getByText(reference)).toBeInTheDocument());
+const answered = (value: string) => shows(referenceOf(value));
 const noViolations = async (container: HTMLElement) =>
   expect((await axe.run(container, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
 
@@ -96,7 +100,7 @@ describe("Numérotation: first read", () => {
     expect(screen.getByText(/Réinitialisation\s: chaque année\. Portée\s: globale\./)).toBeInTheDocument();
     expect(screen.getByText("Modifier le schéma ne renumérote pas les dossiers existants.")).toBeInTheDocument();
     expect(screen.getByText("Disponible avec la facturation")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Modèle" })).toBeNull();
     cannotSave();
     await noViolations(container);
   });
@@ -496,7 +500,7 @@ describe("Numérotation: ⌘S and ↩", () => {
     pattern().setSelectionRange(10, 10);
     await user.keyboard("3{Enter}");
     await screen.findByText("Enregistré");
-    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Modèle" })).toBeNull();
     expect(card("Format court")).toBeChecked();
     expect(card("Format court")).toHaveFocus();
   });
@@ -560,7 +564,7 @@ describe("Numérotation: changes from elsewhere", () => {
       const { reads } = backend;
       backend.preview = () => ({ reference: "2027-0043", next_value: 43, errors: [] });
       await act(() => backend.changed(entity));
-      expect(await screen.findByText("2027-0043")).toBeInTheDocument();
+      await shows("2027-0043");
       expect(backend.reads).toBe(reads + 1);
     },
   );
@@ -570,7 +574,251 @@ describe("Numérotation: changes from elsewhere", () => {
     await open();
     backend.preview = () => ({ reference: "2027-0001", next_value: 1, errors: [] });
     await act(() => vi.advanceTimersByTimeAsync(15_000));
-    expect(await screen.findByText("2027-0001")).toBeInTheDocument();
+    await shows("2027-0001");
+  });
+});
+
+describe("Numérotation: « Prochain numéro »", () => {
+  const AREA = scheme({ pattern: "{AREA}-{YYYY}-{SEQ:3}", reset: "yearly", scope: "practice_area" });
+  const number = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Prochain numéro" });
+  const apply = () => inNext().getByRole("button", { name: "Appliquer" });
+  const enter = (value: string) => fireEvent.change(number(), { target: { value } });
+  const canApply = () => waitFor(() => expect(apply()).not.toHaveAttribute("aria-disabled"));
+  const cannotApply = () => expect(apply()).toHaveAttribute("aria-disabled", "true");
+  const result = (text: string | RegExp) => waitFor(() => expect(number()).toHaveAccessibleDescription(text));
+  const dialog = () => screen.findByRole("alertdialog");
+  const starts = () => backend.previews.filter(({ start_at }) => start_at !== null);
+
+  /** The counter as the server keeps it: a preview with `start_at`, and what refuses it. */
+  let counter: number;
+  beforeEach(() => {
+    counter = 42;
+    backend.preview = ({ pattern, start_at }) => {
+      if (start_at === null) return { reference: referenceOf(pattern), next_value: counter, errors: [] };
+      const key =
+        start_at < 1
+          ? "numbering.next_below_one"
+          : start_at > 99_999_999
+            ? "numbering.next_too_large"
+            : start_at < counter
+              ? "numbering.next_below_current"
+              : null;
+      return key
+        ? { ...refused(["value", key]), next_value: counter }
+        : { reference: `N-${start_at}`, next_value: counter, errors: [] };
+    };
+  });
+
+  it("shows the current number and its reference, with nothing to apply", async () => {
+    const { container, user } = await open();
+    expect(number()).toHaveValue("42");
+    await result(/Référence obtenue\s: REF \{YYYY\}-\{SEQ:4\}$/);
+    cannotApply();
+    enter("0042");
+    await user.click(apply());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(starts()).toEqual([]);
+    await noViolations(container);
+  });
+
+  it("previews a typed number once for a burst, keeping the line meanwhile, then confirms and applies it", async () => {
+    const { user, announced } = await open();
+    enter("4");
+    enter("43");
+    expect(inNext().getByText(referenceOf(YEAR))).toBeInTheDocument();
+    cannotApply();
+    await result(/Référence obtenue\s: N-43$/);
+    expect(starts().map(({ start_at }) => start_at)).toEqual([43]);
+    await user.click(apply());
+    const question = await dialog();
+    expect(question).toHaveAccessibleName("Passer au numéro 43\u00a0?");
+    expect(question).toHaveTextContent("Le prochain dossier aura la référence N-43.");
+    expect(question).toHaveTextContent("La numérotation repartira à 1 l’année prochaine.");
+    expect(question).toHaveTextContent("Le compteur ne pourra pas revenir en arrière.");
+    expect(question).not.toHaveTextContent(/Domaine|DUPONT/);
+    expect(within(question).getByRole("button", { name: "Annuler" })).toHaveFocus();
+    await noViolations(question);
+    expect(backend.nexts).toEqual([]);
+    await user.click(within(question).getByRole("button", { name: "Appliquer" }));
+    await waitFor(() => expect(number()).toHaveFocus());
+    expect(backend.nexts).toEqual([{ target: "matter", value: 43, practice_area_id: null }]);
+    expect(number()).toHaveValue("43");
+    await shows("N-43");
+    expect(inNext().getByText("Enregistré")).toBeInTheDocument();
+    cannotApply();
+    expect(announced).toContain("Prochain numéro : 43. Prochaine référence : N-43.");
+  });
+
+  it("asks with ↩, and « Annuler » changes nothing and goes back to « Appliquer »", async () => {
+    const { user } = await open();
+    await user.clear(number());
+    await user.type(number(), "50");
+    await canApply();
+    await user.keyboard("{Enter}");
+    await user.click(within(await dialog()).getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(apply()).toHaveFocus());
+    expect(number()).toHaveValue("50");
+    expect(backend.nexts).toEqual([]);
+  });
+
+  it.each([
+    ["12", "Le numéro ne peut pas être inférieur au numéro actuel, 42."],
+    ["0", "Le numéro doit être au moins égal à 1."],
+    ["999999999", "Le numéro ne peut pas dépasser 99999999."],
+  ])("says why %s is refused", async (value, message) => {
+    const { container } = await open();
+    enter(value);
+    expect(await inNext().findByText(message)).toBeInTheDocument();
+    expect(number()).toBeInvalid();
+    expect(inNext().queryByText(/Référence obtenue/)).toBeNull();
+    cannotApply();
+    await noViolations(container);
+  });
+
+  it("asks nothing for what is no whole number, nor for an empty field, which takes the number back", async () => {
+    const { user } = await open();
+    enter("4,5");
+    await result(/Saisissez un nombre entier\.$/);
+    enter("");
+    expect(number()).toBeValid();
+    expect(inNext().queryByText(/Référence obtenue/)).toBeNull();
+    cannotApply();
+    await user.click(number());
+    await user.tab();
+    expect(number()).toHaveValue("42");
+    expect(starts()).toEqual([]);
+  });
+
+  it("says that the preview of a number failed, and retries", async () => {
+    const { user } = await open();
+    backend.fail("numbering_preview", { kind: "storage" });
+    enter("43");
+    await user.click(await inNext().findByRole("button", { name: "Réessayer" }));
+    await result(/N-43$/);
+    await canApply();
+  });
+
+  it("announces a number left alone for a second, and the same error once", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { announced } = await open();
+    const settle = async () => {
+      // The preview and its answer, then the announcement.
+      await act(() => vi.advanceTimersByTimeAsync(600));
+      await act(() => vi.advanceTimersByTimeAsync(1200));
+    };
+    for (const value of ["12", "13", "43"]) {
+      enter(value);
+      await settle();
+    }
+    expect(announced).toEqual([
+      "Le numéro ne peut pas être inférieur au numéro actuel, 42.",
+      "Référence obtenue : N-43",
+    ]);
+  });
+
+  it("names the area of a per-area counter, and moves that one", async () => {
+    const { user } = await open(AREA);
+    expect(inNext().getByText(/Compteur du domaine «\sDroit de la famille\s»/)).toBeInTheDocument();
+    enter("50");
+    await canApply();
+    expect(starts()[0]?.practice_area_id).toBe(seedAreas()[0]?.id);
+    await user.click(apply());
+    const question = await dialog();
+    expect(question).toHaveTextContent(/Domaine d’activité\s: Droit de la famille\. Les autres domaines/);
+    await user.click(within(question).getByRole("button", { name: "Appliquer" }));
+    await waitFor(() => expect(backend.nexts).toHaveLength(1));
+    expect(backend.nexts[0]?.practice_area_id).toBe(seedAreas()[0]?.id);
+  });
+
+  it("says in the confirmation that the client code is a sample, and that a month starts again", async () => {
+    const { user } = await open(scheme({ pattern: "{CLIENT}-{YYYY}-{MM}-{SEQ:3}", reset: "monthly", scope: "global" }));
+    enter("43");
+    await canApply();
+    await user.click(apply());
+    expect(await dialog()).toHaveTextContent(/code client d’exemple DUPONT\..*repartira à 1 le mois prochain/);
+  });
+
+  it.each([
+    ["the area has no code", "Ajoutez un code à ce domaine pour changer le prochain numéro."],
+    ["no area is active", "Activez un domaine d’activité pour changer le prochain numéro."],
+  ])("is disabled and empty when %s", async (when, reason) => {
+    backend.stored = AREA;
+    if (when === "no area is active") for (const area of backend.areas) area.active = false;
+    backend.preview = () => refused(["practice_area_id", "numbering.area_code_missing"]);
+    renderSection();
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(number()).toBeDisabled();
+    expect(number()).toHaveValue("");
+    cannotApply();
+  });
+
+  it("waits for the format to be saved", async () => {
+    const { user } = await open();
+    await user.click(card("Format court"));
+    expect(number()).toBeDisabled();
+    expect(number()).toHaveValue("42");
+    await result(/Enregistrez vos modifications avant de changer le prochain numéro\.$/);
+    await canSave();
+    await user.click(save());
+    await waitFor(() => expect(number()).toBeEnabled());
+  });
+
+  it("follows a counter that moves elsewhere, and checks again a number that was typed", async () => {
+    await open();
+    counter = 45;
+    await act(() => backend.changed("numbering_counter"));
+    await waitFor(() => expect(number()).toHaveValue("45"));
+    enter("46");
+    await canApply();
+    counter = 60;
+    await act(() => backend.changed("matter"));
+    expect(await inNext().findByText(/inférieur au numéro actuel, 60\.$/)).toBeInTheDocument();
+    expect(number()).toHaveValue("46");
+  });
+
+  it("shows at the field that the counter moved during the confirmation", async () => {
+    const { user } = await open();
+    enter("43");
+    await canApply();
+    await user.click(apply());
+    counter = 60;
+    backend.fail("numbering_set_next", {
+      kind: "validation",
+      field: "value",
+      key: "numbering.next_below_current",
+    });
+    await user.click(within(await dialog()).getByRole("button", { name: "Appliquer" }));
+    expect(await inNext().findByText(/inférieur au numéro actuel, 60\.$/)).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() => expect(number()).toHaveFocus());
+    expect(inNext().queryByText("Enregistré")).toBeNull();
+  });
+
+  it("keeps any other failure in the dialog, and can apply again", async () => {
+    const { user } = await open();
+    enter("43");
+    await canApply();
+    await user.click(apply());
+    const question = await dialog();
+    backend.fail("numbering_set_next", { kind: "storage" });
+    await user.click(within(question).getByRole("button", { name: "Appliquer" }));
+    expect(await within(question).findByRole("alert")).toBeInTheDocument();
+    await user.click(within(question).getByRole("button", { name: "Appliquer" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(backend.nexts).toHaveLength(2);
+  });
+
+  it("cannot be applied in maintenance", async () => {
+    const { user, setMaintenance } = await open();
+    enter("43");
+    await canApply();
+    await user.click(apply());
+    setMaintenance(true);
+    expect(within(await dialog()).getByRole("button", { name: "Appliquer" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(number()).toBeDisabled();
+    cannotApply();
   });
 });
 

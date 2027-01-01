@@ -1,5 +1,5 @@
 import { InfoIcon } from "lucide-react";
-import { useId } from "react";
+import { type Ref, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
 import { InlineError } from "@/components/ui-kit/InlineError";
@@ -12,7 +12,15 @@ import type { NumberingFormState } from "./useNumberingForm";
 const FOOTER_BUTTON = `${WRAPPING_BUTTON} aria-disabled:cursor-not-allowed aria-disabled:opacity-50 @max-[22rem]:w-full`;
 
 /** The notice, the status and the two buttons of a format (numbering-ux.md §4.2). */
-export function SaveFooter({ form, onCancel }: { form: NumberingFormState; onCancel: () => void }) {
+export function SaveFooter({
+  form,
+  onCancel,
+  saveRef,
+}: {
+  form: NumberingFormState;
+  onCancel: () => void;
+  saveRef?: Ref<HTMLButtonElement> | undefined;
+}) {
   const statusId = useId();
   const { dirty, invalid, canSave, saving, savingShown, saved, saveError, disabled } = form;
   const cancelOff = saving || disabled;
@@ -46,6 +54,7 @@ export function SaveFooter({ form, onCancel }: { form: NumberingFormState; onCan
             </Button>
           )}
           <Button
+            ref={saveRef}
             className={cn(PRIMARY_BUTTON, FOOTER_BUTTON, !canSave && "hover:bg-primary")}
             aria-disabled={!canSave || undefined}
             aria-describedby={dirty && !saving ? statusId : undefined}

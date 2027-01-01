@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useAnnounce } from "@/components/ui-kit/announce";
 import { savedAnnouncement } from "@/components/ui-kit/form/savedAnnouncement";
@@ -17,14 +17,13 @@ import type {
 import { useLasting } from "@/lib/useLasting";
 import { useMounted } from "@/lib/useMounted";
 import { useMaintenanceContext } from "../context";
-import { useReportMaintenanceRead } from "../loading";
 import {
   type FormatChoice,
   formOf,
   has,
   isSchemeValid,
-  type PreviewOutcome,
   SAMPLE_CLIENT_CODE,
+  type Scheme,
   type SchemeForm,
   sameScheme,
   schemeFormSchema,
@@ -33,41 +32,8 @@ import {
 } from "./model";
 import { readPattern } from "./pattern";
 import { previewQuery, useSaveScheme } from "./query";
+import { usePreview } from "./usePreview";
 import { usePreviewAnnouncement } from "./usePreviewAnnouncement";
-
-/** The preview is asked for this long after the last change (spec decision 9). */
-const PREVIEW_DEBOUNCE_MS = 200;
-
-const sameInput = (a: NumberingPreviewInput, b: NumberingPreviewInput) => JSON.stringify(a) === JSON.stringify(b);
-
-/**
- * The preview of the values on screen. `outcome` is the last answer or failure, kept until the next one, so that the
- * screen does not flicker; `settled` tells that it is about `input`. Each answer is cached under its own values: a
- * late one never takes the place of a newer one. In maintenance the last outcome stays, and the banner speaks.
- */
-function usePreview(input: NumberingPreviewInput) {
-  const [asked, setAsked] = useState(input);
-  const same = sameInput(asked, input);
-  useEffect(() => {
-    if (same) return;
-    const timer = setTimeout(() => setAsked(input), PREVIEW_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [same, input]);
-
-  const query = useQuery(previewQuery(asked));
-  useReportMaintenanceRead(query.error);
-  const last = useRef<PreviewOutcome | null>(null);
-  if (query.isSuccess) last.current = { kind: "answered", input: asked, preview: query.data };
-  else if (query.isError && query.error.error.kind !== "maintenance") last.current = { kind: "failed" };
-  return {
-    outcome: last.current,
-    // Refused in maintenance: the outcome is still the one of older values.
-    settled: same && !query.isPending && query.error?.error.kind !== "maintenance",
-    /** Asks now, without waiting for the end of the debounce. */
-    flush: () => setAsked(input),
-    retry: query.refetch,
-  };
-}
 
 /**
  * The format of `target`: what is typed, its preview and its save. The form never changes a choice by itself; it
@@ -143,12 +109,22 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
     setSaveError(null);
   };
 
-  const store = form.handleSubmit(async ({ choice: _, ...scheme }) => {
+  /** The save under way, or the one that waits for its preview. */
+  const pendingSave = useRef<Promise<unknown> | null>(null);
+  const track = <T>(running: Promise<T>): Promise<T> => {
+    pendingSave.current = running;
+    void running.finally(() => {
+      if (pendingSave.current === running) pendingSave.current = null;
+    });
+    return running;
+  };
+
+  const submit = async (scheme: Scheme): Promise<boolean> => {
     feedback.clearSaved();
     setSaveError(null);
     try {
       const next = await save.mutateAsync({ target, ...scheme, pattern: scheme.pattern.trim() });
-      if (!mounted.current) return;
+      if (!mounted.current) return true;
       // The form follows this scheme below, or keeps what was typed: the former one, chosen again, is a change too.
       baseline.current = next.scheme;
       // What was typed during the save is a new change, and stays.
@@ -157,20 +133,39 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
         feedback.showSaved();
       }
       announce(savedAnnouncement([t("onboarding.step.numbering.label")]));
+      return true;
     } catch (error) {
-      if (!mounted.current) return;
+      if (!mounted.current) return false;
       const kind = appErrorOf(error)?.kind;
-      if (kind === "maintenance") return maintenance.markActive();
+      if (kind === "maintenance") {
+        maintenance.markActive();
+        return false;
+      }
       if (kind === "validation") {
         // The scheme was refused although its preview passed: a new one shows the errors, under their fields.
         const asked = revision.current;
         const { data } = await preview.retry();
-        if (!mounted.current || revision.current !== asked) return;
-        if (data && !isSchemeValid(data)) return announce(schemeMessages(data).join(" "));
+        if (!mounted.current || revision.current !== asked) return false;
+        if (data && !isSchemeValid(data)) {
+          announce(schemeMessages(data).join(" "));
+          return false;
+        }
       }
       setSaveError(formatAppError(error));
+      return false;
     }
-  });
+  };
+  /** Saves what is typed; resolves to whether it was. */
+  const store = (): Promise<boolean> =>
+    track(
+      (async () => {
+        let done = false;
+        await form.handleSubmit(async ({ choice: _, ...scheme }) => {
+          done = await submit(scheme);
+        })();
+        return done;
+      })(),
+    );
 
   const saving = save.isPending;
   const savingShown = useLasting(saving, SAVING_VISIBLE_AFTER_MS);
@@ -190,17 +185,41 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
     if (!dirty || saving || maintenance.active || preview.settled || waiting.current === asked) return;
     waiting.current = asked;
     preview.flush();
-    try {
-      const checked = await client.fetchQuery(previewQuery(input));
-      if (mounted.current && !locked.current && revision.current === asked && isSchemeValid(checked)) void store();
-    } catch {
-      // The preview shows its own failure.
-    } finally {
-      if (waiting.current === asked) waiting.current = null;
+    const saveOnceChecked = async () => {
+      try {
+        const checked = await client.fetchQuery(previewQuery(input));
+        if (mounted.current && !locked.current && revision.current === asked && isSchemeValid(checked)) await store();
+      } catch {
+        // The preview shows its own failure.
+      } finally {
+        if (waiting.current === asked) waiting.current = null;
+      }
+    };
+    await track(saveOnceChecked());
+  };
+
+  const latest = useRef({ input, flush: preview.flush });
+  latest.current = { input, flush: preview.flush };
+  const isDirty = () => !sameScheme(form.getValues(), baseline.current);
+  /** What leaving now means, once the save and the preview still on their way have ended (numbering-ux.md §6). */
+  const checkLeave = async (): Promise<"clean" | "can_save" | "cannot_save"> => {
+    for (;;) {
+      while (pendingSave.current) await pendingSave.current;
+      if (!isDirty()) return "clean";
+      const asked = revision.current;
+      latest.current.flush();
+      const valid = await client.fetchQuery(previewQuery(latest.current.input)).then(isSchemeValid, () => false);
+      if (revision.current === asked && !pendingSave.current) {
+        return valid && !locked.current ? "can_save" : "cannot_save";
+      }
     }
   };
 
   return {
+    target,
+    /** The saved scheme, and the counter it was read with. */
+    scheme: stored,
+    nextValue: state.next_value,
     draft,
     segments,
     presets,
@@ -210,8 +229,13 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
       const preset = presets.find(({ id }) => id === choice);
       edit(preset ? { choice, pattern: preset.pattern, reset: preset.reset, scope: preset.scope } : { choice });
     },
+    /** What the preview was asked with. */
+    input,
+    settled: preview.settled,
     answer,
     view,
+    /** The practice area of the sample reference, when the scheme has a use for it. */
+    area: needsArea ? area : null,
     retryPreview: () => void preview.retry(),
     /** The picker of the sample area: `null` when the scheme has no use for it. */
     areaPicker:
@@ -236,6 +260,8 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
       if (canSave) void store();
     },
     saveWhenChecked,
+    store,
+    checkLeave,
     cancel: () => {
       revision.current += 1;
       setSaveError(null);

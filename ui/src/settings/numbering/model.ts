@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type MessageKey, t } from "@/i18n";
+import { type MessageKey, type Params, t } from "@/i18n";
 import { keyMessage } from "@/lib/errors";
 import type {
   NumberingIssue,
@@ -71,16 +71,18 @@ export const has = (segments: readonly Segment[], kind: Segment["kind"]): boolea
 type SchemeField = keyof Scheme;
 const SCHEME_FIELDS: readonly string[] = ["pattern", "reset", "scope"] satisfies SchemeField[];
 
-const issueMessage = ({ key }: NumberingIssue): string => keyMessage("validation", key) ?? t("error.validation");
+export const issueMessage = ({ key }: NumberingIssue, params?: Params): string =>
+  keyMessage("validation", key, params) ?? t("error.validation");
 
 /** The messages of one field, in the server's order. */
 export const fieldErrors = (preview: NumberingPreview | undefined, field: SchemeField): string[] =>
-  (preview?.errors ?? []).filter((issue) => issue.field === field).map(issueMessage);
+  (preview?.errors ?? []).filter((issue) => issue.field === field).map((issue) => issueMessage(issue));
 
 const schemeIssues = ({ errors }: NumberingPreview) => errors.filter(({ field }) => SCHEME_FIELDS.includes(field));
 
 /** Every message that blocks the save, in the server's order. */
-export const schemeMessages = (preview: NumberingPreview): string[] => schemeIssues(preview).map(issueMessage);
+export const schemeMessages = (preview: NumberingPreview): string[] =>
+  schemeIssues(preview).map((issue) => issueMessage(issue));
 
 export const isSchemeValid = (preview: NumberingPreview): boolean => schemeIssues(preview).length === 0;
 

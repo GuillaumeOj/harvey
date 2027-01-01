@@ -6,6 +6,7 @@ import {
   type NumberingPreset,
   type NumberingPreview_Serialize as NumberingPreview,
   type NumberingPreviewInput_Serialize as NumberingPreviewInput,
+  type NumberingSetNext_Serialize as NumberingSetNext,
   type NumberingState_Serialize as NumberingState,
   type NumberingUpdate,
   type RefValue_Serialize as RefValue,
@@ -56,6 +57,10 @@ export function mockNumberingBackend() {
     readError: null as AppError | null,
     previews: [] as NumberingPreviewInput[],
     updates: [] as NumberingUpdate[],
+    nexts: [] as NumberingSetNext[],
+    /** The sections stored by the window, in order. */
+    sections: [] as string[],
+    closes: 0,
     reads: 0,
     preview: (input: NumberingPreviewInput): NumberingPreview => ({
       reference: referenceOf(input.pattern),
@@ -90,6 +95,9 @@ export function mockNumberingBackend() {
       case "numbering_update":
         backend.stored = scheme(args.input as NumberingUpdate);
         return state();
+      case "numbering_set_next":
+      case "settings_window_close":
+        return null;
       case "ref_list":
         return args.list === "practice_area" ? structuredClone(backend.areas) : [];
       case "settings_get":
@@ -108,6 +116,9 @@ export function mockNumberingBackend() {
       if (cmd === "numbering_get") backend.reads += 1;
       if (cmd === "numbering_preview") backend.previews.push(args.input as NumberingPreviewInput);
       if (cmd === "numbering_update") backend.updates.push(args.input as NumberingUpdate);
+      if (cmd === "numbering_set_next") backend.nexts.push(args.input as NumberingSetNext);
+      if (cmd === "settings_update") backend.sections.push(args.value as string);
+      if (cmd === "settings_window_close") backend.closes += 1;
       await gates.get(cmd)?.shift();
       const failure = failures.get(cmd)?.shift();
       if (failure) throw failure;

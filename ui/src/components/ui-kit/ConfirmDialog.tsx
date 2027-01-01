@@ -41,6 +41,8 @@ export interface ConfirmDialogProps {
   onReturnFocus?: () => void;
   /** Without it and `onConfirm` there is nothing to confirm (a refusal): the dialog only closes. */
   confirmLabel?: string;
+  /** The confirmation is not possible for now: its button is disabled, the dialog stays. */
+  confirmDisabled?: boolean;
   /** The typed-confirmation variant: the button stays disabled until this text is typed. */
   confirmText?: string;
   /** Busy while pending; a rejection keeps the dialog open with the error under the consequences. */
@@ -54,6 +56,7 @@ export function ConfirmDialog({
   title,
   consequences,
   confirmLabel,
+  confirmDisabled = false,
   confirmText,
   cancelLabel,
   tone = "destructive",
@@ -80,7 +83,7 @@ export function ConfirmDialog({
   }, [open]);
 
   const confirm = async () => {
-    if (busy || !matched || !onConfirm) return;
+    if (busy || !matched || confirmDisabled || !onConfirm) return;
     setBusy(true);
     setError(null);
     try {
@@ -215,7 +218,7 @@ export function ConfirmDialog({
                 stacked ? SECONDARY_BUTTON : tone === "neutral" ? PRIMARY_BUTTON : DESTRUCTIVE_BUTTON,
                 buttonLayout,
               )}
-              disabled={!matched}
+              disabled={!matched || confirmDisabled}
               aria-busy={busy || undefined}
               aria-disabled={busy || undefined}
               onClick={() => void confirm()}
