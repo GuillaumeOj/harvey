@@ -6,8 +6,6 @@ export type FieldAutosaveOptions<R, F extends string> = FieldAutosaveConfig<R, F
   key: string;
   /** The cached record: untouched fields follow it. */
   record: R;
-  /** Maintenance. */
-  disabled?: boolean;
 };
 
 export type FieldBinding = FieldState & {
@@ -25,21 +23,16 @@ export type FieldBinding = FieldState & {
  * The autosave of a record's plain fields. Text the user has not been able to save stays with the record until the
  * page shows it again.
  */
-export function useFieldAutosave<R, F extends string>({
-  key,
-  record,
-  disabled = false,
-  ...config
-}: FieldAutosaveOptions<R, F>) {
+export function useFieldAutosave<R, F extends string>({ key, record, ...config }: FieldAutosaveOptions<R, F>) {
   // The record and the callbacks are read at the key's change only; the effects below keep them current.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
   const controller = useMemo(() => acquireFieldAutosave(key, record, config), [key]);
   useLayoutEffect(() => {
     controller.config = config;
     controller.setRecord(record);
-    controller.setDisabled(disabled);
   });
   useEffect(() => {
+    if (controller.isDiscarded) return;
     register(key, controller);
     return controller.attach();
   }, [key, controller]);

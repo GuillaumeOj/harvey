@@ -147,6 +147,8 @@ interface Registration {
 
 const registrations: Registration[] = [];
 let modalDepth = 0;
+/** How many of the open modals ask a question (`alertdialog`). */
+let confirmationDepth = 0;
 /** How many mounted `useSuppressedShortcuts` hold each id: a held id runs no handler, whatever the scope. */
 const suppressed = new Map<ShortcutId, number>();
 const lastKeyboardDispatch = new Map<ShortcutId, number>();
@@ -163,6 +165,10 @@ function changeModalDepth(delta: 1 | -1): void {
 
 export function isModalOpen(): boolean {
   return modalDepth > 0;
+}
+
+export function isConfirmationOpen(): boolean {
+  return confirmationDepth > 0;
 }
 
 /** Calls `listener` each time the last open modal closes; returns the unsubscribe. */
@@ -221,13 +227,21 @@ export function useShortcutHandler(id: ShortcutId, handler: () => void, scope: S
   useEffect(() => register({ id, scope, run: () => latest.current() }), [id, scope]);
 }
 
-/** Marks a modal as open while `open` is true, for modals that register no `modal` handler of their own. */
-export function useModalOpen(open: boolean): void {
+/**
+ * Marks a modal as open while `open` is true, for modals that register no `modal` handler of their own. `confirmation`
+ * for one that asks a question, which `isConfirmationOpen` then tells.
+ */
+export function useModalOpen(open: boolean, { confirmation = false } = {}): void {
   useEffect(() => {
     if (!open) return;
+    const asks = confirmation ? 1 : 0;
+    confirmationDepth += asks;
     changeModalDepth(1);
-    return () => changeModalDepth(-1);
-  }, [open]);
+    return () => {
+      confirmationDepth -= asks;
+      changeModalDepth(-1);
+    };
+  }, [open, confirmation]);
 }
 
 /**

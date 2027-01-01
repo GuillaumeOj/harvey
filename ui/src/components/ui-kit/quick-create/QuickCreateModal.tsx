@@ -12,7 +12,6 @@ import {
   useState,
 } from "react";
 import { type FieldValues, type UseFormReturn, useFormState } from "react-hook-form";
-import { currentFocus } from "@/app/shell/dialogs";
 import { Keycap } from "@/app/shell/Keycap";
 import { useModalOpen } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
@@ -20,6 +19,7 @@ import { DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { type MessageKey, t } from "@/i18n";
 import { ICON, ICON_BUTTON } from "@/lib/controlClasses";
 import { formatAppError } from "@/lib/errors";
+import { currentFocus } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "../buttons";
 import { DiscardDialog } from "../DiscardDialog";

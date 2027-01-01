@@ -71,6 +71,9 @@ Specs run one at a time (`maxInstances: 1`). After the suite the runner prints a
 - Selectors (`e2e/support/selectors.ts`): by accessible role and name (`byRole("button", "Commencer")`), by label
   (`byLabel`), or by `data-testid` (`byTestId("app-info")`). Never by CSS class or DOM structure. Add a `data-testid`
   to the UI only when role and name are not enough: kebab-case, `<area>-<thing>`.
+- A wait that crosses a page load (a navigation, a reload, the first load) goes through `waitAcrossPageLoad` or
+  `navigateAndWait` (`e2e/support/document.ts`), never a bare `browser.waitUntil`: a script running during the load
+  loses its result, and the driver then waits for it until the script timeout, which the helper shortens.
 - Keep the driver-capability spec (`driver.e2e.ts`) green: it is the regression check on the WebDriver plugin.
 
 ## Artifacts and debugging

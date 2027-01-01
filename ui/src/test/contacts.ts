@@ -7,6 +7,7 @@ import type {
   Affiliation_Serialize,
   ContactPoint_Serialize,
   DuplicateCandidate,
+  MaintenanceState,
   RefList,
   RefValue_Serialize,
 } from "@/bindings";
@@ -151,6 +152,9 @@ export class FakeContacts {
     "ui.prospects_view": "table",
   };
 
+  /** What `main__maintenance_status` answers. */
+  maintenance: MaintenanceState = { active: false, restart_required: false };
+
   constructor() {
     mockIPC((cmd, args) => this.handle(cmd, (args ?? {}) as Args), { shouldMockEvents: true });
   }
@@ -205,6 +209,7 @@ export class FakeContacts {
       return null;
     }
     if (cmd === "contact_find_duplicates") return structuredClone(this.duplicates);
+    if (cmd === "main__maintenance_status") return { ...this.maintenance };
     if (cmd === "main__ref_list") return structuredClone(this.refs[args.list as RefList] ?? this.roles);
     if (cmd === "rich_text_rebase") {
       const { base, unconfirmed, local, latest } = args as Record<string, Doc>;

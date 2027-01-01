@@ -5,7 +5,7 @@ import { flushAll, installFlushListeners, sessionCount } from "@/components/edit
 import type { EditorDocument } from "@/components/editor/schema";
 import { doc, texts } from "@/test/autosave";
 import { affiliation, company, contactPoint, FakeContacts, person } from "@/test/contacts";
-import { renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
+import { chooseAction, renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
 import { typeAtEnd } from "@/test/editor";
 
 let server: FakeContacts;
@@ -460,14 +460,10 @@ describe("a record deleted elsewhere", () => {
 
 describe("archive and restore", () => {
   const actions = () => screen.findByRole("button", { name: "Actions sur la personne" });
-  const choose = async (user: Awaited<ReturnType<typeof renderContactsApp>>["user"], name: string) => {
-    await user.click(await actions());
-    await user.click(await screen.findByRole("menuitem", { name }));
-  };
 
   it("archives at once, with « Annuler »", async () => {
     const { user } = await renderContactsApp("/personnes/p1");
-    await choose(user, "Archiver");
+    await chooseAction(user, "Archiver");
     expect(await screen.findByText(/Personne archivée le 30\/12\/2026/)).toBeInTheDocument();
     expect(screen.getByText("Archivée")).toBeInTheDocument();
     expect(await actions()).toHaveFocus();
@@ -483,9 +479,9 @@ describe("archive and restore", () => {
     await user.click(await screen.findByRole("button", { name: "Restaurer" }));
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
     expect(screen.getAllByText("Personne restaurée")[0]).toBeInTheDocument();
-    await choose(user, "Archiver");
+    await chooseAction(user, "Archiver");
     await screen.findByText("Archivée");
-    await choose(user, "Restaurer");
+    await chooseAction(user, "Restaurer");
     await waitFor(() => expect(screen.queryByText("Archivée")).not.toBeInTheDocument());
     expect(await actions()).toHaveFocus();
   });
@@ -493,20 +489,20 @@ describe("archive and restore", () => {
   it("says why an archive or a restore failed", async () => {
     server.fail("person_archive");
     const { user } = await renderContactsApp("/personnes/p1");
-    await choose(user, "Archiver");
+    await chooseAction(user, "Archiver");
     expect((await screen.findAllByText(/L’enregistrement a échoué/))[0]).toBeInTheDocument();
     expect(screen.queryByText("Archivée")).not.toBeInTheDocument();
   });
 
   it("deletes after a confirmation, back to the list", async () => {
     const { router, user } = await renderContactsApp("/personnes/p1");
-    await choose(user, "Supprimer définitivement…");
+    await chooseAction(user, "Supprimer définitivement…");
     const dialog = await screen.findByRole("alertdialog", { name: /Supprimer cette personne/ });
     expect(dialog).toHaveTextContent("Hélène Aubry");
     expect(within(dialog).getByRole("button", { name: "Annuler" })).toHaveFocus();
     await user.keyboard("{Enter}");
     await waitFor(async () => expect(await actions()).toHaveFocus());
-    await choose(user, "Supprimer définitivement…");
+    await chooseAction(user, "Supprimer définitivement…");
     await user.click(await screen.findByRole("button", { name: "Supprimer définitivement" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/personnes"));
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Personnes" })).toHaveFocus());
@@ -519,7 +515,7 @@ describe("archive and restore", () => {
   it("offers to archive instead when the record is linked", async () => {
     server.fail("person_delete", { kind: "conflict", key: "person.has_linked_data" });
     const { user } = await renderContactsApp("/personnes/p1");
-    await choose(user, "Supprimer définitivement…");
+    await chooseAction(user, "Supprimer définitivement…");
     await user.click(await screen.findByRole("button", { name: "Supprimer définitivement" }));
     const refusal = await screen.findByRole("alertdialog", { name: "Suppression impossible" });
     await waitFor(() => expect(within(refusal).getByRole("button", { name: "Fermer" })).toHaveFocus());
@@ -532,7 +528,7 @@ describe("archive and restore", () => {
     server.change("p1", { archived_at: "2026-03-12T10:00:00.000Z" });
     server.fail("person_delete", { kind: "conflict", key: "person.has_linked_data" });
     const { user } = await renderContactsApp("/personnes/p1");
-    await choose(user, "Supprimer définitivement…");
+    await chooseAction(user, "Supprimer définitivement…");
     await user.click(await screen.findByRole("button", { name: "Supprimer définitivement" }));
     const refusal = await screen.findByRole("alertdialog", { name: "Suppression impossible" });
     expect(refusal).toHaveTextContent("Elle est déjà archivée");

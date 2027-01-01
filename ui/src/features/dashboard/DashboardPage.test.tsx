@@ -36,7 +36,7 @@ function Chip({ section }: { section: Fixture }) {
 
 /** One element per region (the banner fixture is `notice`: the real `welcome` is registered too), plus three cards to check ordering by order then id. */
 const FULL = [
-  fixtureDef("backup", "status", 100, { component: Chip, titleKey: "nav.clients" }),
+  fixtureDef("calendar_sync", "status", 100, { component: Chip, titleKey: "nav.clients" }),
   fixtureDef("notice", "banner", 1),
   fixtureDef("month_kpis", "kpis", 10, {
     component: Tiles,
@@ -51,7 +51,7 @@ const FULL = [
 ];
 
 const ALL: Cards = {
-  backup: { text: "aujourd’hui 08:12" },
+  calendar_sync: { text: "aujourd’hui 08:12" },
   notice: { text: "Bienvenue fixture" },
   month_kpis: { text: "3 200 €" },
   time_totals: { text: "1 h 05" },
@@ -191,7 +191,7 @@ describe("DashboardPage", () => {
   it("shows a section in `failed` in Error, in every region's shape", async () => {
     setup();
     mockDashboard(() =>
-      payload({}, ["backup", "notice", "month_kpis", "time_totals", "agenda", "reminders", "recent_matters"]),
+      payload({}, ["calendar_sync", "notice", "month_kpis", "time_totals", "agenda", "reminders", "recent_matters"]),
     );
     renderDashboard();
     await screen.findByText("Impossible de charger les indicateurs du mois");
@@ -272,10 +272,10 @@ describe("DashboardPage", () => {
   });
 
   it("moves focus to the h1 when a chip's retry succeeds", async () => {
-    setup([fixtureDef("backup", "status", 100, { component: Chip, titleKey: "nav.clients" })]);
+    setup([fixtureDef("calendar_sync", "status", 100, { component: Chip, titleKey: "nav.clients" })]);
     const user = userEvent.setup();
-    let failed = ["backup"];
-    mockDashboard(() => payload({ backup: failed.length ? null : { text: "ok" } }, failed));
+    let failed = ["calendar_sync"];
+    mockDashboard(() => payload({ calendar_sync: failed.length ? null : { text: "ok" } }, failed));
     renderDashboard();
     const retry = await screen.findByRole("button", { name: "Réessayer\u00a0: Clients" });
     failed = [];

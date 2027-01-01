@@ -1,7 +1,8 @@
 /**
  * Records this window deletes or has seen deleted, so nothing pending is sent to them and no notice is raised. Ids are
- * never reused; kept in memory only.
+ * never reused, but a restore can bring a deleted record back; kept in memory only.
  */
+import { onDatabaseReplaced } from "@/lib/databaseReplaced";
 import { type RecordEntity, type RecordRef, scopeId } from "./keys";
 
 const gone = new Set<string>();
@@ -29,7 +30,9 @@ export function unmarkGone(ref: RecordRef<RecordEntity>): void {
   gone.delete(scopeId(ref));
 }
 
-/** For tests. */
+/** The restored database may hold these records. */
 export function resetGone(): void {
   gone.clear();
 }
+
+onDatabaseReplaced(resetGone);

@@ -1,5 +1,6 @@
 //! The recovery key of this Mac's backup key (#62, ADR-007): show it once, save it to a file, record that the user
-//! saved it. Thin adapters over [`BackupService`], in the settings window.
+//! saved it, or replace a key that is lost (#66). Thin adapters over [`BackupService`], in the settings window; the main one
+//! has wrappers for the export and the confirmation.
 //!
 //! The key text goes to the webview in `display` mode only (spec decision 19). It is never in a log, an error or an
 //! event, and the path of the saved file never leaves Rust.
@@ -9,6 +10,7 @@ use harvey_core::backup::{BackupService, SecretText};
 use serde::{Deserialize, Serialize, Serializer};
 use tauri::{State, WebviewWindow};
 
+use super::alias::window_alias;
 use crate::error::AppError;
 use crate::native_panel::PanelSlot;
 use crate::save_panel::{NativeSavePanel, SavePanel, write_private_file};
@@ -69,6 +71,15 @@ pub async fn backup_recovery_key_export(
     .await
 }
 
+window_alias!(
+    main,
+    async backup_recovery_key_export(
+        window: WebviewWindow,
+        startup: State<'_, Startup>,
+        mode: RecoveryKeyExportMode,
+    ) -> Result<RecoveryKeyExport, AppError>
+);
+
 /// Records that the user saved the recovery key of this Mac's active key. A second call keeps the first date.
 #[tauri::command]
 #[specta::specta]
@@ -76,7 +87,26 @@ pub async fn backup_recovery_key_confirm_saved(
     startup: State<'_, Startup>,
 ) -> Result<(), AppError> {
     let state = startup.services().await?;
-    confirm_saved(state.backup()).await
+    confirm_saved(state.backup()).await?;
+    state.backup_runner().announce_change();
+    Ok(())
+}
+
+window_alias!(
+    main,
+    async backup_recovery_key_confirm_saved(startup: State<'_, Startup>) -> Result<(), AppError>
+);
+
+/// Makes a new backup key when this Mac's is gone from the Keychain: `conflict { backup.key_present }` when it can be read,
+/// `permission_denied { backup_key }` when the Keychain refused or is locked. No key is deleted, and the new one is not
+/// confirmed yet: the older backups still need the old recovery key.
+#[tauri::command]
+#[specta::specta]
+pub async fn backup_key_replace(startup: State<'_, Startup>) -> Result<(), AppError> {
+    let state = startup.services().await?;
+    state.db().refuse_during_maintenance().await?;
+    let runner = state.backup_runner();
+    Ok(runner.replace_missing_key(Actor::app()).await?)
 }
 
 async fn export(

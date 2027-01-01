@@ -31,7 +31,7 @@ export function Notice({
   return (
     <div {...props} className={cn("flex gap-2.5 rounded-(--rayon-moyen) border p-3", TONES[tone].box, className)}>
       <Icon className={cn(ICON, "mt-px", TONES[tone].icon)} strokeWidth={1.5} aria-hidden="true" />
-      <div className="min-w-0 text-foreground">
+      <div className="min-w-0 flex-1 text-foreground">
         <p id={titleId} className="corps-fort">
           {title}
         </p>

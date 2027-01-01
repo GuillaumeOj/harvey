@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { installFlushListeners } from "@/components/editor/autosave/registry";
+import { BackupCommandsProvider, SETTINGS_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import { createQueryClient } from "@/lib/query/client";
 import { SETTINGS_WINDOW_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { SettingsApp } from "@/settings/SettingsApp";
@@ -19,7 +20,9 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={createQueryClient()}>
       <SettingsCommandsProvider commands={SETTINGS_WINDOW_COMMANDS}>
-        <SettingsApp />
+        <BackupCommandsProvider commands={SETTINGS_BACKUP_COMMANDS}>
+          <SettingsApp />
+        </BackupCommandsProvider>
       </SettingsCommandsProvider>
     </QueryClientProvider>
   </StrictMode>,

@@ -95,10 +95,11 @@ describe("OnboardingGate", () => {
   });
 
   it("first run with no registered step at all shows the app", async () => {
-    mockOnboarding(makeState([info("backup")]));
+    for (const remove of removers) remove();
+    mockOnboarding(makeState([info("calendar")]));
     renderGate();
     expect(await screen.findByRole("heading", { name: "Tableau de bord" })).toBeInTheDocument();
-    expect(console.warn).toHaveBeenCalledWith("onboarding: no component for step backup");
+    expect(console.warn).toHaveBeenCalledWith("onboarding: no component for step calendar");
   });
 
   it("runs the whole flow, then shows the app with focus on its h1", async () => {
@@ -237,7 +238,8 @@ describe("new steps prompt", () => {
   });
 
   it("a new-steps state whose pending steps have no component shows the app, no prompt", async () => {
-    mockOnboarding(newSteps("backup"));
+    for (const remove of removers) remove();
+    mockOnboarding(newSteps("calendar"));
     renderGate();
     expect(await screen.findByRole("heading", { name: "Tableau de bord" })).toBeInTheDocument();
     await act(async () => {});

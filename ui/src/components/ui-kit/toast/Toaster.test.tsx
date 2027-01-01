@@ -252,4 +252,24 @@ describe("Toaster", () => {
     act(() => void toastUndo({ message: "Archivé", onUndo: () => {} }));
     expect(await run()).toEqual([]);
   });
+
+  it("an action toast announces how to reach it; ⌥⌘T goes there; it runs once and closes the toast", async () => {
+    const user = userEvent.setup();
+    const run = vi.fn();
+    render(<Shell />);
+    act(
+      () =>
+        void toast.error("La sauvegarde a échoué. Disque plein.", { action: { label: "Voir les détails", run } }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "La sauvegarde a échoué. Disque plein. Voir les détails : ⌥⌘T.",
+    );
+    expect(document.querySelector('[style*="toast-countdown"]')).toBeNull();
+    chord();
+    const button = screen.getByRole("button", { name: "Voir les détails" });
+    expect(button).toHaveFocus();
+    await user.dblClick(button);
+    expect(run).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
+  });
 });

@@ -78,7 +78,7 @@ it("reads the latest notes for a session", async () => {
 
 it("flushes what registers itself, until it leaves", async () => {
   const flush = vi.fn(async () => {});
-  const leave = registerFlushable({ flush });
+  const leave = registerFlushable({ flush, setHeld: vi.fn(), discard: vi.fn() });
   await flushAll();
   leave();
   await flushAll();

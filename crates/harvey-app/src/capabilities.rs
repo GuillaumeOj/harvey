@@ -338,6 +338,25 @@ mod tests {
         }
     }
 
+    /// What the banner and the onboarding step need: no restore, no list, no key import nor replacement.
+    #[test]
+    fn the_main_window_has_five_backup_commands() {
+        let of_main: Vec<&str> = COMMANDS
+            .iter()
+            .filter_map(|command| command.strip_prefix("main__backup_"))
+            .collect();
+        assert_eq!(
+            of_main,
+            [
+                "recovery_key_export",
+                "recovery_key_confirm_saved",
+                "status",
+                "now",
+                "pick_folder"
+            ]
+        );
+    }
+
     #[test]
     fn rejects_core_permissions_outside_the_allow_list() {
         let files = [main_file(&json!([
