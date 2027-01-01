@@ -39,20 +39,21 @@ export function WidthStepper({
   };
   const button = (by: 1 | -1) => {
     const Icon = by > 0 ? PlusIcon : MinusIcon;
+    const atLimit = width === (by > 0 ? MAX_WIDTH : MIN_WIDTH);
     return (
       // For the mouse: the keyboard and VoiceOver have the spinbutton.
       <button
         type="button"
         aria-hidden="true"
         tabIndex={-1}
-        disabled={off || width === (by > 0 ? MAX_WIDTH : MIN_WIDTH)}
+        disabled={off || atLimit}
         onClick={() => {
           step(by);
           spin.current?.focus();
         }}
         className={STEP_BUTTON}
       >
-        <Icon className={ICON_14} strokeWidth={1.5} />
+        <Icon className={cn(ICON_14, !off && atLimit && "opacity-50")} strokeWidth={1.5} />
       </button>
     );
   };

@@ -131,7 +131,7 @@ export function PatternEditor({
             event.preventDefault();
             onEnter();
           }}
-          className="h-[2.25rem] font-mono disabled:opacity-50"
+          className="h-[2.25rem] font-mono disabled:border-input disabled:bg-card disabled:opacity-50"
         />
         {spoken && (
           <p id={`${id}-spoken`} className="sr-only">
@@ -166,7 +166,7 @@ export function PatternEditor({
                 {...roving.itemProps(index)}
                 onClick={() => insert(token, label)}
                 className={cn(
-                  "inline-flex min-h-[1.75rem] max-w-full items-center gap-1.5 rounded-(--rayon-petit) border border-input bg-card px-2 text-left enabled:hover:bg-surface-separateur disabled:cursor-not-allowed disabled:opacity-50",
+                  "inline-flex min-h-[1.75rem] max-w-full items-center gap-1.5 rounded-(--rayon-petit) border border-input bg-card px-2 py-1 text-left enabled:hover:bg-surface-separateur disabled:cursor-not-allowed disabled:opacity-50",
                   FOCUS_RING,
                 )}
               >

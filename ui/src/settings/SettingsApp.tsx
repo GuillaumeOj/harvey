@@ -265,6 +265,13 @@ export function SettingsApp() {
   /** A section asked for from inside the one on screen. */
   const openSection: OpenSection = (id, { list } = {}) => leave({ to: id, list });
 
+  // Unsaved changes hold their section: the main window stores the one it asks for before `settings_navigate`, and a
+  // read in between would replace the section on screen without a question.
+  const holdSection = useEffectEvent(() => setPicked(selected.id));
+  useEffect(() => {
+    if (holdsClose) holdSection();
+  }, [holdsClose]);
+
   const showAsked = useEffectEvent(() => void followAsked());
   // `settings_navigate` (spec 11): the main window asked for a section while this window was open. Rust already stored
   // it, so only the pick and the focus move here.

@@ -36,3 +36,13 @@ focus ring of a row was looked at too. 19a was built over an empty dashboard.
 | --- | --- | --- |
 | 17a, 17b | The padding of the rows and the gaps do not grow with the text | The spacing of the app is in px: only the type scales |
 | 16d | The sentence of the message slot depends on the error | The container's `errorSlot`, shared by every step |
+
+## Follow-ups
+
+From the design review ([`review.md`](review.md)), left for after this feature (task 873):
+
+- m4: a disabled « Appliquer » still takes the hover fill and the accent text (`SECONDARY_BUTTON`, shared by the kit).
+- m6: with no single number, the spinbutton of « Chiffres du numéro » is read as 0. Check with VoiceOver, then give it
+  `aria-valuetext`.
+- m7: at 640 × 460 and 200 %, the leave dialog shows its title and buttons, and the sentence is reached by scrolling
+  (`ConfirmDialog`).

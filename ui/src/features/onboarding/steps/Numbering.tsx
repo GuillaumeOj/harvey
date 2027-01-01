@@ -33,7 +33,7 @@ function PresetRow({
       htmlFor={part("radio")}
       // The border takes its room from the padding: nothing moves with the selection.
       className={cn(
-        "flex gap-3 rounded-(--rayon-moyen) bg-card text-foreground hover:bg-surface-separateur has-focus-visible:outline-2 has-focus-visible:outline-ring has-focus-visible:outline-solid",
+        "flex gap-3 rounded-(--rayon-moyen) bg-card text-foreground hover:bg-surface-separateur has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring has-focus-visible:outline-solid",
         checked ? "border-2 border-primary px-[15px] py-[11px]" : "border border-border px-4 py-3",
       )}
     >
@@ -50,7 +50,7 @@ function PresetRow({
         className="mt-0.5 size-(--kit-case) shrink-0 appearance-none rounded-full border border-input bg-card outline-none checked:border-[0.3125rem] checked:border-primary checked:bg-primary-foreground"
       />
       {/* The example sits beside the name; in a narrow column it goes under the texts. */}
-      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-3 @max-[24rem]:grid-cols-1">
+      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 @max-[24rem]:grid-cols-1">
         <span id={part("label")} className="corps-fort">
           {t(`numbering.preset.${preset.id}.label` satisfies MessageKey)}
         </span>
@@ -60,7 +60,7 @@ function PresetRow({
         >
           {preset.example}
         </span>
-        <span id={part("help")} className={cn(SMALL, "col-span-full text-muted-foreground")}>
+        <span id={part("help")} className={cn(SMALL, "col-span-full mt-0.5 text-muted-foreground")}>
           {t(`numbering.preset.${preset.id}.help` satisfies MessageKey)}
         </span>
         {area && (

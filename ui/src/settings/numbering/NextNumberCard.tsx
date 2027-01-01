@@ -104,38 +104,40 @@ export function NextNumberCard({ next, disabled }: { next: NextNumberState; disa
           </p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2 @max-[22rem]:flex-col @max-[22rem]:items-stretch">
-        <Input
-          ref={field}
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={MAX_CHARS}
-          value={next.text}
-          disabled={next.disabled}
-          aria-labelledby={ids.title}
-          aria-describedby={[ids.help, area !== null && ids.area, result && ids.result].filter(Boolean).join(" ")}
-          aria-invalid={result?.kind === "errors" || undefined}
-          onChange={(event) => next.type(event.target.value)}
-          onBlur={next.leave}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            ask();
-          }}
-          className="h-[2rem] w-[8.75rem] max-w-full font-mono disabled:border-input disabled:bg-card disabled:opacity-50 @max-[22rem]:w-full"
-        />
-        <Button
-          ref={applyButton}
-          variant="outline"
-          className={cn(SECONDARY_BUTTON, WRAPPING_BUTTON, "aria-disabled:cursor-not-allowed")}
-          aria-disabled={!next.canApply || undefined}
-          onClick={ask}
-        >
-          {t("settings.numbering.next.apply")}
-        </Button>
-        {saved && <SavedFeedback label={t("settings.saved")} check fading={saved === "fading"} />}
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2 @max-[22rem]:flex-col @max-[22rem]:items-stretch">
+          <Input
+            ref={field}
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={MAX_CHARS}
+            value={next.text}
+            disabled={next.disabled}
+            aria-labelledby={ids.title}
+            aria-describedby={[ids.help, area !== null && ids.area, result && ids.result].filter(Boolean).join(" ")}
+            aria-invalid={result?.kind === "errors" || undefined}
+            onChange={(event) => next.type(event.target.value)}
+            onBlur={next.leave}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              ask();
+            }}
+            className="h-[2rem] w-[8.75rem] max-w-full font-mono disabled:border-input disabled:bg-card disabled:opacity-50 @max-[22rem]:w-full"
+          />
+          <Button
+            ref={applyButton}
+            variant="outline"
+            className={cn(SECONDARY_BUTTON, WRAPPING_BUTTON, "aria-disabled:cursor-not-allowed")}
+            aria-disabled={!next.canApply || undefined}
+            onClick={ask}
+          >
+            {t("settings.numbering.next.apply")}
+          </Button>
+          {saved && <SavedFeedback label={t("settings.saved")} check fading={saved === "fading"} />}
+        </div>
+        {result && <Result id={ids.result} result={result} />}
       </div>
-      {result && <Result id={ids.result} result={result} />}
       <ConfirmDialog
         open={next.confirming}
         onOpenChange={(open) => !open && next.close()}

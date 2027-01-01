@@ -58,6 +58,8 @@ export function mockNumberingBackend() {
     previews: [] as NumberingPreviewInput[],
     updates: [] as NumberingUpdate[],
     nexts: [] as NumberingSetNext[],
+    /** What `settings_get` answers for the section. */
+    storedSection: "numbering",
     /** The sections stored by the window, in order. */
     sections: [] as string[],
     closes: 0,
@@ -101,7 +103,7 @@ export function mockNumberingBackend() {
       case "ref_list":
         return args.list === "practice_area" ? structuredClone(backend.areas) : [];
       case "settings_get":
-        return { "ui.settings_section": "numbering" };
+        return { "ui.settings_section": backend.storedSection };
       case "settings_update":
         return null;
       case "maintenance_status":

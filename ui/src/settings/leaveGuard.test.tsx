@@ -205,6 +205,15 @@ describe("leaving Numérotation with unsaved changes", () => {
 });
 
 describe("a section asked for by the main window", () => {
+  it("keeps the draft on screen when the stored section is read again before the request arrives", async () => {
+    const { client } = await openChanged();
+    backend.storedSection = "general";
+    await act(() => client.invalidateQueries({ queryKey: ["settings"] }));
+    await settle();
+    expect(shown()).toBe("Numérotation");
+    expect(card("Format court")).toBeChecked();
+  });
+
   it("is given up with « Annuler »: the section on screen is stored again", async () => {
     const { answer } = await openChanged();
     await navigate("general");
