@@ -96,3 +96,9 @@ export const press = (key: string, init: KeyboardEventInit = {}) =>
   act(() => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key, metaKey: true, ...init });
   });
+
+/** For what waits on a duplicate check, which comes 300 ms after the last change: room for a loaded machine. */
+export const CHECKED = { timeout: 5000 };
+
+/** Lets real time pass: a debounce, an answer. */
+export const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));

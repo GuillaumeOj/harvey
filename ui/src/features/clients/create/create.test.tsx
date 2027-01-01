@@ -2,12 +2,14 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import type userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ClientStage, DuplicateCandidate } from "@/bindings";
 import { getToasts } from "@/components/ui-kit";
 import { todayLocalDate } from "@/lib/format";
+import { deferred } from "@/test/autosave";
 import { tag } from "@/test/clients";
 import { FakeApp, setUpClientsApp } from "@/test/clientsApp";
-import { company, contactPoint, person } from "@/test/contacts";
-import { renderContactsApp } from "@/test/contactsApp";
+import { company, contactPoint, duplicateCandidate, person } from "@/test/contacts";
+import { CHECKED, pause, renderContactsApp } from "@/test/contactsApp";
 import { openNewClient } from "./register";
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -502,6 +504,245 @@ describe("a contact that already has a record", () => {
     expect(await screen.findByText("Cette personne a déjà une fiche prospect.")).toBeInTheDocument();
     expect(within(dialog()).getAllByRole("alert")).toHaveLength(1);
   });
+});
+
+const STAGE = {
+  client: { list: "clients", firstField: /^Domaine envisagé/ },
+  prospect: { list: "prospects", firstField: /^Source/ },
+} as const;
+const NEW_PERSON = {
+  kind: "person",
+  button: "Nouvelle personne",
+  id: "p1",
+  existing: "Hélène Aubry",
+  page: "/personnes/p1",
+  draft: { kind: "person", last_name: "Aubry", first_name: "", emails: ["a@exemple.fr"], phones: [""] },
+} as const;
+const NEW_COMPANY = {
+  kind: "company",
+  button: "Nouvelle société",
+  id: "c1",
+  existing: "Aubry Conseil",
+  page: "/societes/c1",
+  draft: { kind: "company", name: "Aubry", siren: "", emails: ["a@exemple.fr"], phones: [""] },
+} as const;
+
+describe.each([
+  { stage: "client", c: NEW_PERSON },
+  { stage: "client", c: NEW_COMPANY },
+  { stage: "prospect", c: NEW_PERSON },
+  { stage: "prospect", c: NEW_COMPANY },
+] as { stage: ClientStage; c: typeof NEW_PERSON | typeof NEW_COMPANY }[])(
+  "the duplicate warning of a new $stage, « $c.button »",
+  ({ stage, c }) => {
+    const TITLE = "Un contact semblable existe déjà";
+    const existing = (over: Partial<DuplicateCandidate> = {}) =>
+      duplicateCandidate({ kind: c.kind, id: c.id, display_name: c.existing, ...over });
+    const checks = () => app.contacts.of("contact_find_duplicates");
+    const checksMade = (count: number) => waitFor(() => expect(checks()).toHaveLength(count), CHECKED);
+    const findUse = () =>
+      within(dialog()).findByRole("button", { name: `Utiliser ce contact : ${c.existing}` }, CHECKED);
+    const openButton = () => button(`Ouvrir la fiche : ${c.existing}`);
+    const expectNoPanel = () => {
+      expect(within(dialog()).queryByText(TITLE)).not.toBeInTheDocument();
+      expect(within(dialog()).queryByRole("button", { name: "Créer quand même" })).not.toBeInTheDocument();
+    };
+    /** What a professional client must have, so that the creation is sent. */
+    const fillNumbers = async (user: User) => {
+      if (stage !== "client" || c.kind !== "company") return;
+      await user.type(field(/^SIREN/), "732829320");
+      await user.type(field(/^N° de TVA/), "FR44732829320");
+      // The SIREN starts a check of its own.
+      await pause(400);
+    };
+
+    /** The draft can match from the paste on, so one check follows; the focus stays in the email. */
+    async function typeDraft(user: User) {
+      await user.type(field(/^Nom/), "Aubry");
+      await user.click(field(/^Courriel/));
+      await user.paste("a@exemple.fr");
+    }
+
+    async function openWithMatch(over: Partial<DuplicateCandidate> = {}) {
+      app.contacts.duplicates = [existing(over)];
+      const opened = await open(STAGE[stage].list);
+      await opened.user.click(button(c.button));
+      await typeDraft(opened.user);
+      await findUse();
+      return opened;
+    }
+
+    it("shows under the contact's fields, the label and the hint with it, until the email is cleared", async () => {
+      const { user } = await openWithMatch();
+      expect(checks()).toEqual([{ draft: c.draft }]);
+      const panel = within(dialog()).getByRole("list", { name: TITLE });
+      const follows = (a: Element, b: Element) =>
+        Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(follows(field(/^Téléphone/), panel)).toBe(true);
+      expect(follows(panel, within(dialog()).getByRole("separator"))).toBe(true);
+      expect(button("Créer quand même")).toBeInTheDocument();
+      expect(within(dialog()).queryByText("↩")).not.toBeInTheDocument();
+      expect(field(/^Courriel/)).toHaveFocus();
+      expect((await axe.run(dialog(), { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+
+      await user.clear(field(/^Courriel/));
+      expectNoPanel();
+      expect(button("Créer")).toBeInTheDocument();
+      expect(within(dialog()).getByText("↩")).toBeInTheDocument();
+    });
+
+    it("has its live region before the first candidates", async () => {
+      app.contacts.duplicates = [existing()];
+      const { user } = await open(STAGE[stage].list);
+      await user.click(button(c.button));
+      const regions = within(dialog()).getAllByRole("status");
+      await typeDraft(user);
+      await findUse();
+      expect(regions.filter((region) => region.textContent === TITLE)).toHaveLength(1);
+    });
+
+    it("still creates the new contact with ↩", async () => {
+      const { router, user } = await openWithMatch();
+      await fillNumbers(user);
+      await user.click(field(/^Courriel/));
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/clients\/n/));
+      expect(sent()).toEqual([expect.objectContaining({ stage, [`new_${c.kind}`]: expect.anything() })]);
+    });
+
+    it("does not wait for a check to create, and says « Créer » until its answer", async () => {
+      const { router, user } = await open(STAGE[stage].list);
+      await user.click(button(c.button));
+      await fillNumbers(user);
+      const release = app.contacts.hold("contact_find_duplicates");
+      const before = checks().length;
+      await typeDraft(user);
+      await checksMade(before + 1);
+      await user.click(button("Créer"));
+      await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/clients\/n/));
+      release();
+    });
+
+    it("« Utiliser ce contact » chooses it as the search does", async () => {
+      const { user } = await openWithMatch();
+      await user.click(await findUse());
+      expect(within(dialog()).getByRole("group", { name: "Contact" })).toHaveTextContent(c.existing);
+      expectNoPanel();
+      await waitFor(() => expect(list(STAGE[stage].firstField)).toHaveFocus());
+      const made = checks().length;
+      await pause(400);
+      expect(checks()).toHaveLength(made);
+      if (stage === "client" && c.kind === "company") return;
+      await user.click(button("Créer"));
+      await waitFor(() => expect(sent()).toEqual([expect.objectContaining({ stage, [`${c.kind}_id`]: c.id })]));
+      expect(sent()[0]).not.toHaveProperty(`new_${c.kind}`);
+    });
+
+    it("« Utiliser ce contact » shows the notice of a contact that has a record, archived too", async () => {
+      app.contacts.change(c.id, {
+        archived_at: "2026-01-01T00:00:00Z",
+        client: { id: "k9", stage: "client", status: tag("active"), archived_at: null },
+      });
+      const { user } = await openWithMatch({ archived: true });
+      await user.click(await findUse());
+      expect(await screen.findByText(/^Cette (personne|société) a déjà une fiche client\.$/)).toBeInTheDocument();
+      expect(button("Créer")).toHaveAttribute("aria-disabled", "true");
+      await waitFor(() => expect(within(dialog()).getByRole("link", { name: "Ouvrir la fiche" })).toHaveFocus());
+    });
+
+    it("« Ouvrir la fiche » asks first, then opens the contact's page", async () => {
+      const { router, user } = await openWithMatch();
+      await user.click(openButton());
+      await user.click(await screen.findByRole("button", { name: "Continuer la saisie" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(field(/^Courriel/)).toHaveValue("a@exemple.fr");
+      expect(router.state.location.pathname).toBe(`/${STAGE[stage].list}`);
+
+      await user.click(openButton());
+      await user.click(await screen.findByRole("button", { name: "Abandonner" }));
+      await waitFor(() => expect(router.state.location.pathname).toBe(c.page));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(sent()).toEqual([]);
+      await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+    });
+
+    it("pauses during the creation, and checks again after a failed one", async () => {
+      const { user } = await openWithMatch();
+      await fillNumbers(user);
+      await findUse();
+      const made = checks().length;
+      const failure = deferred<never>();
+      app.clients.before("client_create", () => failure.promise);
+      await user.click(button("Créer quand même"));
+      await within(dialog()).findByRole("button", { name: "Création…" });
+      // Nothing changes under the creation.
+      await user.click(await findUse());
+      await user.click(openButton());
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(field(/^Courriel/)).toBeInTheDocument();
+      await pause(400);
+      expect(checks()).toHaveLength(made);
+
+      await act(async () => failure.reject({ kind: "storage" }));
+      expect(await within(dialog()).findByRole("alert")).toBeInTheDocument();
+      expect(button("Créer quand même")).toBeInTheDocument();
+      app.contacts.duplicates = [];
+      await user.type(field(/^Courriel/), "x");
+      await waitFor(expectNoPanel, CHECKED);
+      expect(checks().length).toBeGreaterThan(made);
+    });
+
+    it("goes away with the search, and keeps nothing for the other kind", async () => {
+      const { user } = await openWithMatch();
+      await user.click(button("Chercher un contact existant"));
+      expectNoPanel();
+      const made = checks().length;
+      await pause(400);
+      expect(checks()).toHaveLength(made);
+
+      const other = c.kind === "person" ? NEW_COMPANY : NEW_PERSON;
+      const release = app.contacts.hold("contact_find_duplicates");
+      await user.click(button(other.button));
+      expectNoPanel();
+      await typeDraft(user);
+      await checksMade(made + 1);
+      expect(checks().at(-1)).toEqual({ draft: other.draft });
+      expectNoPanel();
+      release();
+    });
+  },
+);
+
+it("empties the type and the numbers typed for the new contact when a similar one is used", async () => {
+  app.contacts.duplicates = [duplicateCandidate({ id: "p1", display_name: "Hélène Aubry" })];
+  const { user } = await open("clients");
+  const professional = () => within(dialog()).getByRole("radio", { name: "Professionnel" });
+  await user.click(button("Nouvelle personne"));
+  await user.keyboard("Aubry");
+  await user.type(field(/^Courriel/), "a@exemple.fr");
+  await user.click(professional());
+  await user.type(field(/^SIREN/), "732829320");
+  await user.type(field(/^N° de TVA/), "FR44732829320");
+  await user.click(await screen.findByRole("button", { name: "Utiliser ce contact : Hélène Aubry" }, CHECKED));
+  expect(professional()).not.toBeChecked();
+  await user.click(professional());
+  expect(field(/^SIREN/)).toHaveValue("");
+  expect(field(/^N° de TVA/)).toHaveValue("");
+});
+
+it("keeps the contact during the creation", async () => {
+  const { user } = await open("prospects");
+  await choose(user, /Hélène/);
+  const release = app.clients.hold("client_create", { kind: "storage" });
+  await user.click(button("Créer"));
+  await within(dialog()).findByRole("button", { name: "Création…" });
+  await user.click(button("Changer"));
+  expect(within(dialog()).getByRole("group", { name: "Contact" })).toHaveTextContent("Hélène Aubry");
+
+  release();
+  expect(await within(dialog()).findByRole("alert")).toBeInTheDocument();
+  await user.click(button("Changer"));
+  expect(contactSearch()).toBeInTheDocument();
 });
 
 it("opens with a contact already chosen, on the first field of the record", async () => {

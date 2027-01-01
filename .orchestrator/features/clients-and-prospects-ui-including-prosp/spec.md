@@ -27,8 +27,8 @@ These go beyond the issue, or settle something it leaves open.
 4. **The billing profile is a dialog with « Enregistrer »**, not autosaved fields like the rest of the page. A professional client
    needs its SIREN and its VAT number at once, so saving field by field would be refused.
 5. **The choice between table and kanban is remembered on this Mac** (new device setting). The first time, it is the table.
-6. **The duplicate warning of #60** goes in the two new modals, as asked in the comment on the issue. #60 is not merged. If it still
-   is not when the rest is ready, this feature ships without the warning, and #60 adds it to the modals.
+6. **The duplicate warning of #60** goes in the two new modals, as asked in the comment on the issue. #60 was merged before
+   this feature, so the warning is wired here, in both modals, with « Utiliser ce contact » (task 9).
 
 ## Decisions
 
