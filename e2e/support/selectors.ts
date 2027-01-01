@@ -13,6 +13,7 @@ const IMPLICIT_TAGS: Record<string, readonly string[]> = {
   link: ["a"],
   navigation: ["nav"],
   main: ["main"],
+  listitem: ["li"],
   // A `section` is a region only once it has a name.
   region: ["section[@aria-label or @aria-labelledby]"],
 };
@@ -56,6 +57,22 @@ export function byRoleContaining(role: string, text: string): string {
   return `//*[(${roleTest(role)}) and .//*[normalize-space(.)=${xpathLiteral(text)}]]`;
 }
 
+/** Predicates: each of `texts` is shown by a part of the element. A no-break space (« 732 829 320 ») counts as a space. */
+function showing(texts: readonly string[]): string {
+  const name = 'normalize-space(translate(., "\u00a0\u202f", "  "))';
+  return texts.map((text) => `[.//*[${name}=${xpathLiteral(text)}]]`).join("");
+}
+
+/** An element of a role that shows each of `texts` in one of its parts, e.g. a table row by several of its cells. */
+export function byRoleShowing(role: string, ...texts: readonly string[]): string {
+  return `//*[${roleTest(role)}]${showing(texts)}`;
+}
+
+/** The title of a page, its only `h1`. The headings of its cards can have the name of another page (« Sociétés »). */
+export function byPageTitle(title: string): string {
+  return `//h1[normalize-space(.)=${xpathLiteral(title)}]`;
+}
+
 /** The control of a `<label>`. A label may go on with a mark, e.g. « (facultatif) ». */
 export function byField(label: string): string {
   const name = `normalize-space(.)=${xpathLiteral(label)} or starts-with(normalize-space(.), ${xpathLiteral(`${label}(`)})`;
@@ -87,4 +104,9 @@ export function byLabel(text: string): string {
 /** `data-testid` attribute, e.g. `byTestId("app-info")`. */
 export function byTestId(id: string): string {
   return `[data-testid="${id}"]`;
+}
+
+/** `byTestId` in xpath, to go on with `within`, for an element that shows each of `texts` in one of its parts. */
+export function byTestIdShowing(id: string, ...texts: readonly string[]): string {
+  return `//*[@data-testid=${xpathLiteral(id)}]${showing(texts)}`;
 }

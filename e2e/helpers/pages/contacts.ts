@@ -2,8 +2,9 @@
 
 import { browser } from "@wdio/globals";
 import { Key } from "webdriverio";
-import { byField, byRole, byRoleContaining, within } from "../../support/selectors.ts";
+import { byField, byPageTitle, byRole, byRoleContaining } from "../../support/selectors.ts";
 import { label } from "./labels.ts";
+import { goTo } from "./sidebar.ts";
 import { fill, gone, press, pressKey, shown } from "./ui.ts";
 
 export interface Person {
@@ -12,8 +13,6 @@ export interface Person {
 }
 
 const heading = (name: string) => byRole("heading", name);
-/** The sidebar: the page of a record also links to its list. */
-const NAVIGATION = byRole("navigation", label("a11y.nav_main"));
 /** As the record's page names them, and as the list does. */
 const pageName = ({ firstName, lastName }: Person) => `${firstName} ${lastName}`;
 const rowName = ({ firstName, lastName }: Person) => `${lastName} ${firstName}`;
@@ -22,13 +21,8 @@ const rowName = ({ firstName, lastName }: Person) => `${lastName} ${firstName}`;
 export const personRow = (person: Person) => byRoleContaining("row", rowName(person));
 export const companyRow = (name: string) => byRoleContaining("row", name);
 
-async function goToList(title: "nav.personnes" | "nav.societes"): Promise<void> {
-  await press(within(NAVIGATION, byRole("link", label(title))));
-  await shown(heading(label(title)));
-}
-
-export const goToPersons = () => goToList("nav.personnes");
-export const goToCompanies = () => goToList("nav.societes");
+export const goToPersons = () => goTo("nav.personnes");
+export const goToCompanies = () => goTo("nav.societes");
 
 /** The id of the record whose page is on screen. */
 async function recordId(): Promise<string> {
@@ -50,13 +44,28 @@ export async function createPerson(person: Person): Promise<string> {
 }
 
 /** Ends on the new company's page. Returns its id. */
-export async function createCompany(name: string): Promise<string> {
+export async function createCompany(name: string, { siren }: { siren?: string } = {}): Promise<string> {
   await goToCompanies();
   await press(byRole("button", label("empty.societes.action")));
   await fill(label("contacts.field.name"), name);
+  if (siren !== undefined) await fill(label("firm.field.siren"), siren);
   await press(byRole("button", label("quick_create.submit")));
   await shown(heading(name));
   return recordId();
+}
+
+/** From anywhere, through the list. */
+export async function openPerson(person: Person): Promise<void> {
+  await goToPersons();
+  await press(personRow(person));
+  await shown(byPageTitle(pageName(person)));
+}
+
+/** From anywhere, through the list. */
+export async function openCompany(name: string): Promise<void> {
+  await goToCompanies();
+  await press(companyRow(name));
+  await shown(byPageTitle(name));
 }
 
 /** Deletes the record from its page, and ends on the list without it. */

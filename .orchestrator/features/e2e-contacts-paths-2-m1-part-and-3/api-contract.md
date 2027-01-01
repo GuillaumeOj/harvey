@@ -30,14 +30,19 @@ rowShown(name: string, cells?: readonly string[]): Promise<void>; // the row wit
 rowGone(name: string): Promise<void>;                       // once the table has loaded
 openRow(name: string): Promise<void>;                       // ends on the record's page
 
+// record-page.ts
+recordPageShown(section?: "personnes" | "societes" | "clients"): Promise<string>; // the record's id, once it is read
+
 // quick-create.ts: the modal on screen
 modalShown(title: string): Promise<void>;
 submitModal(button: string): Promise<void>;                 // clicks; does not wait for the modal to close
 modalClosed(title: string): Promise<void>;
+modalButton(name: string): string;                          // its selector, in the modal only
 cancelModal(title: string): Promise<void>;                  // answers « Abandonner la saisie ? » if it is asked
 fieldError(field: string): Promise<string>;                 // the message under a field
 
-// fields.ts
+// fields.ts: in the modal on screen, or on the page when there is none
+fillField(field: string, value: string): Promise<void>;      // `fill` of ui.ts takes the first field of the document
 chooseOption(field: string, option: string): Promise<void>; // a list (Radix Select)
 searchAndChoose(field: string, text: string, option: string): Promise<void>; // a search field (Combobox)
 
@@ -58,8 +63,8 @@ makeClient(o: { vatNumber: string }): Promise<string>;      // from a company's 
 createProspectWithNewPerson(person: Person): Promise<string>;
 clientRecordShown(stage: "client" | "prospect", status: string): Promise<void>; // « Fiche client » of a contact's page
 recordStatusShown(stage: "client" | "prospect", status: string): Promise<void>; // on /clients/$id
-changeRecordStatus(status: string): Promise<void>;          // and waits until it is saved
-convertedOn(): Promise<string>;                             // the text of « Converti le »
+changeRecordStatus(status: string): Promise<void>;          // and waits until it is saved; not for « Perdu », which opens a dialog
+convertedOn(): Promise<string>;                             // the text of « Converti le », as 30/12/2026
 openConversion(): Promise<void>;                            // « Convertir en client », which opens the billing dialog
 
 // kanban.ts
@@ -74,7 +79,23 @@ moveCardByMenu(name: string, status: string): Promise<void>; // « Déplacer ver
 `dragCard` scrolls the board until the card and the target column are both in the window, goes past the 4 px of
 `DRAG_THRESHOLD_PX` in a first move, and releases only once the column shows its drop strip (« Déposer ici »,
 « Déposer pour convertir en client », « Déposer pour marquer comme perdu »): that text is the proof that the board
-follows the pointer.
+follows the pointer. It throws when the two do not fit in the window, when something covers the card for more than 10 s,
+or when the column does not take the card, and it always releases the button.
+
+Names: a card and a record's page say « Éléonore Test »; the rows of a list say « Test Éléonore » (`rowShown`, `openRow`,
+`rowGone`). `other` of an affiliation is the name of the page. `period` is the text on screen, with the date as
+dd/mm/yyyy: `label("contacts.affiliation.since", { date: "01/03/2024" })`, « Depuis le 01/03/2024 », and not
+« Depuis le 1 mars 2024 » as `spec.md` has it.
+
+A modal can have a field or a button of the same name as the page behind it (« Nom », « SIREN », « N° de TVA »): in a
+modal, use `fillField`, `chooseOption`, `fieldError` and `submitModal`, not `fill` and `press`.
+
+`toastShown` is called right after the action: a toast goes after 4 s (8 s for an error or one with a button).
+
+## Log (`e2e/helpers/app-log.ts`)
+
+`namesInLog(names: readonly string[]): Promise<string[]>` gives those of `names` that the `app.log` of the spec holds, case
+and accents aside: `expect(await namesInLog(["Éléonore", "Dupré"])).toEqual([])`. Give each distinctive word alone.
 
 ## IPC (`e2e/helpers/ipc.ts`, `clients.ts`)
 
@@ -97,10 +118,11 @@ SIREN: the form then has the stored version.
 
 ## Driver facts (plugin 1.5.1, read in its sources)
 
-- Click is `element.click()`: no `pointerdown`. A Radix `Select` or `DropdownMenu` trigger opens by a key instead
-  (`pressKey`); their items accept the click. The « … » of a kanban card is a plain `onClick`: a click opens it.
+- Click is `element.click()`: no `pointerdown`. A Radix `DropdownMenu` trigger opens by a key instead (`pressKey`).
+  A `Select` trigger opens by both; `chooseOption` sends the key. Their items accept the click. The « … » of a kanban card is a plain `onClick`: a click opens it.
 - `browser.action("pointer")` dispatches `PointerEvent`s (`pointerId: 1`, right `buttons`) on `elementFromPoint`, so the
-  coordinates must be in the window. An `origin` element means its centre.
+  coordinates must be in the window. An `origin` element means its centre, and scrolls it
+  there. Coordinates are whole numbers. A button stays down from one `perform(true)` to the next under one pointer `id`.
 - Keys are dispatched too: a `keydown` handler sees them, the browser's default action does not happen.
 
 ## Data

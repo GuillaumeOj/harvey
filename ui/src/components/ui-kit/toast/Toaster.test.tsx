@@ -55,6 +55,8 @@ describe("Toaster", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual([expect.stringContaining("Synchronisé"), expect.stringContaining("Client créé")]);
+    // The e2e specs find a toast by them.
+    expect(screen.getAllByTestId("toast").map((li) => li.dataset.toastKind)).toEqual(["info", "success"]);
     expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
     expect(screen.getByRole("status")).toHaveTextContent("Synchronisé");
   });

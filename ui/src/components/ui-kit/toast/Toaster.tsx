@@ -84,6 +84,7 @@ function ToastView({
   );
   return (
     <li
+      data-testid="toast"
       data-toast-kind={item.kind}
       data-toast-id={item.id}
       {...(leaving && { inert: true, "aria-hidden": true })}
