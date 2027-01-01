@@ -44,6 +44,11 @@ pub const LINKED_DATA: &[LinkedData] = &[
         table: "client",
         column: "company_id",
     },
+    LinkedData {
+        target: "client",
+        table: "matter",
+        column: "client_id",
+    },
 ];
 
 /// The `(table, column)` pairs of `links` that reference `target`.

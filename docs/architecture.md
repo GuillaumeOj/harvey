@@ -406,7 +406,7 @@ let reference = allocate(tx, NumberingTarget::Matter, &input).await?;
 
 Each of them also:
 
-- appends its column to `REFERENCE_COLUMNS` (#70: `matter.reference`), and adds a test that the column is there;
+- appends its column to `REFERENCE_COLUMNS` (`matter.reference` is there), and adds a test that the column is there;
 - indexes that column, which is searched for each candidate number (a `UNIQUE` constraint does);
 - #94 also adds the invoice scheme and its own rules, before `update` and `set_next` are used for invoices.
 

@@ -83,7 +83,7 @@ fn next(value: i64, area: Option<Id>) -> NumberingSetNext {
     }
 }
 
-/// Allocates as #70 will: in the transaction that stores the reference and records its row. `fail` then rolls back.
+/// Allocates as a matter creation does: in the transaction that stores the reference and records its row. `fail` then rolls back.
 async fn create_matter(ctx: &Ctx, area: Option<Id>, fail: bool) -> Result<String, CoreError> {
     let clock = Arc::clone(ctx.clock());
     ctx.write(|tx| {
