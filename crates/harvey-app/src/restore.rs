@@ -32,6 +32,8 @@ pub struct RestoreShell {
     pub maintenance_changed: Box<dyn Fn(MaintenanceState) + Send + Sync>,
     /// Tells every window that the content was replaced.
     pub restored: Box<dyn Fn() + Send + Sync>,
+    /// The hooks and impact providers of [`registry`]. A test may add one that its build does not have.
+    pub registry: RestoreRegistry,
 }
 
 impl fmt::Debug for RestoreShell {
@@ -47,6 +49,7 @@ impl RestoreShell {
         let (for_maintenance, for_restored) = (app.clone(), app.clone());
         Self {
             exporter,
+            registry: registry(),
             cloud: icloud::platform(),
             maintenance_changed: Box::new(move |state| notify_maintenance(&for_maintenance, state)),
             restored: Box::new(move || {
@@ -64,6 +67,9 @@ fn registry() -> RestoreRegistry {
     let mut registry = RestoreRegistry::default();
     registry.register_hook(Arc::new(SeedLists));
     registry.register_hook(Arc::new(KeepRetention));
+    // Last, and never in a release (40-verify check 6).
+    #[cfg(feature = "e2e")]
+    registry.register_hook(Arc::new(crate::e2e_counter::E2eCounter));
     registry
 }
 
@@ -91,8 +97,9 @@ pub(crate) fn service(
     runner: BackupRunner,
     db: Arc<AppDb>,
     feed: Arc<ChangeFeed>,
-    shell: RestoreShell,
+    mut shell: RestoreShell,
 ) -> RestoreService {
+    let registry = std::mem::take(&mut shell.registry);
     RestoreService::new(RestoreParts {
         config,
         backup,
@@ -100,7 +107,7 @@ pub(crate) fn service(
         cloud: Arc::clone(&shell.cloud),
         host: Arc::new(AppHost { db, feed, shell }),
         locator: Arc::new(runner),
-        registry: registry(),
+        registry,
     })
 }
 

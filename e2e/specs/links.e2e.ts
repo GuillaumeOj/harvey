@@ -4,6 +4,7 @@
 // Run: bun run --cwd e2e build:app && bun run --cwd e2e test -- --spec specs/links.e2e.ts
 
 import { $, browser, expect } from "@wdio/globals";
+import { refusalOf } from "../helpers/ipc.ts";
 import { skipOnboarding } from "../support/onboarding.ts";
 import { byRole } from "../support/selectors.ts";
 
@@ -11,21 +12,7 @@ const MATTER_ID = "01928f3a-7c1e-7b2a-9c4d-5e6f7a8b9c0d";
 const EXTERNAL = "https://exemple.test/";
 
 /** `link_open` as the UI calls it; returns `null`, or the `AppError` it rejected with. */
-async function linkOpen(url: string): Promise<unknown> {
-  return browser.execute(async (target) => {
-    const tauri = (
-      window as unknown as {
-        __TAURI_INTERNALS__: { invoke: (command: string, args: object) => Promise<unknown> };
-      }
-    ).__TAURI_INTERNALS__;
-    try {
-      await tauri.invoke("link_open", { url: target });
-      return null;
-    } catch (error) {
-      return error;
-    }
-  }, url);
-}
+const linkOpen = (url: string) => refusalOf("link_open", { url });
 
 /** Marks the document: a navigation away (or a reload) would lose the mark. */
 async function markDocument(): Promise<void> {

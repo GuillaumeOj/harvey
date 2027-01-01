@@ -78,7 +78,8 @@ It is read-only. It exits 1 with `FAIL [check N: name] …` on the first check t
    `tauri` feature `devtools` and no `webdriver` crate (which covers the e2e plugin `tauri-plugin-wdio-webdriver`);
    the inverted tree (`-i harvey-app`, the only one that lists the root package's own features) shows no `harvey-app`
    feature `e2e`; `strings` finds in the main binary neither `webdriver` nor the e2e identifier (read from
-   `tauri.e2e.conf.json`). Local paths (the checkout's own, which may be a worktree
+   `tauri.e2e.conf.json`), nor the test hooks of that build: `HARVEY_E2E_` (the variable its panels answer from) and
+   `e2e.counter` (the row of its fake numbering counter). Local paths (the checkout's own, which may be a worktree
    named after a feature) are dropped before matching. `build.sh` doesn't support `--debug` builds.
    This is the last of four guards against shipping the e2e test build (ADR-005): `harvey-app` also refuses it at
    compile time (`compile_error!` on `e2e` without `debug_assertions`), in `build.rs` (release profile or an identifier

@@ -13,6 +13,8 @@ const IMPLICIT_TAGS: Record<string, readonly string[]> = {
   link: ["a"],
   navigation: ["nav"],
   main: ["main"],
+  // A `section` is a region only once it has a name.
+  region: ["section[@aria-label or @aria-labelledby]"],
 };
 
 function xpathLiteral(text: string): string {
@@ -21,12 +23,60 @@ function xpathLiteral(text: string): string {
   return `concat(${parts.join(`, '"', `)})`;
 }
 
-/** Accessible role + name, e.g. `byRole("button", "Commencer")`. Name = aria-label or own text. */
-export function byRole(role: string, name: string): string {
-  const literal = xpathLiteral(name);
+function roleTest(role: string): string {
   const tags = (IMPLICIT_TAGS[role] ?? []).map((tag) => `self::${tag}`);
-  const roleTest = [`@role=${xpathLiteral(role)}`, ...tags].join(" or ");
-  return `//*[(${roleTest}) and (@aria-label=${literal} or normalize-space(.)=${literal})]`;
+  return [`@role=${xpathLiteral(role)}`, ...tags].join(" or ");
+}
+
+/** The name of an element: its `aria-label`, or its text when it has none. Not `aria-labelledby`: `byRoleLabelledBy`. */
+const NAME = "normalize-space(@aria-label | self::*[not(@aria-label)])";
+
+/** Accessible role + name, e.g. `byRole("button", "Commencer")`. */
+export function byRole(role: string, name: string): string {
+  return `//*[(${roleTest(role)}) and ${NAME}=${xpathLiteral(name)}]`;
+}
+
+/** Like `byRole`, for a name that ends with a value (a date, a key chord). */
+export function byRoleStartingWith(role: string, prefix: string): string {
+  return `//*[(${roleTest(role)}) and starts-with(${NAME}, ${xpathLiteral(prefix)})]`;
+}
+
+/** Like `byRole`, for an element that another one names (`aria-labelledby`), e.g. a group of Réglages by its title. */
+export function byRoleLabelledBy(role: string, title: string): string {
+  return `//*[(${roleTest(role)}) and @aria-labelledby=//*[normalize-space(.)=${xpathLiteral(title)}]/@id]`;
+}
+
+/** The element of a role whose `value` is `value`: to pick the option of an exact record, when names can be the same. */
+export function byRoleAndValue(role: string, value: string): string {
+  return `//*[(${roleTest(role)}) and @value=${xpathLiteral(value)}]`;
+}
+
+/** An element of a role that shows `text` in one of its parts, e.g. a table row by one of its cells. */
+export function byRoleContaining(role: string, text: string): string {
+  return `//*[(${roleTest(role)}) and .//*[normalize-space(.)=${xpathLiteral(text)}]]`;
+}
+
+/** The control of a `<label>`. A label may go on with a mark, e.g. « (facultatif) ». */
+export function byField(label: string): string {
+  const name = `normalize-space(.)=${xpathLiteral(label)} or starts-with(normalize-space(.), ${xpathLiteral(`${label}(`)})`;
+  return `//*[@id=//label[${name}]/@for]`;
+}
+
+/** `selector` (one of the xpath ones here), looked for inside the elements of `container` only. */
+export function within(container: string, selector: string): string {
+  return `${container}${selector}`;
+}
+
+const innermost = (test: string) => `//*[${test} and not(.//*[${test}])]`;
+
+/** The innermost element that shows exactly `text`. */
+export function byText(text: string): string {
+  return innermost(`normalize-space(.)=${xpathLiteral(text)}`);
+}
+
+/** The innermost element whose text starts with `prefix`. */
+export function byTextStartingWith(prefix: string): string {
+  return innermost(`starts-with(normalize-space(.), ${xpathLiteral(prefix)})`);
 }
 
 /** Element by its accessible name or label, e.g. `byLabel("e2e-probe")` (WebdriverIO `aria/` strategy). */
