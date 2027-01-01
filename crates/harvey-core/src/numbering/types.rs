@@ -103,6 +103,11 @@ pub struct PresetDef {
 }
 
 impl PresetDef {
+    /// Whether the stored text of a scheme is this preset.
+    pub(crate) fn is(&self, pattern: &str, reset: NumberingReset, scope: NumberingScope) -> bool {
+        self.pattern == pattern && self.reset == reset && self.scope == scope
+    }
+
     /// The preset as the app shows it on `today`.
     fn on(&self, today: LocalDate) -> Result<NumberingPreset, CoreError> {
         let pattern = Pattern::parse(self.pattern).map_err(|_| CoreError::Internal)?;
@@ -155,20 +160,13 @@ pub const PRESETS: &[PresetDef] = &[
 /// # Errors
 ///
 /// `Internal` if a built-in pattern does not render.
-pub fn presets(today: LocalDate) -> Result<Vec<NumberingPreset>, CoreError> {
+pub(crate) fn presets(today: LocalDate) -> Result<Vec<NumberingPreset>, CoreError> {
     PRESETS.iter().map(|p| p.on(today)).collect()
-}
-
-impl PresetDef {
-    /// Whether the stored text of a scheme is this preset.
-    pub(crate) fn is(&self, pattern: &str, reset: NumberingReset, scope: NumberingScope) -> bool {
-        self.pattern == pattern && self.reset == reset && self.scope == scope
-    }
 }
 
 /// The definition of `id`.
 #[must_use]
-pub fn preset(id: NumberingPresetId) -> &'static PresetDef {
+pub(crate) fn preset(id: NumberingPresetId) -> &'static PresetDef {
     match id {
         NumberingPresetId::Year => &PRESETS[0],
         NumberingPresetId::ShortYear => &PRESETS[1],

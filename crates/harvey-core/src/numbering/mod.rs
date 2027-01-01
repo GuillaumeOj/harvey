@@ -4,7 +4,7 @@
 //! - [`Pattern`]: a parsed pattern; [`Pattern::parse`] reads it and `Display` prints it back.
 //! - [`validate`]: every error of a pattern with its reset, scope and target.
 //! - [`render`]: the reference of one sequence value; [`period_key`] and [`scope_key`] name its counter.
-//! - [`PRESETS`] and [`presets`]: the schemes offered to the user, and each with an example of today.
+//! - [`PRESETS`]: the schemes offered to the user; [`NumberingPreset`] is one with an example of today.
 //! - [`allocate`]: the next unique reference, in the transaction that inserts the record. [`REFERENCE_COLUMNS`] says
 //!   where references are stored.
 //! - [`NumberingService`]: get, change and preview a scheme, and set its next value.
@@ -39,8 +39,9 @@ pub(crate) use service::{apply_scheme, current_scheme, preview_active};
 pub use types::{
     NumberingIssue, NumberingPreset, NumberingPresetId, NumberingPreview, NumberingPreviewInput,
     NumberingReset, NumberingScheme, NumberingScope, NumberingSetNext, NumberingState,
-    NumberingTarget, NumberingUpdate, PRESETS, PresetDef, preset, presets,
+    NumberingTarget, NumberingUpdate, PRESETS, PresetDef,
 };
+pub(crate) use types::{preset, presets};
 pub use validate::validate;
 
 use crate::Id;

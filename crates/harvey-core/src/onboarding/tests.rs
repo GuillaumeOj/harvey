@@ -35,19 +35,21 @@ const fn device(folder_set: bool, key_saved: bool) -> DeviceFacts {
 
 use OnboardingStep::{Backup, Calendar, Done, FirmProfile as Firm, Numbering, Welcome};
 
+/// The production step at `index`, not shipped yet.
+const fn unavailable(index: usize) -> StepDef {
+    StepDef {
+        available: false,
+        ..STEPS[index]
+    }
+}
+
 /// The production table as it was before `backup` and `numbering` shipped.
 static BEFORE: &[StepDef] = &[
     STEPS[0],
     STEPS[1],
-    StepDef {
-        available: false,
-        ..STEPS[2]
-    },
+    unavailable(2),
     STEPS[3],
-    StepDef {
-        available: false,
-        ..STEPS[4]
-    },
+    unavailable(4),
     STEPS[5],
 ];
 
@@ -57,10 +59,7 @@ static BEFORE_NUMBERING: &[StepDef] = &[
     STEPS[1],
     STEPS[2],
     STEPS[3],
-    StepDef {
-        available: false,
-        ..STEPS[4]
-    },
+    unavailable(4),
     STEPS[5],
 ];
 
@@ -214,11 +213,11 @@ fn the_steps_with_data_have_a_satisfied_check() {
             .iter()
             .all(|d| matches!(d.step, Firm | Backup | Numbering) == d.satisfied.is_some())
     );
-    // Only keeping the default numbering is a choice that stands.
+    // Keeping the default numbering is a choice that stands.
     assert!(
         STEPS
             .iter()
-            .all(|d| (d.step == Numbering) == d.completes_unsatisfied)
+            .all(|d| matches!(d.step, Firm | Backup) == d.completes_when.is_some())
     );
     // An empty snapshot (no profile, no folder, the seeded scheme) satisfies none.
     for def in [STEPS[1], STEPS[2], STEPS[4]] {

@@ -248,7 +248,7 @@ pub fn check_capabilities(files: &[Capability], commands: &[&str]) -> Result<(),
 mod tests {
     use serde_json::json;
 
-    use super::{Capability, Permission, Violation, check_capabilities};
+    use super::{Capability, Violation, check_capabilities};
     use crate::commands::COMMANDS;
 
     fn cap(value: serde_json::Value) -> Capability {
@@ -308,7 +308,10 @@ mod tests {
 
     /// The windows whose file grants `command`.
     fn windows_granting(files: &[Capability], command: &str) -> Vec<String> {
-        let permission = format!("allow-{}", command.replace('_', "-"));
+        windows_with(files, &format!("allow-{}", command.replace('_', "-")))
+    }
+
+    fn windows_with(files: &[Capability], permission: &str) -> Vec<String> {
         files
             .iter()
             .filter(|file| {
@@ -344,15 +347,8 @@ mod tests {
     /// `main` must never destroy itself: closing it hides it.
     #[test]
     fn only_the_settings_window_may_destroy_itself() {
-        let granting: Vec<String> = real_files()
-            .iter()
-            .filter(|file| {
-                let destroys = |p: &Permission| p.identifier() == "core:window:allow-destroy";
-                file.permissions.iter().any(destroys)
-            })
-            .flat_map(|file| file.windows.clone())
-            .collect();
-        assert_eq!(granting, ["settings"]);
+        let windows = windows_with(&real_files(), "core:window:allow-destroy");
+        assert_eq!(windows, ["settings"]);
     }
 
     /// What the banner and the onboarding step need: no restore, no list, no key import nor replacement.

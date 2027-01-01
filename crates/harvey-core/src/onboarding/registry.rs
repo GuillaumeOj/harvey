@@ -1,6 +1,7 @@
 //! The step registry: one [`StepDef`] per [`OnboardingStep`], in FR-150 order.
 
 use super::OnboardingStep;
+use crate::numbering::NumberingScheme;
 use crate::settings::{FirmProfile, SettingsSection};
 
 /// What the `satisfied` checks read, loaded once per state computation and only for available steps. A later step
@@ -11,8 +12,17 @@ pub struct Snapshot {
     pub firm_profile: Option<FirmProfile>,
     /// What the `backup` step has to set up.
     pub backup: BackupSetup,
-    /// Whether the numbering was chosen or used, when the `numbering` step is available.
-    pub numbering_in_use: bool,
+    /// The matter numbering, when the `numbering` step is available.
+    pub numbering: Option<MatterNumbering>,
+}
+
+/// The matter numbering as the `numbering` step sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatterNumbering {
+    /// The scheme in force.
+    pub scheme: NumberingScheme,
+    /// Whether the scheme was changed or a matter counter exists.
+    pub in_use: bool,
 }
 
 /// Where the backup is set up (#66). Kept on the device, not in the database: the app reads it, without looking at the
@@ -41,9 +51,9 @@ pub struct StepDef {
     /// Whether a skipped step was done meanwhile; `None`: never. Only a step with a `settings_section` can need
     /// attention (welcome and done have nothing to catch up on).
     pub satisfied: Option<Satisfied>,
-    /// Whether completing the step is a choice that stands although `satisfied` fails (keeping a default); else such
-    /// a completion is recorded as a skip.
-    pub completes_unsatisfied: bool,
+    /// What must hold for a completion to stand, else it is recorded as a skip; `None`: completing is enough
+    /// (keeping a default is a choice).
+    pub completes_when: Option<Satisfied>,
     /// When the reminder lists the step while it needs attention; `None`: always.
     pub remind_when: Option<Satisfied>,
 }
@@ -56,7 +66,7 @@ pub static STEPS: &[StepDef] = &[
         available: true,
         settings_section: None,
         satisfied: None,
-        completes_unsatisfied: false,
+        completes_when: None,
         remind_when: None,
     },
     StepDef {
@@ -64,7 +74,7 @@ pub static STEPS: &[StepDef] = &[
         available: true,
         settings_section: Some(SettingsSection::General),
         satisfied: Some(firm_has_name),
-        completes_unsatisfied: false,
+        completes_when: Some(firm_has_name),
         remind_when: None,
     },
     StepDef {
@@ -72,7 +82,7 @@ pub static STEPS: &[StepDef] = &[
         available: true,
         settings_section: Some(SettingsSection::Backup),
         satisfied: Some(backup_set_up),
-        completes_unsatisfied: false,
+        completes_when: Some(backup_set_up),
         remind_when: Some(backup_folder_set),
     },
     StepDef {
@@ -80,7 +90,7 @@ pub static STEPS: &[StepDef] = &[
         available: false,
         settings_section: Some(SettingsSection::Calendar),
         satisfied: None,
-        completes_unsatisfied: false,
+        completes_when: None,
         remind_when: None,
     },
     StepDef {
@@ -88,7 +98,7 @@ pub static STEPS: &[StepDef] = &[
         available: true,
         settings_section: Some(SettingsSection::Numbering),
         satisfied: Some(numbering_in_use),
-        completes_unsatisfied: true,
+        completes_when: None,
         remind_when: None,
     },
     StepDef {
@@ -96,7 +106,7 @@ pub static STEPS: &[StepDef] = &[
         available: true,
         settings_section: None,
         satisfied: None,
-        completes_unsatisfied: false,
+        completes_when: None,
         remind_when: None,
     },
 ];
@@ -121,5 +131,5 @@ fn backup_folder_set(snapshot: &Snapshot) -> bool {
 
 /// The numbering step needs no more attention once the scheme was changed or a matter was numbered.
 fn numbering_in_use(snapshot: &Snapshot) -> bool {
-    snapshot.numbering_in_use
+    snapshot.numbering.as_ref().is_some_and(|n| n.in_use)
 }
