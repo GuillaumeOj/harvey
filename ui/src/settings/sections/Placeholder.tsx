@@ -21,7 +21,7 @@ export function CenteredBlock({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Used by the nine sections that later issues fill in. */
+/** Used by the sections that later issues fill in. */
 export function Placeholder({ section }: { section: SectionDef }) {
   const Icon = section.icon;
   return (

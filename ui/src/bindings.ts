@@ -47,6 +47,12 @@ export const commands = {
 	 *  done step and reminder). The menu item calls the same function with none.
 	 */
 	settingsWindowOpen: (section: SettingsSection | null, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings_window_open", { section }, options)),
+	/**
+	 *  Destroys the settings window, for the page that holds its close while it has unsaved changes (#72): no close
+	 *  request is made again. No other window can be named, and one that is gone already is a success. Granted to the
+	 *  settings window only.
+	 */
+	settingsWindowClose: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings_window_close", undefined, options)),
 	/**  Version, build channel, schema version and FileVault status. Waits for startup like the other service commands. */
 	settingsAbout: (options?: InvokeOptions) => typedError<AboutInfo, AppError>(__TAURI_INVOKE("settings_about", undefined, options)),
 	/**  Whether a migration or a restore holds the database, and whether only a restart of Harvey can end it. */
@@ -2305,15 +2311,28 @@ export type NumberingIssue = {
 	key: string,
 };
 
-/**  A ready-made scheme (FR-32). */
+/**  A ready-made scheme (FR-32), with an illustration of its references. */
 export type NumberingPreset = {
+	/**  Which one. */
+	id: NumberingPresetId,
 	/**  The pattern. */
 	pattern: string,
 	/**  When its sequence starts again. */
 	reset: NumberingReset,
 	/**  Which references share its sequence. */
 	scope: NumberingScope,
+	/**  A reference of today with a sample sequence and code. It reads no counter. */
+	example: string,
 };
+
+/**  Which ready-made scheme. */
+export type NumberingPresetId = 
+/**  `{YYYY}-{SEQ:4}`, the default. */
+"year" | 
+/**  `{YY}/{SEQ:3}`. */
+"short_year" | 
+/**  `{AREA}-{YYYY}-{SEQ:3}`, one sequence per practice area. */
+"area_year";
 
 /**  The next reference of a scheme, or why it has none. */
 export type NumberingPreview = NumberingPreview_Serialize | NumberingPreview_Deserialize;
@@ -2335,6 +2354,8 @@ export type NumberingPreviewInput_Deserialize = {
 	practice_area_id?: string | null,
 	/**  A sample client short code, for `{CLIENT}`. */
 	client_short_code?: string | null,
+	/**  Preview as if `set_next` had moved the counter to this value. */
+	start_at?: number | null,
 };
 
 /**  The input of `NumberingService::preview`: a scheme that may not be saved, and sample values. */
@@ -2351,13 +2372,18 @@ export type NumberingPreviewInput_Serialize = {
 	practice_area_id: string | null,
 	/**  A sample client short code, for `{CLIENT}`. */
 	client_short_code: string | null,
+	/**  Preview as if `set_next` had moved the counter to this value. */
+	start_at: number | null,
 };
 
 /**  The next reference of a scheme, or why it has none. */
 export type NumberingPreview_Deserialize = {
 	/**  `None` exactly when `errors` is not empty. */
 	reference?: string | null,
-	/**  The counter: the lowest value `set_next` accepts. The reference holds a higher one when that number is taken. */
+	/**
+	 *  The counter: the lowest value `set_next` accepts. The reference holds a higher one when that number is taken.
+	 *  With errors, it is given only when `start_at` is refused.
+	 */
 	next_value?: number | null,
 	/**  Every error at once. */
 	errors: NumberingIssue[],
@@ -2367,7 +2393,10 @@ export type NumberingPreview_Deserialize = {
 export type NumberingPreview_Serialize = {
 	/**  `None` exactly when `errors` is not empty. */
 	reference: string | null,
-	/**  The counter: the lowest value `set_next` accepts. The reference holds a higher one when that number is taken. */
+	/**
+	 *  The counter: the lowest value `set_next` accepts. The reference holds a higher one when that number is taken.
+	 *  With errors, it is given only when `start_at` is refused.
+	 */
 	next_value: number | null,
 	/**  Every error at once. */
 	errors: NumberingIssue[],
@@ -2481,6 +2510,29 @@ export type OnboardingMode =
 /**  Nothing: the app. */
 "none";
 
+/**  The presets and the matter scheme in force. `Debug` shows no pattern of the user's. */
+export type OnboardingNumbering = OnboardingNumbering_Serialize | OnboardingNumbering_Deserialize;
+
+/**  The presets and the matter scheme in force. `Debug` shows no pattern of the user's. */
+export type OnboardingNumbering_Deserialize = {
+	/**  The presets, the default one first. */
+	presets: NumberingPreset[],
+	/**  The preset in force; `None` for a custom scheme. */
+	current?: NumberingPresetId | null,
+	/**  The pattern in force. */
+	pattern: string,
+};
+
+/**  The presets and the matter scheme in force. `Debug` shows no pattern of the user's. */
+export type OnboardingNumbering_Serialize = {
+	/**  The presets, the default one first. */
+	presets: NumberingPreset[],
+	/**  The preset in force; `None` for a custom scheme. */
+	current: NumberingPresetId | null,
+	/**  The pattern in force. */
+	pattern: string,
+};
+
 /**  What `onboarding_complete_step` does with its step. `Debug` prints no profile value (the patch redacts its own). */
 export type OnboardingPayload = OnboardingPayload_Serialize | OnboardingPayload_Deserialize;
 
@@ -2495,7 +2547,11 @@ export type OnboardingPayload_Deserialize =
 /**  The fields typed (#43). */
 patch: FirmProfilePatch_Deserialize; 
 /**  The `updated_at` of the profile the form was filled from. */
-expected_updated_at: string };
+expected_updated_at: string } | 
+/**  Make a preset the matter scheme, then complete `numbering`. */
+{ kind: "numbering"; 
+/**  `None` keeps the scheme in force: a custom one. */
+preset?: NumberingPresetId | null };
 
 /**  What `onboarding_complete_step` does with its step. `Debug` prints no profile value (the patch redacts its own). */
 export type OnboardingPayload_Serialize = 
@@ -2508,7 +2564,11 @@ export type OnboardingPayload_Serialize =
 /**  The fields typed (#43). */
 patch: FirmProfilePatch_Serialize; 
 /**  The `updated_at` of the profile the form was filled from. */
-expected_updated_at: string };
+expected_updated_at: string } | 
+/**  Make a preset the matter scheme, then complete `numbering`. */
+{ kind: "numbering"; 
+/**  `None` keeps the scheme in force: a custom one. */
+preset: NumberingPresetId | null };
 
 /**  What `onboarding_state` returns: derived on every call, never stored. */
 export type OnboardingState = OnboardingState_Serialize | OnboardingState_Deserialize;
@@ -2530,6 +2590,8 @@ export type OnboardingState_Deserialize = {
 	 *  `firm_profile_get`).
 	 */
 	firm_profile?: FirmProfile_Deserialize | null,
+	/**  What the `numbering` step shows, while it is available (the main window cannot call `numbering_get`). */
+	numbering?: OnboardingNumbering_Deserialize | null,
 };
 
 /**  What `onboarding_state` returns: derived on every call, never stored. */
@@ -2549,6 +2611,8 @@ export type OnboardingState_Serialize = {
 	 *  `firm_profile_get`).
 	 */
 	firm_profile: FirmProfile_Serialize | null,
+	/**  What the `numbering` step shows, while it is available (the main window cannot call `numbering_get`). */
+	numbering: OnboardingNumbering_Serialize | null,
 };
 
 /**

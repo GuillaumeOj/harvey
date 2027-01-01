@@ -9,6 +9,10 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::migrate::testing::migrated_to;
+use crate::numbering::{
+    NumberingPresetId, NumberingReset, NumberingScope, NumberingService, NumberingSetNext,
+    NumberingTarget, NumberingUpdate,
+};
 use crate::settings::{
     FirmProfilePatch, MemoryDeviceStore, ONBOARDING_STEPS, REGISTRY, SettingsSection,
     SettingsService,
@@ -31,16 +35,31 @@ const fn device(folder_set: bool, key_saved: bool) -> DeviceFacts {
 
 use OnboardingStep::{Backup, Calendar, Done, FirmProfile as Firm, Numbering, Welcome};
 
-/// The production table as it was before `backup` shipped.
+/// The production step at `index`, not shipped yet.
+const fn unavailable(index: usize) -> StepDef {
+    StepDef {
+        available: false,
+        ..STEPS[index]
+    }
+}
+
+/// The production table as it was before `backup` and `numbering` shipped.
 static BEFORE: &[StepDef] = &[
     STEPS[0],
     STEPS[1],
-    StepDef {
-        available: false,
-        ..STEPS[2]
-    },
+    unavailable(2),
     STEPS[3],
-    STEPS[4],
+    unavailable(4),
+    STEPS[5],
+];
+
+/// The production table as it was before `numbering` shipped.
+static BEFORE_NUMBERING: &[StepDef] = &[
+    STEPS[0],
+    STEPS[1],
+    STEPS[2],
+    STEPS[3],
+    unavailable(4),
     STEPS[5],
 ];
 
@@ -162,7 +181,7 @@ fn the_registry_lists_every_step_once_in_fr_150_order() {
         .filter(|d| d.available)
         .map(|d| d.step)
         .collect();
-    assert_eq!(available, [Welcome, Firm, Backup, Done]);
+    assert_eq!(available, [Welcome, Firm, Backup, Numbering, Done]);
     let sections: Vec<_> = STEPS.iter().map(|d| d.settings_section).collect();
     assert_eq!(
         sections,
@@ -188,14 +207,20 @@ fn step_names_round_trip_and_match_serde() {
 }
 
 #[test]
-fn the_firm_and_backup_steps_have_a_satisfied_check() {
+fn the_steps_with_data_have_a_satisfied_check() {
     assert!(
         STEPS
             .iter()
-            .all(|d| matches!(d.step, Firm | Backup) == d.satisfied.is_some())
+            .all(|d| matches!(d.step, Firm | Backup | Numbering) == d.satisfied.is_some())
     );
-    // An empty snapshot (no profile, no folder) satisfies neither.
-    for def in [STEPS[1], STEPS[2]] {
+    // Keeping the default numbering is a choice that stands.
+    assert!(
+        STEPS
+            .iter()
+            .all(|d| matches!(d.step, Firm | Backup) == d.completes_when.is_some())
+    );
+    // An empty snapshot (no profile, no folder, the seeded scheme) satisfies none.
+    for def in [STEPS[1], STEPS[2], STEPS[4]] {
         assert!(!def.satisfied.is_some_and(|f| f(&Snapshot::default())));
     }
 }
@@ -274,7 +299,7 @@ async fn the_firm_profile_is_absent_when_its_step_is_not_available() {
         },
         BEFORE[2],
         STEPS[3],
-        STEPS[4],
+        BEFORE[4],
         STEPS[5],
     ];
     let e = env_with(NO_FIRM).await;
@@ -670,7 +695,7 @@ async fn there_is_no_reminder_during_the_first_run() {
 
 #[tokio::test]
 async fn dismissing_hides_the_reminder_until_a_later_skip() {
-    let e = env_with(STEPS).await;
+    let e = env_with(BEFORE_NUMBERING).await;
     e.step(Firm, OnboardingPayload::Skip).await;
     e.clock.set(at(10));
     let s = e.step(Done, OnboardingPayload::Complete).await;
@@ -745,12 +770,14 @@ async fn a_step_added_later_shows_in_order_and_takes_skip() {
     let e = env_with(STEPS).await;
     let s = e.state().await;
     let steps: Vec<_> = s.steps.iter().map(|i| i.step).collect();
-    assert_eq!(steps, [Welcome, Firm, Backup, Done]);
+    assert_eq!(steps, [Welcome, Firm, Backup, Numbering, Done]);
     assert_eq!(s.steps[2].settings_section, Some(SettingsSection::Backup));
     e.step(Welcome, OnboardingPayload::Complete).await;
     let s = e.step(Firm, OnboardingPayload::Skip).await;
     assert_eq!(s.current, Backup);
     let s = e.step(Backup, OnboardingPayload::Skip).await;
+    assert_eq!(s.current, Numbering);
+    let s = e.step(Numbering, OnboardingPayload::Skip).await;
     assert_eq!(s.current, Done);
     let version = e.firm_version().await;
     assert_eq!(
@@ -811,7 +838,7 @@ async fn the_backup_step_is_complete_only_with_a_folder_and_a_confirmed_key() {
 
 #[tokio::test]
 async fn the_reminder_lists_backup_only_with_a_folder_and_an_unconfirmed_key() {
-    let e = env_with(STEPS).await;
+    let e = env_with(BEFORE_NUMBERING).await;
     let version = e.firm_version().await;
     e.step(Firm, firm(named("Cabinet"), version)).await;
     e.step(Backup, OnboardingPayload::Skip).await;
@@ -830,7 +857,7 @@ async fn the_reminder_lists_backup_only_with_a_folder_and_an_unconfirmed_key() {
 
 #[tokio::test]
 async fn dismissing_does_not_hide_a_step_the_reminder_did_not_list() {
-    let e = env_with(STEPS).await;
+    let e = env_with(BEFORE_NUMBERING).await;
     e.step(Firm, OnboardingPayload::Skip).await;
     e.step(Backup, OnboardingPayload::Skip).await;
     e.step(Done, OnboardingPayload::Complete).await;
@@ -963,4 +990,242 @@ async fn a_missing_firm_row_is_not_found() {
             entity: "firm_profile"
         })
     );
+}
+
+// --- the numbering step (#72) ---------------------------------------------------------------------------------------
+
+const MATTER: NumberingTarget = NumberingTarget::Matter;
+
+fn choose(preset: Option<NumberingPresetId>) -> OnboardingPayload {
+    OnboardingPayload::Numbering { preset }
+}
+
+fn numbering_info(state: &OnboardingState) -> &OnboardingStepInfo {
+    state.steps.iter().find(|i| i.step == Numbering).unwrap()
+}
+
+impl Env {
+    async fn schemes(&self) -> Vec<(String, String, String, i64)> {
+        sqlx::query_as("SELECT pattern, reset, scope, active FROM numbering_scheme ORDER BY id")
+            .fetch_all(&mut self.raw().await)
+            .await
+            .unwrap()
+    }
+
+    fn numbering(&self) -> NumberingService {
+        NumberingService::new(self.ctx())
+    }
+
+    async fn custom_scheme(&self, pattern: &str) {
+        let update = NumberingUpdate {
+            target: MATTER,
+            pattern: pattern.to_owned(),
+            reset: NumberingReset::Never,
+            scope: NumberingScope::Global,
+        };
+        self.numbering().update(&update).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn the_numbering_step_comes_between_the_backup_and_the_end() {
+    let e = env_with(STEPS).await;
+    let s = e.state().await;
+    let steps: Vec<_> = s.steps.iter().map(|i| i.step).collect();
+    assert_eq!(steps, [Welcome, Firm, Backup, Numbering, Done]);
+    assert_eq!(
+        numbering_info(&s).settings_section,
+        Some(SettingsSection::Numbering)
+    );
+    let shown = s.numbering.unwrap();
+    assert_eq!(shown.current, Some(NumberingPresetId::Year));
+    assert_eq!(shown.pattern, "{YYYY}-{SEQ:4}");
+    // `T0` is in 2026.
+    let examples: Vec<_> = shown.presets.iter().map(|p| p.example.as_str()).collect();
+    assert_eq!(examples, ["2026-0042", "26/042", "FAM-2026-001"]);
+}
+
+#[tokio::test]
+async fn nothing_is_shown_while_the_step_is_not_available() {
+    assert_eq!(env().await.state().await.numbering, None);
+}
+
+#[tokio::test]
+async fn a_preset_becomes_the_scheme_and_completes_the_step() {
+    for (id, pattern, scope) in [
+        (NumberingPresetId::ShortYear, "{YY}/{SEQ:3}", "global"),
+        (
+            NumberingPresetId::AreaYear,
+            "{AREA}-{YYYY}-{SEQ:3}",
+            "practice_area",
+        ),
+    ] {
+        let e = env_with(STEPS).await;
+        let s = e.step(Numbering, choose(Some(id))).await;
+        assert_eq!(numbering_info(&s).state, StepState::Completed);
+        let shown = s.numbering.unwrap();
+        assert_eq!((shown.current, shown.pattern.as_str()), (Some(id), pattern));
+        assert_eq!(
+            e.schemes().await,
+            [
+                ("{YYYY}-{SEQ:4}".into(), "yearly".into(), "global".into(), 0),
+                (pattern.into(), "yearly".into(), scope.into(), 1),
+            ]
+        );
+        let entities: Vec<String> = sqlx::query_scalar("SELECT entity FROM change_log ORDER BY id")
+            .fetch_all(&mut e.raw().await)
+            .await
+            .unwrap();
+        assert_eq!(
+            entities,
+            ["numbering_scheme", "numbering_scheme", "settings"]
+        );
+        // Again: nothing to write.
+        let count = e.change_count().await;
+        e.step(Numbering, choose(Some(id))).await;
+        assert_eq!(e.change_count().await, count);
+    }
+}
+
+#[tokio::test]
+async fn the_preset_in_force_completes_without_writing_a_scheme() {
+    let e = env_with(STEPS).await;
+    let s = e
+        .step(Numbering, choose(Some(NumberingPresetId::Year)))
+        .await;
+    assert_eq!(numbering_info(&s).state, StepState::Completed);
+    assert!(!numbering_info(&s).needs_attention);
+    assert_eq!(e.schemes().await.len(), 1);
+    // The step's state only.
+    assert_eq!(e.change_count().await, 1);
+}
+
+#[tokio::test]
+async fn a_custom_scheme_is_kept_and_completes_the_step() {
+    let e = env_with(STEPS).await;
+    e.custom_scheme("M{SEQ:3}").await;
+    let schemes = e.schemes().await;
+    let s = e.state().await;
+    assert_eq!(s.numbering.as_ref().unwrap().current, None);
+    assert_eq!(s.numbering.as_ref().unwrap().pattern, "M{SEQ:3}");
+    // The user's pattern is not in `Debug`.
+    assert!(!format!("{s:?}").contains("M{SEQ:3}"));
+    let s = e.step(Numbering, choose(None)).await;
+    assert_eq!(numbering_info(&s).state, StepState::Completed);
+    assert_eq!(e.schemes().await, schemes);
+}
+
+#[tokio::test]
+async fn keeping_the_default_scheme_completes_the_step() {
+    let e = env_with(STEPS).await;
+    let s = e.step(Numbering, choose(None)).await;
+    assert_eq!(numbering_info(&s).state, StepState::Completed);
+}
+
+#[tokio::test]
+async fn skipping_numbering_changes_nothing_and_needs_attention() {
+    let e = env_with(STEPS).await;
+    let s = e.step(Numbering, OnboardingPayload::Skip).await;
+    assert_eq!(numbering_info(&s).state, StepState::Skipped);
+    assert!(numbering_info(&s).needs_attention);
+    assert_eq!(e.schemes().await.len(), 1);
+    assert_eq!(
+        e.try_step(Numbering, OnboardingPayload::Complete).await,
+        Err(CoreError::Validation {
+            field: "payload",
+            key: "onboarding.payload_mismatch"
+        })
+    );
+    assert_eq!(
+        e.try_step(Welcome, choose(None)).await,
+        Err(CoreError::Validation {
+            field: "payload",
+            key: "onboarding.payload_mismatch"
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_changed_or_used_numbering_no_longer_needs_attention() {
+    // Changed in Réglages, even back to the seeded pattern.
+    let e = env_with(STEPS).await;
+    e.step(Numbering, OnboardingPayload::Skip).await;
+    let s = e.step(Done, OnboardingPayload::Complete).await;
+    assert!(s.reminder.contains(&Numbering));
+    e.custom_scheme("M{SEQ:3}").await;
+    let s = e.state().await;
+    assert!(!numbering_info(&s).needs_attention);
+    assert!(!s.reminder.contains(&Numbering));
+
+    // A counter exists.
+    let e = env_with(STEPS).await;
+    e.step(Numbering, OnboardingPayload::Skip).await;
+    e.numbering()
+        .set_next(&NumberingSetNext {
+            target: MATTER,
+            value: 43,
+            practice_area_id: None,
+        })
+        .await
+        .unwrap();
+    let s = e.state().await;
+    assert_eq!(numbering_info(&s).state, StepState::Skipped);
+    assert!(!numbering_info(&s).needs_attention);
+}
+
+#[tokio::test]
+async fn a_failed_step_write_rolls_the_scheme_back() {
+    let e = env_with(STEPS).await;
+    sqlx::query(
+        "CREATE TRIGGER no_steps BEFORE INSERT ON settings WHEN NEW.key = 'onboarding.steps' \
+         BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    )
+    .execute(&mut e.raw().await)
+    .await
+    .unwrap();
+    let refused = e
+        .try_step(Numbering, choose(Some(NumberingPresetId::ShortYear)))
+        .await;
+    assert!(refused.is_err());
+    assert_eq!(e.schemes().await.len(), 1);
+    assert_eq!(e.change_count().await, 0);
+}
+
+#[tokio::test]
+async fn without_a_matter_scheme_the_step_is_not_found() {
+    let e = env_with(STEPS).await;
+    sqlx::query("UPDATE numbering_scheme SET active = 0")
+        .execute(&mut e.raw().await)
+        .await
+        .unwrap();
+    for preset in [None, Some(NumberingPresetId::Year)] {
+        assert_eq!(
+            e.try_step(Numbering, choose(preset)).await,
+            Err(CoreError::NotFound {
+                entity: "numbering_scheme"
+            })
+        );
+    }
+    assert_eq!(e.change_count().await, 0);
+}
+
+#[tokio::test]
+async fn a_finished_onboarding_is_offered_the_numbering_step() {
+    let e = env_with(BEFORE_NUMBERING).await;
+    e.step(Done, OnboardingPayload::Complete).await;
+    let later = OnboardingService::new(STEPS);
+    let s = later.state(&e.ctx(), FV).await.unwrap();
+    assert_eq!(s.mode, OnboardingMode::NewSteps);
+    assert_eq!(s.current, Numbering);
+}
+
+#[test]
+fn the_numbering_payload_is_the_contract_shape() {
+    let parsed: OnboardingPayload =
+        serde_json::from_value(json!({ "kind": "numbering", "preset": "area_year" })).unwrap();
+    assert_eq!(parsed, choose(Some(NumberingPresetId::AreaYear)));
+    assert_eq!(parsed.kind(), "numbering");
+    let kept: OnboardingPayload =
+        serde_json::from_value(json!({ "kind": "numbering", "preset": null })).unwrap();
+    assert_eq!(kept, choose(None));
 }

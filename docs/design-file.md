@@ -27,6 +27,7 @@ A group is a divider: an empty page named `--- <Group>`.
 | **Settings window** | Settings · Window | Sizes, sidebar, rows, maintenance |
 | | Settings · General | Firm details, contacts (identity-fields switch) |
 | | Settings · Choice lists | Rows, rename, reorder, add, delete |
+| | Settings · Numbering | Format, preview, next number, leaving |
 | | Settings · Backup | Export of all data |
 | | Settings · Startup | Login item and menu bar |
 | | Settings · About | Version, storage, disk encryption |
@@ -113,3 +114,4 @@ These masters are near duplicates, to merge one day:
 - `Control / Select` and `Control / Select 36`
 - `Control / Text field` and `Control / Input`
 - `Tooltip` and `Tooltip / Multiline`
+- `Radio / Card` and `Onboarding / Preset row`

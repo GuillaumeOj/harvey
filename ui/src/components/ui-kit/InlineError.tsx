@@ -8,7 +8,7 @@ export function InlineError({
   alert = true,
   className,
 }: {
-  id: string;
+  id?: string;
   message: string;
   alert?: boolean;
   className?: string;

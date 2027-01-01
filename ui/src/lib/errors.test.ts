@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppError } from "@/bindings";
 import fr from "@/i18n/fr.json";
-import { formatAppError, isAppError, messageFor } from "@/lib/errors";
+import { formatAppError, isAppError, keyMessage, messageFor } from "@/lib/errors";
 import { IpcError } from "@/lib/ipc";
 
 const kinds: AppError[] = [
@@ -19,6 +19,13 @@ const kinds: AppError[] = [
 ];
 
 describe("errors", () => {
+  it("fills the placeholders of a server key, and knows no message for an unknown one", () => {
+    expect(keyMessage("validation", "numbering.next_below_current", { next: 42 })).toBe(
+      "Le numéro ne peut pas être inférieur au numéro actuel, 42.",
+    );
+    expect(keyMessage("validation", "numbering.nothing")).toBeUndefined();
+  });
+
   it("has a French catalog message for each of the 11 kinds", () => {
     expect(Object.keys(fr).filter((key) => key.startsWith("error."))).toHaveLength(11);
     for (const error of kinds) expect(messageFor(error)).toBe(fr[`error.${error.kind}`]);

@@ -1,9 +1,14 @@
+import type { Query } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import type { IpcError } from "@/lib/ipc";
 import { useMaintenanceContext } from "./context";
 
 /** Whether a failed read goes to the section's error block. `Maintenance` does not: the banner covers it (ux §6.5). */
 export const showsErrorBlock = (error: IpcError): boolean => error.error.kind !== "maintenance";
+
+/** `throwOnError` of a form: a failed first read shows the error block, a later one keeps what was typed. */
+export const throwFirstRead = <T>(error: IpcError, query: Query<T, IpcError>): boolean =>
+  query.state.data === undefined && showsErrorBlock(error);
 
 /**
  * A read refused with `Maintenance` raises the banner (the event may not have come yet). The banner then re-checks the

@@ -15,6 +15,7 @@
 //!
 //! 1. In [`STEPS`], set `available: true` on its entry (and its `satisfied` check, reading a field you add to
 //!    [`Snapshot`] and load in the service's `load_snapshot`, or take from [`DeviceFacts`] when it is not in the database;
+//!    `completes_when` if a completion only stands once something holds;
 //!    `remind_when` if the reminder should not always list it).
 //! 2. Add its payload variant to [`OnboardingPayload`], its arm in the service's `outcome_of`, and its handler arm
 //!    in [`OnboardingService::complete_step`] (a call into the feature's transaction-level service function).
@@ -26,11 +27,12 @@ mod registry;
 mod service;
 mod types;
 
-pub use registry::{BackupSetup, STEPS, Satisfied, Snapshot, StepDef};
+pub use registry::{BackupSetup, MatterNumbering, STEPS, Satisfied, Snapshot, StepDef};
 pub use service::OnboardingService;
 pub use types::{
-    DeviceFacts, FileVaultStatus, OnboardingMode, OnboardingPayload, OnboardingState,
-    OnboardingStep, OnboardingStepInfo, RecordedState, StepRecord, StepRecords, StepState,
+    DeviceFacts, FileVaultStatus, OnboardingMode, OnboardingNumbering, OnboardingPayload,
+    OnboardingState, OnboardingStep, OnboardingStepInfo, RecordedState, StepRecord, StepRecords,
+    StepState,
 };
 
 #[cfg(test)]

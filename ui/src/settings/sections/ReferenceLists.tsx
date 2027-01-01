@@ -10,9 +10,14 @@ import type { Notice } from "../reference/ValueGrid";
 /** The chosen list is kept for the window's session, not stored (spec decision 4). */
 let sessionList: RefList = LIST_ORDER[0] as RefList;
 
+/** The list the section shows when it opens next. */
+export function setSessionList(list: RefList) {
+  sessionList = list;
+}
+
 /** Test seam: a new session starts on the first list. */
 export function resetSessionList() {
-  sessionList = LIST_ORDER[0] as RefList;
+  setSessionList(LIST_ORDER[0] as RefList);
 }
 
 /** Réglages › Listes de choix (#44): the intro, the list chooser and the chosen list's values. */
@@ -21,7 +26,7 @@ export function ReferenceLists() {
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const choose = (next: RefList) => {
-    sessionList = next;
+    setSessionList(next);
     setList(next);
     setNotice(null);
   };

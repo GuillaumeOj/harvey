@@ -2,11 +2,9 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileVaultStatus } from "@/bindings";
-import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import { EMPTY_PROFILE } from "@/test/firm";
 import { teardownTauriMocks } from "@/test/tauri";
-import { OnboardingGate } from "../OnboardingGate";
-import { type Backend, info, makeState, mockOnboarding, renderWithClient } from "../testing";
+import { info, makeState, mockOnboarding, renderGate } from "../testing";
 
 /** Testing Library collapses every white space, NBSP included, before matching. */
 const N = " ";
@@ -23,23 +21,8 @@ const h1 = (name: string) => screen.findByRole("heading", { level: 1, name });
 const button = (name: string) => screen.getByRole("button", { name });
 const field = (name: string) => screen.getByRole("textbox", { name });
 
-function renderFlow(backend: Backend) {
-  return {
-    backend,
-    ...renderWithClient(
-      <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
-        <OnboardingGate>
-          <main>
-            <h1 tabIndex={-1}>Tableau de bord</h1>
-          </main>
-        </OnboardingGate>
-      </BackupCommandsProvider>,
-    ),
-  };
-}
-
 describe("welcome", () => {
-  const welcome = (filevault: FileVaultStatus) => renderFlow(mockOnboarding(makeState(undefined, { filevault })));
+  const welcome = (filevault: FileVaultStatus) => renderGate(mockOnboarding(makeState(undefined, { filevault })));
 
   it("shows the brand icon, the promise and the closing line", async () => {
     const view = welcome("active");
@@ -83,7 +66,7 @@ describe("firm profile", () => {
   const atProfile = () => mockOnboarding(makeState([info("welcome", "completed"), info("firm_profile"), info("done")]));
 
   it("shows its header once, then the #43 form", async () => {
-    renderFlow(atProfile());
+    renderGate(atProfile());
     await h1("Profil du cabinet");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByText(/Ces informations figurent sur vos factures/)).toBeInTheDocument();
@@ -92,7 +75,7 @@ describe("firm profile", () => {
 
   it("Continuer saves the typed fields once, against the shown version, and moves on", async () => {
     const user = userEvent.setup();
-    const { backend } = renderFlow(atProfile());
+    const { backend } = renderGate(atProfile());
     await h1("Profil du cabinet");
     await user.type(field("Nom du cabinet"), "Cabinet Martin");
     await user.click(button("Continuer"));
@@ -111,7 +94,7 @@ describe("firm profile", () => {
 
   it("Continuer with nothing typed sends an empty patch; the server records it skipped", async () => {
     const user = userEvent.setup();
-    const { backend } = renderFlow(atProfile());
+    const { backend } = renderGate(atProfile());
     await h1("Profil du cabinet");
     await user.click(button("Continuer"));
     await h1("Presque terminé");
@@ -130,7 +113,7 @@ describe("firm profile", () => {
         throw { kind: "validation", field: "siren", key: "firm.siren_invalid" };
       },
     ];
-    renderFlow(backend);
+    renderGate(backend);
     await h1("Profil du cabinet");
     await user.type(field("SIREN"), "123");
     await user.click(button("Continuer"));
@@ -152,7 +135,7 @@ describe("firm profile", () => {
         throw { kind: "conflict", key: "conflict.stale" };
       },
     ];
-    renderFlow(backend);
+    renderGate(backend);
     await h1("Profil du cabinet");
     await user.type(field("Nom du cabinet"), "Cabinet Martin");
     await user.click(button("Continuer"));
@@ -172,7 +155,7 @@ describe("firm profile", () => {
 
   it("a dirty form: Passer and Retour say the values will be dropped; Passer sends skip only", async () => {
     const user = userEvent.setup();
-    const { backend } = renderFlow(atProfile());
+    const { backend } = renderGate(atProfile());
     await h1("Profil du cabinet");
     expect(button("Passer cette étape")).not.toHaveAccessibleDescription();
     await user.type(field("Barreau"), "Paris");
@@ -189,7 +172,7 @@ describe("firm profile", () => {
 
   it("back to the step shows the stored profile", async () => {
     const user = userEvent.setup();
-    renderFlow(atProfile());
+    renderGate(atProfile());
     await h1("Profil du cabinet");
     await user.type(field("Nom du cabinet"), "Cabinet Martin");
     await user.click(button("Continuer"));
@@ -212,7 +195,7 @@ describe("done", () => {
   };
 
   it("nothing skipped: « Tout est en place » and no list", async () => {
-    renderFlow(atDone([info("welcome", "skipped"), info("firm_profile", "completed")]).backend);
+    renderGate(atDone([info("welcome", "skipped"), info("firm_profile", "completed")]).backend);
     await h1("Tout est en place");
     expect(screen.getByText(/Votre cabinet est prêt/)).toBeInTheDocument();
     expect(screen.queryByText("À compléter plus tard")).not.toBeInTheDocument();
@@ -221,7 +204,7 @@ describe("done", () => {
   it("one skipped: its row opens Réglages at its section and the step stays", async () => {
     const user = userEvent.setup();
     const { backend, opened } = atDone([info("welcome", "completed"), info("firm_profile", "skipped")]);
-    renderFlow(backend);
+    renderGate(backend);
     await h1("Presque terminé");
     expect(screen.getByText(/Il reste une étape que vous avez passée/)).toBeInTheDocument();
     const group = screen.getByRole("group", { name: "À compléter plus tard" });
@@ -241,7 +224,7 @@ describe("done", () => {
       info("calendar", "completed"),
       info("numbering", "skipped"),
     ]);
-    renderFlow(backend);
+    renderGate(backend);
     await h1("Presque terminé");
     expect(screen.getByText(/Il reste 3 étapes que vous avez passées/)).toBeInTheDocument();
     const rows = within(screen.getByRole("group", { name: "À compléter plus tard" })).getAllByRole("listitem");
@@ -251,18 +234,18 @@ describe("done", () => {
       "Numérotation des dossiers",
     ]);
     cleanup();
-    renderFlow(atDone([info("firm_profile", "skipped", false)]).backend);
+    renderGate(atDone([info("firm_profile", "skipped", false)]).backend);
     await h1("Tout est en place");
   });
 
   it("FileVault inactive adds the reminder row above the summary; unknown does not", async () => {
-    renderFlow(atDone([info("firm_profile", "skipped")], "inactive").backend);
+    renderGate(atDone([info("firm_profile", "skipped")], "inactive").backend);
     await h1("Presque terminé");
     const row = screen.getByText(`Rappel${N}: FileVault n’est pas activé sur ce Mac.`);
     const list = screen.getByRole("group", { name: "À compléter plus tard" });
     expect(row.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     cleanup();
-    renderFlow(atDone([info("firm_profile", "skipped")], "unknown").backend);
+    renderGate(atDone([info("firm_profile", "skipped")], "unknown").backend);
     await h1("Presque terminé");
     expect(screen.queryByText(/Rappel/)).not.toBeInTheDocument();
   });
@@ -275,7 +258,7 @@ describe("done", () => {
         throw { kind: "maintenance" };
       },
     ];
-    renderFlow(backend);
+    renderGate(backend);
     await waitFor(async () => expect(await h1("Tout est en place")).toHaveFocus());
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("Harvey est en maintenance.");

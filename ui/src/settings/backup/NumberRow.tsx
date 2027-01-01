@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/ui-kit/ConfirmDialog";
 import { InlineError } from "@/components/ui-kit/InlineError";
 import { SavedFeedback, useSavedFeedback } from "@/components/ui-kit/SavedFeedback";
 import { t, tn } from "@/i18n";
-import { FOCUS_RING, ICON_14 } from "@/lib/controlClasses";
+import { DISABLED_FIELD, FOCUS_RING, ICON_14 } from "@/lib/controlClasses";
 import { formatInteger } from "@/lib/format";
 import type { IpcError } from "@/lib/ipc";
 import { type SettingUpdate, useSetting, useUpdateSetting } from "@/lib/settings";
@@ -184,7 +184,9 @@ export function NumberRow({ settingKey, label, help, noteFor, confirmLower }: Nu
           disabled={maintenance.active}
           value={draft ?? String(stored)}
           className={cn(
-            "h-[1.75rem] w-[4.5rem] max-w-[4.5rem] px-2 text-right tabular-nums disabled:border-input disabled:bg-card disabled:opacity-50 @max-[25.5rem]:w-auto @max-[25.5rem]:flex-[1_1_3.5rem]",
+            "h-[1.75rem] w-[4.5rem] max-w-[4.5rem] px-2 text-right tabular-nums",
+            DISABLED_FIELD,
+            "@max-[25.5rem]:w-auto @max-[25.5rem]:flex-[1_1_3.5rem]",
             FOCUS_RING,
           )}
           onChange={(event) => {

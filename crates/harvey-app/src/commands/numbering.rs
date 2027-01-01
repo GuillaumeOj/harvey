@@ -71,7 +71,7 @@ mod tests {
     fn sample(pattern: &str, reset: &str) -> NumberingPreviewInput {
         parse(json!({
             "target": "matter", "pattern": pattern, "reset": reset, "scope": "global",
-            "practice_area_id": null, "client_short_code": null
+            "practice_area_id": null, "client_short_code": null, "start_at": null
         }))
     }
 
@@ -102,6 +102,21 @@ mod tests {
             .unwrap();
         assert_eq!(preview.reference.as_deref(), Some("M007"));
         assert_eq!(preview.next_value, Some(7));
+    }
+
+    #[tokio::test]
+    async fn the_preview_takes_a_start_value() {
+        let fx = Fixture::new().await;
+        let from = |start_at: i64| NumberingPreviewInput {
+            start_at: Some(start_at),
+            ..sample("M{SEQ:3}", "never")
+        };
+
+        let preview = numbering_preview(fx.startup(), from(43)).await.unwrap();
+        assert_eq!(preview.reference.as_deref(), Some("M043"));
+        let refused = numbering_preview(fx.startup(), from(0)).await.unwrap();
+        assert_eq!(refused.next_value, Some(1));
+        assert_eq!(refused.errors[0].key, "numbering.next_below_one");
     }
 
     #[tokio::test]

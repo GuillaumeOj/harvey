@@ -7,10 +7,10 @@ use sqlx::SqliteConnection;
 use super::allocate::{ActiveScheme, active_scheme, creation_date};
 use super::counter::{CounterKey, area_code, next_free, next_value};
 use super::{
-    AllocateCtx, COUNTER_ENTITY, NumberingPreview, NumberingPreviewInput, NumberingReset,
-    NumberingScheme, NumberingScope, NumberingSetNext, NumberingState, NumberingTarget,
-    NumberingUpdate, PRESETS, Pattern, REFERENCE_COLUMNS, ReferenceColumn, RenderCtx,
-    SCHEME_ENTITY, missing_codes, validate,
+    AllocateCtx, COUNTER_ENTITY, NumberingIssue, NumberingPreview, NumberingPreviewInput,
+    NumberingReset, NumberingScheme, NumberingScope, NumberingSetNext, NumberingState,
+    NumberingTarget, NumberingUpdate, Pattern, REFERENCE_COLUMNS, ReferenceColumn, RenderCtx,
+    SCHEME_ENTITY, missing_codes, presets, validate,
 };
 use crate::fields::invalid;
 use crate::reference::RefList;
@@ -77,51 +77,26 @@ impl NumberingService {
                 .map_or(CoreError::Internal, |&e| CoreError::from(e))
         })?;
         let target = input.target;
-        let (reset, scope) = (input.reset.as_str(), input.scope.as_str());
-        let same = move |row: &repo::SchemeRow| {
-            row.pattern == pattern && row.reset == reset && row.scope == scope
-        };
+        let (reset, scope) = (input.reset, input.scope);
         let unchanged = self
             .ctx
-            .read(|c| Box::pin(async move { Ok(same(&active_scheme(c, target).await?.row)) }))
+            .read(|c| {
+                Box::pin(async move {
+                    let row = active_scheme(c, target).await?.row;
+                    Ok(same_scheme(&row, pattern, reset, scope))
+                })
+            })
             .await?;
         if !unchanged {
             let done = self
                 .ctx
                 .write(|tx| {
                     Box::pin(async move {
-                        let ActiveScheme { row: old, .. } =
-                            active_scheme(tx.conn(), target).await?;
-                        if same(&old) {
-                            return Err(NOTHING_TO_DO);
+                        if apply_scheme(tx, target, pattern, reset, scope).await? {
+                            Ok(())
+                        } else {
+                            Err(NOTHING_TO_DO)
                         }
-                        let mut retired = old.clone();
-                        retired.active = false;
-                        retired.updated_at = tx.touch(old.updated_at);
-                        retired.updated_by = tx.actor().user_id;
-                        repo::deactivate_scheme(tx.conn(), &retired).await?;
-                        tx.record(Change::update(
-                            SCHEME_ENTITY,
-                            old.id,
-                            scheme_json(&old),
-                            scheme_json(&retired),
-                        ))
-                        .await?;
-                        let row = repo::SchemeRow {
-                            id: Id::new(),
-                            target: target.as_str().to_owned(),
-                            pattern: pattern.to_owned(),
-                            reset: reset.to_owned(),
-                            scope: scope.to_owned(),
-                            active: true,
-                            created_at: tx.now(),
-                            updated_at: tx.now(),
-                            created_by: tx.actor().user_id,
-                            updated_by: tx.actor().user_id,
-                        };
-                        repo::insert_scheme(tx.conn(), &row).await?;
-                        tx.record(Change::create(SCHEME_ENTITY, row.id, scheme_json(&row)))
-                            .await
                     })
                 })
                 .await;
@@ -134,8 +109,8 @@ impl NumberingService {
         self.get(target).await
     }
 
-    /// The next reference of a scheme that need not be saved: its errors, else what it lacks of `input`, else the
-    /// reference. It only reads.
+    /// The next reference of a scheme that need not be saved: its errors, else what it lacks of `input` and why
+    /// `set_next` would refuse `start_at`, else the reference. It only reads.
     ///
     /// # Errors
     ///
@@ -157,11 +132,13 @@ impl NumberingService {
             practice_area_id: input.practice_area_id,
             client_short_code: input.client_short_code.as_deref(),
         };
+        let start_at = input.start_at;
         let pattern = &pattern;
         self.ctx
             .read(|c| {
                 Box::pin(async move {
-                    preview_in(c, columns, target, pattern, (reset, scope), &ctx).await
+                    let counter = (reset, scope);
+                    preview_in(c, columns, target, pattern, counter, &ctx, start_at).await
                 })
             })
             .await
@@ -220,10 +197,20 @@ pub(crate) async fn preview_active(
     let scheme = active_scheme(conn, target).await?;
     let pattern = scheme.pattern()?;
     let counter = (scheme.reset, scheme.scope);
-    preview_in(conn, REFERENCE_COLUMNS, target, &pattern, counter, ctx).await
+    preview_in(
+        conn,
+        REFERENCE_COLUMNS,
+        target,
+        &pattern,
+        counter,
+        ctx,
+        None,
+    )
+    .await
 }
 
-/// The next reference of a valid scheme, or what it lacks of `ctx`.
+/// The next reference of a valid scheme, or what it lacks of `ctx`. With `start_at`, the one the counter would give once
+/// moved there, or why it cannot.
 async fn preview_in(
     conn: &mut SqliteConnection,
     columns: &[ReferenceColumn],
@@ -231,8 +218,10 @@ async fn preview_in(
     pattern: &Pattern,
     (reset, scope): (NumberingReset, NumberingScope),
     ctx: &AllocateCtx<'_>,
+    start_at: Option<i64>,
 ) -> Result<NumberingPreview, CoreError> {
-    let code = area_code(conn, ctx.practice_area_id).await?;
+    let area = ctx.practice_area_id;
+    let code = area_code(conn, area).await?;
     let mut render = RenderCtx {
         local_date: ctx.local_date,
         seq: 1,
@@ -240,18 +229,109 @@ async fn preview_in(
         client_short_code: ctx.client_short_code,
     };
     let missing = missing_codes(pattern, &render);
-    if !missing.is_empty() {
-        return Ok(refused(missing));
+    // A per-area counter is unknown until an area is picked. With a missing code, only `start_at` needs the counter.
+    let known = scope != NumberingScope::PracticeArea || area.is_some();
+    let counter = if known && (start_at.is_some() || missing.is_empty()) {
+        let key = CounterKey::on(target, reset, scope, ctx.local_date, area);
+        Some(next_value(conn, &key).await?)
+    } else {
+        None
+    };
+    let mut preview = refused(missing);
+    let start = match start_at.map(|value| checked_next(value, counter)) {
+        Some(Err(key)) => {
+            preview.next_value = counter;
+            preview.errors.push(NumberingIssue {
+                field: "value".to_owned(),
+                key: key.to_owned(),
+            });
+            None
+        }
+        start => start.and_then(Result::ok),
+    };
+    // Without an error, there is no missing code, so the counter is known.
+    if let (Some(next), true) = (counter, preview.errors.is_empty()) {
+        render.seq = start.unwrap_or(next);
+        let (_, reference) = next_free(conn, columns, target, pattern, render).await?;
+        preview.reference = Some(reference);
+        preview.next_value = Some(next);
     }
-    let key = CounterKey::on(target, reset, scope, ctx.local_date, ctx.practice_area_id);
-    let next = next_value(conn, &key).await?;
-    render.seq = next;
-    let (_, reference) = next_free(conn, columns, target, pattern, render).await?;
-    Ok(NumberingPreview {
-        reference: Some(reference),
-        next_value: Some(next),
-        errors: Vec::new(),
+    Ok(preview)
+}
+
+fn same_scheme(
+    row: &repo::SchemeRow,
+    pattern: &str,
+    reset: NumberingReset,
+    scope: NumberingScope,
+) -> bool {
+    row.pattern == pattern && row.reset == reset.as_str() && row.scope == scope.as_str()
+}
+
+/// The active scheme of `target`.
+///
+/// # Errors
+///
+/// `NotFound { entity: "numbering_scheme" }` without one. A database error.
+pub(crate) async fn current_scheme(
+    conn: &mut SqliteConnection,
+    target: NumberingTarget,
+) -> Result<NumberingScheme, CoreError> {
+    let ActiveScheme { row, reset, scope } = active_scheme(conn, target).await?;
+    Ok(NumberingScheme {
+        id: row.id,
+        target,
+        pattern: row.pattern,
+        reset,
+        scope,
     })
+}
+
+/// Makes a scheme, already validated, the active one of `target`, in the caller's transaction: the old row stays,
+/// inactive. Returns `false`, having written nothing, when it is the scheme in force.
+///
+/// # Errors
+///
+/// `NotFound { entity: "numbering_scheme" }` without an active scheme. A database error.
+pub(crate) async fn apply_scheme(
+    tx: &mut WriteTx<'_>,
+    target: NumberingTarget,
+    pattern: &str,
+    reset: NumberingReset,
+    scope: NumberingScope,
+) -> Result<bool, CoreError> {
+    let ActiveScheme { row: old, .. } = active_scheme(tx.conn(), target).await?;
+    if same_scheme(&old, pattern, reset, scope) {
+        return Ok(false);
+    }
+    let mut retired = old.clone();
+    retired.active = false;
+    retired.updated_at = tx.touch(old.updated_at);
+    retired.updated_by = tx.actor().user_id;
+    repo::deactivate_scheme(tx.conn(), &retired).await?;
+    tx.record(Change::update(
+        SCHEME_ENTITY,
+        old.id,
+        scheme_json(&old),
+        scheme_json(&retired),
+    ))
+    .await?;
+    let row = repo::SchemeRow {
+        id: Id::new(),
+        target: target.as_str().to_owned(),
+        pattern: pattern.to_owned(),
+        reset: reset.as_str().to_owned(),
+        scope: scope.as_str().to_owned(),
+        active: true,
+        created_at: tx.now(),
+        updated_at: tx.now(),
+        created_by: tx.actor().user_id,
+        updated_by: tx.actor().user_id,
+    };
+    repo::insert_scheme(tx.conn(), &row).await?;
+    tx.record(Change::create(SCHEME_ENTITY, row.id, scheme_json(&row)))
+        .await?;
+    Ok(true)
 }
 
 fn refused(errors: Vec<super::NumberingError>) -> NumberingPreview {
@@ -273,20 +353,14 @@ async fn state(
     target: NumberingTarget,
     today: LocalDate,
 ) -> Result<NumberingState, CoreError> {
-    let ActiveScheme { row, reset, scope } = active_scheme(conn, target).await?;
+    let scheme = current_scheme(conn, target).await?;
     let practice_area_id = first_area(conn).await?;
-    let key = CounterKey::on(target, reset, scope, today, practice_area_id);
+    let key = CounterKey::on(target, scheme.reset, scheme.scope, today, practice_area_id);
     Ok(NumberingState {
-        scheme: NumberingScheme {
-            id: row.id,
-            target,
-            pattern: row.pattern,
-            reset,
-            scope,
-        },
         next_value: next_value(conn, &key).await?,
+        scheme,
         practice_area_id,
-        presets: PRESETS.to_vec(),
+        presets: presets(today)?,
     })
 }
 
@@ -315,24 +389,30 @@ async fn plan_set_next(
             Some(id)
         }
     };
-    if input.value < 1 {
-        return Err(invalid("value", "numbering.next_below_one"));
-    }
-    if input.value > MAX_SET_NEXT {
-        return Err(invalid("value", "numbering.next_too_large"));
-    }
     let key = CounterKey::on(input.target, reset, scope, today, area);
     let before = next_value(conn, &key).await?;
-    match input.value.cmp(&i64::from(before)) {
-        std::cmp::Ordering::Less => Err(invalid("value", "numbering.next_below_current")),
-        std::cmp::Ordering::Equal => Ok(None),
-        std::cmp::Ordering::Greater => Ok(Some(SetNext {
-            scheme_id: row.id,
-            key,
-            before,
-            after: input.value,
-        })),
+    let after = checked_next(input.value, Some(before)).map_err(|key| invalid("value", key))?;
+    Ok((after != before).then(|| SetNext {
+        scheme_id: row.id,
+        key,
+        before,
+        after: i64::from(after),
+    }))
+}
+
+/// `value` as the next value of a counter that stands at `current` (`None`: unknown, only the bounds count), else the
+/// message key of why not. What `set_next` accepts, and `preview` says of `start_at`.
+fn checked_next(value: i64, current: Option<u32>) -> Result<u32, &'static str> {
+    if value < 1 {
+        return Err("numbering.next_below_one");
     }
+    if value > MAX_SET_NEXT {
+        return Err("numbering.next_too_large");
+    }
+    u32::try_from(value)
+        .ok()
+        .filter(|&value| current.is_none_or(|current| value >= current))
+        .ok_or("numbering.next_below_current")
 }
 
 async fn write_set_next(tx: &mut WriteTx<'_>, plan: SetNext) -> Result<(), CoreError> {

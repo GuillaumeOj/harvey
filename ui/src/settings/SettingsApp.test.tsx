@@ -5,6 +5,7 @@ import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/lib/ipc";
 import { EMPTY_PROFILE } from "@/test/firm";
+import { mockNumberingBackend, refused } from "@/test/numbering";
 import { teardownTauriMocks } from "@/test/tauri";
 import { ENDED_BANNER_MS, RECHECK_MS } from "./maintenance";
 import { SettingsApp } from "./SettingsApp";
@@ -73,18 +74,18 @@ describe("SettingsApp: navigation", () => {
   });
 
   it("shows a placeholder for a section that is not built yet, as a tab stop", async () => {
-    section = "numbering";
+    section = "calendar";
     renderSettings(<SettingsApp />);
     expect(
       await screen.findByRole("heading", { level: 2, name: "Disponible dans une prochaine version" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("tabpanel", { name: "Numérotation" })).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("tabpanel", { name: "Agenda & rappels" })).toHaveAttribute("tabindex", "0");
   });
 
   it("opens on the last section and saves a new one when the user picks it", async () => {
-    section = "numbering";
+    section = "calendar";
     renderSettings(<SettingsApp />);
-    await waitFor(() => expect(selectedTab()).toHaveTextContent("Numérotation"));
+    await waitFor(() => expect(selectedTab()).toHaveTextContent("Agenda & rappels"));
     await userEvent.click(screen.getByRole("tab", { name: "Sauvegarde" }));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sauvegarde");
     await waitFor(() => expect(writes).toEqual([{ key: "ui.settings_section", value: "backup" }]));
@@ -249,7 +250,7 @@ describe("SettingsApp: À propos", () => {
     };
     renderSettings(<SettingsApp />);
     await screen.findByRole("alert");
-    await userEvent.click(screen.getByRole("tab", { name: "Numérotation" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Agenda & rappels" }));
     expect(await screen.findByText("Disponible dans une prochaine version")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
     spy.mockRestore();
@@ -338,7 +339,7 @@ describe("SettingsApp: maintenance banner", () => {
   it("stays silent when maintenance_status fails", async () => {
     mockIPC(
       (cmd) => {
-        if (cmd === "settings_get") return { "ui.settings_section": "numbering" };
+        if (cmd === "settings_get") return { "ui.settings_section": "calendar" };
         if (cmd === "maintenance_status") throw { kind: "internal" };
       },
       { shouldMockEvents: true },
@@ -346,6 +347,35 @@ describe("SettingsApp: maintenance banner", () => {
     renderSettings(<SettingsApp />);
     await screen.findByText("Disponible dans une prochaine version");
     expect(screen.queryByText("Maintenance en cours")).toBeNull();
+  });
+});
+
+describe("SettingsApp: Numérotation", () => {
+  it("opens Listes de choix on the practice areas, its tab focused, from the warning", async () => {
+    const backend = mockNumberingBackend();
+    renderSettings(<SettingsApp />);
+    const area = await screen.findByRole("radio", { name: "Domaine et année" });
+    backend.preview = () => refused(["practice_area_id", "numbering.area_code_missing"]);
+    await userEvent.click(area);
+    await userEvent.click(await screen.findByRole("button", { name: "Ouvrir Listes de choix" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Abandonner" }));
+    await waitFor(() => expect(selectedTab()).toHaveTextContent("Listes de choix"));
+    expect(selectedTab()).toHaveFocus();
+    expect(await screen.findByRole("combobox", { name: "Liste" })).toHaveTextContent("Domaines d’activité");
+  });
+
+  it("shows the error block when the first read fails, and retries", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const backend = mockNumberingBackend();
+    backend.readError = { kind: "storage" };
+    renderSettings(<SettingsApp />);
+    // « Général » shows until the stored section is known.
+    const panel = await screen.findByRole("tabpanel", { name: "Numérotation" });
+    await within(panel).findByRole("alert");
+    backend.readError = null;
+    await userEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByRole("radio", { name: "Année et numéro" })).toBeChecked();
+    spy.mockRestore();
   });
 });
 

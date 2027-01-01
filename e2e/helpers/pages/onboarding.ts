@@ -14,6 +14,9 @@ export async function passWelcome(): Promise<void> {
   await continueStep();
 }
 
+/** The numbering step, with the preset of a new install kept; `continueStep` saves it. */
+export const onNumberingStep = () => onStep(label("onboarding.step.numbering.label"));
+
 /** The last screen when no step was skipped. */
 export const onAllDoneStep = () => onStep(label("onboarding.done.title.complete"));
 

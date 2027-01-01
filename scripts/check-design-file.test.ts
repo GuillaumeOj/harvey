@@ -30,6 +30,7 @@ const PAGES = [
   "Settings · Window",
   "Settings · General",
   "Settings · Choice lists",
+  "Settings · Numbering",
   "Settings · Backup",
   "Settings · Startup",
   "Settings · About",

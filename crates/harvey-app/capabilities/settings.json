@@ -11,6 +11,7 @@
     "allow-settings-get",
     "allow-settings-update",
     "allow-settings-about",
+    "allow-settings-window-close",
     "allow-maintenance-status",
     "allow-firm-profile-get",
     "allow-firm-profile-update",

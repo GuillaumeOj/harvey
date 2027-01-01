@@ -36,12 +36,15 @@ describe("smoke", () => {
     await expect($(byRole("link", "Voir les clients"))).toBeDisplayed();
   });
 
-  it("shows the setup reminder for the skipped firm profile under the welcome banner", async () => {
+  it("shows the setup reminder for the skipped firm profile and numbering under the welcome banner", async () => {
     const reminder = $(byRole("heading", "Terminer la configuration"));
     await expect(reminder).toBeDisplayed();
     expect(await reminder.getTagName()).toBe("h2");
     await expect(
       $(byRole("button", "Renseigner le profil du cabinet, ouvre Réglages, section Général")),
+    ).toBeDisplayed();
+    await expect(
+      $(byRole("button", "Régler la numérotation des dossiers, ouvre Réglages, section Numérotation")),
     ).toBeDisplayed();
   });
 });

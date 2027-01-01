@@ -1,5 +1,5 @@
 import type { AppError } from "@/bindings";
-import { catalogs, type MessageKey, t } from "@/i18n";
+import { catalogs, type MessageKey, type Params, t } from "@/i18n";
 
 const errorKey = (kind: string): MessageKey => `error.${kind}` as MessageKey;
 
@@ -18,10 +18,13 @@ const KINDS: Record<AppError["kind"], true> = {
   internal: true,
 };
 
-/** The catalog message of a server key (`validation.<key>`, `conflict.<key>`), `undefined` when the catalog has none. */
-export function keyMessage(kind: string, key: string): string | undefined {
+/**
+ * The catalog message of a server key (`validation.<key>`, `conflict.<key>`), with its placeholders filled from
+ * `params`; `undefined` when the catalog has none.
+ */
+export function keyMessage(kind: string, key: string, params?: Params): string | undefined {
   const candidate = `${kind}.${key}`;
-  return Object.hasOwn(catalogs.fr, candidate) ? t(candidate as MessageKey) : undefined;
+  return Object.hasOwn(catalogs.fr, candidate) ? t(candidate as MessageKey, params) : undefined;
 }
 
 /** True when `value` is a well-formed `AppError` (an object whose `kind` is a known variant). */

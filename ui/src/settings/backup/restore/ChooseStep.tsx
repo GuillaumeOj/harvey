@@ -10,7 +10,7 @@ import { t } from "@/i18n";
 import { backupErrorMessage } from "@/lib/backup/messages";
 import { BACKUP_KEY, useBackupStatus } from "@/lib/backup/status";
 import { formatWhenDate } from "@/lib/backup/when";
-import { ICON, ICON_SLOT } from "@/lib/controlClasses";
+import { CARD, ICON, ICON_SLOT } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { useReadError } from "../../loading";
@@ -19,8 +19,6 @@ import { readErrorMessage } from "../ReadErrorRow";
 import { type ChooseStep as ChooseState, chosenFile } from "./machine";
 import type { RestoreController } from "./useRestore";
 import { CancelButton, WizardButton, WizardLayout } from "./WizardLayout";
-
-const CARD = "rounded-(--rayon-moyen) border border-border bg-card";
 
 function Files({
   files,

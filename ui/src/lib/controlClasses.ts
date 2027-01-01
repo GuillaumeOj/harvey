@@ -9,6 +9,9 @@ export const SECTION_LINK =
 export const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
 
+/** A disabled text field as the frames draw it. The kit `Input`'s `read-only:` look matches a disabled field too. */
+export const DISABLED_FIELD = "disabled:border-input disabled:bg-card disabled:opacity-50";
+
 /** Ghost icon button, 32 × 32 at 100 % (`--coque-controle`), as the toolbar toggle and « + ». */
 export const ICON_BUTTON = `inline-flex size-(--coque-controle) shrink-0 items-center justify-center rounded-(--rayon-petit) text-muted-foreground hover:bg-surface-separateur hover:text-foreground active:bg-surface-bordure active:text-foreground ${FOCUS_RING}`;
 
@@ -40,3 +43,6 @@ export const ROW_ICON_BUTTON =
 /** The « Archivé » pill after a record's name. */
 export const ARCHIVED_PILL =
   "inline-flex h-5 shrink-0 items-center rounded-full border border-input etiquette px-1.5 text-muted-foreground";
+
+/** The box of a group of settings. */
+export const CARD = "rounded-(--rayon-moyen) border border-border bg-card";

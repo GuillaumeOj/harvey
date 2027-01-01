@@ -7,7 +7,7 @@ import { t } from "@/i18n";
 import { formatAppError } from "@/lib/errors";
 import { type IpcError, unwrap } from "@/lib/ipc";
 import { useWindowReturn } from "@/lib/query/useWindowReturn";
-import { showsErrorBlock } from "../loading";
+import { throwFirstRead } from "../loading";
 
 export const LOGIN_ITEM_KEY = ["login_item_status"] as const;
 /** A change quicker than this shows nothing (ux §2.1). */
@@ -39,7 +39,7 @@ export function useLoginItem() {
   const { saved, showSaved, clearSaved } = useSavedFeedback();
   const query = useQuery<LoginItemStatus, IpcError>({
     ...STATUS_QUERY,
-    throwOnError: (error, q) => showsErrorBlock(error) && q.state.data === undefined,
+    throwOnError: throwFirstRead,
   });
   /** A change is running; `slow` once it has lasted long enough to show. */
   const [pending, setPending] = useState<"busy" | "slow" | null>(null);

@@ -1,18 +1,22 @@
 //! [`OnboardingService`]: the transitions, the derived state, one write transaction per call.
 
+use harvey_db::repos::numbering as repo;
 use harvey_db::time::SignedDuration;
 use sqlx::SqliteConnection;
 
 use super::{
-    BackupSetup, DeviceFacts, FileVaultStatus, OnboardingMode, OnboardingPayload, OnboardingState,
-    OnboardingStep, OnboardingStepInfo, RecordedState, STEPS, Snapshot, StepDef, StepRecord,
-    StepRecords, StepState,
+    BackupSetup, DeviceFacts, FileVaultStatus, MatterNumbering, OnboardingMode,
+    OnboardingNumbering, OnboardingPayload, OnboardingState, OnboardingStep, OnboardingStepInfo,
+    RecordedState, STEPS, Snapshot, StepDef, StepRecord, StepRecords, StepState,
+};
+use crate::numbering::{
+    self, NumberingTarget, PRESETS, SEEDED_MATTER_SCHEME_ID, apply_scheme, current_scheme, presets,
 };
 use crate::settings::{
     FirmProfilePatch, ONBOARDING_COMPLETED_AT, ONBOARDING_REMINDER_DISMISSED_AT, ONBOARDING_STEPS,
     ensure_app, firm_profile_apply, firm_profile_in, shared_get_in, shared_set_in,
 };
-use crate::{CoreError, Ctx, UtcInstant};
+use crate::{CoreError, Ctx, LocalDate, UtcInstant};
 
 const STEP_UNAVAILABLE: CoreError = CoreError::Validation {
     field: "step",
@@ -29,6 +33,9 @@ const PAYLOAD_MISMATCH: CoreError = CoreError::Validation {
 const NOTHING_TO_DO: CoreError = CoreError::Conflict {
     key: "onboarding.nothing_to_do",
 };
+
+/// The scheme that the numbering step chooses.
+const MATTER: NumberingTarget = NumberingTarget::Matter;
 
 /// What a payload does to its step's state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,7 +71,8 @@ impl OnboardingService {
     ///
     /// # Errors
     ///
-    /// `NotFound { entity: "firm_profile" }` (a corrupt database); a database error.
+    /// `NotFound`: `firm_profile`, or `numbering_scheme` without an active matter scheme (a corrupt database); a
+    /// database error.
     pub async fn state(
         &self,
         ctx: &Ctx,
@@ -80,18 +88,20 @@ impl OnboardingService {
                 })
             })
             .await?;
-        Ok(derive(steps, &stored, &snapshot, device.filevault))
+        let today = ctx.clock().today();
+        derive(steps, &stored, &snapshot, device.filevault, today)
     }
 
-    /// Applies `payload` to `step` and returns the new state. The step's own work (the firm profile write) and the
-    /// state change share one transaction: when the work fails, nothing is written.
+    /// Applies `payload` to `step` and returns the new state. The step's own work (the firm profile or numbering
+    /// scheme write) and the state change share one transaction: when the work fails, nothing is written.
     ///
     /// # Errors
     ///
     /// `PermissionDenied { resource: "settings" }` for an actor other than the app;
     /// `Validation { field: "step", key: "onboarding.step_unavailable" }`;
     /// `Validation { field: "payload", key: "onboarding.payload_mismatch" }`; the firm profile's own `Validation` and
-    /// `Conflict { key: "conflict.stale" }`, unchanged; a database error.
+    /// `Conflict { key: "conflict.stale" }`, unchanged; `NotFound { entity: "numbering_scheme" }` without an active
+    /// matter scheme (on another step, possibly from the state read once the write has committed); a database error.
     pub async fn complete_step(
         &self,
         ctx: &Ctx,
@@ -120,14 +130,23 @@ impl OnboardingService {
                                 .await?
                                 .is_some()
                         }
+                        OnboardingPayload::Numbering { preset: Some(id) } => {
+                            let def = numbering::preset(*id);
+                            apply_scheme(tx, MATTER, def.pattern, def.reset, def.scope).await?
+                        }
+                        // The scheme in force is kept: there must be one.
+                        OnboardingPayload::Numbering { preset: None } => {
+                            current_scheme(tx.conn(), MATTER).await?;
+                            false
+                        }
                         _ => false,
                     };
                     let now = tx.now();
-                    // A step with a `satisfied` check that still fails after its handler ran was passed over, not
-                    // done: it is recorded skipped (what the handler saved stays saved), so it shows on the done
-                    // step and in the reminder. A completed step stays completed (`transition`).
+                    // A step whose `completes_when` still fails after its handler ran was passed over, not done:
+                    // it is recorded skipped (what the handler saved stays saved), so it shows on the done step and
+                    // in the reminder. A completed step stays completed (`transition`).
                     let outcome = if outcome == Outcome::Complete
-                        && !satisfied_after_handler(tx.conn(), steps, step, device.backup).await?
+                        && !completes(tx.conn(), steps, step, device.backup).await?
                     {
                         Outcome::Skip
                     } else {
@@ -190,21 +209,22 @@ impl OnboardingService {
     }
 }
 
-/// Whether `step` passes its `satisfied` check on the data as the handler left it; a step with no check always does.
-async fn satisfied_after_handler(
+/// Whether completing `step` stands on the data as the handler left it: [`StepDef::completes_when`].
+async fn completes(
     conn: &mut SqliteConnection,
     steps: &[StepDef],
     step: OnboardingStep,
     backup: BackupSetup,
 ) -> Result<bool, CoreError> {
-    let Some(satisfied) = steps
-        .iter()
-        .find(|d| d.step == step)
-        .and_then(|d| d.satisfied)
-    else {
+    let Some(def) = steps.iter().find(|d| d.step == step) else {
         return Ok(true);
     };
-    Ok(satisfied(&load_snapshot(conn, steps, backup).await?))
+    let Some(completes_when) = def.completes_when else {
+        return Ok(true);
+    };
+    // Only this step's data.
+    let snapshot = load_snapshot(conn, std::slice::from_ref(def), backup).await?;
+    Ok(completes_when(&snapshot))
 }
 
 fn is_available(steps: &[StepDef], step: OnboardingStep) -> bool {
@@ -247,11 +267,12 @@ fn changed_anything(written: Result<(), CoreError>) -> Result<bool, CoreError> {
 
 /// The payloads each step takes. A new payload variant adds its arm here.
 fn outcome_of(step: OnboardingStep, payload: &OnboardingPayload) -> Option<Outcome> {
-    use OnboardingStep::{Backup, Done, FirmProfile, Welcome};
+    use OnboardingStep::{Backup, Done, FirmProfile, Numbering, Welcome};
     match (payload, step) {
         (OnboardingPayload::Skip, step) if step != Done => Some(Outcome::Skip),
         (OnboardingPayload::Complete, Welcome | Backup | Done)
-        | (OnboardingPayload::FirmProfile { .. }, FirmProfile) => Some(Outcome::Complete),
+        | (OnboardingPayload::FirmProfile { .. }, FirmProfile)
+        | (OnboardingPayload::Numbering { .. }, Numbering) => Some(Outcome::Complete),
         _ => None,
     }
 }
@@ -323,9 +344,35 @@ async fn load_snapshot(
     } else {
         None
     };
+    let numbering = if is_available(steps, OnboardingStep::Numbering) {
+        let scheme = current_scheme(conn, MATTER).await?;
+        let in_use = scheme.id != SEEDED_MATTER_SCHEME_ID
+            || repo::has_counter(conn, MATTER.as_str()).await?;
+        Some(MatterNumbering { scheme, in_use })
+    } else {
+        None
+    };
     Ok(Snapshot {
         firm_profile,
         backup,
+        numbering,
+    })
+}
+
+/// What the `numbering` step shows.
+fn shown_numbering(
+    numbering: &MatterNumbering,
+    today: LocalDate,
+) -> Result<OnboardingNumbering, CoreError> {
+    let scheme = &numbering.scheme;
+    let current = PRESETS
+        .iter()
+        .find(|p| p.is(&scheme.pattern, scheme.reset, scheme.scope))
+        .map(|p| p.id);
+    Ok(OnboardingNumbering {
+        presets: presets(today)?,
+        current,
+        pattern: scheme.pattern.clone(),
     })
 }
 
@@ -335,7 +382,8 @@ fn derive(
     stored: &Stored,
     snapshot: &Snapshot,
     filevault: FileVaultStatus,
-) -> OnboardingState {
+    today: LocalDate,
+) -> Result<OnboardingState, CoreError> {
     let infos: Vec<OnboardingStepInfo> = steps
         .iter()
         .filter(|d| d.available)
@@ -382,12 +430,18 @@ fn derive(
             .map(|i| i.step)
             .collect()
     };
-    OnboardingState {
+    let numbering = snapshot
+        .numbering
+        .as_ref()
+        .map(|n| shown_numbering(n, today))
+        .transpose()?;
+    Ok(OnboardingState {
         mode,
         steps: infos,
         current,
         filevault,
         reminder,
         firm_profile: snapshot.firm_profile.clone(),
-    }
+        numbering,
+    })
 }

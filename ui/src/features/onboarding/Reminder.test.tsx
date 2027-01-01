@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { payload, renderDashboard } from "@/features/dashboard/testing";
+import { rootsFor } from "@/lib/query/entityEvents";
 import { teardownTauriMocks } from "@/test/tauri";
 import type { OnboardingState } from "./query";
 import { info, makeState } from "./testing";
@@ -79,6 +80,14 @@ describe("onboarding reminder", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByRole("group", { name: "Terminer la configuration" })).toBeNull();
   });
+
+  // The state never goes stale by time: each thing it derives from must invalidate it.
+  it.each(["settings", "firm_profile", "numbering_scheme", "numbering_counter", "matter"])(
+    "is read again when %s changes",
+    (entity) => {
+      expect(rootsFor({ entity, ids: [], source: "app" })).toContain("onboarding");
+    },
+  );
 
   it("is absent with nothing to list, during a first run, and when the state fails", async () => {
     state = makeState([info("welcome", "completed"), info("firm_profile", "completed"), info("done", "completed")]);

@@ -1,16 +1,16 @@
-//! The settings window's own commands (#42): open it, the À propos facts, the maintenance state.
+//! The settings window's own commands (#42): open and close it, the À propos facts, the maintenance state.
 
 use harvey_core::onboarding::FileVaultStatus;
 use harvey_core::settings::SettingsSection;
 use harvey_core::{CoreError, Ctx};
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 
 use super::BuildChannel;
 use super::alias::window_alias;
 use crate::error::AppError;
 use crate::events::MaintenanceState;
-use crate::settings_window::{self, TauriWindows};
+use crate::settings_window::{self, SETTINGS_WINDOW, TauriWindows};
 use crate::startup::Startup;
 
 /// What the À propos section shows.
@@ -50,6 +50,25 @@ pub async fn settings_window_open(
     section: Option<SettingsSection>,
 ) -> Result<(), AppError> {
     settings_window::open(&TauriWindows::new(app), section).await
+}
+
+/// Destroys the settings window, for the page that holds its close while it has unsaved changes (#72): no close
+/// request is made again. No other window can be named, and one that is gone already is a success. Granted to the
+/// settings window only.
+#[tauri::command]
+#[specta::specta]
+pub async fn settings_window_close(app: AppHandle) -> Result<(), AppError> {
+    close(&app)
+}
+
+fn close<R: Runtime>(app: &AppHandle<R>) -> Result<(), AppError> {
+    let Some(window) = app.get_webview_window(SETTINGS_WINDOW) else {
+        return Ok(());
+    };
+    window.destroy().map_err(|e| {
+        tracing::error!(error = %e, "the settings window could not be closed");
+        AppError::Internal
+    })
 }
 
 /// Version, build channel, schema version and FileVault status. Waits for startup like the other service commands.
@@ -103,11 +122,12 @@ mod tests {
     use harvey_core::{Actor, Db, SystemClock};
     use harvey_db::{DataDir, DbConfig, LATEST_SCHEMA_VERSION, ManagedDb, OpenRole};
     use serde_json::json;
+    use tauri::test::mock_app;
     use tempfile::TempDir;
 
     use super::*;
     use crate::app_db::AppDb;
-    use crate::test_support::restore_guard;
+    use crate::test_support::{open_window, restore_guard};
 
     struct Env {
         _tmp: TempDir,
@@ -200,5 +220,16 @@ mod tests {
         std::fs::remove_dir_all(env.dir.dir()).unwrap();
         std::fs::write(env.dir.dir(), "x").unwrap();
         assert!(db.in_maintenance().await.is_err());
+    }
+
+    #[test]
+    fn closing_the_settings_window_leaves_the_other_windows() {
+        let app = mock_app();
+        let _main = open_window(&app, crate::MAIN_WINDOW);
+        // Gone already: a success.
+        assert_eq!(close(app.handle()), Ok(()));
+        let _settings = open_window(&app, SETTINGS_WINDOW);
+        assert_eq!(close(app.handle()), Ok(()));
+        assert!(app.get_webview_window(crate::MAIN_WINDOW).is_some());
     }
 }

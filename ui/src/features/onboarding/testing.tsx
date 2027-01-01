@@ -14,7 +14,10 @@ import type {
   SettingsSection,
   StepState,
 } from "@/bindings";
+import { t } from "@/i18n";
+import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import { EMPTY_PROFILE } from "@/test/firm";
+import { OnboardingGate } from "./OnboardingGate";
 import type { OnboardingPayload, OnboardingState } from "./query";
 
 const SECTION: Partial<Record<OnboardingStep, SettingsSection>> = {
@@ -49,6 +52,7 @@ export function makeState(
     filevault: "active" satisfies FileVaultStatus,
     reminder: mode === "none" ? steps.filter((s) => s.needs_attention).map((s) => s.step) : [],
     firm_profile: steps.some((s) => s.step === "firm_profile") ? EMPTY_PROFILE : null,
+    numbering: null,
     ...extra,
   };
 }
@@ -92,7 +96,11 @@ export function apply(state: OnboardingState, { step, payload }: Call): Onboardi
     return withState(s, "completed");
   });
   if (step === "done") steps = steps.map((s) => (s.state === "pending" ? withState(s, "skipped") : s));
-  const next = makeState(steps, { filevault: state.filevault, firm_profile: profile });
+  const next = makeState(steps, {
+    filevault: state.filevault,
+    firm_profile: profile,
+    numbering: state.numbering,
+  });
   return next;
 }
 
@@ -141,3 +149,19 @@ export function renderWithClient(
 }
 
 export { deferred } from "@/test/autosave";
+
+/** The gate over a stand-in dashboard, against `backend`. */
+export function renderGate(backend: Backend) {
+  return {
+    backend,
+    ...renderWithClient(
+      <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
+        <OnboardingGate>
+          <main>
+            <h1 tabIndex={-1}>{t("dashboard.title")}</h1>
+          </main>
+        </OnboardingGate>
+      </BackupCommandsProvider>,
+    ),
+  };
+}

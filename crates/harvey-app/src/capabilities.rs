@@ -338,6 +338,13 @@ mod tests {
         }
     }
 
+    /// `main` must never be closed this way: closing it hides it.
+    #[test]
+    fn only_the_settings_window_may_close_itself() {
+        let windows = windows_granting(&real_files(), "settings_window_close");
+        assert_eq!(windows, ["settings"]);
+    }
+
     /// What the banner and the onboarding step need: no restore, no list, no key import nor replacement.
     #[test]
     fn the_main_window_has_five_backup_commands() {
