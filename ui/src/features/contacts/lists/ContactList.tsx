@@ -1,17 +1,17 @@
-/** The frame of the two contact lists (contacts-ux.md §1): header, then the table. */
+/** The page of a list of persons, companies, clients or prospects (contacts-ux.md §1): header, then the table. */
 import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
+import type { ReactNode } from "react";
 import { useDocumentTitle } from "@/app/shell/pages";
 import { usePageNew } from "@/app/shortcuts";
 import { Button } from "@/components/ui/button";
 import { type ColumnDef, DataTable, type DataTableProps, EmptyState, openQuickCreate } from "@/components/ui-kit";
 import { PRIMARY_BUTTON } from "@/components/ui-kit/buttons";
-import { isFilterActive } from "@/components/ui-kit/data-table/model";
+import { isQueryFiltered } from "@/components/ui-kit/data-table/model";
 import type { TableSortState } from "@/components/ui-kit/data-table/types";
 import { type MessageKey, t } from "@/i18n";
-import { formatAppError } from "@/lib/errors";
-import type { ContactEntity } from "../keys";
-import type { ListViewState } from "../listViewState";
+import { formatReadError } from "@/lib/errors";
+import type { ListView, ListViewState } from "../listViewState";
 
 const DEFAULT_SORT: TableSortState = { column: "name", direction: "asc" };
 
@@ -23,7 +23,7 @@ export function listStatus(
   const failed = reads.filter((read) => read.isError && read.data === undefined);
   return {
     status: failed.length > 0 ? "error" : reads.some((read) => read.data === undefined) ? "loading" : "ready",
-    errorDetail: failed[0] ? formatAppError(failed[0].error) : undefined,
+    errorDetail: failed[0] ? formatReadError(failed[0].error) : undefined,
     onRetry: () => {
       for (const read of failed) void read.refetch();
     },
@@ -40,6 +40,7 @@ const PAGES = {
     modal: "contacts.person",
     empty: "personnes",
     view: "contacts.persons",
+    gender: "feminine",
   },
   company: {
     title: "nav.societes",
@@ -47,11 +48,35 @@ const PAGES = {
     modal: "contacts.company",
     empty: "societes",
     view: "contacts.companies",
+    gender: "feminine",
   },
-} as const satisfies Record<ContactEntity, object>;
+  client: {
+    title: "nav.clients",
+    path: "/clients/$id",
+    modal: "clients.client",
+    empty: "clients",
+    view: "clients.clients",
+    gender: "masculine",
+  },
+  prospect: {
+    title: "nav.prospects",
+    path: "/clients/$id",
+    modal: "clients.prospect",
+    empty: "prospects",
+    view: "clients.prospects",
+    gender: "masculine",
+  },
+} as const satisfies Record<string, { view: ListView; [key: string]: string }>;
 
-interface ContactListProps<T> {
-  entity: ContactEntity;
+/** What the page gives to whatever draws its records. */
+export interface ListBodyParts {
+  /** No record at all: the drawing and the only « Nouveau … » button. */
+  empty: ReactNode;
+  openRecord: (id: string) => void;
+}
+
+export interface ContactListProps<T> {
+  entity: keyof typeof PAGES;
   columns: readonly ColumnDef<T>[];
   rows: readonly T[];
   filters?: NonNullable<DataTableProps<T>["filters"]>;
@@ -66,6 +91,12 @@ interface ContactListProps<T> {
   /** Records under the archived switch, before search and filters. */
   totalCount: number | undefined;
   archivedCount: number | undefined;
+  /** In the header, before « Nouveau … ». */
+  actions?: ReactNode;
+  /** Takes the place of the table (the kanban). */
+  body?: ((shared: ListBodyParts) => ReactNode) | undefined;
+  /** A new key starts the table again from `view`, which it reads once. */
+  tableKey?: string | undefined;
 }
 
 export function ContactList<T extends { id: string; archived_at: string | null }>({
@@ -79,6 +110,9 @@ export function ContactList<T extends { id: string; archived_at: string | null }
   errorDetail,
   totalCount,
   archivedCount,
+  actions,
+  body,
+  tableKey,
   ...table
 }: ContactListProps<T>) {
   const page = PAGES[entity];
@@ -90,8 +124,18 @@ export function ContactList<T extends { id: string; archived_at: string | null }
   const createLabel = t(`empty.${page.empty}.action`);
   // No record at all: the empty state holds the only « Nouvelle … » button. Under a search or a filter the table shows
   // « no result » instead, so the header keeps its own.
-  const asked = view.search.trim() !== "" || Object.values(view.filters).some(isFilterActive);
-  const none = status === "ready" && !asked && totalCount === 0 && archivedCount === 0;
+  const { filtered } = isQueryFiltered(view, table.filters ?? []);
+  const none = status === "ready" && !filtered && totalCount === 0 && archivedCount === 0;
+
+  const openRecord = (id: string) => void navigate({ to: page.path, params: { id } });
+  const empty = (
+    <EmptyState
+      illustration={page.empty}
+      title={t(`empty.${page.empty}.title`)}
+      text={t(`empty.${page.empty}.text`)}
+      action={{ label: createLabel, onClick: create, icon: Plus }}
+    />
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-6">
@@ -100,40 +144,41 @@ export function ContactList<T extends { id: string; archived_at: string | null }
         <h1 tabIndex={-1} className="titre-page text-foreground outline-none">
           {title}
         </h1>
-        {!none && (
-          <Button className={PRIMARY_BUTTON} onClick={create}>
-            <Plus aria-hidden="true" />
-            {createLabel}
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {actions}
+          {!none && (
+            <Button className={PRIMARY_BUTTON} onClick={create}>
+              <Plus aria-hidden="true" />
+              {createLabel}
+            </Button>
+          )}
+        </div>
       </div>
-      <DataTable<T>
-        {...table}
-        mode="server"
-        label={page.title}
-        viewId={page.view}
-        columns={columns}
-        rows={rows}
-        getRowId={getRowId}
-        isArchived={isArchived}
-        defaultSort={DEFAULT_SORT}
-        initialQuery={view}
-        onQueryChange={({ search, filters, showArchived }) => onViewChange({ search, filters, showArchived })}
-        status={status}
-        itemNoun={{ ...itemNoun, gender: "feminine" }}
-        onOpenRow={(row) => void navigate({ to: page.path, params: { id: row.id } })}
-        {...(errorDetail !== undefined && { errorDetail })}
-        {...(totalCount !== undefined && { totalCount })}
-        {...(archivedCount !== undefined && { archivedCount })}
-        empty={
-          <EmptyState
-            illustration={page.empty}
-            title={t(`empty.${page.empty}.title`)}
-            text={t(`empty.${page.empty}.text`)}
-            action={{ label: createLabel, onClick: create, icon: Plus }}
-          />
-        }
-      />
+      {body ? (
+        body({ empty, openRecord })
+      ) : (
+        <DataTable<T>
+          key={tableKey}
+          {...table}
+          mode="server"
+          label={page.title}
+          viewId={page.view}
+          columns={columns}
+          rows={rows}
+          getRowId={getRowId}
+          isArchived={isArchived}
+          defaultSort={DEFAULT_SORT}
+          initialQuery={view}
+          onQueryChange={({ search, filters, showArchived }) => onViewChange({ search, filters, showArchived })}
+          status={status}
+          itemNoun={{ ...itemNoun, gender: page.gender }}
+          onOpenRow={(row) => openRecord(row.id)}
+          {...(errorDetail !== undefined && { errorDetail })}
+          {...(totalCount !== undefined && { totalCount })}
+          {...(archivedCount !== undefined && { archivedCount })}
+          empty={empty}
+        />
+      )}
     </div>
   );
 }

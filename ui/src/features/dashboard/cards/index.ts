@@ -3,5 +3,6 @@
  * feature's `dashboard.ts` here.
  */
 import "./welcome";
+import "@/features/clients/dashboard";
 import "@/features/onboarding/dashboard";
 import "@/features/backup/dashboard";

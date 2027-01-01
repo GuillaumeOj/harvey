@@ -10,7 +10,9 @@ use super::client_service::link_of;
 use super::company::{merged, row_json};
 use super::company_types::{Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch};
 use super::service::ContactService;
-use super::shared::{NOTHING_TO_DO, list_text, or_unchanged, parse_notes, search_words};
+use super::shared::{
+    NOTHING_TO_DO, NotesPatch, list_text, or_unchanged, parse_notes, search_words,
+};
 use super::{COMPANY, points};
 use crate::fields::clean;
 use crate::fold::phone_query;
@@ -88,16 +90,7 @@ impl ContactService {
         self.ctx
             .write(|tx| {
                 Box::pin(async move {
-                    let blank = blank_row(tx);
-                    let row = merged(&blank, patch, notes)?;
-                    let wanted = patch.contact_points.as_deref().unwrap_or_default();
-                    let points = points::plan(tx, Owner::Company(row.id), wanted).await?;
-                    repo::insert(tx.conn(), &row).await?;
-                    tx.record(
-                        Change::create(COMPANY, row.id, row_json(&row)).rich_text(&["notes"]),
-                    )
-                    .await?;
-                    points.apply(tx).await?;
+                    let row = create_company(tx, patch, notes).await?;
                     complete(tx.conn(), row, today).await
                 })
             })
@@ -217,6 +210,27 @@ impl ContactService {
             .await;
         or_unchanged(done, self.company_get(id)).await
     }
+}
+
+/// Writes the new company of `patch` and its contact points in the caller's transaction, with their `change_log` rows.
+///
+/// # Errors
+///
+/// Those of [`ContactService::company_create`].
+pub(super) async fn create_company(
+    tx: &mut WriteTx<'_>,
+    patch: &CompanyPatch,
+    notes: &NotesPatch,
+) -> Result<repo::CompanyRow, CoreError> {
+    let blank = blank_row(tx);
+    let row = merged(&blank, patch, notes)?;
+    let wanted = patch.contact_points.as_deref().unwrap_or_default();
+    let points = points::plan(tx, Owner::Company(row.id), wanted).await?;
+    repo::insert(tx.conn(), &row).await?;
+    tx.record(Change::create(COMPANY, row.id, row_json(&row)).rich_text(&["notes"]))
+        .await?;
+    points.apply(tx).await?;
+    Ok(row)
 }
 
 /// The company `id`, as [`complete`] returns it.

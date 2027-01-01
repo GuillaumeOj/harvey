@@ -26,52 +26,15 @@ const ICONS: Record<ContactPointKind, LucideIcon> = {
   other: AtSignIcon,
 };
 
-interface PointRowProps {
-  point: ContactPoint;
-  /** The handle; absent when the point is alone in its group. */
-  handle: Omit<ComponentProps<typeof RowHandle>, "picked"> | null;
-  /** Held by the user, to be moved. */
-  picked: boolean;
-  /** Under the pointer: its offset. */
-  lift: number | null;
-  style: CSSProperties;
-  onEdit: () => void;
-  onMakePrimary: () => void;
-  onRemove: (row: Element | null) => void;
-}
-
-export function PointRow({ point, handle, picked, lift, style, onEdit, onMakePrimary, onRemove }: PointRowProps) {
+/** What a contact point says, on its row: icon, value, label and « Principal ». */
+export function PointLine({ point }: { point: ContactPoint }) {
   const { kind, label, is_primary } = point;
   const value = valueText(point);
   const href = contactHref(point);
   const Icon = ICONS[kind];
-  const [menuOpen, setMenuOpen] = useState(false);
-  const rowRef = useRef<HTMLLIElement>(null);
-  /** Run once the menu has closed and given the focus back, so that a removal can move it on. */
-  const chosen = useRef<(() => void) | null>(null);
   const primary = is_primary && primaryText(kind);
   return (
-    <li
-      ref={rowRef}
-      data-point-row={point.id}
-      aria-label={[t(KIND[kind].one), value, label, primary].filter(Boolean).join(", ")}
-      style={{ ...style, transform: lift === null ? undefined : `translateY(${lift}px)` }}
-      className={cn(
-        "group relative flex min-h-9 items-start gap-2 rounded-(--rayon-petit) bg-card py-1",
-        picked && "z-10 shadow-flottant outline outline-primary",
-      )}
-    >
-      <div className="w-7 shrink-0">
-        {handle && (
-          <RowHandle
-            {...handle}
-            picked={picked}
-            aria-label={t("contacts.point.move", { value })}
-            aria-roledescription={picked ? t("ref.reorder.roledescription") : undefined}
-            data-point-handle
-          />
-        )}
-      </div>
+    <>
       <span className="flex h-7 shrink-0 items-center text-muted-foreground">
         <Icon className={ICON} strokeWidth={1.5} aria-hidden="true" />
       </span>
@@ -103,6 +66,55 @@ export function PointRow({ point, handle, picked, lift, style, onEdit, onMakePri
           </span>
         </span>
       </div>
+    </>
+  );
+}
+
+interface PointRowProps {
+  point: ContactPoint;
+  /** The handle; absent when the point is alone in its group. */
+  handle: Omit<ComponentProps<typeof RowHandle>, "picked"> | null;
+  /** Held by the user, to be moved. */
+  picked: boolean;
+  /** Under the pointer: its offset. */
+  lift: number | null;
+  style: CSSProperties;
+  onEdit: () => void;
+  onMakePrimary: () => void;
+  onRemove: (row: Element | null) => void;
+}
+
+export function PointRow({ point, handle, picked, lift, style, onEdit, onMakePrimary, onRemove }: PointRowProps) {
+  const { kind, label, is_primary } = point;
+  const value = valueText(point);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const rowRef = useRef<HTMLLIElement>(null);
+  /** Run once the menu has closed and given the focus back, so that a removal can move it on. */
+  const chosen = useRef<(() => void) | null>(null);
+  const primary = is_primary && primaryText(kind);
+  return (
+    <li
+      ref={rowRef}
+      data-point-row={point.id}
+      aria-label={[t(KIND[kind].one), value, label, primary].filter(Boolean).join(", ")}
+      style={{ ...style, transform: lift === null ? undefined : `translateY(${lift}px)` }}
+      className={cn(
+        "group relative flex min-h-9 items-start gap-2 rounded-(--rayon-petit) bg-card py-1",
+        picked && "z-10 shadow-flottant outline outline-primary",
+      )}
+    >
+      <div className="w-7 shrink-0">
+        {handle && (
+          <RowHandle
+            {...handle}
+            picked={picked}
+            aria-label={t("contacts.point.move", { value })}
+            aria-roledescription={picked ? t("ref.reorder.roledescription") : undefined}
+            data-point-handle
+          />
+        )}
+      </div>
+      <PointLine point={point} />
       <div className="flex shrink-0 gap-1">
         <button
           type="button"

@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { events } from "@/bindings";
 import { flushAll, installFlushListeners } from "@/components/editor/autosave/registry";
-import { getToasts, runUndo } from "@/components/ui-kit/toast/store";
+import { getToasts, runAction } from "@/components/ui-kit/toast/store";
 import { RECHECK_MS, RESTORE_MIN_MS } from "@/features/backup/RestoreGate";
 import { deferred, ipcError } from "@/test/autosave";
 import { emitMaintenance, emitRestored, tick } from "@/test/backup";
@@ -227,7 +227,7 @@ describe("the toasts", () => {
       await chooseAction(user, "Archiver");
       await waitFor(() => expect(getToasts()).toHaveLength(1));
       release = server.hold("person_restore");
-      void runUndo(getToasts()[0]?.id ?? "");
+      void runAction(getToasts()[0]?.id ?? "");
     });
     await maintenance(true);
     await restored(old());

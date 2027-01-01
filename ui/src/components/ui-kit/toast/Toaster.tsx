@@ -11,7 +11,6 @@ import {
   pauseToasts,
   resumeToasts,
   runAction,
-  runUndo,
   subscribe,
   type ToastItem,
   type ToastKind,
@@ -25,13 +24,14 @@ const ICONS = {
   undo: { Icon: CircleCheck, className: "text-statut-succes" },
 } satisfies Record<ToastKind, { Icon: typeof Info; className: string }>;
 
-/** What a screen reader hears when a toast appears: the message, and how to reach its « Annuler » or its action. */
+/** What a screen reader hears when a toast appears: the message, and how to reach its action. */
 function announcement(item: ToastItem): string {
   const message = item.message.replace(/\n/g, ". ");
-  if (item.action) {
-    return t("toast.action.announce", { message, action: item.action.label, chord: chordOf("toasts") });
-  }
-  return item.kind === "undo" ? t("toast.undo.announce", { message, chord: chordOf("toasts") }) : message;
+  if (!item.action) return message;
+  const chord = chordOf("toasts");
+  return item.kind === "undo"
+    ? t("toast.undo.announce", { message, chord })
+    : t("toast.action.announce", { message: message.replace(/\.$/, ""), action: item.action.label, chord });
 }
 
 /** « 5 s » under reduced motion, where the bar does not move: refreshed once a second, read by nobody. */
@@ -62,7 +62,26 @@ function ToastView({
 }) {
   const { Icon, className: iconClass } = ICONS[item.kind];
   const [message, ...detail] = item.message.split("\n");
-  const isUndo = item.kind === "undo";
+  const { action } = item;
+  // An error's action leads somewhere (« Voir les détails »): under the message, without a countdown.
+  // Beside any other action, a hidden × would keep room that the message needs: it takes the place of the icon instead,
+  // so that nothing moves under the pointer. An error's stays visible, on the right.
+  const beside = action !== undefined && item.kind !== "error";
+  const actionButton = action && (
+    <button
+      type="button"
+      data-toast-action=""
+      aria-label={action.name}
+      onClick={() => {
+        onRemove();
+        void runAction(item.id);
+      }}
+      // Under the message, the negative margin lines the label up with it, over the button's own padding.
+      className={cn(TEXT_BUTTON, beside ? "h-5 shrink-0" : "mt-2 -ml-1 h-auto min-h-5 text-left")}
+    >
+      {action.label}
+    </button>
+  );
   return (
     <li
       data-toast-kind={item.kind}
@@ -73,41 +92,18 @@ function ToastView({
         leaving && "pointer-events-none opacity-0 motion-safe:transition-opacity motion-safe:duration-100",
       )}
     >
-      <span className="flex h-5 shrink-0 items-center">
+      <span
+        className={cn("flex h-5 shrink-0 items-center", beside && "group-focus-within:invisible group-hover:invisible")}
+      >
         <Icon className={cn("size-[1rem]", iconClass)} aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1">
         <p className="corps text-foreground">{message}</p>
         {detail.length > 0 && <p className="corps text-muted-foreground">{detail.join(" ")}</p>}
-        {item.action && (
-          <button
-            type="button"
-            data-toast-action=""
-            onClick={() => {
-              onRemove();
-              runAction(item.id);
-            }}
-            // The negative margin lines the label up with the message, over the button's own padding.
-            className={cn(TEXT_BUTTON, "mt-2 -ml-1 h-auto min-h-5 text-left")}
-          >
-            {item.action.label}
-          </button>
-        )}
+        {!beside && actionButton}
       </div>
-      {isUndo && <Seconds id={item.id} />}
-      {isUndo && (
-        <button
-          type="button"
-          data-toast-action=""
-          onClick={() => {
-            onRemove();
-            void runUndo(item.id);
-          }}
-          className={cn(TEXT_BUTTON, "h-5 shrink-0")}
-        >
-          {t("toast.undo")}
-        </button>
-      )}
+      {beside && <Seconds id={item.id} />}
+      {beside && actionButton}
       <button
         type="button"
         data-toast-close=""
@@ -120,12 +116,13 @@ function ToastView({
           "flex size-5 shrink-0 items-center justify-center rounded-(--rayon-petit) text-muted-foreground hover:text-foreground",
           item.kind !== "error" &&
             "opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100",
+          beside && "absolute top-3 left-3.5",
           FOCUS_RING,
         )}
       >
         <X className="size-[0.875rem]" aria-hidden="true" />
       </button>
-      {isUndo && (
+      {beside && (
         <span
           aria-hidden="true"
           className="absolute inset-x-0 bottom-0 h-0.5 bg-surface-separateur motion-reduce:hidden"
@@ -151,7 +148,8 @@ function fallbackFocus(): HTMLElement | null {
 
 /**
  * The toasts of the store (kit-ux.md §3): top-right of the content, newest first, polite announcements, countdown on
- * undo toasts, `⌥⌘T` to reach them (also inside a modal, whose focus trap is told to leave the viewport alone).
+ * those with an action beside the message, `⌥⌘T` to reach them (also inside a modal, whose focus trap is told to leave
+ * the viewport alone).
  */
 export function Toaster() {
   const toasts = useSyncExternalStore(subscribe, getToasts);

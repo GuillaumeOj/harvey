@@ -12,7 +12,7 @@ export function Tip({ text, children }: { text: string | null | undefined; child
   return (
     <Tooltip open={Boolean(text) && open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      {text && <TooltipContent className="corps max-w-[15.5rem] py-1 font-normal">{text}</TooltipContent>}
+      {text && <TooltipContent className="corps max-w-[15.5rem] py-1">{text}</TooltipContent>}
     </Tooltip>
   );
 }

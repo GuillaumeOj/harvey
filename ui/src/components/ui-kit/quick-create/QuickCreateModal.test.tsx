@@ -247,6 +247,27 @@ describe("QuickCreateModal", () => {
     await user.click(screen.getByRole("button", { name: "Annuler" }));
     await user.click(await screen.findByRole("button", { name: "Abandonner" }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ouvrir" })).toHaveFocus());
+  });
+
+  it("gives the focus back to the field that had it when the input is kept", async () => {
+    const { user } = await openPage();
+    const email = screen.getByRole("textbox", { name: /^Adresse e-mail/ });
+    await user.type(email, "a@b.fr");
+    const ask = async (close: () => Promise<unknown>) => {
+      await close();
+      await screen.findByRole("alertdialog");
+    };
+    await ask(() => user.keyboard("{Escape}"));
+    await user.click(screen.getByRole("button", { name: "Continuer la saisie" }));
+    await waitFor(() => expect(email).toHaveFocus());
+    await ask(() => user.keyboard("{Escape}"));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(email).toHaveFocus());
+    // Asked from a button of the footer, which is no field.
+    await ask(() => user.click(screen.getByRole("button", { name: "Annuler" })));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(email).toHaveFocus());
   });
 });
 
@@ -288,6 +309,29 @@ describe("quick-create host", () => {
     act(() => offOther());
     expect(screen.queryByText("Autre")).toBeNull();
   });
+});
+
+it("the host hands the opening arguments to the modal, and only to that opening", () => {
+  render(<QuickCreateHost />);
+  const seen = vi.fn();
+  const off = registerQuickCreateModal({
+    id: "with-args",
+    labelKey: "nav.clients",
+    render: (close, args) => {
+      seen(args);
+      return (
+        <button type="button" onClick={close}>
+          Fermer
+        </button>
+      );
+    },
+  });
+  act(() => openQuickCreate("with-args", undefined, { id: "p1" }));
+  expect(seen).toHaveBeenLastCalledWith({ id: "p1" });
+  act(() => screen.getByRole("button", { name: "Fermer" }).click());
+  act(() => openQuickCreate("with-args"));
+  expect(seen).toHaveBeenLastCalledWith(undefined);
+  act(off);
 });
 
 describe("QuickCreateModal: submit verb, disabled submit and focus after", () => {

@@ -10,11 +10,11 @@ import { buttonVariants } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
-import { type ContactEntity, scopeId } from "../keys";
-import { ENTITY } from "./entity";
+import { type RecordEntity, scopeId } from "../keys";
+import { RECORD } from "./entity";
 
-export function GonePage({ entity, id }: { entity: ContactEntity; id: string }) {
-  const { title, list, back } = ENTITY[entity];
+export function GonePage({ entity, id }: { entity: RecordEntity; id: string }) {
+  const { section, list, back } = RECORD[entity];
   const key = scopeId({ entity, id });
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [session, setSession] = useState<AutosaveSession>();
@@ -42,7 +42,7 @@ export function GonePage({ entity, id }: { entity: ContactEntity; id: string }) 
     <PageBlock
       icon={FileQuestion}
       title={t("contacts.gone.title")}
-      windowTitle={t(title)}
+      windowTitle={t(`nav.${section}`)}
       headingRef={headingRef}
       footer={
         session && (

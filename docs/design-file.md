@@ -15,6 +15,8 @@ A group is a divider: an empty page named `--- <Group>`.
 | | UI kit | Data table, quick-create modal, toasts, confirm dialog, form kit, combobox, status badge, empty state |
 | **Main window** | App shell | Window, sidebar, toolbar, search, shortcuts |
 | | Dashboard | Cards, widgets, page states, onboarding reminder |
+| | Clients | Clients: list, create. The client and prospect page: tabs, billing profile, archive and delete |
+| | Prospects | Prospects: table, kanban, drag and drop to convert, create |
 | | People | Persons: list, page, contact points, affiliations, create, archive and delete |
 | | Companies | Companies: the same, plus identifiers and head office |
 | | Links | External links and the error toast |
@@ -46,6 +48,12 @@ A group is a divider: an empty page named `--- <Group>`.
 
 When you add a page, add it to the list above, to the Read me page, to `GROUPS` in `scripts/check-design-file.ts` and to `PAGES` in `scripts/check-design-file.test.ts` (CI runs that test).
 
+## Exports
+
+- PNG, light and dark, at ×2, in the `design/` folder of the feature. The file name repeats the number and the name of the frame.
+- A « text 150 % » frame is drawn at ÷ 1.5 and exported at ×3, so the PNG shows the window at its real size.
+- Captions on a « sheet » frame are notes, not UI copy.
+
 ## Components page
 
 The start of a master's name decides its section. When you add a prefix, add it here and to `SECTIONS` in `scripts/check-design-file.ts`.
@@ -62,6 +70,7 @@ The start of a master's name decides its section. When you add a prefix, add it 
 | Editor | `Editor /`, `Chip /` |
 | Onboarding | `Onboarding /` |
 | Records and combobox | `Record /`, `Combobox` |
+| Clients and prospects | `Client /` |
 
 ## Check
 
