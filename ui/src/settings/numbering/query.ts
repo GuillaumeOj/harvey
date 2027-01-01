@@ -6,8 +6,6 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useState } from "react";
-import { todayLocalDate } from "@/lib/format";
 import {
   commands,
   type IpcError,
@@ -19,7 +17,7 @@ import {
   type NumberingUpdate,
   unwrap,
 } from "@/lib/ipc";
-import { useDayRefresh } from "@/lib/query/dayRefresh";
+import { useTodayRefresh } from "@/lib/query/dayRefresh";
 import { deriveFrom } from "@/lib/query/entityEvents";
 import { throwFirstRead } from "../loading";
 
@@ -81,10 +79,5 @@ export function useSetNext() {
 /** Reads the state and the previews again when the local day changes: the year, the month and the counter follow it. */
 export function useNumberingDayRefresh(): void {
   const client = useQueryClient();
-  // The payloads carry no day: this is the one they were last read on.
-  const [day, setDay] = useState<string>(todayLocalDate);
-  useDayRefresh(day, () => {
-    setDay(todayLocalDate());
-    void refreshNumbering(client);
-  });
+  useTodayRefresh(() => void refreshNumbering(client));
 }

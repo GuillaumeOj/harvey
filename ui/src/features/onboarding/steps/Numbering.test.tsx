@@ -4,11 +4,9 @@ import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NumberingPresetId } from "@/bindings";
 import { payload, renderDashboard } from "@/features/dashboard/testing";
-import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import { PRESETS } from "@/test/numbering";
 import { teardownTauriMocks } from "@/test/tauri";
-import { OnboardingGate } from "../OnboardingGate";
-import { type Backend, info, makeState, mockOnboarding, renderWithClient } from "../testing";
+import { type Backend, info, makeState, mockOnboarding, renderGate } from "../testing";
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -29,17 +27,7 @@ const atStep = (current: NumberingPresetId | null = "year") =>
   );
 
 function renderFlow(backend: Backend) {
-  const user = userEvent.setup();
-  const view = renderWithClient(
-    <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
-      <OnboardingGate>
-        <main>
-          <h1 tabIndex={-1}>Tableau de bord</h1>
-        </main>
-      </OnboardingGate>
-    </BackupCommandsProvider>,
-  );
-  return { user, backend, ...view };
+  return { user: userEvent.setup(), ...renderGate(backend) };
 }
 
 async function open(current?: NumberingPresetId | null) {

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { todayLocalDate } from "@/lib/format";
 
 /** True when `day` (the one a payload was read on) is not today. */
@@ -39,4 +39,13 @@ export function useDayRefresh(day: string | undefined, refresh: () => void): voi
     arm();
     return () => clearTimeout(timer);
   }, []);
+}
+
+/** `useDayRefresh` for payloads that carry no day: counts from the day of the mount, then from each refresh. */
+export function useTodayRefresh(refresh: () => void): void {
+  const [day, setDay] = useState<string>(todayLocalDate);
+  useDayRefresh(day, () => {
+    setDay(todayLocalDate());
+    refresh();
+  });
 }
