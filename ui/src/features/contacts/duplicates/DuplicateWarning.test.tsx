@@ -173,6 +173,62 @@ describe("DuplicateWarning scrolling", () => {
     expect(scroller.scrollTop).toBe(scrolled);
   });
 
+  /** A field after the panel, 300 px down the page, pushed by the height of the panel and by what is scrolled. */
+  function layoutBefore({ anchored = false }: { anchored?: boolean } = {}) {
+    const ROW = 60;
+    const GAP = 16;
+    const rows = () => document.querySelectorAll("li").length;
+    const shift = () => (rows() > 0 ? rows() * ROW + GAP : 0);
+    let scroller: HTMLElement | undefined;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function rect(this: Element) {
+      const box = (y: number, h: number) => ({ top: y, bottom: y + h, height: h }) as DOMRect;
+      const scrolled = scroller?.scrollTop ?? 0;
+      if (this.tagName === "SECTION") return box(100, 400);
+      if (this.tagName === "INPUT") return box(300 + (anchored ? 0 : shift()) - scrolled, 36);
+      return box(284 - scrolled, rows() * ROW);
+    });
+    const tree = (candidates: DuplicateCandidate[]) => (
+      <section style={{ overflowY: "auto", paddingBottom: "24px" }}>
+        <DuplicateWarning candidates={candidates} onOpen={() => {}} />
+        <input aria-label="Source" />
+      </section>
+    );
+    const view = render(tree([]));
+    scroller = view.container.querySelector("section") as HTMLElement;
+    const field = screen.getByRole("textbox");
+    field.focus();
+    return { scroller, field, show: (candidates: DuplicateCandidate[]) => view.rerender(tree(candidates)) };
+  }
+
+  it("does not move a focused field after the panel, when it appears, changes size or goes", () => {
+    const { scroller, field, show } = layoutBefore();
+    for (const [candidates, scrolled] of [
+      [[candidate()], 76],
+      [three, 196],
+      [[candidate()], 76],
+      [[], 0],
+    ] as const) {
+      show([...candidates]);
+      expect(scroller.scrollTop).toBe(scrolled);
+      expect(field.getBoundingClientRect().top).toBe(300);
+    }
+  });
+
+  it("corrects nothing when the browser already kept the field in place", () => {
+    const { scroller, show } = layoutBefore({ anchored: true });
+    show([candidate()]);
+    expect(scroller.scrollTop).toBe(0);
+  });
+
+  it("does not scroll for the focus inside the panel", () => {
+    const { scroller, show } = layoutBefore();
+    show([candidate()]);
+    screen.getByRole("button").focus();
+    const { scrollTop } = scroller;
+    show(three);
+    expect(scroller.scrollTop).toBe(scrollTop);
+  });
+
   it("does nothing outside a scrolling body", () => {
     render(panel());
     expect(screen.getByRole("list")).toBeInTheDocument();

@@ -1,10 +1,11 @@
 import { Building2, LoaderCircle, TriangleAlert, User } from "lucide-react";
-import { useId } from "react";
+import { useCallback, useId, useRef } from "react";
 import { ON_TINT_SECONDARY_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
 import { t, tn } from "@/i18n";
 import { ARCHIVED_PILL, ICON, ICON_SLOT } from "@/lib/controlClasses";
 import type { DuplicateCandidate } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
+import { HeldField } from "./HeldField";
 import { scrollPanelIntoView } from "./scrollPanelIntoView";
 
 export interface DuplicateWarningProps {
@@ -18,23 +19,25 @@ export interface DuplicateWarningProps {
 
 const BUTTON = cn(ON_TINT_SECONDARY_BUTTON, WRAPPING_BUTTON);
 
-/** A ref callback: it runs when the box appears, not when its candidates change. */
-function reveal(node: HTMLDivElement | null) {
-  if (node) scrollPanelIntoView(node);
-}
-
 /**
  * « Un contact semblable existe déjà ». Advice, never a gate. Keep it mounted with an empty list: its live region must
  * exist before the first candidates to announce them. Focus never moves.
  */
 export function DuplicateWarning({ candidates, checking = false, onOpen, onUse }: DuplicateWarningProps) {
   const titleId = useId();
+  const regionRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  /** It runs when the box appears, not when its candidates change. */
+  const reveal = useCallback((node: HTMLDivElement | null) => {
+    panelRef.current = node;
+    if (node) scrollPanelIntoView(node);
+  }, []);
   const title = candidates.length > 0 ? tn("contacts.duplicates.title", candidates.length) : "";
   const StatusIcon = checking ? LoaderCircle : TriangleAlert;
 
   return (
-    <>
-      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+    <HeldField candidates={candidates} regionRef={regionRef} panelRef={panelRef}>
+      <div ref={regionRef} role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {title}
       </div>
       {candidates.length > 0 && (
@@ -60,7 +63,7 @@ export function DuplicateWarning({ candidates, checking = false, onOpen, onUse }
           </ul>
         </div>
       )}
-    </>
+    </HeldField>
   );
 }
 
