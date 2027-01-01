@@ -13,7 +13,8 @@ const IMPLICIT_TAGS: Record<string, readonly string[]> = {
   link: ["a"],
   navigation: ["nav"],
   main: ["main"],
-  region: ["section"],
+  // A `section` is a region only once it has a name.
+  region: ["section[@aria-label or @aria-labelledby]"],
 };
 
 function xpathLiteral(text: string): string {

@@ -45,10 +45,13 @@ export async function fieldValue(field: string): Promise<string> {
   return $(byField(field)).getValue();
 }
 
+/** What every recovery key starts with. */
+export const RECOVERY_KEY_PREFIX = "AGE-SECRET-KEY-";
+
 /** The recovery key on screen, then its box ticked. */
 export async function keepRecoveryKey(): Promise<void> {
   const block = $(byRole("group", label("backup.key.block_label")));
-  await browser.waitUntil(async () => (await block.getText()).includes("AGE-SECRET-KEY-"), {
+  await browser.waitUntil(async () => (await block.getText()).includes(RECOVERY_KEY_PREFIX), {
     timeout: SLOW_MS,
     timeoutMsg: "the recovery key did not show",
   });
