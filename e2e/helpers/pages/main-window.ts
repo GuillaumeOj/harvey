@@ -14,7 +14,10 @@ export async function noFolderBannerShown(): Promise<void> {
 
 export const hasBackupBanner = () => $(BANNER).isExisting();
 
-/** The dashboard says that an encrypted backup was made today, with nothing to fix: the status has been read. */
+/**
+ * The dashboard says that an encrypted backup was made today, with nothing to fix. The chip can come from the dashboard
+ * alone: a spec that then expects no banner relies on the backup status being cached, as it is after the onboarding.
+ */
 export async function dashboardBackupDone(): Promise<void> {
   const today = label("dashboard.backup.when.today", { time: "" });
   await shown(byRoleStartingWith("button", `${label("dashboard.backup.title_encrypted")} · ${today}`), SLOW_MS);

@@ -62,5 +62,5 @@ export async function keepRecoveryKey(): Promise<void> {
 /** « Choisir un dossier… », until the folder shows. `folderName`: the base name of the folder the panel answers. */
 export async function pickOtherFolder(folderName: string): Promise<void> {
   await press(byRole("button", label("backup.folder.other.button")));
-  await shown(byText(folderName));
+  await shown(byText(folderName), SLOW_MS);
 }

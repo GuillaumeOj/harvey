@@ -83,7 +83,9 @@ export async function fingerprint(
     const where = marker ? `table "${(JSON.parse(marker) as { rows: string }).rows}"` : "the database";
     throw new Error(`cannot read ${where}: ${run.error}`);
   }
-  if (output.slice(0, tables.length).join("\n") !== lines(plan.stdout).join("\n")) {
+  // The same tables, then the first marker: a table added meanwhile would be listed where the marker is due.
+  const listed = output.slice(0, tables.length).join("\n");
+  if (listed !== lines(plan.stdout).join("\n") || !output[tables.length]?.startsWith('{"rows":')) {
     throw new Error("the schema changed while it was read");
   }
 

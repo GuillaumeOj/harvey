@@ -104,10 +104,11 @@ Key.ArrowDown)`.
 
 ## Add a spec
 
-- File: `e2e/specs/<area>.e2e.ts` (`settings.e2e.ts`, `tray.e2e.ts`, ...). Mocha `describe`/`it`; imports from
+- File: `e2e/specs/<area>.e2e.ts` (`settings.e2e.ts`, `tray.e2e.ts`, ...), or `e2e/specs/<area>/<name>.e2e.ts`. The
+  file name is unique across folders: it alone names `artifacts/<spec>/`. Mocha `describe`/`it`; imports from
   `@wdio/globals`.
-- Each file gets its own app process and its own empty folders (`currentApp()` gives their paths): never rely on another spec having run, or on test
-  order across files. Inside a file, tests share one app; put shared setup in `before`.
+- Each file gets its own app process and its own empty folders (`currentApp()` gives their paths): never rely on another
+  spec having run, or on test order across files. Inside a file, tests share one app; put shared setup in `before`.
 - Prepare fixtures through the app's IPC or `fake-platform`, not by clicking through the UI, when you can.
 - A second window (settings, tray popover) is a second handle named after its Tauri label:
   `await browser.switchToWindow("settings")`. Windows are opened by the app: the driver cannot create one.
