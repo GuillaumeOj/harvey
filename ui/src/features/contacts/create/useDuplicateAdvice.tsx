@@ -23,6 +23,8 @@ interface DuplicateAdvice<V extends FieldValues> {
   modalProps: Pick<QuickCreateModalProps<V>, "onSubmit" | "submitLabel" | "statusLine">;
   /** Goes under the fields of the contact. Mounted as long as they are: it announces the candidates. */
   panel: ReactNode;
+  /** From the submission on, until it is refused. */
+  creating: boolean;
 }
 
 /**
@@ -52,6 +54,7 @@ export function useDuplicateAdvice<V extends FieldValues>(
   };
 
   return {
+    creating: paused,
     modalProps: {
       onSubmit,
       submitLabel: found ? "contacts.duplicates.submit" : undefined,

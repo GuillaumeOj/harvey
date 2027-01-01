@@ -9,7 +9,7 @@ import { deferred } from "@/test/autosave";
 import { tag } from "@/test/clients";
 import { FakeApp, setUpClientsApp } from "@/test/clientsApp";
 import { company, contactPoint, duplicateCandidate, person } from "@/test/contacts";
-import { renderContactsApp } from "@/test/contactsApp";
+import { CHECKED, pause, renderContactsApp } from "@/test/contactsApp";
 import { openNewClient } from "./register";
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -506,9 +506,6 @@ describe("a contact that already has a record", () => {
   });
 });
 
-/** A check comes 300 ms after the last change: room for a loaded machine. */
-const CHECKED = { timeout: 5000 };
-
 const STAGE = {
   client: { list: "clients", firstField: /^Domaine envisagé/ },
   prospect: { list: "prospects", firstField: /^Source/ },
@@ -543,7 +540,6 @@ describe.each([
       duplicateCandidate({ kind: c.kind, id: c.id, display_name: c.existing, ...over });
     const checks = () => app.contacts.of("contact_find_duplicates");
     const checksMade = (count: number) => waitFor(() => expect(checks()).toHaveLength(count), CHECKED);
-    const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
     const findUse = () =>
       within(dialog()).findByRole("button", { name: `Utiliser ce contact : ${c.existing}` }, CHECKED);
     const openButton = () => button(`Ouvrir la fiche : ${c.existing}`);
@@ -556,6 +552,8 @@ describe.each([
       if (stage !== "client" || c.kind !== "company") return;
       await user.type(field(/^SIREN/), "732829320");
       await user.type(field(/^N° de TVA/), "FR44732829320");
+      // The SIREN starts a check of its own.
+      await pause(400);
     };
 
     /** The draft can match from the paste on, so one check follows; the focus stays in the email. */
@@ -671,7 +669,6 @@ describe.each([
     it("pauses during the creation, and checks again after a failed one", async () => {
       const { user } = await openWithMatch();
       await fillNumbers(user);
-      await pause(400);
       await findUse();
       const made = checks().length;
       const failure = deferred<never>();
