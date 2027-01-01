@@ -27,22 +27,23 @@ pub const REF_USAGES: &[RefUsage] = &[
     client("client_status_id", RefList::ClientStatus),
     client("source_id", RefList::ProspectSource),
     client("expected_area_id", RefList::PracticeArea),
-    RefUsage {
-        table: "matter",
-        column: "status_id",
-        list: RefList::MatterStatus,
-    },
-    RefUsage {
-        table: "matter",
-        column: "practice_area_id",
-        list: RefList::PracticeArea,
-    },
+    matter("status_id", RefList::MatterStatus),
+    matter("practice_area_id", RefList::PracticeArea),
 ];
 
 /// A column of the `client` table.
 const fn client(column: &'static str, list: RefList) -> RefUsage {
     RefUsage {
         table: "client",
+        column,
+        list,
+    }
+}
+
+/// A column of the `matter` table.
+const fn matter(column: &'static str, list: RefList) -> RefUsage {
+    RefUsage {
+        table: "matter",
         column,
         list,
     }

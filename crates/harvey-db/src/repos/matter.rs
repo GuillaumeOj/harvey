@@ -234,13 +234,7 @@ fn list_columns() -> String {
 
 /// The `WHERE` clause of `query`. Words are searched with `instr`, so no character of theirs is special.
 fn push_filter(sql: &mut QueryBuilder<Sqlite>, query: &MatterQuery) {
-    // Nearly every matter is live: `+` keeps SQLite off `ix_matter_archived_at`, so that the default page follows
-    // `ux_matter_reference` instead of reading and sorting them all.
-    let alias = match query.archived {
-        Archived::Exclude => "+m",
-        Archived::Include | Archived::Only => "m",
-    };
-    push_archived(sql, alias, query.archived);
+    push_archived(sql, "m", query.archived);
     push_in(sql, "m.client_id", query.client_id);
     push_in(sql, "m.status_id", query.status_ids.iter().copied());
     push_in(sql, "st.semantic", query.semantics.iter().cloned());
@@ -493,7 +487,6 @@ mod tests {
         );
         let sql = live_of_client_query("EXPLAIN QUERY PLAN ", Id::new(), "open");
         let plan = plan_of(&mut conn, sql).await;
-        // Not just any index: `ix_matter_archived_at` would read every live matter.
         assert!(
             plan.iter().any(|line| line.contains("ix_matter_client_id")),
             "{plan:?}"

@@ -49,10 +49,12 @@ pub(super) async fn merged(
         }
         ensure_length("reference", Some(&next.reference), MAX_TEXT, TOO_LONG)?;
     }
-    let bad_date = invalid("opened_date", "matter.opened_date_invalid");
-    let mut opened = Some(next.opened_date);
-    set_parsed(&mut opened, patch.opened_date.as_deref(), bad_date)?;
-    next.opened_date = opened.ok_or(bad_date)?;
+    if let Some(date) = &patch.opened_date {
+        next.opened_date = date
+            .trim()
+            .parse()
+            .map_err(|_| invalid("opened_date", "matter.opened_date_invalid"))?;
+    }
 
     if let Some(status) = patch.status_id {
         next.status_id = status;
