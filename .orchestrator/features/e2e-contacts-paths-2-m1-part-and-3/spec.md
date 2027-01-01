@@ -2,7 +2,7 @@
 
 Spec refs: §11 E2E paths 2 and 3, §14 M1, §12.3 (`e2e` job). ADR-005, `docs/testing-e2e.md`.
 Companion: [`api-contract.md`](api-contract.md), the page objects and test ids that both specs use.
-The integration branch starts at `cf203eaa`, the merge of #59, so #28, #58 and #59 are in. It is stacked on #68.
+#28, #58 and #59 are on `main` (`cf203eaa`); this branch is stacked on #68, which contains them.
 
 ## Goal
 
@@ -15,24 +15,27 @@ through its statuses to a conversion that is final: by a kanban drop, once only,
 page objects for persons, companies, modals and fields, the French labels read from `fr.json`, the selectors, the IPC
 helper, and the CI retry with the artefacts of both attempts.
 
-**Decision 1: this feature is built on the branch of #68** (your choice), at `b9b7a52d` or later. That commit already
-contains `main`, and a trial merge with this branch has no conflict.
+**Decision 1: this branch is rebased onto the branch of #68** (your choice), at `b9b7a52d` or later. That commit
+already contains `main`. A rebase beats a merge commit here: this branch holds only its two documents, which #68 does
+not touch, so there is nothing to conflict, and its history stays « #68, then ours ». Taking #68 out again later is then
+a plain `rebase --onto`.
 
-- **You do the merge.** My merge tool takes only the branches of this feature, and I may not merge with git myself.
+- **You do the rebase.** My own rebase tool only goes onto `main`, and history here is not mine to rewrite with git.
   Run this in your terminal **before you approve**:
 
   ```sh
-  git -C ~/dev/harvey.worktrees/e2e-contacts-paths-2-m1-part-and-3/integration merge --no-edit \
-    orch/e2e-backup-restore-path-8-and-onboarding/integration
+  git -C ~/dev/harvey.worktrees/e2e-contacts-paths-2-m1-part-and-3/integration \
+    rebase orch/e2e-backup-restore-path-8-and-onboarding/integration
   ```
 
-  I check that it is there before I create a task.
-- **Later fixes in #68**: when one matters here, I ask you for the same command again.
+  I check that it is done before I create a task, and note here the commit of #68 we stand on.
+- **Later fixes in #68**: a rebase rewrites this branch, and the members' branches start from it. So I only ask for
+  another one between two tasks, when every branch is merged, and only if a fix matters here.
 - **Few shared files**: new code goes in new files. Of the files of #68, only `contacts.ts`, `clients.ts`, `ipc.ts` and
   `docs/testing-e2e.md` change, and only by additions, `clients.ts` aside (it returns the new id).
 - **The pull request of #68 goes first.** Opened before, ours would show the commits of #68 too. The work, the
-  reviews and the runs on your Mac do not wait for it; only the last step does. Once #68 is on `main`, I rebase, the
-  specs run again, and I ask for the pull request.
+  reviews and the runs on your Mac do not wait for it; only the last step does. Once #68 is on `main`, I rebase onto
+  `main`, the specs run again, and I ask for the pull request.
 
 ## Decisions
 
@@ -124,9 +127,10 @@ Matters, parties and the long note of path 2 (#76, #78), onboarding and backup (
 
 ## Risks
 
-- **#68 changes under us.** A renamed helper breaks the typecheck here, which shows at the next merge. If the branch of
-  #68 is *rebased* before it reaches `main`, its commits exist twice and my rebase may conflict; I then keep the version
-  of `main` for its files. Merging its pull request without rebasing the branch avoids this.
+- **#68 changes under us.** A renamed helper breaks the typecheck here, which shows at the next rebase. If #68 reaches
+  `main` with other commits than those we stand on (squashed, or rebased first), my rebase may stop on them. The way out
+  is one command from you, `git rebase --rebase-merges --onto origin/main <commit of #68 we stand on>`: it keeps only
+  our commits.
 - **#68 stays open for long**: this feature is finished but cannot be merged.
 - **A real bug may show up**: this is the first end-to-end run of these screens. A small one is fixed here; otherwise I
   ask you.
