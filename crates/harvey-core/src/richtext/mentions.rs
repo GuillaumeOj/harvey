@@ -1,8 +1,8 @@
 //! Mentions (#51, FR-42, FR-08): extracting the entities a document points at, resolving them to their current
 //! label, and redacting them when the entity is hard-deleted.
 //!
-//! Each entity type has one [`MentionSource`], registered in a [`MentionRegistry`] (persons since #54; companies with
-//! #55 and matters with #70). The registry groups a call's targets per entity and reads each source once. Nothing here
+//! Each entity type has one [`MentionSource`], registered in a [`MentionRegistry`] (persons since #54, companies since
+//! #55, matters since #70). The registry groups a call's targets per entity and reads each source once. Nothing here
 //! logs, and no `Debug` prints a label or an id (NFR-02).
 
 use std::collections::{HashMap, HashSet};

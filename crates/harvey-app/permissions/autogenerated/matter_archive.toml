@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-matter-archive"
+description = "Enables the matter_archive command without any pre-configured scope."
+commands.allow = ["matter_archive"]
+
+[[permission]]
+identifier = "deny-matter-archive"
+description = "Denies the matter_archive command without any pre-configured scope."
+commands.deny = ["matter_archive"]

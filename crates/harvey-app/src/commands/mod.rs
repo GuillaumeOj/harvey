@@ -16,6 +16,7 @@ mod links;
 mod login_item;
 #[cfg(test)]
 mod maintenance_tests;
+mod matter;
 mod mention;
 mod names;
 mod numbering;
@@ -131,6 +132,13 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 client::client_restore,
                 client::client_delete,
                 client::prospect_convert,
+                matter::matter_list,
+                matter::matter_get,
+                matter::matter_create,
+                matter::matter_update,
+                matter::matter_archive,
+                matter::matter_restore,
+                matter::matter_reference_preview,
                 contact::contact_find_duplicates,
                 numbering::numbering_get,
                 numbering::numbering_update,
@@ -434,6 +442,33 @@ mod tests {
             "export type ContactKind = ",
             "export type BillingAddress = ",
             "export type RefTag = ",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_matter_commands_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "matterList: ",
+            "matterGet: ",
+            "matterCreate: ",
+            "matterUpdate: ",
+            "matterArchive: ",
+            "matterRestore: ",
+            "matterReferencePreview: (clientId: string | null, practiceAreaId: string | null",
+            "clientArchive: (id: string, archiveOpenMatters: boolean",
+            "export type Matter = ",
+            "export type MatterCreate = ",
+            "export type MatterPatch = ",
+            "export type MatterListFilter = ",
+            "export type MatterPage = ",
+            "export type MatterRow = ",
+            "export type MatterSort = ",
+            "export type MatterClient = ",
+            "export type MatterListClient = ",
+            "export type AreaTag = ",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }
