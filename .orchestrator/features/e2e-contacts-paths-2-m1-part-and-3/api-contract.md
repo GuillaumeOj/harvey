@@ -111,8 +111,9 @@ Commands used (they exist, no change in `crates/`):
 | `prospect_convert` | `id`, `prospectStatusId: null`, `expectedUpdatedAt: null` | first conversion « elsewhere »; refusal on the converted one |
 
 Refusal: `{ "kind": "conflict", "key": "client.already_converted" }`. The server checks it before the version, so a stale
-`expectedUpdatedAt` does not change the answer. Before the last submit, the spec waits until the dialog shows the saved
-SIREN: the form then has the stored version.
+`expectedUpdatedAt` does not change the answer. Before the last submit, the spec waits until the page behind the dialog
+shows the client, then until the dialog shows the saved SIREN: the form then has the stored version. The window learns of
+the writes by a poll, which can fall between the two, so the SIREN alone is not enough.
 
 ## Driver facts (plugin 1.5.1, read in its sources)
 

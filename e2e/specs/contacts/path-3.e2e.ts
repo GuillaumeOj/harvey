@@ -39,12 +39,12 @@ const VAT_NUMBER = "FR14987654324";
 const REASON = "Budget insuffisant";
 const ALREADY_CONVERTED = { kind: "conflict", key: "client.already_converted" };
 
-interface Record {
+interface StoredClient {
   readonly updated_at: string;
   readonly prospect_status: { readonly label: string } | null;
 }
 
-const recordOf = (id: string) => invoke<Record>("client_get", { id });
+const recordOf = (id: string) => invoke<StoredClient>("client_get", { id });
 const convert = { prospectStatusId: null, expectedUpdatedAt: null };
 /** As the app writes a date: « 31/12/2026 », in the time zone of the Mac, which is that of the app. */
 const today = () => new Intl.DateTimeFormat("fr-FR", { dateStyle: "short" }).format(new Date());
@@ -136,6 +136,9 @@ describe("path 3: a prospect, from its first contact to a client", function () {
       expectedUpdatedAt: (await recordOf(id)).updated_at,
     });
     await invoke("prospect_convert", { id, ...convert });
+    // The window learns of the two writes by a poll, which can fall between them: the SIREN alone does not say that the
+    // conversion has arrived. The page behind the dialog does.
+    await recordStatusShown("client", "Actif");
     // The dialog follows the stored record: what it sends next is its latest version.
     await browser.waitUntil(async () => (await fieldValue(label("firm.field.siren"))).replace(/\s/gu, "") === SIREN, {
       timeoutMsg: "the billing dialog does not show the SIREN saved meanwhile",
