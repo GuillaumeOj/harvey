@@ -1,6 +1,6 @@
 // The client or prospect record: « Fiche client » on a contact's page, and the page of the record itself.
 
-import { $ } from "@wdio/globals";
+import { $, browser } from "@wdio/globals";
 import { byRole, byRoleLabelledBy, byText, byTextStartingWith, within } from "../../support/selectors.ts";
 import type { Person } from "./contacts.ts";
 import { chooseOption } from "./fields.ts";
@@ -8,7 +8,7 @@ import { label } from "./labels.ts";
 import { modalButton, modalClosed, modalShown, submitModal } from "./quick-create.ts";
 import { recordPageShown } from "./record-page.ts";
 import { goTo } from "./sidebar.ts";
-import { fill, press, shown } from "./ui.ts";
+import { fieldValue, fill, press, shown } from "./ui.ts";
 
 export type Stage = "client" | "prospect";
 
@@ -71,4 +71,11 @@ export async function convertedOn(): Promise<string> {
 export async function openConversion(): Promise<void> {
   await press(byRole("button", label("clients.action.convert")));
   await modalShown(label("clients.billing.title"));
+}
+
+/** Waits until the billing dialog shows `siren`, given without spaces: it follows what is saved elsewhere. */
+export async function billingSirenShown(siren: string): Promise<void> {
+  await browser.waitUntil(async () => (await fieldValue(label("firm.field.siren"))).replace(/\s/gu, "") === siren, {
+    timeoutMsg: `the billing dialog does not show the SIREN ${siren}`,
+  });
 }

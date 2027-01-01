@@ -3,11 +3,12 @@
 //
 // Run: bun run --cwd e2e build:app && bun run --cwd e2e test -- --spec specs/contacts/path-3.e2e.ts
 
-import { browser, expect } from "@wdio/globals";
+import { expect } from "@wdio/globals";
 import { namesInLog } from "../../helpers/app-log.ts";
 import { createClient } from "../../helpers/clients.ts";
 import { invoke, refusalOf } from "../../helpers/ipc.ts";
 import {
+  billingSirenShown,
   changeRecordStatus,
   convertedOn,
   createProspectWithNewPerson,
@@ -27,7 +28,8 @@ import { skipOnboarding } from "../../support/onboarding.ts";
 // Words that no log would have by chance: the last test looks for each.
 const FOLLOWED: Person = { lastName: "Quenouille", firstName: "Perpétue" };
 const LOST: Person = { lastName: "Falourd", firstName: "Barnabé" };
-const TWICE = "Cordonnerie Zinzolin";
+const TWICE_WORD = "Zinzolin";
+const TWICE = `Cordonnerie ${TWICE_WORD}`;
 
 const CARD = `${FOLLOWED.firstName} ${FOLLOWED.lastName}`;
 const ROW = `${FOLLOWED.lastName} ${FOLLOWED.firstName}`;
@@ -139,10 +141,7 @@ describe("path 3: a prospect, from its first contact to a client", function () {
     // The window learns of the two writes by a poll, which can fall between them: the SIREN alone does not say that the
     // conversion has arrived. The page behind the dialog does.
     await recordStatusShown("client", "Actif");
-    // The dialog follows the stored record: what it sends next is its latest version.
-    await browser.waitUntil(async () => (await fieldValue(label("firm.field.siren"))).replace(/\s/gu, "") === SIREN, {
-      timeoutMsg: "the billing dialog does not show the SIREN saved meanwhile",
-    });
+    await billingSirenShown(SIREN);
 
     await submitModal(label("clients.billing.submit_convert"));
     await toastShown("error", label("conflict.client.already_converted"));
@@ -155,7 +154,7 @@ describe("path 3: a prospect, from its first contact to a client", function () {
   });
 
   it("has logged none of the names", async () => {
-    const names = [FOLLOWED.lastName, FOLLOWED.firstName, LOST.lastName, LOST.firstName, "Zinzolin"];
+    const names = [FOLLOWED.lastName, FOLLOWED.firstName, LOST.lastName, LOST.firstName, TWICE_WORD];
     expect(await namesInLog(names)).toEqual([]);
   });
 });

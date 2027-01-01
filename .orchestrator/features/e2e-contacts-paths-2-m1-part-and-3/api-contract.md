@@ -64,6 +64,7 @@ recordStatusShown(stage: "client" | "prospect", status: string): Promise<void>; 
 changeRecordStatus(status: string): Promise<void>;          // and waits until it is saved; not for « Perdu », which opens a dialog
 convertedOn(): Promise<string>;                             // the text of « Converti le », as 30/12/2026
 openConversion(): Promise<void>;                            // « Convertir en client », which opens the billing dialog
+billingSirenShown(siren: string): Promise<void>;           // in that dialog, the SIREN without spaces
 
 // kanban.ts
 showBoard(): Promise<void>;
