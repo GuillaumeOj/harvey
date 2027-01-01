@@ -723,8 +723,9 @@ The `numbering` step (#72) offers the three presets. The main window has no `num
 
 A page that listens to the window's close event holds the close: Tauri calls `prevent_close` for it, and the page then
 calls `destroy()` itself, which `capabilities/settings.json` allows (`core:window:allow-destroy`; `main` has no such
-permission). The Rust handlers of `settings_window.rs` still run: the frame is saved at the request, even one that the
-user then cancels, and a pending restore is cancelled only when the window is destroyed.
+permission). Tauri does not tie that permission to the caller's window: the command takes a label, so the settings page
+could destroy `main` too. The Rust handlers of `settings_window.rs` still run: the frame is saved at the request, even
+one that the user then cancels, and a pending restore is cancelled only when the window is destroyed.
 
 ### Onboarding and dashboard backup facts
 

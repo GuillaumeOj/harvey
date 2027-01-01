@@ -40,7 +40,7 @@ pub const ALLOWED_CORE_PERMISSIONS: &[&str] = &[
     // Double-click on a drag region zooms the window, as a macOS title bar does (Tauri's drag script calls it).
     "core:window:allow-internal-toggle-maximize",
     // The settings window's close guard (#72): a page that listens to the close event holds the close, and closes the
-    // window itself. Granted to `settings` only.
+    // window itself. Granted to `settings` only, but not tied to it: the command takes a window label.
     "core:window:allow-destroy",
 ];
 

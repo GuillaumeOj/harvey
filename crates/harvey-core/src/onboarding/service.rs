@@ -71,7 +71,8 @@ impl OnboardingService {
     ///
     /// # Errors
     ///
-    /// `NotFound { entity: "firm_profile" }` (a corrupt database); a database error.
+    /// `NotFound`: `firm_profile`, or `numbering_scheme` without an active matter scheme (a corrupt database); a
+    /// database error.
     pub async fn state(
         &self,
         ctx: &Ctx,
@@ -107,8 +108,8 @@ impl OnboardingService {
     /// `PermissionDenied { resource: "settings" }` for an actor other than the app;
     /// `Validation { field: "step", key: "onboarding.step_unavailable" }`;
     /// `Validation { field: "payload", key: "onboarding.payload_mismatch" }`; the firm profile's own `Validation` and
-    /// `Conflict { key: "conflict.stale" }`, unchanged; `NotFound { entity: "numbering_scheme" }` for the numbering
-    /// step without an active matter scheme; a database error.
+    /// `Conflict { key: "conflict.stale" }`, unchanged; `NotFound { entity: "numbering_scheme" }` without an active
+    /// matter scheme (on another step, possibly from the state read once the write has committed); a database error.
     pub async fn complete_step(
         &self,
         ctx: &Ctx,
