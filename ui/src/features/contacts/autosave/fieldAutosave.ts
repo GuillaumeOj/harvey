@@ -550,6 +550,11 @@ export function register<R, F extends string>(key: string, controller: FieldAuto
 /** Once the saves of the fields of `key` have ended, those asked for meanwhile included. */
 export const fieldsIdle = async (key: string): Promise<void> => controllers.get(key)?.idle();
 
+/** Another write has just stored `fields`: what was typed or refused in them before it goes. */
+export function revertFields(key: string, fields: readonly string[]): void {
+  for (const field of fields) controllers.get(key)?.revert(field);
+}
+
 onForget((key) => {
   controllers.get(key)?.discard();
 });

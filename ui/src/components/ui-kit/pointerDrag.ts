@@ -17,7 +17,7 @@ interface PointerDragHandlers {
 /**
  * Follows the pointer from a `pointerdown` until its release (#44 §5.6), for the rows of a list and the cards of a
  * board. Nothing is called before the threshold is passed: a release until then is a click. Returns what stops it
- * without a word; stopping twice does nothing.
+ * without a word; stopping twice does nothing. A new press ends an earlier one: the caller has nothing to stop first.
  */
 export function startPointerDrag(
   down: { clientX: number; clientY: number },
