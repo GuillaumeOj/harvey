@@ -64,15 +64,18 @@ pub(super) async fn next_value(
     })
 }
 
-/// The code of the practice area `id`, which may have none.
+/// The code of the practice area `id`: `None` without an area, or with one that has no code.
 ///
 /// # Errors
 ///
 /// `NotFound { entity: "ref_value" }` for an unknown id; `ref.wrong_list` for a value of another list.
 pub(super) async fn area_code(
     conn: &mut SqliteConnection,
-    id: Id,
+    id: Option<Id>,
 ) -> Result<Option<String>, CoreError> {
+    let Some(id) = id else {
+        return Ok(None);
+    };
     let row = ref_value::get(conn, id).await?.ok_or(CoreError::NotFound {
         entity: crate::reference::ENTITY,
     })?;

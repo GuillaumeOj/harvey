@@ -725,8 +725,8 @@ async fn a_counter_ends_at_the_highest_of_the_file_the_live_and_the_restored_val
 
 // ---- Numbering (#69) ----
 
-/// The next matter reference of the database at `dir`, through the real `allocate`.
-async fn allocate_matter(env: &Env) -> String {
+/// A context on the live database, as a client of the app. The caller closes its database.
+async fn client_ctx(env: &Env) -> Ctx {
     let db = Db::open(DbConfig::new(
         env.fx.dir.clone(),
         OpenRole::Client {
@@ -735,7 +735,12 @@ async fn allocate_matter(env: &Env) -> String {
     ))
     .await
     .unwrap();
-    let ctx = Ctx::new(Arc::new(db), Arc::new(env.clock.clone()), APP);
+    Ctx::new(Arc::new(db), Arc::new(env.clock.clone()), APP)
+}
+
+/// The next matter reference of the live database, through the real `allocate`.
+async fn allocate_matter(env: &Env) -> String {
+    let ctx = client_ctx(env).await;
     let reference = ctx
         .write(|tx| {
             Box::pin(async move {
@@ -757,15 +762,7 @@ async fn allocate_matter(env: &Env) -> String {
 }
 
 async fn change_scheme(env: &Env, pattern: &str, reset: NumberingReset) {
-    let db = Db::open(DbConfig::new(
-        env.fx.dir.clone(),
-        OpenRole::Client {
-            expected_version: LATEST,
-        },
-    ))
-    .await
-    .unwrap();
-    let ctx = Ctx::new(Arc::new(db), Arc::new(env.clock.clone()), APP);
+    let ctx = client_ctx(env).await;
     NumberingService::new(ctx.clone())
         .update(&NumberingUpdate {
             target: NumberingTarget::Matter,
@@ -860,16 +857,13 @@ async fn the_numbering_hook_stands_a_second_run() {
             .raise_counters(&mut prepared, &marks)
             .await
             .unwrap();
-        let mut now = content(&prepared_env.live()).await;
+        let mut rest = content(&prepared_env.live()).await;
         let now = (
-            now.remove("numbering_scheme").unwrap(),
-            now.remove("numbering_counter").unwrap(),
+            rest.remove("numbering_scheme").unwrap(),
+            rest.remove("numbering_counter").unwrap(),
         );
         assert_eq!((now.0.0, now.1.0), (2, 1));
         // The hook writes the two numbering tables only.
-        let mut rest = content(&prepared_env.live()).await;
-        rest.remove("numbering_scheme");
-        rest.remove("numbering_counter");
         assert_eq!(rest, untouched);
         if let Some(first) = &first {
             assert_eq!(&now, first);

@@ -118,10 +118,7 @@ async fn allocate_in(
         tracing::error!(id = %scheme.row.id, "stored numbering pattern refused");
         CoreError::Internal
     })?;
-    let code = match ctx.practice_area_id {
-        Some(id) => area_code(conn, id).await?,
-        None => None,
-    };
+    let code = area_code(conn, ctx.practice_area_id).await?;
     if scheme.scope == NumberingScope::PracticeArea && ctx.practice_area_id.is_none() {
         return Err(NumberingError::AreaCodeMissing.into());
     }

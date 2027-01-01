@@ -9,7 +9,7 @@ use std::sync::Arc;
 use NumberingReset::{Monthly, Never, Yearly};
 use NumberingScope::{Global, PracticeArea};
 use NumberingTarget::{Invoice, Matter};
-use common::{ctx_with, ref_value};
+use common::{migrated_with, ref_value};
 use harvey_core::numbering::{
     AllocateCtx, NumberingPreviewInput, NumberingReset, NumberingScope, NumberingService,
     NumberingSetNext, NumberingTarget, NumberingUpdate, PRESETS, ReferenceColumn,
@@ -112,7 +112,7 @@ async fn create_matter(ctx: &Ctx, area: Option<Id>, fail: bool) -> Result<String
 
 impl Env {
     async fn new() -> Self {
-        let (tmp, clock, ctx) = ctx_with(MIGRATIONS.len(), "ref_taken", TAKEN_SQL).await;
+        let (tmp, clock, ctx) = migrated_with("ref_taken", TAKEN_SQL).await;
         clock.set(instant("2026-06-15T10:00:00.000Z"));
         let lists = ReferenceService::new(ctx.clone());
         lists.seed_defaults_if_empty().await.unwrap();

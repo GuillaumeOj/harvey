@@ -1,11 +1,10 @@
 //! [`NumberingService`]: the scheme of each target, its preview and its counter (spec › NumberingService).
 
 use harvey_db::repos::{numbering as repo, ref_value};
-use harvey_db::time::local_date_of;
 use serde_json::{Value, json};
 use sqlx::SqliteConnection;
 
-use super::allocate::{ActiveScheme, active_scheme};
+use super::allocate::{ActiveScheme, active_scheme, creation_date};
 use super::counter::{CounterKey, area_code, next_free, next_value};
 use super::{
     COUNTER_ENTITY, NumberingPreview, NumberingPreviewInput, NumberingScheme, NumberingScope,
@@ -158,10 +157,7 @@ impl NumberingService {
         self.ctx
             .read(|c| {
                 Box::pin(async move {
-                    let code = match area {
-                        Some(id) => area_code(c, id).await?,
-                        None => None,
-                    };
+                    let code = area_code(c, area).await?;
                     let mut render = RenderCtx {
                         local_date: today,
                         seq: 1,
@@ -209,7 +205,7 @@ impl NumberingService {
             .ctx
             .write(|tx| {
                 Box::pin(async move {
-                    let date = local_date_of(tx.now(), &clock.time_zone());
+                    let date = creation_date(tx, clock.as_ref());
                     let plan = plan_set_next(tx.conn(), input, date)
                         .await?
                         .ok_or(NOTHING_TO_DO)?;
@@ -281,7 +277,7 @@ async fn plan_set_next(
             let id = input
                 .practice_area_id
                 .ok_or(invalid("practice_area_id", "numbering.area_required"))?;
-            area_code(conn, id).await?;
+            area_code(conn, Some(id)).await?;
             Some(id)
         }
     };
