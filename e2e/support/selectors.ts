@@ -21,12 +21,55 @@ function xpathLiteral(text: string): string {
   return `concat(${parts.join(`, '"', `)})`;
 }
 
+function roleTest(role: string): string {
+  const tags = (IMPLICIT_TAGS[role] ?? []).map((tag) => `self::${tag}`);
+  return [`@role=${xpathLiteral(role)}`, ...tags].join(" or ");
+}
+
 /** Accessible role + name, e.g. `byRole("button", "Commencer")`. Name = aria-label or own text. */
 export function byRole(role: string, name: string): string {
   const literal = xpathLiteral(name);
-  const tags = (IMPLICIT_TAGS[role] ?? []).map((tag) => `self::${tag}`);
-  const roleTest = [`@role=${xpathLiteral(role)}`, ...tags].join(" or ");
-  return `//*[(${roleTest}) and (@aria-label=${literal} or normalize-space(.)=${literal})]`;
+  return `//*[(${roleTest(role)}) and (@aria-label=${literal} or normalize-space(.)=${literal})]`;
+}
+
+/** Like `byRole`, for a name that ends with a value (a date, a key chord). */
+export function byRoleStartingWith(role: string, prefix: string): string {
+  const literal = xpathLiteral(prefix);
+  const name = `starts-with(@aria-label, ${literal}) or (not(@aria-label) and starts-with(normalize-space(.), ${literal}))`;
+  return `//*[(${roleTest(role)}) and (${name})]`;
+}
+
+/** Every element of a role, whatever its name: to pick one by its position in a list. */
+export function byEveryRole(role: string): string {
+  return `//*[${roleTest(role)}]`;
+}
+
+/** An element of a role that shows `text` in one of its parts, e.g. a table row by one of its cells. */
+export function byRoleContaining(role: string, text: string): string {
+  return `//*[(${roleTest(role)}) and .//*[normalize-space(.)=${xpathLiteral(text)}]]`;
+}
+
+/** The control of a `<label>`. A label may go on with a mark, e.g. « (facultatif) ». */
+export function byField(label: string): string {
+  const name = `normalize-space(.)=${xpathLiteral(label)} or starts-with(normalize-space(.), ${xpathLiteral(`${label}(`)})`;
+  return `//*[@id=//label[${name}]/@for]`;
+}
+
+/** `selector` (one of the xpath ones here), looked for inside the elements of `container` only. */
+export function within(container: string, selector: string): string {
+  return `${container}${selector}`;
+}
+
+const innermost = (test: string) => `//*[${test} and not(.//*[${test}])]`;
+
+/** The innermost element that shows exactly `text`. */
+export function byText(text: string): string {
+  return innermost(`normalize-space(.)=${xpathLiteral(text)}`);
+}
+
+/** The innermost element whose text starts with `prefix`. */
+export function byTextStartingWith(prefix: string): string {
+  return innermost(`starts-with(normalize-space(.), ${xpathLiteral(prefix)})`);
 }
 
 /** Element by its accessible name or label, e.g. `byLabel("e2e-probe")` (WebdriverIO `aria/` strategy). */

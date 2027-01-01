@@ -2,8 +2,9 @@
 // Contract: .orchestrator/features/spike-macos-e2e-with-embedded-webdriver/api-contract.md
 
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { createWriteStream, existsSync, type WriteStream } from "node:fs";
-import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -21,16 +22,23 @@ const READY_TIMEOUT_MS = 60_000;
 const READY_POLL_MS = 250;
 const KILL_GRACE_MS = 5_000;
 const STDERR_TAIL_BYTES = 4_000;
+// Names the `wdio run` of a worker: set by the launcher, inherited by the workers and their retries.
+const RUN_ID_ENV = "HARVEY_E2E_RUN_ID";
+const RUN_ID_FILE = ".run-id";
 
 export interface RunningApp {
   readonly port: number;
   readonly specName: string;
   readonly artifactsDir: string;
+  /** `HARVEY_DATA_DIR` of the app. */
+  readonly dataDir: string;
+  /** `HARVEY_LOCAL_DIR` of the app. */
+  readonly localDir: string;
+  /** `HARVEY_E2E_PICK_PATH`: what the folder and save panels of the test build answer. */
+  readonly backupDir: string;
 }
 
 interface Running extends RunningApp {
-  dataDir: string;
-  localDir: string;
   child: ChildProcess;
   log: WriteStream;
   stderrTail: string;
@@ -79,6 +87,35 @@ const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 let current: Running | undefined;
 
+/** The app of the running spec file. */
+export function currentApp(): RunningApp {
+  if (!current) throw new Error("no test app is running");
+  return current;
+}
+
+/** Called once by the launcher, so that a retry can tell the first attempt's folder from one left by an earlier run. */
+export function markRun(): void {
+  process.env[RUN_ID_ENV] = randomUUID();
+}
+
+/**
+ * `artifacts/<spec>/`, emptied. A second attempt of the same run gets `artifacts/<spec>-retry/` and leaves the first
+ * one's files.
+ */
+async function prepareArtifacts(specName: string): Promise<string> {
+  const first = join(ARTIFACTS_DIR, specName);
+  const retry = `${first}-retry`;
+  const runId = process.env[RUN_ID_ENV];
+  const marker = await readFile(join(first, RUN_ID_FILE), "utf8").catch(() => undefined);
+  const isRetry = runId !== undefined && marker === runId;
+  const dir = isRetry ? retry : first;
+  if (!isRetry) await rm(retry, { recursive: true, force: true });
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+  if (runId !== undefined) await writeFile(join(dir, RUN_ID_FILE), runId);
+  return dir;
+}
+
 /** Start the test binary for one spec file and wait until its WebDriver endpoint is ready. */
 export async function startApp(specPath: string): Promise<RunningApp> {
   if (current) throw new Error(`app already running for spec "${current.specName}"`);
@@ -87,15 +124,20 @@ export async function startApp(specPath: string): Promise<RunningApp> {
     throw new Error(`Test app not found at ${binary}. Build it with: ${BUILD_HINT} (or set HARVEY_E2E_APP)`);
   }
   const specName = specNameOf(specPath);
-  const artifactsDir = join(ARTIFACTS_DIR, specName);
-  await rm(artifactsDir, { recursive: true, force: true });
-  await mkdir(artifactsDir, { recursive: true });
+  const artifactsDir = await prepareArtifacts(specName);
   const dataDir = await mkdtemp(join(tmpdir(), "harvey-e2e-data-"));
   const localDir = await mkdtemp(join(tmpdir(), "harvey-e2e-local-"));
+  const backupDir = await mkdtemp(join(tmpdir(), "harvey-e2e-backup-"));
   const port = await freePort();
 
   const child = spawn(binary, [], {
-    env: { ...process.env, HARVEY_DATA_DIR: dataDir, HARVEY_LOCAL_DIR: localDir, TAURI_WEBDRIVER_PORT: String(port) },
+    env: {
+      ...process.env,
+      HARVEY_DATA_DIR: dataDir,
+      HARVEY_LOCAL_DIR: localDir,
+      HARVEY_E2E_PICK_PATH: backupDir,
+      TAURI_WEBDRIVER_PORT: String(port),
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const log = createWriteStream(join(artifactsDir, "app.log"));
@@ -105,6 +147,7 @@ export async function startApp(specPath: string): Promise<RunningApp> {
     artifactsDir,
     dataDir,
     localDir,
+    backupDir,
     child,
     log,
     stderrTail: "",
@@ -170,11 +213,11 @@ export async function stopApp(keepData: boolean): Promise<void> {
     clearTimeout(killer);
   }
   await new Promise<void>((done) => app.log.end(done));
-  if (keepData) {
-    const target = join(app.artifactsDir, "data");
-    await cp(app.dataDir, join(target, "data"), { recursive: true }).catch(() => undefined);
-    await cp(app.localDir, join(target, "local"), { recursive: true }).catch(() => undefined);
+  const folders = { data: app.dataDir, local: app.localDir, backup: app.backupDir };
+  for (const [name, folder] of Object.entries(folders)) {
+    if (keepData) {
+      await cp(folder, join(app.artifactsDir, "data", name), { recursive: true }).catch(() => undefined);
+    }
+    await rm(folder, { recursive: true, force: true });
   }
-  await rm(app.dataDir, { recursive: true, force: true });
-  await rm(app.localDir, { recursive: true, force: true });
 }

@@ -10,15 +10,14 @@
 // Run: bun run --cwd e2e build:app && bun run --cwd e2e test -- --spec specs/editor-latency.e2e.ts
 
 import { execFileSync } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { $, browser, expect } from "@wdio/globals";
 import { createPacer } from "../../ui/e2e-pages/latency/pace.ts";
+import { currentApp } from "../support/app.ts";
 import { navigateAndWait } from "../support/document.ts";
 import { byRole } from "../support/selectors.ts";
 
-const ARTIFACTS = join(dirname(fileURLToPath(import.meta.url)), "..", "artifacts", "editor-latency");
 const PAGE = "tauri://localhost/e2e-pages/long-note.html";
 const FIXTURE = "ui/tests/fixtures/long-note-50p.json";
 const BUDGET_MS = 50;
@@ -209,8 +208,7 @@ describe("editor latency (50-page note, focus mode)", () => {
       positions: summaries(positions),
       withSpellcheck: summaries(withSpellcheck),
     };
-    await mkdir(ARTIFACTS, { recursive: true });
-    await writeFile(join(ARTIFACTS, "results.json"), `${JSON.stringify(results, null, 2)}\n`);
+    await writeFile(join(currentApp().artifactsDir, "results.json"), `${JSON.stringify(results, null, 2)}\n`);
     console.log(`[editor-latency] ${JSON.stringify(results)}`);
   });
 
