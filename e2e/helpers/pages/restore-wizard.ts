@@ -30,14 +30,8 @@ async function confirmRestore(): Promise<void> {
   await shown(title);
   await browser.waitUntil(
     async () => {
-      if (await $(action).isExisting()) {
-        try {
-          await $(action).click();
-        } catch (error) {
-          // It may go between the two calls. Any other error is the one to report.
-          if (await $(action).isExisting()) throw error;
-        }
-      }
+      // It may go between the two calls: `waitUntil` tries again after an error, and reports the last one.
+      if (await $(action).isExisting()) await $(action).click();
       return !(await $(title).isExisting());
     },
     { timeoutMsg: "the confirmation of the restore stayed open" },
