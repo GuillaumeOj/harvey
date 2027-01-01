@@ -2,14 +2,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useForm } from "react-hook-form";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { RichTextSlot } from "../form/RichTextSlot";
 import { TextField } from "../form/TextField";
 import { openQuickCreate, QuickCreateHost, registerQuickCreateModal } from "./host";
-import { QuickCreateModal } from "./QuickCreateModal";
+import { QuickCreateModal, useQuickCreateClose } from "./QuickCreateModal";
 
 const schema = z.object({
   name: z.string().min(1, "form.required"),
@@ -23,9 +23,29 @@ interface ModalProps {
   onClose?: () => void;
   submitVerb?: { label: "firm.conflict.retry"; busy: "firm.saving" };
   submitDisabled?: boolean;
+  submitLabel?: "contacts.duplicates.submit";
+  statusLine?: ReactNode;
+  /** Adds a button to the content, which asks for the close with this to run afterwards. */
+  leave?: () => void;
 }
 
-function NewClient({ onSubmit = async () => {}, onClose = () => {}, submitVerb, submitDisabled }: ModalProps) {
+function Leave({ then }: { then: () => void }) {
+  const requestClose = useQuickCreateClose();
+  return (
+    <button type="button" onClick={() => requestClose(then)}>
+      Partir
+    </button>
+  );
+}
+
+function NewClient({
+  onSubmit = async () => {},
+  onClose = () => {},
+  submitVerb,
+  submitDisabled,
+  leave,
+  ...slots
+}: ModalProps) {
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { name: "", email: "", note: "" } });
   return (
     <QuickCreateModal
@@ -34,6 +54,7 @@ function NewClient({ onSubmit = async () => {}, onClose = () => {}, submitVerb, 
       form={form}
       onSubmit={onSubmit}
       onOpenChange={(open) => !open && onClose()}
+      {...slots}
       {...(submitVerb && { submitVerb })}
       {...(submitDisabled !== undefined && { submitDisabled })}
     >
@@ -50,6 +71,7 @@ function NewClient({ onSubmit = async () => {}, onClose = () => {}, submitVerb, 
           />
         )}
       />
+      {leave && <Leave then={leave} />}
     </QuickCreateModal>
   );
 }
@@ -170,6 +192,20 @@ describe("QuickCreateModal", () => {
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Créer" })).toHaveFocus());
     await user.click(within(dialog).getByRole("button", { name: "Créer" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("brings the banner back into view when the body was scrolled", async () => {
+    const onSubmit = vi.fn(async () => {
+      throw { kind: "internal" };
+    });
+    const { user, dialog } = await openPage({ onSubmit });
+    await user.type(nameField(), "Delmas");
+    const body = dialog.querySelector("form > div") as HTMLElement;
+    body.scrollTop = 120;
+    await user.keyboard("{Enter}");
+    expect(body).toContainElement(await within(dialog).findByRole("alert"));
+    expect(body.scrollTop).toBe(0);
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Créer" })).toHaveFocus());
   });
 
   it("a validation error on a field maps to it: no banner", async () => {
@@ -333,5 +369,100 @@ describe("QuickCreateModal: submit verb, disabled submit and focus after", () =>
     await user.keyboard("Martin{Enter}");
     await waitFor(() => expect(target).toHaveFocus());
     target.remove();
+  });
+});
+
+describe("QuickCreateModal: submit label and status line", () => {
+  it("renames the submit button alone: neither the hint nor the busy label", async () => {
+    let finish = () => {};
+    const onSubmit = () => new Promise<void>((resolve) => (finish = resolve));
+    const { user, dialog } = await openPage({ onSubmit, submitLabel: "contacts.duplicates.submit" });
+    expect(within(dialog).getByRole("button", { name: "Créer quand même" })).toBeInTheDocument();
+    expect(within(dialog).getByText("Créer")).toBeInTheDocument();
+    await user.keyboard("Martin{Enter}");
+    expect(await within(dialog).findByRole("button", { name: "Création…" })).toBeInTheDocument();
+    await act(async () => finish());
+  });
+
+  it.each<[string, ModalProps, string]>([
+    ["shown", { statusLine: <p>En cours</p> }, "pb-[1.5rem]"],
+    ["empty", { statusLine: null }, "pb-[1.5rem]"],
+    ["never used", {}, "pb-6"],
+  ])("keeps the room of a status line that is %s", async (_label, props, padding) => {
+    const { dialog } = await openPage(props);
+    expect(dialog.querySelector("form > div")).toHaveClass(padding);
+    expect(within(dialog).queryAllByText("En cours")).toHaveLength(props.statusLine ? 1 : 0);
+  });
+});
+
+describe("useQuickCreateClose", () => {
+  const leaveButton = () => screen.getByRole("button", { name: "Partir" });
+
+  it("closes a clean form at once, then runs the action in place of the focus return", async () => {
+    const leave = vi.fn();
+    const { user } = await openPage({ leave });
+    await user.click(leaveButton());
+    await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Ouvrir" })).not.toHaveFocus();
+  });
+
+  it("asks first when the form is dirty, and runs the action on « Abandonner »", async () => {
+    const leave = vi.fn();
+    const { user } = await openPage({ leave });
+    await user.type(nameField(), "Delmas");
+    await user.click(leaveButton());
+    const confirm = await screen.findByRole("button", { name: "Abandonner" });
+    expect(leave).not.toHaveBeenCalled();
+    await user.click(confirm);
+    await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([
+    [
+      "« Annuler »",
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.click(screen.getByRole("button", { name: "Annuler" }));
+        await user.click(await screen.findByRole("button", { name: "Abandonner" }));
+      },
+    ],
+    [
+      "a creation",
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.click(screen.getByRole("button", { name: "Créer" }));
+      },
+    ],
+  ])("forgets the action when the user keeps typing, then closes with %s", async (_label, closeModal) => {
+    const leave = vi.fn();
+    const { user } = await openPage({ leave });
+    await user.type(nameField(), "Delmas");
+    await user.click(leaveButton());
+    await user.click(await screen.findByRole("button", { name: "Continuer la saisie" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await closeModal(user);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ouvrir" })).toHaveFocus());
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it("does nothing while submitting", async () => {
+    let finish = () => {};
+    const leave = vi.fn();
+    const { user, dialog } = await openPage({
+      leave,
+      onSubmit: () => new Promise<void>((resolve) => (finish = resolve)),
+    });
+    await user.type(nameField(), "Delmas{Enter}");
+    await within(dialog).findByRole("button", { name: "Création…" });
+    await user.click(leaveButton());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await act(async () => finish());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ouvrir" })).toHaveFocus());
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it("is refused outside a modal", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() => render(<Leave then={() => {}} />)).toThrow("QuickCreateModal");
+    vi.restoreAllMocks();
   });
 });

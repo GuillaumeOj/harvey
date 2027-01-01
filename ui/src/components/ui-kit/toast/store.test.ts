@@ -205,4 +205,12 @@ describe("countdown", () => {
     vi.advanceTimersByTime(10_000);
     expect(messages()).toEqual([]);
   });
+
+  it("clear drops every toast, the waiting ones included", () => {
+    for (const message of ["u1", "u2", "u3"]) toastUndo({ message, onUndo: () => undefined });
+    toast.info("en attente");
+    toast.clear();
+    expect(messages()).toEqual([]);
+    void runAction("toast-1"); // gone: nothing to run
+  });
 });

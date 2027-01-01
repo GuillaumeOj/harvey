@@ -31,7 +31,7 @@ function announcement(item: ToastItem): string {
   const chord = chordOf("toasts");
   return item.kind === "undo"
     ? t("toast.undo.announce", { message, chord })
-    : t("toast.action.announce", { message, action: item.action.label, chord });
+    : t("toast.action.announce", { message: message.replace(/\.$/, ""), action: item.action.label, chord });
 }
 
 /** « 5 s » under reduced motion, where the bar does not move: refreshed once a second, read by nobody. */
@@ -63,9 +63,25 @@ function ToastView({
   const { Icon, className: iconClass } = ICONS[item.kind];
   const [message, ...detail] = item.message.split("\n");
   const { action } = item;
-  // Beside an action, a hidden × would keep room that the message needs: it takes the place of the icon instead, so
-  // that nothing moves under the pointer. An error's stays visible, on the right.
-  const closeOnIcon = action !== undefined && item.kind !== "error";
+  // An error's action leads somewhere (« Voir les détails »): under the message, without a countdown.
+  // Beside any other action, a hidden × would keep room that the message needs: it takes the place of the icon instead,
+  // so that nothing moves under the pointer. An error's stays visible, on the right.
+  const beside = action !== undefined && item.kind !== "error";
+  const actionButton = action && (
+    <button
+      type="button"
+      data-toast-action=""
+      aria-label={action.name}
+      onClick={() => {
+        onRemove();
+        void runAction(item.id);
+      }}
+      // Under the message, the negative margin lines the label up with it, over the button's own padding.
+      className={cn(TEXT_BUTTON, beside ? "h-5 shrink-0" : "mt-2 -ml-1 h-auto min-h-5 text-left")}
+    >
+      {action.label}
+    </button>
+  );
   return (
     <li
       data-toast-kind={item.kind}
@@ -79,7 +95,7 @@ function ToastView({
       <span
         className={cn(
           "flex h-5 shrink-0 items-center",
-          closeOnIcon && "group-focus-within:invisible group-hover:invisible",
+          beside && "group-focus-within:invisible group-hover:invisible",
         )}
       >
         <Icon className={cn("size-[1rem]", iconClass)} aria-hidden="true" />
@@ -87,22 +103,10 @@ function ToastView({
       <div className="min-w-0 flex-1">
         <p className="corps text-foreground">{message}</p>
         {detail.length > 0 && <p className="corps text-muted-foreground">{detail.join(" ")}</p>}
+        {!beside && actionButton}
       </div>
-      {action && <Seconds id={item.id} />}
-      {action && (
-        <button
-          type="button"
-          data-toast-action=""
-          aria-label={action.name}
-          onClick={() => {
-            onRemove();
-            void runAction(item.id);
-          }}
-          className={cn(TEXT_BUTTON, "h-5 shrink-0")}
-        >
-          {action.label}
-        </button>
-      )}
+      {beside && <Seconds id={item.id} />}
+      {beside && actionButton}
       <button
         type="button"
         data-toast-close=""
@@ -115,13 +119,13 @@ function ToastView({
           "flex size-5 shrink-0 items-center justify-center rounded-(--rayon-petit) text-muted-foreground hover:text-foreground",
           item.kind !== "error" &&
             "opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100",
-          closeOnIcon && "absolute top-3 left-3.5",
+          beside && "absolute top-3 left-3.5",
           FOCUS_RING,
         )}
       >
         <X className="size-[0.875rem]" aria-hidden="true" />
       </button>
-      {action && (
+      {beside && (
         <span
           aria-hidden="true"
           className="absolute inset-x-0 bottom-0 h-0.5 bg-surface-separateur motion-reduce:hidden"
@@ -147,7 +151,7 @@ function fallbackFocus(): HTMLElement | null {
 
 /**
  * The toasts of the store (kit-ux.md §3): top-right of the content, newest first, polite announcements, countdown on
- * those with an action, `⌥⌘T` to reach them (also inside a modal, whose focus trap is told to leave the viewport alone).
+ * those with an action beside the message, `⌥⌘T` to reach them (also inside a modal, whose focus trap is told to leave the viewport alone).
  */
 export function Toaster() {
   const toasts = useSyncExternalStore(subscribe, getToasts);
@@ -291,9 +295,10 @@ export function Toaster() {
       {displayed.length > 0 && (
         <section
           aria-label={t("toast.region", { chord: chordOf("toasts") })}
+          // 16 px under the toolbar, or under the alert strip, which publishes its height (`BackupBanner`).
           // A live region (off: the announcer speaks) is kept out of a modal's aria-hidden lock.
           aria-live="off"
-          className="pointer-events-auto fixed top-[calc(var(--coque-barre-outils-hauteur)+16px)] right-4 z-[60] w-(--kit-toast-largeur) max-w-[90vw]"
+          className="pointer-events-auto fixed top-[calc(var(--coque-barre-outils-hauteur)+var(--bandeau-alerte-hauteur,0px)+16px)] right-4 z-[60] w-(--kit-toast-largeur) max-w-[90vw]"
           onPointerEnter={() => setHovered(true)}
           onPointerLeave={() => setHovered(false)}
           onFocus={() => setFocused(true)}

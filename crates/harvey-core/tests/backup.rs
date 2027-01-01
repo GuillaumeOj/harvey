@@ -184,6 +184,91 @@ async fn a_refused_access_is_never_taken_for_a_missing_key() {
     }
 }
 
+// ---- replace_missing_key (decision 15 of #66) ----
+
+const KEY_PRESENT: CoreError = CoreError::Conflict {
+    key: "backup.key_present",
+};
+
+#[tokio::test]
+async fn a_missing_or_invalid_active_key_is_replaced_and_every_item_kept() {
+    for invalid in [false, true] {
+        let gone = BackupKey::generate().id();
+        let mut values = active(gone.as_str());
+        values.insert(SAVED_AT.to_owned(), json!(T0));
+        let fx = Fixture::with_settings(values);
+        // Of an older backup.
+        let other = key_in(&fx.keys).id();
+        if invalid {
+            fx.keys.set_invalid(&gone);
+        }
+        let before = fx.keys.list().unwrap();
+        fx.svc.replace_missing_key(APP).await.unwrap();
+
+        let new = fx.svc.ensure_key(APP).await.unwrap().id();
+        assert!(!before.contains(&new) && new != gone);
+        let mut want = [before, vec![new.clone()]].concat();
+        want.sort();
+        assert_eq!(fx.keys.list().unwrap(), want);
+        assert_eq!(fx.keys.load(&other).unwrap().id(), other);
+        assert_eq!(fx.stored(KEY_REF), json!(new.as_str()));
+        // The user has not saved this one: it can be shown.
+        assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(None));
+        fx.svc.recovery_key_text(APP).await.unwrap();
+        // Once is enough.
+        assert_eq!(fx.svc.replace_missing_key(APP).await, Err(KEY_PRESENT));
+    }
+}
+
+#[tokio::test]
+async fn a_key_that_can_be_read_is_not_replaced() {
+    let fx = Fixture::new();
+    let key = fx.svc.ensure_key(APP).await.unwrap().id();
+    fx.svc.confirm_recovery_key_saved(APP).await.unwrap();
+    assert_eq!(fx.svc.replace_missing_key(APP).await, Err(KEY_PRESENT));
+    assert_eq!(fx.keys.list().unwrap(), [key]);
+    assert_eq!(fx.svc.recovery_key_saved_at(APP).await, Ok(Some(T0)));
+
+    // Stored, and only not active yet.
+    let fx = Fixture::new();
+    key_in(&fx.keys);
+    assert_eq!(fx.svc.replace_missing_key(APP).await, Err(KEY_PRESENT));
+    assert_eq!(fx.keys.list().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_refused_or_locked_key_is_never_replaced() {
+    for refusal in REFUSALS {
+        for is_active in [false, true] {
+            let fx = Fixture::new();
+            if is_active {
+                fx.svc.ensure_key(APP).await.unwrap();
+                fx.svc.confirm_recovery_key_saved(APP).await.unwrap();
+            }
+            let stored = fx.keys.list().unwrap();
+            let device = fx.device.values.lock().unwrap().clone();
+            fx.keys.set_failure(Some(refusal));
+            assert_eq!(fx.svc.replace_missing_key(APP).await, Err(NO_KEY));
+            fx.keys.set_failure(None);
+            assert_eq!(fx.keys.list().unwrap(), stored, "{refusal:?}");
+            assert_eq!(*fx.device.values.lock().unwrap(), device);
+        }
+    }
+}
+
+#[tokio::test]
+async fn without_an_active_key_a_new_one_is_made_unless_there_is_exactly_one() {
+    for stored in [0, 2] {
+        let fx = Fixture::new();
+        for _ in 0..stored {
+            key_in(&fx.keys);
+        }
+        fx.svc.replace_missing_key(APP).await.unwrap();
+        assert_eq!(fx.keys.list().unwrap().len(), stored + 1);
+        fx.svc.ensure_key(APP).await.unwrap();
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn two_simultaneous_calls_end_with_one_key() {
     let (_, fx) = SlowStore::fixture();
@@ -617,6 +702,7 @@ async fn only_the_app_may_call_the_service() {
             svc.confirm_recovery_key_saved(actor).await.err(),
             svc.parse_recovery_key(actor, text.expose()).err(),
             svc.import_recovery_key(actor, text.clone()).await.err(),
+            svc.replace_missing_key(actor).await.err(),
             svc.snapshot_encrypted(actor, &db).await.err(),
             svc.open_backup(actor, Cursor::new(Vec::new()), None)
                 .await
@@ -624,7 +710,7 @@ async fn only_the_app_may_call_the_service() {
             svc.clean_temp_files(actor).await.err(),
         ];
         let denied = CoreError::PermissionDenied { resource: "backup" };
-        assert_eq!(errors, [Some(denied); 10]);
+        assert_eq!(errors, [Some(denied); 11]);
     }
     assert!(fx.keys.list().unwrap().is_empty());
     assert!(fx.device.saves.lock().unwrap().is_empty());

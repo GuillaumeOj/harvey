@@ -7,11 +7,15 @@ import axe from "axe-core";
 import { Rocket } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { inertAround } from "@/components/editor/focus/shell-inert";
 import { openQuickCreate, QuickCreateModal, registerQuickCreateModal, TextField, toast } from "@/components/ui-kit";
 import { useAnnounce } from "@/components/ui-kit/announce";
 import { resetToasts } from "@/components/ui-kit/toast/store";
+import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
+import { BACKUP_STATUS_KEY } from "@/lib/backup/status";
 import { events } from "@/lib/ipc";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
+import { makeStatus } from "@/test/backup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { registerQuickCreate } from "../quickCreate";
 import { createAppRouter } from "../routes";
@@ -61,12 +65,14 @@ async function renderApp(path = "/") {
   render(
     <QueryClientProvider client={client}>
       <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
-        <RouterProvider router={router} />
+        <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
+          <RouterProvider router={router} />
+        </BackupCommandsProvider>
       </SettingsCommandsProvider>
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { level: 1 });
-  return { router, user: userEvent.setup() };
+  return { client, router, user: userEvent.setup() };
 }
 
 const heading = () => screen.getByRole("heading", { level: 1 });
@@ -579,5 +585,51 @@ describe("announcements", () => {
     expect(region.closest("[data-app-shell]")).toBeNull();
     await waitFor(() => expect(region).toHaveTextContent("Rattachement retiré."));
     remove();
+  });
+});
+
+describe("the backup alert (#66)", () => {
+  it("sits between the toolbar and the page, outside its scroll, and a navigation keeps it", async () => {
+    mockIPC(
+      (cmd) => {
+        if (cmd === "main__settings_get") return { "ui.sidebar_collapsed": false };
+        if (cmd === "main__backup_status")
+          return makeStatus({ alert: "folder_not_set", folder: null, folder_state: "not_set" });
+      },
+      { shouldMockEvents: true },
+    );
+    const { router } = await renderApp();
+    const strip = await screen.findByRole("region", { name: "Alerte de sauvegarde" });
+    const main = screen.getByRole("main", { name: "Contenu" });
+    expect(main).not.toContainElement(strip);
+    expect(strip.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(toolbar().compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(() => router.navigate({ to: "/clients" }));
+    expect(screen.getByRole("region", { name: "Alerte de sauvegarde" })).toBe(strip);
+  });
+
+  it("is inert under the editor's focus mode, even when the alert comes after it started", async () => {
+    let alert: "integrity_failed" | null = null;
+    mockIPC(
+      (cmd) => {
+        if (cmd === "main__settings_get") return { "ui.sidebar_collapsed": false };
+        if (cmd === "main__backup_status") return makeStatus({ alert });
+      },
+      { shouldMockEvents: true },
+    );
+    const { client } = await renderApp("/clients");
+    await waitFor(() => expect(client.getQueryData(BACKUP_STATUS_KEY)).toBeDefined());
+    const undo = inertAround(heading());
+    alert = "integrity_failed";
+    await act(() => client.invalidateQueries({ queryKey: BACKUP_STATUS_KEY }));
+    // Hidden from the accessibility tree: found by its label.
+    const strip = await waitFor(() => {
+      const found = document.querySelector('section[aria-label="Alerte de sauvegarde"]');
+      if (!found) throw new Error("no strip");
+      return found;
+    });
+    expect(strip.closest("[inert]")).not.toBeNull();
+    undo();
+    expect(strip.closest("[inert]")).toBeNull();
   });
 });

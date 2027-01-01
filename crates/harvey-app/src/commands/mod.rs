@@ -8,6 +8,7 @@ mod backup;
 mod backup_folder;
 mod client;
 mod company;
+mod contact;
 mod dashboard;
 mod export;
 mod firm_profile;
@@ -62,6 +63,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 settings_window::settings_window_open,
                 settings_window::settings_about,
                 settings_window::maintenance_status,
+                settings_window::main__maintenance_status,
                 reference::ref_list,
                 reference::main__ref_list,
                 reference::ref_create,
@@ -74,6 +76,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 firm_profile::firm_profile_update,
                 dashboard::dashboard_get,
                 window::window_focus_fullscreen,
+                window::window_print,
+                window::main__window_print,
                 onboarding::onboarding_state,
                 onboarding::onboarding_complete_step,
                 onboarding::onboarding_dismiss_reminder,
@@ -91,6 +95,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 person::person_delete,
                 backup::backup_recovery_key_export,
                 backup::backup_recovery_key_confirm_saved,
+                backup::main__backup_recovery_key_export,
+                backup::main__backup_recovery_key_confirm_saved,
+                backup::backup_key_replace,
                 restore::backup_restore_pick_file,
                 restore::backup_restore_prepare,
                 restore::backup_restore_commit,
@@ -109,6 +116,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 backup_folder::backup_now,
                 backup_folder::backup_list,
                 backup_folder::backup_pick_folder,
+                backup_folder::main__backup_status,
+                backup_folder::main__backup_now,
+                backup_folder::main__backup_pick_folder,
                 affiliation::affiliation_create,
                 affiliation::affiliation_update,
                 affiliation::affiliation_delete,
@@ -119,7 +129,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 client::client_archive,
                 client::client_restore,
                 client::client_delete,
-                client::prospect_convert
+                client::prospect_convert,
+                contact::contact_find_duplicates
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -131,7 +142,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 crate::quit::QuitRequested,
                 crate::focus_fullscreen::FocusFullscreenChanged,
                 crate::navigator::NavigationRequested,
-                crate::events::BackupFinished
+                crate::events::BackupFinished,
+                crate::events::BackupChanged,
+                crate::events::BackupRestored
             ]),
     )
 }
@@ -398,6 +411,20 @@ mod tests {
     }
 
     #[test]
+    fn bindings_carry_the_duplicate_command_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "contactFindDuplicates: (draft: DuplicateDraft",
+            "export type DuplicateDraft = ",
+            "export type DuplicateCriterion = ",
+            "\"siren\"",
+            "export type DuplicateCandidate = ",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
     fn bindings_carry_the_firm_profile_commands_and_types() {
         let ts = render_bindings(&specta_builder());
         for needle in [
@@ -422,6 +449,8 @@ mod tests {
             "dashboardGet: ",
             "export type Dashboard = ",
             "export type DashboardCards = ",
+            "export type BackupSection = ",
+            "export type DashboardBackupAlert = ",
             "export type DashboardSection = ",
             "export type Welcome = ",
             "export type ProspectsByStatus = ",
@@ -525,7 +554,26 @@ mod tests {
             "backupStatus: ",
             "backupNow: ",
             "backupList: ",
-            "backupPickFolder: ",
+            "backupPickFolder: (location: BackupFolderLocation",
+            "backupKeyReplace: ",
+            "mainBackupStatus: ",
+            "mainBackupNow: ",
+            "mainBackupPickFolder: (location: BackupFolderLocation",
+            "mainBackupRecoveryKeyExport: (mode: RecoveryKeyExportMode",
+            "mainBackupRecoveryKeyConfirmSaved: ",
+            "mainMaintenanceStatus: ",
+            "windowPrint: ",
+            "mainWindowPrint: ",
+            "export type BackupAlert = ",
+            "export type BackupFolderLocation = ",
+            "\"icloud\"",
+            "icloud_available: boolean",
+            "covered_at: string | null",
+            "restart_required: boolean",
+            "export type BackupChanged = null",
+            "backupChanged: makeEvent<BackupChanged, BackupChanged>(\"backup-changed\")",
+            "export type BackupRestored = null",
+            "backupRestored: makeEvent<BackupRestored, BackupRestored>(\"backup-restored\")",
             "export type BackupStatus = ",
             "export type BackupOutcome = ",
             "export type BackupFailure = ",

@@ -23,6 +23,10 @@ const ALREADY_SAVED: CoreError = CoreError::Conflict {
     key: "backup.recovery_key_already_saved",
 };
 
+const KEY_PRESENT: CoreError = CoreError::Conflict {
+    key: "backup.key_present",
+};
+
 /// What [`BackupService::import_recovery_key`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyImport {
@@ -208,6 +212,22 @@ impl BackupService {
             }
             Ok(KeyImport { id, active })
         })
+        .await
+    }
+
+    /// Makes a new active key, not marked as saved, when there is none to use: the key store answers that the active one is
+    /// missing or holds no key, or none is active and the store does not have exactly one that can be read. No stored item
+    /// is changed or deleted: the older backups still open with theirs, or with their recovery key.
+    ///
+    /// # Errors
+    ///
+    /// `Conflict { key: "backup.key_present" }`: this Mac's key can be read; `PermissionDenied { resource: "backup_key" }`:
+    /// the key store refused access, is locked or failed, so the key may well be there; `Storage`. Nothing changed.
+    pub async fn replace_missing_key(&self, actor: Actor) -> Result<(), CoreError> {
+        self.exclusive(
+            actor,
+            |inner| async move { inner.replace_missing_key().await },
+        )
         .await
     }
 
@@ -416,6 +436,26 @@ impl Inner {
             tracing::warn!(%error, "backup key of the pre-migration copy not made active");
         }
         Ok(key)
+    }
+
+    async fn replace_missing_key(&self) -> Result<(), CoreError> {
+        let active = self.active_id().await?;
+        let new = self
+            .with_keys(move |keys| {
+                // Without any, `own_key` would make one.
+                if active.is_some() || !keys.list()?.is_empty() {
+                    match own_key(keys, active.as_ref()) {
+                        Ok(_) => return Ok(None),
+                        Err(KeyStoreError::Missing | KeyStoreError::Invalid) => {}
+                        Err(e) => return Err(e),
+                    }
+                }
+                new_key(keys).map(Some)
+            })
+            .await?
+            .ok_or(KEY_PRESENT)?;
+        tracing::info!("missing backup key replaced");
+        self.activate(&new.id()).await
     }
 
     async fn active_id(&self) -> Result<Option<KeyId>, CoreError> {

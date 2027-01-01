@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useNavigate } from "@tanstack/react-router";
-import { useController, useForm, useFormContext } from "react-hook-form";
+import { useController, useForm, useFormContext, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Combobox, Field, QuickCreateModal, TextField, toast } from "@/components/ui-kit";
 import { useFieldControl } from "@/components/ui-kit/form/Field";
@@ -9,6 +8,8 @@ import { compactIdentifier } from "@/lib/identifiers";
 import { LEGAL_FORMS } from "../companyFields";
 import { useCreateRecord } from "../writes";
 import { filled, onFormField, primaryPoints } from "./submit";
+import { useDuplicateAdvice } from "./useDuplicateAdvice";
+import { useOpenRecord } from "./useOpenRecord";
 
 export const companySchema = z.object({
   name: z.string().trim().min(1, "validation.company.name_required"),
@@ -68,7 +69,7 @@ export function CompanyFields({ prefix = "", sirenRequired = false }: { prefix?:
 export function NewCompanyModal({ onClose }: { onClose: () => void }) {
   const form = useForm<CompanyValues>({ resolver: zodResolver(companySchema), defaultValues: EMPTY_COMPANY });
   const create = useCreateRecord("company");
-  const navigate = useNavigate();
+  const openRecord = useOpenRecord();
 
   const submit = async (values: CompanyValues) => {
     const input = companyInput(values);
@@ -76,13 +77,19 @@ export function NewCompanyModal({ onClose }: { onClose: () => void }) {
       throw onFormField(error, input.contact_points);
     });
     toast.success(t("contacts.company.created"));
-    // Once the modal has closed: the page being left may ask first, and the shell focuses the new page's heading.
-    return () => void navigate({ to: "/societes/$id", params: { id: company.id } });
+    return () => openRecord({ entity: "company", id: company.id });
   };
 
+  const [name, siren, email, phone] = useWatch({ control: form.control, name: ["name", "siren", "email", "phone"] });
+  const { modalProps, panel } = useDuplicateAdvice<CompanyValues>(
+    { kind: "company", name, siren, emails: [email], phones: [phone] },
+    submit,
+  );
+
   return (
-    <QuickCreateModal open title={TITLE} form={form} onSubmit={submit} onOpenChange={(open) => !open && onClose()}>
+    <QuickCreateModal {...modalProps} open title={TITLE} form={form} onOpenChange={(open) => !open && onClose()}>
       <CompanyFields />
+      {panel}
     </QuickCreateModal>
   );
 }

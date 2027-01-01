@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
+import { useBackupRefresh } from "@/lib/backup/status";
 import { commands, IpcError, unwrap } from "@/lib/ipc";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { ErrorScreen } from "@/startup/ErrorScreen";
@@ -12,13 +13,15 @@ export const LOADING_MIN_MS = 400;
 
 type Gate = { state: "pending" } | { state: "loading" } | { state: "error"; kind: string } | { state: "ready" };
 
-function quit(): void {
+/** « Quitter » of a full-window screen. */
+export function quit(): void {
   // If closing fails the screen stays as it is: no second error.
   void commands.appQuit().catch(() => {});
 }
 
-/** Mounts the invalidation hook once the app is ready, under the `QueryClientProvider`. */
+/** Mounts the invalidation hooks once the app is ready, under the `QueryClientProvider`. */
 function Ready({ children }: { children: ReactNode }) {
+  useBackupRefresh();
   useEntityChangedInvalidation();
   return children;
 }

@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import type { Dashboard } from "@/bindings";
+import { useLostFocus } from "@/lib/focus";
 import type { AnyCardDef } from "./registry";
 
 /** Precedence Error > Loading > Empty > Content (dashboard-ux.md §5.2). */
@@ -54,28 +55,6 @@ class ElementBoundary extends Component<{ onError: () => void; children: ReactNo
   override render() {
     return this.state.failed ? null : this.props.children;
   }
-}
-
-/**
- * Where focus went missing inside `root`. One document `focusin` listener records the node focused last inside
- * `root` (anything focused outside clears it). The returned check gives that node back when it has since been
- * removed and focus went with it (to `body`), so the caller can put focus somewhere sensible. A window going
- * inactive fires no `focusin`, so the node is kept for when it comes back.
- */
-export function useLostFocus(root: RefObject<HTMLElement | null>): () => Element | null {
-  const last = useRef<Element | null>(null);
-  useEffect(() => {
-    const onFocusIn = (e: globalThis.FocusEvent) => {
-      last.current = e.target instanceof Element && root.current?.contains(e.target) ? e.target : null;
-    };
-    document.addEventListener("focusin", onFocusIn);
-    return () => document.removeEventListener("focusin", onFocusIn);
-  }, [root]);
-  return useCallback(() => {
-    const active = document.activeElement;
-    const node = last.current;
-    return node && !node.isConnected && (active === null || active === document.body) ? node : null;
-  }, []);
 }
 
 /**

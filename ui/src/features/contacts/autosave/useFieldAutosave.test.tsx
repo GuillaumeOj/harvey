@@ -1,7 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { flushAll, installFlushListeners, resetRegistry } from "@/components/editor/autosave/registry";
+import {
+  discardAutosaves,
+  flushAll,
+  holdAutosaves,
+  installFlushListeners,
+  resetRegistry,
+} from "@/components/editor/autosave/registry";
 import { AutosaveSession } from "@/components/editor/autosave/session";
 import {
   DEBOUNCE_MS,
@@ -43,20 +49,19 @@ afterEach(async () => {
 /** Lets the pending writes and renders run. */
 const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-function renderPerson(options: { disabled?: boolean; onSaved?: (fields: string[]) => void } = {}) {
+function renderPerson(options: { onSaved?: (fields: string[]) => void } = {}) {
   return renderHook(
-    ({ disabled }) => {
+    () => {
       const record = usePerson("p1").data as Person;
       return useFieldAutosave({
         key: "person:p1",
         record,
-        disabled,
         fields: personFields,
         save: savePersonFields(client, "p1"),
         ...(options.onSaved && { onSaved: options.onSaved }),
       });
     },
-    { wrapper: wrapperOf(client), initialProps: { disabled: options.disabled ?? false } },
+    { wrapper: wrapperOf(client) },
   );
 }
 
@@ -411,19 +416,92 @@ describe("errors", () => {
     expect(read(view, "profession").note).toBe("maintenance");
   });
 
-  it("sends nothing during maintenance and keeps the text, held", async () => {
+  it("sends nothing during a restore, and saves once it has failed", async () => {
     const view = renderPerson();
     type(view, "profession", "Architecte");
-    view.rerender({ disabled: true });
-    type(view, "birth_place", "ignored");
+    act(() => holdAutosaves(true));
+    type(view, "birth_place", "Nantes");
+    blur(view, "birth_place");
     await settle(DEBOUNCE_MS);
     await act(() => flushAll());
     expect(server.of("person_update")).toHaveLength(0);
-    expect(read(view, "profession")).toMatchObject({ value: "Architecte", note: "maintenance" });
-    expect(read(view, "birth_place").value).toBe("");
-    view.rerender({ disabled: false });
-    await act(() => flushAll());
+    expect(read(view, "profession")).toMatchObject({ value: "Architecte", note: null, error: undefined });
+    act(() => holdAutosaves(false));
+    await settle();
+    expect(stored()).toMatchObject({ profession: "Architecte", birth_place: "Nantes" });
+  });
+
+  it("holds a page opened during a restore", async () => {
+    holdAutosaves(true);
+    const view = renderPerson();
+    type(view, "profession", "Architecte");
+    await settle(DEBOUNCE_MS);
+    expect(server.of("person_update")).toHaveLength(0);
+    act(() => holdAutosaves(false));
+    await settle();
     expect(stored().profession).toBe("Architecte");
+  });
+
+  it("answers a flush at once when a restore starts, whatever is in flight", async () => {
+    const view = renderPerson();
+    const release = server.hold("person_update");
+    type(view, "profession", "Architecte");
+    const flushed = flushAll();
+    holdAutosaves(true);
+    await flushed;
+    release();
+    await settle();
+    expect(stored().profession).toBe("Architecte");
+  });
+
+  it("leaves a conflict to the user when a restore has failed", async () => {
+    const view = renderPerson();
+    server.change("p1", { profession: "Avocate" });
+    type(view, "profession", "Architecte");
+    await settle(DEBOUNCE_MS);
+    expect(read(view, "profession").note).toBe("conflict");
+    act(() => holdAutosaves(true));
+    act(() => holdAutosaves(false));
+    await settle();
+    expect(stored().profession).toBe("Avocate");
+    expect(read(view, "profession")).toMatchObject({ value: "Architecte", note: "conflict" });
+  });
+
+  it("discarded: nothing typed before or after is sent, and the next page gets another controller", async () => {
+    const view = renderPerson();
+    type(view, "profession", "Architecte");
+    act(() => discardAutosaves());
+    type(view, "profession", "Notaire");
+    blur(view, "profession");
+    await settle(DEBOUNCE_MS);
+    await act(() => flushAll());
+    view.unmount();
+    await settle();
+    expect(server.of("person_update")).toHaveLength(0);
+    expect(fieldAutosaveCount()).toBe(0);
+    const next = renderPerson();
+    expect(read(next, "profession").value).toBe("");
+    type(next, "profession", "Avocate");
+    await settle(DEBOUNCE_MS);
+    expect(patches()).toEqual([{ profession: "Avocate" }]);
+  });
+
+  it("discarded once its page has gone: a text storage was too busy to save is not sent later", async () => {
+    const view = renderPerson();
+    server.fail("person_update");
+    server.fail("person_update");
+    type(view, "profession", "Architecte");
+    await settle(DEBOUNCE_MS);
+    // The page tries again as it leaves.
+    view.unmount();
+    await settle();
+    expect(patches()).toHaveLength(2);
+    expect(fieldAutosaveCount()).toBe(1);
+    discardAutosaves();
+    await settle(60_000);
+    await act(() => flushAll());
+    expect(patches()).toHaveLength(2);
+    expect(fieldAutosaveCount()).toBe(0);
   });
 
   it("sends again, on flush, a text that storage was too busy to save", async () => {
@@ -609,14 +687,16 @@ describe("leaving the page and quitting", () => {
     expect(fieldAutosaveCount()).toBe(0);
   });
 
-  it("sends at quit a field held by maintenance whose page left before it ended", async () => {
+  it("sends after a failed restore a field whose page left during it", async () => {
     const view = renderPerson();
     type(view, "profession", "Architecte");
-    view.rerender({ disabled: true });
+    holdAutosaves(true);
     view.unmount();
     await settle();
     expect(server.of("person_update")).toHaveLength(0);
-    await act(() => flushAll());
+    holdAutosaves(false);
+    await settle();
+    expect(fieldAutosaveCount()).toBe(0);
     expect(stored().profession).toBe("Architecte");
   });
 

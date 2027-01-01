@@ -4,10 +4,13 @@ import { deferred, doc, ipcError, modelMarkdown, modelRebase } from "@/test/auto
 import {
   acquireSession,
   attachSession,
+  discardAutosaves,
   discardSession,
   flushAll,
   heldSession,
+  holdAutosaves,
   installFlushListeners,
+  registerFlushable,
   resetRegistry,
   sessionCount,
 } from "./registry";
@@ -311,5 +314,115 @@ describe("discardSession", () => {
     discardSession("person:1");
     expect(sessionCount()).toBe(1);
     discardSession("person:2");
+  });
+});
+
+describe("during a restore (#66)", () => {
+  it("held: nothing is sent and a flush answers at once; let go, the kept text is saved", async () => {
+    const save = okSave();
+    const session = acquireSession("note:1", doc("A"), "v0", options(save));
+    attachSession(session);
+    holdAutosaves(true);
+    session.edit(doc("B"));
+    await flushAll();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(save).not.toHaveBeenCalled();
+    holdAutosaves(false);
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("holds a session opened meanwhile, and the follow-up of a save that was in flight", async () => {
+    const answer = deferred<SaveResult>();
+    const save = vi.fn(() => answer.promise);
+    const first = acquireSession("note:1", doc("A"), "v0", options(save));
+    first.edit(doc("B"));
+    void first.flush();
+    first.edit(doc("C"));
+    holdAutosaves(true);
+    answer.resolve({ updatedAt: "v1" });
+    const other = okSave();
+    const second = acquireSession("note:2", doc("A"), "v0", options(other));
+    second.edit(doc("B"));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(save).toHaveBeenCalledOnce();
+    expect(other).not.toHaveBeenCalled();
+    holdAutosaves(false);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith(expect.anything(), "v1");
+    expect(other).toHaveBeenCalledOnce();
+  });
+
+  it("discarded: no edit, timer, flush, detach or late answer sends anything, whatever that answer is", async () => {
+    for (const settle of [
+      (d: ReturnType<typeof deferred<SaveResult>>) => d.resolve({ updatedAt: "v1" }),
+      (d: ReturnType<typeof deferred<SaveResult>>) => d.reject(ipcError("conflict")),
+      (d: ReturnType<typeof deferred<SaveResult>>) => d.reject(ipcError("storage")),
+    ]) {
+      const answer = deferred<SaveResult>();
+      const save = vi.fn(() => answer.promise);
+      const session = acquireSession("note:1", doc("A"), "v0", options(save));
+      const detach = attachSession(session);
+      session.edit(doc("B"));
+      const flushed = session.flush();
+      session.edit(doc("C"));
+      discardAutosaves();
+      await flushed;
+      settle(answer);
+      session.edit(doc("D"));
+      detach();
+      attachSession(session)();
+      await flushAll();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(save).toHaveBeenCalledOnce();
+      expect(sessionCount()).toBe(0);
+    }
+  });
+
+  it("holds and drops the flushables too, one registered meanwhile included, until they leave", () => {
+    const flushable = () => ({ flush: vi.fn(async () => {}), setHeld: vi.fn(), discard: vi.fn() });
+    const [first, second, gone] = [flushable(), flushable(), flushable()];
+    registerFlushable(first);
+    registerFlushable(gone)();
+    expect(first.setHeld).not.toHaveBeenCalled();
+    holdAutosaves(true);
+    registerFlushable(second);
+    expect([first, second].map((f) => f.setHeld.mock.calls)).toEqual([[[true]], [[true]]]);
+    holdAutosaves(false);
+    expect(first.setHeld).toHaveBeenLastCalledWith(false);
+    discardAutosaves();
+    expect([first, second].map((f) => f.discard.mock.calls.length)).toEqual([1, 1]);
+    discardAutosaves();
+    expect(first.discard).toHaveBeenCalledOnce();
+    expect(gone.setHeld).not.toHaveBeenCalled();
+    expect(gone.discard).not.toHaveBeenCalled();
+  });
+
+  it("discarded during a conflict: the resolution stops", async () => {
+    const latest = deferred<{ document: Doc; updatedAt: string }>();
+    const save = vi.fn(() => Promise.reject(ipcError("conflict")));
+    const rebase = vi.fn(modelRebase);
+    const session = acquireSession("note:1", doc("A"), "v0", {
+      ...options(save),
+      fetchLatest: () => latest.promise,
+      rebase,
+    });
+    session.edit(doc("B"));
+    await vi.advanceTimersByTimeAsync(800);
+    discardAutosaves();
+    latest.resolve({ document: doc("A", "autre"), updatedAt: "v5" });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(rebase).not.toHaveBeenCalled();
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("discarded: the next editor starts from its snapshot, not from what the old database confirmed", async () => {
+    const session = acquireSession("note:1", doc("A"), "v0", options(okSave()));
+    const detach = attachSession(session);
+    session.edit(doc("ancien"));
+    await flushAll();
+    detach();
+    discardAutosaves();
+    const restored = doc("restauré");
+    expect(acquireSession("note:1", restored, "v0", options(okSave())).document).toBe(restored);
   });
 });

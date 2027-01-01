@@ -1,6 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { FakeContacts } from "@/test/contacts";
+import type { DuplicateCandidate } from "@/bindings";
+import { events } from "@/lib/ipc";
+import { deferred } from "@/test/autosave";
+import { company, duplicateCandidate, FakeContacts, person } from "@/test/contacts";
 import { renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
 
 let server: FakeContacts;
@@ -148,5 +151,215 @@ describe("Nouvelle société", () => {
     await user.type(field(/^SIREN/), "123456788{Enter}");
     expect(await screen.findByText("Ce SIREN n’est pas valide. Il comporte 9 chiffres.")).toBeInTheDocument();
     expect(field(/^SIREN/)).toHaveFocus();
+  });
+});
+
+const PERSON = {
+  kind: "person",
+  title: "Nouvelle personne",
+  list: "/personnes",
+  record: "/personnes/dup",
+  created: /^\/personnes\/new/,
+  create: "person_create",
+  name: "Aubry",
+  existing: "Hélène Aubry",
+  draft: { kind: "person", last_name: "Aubry", first_name: "", emails: ["a@exemple.fr"], phones: [""] },
+} as const;
+
+const COMPANY = {
+  kind: "company",
+  title: "Nouvelle société",
+  list: "/societes",
+  record: "/societes/dup",
+  created: /^\/societes\/new/,
+  create: "company_create",
+  name: "Atelier",
+  existing: "Atelier Aubry",
+  draft: { kind: "company", name: "Atelier", siren: "", emails: ["a@exemple.fr"], phones: [""] },
+} as const;
+
+/** A check comes 300 ms after the last change: room for a loaded machine. */
+const CHECKED = { timeout: 5000 };
+
+describe.each([PERSON, COMPANY])("the duplicate warning of « $title »", (c) => {
+  const existing = (over: Partial<DuplicateCandidate> = {}) =>
+    duplicateCandidate({ kind: c.kind, id: "dup", display_name: c.existing, ...over });
+  const inDialog = () => within(screen.getByRole("dialog", { name: c.title }));
+  const button = (name: string) => inDialog().getByRole("button", { name });
+  const openButton = () => inDialog().findByRole("button", { name: `Ouvrir la fiche : ${c.existing}` }, CHECKED);
+  const checksMade = (count: number) => waitFor(() => expect(checks()).toHaveLength(count), CHECKED);
+  const checks = () => server.of("contact_find_duplicates");
+  const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+  const STATUS = "Recherche de doublons…";
+
+  async function openModal() {
+    server.persons.set("dup", person({ id: "dup", last_name: "Aubry", first_name: "Hélène" }));
+    server.companies.set("dup", company({ id: "dup", name: "Atelier Aubry" }));
+    const app = await renderContactsApp(c.list);
+    pressNew();
+    await dialog(c.title);
+    return app;
+  }
+
+  /** Fills a draft that can match, in one change once it can, so that one check follows; the focus stays in the email. */
+  async function typeDraft(user: Awaited<ReturnType<typeof openModal>>["user"]) {
+    await user.type(field(/^Nom/), c.name);
+    await user.click(field(/^Courriel/));
+    await user.paste("a@exemple.fr");
+  }
+
+  async function openWithMatch() {
+    server.duplicates = [existing()];
+    const app = await openModal();
+    await typeDraft(app.user);
+    await openButton();
+    return app;
+  }
+
+  it("shows the panel and « Créer quand même », the hint staying « Créer », until the field is cleared", async () => {
+    const { user } = await openWithMatch();
+    expect(checks().at(-1)).toEqual({ draft: c.draft });
+    expect(inDialog().getAllByText("Un contact semblable existe déjà")).toHaveLength(2);
+    expect(button("Créer quand même")).toBeInTheDocument();
+    expect(inDialog().getByText("Créer")).toBeInTheDocument();
+    expect(field(/^Courriel/)).toHaveFocus();
+
+    await user.clear(field(/^Courriel/));
+    expect(inDialog().queryByText("Un contact semblable existe déjà")).not.toBeInTheDocument();
+    expect(button("Créer")).toBeInTheDocument();
+    expect(inDialog().queryByRole("button", { name: "Créer quand même" })).not.toBeInTheDocument();
+  });
+
+  it.each(["↩", "the button"])("creates with %s while candidates show", async (route) => {
+    const { router, user } = await openWithMatch();
+    if (route === "↩") await user.keyboard("{Enter}");
+    else await user.click(button("Créer quand même"));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(c.created));
+    expect(server.of(c.create)).toHaveLength(1);
+  });
+
+  it.each(["↩", "the button"])("creates with %s without waiting for the check", async (route) => {
+    const { router, user } = await openModal();
+    const release = server.hold("contact_find_duplicates");
+    await typeDraft(user);
+    await checksMade(1);
+    if (route === "↩") await user.keyboard("{Enter}");
+    else await user.click(button("Créer"));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(c.created));
+    release();
+  });
+
+  it("shows the status line only while a check runs with no candidates", async () => {
+    server.duplicates = [existing()];
+    const { user } = await openModal();
+    const releaseFirst = server.hold("contact_find_duplicates");
+    await typeDraft(user);
+    expect(await inDialog().findByText(STATUS, {}, CHECKED)).toBeInTheDocument();
+    releaseFirst();
+    await openButton();
+    expect(inDialog().queryByText(STATUS)).not.toBeInTheDocument();
+
+    const releaseSecond = server.hold("contact_find_duplicates");
+    await user.type(field(/^Courriel/), "x");
+    await checksMade(2);
+    // Longer than the delay before a check is shown as running.
+    await pause(300);
+    expect(inDialog().queryByText(STATUS)).not.toBeInTheDocument();
+    expect(button("Créer quand même")).toBeInTheDocument();
+    releaseSecond();
+  });
+
+  it("shows nothing when the check fails, and still creates", async () => {
+    server.duplicates = [existing()];
+    server.fail("contact_find_duplicates");
+    const { router, user } = await openModal();
+    await typeDraft(user);
+    await checksMade(1);
+    await pause(50);
+    expect(inDialog().queryByText("Un contact semblable existe déjà")).not.toBeInTheDocument();
+    expect(inDialog().queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(button("Créer"));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(c.created));
+  });
+
+  it("asks before leaving for the record, then opens it", async () => {
+    const { router, user } = await openWithMatch();
+    await user.click(await openButton());
+    await user.click(await screen.findByRole("button", { name: "Abandonner" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(c.record));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(server.of(c.create)).toHaveLength(0);
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+  });
+
+  it("forgets the record when the user keeps typing, then cancels", async () => {
+    const { router, user } = await openWithMatch();
+    await user.click(await openButton());
+    await user.click(await screen.findByRole("button", { name: "Continuer la saisie" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await user.click(button("Annuler"));
+    await user.click(await screen.findByRole("button", { name: "Abandonner" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await pause(50);
+    expect(router.state.location.pathname).toBe(c.list);
+  });
+
+  it("focuses the heading when the record is the page behind the modal", async () => {
+    const { router, user } = await openWithMatch();
+    await user.click(await openButton());
+    await user.click(await screen.findByRole("button", { name: "Abandonner" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(c.record));
+    await user.click(screen.getByRole("button", { name: /^Nouveau/ }));
+    await user.click(await screen.findByRole("menuitem", { name: c.title }));
+    await dialog(c.title);
+    await typeDraft(user);
+    await user.click(await openButton());
+    await user.click(await screen.findByRole("button", { name: "Abandonner" }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+    expect(router.state.location.pathname).toBe(c.record);
+  });
+
+  it("runs « Ouvrir la fiche » with ↩, without submitting", async () => {
+    const { user } = await openWithMatch();
+    (await openButton()).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(server.of(c.create)).toHaveLength(0);
+  });
+
+  it("never lists the record just created", async () => {
+    const { router, user } = await openModal();
+    await typeDraft(user);
+    await checksMade(1);
+    await pause(50);
+    const release = server.hold(c.create);
+    await user.keyboard("{Enter}");
+    await inDialog().findByRole("button", { name: "Création…" });
+    // The event of the write comes before its answer.
+    server.duplicates = [existing({ id: "new" })];
+    await act(() => events.entityChanged.emit({ entity: c.kind, ids: ["new"], source: "app" }));
+    await pause(500);
+    expect(checks()).toHaveLength(1);
+    expect(inDialog().queryByText("Un contact semblable existe déjà")).not.toBeInTheDocument();
+    release();
+    await waitFor(() => expect(router.state.location.pathname).toMatch(c.created));
+    expect(checks()).toHaveLength(1);
+  });
+
+  it("keeps the panel during a creation, and checks again after a failed one", async () => {
+    const { user } = await openWithMatch();
+    const failure = deferred<never>();
+    server.before(c.create, () => failure.promise);
+    await user.keyboard("{Enter}");
+    await inDialog().findByRole("button", { name: "Création…" });
+    expect(await openButton()).toBeInTheDocument();
+    await act(async () => failure.reject({ kind: "storage" }));
+    expect(await inDialog().findByRole("alert")).toBeInTheDocument();
+    expect(button("Créer quand même")).toBeInTheDocument();
+
+    server.duplicates = [];
+    await user.type(field(/^Courriel/), "x");
+    await waitFor(() => expect(button("Créer")).toBeInTheDocument(), CHECKED);
+    expect(inDialog().queryByText("Un contact semblable existe déjà")).not.toBeInTheDocument();
   });
 });

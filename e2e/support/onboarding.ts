@@ -11,11 +11,13 @@ export async function onStep(title: string): Promise<void> {
   expect(await heading.getTagName()).toBe("h1");
 }
 
-/** Skips every step of the first run (welcome, firm profile) and starts the app from the done step. */
+/** Skips every step of the first run (welcome, firm profile, backup) and starts the app from the done step. */
 export async function skipOnboarding(): Promise<void> {
   await onStep("Bienvenue dans Harvey");
   await $(byRole("button", "Passer cette étape")).click();
   await onStep("Profil du cabinet");
+  await $(byRole("button", "Passer cette étape")).click();
+  await onStep("Où enregistrer vos sauvegardes ?");
   await $(byRole("button", "Passer cette étape")).click();
   await onStep("Presque terminé");
   await $(byRole("button", "Commencer")).click();

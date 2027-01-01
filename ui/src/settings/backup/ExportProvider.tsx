@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, type RefObject, useContext, useRef, useState } from "react";
 import { useAnnounce } from "@/components/ui-kit/announce";
 import { t, tn } from "@/i18n";
+import { PROGRESS_DELAY_MS } from "@/lib/backup/useBackupRun";
 import { appErrorOf, formatAppError, keyMessage } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
 import {
@@ -10,13 +11,10 @@ import {
   type ExportOutcome,
   type ExportProgress,
   events,
-  listenWhileActive,
+  listenDuring,
   unwrap,
 } from "@/lib/ipc";
 import { useMaintenanceContext } from "../context";
-
-/** An export shorter than this goes straight from rest to its result (ux §6). */
-export const PROGRESS_DELAY_MS = 400;
 
 export type ConfirmReason = Extract<ExportOutcome, { status: "needs_confirmation" }>["reason"];
 
@@ -92,22 +90,13 @@ export function ExportProvider({ children }: { children: ReactNode }) {
     setRevealError(null);
 
     let delay: ReturnType<typeof setTimeout> | undefined;
-    let off = () => {};
-    // The listener is in place before the command, and lives only as long as it: a late event changes nothing.
-    await new Promise<void>((ready) => {
-      off = listenWhileActive(
-        events.exportProgress,
-        "export_progress",
-        (next) => {
-          setProgress(next);
-          delay ??= setTimeout(() => {
-            setVisible(true);
-            announce(t("settings.backup.export.progress.title"));
-          }, PROGRESS_DELAY_MS);
-        },
-        ready,
-        ready,
-      );
+    // The listener lives only as long as the command: a late event changes nothing.
+    const off = await listenDuring(events.exportProgress, "export_progress", (next) => {
+      setProgress(next);
+      delay ??= setTimeout(() => {
+        setVisible(true);
+        announce(t("settings.backup.export.progress.title"));
+      }, PROGRESS_DELAY_MS);
     });
 
     try {

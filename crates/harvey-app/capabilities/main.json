@@ -40,6 +40,7 @@
     "allow-company-archive",
     "allow-company-restore",
     "allow-company-delete",
+    "allow-contact-find-duplicates",
     "allow-affiliation-create",
     "allow-affiliation-update",
     "allow-affiliation-delete",
@@ -50,6 +51,13 @@
     "allow-client-archive",
     "allow-client-restore",
     "allow-client-delete",
-    "allow-prospect-convert"
+    "allow-prospect-convert",
+    "allow-main--backup-status",
+    "allow-main--backup-now",
+    "allow-main--backup-pick-folder",
+    "allow-main--backup-recovery-key-export",
+    "allow-main--backup-recovery-key-confirm-saved",
+    "allow-main--window-print",
+    "allow-main--maintenance-status"
   ]
 }

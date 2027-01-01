@@ -1,0 +1,230 @@
+import { InfoIcon } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { SMALL } from "@/components/backup/lines";
+import { Input } from "@/components/ui/input";
+import { useAnnounce } from "@/components/ui-kit/announce";
+import { ConfirmDialog } from "@/components/ui-kit/ConfirmDialog";
+import { InlineError } from "@/components/ui-kit/InlineError";
+import { SavedFeedback, useSavedFeedback } from "@/components/ui-kit/SavedFeedback";
+import { t, tn } from "@/i18n";
+import { FOCUS_RING, ICON_14 } from "@/lib/controlClasses";
+import { formatInteger } from "@/lib/format";
+import type { IpcError } from "@/lib/ipc";
+import { type SettingUpdate, useSetting, useUpdateSetting } from "@/lib/settings";
+import { cn } from "@/lib/utils";
+import { useMaintenanceContext } from "../context";
+import { useReadError } from "../loading";
+import { ROW_BASE } from "../rowClasses";
+import { SkeletonRow, writeErrorMessage } from "../SettingRow";
+import { ReadErrorRow } from "./ReadErrorRow";
+
+/** The number settings of the section, with the ranges Rust accepts (`settings/registry.rs`). */
+export const RANGES = {
+  "backup.interval_hours": { min: 1, max: 168, unit: "hours" },
+  "backup.retention.all_hours": { min: 1, max: 8760, unit: "hours" },
+  "backup.retention.daily_days": { min: 1, max: 3650, unit: "days" },
+  "backup.retention.monthly_months": { min: 1, max: 120, unit: "months" },
+} as const;
+
+export type NumberSetting = keyof typeof RANGES;
+interface Range {
+  min: number;
+  max: number;
+  unit: "hours" | "days" | "months";
+}
+
+const unitOf = (unit: Range["unit"], count: number): string =>
+  unit === "months" ? t("settings.backup.unit.months") : tn(`settings.backup.unit.${unit}`, count);
+
+/** The whole number typed, if it is in the range. */
+export function parseEntry(text: string, { min, max }: Pick<Range, "min" | "max">): number | null {
+  const compact = text.replace(/\s/g, "");
+  if (!/^\d+$/.test(compact)) return null;
+  const value = Number(compact);
+  return value >= min && value <= max ? value : null;
+}
+
+/** What « {min} » and « {max} » are in the help of a setting. */
+export const rangeParams = (key: NumberSetting) => ({
+  min: formatInteger(RANGES[key].min),
+  max: formatInteger(RANGES[key].max),
+});
+
+export interface NumberRowProps {
+  settingKey: NumberSetting;
+  label: string;
+  help: string;
+  /** A note under the help, for some values. */
+  noteFor?: (value: number) => string | null;
+  /** Asked before a lower value is written. */
+  confirmLower?: { title: string; body: string; action: string };
+}
+
+/**
+ * A whole number with its unit (backup-ux.md §3.2). Written on blur or `↩`. Unlike the rows of #42, an entry that is not
+ * valid stays in the field with its message, so that the user sees what to correct; nothing is written until it is.
+ */
+export function NumberRow({ settingKey, label, help, noteFor, confirmLower }: NumberRowProps) {
+  const range: Range = RANGES[settingKey];
+  const id = useId();
+  const announce = useAnnounce();
+  const maintenance = useMaintenanceContext();
+  const query = useSetting(settingKey);
+  const update = useUpdateSetting();
+  const { saved, showSaved, clearSaved } = useSavedFeedback();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  /** A lower value that waits for its confirmation. */
+  const [lower, setLower] = useState<number | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+
+  /** Back to the saved value. */
+  const reset = () => {
+    setDraft(null);
+    setError(null);
+  };
+
+  // Maintenance: nothing pending is written.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on the change of `maintenance.active` only.
+  useEffect(() => {
+    if (!maintenance.active) return;
+    reset();
+    setLower(null);
+    clearSaved();
+  }, [maintenance.active]);
+
+  const stored = query.data;
+  const failed = useReadError(query);
+  const retried = useRef(false);
+  useLayoutEffect(() => {
+    if (stored === undefined || !retried.current) return;
+    retried.current = false;
+    if (document.activeElement === document.body) field.current?.focus();
+  }, [stored]);
+
+  if (stored === undefined) {
+    // Not thrown to the section: the export and the restore must stay within reach when a setting cannot be read.
+    return failed ? (
+      <ReadErrorRow
+        title={label}
+        error={failed}
+        retrying={query.isFetching}
+        onRetry={() => {
+          retried.current = true;
+          void query.refetch();
+        }}
+      />
+    ) : (
+      <SkeletonRow />
+    );
+  }
+
+  const typed = draft === null ? stored : parseEntry(draft, range);
+  const note = (typed !== null ? noteFor?.(typed) : null) ?? noteFor?.(stored);
+  const unit = unitOf(range.unit, typed ?? 2);
+  const ids = { help: `${id}-help`, note: `${id}-note`, error: `${id}-error` };
+
+  const save = (value: number) => {
+    reset();
+    // Not the callbacks of `mutate`: a change of section writes the field, then unmounts it, and they would be dropped.
+    update.mutateAsync({ key: settingKey, value } as SettingUpdate).then(
+      () => {
+        if (field.current) showSaved();
+        announce(t("settings.saved_announce", { label }));
+      },
+      (failure: IpcError) => {
+        if (failure.error.kind === "maintenance") maintenance.markActive();
+        else setError(writeErrorMessage(failure));
+      },
+    );
+  };
+
+  const commit = () => {
+    if (draft === null || lower !== null) return;
+    if (typed === null) return setError(t("settings.backup.number.range", rangeParams(settingKey)));
+    if (typed === stored) reset();
+    else if (confirmLower && typed < stored) setLower(typed);
+    else save(typed);
+  };
+
+  return (
+    <div className={cn(ROW_BASE, "gap-x-2")}>
+      <div className="mt-[0.3125rem] min-w-40 flex-1 @max-[25.5rem]:mt-0 @max-[25.5rem]:min-w-0 @max-[25.5rem]:basis-full">
+        <label htmlFor={id} className="corps-fort block text-foreground">
+          {label}
+        </label>
+        <p id={ids.help} className={cn(SMALL, "mt-0.5 text-muted-foreground")}>
+          {help}
+        </p>
+        {note && (
+          <p id={ids.note} className={cn(SMALL, "mt-1.5 flex items-start gap-1.5 text-foreground")}>
+            <InfoIcon className={cn(ICON_14, "mt-px text-muted-foreground")} strokeWidth={1.5} aria-hidden="true" />
+            <span className="min-w-0">{note}</span>
+          </p>
+        )}
+        {error && <InlineError id={ids.error} message={error} />}
+      </div>
+      <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2 @max-[25.5rem]:ml-0 @max-[25.5rem]:w-full">
+        {saved && (
+          <SavedFeedback
+            label={t("settings.saved")}
+            check
+            fading={saved === "fading"}
+            className="mr-1 @max-[25.5rem]:order-last"
+          />
+        )}
+        <Input
+          ref={field}
+          id={id}
+          inputMode="numeric"
+          autoComplete="off"
+          aria-label={t("settings.backup.number.label", { label, unit: unitOf(range.unit, 2) })}
+          aria-describedby={[ids.help, note && ids.note, error && ids.error].filter(Boolean).join(" ")}
+          aria-invalid={error !== null || undefined}
+          disabled={maintenance.active}
+          value={draft ?? String(stored)}
+          className={cn(
+            "h-[1.75rem] w-[4.5rem] max-w-[4.5rem] px-2 text-right tabular-nums disabled:border-input disabled:bg-card disabled:opacity-50 @max-[25.5rem]:w-auto @max-[25.5rem]:flex-[1_1_3.5rem]",
+            FOCUS_RING,
+          )}
+          onChange={(event) => {
+            const next = event.target.value;
+            clearSaved();
+            setDraft(next);
+            if (parseEntry(next, range) !== null) setError(null);
+          }}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commit();
+            } else if (event.key === "Escape" && draft !== null) {
+              event.preventDefault();
+              reset();
+            }
+          }}
+        />
+        <span aria-hidden="true" className="corps w-[2.75rem] shrink-0 text-foreground">
+          {unit}
+        </span>
+      </div>
+      {confirmLower && (
+        <ConfirmDialog
+          open={lower !== null}
+          onOpenChange={(open) => {
+            if (open) return;
+            setLower(null);
+            reset();
+          }}
+          title={confirmLower.title}
+          consequences={<p>{confirmLower.body}</p>}
+          confirmLabel={confirmLower.action}
+          onConfirm={() => {
+            if (lower !== null) save(lower);
+          }}
+          onReturnFocus={() => field.current?.focus()}
+        />
+      )}
+    </div>
+  );
+}

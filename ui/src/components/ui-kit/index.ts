@@ -38,7 +38,12 @@ export {
   type QuickCreateModalEntry,
   registerQuickCreateModal,
 } from "./quick-create/host";
-export { QuickCreateModal, type QuickCreateModalProps, ShownError } from "./quick-create/QuickCreateModal";
+export {
+  QuickCreateModal,
+  type QuickCreateModalProps,
+  ShownError,
+  useQuickCreateClose,
+} from "./quick-create/QuickCreateModal";
 export { RowHandle } from "./RowHandle";
 export { SavedFeedback, useSavedFeedback } from "./SavedFeedback";
 export { type Segment, SegmentedControl } from "./SegmentedControl";

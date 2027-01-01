@@ -66,7 +66,8 @@ export class FieldAutosave<R, F extends string> {
   private record: R;
   /** The record last given by a caller; `record` may be newer, after a save. */
   private given: R;
-  private disabled = false;
+  /** A restore is running (#66): nothing is saved until `setHeld(false)`. */
+  private held = false;
   private edits = new Map<F, Edit>();
   private errors = new Map<F, FieldError>();
   private notes = new Map<F, FieldNote>();
@@ -79,7 +80,7 @@ export class FieldAutosave<R, F extends string> {
   private waiters: (() => void)[] = [];
   private listeners = new Set<() => void>();
   private version = 0;
-  private dropped = false;
+  private discarded = false;
   private attached = 0;
   private unregister: (() => void) | undefined;
   /** Called when nothing is left to keep and no page shows the record. */
@@ -110,6 +111,11 @@ export class FieldAutosave<R, F extends string> {
     };
   }
 
+  /** Given up: it must not be registered again. */
+  get isDiscarded(): boolean {
+    return this.discarded;
+  }
+
   /** A page shows the record; returns the detach, which saves what is pending. */
   attach(): () => void {
     this.attached += 1;
@@ -117,8 +123,6 @@ export class FieldAutosave<R, F extends string> {
     return () => {
       this.attached -= 1;
       void this.flush();
-      // With no page, nothing says when maintenance ends: a later flush tries, and the server refuses while it lasts.
-      if (this.attached === 0) this.disabled = false;
       this.release();
     };
   }
@@ -145,21 +149,16 @@ export class FieldAutosave<R, F extends string> {
     if (changed) this.emit();
   }
 
-  /** Maintenance: nothing is sent; errors and notices go; a typed value stays, held. */
-  setDisabled(disabled: boolean): void {
-    if (disabled === this.disabled) return;
-    this.disabled = disabled;
-    if (!disabled) return;
-    for (const field of [...this.debounces.keys()]) this.cancelDebounce(field);
-    this.clearFeedback();
-    this.errors.clear();
-    this.notes.clear();
-    for (const field of this.edits.keys()) if (this.isDirty(field)) this.notes.set(field, "maintenance");
-    this.emit();
+  /** While held, edits, timers and flushes only keep the text, and a flush resolves at once. Letting go saves it. */
+  setHeld(held: boolean): void {
+    if (held === this.held) return;
+    this.held = held;
+    if (held) this.answerFlushes();
+    else void this.flush();
   }
 
   change(field: F, text: string): void {
-    if (this.disabled || this.dropped) return;
+    if (this.discarded) return;
     const edit = this.edits.get(field);
     const base = edit?.base ?? this.config.fields.stored(this.record, field);
     this.edits.set(field, { text, base });
@@ -237,15 +236,15 @@ export class FieldAutosave<R, F extends string> {
     return this.idle();
   }
 
-  /** Resolves when nothing is in flight, nor asked for behind what is. Sends nothing by itself. */
+  /** Resolves when nothing is in flight, nor asked for behind what is. Sends nothing by itself. At once while held. */
   idle(): Promise<void> {
-    if (this.saving.size === 0) return Promise.resolve();
+    if (this.saving.size === 0 || this.held || this.discarded) return Promise.resolve();
     return new Promise((resolve) => this.waiters.push(resolve));
   }
 
-  /** The record is gone: everything held is forgotten. */
-  drop(): void {
-    this.dropped = true;
+  /** Its record or its database is gone: everything unsaved is forgotten, for good. */
+  discard(): void {
+    this.discarded = true;
     for (const field of [...this.debounces.keys()]) this.cancelDebounce(field);
     this.clearFeedback();
     this.edits.clear();
@@ -253,6 +252,7 @@ export class FieldAutosave<R, F extends string> {
     this.notes.clear();
     this.again.clear();
     this.emit();
+    this.answerFlushes();
     this.forgetController();
   }
 
@@ -261,7 +261,7 @@ export class FieldAutosave<R, F extends string> {
   private commitGroup(group: number): void {
     const fields = this.fieldsOf(group);
     for (const field of fields) this.cancelDebounce(field);
-    if (this.disabled || this.dropped) return;
+    if (this.held || this.discarded) return;
     if (this.saving.has(group)) {
       this.again.add(group);
       return;
@@ -320,7 +320,7 @@ export class FieldAutosave<R, F extends string> {
   }
 
   private saved(sent: F[], values: Partial<Record<F, string>>, before: R, record: R): void {
-    if (this.dropped) return;
+    if (this.discarded) return;
     this.record = record;
     const { stored } = this.config.fields;
     const done: F[] = [];
@@ -342,7 +342,7 @@ export class FieldAutosave<R, F extends string> {
   }
 
   private failed(sent: F[], values: Partial<Record<F, string>>, error: unknown): void {
-    if (this.dropped) return;
+    if (this.discarded) return;
     const appError = appErrorOf(error);
     const pending = sent.filter((f) => this.stillSent(f, values));
     const note = (fields: F[], kind: FieldNote) => {
@@ -353,7 +353,7 @@ export class FieldAutosave<R, F extends string> {
       this.notes.delete(culprit);
     };
     if (appError?.kind === "not_found") {
-      this.drop();
+      this.discard();
       return;
     }
     // Everything sent was retyped meanwhile: the newer text makes its own save, which answers for itself.
@@ -396,9 +396,7 @@ export class FieldAutosave<R, F extends string> {
       this.commitGroup(group);
     }
     if (this.saving.size > 0) return;
-    const waiters = this.waiters;
-    this.waiters = [];
-    for (const resolve of waiters) resolve();
+    this.answerFlushes();
     this.release();
   }
 
@@ -474,6 +472,12 @@ export class FieldAutosave<R, F extends string> {
     for (const field of [...this.feedback.keys()]) this.setFeedback(field, null);
   }
 
+  private answerFlushes(): void {
+    const waiters = this.waiters;
+    this.waiters = [];
+    for (const resolve of waiters) resolve();
+  }
+
   /** Leaves `flushAll` and the registry. */
   private forgetController(): void {
     this.unregister?.();
@@ -547,7 +551,7 @@ export function register<R, F extends string>(key: string, controller: FieldAuto
 export const fieldsIdle = async (key: string): Promise<void> => controllers.get(key)?.idle();
 
 onForget((key) => {
-  controllers.get(key)?.drop();
+  controllers.get(key)?.discard();
 });
 
 /** For tests: how many records hold a controller. */
@@ -555,5 +559,5 @@ export const fieldAutosaveCount = (): number => controllers.size;
 
 /** For tests: forgets every controller. */
 export function resetFieldAutosaves(): void {
-  for (const controller of [...controllers.values()]) controller.drop();
+  for (const controller of [...controllers.values()]) controller.discard();
 }

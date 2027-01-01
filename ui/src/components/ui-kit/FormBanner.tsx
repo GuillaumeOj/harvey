@@ -3,6 +3,9 @@ import type { ReactNode } from "react";
 import { ICON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 
+/** Marks an error banner, for what scrolls the form and must not push it out of view. */
+export const FORM_BANNER_ATTRIBUTE = "data-form-banner";
+
 const TONES = {
   error: { box: "bg-statut-erreur-fond", icon: "text-destructive", Icon: CircleAlert },
   warning: { box: "bg-statut-attention-fond", icon: "text-statut-attention", Icon: TriangleAlert },
@@ -27,6 +30,7 @@ export function FormBanner({
   return (
     <div
       role={tone === "info" ? undefined : "alert"}
+      {...(tone === "error" && { [FORM_BANNER_ATTRIBUTE]: "" })}
       className={cn("flex items-start gap-2 rounded-(--rayon-petit) p-3", box)}
     >
       <Icon className={cn(ICON, "mt-0.5", icon)} aria-hidden="true" />

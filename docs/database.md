@@ -320,7 +320,7 @@ every later `check()` tries again and returns that error until the database is u
 
 `status()` says which operation holds the database: `Held(op)` when the lock is held (`Migration` if the row cannot be
 read) or the row is not idle, else `Idle`. It never reconnects, so it fails with `PoolClosed` after a restore: the
-app's `maintenance_status` uses `check()` (`AppDb::in_maintenance`). `generation()` is the last generation seen;
+app's `maintenance_status` uses `check()` (`AppDb::maintenance_state`). `generation()` is the last generation seen;
 `close()` closes the pools at once, for shutdown (a later `check()` opens them again).
 
 The app's own `ManagedDb` also sees `Maintenance` while the app holds the guard. The migration runner and the restore
@@ -415,13 +415,14 @@ The copy is deleted by the next prepare, a cancel, a successful commit, after 30
 | 6 | `raise_counters` hooks, in the prepared copy. One transaction with `before_copy` | same |
 | 7 | `copy_into_live` | same |
 | 8 | `guard.finish()`; if it fails, `recover` once | the row waits for the next start |
-| 9 | `maintenance_changed(false)`, then resume what step 1 paused, delete the prepared copy | logged |
+| 9 | `restored()` if step 7 succeeded, `maintenance_changed(false)`, then resume what step 1 paused, delete the prepared copy | logged |
 | 10 | `after_restore` hooks, on a task of their own | logged |
 
 - What a backup to the user's folder does meanwhile: see [Backups](architecture.md#backups-to-the-users-folder).
 - Until step 7 commits, a failure leaves the live content unchanged; only the generation goes up. The prepared copy is
   kept for another try.
-- When step 8 fails twice, `maintenance_changed(false)` is **not** sent: the app would still refuse every command. If the
+- When step 8 fails twice, step 9 sends `restart_required()` instead of the first two: the app still refuses every command
+  until its next start. If the
   copy was made, the commit is a success all the same.
 - A crash is a stale row, whatever the step: the next start recovers it. Before step 7 commits, the content is the old
   one; after it, the restored one, counters included.

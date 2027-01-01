@@ -4,6 +4,8 @@ import { createContext, useContext } from "react";
 export interface MaintenanceContextValue {
   /** True while the database is in maintenance: every row control is disabled. */
   active: boolean;
+  /** Only a restart of Harvey can end it (#66). */
+  restartRequired?: boolean;
   /** A write answered `Maintenance` before the event came: show the banner anyway. */
   markActive: () => void;
 }

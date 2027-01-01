@@ -370,6 +370,16 @@
   }
 }
 
+/* Progress bar without a known value (backup-ux.md §8.3): a segment that travels from one end to the other. */
+@keyframes kit-progress-travel {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(286%);
+  }
+}
+
 /* Quick-create modal (kit-ux.md §2.1): fade and a 4 px rise. */
 @keyframes kit-modal-in {
   from {

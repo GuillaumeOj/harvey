@@ -148,7 +148,7 @@ pub(crate) mod tests {
     use tauri::{App, Listener};
 
     use super::*;
-    use crate::events::{MaintenanceChanged, notify_maintenance};
+    use crate::events::{MaintenanceChanged, MaintenanceState, notify_maintenance};
     use crate::main_window::HideAfterFullscreen;
 
     pub const ID: &str = "0190a5c0-0000-7000-8000-00000000000a";
@@ -199,6 +199,14 @@ pub(crate) mod tests {
         seen
     }
 
+    fn maintenance(app: &App<MockRuntime>, active: bool) {
+        let state = MaintenanceState {
+            active,
+            restart_required: false,
+        };
+        notify_maintenance(app.handle(), state);
+    }
+
     fn open_url(app: &App<MockRuntime>, url: &str) {
         open_urls(app.handle(), [url]);
     }
@@ -236,19 +244,19 @@ pub(crate) mod tests {
         let app = app("com.harvey");
         finish_setup(&app);
         let seen = record(&app);
-        notify_maintenance(app.handle(), true);
+        maintenance(&app, true);
         open_url(&app, &format!("harvey://matter/{ID}"));
         assert_eq!(take(&app), None);
-        notify_maintenance(app.handle(), false);
-        let (maintenance, navigation) = (MaintenanceChanged::NAME, NavigationRequested::NAME);
+        maintenance(&app, false);
+        let (changed, navigation) = (MaintenanceChanged::NAME, NavigationRequested::NAME);
         assert_eq!(
             *seen.lock().unwrap(),
-            [maintenance, navigation, maintenance, navigation]
+            [changed, navigation, changed, navigation]
         );
         assert_eq!(take(&app), Some(target(HarveyEntity::Matter, ID)));
         // Nothing waits any more: no signal.
-        notify_maintenance(app.handle(), false);
-        assert_eq!(seen.lock().unwrap().last(), Some(&maintenance));
+        maintenance(&app, false);
+        assert_eq!(seen.lock().unwrap().last(), Some(&changed));
     }
 
     #[test]

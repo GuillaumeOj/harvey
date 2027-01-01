@@ -4,7 +4,8 @@ import { formatAppError, isAppError } from "@/lib/errors";
 /**
  * The toast store (`kit-ux.md` §3). Plain functions callable outside React; `<Toaster />` renders `getToasts()`.
  * At most 3 are shown, newest first. Identical `success` / `error` / `info` messages within 1 s collapse into one;
- * a toast with an action is never collapsed (each has its own), nor evicted.
+ * a toast with an action is never collapsed (each has its own), nor evicted, unless it is an error: its action only leads
+ * somewhere.
  */
 export type ToastKind = "success" | "error" | "info" | "undo";
 
@@ -34,6 +35,10 @@ interface Entry extends ToastItem {
   createdAt: number;
 }
 
+/** Never collapsed nor evicted: its action would be lost. */
+const isKept = ({ kind, action }: Pick<ToastItem, "kind" | "action">): boolean =>
+  action !== undefined && kind !== "error";
+
 /** Time left of each toast and, while running, when its timer fires; the store dismisses a toast when it ends. */
 const timers = new Map<
   string,
@@ -42,7 +47,7 @@ const timers = new Map<
 let paused = false;
 
 let entries: Entry[] = []; // visible, oldest first
-/** Toasts waiting for room: all 3 visible ones have an action, and are never evicted. Oldest first. */
+/** Toasts waiting for room: all 3 visible ones are kept (`isKept`). Oldest first. */
 let queue: Entry[] = [];
 let snapshot: readonly ToastItem[] = [];
 let nextId = 0;
@@ -124,16 +129,15 @@ export function getToasts(): readonly ToastItem[] {
 export function resetToasts(): void {
   nextId = 0;
   paused = false;
-  queue = [];
-  publish([]);
+  toast.clear();
 }
 
 function add(kind: ToastKind, message: string, extra: Partial<Entry> = {}): string {
   const now = Date.now();
-  if (!extra.action) {
+  if (!isKept({ kind, ...extra })) {
     const same = [...entries, ...queue].find(
       (entry) =>
-        !entry.action && entry.kind === kind && entry.message === message && now - entry.createdAt < COLLAPSE_WINDOW_MS,
+        !isKept(entry) && entry.kind === kind && entry.message === message && now - entry.createdAt < COLLAPSE_WINDOW_MS,
     );
     if (same) return same.id;
   }
@@ -150,8 +154,8 @@ function add(kind: ToastKind, message: string, extra: Partial<Entry> = {}): stri
     publish([...entries, entry]);
     return entry.id;
   }
-  // Full: the oldest plain toast makes room; when all have an action (never evicted) the new one waits its turn.
-  const oldestPlain = entries.findIndex((e) => !e.action);
+  // Full: the oldest plain toast makes room; when all are kept the new one waits its turn.
+  const oldestPlain = entries.findIndex((e) => !isKept(e));
   if (oldestPlain === -1) {
     queue.push(entry);
     return entry.id;
@@ -168,9 +172,15 @@ function dismiss(id: string): void {
 export const toast = {
   success: (message: string, { action }: { action?: ToastAction } = {}): string =>
     add("success", message, action && { action, durationMs: ACTION_DURATION_MS }),
-  error: (message: string): string => add("error", message),
+  error: (message: string, { action }: { action?: ToastAction } = {}): string =>
+    add("error", message, action && { action }),
   info: (message: string): string => add("info", message),
   dismiss,
+  /** Drops every toast, the waiting ones included: after a restore, an « Annuler » would act on other data. */
+  clear: (): void => {
+    queue = [];
+    publish([]);
+  },
 };
 
 /** The text of a failed undo: the generic line, then the `AppError`'s message on the next line when there is one. */

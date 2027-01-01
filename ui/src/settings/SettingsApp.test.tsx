@@ -267,7 +267,7 @@ describe("SettingsApp: À propos", () => {
     expect(screen.queryByText("Impossible d’afficher cette section")).toBeNull();
     locked = false;
     maintenance = false;
-    await act(() => events.maintenanceChanged.emit({ active: false }));
+    await act(() => events.maintenanceChanged.emit({ active: false, restart_required: false }));
     expect(await screen.findByText("Version 0.3.0")).toBeInTheDocument();
   });
 });
@@ -288,9 +288,9 @@ describe("SettingsApp: maintenance banner", () => {
     renderSettings(<SettingsApp />);
     await waitFor(() => expect(calls).toContain("maintenance_status"));
     expect(screen.queryByText("Maintenance en cours")).toBeNull();
-    await act(() => events.maintenanceChanged.emit({ active: true }));
+    await act(() => events.maintenanceChanged.emit({ active: true, restart_required: false }));
     expect(await screen.findByText("Maintenance en cours")).toBeInTheDocument();
-    await act(() => events.maintenanceChanged.emit({ active: false }));
+    await act(() => events.maintenanceChanged.emit({ active: false, restart_required: false }));
     expect(await screen.findByText("Maintenance terminée")).toBeInTheDocument();
     expect(screen.getByText("Vous pouvez de nouveau modifier les réglages.")).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(ENDED_BANNER_MS + 10));
@@ -302,7 +302,7 @@ describe("SettingsApp: maintenance banner", () => {
     renderSettings(<SettingsApp />);
     await waitFor(() => expect(calls).toContain("maintenance_status"));
     maintenance = true;
-    await act(() => events.maintenanceChanged.emit({ active: true }));
+    await act(() => events.maintenanceChanged.emit({ active: true, restart_required: false }));
     await screen.findByText("Maintenance en cours");
     maintenance = false; // the event never comes
     await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS + 10));
@@ -313,7 +313,7 @@ describe("SettingsApp: maintenance banner", () => {
     renderSettings(<SettingsApp />);
     await waitFor(() => expect(calls).toContain("maintenance_status"));
     maintenance = true;
-    await act(() => events.maintenanceChanged.emit({ active: true }));
+    await act(() => events.maintenanceChanged.emit({ active: true, restart_required: false }));
     await screen.findByText("Maintenance en cours");
     maintenance = false;
     fireEvent.focus(window);
