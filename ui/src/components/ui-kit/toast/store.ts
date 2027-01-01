@@ -4,8 +4,8 @@ import { formatAppError, isAppError } from "@/lib/errors";
 /**
  * The toast store (`kit-ux.md` §3). Plain functions callable outside React; `<Toaster />` renders `getToasts()`.
  * At most 3 are shown, newest first. Identical `success` / `error` / `info` messages within 1 s collapse into one;
- * a toast with an action is never collapsed (each has its own), nor evicted, unless it is an error: its action only leads
- * somewhere.
+ * a toast with an action is never collapsed (each has its own), nor evicted, unless it is an error: its action only
+ * leads somewhere.
  */
 export type ToastKind = "success" | "error" | "info" | "undo";
 

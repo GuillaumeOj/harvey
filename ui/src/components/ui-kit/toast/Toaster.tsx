@@ -151,7 +151,8 @@ function fallbackFocus(): HTMLElement | null {
 
 /**
  * The toasts of the store (kit-ux.md §3): top-right of the content, newest first, polite announcements, countdown on
- * those with an action beside the message, `⌥⌘T` to reach them (also inside a modal, whose focus trap is told to leave the viewport alone).
+ * those with an action beside the message, `⌥⌘T` to reach them (also inside a modal, whose focus trap is told to leave
+ * the viewport alone).
  */
 export function Toaster() {
   const toasts = useSyncExternalStore(subscribe, getToasts);
