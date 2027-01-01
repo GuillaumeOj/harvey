@@ -195,6 +195,8 @@ export const commands = {
 	 *  if `expected_updated_at`, when given, is the stored version.
 	 */
 	prospectConvert: (id: string, prospectStatusId: string | null, expectedUpdatedAt: string | null, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("prospect_convert", { id, prospectStatusId, expectedUpdatedAt }, options)),
+	/**  The records that may be the one being typed, archived ones included; none for a draft too short to compare. */
+	contactFindDuplicates: (draft: DuplicateDraft_Deserialize, options?: InvokeOptions) => typedError<DuplicateCandidate[], AppError>(__TAURI_INVOKE("contact_find_duplicates", { draft }, options)),
 };
 
 /** Events */
@@ -1341,6 +1343,62 @@ export type Dashboard_Serialize = {
 	/**  The sections whose query failed; their field in `cards` is `None`. */
 	failed: DashboardSection[],
 };
+
+/**  A record that may be the one being typed. `Debug` shows the id only. */
+export type DuplicateCandidate = {
+	/**  That of the draft. */
+	kind: ContactKind,
+	/**  Of the person or the company. */
+	id: string,
+	/**  « Prénom Nom », or the company name. */
+	display_name: string,
+	/**  At least one. */
+	criteria: DuplicateCriterion[],
+	/**  Whether the record is archived. */
+	archived: boolean,
+};
+
+/**  What a candidate shares with the draft, in the order they are listed. */
+export type DuplicateCriterion = 
+/**  The SIREN, or the first 9 digits of a SIRET. */
+"siren" | 
+/**  An email. */
+"email" | 
+/**  A phone number. */
+"phone";
+
+/**  What is being typed in a creation form, as typed. `Debug` shows the kind and the excluded id only. */
+export type DuplicateDraft = DuplicateDraft_Serialize | DuplicateDraft_Deserialize;
+
+/**  What is being typed in a creation form, as typed. `Debug` shows the kind and the excluded id only. */
+export type DuplicateDraft_Deserialize = 
+/**  A person. */
+{ kind: "person"; 
+/**  The record being edited. */
+exclude_id?: string | null; first_name?: string | null; last_name: string; emails?: string[]; phones?: string[] } | 
+/**  A company. */
+{ kind: "company"; 
+/**  The record being edited. */
+exclude_id?: string | null; name: string; 
+/**  Spaces allowed. */
+siren?: string | null; 
+/**  Its first 9 digits count as a SIREN. */
+siret?: string | null; emails?: string[]; phones?: string[] };
+
+/**  What is being typed in a creation form, as typed. `Debug` shows the kind and the excluded id only. */
+export type DuplicateDraft_Serialize = 
+/**  A person. */
+{ kind: "person"; 
+/**  The record being edited. */
+exclude_id: string | null; first_name: string | null; last_name: string; emails: string[]; phones: string[] } | 
+/**  A company. */
+{ kind: "company"; 
+/**  The record being edited. */
+exclude_id: string | null; name: string; 
+/**  Spaces allowed. */
+siren: string | null; 
+/**  Its first 9 digits count as a SIREN. */
+siret: string | null; emails: string[]; phones: string[] };
 
 /**
  *  Rows of `change_log` were written. One event per `(entity, source)` group of a poll, or one wildcard
