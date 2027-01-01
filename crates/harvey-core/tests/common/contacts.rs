@@ -151,6 +151,19 @@ impl Fixture {
             .collect()
     }
 
+    /// The `action source` of the rows of `entity`.
+    pub async fn sources(&self, entity: &'static str) -> Vec<String> {
+        self.ctx
+            .read(|c| {
+                Box::pin(async move {
+                    let sql = "SELECT action || ' ' || source FROM change_log WHERE entity = ? ORDER BY id";
+                    Ok(sqlx::query_scalar(sql).bind(entity).fetch_all(c).await?)
+                })
+            })
+            .await
+            .unwrap()
+    }
+
     /// Every text of every table, one string.
     pub async fn dump(&self) -> String {
         let mut out = String::new();
@@ -287,7 +300,7 @@ pub fn mention_doc(entity: &str, id: Id, label: &str) -> RichTextDocument {
     ] }]))
 }
 
-pub fn invalid(field: &'static str, key: &'static str) -> CoreError {
+pub const fn invalid(field: &'static str, key: &'static str) -> CoreError {
     CoreError::Validation { field, key }
 }
 
@@ -301,6 +314,10 @@ pub const NO_VALUE: CoreError = CoreError::NotFound {
 pub const NO_POINT: CoreError = CoreError::NotFound {
     entity: "contact_point",
 };
+
+pub const fn not_found(entity: &'static str) -> CoreError {
+    CoreError::NotFound { entity }
+}
 
 pub const fn conflict(key: &'static str) -> CoreError {
     CoreError::Conflict { key }

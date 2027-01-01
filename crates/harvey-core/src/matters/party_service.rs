@@ -6,7 +6,7 @@ use harvey_db::repos::matter;
 use harvey_db::repos::matter_party::{self as repo, MatterPartyRow, Owner, PartyOwner};
 use sqlx::SqliteConnection;
 
-use super::party::{merged, row_json};
+use super::party::{OWNER_REQUIRED, given_owner, merged, row_json};
 use super::party_types::{MatterParty, MatterPartyCreate, MatterPartyPatch};
 use super::service::MatterService;
 use super::{MATTER, MATTER_PARTY};
@@ -140,8 +140,9 @@ pub(super) async fn add_party(
     notes: &NotesPatch,
 ) -> Result<Id, CoreError> {
     ensure_matter(tx.conn(), matter_id).await?;
+    let owner = given_owner(patch)?.ok_or(OWNER_REQUIRED)?;
     let position = repo::next_position(tx.conn(), matter_id).await?;
-    let blank = blank_row(tx, matter_id, role_id, position);
+    let blank = blank_row(tx, matter_id, owner, role_id, position);
     let row = merged(tx.conn(), &blank, None, patch, notes).await?;
     ensure_free(tx, &row).await?;
     repo::insert(tx.conn(), &row).await?;
@@ -170,10 +171,11 @@ pub(crate) async fn redact_matter_parties(
 
 /// Refuses an unknown matter.
 async fn ensure_matter(conn: &mut SqliteConnection, id: Id) -> Result<(), CoreError> {
-    matter::get(conn, id)
-        .await?
-        .map(|_| ())
-        .ok_or(CoreError::NotFound { entity: MATTER })
+    // Not `matter::get`, which reads the summary.
+    if matter::names(conn, &[id]).await?.is_empty() {
+        return Err(CoreError::NotFound { entity: MATTER });
+    }
+    Ok(())
 }
 
 /// Refuses a person or a company that already has this role on this matter. Two equal free names are two parties.
@@ -205,13 +207,19 @@ async fn load(conn: &mut SqliteConnection, id: Id) -> Result<MatterParty, CoreEr
     repo::detail(conn, id).await?.ok_or(NOT_FOUND)?.try_into()
 }
 
-/// A new row with a new id, no name yet and nothing else filled in: what a creation patches.
-fn blank_row(tx: &WriteTx<'_>, matter_id: Id, role_id: Id, position: i64) -> MatterPartyRow {
+/// A new row with a new id, these values and nothing else filled in: what a creation patches.
+fn blank_row(
+    tx: &WriteTx<'_>,
+    matter_id: Id,
+    owner: PartyOwner,
+    role_id: Id,
+    position: i64,
+) -> MatterPartyRow {
     let (now, user) = (tx.now(), tx.actor().user_id);
     MatterPartyRow {
         id: Id::new(),
         matter_id,
-        owner: PartyOwner::Free(String::new()),
+        owner,
         role_id,
         court: None,
         chamber: None,

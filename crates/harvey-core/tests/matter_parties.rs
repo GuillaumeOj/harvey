@@ -3,27 +3,22 @@
 
 mod common;
 
-use common::contacts::{Fixture, Log, STALE, conflict, mention_doc, text_doc, with};
-use common::{T0, ref_value};
+use common::T0;
+use common::contacts::{
+    Fixture, Log, STALE, conflict, invalid, mention_doc, not_found, text_doc, with,
+};
 use harvey_core::contacts::{Client, Company, ContactService, Person};
 use harvey_core::matters::{
     Matter, MatterParty, MatterPartyCreate, MatterPartyPatch, MatterRole, MatterService, PartyKind,
 };
 use harvey_core::reference::{RefList, ReferenceService};
-use harvey_core::{Actor, CoreError, Id, UtcInstant};
+use harvey_core::{Actor, CoreError, Id};
+use jiff::SignedDuration;
 use serde_json::{Value, json};
 
 const NO_PARTY: CoreError = not_found("matter_party");
 const DUPLICATE: CoreError = conflict("party.duplicate");
 const OWNER_REQUIRED: CoreError = invalid("person_id", "party.owner_required");
-
-const fn not_found(entity: &'static str) -> CoreError {
-    CoreError::NotFound { entity }
-}
-
-const fn invalid(field: &'static str, key: &'static str) -> CoreError {
-    CoreError::Validation { field, key }
-}
 
 /// The seeded lists, and the services over the real linked-data registry (that of [`Fixture`] is a test one).
 struct World {
@@ -50,7 +45,7 @@ impl World {
     }
 
     async fn role(&self, label: &str) -> Id {
-        ref_value(&self.refs, RefList::PartyRole, label).await.id
+        self.f.value(RefList::PartyRole, label).await.id
     }
 
     async fn person(&self, first_name: &str, last_name: &str) -> Person {
@@ -89,12 +84,29 @@ impl World {
         self.f.log().await.len()
     }
 
+    /// A new person, a new company and a free name to trim: the input of each, and what [`owner_of`] shows of it.
+    async fn kinds(&self) -> [(Value, OwnerView<'static>); 3] {
+        let person = self.person("Jeanne", "Dupont").await.id;
+        let company = self.company("ACME").await.id;
+        [
+            (
+                json!({ "person_id": person }),
+                (PartyKind::Person, Some(person), None, "Jeanne Dupont"),
+            ),
+            (
+                json!({ "company_id": company }),
+                (PartyKind::Company, None, Some(company), "ACME"),
+            ),
+            (
+                json!({ "free_name": "  Tribunal de Lyon " }),
+                (PartyKind::Free, None, None, "Tribunal de Lyon"),
+            ),
+        ]
+    }
+
     /// Moves the clock on by one second.
     fn tick(&self) {
-        let now = self.f.ctx.clock().now().as_millisecond();
-        self.f
-            .clock
-            .set(UtcInstant::from_millisecond_unchecked(now + 1000));
+        self.f.clock.advance(SignedDuration::from_secs(1));
     }
 }
 
@@ -102,8 +114,10 @@ fn input(fields: Value) -> MatterPartyCreate {
     serde_json::from_value(fields).unwrap()
 }
 
-/// The owner columns of `party`, as set or not.
-fn owner_of(party: &MatterParty) -> (PartyKind, Option<Id>, Option<Id>, &str) {
+/// The kind, the person, the company and the name of a party.
+type OwnerView<'a> = (PartyKind, Option<Id>, Option<Id>, &'a str);
+
+fn owner_of(party: &MatterParty) -> OwnerView<'_> {
     (
         party.kind,
         party.person_id,
@@ -118,25 +132,8 @@ fn owner_of(party: &MatterParty) -> (PartyKind, Option<Id>, Option<Id>, &str) {
 async fn each_kind_is_added_listed_changed_and_removed() {
     let w = World::new().await;
     let matter = w.matter(json!({})).await.id;
-    let (person, company) = (
-        w.person("Jeanne", "Dupont").await.id,
-        w.company("ACME").await.id,
-    );
     let role = w.role("Témoin").await;
-    for (owner, want) in [
-        (
-            json!({ "person_id": person }),
-            (PartyKind::Person, Some(person), None, "Jeanne Dupont"),
-        ),
-        (
-            json!({ "company_id": company }),
-            (PartyKind::Company, None, Some(company), "ACME"),
-        ),
-        (
-            json!({ "free_name": "  Tribunal de Lyon " }),
-            (PartyKind::Free, None, None, "Tribunal de Lyon"),
-        ),
-    ] {
+    for (owner, want) in w.kinds().await {
         let skip = w.log_len().await;
         let fields = json!({
             "role_id": role, "court": " TJ de Lyon ", "chamber": "2e", "case_number": "24/01234",
@@ -203,22 +200,7 @@ async fn a_change_of_kind_leaves_one_owner() {
     let w = World::new().await;
     let matter = w.matter(json!({})).await.id;
     let role = w.role("Témoin").await;
-    let person = w.person("Jeanne", "Dupont").await.id;
-    let company = w.company("ACME").await.id;
-    let kinds = [
-        (
-            json!({ "person_id": person }),
-            (PartyKind::Person, Some(person), None, "Jeanne Dupont"),
-        ),
-        (
-            json!({ "company_id": company }),
-            (PartyKind::Company, None, Some(company), "ACME"),
-        ),
-        (
-            json!({ "free_name": "X" }),
-            (PartyKind::Free, None, None, "X"),
-        ),
-    ];
+    let kinds = w.kinds().await;
     for (from, (first, _)) in kinds.iter().enumerate() {
         for (to, (second, want)) in kinds.iter().enumerate() {
             if from == to {
@@ -715,17 +697,7 @@ async fn only_the_app_removes_and_changes_carry_the_source_of_their_actor() {
         .unwrap();
     w.matters.party_remove(party.id).await.unwrap();
 
-    let sources: Vec<String> = w
-        .f
-        .ctx
-        .read(|c| {
-            Box::pin(async move {
-                let sql = "SELECT action || ' ' || source FROM change_log WHERE entity = 'matter_party' ORDER BY id";
-                Ok(sqlx::query_scalar(sql).fetch_all(c).await?)
-            })
-        })
-        .await
-        .unwrap();
+    let sources = w.f.sources("matter_party").await;
     assert_eq!(
         sources,
         ["create mcp", "update app", "update mcp", "delete app"]

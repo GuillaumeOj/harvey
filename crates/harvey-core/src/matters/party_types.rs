@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use harvey_db::repos::matter_party::{Owner, PartyDetailRow, PartyNameRow, PartyRoleRow};
+use harvey_db::repos::matter_party::{PartyDetailRow, PartyNameRow, PartyRoleRow};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -75,7 +75,7 @@ impl TryFrom<PartyDetailRow> for MatterParty {
             ),
             PartyNameRow::Free(name) => (PartyKind::Free, name, false),
         };
-        let (person_id, company_id) = party.owner.contact().map_or((None, None), Owner::ids);
+        let (person_id, company_id, _) = party.owner.columns();
         Ok(Self {
             id: party.id,
             matter_id: party.matter_id,
@@ -162,13 +162,13 @@ impl fmt::Debug for MatterPartyPatch {
 }
 
 impl From<MatterPartyCreate> for MatterPartyPatch {
-    /// The patch that turns a blank party into this one.
+    /// The patch that turns a blank party of the right role into this one.
     fn from(input: MatterPartyCreate) -> Self {
         Self {
             person_id: input.person_id,
             company_id: input.company_id,
             free_name: input.free_name,
-            role_id: Some(input.role_id),
+            role_id: None, // set on the blank row
             court: input.court,
             chamber: input.chamber,
             case_number: input.case_number,
@@ -229,13 +229,8 @@ mod tests {
             let patch: MatterPartyPatch = serde_json::from_value(patch).unwrap();
             assert!(patch == MatterPartyPatch::default());
         }
-        let role_id = Id::new();
         let create: MatterPartyCreate =
-            serde_json::from_value(json!({ "role_id": role_id })).unwrap();
-        let want = MatterPartyPatch {
-            role_id: Some(role_id),
-            ..MatterPartyPatch::default()
-        };
-        assert!(MatterPartyPatch::from(create) == want);
+            serde_json::from_value(json!({ "role_id": Id::new() })).unwrap();
+        assert!(MatterPartyPatch::from(create) == MatterPartyPatch::default());
     }
 }

@@ -38,8 +38,6 @@ pub(super) async fn merged(
             contact_name(conn, contact).await?;
         }
         next.owner = owner;
-    } else if stored_role.is_none() {
-        return Err(OWNER_REQUIRED);
     }
     if let Some(role_id) = patch.role_id {
         next.role_id = role_id;
@@ -68,14 +66,14 @@ pub(super) async fn merged(
     Ok(next)
 }
 
-const OWNER_REQUIRED: CoreError = invalid("person_id", "party.owner_required");
+pub(super) const OWNER_REQUIRED: CoreError = invalid("person_id", "party.owner_required");
 
 /// The owner that `patch` gives, `None` when it gives none. That the contact exists is left to the caller.
 ///
 /// # Errors
 ///
 /// `Validation`: `person_id` when it gives several, `free_name` when that is blank or too long.
-fn given_owner(patch: &MatterPartyPatch) -> Result<Option<PartyOwner>, CoreError> {
+pub(super) fn given_owner(patch: &MatterPartyPatch) -> Result<Option<PartyOwner>, CoreError> {
     let owner = match (patch.person_id, patch.company_id, &patch.free_name) {
         (None, None, None) => return Ok(None),
         (Some(id), None, None) => PartyOwner::Contact(Owner::Person(id)),
@@ -109,11 +107,7 @@ pub(crate) async fn party_roles_for(
 
 /// A row as a `change_log` side: every column. The ids of the owner let a hard delete find a party that left it.
 pub(super) fn row_json(row: &MatterPartyRow) -> Value {
-    let (person_id, company_id) = row.owner.contact().map_or((None, None), Owner::ids);
-    let free_name = match &row.owner {
-        PartyOwner::Free(name) => Some(name),
-        PartyOwner::Contact(_) => None,
-    };
+    let (person_id, company_id, free_name) = row.owner.columns();
     json!({
         "id": row.id.to_string(),
         "matter_id": row.matter_id.to_string(),
