@@ -419,6 +419,25 @@ describe("« Suivi »", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("shows the reason of a new loss in place of one that could not be saved before it", async () => {
+    const { user } = await show(prospect({ prospect_status: tag("lost"), lost_reason: "Trop cher" }));
+    await user.click(await text("Motif"));
+    app.clients.fail("client_update");
+    await user.keyboard(" pour lui{Meta>}{Enter}{/Meta}");
+    await screen.findByRole("alert");
+    // Leaving the field tries again.
+    app.clients.fail("client_update");
+    await pick(user, "Statut", "met");
+    await waitFor(() => expect(stored()).toMatchObject({ prospect_status: { id: "met" } }));
+    await pick(user, "Statut", "lost");
+    await screen.findByRole("dialog");
+    await user.keyboard("Parti ailleurs{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await text("Motif")).toHaveValue("Parti ailleurs");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(stored().lost_reason).toBe("Parti ailleurs");
+  });
+
   it("keeps the caret where a letter was typed in the code", async () => {
     const { user } = await show(prospect({ short_code: "ABCD" }));
     const code = (await text("Code court")) as HTMLTextAreaElement;

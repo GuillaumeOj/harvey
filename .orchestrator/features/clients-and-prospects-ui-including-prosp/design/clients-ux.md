@@ -395,6 +395,7 @@ No result: `clients.create.no_contact`. Under the field, always: « Nouvelle per
 (secondary buttons).
 
 **Chosen:** a row with icon, name, « Personne » / « Société », and « Changer » (returns to the search, text kept).
+An archived contact has the « Archivée » pill after its name, whatever the way it was chosen; it can still be used.
 « Changer » keeps what was typed; the type, SIREN and N° de TVA belong to their contact and are emptied when another one (chosen or new) takes its place.
 
 **New person / company:** `h3` « Nouvelle personne » / « Nouvelle société », link button « Chercher un contact

@@ -6,7 +6,7 @@ import { Combobox, type ComboboxSearchResult, Field, SEARCH_MAX_LENGTH } from "@
 import { SECONDARY_BUTTON, TEXT_BUTTON } from "@/components/ui-kit/buttons";
 import { useFieldControl } from "@/components/ui-kit/form/Field";
 import { t } from "@/i18n";
-import { ICON } from "@/lib/controlClasses";
+import { ARCHIVED_PILL, ICON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import type { ContactEntity } from "../../contacts/keys";
 import { SEARCH } from "../../contacts/search";
@@ -114,7 +114,15 @@ export function ContactSearch({ onCreate, ...search }: ContactSearchProps) {
   );
 }
 
-export function ChosenContact({ contact, onChange }: { contact: ContactChoice; onChange: () => void }) {
+export function ChosenContact({
+  contact,
+  archived,
+  onChange,
+}: {
+  contact: ContactChoice;
+  archived: boolean;
+  onChange: () => void;
+}) {
   const labelId = useId();
   const { icon: Icon, label } = KIND[contact.kind];
   return (
@@ -126,6 +134,7 @@ export function ChosenContact({ contact, onChange }: { contact: ContactChoice; o
       <div className="flex min-h-12 items-center gap-2 rounded-(--rayon-petit) border border-border bg-background pr-1 pl-3">
         <Icon className={cn(ICON, "text-muted-foreground")} aria-hidden="true" />
         <span className="corps-fort truncate">{contact.name}</span>
+        {archived && <span className={ARCHIVED_PILL}>{t("table.archived.badge.feminine")}</span>}
         <span className="corps shrink-0 text-muted-foreground">{t(label)}</span>
         <button type="button" className={cn(TEXT_BUTTON, "ml-auto shrink-0")} onClick={onChange}>
           {t("clients.create.change")}

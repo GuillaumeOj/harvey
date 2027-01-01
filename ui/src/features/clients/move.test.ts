@@ -2,8 +2,10 @@ import type { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clientRecord, clientRow, FakeClients, tag } from "@/test/clients";
 import { teardownTauriMocks } from "@/test/tauri";
+import { acquireFieldAutosave, fieldAutosaveCount, resetFieldAutosaves } from "../contacts/autosave/fieldAutosave";
 import { markGone, resetGone } from "../contacts/gone";
-import { type Client, detailKey, listKey } from "../contacts/keys";
+import { type Client, detailKey, listKey, scopeId } from "../contacts/keys";
+import { clientFields } from "./detail/clientFields";
 import { cardOfClient, cardOfRow, type MoveTarget, moveProspect, planMove } from "./move";
 import type { ClientRow } from "./queries";
 import { clientRef } from "./writes";
@@ -27,6 +29,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   resetGone();
+  resetFieldAutosaves();
   await teardownTauriMocks();
 });
 
@@ -138,6 +141,22 @@ describe("moveProspect", () => {
     client.setQueryData(DETAIL, server.records.get("k1"));
     await moveProspect(client, card(), to.lost, { reason: "Trop cher" });
     expect(client.getQueryData(DETAIL)).toMatchObject({ lost_reason: "Trop cher", prospect_status: { id: "lost" } });
+  });
+
+  it("drops the older reason that its closed page could not save, and keeps the other fields", async () => {
+    const save = () => Promise.reject({ kind: "storage" });
+    const record = server.records.get("k1") as Client;
+    const page = acquireFieldAutosave(scopeId(clientRef("k1")), record, { fields: clientFields, save });
+    page.change("lost_reason", "Trop cher pour lui");
+    page.change("short_code", "ABC");
+    await page.flush();
+    await moveProspect(client, card(), to.lost, { reason: "Parti ailleurs" });
+    const stored = server.records.get("k1") as Client;
+    page.setRecord(stored);
+    expect(page.field("lost_reason", stored)).toMatchObject({ value: "Parti ailleurs", error: undefined });
+    expect(page.field("short_code", stored).value).toBe("ABC");
+    page.revert("short_code");
+    expect(fieldAutosaveCount()).toBe(0);
   });
 
   it.each<[MoveTarget, string]>([
