@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-numbering-preview"
+description = "Enables the numbering_preview command without any pre-configured scope."
+commands.allow = ["numbering_preview"]
+
+[[permission]]
+identifier = "deny-numbering-preview"
+description = "Denies the numbering_preview command without any pre-configured scope."
+commands.deny = ["numbering_preview"]

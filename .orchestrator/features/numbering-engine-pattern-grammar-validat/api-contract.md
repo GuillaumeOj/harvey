@@ -37,8 +37,13 @@ type NumberingIssue = { field: string; key: string };
 type NumberingSetNext = { target: NumberingTarget; value: number; practice_area_id: string | null };
 ```
 
-`NumberingUpdate & …` may be generated as a flat type. The reference may hold a higher number than `next_value`, when that
-number is already taken by a reference edited by hand.
+`NumberingUpdate & …` is generated as a flat type. As for the other commands, tauri-specta splits a type with a nullable
+field in two: `…_Deserialize` for an argument (the nullable fields may be left out) and `…_Serialize` for a result (they
+are always there). `numberingGet` and `numberingUpdate` return `NumberingState_Serialize`, `numberingPreview` returns
+`NumberingPreview_Serialize`; the names without a suffix are the unions.
+
+The reference may hold a higher number than `next_value`, when that number is already taken by a reference edited by
+hand.
 
 ## Commands
 

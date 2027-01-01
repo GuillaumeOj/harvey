@@ -215,6 +215,14 @@ export const commands = {
 	prospectConvert: (id: string, prospectStatusId: string | null, expectedUpdatedAt: string | null, options?: InvokeOptions) => typedError<Client_Serialize, AppError>(__TAURI_INVOKE("prospect_convert", { id, prospectStatusId, expectedUpdatedAt }, options)),
 	/**  The records that may be the one being typed, archived ones included; none for a draft too short to compare. */
 	contactFindDuplicates: (draft: DuplicateDraft_Deserialize, options?: InvokeOptions) => typedError<DuplicateCandidate[], AppError>(__TAURI_INVOKE("contact_find_duplicates", { draft }, options)),
+	/**  The active scheme of `target`, its next value and the presets. */
+	numberingGet: (target: NumberingTarget, options?: InvokeOptions) => typedError<NumberingState_Serialize, AppError>(__TAURI_INVOKE("numbering_get", { target }, options)),
+	/**  Replaces the active scheme of a target. */
+	numberingUpdate: (input: NumberingUpdate, options?: InvokeOptions) => typedError<NumberingState_Serialize, AppError>(__TAURI_INVOKE("numbering_update", { input }, options)),
+	/**  The next reference of a scheme that need not be saved, or every error of it. */
+	numberingPreview: (input: NumberingPreviewInput_Deserialize, options?: InvokeOptions) => typedError<NumberingPreview_Serialize, AppError>(__TAURI_INVOKE("numbering_preview", { input }, options)),
+	/**  Moves the counter of the active scheme up. */
+	numberingSetNext: (input: NumberingSetNext_Deserialize, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("numbering_set_next", { input }, options)),
 };
 
 /** Events */
@@ -1794,6 +1802,181 @@ export type NavigationRequested = null;
 export type NavigationTarget = {
 	entity: HarveyEntity,
 	id: string,
+};
+
+/**  One [`NumberingError`] as the app gets it. */
+export type NumberingIssue = {
+	/**  The field the error is about. */
+	field: string,
+	/**  The message key. */
+	key: string,
+};
+
+/**  A ready-made scheme (FR-32). */
+export type NumberingPreset = {
+	/**  The pattern. */
+	pattern: string,
+	/**  When its sequence starts again. */
+	reset: NumberingReset,
+	/**  Which references share its sequence. */
+	scope: NumberingScope,
+};
+
+/**  The next reference of a scheme, or why it has none. */
+export type NumberingPreview = NumberingPreview_Serialize | NumberingPreview_Deserialize;
+
+/**  The input of `NumberingService::preview`: a scheme that may not be saved, and sample values. */
+export type NumberingPreviewInput = NumberingPreviewInput_Serialize | NumberingPreviewInput_Deserialize;
+
+/**  The input of `NumberingService::preview`: a scheme that may not be saved, and sample values. */
+export type NumberingPreviewInput_Deserialize = {
+	/**  What the scheme numbers. */
+	target: NumberingTarget,
+	/**  The pattern; trimmed by the service. */
+	pattern: string,
+	/**  When its sequence starts again. */
+	reset: NumberingReset,
+	/**  Which references share its sequence. */
+	scope: NumberingScope,
+	/**  The practice area, for `{AREA}` and a per-area counter. */
+	practice_area_id?: string | null,
+	/**  A sample client short code, for `{CLIENT}`. */
+	client_short_code?: string | null,
+};
+
+/**  The input of `NumberingService::preview`: a scheme that may not be saved, and sample values. */
+export type NumberingPreviewInput_Serialize = {
+	/**  What the scheme numbers. */
+	target: NumberingTarget,
+	/**  The pattern; trimmed by the service. */
+	pattern: string,
+	/**  When its sequence starts again. */
+	reset: NumberingReset,
+	/**  Which references share its sequence. */
+	scope: NumberingScope,
+	/**  The practice area, for `{AREA}` and a per-area counter. */
+	practice_area_id: string | null,
+	/**  A sample client short code, for `{CLIENT}`. */
+	client_short_code: string | null,
+};
+
+/**  The next reference of a scheme, or why it has none. */
+export type NumberingPreview_Deserialize = {
+	/**  `None` exactly when `errors` is not empty. */
+	reference?: string | null,
+	/**  The counter: the lowest value `set_next` accepts. The reference holds a higher one when that number is taken. */
+	next_value?: number | null,
+	/**  Every error at once. */
+	errors: NumberingIssue[],
+};
+
+/**  The next reference of a scheme, or why it has none. */
+export type NumberingPreview_Serialize = {
+	/**  `None` exactly when `errors` is not empty. */
+	reference: string | null,
+	/**  The counter: the lowest value `set_next` accepts. The reference holds a higher one when that number is taken. */
+	next_value: number | null,
+	/**  Every error at once. */
+	errors: NumberingIssue[],
+};
+
+/**  When the sequence starts again at 1. */
+export type NumberingReset = 
+/**  Never. */
+"never" | 
+/**  Each calendar year. */
+"yearly" | 
+/**  Each calendar month. */
+"monthly";
+
+/**  A stored scheme, as the app shows it. */
+export type NumberingScheme = {
+	/**  UUIDv7 (the seeded one is fixed). */
+	id: string,
+	/**  What it numbers. */
+	target: NumberingTarget,
+	/**  The pattern. */
+	pattern: string,
+	/**  When its sequence starts again. */
+	reset: NumberingReset,
+	/**  Which references share its sequence. */
+	scope: NumberingScope,
+};
+
+/**  Which references share one sequence. */
+export type NumberingScope = 
+/**  All of them. */
+"global" | 
+/**  Those of one practice area. */
+"practice_area";
+
+/**  The input of `NumberingService::set_next`. */
+export type NumberingSetNext = NumberingSetNext_Serialize | NumberingSetNext_Deserialize;
+
+/**  The input of `NumberingService::set_next`. */
+export type NumberingSetNext_Deserialize = {
+	/**  What the scheme numbers. */
+	target: NumberingTarget,
+	/**  The next sequence value, 1 to 99 999 999. */
+	value: number,
+	/**  The practice area, with a per-area scope. */
+	practice_area_id?: string | null,
+};
+
+/**  The input of `NumberingService::set_next`. */
+export type NumberingSetNext_Serialize = {
+	/**  What the scheme numbers. */
+	target: NumberingTarget,
+	/**  The next sequence value, 1 to 99 999 999. */
+	value: number,
+	/**  The practice area, with a per-area scope. */
+	practice_area_id: string | null,
+};
+
+/**  The active scheme of a target and what goes with it on the settings screen. */
+export type NumberingState = NumberingState_Serialize | NumberingState_Deserialize;
+
+/**  The active scheme of a target and what goes with it on the settings screen. */
+export type NumberingState_Deserialize = {
+	/**  The active scheme. */
+	scheme: NumberingScheme,
+	/**  The counter for today (and for `practice_area_id` with a per-area scope). */
+	next_value: number,
+	/**  The first active practice area: a default for the preview's area picker. */
+	practice_area_id?: string | null,
+	/**  The presets, the default one first. */
+	presets: NumberingPreset[],
+};
+
+/**  The active scheme of a target and what goes with it on the settings screen. */
+export type NumberingState_Serialize = {
+	/**  The active scheme. */
+	scheme: NumberingScheme,
+	/**  The counter for today (and for `practice_area_id` with a per-area scope). */
+	next_value: number,
+	/**  The first active practice area: a default for the preview's area picker. */
+	practice_area_id: string | null,
+	/**  The presets, the default one first. */
+	presets: NumberingPreset[],
+};
+
+/**  What a scheme numbers. */
+export type NumberingTarget = 
+/**  Matter references. */
+"matter" | 
+/**  Invoice numbers. */
+"invoice";
+
+/**  The input of `NumberingService::update`. */
+export type NumberingUpdate = {
+	/**  What the scheme numbers. */
+	target: NumberingTarget,
+	/**  The pattern; trimmed by the service. */
+	pattern: string,
+	/**  When its sequence starts again. */
+	reset: NumberingReset,
+	/**  Which references share its sequence. */
+	scope: NumberingScope,
 };
 
 /**  What the main window shows. */

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-numbering-set-next"
+description = "Enables the numbering_set_next command without any pre-configured scope."
+commands.allow = ["numbering_set_next"]
+
+[[permission]]
+identifier = "deny-numbering-set-next"
+description = "Denies the numbering_set_next command without any pre-configured scope."
+commands.deny = ["numbering_set_next"]

@@ -37,6 +37,10 @@
     "allow-backup-list",
     "allow-backup-pick-folder",
     "allow-backup-key-replace",
-    "allow-window-print"
+    "allow-window-print",
+    "allow-numbering-get",
+    "allow-numbering-update",
+    "allow-numbering-preview",
+    "allow-numbering-set-next"
   ]
 }

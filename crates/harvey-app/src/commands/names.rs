@@ -83,4 +83,8 @@ pub const COMMANDS: &[&str] = &[
     "client_delete",
     "prospect_convert",
     "contact_find_duplicates",
+    "numbering_get",
+    "numbering_update",
+    "numbering_preview",
+    "numbering_set_next",
 ];
