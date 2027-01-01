@@ -11,8 +11,9 @@ import { appErrorOf } from "@/lib/errors";
 import { IpcError } from "@/lib/ipc";
 import { useRefList } from "@/lib/reference/useRefList";
 import { cn } from "@/lib/utils";
-import { CompanyFields } from "../../contacts/create/NewCompanyModal";
-import { PersonFields } from "../../contacts/create/NewPersonModal";
+import { CompanyFields, companyDraft } from "../../contacts/create/NewCompanyModal";
+import { PersonFields, personDraft } from "../../contacts/create/NewPersonModal";
+import { useDuplicateAdvice } from "../../contacts/create/useDuplicateAdvice";
 import { isNotFound } from "../../contacts/errors";
 import type { ContactEntity } from "../../contacts/keys";
 import { useRecord } from "../../contacts/queries";
@@ -92,9 +93,9 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
   const billingRef = useRef<ContactBilling | undefined>(undefined);
   const resolver: Resolver<ClientValues> = (...args) => zodResolver(clientSchema(stage, billingRef.current))(...args);
   const form = useForm<ClientValues>({ resolver, defaultValues: initialValues(contact ?? null) });
-  const [mode, chosen, is_professional] = useWatch({
+  const [mode, chosen, is_professional, newPerson, newCompany] = useWatch({
     control: form.control,
-    name: ["mode", "person_id", "is_professional"],
+    name: ["mode", "person_id", "is_professional", "new_person", "new_company"],
   });
   const type = { mode, person_id: chosen, is_professional };
 
@@ -177,13 +178,21 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
   };
 
   const isNew = mode === "new_person" || mode === "new_company";
+  const draft =
+    mode === "new_person" ? personDraft(newPerson) : mode === "new_company" ? companyDraft(newCompany) : null;
+  const { modalProps, panel } = useDuplicateAdvice<ClientValues>(draft, submit, {
+    onUse: ({ kind, id, display_name }) => show("chosen", { kind, id, name: display_name }),
+  });
+
   return (
     <QuickCreateModal
+      {...modalProps}
       open
       title={title}
       form={form}
-      onSubmit={submit}
       onOpenChange={(open) => !open && onClose()}
+      // No room for it beside « Créer quand même ».
+      submitHint={modalProps.submitLabel === undefined}
       submitDisabled={existing !== null}
       submitDescribedBy={existing ? noticeId : undefined}
     >
@@ -206,7 +215,7 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
           ) : (
             <CompanyFields prefix="new_company." sirenRequired={stage === "client" && isProfessional(type)} />
           )}
-          {/* #60: the duplicate warning goes here, under the fields of the new contact (frame clients-63). */}
+          {panel}
           <hr className="border-surface-separateur" />
         </>
       )}

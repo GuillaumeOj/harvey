@@ -6,6 +6,7 @@ import { useFieldControl } from "@/components/ui-kit/form/Field";
 import { type MessageKey, t } from "@/i18n";
 import { compactIdentifier } from "@/lib/identifiers";
 import { LEGAL_FORMS } from "../companyFields";
+import type { DuplicateCheckDraft } from "../duplicates";
 import { useCreateRecord } from "../writes";
 import { filled, onFormField, primaryPoints } from "./submit";
 import { useDuplicateAdvice } from "./useDuplicateAdvice";
@@ -51,6 +52,20 @@ export function companyInput({ name, siren, email, phone, ...others }: CompanyVa
   };
 }
 
+/** What the duplicate check compares. */
+export const companyDraft = ({
+  name,
+  siren,
+  email,
+  phone,
+}: Pick<CompanyValues, "name" | "siren" | "email" | "phone">): DuplicateCheckDraft => ({
+  kind: "company",
+  name,
+  siren,
+  emails: [email],
+  phones: [phone],
+});
+
 /** The fields of a new company, the first one focused; `prefix`: where they are in the form (`new_company.`). */
 export function CompanyFields({ prefix = "", sirenRequired = false }: { prefix?: string; sirenRequired?: boolean }) {
   return (
@@ -81,10 +96,7 @@ export function NewCompanyModal({ onClose }: { onClose: () => void }) {
   };
 
   const [name, siren, email, phone] = useWatch({ control: form.control, name: ["name", "siren", "email", "phone"] });
-  const { modalProps, panel } = useDuplicateAdvice<CompanyValues>(
-    { kind: "company", name, siren, emails: [email], phones: [phone] },
-    submit,
-  );
+  const { modalProps, panel } = useDuplicateAdvice<CompanyValues>(companyDraft({ name, siren, email, phone }), submit);
 
   return (
     <QuickCreateModal {...modalProps} open title={TITLE} form={form} onOpenChange={(open) => !open && onClose()}>
