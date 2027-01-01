@@ -82,7 +82,7 @@ These go beyond the issue, differ from it, or settle something it leaves open.
 13. **What the preview lacks**: before a client is chosen, a neutral hint. Then, for `{AREA}`, « choose a practice area » or « this
     area has no code » with a link to Réglages › Listes de choix; for `{CLIENT}`, « this client has no short code » with a link to
     its page. In each case a manual reference unblocks the creation.
-14. `↩` creates, then opens the page. The modal can open with a client chosen. It is in the « + » menu (« Dossier »).
+14. `↩` creates, then opens the page. The modal can open with a client chosen. It is in the « + » menu, as « Nouveau dossier ».
 
 ### Matter page
 
