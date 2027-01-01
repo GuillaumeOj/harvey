@@ -1,13 +1,32 @@
 // The first run, step by step. `support/onboarding.ts` keeps `onStep` and `skipOnboarding`.
 
+import { browser } from "@wdio/globals";
 import { onStep } from "../../support/onboarding.ts";
 import { byRole, byText } from "../../support/selectors.ts";
 import { label } from "./labels.ts";
-import { fill, keepRecoveryKey, pickOtherFolder, press, SLOW_MS, shown } from "./ui.ts";
+import { fill, keepRecoveryKey, pickOtherFolder, press, RECOVERY_KEY_PREFIX, SLOW_MS, shown } from "./ui.ts";
 
 export const continueStep = () => press(byRole("button", label("onboarding.action.continue")));
 export const skipStep = () => press(byRole("button", label("onboarding.action.skip")));
 export const finishOnboarding = () => press(byRole("button", label("onboarding.action.start")));
+
+export async function passWelcome(): Promise<void> {
+  await onStep(label("onboarding.welcome.title"));
+  await continueStep();
+}
+
+/** The last screen when no step was skipped. */
+export const onAllDoneStep = () => onStep(label("onboarding.done.title.complete"));
+
+/** Whether a recovery key is anywhere in the document. A boolean only, so that a failure never prints the key. */
+export function recoveryKeyOnPage(): Promise<boolean> {
+  return browser.execute((prefix) => {
+    const fields = Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea"));
+    return [document.documentElement.textContent ?? "", ...fields.map((field) => field.value)].some((text) =>
+      text.includes(prefix),
+    );
+  }, RECOVERY_KEY_PREFIX);
+}
 
 export interface FirmProfile {
   readonly name: string;

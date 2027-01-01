@@ -18,14 +18,17 @@ interface Table {
 }
 
 // `type = 'table'` leaves out views, virtual tables and their shadow tables. `maintenance` changes with every restore
-// and `sqlite_sequence` keeps the `change_log` ids going up, both by design.
+// and `sqlite_sequence` keeps the `change_log` ids going up, both by design. One line for the whole schema, so that it
+// is told apart from what is read after it.
 const TABLES = `
-  SELECT json_object('table', t.name, 'wr', t.wr, 'columns', json((
+  SELECT json_group_array(json_object('table', t.name, 'wr', t.wr, 'columns', json((
     SELECT json_group_array(json_object('name', c.name, 'cid', c.cid, 'pk', c.pk)) FROM pragma_table_info(t.name) c
-  )))
-  FROM pragma_table_list t
-  WHERE t.schema = 'main' AND t.type = 'table' AND t.name NOT LIKE 'sqlite!_%' ESCAPE '!' AND t.name <> 'maintenance'
-  ORDER BY t.name`;
+  ))))
+  FROM (
+    SELECT name, wr FROM pragma_table_list
+    WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite!_%' ESCAPE '!' AND name <> 'maintenance'
+    ORDER BY name
+  ) t`;
 
 const identifier = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const literal = (text: string) => `'${text.replaceAll("'", "''")}'`;
@@ -61,7 +64,8 @@ export async function fingerprint(
   // The queries need the columns; the read below lists them again, so that a schema that moved in between is seen.
   const plan = await sqlite(database, `${TABLES};`, { readonly: true });
   if (plan.error !== undefined) throw new Error(`cannot read the database: ${plan.error}`);
-  const tables = lines(plan.stdout).map((line) => JSON.parse(line) as Table);
+  const [schema = "[]"] = lines(plan.stdout);
+  const tables = JSON.parse(schema) as Table[];
   if (tables.length === 0) throw new Error("the database has no table to compare");
   for (const name of Object.keys(exceptRows)) {
     if (!tables.some(({ table }) => table === name)) throw new Error(`exceptRows: no compared table "${name}"`);
@@ -83,13 +87,11 @@ export async function fingerprint(
     const where = marker ? `table "${(JSON.parse(marker) as { rows: string }).rows}"` : "the database";
     throw new Error(`cannot read ${where}: ${run.error}`);
   }
-  if (output.slice(0, tables.length).join("\n") !== lines(plan.stdout).join("\n")) {
-    throw new Error("the schema changed while it was read");
-  }
+  if (output[0] !== schema) throw new Error("the schema changed while it was read");
 
   const rows = new Map<string, string[]>();
   let current: string[] = [];
-  for (const line of output.slice(tables.length)) {
+  for (const line of output.slice(1)) {
     // A row is an array, a table's marker an object.
     if (line.startsWith("[")) {
       current.push(line);

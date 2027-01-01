@@ -8,6 +8,8 @@ import { keepRecoveryKey, pickOtherFolder, press, SLOW_MS, shown } from "./ui.ts
 /** One « Restaurer… » per backup of the list, which shows the 5 newest. */
 const ROW_BUTTONS = byRoleStartingWith("button", labelPrefix("settings.backup.restore.open_label"));
 const NOW_BUTTON = byRole("button", label("backup.now"));
+/** « Clé conservée le … ». */
+const KEY_CONFIRMED = byTextStartingWith(labelPrefix("settings.backup.key.confirmed.title"));
 
 export { pickOtherFolder as chooseBackupFolder };
 
@@ -16,7 +18,14 @@ export async function confirmRecoveryKey(): Promise<void> {
   await shown(byRole("heading", label("backup.key.title")));
   await keepRecoveryKey();
   await press(byRole("button", label("backup.key.confirm")));
-  await shown(byTextStartingWith(labelPrefix("settings.backup.key.confirmed.title")), SLOW_MS);
+  await shown(KEY_CONFIRMED, SLOW_MS);
+}
+
+/** The folder, the encryption and the kept key, as the section states them. */
+export async function backupSummaryShown(folderName: string): Promise<void> {
+  await shown(byText(folderName), SLOW_MS);
+  await shown(byText(label("backup.encrypted")));
+  await shown(KEY_CONFIRMED);
 }
 
 export async function backupCount(): Promise<number> {

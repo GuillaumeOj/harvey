@@ -7,6 +7,7 @@ import type { Options } from "@wdio/types";
 import { markRun, slug, startApp, stopApp } from "./support/app.ts";
 import { waitAcrossPageLoad } from "./support/document.ts";
 import { reportNewFiles, snapshot } from "./support/hermeticity.ts";
+import { appMounted } from "./support/mounted.ts";
 
 let artifactsDir = "";
 let failed = true;
@@ -61,13 +62,10 @@ export const config: Options.Testrunner & { capabilities: WebdriverIO.Capabiliti
 
   // `startApp` returns once the webview window exists, which can be before the app document has loaded: a spec
   // that edits the DOM at once (the driver spec's probe input) would see its change wiped by that load. Wait until
-  // the page is loaded and React has mounted into #root (StartupGate draws a node at once, in every state).
+  // the app has mounted.
   async before() {
     await waitAcrossPageLoad(
-      () =>
-        browser.execute(
-          () => document.readyState === "complete" && (document.getElementById("root")?.childElementCount ?? 0) > 0,
-        ),
+      () => browser.execute(appMounted),
       "the app document did not load and mount #root within 30 s",
     );
   },

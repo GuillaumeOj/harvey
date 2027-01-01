@@ -111,8 +111,9 @@ may still create its container folder.
 
 **PENDING LIVE RUN:** the list of new paths observed after the suite.
 
-Known limitation (accepted): if a session never opens (app not ready, build error), the harness's temp data dirs stay
-in `$TMPDIR`; they are not copied to `e2e/artifacts`. Nothing in them is sensitive (they hold invented data only).
+Known limitation (accepted): if the WebDriver session never opens on an app that is ready, the harness's temp data dirs
+stay in `$TMPDIR`; they are not copied to `e2e/artifacts`. Nothing in them is sensitive (they hold invented data only).
+An app that is never ready has its dirs copied, then deleted.
 
 ### How a later "E2E: …" issue adds a spec
 
