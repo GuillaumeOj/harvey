@@ -382,6 +382,30 @@ describe("« Suivi »", () => {
     expect(stored()).toMatchObject({ prospect_status: { id: "lost" }, lost_reason: "Trop cher" });
   });
 
+  it("asks for the reason of a loss chosen again while the prospect is leaving « lost »", async () => {
+    const { user } = await show(prospect({ prospect_status: tag("lost"), lost_reason: "Trop cher" }));
+    const release = app.clients.hold("client_update");
+    await pick(user, "Statut", "met");
+    await pick(user, "Statut", "lost");
+    release();
+    await screen.findByRole("dialog", { name: "Marquer comme perdu" });
+    await user.type(inDialog().getByRole("textbox", { name: /^Motif/ }), "Parti ailleurs");
+    await user.click(inDialog().getByRole("button", { name: "Marquer comme perdu" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(stored()).toMatchObject({ prospect_status: { id: "lost" }, lost_reason: "Parti ailleurs" });
+  });
+
+  it("keeps the reason of a loss whose change to another status was refused", async () => {
+    const { user } = await show(prospect({ prospect_status: tag("lost"), lost_reason: "Trop cher" }));
+    app.clients.fail("client_update");
+    await pick(user, "Statut", "met");
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    await pick(user, "Statut", "dropped");
+    await waitFor(() => expect(stored()).toMatchObject({ prospect_status: { id: "dropped" } }));
+    expect(stored().lost_reason).toBe("Trop cher");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("shows the loss recorded in place of a choice refused before it", async () => {
     const { user } = await show();
     app.clients.fail("client_update");
