@@ -9,7 +9,7 @@ import { getToasts } from "@/components/ui-kit";
 import { runAction } from "@/components/ui-kit/toast/store";
 import { formatDate } from "@/lib/format";
 import { events } from "@/lib/ipc";
-import { at, board, column, hover, layOut, cardLinkOf as link, pickUp } from "@/test/board";
+import { at, board, column, drop, hover, layOut, cardLinkOf as link, pickUp } from "@/test/board";
 import { BILLING_REFUSAL, namedRecord, STATUSES, status, tag } from "@/test/clients";
 import { FakeApp, refValue, setUpClientsApp } from "@/test/clientsApp";
 import { renderContactsApp, search, stubGridViewport } from "@/test/contactsApp";
@@ -73,13 +73,7 @@ const menuItems = () => [...document.querySelectorAll<HTMLElement>("[role^=menui
 const liftedStyle = () => document.querySelector<HTMLElement>("[data-lifted-card] > *")?.style;
 
 const labelOf = (key: string) => STATUSES.find((s) => s.id === key)?.label as string;
-async function byPointer(_user: User, id: string, key: string) {
-  layOut();
-  pickUp(id);
-  const point = at(key);
-  hover(key);
-  fireEvent.pointerUp(window, point);
-}
+const byPointer = async (_user: User, id: string, key: string) => drop(id, key);
 async function byMenu(user: User, id: string, key: string) {
   act(() => link(id).focus());
   await user.keyboard("d");

@@ -39,3 +39,11 @@ export function pickUp(id: string) {
   fireEvent.pointerMove(window, { buttons: 1, clientX: box.left + 20, clientY: box.top + 10 });
 }
 export const hover = (key: string, y?: number) => fireEvent.pointerMove(window, { ...at(key, y), buttons: 1 });
+
+/** Drags the card of `id` onto the column `key` and releases it there, on a board of `layOut`'s size. */
+export function drop(id: string, key: string) {
+  layOut();
+  pickUp(id);
+  hover(key);
+  fireEvent.pointerUp(window, at(key));
+}

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToasts } from "@/components/ui-kit/toast/store";
 import { RESTORE_MIN_MS } from "@/features/backup/RestoreGate";
 import { emitMaintenance, emitRestored, tick } from "@/test/backup";
-import { at, cardLinkOf, hover, layOut, pickUp } from "@/test/board";
+import { at, cardLinkOf, drop, hover, layOut, pickUp } from "@/test/board";
 import { clientRecord, namedRecord, tag } from "@/test/clients";
 import { FakeApp, setUpClientsApp } from "@/test/clientsApp";
 import { person } from "@/test/contacts";
@@ -66,13 +66,6 @@ function expectFreshStart(pathname: string) {
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.queryByRole("menu")).toBeNull();
 }
-
-const drop = (id: string, key: string) => {
-  layOut();
-  pickUp(id);
-  hover(key);
-  fireEvent.pointerUp(window, at(key));
-};
 
 describe("the kanban", () => {
   it.each([
