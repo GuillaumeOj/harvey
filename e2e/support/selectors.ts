@@ -60,7 +60,9 @@ export function byRoleContaining(role: string, text: string): string {
 /** Predicates: each of `texts` is shown by a part of the element. A no-break space (« 732 829 320 ») counts as a space. */
 function showing(texts: readonly string[]): string {
   const name = 'normalize-space(translate(., "\u00a0\u202f", "  "))';
-  return texts.map((text) => `[.//*[${name}=${xpathLiteral(text)}]]`).join("");
+  // In `texts` too: many labels have one (« Erreur : »).
+  const spaced = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
+  return texts.map((text) => `[.//*[${name}=${xpathLiteral(spaced(text))}]]`).join("");
 }
 
 /** An element of a role that shows each of `texts` in one of its parts, e.g. a table row by several of its cells. */

@@ -50,8 +50,9 @@ interface Point {
 
 /**
  * Scrolls the board until the card and the column are both in the window, and gives the middle of each, in the whole
- * pixels that the driver wants. Otherwise says what is wrong: they do not fit, or something (a toast) is over the card,
- * and would get the events in its place.
+ * pixels that the driver wants. Both are clear of the sides of the board, where a card held still makes it scroll:
+ * another column would come under the pointer. Otherwise says what is wrong: they do not fit, or something (a toast) is
+ * over the card, and would get the events in its place.
  */
 function pointsOfDrag(name: string, status: string): Promise<{ from: Point; to: Point } | string> {
   return browser.execute(
@@ -76,12 +77,14 @@ function pointsOfDrag(name: string, status: string): Promise<{ from: Point; to: 
       if (left < area.left) board.scrollLeft += Math.floor(left - area.left);
       else if (right > area.right) board.scrollLeft += Math.ceil(right - area.right);
 
+      // `EDGE_REM` of `useCardDrag.ts`.
+      const edge = 3 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const from = middle(card);
       const to = middle(column);
       const visible = [from, to].every(
         ({ x, y }) =>
-          x > Math.max(area.left, 0) &&
-          x < Math.min(area.right, window.innerWidth) &&
+          x > Math.max(area.left + edge, 0) &&
+          x < Math.min(area.right - edge, window.innerWidth) &&
           y > Math.max(area.top, 0) &&
           y < Math.min(area.bottom, window.innerHeight),
       );
