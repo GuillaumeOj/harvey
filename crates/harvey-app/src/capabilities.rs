@@ -39,6 +39,9 @@ pub const ALLOWED_CORE_PERMISSIONS: &[&str] = &[
     "core:window:allow-start-dragging",
     // Double-click on a drag region zooms the window, as a macOS title bar does (Tauri's drag script calls it).
     "core:window:allow-internal-toggle-maximize",
+    // The settings window's close guard (#72): a page that listens to the close event holds the close, and closes the
+    // window itself. Granted to `settings` only.
+    "core:window:allow-destroy",
 ];
 
 /// A permission entry: a plain identifier, or the object form `{ "identifier": …, "allow": … }`.
@@ -245,7 +248,7 @@ pub fn check_capabilities(files: &[Capability], commands: &[&str]) -> Result<(),
 mod tests {
     use serde_json::json;
 
-    use super::{Capability, Violation, check_capabilities};
+    use super::{Capability, Permission, Violation, check_capabilities};
     use crate::commands::COMMANDS;
 
     fn cap(value: serde_json::Value) -> Capability {
@@ -336,6 +339,20 @@ mod tests {
         for command in restore {
             assert_eq!(windows_granting(&files, command), ["settings"], "{command}");
         }
+    }
+
+    /// `main` must never destroy itself: closing it hides it.
+    #[test]
+    fn only_the_settings_window_may_destroy_itself() {
+        let granting: Vec<String> = real_files()
+            .iter()
+            .filter(|file| {
+                let destroys = |p: &Permission| p.identifier() == "core:window:allow-destroy";
+                file.permissions.iter().any(destroys)
+            })
+            .flat_map(|file| file.windows.clone())
+            .collect();
+        assert_eq!(granting, ["settings"]);
     }
 
     /// What the banner and the onboarding step need: no restore, no list, no key import nor replacement.

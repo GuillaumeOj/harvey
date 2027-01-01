@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::BackupSetup;
 use crate::UtcInstant;
+use crate::numbering::{NumberingPreset, NumberingPresetId};
 use crate::settings::{FirmProfile, FirmProfilePatch, SettingsSection};
 
 /// An onboarding step (FR-150), in FR-150 order. Every step is declared, shipped or not; [`super::STEPS`] says which
@@ -126,7 +127,7 @@ pub struct OnboardingStepInfo {
 }
 
 /// What `onboarding_state` returns: derived on every call, never stored.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 pub struct OnboardingState {
     /// What the main window shows.
     pub mode: OnboardingMode,
@@ -141,6 +142,27 @@ pub struct OnboardingState {
     /// The firm profile, while the `firm_profile` step is available (the main window cannot call
     /// `firm_profile_get`).
     pub firm_profile: Option<FirmProfile>,
+    /// What the `numbering` step shows, while it is available (the main window cannot call `numbering_get`).
+    pub numbering: Option<OnboardingNumbering>,
+}
+
+/// The presets and the matter scheme in force. `Debug` shows no pattern of the user's.
+#[derive(Clone, PartialEq, Eq, Serialize, specta::Type)]
+pub struct OnboardingNumbering {
+    /// The presets, the default one first.
+    pub presets: Vec<NumberingPreset>,
+    /// The preset in force; `None` for a custom scheme.
+    pub current: Option<NumberingPresetId>,
+    /// The pattern in force.
+    pub pattern: String,
+}
+
+impl fmt::Debug for OnboardingNumbering {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OnboardingNumbering")
+            .field("current", &self.current)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What `onboarding_complete_step` does with its step. `Debug` prints no profile value (the patch redacts its own).
@@ -162,6 +184,11 @@ pub enum OnboardingPayload {
         /// The `updated_at` of the profile the form was filled from.
         expected_updated_at: UtcInstant,
     },
+    /// Make a preset the matter scheme, then complete `numbering`.
+    Numbering {
+        /// `None` keeps the scheme in force: a custom one.
+        preset: Option<NumberingPresetId>,
+    },
 }
 
 impl OnboardingPayload {
@@ -172,6 +199,7 @@ impl OnboardingPayload {
             Self::Skip => "skip",
             Self::Complete => "complete",
             Self::FirmProfile { .. } => "firm_profile",
+            Self::Numbering { .. } => "numbering",
         }
     }
 }

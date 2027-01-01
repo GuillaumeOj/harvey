@@ -71,6 +71,7 @@ fn sample(
         scope,
         practice_area_id: area,
         client_short_code: None,
+        start_at: None,
     }
 }
 
@@ -213,7 +214,8 @@ async fn get_shows_the_seeded_scheme() {
         state.practice_area_id,
         Some(env.area("Droit de la famille").await)
     );
-    assert_eq!(state.presets, PRESETS);
+    let today = state.presets.iter().map(|p| p.pattern);
+    assert!(today.eq(PRESETS.iter().map(|p| p.pattern)));
     assert!(!format!("{:?}", state.scheme).contains("SEQ"));
 }
 
@@ -456,6 +458,92 @@ async fn preview_reports_every_error_at_once() {
     assert!(preview.errors.is_empty());
     assert!(!format!("{preview:?}").contains("DUP"));
     assert_eq!(env.state().await, before);
+}
+
+#[tokio::test]
+async fn a_preview_from_a_start_value_shows_what_set_next_would_give() {
+    let env = Env::new().await;
+    env.svc.set_next(&next(10, None)).await.unwrap();
+    env.take("2026-0050").await;
+    let before = env.state().await;
+    let from = |start_at| NumberingPreviewInput {
+        start_at,
+        ..sample("{YYYY}-{SEQ:4}", Yearly, Global, None)
+    };
+    for (start_at, reference) in [
+        (None, "2026-0010"),
+        // The value the counter has already.
+        (Some(10), "2026-0010"),
+        (Some(43), "2026-0043"),
+        // Taken: the next one.
+        (Some(50), "2026-0051"),
+        (Some(99_999_999), "2026-99999999"),
+    ] {
+        let preview = env.svc.preview(&from(start_at)).await.unwrap();
+        assert_eq!(
+            preview.reference.as_deref(),
+            Some(reference),
+            "{start_at:?}"
+        );
+        assert_eq!(preview.next_value, Some(10));
+        assert!(preview.errors.is_empty());
+    }
+    for (value, key) in [
+        (0, "numbering.next_below_one"),
+        (-3, "numbering.next_below_one"),
+        (100_000_000, "numbering.next_too_large"),
+        (9, "numbering.next_below_current"),
+    ] {
+        let preview = env.svc.preview(&from(Some(value))).await.unwrap();
+        assert_eq!((preview.reference, preview.next_value), (None, Some(10)));
+        let errors: Vec<_> = preview
+            .errors
+            .iter()
+            .map(|e| (e.field.as_str(), e.key.as_str()))
+            .collect();
+        assert_eq!(errors, [("value", key)]);
+        // The same answer as the write.
+        assert_eq!(
+            env.svc.set_next(&next(value, None)).await,
+            Err(invalid("value", key))
+        );
+    }
+    assert_eq!(env.state().await, before);
+}
+
+#[tokio::test]
+async fn a_start_value_is_checked_beside_a_missing_code() {
+    let env = Env::new().await;
+    let preview = async |pattern: &str, scope, value| {
+        let input = NumberingPreviewInput {
+            start_at: Some(value),
+            ..sample(pattern, Yearly, scope, None)
+        };
+        let preview = env.svc.preview(&input).await.unwrap();
+        assert_eq!(preview.reference, None);
+        let keys: Vec<_> = preview.errors.into_iter().map(|e| e.key).collect();
+        (keys, preview.next_value)
+    };
+    // Without an area, a per-area counter is unknown: only the bounds are checked.
+    let (keys, next_value) = preview("{AREA}-{YYYY}-{SEQ:3}", PracticeArea, 1).await;
+    assert_eq!(keys, ["numbering.area_code_missing"]);
+    assert_eq!(next_value, None);
+    let (keys, next_value) = preview("{AREA}-{YYYY}-{SEQ:3}", PracticeArea, 0).await;
+    assert_eq!(
+        keys,
+        ["numbering.area_code_missing", "numbering.next_below_one"]
+    );
+    assert_eq!(next_value, None);
+    // A global counter is known whatever the codes are.
+    let (keys, next_value) = preview("{CLIENT}-{YYYY}-{SEQ:3}", Global, 0).await;
+    assert_eq!(
+        keys,
+        [
+            "numbering.client_short_code_missing",
+            "numbering.next_below_one"
+        ]
+    );
+    assert_eq!(next_value, Some(1));
 }
 
 #[tokio::test]

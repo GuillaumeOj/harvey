@@ -31,6 +31,19 @@ unavailable elsewhere), on macOS 14 and on the latest macOS.
 - [ ] Startup failure (for example a database from a newer version) with Réglages open: closing the main window quits, and
   Harvey can be launched again.
 
+## Settings: closing with unsaved changes
+
+Needs « Réglages › Numérotation » with its guard (#72).
+
+- [ ] Change the numbering format without saving, then close Réglages with the red button, then with ⌘W: the window
+  stays, and the app asks to save, discard or cancel.
+- [ ] « Annuler » keeps the window and what was typed. « Abandonner » closes it. « Enregistrer » saves, then closes it;
+  open Réglages again: the new format is there.
+- [ ] With nothing unsaved, the red button and ⌘W close Réglages at once.
+- [ ] Move or resize Réglages, close it through the question, open it again: it comes back where it was.
+- [ ] Prepare a restore in Réglages › Sauvegarde, then close the window: the restore is cancelled, as before.
+- [ ] Quit Harvey (⌘Q) with unsaved changes: it quits without asking.
+
 ## Backup
 
 Run them in Réglages › Sauvegarde (⌘,), in a dev build (`bun run dev`). Dev data only: never the production database.

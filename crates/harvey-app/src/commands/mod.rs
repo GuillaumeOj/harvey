@@ -331,6 +331,8 @@ mod tests {
             "export type NumberingScope = ",
             "export type NumberingScheme = ",
             "export type NumberingPreset = ",
+            "export type NumberingPresetId = ",
+            "export type OnboardingNumbering = ",
             "export type NumberingState = ",
             "export type NumberingUpdate = ",
             "export type NumberingPreviewInput = ",

@@ -243,6 +243,19 @@ pub async fn highest_counters(conn: &mut SqliteConnection) -> Result<Vec<Counter
         .collect()
 }
 
+/// Whether a scheme of `target`, active or not, has a counter.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn has_counter(conn: &mut SqliteConnection, target: &str) -> Result<bool, DbError> {
+    let sql = format!("SELECT EXISTS (SELECT 1 FROM {COUNTERS} WHERE s.target = ?)");
+    Ok(sqlx::query_scalar(AssertSqlSafe(sql))
+        .bind(target)
+        .fetch_one(conn)
+        .await?)
+}
+
 /// Sets the counter of `scheme_id` for this period and scope key, inserting its row if there is none.
 ///
 /// # Errors

@@ -383,14 +383,19 @@ Matter references and, from #94, invoice numbers (SPEC §3.4, Appendix B). The t
 
 - **Engine** (no I/O): `Pattern` parses and prints a pattern, `validate` gives every error of a pattern with its reset,
   scope and target, `render` makes the reference of one sequence value, `missing_codes` says which codes it lacks,
-  `period_key` and `scope_key` name its counter. `PRESETS` are the ready-made schemes. An error carries a field and a
-  message key, never a pattern or a reference.
+  `period_key` and `scope_key` name its counter. `PRESETS` are the ready-made schemes, and `presets(today)` gives each
+  with an `id` and an example of today, made with sample sequence values and the code `FAM`: it reads no counter. An
+  error carries a field and a message key, never a pattern or a reference.
 - **Families and the next value**: the schemes of one target with the same reset and scope, active or not, count
   together. The next value of a period and scope key is the highest counter of the family, or 1, and a write goes to the
   row of the active scheme. So a new pattern keeps the count, and another reset or scope starts at 1 or finds its
   earlier count. A counter never goes down; [a restore](#restore-hooks) keeps it so.
 - **Service** (`NumberingService`): `get`, `update` (the old row stays, inactive), `preview` (read only, for a scheme
   that is not saved) and `set_next`. The four `numbering_*` commands are thin adapters, granted to the settings window.
+  The write of `update` is a function on the open `WriteTx`, which the onboarding's `numbering` step calls too.
+- **Preview from a value**: with `start_at`, `preview` gives the reference that `set_next` with this value would lead to.
+  It refuses a value with the checks and keys of `set_next`, under the field `value`, and then still gives `next_value`.
+  With a per-area scope and no area, the counter is unknown: only the bounds are checked.
 - **References already in use**: `REFERENCE_COLUMNS` lists the columns that hold references. A number that one of them
   already has is skipped.
 
@@ -702,6 +707,25 @@ thin adapters over `RestoreService`: `backup_restore_pick_file`, `backup_restore
 With `fake-platform` or off macOS, `HARVEY_FAKE_RESTORE_FILE` is the file that the panel answers (unset: cancelled), and every
 file counts as local.
 
+### Onboarding numbering step
+
+The `numbering` step (#72) offers the three presets. The main window has no `numbering_*` permission: it reads
+`OnboardingState::numbering` (the presets, the one in force, the pattern) and writes through
+`onboarding_complete_step`, whose transaction holds the new scheme and the step's state.
+
+- The preset in force, and `preset: null` (a custom scheme), write no scheme and still record the step **completed**:
+  `StepDef::completes_unsatisfied` turns off the rule that records a step skipped when its `satisfied` check fails.
+- A skipped step stops needing attention once the active matter scheme is not the seeded one, or a matter counter
+  exists.
+- The new scheme reaches an open settings window through `entity_changed` (`numbering_scheme`), like any other change.
+
+### Closing the settings window
+
+A page that listens to the window's close event holds the close: Tauri calls `prevent_close` for it, and the page then
+calls `destroy()` itself, which `capabilities/settings.json` allows (`core:window:allow-destroy`; `main` has no such
+permission). The Rust handlers of `settings_window.rs` still run: the frame is saved at the request, even one that the
+user then cancels, and a pending restore is cancelled only when the window is destroyed.
+
 ### Onboarding and dashboard backup facts
 
 Where the backup is set up is kept on the device, so neither the onboarding (#46) nor the dashboard (#45) can read it from
@@ -770,7 +794,7 @@ One file per window in `crates/harvey-app/capabilities/` (`main.json` and `setti
 1. Each file has exactly one window label, no glob, and no `remote` or `webviews` key. No two files share a label.
    Capability files are top-level `.json` files only (Tauri also loads `toml` and subfolders; the test refuses them).
 2. Permissions are `allow-<command>` or one of `ALLOWED_CORE_PERMISSIONS` (today `core:event:allow-listen`,
-   `core:event:allow-unlisten`, `core:window:allow-start-dragging` and `core:window:allow-internal-toggle-maximize`). Any other `core:*`, plugin permissions, `deny-*` and unknown identifiers fail.
+   `core:event:allow-unlisten`, `core:window:allow-start-dragging`, `core:window:allow-internal-toggle-maximize` and `core:window:allow-destroy`). Any other `core:*`, plugin permissions, `deny-*` and unknown identifiers fail.
    Widening the list is a reviewed change. There are no `tauri-plugin-*` crates.
 3. Every command is granted in exactly one file, and every `allow-*` names a command in `COMMANDS`.
 4. A `<window>__<base>` wrapper is granted only in the file of window `<window>`, and `<base>` exists.

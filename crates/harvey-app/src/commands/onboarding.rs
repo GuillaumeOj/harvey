@@ -95,8 +95,11 @@ mod tests {
         step(&env, OnboardingStep::Welcome, OnboardingPayload::Complete).await;
         step(&env, OnboardingStep::Backup, OnboardingPayload::Skip).await;
         let done = step(&env, OnboardingStep::Done, OnboardingPayload::Complete).await;
-        // The profile was passed over; without a folder, backup is not repeated.
-        assert_eq!(done.reminder, [OnboardingStep::FirmProfile]);
+        // The profile and the numbering were passed over; without a folder, backup is not repeated.
+        assert_eq!(
+            done.reminder,
+            [OnboardingStep::FirmProfile, OnboardingStep::Numbering]
+        );
 
         let tmp = tempfile::tempdir().unwrap();
         let folder = tmp.path().join("backups");
@@ -105,13 +108,20 @@ mod tests {
         chosen.await.unwrap();
         assert_eq!(
             read(&env).await.reminder,
-            [OnboardingStep::FirmProfile, OnboardingStep::Backup]
+            [
+                OnboardingStep::FirmProfile,
+                OnboardingStep::Backup,
+                OnboardingStep::Numbering
+            ]
         );
         state.backup().ensure_key(Actor::app()).await.unwrap();
         let confirmed = state.backup().confirm_recovery_key_saved(Actor::app());
         confirmed.await.unwrap();
         let saved = read(&env).await;
-        assert_eq!(saved.reminder, [OnboardingStep::FirmProfile]);
+        assert_eq!(
+            saved.reminder,
+            [OnboardingStep::FirmProfile, OnboardingStep::Numbering]
+        );
         assert!(!saved.steps[2].needs_attention);
         let again = step(&env, OnboardingStep::Backup, OnboardingPayload::Complete).await;
         assert_eq!(again.steps[2].state, StepState::Completed);
@@ -147,6 +157,18 @@ mod tests {
                 "onboarding.payload_mismatch"
             ))
         );
+    }
+
+    #[tokio::test]
+    async fn the_numbering_step_applies_a_preset() {
+        let env = Fixture::new().await;
+        let payload =
+            serde_json::from_value(json!({ "kind": "numbering", "preset": "short_year" }));
+        let state = step(&env, OnboardingStep::Numbering, payload.unwrap()).await;
+        let json = serde_json::to_value(&state).unwrap();
+        assert_eq!(json["numbering"]["current"], json!("short_year"));
+        assert_eq!(json["numbering"]["pattern"], json!("{YY}/{SEQ:3}"));
+        assert_eq!(json["numbering"]["presets"][0]["id"], json!("year"));
     }
 
     #[test]

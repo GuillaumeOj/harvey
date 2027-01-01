@@ -4,14 +4,14 @@
 //! - [`Pattern`]: a parsed pattern; [`Pattern::parse`] reads it and `Display` prints it back.
 //! - [`validate`]: every error of a pattern with its reset, scope and target.
 //! - [`render`]: the reference of one sequence value; [`period_key`] and [`scope_key`] name its counter.
-//! - [`PRESETS`]: the schemes offered to the user.
+//! - [`PRESETS`] and [`presets`]: the schemes offered to the user, and each with an example of today.
 //! - [`allocate`]: the next unique reference, in the transaction that inserts the record. [`REFERENCE_COLUMNS`] says
 //!   where references are stored.
 //! - [`NumberingService`]: get, change and preview a scheme, and set its next value.
 //! - `NumberingCounters` (feature `backup`): the counters through a restore.
 //!
 //! Errors and logs never carry a pattern, a reference or a code, and `Debug` output never carries the user's (that of
-//! a [`NumberingPreset`] shows its built-in pattern).
+//! a [`NumberingPreset`] shows its built-in pattern and its made-up example).
 
 mod allocate;
 mod counter;
@@ -35,13 +35,19 @@ pub use render::{RenderCtx, missing_codes, period_key, render, scope_key};
 #[cfg(feature = "backup")]
 pub use restore::NumberingCounters;
 pub use service::NumberingService;
-pub(crate) use service::preview_active;
+pub(crate) use service::{apply_scheme, current_scheme, preview_active};
 pub use types::{
-    NumberingIssue, NumberingPreset, NumberingPreview, NumberingPreviewInput, NumberingReset,
-    NumberingScheme, NumberingScope, NumberingSetNext, NumberingState, NumberingTarget,
-    NumberingUpdate, PRESETS,
+    NumberingIssue, NumberingPreset, NumberingPresetId, NumberingPreview, NumberingPreviewInput,
+    NumberingReset, NumberingScheme, NumberingScope, NumberingSetNext, NumberingState,
+    NumberingTarget, NumberingUpdate, PRESETS, PresetDef, preset, presets,
 };
 pub use validate::validate;
+
+use crate::Id;
+
+/// The id of the matter scheme that the database is created with (migration `0010_numbering.sql`).
+pub(crate) const SEEDED_MATTER_SCHEME_ID: Id =
+    Id::from_u128_unchecked(0x0190_a5c0_0000_7000_8000_0000_0000_0002);
 
 /// The `change_log.entity` of a scheme change, and the `NotFound` of a target without a scheme.
 pub const SCHEME_ENTITY: &str = "numbering_scheme";

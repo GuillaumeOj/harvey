@@ -11,6 +11,8 @@ pub struct Snapshot {
     pub firm_profile: Option<FirmProfile>,
     /// What the `backup` step has to set up.
     pub backup: BackupSetup,
+    /// Whether the numbering was chosen or used, when the `numbering` step is available.
+    pub numbering_in_use: bool,
 }
 
 /// Where the backup is set up (#66). Kept on the device, not in the database: the app reads it, without looking at the
@@ -39,6 +41,9 @@ pub struct StepDef {
     /// Whether a skipped step was done meanwhile; `None`: never. Only a step with a `settings_section` can need
     /// attention (welcome and done have nothing to catch up on).
     pub satisfied: Option<Satisfied>,
+    /// Whether completing the step is a choice that stands although `satisfied` fails (keeping a default); else such
+    /// a completion is recorded as a skip.
+    pub completes_unsatisfied: bool,
     /// When the reminder lists the step while it needs attention; `None`: always.
     pub remind_when: Option<Satisfied>,
 }
@@ -51,6 +56,7 @@ pub static STEPS: &[StepDef] = &[
         available: true,
         settings_section: None,
         satisfied: None,
+        completes_unsatisfied: false,
         remind_when: None,
     },
     StepDef {
@@ -58,6 +64,7 @@ pub static STEPS: &[StepDef] = &[
         available: true,
         settings_section: Some(SettingsSection::General),
         satisfied: Some(firm_has_name),
+        completes_unsatisfied: false,
         remind_when: None,
     },
     StepDef {
@@ -65,6 +72,7 @@ pub static STEPS: &[StepDef] = &[
         available: true,
         settings_section: Some(SettingsSection::Backup),
         satisfied: Some(backup_set_up),
+        completes_unsatisfied: false,
         remind_when: Some(backup_folder_set),
     },
     StepDef {
@@ -72,13 +80,15 @@ pub static STEPS: &[StepDef] = &[
         available: false,
         settings_section: Some(SettingsSection::Calendar),
         satisfied: None,
+        completes_unsatisfied: false,
         remind_when: None,
     },
     StepDef {
         step: OnboardingStep::Numbering,
-        available: false,
+        available: true,
         settings_section: Some(SettingsSection::Numbering),
-        satisfied: None,
+        satisfied: Some(numbering_in_use),
+        completes_unsatisfied: true,
         remind_when: None,
     },
     StepDef {
@@ -86,6 +96,7 @@ pub static STEPS: &[StepDef] = &[
         available: true,
         settings_section: None,
         satisfied: None,
+        completes_unsatisfied: false,
         remind_when: None,
     },
 ];
@@ -106,4 +117,9 @@ fn backup_set_up(snapshot: &Snapshot) -> bool {
 /// Without a folder, the banner of the main window already says so.
 fn backup_folder_set(snapshot: &Snapshot) -> bool {
     snapshot.backup.folder_set
+}
+
+/// The numbering step needs no more attention once the scheme was changed or a matter was numbered.
+fn numbering_in_use(snapshot: &Snapshot) -> bool {
+    snapshot.numbering_in_use
 }

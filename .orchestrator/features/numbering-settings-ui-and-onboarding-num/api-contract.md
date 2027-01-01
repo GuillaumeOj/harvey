@@ -45,6 +45,9 @@ type NumberingPreviewInput = NumberingUpdate & {
   `numbering.next_too_large`, `numbering.next_below_current`. Then `reference` is `null` and, as an exception to #69,
   `next_value` is still given, so that the screen can say what the minimum is.
 - The value equal to the counter is accepted. Nothing is ever written.
+- A refused value is reported beside a missing sample code (`practice_area_id`, `client.short_code`). With a per-area
+  scope and no area, the counter is unknown: only `next_below_one` and `next_too_large` can come, and `next_value` is
+  `null`.
 
 `errors` mixes two kinds, which the screen treats differently:
 

@@ -49,6 +49,7 @@ export function makeState(
     filevault: "active" satisfies FileVaultStatus,
     reminder: mode === "none" ? steps.filter((s) => s.needs_attention).map((s) => s.step) : [],
     firm_profile: steps.some((s) => s.step === "firm_profile") ? EMPTY_PROFILE : null,
+    numbering: null,
     ...extra,
   };
 }
