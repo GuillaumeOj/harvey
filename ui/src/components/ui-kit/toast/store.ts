@@ -137,7 +137,10 @@ function add(kind: ToastKind, message: string, extra: Partial<Entry> = {}): stri
   if (!isKept({ kind, ...extra })) {
     const same = [...entries, ...queue].find(
       (entry) =>
-        !isKept(entry) && entry.kind === kind && entry.message === message && now - entry.createdAt < COLLAPSE_WINDOW_MS,
+        !isKept(entry) &&
+        entry.kind === kind &&
+        entry.message === message &&
+        now - entry.createdAt < COLLAPSE_WINDOW_MS,
     );
     if (same) return same.id;
   }

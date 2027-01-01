@@ -258,8 +258,7 @@ describe("Toaster", () => {
     const run = vi.fn();
     render(<Shell />);
     act(
-      () =>
-        void toast.error("La sauvegarde a échoué. Disque plein.", { action: { label: "Voir les détails", run } }),
+      () => void toast.error("La sauvegarde a échoué. Disque plein.", { action: { label: "Voir les détails", run } }),
     );
     expect(screen.getByRole("status")).toHaveTextContent(
       "La sauvegarde a échoué. Disque plein. Voir les détails : ⌥⌘T.",
