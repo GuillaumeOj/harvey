@@ -138,8 +138,13 @@ async fn corruption_met_while_copying_makes_no_backup() {
     fx.seed(200).await;
     fx.close().await;
     let mut bytes = fs::read(fx.dir.database()).unwrap();
-    // A table leaf in the middle of the rows.
-    let at = bytes.len() / 2 / 4096 * 4096;
+    // A table leaf (type 0x0d) that holds rows, found by its content: the copy rebuilds the indexes without reading
+    // them, and each migration moves the pages.
+    let leaves: Vec<usize> = (0..bytes.len())
+        .step_by(4096)
+        .filter(|&at| bytes[at] == 0x0d && find(&bytes[at..at + 4096], CLIENT.as_bytes()).is_some())
+        .collect();
+    let at = leaves[leaves.len() / 2];
     bytes[at..at + 64].fill(0xff);
     fs::write(fx.dir.database(), &bytes).unwrap();
     assert_eq!(
