@@ -6,40 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Id;
 use crate::privacy::Redacted;
-
-/// Implements `as_str`, `ALL` and `parse` for a fieldless enum, from one `Variant => "text"` table. The texts are
-/// the serde `snake_case` names (a test checks it), the stored values and the `CHECK` sets of `0002_ref_value.sql`.
-macro_rules! text_enum {
-    ($ty:ident { $($variant:ident => $text:literal),+ $(,)? }) => {
-        impl $ty {
-            /// Every variant, in declaration order.
-            pub const ALL: &'static [Self] = &[$(Self::$variant),+];
-
-            /// The stored text, which is also the serde name.
-            #[must_use]
-            pub const fn as_str(self) -> &'static str {
-                match self {
-                    $(Self::$variant => $text),+
-                }
-            }
-
-            /// The variant whose stored text is `text`.
-            #[must_use]
-            pub fn parse(text: &str) -> Option<Self> {
-                match text {
-                    $($text => Some(Self::$variant),)+
-                    _ => None,
-                }
-            }
-        }
-
-        impl fmt::Display for $ty {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(self.as_str())
-            }
-        }
-    };
-}
+use crate::text_enum::text_enum;
 
 /// A configurable reference list (SPEC §3.2). The first five are status lists: each value carries a
 /// [`RefSemantic`] from [`RefList::semantics`].
