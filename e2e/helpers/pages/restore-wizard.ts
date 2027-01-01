@@ -3,7 +3,7 @@
 import { $, browser } from "@wdio/globals";
 import { byRole, byRoleAndValue, byRoleStartingWith, within } from "../../support/selectors.ts";
 import { label, labelPrefix } from "./labels.ts";
-import { gone, press, SLOW_MS, shown } from "./ui.ts";
+import { check, gone, press, SLOW_MS, shown } from "./ui.ts";
 
 const heading = (name: string) => byRole("heading", name);
 const next = () => press(byRole("button", label("settings.backup.restore.continue")));
@@ -20,10 +20,7 @@ export async function openRestoreWizard(): Promise<void> {
 export async function chooseBackup(fileName: string): Promise<void> {
   const radio = within(BACKUPS, byRoleAndValue("radio", fileName));
   await shown(radio, SLOW_MS);
-  await press(radio);
-  await browser.waitUntil(async () => (await $(radio).getAttribute("aria-checked")) === "true", {
-    timeoutMsg: `the backup ${fileName} did not get chosen`,
-  });
+  await check(radio);
 }
 
 /** The wizard ignores a click that comes less than 500 ms after the confirmation: clicks until it is taken. */

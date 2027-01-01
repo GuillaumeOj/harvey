@@ -94,8 +94,7 @@ describe("path 8: backup and restore", () => {
     await openBackupSettings();
     await backUpNow();
     await backToMainWindow();
-    saved = await fingerprint(dataDir);
-    savedExceptCounter = await fingerprint(dataDir, EXCEPT_COUNTER);
+    [saved, savedExceptCounter] = await Promise.all([fingerprint(dataDir), fingerprint(dataDir, EXCEPT_COUNTER)]);
 
     const added = (await backupFiles(backupDir)).filter((name) => !before.includes(name));
     expect(added).toHaveLength(1);
@@ -113,12 +112,10 @@ describe("path 8: backup and restore", () => {
 
   it("gives back exactly the data of the backup, and keeps a safety copy", async () => {
     const { dataDir } = currentApp();
-    const before = await safetyCopies(dataDir);
     await restore(backup);
     expect(changedTables(saved, await fingerprint(dataDir))).toEqual([]);
-
-    const copies = await safetyCopies(dataDir);
-    expect(copies.filter((name) => !before.includes(name))).toHaveLength(1);
+    // The first restore of this data folder.
+    expect(await safetyCopies(dataDir)).toHaveLength(1);
   });
 
   it("shows the restored data in the main window", async () => {
