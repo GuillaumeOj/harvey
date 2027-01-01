@@ -1,12 +1,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useNavigate } from "@tanstack/react-router";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import type { Civility } from "@/bindings";
 import { QuickCreateModal, SelectField, TextField, toast } from "@/components/ui-kit";
 import { type MessageKey, t } from "@/i18n";
+import type { DuplicateCheckDraft } from "../duplicates";
 import { useCreateRecord } from "../writes";
 import { filled, onFormField, primaryPoints } from "./submit";
+import { useDuplicateAdvice } from "./useDuplicateAdvice";
+import { useOpenRecord } from "./useOpenRecord";
 
 export const personSchema = z.object({
   last_name: z.string().trim().min(1, "validation.person.last_name_required"),
@@ -39,6 +41,20 @@ export function personInput({ last_name, civility, email, phone, ...others }: Pe
   };
 }
 
+/** What the duplicate check compares. */
+export const personDraft = ({
+  last_name,
+  first_name,
+  email,
+  phone,
+}: Pick<PersonValues, "last_name" | "first_name" | "email" | "phone">): DuplicateCheckDraft => ({
+  kind: "person",
+  last_name,
+  first_name,
+  emails: [email],
+  phones: [phone],
+});
+
 /** The fields of a new person, the first one focused; `prefix`: where they are in the form (`new_person.`). */
 export function PersonFields({ prefix = "" }: { prefix?: string }) {
   return (
@@ -65,7 +81,7 @@ export function PersonFields({ prefix = "" }: { prefix?: string }) {
 export function NewPersonModal({ onClose }: { onClose: () => void }) {
   const form = useForm<PersonValues>({ resolver: zodResolver(personSchema), defaultValues: EMPTY_PERSON });
   const create = useCreateRecord("person");
-  const navigate = useNavigate();
+  const openRecord = useOpenRecord();
 
   const submit = async (values: PersonValues) => {
     const input = personInput(values);
@@ -73,13 +89,22 @@ export function NewPersonModal({ onClose }: { onClose: () => void }) {
       throw onFormField(error, input.contact_points);
     });
     toast.success(t("contacts.person.created"));
-    // Once the modal has closed: the page being left may ask first, and the shell focuses the new page's heading.
-    return () => void navigate({ to: "/personnes/$id", params: { id: person.id } });
+    return () => openRecord({ entity: "person", id: person.id });
   };
 
+  const [last_name, first_name, email, phone] = useWatch({
+    control: form.control,
+    name: ["last_name", "first_name", "email", "phone"],
+  });
+  const { modalProps, panel } = useDuplicateAdvice<PersonValues>(
+    personDraft({ last_name, first_name, email, phone }),
+    submit,
+  );
+
   return (
-    <QuickCreateModal open title={TITLE} form={form} onSubmit={submit} onOpenChange={(open) => !open && onClose()}>
+    <QuickCreateModal {...modalProps} open title={TITLE} form={form} onOpenChange={(open) => !open && onClose()}>
       <PersonFields />
+      {panel}
     </QuickCreateModal>
   );
 }

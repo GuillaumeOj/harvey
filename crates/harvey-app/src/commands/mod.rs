@@ -8,6 +8,7 @@ mod backup;
 mod backup_folder;
 mod client;
 mod company;
+mod contact;
 mod dashboard;
 mod export;
 mod firm_profile;
@@ -119,7 +120,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 client::client_archive,
                 client::client_restore,
                 client::client_delete,
-                client::prospect_convert
+                client::prospect_convert,
+                contact::contact_find_duplicates
             ])
             .events(collect_events![
                 crate::events::EntityChanged,
@@ -392,6 +394,20 @@ mod tests {
             "export type ContactKind = ",
             "export type BillingAddress = ",
             "export type RefTag = ",
+        ] {
+            assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
+        }
+    }
+
+    #[test]
+    fn bindings_carry_the_duplicate_command_and_types() {
+        let ts = render_bindings(&specta_builder());
+        for needle in [
+            "contactFindDuplicates: (draft: DuplicateDraft",
+            "export type DuplicateDraft = ",
+            "export type DuplicateCriterion = ",
+            "\"siren\"",
+            "export type DuplicateCandidate = ",
         ] {
             assert!(ts.contains(needle), "missing `{needle}` in:\n{ts}");
         }
