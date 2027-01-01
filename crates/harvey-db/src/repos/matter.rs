@@ -288,6 +288,20 @@ pub async fn get(conn: &mut SqliteConnection, id: Id) -> Result<Option<MatterRow
         .transpose()
 }
 
+/// The statement of [`live_of_client`], after `prefix` (`EXPLAIN QUERY PLAN` in tests).
+fn live_of_client_query(prefix: &str, client_id: Id, semantic: &str) -> QueryBuilder<Sqlite> {
+    let mut sql = QueryBuilder::<Sqlite>::new(format!(
+        "{prefix}SELECT {COLUMNS} FROM matter WHERE client_id = "
+    ));
+    sql.push_bind(client_id)
+        .push(
+            " AND archived_at IS NULL AND status_id IN (SELECT id FROM ref_value WHERE semantic = ",
+        )
+        .push_bind(semantic.to_owned())
+        .push(" AND list = 'matter_status') ORDER BY id");
+    sql
+}
+
 /// The matters of `client_id` that are not archived and whose status carries `semantic`, by id (so oldest first).
 ///
 /// # Errors
@@ -298,13 +312,8 @@ pub async fn live_of_client(
     client_id: Id,
     semantic: &str,
 ) -> Result<Vec<MatterRow>, DbError> {
-    let sql = format!(
-        "SELECT {COLUMNS} FROM matter WHERE client_id = ? AND archived_at IS NULL \
-         AND status_id IN (SELECT id FROM ref_value WHERE semantic = ? AND list = 'matter_status') ORDER BY id"
-    );
-    sqlx::query(AssertSqlSafe(sql))
-        .bind(client_id)
-        .bind(semantic)
+    live_of_client_query("", client_id, semantic)
+        .build()
         .fetch_all(conn)
         .await?
         .iter()
@@ -440,12 +449,11 @@ mod tests {
                 .any(|line| line.contains("sqlite_autoindex_matter_1")),
             "{plan:?}"
         );
-        let sql = QueryBuilder::new(
-            "EXPLAIN QUERY PLAN SELECT id FROM matter WHERE client_id = 'x' AND archived_at IS NULL",
-        );
+        let sql = live_of_client_query("EXPLAIN QUERY PLAN ", Id::new(), "open");
         let plan = plan_of(&mut conn, sql).await;
+        // Not just any index: `ix_matter_archived_at` would read every live matter.
         assert!(
-            plan.iter().any(|line| line.contains("ix_matter_")),
+            plan.iter().any(|line| line.contains("ix_matter_client_id")),
             "{plan:?}"
         );
     }
