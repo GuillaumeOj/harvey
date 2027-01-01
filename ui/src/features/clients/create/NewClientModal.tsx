@@ -205,7 +205,13 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
           onCreate={startNew}
         />
       )}
-      {chosen && <ChosenContact contact={chosen} onChange={backToSearch} />}
+      {chosen && (
+        <ChosenContact
+          contact={chosen}
+          archived={record != null && record.archived_at !== null}
+          onChange={backToSearch}
+        />
+      )}
       {isNew && (
         <>
           <NewContactHeading onSearch={backToSearch}>
