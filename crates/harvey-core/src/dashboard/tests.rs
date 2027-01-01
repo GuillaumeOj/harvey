@@ -142,7 +142,10 @@ async fn a_fatal_error_fails_the_call() {
     let env = env().await;
     for error in [CoreError::Maintenance, CoreError::SchemaMismatch] {
         let svc = DashboardService::with_repo(env.ctx.clone(), fake_welcome(Err(error)));
-        assert_eq!(svc.get(day("2026-06-01"), Ok(None)).await.unwrap_err(), error);
+        assert_eq!(
+            svc.get(day("2026-06-01"), Ok(None)).await.unwrap_err(),
+            error
+        );
     }
 }
 

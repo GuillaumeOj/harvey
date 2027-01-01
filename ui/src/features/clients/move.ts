@@ -4,8 +4,9 @@
  */
 import type { QueryClient } from "@tanstack/react-query";
 import type { ClientPatch_Deserialize, RefSemantic } from "@/bindings";
+import { unwrapRecord } from "@/lib/databaseReplaced";
 import { appErrorOf } from "@/lib/errors";
-import { commands, unwrap } from "@/lib/ipc";
+import { commands } from "@/lib/ipc";
 import { API } from "../contacts/api";
 import { revertFields } from "../contacts/autosave/fieldAutosave";
 import { retryStale } from "../contacts/errors";
@@ -139,7 +140,7 @@ export function moveProspect(
     const record =
       plan.kind === "update"
         ? await API.client.update(card.id, plan.patch, version)
-        : await unwrap(commands.prospectConvert(card.id, plan.statusId, version));
+        : await unwrapRecord(commands.prospectConvert(card.id, plan.statusId, version));
     await patchCache(client, record);
     // The record's page may still hold an older status or reason that could not be saved: it must not hide this one.
     if (plan.kind === "update") revertFields(scopeId(ref), Object.keys(plan.patch));
