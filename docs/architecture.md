@@ -341,7 +341,7 @@ rows can be removed, and whose diffs can name a person, also redacts them in bot
 | #56 affiliations (done) | keys to `person` and `company`, a role | `LINKED_DATA`, `reference::REF_USAGES` |
 | #57 clients (done) | keys to `person` and `company`, four list values (no rich-text field) | `LINKED_DATA`, `reference::REF_USAGES` |
 | #70 matters (done) | a key to `client`, two list values, the `summary` rich-text field | `LINKED_DATA`, `reference::REF_USAGES`, `RICH_TEXT_COLUMNS` |
-| #71 matter roles | keys to `person` and `company`, its rich-text fields | `LINKED_DATA`, `RICH_TEXT_COLUMNS` |
+| #71 matter roles | keys to `person` and `company`, a role, the `notes` rich-text field | `LINKED_DATA`, `reference::REF_USAGES`, `RICH_TEXT_COLUMNS` |
 
 A key that is missing from `LINKED_DATA` still refuses the `DELETE` (`ON DELETE RESTRICT`) with the same error.
 

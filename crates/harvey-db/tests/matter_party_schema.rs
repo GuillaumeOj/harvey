@@ -401,6 +401,8 @@ async fn the_roles_of_a_contact_live_matters_first() {
     let old = add_matter(&mut c, opened("B", "2025-01-01")).await;
     let second = add_matter(&mut c, opened("D", "2026-03-01")).await;
     let first = add_matter(&mut c, opened("C", "2026-03-01")).await;
+    // The person is its client, not a party: not listed.
+    add_matter(&mut c, opened("E", "2026-05-01")).await;
     let other_role = add_value(&mut c, "party_role", None, 1).await;
     for (matter_id, role_id, position) in [
         (archived, v.role, 0),
@@ -447,7 +449,7 @@ async fn the_roles_of_a_contact_live_matters_first() {
         .await
         .unwrap();
     assert_eq!(company.len(), 1);
-    // The client of these matters is not a party of the first one.
+    // A contact that is no party has no role.
     assert!(repo::roles_of(&mut c, Owner::Person(Id::new())).await == Ok(Vec::new()));
 }
 
