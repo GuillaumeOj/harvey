@@ -31,6 +31,7 @@ const TAB_ITEM = `group flex min-h-(--coque-ligne-navigation) w-full items-cente
 const TAB_ICON = `${ICON} text-muted-foreground group-active:text-sidebar-accent-foreground group-aria-selected:text-sidebar-accent-foreground in-data-[window-inactive]:group-aria-selected:text-muted-foreground`;
 
 const tabId = (id: SettingsSection) => `settings-tab-${id}`;
+const focusTab = (id: SettingsSection) => document.getElementById(tabId(id))?.focus();
 const PANEL_ID = "settings-panel";
 
 /** A label that a larger text size truncates gets a tooltip with the full text (set on hover, so the DOM stays plain). */
@@ -157,8 +158,6 @@ interface Way {
   to: SettingsSection | "close";
   /** The list Listes de choix opens on. */
   list?: RefList | undefined;
-  /** The tab takes the focus. */
-  focus: boolean;
 }
 
 /** The red button and `⌘W`. Tauri holds the close while the page listens, and the page then closes by a command. */
@@ -183,20 +182,25 @@ export function SettingsApp() {
   // The pick shows at once and stays even if saving it fails (the stored value rolls back, the list must not).
   const [picked, setPicked] = useState<SettingsSection | null>(null);
   const selected = sectionById(picked ?? stored.data);
+  const focusSection = () => focusTab(selected.id);
   useWindowInactiveAttribute(root);
   // Both windows listen: a Device key written by the other window refreshes here (spec decision 12).
   useBackupRefresh();
   useEntityChangedInvalidation();
 
-  /** The section stored last, here or by the main window, once one was. */
+  /** The section stored last, here or by the main window: a read under way may still bring the one before. */
   const lastStored = useRef<SettingsSection | null>(null);
   const store = (section: SettingsSection) => {
     if (section === (lastStored.current ?? stored.data)) return;
     lastStored.current = section;
-    update.mutate({ key: "ui.settings_section", value: section });
+    const forget = () => {
+      if (lastStored.current === section) lastStored.current = null;
+    };
+    update.mutate({ key: "ui.settings_section", value: section }, { onError: forget });
   };
 
-  const go = ({ to, list, focus }: Way) => {
+  /** `focus`: the tab takes it. */
+  const go = ({ to, list }: Way, focus = true) => {
     if (to === "close") {
       // The main window may have stored another section, which was not shown.
       store(selected.id);
@@ -206,7 +210,7 @@ export function SettingsApp() {
     if (list) setSessionList(list);
     setPicked(to);
     store(to);
-    if (focus) document.getElementById(tabId(to))?.focus();
+    if (focus) focusTab(to);
   };
 
   const guard = useRef<LeaveGuard | null>(null);
@@ -234,7 +238,7 @@ export function SettingsApp() {
     if (deciding.current || !asked.current) return;
     if (guard.current?.unsaved) {
       deciding.current = true;
-      const leaves = await guard.current.ask(() => document.getElementById(tabId(selected.id))?.focus());
+      const leaves = await guard.current.ask(focusSection);
       deciding.current = false;
       if (!leaves) {
         asked.current = null;
@@ -243,22 +247,22 @@ export function SettingsApp() {
     }
     const way = asked.current;
     asked.current = null;
-    if (way) go({ ...way, focus: true });
+    if (way) go(way);
   };
   /** Every way out that starts in this window. */
-  const leave = (way: Way) => {
-    if (!guard.current && !deciding.current) return go(way);
+  const leave = (way: Way, focus = true) => {
+    if (!guard.current && !deciding.current) return go(way, focus);
     wait(way);
     // Behind a question of the section, its end follows what was asked for.
     if (!isConfirmationOpen()) void followAsked();
   };
 
   const select = (id: SettingsSection, focus: boolean) => {
-    if (id !== selected.id) leave({ to: id, focus });
-    else if (focus) document.getElementById(tabId(id))?.focus();
+    if (id !== selected.id) leave({ to: id }, focus);
+    else if (focus) focusTab(id);
   };
   /** A section asked for from inside the one on screen. */
-  const openSection: OpenSection = (id, { list } = {}) => leave({ to: id, list, focus: true });
+  const openSection: OpenSection = (id, { list } = {}) => leave({ to: id, list });
 
   const showAsked = useEffectEvent(() => void followAsked());
   // `settings_navigate` (spec 11): the main window asked for a section while this window was open. Rust already stored
@@ -269,19 +273,19 @@ export function SettingsApp() {
     if (section === selected.id) {
       if (deciding.current) return;
       asked.current = null;
-      if (!isModalOpen() && !isEditableTarget(document.activeElement)) document.getElementById(tabId(section))?.focus();
+      if (!isModalOpen() && !isEditableTarget(document.activeElement)) focusTab(section);
       return;
     }
     // Already waiting: only what is asked for changes. The dialog open now may follow the question (the new key).
     const waiting = deciding.current || (asked.current !== null && isModalOpen());
-    wait({ to: section, focus: true });
+    wait({ to: section });
     // The stored section is the new one already: the one on screen is held.
     setPicked(selected.id);
     if (waiting) return;
     // A confirmation goes with its section: it is answered first. A guarded section writes nothing on a blur.
     if ((guard.current || leaveField()) && !isConfirmationOpen()) void followAsked();
   });
-  const closeWindow = useEffectEvent(() => leave({ to: "close", focus: false }));
+  const closeWindow = useEffectEvent(() => leave({ to: "close" }));
   useEffect(
     () => (holdsClose ? listenWhileActive(closeRequested, "close_requested", () => closeWindow()) : undefined),
     [holdsClose],
@@ -306,7 +310,7 @@ export function SettingsApp() {
   const settled = !stored.isPending;
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the first settled render moves focus.
   useEffect(() => {
-    if (settled) document.getElementById(tabId(selected.id))?.focus();
+    if (settled) focusSection();
   }, [settled]);
 
   // The scroll position resets to the top when the section changes.
@@ -348,7 +352,6 @@ export function SettingsApp() {
   }, [maintenance.phase, client]);
 
   const Section = selected.component;
-  const focusSection = () => document.getElementById(tabId(selected.id))?.focus();
 
   return (
     <MaintenanceContext

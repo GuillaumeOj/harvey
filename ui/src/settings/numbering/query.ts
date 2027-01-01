@@ -1,4 +1,11 @@
-import { type QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  queryOptions,
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useState } from "react";
 import { todayLocalDate } from "@/lib/format";
 import {
@@ -35,7 +42,7 @@ export function useNumberingState(target: NumberingTarget) {
 export const previewQuery = (input: NumberingPreviewInput | null) =>
   queryOptions<NumberingPreview, IpcError>({
     queryKey: [ROOT, "preview", input],
-    queryFn: () => unwrap(commands.numberingPreview(input as NumberingPreviewInput)),
+    queryFn: input ? () => unwrap(commands.numberingPreview(input)) : skipToken,
     retry: false,
   });
 

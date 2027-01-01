@@ -6,6 +6,7 @@ import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettingsSection } from "@/bindings";
 import { events } from "@/lib/ipc";
+import { settle } from "@/test/backup";
 import { mockNumberingBackend, refused } from "@/test/numbering";
 import { teardownTauriMocks } from "@/test/tauri";
 import { SettingsApp } from "./SettingsApp";
@@ -33,7 +34,6 @@ const noQuestion = () => expect(screen.queryByRole("alertdialog")).toBeNull();
 const navigate = (section: SettingsSection) => act(() => events.settingsNavigate.emit({ section }));
 const requestClose = () => act(() => emit("tauri://close-requested"));
 const chord = (code: string) => fireEvent.keyDown(window, { code, metaKey: true, shiftKey: true });
-const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
 
 async function open() {
   const view = renderSettings(<SettingsApp />);

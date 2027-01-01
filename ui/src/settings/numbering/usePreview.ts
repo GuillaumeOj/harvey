@@ -1,5 +1,5 @@
-import { skipToken, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { NumberingPreviewInput_Serialize as NumberingPreviewInput } from "@/lib/ipc";
 import { useReportMaintenanceRead } from "../loading";
 import type { PreviewOutcome } from "./model";
@@ -27,8 +27,15 @@ export function usePreview(input: Input) {
     return () => clearTimeout(timer);
   }, [same, input]);
 
-  const options = previewQuery(asked);
-  const query = useQuery(asked ? options : { ...options, queryFn: skipToken });
+  const client = useQueryClient();
+  const latest = useRef(input);
+  latest.current = input;
+  const check = useCallback(() => {
+    setAsked(latest.current);
+    return client.fetchQuery(previewQuery(latest.current));
+  }, [client]);
+
+  const query = useQuery(previewQuery(asked));
   useReportMaintenanceRead(query.error);
   const last = useRef<PreviewOutcome | null>(null);
   if (!asked) last.current = null;
@@ -38,8 +45,8 @@ export function usePreview(input: Input) {
     outcome: last.current,
     // Refused in maintenance: the outcome is still the one of older values.
     settled: same && !query.isPending && query.error?.error.kind !== "maintenance",
-    /** Asks now, without waiting for the end of the debounce. */
-    flush: () => setAsked(input),
+    /** Asks now about the values of the latest render, without the end of the debounce; resolves to the answer. */
+    check,
     retry: query.refetch,
   };
 }

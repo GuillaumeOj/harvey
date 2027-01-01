@@ -4,15 +4,13 @@ import { useAnnounce } from "@/components/ui-kit/announce";
 import { useSavedFeedback } from "@/components/ui-kit/SavedFeedback";
 import { t } from "@/i18n";
 import { appErrorOf } from "@/lib/errors";
-import type { NumberingPreviewInput_Serialize as NumberingPreviewInput, NumberingReset } from "@/lib/ipc";
+import type { NumberingPreviewInput_Serialize as NumberingPreviewInput } from "@/lib/ipc";
 import { useMaintenanceContext } from "../context";
 import { issueMessage } from "./model";
 import { refreshNumbering, useSetNext } from "./query";
 import type { NumberingFormState } from "./useNumberingForm";
 import { usePreview } from "./usePreview";
-
-/** What is typed is announced once it was left alone this long. */
-const ANNOUNCE_AFTER_MS = 1000;
+import { ANNOUNCE_AFTER_MS } from "./usePreviewAnnouncement";
 
 /** What is under the field. */
 export type NextResult =
@@ -29,8 +27,6 @@ export interface NextRequest {
   reference: string;
   /** The practice area of the counter, with a per-area scope. */
   area: string | null;
-  clientSample: boolean;
-  reset: NumberingReset;
   /** The saved scheme and the area it was asked for. */
   input: NumberingPreviewInput;
 }
@@ -119,6 +115,7 @@ export function useNextNumber(form: NumberingFormState) {
   }, [message, isError, announce]);
 
   const perArea = form.scheme.scope === "practice_area";
+  const area = perArea ? (form.area?.label ?? null) : null;
 
   return {
     text: noArea ? "" : (draft ?? String(current ?? "")),
@@ -127,7 +124,7 @@ export function useNextNumber(form: NumberingFormState) {
     canApply,
     saved,
     /** The area whose counter it is, with a per-area scope. */
-    area: perArea ? (form.area?.label ?? null) : null,
+    area,
     type: (text: string) => {
       clearSaved();
       setDraft(text);
@@ -143,9 +140,7 @@ export function useNextNumber(form: NumberingFormState) {
       setRequest({
         value: asked,
         reference,
-        area: perArea ? (form.area?.label ?? null) : null,
-        clientSample: form.input.client_short_code !== null,
-        reset: form.scheme.reset,
+        area,
         input: form.input,
       });
       setConfirming(true);

@@ -3,8 +3,8 @@ import { useAnnounce } from "@/components/ui-kit/announce";
 import { t } from "@/i18n";
 import type { PreviewView } from "./model";
 
-/** The preview is announced once the values were left alone this long. */
-const ANNOUNCE_AFTER_MS = 1000;
+/** What is typed is announced once it was left alone this long. */
+export const ANNOUNCE_AFTER_MS = 1000;
 
 function messageOf(view: PreviewView): string {
   switch (view.kind) {

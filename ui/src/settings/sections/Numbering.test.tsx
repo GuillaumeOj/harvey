@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NumberingPreviewInput_Serialize as NumberingPreviewInput } from "@/bindings";
 import { AnnounceContext } from "@/components/ui-kit/announce";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
+import { settle } from "@/test/backup";
 import { mockNumberingBackend, referenceOf, refused, scheme, seedAreas } from "@/test/numbering";
 import { teardownTauriMocks } from "@/test/tauri";
 import { MaintenanceContext, OpenSectionContext } from "../context";
@@ -701,14 +702,14 @@ describe("Numérotation: « Prochain numéro »", () => {
   it("announces a number left alone for a second, and the same error once", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { announced } = await open();
-    const settle = async () => {
+    const leaveAlone = async () => {
       // The preview and its answer, then the announcement.
       await act(() => vi.advanceTimersByTimeAsync(600));
       await act(() => vi.advanceTimersByTimeAsync(1200));
     };
     for (const value of ["12", "13", "43"]) {
       enter(value);
-      await settle();
+      await leaveAlone();
     }
     expect(announced).toEqual([
       "Le numéro ne peut pas être inférieur au numéro actuel, 42.",
@@ -820,7 +821,7 @@ describe("Numérotation: « Prochain numéro »", () => {
     const { length } = starts();
     await act(change);
     await waitFor(() => expect(starts().length).toBeGreaterThan(length));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    await settle();
     await user.click(within(question).getByRole("button", { name: "Appliquer" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(backend.nexts).toEqual([]);

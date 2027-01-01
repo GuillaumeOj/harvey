@@ -1,5 +1,4 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useAnnounce } from "@/components/ui-kit/announce";
@@ -31,7 +30,7 @@ import {
   viewOf,
 } from "./model";
 import { readPattern } from "./pattern";
-import { previewQuery, useSaveScheme } from "./query";
+import { useSaveScheme } from "./query";
 import { usePreview } from "./usePreview";
 import { usePreviewAnnouncement } from "./usePreviewAnnouncement";
 
@@ -40,7 +39,6 @@ import { usePreviewAnnouncement } from "./usePreviewAnnouncement";
  * follows the stored scheme only while it holds no change (spec decision 18).
  */
 export function useNumberingForm(target: NumberingTarget, state: NumberingState, areas: readonly RefValue[]) {
-  const client = useQueryClient();
   const announce = useAnnounce();
   const maintenance = useMaintenanceContext();
   const mounted = useMounted();
@@ -178,28 +176,22 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
   const waiting = useRef<number | null>(null);
   const locked = useRef(maintenance.active);
   locked.current = maintenance.active;
+  /** Whether the scheme on screen can be saved. A failed preview shows by itself. */
+  const checkScheme = () => preview.check().then(isSchemeValid, () => false);
   /** `⌘S`, and `↩` in the pattern: a preview still on its way is waited for (numbering-ux.md §4.2). */
   const saveWhenChecked = async () => {
     if (canSave) return void store();
     const asked = revision.current;
     if (!dirty || saving || maintenance.active || preview.settled || waiting.current === asked) return;
     waiting.current = asked;
-    preview.flush();
     const saveOnceChecked = async () => {
-      try {
-        const checked = await client.fetchQuery(previewQuery(input));
-        if (mounted.current && !locked.current && revision.current === asked && isSchemeValid(checked)) await store();
-      } catch {
-        // The preview shows its own failure.
-      } finally {
-        if (waiting.current === asked) waiting.current = null;
-      }
+      const valid = await checkScheme();
+      if (valid && mounted.current && !locked.current && revision.current === asked) await store();
+      if (waiting.current === asked) waiting.current = null;
     };
     await track(saveOnceChecked());
   };
 
-  const latest = useRef({ input, flush: preview.flush });
-  latest.current = { input, flush: preview.flush };
   const isDirty = () => !sameScheme(form.getValues(), baseline.current);
   /** What leaving now means, once the save and the preview still on their way have ended (numbering-ux.md §6). */
   const checkLeave = async (): Promise<"clean" | "can_save" | "cannot_save"> => {
@@ -207,8 +199,7 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
       while (pendingSave.current) await pendingSave.current;
       if (!isDirty()) return "clean";
       const asked = revision.current;
-      latest.current.flush();
-      const valid = await client.fetchQuery(previewQuery(latest.current.input)).then(isSchemeValid, () => false);
+      const valid = await checkScheme();
       if (revision.current === asked && !pendingSave.current) {
         return valid && !locked.current ? "can_save" : "cannot_save";
       }

@@ -1,5 +1,6 @@
 import { InfoIcon } from "lucide-react";
 import { type ReactNode, useId, useRef } from "react";
+import { SMALL } from "@/components/backup/lines";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SECONDARY_BUTTON, WRAPPING_BUTTON } from "@/components/ui-kit/buttons";
@@ -15,8 +16,6 @@ import type { NextNumberState, NextRequest, NextResult } from "./useNextNumber";
 
 /** As many as the largest number has, and one more, which the server refuses with its reason. */
 const MAX_CHARS = 9;
-
-const SMALL = "text-[0.75rem]/[1rem]";
 
 /** A sentence with its `{reference}` in mono. It goes to the next line whole before it breaks. */
 function withReference(key: MessageKey, reference: string): ReactNode {
@@ -62,13 +61,15 @@ function Result({ id, result }: { id: string; result: NextResult }) {
 }
 
 function Consequences({ request }: { request: NextRequest }) {
-  const { reference, area, clientSample, reset } = request;
+  const { reference, area, input } = request;
   return (
     <div className="flex flex-col gap-2">
       <p>{withReference("settings.numbering.confirm.reference", reference)}</p>
-      {clientSample && <p>{t("settings.numbering.preview.client_sample", { code: SAMPLE_CLIENT_CODE })}</p>}
+      {input.client_short_code !== null && (
+        <p>{t("settings.numbering.preview.client_sample", { code: SAMPLE_CLIENT_CODE })}</p>
+      )}
       {area !== null && <p>{t("settings.numbering.confirm.area", { area })}</p>}
-      {reset !== "never" && <p>{t(`settings.numbering.confirm.${reset}`)}</p>}
+      {input.reset !== "never" && <p>{t(`settings.numbering.confirm.${input.reset}`)}</p>}
       <p>{t("settings.numbering.confirm.irreversible")}</p>
     </div>
   );
