@@ -19,6 +19,13 @@ export async function confirmRecoveryKey(): Promise<void> {
   await shown(byTextStartingWith(labelPrefix("settings.backup.key.confirmed.title")), SLOW_MS);
 }
 
+/** The folder, the encryption and the kept key, as the section states them. */
+export async function backupSummaryShown(folderName: string): Promise<void> {
+  await shown(byText(folderName), SLOW_MS);
+  await shown(byText(label("backup.encrypted")));
+  await shown(byTextStartingWith(labelPrefix("settings.backup.key.confirmed.title")));
+}
+
 export async function backupCount(): Promise<number> {
   return (await $$(ROW_BUTTONS).getElements()).length;
 }

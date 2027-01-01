@@ -13,6 +13,7 @@ const IMPLICIT_TAGS: Record<string, readonly string[]> = {
   link: ["a"],
   navigation: ["nav"],
   main: ["main"],
+  region: ["section"],
 };
 
 function xpathLiteral(text: string): string {
