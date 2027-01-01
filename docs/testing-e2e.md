@@ -64,7 +64,8 @@ Specs run one at a time (`maxInstances: 1`). After the suite the runner prints a
 
 ## Backup folder and native panels
 
-No native panel opens in the `e2e` build: a spec could not close it. The folder and save panels answer from
+No native file panel opens in the `e2e` build: a spec could not close it. The print panel (« Imprimer… » of the
+recovery key) is still native, so a spec never clicks it. The folder and save panels answer from
 `HARVEY_E2E_PICK_PATH`, which the harness sets to the spec's backup folder (`currentApp().backupDir`):
 
 | Panel | Answer in the `e2e` build |
