@@ -246,6 +246,8 @@ Same method as above, in windows of 1200 x 800 and 960 x 640, plus 1200 x 1200 f
 | D4 | visible | « Nom » or « Prénom » typed last, 960 x 640, in all the windows with a person | With « Nom », the panel is entirely below the visible part; with « Prénom », only its top shows |
 | D5 | negligible | `clients-63` | Heading row 3 to 4 px tighter, « Non renseigné » in the normal text colour (already listed above). Same total height |
 
+Decisions (lead): D1 is fixed, D3 gets the « Archivée » pill, D2, D4 and D5 stay as they are. See « After the fixes of D1 and D3 » below: one case of D1 is left, with an open list.
+
 **D1.** At a normal pace: type the end of a phone number, `Tab` at once to « Domaine envisagé » or « Source ». The panel comes 300 ms later. In 11 of 12 tries (client and prospect, one or two `Tab`, both sizes) the focused field ended hidden or cut by the footer; the text typed then is not seen. With an open list, the list follows its field and stays usable. The panel itself is in view each time. The brief of #60 says « the field being typed in stays visible »: `scrollPanelIntoView` only protects a field above the panel, which was enough in the contact windows, where nothing follows it. Proposal, not tried: when the focused field is under the panel, scroll by what the panel added, so that the field does not move. Same result with Chromium's scroll anchoring turned off.
 
 **D2.** The line is in the bottom padding of the window, so under the fields of the record, 96 to 338 px below the visible part. It is right in the contact windows, except « Nouvelle personne » at 960 x 640, where it is also below. Nothing is lost but the information that a check runs, and only for a check longer than 200 ms.
@@ -320,3 +322,23 @@ Negligible: a field that `Tab` brings to the very bottom has the lower edge of i
 Not run: WKWebView, trackpad, VoiceOver, text at 150 %, the real backend, and everything else of this section.
 
 Pictures in `/private/tmp/claude-501/s/391925912631/scratchpad/shots/`: `d1-*`, `list-*` (open list), `above-*`, `refused2-*`, `d3-*`, each in `-light` and `-dark`. Script: `/private/tmp/claude-501/s/391925912631/scratchpad/drv/run.mjs` (`dup.mjs` plus the cases `d1`, `list`, `above`, `refused`, `d3`). This folder can be cleared.
+
+### Drag after the lost-release fix
+
+Same build (it contains `7571da2c`), light. **Nothing wrong.** A lost release is a button press whose release the page never receives.
+
+| Check | Result |
+| --- | --- |
+| The drag script, all its gestures | same results as in « Gestures run » |
+| Press on a card, release lost, then another card dragged to « Converti » | only the second card is converted; the first stays |
+| Card lifted, release lost, then the same | first card back in its column, « Déplacement annulé. », nothing sent; the second one is converted |
+| Press, release lost, move without a button, click | no card is lifted; a click on an empty place does nothing, a click on a card opens its page |
+| Card lifted, release lost, move without a button, click | card back, nothing sent, also when it was over « Converti »; then the same clicks work |
+| « Statuts de prospect » in the settings: one row moved by pointer | moved, announced, order sent once |
+| The same list: release lost, then move without a button; next drag; move by keyboard | row back and nothing sent; both following moves work |
+
+A card pressed while the earlier one is still on its way back (120 ms) is not picked up; nothing moves nor is sent. Only a script is that fast after a lost release.
+
+Not run: these checks in dark, a really lost release (outside the window, system dialog) in WKWebView, and the contact points, whose rows use the same gesture. The settings page logs one error when it loads with the fake backend, which has no answer for `firm_profile_get`; not looked into further.
+
+Scripts, in the same folder as `run.mjs`: `drag.mjs`, `lost.mjs`, `lost2.mjs`. Pictures: `settings-*-light.png`, `lost-then-converted-light.png`.
