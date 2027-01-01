@@ -209,6 +209,38 @@ pub(super) async fn fetch_page<R>(
     Ok((rows, total))
 }
 
+/// A connection to a database in memory, on the latest schema.
+#[cfg(test)]
+pub(super) async fn migrated_memory() -> SqliteConnection {
+    use sqlx::Connection;
+
+    let mut conn = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    for migration in crate::MIGRATIONS {
+        sqlx::raw_sql(migration.sql)
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+    conn
+}
+
+/// The steps of the plan of `sql`, an `EXPLAIN QUERY PLAN` statement.
+#[cfg(test)]
+pub(super) async fn plan_of(
+    conn: &mut SqliteConnection,
+    mut sql: QueryBuilder<Sqlite>,
+) -> Vec<String> {
+    use sqlx::Row;
+
+    sql.build()
+        .fetch_all(conn)
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get("detail"))
+        .collect()
+}
+
 /// How many steps of the plan of `SELECT {columns} FROM {from}` with `filter`, on the latest schema, use `index`;
 /// and the plan.
 #[cfg(test)]
@@ -218,26 +250,11 @@ pub(super) async fn plan_uses(
     filter: impl Fn(&mut QueryBuilder<Sqlite>),
     index: &str,
 ) -> (usize, Vec<String>) {
-    use sqlx::{Connection, Row};
-
-    let mut conn = SqliteConnection::connect("sqlite::memory:").await.unwrap();
-    for migration in crate::MIGRATIONS {
-        sqlx::raw_sql(migration.sql)
-            .execute(&mut conn)
-            .await
-            .unwrap();
-    }
+    let mut conn = migrated_memory().await;
     let mut sql =
         QueryBuilder::<Sqlite>::new(format!("EXPLAIN QUERY PLAN SELECT {columns} FROM {from}"));
     filter(&mut sql);
-    let plan: Vec<String> = sql
-        .build()
-        .fetch_all(&mut conn)
-        .await
-        .unwrap()
-        .iter()
-        .map(|row| row.get("detail"))
-        .collect();
+    let plan = plan_of(&mut conn, sql).await;
     let uses = plan.iter().filter(|line| line.contains(index)).count();
     (uses, plan)
 }

@@ -465,7 +465,11 @@ impl RestoreHost for Host {
         Box::pin(async { Ok(()) })
     }
 
+    fn restored(&self) {}
+
     fn maintenance_changed(&self, _: bool) {}
+
+    fn restart_required(&self) {}
 }
 
 /// A plain app-role `Db` (the holder side works on one, not on a `ManagedDb`).

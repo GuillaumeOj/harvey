@@ -6,10 +6,17 @@ import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { $, browser, expect } from "@wdio/globals";
+import { waitAcrossPageLoad } from "../support/document.ts";
 import { byLabel } from "../support/selectors.ts";
 
 const ARTIFACTS = join(dirname(fileURLToPath(import.meta.url)), "..", "artifacts", "driver");
 const ACCENTED = "« Éléonore Dupré-Çà, cœur »";
+
+declare global {
+  interface Window {
+    __harveyOldDocument?: boolean;
+  }
+}
 
 describe("driver capabilities", () => {
   before(async () => {
@@ -76,5 +83,25 @@ describe("driver capabilities", () => {
   it("lists at least one window handle", async () => {
     const handles = await browser.getWindowHandles();
     expect(handles.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // Keep last: the reload wipes the probe elements.
+  it("waits across a page load that loses a script's result", async () => {
+    await browser.execute(() => {
+      window.__harveyOldDocument = true;
+    });
+    // On the old document the condition reloads the page and never answers, so its result is always lost. The
+    // function must not be `async`: WebdriverIO would send it to « execute async », which the plugin runs another way.
+    await waitAcrossPageLoad(
+      () =>
+        browser.execute(() => {
+          if (window.__harveyOldDocument) {
+            window.location.reload();
+            return new Promise<boolean>(() => {});
+          }
+          return document.readyState === "complete" && (document.getElementById("root")?.childElementCount ?? 0) > 0;
+        }),
+      "the reloaded app document did not mount #root within 30 s",
+    );
   });
 });

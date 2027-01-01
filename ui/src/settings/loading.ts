@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { IpcError } from "@/lib/ipc";
 import { useMaintenanceContext } from "./context";
 
@@ -12,8 +12,21 @@ export const showsErrorBlock = (error: IpcError): boolean => error.error.kind !=
  */
 export function useReportMaintenanceRead(error: IpcError | null): void {
   const { markActive } = useMaintenanceContext();
-  const refused = error?.error.kind === "maintenance";
+  // By error: a read refused twice may show no render between the two, and one kept by its query is reported once.
   useEffect(() => {
-    if (refused) markActive();
-  }, [refused, markActive]);
+    if (error?.error.kind === "maintenance") markActive();
+  }, [error, markActive]);
+}
+
+/**
+ * For a part that shows its own read errors: the error in place of what the query could not read, kept until it has an
+ * answer. `Maintenance` raises the banner instead. The query itself forgets its
+ * error while it reads again: the message would give way to the loading state, and « Réessayer » would lose the focus.
+ */
+export function useReadError({ data, error }: { data: unknown; error: IpcError | null }): IpcError | null {
+  useReportMaintenanceRead(error);
+  const kept = useRef<IpcError | null>(null);
+  if (error) kept.current = showsErrorBlock(error) ? error : null;
+  else if (data !== undefined) kept.current = null;
+  return kept.current;
 }

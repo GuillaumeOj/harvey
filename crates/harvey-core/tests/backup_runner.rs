@@ -6,7 +6,7 @@ mod backup_common;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::{fmt, fs};
@@ -15,13 +15,15 @@ use backup_common::{APP, Fixture, Logs, Platform, Step, T0, heard};
 use harvey_backup::{CoordinationError, DownloadState, FolderKind};
 use harvey_core::backup::restore::BackupLocator;
 use harvey_core::backup::{
-    BackupAttempt, BackupDownload, BackupFailure, BackupFile, BackupFolderKind, BackupFolderState,
-    BackupKey, BackupOutcome, BackupRunner, BackupStatus, FakeKeyStore, KeyId, KeyStore,
-    KeyStoreError, LiveDbIntegrity,
+    BackupAlert, BackupAttempt, BackupDownload, BackupEvent, BackupFailure, BackupFile,
+    BackupFolderKind, BackupFolderLocation, BackupFolderState, BackupKey, BackupOutcome,
+    BackupRunner, BackupStatus, FakeKeyStore, KeyId, KeyStore, KeyStoreError, LiveDbIntegrity,
 };
+use harvey_core::dashboard::{BackupSection, DashboardBackupAlert};
+use harvey_core::onboarding::BackupSetup;
 use harvey_core::settings::{BACKUP_FOLDER, BACKUP_INTERVAL_HOURS, BackupFolder};
 use harvey_core::{Actor, Clock, CoreError, Ctx, UtcInstant};
-use harvey_db::LATEST_SCHEMA_VERSION;
+use harvey_db::{LATEST_SCHEMA_VERSION, LocalDir};
 use jiff::SignedDuration;
 use serde_json::{Value, json};
 use sqlx::sqlite::SqliteConnectOptions;
@@ -32,6 +34,9 @@ const SKIPPED: BackupOutcome = BackupOutcome::SkippedNoChange;
 const IN_PROGRESS: CoreError = CoreError::Conflict {
     key: "backup.in_progress",
 };
+
+const ICLOUD: BackupFolderLocation = BackupFolderLocation::ICloud;
+const OTHER: BackupFolderLocation = BackupFolderLocation::Other;
 
 const fn failed(key: BackupFailure) -> BackupOutcome {
     BackupOutcome::Failed { key }
@@ -90,7 +95,7 @@ impl App {
         app
     }
 
-    async fn choose(&self, folder: &Path) -> Result<(), CoreError> {
+    async fn choose(&self, folder: &Path) -> Result<bool, CoreError> {
         self.runner.choose_folder(APP, folder).await
     }
 
@@ -400,6 +405,111 @@ async fn a_second_backup_is_refused_and_a_scheduled_one_dropped() {
 }
 
 #[tokio::test]
+async fn the_start_of_an_attempt_is_announced_before_its_end() {
+    let app = App::new().await;
+    let local = LocalDir::from_path(app.fx.root.path().join("local")).unwrap();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&events);
+    let platform = Arc::clone(&app.platform) as _;
+    let on_event = move |event| sink.lock().unwrap().push(event);
+    let runner = BackupRunner::new(app.fx.svc.clone(), platform, local, on_event);
+    // No folder: a local copy only, and nothing to announce.
+    runner.back_up_on_quit(&app.ctx).await.unwrap();
+    assert_eq!(*events.lock().unwrap(), []);
+    runner.choose_folder(APP, &app.folder).await.unwrap();
+    runner.back_up_now(&app.ctx).await.unwrap();
+    runner.back_up_on_quit(&app.ctx).await.unwrap();
+    assert_eq!(
+        *events.lock().unwrap(),
+        [
+            // The folder.
+            BackupEvent::Changed,
+            BackupEvent::Changed,
+            BackupEvent::Finished(OK),
+            BackupEvent::Changed,
+            BackupEvent::Finished(SKIPPED),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_lost_key_is_replaced_between_two_attempts() {
+    let app = App::with_folder().await;
+    let held = app.held().await;
+    let refused = app.runner.replace_missing_key(APP).await;
+    assert_eq!(refused, Err(IN_PROGRESS));
+    drop(held.open);
+    held.task.await.unwrap().unwrap();
+
+    let old = app.fx.svc.ensure_key(APP).await.unwrap().id();
+    app.fx.keys.delete(&old).unwrap();
+    assert_eq!(app.now().await, failed(BackupFailure::KeyUnavailable));
+    app.runner.replace_missing_key(APP).await.unwrap();
+    // Nothing changed but the key: a backup all the same.
+    assert_eq!(app.quit().await, OK);
+    let new = app.fx.svc.ensure_key(APP).await.unwrap().id();
+    assert_eq!(app.fx.keys.list().unwrap(), [new]);
+    assert!(app.status().await.recovery_key_saved_at.is_none());
+}
+
+/// A Keychain that asks the user, who takes time to refuse.
+#[derive(Debug)]
+struct AskingStore {
+    keys: Arc<FakeKeyStore>,
+    gate: Mutex<Option<(Sender<()>, Receiver<()>)>>,
+}
+
+impl KeyStore for AskingStore {
+    fn load(&self, id: &KeyId) -> Result<BackupKey, KeyStoreError> {
+        let gate = self.gate.lock().unwrap().take();
+        if let Some((asked, answered)) = gate {
+            asked.send(()).unwrap();
+            let _ = answered.recv();
+            return Err(KeyStoreError::AccessDenied);
+        }
+        self.keys.load(id)
+    }
+    fn store(&self, key: &BackupKey) -> Result<(), KeyStoreError> {
+        self.keys.store(key)
+    }
+    fn list(&self) -> Result<Vec<KeyId>, KeyStoreError> {
+        self.keys.list()
+    }
+    fn delete(&self, id: &KeyId) -> Result<(), KeyStoreError> {
+        self.keys.delete(id)
+    }
+}
+
+#[tokio::test]
+async fn a_key_replacement_that_waits_for_the_user_is_not_shown_as_a_backup() {
+    let keys = Arc::new(FakeKeyStore::new());
+    let store = Arc::new(AskingStore {
+        keys: Arc::clone(&keys),
+        gate: Mutex::default(),
+    });
+    let fx = Fixture::build(serde_json::Map::new(), keys, Arc::clone(&store) as _);
+    let app = App::over(fx).await;
+    app.choose(&app.folder).await.unwrap();
+    assert_eq!(app.now().await, OK);
+
+    let (asked, is_asked) = channel();
+    let (answer, answered) = channel::<()>();
+    *store.gate.lock().unwrap() = Some((asked, answered));
+    let runner = app.runner.clone();
+    let task = tokio::spawn(async move { runner.replace_missing_key(APP).await });
+    heard(is_asked).await;
+    assert!(!app.status().await.in_progress);
+    // No backup beside it all the same.
+    assert_eq!(app.tick(hours(5)).await, None);
+    drop(answer);
+    let refused = CoreError::PermissionDenied {
+        resource: "backup_key",
+    };
+    assert_eq!(task.await.unwrap(), Err(refused));
+    assert_eq!(app.log().len(), 1);
+}
+
+#[tokio::test]
 async fn an_attempt_outlives_its_caller_and_quit_waits_for_it() {
     for changed in [false, true] {
         let app = App::with_folder().await;
@@ -511,6 +621,9 @@ async fn without_a_folder_only_a_local_copy_is_made() {
             "encrypted": true,
             "live_db_integrity": "unknown",
             "recovery_key_saved_at": null,
+            "covered_at": null,
+            "alert": "folder_not_set",
+            "icloud_available": false,
         })
     );
 }
@@ -619,22 +732,42 @@ async fn a_refused_folder_keeps_the_previous_one() {
 }
 
 #[tokio::test]
-async fn the_panel_opens_in_the_current_folder_else_in_icloud_drive() {
+async fn the_panel_opens_where_the_location_says() {
     let app = App::new().await;
-    let panel = || async { app.runner.panel_folder(APP).await.unwrap() };
-    assert_eq!(panel().await, None);
+    let icloud = || async { app.runner.panel_folder(APP, ICLOUD).await.unwrap() };
+    let other = || async { app.runner.panel_folder(APP, OTHER).await.unwrap() };
+    let home = std::env::home_dir();
+    assert_eq!((icloud().await, other().await), (None, home.clone()));
+    assert!(!app.status().await.icloud_available);
     let root = app.fx.folder("iCloud");
     app.platform.fake.set_icloud_drive(&root);
-    assert_eq!(panel().await, Some(root.clone()));
+    assert!(app.status().await.icloud_available);
+    assert_eq!(
+        (icloud().await, other().await),
+        (Some(root.clone()), home.clone())
+    );
     // Asking created nothing.
     assert!(files(&root).is_empty());
     let subfolder = app.fx.folder("iCloud/Harvey Backups");
-    assert_eq!(panel().await, Some(subfolder.clone()));
+    assert_eq!(icloud().await, Some(subfolder.clone()));
 
+    // The current folder, for the location where it is.
+    let current = Some(app.folder.clone());
     app.choose(&app.folder).await.unwrap();
-    assert_eq!(panel().await, Some(app.folder.clone()));
+    for kind in [FolderKind::Local, FolderKind::External] {
+        app.platform.fake.set_folder_kind(kind);
+        assert_eq!(
+            (icloud().await, other().await),
+            (Some(subfolder.clone()), current.clone())
+        );
+    }
+    app.platform.fake.set_folder_kind(FolderKind::ICloudDrive);
+    assert_eq!((icloud().await, other().await), (current, home.clone()));
+
     fs::remove_dir(&app.folder).unwrap();
-    assert_eq!(panel().await, Some(subfolder));
+    assert_eq!(icloud().await, Some(subfolder));
+    app.platform.fake.set_folder_kind(FolderKind::Local);
+    assert_eq!(other().await, home);
 }
 
 #[tokio::test]
@@ -692,6 +825,67 @@ async fn a_folder_moved_to_the_trash_is_unreachable() {
     let unreachable = refused("backup.folder_unreachable");
     assert_eq!(app.runner.list(APP).await, Err(unreachable));
     assert!(files(&trashed).is_empty());
+}
+
+#[tokio::test]
+async fn a_choice_says_whether_it_left_another_folder() {
+    let app = App::new().await;
+    let other = app.fx.folder("other");
+    assert_eq!(app.choose(&app.folder).await, Ok(false));
+    assert_eq!(app.choose(&app.folder).await, Ok(false));
+    assert_eq!(app.choose(&other).await, Ok(true));
+    // Gone: its stored path says that it was another one.
+    fs::remove_dir(&other).unwrap();
+    assert_eq!(app.choose(&app.folder).await, Ok(true));
+}
+
+#[tokio::test]
+async fn the_root_of_icloud_drive_twice_is_one_folder() {
+    let app = App::new().await;
+    let icloud = app.fx.folder("iCloud");
+    app.platform.fake.set_icloud_drive(&icloud);
+    assert_eq!(app.choose(&icloud).await, Ok(false));
+    assert_eq!(app.choose(&icloud).await, Ok(false));
+    let subfolder = icloud.join("Harvey Backups");
+    assert_eq!(app.choose(&subfolder).await, Ok(false));
+}
+
+#[tokio::test]
+async fn a_renamed_folder_is_the_same_one() {
+    let app = App::with_folder().await;
+    let renamed = app.fx.root.path().join("renamed");
+    fs::rename(&app.folder, &renamed).unwrap();
+    app.platform.fake.set_moved(&app.folder, &renamed);
+    assert_eq!(app.choose(&renamed).await, Ok(false));
+
+    // A new folder under the old name is not the one that was chosen.
+    let app = App::with_folder().await;
+    fs::rename(&app.folder, app.fx.root.path().join("renamed")).unwrap();
+    app.platform
+        .fake
+        .set_moved(&app.folder, app.fx.root.path().join("renamed"));
+    fs::create_dir(&app.folder).unwrap();
+    assert_eq!(app.choose(&app.folder).await, Ok(true));
+}
+
+/// On the paused clock, as below.
+#[tokio::test]
+async fn a_previous_folder_that_never_answers_is_compared_by_its_stored_path() {
+    for same in [true, false] {
+        let app = App::with_folder().await;
+        let chosen = if same {
+            app.folder.clone()
+        } else {
+            app.fx.folder("other")
+        };
+        let (release, stuck) = channel();
+        *app.platform.stuck.lock().unwrap() = Some(stuck);
+        tokio::time::pause();
+        assert_eq!(app.choose(&chosen).await, Ok(!same));
+        tokio::time::resume();
+        assert_eq!(app.setting().await.unwrap().path, chosen);
+        drop(release);
+    }
 }
 
 /// On the paused clock: the 5 s pass as soon as nothing else can run.
@@ -773,7 +967,106 @@ async fn the_status_after_a_backup() {
             "encrypted": true,
             "live_db_integrity": "ok",
             "recovery_key_saved_at": T0,
+            "covered_at": T0,
+            "alert": null,
+            "icloud_available": false,
         })
+    );
+}
+
+/// The alert, from the log and the checks of every minute.
+#[tokio::test]
+async fn the_alert_of_a_backup_that_gets_old() {
+    let app = App::new().await;
+    let alert = || async { app.status().await.alert };
+    let minutes = SignedDuration::from_mins;
+    assert_eq!(alert().await, Some(BackupAlert::FolderNotSet));
+    app.choose(&app.folder).await.unwrap();
+    // Before any attempt.
+    app.fx.clock.advance(minutes(2));
+    assert_eq!(alert().await, None);
+    assert_eq!(app.now().await, OK);
+
+    // Nothing changed: skipped, and covered all the same.
+    let saved = app.status().await.covered_at;
+    assert_eq!(app.tick(hours(47)).await, Some(SKIPPED));
+    let covered = saved.map(|at| plus(at, hours(47)));
+    let status = app.status().await;
+    assert_eq!(
+        (status.last_success_at, status.covered_at),
+        (saved, covered)
+    );
+    app.fx.keys.set_failure(Some(KeyStoreError::Locked));
+    app.change().await;
+    assert_eq!(
+        app.tick(hours(5)).await,
+        Some(failed(BackupFailure::KeyUnavailable))
+    );
+    for _ in 0..6 {
+        app.tick(minutes(1)).await;
+    }
+    // Over 48 h after the last file, and 5 h after the last skip.
+    assert_eq!(alert().await, None);
+
+    // The Mac sleeps until 50 h after the skip, and the attempt that follows fails.
+    app.fx.clock.advance(hours(45));
+    assert_eq!(alert().await, None);
+    assert!(app.tick(minutes(1)).await.is_some());
+    for _ in 0..4 {
+        app.tick(minutes(1)).await;
+        assert_eq!(alert().await, None);
+    }
+    app.tick(minutes(1)).await;
+    let status = app.status().await;
+    // The failures since change nothing to it.
+    assert_eq!(
+        (status.alert, status.covered_at),
+        (Some(BackupAlert::Stale), covered)
+    );
+
+    fs::rename(&app.folder, app.fx.root.path().join("away")).unwrap();
+    assert_eq!(alert().await, Some(BackupAlert::FolderUnreachable));
+}
+
+/// The loop waits for the attempt it started, so no check comes after it.
+#[tokio::test]
+async fn a_scheduled_attempt_that_never_ends_does_not_hide_the_alert() {
+    let app = App::with_folder().await;
+    assert_eq!(app.now().await, OK);
+    app.change().await;
+    let (is_entered, open) = app.platform.fake.hold_next_write();
+    app.fx.clock.advance(hours(49));
+    let (runner, ctx) = (app.runner.clone(), app.ctx.clone());
+    let task = tokio::spawn(async move { runner.run_due(&ctx).await });
+    heard(is_entered).await;
+
+    app.fx.clock.advance(hours(1));
+    assert_eq!(app.status().await.alert, None);
+    app.fx.clock.advance(SignedDuration::from_mins(5));
+    let status = app.status().await;
+    assert!(status.in_progress);
+    assert_eq!(status.alert, Some(BackupAlert::Stale));
+    drop(open);
+    assert_eq!(task.await.unwrap(), Ok(Some(OK)));
+    assert_eq!(app.status().await.alert, None);
+}
+
+#[tokio::test]
+async fn a_success_dated_in_the_future_covers_nothing() {
+    let app = App::with_folder().await;
+    app.fx.clock.advance(hours(24));
+    assert_eq!(app.now().await, OK);
+    app.fx.clock.advance(-hours(24));
+    app.change().await;
+    app.fx.keys.set_failure(Some(KeyStoreError::Locked));
+    app.now().await;
+    for _ in 0..6 {
+        app.tick(SignedDuration::from_mins(1)).await;
+    }
+    let status = app.status().await;
+    assert_eq!(
+        (status.alert, status.covered_at),
+        (Some(BackupAlert::Stale), None)
     );
 }
 
@@ -843,10 +1136,11 @@ async fn only_the_app_may_call_the_runner() {
             runner.back_up_on_quit(&ctx).await.err(),
             runner.status(&ctx).await.err(),
             runner.list(actor).await.err(),
-            runner.panel_folder(actor).await.err(),
+            runner.panel_folder(actor, OTHER).await.err(),
+            runner.replace_missing_key(actor).await.err(),
             runner.choose_folder(actor, &app.folder).await.err(),
         ];
-        assert_eq!(errors, [Some(denied); 7]);
+        assert_eq!(errors, [Some(denied); 8]);
     }
     assert!(app.log().is_empty());
     assert!(app.files().is_empty());
@@ -1663,4 +1957,59 @@ async fn with_a_lost_log_every_copy_counts_as_sound() {
     assert_eq!(next.back_up_on_quit(&app.ctx).await, Ok(None));
     let n1 = app.local_record()["name"].as_str().unwrap().to_owned();
     app.assert_copies(&[&s2, &d1, &n1]);
+}
+
+/// The onboarding and the dashboard: from the settings and the log, without looking at the folder.
+#[tokio::test]
+async fn the_dashboard_section_and_the_setup_do_not_look_at_the_folder() {
+    let app = App::new().await;
+    let section = || async { app.runner.dashboard_section(&app.ctx).await.unwrap() };
+    let setup = || async { app.runner.setup(APP).await.unwrap() };
+    assert_eq!(setup().await, BackupSetup::default());
+    assert_eq!(
+        section().await,
+        BackupSection {
+            alert: Some(DashboardBackupAlert::FolderNotSet),
+            last_success_at: None,
+            last_attempt_failed: false,
+            recovery_key_saved: false,
+            encrypted: true,
+        }
+    );
+
+    app.choose(&app.folder).await.unwrap();
+    assert_eq!(app.now().await, OK);
+    app.fx.svc.confirm_recovery_key_saved(APP).await.unwrap();
+    let both = BackupSetup {
+        folder_set: true,
+        key_saved: true,
+    };
+    assert_eq!(setup().await, both);
+    let healthy = section().await;
+    assert_eq!(
+        (
+            healthy.alert,
+            healthy.last_success_at,
+            healthy.recovery_key_saved
+        ),
+        (None, Some(T0), true)
+    );
+
+    // Gone: for `status` to say.
+    fs::rename(&app.folder, app.fx.root.path().join("away")).unwrap();
+    assert_eq!(section().await, healthy);
+    app.fx.clock.advance(hours(49));
+    app.now().await;
+    for _ in 0..6 {
+        app.tick(SignedDuration::from_mins(1)).await;
+    }
+    let late = section().await;
+    assert_eq!(
+        (late.alert, late.last_attempt_failed),
+        (Some(DashboardBackupAlert::Stale), true)
+    );
+
+    let mcp = app.ctx.with_actor(Actor::mcp());
+    assert!(app.runner.dashboard_section(&mcp).await.is_err());
+    assert!(app.runner.setup(Actor::mcp()).await.is_err());
 }

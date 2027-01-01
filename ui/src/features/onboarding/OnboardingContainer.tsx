@@ -14,7 +14,7 @@ import {
 } from "react";
 import { openSettings } from "@/app/settingsWindow";
 import { useDocumentTitle } from "@/app/shell/pages";
-import { useMenuActions, useShortcutHandler, useShortcutListener } from "@/app/shortcuts";
+import { isModalOpen, useMenuActions, useShortcutHandler, useShortcutListener } from "@/app/shortcuts";
 import type { OnboardingStep, OnboardingStepInfo_Serialize as OnboardingStepInfo } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -27,7 +27,7 @@ import { SAVING_VISIBLE_AFTER_MS } from "@/settings/firm/FirmProfileForm";
 import { errorSlot, MessageSlot, type SlotMessage } from "./MessageSlot";
 import { Progress, type ProgressItem } from "./Progress";
 import { type OnboardingPayload, type OnboardingState, useOnboardingActions } from "./query";
-import type { OnboardingStepDef, StepProps } from "./registry";
+import { type OnboardingStepDef, type StepActions, StepError, type StepProps } from "./registry";
 
 /** « Enregistrement… » shows only for a save slower than this (ux §2.3): the #43 form's rule. */
 export { SAVING_VISIBLE_AFTER_MS };
@@ -154,6 +154,8 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
   const [stepError, setStepError] = useState<unknown>(undefined);
   const [slot, setSlot] = useState<SlotMessage | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  /** Of the screen the step shows; the step takes them back as it leaves. */
+  const [actions, setActions] = useState<StepActions | null>(null);
   const busyRef = useRef(false);
   const payload = useRef<OnboardingPayload | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -167,7 +169,7 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
   const primaryLabel = t(
     def.id === "done"
       ? "onboarding.action.start"
-      : mode === "new_steps" && last
+      : mode === "new_steps" && last && !actions?.continues
         ? "onboarding.action.finish"
         : "onboarding.action.continue",
   );
@@ -189,12 +191,14 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
     return () => clearTimeout(handle);
   }, [announcement]);
 
-  // A new step: back to the top, focus on its `h1` (D13). Also on mount.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on the step change only.
-  useEffect(() => {
+  const focusHeading = useCallback(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
     headingRef.current?.focus();
-  }, [index]);
+  }, []);
+
+  // A new step: back to the top, focus on its `h1` (D13). Also on mount.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on the step change only.
+  useEffect(focusHeading, [index]);
 
   const send = async (sent: OnboardingPayload) => {
     if (busyRef.current) return;
@@ -204,12 +208,15 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
     setStepError(undefined);
     const timer = setTimeout(() => setSlow(true), SAVING_VISIBLE_AFTER_MS);
     try {
+      if (sent.kind !== "skip" && (await actions?.next()) === false) return;
       await completeStep(def.id, sent);
       if (last) onFinished();
       else goTo(index + 1);
     } catch (error) {
       const app = appErrorOf(error);
-      if (app?.kind === "validation" && !NOT_FIELDS.has(app.field)) {
+      if (error instanceof StepError) {
+        setSlot({ kind: "error", title: t("onboarding.error.save"), detail: error.message });
+      } else if (app?.kind === "validation" && !NOT_FIELDS.has(app.field)) {
         setStepError(error);
         setAnnouncement(tn("form.errors_summary", 1));
       } else if (app?.kind === "conflict") {
@@ -228,12 +235,16 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
   const primary = () => void send(payload.current ?? { kind: "complete" });
   const skip = () => void send({ kind: "skip" });
   const back = () => {
-    if (index > 0 && !busyRef.current) goTo(index - 1);
+    if (busyRef.current) return;
+    if (actions?.back) actions.back();
+    else if (index > 0) goTo(index - 1);
   };
 
   // ⌘↩ from anywhere, ⌘[ back, ↩ on the page of a step that takes it; Échap does nothing (D10, D11, D12).
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || event.repeat) return;
+    // The restore screen (#66) covers the flow without unmounting it.
+    if (isModalOpen()) return;
     const plain = !event.shiftKey && !event.altKey && !event.ctrlKey;
     if (event.key === "Enter" && event.metaKey && plain) {
       event.preventDefault();
@@ -263,10 +274,19 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
     state: i === index ? "current" : infoOf(state, d.id).state,
   }));
 
-  const stepProps: StepProps = { state, Heading: StepHeading, error: stepError, setPayload, setDirty };
+  const stepProps: StepProps = {
+    state,
+    Heading: StepHeading,
+    error: stepError,
+    setPayload,
+    setDirty,
+    setActions,
+    announce: setAnnouncement,
+    focusHeading,
+  };
   const Step = def.component;
 
-  return (
+  const content = (
     <TooltipProvider>
       <main aria-label={t("onboarding.title")} className="flex h-screen flex-col bg-surface-fond text-texte-principal">
         <div data-tauri-drag-region className="h-[52px] shrink-0" />
@@ -287,7 +307,7 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
           {/* biome-ignore lint/a11y/useSemanticElements: a named group of buttons (ux §12), not a form. */}
           <div role="group" aria-label={t("onboarding.actions.label")} className={cn(COLUMN, "@container")}>
             <div className="flex flex-wrap items-center justify-end gap-2 @max-[28rem]:justify-start">
-              {index > 0 && (
+              {(index > 0 || actions?.back) && (
                 <DirtyHintButton dirty={dirty} busy={busy} onClick={back} className="me-auto @max-[28rem]:me-0">
                   {t("onboarding.action.back")}
                 </DirtyHintButton>
@@ -318,5 +338,10 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
         </div>
       </main>
     </TooltipProvider>
+  );
+
+  return flow.reduce<ReactNode>(
+    (children, { id, Provider }) => (Provider ? <Provider key={id}>{children}</Provider> : children),
+    content,
   );
 }

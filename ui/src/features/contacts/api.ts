@@ -7,7 +7,8 @@ import type {
   PersonCreate_Deserialize,
   PersonPatch_Deserialize,
 } from "@/bindings";
-import { commands, unwrap } from "@/lib/ipc";
+import { unwrapRecord } from "@/lib/databaseReplaced";
+import { commands } from "@/lib/ipc";
 import type { RecordEntity, Records } from "./keys";
 
 export type Patches = {
@@ -33,27 +34,27 @@ type Api<E extends RecordEntity> = {
 
 export const API: { [E in RecordEntity]: Api<E> } = {
   person: {
-    create: (input) => unwrap(commands.personCreate(input)),
-    get: (id) => unwrap(commands.personGet(id)),
-    update: (id, patch, expected) => unwrap(commands.personUpdate(id, patch, expected)),
-    archive: (id) => unwrap(commands.personArchive(id)),
-    restore: (id) => unwrap(commands.personRestore(id)),
-    remove: (id) => unwrap(commands.personDelete(id)),
+    create: (input) => unwrapRecord(commands.personCreate(input)),
+    get: (id) => unwrapRecord(commands.personGet(id)),
+    update: (id, patch, expected) => unwrapRecord(commands.personUpdate(id, patch, expected)),
+    archive: (id) => unwrapRecord(commands.personArchive(id)),
+    restore: (id) => unwrapRecord(commands.personRestore(id)),
+    remove: (id) => unwrapRecord(commands.personDelete(id)),
   },
   company: {
-    create: (input) => unwrap(commands.companyCreate(input)),
-    get: (id) => unwrap(commands.companyGet(id)),
-    update: (id, patch, expected) => unwrap(commands.companyUpdate(id, patch, expected)),
-    archive: (id) => unwrap(commands.companyArchive(id)),
-    restore: (id) => unwrap(commands.companyRestore(id)),
-    remove: (id) => unwrap(commands.companyDelete(id)),
+    create: (input) => unwrapRecord(commands.companyCreate(input)),
+    get: (id) => unwrapRecord(commands.companyGet(id)),
+    update: (id, patch, expected) => unwrapRecord(commands.companyUpdate(id, patch, expected)),
+    archive: (id) => unwrapRecord(commands.companyArchive(id)),
+    restore: (id) => unwrapRecord(commands.companyRestore(id)),
+    remove: (id) => unwrapRecord(commands.companyDelete(id)),
   },
   client: {
-    create: (input) => unwrap(commands.clientCreate(input)),
-    get: (id) => unwrap(commands.clientGet(id)),
-    update: (id, patch, expected) => unwrap(commands.clientUpdate(id, patch, expected)),
-    archive: (id) => unwrap(commands.clientArchive(id)),
-    restore: (id) => unwrap(commands.clientRestore(id)),
-    remove: (id) => unwrap(commands.clientDelete(id)),
+    create: (input) => unwrapRecord(commands.clientCreate(input)),
+    get: (id) => unwrapRecord(commands.clientGet(id)),
+    update: (id, patch, expected) => unwrapRecord(commands.clientUpdate(id, patch, expected)),
+    archive: (id) => unwrapRecord(commands.clientArchive(id)),
+    restore: (id) => unwrapRecord(commands.clientRestore(id)),
+    remove: (id) => unwrapRecord(commands.clientDelete(id)),
   },
 };

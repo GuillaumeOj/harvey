@@ -18,7 +18,7 @@ import {
 import { createPortal } from "react-dom";
 import { Checkbox } from "@/components/ui/checkbox";
 import { t } from "@/i18n";
-import { FOCUS_RING } from "@/lib/controlClasses";
+import { ARCHIVED_PILL, FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import { keepInRange } from "../keepInRange";
 import { rootFontPx } from "../rootFontPx";
@@ -642,10 +642,7 @@ export function TableGrid<T>({
                         </span>
                         {full && <span className="sr-only">{full.join(", ")}</span>}
                         {col === 0 && archived && (
-                          <span
-                            aria-hidden="true"
-                            className="inline-flex h-5 shrink-0 items-center rounded-full border border-input etiquette px-1.5 text-muted-foreground"
-                          >
+                          <span aria-hidden="true" className={ARCHIVED_PILL}>
                             {t(feminine ? "table.archived.badge.feminine" : "table.archived.badge")}
                           </span>
                         )}

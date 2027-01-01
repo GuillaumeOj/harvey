@@ -1,5 +1,6 @@
 //! Events the app emits to the webview. Payloads carry ids only, never field values (NFR-02).
 
+use harvey_core::backup::BackupEvent;
 use serde::{Deserialize, Serialize};
 
 /// The `change_log.source` of a change: who made it.
@@ -81,9 +82,12 @@ pub enum MenuActionKind {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
 pub struct MaintenanceState {
     pub active: bool,
+    /// The maintenance of a restore could not be ended: only the next start of Harvey can. `active` is then `true` until
+    /// Harvey quits.
+    pub restart_required: bool,
 }
 
-/// The maintenance state changed. The payload is the new [`MaintenanceState`], flat (`{ active }`).
+/// The maintenance state changed. The payload is the new [`MaintenanceState`], flat (`{ active, restart_required }`).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
 #[serde(transparent)]
 pub struct MaintenanceChanged(pub MaintenanceState);
@@ -93,19 +97,19 @@ impl tauri_specta::Event for MaintenanceChanged {
     const NAME: &'static str = "maintenance-changed";
 }
 
-/// Tells every window that maintenance started (`active`) or ended, and the main window that a `harvey://` target it
+/// Tells every window that maintenance started (`active`), ended, or cannot end, and the main window that a `harvey://` target it
 /// held can now be taken. A restore calls it (`restore.rs`).
-pub fn notify_maintenance<R: tauri::Runtime>(app: &tauri::AppHandle<R>, active: bool) {
+pub fn notify_maintenance<R: tauri::Runtime>(app: &tauri::AppHandle<R>, state: MaintenanceState) {
     use tauri::Manager;
     use tauri_specta::Event;
     let target_waits = app
         .state::<crate::navigator::Navigator>()
-        .set_maintenance(active);
-    if MaintenanceChanged(MaintenanceState { active })
-        .emit(app)
-        .is_err()
-    {
-        tracing::warn!(active, "maintenance_changed could not be emitted");
+        .set_maintenance(state.active);
+    if MaintenanceChanged(state).emit(app).is_err() {
+        tracing::warn!(
+            active = state.active,
+            "maintenance_changed could not be emitted"
+        );
     }
     if target_waits {
         crate::navigator::emit_requested(app);
@@ -169,6 +173,38 @@ impl tauri_specta::Event for BackupFinished {
     const NAME: &'static str = "backup-finished";
 }
 
+/// What `backup_status` answers changed, beside the end of an attempt ([`BackupFinished`]): an attempt started, a folder was
+/// chosen, or a key was confirmed, imported or replaced. No payload. To every window.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+pub struct BackupChanged;
+
+/// Written by hand, like [`EntityChanged`]'s.
+impl tauri_specta::Event for BackupChanged {
+    const NAME: &'static str = "backup-changed";
+}
+
+/// The content of a backup replaced the one of the database: drop everything read or typed before. No payload. To every
+/// window, before the [`MaintenanceChanged`] that ends the maintenance.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+pub struct BackupRestored;
+
+/// Written by hand, like [`EntityChanged`]'s.
+impl tauri_specta::Event for BackupRestored {
+    const NAME: &'static str = "backup-restored";
+}
+
+/// Tells every window what the runner announces.
+pub fn notify_backup<R: tauri::Runtime>(app: &tauri::AppHandle<R>, event: BackupEvent) {
+    use tauri_specta::Event;
+    let emitted = match event {
+        BackupEvent::Changed => BackupChanged.emit(app),
+        BackupEvent::Finished(outcome) => BackupFinished { outcome }.emit(app),
+    };
+    if emitted.is_err() {
+        tracing::warn!(?event, "backup event could not be emitted");
+    }
+}
+
 /// How far the running `backup_restore_prepare` is. Emitted to the settings window only. The end is the result of the
 /// command, not an event.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
@@ -186,8 +222,9 @@ mod tests {
     use tauri::Listener;
 
     use super::{
-        BackupFinished, EntityChanged, EntitySource, ExportProgress, MaintenanceChanged,
-        MaintenanceState, MenuAction, MenuActionKind, SettingsNavigate, notify_maintenance,
+        BackupChanged, BackupFinished, BackupRestored, EntityChanged, EntitySource, ExportProgress,
+        MaintenanceChanged, MaintenanceState, MenuAction, MenuActionKind, SettingsNavigate,
+        notify_maintenance,
     };
 
     #[test]
@@ -234,6 +271,19 @@ mod tests {
     }
 
     #[test]
+    fn backup_changed_and_restored_have_no_payload() {
+        assert_eq!(serde_json::to_value(BackupChanged).unwrap(), json!(null));
+        assert_eq!(serde_json::to_value(BackupRestored).unwrap(), json!(null));
+        assert_eq!(
+            [
+                <BackupChanged as tauri_specta::Event>::NAME,
+                <BackupRestored as tauri_specta::Event>::NAME,
+            ],
+            ["backup-changed", "backup-restored"]
+        );
+    }
+
+    #[test]
     fn export_progress_counts_rows() {
         let event = ExportProgress::from(harvey_core::backup::export::ExportProgress {
             done: 3,
@@ -251,10 +301,13 @@ mod tests {
 
     #[test]
     fn maintenance_changed_is_the_flat_state() {
-        let event = MaintenanceChanged(MaintenanceState { active: true });
+        let event = MaintenanceChanged(MaintenanceState {
+            active: true,
+            restart_required: true,
+        });
         assert_eq!(
             serde_json::to_value(event).unwrap(),
-            json!({ "active": true })
+            json!({ "active": true, "restart_required": true })
         );
         assert_eq!(
             <MaintenanceChanged as tauri_specta::Event>::NAME,
@@ -274,11 +327,20 @@ mod tests {
         app.listen("maintenance-changed", move |event| {
             sink.lock().unwrap().push(event.payload().to_owned());
         });
-        notify_maintenance(app.handle(), true);
-        notify_maintenance(app.handle(), false);
+        for (active, restart_required) in [(true, false), (false, false), (true, true)] {
+            let state = MaintenanceState {
+                active,
+                restart_required,
+            };
+            notify_maintenance(app.handle(), state);
+        }
         assert_eq!(
             *seen.lock().unwrap(),
-            [r#"{"active":true}"#, r#"{"active":false}"#]
+            [
+                r#"{"active":true,"restart_required":false}"#,
+                r#"{"active":false,"restart_required":false}"#,
+                r#"{"active":true,"restart_required":true}"#,
+            ]
         );
     }
 

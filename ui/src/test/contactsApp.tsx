@@ -8,10 +8,12 @@ import { expect, vi } from "vitest";
 import { createAppRouter } from "@/app/routes";
 import { resetRegistry } from "@/components/editor/autosave/registry";
 import { resetToasts } from "@/components/ui-kit/toast/store";
+import { RestoreGate } from "@/features/backup/RestoreGate";
 import { resetFieldAutosaves } from "@/features/contacts/autosave/fieldAutosave";
 import { registerContactModals } from "@/features/contacts/create/register";
 import { resetGone } from "@/features/contacts/gone";
 import { resetListViewState } from "@/features/contacts/listViewState";
+import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/commands";
 import { createQueryClient } from "@/lib/query/client";
 import { useEntityChangedInvalidation } from "@/lib/query/entityEvents";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
@@ -25,16 +27,30 @@ function Invalidation() {
 /**
  * `settled`: the page mounts once the app has read everything again, as it does 100 ms after it starts to listen
  * (`useEntityChangedInvalidation`). For a test whose first read fails: that second read would repair the page.
+ *
+ * `withRestore`: under the `RestoreGate`, as in `main.tsx`.
  */
-export async function renderContactsApp(path: string, { settled = false }: { settled?: boolean } = {}) {
+export async function renderContactsApp(
+  path: string,
+  { settled = false, withRestore = false }: { settled?: boolean; withRestore?: boolean } = {},
+) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } });
   const router = createAppRouter(client, createMemoryHistory({ initialEntries: [path] }));
+  const page = withRestore ? (
+    <RestoreGate onFreshStart={() => void router.navigate({ to: "/", replace: true })}>
+      <RouterProvider router={router} />
+    </RestoreGate>
+  ) : (
+    <RouterProvider router={router} />
+  );
   const app = (withPage: boolean) => (
     <QueryClientProvider client={client}>
       <SettingsCommandsProvider commands={MAIN_SETTINGS_COMMANDS}>
-        <Invalidation />
-        {withPage && <RouterProvider router={router} />}
+        <BackupCommandsProvider commands={MAIN_BACKUP_COMMANDS}>
+          <Invalidation />
+          {withPage && page}
+        </BackupCommandsProvider>
       </SettingsCommandsProvider>
     </QueryClientProvider>
   );
@@ -49,6 +65,14 @@ export async function renderContactsApp(path: string, { settled = false }: { set
   }
   await screen.findByRole("heading", { level: 1 });
   return { client, router, user: userEvent.setup() };
+}
+
+export type User = Awaited<ReturnType<typeof renderContactsApp>>["user"];
+
+/** Opens the « … » menu of the person shown and chooses `name`. */
+export async function chooseAction(user: User, name: string) {
+  await user.click(await screen.findByRole("button", { name: "Actions sur la personne" }));
+  await user.click(await screen.findByRole("menuitem", { name }));
 }
 
 /**
@@ -96,3 +120,9 @@ export const press = (key: string, init: KeyboardEventInit = {}) =>
   act(() => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key, metaKey: true, ...init });
   });
+
+/** For what waits on a duplicate check, which comes 300 ms after the last change: room for a loaded machine. */
+export const CHECKED = { timeout: 5000 };
+
+/** Lets real time pass: a debounce, an answer. */
+export const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));

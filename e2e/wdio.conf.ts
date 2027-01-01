@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { browser } from "@wdio/globals";
 import type { Options } from "@wdio/types";
 import { slug, startApp, stopApp } from "./support/app.ts";
+import { waitAcrossPageLoad } from "./support/document.ts";
 import { reportNewFiles, snapshot } from "./support/hermeticity.ts";
 
 let artifactsDir = "";
@@ -59,12 +60,12 @@ export const config: Options.Testrunner & { capabilities: WebdriverIO.Capabiliti
   // that edits the DOM at once (the driver spec's probe input) would see its change wiped by that load. Wait until
   // the page is loaded and React has mounted into #root (StartupGate draws a node at once, in every state).
   async before() {
-    await browser.waitUntil(
+    await waitAcrossPageLoad(
       () =>
         browser.execute(
           () => document.readyState === "complete" && (document.getElementById("root")?.childElementCount ?? 0) > 0,
         ),
-      { timeout: 30_000, interval: 100, timeoutMsg: "the app document did not load and mount #root within 30 s" },
+      "the app document did not load and mount #root within 30 s",
     );
   },
 

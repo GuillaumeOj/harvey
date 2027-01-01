@@ -1,4 +1,3 @@
-import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -6,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogs } from "@/i18n";
 import { events } from "@/lib/ipc";
 import { deferred } from "@/test/autosave";
+import { announced, fail, flush, liveRegion, mockSettingsBackup, settingsTab } from "@/test/settingsBackup";
 import { teardownTauriMocks } from "@/test/tauri";
 import { SettingsApp } from "../SettingsApp";
 import { renderSettings } from "../testing";
@@ -20,9 +20,6 @@ let exportAll: (args: Args) => unknown;
 let exportReveal: () => unknown;
 
 const DONE = { status: "done", tables: 14, rows: 1284 };
-const fail = (error: object) => () => {
-  throw error;
-};
 
 beforeEach(() => {
   calls = [];
@@ -30,22 +27,18 @@ beforeEach(() => {
   maintenance = false;
   exportAll = () => DONE;
   exportReveal = () => null;
-  mockIPC(
-    (cmd, args) => {
-      if (cmd === "settings_get") return { "ui.settings_section": "backup" };
-      if (cmd === "settings_update") return null;
-      if (cmd === "maintenance_status") return { active: maintenance };
-      if (cmd === "export_all") {
-        calls.push(args as Args);
-        return exportAll(args as Args);
-      }
-      if (cmd === "export_reveal") {
-        reveals += 1;
-        return exportReveal();
-      }
+  const backend = mockSettingsBackup();
+  backend.answers = {
+    maintenance_status: () => ({ active: maintenance, restart_required: false }),
+    export_all: (args) => {
+      calls.push(args);
+      return exportAll(args);
     },
-    { shouldMockEvents: true },
-  );
+    export_reveal: () => {
+      reveals += 1;
+      return exportReveal();
+    },
+  };
 });
 afterEach(async () => {
   await teardownTauriMocks();
@@ -73,13 +66,8 @@ async function open() {
 
 const radio = (name: RegExp) => screen.getByRole("radio", { name });
 const progress = (done: number, total: number) => act(() => events.exportProgress.emit({ done, total }));
-const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
-const liveRegion = () =>
-  screen.getAllByRole("status").find((node) => node.getAttribute("aria-atomic") === "true") as HTMLElement;
-/** The live region is written a moment after the call, so both of these wait. */
-const announced = (text: string) => waitFor(() => expect(liveRegion()).toHaveTextContent(text));
 const nothingAnnounced = async () => {
-  await wait(100);
+  await flush(100);
   expect(liveRegion()).toBeEmptyDOMElement();
 };
 
@@ -192,7 +180,7 @@ describe("exporting", () => {
     expect(screen.queryByRole("progressbar")).toBeNull();
     await command.resolve(DONE);
     await progress(50, 100);
-    await wait(450);
+    await flush(450);
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.getByText("Export terminé")).toBeInTheDocument();
   });
@@ -307,7 +295,6 @@ describe("the warning", () => {
 });
 
 describe("the warning when the section changes", () => {
-  const tab = (name: string) => screen.getByRole("tab", { name, hidden: true });
   const change = () =>
     act(async () => {
       fireEvent.keyDown(window, { code: "BracketRight", metaKey: true, shiftKey: true });
@@ -319,12 +306,12 @@ describe("the warning when the section changes", () => {
     await user.click(button);
     await screen.findByRole("alertdialog");
     await change();
-    expect(tab("Connecteur Claude")).toHaveAttribute("aria-selected", "true");
+    expect(settingsTab("Connecteur Claude")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-    expect(tab("Connecteur Claude")).toHaveFocus();
-    await user.click(tab("Sauvegarde"));
+    expect(settingsTab("Connecteur Claude")).toHaveFocus();
+    await user.click(settingsTab("Sauvegarde"));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(calls).toEqual([{ format: "json", confirm: false }]);
   });
@@ -341,8 +328,8 @@ describe("the warning when the section changes", () => {
     exportAll = () => DONE;
     await user.click(screen.getByRole("button", { name: "Exporter quand même" }));
     await waitFor(() => expect(calls[1]).toEqual({ format: "json", confirm: true }));
-    expect(tab("À propos")).toHaveFocus();
-    await user.click(tab("Sauvegarde"));
+    expect(settingsTab("À propos")).toHaveFocus();
+    await user.click(settingsTab("Sauvegarde"));
     expect(screen.getByText("Export terminé")).toBeInTheDocument();
   });
 });
@@ -430,7 +417,7 @@ describe("« Afficher dans le Finder »", () => {
 });
 
 describe("maintenance", () => {
-  const change = (active: boolean) => act(() => events.maintenanceChanged.emit({ active }));
+  const change = (active: boolean) => act(() => events.maintenanceChanged.emit({ active, restart_required: false }));
 
   it("disables the controls, keeps the result and « Afficher dans le Finder », then re-enables", async () => {
     const { user, button } = await open();

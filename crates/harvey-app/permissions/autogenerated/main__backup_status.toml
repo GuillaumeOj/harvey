@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-main--backup-status"
+description = "Enables the main__backup_status command without any pre-configured scope."
+commands.allow = ["main__backup_status"]
+
+[[permission]]
+identifier = "deny-main--backup-status"
+description = "Denies the main__backup_status command without any pre-configured scope."
+commands.deny = ["main__backup_status"]

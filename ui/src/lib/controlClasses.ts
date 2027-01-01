@@ -36,3 +36,7 @@ export const ICON_SLOT = "flex h-[1.125rem] shrink-0 items-center";
 /** 28 px ghost button of a list row; an `aria-disabled` one stays focusable. The caller adds `FOCUS_RING`. */
 export const ROW_ICON_BUTTON =
   "inline-flex size-7 shrink-0 items-center justify-center rounded-(--rayon-petit) text-muted-foreground hover:bg-surface-separateur hover:text-foreground aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground";
+
+/** The « Archivé » pill after a record's name. */
+export const ARCHIVED_PILL =
+  "inline-flex h-5 shrink-0 items-center rounded-full border border-input etiquette px-1.5 text-muted-foreground";

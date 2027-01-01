@@ -1,0 +1,81 @@
+/*
+ * The printed recovery key (backup-ux.md §4.3). On screen it never shows. In print, while it is mounted, it is the only
+ * thing on the page: black on white, whatever the theme. The margins are its own padding, so they do not depend on what
+ * the print panel starts with.
+ */
+.recovery-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  html:has(> body > .recovery-sheet),
+  body:has(> .recovery-sheet) {
+    height: auto;
+    overflow: visible;
+    background: white;
+  }
+
+  body:has(> .recovery-sheet) > :not(.recovery-sheet) {
+    display: none;
+  }
+
+  .recovery-sheet {
+    display: block;
+    padding: 20mm;
+    background: white;
+    color: black;
+    font: 400 11pt / 16pt var(--font-ui);
+  }
+
+  .recovery-sheet h1 {
+    font-size: 22pt;
+    line-height: 28pt;
+    font-weight: 600;
+  }
+
+  .recovery-sheet h2 {
+    margin-top: 16pt;
+    font-size: 13pt;
+    line-height: 18pt;
+    font-weight: 600;
+  }
+
+  .recovery-sheet p {
+    margin-top: 6pt;
+  }
+
+  .recovery-sheet h1 + p {
+    margin-top: 16pt;
+  }
+
+  .recovery-sheet pre {
+    margin: 20pt 0;
+    border: 1px solid black;
+    padding: 18pt;
+    font: 400 14pt / 21pt var(--font-mono);
+    white-space: pre;
+    break-inside: avoid;
+  }
+
+  .recovery-sheet ol {
+    counter-reset: step;
+    list-style: none;
+  }
+
+  .recovery-sheet li {
+    display: flex;
+    margin-top: 6pt;
+    counter-increment: step;
+  }
+
+  /* The numbers stand on the left margin, as in the frame. */
+  .recovery-sheet li::before {
+    flex: 0 0 18pt;
+    content: counter(step) ".";
+  }
+}

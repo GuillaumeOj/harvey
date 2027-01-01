@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { focusMainHeading } from "@/app/shell/focusHeading";
 import type { OnboardingStep } from "@/bindings";
+import { Toaster } from "@/components/ui-kit";
+import { focusMainHeading } from "@/lib/focus";
 import { NewStepsDialog } from "./NewStepsDialog";
 import { OnboardingContainer } from "./OnboardingContainer";
 import { kindOf, onboardingQuery } from "./query";
@@ -88,7 +89,11 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
     case "new_steps":
       // The gate decided: the query has data from here on.
       return query.data ? (
-        <OnboardingContainer flow={view.flow} mode={view.kind} state={query.data} onFinished={finish} />
+        <>
+          <OnboardingContainer flow={view.flow} mode={view.kind} state={query.data} onFinished={finish} />
+          {/* The shell has its own; here it tells the end of a restore started from Réglages (#66). */}
+          <Toaster />
+        </>
       ) : null;
   }
 }

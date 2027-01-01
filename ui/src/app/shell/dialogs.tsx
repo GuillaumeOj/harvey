@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { t } from "@/i18n";
+import { currentFocus } from "@/lib/focus";
 import { NAV_ITEMS } from "../nav";
 import {
   formatChord,
@@ -12,12 +13,6 @@ import {
   useShortcutHandler,
 } from "../shortcuts";
 import { Keycap } from "./Keycap";
-
-/** The focused element, or `null` when focus is on the body (nothing to return to). */
-export function currentFocus(): HTMLElement | null {
-  const active = document.activeElement;
-  return active instanceof HTMLElement && active !== document.body ? active : null;
-}
 
 /**
  * Open state of a shell dialog opened by a shortcut as well as by a control. Radix returns focus to its own trigger

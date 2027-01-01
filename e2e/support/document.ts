@@ -1,0 +1,73 @@
+// Waits and navigations that cross a page load (fix-e2e-tests/spec.md).
+
+import { browser } from "@wdio/globals";
+
+/** Script timeout during a wait: what one lost script costs before the next one runs. */
+const LOST_SCRIPT_TIMEOUT_MS = 2_000;
+const LOAD_TIMEOUT_MS = 30_000;
+/** Long enough for the driver to read the navigation script's own result before the page goes away. */
+const NAVIGATION_DELAY_MS = 200;
+
+/** Runs `run` with the script timeout lowered to `LOST_SCRIPT_TIMEOUT_MS`, then restores it, also on failure. */
+async function withShortScriptTimeout(run: () => Promise<void>): Promise<void> {
+  const { script } = await browser.getTimeouts();
+  await browser.setTimeout({ script: LOST_SCRIPT_TIMEOUT_MS });
+  const restore = () => browser.setTimeout({ script: script ?? 30_000 });
+  try {
+    await run();
+  } catch (error) {
+    // The run's error is the one to report.
+    await restore().catch((restoreError: unknown) => {
+      console.warn(`[e2e] the script timeout was not restored: ${String(restoreError)}`);
+    });
+    throw error;
+  }
+  await restore();
+}
+
+/** `browser.waitUntil` with the page-load timeout, whose error always starts with `timeoutMsg`. */
+async function poll(condition: () => Promise<boolean>, timeoutMsg: string): Promise<void> {
+  try {
+    await browser.waitUntil(condition, { timeout: LOAD_TIMEOUT_MS, interval: 100, timeoutMsg });
+  } catch (error) {
+    // When the last attempt throws (a lost script), `waitUntil` reports that error instead of `timeoutMsg`.
+    const reason = error instanceof Error ? error.message : String(error);
+    if (reason === timeoutMsg) throw error;
+    throw new Error(`${timeoutMsg}: ${reason}`, { cause: error });
+  }
+}
+
+/**
+ * `browser.waitUntil` for a condition polled while a new page loads. The WebDriver plugin keeps a script's result
+ * in a global of the page, so a page load loses it, and the plugin then polls for it until the script timeout: with
+ * the default 30 s, one lost script uses the whole wait. The script timeout is lowered for the wait only.
+ *
+ * `condition` must be false on the old page, or the wait can end before the load.
+ */
+export async function waitAcrossPageLoad(condition: () => Promise<boolean>, timeoutMsg: string): Promise<void> {
+  await withShortScriptTimeout(() => poll(condition, timeoutMsg));
+}
+
+/** Goes to `url` by script, then waits for `condition` on the new page, as `waitAcrossPageLoad` does. */
+export async function navigateAndWait(
+  url: string,
+  condition: () => Promise<boolean>,
+  timeoutMsg: string,
+): Promise<void> {
+  await withShortScriptTimeout(async () => {
+    try {
+      await browser.execute(
+        (target, delay) => {
+          setTimeout(() => window.location.assign(target), delay);
+        },
+        url,
+        NAVIGATION_DELAY_MS,
+      );
+    } catch (error) {
+      // The load can still take this script's result (or a busy page runs it late): the wait tells whether the
+      // navigation happened.
+      if (!(error instanceof Error && error.name === "script timeout")) throw error;
+    }
+    await poll(condition, timeoutMsg);
+  });
+}

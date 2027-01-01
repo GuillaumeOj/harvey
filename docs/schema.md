@@ -271,7 +271,9 @@ on `id` like the list order.
 | `notes_json`, `notes_text` | `TEXT NULL` | Rich text. |
 | `search_name` | `TEXT NOT NULL` | Folded `name`. |
 
-Index: `ix_company_search_name_id`. No unique index: duplicates are #60.
+Indexes: `ix_company_search_name_id`; `ix_company_siren` and `ix_company_siret`, partial on `IS NOT NULL`, from
+`0009_company_identifier_indexes.sql`, for the duplicate check (#60, `harvey_db::repos::duplicate`). No unique index:
+a duplicate is a warning, never refused.
 
 `contact_point` (audit columns included):
 

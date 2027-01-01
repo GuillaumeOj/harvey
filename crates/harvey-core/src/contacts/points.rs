@@ -18,7 +18,7 @@ use crate::linked_data::{delete_refused, finish_hard_delete};
 use crate::{Change, CoreError, Id, WriteTx, redact_change_log};
 
 /// The most points of one owner. It also bounds the interned field paths.
-const MAX_POINTS: usize = 50;
+pub(super) const MAX_POINTS: usize = 50;
 
 const NOT_FOUND: CoreError = CoreError::NotFound {
     entity: CONTACT_POINT,
@@ -330,14 +330,14 @@ fn normalised(point: &ContactPointInput) -> Result<Fields, (&'static str, &'stat
     let (value, value_key, max, refused) = match point.kind {
         ContactPointKind::Email => {
             let value = lower_domain(&value);
-            let refused = (!is_email(&value)).then_some("contact_point.email_invalid");
-            let key = fold(&value);
-            (value, Some(key), 254, refused)
+            let key = email_key(&value);
+            let refused = key.is_none().then_some("contact_point.email_invalid");
+            (value, key, 254, refused)
         }
         ContactPointKind::Phone => {
-            let key = phone_key(&value);
-            let refused = key.is_empty().then_some("contact_point.phone_invalid");
-            (value, Some(key), 50, refused)
+            let key = number_key(&value);
+            let refused = key.is_none().then_some("contact_point.phone_invalid");
+            (value, key, 50, refused)
         }
         ContactPointKind::Address | ContactPointKind::Other => (value, None, 500, None),
     };
@@ -352,6 +352,17 @@ fn normalised(point: &ContactPointInput) -> Result<Fields, (&'static str, &'stat
         value_key,
         ..Fields::default()
     })
+}
+
+/// The `value_key` of an email; `None` for a text that is not one. The duplicate check reads the keys it looks for with
+/// this function and [`number_key`], so they are those of the stored points.
+pub(super) fn email_key(email: &str) -> Option<String> {
+    is_email(email).then(|| fold(email))
+}
+
+/// The `value_key` of a phone number; `None` without a digit.
+pub(super) fn number_key(phone: &str) -> Option<String> {
+    Some(phone_key(phone)).filter(|key| !key.is_empty())
 }
 
 /// The email with its domain in lower case; the part before `@` as typed.

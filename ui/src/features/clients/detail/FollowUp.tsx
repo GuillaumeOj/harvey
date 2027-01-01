@@ -63,9 +63,17 @@ export function FollowUp({ record }: { record: Client }) {
   const lost = statusTag?.semantic === "lost";
   const askReason = (id: string): boolean => {
     const chosen = statuses.values.find((entry) => entry.id === id);
-    if (!prospect || lost || chosen?.semantic !== "lost") return false;
+    if (!prospect || chosen?.semantic !== "lost") return false;
+    // From one `lost` status to another, with no other choice between them: the reason is kept.
+    if (lost && status.binding.value === statusTag.id) return false;
     // A status just chosen may still be saving: its save is no change made elsewhere.
-    void settledClient(client, record).then((seen) => setLosing({ id, label: chosen.label, card: cardOfClient(seen) }));
+    void settledClient(client, record).then((seen) => {
+      const card = cardOfClient(seen);
+      if (card.semantic !== "lost") return setLosing({ id, label: chosen.label, card });
+      // That choice was refused: the prospect is still lost, with its reason.
+      status.binding.onChange(id);
+      status.binding.commit();
+    });
     return true;
   };
   const rootRef = useRef<HTMLDivElement>(null);
