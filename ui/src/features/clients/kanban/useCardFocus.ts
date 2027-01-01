@@ -1,6 +1,6 @@
 /** Which card of the board has the focus, through its moves and what changes elsewhere (clients-ux.md §6). */
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
-import { focusMainHeading } from "@/app/shell/focusHeading";
+import { focusMainHeading } from "@/lib/focus";
 import { type BoardColumn, hasCard, neighbourOf } from "../board";
 import { CARD, cardLink } from "./dom";
 
