@@ -335,6 +335,8 @@ async fn both_formats_parse_back_to_the_database() {
         "change_log",
         "ref_value",
         "firm_profile",
+        "numbering_scheme",
+        "numbering_counter",
     ] {
         assert!(tables.contains_key(wanted), "{wanted}");
     }

@@ -28,19 +28,34 @@ impl fmt::Debug for RenderCtx<'_> {
     }
 }
 
+/// What `ctx` lacks for `pattern`: [`NumberingError::AreaCodeMissing`], then
+/// [`NumberingError::ClientShortCodeMissing`].
+#[must_use]
+pub fn missing_codes(pattern: &Pattern, ctx: &RenderCtx<'_>) -> Vec<NumberingError> {
+    let uses = |segment| pattern.segments().contains(&segment);
+    let mut missing = Vec::new();
+    if given(ctx.area_code).is_none() && uses(Segment::Area) {
+        missing.push(NumberingError::AreaCodeMissing);
+    }
+    if given(ctx.client_short_code).is_none() && uses(Segment::Client) {
+        missing.push(NumberingError::ClientShortCodeMissing);
+    }
+    missing
+}
+
+/// `code`, unless it is empty.
+fn given(code: Option<&str>) -> Option<&str> {
+    code.filter(|c| !c.is_empty())
+}
+
 /// The reference of `ctx`. A sequence wider than its `{SEQ:n}` is written in full.
 ///
 /// # Errors
 ///
-/// [`NumberingError::AreaCodeMissing`], else [`NumberingError::ClientShortCodeMissing`].
+/// The first of [`missing_codes`].
 pub fn render(pattern: &Pattern, ctx: &RenderCtx<'_>) -> Result<String, NumberingError> {
-    let area_code = ctx.area_code.filter(|c| !c.is_empty());
-    let client = ctx.client_short_code.filter(|c| !c.is_empty());
-    if area_code.is_none() && pattern.segments().contains(&Segment::Area) {
-        return Err(NumberingError::AreaCodeMissing);
-    }
-    if client.is_none() && pattern.segments().contains(&Segment::Client) {
-        return Err(NumberingError::ClientShortCodeMissing);
+    if let Some(&error) = missing_codes(pattern, ctx).first() {
+        return Err(error);
     }
     let date = ctx.local_date.as_date();
     let mut out = String::new();
@@ -52,8 +67,8 @@ pub fn render(pattern: &Pattern, ctx: &RenderCtx<'_>) -> Result<String, Numberin
             Segment::ShortYear => write!(out, "{:02}", date.year() % 100),
             Segment::Month => write!(out, "{:02}", date.month()),
             Segment::Seq(width) => write!(out, "{:0width$}", ctx.seq, width = usize::from(*width)),
-            Segment::Area => out.write_str(area_code.unwrap_or_default()),
-            Segment::Client => out.write_str(client.unwrap_or_default()),
+            Segment::Area => out.write_str(ctx.area_code.unwrap_or_default()),
+            Segment::Client => out.write_str(ctx.client_short_code.unwrap_or_default()),
         };
     }
     Ok(out)
@@ -130,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn missing_codes() {
+    fn a_code_the_pattern_uses_is_required() {
         for none in [None, Some("")] {
             let bare = RenderCtx {
                 area_code: none,
@@ -140,6 +155,13 @@ mod tests {
             assert_eq!(
                 rendered("{CLIENT}{AREA}{SEQ:1}", &bare),
                 Err(NumberingError::AreaCodeMissing)
+            );
+            assert_eq!(
+                missing_codes(&Pattern::parse("{CLIENT}{AREA}{SEQ:1}").unwrap(), &bare),
+                [
+                    NumberingError::AreaCodeMissing,
+                    NumberingError::ClientShortCodeMissing
+                ]
             );
             assert_eq!(
                 rendered("{CLIENT}{SEQ:1}", &bare),

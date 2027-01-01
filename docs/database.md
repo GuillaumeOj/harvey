@@ -456,6 +456,17 @@ database, so a restore cannot make a number come back.
 - A corrupt file is moved to `high-water-mark.json.corrupt-<UTC timestamp>` and logged without its content; the marks start
   again empty. A file that cannot be read (permissions, disk) is an error and stays: its marks may be fine.
 
+The numbering counters (#69) are marked as `numbering:<target>:<reset>:<scope>:<period_key>:<scope_key>`, for example
+`numbering:matter:yearly:global:2026:`. The key names the schemes that count together, not one scheme, so a mark still
+counts when the scheme was changed after the backup. The value is the next one to give.
+
+Marks are raised from the live counters when a restore commits, not at each allocation. So:
+
+- a restore keeps every number given before it, by the live database or by an earlier restore;
+- when the live numbering tables cannot be read at that moment, the restore goes on with a warning, and the numbers
+  given since the last restore are not protected;
+- a mark for a reset and scope that neither the backup nor the live database has a scheme for raises nothing.
+
 ## Settings
 
 Every setting is declared once in `crates/harvey-core/src/settings/registry.rs`, with the `settings!` macro: a key
