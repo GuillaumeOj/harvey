@@ -2,11 +2,9 @@
 
 import { $, browser } from "@wdio/globals";
 import { byRole, byRoleLabelledBy, within } from "../../support/selectors.ts";
-import { currentField } from "./fields.ts";
 import { label } from "./labels.ts";
-import { gone, press, shown } from "./ui.ts";
+import { currentField, gone, MODAL, press, shown } from "./ui.ts";
 
-const MODAL = '//*[@role="dialog"]';
 const titled = (title: string) => byRoleLabelledBy("dialog", title);
 
 /** A button of the modal on screen: the page behind may have one of the same name. */
@@ -34,7 +32,9 @@ export async function cancelModal(title: string): Promise<void> {
 /** The message under a field of the modal on screen, or of the page when there is none. */
 export async function fieldError(field: string): Promise<string> {
   const control = currentField(field);
-  const message = `//*[@id=concat(${control}/@id, "-error")]`;
+  await shown(control);
+  // In two steps: one xpath for both is looked up again for each element of the page.
+  const message = `//*[@id="${await $(control).getAttribute("id")}-error"]`;
   await shown(message);
   // « Erreur : » is there for a screen reader.
   return (await $(message).getText()).replace(label("form.error_prefix"), "").trim();

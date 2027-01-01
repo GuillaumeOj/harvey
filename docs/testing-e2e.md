@@ -105,7 +105,7 @@ The database and file helpers of `e2e/helpers/` use `node:` modules and the syst
   contacts. They read their labels from `ui/src/i18n/fr.json` and wait on what the screen shows, never on a delay. Those
   of the main window:
   - `sidebar.ts` (`goTo`), `data-table.ts` (the rows of a list), `record-page.ts` (the page of a record, its id);
-  - `quick-create.ts` (the modal on screen), `fields.ts` (its fields, or those of the page), `toasts.ts`;
+  - `quick-create.ts` (the modal on screen), `fields.ts` (lists and search fields), `toasts.ts`;
   - `contacts.ts`, `affiliations.ts`, `client-record.ts`, `kanban.ts`.
 
 Their tests run with `bun test e2e/helpers`, also in the `e2e` job.
@@ -115,8 +115,9 @@ listens to `pointerdown` alone does not react to a click: a Radix `DropdownMenu`
 Key.ArrowDown)`, and its items take a click. For a list (Radix `Select`), use `chooseOption`; for a search field
 (`Combobox`), `searchAndChoose`.
 
-A modal can have a field or a button of the same name as the page behind it (« Nom », « N° de TVA »): `fillField`,
-`chooseOption`, `fieldError` and `submitModal` look in the modal on screen first, `fill` and `press` do not.
+A modal can have a field or a button of the same name as the page behind it (« Nom », « N° de TVA »): `fill`,
+`chooseOption`, `searchAndChoose` and `fieldError` find the modal's field. For its buttons use `submitModal`: `press` takes
+the first of the page.
 
 To drag a kanban card, use `dragCard(name, status)`. For another drag, do as it does:
 

@@ -2,7 +2,7 @@
 // page, « Éléonore Test »; the table has it last name first.
 
 import { $, browser } from "@wdio/globals";
-import { byRole, byTestIdShowing, byTextStartingWith, within } from "../../support/selectors.ts";
+import { byOwnText, byRole, byTestIdShowing, byTextStartingWith, having, within } from "../../support/selectors.ts";
 import { EMPTY_LIST, TABLE_LOADED } from "./data-table.ts";
 import { label } from "./labels.ts";
 import { goTo } from "./sidebar.ts";
@@ -10,14 +10,16 @@ import { check, gone, press, shown } from "./ui.ts";
 
 const BOARD = byRole("region", label("clients.board.label"));
 /** What a column shows while a card that it takes is over it. */
-const DROP_STRIPS = [label("clients.drop.here"), label("clients.drop.convert"), label("clients.drop.lost")];
+const DROP_STRIPS = [label("clients.drop.here"), label("clients.drop.convert"), label("clients.drop.lost")].map(
+  byOwnText,
+);
 /** One pointer for the whole drag: the driver keeps the pressed button under this id from one call to the next. */
 const POINTER_ID = "card-drag";
 /** Past the 4 px (`DRAG_THRESHOLD_PX`) under which the board takes the press for a click. */
 const FIRST_MOVE_PX = 10;
 
 /** The heading goes on after the comma with the number of prospects, or with « colonne de conversion ». */
-const column = (status: string) => `${byTestIdShowing("kanban-column")}[.${byTextStartingWith(`${status}, `)}]`;
+const column = (status: string) => having(byTestIdShowing("kanban-column"), byTextStartingWith(`${status}, `));
 const card = (name: string) => byTestIdShowing("kanban-card", name);
 /** No move of the card waits for the server. */
 const SETTLED = "[not(.//*[@aria-busy])]";
@@ -104,26 +106,17 @@ function pointsOfDrag(name: string, status: string): Promise<{ from: Point; to: 
  * after the release: `cardIn`, `cardGone` or a dialog says what came of it.
  */
 export async function dragCard(name: string, status: string): Promise<void> {
-  await shown(`${card(name)}${SETTLED}`);
-  await shown(column(status));
-  let points: { from: Point; to: Point } | undefined;
   let obstacle = "";
-  await browser
-    .waitUntil(
-      async () => {
-        const found = await pointsOfDrag(name, status);
-        if (typeof found === "string") obstacle = found;
-        else points = found;
-        return points !== undefined;
-      },
-      // The time for a toast to go.
-      { timeout: 10_000 },
-    )
-    .catch((error: unknown) => {
-      throw new Error(`« ${name} » cannot be dragged to « ${status} »: ${obstacle || String(error)}`);
-    });
-  if (points === undefined) return;
-  const { from, to } = points;
+  const { from, to } = await browser.waitUntil(
+    async () => {
+      const found = await pointsOfDrag(name, status);
+      if (typeof found !== "string") return found;
+      obstacle = found;
+      return false;
+    },
+    // The time for a toast to go.
+    { timeout: 10_000, timeoutMsg: () => `« ${name} » cannot be dragged to « ${status} »: ${obstacle}` },
+  );
 
   const pointer = () => browser.action("pointer", { id: POINTER_ID, parameters: { pointerType: "mouse" } });
   const towards = Math.sign(to.x - from.x) * FIRST_MOVE_PX;
@@ -135,9 +128,8 @@ export async function dragCard(name: string, status: string): Promise<void> {
       .move({ x: Math.round((from.x + to.x) / 2), y: Math.round((from.y + to.y) / 2), duration: 0 })
       .move({ ...to, duration: 0 })
       .perform(true);
-    const strip = DROP_STRIPS.map((text) => `normalize-space(.)="${text}"`).join(" or ");
-    // A text node: « Déposer pour convertir en client » has a second line in the same strip.
-    await $(`${column(status)}[.//text()[${strip}]]`).waitForExist({
+    const strips = DROP_STRIPS.map((strip) => having(column(status), strip));
+    await $(strips.join(" | ")).waitForExist({
       timeoutMsg: `« ${status} » does not take « ${name} »: the column does not show what a drop does`,
     });
     await pointer().up().perform();

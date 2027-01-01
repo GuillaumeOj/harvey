@@ -1,24 +1,14 @@
-// The fields of a form, in the modal on screen or else on the page: a field of the page can have the same label as one of
-// the modal over it (« Nom », « N° de TVA »).
+// The fields that need more than `fill`: the lists and the search fields, in the modal on screen or else on the page.
 
 import { $, browser } from "@wdio/globals";
 import { Key } from "webdriverio";
-import { byField, byRoleContaining, within } from "../../support/selectors.ts";
-import { gone, press, pressKey, shown } from "./ui.ts";
+import { byRoleShowing, within } from "../../support/selectors.ts";
+import { currentField, fill, gone, press, pressKey } from "./ui.ts";
 
 const LISTBOX = '//*[@role="listbox"]';
 
-/** The control of a label, looked for in the modal only while there is one. */
-export const currentField = (field: string) =>
-  `${byField(field)}[ancestor::*[@role="dialog"] or not(//*[@role="dialog"])]`;
-
-export async function fillField(field: string, value: string): Promise<void> {
-  await shown(currentField(field));
-  await $(currentField(field)).setValue(value);
-}
-
 const pick = async (option: string) => {
-  await press(within(LISTBOX, byRoleContaining("option", option)));
+  await press(within(LISTBOX, byRoleShowing("option", option)));
   await gone(LISTBOX);
 };
 
@@ -36,6 +26,6 @@ export async function chooseOption(field: string, option: string): Promise<void>
 
 /** Types in a search field (`Combobox`) and takes the option that shows exactly `option`. */
 export async function searchAndChoose(field: string, text: string, option: string): Promise<void> {
-  await fillField(field, text);
+  await fill(field, text);
   await pick(option);
 }

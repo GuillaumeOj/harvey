@@ -41,8 +41,7 @@ modalButton(name: string): string;                          // its selector, in 
 cancelModal(title: string): Promise<void>;                  // answers « Abandonner la saisie ? » if it is asked
 fieldError(field: string): Promise<string>;                 // the message under a field
 
-// fields.ts: in the modal on screen, or on the page when there is none
-fillField(field: string, value: string): Promise<void>;      // `fill` of ui.ts takes the first field of the document
+// fields.ts: as `fill` of ui.ts, in the modal on screen, or on the page when there is none
 chooseOption(field: string, option: string): Promise<void>; // a list (Radix Select)
 searchAndChoose(field: string, text: string, option: string): Promise<void>; // a search field (Combobox)
 
@@ -88,7 +87,8 @@ dd/mm/yyyy: `label("contacts.affiliation.since", { date: "01/03/2024" })`, « De
 « Depuis le 1 mars 2024 » as `spec.md` has it.
 
 A modal can have a field or a button of the same name as the page behind it (« Nom », « SIREN », « N° de TVA »): in a
-modal, use `fillField`, `chooseOption`, `fieldError` and `submitModal`, not `fill` and `press`.
+modal, `fill`, `chooseOption`, `searchAndChoose` and `fieldError` find the modal's field; for its buttons, use `submitModal`,
+not `press`.
 
 `toastShown` is called right after the action: a toast goes after 4 s (8 s for an error or one with a button).
 

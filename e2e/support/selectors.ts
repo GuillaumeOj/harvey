@@ -52,11 +52,6 @@ export function byRoleAndValue(role: string, value: string): string {
   return `//*[(${roleTest(role)}) and @value=${xpathLiteral(value)}]`;
 }
 
-/** An element of a role that shows `text` in one of its parts, e.g. a table row by one of its cells. */
-export function byRoleContaining(role: string, text: string): string {
-  return `//*[(${roleTest(role)}) and .//*[normalize-space(.)=${xpathLiteral(text)}]]`;
-}
-
 /** Predicates: each of `texts` is shown by a part of the element. A no-break space (« 732 829 320 ») counts as a space. */
 function showing(texts: readonly string[]): string {
   const name = 'normalize-space(translate(., "\u00a0\u202f", "  "))';
@@ -111,4 +106,14 @@ export function byTestId(id: string): string {
 /** `byTestId` in xpath, to go on with `within`, for an element that shows each of `texts` in one of its parts. */
 export function byTestIdShowing(id: string, ...texts: readonly string[]): string {
   return `//*[@data-testid=${xpathLiteral(id)}]${showing(texts)}`;
+}
+
+/** The elements of an xpath `selector` that hold one of the xpath `inner`. */
+export function having(selector: string, inner: string): string {
+  return `${selector}[.${inner}]`;
+}
+
+/** An element with `text` as a text of its own, beside other elements. `byText` wants it to have no other text. */
+export function byOwnText(text: string): string {
+  return `//*[text()[normalize-space(.)=${xpathLiteral(text)}]]`;
 }

@@ -3,12 +3,12 @@
 import { $ } from "@wdio/globals";
 import { byRole, byRoleLabelledBy, byText, byTextStartingWith, within } from "../../support/selectors.ts";
 import type { Person } from "./contacts.ts";
-import { chooseOption, fillField } from "./fields.ts";
+import { chooseOption } from "./fields.ts";
 import { label } from "./labels.ts";
 import { modalButton, modalClosed, modalShown, submitModal } from "./quick-create.ts";
 import { recordPageShown } from "./record-page.ts";
 import { goTo } from "./sidebar.ts";
-import { press, shown } from "./ui.ts";
+import { fill, press, shown } from "./ui.ts";
 
 export type Stage = "client" | "prospect";
 
@@ -24,7 +24,7 @@ export async function makeClient({ vatNumber }: { readonly vatNumber: string }):
   const title = label("empty.clients.action");
   await press(byRole("button", label("clients.record.make_client")));
   await modalShown(title);
-  await fillField(label("contacts.field.vat_number"), vatNumber);
+  await fill(label("contacts.field.vat_number"), vatNumber);
   return create(title);
 }
 
@@ -35,8 +35,8 @@ export async function createProspectWithNewPerson(person: Person): Promise<strin
   await press(byRole("button", title));
   await modalShown(title);
   await press(modalButton(label("empty.personnes.action")));
-  await fillField(label("contacts.field.name"), person.lastName);
-  await fillField(label("contacts.field.first_name"), person.firstName);
+  await fill(label("contacts.field.name"), person.lastName);
+  await fill(label("contacts.field.first_name"), person.firstName);
   return create(title);
 }
 

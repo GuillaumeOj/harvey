@@ -2,10 +2,10 @@
 
 import { $ } from "@wdio/globals";
 import { byRole, byRoleShowing } from "../../support/selectors.ts";
-import { chooseOption, currentField, fillField, searchAndChoose } from "./fields.ts";
+import { chooseOption, searchAndChoose } from "./fields.ts";
 import { label } from "./labels.ts";
 import { modalClosed, modalShown, submitModal } from "./quick-create.ts";
-import { press, shown } from "./ui.ts";
+import { currentField, fill, press, shown } from "./ui.ts";
 
 interface Affiliation {
   /** The other side as its page names it: « Éléonore Test », « Atelier Test Dupré ». */
@@ -26,7 +26,7 @@ export async function addAffiliation({
   const onCompanyPage = await $(currentField(person)).isExisting();
   await searchAndChoose(onCompanyPage ? person : label("contacts.affiliation.field.company"), other, other);
   await chooseOption(label("contacts.affiliation.field.role"), role);
-  if (startDate !== undefined) await fillField(label("contacts.affiliation.field.start_date"), startDate);
+  if (startDate !== undefined) await fill(label("contacts.affiliation.field.start_date"), startDate);
   await submitModal(label("contacts.affiliation.submit_add"));
   await modalClosed(title);
   await affiliationShown({ other, role });
