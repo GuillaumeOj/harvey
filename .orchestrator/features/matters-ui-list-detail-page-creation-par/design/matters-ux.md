@@ -138,10 +138,9 @@ Domaine and Statut sit side by side, stacked below 28rem.
 
 ### 2.3 Submitting, success, errors
 
-- `↩` in a single-line field creates (an open list chooses first), `⌘↩` from anywhere. Submitting: kit §2.2.
+- Keys, submitting and refusal: kit §2.2 and §2.5.
 - Success: the modal closes, the page opens, focus on its `h1`, toast « Dossier créé ». If no reference was sent, a preview
   was shown and the returned reference differs: « Dossier créé avec la référence 2027-0013. » instead.
-- A refusal keeps everything typed. Focus goes to the first field in error.
 
 | Refusal | Where |
 |---------|-------|
@@ -182,7 +181,7 @@ Label « Référence ». Value in JetBrains Mono. The button sits at the right o
 | Taken | text field in error | Erreur : Cette référence est déjà utilisée. | same |
 
 - The hints are neutral (muted, `info` icon): nothing is wrong yet. « Créer » stays enabled.
-- Before a client is chosen the preview is not shown, even if the pattern needs no client (spec 13).
+- Before a client is chosen the preview is not asked for, even if the pattern needs no client (spec 13).
 - The client or area lines follow the choices: the preview is asked again on a change of client or area, and on
   `entity_changed` (a code added in Réglages clears the hint without reopening the modal).
 - « Ouvrir les listes de choix » opens Réglages › Listes de choix; the modal stays. « Ouvrir sa fiche » leaves the modal
@@ -197,11 +196,8 @@ goes back to neutral as soon as the area or the client changes.
 
 - « Modifier » / « Saisir la référence » replaces the value line by a text field (200, mono), pre-filled with the preview
   or empty, focused, text selected.
-- While the user has not edited it, the field follows the preview, and **nothing is sent**: the server allocates. Once
-  edited, a change of client or area leaves it alone.
-- A manual field left empty means automatic: nothing is sent.
-- « Cette référence sera enregistrée telle quelle. » shows only while the field holds an edited, non-empty text: the one
-  that is sent.
+- The text is **sent only once edited and non-empty**. Until then the field follows the preview, the server allocates and
+  the automatic hint stays. Once edited, a change of client or area leaves the field alone.
 - « Revenir à la référence automatique » restores the preview line and drops the typed text. Focus on « Modifier ».
 
 ### 3.4 VoiceOver
@@ -282,13 +278,11 @@ Résumé   Parties
 
 ## 5. Tabs
 
-ARIA tabs named « Sections du dossier », as #59 §7.2: one Tab stop, `←` `→` (wrap) `Début` `Fin` move and show; each tab
-is a route; switching replaces the history entry; an unknown id shows the first tab and corrects the address.
+As #59 §7.2, named « Sections du dossier ». New: an unknown id shows the first tab and corrects the address.
 
 - Now: **Résumé**, **Parties**. No count, no icon.
 - Proof frame, seven tabs: Résumé, Parties, Notes, Agenda, Fichiers, Temps, Facturation, on one row at 960 px; at 150 %
   one row *(check)*, and at 200 % a second row rather than a menu (#59 D7).
-- Each panel is named by its tab. It is focusable only when it has no control.
 
 ## 6. Résumé
 
@@ -702,12 +696,18 @@ The two `numbering.*` messages show where no block gives the precise case (toast
 
 ## 16. Kit changes for `front`
 
-1. `DataTable`: a place in the toolbar between the search and « Filtrer » (the segmented control), counted as a filter and
-   cleared by « Effacer les filtres »; a filter of type « one record, by search » (combobox in the popover, named chip).
-   `SegmentedControl`: segments without an icon (`icon` is required today).
-2. `QuickCreateModal` / `ConfirmDialog`: a checkbox in a confirmation (client archive).
-3. Header slot and action registries (spec 17) and the tab registry (spec 18), as `registerClientTab`.
-4. The duplicate advice and new-contact fields of #58 / #60 usable inside the party dialog.
+1. `DataTable`: a `select` filter placed in the toolbar (`placement: "toolbar"`), drawn as a `SegmentedControl` with
+   « Tous » first. It lives in the filter values like any other, so it counts, clears and is restored with them; the
+   popover, its badge and the chips leave it out. `SegmentedControl`: segments without an icon (`icon` is required today).
+2. `DataTable`: a filter of type « one record, by search » (combobox in the popover, named chip).
+3. `ConfirmDialog`: a free slot between the text and the buttons; the client archive puts its checkbox there and holds its
+   state.
+4. Header slot and action registries (spec 17) and the tab registry (spec 18), as `registerClientTab`.
+5. Share, do not copy: move `ContactSearch`, `ChosenContact` and `NewContactHeading`
+   (`features/clients/create/ContactPicker.tsx`) to `features/contacts`, with the field, the allowed kinds and the labels
+   as props. The party dialog (one kind, that of the radio) and « Nouveau client » use them; the chosen client of
+   « Nouveau dossier » has the same row. The new-contact fields and the duplicate advice are embedded as
+   `NewClientModal` does today.
 
 ## 17. Frames for `ui`
 
