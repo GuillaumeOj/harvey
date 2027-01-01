@@ -382,6 +382,30 @@ The seed is the matter scheme `{YYYY}-{SEQ:4}`, `yearly`, `global`. There is no 
 The schemes of a target with the same `reset` and `scope` count together: the next value of a period and scope key is
 the highest `next_value` of their rows, or 1. A write goes to the row of the active scheme.
 
+### `matter`
+
+Matters (SPEC §7.2, #70), from `0011_matter.sql` and `0012_matter_triggers.sql`. The SQL is in
+`harvey_db::repos::matter`. The `CHECK`s mirror the service rules and are a safety net. Audit columns and `archived_at`
+included.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `TEXT` | Primary key, UUIDv7. |
+| `reference` | `TEXT NOT NULL` | 1 to 200 characters. Unique, archived matters included (`ux_matter_reference`). |
+| `client_id` | `TEXT NOT NULL` | `client`, `ON DELETE RESTRICT`. Never changes. |
+| `title` | `TEXT NOT NULL` | 1 to 200 characters. |
+| `search_title` | `TEXT NOT NULL` | The folded `title reference`, written by the service: the search and the sort by title. |
+| `practice_area_id` | `TEXT NULL` | `practice_area`. |
+| `status_id` | `TEXT NOT NULL` | `matter_status`. |
+| `opened_date` | `TEXT NOT NULL` | `YYYY-MM-DD`. |
+| `closed_at` | `TEXT NULL` | UTC instant, set by the service when the status is `closed`. No `CHECK`: SQL cannot read a semantic. |
+| `summary_json`, `summary_text` | `TEXT NULL` | Rich text. |
+| `mcp_excluded` | `INTEGER NOT NULL` | `0` (default) or `1`. |
+
+Indexes: `ux_matter_reference` (also what the number generator looks up), `ix_matter_client_id`,
+`ix_matter_status_id`, `ix_matter_archived_at`. The two list columns follow the
+[referencing-column template](#referencing-column-template).
+
 ## Writing a migration
 
 **Never edit a released migration; add a new one.**
