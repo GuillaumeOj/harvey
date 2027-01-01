@@ -2,7 +2,7 @@
 
 import { browser } from "@wdio/globals";
 import { Key } from "webdriverio";
-import { byField, byRole, byRoleContaining } from "../../support/selectors.ts";
+import { byField, byRole, byRoleContaining, within } from "../../support/selectors.ts";
 import { label } from "./labels.ts";
 import { fill, gone, press, pressKey, shown } from "./ui.ts";
 
@@ -12,6 +12,8 @@ export interface Person {
 }
 
 const heading = (name: string) => byRole("heading", name);
+/** The sidebar: the page of a record also links to its list. */
+const NAVIGATION = byRole("navigation", label("a11y.nav_main"));
 /** As the record's page names them, and as the list does. */
 const pageName = ({ firstName, lastName }: Person) => `${firstName} ${lastName}`;
 const rowName = ({ firstName, lastName }: Person) => `${lastName} ${firstName}`;
@@ -21,7 +23,7 @@ export const personRow = (person: Person) => byRoleContaining("row", rowName(per
 export const companyRow = (name: string) => byRoleContaining("row", name);
 
 async function goToList(title: "nav.personnes" | "nav.societes"): Promise<void> {
-  await press(byRole("link", label(title)));
+  await press(within(NAVIGATION, byRole("link", label(title))));
   await shown(heading(label(title)));
 }
 

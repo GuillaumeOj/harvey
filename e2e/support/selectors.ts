@@ -28,17 +28,24 @@ function roleTest(role: string): string {
   return [`@role=${xpathLiteral(role)}`, ...tags].join(" or ");
 }
 
-/** Accessible role + name, e.g. `byRole("button", "Commencer")`. Name = aria-label or own text. */
+/** The name of an element: its `aria-label`, or its text when it has none. `test` is given the xpath of either. */
+function nameTest(test: (name: string) => string): string {
+  return `${test("@aria-label")} or (not(@aria-label) and ${test("normalize-space(.)")})`;
+}
+
+/** Accessible role + name, e.g. `byRole("button", "Commencer")`. Name = aria-label, or own text without one. */
 export function byRole(role: string, name: string): string {
-  const literal = xpathLiteral(name);
-  return `//*[(${roleTest(role)}) and (@aria-label=${literal} or normalize-space(.)=${literal})]`;
+  return `//*[(${roleTest(role)}) and (${nameTest((own) => `${own}=${xpathLiteral(name)}`)})]`;
 }
 
 /** Like `byRole`, for a name that ends with a value (a date, a key chord). */
 export function byRoleStartingWith(role: string, prefix: string): string {
-  const literal = xpathLiteral(prefix);
-  const name = `starts-with(@aria-label, ${literal}) or (not(@aria-label) and starts-with(normalize-space(.), ${literal}))`;
-  return `//*[(${roleTest(role)}) and (${name})]`;
+  return `//*[(${roleTest(role)}) and (${nameTest((own) => `starts-with(${own}, ${xpathLiteral(prefix)})`)})]`;
+}
+
+/** Like `byRole`, for an element that another one names (`aria-labelledby`), e.g. a group of Réglages by its title. */
+export function byRoleLabelledBy(role: string, title: string): string {
+  return `//*[(${roleTest(role)}) and @aria-labelledby=//*[normalize-space(.)=${xpathLiteral(title)}]/@id]`;
 }
 
 /** The element of a role whose `value` is `value`: to pick the option of an exact record, when names can be the same. */

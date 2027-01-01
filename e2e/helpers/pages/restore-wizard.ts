@@ -11,7 +11,7 @@ const BACKUPS = byRole("radiogroup", label("settings.backup.restore.choose.list_
 
 /** Opens the wizard on its list of backups. */
 export async function openRestoreWizard(): Promise<void> {
-  // The status card's button comes first; the rows of the list name theirs by their date.
+  // The status card's button; the rows of the list name theirs by their date.
   await press(byRole("button", label("settings.backup.restore.open")));
   await shown(heading(label("settings.backup.restore.choose.title")));
 }
@@ -26,12 +26,18 @@ export async function chooseBackup(fileName: string): Promise<void> {
 /** The wizard ignores a click that comes less than 500 ms after the confirmation: clicks until it is taken. */
 async function confirmRestore(): Promise<void> {
   const title = heading(label("settings.backup.restore.confirm.title"));
+  const action = byRole("button", label("settings.backup.restore.confirm.action"));
   await shown(title);
   await browser.waitUntil(
     async () => {
-      const button = $(byRole("button", label("settings.backup.restore.confirm.action")));
-      // It may go between the two calls.
-      if (await button.isExisting()) await button.click().catch(() => undefined);
+      if (await $(action).isExisting()) {
+        try {
+          await $(action).click();
+        } catch (error) {
+          // It may go between the two calls. Any other error is the one to report.
+          if (await $(action).isExisting()) throw error;
+        }
+      }
       return !(await $(title).isExisting());
     },
     { timeoutMsg: "the confirmation of the restore stayed open" },
