@@ -85,7 +85,7 @@ Names: a card and a record's page say « Éléonore Test »; the rows of a list 
 dd/mm/yyyy: `label("contacts.affiliation.since", { date: "01/03/2024" })`, « Depuis le 01/03/2024 ».
 
 A modal can have a field or a button of the same name as the page behind it (« Nom », « SIREN », « N° de TVA »): in a
-modal, `fill`, `chooseOption`, `searchAndChoose` and `fieldError` find the modal's field; for its buttons, use `submitModal`,
+modal, `fill`, `fieldValue`, `chooseOption`, `searchAndChoose` and `fieldError` find the modal's field; for its buttons, use `submitModal`,
 not `press`.
 
 `toastShown` is called right after the action: a toast goes after 4 s (8 s for an error or one with a button).
