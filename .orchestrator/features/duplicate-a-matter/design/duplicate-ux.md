@@ -5,7 +5,7 @@ Input to `ui` (frames) and `front` (behaviour). Sources: `spec.md`, `api-contrac
 Only what differs from these is described:
 
 - `matters-ux.md` of #73, §2 (« Nouveau dossier »), §3 (reference block), §4.2 (« … » menu), §15 (copy). Until #73 is merged:
-  `git show orch/matters-ui-list-detail-page-creation-par/ux-1:.orchestrator/features/matters-ui-list-detail-page-creation-par/design/matters-ux.md`
+  `git show orch/matters-ui-list-detail-page-creation-par/integration:.orchestrator/features/matters-ui-list-detail-page-creation-par/design/matters-ux.md`
 - `kit-ux.md` of `shared-ui-components-data-table-quick-cr`: modal, toasts, form kit.
 
 Typography as #73: U+00A0 before `:` `?` `!` `;` and inside « », `’`, `…`. *Vouvoiement*, no exclamation mark. Fictitious data.
@@ -15,7 +15,7 @@ Typography as #73: U+00A0 before `:` `?` `!` `;` and inside « », `’`, `…`.
 | # | Question | Decision | Reason |
 |---|----------|----------|--------|
 | 1 | Menu item | « Dupliquer le dossier », second, after « Modifier la référence… », above the separator. Icon lucide `copy-plus`. Open, closed and archived matters. No shortcut. | It is where `registerMatterAction` puts it. `copy` alone reads as « copier dans le presse-papiers ». |
-| 2 | Order, first focus, what is not copied | Intitulé, Client, Domaine, Référence, Parties. First focus: Intitulé, always. One line above the fields: « Le nouveau dossier s’ouvre aujourd’hui, sans le résumé, les notes ni les fichiers. » | The title is what changes most. One sentence also covers the opening date, and says nothing about the source. |
+| 2 | Order, first focus, what is not copied | Intitulé, Client, Domaine, Référence, Parties. First focus: Intitulé, always. One line above the fields: « Le nouveau dossier s’ouvre aujourd’hui, sans le résumé, les notes ni les fichiers du dossier. » | The title is what changes most. One sentence also covers the opening date, and says nothing about the source. |
 | 3 | « (copie) » | The whole prefilled title is selected (spec 13). A long title is cut, ends in « … (copie) » and a line says so. | Typing replaces, `→` goes to the end. A silent cut would go unnoticed: the field shows only part of the text. |
 | 4 | « Copier les parties » | A ticked checkbox with the number. No party: no checkbox, « Ce dossier n’a aucune partie. » The fee agreement goes just below (#97). | The number says what is about to be copied. A checkbox with nothing to copy is a false choice. |
 | 5 | Missing code | No button and no field in the block. The hint names the code, where to add it, or what else to choose (§3). « Dupliquer » stays enabled; pressed, it is refused and the hint turns to the error tone. | A disabled button would make `↩` do nothing, with no word why. #73 and the kit already refuse on submit. |
@@ -31,7 +31,7 @@ Typography as #73: U+00A0 before `:` `?` `!` `;` and inside « », `’`, `…`.
 ```
 Dupliquer le dossier                                               ×
 Le nouveau dossier s’ouvre aujourd’hui, sans le résumé, les notes
-ni les fichiers.
+ni les fichiers du dossier.
 ⓘ Ce dossier est archivé. Le nouveau ne le sera pas.          (archived source)
 Intitulé
   [ Divorce Aubry (copie)                                       ]
@@ -44,6 +44,7 @@ Référence
   2027-0013
   ⓘ Aperçu. La référence définitive est attribuée à la création.
 [✓] Copier les parties (3)
+    Avec les informations de procédure et les notes.
                                             [Annuler] [Dupliquer]
 ```
 
@@ -53,11 +54,12 @@ Référence
 | Client | The source's client as the chosen row of #73 §2.2, empty if archived. Same search, « Changer » and « Nouveau client ». |
 | Domaine | The source's area, empty if none or deactivated. `RefValuePicker`, clearable, full width (no Statut beside it). |
 | Référence | §3 |
-| Copier les parties | Ticked. Its notes sit under its label, aligned with it. |
+| Copier les parties | Ticked. Under its label, aligned with it: `matters.duplicate.parties_detail` (a copied party keeps its court, chamber, RG number, other references and notes), then the note of decision 7. |
 
 **Long title.** If « {title} (copie) » is over 200, keep the start of the title, trim trailing spaces, then « … (copie) », 200 at
-most in all. Count as the field does and never split a surrogate pair. The counter shows « 200 / 200 ». The line « L’intitulé a été
-raccourci pour tenir en 200 caractères. » sits under the field until the title is edited. The field is one line, as in #73.
+most in all. Count as the field does and never split a surrogate pair. The counter shows the real length: « 200 / 200 », or a
+little less when a space or a pair was dropped. The line « L’intitulé a été raccourci pour tenir en 200 caractères. » sits
+under the field until the title is edited. The field is one line, as in #73.
 
 **Parties.** The number comes from `matter_party_list` of the source. While it loads, or if it fails: « Copier les parties », no
 number, ticked, usable. The note of decision 7 shows when the chosen client is not the source's, including after an archived one.
@@ -136,8 +138,8 @@ Tab order: Intitulé → Client (or « Changer ») → [« Nouveau client »] �
   even if the user presses `↩` at once: « Dupliquer le dossier, fenêtre de dialogue, Le nouveau dossier s’ouvre aujourd’hui… »
 - Intitulé: « Intitulé, obligatoire, champ de saisie », its value selected; described by the cut line when shown.
 - Each field is described by its lines. The block is announced as #73 §3.4 (« Référence prévue : 2027-0013. »).
-- Checkbox: « Copier les parties (3), case à cocher, cochée »; described by the note of decision 7, which is also announced
-  politely when it appears.
+- Checkbox: « Copier les parties (3), case à cocher, cochée »; described by its detail line and by the note of decision 7. The
+  note is also announced politely when it appears.
 - New page: `h1` « titre niveau 1, Divorce Aubry (copie) »; the toast is read politely.
 
 ## 7. Copy
@@ -151,7 +153,7 @@ Plurals are `<key>.one` / `.other`.
 | `matters.action.duplicate` | Dupliquer le dossier (menu item and dialog title) |
 | `matters.duplicate.submit` | Dupliquer |
 | `matters.duplicate.submitting` | Duplication… |
-| `matters.duplicate.intro` | Le nouveau dossier s’ouvre aujourd’hui, sans le résumé, les notes ni les fichiers. |
+| `matters.duplicate.intro` | Le nouveau dossier s’ouvre aujourd’hui, sans le résumé, les notes ni les fichiers du dossier. |
 | `matters.duplicate.source_archived` | Ce dossier est archivé. Le nouveau ne le sera pas. |
 | `matters.duplicate.copy_title` | {title} (copie) |
 | `matters.duplicate.title_cut` | L’intitulé a été raccourci pour tenir en 200 caractères. |
@@ -162,6 +164,7 @@ Plurals are `<key>.one` / `.other`.
 | `matters.duplicate.copy_parties.one` | Copier la partie ({count}) |
 | `matters.duplicate.copy_parties.other` | Copier les parties ({count}) |
 | `matters.duplicate.copy_parties_unknown` | Copier les parties |
+| `matters.duplicate.parties_detail` | Avec les informations de procédure et les notes. |
 | `matters.duplicate.no_parties` | Ce dossier n’a aucune partie. |
 | `matters.duplicate.other_client` | Vous changez de client : les parties restent les mêmes. |
 | `matters.duplicated` | Dossier dupliqué |
