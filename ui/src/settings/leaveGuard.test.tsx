@@ -286,6 +286,20 @@ describe("closing the window", () => {
     expect(shown()).toBe("Numérotation");
   });
 
+  it("closes once the section on screen is stored again", async () => {
+    const { answer } = await openChanged();
+    await navigate("general");
+    await question();
+    await requestClose();
+    const release = backend.hold("settings_update");
+    await answer("Abandonner");
+    await waitFor(() => expect(backend.sections).toEqual(["numbering"]));
+    await settle();
+    expect(backend.closes).toBe(0);
+    release();
+    await waitFor(() => expect(backend.closes).toBe(1));
+  });
+
   it("stays open when the save fails", async () => {
     const { answer } = await openChanged();
     backend.fail("numbering_update", { kind: "storage" });

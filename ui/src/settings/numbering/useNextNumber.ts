@@ -63,10 +63,14 @@ export function useNextNumber(form: NumberingFormState) {
   const [request, setRequest] = useState<NextRequest | null>(null);
   const [confirming, setConfirming] = useState(false);
 
-  // The counter of the saved scheme: an answer about unsaved values says nothing of it.
-  const counter = useRef<number | null>(form.nextValue);
-  if (!form.dirty && form.settled && form.answer) counter.current = form.answer.next_value;
-  const current = counter.current;
+  // The counter of the saved scheme: an answer about unsaved values says nothing of it. With a per-area scope it is one
+  // area's: another area's is not known before its own answer.
+  const counterArea = form.scheme.scope === "practice_area" ? form.input.practice_area_id : null;
+  const counter = useRef<{ area: string | null; value: number | null }>({ area: counterArea, value: form.nextValue });
+  if (!form.dirty && form.settled && form.answer) {
+    counter.current = { area: counterArea, value: form.answer.next_value };
+  }
+  const current = counterArea === null || counter.current.area === counterArea ? counter.current.value : null;
 
   const noArea = !form.dirty && form.settled && form.view?.kind === "area";
   const reason = form.dirty

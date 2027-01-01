@@ -1,10 +1,14 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { HashIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { NumberingPreset, NumberingPresetId } from "@/bindings";
 import { SMALL } from "@/components/backup/lines";
 import { TEXT_BUTTON } from "@/components/ui-kit/buttons";
 import { type MessageKey, t } from "@/i18n";
+import { todayLocalDate } from "@/lib/format";
+import { useDayRefresh } from "@/lib/query/dayRefresh";
 import { cn } from "@/lib/utils";
+import { onboardingQueryKey } from "../query";
 import { registerOnboardingStep, type StepProps } from "../registry";
 
 /**
@@ -85,6 +89,14 @@ function Numbering({ state, Heading, primaryLabel, setPayload, setDirty }: StepP
   const selected = picked ?? current;
   const group = useRef<HTMLDivElement>(null);
   const titleId = useId();
+
+  // The examples are of the day the state was read on.
+  const client = useQueryClient();
+  const [day, setDay] = useState<string>(todayLocalDate);
+  useDayRefresh(day, () => {
+    setDay(todayLocalDate());
+    void client.invalidateQueries({ queryKey: onboardingQueryKey });
+  });
 
   useEffect(() => setPayload({ kind: "numbering", preset: selected }), [selected, setPayload]);
   useEffect(() => setDirty(selected !== current), [selected, current, setDirty]);

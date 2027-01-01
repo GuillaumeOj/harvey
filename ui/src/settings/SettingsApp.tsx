@@ -190,26 +190,27 @@ export function SettingsApp() {
 
   /** The section stored last, here or by the main window: a read under way may still bring the one before. */
   const lastStored = useRef<SettingsSection | null>(null);
-  const store = (section: SettingsSection) => {
+  const store = async (section: SettingsSection): Promise<void> => {
     if (section === (lastStored.current ?? stored.data)) return;
     lastStored.current = section;
-    const forget = () => {
+    await update.mutateAsync({ key: "ui.settings_section", value: section }).catch(() => {
       if (lastStored.current === section) lastStored.current = null;
-    };
-    update.mutate({ key: "ui.settings_section", value: section }, { onError: forget });
+    });
   };
 
   /** `focus`: the tab takes it. */
   const go = ({ to, list }: Way, focus = true) => {
     if (to === "close") {
-      // The main window may have stored another section, which was not shown.
-      store(selected.id);
-      unwrap(commands.settingsWindowClose()).catch(() => console.error("settings_window_close failed"));
+      // The main window may have stored another section, which was not shown. It is written before the window goes,
+      // and takes its page with it.
+      void store(selected.id)
+        .then(() => unwrap(commands.settingsWindowClose()))
+        .catch(() => console.error("settings_window_close failed"));
       return;
     }
     if (list) setSessionList(list);
     setPicked(to);
-    store(to);
+    void store(to);
     if (focus) focusTab(to);
   };
 
@@ -242,7 +243,7 @@ export function SettingsApp() {
       deciding.current = false;
       if (!leaves) {
         asked.current = null;
-        return store(selected.id);
+        return void store(selected.id);
       }
     }
     const way = asked.current;

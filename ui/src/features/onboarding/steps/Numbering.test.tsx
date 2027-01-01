@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,7 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(async () => {
+  vi.useRealTimers();
   await teardownTauriMocks();
   vi.restoreAllMocks();
 });
@@ -63,6 +64,14 @@ describe("onboarding numbering step", () => {
     );
     expect(screen.queryByText("Votre format actuel")).toBeNull();
     expect((await axe.run(container, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+  });
+
+  it("reads the examples again when the local day changes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 11, 31, 23, 59, 50) });
+    const { backend } = await open();
+    const reads = backend.reads;
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    await waitFor(() => expect(backend.reads).toBeGreaterThan(reads));
   });
 
   it("« Continuer » sends the preset in force", async () => {

@@ -731,6 +731,18 @@ describe("Numérotation: « Prochain numéro »", () => {
     expect(backend.nexts[0]?.practice_area_id).toBe(seedAreas()[0]?.id);
   });
 
+  it("does not show one area's counter under another's name", async () => {
+    const { user } = await open(AREA);
+    expect(number()).toHaveValue("42");
+    const release = backend.hold("numbering_preview");
+    await user.click(screen.getByRole("combobox", { name: "Domaine d’activité" }));
+    await user.click(await screen.findByRole("option", { name: "Droit pénal" }));
+    expect(number()).toHaveValue("");
+    counter = 7;
+    release();
+    await waitFor(() => expect(number()).toHaveValue("7"));
+  });
+
   it("says in the confirmation that the client code is a sample, and that a month starts again", async () => {
     const { user } = await open(scheme({ pattern: "{CLIENT}-{YYYY}-{MM}-{SEQ:3}", reset: "monthly", scope: "global" }));
     enter("43");
