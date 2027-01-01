@@ -227,3 +227,118 @@ In a scratchpad of this machine, which can be cleared.
 | Empty states | `/private/tmp/claude-501/s/328528601063/scratchpad/view/empty-light.png`, `/private/tmp/claude-501/s/328528601063/scratchpad/view/empty-dark.png` |
 | Frame at the left, app at the right | `/private/tmp/claude-501/s/328528601063/scratchpad/cmp/<frame>-<light or dark>.png` |
 | Script of the new checks | `/private/tmp/claude-501/s/328528601063/scratchpad/drv/fix.mjs` |
+
+## Duplicate warning
+
+Run on integration `eb4aff43` (#60's warning in « Nouveau client » and « Nouveau prospect »). No product code was changed.
+
+Result: **the panel, the label, « Utiliser ce contact », « Ouvrir la fiche » and the two contact windows work, the same in light and dark. One difference is wrong: the panel pushes a field of the record out of view while the user is in it. Three are visible.**
+
+Same method as above, in windows of 1200 x 800 and 960 x 640, plus 1200 x 1200 for `clients-63`. The fake backend compares names, emails, phones and SIREN by the rules of #60's spec; it is not the Rust code.
+
+### Differences
+
+| # | Severity | Where | What happens |
+| --- | --- | --- | --- |
+| D1 | **wrong** | client and prospect, focus in a field under the panel | The panel appears above the field and pushes it down, out of the visible part |
+| D2 | visible | client and prospect, checking | « Recherche de doublons… » is never on screen at 1200 x 800 nor 960 x 640 |
+| D3 | visible | client and prospect, archived candidate | After « Utiliser ce contact », nothing says that the contact is archived |
+| D4 | visible | « Nom » or « Prénom » typed last, 960 x 640, in all the windows with a person | With « Nom », the panel is entirely below the visible part; with « Prénom », only its top shows |
+| D5 | negligible | `clients-63` | Heading row 3 to 4 px tighter, « Non renseigné » in the normal text colour (already listed above). Same total height |
+
+Decisions (lead): D1 is fixed, D3 gets the « Archivée » pill, D2, D4 and D5 stay as they are. See « After the fixes of D1 and D3 » below: one case of D1 is left, with an open list.
+
+**D1.** At a normal pace: type the end of a phone number, `Tab` at once to « Domaine envisagé » or « Source ». The panel comes 300 ms later. In 11 of 12 tries (client and prospect, one or two `Tab`, both sizes) the focused field ended hidden or cut by the footer; the text typed then is not seen. With an open list, the list follows its field and stays usable. The panel itself is in view each time. The brief of #60 says « the field being typed in stays visible »: `scrollPanelIntoView` only protects a field above the panel, which was enough in the contact windows, where nothing follows it. Proposal, not tried: when the focused field is under the panel, scroll by what the panel added, so that the field does not move. Same result with Chromium's scroll anchoring turned off.
+
+**D2.** The line is in the bottom padding of the window, so under the fields of the record, 96 to 338 px below the visible part. It is right in the contact windows, except « Nouvelle personne » at 960 x 640, where it is also below. Nothing is lost but the information that a check runs, and only for a check longer than 200 ms.
+
+**D3.** The search of the same window offers live contacts only, so this is the one way to choose an archived one. The backend accepts it (`api-contract.md` of the clients backend). To decide: the « Archivée » pill on the chosen contact, or nothing.
+
+**D4.** As designed in #60: the field being typed in wins over the panel. The button still becomes « Créer quand même » and the title is announced. At 1200 x 800 the whole panel can be read and used. Not brought by this feature.
+
+### Right
+
+| Check | Result |
+| --- | --- |
+| Panel against `clients-63`, `people-81`, `people-82` (light and dark), `companies-81`, `kit-80` (light) | same box, icons, texts, pill, hairlines and buttons; window of `clients-63` 944 px high in both. The sample names differ |
+| One candidate, three with one archived, new company by SIREN with another name; client, prospect and the two contact windows | right title, rows and criteria; archived one last, with « Archivée » |
+| Panel in view, when the focus is in the field above that completes the match (email, phone, SIREN) | the body scrolls just enough; the field stays in view, the focus does not move. Three candidates with « Utiliser ce contact » at 960 x 640 are too tall: title and first row in view at least |
+| Number of candidates that changes | no scroll |
+| Checking line | shows about 200 ms after the call starts; window, scroll and focused field do not move by 0.1 px; « Créer » stays; not announced |
+| New check with the panel on screen | the panel stays, the spinner takes the place of the triangle, nothing moves |
+| « Utiliser ce contact », click and `↩` | contact chosen as by the search, focus on « Domaine envisagé » (client) or « Source » (prospect); « Créer » is back. For a company, its SIREN is proposed |
+| The same with a contact that has a record, live or archived | « Cette personne a déjà une fiche client. » (and « La fiche est archivée. »), focus on its « Ouvrir la fiche », « Créer » disabled |
+| « Changer », then « Nouvelle personne » | what was typed is still there, and the panel comes back |
+| « Ouvrir la fiche » then « Abandonner » | page of the person or company, focus on its title |
+| « Ouvrir la fiche » then « Continuer la saisie » (click, `↩`) or `Échap` | focus back on « Ouvrir la fiche », which had it; same scroll, panel still there. Same in the four windows, person and company |
+| « Créer quand même » | comes with the panel; goes at once when the draft can no longer match, or with the answer when it is only different; never for 8 digits or a name without the first name; not kept for the other kind of contact nor the search |
+| « ↩ Créer » in the footer | hidden beside « Créer quand même » in the client and prospect windows, as in the frame; kept in the contact windows, as in theirs |
+| During a creation | « Création… », the panel stays, « Utiliser ce contact » and « Ouvrir la fiche » do nothing |
+| Refused creation | error banner in view, focus on « Créer quand même »; a second `↩` creates and opens the page |
+| `Tab` order | last field of the contact, buttons of the panel, fields of the record, « Annuler », « Créer quand même ». Names of the buttons include the contact |
+
+Seen on the way, not about the warning: when `Tab` goes from « Fermer » back to the first field or link of a window that is scrolled, that element has the focus but is not scrolled into view. The contact window does the same.
+
+### Not run
+
+- WKWebView, trackpad and VoiceOver. In WebKit a click may not focus a button: « Continuer la saisie » would then go back to the field, not to « Ouvrir la fiche ».
+- The Rust matching, and the real creation for an archived contact.
+- `kit-81` to `84` (five candidates, long name, two criteria, text at 150 %), `people-80` and `companies-80` side by side with the app; the checking line was viewed alone.
+- A failed check, reduced motion, the windows opened from the « + » menu or from a contact's page.
+- The screens without the warning were not run again.
+
+### Pictures and scripts
+
+In a scratchpad of this machine, which can be cleared. `<t>` is `light` or `dark`.
+
+| What | Path |
+| --- | --- |
+| `clients-63` at the left, then the app | `/private/tmp/claude-501/s/334095719972/scratchpad/cmp/tall-<t>.png` |
+| D1 (first three), D4 (last two, light only) | `/private/tmp/claude-501/s/334095719972/scratchpad/cmp/hidden-<t>.png` |
+| Contact windows: `people-81`, app, `people-82`, app, app | `/private/tmp/claude-501/s/334095719972/scratchpad/cmp/contact-<t>.png` |
+| Panel in the two window sizes | `/private/tmp/claude-501/s/334095719972/scratchpad/cmp/win-<t>.png` |
+| After « Utiliser ce contact »; the last one is D3 | `/private/tmp/claude-501/s/334095719972/scratchpad/cmp/use-<t>.png` |
+| Checking, checking again, creating, refused, « Abandonner la saisie ? » | `/private/tmp/claude-501/s/334095719972/scratchpad/cmp/states-<t>.png` |
+| Script | `/private/tmp/claude-501/s/334095719972/scratchpad/drv/dup.mjs` |
+| Fake backend | `/private/tmp/claude-501/s/334095719972/scratchpad/app/ui/src/scratch/fake.ts` |
+
+### After the fixes of D1 and D3
+
+Run on integration `2a455312`, same method, light and dark. No product code was changed. **D3 is right. D1 is right in the 12 tries, and still wrong with an open list.**
+
+| Check | Result |
+| --- | --- |
+| D1, the 12 tries (client with a person or a company, prospect with a person; one or two `Tab`; both sizes), scroll anchoring on and off | **right**: 0 px of movement at every frame, field always fully visible, focus kept, panel and its first row in view |
+| D1, the 6 tries with an open list (« Domaine envisagé », « Source »), anchoring on and off | **wrong**, see below |
+| Panel that comes, then goes, with the focus in a field under it, one and three candidates (light only) | right, 0 px. With three at 960 x 640, the first row can be out of view: the field wins, as intended |
+| Focus in the field above that completes the match, client, prospect and the two contact windows, anchoring on and off | right: field and first row in view |
+| Refused creation, the same four windows | right: banner in view, focus on « Créer quand même », a second `↩` creates |
+| D3, client and prospect: after « Utiliser ce contact » (person), and from the page of an archived person or company | right: « Archivée » after the name; nothing on a live contact |
+
+**D1 with an open list.** `Tab` to the list, `↩` at once, then the panel comes. The list and its field move by 69 to 184 px. In 5 of the 6 tries the field ends below the visible part (client with a company at 960 x 640 is the exception). After a choice or `Échap`, the focus goes back to that hidden field, and nothing scrolls it into view: the chosen value is not seen (list closed in the four tries with a person; not tried with a company). The list moves under a still pointer, so a click can land on another line; seen in some tries, not in all. The movement is the same as before the fix: the first check called this case usable, without closing the list. Cause, read in the code: the focus is then in the list, outside the scrolled body, so `focusedFieldAfter` finds no field, and `scrollPanelIntoView` scrolls for the panel. Proposal, not tried: when the focus is in an open list, hold the field that opened it.
+
+Negligible: a field that `Tab` brings to the very bottom has the lower edge of its focus ring cut by the footer, before the panel comes as after.
+
+Not run: WKWebView, trackpad, VoiceOver, text at 150 %, the real backend, and everything else of this section.
+
+Pictures in `/private/tmp/claude-501/s/391925912631/scratchpad/shots/`: `d1-*`, `list-*` (open list), `above-*`, `refused2-*`, `d3-*`, each in `-light` and `-dark`. Script: `/private/tmp/claude-501/s/391925912631/scratchpad/drv/run.mjs` (`dup.mjs` plus the cases `d1`, `list`, `above`, `refused`, `d3`). This folder can be cleared.
+
+### Drag after the lost-release fix
+
+Same build (it contains `7571da2c`), light. **Nothing wrong.** A lost release is a button press whose release the page never receives.
+
+| Check | Result |
+| --- | --- |
+| The drag script, all its gestures | same results as in « Gestures run » |
+| Press on a card, release lost, then another card dragged to « Converti » | only the second card is converted; the first stays |
+| Card lifted, release lost, then the same | first card back in its column, « Déplacement annulé. », nothing sent; the second one is converted |
+| Press, release lost, move without a button, click | no card is lifted; a click on an empty place does nothing, a click on a card opens its page |
+| Card lifted, release lost, move without a button, click | card back, nothing sent, also when it was over « Converti »; then the same clicks work |
+| « Statuts de prospect » in the settings: one row moved by pointer | moved, announced, order sent once |
+| The same list: release lost, then move without a button; next drag; move by keyboard | row back and nothing sent; both following moves work |
+
+A card pressed while the earlier one is still on its way back (120 ms) is not picked up; nothing moves nor is sent. Only a script is that fast after a lost release.
+
+Not run: these checks in dark, a really lost release (outside the window, system dialog) in WKWebView, and the contact points, whose rows use the same gesture. The settings page logs one error when it loads with the fake backend, which has no answer for `firm_profile_get`; not looked into further.
+
+Scripts, in the same folder as `run.mjs`: `drag.mjs`, `lost.mjs`, `lost2.mjs`. Pictures: `settings-*-light.png`, `lost-then-converted-light.png`.
