@@ -3,7 +3,7 @@
 
 import { afterAll, expect, test } from "bun:test";
 import { execFile } from "node:child_process";
-import { chmod, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -27,12 +27,11 @@ afterAll(async () => {
 
 test("a spec sees the app that the config started", async () => {
   const binary = join(await emptyFolder(), "fake-app");
-  await writeFile(binary, FAKE_APP);
-  await chmod(binary, 0o755);
+  await writeFile(binary, FAKE_APP, { mode: 0o755 });
 
   const { stdout } = await promisify(execFile)(
     "node",
-    ["--import", pathToFileURL(TSX).href, join(import.meta.dir, "app-sharing", "worker.mjs")],
+    ["--import", pathToFileURL(TSX).href, join(import.meta.dir, "app-sharing.worker.mjs")],
     { env: { ...process.env, HARVEY_E2E_APP: binary, HARVEY_E2E_READY_TIMEOUT_MS: "10000" }, timeout: 20_000 },
   );
 

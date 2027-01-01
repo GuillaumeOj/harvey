@@ -3,8 +3,8 @@
 
 import { createRequire } from "node:module";
 
-const config = await import("./config.ts");
-const spec = createRequire(import.meta.url)("./spec.ts");
+const config = await import("../support/app.ts");
+const spec = createRequire(import.meta.url)("../support/app.ts");
 
 const started = await config.startApp("app-sharing.e2e.ts");
 try {
