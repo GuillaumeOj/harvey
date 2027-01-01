@@ -23,6 +23,23 @@ Then, from the repository root:
 | `bun run --cwd ui test` / `test:watch` | Vitest (jsdom + Testing Library) |
 | `bun run --cwd ui test:coverage` | Vitest with v8 coverage, 90 % thresholds |
 
+## `act` warnings
+
+A test during which React reports an `act` problem (« An update to X inside a test was not wrapped in act(...) » and
+the like) fails, and the failure names the component: `src/test/actGuard.ts`, loaded by `src/test/setup.ts`. A test
+that replaces `console.error` with its own mock is not covered while the mock is in place.
+
+| Cause | Fix |
+| --- | --- |
+| The teardown resets a store while the page is mounted | Unmount first (`cleanup()`), then reset stores and mocks |
+| The test changes state itself (`element.focus()`, `toast.success()`) | `act(() => element.focus())`, or `user-event` |
+| An answer or a timer updates the page after the last awaited step | Await what the user sees (`findBy…`, `waitFor`) |
+
+For the third, use `await act(async () => {})` only when nothing visible marks the end, and never a fixed sleep.
+
+Under an AI agent, Vitest picks a reporter that hides the console output of passing tests. To see it:
+`bun run test <file> --reporter=default --silent=false`.
+
 ## Tokens
 
 `src/styles/globals.css` imports `brand/generated/tokens.css` directly (never copy it). The tokens are generated from
