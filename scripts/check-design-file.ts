@@ -35,6 +35,7 @@ const GROUPS: readonly { name?: string; screen?: true; pages: readonly string[] 
       "Settings · Window",
       "Settings · General",
       "Settings · Choice lists",
+      "Settings · Numbering",
       "Settings · Backup",
       "Settings · Startup",
       "Settings · About",

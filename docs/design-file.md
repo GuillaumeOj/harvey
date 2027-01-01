@@ -27,6 +27,7 @@ A group is a divider: an empty page named `--- <Group>`.
 | **Settings window** | Settings · Window | Sizes, sidebar, rows, maintenance |
 | | Settings · General | Firm details, contacts (identity-fields switch) |
 | | Settings · Choice lists | Rows, rename, reorder, add, delete |
+| | Settings · Numbering | Format, preview, next number, leaving |
 | | Settings · Backup | Export of all data |
 | | Settings · Startup | Login item and menu bar |
 | | Settings · About | Version, storage, disk encryption |
