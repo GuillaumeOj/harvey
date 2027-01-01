@@ -43,7 +43,7 @@ it("is one Tab stop, back on the selected card once the focus has left", async (
   expect(radio("b")).toHaveFocus();
 });
 
-it("describes a card, and does nothing for the selected one or when disabled", async () => {
+it("describes a card, and does nothing for the selected one", async () => {
   const user = userEvent.setup();
   const onChange = setup();
   expect(radio("b")).toBeChecked();

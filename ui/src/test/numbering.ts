@@ -10,6 +10,7 @@ import {
   type NumberingUpdate,
   type RefValue_Serialize as RefValue,
 } from "@/bindings";
+import { deferred } from "./autosave";
 import { seedLists } from "./reference";
 
 export const PRESETS: NumberingPreset[] = [
@@ -44,26 +45,13 @@ export const refused = (...errors: [field: string, key: string][]): NumberingPre
 /** The fake reference of a pattern: the tests say what the engine answers, they do not copy its rules. */
 export const referenceOf = (pattern: string) => `REF ${pattern}`;
 
-interface Gate {
-  promise: Promise<void>;
-  release: () => void;
-}
-
 /** The numbering commands over one stored scheme. Each answer of the engine is `preview`'s, which a test replaces. */
-export function mockNumberingBackend({
-  stored = scheme(PRESETS[0] as NumberingPreset),
-  areas = seedAreas(),
-}: {
-  stored?: NumberingState["scheme"];
-  areas?: RefValue[];
-} = {}) {
-  const gates = new Map<string, Gate[]>();
+export function mockNumberingBackend() {
+  const gates = new Map<string, Promise<void>[]>();
   const failures = new Map<string, AppError[]>();
   const backend = {
-    stored,
-    areas,
-    maintenance: false,
-    section: "numbering",
+    stored: scheme(PRESETS[0] as NumberingPreset),
+    areas: seedAreas(),
     /** While set, every read of the state is refused with it. */
     readError: null as AppError | null,
     previews: [] as NumberingPreviewInput[],
@@ -80,12 +68,9 @@ export function mockNumberingBackend({
     },
     /** The next call of `cmd` waits; call the returned function to let it answer. */
     hold(cmd: string): () => void {
-      let release = () => {};
-      const promise = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      gates.set(cmd, [...(gates.get(cmd) ?? []), { promise, release }]);
-      return release;
+      const gate = deferred<void>();
+      gates.set(cmd, [...(gates.get(cmd) ?? []), gate.promise]);
+      return gate.resolve;
     },
     changed: (entity: string) => events.entityChanged.emit({ entity, ids: [], source: "app" }),
   };
@@ -108,11 +93,11 @@ export function mockNumberingBackend({
       case "ref_list":
         return args.list === "practice_area" ? structuredClone(backend.areas) : [];
       case "settings_get":
-        return { "ui.settings_section": backend.section };
+        return { "ui.settings_section": "numbering" };
       case "settings_update":
         return null;
       case "maintenance_status":
-        return { active: backend.maintenance, restart_required: false };
+        return { active: false, restart_required: false };
       default:
         return undefined;
     }
@@ -123,10 +108,9 @@ export function mockNumberingBackend({
       if (cmd === "numbering_get") backend.reads += 1;
       if (cmd === "numbering_preview") backend.previews.push(args.input as NumberingPreviewInput);
       if (cmd === "numbering_update") backend.updates.push(args.input as NumberingUpdate);
-      await gates.get(cmd)?.shift()?.promise;
+      await gates.get(cmd)?.shift();
       const failure = failures.get(cmd)?.shift();
       if (failure) throw failure;
-      if (backend.maintenance && /^(numbering|ref)_/.test(cmd)) throw { kind: "maintenance" } satisfies AppError;
       return answer(cmd, args);
     },
     { shouldMockEvents: true },

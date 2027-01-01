@@ -4,11 +4,11 @@ import { flushSync } from "react-dom";
 import { Input } from "@/components/ui/input";
 import { useAnnounce } from "@/components/ui-kit/announce";
 import { counterText } from "@/components/ui-kit/form/TextField";
-import { InlineError } from "@/components/ui-kit/InlineError";
 import { useRovingFocus } from "@/components/ui-kit/rovingFocus";
 import { type MessageKey, t } from "@/i18n";
 import { FOCUS_RING, ICON_14 } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
+import { FieldErrors } from "./FieldErrors";
 import { has, patternLength } from "./model";
 import {
   clampWidth,
@@ -68,7 +68,7 @@ export function PatternEditor({
   const describedBy = [
     spoken && `${id}-spoken`,
     counter && `${id}-counter`,
-    ...errors.map((_, index) => `${id}-error-${index}`),
+    errors.length > 0 && `${id}-errors`,
     needsClient && `${id}-client`,
   ]
     .filter(Boolean)
@@ -143,9 +143,7 @@ export function PatternEditor({
             {counter}
           </p>
         )}
-        {errors.map((message, index) => (
-          <InlineError key={message} id={`${id}-error-${index}`} message={message} alert={false} />
-        ))}
+        <FieldErrors id={`${id}-errors`} errors={errors} />
         {needsClient && (
           <div className="mt-1.5">
             <Hint id={`${id}-client`}>{t("settings.numbering.client_required")}</Hint>

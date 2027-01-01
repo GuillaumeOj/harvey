@@ -5,7 +5,7 @@ import { t, tn } from "@/i18n";
  * the engine (`crates/harvey-core/src/numbering/pattern.rs`) but reports no error: `numbering_preview` does.
  */
 
-export type TokenKind = "year" | "short_year" | "month" | "area" | "client";
+type TokenKind = "year" | "short_year" | "month" | "area" | "client";
 
 export type Segment =
   | { kind: TokenKind }
@@ -60,8 +60,8 @@ export function readPattern(text: string): Segment[] {
 
 /** The number of a pattern that holds exactly one, else `null`: nothing to widen, or no telling which. */
 export function onlySeq(segments: readonly Segment[]) {
-  const found = segments.filter((segment) => segment.kind === "seq");
-  return found.length === 1 ? (found[0] ?? null) : null;
+  const [first, second] = segments.filter((segment) => segment.kind === "seq");
+  return first && !second ? first : null;
 }
 
 const SPOKEN_CHARACTERS: Record<string, string> = {

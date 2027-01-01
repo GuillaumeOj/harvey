@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { useMaintenanceContext } from "../context";
 import { FirmProfileForm, GROUP_CARD, GROUP_TITLE } from "../firm/FirmProfileForm";
 import { useFirmProfile, useSaveFirmProfile } from "../firm/useFirmProfile";
-import { showsErrorBlock, useReportMaintenanceRead } from "../loading";
+import { throwFirstRead, useReportMaintenanceRead } from "../loading";
 import { SettingRow } from "../SettingRow";
 
 const SKELETON_GROUPS: readonly [MessageKey, number][] = [
@@ -69,7 +69,7 @@ export function General() {
   const maintenance = useMaintenanceContext();
   // Only a first read failure shows the error block: a failed refetch keeps the form, and what the user typed in it.
   const query = useFirmProfile({
-    throwOnError: (error, q) => showsErrorBlock(error) && q.state.data === undefined,
+    throwOnError: throwFirstRead,
   });
   const save = useSaveFirmProfile();
   useReportMaintenanceRead(query.error);

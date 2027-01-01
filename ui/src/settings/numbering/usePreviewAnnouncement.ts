@@ -4,7 +4,7 @@ import { t } from "@/i18n";
 import type { PreviewView } from "./model";
 
 /** The preview is announced once the values were left alone this long. */
-export const ANNOUNCE_AFTER_MS = 1000;
+const ANNOUNCE_AFTER_MS = 1000;
 
 function messageOf(view: PreviewView): string {
   switch (view.kind) {

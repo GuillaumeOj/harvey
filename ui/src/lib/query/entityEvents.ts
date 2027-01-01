@@ -19,6 +19,14 @@ export const DERIVED: Record<string, readonly string[]> = {
   client: ["person", "company", "ref_value"],
 };
 
+/** Lists `root` as derived from each of `entities`. Idempotent: a module may be evaluated again (HMR). */
+export function deriveFrom(root: string, entities: readonly string[]): void {
+  for (const entity of entities) {
+    const roots = DERIVED[entity] ?? [];
+    if (!roots.includes(root)) DERIVED[entity] = [...roots, root];
+  }
+}
+
 const COALESCE_MS = 100;
 const WILDCARD = "*";
 

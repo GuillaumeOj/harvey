@@ -53,9 +53,10 @@ export function formOf({ pattern, reset, scope }: Scheme, presets: readonly Numb
 
 /** Why an option cannot be chosen with this pattern, as a message, or `undefined` when it can. */
 export function resetNeeds(reset: NumberingReset, segments: readonly Segment[]): string | undefined {
-  const year = segments.some(({ kind }) => kind === "year" || kind === "short_year");
-  const month = reset !== "monthly" || segments.some(({ kind }) => kind === "month");
-  if (reset === "never" || (year && month)) return undefined;
+  if (reset === "never") return undefined;
+  const year = has(segments, "year") || has(segments, "short_year");
+  const month = reset === "yearly" || has(segments, "month");
+  if (year && month) return undefined;
   return t(`settings.numbering.need.${year ? "month" : month ? "year" : "month_year"}`);
 }
 
@@ -67,7 +68,7 @@ export const has = (segments: readonly Segment[], kind: Segment["kind"]): boolea
   segments.some((segment) => segment.kind === kind);
 
 /** The fields of the scheme. An error on any other is about the sample of the preview: it does not block the save. */
-export type SchemeField = keyof Scheme;
+type SchemeField = keyof Scheme;
 const SCHEME_FIELDS: readonly string[] = ["pattern", "reset", "scope"] satisfies SchemeField[];
 
 const issueMessage = ({ key }: NumberingIssue): string => keyMessage("validation", key) ?? t("error.validation");

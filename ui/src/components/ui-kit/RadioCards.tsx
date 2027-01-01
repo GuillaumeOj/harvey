@@ -48,7 +48,7 @@ export function RadioCards<T extends string>({
       role="radiogroup"
       aria-labelledby={labelledBy}
       aria-disabled={disabled || undefined}
-      className="grid auto-rows-auto grid-cols-2 gap-3 @max-[22rem]:grid-cols-1"
+      className="grid grid-cols-2 gap-3 @max-[22rem]:grid-cols-1"
       {...roving.groupProps}
     >
       {cards.map((card, index) => {

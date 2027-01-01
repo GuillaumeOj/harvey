@@ -1,4 +1,4 @@
-import { type Query, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { todayLocalDate } from "@/lib/format";
 import {
@@ -12,22 +12,15 @@ import {
   unwrap,
 } from "@/lib/ipc";
 import { useDayRefresh } from "@/lib/query/dayRefresh";
-import { DERIVED } from "@/lib/query/entityEvents";
-import { showsErrorBlock } from "../loading";
+import { deriveFrom } from "@/lib/query/entityEvents";
+import { throwFirstRead } from "../loading";
 
 const ROOT = "numbering";
 const stateKey = (target: NumberingTarget) => [ROOT, "state", target] as const;
 
 // The state and the previews follow the scheme and the counters, the codes of the areas, and the matters, which move
-// a counter without an event of its own. Idempotent: a re-evaluated module (HMR) must not list the root twice.
-for (const entity of ["numbering_scheme", "numbering_counter", "ref_value", "matter"]) {
-  const roots = DERIVED[entity] ?? [];
-  if (!roots.includes(ROOT)) DERIVED[entity] = [...roots, ROOT];
-}
-
-/** A failed first read goes to the section's error block. A later one keeps the form, and what was typed in it. */
-export const throwFirstRead = <T>(error: IpcError, query: Query<T, IpcError>): boolean =>
-  query.state.data === undefined && showsErrorBlock(error);
+// a counter without an event of its own.
+deriveFrom(ROOT, ["numbering_scheme", "numbering_counter", "ref_value", "matter"]);
 
 export function useNumberingState(target: NumberingTarget) {
   return useQuery<NumberingState, IpcError>({

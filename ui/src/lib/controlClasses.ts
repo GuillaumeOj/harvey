@@ -40,3 +40,6 @@ export const ROW_ICON_BUTTON =
 /** The « Archivé » pill after a record's name. */
 export const ARCHIVED_PILL =
   "inline-flex h-5 shrink-0 items-center rounded-full border border-input etiquette px-1.5 text-muted-foreground";
+
+/** The box of a group of settings. */
+export const CARD = "rounded-(--rayon-moyen) border border-border bg-card";

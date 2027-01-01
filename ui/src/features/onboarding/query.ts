@@ -7,7 +7,7 @@ import type {
 } from "@/bindings";
 import { appErrorOf } from "@/lib/errors";
 import { commands, type IpcError, unwrap } from "@/lib/ipc";
-import { DERIVED } from "@/lib/query/entityEvents";
+import { deriveFrom } from "@/lib/query/entityEvents";
 
 export type { OnboardingPayload, OnboardingState };
 
@@ -16,11 +16,7 @@ export const onboardingQueryKey = ["onboarding"] as const;
 
 // `onboarding_state` derives from the onboarding keys (`settings`), the firm profile, and the matter numbering: its
 // scheme, and its counters, which a new matter moves without an event of their own (api-contract.md of #46 and #72).
-// Idempotent: a re-evaluated module (HMR) must not list the root twice.
-for (const entity of ["settings", "firm_profile", "numbering_scheme", "numbering_counter", "matter"]) {
-  const roots = DERIVED[entity] ?? [];
-  if (!roots.includes("onboarding")) DERIVED[entity] = [...roots, "onboarding"];
-}
+deriveFrom("onboarding", ["settings", "firm_profile", "numbering_scheme", "numbering_counter", "matter"]);
 
 /**
  * `onboarding_state`. No retry: the gate must never wait on it (spec 8, a failure shows the app). Never stale by

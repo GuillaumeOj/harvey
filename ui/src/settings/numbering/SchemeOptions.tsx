@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { RadioOptions } from "@/components/ui-kit/form/RadioGroupField";
-import { InlineError } from "@/components/ui-kit/InlineError";
+import { FieldErrors } from "./FieldErrors";
 
 /** One of the two radio groups of a custom format, its unavailable options with their reason (numbering-ux.md §2.3). */
 export function SchemeOptions<T extends string>({
@@ -21,7 +21,6 @@ export function SchemeOptions<T extends string>({
   onChange: (value: T) => void;
 }) {
   const id = useId();
-  const errorId = (index: number) => `${id}-error-${index}`;
   return (
     <div className="min-w-0">
       <p id={id} className="corps-fort mb-2 text-foreground">
@@ -29,7 +28,7 @@ export function SchemeOptions<T extends string>({
       </p>
       <RadioGroup
         aria-labelledby={id}
-        aria-describedby={errors.map((_, index) => errorId(index)).join(" ") || undefined}
+        aria-describedby={errors.length > 0 ? `${id}-errors` : undefined}
         aria-invalid={errors.length > 0 || undefined}
         value={value}
         onValueChange={(next) => onChange(next as T)}
@@ -46,9 +45,7 @@ export function SchemeOptions<T extends string>({
           })}
         />
       </RadioGroup>
-      {errors.map((message, index) => (
-        <InlineError key={message} id={errorId(index)} message={message} alert={false} className="mt-2" />
-      ))}
+      <FieldErrors id={`${id}-errors`} errors={errors} className="mt-2" />
     </div>
   );
 }

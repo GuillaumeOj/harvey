@@ -7,14 +7,14 @@ import { savedAnnouncement } from "@/components/ui-kit/form/savedAnnouncement";
 import { SAVING_VISIBLE_AFTER_MS } from "@/components/ui-kit/form/saveTiming";
 import { useSavedFeedback } from "@/components/ui-kit/SavedFeedback";
 import { t } from "@/i18n";
-import { formatAppError } from "@/lib/errors";
-import {
-  IpcError,
-  type NumberingPreviewInput_Serialize as NumberingPreviewInput,
-  type NumberingState_Serialize as NumberingState,
-  type NumberingTarget,
-  type RefValue_Serialize as RefValue,
+import { appErrorOf, formatAppError } from "@/lib/errors";
+import type {
+  NumberingPreviewInput_Serialize as NumberingPreviewInput,
+  NumberingState_Serialize as NumberingState,
+  NumberingTarget,
+  RefValue_Serialize as RefValue,
 } from "@/lib/ipc";
+import { useLasting } from "@/lib/useLasting";
 import { useMounted } from "@/lib/useMounted";
 import { useMaintenanceContext } from "../context";
 import { useReportMaintenanceRead } from "../loading";
@@ -36,7 +36,7 @@ import { previewQuery, useSaveScheme } from "./query";
 import { usePreviewAnnouncement } from "./usePreviewAnnouncement";
 
 /** The preview is asked for this long after the last change (spec decision 9). */
-export const PREVIEW_DEBOUNCE_MS = 200;
+const PREVIEW_DEBOUNCE_MS = 200;
 
 const sameInput = (a: NumberingPreviewInput, b: NumberingPreviewInput) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -63,25 +63,10 @@ function usePreview(input: NumberingPreviewInput) {
     outcome: last.current,
     // Refused in maintenance: the outcome is still the one of older values.
     settled: same && !query.isPending && query.error?.error.kind !== "maintenance",
-    ok: same && query.isSuccess,
     /** Asks now, without waiting for the end of the debounce. */
     flush: () => setAsked(input),
     retry: query.refetch,
   };
-}
-
-/** « Enregistrement… » shows only for a save slower than `SAVING_VISIBLE_AFTER_MS`. */
-function useSlow(active: boolean): boolean {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!active) return;
-    const timer = setTimeout(() => setSlow(true), SAVING_VISIBLE_AFTER_MS);
-    return () => {
-      clearTimeout(timer);
-      setSlow(false);
-    };
-  }, [active]);
-  return slow;
 }
 
 /**
@@ -174,7 +159,7 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
       announce(savedAnnouncement([t("onboarding.step.numbering.label")]));
     } catch (error) {
       if (!mounted.current) return;
-      const kind = error instanceof IpcError ? error.error.kind : "internal";
+      const kind = appErrorOf(error)?.kind;
       if (kind === "maintenance") return maintenance.markActive();
       if (kind === "validation") {
         // The scheme was refused although its preview passed: a new one shows the errors, under their fields.
@@ -188,9 +173,11 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
   });
 
   const saving = save.isPending;
-  const savingShown = useSlow(saving);
-  const valid = outcome?.kind === "answered" && isSchemeValid(outcome.preview);
-  const canSave = dirty && valid && preview.ok && !saving && !maintenance.active;
+  const savingShown = useLasting(saving, SAVING_VISIBLE_AFTER_MS);
+  const answer = outcome?.kind === "answered" ? outcome.preview : undefined;
+  /** The last preview refused the scheme. Until the next answer, so that the status does not flicker. */
+  const invalid = view?.kind === "invalid";
+  const canSave = dirty && answer !== undefined && !invalid && preview.settled && !saving && !maintenance.active;
 
   /** The revision whose save waits for its preview. */
   const waiting = useRef<number | null>(null);
@@ -204,8 +191,8 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
     waiting.current = asked;
     preview.flush();
     try {
-      const answer = await client.fetchQuery(previewQuery(input));
-      if (mounted.current && !locked.current && revision.current === asked && isSchemeValid(answer)) void store();
+      const checked = await client.fetchQuery(previewQuery(input));
+      if (mounted.current && !locked.current && revision.current === asked && isSchemeValid(checked)) void store();
     } catch {
       // The preview shows its own failure.
     } finally {
@@ -223,7 +210,7 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
       const preset = presets.find(({ id }) => id === choice);
       edit(preset ? { choice, pattern: preset.pattern, reset: preset.reset, scope: preset.scope } : { choice });
     },
-    answer: outcome?.kind === "answered" ? outcome.preview : undefined,
+    answer,
     view,
     retryPreview: () => void preview.retry(),
     /** The picker of the sample area: `null` when the scheme has no use for it. */
@@ -239,8 +226,7 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
           }
         : null,
     dirty,
-    /** The last preview refused the scheme. Until the next answer, so that the status does not flicker. */
-    invalid: outcome?.kind === "answered" && !valid,
+    invalid,
     canSave,
     saving,
     savingShown,

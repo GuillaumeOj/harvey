@@ -1,13 +1,16 @@
 import { ReceiptIcon } from "lucide-react";
 import { SettingGroup } from "@/components/ui-kit/SettingGroup";
 import { t } from "@/i18n";
+import { CARD } from "@/lib/controlClasses";
 import type { NumberingState_Serialize as NumberingState, RefValue_Serialize as RefValue } from "@/lib/ipc";
 import { useRefList } from "@/lib/reference/useRefList";
 import { cn } from "@/lib/utils";
-import { useReportMaintenanceRead } from "../loading";
-import { CARD, FormatCard } from "../numbering/FormatCard";
-import { throwFirstRead, useNumberingDayRefresh, useNumberingState } from "../numbering/query";
+import { throwFirstRead, useReportMaintenanceRead } from "../loading";
+import { FormatCard } from "../numbering/FormatCard";
+import { ReferenceSkeleton } from "../numbering/PreviewBlock";
+import { useNumberingDayRefresh, useNumberingState } from "../numbering/query";
 import { useNumberingForm } from "../numbering/useNumberingForm";
+import { useSaveShortcut } from "../numbering/useSaveShortcut";
 
 const BAR = "rounded-full bg-surface-separateur motion-safe:animate-pulse";
 
@@ -31,9 +34,7 @@ function MattersSkeleton() {
           <div className="flex h-4 items-center">
             <div className={cn(BAR, "h-2 w-28")} />
           </div>
-          <div className="flex h-[1.625rem] items-center">
-            <div className={cn(BAR, "h-4 w-[7.25rem]")} />
-          </div>
+          <ReferenceSkeleton />
         </div>
       </div>
     </SettingGroup>
@@ -43,6 +44,7 @@ function MattersSkeleton() {
 /** « Dossiers ». « Prochain numéro » is a second card of this group, over the same form (#72, next task). */
 function Matters({ state, areas }: { state: NumberingState; areas: readonly RefValue[] }) {
   const form = useNumberingForm("matter", state, areas);
+  useSaveShortcut(() => void form.saveWhenChecked());
   return (
     <SettingGroup title={t("settings.numbering.group.matters")} card={false}>
       <div className="flex flex-col gap-3">

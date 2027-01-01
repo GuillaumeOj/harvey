@@ -1,10 +1,10 @@
 import { PencilIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
-import { isModalOpen } from "@/app/shortcuts";
 import { RadioCards } from "@/components/ui-kit/RadioCards";
 import { type MessageKey, t } from "@/i18n";
-import { ICON } from "@/lib/controlClasses";
+import { CARD, ICON } from "@/lib/controlClasses";
+import { useLostFocus } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 import { type FormatChoice, fieldErrors, RESETS, resetNeeds, SCOPES, scopeNeeds } from "./model";
 import { PatternEditor } from "./PatternEditor";
@@ -12,8 +12,6 @@ import { PreviewBlock } from "./PreviewBlock";
 import { SaveFooter } from "./SaveFooter";
 import { SchemeOptions } from "./SchemeOptions";
 import type { NumberingFormState } from "./useNumberingForm";
-
-export const CARD = "rounded-(--rayon-moyen) border border-border bg-card";
 
 const card = (value: FormatChoice, example?: string) => ({
   value,
@@ -29,26 +27,13 @@ export function FormatCard({ form }: { form: NumberingFormState }) {
   const cards = useRef<HTMLDivElement>(null);
   const { draft, segments, presets, answer, disabled, edit } = form;
 
-  // ⌘S anywhere in the section. WebKit must not take it, even when there is nothing to save.
-  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key.toLowerCase() !== "s" || !event.metaKey || event.shiftKey || event.ctrlKey || event.altKey) return;
-    event.preventDefault();
-    if (!event.repeat && !isModalOpen()) void form.saveWhenChecked();
-  });
-  useEffect(() => {
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
   const focusCard = () => cards.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus();
-  /** Whether the focus is in the custom format. React sends no `blur` for a field it removes: it stays `true` then. */
-  const inCustom = useRef(false);
+  const editor = useRef<HTMLDivElement>(null);
+  const lostFocus = useLostFocus(editor);
   const custom = draft.choice === "custom";
-  // A saved format that is a preset's takes the field away, and the focus with it: it goes to the card.
+  // A saved format that is a preset's takes the editor away, and the focus with it: it goes to the card.
   useLayoutEffect(() => {
-    if (custom || !inCustom.current) return;
-    inCustom.current = false;
-    focusCard();
+    if (!custom && lostFocus()) focusCard();
   });
 
   return (
@@ -66,16 +51,7 @@ export function FormatCard({ form }: { form: NumberingFormState }) {
           disabled={disabled}
         />
         {custom ? (
-          // biome-ignore lint/a11y/noStaticElementInteractions: it only notes where the focus is.
-          <div
-            className="flex flex-col gap-4"
-            onFocus={() => {
-              inCustom.current = true;
-            }}
-            onBlur={() => {
-              inCustom.current = false;
-            }}
-          >
+          <div ref={editor} className="flex flex-col gap-4">
             <PatternEditor
               pattern={draft.pattern}
               segments={segments}

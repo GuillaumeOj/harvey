@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { commands, type DuplicateCandidate, type DuplicateDraft_Deserialize, type IpcError, unwrap } from "@/lib/ipc";
+import { useLasting } from "@/lib/useLasting";
 
 /** What is being typed, as `contact_find_duplicates` takes it. */
 export type DuplicateCheckDraft = DuplicateDraft_Deserialize;
@@ -32,20 +33,6 @@ export function canMatch(draft: DuplicateCheckDraft): boolean {
     (draft.emails ?? []).some((email) => email.includes("@")) ||
     (draft.phones ?? []).some((phone) => phone.replace(/\D/g, "").length >= 6)
   );
-}
-
-/** True once `pending` has lasted `delay` ms without a break. */
-function useLasting(pending: boolean, delay: number): boolean {
-  const [lasting, setLasting] = useState(false);
-  useEffect(() => {
-    if (!pending) return;
-    const timer = setTimeout(() => setLasting(true), delay);
-    return () => {
-      clearTimeout(timer);
-      setLasting(false);
-    };
-  }, [pending, delay]);
-  return pending && lasting;
 }
 
 /**

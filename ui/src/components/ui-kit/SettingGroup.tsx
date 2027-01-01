@@ -1,4 +1,5 @@
 import { type ReactNode, type Ref, useId } from "react";
+import { CARD } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 
 /**
@@ -51,11 +52,7 @@ export function SettingGroup({
         role="group"
         aria-labelledby={title ? titleId : undefined}
         aria-label={title ? undefined : ariaLabel}
-        className={cn(
-          "@container",
-          card && "rounded-(--rayon-moyen) border border-border bg-card",
-          card && divided && "divide-y divide-border",
-        )}
+        className={cn("@container", card && CARD, card && divided && "divide-y divide-border")}
       >
         {children}
       </div>

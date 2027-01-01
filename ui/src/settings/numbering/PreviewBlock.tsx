@@ -14,6 +14,15 @@ import type { NumberingFormState } from "./useNumberingForm";
 
 type AreaPickerProps = NonNullable<NumberingFormState["areaPicker"]> & { disabled: boolean };
 
+/** A bar in place of the reference, as high as its line. */
+export function ReferenceSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex h-[1.625rem] items-center">
+      <div className="h-4 w-[7.25rem] rounded-full bg-surface-separateur motion-safe:animate-pulse" />
+    </div>
+  );
+}
+
 /** The practice area of the sample reference. */
 function AreaPicker({ areas, value, onChange, disabled }: AreaPickerProps) {
   const id = useId();
@@ -69,13 +78,10 @@ export function PreviewBlock({
             {t("settings.numbering.preview.title")}
           </h3>
           {view === null ? (
-            <div className="flex h-[1.625rem] items-center">
+            <>
               <span className="sr-only">{t("settings.a11y.loading")}</span>
-              <span
-                aria-hidden="true"
-                className="h-4 w-[7.25rem] rounded-full bg-surface-separateur motion-safe:animate-pulse"
-              />
-            </div>
+              <ReferenceSkeleton />
+            </>
           ) : (
             <p className="font-mono text-[1.25rem]/[1.625rem] text-foreground select-text wrap-anywhere">
               {view.kind === "reference" ? view.reference : "–"}
