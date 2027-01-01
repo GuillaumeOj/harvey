@@ -7,9 +7,10 @@ import type { ClientPatch_Deserialize, RefSemantic } from "@/bindings";
 import { appErrorOf } from "@/lib/errors";
 import { commands, unwrap } from "@/lib/ipc";
 import { API } from "../contacts/api";
+import { revertFields } from "../contacts/autosave/fieldAutosave";
 import { retryStale } from "../contacts/errors";
 import { isGone } from "../contacts/gone";
-import { type Client, detailKey } from "../contacts/keys";
+import { type Client, detailKey, scopeId } from "../contacts/keys";
 import { inRecordScope, reload, store } from "../contacts/writes";
 import { CLIENT_LISTS, type ClientRow } from "./queries";
 import { clientRef, explainMissing } from "./writes";
@@ -140,6 +141,8 @@ export function moveProspect(
         ? await API.client.update(card.id, plan.patch, version)
         : await unwrap(commands.prospectConvert(card.id, plan.statusId, version));
     await patchCache(client, record);
+    // The record's page may still hold an older status or reason that could not be saved: it must not hide this one.
+    if (plan.kind === "update") revertFields(scopeId(ref), Object.keys(plan.patch));
     return { kind: plan.kind === "update" ? "moved" : "converted", record };
   };
 

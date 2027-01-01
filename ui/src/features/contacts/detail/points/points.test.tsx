@@ -219,7 +219,7 @@ describe("the order", () => {
     const handle = await button("Déplacer h.aubry@exemple.fr");
     screen.getByRole("list", { name: "Courriel" }).getBoundingClientRect = () => new DOMRect(0, 0, 600, 108);
     fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 10, clientY: 18 });
-    fireEvent.pointerMove(window, { pointerId: 1, clientX: 10, clientY: 100 });
+    fireEvent.pointerMove(window, { buttons: 1, pointerId: 1, clientX: 10, clientY: 100 });
     expect(document.querySelector("[data-drop-indicator]")).not.toBeNull();
     fireEvent.pointerUp(window, { pointerId: 1, clientX: 10, clientY: 100 });
     await waitFor(() => expect(order()).toEqual(["e2", "e3", "e1", "t1"]));
