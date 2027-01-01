@@ -108,7 +108,7 @@ task does not wait for the design.
 |---|------|-------|------------|
 | 1 | ux | UX spec `design/numbering-ux.md`: flows, states, French copy, i18n keys | none |
 | 2 | ui | Frames: Réglages › Numérotation and the onboarding step, light and dark | 1 |
-| 3 | back | Onboarding step `numbering`, preset ids and examples, `start_at` in the preview, close permission, bindings, docs | none |
+| 3 | back | Onboarding step `numbering`, preset ids and examples, `start_at` in the preview, close command, bindings, docs | none |
 | 4 | front | Réglages › Numérotation: presets, pattern editor, preview, save, « Factures » (opus) | 2, 3 |
 | 5 | front | « Prochain numéro » and the unsaved-changes guard, window close included | 4 |
 | 6 | front | Onboarding step, and the e2e onboarding helpers | 5 |
@@ -148,7 +148,20 @@ Ownership: `back` owns `crates/**`, `docs/**`, `Cargo.*` and the generated `ui/s
 
 ## Risks
 
-- **Holding the window close** relies on Tauri's close event in the webview and one more window permission
-  (`core:window:allow-destroy`). If it does not hold on a real Mac, the fallback is a small Rust command.
+- **Holding the window close** relies on Tauri's close event in the webview, which only a real Mac can confirm. The page
+  then closes the window with a Rust command, `settings_window_close`. The core permission `core:window:allow-destroy`
+  was dropped: it would have let the settings page destroy the main window too.
 - **#70 runs in parallel** and registers `matter.reference` with the numbering engine. I bring `main` in before the pull
   request and have the result tested again.
+
+## Notes for `front`, decided during the work
+
+- **Task 5**: for an area without a code, the preview gives no `next_value`. « Prochain numéro » is then disabled and its
+  field is empty, with the reason of the UX spec. Only a refused `start_at` comes with `next_value`.
+- **Task 5**: the page closes the window with `settings_window_close`, never with `destroy()`. `api-contract.md` says how to
+  listen to the close event.
+- **Task 6**: `ui/src/features/onboarding/query.ts` must refresh the onboarding state on `entity_changed` for
+  `numbering_scheme`, `numbering_counter` and `matter`. Without it, the reminder is stale and « Continuer » could
+  overwrite a scheme that was just saved in Réglages.
+- **Task 4**: `keyMessage` needs a `params` argument, `RadioOptions` a `disabled` per option, and the format cards of
+  Réglages a manual selection (arrows move the focus only). The shared `Field` stays as it is: one `InlineError` per message.
