@@ -108,7 +108,7 @@ impl Set {
         ] {
             s.insert(MatterRow {
                 title: title.into(),
-                search_title: format!("{title} {}", reference.to_lowercase()),
+                search_title: format!("{title}\n{}", reference.to_lowercase()),
                 practice_area_id: area,
                 opened_date: opened.parse().unwrap(),
                 archived_at: (reference == "R5").then(|| at(T0)),
@@ -266,9 +266,9 @@ async fn searches_every_word_in_the_title_and_the_reference() {
     let mut s = Set::new().await;
     let (open, acme) = (s.open, s.acme);
     for (reference, search_title) in [
-        ("A-1", "separation dupont a-1"),
-        ("A-2", "bail dupont a-2"),
-        ("B-1", "separation martin b-1"),
+        ("A-1", "separation dupont\na-1"),
+        ("A-2", "bail dupont\na-2"),
+        ("B-1", "separation martin\nb-1"),
     ] {
         s.insert(MatterRow {
             search_title: search_title.into(),
@@ -347,6 +347,65 @@ async fn the_title_breaks_a_tie_and_references_sort_as_text() {
             ["C", "2026-9999", "2026-10000"],
             "{sort:?}"
         );
+    }
+}
+
+#[tokio::test]
+async fn a_title_comes_before_the_longer_ones_that_start_with_it() {
+    let mut s = Set::new().await;
+    let (open, acme) = (s.open, s.acme);
+    // With a space for separator, `divorce z` would come after `divorce martin`.
+    for (reference, search_title) in [("A", "divorce martin\na"), ("Z", "divorce\nz")] {
+        s.insert(MatterRow {
+            search_title: search_title.into(),
+            ..matter(acme, open, reference)
+        })
+        .await;
+    }
+    let q = MatterQuery {
+        sort: MatterSort::Title,
+        ..query()
+    };
+    assert_eq!(s.found(&q).await, ["Z", "A"]);
+}
+
+#[tokio::test]
+async fn two_clients_of_one_name_are_not_mixed() {
+    let mut s = Set::new().await;
+    let open = s.open;
+    let mut homonyms = Vec::new();
+    let status = add_value(&mut s.c, "client_status", Some("active"), 1).await;
+    for _ in 0..2 {
+        let contact = company("martin");
+        companies::insert(&mut s.c, &contact).await.unwrap();
+        let row = client(Owner::Company(contact.id), status);
+        clients::insert(&mut s.c, &row).await.unwrap();
+        homonyms.push(row.id);
+    }
+    homonyms.sort();
+    let (first, second) = (homonyms[0], homonyms[1]);
+    for (reference, client_id, title) in [
+        ("R1", first, "a"),
+        ("R2", second, "b"),
+        ("R3", first, "c"),
+        ("R4", second, "d"),
+    ] {
+        s.insert(MatterRow {
+            search_title: title.into(),
+            ..matter(client_id, open, reference)
+        })
+        .await;
+    }
+    for (direction, expected) in [
+        (Direction::Asc, ["R1", "R3", "R2", "R4"]),
+        (Direction::Desc, ["R4", "R2", "R3", "R1"]),
+    ] {
+        let q = MatterQuery {
+            sort: MatterSort::Client,
+            direction,
+            ..query()
+        };
+        assert_eq!(s.found(&q).await, expected);
     }
 }
 

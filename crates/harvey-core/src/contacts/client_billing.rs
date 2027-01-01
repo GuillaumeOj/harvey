@@ -19,7 +19,7 @@ use crate::{CoreError, Id, UtcInstant};
 const FRANCE: &str = "FR";
 
 /// What a client shows of its person or company. It has no `Debug`: it is personal data.
-pub(super) struct Contact {
+pub(crate) struct Contact {
     pub display_name: String,
     pub archived_at: Option<UtcInstant>,
     /// `None` on a person, like the VAT number.
@@ -35,7 +35,7 @@ impl Contact {
     /// # Errors
     ///
     /// `NotFound { entity: "person" | "company" }`; a database error.
-    pub(super) async fn load(conn: &mut SqliteConnection, owner: Owner) -> Result<Self, CoreError> {
+    pub(crate) async fn load(conn: &mut SqliteConnection, owner: Owner) -> Result<Self, CoreError> {
         let mut contact = match owner {
             Owner::Person(id) => {
                 let row = person::get(conn, id)

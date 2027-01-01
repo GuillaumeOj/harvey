@@ -35,6 +35,7 @@ pub use render::{RenderCtx, missing_codes, period_key, render, scope_key};
 #[cfg(feature = "backup")]
 pub use restore::NumberingCounters;
 pub use service::NumberingService;
+pub(crate) use service::preview_active;
 pub use types::{
     NumberingIssue, NumberingPreset, NumberingPreview, NumberingPreviewInput, NumberingReset,
     NumberingScheme, NumberingScope, NumberingSetNext, NumberingState, NumberingTarget,

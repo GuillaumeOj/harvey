@@ -1,6 +1,6 @@
 -- Matters (#70). The rules live in `harvey_core`; the CHECKs below mirror them and are a safety net. `search_title` is
--- the folded `title reference`, written by the service. No CHECK ties `closed_at` to the status: a CHECK cannot read a
--- semantic.
+-- the folded title, a line feed and the folded reference, written by the service. No CHECK ties `closed_at` to the
+-- status: a CHECK cannot read a semantic.
 
 CREATE TABLE matter (
     id TEXT NOT NULL PRIMARY KEY,

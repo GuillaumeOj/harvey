@@ -7,9 +7,10 @@ use sqlx::SqliteConnection;
 use super::allocate::{ActiveScheme, active_scheme, creation_date};
 use super::counter::{CounterKey, area_code, next_free, next_value};
 use super::{
-    COUNTER_ENTITY, NumberingPreview, NumberingPreviewInput, NumberingScheme, NumberingScope,
-    NumberingSetNext, NumberingState, NumberingTarget, NumberingUpdate, PRESETS, REFERENCE_COLUMNS,
-    ReferenceColumn, RenderCtx, SCHEME_ENTITY, missing_codes, validate,
+    AllocateCtx, COUNTER_ENTITY, NumberingPreview, NumberingPreviewInput, NumberingReset,
+    NumberingScheme, NumberingScope, NumberingSetNext, NumberingState, NumberingTarget,
+    NumberingUpdate, PRESETS, Pattern, REFERENCE_COLUMNS, ReferenceColumn, RenderCtx,
+    SCHEME_ENTITY, missing_codes, validate,
 };
 use crate::fields::invalid;
 use crate::reference::RefList;
@@ -151,32 +152,16 @@ impl NumberingService {
         };
         let today = self.ctx.clock().today();
         let columns = self.columns;
-        let area = input.practice_area_id;
-        let client = input.client_short_code.as_deref();
+        let ctx = AllocateCtx {
+            local_date: today,
+            practice_area_id: input.practice_area_id,
+            client_short_code: input.client_short_code.as_deref(),
+        };
         let pattern = &pattern;
         self.ctx
             .read(|c| {
                 Box::pin(async move {
-                    let code = area_code(c, area).await?;
-                    let mut render = RenderCtx {
-                        local_date: today,
-                        seq: 1,
-                        area_code: code.as_deref(),
-                        client_short_code: client,
-                    };
-                    let missing = missing_codes(pattern, &render);
-                    if !missing.is_empty() {
-                        return Ok(refused(missing));
-                    }
-                    let key = CounterKey::on(target, reset, scope, today, area);
-                    let next = next_value(c, &key).await?;
-                    render.seq = next;
-                    let (_, reference) = next_free(c, columns, target, pattern, render).await?;
-                    Ok(NumberingPreview {
-                        reference: Some(reference),
-                        next_value: Some(next),
-                        errors: Vec::new(),
-                    })
+                    preview_in(c, columns, target, pattern, (reset, scope), &ctx).await
                 })
             })
             .await
@@ -218,6 +203,55 @@ impl NumberingService {
             done => done,
         }
     }
+}
+
+/// What [`allocate`](super::allocate) would give with the active scheme of `target`, on an open connection. It only
+/// reads.
+///
+/// # Errors
+///
+/// `NotFound`: `numbering_scheme` without an active scheme, `ref_value` for an unknown area.
+/// `Validation { practice_area_id, ref.wrong_list }` for an id of another list. A database error.
+pub(crate) async fn preview_active(
+    conn: &mut SqliteConnection,
+    target: NumberingTarget,
+    ctx: &AllocateCtx<'_>,
+) -> Result<NumberingPreview, CoreError> {
+    let scheme = active_scheme(conn, target).await?;
+    let pattern = scheme.pattern()?;
+    let counter = (scheme.reset, scheme.scope);
+    preview_in(conn, REFERENCE_COLUMNS, target, &pattern, counter, ctx).await
+}
+
+/// The next reference of a valid scheme, or what it lacks of `ctx`.
+async fn preview_in(
+    conn: &mut SqliteConnection,
+    columns: &[ReferenceColumn],
+    target: NumberingTarget,
+    pattern: &Pattern,
+    (reset, scope): (NumberingReset, NumberingScope),
+    ctx: &AllocateCtx<'_>,
+) -> Result<NumberingPreview, CoreError> {
+    let code = area_code(conn, ctx.practice_area_id).await?;
+    let mut render = RenderCtx {
+        local_date: ctx.local_date,
+        seq: 1,
+        area_code: code.as_deref(),
+        client_short_code: ctx.client_short_code,
+    };
+    let missing = missing_codes(pattern, &render);
+    if !missing.is_empty() {
+        return Ok(refused(missing));
+    }
+    let key = CounterKey::on(target, reset, scope, ctx.local_date, ctx.practice_area_id);
+    let next = next_value(conn, &key).await?;
+    render.seq = next;
+    let (_, reference) = next_free(conn, columns, target, pattern, render).await?;
+    Ok(NumberingPreview {
+        reference: Some(reference),
+        next_value: Some(next),
+        errors: Vec::new(),
+    })
 }
 
 fn refused(errors: Vec<super::NumberingError>) -> NumberingPreview {

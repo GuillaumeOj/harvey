@@ -52,7 +52,7 @@ pub(super) fn merged(
     ensure_length("birth_place", next.birth_place.as_deref(), 200, TOO_LONG)?;
     ensure_length("profession", next.profession.as_deref(), 200, TOO_LONG)?;
     ensure_length("nationality", next.nationality.as_deref(), 100, TOO_LONG)?;
-    set_notes(&mut next.notes_json, &mut next.notes_text, notes)?;
+    set_notes(&mut next.notes_json, &mut next.notes_text, notes, "notes")?;
     next.search_name = search_name(&next);
     Ok(next)
 }

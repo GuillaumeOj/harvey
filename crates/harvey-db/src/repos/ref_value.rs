@@ -67,6 +67,18 @@ pub struct RefTagRow {
 
 redacted_debug!(RefTagRow { id });
 
+impl From<RefValueRow> for RefTagRow {
+    fn from(row: RefValueRow) -> Self {
+        Self {
+            id: row.id,
+            label: row.label,
+            color: row.color,
+            semantic: row.semantic,
+            active: row.active,
+        }
+    }
+}
+
 impl RefTagRow {
     /// The value selected by [`tag_columns`] under `prefix`, `None` when the join found none.
     pub(super) fn from_row(row: &SqliteRow, prefix: &str) -> Result<Option<Self>, DbError> {

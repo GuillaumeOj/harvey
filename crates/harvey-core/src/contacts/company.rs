@@ -49,7 +49,7 @@ pub(super) fn merged(
     {
         return Err(invalid("website", "company.website_invalid"));
     }
-    set_notes(&mut next.notes_json, &mut next.notes_text, notes)?;
+    set_notes(&mut next.notes_json, &mut next.notes_text, notes, "notes")?;
     next.search_name = fold(&next.name);
     Ok(next)
 }

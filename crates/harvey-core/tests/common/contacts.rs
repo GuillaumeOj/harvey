@@ -1,15 +1,19 @@
-//! What the person tests (`contacts.rs`), the company tests (`companies.rs`) and the client tests (`client_service.rs`)
-//! share: the database, the audit rows, the contact points.
+//! What the person tests (`contacts.rs`), the company tests (`companies.rs`), the client tests
+//! (`client_service.rs`) and the matter tests (`matters.rs`) share: the database, the lists, the audit rows, the contact
+//! points.
 
 use ContactPointKind::Address;
 use harvey_core::contacts::{ContactPoint, ContactPointInput, ContactPointKind, ContactService};
 use harvey_core::linked_data::LinkedData;
+use harvey_core::reference::{
+    RefColor, RefCreate, RefList, RefPatch, RefSemantic, RefValue, ReferenceService,
+};
 use harvey_core::richtext::RichTextDocument;
 use harvey_core::{CoreError, Ctx, FakeClock, Id};
 use serde_json::{Value, json};
 use sqlx::AssertSqlSafe;
 
-use super::migrated_with;
+use super::{migrated_with, ref_value};
 
 const HOLDER_SQL: &str = "CREATE TABLE holder (id TEXT NOT NULL PRIMARY KEY, \
     person_id TEXT NULL REFERENCES person (id) ON DELETE RESTRICT, \
@@ -52,6 +56,40 @@ impl Fixture {
             ctx,
             svc,
         }
+    }
+
+    /// [`Fixture::new`] with the French lists.
+    pub async fn seeded() -> Self {
+        let f = Self::new().await;
+        f.refs().seed_defaults_if_empty().await.unwrap();
+        f
+    }
+
+    pub fn refs(&self) -> ReferenceService {
+        ReferenceService::new(self.ctx.clone())
+    }
+
+    pub async fn value(&self, list: RefList, label: &str) -> RefValue {
+        ref_value(&self.refs(), list, label).await
+    }
+
+    pub async fn add_value(&self, list: RefList, label: &str, semantic: Option<RefSemantic>) -> Id {
+        let input = RefCreate {
+            list,
+            label: label.into(),
+            color: RefColor::Pin,
+            semantic,
+            code: None,
+        };
+        self.refs().create(&input).await.unwrap().id
+    }
+
+    pub async fn make_default(&self, id: Id) {
+        let patch = RefPatch {
+            is_default: Some(true),
+            ..RefPatch::default()
+        };
+        self.refs().update(id, &patch).await.unwrap();
     }
 
     /// Runs `sql` with `binds`, behind the service's back.
@@ -246,3 +284,16 @@ pub const STALE: CoreError = CoreError::Conflict {
 pub const NO_POINT: CoreError = CoreError::NotFound {
     entity: "contact_point",
 };
+
+pub const fn conflict(key: &'static str) -> CoreError {
+    CoreError::Conflict { key }
+}
+
+/// `base` with the fields of `extra`.
+pub fn with(mut base: Value, extra: Value) -> Value {
+    let Value::Object(extra) = extra else {
+        panic!("not an object")
+    };
+    base.as_object_mut().unwrap().extend(extra);
+    base
+}

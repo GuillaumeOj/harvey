@@ -29,16 +29,19 @@ mod mentions;
 mod person;
 mod points;
 mod service;
-mod shared;
+pub(crate) mod shared;
 mod types;
 
 pub use affiliation_types::{
     Affiliation, AffiliationCreate, AffiliationParty, AffiliationPatch, AffiliationRole,
 };
+pub(crate) use client_billing::Contact;
 pub use client_billing::billing_profile;
+pub(crate) use client_types::kind_and_id;
 pub use client_types::{
-    BillingAddress, Client, ClientBilling, ClientContact, ClientCreate, ClientLink,
-    ClientListFilter, ClientPage, ClientPatch, ClientRow, ClientSort, ClientStage, ContactKind,
+    BillingAddress, Client, ClientArchiveOptions, ClientBilling, ClientContact, ClientCreate,
+    ClientLink, ClientListFilter, ClientPage, ClientPatch, ClientRow, ClientSort, ClientStage,
+    ContactKind,
 };
 pub use company_types::{
     Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch, CompanyRow, CompanySort,
@@ -51,6 +54,7 @@ pub use types::{
     ArchivedFilter, Civility, CivilityPatch, ContactPoint, ContactPointInput, ContactPointKind,
     Person, PersonCreate, PersonListFilter, PersonPage, PersonPatch, PersonRow, PersonSort,
 };
+pub(crate) use types::{ascending, default_limit};
 
 /// The `change_log.entity` of a person.
 pub const PERSON: &str = "person";

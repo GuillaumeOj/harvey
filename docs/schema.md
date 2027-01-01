@@ -394,7 +394,7 @@ included.
 | `reference` | `TEXT NOT NULL` | 1 to 200 characters. Unique, archived matters included (`ux_matter_reference`). |
 | `client_id` | `TEXT NOT NULL` | `client`, `ON DELETE RESTRICT`. Never changes. |
 | `title` | `TEXT NOT NULL` | 1 to 200 characters. |
-| `search_title` | `TEXT NOT NULL` | The folded `title reference`, written by the service: the search and the sort by title. |
+| `search_title` | `TEXT NOT NULL` | The folded title, a line feed, the folded reference, written by the service: the search and the sort by title. The line feed puts « Divorce » before « Divorce Martin ». |
 | `practice_area_id` | `TEXT NULL` | `practice_area`. |
 | `status_id` | `TEXT NOT NULL` | `matter_status`. |
 | `opened_date` | `TEXT NOT NULL` | `YYYY-MM-DD`. |

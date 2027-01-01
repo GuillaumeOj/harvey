@@ -4,14 +4,12 @@
 mod common;
 
 use common::T0;
-use common::contacts::{Fixture, STALE, invalid, values};
+use common::contacts::{Fixture, STALE, conflict, invalid, values, with};
 use harvey_core::contacts::{
-    BillingAddress, Client, ClientCreate, ClientListFilter, ClientPatch, ClientSort, ClientStage,
-    Company, ContactKind, ContactService, Person, billing_profile,
+    BillingAddress, Client, ClientArchiveOptions, ClientCreate, ClientListFilter, ClientPatch,
+    ClientSort, ClientStage, Company, ContactKind, ContactService, Person, billing_profile,
 };
-use harvey_core::reference::{
-    RefColor, RefCreate, RefList, RefPatch, RefSemantic, RefValue, ReferenceService,
-};
+use harvey_core::reference::{RefList, RefPatch, RefSemantic};
 use harvey_core::settings::SortDirection;
 use harvey_core::{Actor, CoreError, Id};
 use serde_json::{Value, json};
@@ -26,57 +24,9 @@ const NO_VALUE: CoreError = CoreError::NotFound {
     entity: "ref_value",
 };
 
-const fn conflict(key: &'static str) -> CoreError {
-    CoreError::Conflict { key }
-}
-
-/// `base` with the fields of `extra`.
-fn with(mut base: Value, extra: Value) -> Value {
-    let Value::Object(extra) = extra else {
-        panic!("not an object")
-    };
-    base.as_object_mut().unwrap().extend(extra);
-    base
-}
-
 impl Fixture {
-    /// [`Fixture::new`] with the French lists.
-    async fn seeded() -> Self {
-        let f = Self::new().await;
-        f.refs().seed_defaults_if_empty().await.unwrap();
-        f
-    }
-
-    fn refs(&self) -> ReferenceService {
-        ReferenceService::new(self.ctx.clone())
-    }
-
-    async fn value(&self, list: RefList, label: &str) -> RefValue {
-        let values = self.refs().list(list).await.unwrap();
-        values.into_iter().find(|v| v.label == label).unwrap()
-    }
-
     async fn status(&self, label: &str) -> Id {
         self.value(RefList::ProspectStatus, label).await.id
-    }
-
-    async fn add_value(&self, list: RefList, label: &str, semantic: Option<RefSemantic>) -> Id {
-        let input = RefCreate {
-            list,
-            label: label.into(),
-            color: RefColor::Pin,
-            semantic,
-            code: None,
-        };
-        self.refs().create(&input).await.unwrap().id
-    }
-
-    async fn make_default(&self, id: Id) {
-        let patch = RefPatch {
-            is_default: Some(true),
-            ..RefPatch::default()
-        };
-        self.refs().update(id, &patch).await.unwrap();
     }
 
     async fn person(&self, first_name: &str, last_name: &str) -> Person {
@@ -255,7 +205,10 @@ async fn one_record_per_contact_and_per_short_code() {
         // Said before any rule: this one would also lack a SIREN.
         let professional = json!({ "stage": "client", "is_professional": true });
         assert_eq!(f.create(with(input.clone(), professional)).await, exists);
-        f.svc.client_archive(first.id).await.unwrap();
+        f.svc
+            .client_archive(first.id, ClientArchiveOptions::default())
+            .await
+            .unwrap();
         assert_eq!(f.create(input).await, exists, "archived ones count");
     }
 
@@ -1470,7 +1423,10 @@ async fn a_company_that_loses_its_siren_blocks_only_its_billing() {
             "client.professional_requires_siren"
         ))
     );
-    f.svc.client_archive(client.id).await.unwrap();
+    f.svc
+        .client_archive(client.id, ClientArchiveOptions::default())
+        .await
+        .unwrap();
 }
 
 // --- versions, archive, links -------------------------------------------------------------------------------------
@@ -1500,17 +1456,29 @@ async fn archive_and_restore() {
     let f = Fixture::seeded().await;
     let client = f.client(json!({})).await.unwrap();
     let skip = f.log().await.len();
-    let archived = f.svc.client_archive(client.id).await.unwrap();
+    let archived = f
+        .svc
+        .client_archive(client.id, ClientArchiveOptions::default())
+        .await
+        .unwrap();
     assert_eq!(archived.archived_at, Some(T0));
     assert_eq!(archived.contact.archived_at, None, "the person stays");
     assert!(archived.updated_at > client.updated_at);
-    assert_eq!(f.svc.client_archive(client.id).await.unwrap(), archived);
+    assert_eq!(
+        f.svc
+            .client_archive(client.id, ClientArchiveOptions::default())
+            .await
+            .unwrap(),
+        archived
+    );
     let restored = f.svc.client_restore(client.id).await.unwrap();
     assert_eq!(restored.archived_at, None);
     assert_eq!(f.svc.client_restore(client.id).await.unwrap(), restored);
     assert_eq!(f.logged(skip).await, ["client archive", "client restore"]);
     for done in [
-        f.svc.client_archive(Id::new()).await,
+        f.svc
+            .client_archive(Id::new(), ClientArchiveOptions::default())
+            .await,
         f.svc.client_restore(Id::new()).await,
     ] {
         assert_eq!(done, Err(NO_CLIENT));
@@ -1534,7 +1502,11 @@ async fn contacts_show_their_client() {
         .create(json!({ "company_id": company.id, "stage": "client" }))
         .await
         .unwrap();
-    let client = f.svc.client_archive(client.id).await.unwrap();
+    let client = f
+        .svc
+        .client_archive(client.id, ClientArchiveOptions::default())
+        .await
+        .unwrap();
 
     let person_now = f.svc.person_get(person.id).await.unwrap();
     let link = person_now.client.clone().unwrap();
@@ -1577,7 +1549,11 @@ async fn four(f: &Fixture) -> [Client; 4] {
     let client = json!({ "company_id": company.id, "stage": "client", "is_professional": false });
     let client = f.create(client).await.unwrap();
     let [elodie, marc, paul]: [Client; 3] = all.try_into().unwrap();
-    let old = f.svc.client_archive(paul.id).await.unwrap();
+    let old = f
+        .svc
+        .client_archive(paul.id, ClientArchiveOptions::default())
+        .await
+        .unwrap();
     [elodie, marc, client, old]
 }
 
@@ -1802,7 +1778,9 @@ async fn only_the_app_hard_deletes() {
     let mcp = ContactService::new(f.ctx.with_actor(Actor::mcp()));
     let denied = CoreError::PermissionDenied { resource: "client" };
     assert_eq!(mcp.client_delete(client.id).await, Err(denied));
-    mcp.client_archive(client.id).await.unwrap();
+    mcp.client_archive(client.id, ClientArchiveOptions::default())
+        .await
+        .unwrap();
 }
 
 // --- privacy ------------------------------------------------------------------------------------------------------

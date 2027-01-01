@@ -29,6 +29,7 @@ pub async fn mention_resolve(
 mod tests {
     use harvey_core::Id;
     use harvey_core::contacts::ContactService;
+    use harvey_core::matters::MatterService;
     use harvey_core::richtext::{MAX_RESOLVE_TARGETS, MentionEntity};
     use serde_json::json;
 
@@ -50,11 +51,30 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_entity_without_a_source_is_unknown() {
+    async fn a_matter_shows_its_reference_and_title() {
         let tmp = tempfile::tempdir().unwrap();
         let state = boot_quietly(tmp.path()).await.unwrap();
-        let got = resolve(&state, &[target(), target()]).await.unwrap();
-        assert_eq!(got, vec![Resolution::Unknown, Resolution::Unknown]);
+        let ctx = state.ctx().await.unwrap();
+        let client = json!({ "stage": "client", "new_person": { "last_name": "Dupont" } });
+        let client = ContactService::new(ctx.clone())
+            .client_create(serde_json::from_value(client).unwrap())
+            .await
+            .unwrap();
+        let input = json!({ "client_id": client.id, "title": "Divorce", "reference": "D-1" });
+        let matter = MatterService::new(ctx)
+            .create(serde_json::from_value(input).unwrap())
+            .await
+            .unwrap();
+        let known = MentionTarget {
+            entity: MentionEntity::Matter,
+            id: matter.id,
+        };
+        let got = resolve(&state, &[known, target()]).await.unwrap();
+        let present = Resolution::Present {
+            label: "D-1 · Divorce".into(),
+            archived: false,
+        };
+        assert!(got == [present, Resolution::Deleted]);
         assert!(resolve(&state, &[]).await.unwrap().is_empty());
     }
 
