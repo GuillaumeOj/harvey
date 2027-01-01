@@ -433,7 +433,7 @@ async fn a_restore_never_takes_the_test_counter_back() {
     sql(env.tmp.path(), SET).await;
     let path = env.backup().await;
 
-    // The current one is higher, then the restored one.
+    // The current one is higher than the restored one, then the mark of that first restore is higher than both.
     for (current, expected) in [
         (
             "UPDATE settings SET value_json = '7' WHERE key = 'e2e.counter'",
