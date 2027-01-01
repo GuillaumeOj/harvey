@@ -64,6 +64,8 @@ export function mockNumberingBackend({
     areas,
     maintenance: false,
     section: "numbering",
+    /** While set, every read of the state is refused with it. */
+    readError: null as AppError | null,
     previews: [] as NumberingPreviewInput[],
     updates: [] as NumberingUpdate[],
     reads: 0,
@@ -96,6 +98,7 @@ export function mockNumberingBackend({
   const answer = (cmd: string, args: Record<string, unknown>): unknown => {
     switch (cmd) {
       case "numbering_get":
+        if (backend.readError) throw backend.readError;
         return state();
       case "numbering_preview":
         return backend.preview(args.input as NumberingPreviewInput);

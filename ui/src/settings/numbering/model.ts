@@ -78,6 +78,9 @@ export const fieldErrors = (preview: NumberingPreview | undefined, field: Scheme
 
 const schemeIssues = ({ errors }: NumberingPreview) => errors.filter(({ field }) => SCHEME_FIELDS.includes(field));
 
+/** Every message that blocks the save, in the server's order. */
+export const schemeMessages = (preview: NumberingPreview): string[] => schemeIssues(preview).map(issueMessage);
+
 export const isSchemeValid = (preview: NumberingPreview): boolean => schemeIssues(preview).length === 0;
 
 /** How the last preview ended, with the values it was asked for. */
@@ -96,7 +99,7 @@ export type PreviewView =
 export function viewOf(outcome: PreviewOutcome, areas: readonly RefValue[]): PreviewView {
   if (outcome.kind === "failed") return outcome;
   const { input, preview } = outcome;
-  if (!isSchemeValid(preview)) return { kind: "invalid", messages: schemeIssues(preview).map(issueMessage) };
+  if (!isSchemeValid(preview)) return { kind: "invalid", messages: schemeMessages(preview) };
   if (preview.reference !== null) {
     return { kind: "reference", reference: preview.reference, clientSample: input.client_short_code !== null };
   }

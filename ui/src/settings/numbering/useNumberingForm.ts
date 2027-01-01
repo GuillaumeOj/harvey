@@ -28,6 +28,7 @@ import {
   type SchemeForm,
   sameScheme,
   schemeFormSchema,
+  schemeMessages,
   viewOf,
 } from "./model";
 import { readPattern } from "./pattern";
@@ -64,7 +65,7 @@ function usePreview(input: NumberingPreviewInput) {
     ok: same && query.isSuccess,
     /** Asks now, without waiting for the end of the debounce. */
     flush: () => setAsked(input),
-    retry: () => void query.refetch(),
+    retry: query.refetch,
   };
 }
 
@@ -172,9 +173,14 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
       if (!mounted.current) return;
       const kind = error instanceof IpcError ? error.error.kind : "internal";
       if (kind === "maintenance") return maintenance.markActive();
+      if (kind === "validation") {
+        // The scheme was refused although its preview passed: a new one shows the errors, under their fields.
+        const asked = revision.current;
+        const { data } = await preview.retry();
+        if (!mounted.current || revision.current !== asked) return;
+        if (data && !isSchemeValid(data)) return announce(schemeMessages(data).join(" "));
+      }
       setSaveError(formatAppError(error));
-      // The scheme was refused although its preview passed: a new one shows the errors under their fields.
-      if (kind === "validation") preview.retry();
     }
   });
 
@@ -216,7 +222,7 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
     },
     answer: outcome?.kind === "answered" ? outcome.preview : undefined,
     view,
-    retryPreview: preview.retry,
+    retryPreview: () => void preview.retry(),
     /** The picker of the sample area: `null` when the scheme has no use for it. */
     areaPicker:
       needsArea && area
