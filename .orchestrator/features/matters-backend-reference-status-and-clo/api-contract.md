@@ -155,3 +155,10 @@ numbering preview can change with a `matter`. #73 adds these to `entityEvents.ts
 
 - **Archive hook** (#74, #84): implement `matters::MatterArchivedHook` and append it to `matters::MATTER_ARCHIVED_HOOKS`.
 - **Creation on an open transaction** (#75): the function that `MatterService::create` calls.
+
+## For the screens (#73)
+
+- **Mentions**: a mention stores a label of at most 200 characters, and « reference · title » can reach 403. The search that
+  offers matters after `@` must cut the label it inserts; `mention_resolve` gives the whole one.
+- **Restore preview**: it does not show the number of matters until the catalog has `settings.backup.restore.count.matter.*` and
+  `TABLES` in `PreviewParts.tsx` has `matter`.
