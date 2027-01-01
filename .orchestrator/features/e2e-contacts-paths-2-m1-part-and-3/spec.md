@@ -2,33 +2,28 @@
 
 Spec refs: §11 E2E paths 2 and 3, §14 M1, §12.3 (`e2e` job). ADR-005, `docs/testing-e2e.md`.
 Companion: [`api-contract.md`](api-contract.md), the page objects and test ids that both specs use.
-#28, #58 and #59 are on `main` (`cf203eaa`); this branch is stacked on #68, which contains them.
+#28, #58, #59 and #68 are on `main`; this branch starts at `a2b1a0a3`, the merge of #68.
 
 ## Goal
 
 Prove on the real WKWebView that a person, a company and their affiliation lead to a client, and that a prospect goes
 through its statuses to a conversion that is final: by a kanban drop, once only, and never to « Perdu » without a reason.
 
-## Stacked on #68
+## Based on `main`, with #68 in it
 
-« E2E: backup/restore » (#68) is not on `main` yet. It brings what this feature would otherwise write a second time:
-page objects for persons, companies, modals and fields, the French labels read from `fr.json`, the selectors, the IPC
-helper, and the CI retry with the artefacts of both attempts.
+#68 (« E2E: backup/restore ») brings what this feature would otherwise write a second time: page objects for persons,
+companies, modals and fields, the French labels read from `fr.json`, the selectors, the IPC helper, and the CI retry
+with the artefacts of both attempts.
 
-**Decision 1: this branch is rebased onto the branch of #68** (your choice), at `b9b7a52d` or later. That commit
-already contains `main`. A rebase beats a merge commit here: this branch holds only its two documents, which #68 does
-not touch, so there is nothing to conflict, and its history stays « #68, then ours ». Taking #68 out again later is then
-a plain `rebase --onto`.
+**Decision 1: the base is `main`.** The work started stacked on the branch of #68, at `b9b7a52d`. #68 was merged on
+2027-01-01 and this branch was rebased onto `main` at `a2b1a0a3`: it holds only its own commits, and its pull request
+waits for no other.
 
-- **Done on 2027-01-01: we stand on `b9b7a52d`.** You ran the rebase, since my own rebase tool only goes onto `main`. This
-  is the commit to give to `rebase --onto` if #68 has to be taken out by hand.
-- **Later fixes in #68**: a rebase rewrites this branch, and the members' branches start from it. So I only ask for
-  another one between two tasks, when every branch is merged, and only if a fix matters here.
-- **Few shared files**: new code goes in new files. Of the files of #68, only `contacts.ts`, `clients.ts`, `ipc.ts` and
-  `docs/testing-e2e.md` change, and only by additions, `clients.ts` aside (it returns the new id).
-- **The pull request of #68 goes first.** Opened before, ours would show the commits of #68 too. The work, the
-  reviews and the runs on your Mac do not wait for it; only the last step does. Once #68 is on `main`, I rebase onto
-  `main`, the specs run again, and I ask for the pull request.
+- One conflict, in `contacts.ts`: #68 had limited its links to the sidebar meanwhile. `goTo` of `sidebar.ts` does the
+  same for every page and is what stays. `byRoleLabelledBy`, written on both sides, is kept once, as on `main`.
+- `byRole` now takes the `aria-label` as the name when there is one, and the text only when there is none.
+- Task 1 changed some helpers of #68 beyond additions (`fill`, `refusalOf`, `contacts.ts`, `byRoleShowing` in place of
+  `byRoleContaining`). So the specs of #68 are part of every run here.
 
 ## Decisions
 
@@ -39,7 +34,7 @@ a plain `rebase --onto`.
 3. **`path-2-m1.e2e.ts`**, all through the UI:
    1. « Nouvelle personne », then « Nouvelle société » with a valid SIREN, which the company's page shows;
    2. on the company's page, « Ajouter un rattachement »: the person, role « Gérant », start date 01/03/2024;
-   3. the company shows the person, « Gérant » and « Depuis le 1 mars 2024 »; the person's page shows the company with
+   3. the company shows the person, « Gérant » and « Depuis le 01/03/2024 »; the person's page shows the company with
       the same role and date;
    4. « Faire de ce contact un client » on the company's page, with a VAT number: it is required for a professional;
    5. the company is in Clients with « Actif », and its own page shows the client record.
@@ -120,11 +115,6 @@ Matters, parties and the long note of path 2 (#76, #78), onboarding and backup (
 
 ## Risks
 
-- **#68 changes under us.** A renamed helper breaks the typecheck here, which shows at the next rebase. If #68 reaches
-  `main` with other commits than those we stand on (squashed, or rebased first), my rebase may stop on them. The way out
-  is one command from you, `git rebase --rebase-merges --onto origin/main <commit of #68 we stand on>`: it keeps only
-  our commits.
-- **#68 stays open for long**: this feature is finished but cannot be merged.
 - **A real bug may show up**: this is the first end-to-end run of these screens. A small one is fixed here; otherwise I
   ask you.
 - **The window on the CI runner may be smaller** than 1200 × 800, and the board then scrolls sideways. The kanban page

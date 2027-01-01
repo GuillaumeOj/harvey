@@ -1,9 +1,8 @@
 # Contract: page objects and test ids (#61)
 
 `front` writes them (task 1), both specs use them. Base: the harness of #68 (`e2e/helpers/`, `e2e/support/selectors.ts`),
-on whose branch this one is stacked. Names already there stay, and new code goes in new files wherever it can: #68 is
-still open. A signature may change during task 1 if the real screen asks for it: `front` updates this file
-in the same commit, and it is then what `back` reads.
+now on `main`. Task 1 is done and this file matches its code. If a signature has to change again, `front` updates this
+file in the same commit: it is what `back` reads.
 
 ## Test ids (`ui/`)
 
@@ -83,8 +82,7 @@ or when the column does not take the card, and it always releases the button.
 
 Names: a card and a record's page say « Éléonore Test »; the rows of a list say « Test Éléonore » (`rowShown`, `openRow`,
 `rowGone`). `other` of an affiliation is the name of the page. `period` is the text on screen, with the date as
-dd/mm/yyyy: `label("contacts.affiliation.since", { date: "01/03/2024" })`, « Depuis le 01/03/2024 », and not
-« Depuis le 1 mars 2024 » as `spec.md` has it.
+dd/mm/yyyy: `label("contacts.affiliation.since", { date: "01/03/2024" })`, « Depuis le 01/03/2024 ».
 
 A modal can have a field or a button of the same name as the page behind it (« Nom », « SIREN », « N° de TVA »): in a
 modal, `fill`, `chooseOption`, `searchAndChoose` and `fieldError` find the modal's field; for its buttons, use `submitModal`,
