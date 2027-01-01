@@ -1,4 +1,4 @@
-// Clients, made through the IPC of the main window: their screens do not exist yet.
+// Clients, made through the IPC of the main window: what path 8 needs is their rows, not their screens.
 
 import { refusalOf } from "./ipc.ts";
 
