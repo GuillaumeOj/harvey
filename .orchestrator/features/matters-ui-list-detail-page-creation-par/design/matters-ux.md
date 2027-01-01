@@ -72,7 +72,7 @@ stays sorted. Default sort: Référence, descending. Window title « Dossiers ·
 |-------|-------|
 | Default | §1.1 |
 | Ouverts / Clos | segment selected, count « 30 sur 42 dossiers » |
-| Each filter, combined | chips « Statut : Ouvert, En appel », « Domaine : Droit du travail », « Client : Castel Inès », « Tout effacer » |
+| Each filter, combined | chips « Statut : Ouvert, En appel », « Domaine : Droit du travail », « Client : Inès Castel », « Tout effacer » |
 | Quick search | field with ×, filtered count |
 | Archived shown | switch on; archived row muted, pill « Archivé », hidden prefix « Archivé : » |
 | Empty (no matter at all) | header without the button; `empty.dossiers.*` with « Nouveau dossier »; no toolbar |
@@ -139,8 +139,8 @@ Domaine and Statut sit side by side, stacked below 28rem.
 ### 2.3 Submitting, success, errors
 
 - `↩` in a single-line field creates (an open list chooses first), `⌘↩` from anywhere. Submitting: kit §2.2.
-- Success: the modal closes, the page opens, focus on its `h1`, toast « Dossier créé ». If a preview was shown and the
-  returned reference differs: « Dossier créé avec la référence 2027-0013. » instead.
+- Success: the modal closes, the page opens, focus on its `h1`, toast « Dossier créé ». If no reference was sent, a preview
+  was shown and the returned reference differs: « Dossier créé avec la référence 2027-0013. » instead.
 - A refusal keeps everything typed. Focus goes to the first field in error.
 
 | Refusal | Where |
@@ -150,13 +150,13 @@ Domaine and Statut sit side by side, stacked below 28rem.
 | `ref.inactive`, `ref.wrong_list` | under Domaine or Statut |
 | `matter.opened_date_invalid` | under Date d’ouverture |
 | `matter.reference_taken`, `matter.too_long` (reference) | under Référence |
-| `numbering.*` | the Référence block in its error tone (§3.2); focus on Domaine if the cause is the area, else on the block's button |
+| `numbering.*` | the Référence block in its error tone (§3.2); focus on Domaine if the cause is the area, else on the block's button (the field, in manual mode) |
 | storage, internal, permission, maintenance | banner at the top, focus on « Créer » |
 
 ### 2.4 Focus, VoiceOver
 
-Tab order: Client (or « Changer ») → [« Nouveau client »] → Intitulé → Domaine → Statut → Date → reference block (link,
-then button, or field then « Revenir… ») → « Annuler » → « Créer » → ×. First focus: Client.
+Tab order: Client (or « Changer ») → [« Nouveau client »] → Intitulé → Domaine → Statut → Date → reference block (button,
+then link, or field then « Revenir… ») → « Annuler » → « Créer » → ×. First focus: Client.
 VoiceOver: « Nouveau dossier, fenêtre de dialogue » ; « Client, obligatoire, liste déroulante avec saisie, Le client ne
 pourra pas être modifié ensuite » ; « 3 résultats ».
 
@@ -177,7 +177,8 @@ Label « Référence ». Value in JetBrains Mono. The button sits at the right o
 | Client without a short code | « — » | Hélène Aubry n’a pas de code court. Ajoutez-en un sur sa fiche, ou saisissez la référence. + link « Ouvrir sa fiche » | « Saisir la référence » |
 | Both codes missing | « — » | the two lines, area first, each with its link | « Saisir la référence » |
 | Preview failed | « — » | La référence n’a pas pu être calculée. + button « Réessayer » | « Saisir la référence » |
-| Manual | text field | Cette référence sera enregistrée telle quelle. | « Revenir à la référence automatique » (under the field) |
+| Manual, edited | text field | Cette référence sera enregistrée telle quelle. | « Revenir à la référence automatique » (under the field) |
+| Manual, not edited or empty | text field | that of the automatic state (preview, or what is missing, with its link) | same |
 | Taken | text field in error | Erreur : Cette référence est déjà utilisée. | same |
 
 - The hints are neutral (muted, `info` icon): nothing is wrong yet. « Créer » stays enabled.
@@ -199,6 +200,8 @@ goes back to neutral as soon as the area or the client changes.
 - While the user has not edited it, the field follows the preview, and **nothing is sent**: the server allocates. Once
   edited, a change of client or area leaves it alone.
 - A manual field left empty means automatic: nothing is sent.
+- « Cette référence sera enregistrée telle quelle. » shows only while the field holds an edited, non-empty text: the one
+  that is sent.
 - « Revenir à la référence automatique » restores the preview line and drops the typed text. Focus on « Modifier ».
 
 ### 3.4 VoiceOver
@@ -442,7 +445,7 @@ Clos
   2025-0031   Succession Aubry  (Archivé)            (Clos)             12/03/2025
 ```
 
-- Replaces the placeholder (`registerClientTab`). Two lists headed « Ouverts » and « Clos » (`h3`, shown only when the
+- Replaces the placeholder (`registerClientTab`). Two lists headed « Ouverts » and « Clos » (`h2`, shown only when the
   group has rows); latest opened first. Each row is one link: reference (mono, 9rem), title (truncates, tooltip), status
   badge, opening date. Below 36rem, badge and date go on a second line.
 - Archived rows: muted, pill « Archivé », only with the switch on (off at each visit).
@@ -480,6 +483,8 @@ RÔLES DANS LES DOSSIERS
 ## 12. Client archive dialog
 
 No open matter: archived at once, as today. One or more: `ConfirmDialog`, `tone="neutral"`, for clients and prospects.
+The same goes for « Archiver à la place » of a refused deletion (where a client with a matter lands): it never archives
+without asking. With open matters, the refusal closes and this dialog opens.
 
 ```
 Archiver ce client ?
@@ -699,6 +704,7 @@ The two `numbering.*` messages show where no block gives the precise case (toast
 
 1. `DataTable`: a place in the toolbar between the search and « Filtrer » (the segmented control), counted as a filter and
    cleared by « Effacer les filtres »; a filter of type « one record, by search » (combobox in the popover, named chip).
+   `SegmentedControl`: segments without an icon (`icon` is required today).
 2. `QuickCreateModal` / `ConfirmDialog`: a checkbox in a confirmation (client archive).
 3. Header slot and action registries (spec 17) and the tab registry (spec 18), as `registerClientTab`.
 4. The duplicate advice and new-contact fields of #58 / #60 usable inside the party dialog.
