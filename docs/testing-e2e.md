@@ -114,6 +114,8 @@ Key.ArrowDown)`.
   `@wdio/globals`.
 - Each file gets its own app process and its own empty folders (`currentApp()` gives their paths): never rely on another
   spec having run, or on test order across files. Inside a file, tests share one app; put shared setup in `before`.
+- Module state is not shared between `wdio.conf.ts` and the specs (two loaders, two copies of a module): what both
+  read is kept on `globalThis`, as the running app is in `support/app.ts`.
 - Prepare fixtures through the app's IPC or `fake-platform`, not by clicking through the UI, when you can.
 - A second window (settings, tray popover) is a second handle named after its Tauri label:
   `await browser.switchToWindow("settings")`. Windows are opened by the app: the driver cannot create one.

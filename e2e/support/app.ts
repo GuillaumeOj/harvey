@@ -85,12 +85,16 @@ async function isReady(port: number): Promise<boolean> {
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-let current: Running | undefined;
+// The running app is kept once per process, not once per copy of this module: WebdriverIO `import()`s wdio.conf.ts and
+// Mocha `require()`s the specs, and under tsx each of the two loaders has its own copy.
+const RUNNING = Symbol.for("harvey.e2e.app");
+const processState = globalThis as unknown as Record<typeof RUNNING, Running | undefined>;
 
 /** The app of the running spec file. */
 export function currentApp(): RunningApp {
-  if (!current) throw new Error("no test app is running");
-  return current;
+  const app = processState[RUNNING];
+  if (!app) throw new Error("no test app is running");
+  return app;
 }
 
 /** Called once by the launcher, so that a retry can tell the first attempt's folder from one left by an earlier run. */
@@ -118,7 +122,8 @@ async function prepareArtifacts(specName: string): Promise<string> {
 
 /** Start the test binary for one spec file and wait until its WebDriver endpoint is ready. */
 export async function startApp(specPath: string): Promise<RunningApp> {
-  if (current) throw new Error(`app already running for spec "${current.specName}"`);
+  const running = processState[RUNNING];
+  if (running) throw new Error(`app already running for spec "${running.specName}"`);
   const binary = process.env.HARVEY_E2E_APP ?? DEFAULT_BINARY;
   if (!existsSync(binary)) {
     throw new Error(`Test app not found at ${binary}. Build it with: ${BUILD_HINT} (or set HARVEY_E2E_APP)`);
@@ -174,7 +179,7 @@ export async function startApp(specPath: string): Promise<RunningApp> {
     write(chunk);
     app.stderrTail = (app.stderrTail + chunk.toString("utf8")).slice(-STDERR_TAIL_BYTES);
   });
-  current = app;
+  processState[RUNNING] = app;
 
   const configured = Number(process.env.HARVEY_E2E_READY_TIMEOUT_MS ?? READY_TIMEOUT_MS);
   const timeoutMs = Number.isFinite(configured) && configured > 0 ? configured : READY_TIMEOUT_MS;
@@ -203,9 +208,9 @@ export async function startApp(specPath: string): Promise<RunningApp> {
  * or, when `keepData`, copy them under `artifacts/<spec>/data/` first.
  */
 export async function stopApp(keepData: boolean): Promise<void> {
-  const app = current;
+  const app = processState[RUNNING];
   if (!app) return;
-  current = undefined;
+  processState[RUNNING] = undefined;
   if (app.exitMessage === undefined) {
     app.child.kill("SIGTERM");
     const killer = setTimeout(() => app.child.kill("SIGKILL"), KILL_GRACE_MS);

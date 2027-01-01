@@ -31,7 +31,10 @@ const PROFILE: FirmProfile = {
   bar: "Paris",
 };
 
-describe("onboarding M1", () => {
+describe("onboarding M1", function () {
+  // Each test starts where the one before ended: after a failure the others only wait and fail.
+  this.bail(true);
+
   const folderName = () => basename(currentApp().backupDir);
 
   it("saves the firm profile", async () => {
