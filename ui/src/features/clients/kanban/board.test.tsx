@@ -100,9 +100,9 @@ const at = (key: string, y = 300) => {
 function pickUp(id: string) {
   const box = link(id).getBoundingClientRect();
   fireEvent.pointerDown(link(id), { button: 0, clientX: box.left + 10, clientY: box.top + 10 });
-  fireEvent.pointerMove(window, { clientX: box.left + 20, clientY: box.top + 10 });
+  fireEvent.pointerMove(window, { buttons: 1, clientX: box.left + 20, clientY: box.top + 10 });
 }
-const hover = (key: string, y?: number) => fireEvent.pointerMove(window, at(key, y));
+const hover = (key: string, y?: number) => fireEvent.pointerMove(window, { ...at(key, y), buttons: 1 });
 
 const labelOf = (key: string) => STATUSES.find((s) => s.id === key)?.label as string;
 async function byPointer(_user: User, id: string, key: string) {
@@ -140,7 +140,7 @@ describe.each([
     expect(screen.queryByRole("button", { name: `Déplacer ${name} vers…` })).not.toBeInTheDocument();
     // Neither the pointer nor the keyboard moves it meanwhile.
     fireEvent.pointerDown(locked, { button: 0, clientX: 0, clientY: 0 });
-    fireEvent.pointerMove(window, { clientX: 50, clientY: 50 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 50, clientY: 50 });
     expect(document.querySelector("[data-lifted-card]")).toBeNull();
     fireEvent.keyDown(locked, { key: "d" });
     fireEvent.contextMenu(locked);
@@ -400,9 +400,9 @@ describe("the drag", () => {
     await open();
     layOut();
     fireEvent.pointerDown(link("ana"), { button: 0, clientX: 10, clientY: 60 });
-    fireEvent.pointerMove(window, { clientX: 12, clientY: 62 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 12, clientY: 62 });
     expect(lifted()).toBeNull();
-    fireEvent.pointerMove(window, { clientX: 40, clientY: 80 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 40, clientY: 80 });
     expect(lifted()).toHaveTextContent("Ana");
     expect(liftedStyle()).toMatchObject({
       left: "0px",
@@ -484,10 +484,49 @@ describe("the drag", () => {
     layOut();
     for (const init of [{ button: 2 }, { button: 0, ctrlKey: true }]) {
       fireEvent.pointerDown(link("ana"), { ...init, clientX: 10, clientY: 60 });
-      fireEvent.pointerMove(window, { clientX: 100, clientY: 100 });
+      fireEvent.pointerMove(window, { buttons: 1, clientX: 100, clientY: 100 });
       expect(lifted()).toBeNull();
     }
     expect(fireEvent.dragStart(link("ana"))).toBe(false);
+  });
+
+  it("forgets a press whose release never arrived when another card is pressed", async () => {
+    await open();
+    layOut();
+    fireEvent.pointerDown(link("ana"), { button: 0, clientX: 10, clientY: 60 });
+    pickUp("bob");
+    expect(lifted()).toHaveTextContent("Bob");
+    hover("signed");
+    fireEvent.pointerUp(window, at("signed"));
+    await waitFor(() => expect(written()).toEqual([{ convert: "signed" }]));
+    expect(app.clients.of("prospect_convert")).toMatchObject([{ id: "bob" }]);
+    expect(names("new")).toContain("Ana");
+  });
+
+  it("does not lift a card when the pointer moves with no button down after a lost release", async () => {
+    await open();
+    layOut();
+    fireEvent.pointerDown(link("ana"), { button: 0, clientX: 10, clientY: 60 });
+    fireEvent.pointerMove(window, { ...at("signed"), buttons: 0 });
+    expect(lifted()).toBeNull();
+    fireEvent.pointerUp(window, at("signed"));
+    expect(written()).toEqual([]);
+  });
+
+  it.each<[string, () => void]>([
+    ["a move with no button down", () => fireEvent.pointerMove(window, { ...at("signed"), buttons: 0 })],
+    ["a new press", () => fireEvent.pointerDown(link("bob"), { button: 0, buttons: 1, ...at("signed") })],
+  ])("a held card whose release was lost goes back at %s, and is never converted", async (_, next) => {
+    await open();
+    layOut();
+    pickUp("ana");
+    hover("signed");
+    next();
+    fireEvent.pointerUp(window, at("signed"));
+    expect(liftedStyle()?.transform).toBe("translate(0px)");
+    await waitFor(() => expect(lifted()).toBeNull());
+    await waitFor(() => expect(said()).toBe("Déplacement annulé."));
+    expect(written()).toEqual([]);
   });
 
   it("stops when the card leaves the board meanwhile", async () => {
@@ -518,12 +557,12 @@ describe("the drag", () => {
     await open();
     layOut(700);
     pickUp("ana");
-    fireEvent.pointerMove(window, { clientX: 690, clientY: 300 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 690, clientY: 300 });
     await waitFor(() => expect(board().scrollLeft).toBeGreaterThan(20));
-    fireEvent.pointerMove(window, { clientX: 5, clientY: 300 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 5, clientY: 300 });
     await waitFor(() => expect(board().scrollLeft).toBeLessThan(5));
     const cards = column("new").querySelector("[data-board-cards]") as HTMLElement;
-    fireEvent.pointerMove(window, { clientX: 100, clientY: 645 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 100, clientY: 645 });
     await waitFor(() => expect(cards.scrollTop).toBeGreaterThan(20));
     fireEvent.pointerUp(window, { clientX: 100, clientY: 300 });
     const still = cards.scrollTop;

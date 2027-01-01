@@ -190,7 +190,7 @@ export function useRowReorder(options: RowReorderOptions) {
       onStart: () => latest.current.onPickUp?.(id),
       onMove,
       onDrop: onUp,
-      onLost: onUp,
+      onLost: () => setDrag(null),
       onCancel: () => setDrag(null),
     });
   };

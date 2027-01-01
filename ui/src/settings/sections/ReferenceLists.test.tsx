@@ -908,9 +908,9 @@ describe("Listes de choix: pointer reorder", () => {
     await grid();
     layout();
     fireEvent.pointerDown(handle("Nouveau"), { button: 0, clientX: 10, clientY: 120 });
-    fireEvent.pointerMove(window, { clientX: 10, clientY: 122 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 10, clientY: 122 });
     expect(document.querySelector("[data-drop-indicator]")).toBeNull();
-    fireEvent.pointerMove(window, { clientX: 10, clientY: 230 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 10, clientY: 230 });
     expect(document.querySelector("[data-drop-indicator]")).not.toBeNull();
     expect(rowOf("Nouveau").style.transform).toBe("translateY(110px)");
     fireEvent.pointerUp(window, { clientX: 10, clientY: 230 });
@@ -930,15 +930,32 @@ describe("Listes de choix: pointer reorder", () => {
     fireEvent.pointerDown(handle("Nouveau"), { button: 0, clientY: 120 });
     fireEvent.pointerUp(window, { clientY: 120 });
     fireEvent.pointerDown(handle("Nouveau"), { button: 0, clientX: 10, clientY: 120 });
-    fireEvent.pointerMove(window, { clientX: 10, clientY: 260 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 10, clientY: 260 });
     fireEvent.pointerUp(window, { clientX: 900, clientY: 260 });
     fireEvent.pointerDown(handle("Nouveau"), { button: 0, clientX: 10, clientY: 120 });
-    fireEvent.pointerMove(window, { clientX: 10, clientY: 260 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 10, clientY: 260 });
     fireEvent.keyDown(window, { key: "Escape" });
     fireEvent.pointerUp(window, { clientX: 10, clientY: 260 });
     expect(document.querySelector("[data-drop-indicator]")).toBeNull();
     expect(backend.writes()).toEqual([]);
     expect(labels()[0]).toBe("Nouveau");
+  });
+
+  it("puts the row back when its release was lost, and the next press drags again", async () => {
+    renderSection();
+    await grid();
+    layout();
+    fireEvent.pointerDown(handle("Nouveau"), { button: 0, clientX: 10, clientY: 120 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 10, clientY: 230 });
+    fireEvent.pointerMove(window, { buttons: 0, clientX: 10, clientY: 230 });
+    expect(document.querySelector("[data-drop-indicator]")).toBeNull();
+    fireEvent.pointerUp(window, { clientX: 10, clientY: 230 });
+    expect(backend.writes()).toEqual([]);
+    fireEvent.pointerDown(handle("Nouveau"), { button: 0, clientX: 10, clientY: 120 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 10, clientY: 230 });
+    expect(document.querySelector("[data-drop-indicator]")).not.toBeNull();
+    fireEvent.pointerUp(window, { clientX: 10, clientY: 230 });
+    await waitFor(() => expect(backend.writes()).toHaveLength(1));
   });
 });
 

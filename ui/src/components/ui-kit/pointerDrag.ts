@@ -8,7 +8,7 @@ interface PointerDragHandlers {
   onMove: (event: PointerEvent) => void;
   /** Released. */
   onDrop: (event: PointerEvent) => void;
-  /** The system took the pointer away. */
+  /** The system took the pointer away, or its release never reached the window: that is no drop. */
   onLost: (event: PointerEvent) => void;
   /** `Échap`. */
   onCancel: () => void;
@@ -28,6 +28,8 @@ export function startPointerDrag(
   let stopped = false;
 
   const move = (ev: PointerEvent) => {
+    // No button is down: the release was lost (outside the window, behind a system dialog).
+    if (ev.buttons === 0) return lost(ev);
     if (!started) {
       if (travelled(ev) < DRAG_THRESHOLD_PX) return;
       started = true;
@@ -53,6 +55,7 @@ export function startPointerDrag(
     if (stopped) return;
     stopped = true;
     window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerdown", lost, true);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", lost);
     window.removeEventListener("keydown", key, true);
@@ -60,6 +63,9 @@ export function startPointerDrag(
   };
   document.body.style.userSelect = "none";
   window.addEventListener("pointermove", move);
+  // A new press without a move in between: the release of this one was lost too. Captured, so that it ends before the
+  // new one starts; the press under way is already past this phase.
+  window.addEventListener("pointerdown", lost, true);
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", lost);
   window.addEventListener("keydown", key, true);

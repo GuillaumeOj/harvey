@@ -152,6 +152,8 @@ export function useCardDrag(options: CardDragOptions) {
       latest.current.onCancel(row);
     };
 
+    // An earlier press whose release never reached the window would drag its own card too.
+    stopRef.current?.();
     const stop = startPointerDrag(down, {
       onStart: () => {
         const rect = { left: box.left, top: box.top, width: box.width };
