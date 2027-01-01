@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Civility } from "@/bindings";
 import { QuickCreateModal, SelectField, TextField, toast } from "@/components/ui-kit";
 import { type MessageKey, t } from "@/i18n";
+import type { DuplicateCheckDraft } from "../duplicates";
 import { useCreateRecord } from "../writes";
 import { filled, onFormField, primaryPoints } from "./submit";
 import { useDuplicateAdvice } from "./useDuplicateAdvice";
@@ -39,6 +40,20 @@ export function personInput({ last_name, civility, email, phone, ...others }: Pe
     contact_points: primaryPoints({ email, phone }),
   };
 }
+
+/** What the duplicate check compares. */
+export const personDraft = ({
+  last_name,
+  first_name,
+  email,
+  phone,
+}: Pick<PersonValues, "last_name" | "first_name" | "email" | "phone">): DuplicateCheckDraft => ({
+  kind: "person",
+  last_name,
+  first_name,
+  emails: [email],
+  phones: [phone],
+});
 
 /** The fields of a new person, the first one focused; `prefix`: where they are in the form (`new_person.`). */
 export function PersonFields({ prefix = "" }: { prefix?: string }) {
@@ -82,7 +97,7 @@ export function NewPersonModal({ onClose }: { onClose: () => void }) {
     name: ["last_name", "first_name", "email", "phone"],
   });
   const { modalProps, panel } = useDuplicateAdvice<PersonValues>(
-    { kind: "person", last_name, first_name, emails: [email], phones: [phone] },
+    personDraft({ last_name, first_name, email, phone }),
     submit,
   );
 

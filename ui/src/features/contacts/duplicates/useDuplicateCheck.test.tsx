@@ -44,9 +44,9 @@ function setup(initial: DuplicateCheckDraft = person()) {
   );
   return {
     client,
-    ...renderHook((draft: DuplicateCheckDraft) => useDuplicateCheck(draft, { paused }), {
+    ...renderHook((draft: DuplicateCheckDraft | null) => useDuplicateCheck(draft, { paused }), {
       wrapper,
-      initialProps: initial,
+      initialProps: initial as DuplicateCheckDraft | null,
     }),
   };
 }
@@ -142,6 +142,21 @@ describe("useDuplicateCheck", () => {
     await wait(1);
     expect(calls).toHaveLength(2);
     expect(calls[1]?.draft).toEqual(company);
+  });
+
+  it("has no candidates and makes no call without a draft, even paused", async () => {
+    const hook = setup();
+    await wait(300);
+    await answer(0, [candidate("a")]);
+    paused = true;
+    hook.rerender(null);
+    expect(hook.result.current).toEqual({ candidates: [], checking: false });
+    paused = false;
+    hook.rerender(null);
+    await wait(1000);
+    expect(calls).toHaveLength(1);
+    hook.rerender(person());
+    expect(hook.result.current.candidates).toEqual([]);
   });
 
   it("keeps the previous candidates unmarked during the debounce, then as checking 200 ms into the call", async () => {
