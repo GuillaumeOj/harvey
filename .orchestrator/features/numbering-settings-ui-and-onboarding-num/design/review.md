@@ -2,8 +2,8 @@
 
 Review by `ui` of the integration branch at `dfbd9be5`, against the frames the user validated on 2027-01-01.
 
-**Result: two differences must be fixed before the pull request (M1, M2). Each is a change of classes on one element.**
-Seven are minor. Every difference listed in `built-differences.md` is accepted.
+**Result: three points must be fixed before the pull request.** M1 and M2 are differences with the frames, each a change
+of classes on one element. M3 is a loss of unsaved changes, found while reading the code. Seven findings are minor. Every difference listed in `built-differences.md` is accepted.
 
 How: the real components, built with Vite and a fake engine, in headless Chromium at ×2, each next to its PNG. All the
 frames were compared in light and dark. The states of 07 to 10 were rendered one by one, except the two listed at the
@@ -15,6 +15,25 @@ end. Sizes are in px at 100 %.
 | --- | --- | --- | --- | --- | --- |
 | M1 | 13, light and dark | `ui/src/settings/numbering/PatternEditor.tsx` | « Modèle » disabled: card fill and control border, at 50 % | A grey fill without a border: `:read-only` of the kit `Input` also matches a disabled field. « Prochain numéro », just below, is right | Add `disabled:border-input disabled:bg-card` to its `Input`, as `NextNumberCard.tsx` does |
 | M2 | 16a to 17b, keyboard focus on a row (component `Onboarding / Preset row`; README « Row of the step ») | `ui/src/features/onboarding/steps/Numbering.tsx`, `PresetRow` | The same focus as a card: a 2 px ring, 2 px outside the border (09) | The ring touches the border (offset 0). On the selected row, the green ring and the 2 px accent border read as one thick line | Add `has-focus-visible:outline-offset-2` |
+| M3 | 12a, 12b (`numbering-ux.md` §6: a section asked for by the main window) | `ui/src/settings/SettingsApp.tsx` | The question before unsaved changes are dropped | The changes can go without the question: see below | The section on screen is held while it has unsaved changes |
+
+M1 and M2 were tried on a copy and rendered: the field and the ring then follow the frames.
+
+**M3.** Until a section is picked in this window, the one on screen follows the stored value
+(`picked ?? stored.data`). The main window's request stores its section first, then sends `settings_navigate`
+(`settings_window.rs`, `open`). If the setting is read again in between, « Numérotation » is replaced and its draft is
+lost. To fix it, pick the section on screen as soon as it holds changes, in `SettingsApp`:
+
+```tsx
+const holdSection = useEffectEvent(() => setPicked(selected.id));
+useEffect(() => {
+  if (holdsClose) holdSection();
+}, [holdsClose]);
+```
+
+A test of `leaveGuard.test.tsx` can cover it: change the format, make `settings_get` answer `general`, invalidate the
+`settings` query, and expect « Numérotation » with its draft. Written that way, it failed on the code as it is and passed
+with these lines. The timing was not reproduced in the real app.
 
 ## Minor
 
