@@ -41,8 +41,9 @@ Missing:
    - `specs/onboarding/onboarding-m1.e2e.ts`: welcome → profile (name, address, valid SIREN, bar) → folder → key shown →
      « J'ai conservé ma clé de secours » → done. Then Réglages › Général and › Sauvegarde show the values, and the main
      window has no banner.
-   - `specs/onboarding/onboarding-m1-skip.e2e.ts`: the backup step skipped → the banner « Aucun dossier de sauvegarde
-     n'est configuré » is there, and still there on another page and after a reload.
+   - `specs/onboarding/onboarding-m1-skip.e2e.ts`: the backup step skipped → the banner « Vos données ne sont pas
+     sauvegardées. » is there, and still there on another page and after a reload. (The issue quotes an older text; this
+     is the one of the design approved in #66.)
    - `specs/backup/path-8.e2e.ts`.
 6. **Path 8**, in this order:
    1. skip the onboarding, choose the folder in Réglages › Sauvegarde, confirm the key, wait for the first backup;
