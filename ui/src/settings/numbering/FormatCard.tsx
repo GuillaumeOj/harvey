@@ -1,5 +1,5 @@
 import { PencilIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useRef } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { isModalOpen } from "@/app/shortcuts";
 import { RadioCards } from "@/components/ui-kit/RadioCards";
@@ -40,6 +40,17 @@ export function FormatCard({ form }: { form: NumberingFormState }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const focusCard = () => cards.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus();
+  /** Whether the focus is in the custom format. React sends no `blur` for a field it removes: it stays `true` then. */
+  const inCustom = useRef(false);
+  const custom = draft.choice === "custom";
+  // A saved format that is a preset's takes the field away, and the focus with it: it goes to the card.
+  useLayoutEffect(() => {
+    if (custom || !inCustom.current) return;
+    inCustom.current = false;
+    focusCard();
+  });
+
   return (
     <div className={cn(CARD, "divide-y divide-border")}>
       <div className="flex flex-col gap-3 p-4">
@@ -54,8 +65,17 @@ export function FormatCard({ form }: { form: NumberingFormState }) {
           onChange={form.choose}
           disabled={disabled}
         />
-        {draft.choice === "custom" ? (
-          <div className="flex flex-col gap-4">
+        {custom ? (
+          // biome-ignore lint/a11y/noStaticElementInteractions: it only notes where the focus is.
+          <div
+            className="flex flex-col gap-4"
+            onFocus={() => {
+              inCustom.current = true;
+            }}
+            onBlur={() => {
+              inCustom.current = false;
+            }}
+          >
             <PatternEditor
               pattern={draft.pattern}
               segments={segments}
@@ -102,7 +122,7 @@ export function FormatCard({ form }: { form: NumberingFormState }) {
         form={form}
         onCancel={() => {
           flushSync(form.cancel);
-          cards.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus();
+          focusCard();
         }}
       />
     </div>

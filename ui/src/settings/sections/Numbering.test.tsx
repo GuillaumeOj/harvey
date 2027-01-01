@@ -171,6 +171,16 @@ describe("Numérotation: pattern editor", () => {
     expect(pattern()).toHaveValue("{YYYY}-{MM}-{SEQ:3}{SEQ:3}");
   });
 
+  it("adds at the end once the text was changed from elsewhere: the caret's place is another text's", async () => {
+    const { user } = await open(CUSTOM);
+    type(`AB${CUSTOM.pattern}`);
+    await user.click(pattern());
+    pattern().setSelectionRange(2, 2);
+    await user.click(button("Annuler les modifications"));
+    await user.click(chip("Domaine"));
+    expect(pattern()).toHaveValue(`${CUSTOM.pattern}{AREA}`);
+  });
+
   it("is one Tab stop for the chips, with arrows, Début and Fin", async () => {
     const { user } = await open(CUSTOM);
     await user.click(pattern());
@@ -396,6 +406,20 @@ describe("Numérotation: save", () => {
     expect(screen.getByText("Modifications non enregistrées.")).toBeInTheDocument();
   });
 
+  it("keeps the former scheme when it is chosen again during a save", async () => {
+    const { user } = await open();
+    await user.click(card("Format court"));
+    await canSave();
+    const release = backend.hold("numbering_update");
+    await user.click(save());
+    await waitFor(() => expect(backend.updates).toHaveLength(1));
+    await user.click(card("Année et numéro"));
+    release();
+    await screen.findByText("Modifications non enregistrées.");
+    await canSave();
+    expect(card("Année et numéro")).toBeChecked();
+  });
+
   it("keeps the values after a failed save", async () => {
     const { user } = await open();
     await user.click(card("Format court"));
@@ -464,6 +488,17 @@ describe("Numérotation: ⌘S and ↩", () => {
     await user.keyboard("A{Enter}");
     await screen.findByText("Enregistré");
     expect(backend.updates.map((update) => update.pattern)).toEqual([`${CUSTOM.pattern}A`]);
+  });
+
+  it("moves the focus to the preset's card when the saved format is one, as the field goes", async () => {
+    const { user } = await open(scheme({ pattern: "{YY}/{SEQ:}", reset: "yearly", scope: "global" }));
+    await user.click(pattern());
+    pattern().setSelectionRange(10, 10);
+    await user.keyboard("3{Enter}");
+    await screen.findByText("Enregistré");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(card("Format court")).toBeChecked();
+    expect(card("Format court")).toHaveFocus();
   });
 
   it("does not save when the awaited preview refuses the format", async () => {
@@ -556,6 +591,17 @@ describe("Numérotation: maintenance", () => {
     await noViolations(container);
     setMaintenance(false);
     await canSave();
+  });
+
+  it("does not announce the former reference for values whose preview it refused", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { announced, markActive } = await open(CUSTOM);
+    backend.fail("numbering_preview", { kind: "maintenance" });
+    type("A{SEQ:3}");
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    await act(() => vi.advanceTimersByTimeAsync(1200));
+    expect(markActive).toHaveBeenCalled();
+    expect(announced).toEqual([]);
   });
 
   it("shows the banner, not an error, when a save meets it", async () => {

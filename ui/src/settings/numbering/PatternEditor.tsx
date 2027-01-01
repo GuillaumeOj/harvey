@@ -53,8 +53,11 @@ export function PatternEditor({
   const id = useId();
   const announce = useAnnounce();
   const field = useRef<HTMLInputElement>(null);
-  /** The selection when the field lost the focus: WebKit drops it as soon as the text is changed from elsewhere. */
-  const left = useRef<{ start: number; end: number } | null>(null);
+  /**
+   * The selection when the field lost the focus: WebKit drops it as soon as the text is changed from elsewhere. `text`
+   * is the pattern it is a place in: it means nothing in another one (changes cancelled, a scheme saved elsewhere).
+   */
+  const left = useRef<{ start: number; end: number; text: string } | null>(null);
   const roving = useRovingFocus({ home: 0, edges: true });
 
   const seq = onlySeq(segments);
@@ -76,8 +79,7 @@ export function PatternEditor({
     if (input && input === document.activeElement) {
       return { start: input.selectionStart ?? pattern.length, end: input.selectionEnd ?? pattern.length };
     }
-    const { start, end } = left.current ?? { start: pattern.length, end: pattern.length };
-    return { start: Math.min(start, pattern.length), end: Math.min(end, pattern.length) };
+    return left.current?.text === pattern ? left.current : { start: pattern.length, end: pattern.length };
   };
 
   const insert = (token: string, label: string) => {
@@ -93,9 +95,11 @@ export function PatternEditor({
     if (!seq) return;
     const token = seqToken(width);
     const shift = token.length - (seq.to - seq.from);
-    const moved = (at: number) => (at >= seq.to ? at + shift : at);
-    if (left.current) left.current = { start: moved(left.current.start), end: moved(left.current.end) };
-    onChange(pattern.slice(0, seq.from) + token + pattern.slice(seq.to));
+    const text = pattern.slice(0, seq.from) + token + pattern.slice(seq.to);
+    const moved = (at: number) => Math.min(at >= seq.to ? at + shift : at, text.length);
+    const { start, end } = selection();
+    left.current = { start: moved(start), end: moved(end), text };
+    onChange(text);
   };
 
   return (
@@ -116,9 +120,11 @@ export function PatternEditor({
           autoCapitalize="off"
           spellCheck={false}
           onChange={(event) => onChange(event.target.value)}
-          onBlur={({ currentTarget: { selectionStart, selectionEnd } }) => {
+          onBlur={({ currentTarget: { selectionStart, selectionEnd, value } }) => {
             left.current =
-              selectionStart === null || selectionEnd === null ? null : { start: selectionStart, end: selectionEnd };
+              selectionStart === null || selectionEnd === null
+                ? null
+                : { start: selectionStart, end: selectionEnd, text: value };
           }}
           onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
             if (event.key !== "Enter" || event.nativeEvent.isComposing) return;

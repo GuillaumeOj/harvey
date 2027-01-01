@@ -61,7 +61,8 @@ function usePreview(input: NumberingPreviewInput) {
   else if (query.isError && query.error.error.kind !== "maintenance") last.current = { kind: "failed" };
   return {
     outcome: last.current,
-    settled: same && !query.isPending,
+    // Refused in maintenance: the outcome is still the one of older values.
+    settled: same && !query.isPending && query.error?.error.kind !== "maintenance",
     ok: same && query.isSuccess,
     /** Asks now, without waiting for the end of the debounce. */
     flush: () => setAsked(input),
@@ -163,6 +164,8 @@ export function useNumberingForm(target: NumberingTarget, state: NumberingState,
     try {
       const next = await save.mutateAsync({ target, ...scheme, pattern: scheme.pattern.trim() });
       if (!mounted.current) return;
+      // The form follows this scheme below, or keeps what was typed: the former one, chosen again, is a change too.
+      baseline.current = next.scheme;
       // What was typed during the save is a new change, and stays.
       if (sameScheme(form.getValues(), scheme)) {
         form.reset(formOf(next.scheme, next.presets));
