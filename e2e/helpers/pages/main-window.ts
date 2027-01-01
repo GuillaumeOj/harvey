@@ -1,6 +1,7 @@
 // What the main window shows around its pages: the backup alert and the dashboard's backup chip.
 
 import { $, browser } from "@wdio/globals";
+import { reloadAndWait } from "../../support/document.ts";
 import { appMounted } from "../../support/mounted.ts";
 import { byRole, byRoleStartingWith, byText, within } from "../../support/selectors.ts";
 import { label } from "./labels.ts";
@@ -43,17 +44,10 @@ export async function reloadPage(): Promise<void> {
   await browser.execute(() => {
     document.documentElement.dataset.e2eMark = "1";
   });
-  await browser.refresh();
-  await browser.waitUntil(
-    async () => {
-      try {
-        const old = await browser.execute(() => document.documentElement.dataset.e2eMark !== undefined);
-        return !old && (await browser.execute(appMounted));
-      } catch {
-        // A script sent while the page unloads fails.
-        return false;
-      }
-    },
-    { timeout: SLOW_MS, timeoutMsg: "the page did not reload" },
+  await reloadAndWait(
+    async () =>
+      (await browser.execute(() => document.documentElement.dataset.e2eMark === undefined)) &&
+      (await browser.execute(appMounted)),
+    "the page did not reload",
   );
 }

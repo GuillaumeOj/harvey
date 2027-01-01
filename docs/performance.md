@@ -59,7 +59,8 @@ bun run --cwd e2e test -- --spec specs/editor-latency.e2e.ts
 It needs a logged-in macOS GUI session ([testing-e2e.md](testing-e2e.md)); it does not run in a sandboxed agent shell.
 Close other heavy apps and keep the Mac on power: Low Power Mode halves the frame rate.
 
-The spec writes `e2e/artifacts/editor-latency/results.json` (numbers only, no document content):
+The spec writes `e2e/artifacts/editor-latency/results.json` (`editor-latency-retry/` for a retry in CI; numbers only, no
+document content):
 
 ```json
 {

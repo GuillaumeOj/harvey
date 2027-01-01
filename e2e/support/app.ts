@@ -216,7 +216,13 @@ export async function stopApp(keepData: boolean): Promise<void> {
   const folders = { data: app.dataDir, local: app.localDir, backup: app.backupDir };
   for (const [name, folder] of Object.entries(folders)) {
     if (keepData) {
-      await cp(folder, join(app.artifactsDir, "data", name), { recursive: true }).catch(() => undefined);
+      try {
+        await cp(folder, join(app.artifactsDir, "data", name), { recursive: true });
+      } catch (error) {
+        // The only complete copy of a failed spec's files: left where it is.
+        console.warn(`[e2e] ${folder} was not copied to the artifacts: ${String(error)}`);
+        continue;
+      }
     }
     await rm(folder, { recursive: true, force: true });
   }
