@@ -181,6 +181,22 @@ describe("leaving Numérotation with unsaved changes", () => {
     noQuestion();
   });
 
+  it("asks about a change undone while a save is under way", async () => {
+    const { user } = await openChanged();
+    await waitFor(() => expect(save()).not.toHaveAttribute("aria-disabled"));
+    const release = backend.hold("numbering_update");
+    await user.click(save());
+    // Back to the stored values, which the save is about to replace.
+    await user.click(card("Année et numéro"));
+    await settle();
+    await user.click(tab("Sauvegarde"));
+    await settle();
+    expect(shown()).toBe("Numérotation");
+    release();
+    await question();
+    expect(screen.getByRole("radio", { name: "Année et numéro", hidden: true })).toBeChecked();
+  });
+
   it("does not ask without a change, nor for a typed number", async () => {
     const { user } = await open();
     await user.clear(screen.getByRole("textbox", { name: "Prochain numéro" }));
@@ -212,6 +228,22 @@ describe("a section asked for by the main window", () => {
     await settle();
     expect(shown()).toBe("Numérotation");
     expect(card("Format court")).toBeChecked();
+  });
+
+  it("keeps the confirmation of « Prochain numéro » when the stored section is read again", async () => {
+    const { user, client } = await open();
+    const field = screen.getByRole("textbox", { name: "Prochain numéro" });
+    await user.clear(field);
+    await user.type(field, "43");
+    const apply = screen.getByRole("button", { name: "Appliquer" });
+    await waitFor(() => expect(apply).not.toHaveAttribute("aria-disabled"));
+    await user.click(apply);
+    await question("Passer au numéro 43");
+    backend.storedSection = "general";
+    await act(() => client.invalidateQueries({ queryKey: ["settings"] }));
+    await settle();
+    expect(shown()).toBe("Numérotation");
+    await question("Passer au numéro 43");
   });
 
   it("is given up with « Annuler »: the section on screen is stored again", async () => {

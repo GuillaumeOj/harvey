@@ -57,7 +57,8 @@ export function useLeaveUnsaved(
     saveButton.current?.focus();
     saveButton.current?.scrollIntoView({ block: "nearest" });
   };
-  useLeaveGuard({ unsaved: form.dirty, confirming }, async (focusTab) => {
+  // A save under way can still turn what is on screen into a change: one that gives back the stored values.
+  useLeaveGuard({ unsaved: form.dirty || form.saving, confirming }, async (focusTab) => {
     for (;;) {
       const leave = await form.checkLeave();
       if (leave === "clean") return true;

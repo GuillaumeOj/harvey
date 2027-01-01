@@ -105,10 +105,14 @@ export function useNextNumber(form: NumberingFormState) {
   const reference = check.settled ? (answer?.reference ?? null) : null;
   const canApply = asked !== null && reference !== null;
 
-  // An error is said once, a reference each time it settles.
+  // An error is said once while it stays, a reference each time it settles.
   const message = Number.isNaN(typed) || (asked !== null && check.settled) ? spoken(result) : null;
   const isError = result?.kind !== "reference";
   const toldError = useRef<string | null>(null);
+  const showsError = result?.kind === "errors" || result?.kind === "failed";
+  useEffect(() => {
+    if (!showsError) toldError.current = null;
+  }, [showsError]);
   useEffect(() => {
     if (message === null || (isError && toldError.current === message)) return;
     const timer = setTimeout(() => {

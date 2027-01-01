@@ -215,13 +215,16 @@ export function SettingsApp() {
   };
 
   const guard = useRef<LeaveGuard | null>(null);
+  const [guarded, setGuarded] = useState(false);
   const [holdsClose, setHoldsClose] = useState(false);
   const registerGuard = useCallback((next: LeaveGuard) => {
     guard.current = next;
+    setGuarded(true);
     setHoldsClose(next.unsaved);
     return () => {
       if (guard.current !== next) return;
       guard.current = null;
+      setGuarded(false);
       setHoldsClose(false);
     };
   }, []);
@@ -265,12 +268,12 @@ export function SettingsApp() {
   /** A section asked for from inside the one on screen. */
   const openSection: OpenSection = (id, { list } = {}) => leave({ to: id, list });
 
-  // Unsaved changes hold their section: the main window stores the one it asks for before `settings_navigate`, and a
-  // read in between would replace the section on screen without a question.
+  // Unsaved changes, or an open question, hold their section: the main window stores the one it asks for before
+  // `settings_navigate`, and a read in between would replace the section on screen without waiting for an answer.
   const holdSection = useEffectEvent(() => setPicked(selected.id));
   useEffect(() => {
-    if (holdsClose) holdSection();
-  }, [holdsClose]);
+    if (guarded) holdSection();
+  }, [guarded]);
 
   const showAsked = useEffectEvent(() => void followAsked());
   // `settings_navigate` (spec 11): the main window asked for a section while this window was open. Rust already stored

@@ -717,6 +717,17 @@ describe("Numérotation: « Prochain numéro »", () => {
     ]);
   });
 
+  it("says the same error again once it had gone", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { announced } = await open();
+    const leaveAlone = () => act(() => vi.advanceTimersByTimeAsync(1800));
+    for (const value of ["abc", "", "abc"]) {
+      enter(value);
+      await leaveAlone();
+    }
+    expect(announced).toEqual(["Saisissez un nombre entier.", "Saisissez un nombre entier."]);
+  });
+
   it("names the area of a per-area counter, and moves that one", async () => {
     const { user } = await open(AREA);
     expect(inNext().getByText(/Compteur du domaine «\sDroit de la famille\s»/)).toBeInTheDocument();
