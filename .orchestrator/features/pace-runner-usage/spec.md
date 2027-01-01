@@ -6,7 +6,13 @@ The 11 jobs of `.github/workflows/ci.yml` have no `needs:`, so they all start at
 or a failing unit test still takes four macOS runners (`build-macos`, `lint-swift`, `test-rust (macos-15)`, `e2e`), for
 up to 45 minutes each.
 
+**macOS runners are the scarce resource.** The project is open source on GitHub's free plan, which runs at most **5 macOS
+jobs at once**, shared by all pull requests and `main`. One run takes 4 of the 5, so a second pull request waits for the
+first, even when the first is already known to fail.
+
 ## Goal
+
+Spend macOS runners only on runs that can still pass. A longer green run is an accepted price.
 
 No macOS runner starts until every Ubuntu job of the same run is green. If one Ubuntu job fails or is cancelled, no
 macOS job starts. The release build, `build-macos`, comes last: it starts only when the lint, Rust test and e2e jobs are
@@ -39,7 +45,9 @@ lint-rust  lint-ui  lint-docs  deps-exact  osv-scan  brand  test-ui  test-rust (
    - `MACOS_ONLY_CRATES` and `COV_IGNORE` move to the workflow-level `env:`, so the two jobs cannot disagree.
 4. **`build-macos` runs last**, with `needs: [lint-swift, test-rust-macos, e2e]`. The other lint jobs and
    `test-rust (ubuntu-24.04)` are covered through `ubuntu-green`: when one fails, these three are skipped, and so is
-   `build-macos`. The three run in parallel with each other.
+   `build-macos`. The three run in parallel with each other: a run holds at most 3 of the 5 macOS runners (4 today), then
+   1 for `build-macos`. Chaining the three as well would lower that peak, but on a green run it uses the same macOS
+   minutes, so it would not free capacity overall.
 5. **The same order on `main`.** One workflow, one rule. A red Ubuntu job on `main` also skips the macOS jobs.
 6. **No job-level `if:`** on the gate or the macOS jobs. The default (`success()`) is what skips them; an `if: always()`
    would defeat it.
@@ -67,14 +75,14 @@ the list in `docs/ci.md`, and the repository owner adds it in GitHub (Settings �
 
 ## Costs
 
-- A green run takes longer: the macOS jobs start after the slowest Ubuntu job instead of at once, and
+- **Accepted:** a green run takes longer when runners are free. The macOS jobs start after the slowest Ubuntu job instead of at once, and
   `build-macos` after the slowest of the other macOS jobs. Its unsigned app artifact arrives last.
 - Failures in different stages (Ubuntu, macOS, release build) show in separate runs instead of one.
 - The Rust cache key contains the job id, so both `test-rust` jobs run without a cache until the first run on `main`.
 
 ## Documentation
 
-- `docs/ci.md`: the order and the reason, the skipped-check rule above, the jobs table (add `ubuntu-green`, and `e2e`,
+- `docs/ci.md`: the order and the reason (5 concurrent macOS jobs on the free plan), the skipped-check rule above, the jobs table (add `ubuntu-green`, and `e2e`,
   which is missing today), the places that describe the `test-rust` matrix or where `MACOS_ONLY_CRATES` is set, and
   « Adding a job » (an Ubuntu job goes in the gate's `needs:` and the required checks; a macOS job needs
   the gate and goes in the `needs:` of `build-macos`), and `e2e` in the required checks.
