@@ -13,6 +13,7 @@ const IMPLICIT_TAGS: Record<string, readonly string[]> = {
   link: ["a"],
   navigation: ["nav"],
   main: ["main"],
+  listitem: ["li"],
   // A `section` is a region only once it has a name.
   region: ["section[@aria-label or @aria-labelledby]"],
 };
@@ -51,9 +52,22 @@ export function byRoleAndValue(role: string, value: string): string {
   return `//*[(${roleTest(role)}) and @value=${xpathLiteral(value)}]`;
 }
 
-/** An element of a role that shows `text` in one of its parts, e.g. a table row by one of its cells. */
-export function byRoleContaining(role: string, text: string): string {
-  return `//*[(${roleTest(role)}) and .//*[normalize-space(.)=${xpathLiteral(text)}]]`;
+/** Predicates: each of `texts` is shown by a part of the element. A no-break space (« 732 829 320 ») counts as a space. */
+function showing(texts: readonly string[]): string {
+  const name = 'normalize-space(translate(., "\u00a0\u202f", "  "))';
+  // In `texts` too: many labels have one (« Erreur : »).
+  const spaced = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
+  return texts.map((text) => `[.//*[${name}=${xpathLiteral(spaced(text))}]]`).join("");
+}
+
+/** An element of a role that shows each of `texts` in one of its parts, e.g. a table row by several of its cells. */
+export function byRoleShowing(role: string, ...texts: readonly string[]): string {
+  return `//*[${roleTest(role)}]${showing(texts)}`;
+}
+
+/** The title of a page, its only `h1`. The headings of its cards can have the name of another page (« Sociétés »). */
+export function byPageTitle(title: string): string {
+  return `//h1[normalize-space(.)=${xpathLiteral(title)}]`;
 }
 
 /** The control of a `<label>`. A label may go on with a mark, e.g. « (facultatif) ». */
@@ -87,4 +101,19 @@ export function byLabel(text: string): string {
 /** `data-testid` attribute, e.g. `byTestId("app-info")`. */
 export function byTestId(id: string): string {
   return `[data-testid="${id}"]`;
+}
+
+/** `byTestId` in xpath, to go on with `within`, for an element that shows each of `texts` in one of its parts. */
+export function byTestIdShowing(id: string, ...texts: readonly string[]): string {
+  return `//*[@data-testid=${xpathLiteral(id)}]${showing(texts)}`;
+}
+
+/** The elements of an xpath `selector` that hold one of the xpath `inner`. */
+export function having(selector: string, inner: string): string {
+  return `${selector}[.${inner}]`;
+}
+
+/** An element with `text` as a text of its own, beside other elements. `byText` wants it to have no other text. */
+export function byOwnText(text: string): string {
+  return `//*[text()[normalize-space(.)=${xpathLiteral(text)}]]`;
 }

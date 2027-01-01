@@ -281,6 +281,9 @@ describe("at rest", () => {
       "dropped, 0 prospect",
     ]);
     expect(names("new")).toEqual(["Ana", "Bob", "Cléo"]);
+    // The e2e specs find the columns and the cards by them.
+    const [first] = within(board()).getAllByTestId("kanban-column");
+    expect(within(first as HTMLElement).getAllByTestId("kanban-card")).toHaveLength(3);
     expect(within(column("won")).getByText(/^Déposez un prospect ici/)).toBeInTheDocument();
     expect(within(column("dropped")).getByText("Aucun prospect")).toBeInTheDocument();
     expect(screen.getByText("5 prospects")).toBeInTheDocument();

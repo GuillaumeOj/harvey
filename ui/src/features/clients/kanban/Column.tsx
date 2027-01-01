@@ -77,7 +77,7 @@ export const Column = memo(function Column({ column, tabStop, held, over, action
   const label = status?.label ?? t("clients.board.other_statuses");
   const dimmed = over && kind === "forbidden" && "opacity-60";
   return (
-    <div {...{ [COLUMN]: columnKey(column) }} className={COLUMN_WIDTH}>
+    <div {...{ [COLUMN]: columnKey(column) }} data-testid="kanban-column" className={COLUMN_WIDTH}>
       <div className={cn(COLUMN_HEADER, dimmed)}>
         <h2 id={headingId} className="sr-only">
           {kind === "converted"
@@ -190,6 +190,7 @@ function Cards({
                 ref={virtualizer.measureElement}
                 data-index={index}
                 {...{ [CARD]: id }}
+                data-testid="kanban-card"
                 aria-setsize={cards.length}
                 aria-posinset={index + 1}
                 className="absolute top-0 left-0 w-full"

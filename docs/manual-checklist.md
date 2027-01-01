@@ -76,6 +76,11 @@ The backups themselves:
   in `<data dir>/snapshots/`. If macOS asks for access to the key, refuse it: « Mise à jour impossible ». Launch again and
   allow it: Harvey opens with the same data.
 
+## Prospects
+
+- [ ] Prospects › Kanban: drag a card with a mouse, then with the trackpad, to a column out of view: the board scrolls at
+  its edge, the card follows the pointer and stays in the column where it is released.
+
 ## Quitting
 
 Do each step for all four: ⌘Q, « Quitter Harvey » in the menu bar menu, Dock › Quitter, and logging out from the Apple
