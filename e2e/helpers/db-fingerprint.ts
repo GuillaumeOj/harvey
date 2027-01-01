@@ -36,11 +36,11 @@ const lines = (output: string) => output.split("\n").filter((line) => line !== "
 
 const inTableOrder = (columns: Table["columns"]) => [...columns].sort((a, b) => a.cid - b.cid);
 
-/** `quote()` stops a text at its first NUL character: such a text is read as its bytes instead. */
+/** A text is read as its bytes: `quote()` would stop it at its first NUL character. */
 const exact = (column: string) =>
-  `CASE WHEN typeof(${column}) = 'text' AND instr(${column}, char(0)) THEN 'text:' || hex(${column}) ELSE quote(${column}) END`;
+  `CASE typeof(${column}) WHEN 'text' THEN 'text:' || hex(${column}) ELSE quote(${column}) END`;
 
-/** One line of JSON per row: each column through `quote()`, so that `NULL`, `''`, `1` and `'1'` differ. */
+/** One line of JSON per row: each column through `exact`, so that `NULL`, `''`, `1` and `'1'` differ. */
 function selectRows({ table, wr, columns }: Table, except: string | undefined): string {
   const values = inTableOrder(columns).map((column) => exact(identifier(column.name)));
   const order = columns
