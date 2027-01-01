@@ -383,6 +383,14 @@ pub fn client(owner: Owner, status: Id) -> ClientRow {
     }
 }
 
+/// Inserts a [`client`] record of `owner`, with a client status of its own.
+pub async fn add_client(c: &mut SqliteConnection, owner: Owner) -> Id {
+    let status = add_value(c, "client_status", Some("active"), 0).await;
+    let row = client(owner, status);
+    harvey_db::repos::client::insert(c, &row).await.unwrap();
+    row.id
+}
+
 /// A prospect record of `owner` with the prospect status `status`, and nothing optional.
 pub fn prospect(owner: Owner, status: Id) -> ClientRow {
     ClientRow {
