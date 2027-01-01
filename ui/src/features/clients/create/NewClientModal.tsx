@@ -127,9 +127,6 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
     form.setValue("person_id", choice, { shouldDirty: true });
     form.setValue("mode", next, { shouldDirty: true });
   };
-  /** What is being created stays on screen: no way to another contact meanwhile. */
-  const creating = useRef(false);
-  const backToSearch = () => !creating.current && show("search", null);
   const startNew = (kind: ContactEntity) => {
     const name = kind === "person" ? "new_person.last_name" : "new_company.name";
     const text = searchText.trim();
@@ -171,11 +168,8 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
 
   const submit = async (values: ClientValues) => {
     const input = clientInput(stage, values);
-    creating.current = true;
     const created = await create(input).catch(async (error) => {
-      const shown = await explain(error, input);
-      creating.current = false;
-      throw shown;
+      throw await explain(error, input);
     });
     toast.success(t(`clients.created.${stage}`));
     // Once the modal has closed: the page being left may ask first, and the shell focuses the new page's heading.
@@ -185,9 +179,11 @@ export function NewClientModal({ stage, contact, onClose }: NewClientModalProps)
   const isNew = mode === "new_person" || mode === "new_company";
   const draft =
     mode === "new_person" ? personDraft(newPerson) : mode === "new_company" ? companyDraft(newCompany) : null;
-  const { modalProps, panel } = useDuplicateAdvice<ClientValues>(draft, submit, {
+  const { modalProps, panel, creating } = useDuplicateAdvice<ClientValues>(draft, submit, {
     onUse: ({ kind, id, display_name }) => show("chosen", { kind, id, name: display_name }),
   });
+  /** What is being created stays on screen: no way to another contact meanwhile. */
+  const backToSearch = () => !creating && show("search", null);
 
   return (
     <QuickCreateModal

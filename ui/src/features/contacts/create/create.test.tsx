@@ -4,7 +4,7 @@ import type { DuplicateCandidate } from "@/bindings";
 import { events } from "@/lib/ipc";
 import { deferred } from "@/test/autosave";
 import { company, duplicateCandidate, FakeContacts, person } from "@/test/contacts";
-import { renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
+import { CHECKED, pause, renderContactsApp, setUpContactsApp } from "@/test/contactsApp";
 
 let server: FakeContacts;
 let tearDown: () => Promise<void>;
@@ -178,9 +178,6 @@ const COMPANY = {
   draft: { kind: "company", name: "Atelier", siren: "", emails: ["a@exemple.fr"], phones: [""] },
 } as const;
 
-/** A check comes 300 ms after the last change: room for a loaded machine. */
-const CHECKED = { timeout: 5000 };
-
 describe.each([PERSON, COMPANY])("the duplicate warning of « $title »", (c) => {
   const existing = (over: Partial<DuplicateCandidate> = {}) =>
     duplicateCandidate({ kind: c.kind, id: "dup", display_name: c.existing, ...over });
@@ -189,7 +186,6 @@ describe.each([PERSON, COMPANY])("the duplicate warning of « $title »", (c) =>
   const openButton = () => inDialog().findByRole("button", { name: `Ouvrir la fiche : ${c.existing}` }, CHECKED);
   const checksMade = (count: number) => waitFor(() => expect(checks()).toHaveLength(count), CHECKED);
   const checks = () => server.of("contact_find_duplicates");
-  const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
   const STATUS = "Recherche de doublons…";
 
   async function openModal() {
