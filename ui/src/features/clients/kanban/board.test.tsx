@@ -1,5 +1,6 @@
 // The kanban in the whole app: every move by pointer and by menu, the drag itself, the keyboard and the focus. jsdom has
 // no layout: `layOut` gives the board one, and the pointer events are synthetic.
+
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -8,6 +9,7 @@ import { getToasts } from "@/components/ui-kit";
 import { runAction } from "@/components/ui-kit/toast/store";
 import { formatDate } from "@/lib/format";
 import { events } from "@/lib/ipc";
+import { at, board, column, hover, layOut, cardLinkOf as link, pickUp } from "@/test/board";
 import { BILLING_REFUSAL, namedRecord, STATUSES, status, tag } from "@/test/clients";
 import { FakeApp, refValue, setUpClientsApp } from "@/test/clientsApp";
 import { renderContactsApp, search, stubGridViewport } from "@/test/contactsApp";
@@ -49,13 +51,10 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-const board = () => screen.getByRole("region", { name: "Kanban des prospects" });
-const column = (key: string) => board().querySelector(`[data-board-column="${key}"]`) as HTMLElement;
 const names = (key: string) =>
   within(column(key))
     .queryAllByRole("link")
     .map((link) => link.querySelector(".corps-fort")?.textContent);
-const link = (id: string) => board().querySelector(`[data-card-id="${id}"] a`) as HTMLElement;
 const written = () =>
   app.clients.calls
     .filter(({ cmd }) => cmd === "client_update" || cmd === "prospect_convert")
@@ -72,37 +71,6 @@ async function open() {
 const menuItems = () => [...document.querySelectorAll<HTMLElement>("[role^=menuitem]")];
 /** Where the card under the pointer is drawn. */
 const liftedStyle = () => document.querySelector<HTMLElement>("[data-lifted-card] > *")?.style;
-
-const COLUMN_PX = 200;
-const rectOf = (left: number, top: number, width: number, height: number) => new DOMRect(left, top, width, height);
-
-/** Columns of 200 px side by side from 0, under a header of 50 px, in a board of `width` × 650 px; cards of 100 px. */
-function layOut(width = 1600) {
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    const region = document.querySelector<HTMLElement>("[aria-label='Kanban des prospects']");
-    if (!region?.contains(this)) return rectOf(0, 0, 0, 0);
-    if (this === region) return rectOf(0, 0, width, 650);
-    const holder = this.closest("[data-board-column]");
-    const left = [...region.querySelectorAll("[data-board-column]")].indexOf(holder as Element) * COLUMN_PX;
-    const x = left - region.scrollLeft;
-    if (this === holder) return rectOf(x, 0, COLUMN_PX, 650);
-    if (this.hasAttribute("data-board-cards")) return rectOf(x, 50, COLUMN_PX, 600);
-    const card = this.closest("li");
-    const rank = card ? [...(card.parentElement?.children ?? [])].indexOf(card) : 0;
-    return rectOf(x, 50 + rank * 100, COLUMN_PX, 100);
-  });
-}
-
-const at = (key: string, y = 300) => {
-  const box = column(key).getBoundingClientRect();
-  return { clientX: box.left + 100, clientY: y };
-};
-function pickUp(id: string) {
-  const box = link(id).getBoundingClientRect();
-  fireEvent.pointerDown(link(id), { button: 0, clientX: box.left + 10, clientY: box.top + 10 });
-  fireEvent.pointerMove(window, { buttons: 1, clientX: box.left + 20, clientY: box.top + 10 });
-}
-const hover = (key: string, y?: number) => fireEvent.pointerMove(window, { ...at(key, y), buttons: 1 });
 
 const labelOf = (key: string) => STATUSES.find((s) => s.id === key)?.label as string;
 async function byPointer(_user: User, id: string, key: string) {

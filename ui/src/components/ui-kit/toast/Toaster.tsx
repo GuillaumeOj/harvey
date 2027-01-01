@@ -93,10 +93,7 @@ function ToastView({
       )}
     >
       <span
-        className={cn(
-          "flex h-5 shrink-0 items-center",
-          beside && "group-focus-within:invisible group-hover:invisible",
-        )}
+        className={cn("flex h-5 shrink-0 items-center", beside && "group-focus-within:invisible group-hover:invisible")}
       >
         <Icon className={cn("size-[1rem]", iconClass)} aria-hidden="true" />
       </span>
