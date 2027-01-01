@@ -37,8 +37,9 @@ These settle something that the issue leaves open, or differ from it.
 
 1. **Migrations** `0011_matter.sql` (table, indexes) and `0012_matter_triggers.sql` (the four triggers of the two list columns,
    from the template of `docs/schema.md`). If another feature takes these numbers first, use the next free ones.
-2. Columns as in the issue, plus **`search_title`** `TEXT NOT NULL`: the folded `title reference`, written by the service at each
-   create and update. It serves the search on both and the sort by title, as `search_name` does for persons.
+2. Columns as in the issue, plus **`search_title`** `TEXT NOT NULL`: the folded title, a line feed, the folded reference, written
+   by the service at each create and update. A line feed sorts before any character of a title, so « Divorce » comes before
+   « Divorce Martin »; no search word can hold one. It serves the search on both and the sort by title, as `search_name` does for persons.
 3. `CHECK`s, named as usual: `reference` 1 to 200 characters, `title` 1 to 200, `opened_date` shape, `summary_json` valid JSON,
    `mcp_excluded` 0 or 1. A reference made from the longest pattern (100 characters) stays under 200. Every foreign key is
    `ON DELETE RESTRICT`. No `CHECK` ties `closed_at` to the status: SQL cannot read a semantic there.
@@ -96,7 +97,8 @@ These settle something that the issue leaves open, or differ from it.
 
 22. One query joins the client, its person or company, the status and the area. Filters add up. Every word of the search must be
     in the title or the reference. Sorts: `reference` (default), `title`, `opened_date`, `client` (last name first), `status`
-    (position in its list); then the title, then the id, so pages are stable.
+    (position in its list); then the title, then the id, so pages are stable. The sort by client puts the client's id before the
+    title, so two clients of the same name are not mixed.
 23. References sort as text: `2026-10000` comes before `2026-9999`. Accepted: it takes 10 000 matters in a year.
 
 ### Privacy
