@@ -111,8 +111,11 @@ export function FollowUp({ record }: { record: Client }) {
           status={losing}
           opener={rootRef.current?.querySelector<HTMLElement>('[role="combobox"]')}
           onClose={(outcome) => {
-            // A choice refused earlier must not hide the status just recorded.
-            if (outcome?.kind === "moved") status.binding.revert();
+            // A choice or a reason refused earlier must not hide what was just recorded.
+            if (outcome?.kind === "moved") {
+              status.binding.revert();
+              of("lost_reason").binding.revert();
+            }
             setLosing(null);
           }}
         />
