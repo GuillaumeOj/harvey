@@ -114,3 +114,4 @@ These masters are near duplicates, to merge one day:
 - `Control / Select` and `Control / Select 36`
 - `Control / Text field` and `Control / Input`
 - `Tooltip` and `Tooltip / Multiline`
+- `Radio / Card` and `Onboarding / Preset row`

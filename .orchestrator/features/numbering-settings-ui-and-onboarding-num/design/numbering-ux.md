@@ -79,9 +79,9 @@ FACTURES                                              h2
 
 - Grid 2 × 2; one column when card A is under 22 rem. One radio-card component serves these cards and the onboarding
   rows (§7), with layout and activation as props.
-- Card: name (`corps-fort`), line (`legende`, secondary), example (mono) at the bottom. Equal height per row.
+- Card: name (`corps-fort`), line (12/16, secondary), example (mono) at the bottom. Equal height per row.
 - Selected: 2 px `--primaire` border **and** a `circle-check` 16 px at the top right. Unselected: 1 px border, empty
-  circle. Hover: `--surface-survol`. Focus: full `--ring`, outside the border.
+  circle. Hover: `--surface-separateur`. Focus: full `--ring`, outside the border.
 - One tab stop (the selected card). `←` `→` `↑` `↓` move the focus in reading order and stop at the ends; `Espace` or
   `↩` selects. This is not the Radix radio group default (which selects on arrow).
 - The card shown at load is the preset whose pattern, reset and scope all match the stored scheme, else « Personnalisé »
@@ -138,7 +138,7 @@ error shows under the group. The form never changes a choice.
 
 ## 3. Preview
 
-- Heading « Prochaine référence » (`legende`), the reference below in mono, about 20 px, selectable, breaks anywhere when
+- Heading « Prochaine référence » (12/16, secondary), the reference below in mono, about 20 px, selectable, breaks anywhere when
   long.
 - **Area picker** « Domaine d’activité »: select of the active areas (`useRefList("practice_area")`, inactive filtered
   out), shown when the pattern has `{AREA}` or the scope is per area (D10). Starts on `practice_area_id`. An area
@@ -162,6 +162,8 @@ code added in Listes de choix, an area deactivated) and, from #70, `matter` (a n
 
 They are also read again when the local day changes while the section is open, a midnight slept through included (the two
 checks of `useMidnightRefresh` in `features/dashboard/query.ts`): the year, the month and the counter depend on the day.
+These payloads carry no day: keep the last day seen and move it forward at each refresh, or the check would read again
+every minute. Share the hook with the dashboard rather than copy it.
 
 « Ouvrir Listes de choix » selects that section with the list « Domaines d’activité » chosen, through the guard of §6 when
 the form has changes. Focus goes to the « Listes de choix » tab, as for any section change.
@@ -222,7 +224,8 @@ status text left, buttons right; the row wraps with « Enregistrer » last.
 - « Annuler les modifications » restores the stored scheme and its card, with no question; focus goes to the selected
   card.
 - « Enregistré » and the 400 ms label use `useSavedFeedback` and `SAVING_VISIBLE_AFTER_MS`.
-- `numbering_update` returns the new state: it goes in the cache and the checked preview stays, with no second read.
+- `numbering_update` returns the new state: it goes in the cache and the checked preview stays; no read of its own, the event of §3
+  reads once.
 - `⌘S` anywhere in the section = « Enregistrer » when enabled.
 - A save refused by the server shows the field errors through a new preview; focus stays on the button.
 - Typed values are compared trimmed with the stored pattern, reset and scope. Back to the stored values means no change.
@@ -316,7 +319,7 @@ Container of #46, between « Sauvegarde » and « Terminé » (« Étape 4 sur 5
 
 - The preset in force is selected (D19). Standard radio behaviour (arrows select; nothing typed can be lost). One tab
   stop; with nothing selected it is the first row.
-- « Continuer » sends the selection; « Passer cette étape » changes nothing; no custom pattern here. The step omits
+- The primary button (« Continuer » or « Terminer ») sends the selection; « Passer cette étape » changes nothing; no custom pattern here. The step omits
   `enterSubmits`, so the container already gives `⌘↩` and leaves `↩` alone.
 - A selection other than the initial one marks the step dirty (the container's « Les informations saisies ne seront pas
   enregistrées. » hint).
@@ -329,7 +332,7 @@ label of the primary button, which the container passes to the step: « Continue
 step comes last in « Nouvelles étapes » (D24), the usual way to meet a custom format here.
 
 **Failed save**: the container's existing slot (`errorSlot`): « Cette étape n’a pas pu être enregistrée. » and its
-sentence. Selection kept, focus on « Continuer ». The container has no maintenance look of its own: this is its
+sentence. Selection kept, focus on the primary button. The container has no maintenance look of its own: this is its
 maintenance state.
 
 **End step** (existing #46 screens): skipped, « Presque terminé », row « Numérotation des dossiers », « Réglages ›
@@ -532,7 +535,7 @@ frames on `Onboarding`. Each light and dark; 760 × 540 unless said (full scroll
 12. Leave dialog: with « Enregistrer » and without.
 13. Maintenance: custom form disabled under the banner.
 14. Loading and section read error.
-15. Section at 150 % and 200 %, 640 × 460 (preset and custom).
+15. Section at 150 % (640 wide) and 200 % (760 wide), preset and custom.
 16. Onboarding: default selection; custom format in force; custom with a preset picked; failed save.
 17. Onboarding at 150 % and 200 %.
 18. End step: this step skipped; everything done.

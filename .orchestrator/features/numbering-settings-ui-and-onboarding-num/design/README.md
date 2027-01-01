@@ -43,9 +43,9 @@ body scrolls. Names, areas and numbers are sample data.
 1. **Larger text at 200 % is drawn at 760, not 640.** The sidebar is `14rem`: at 200 % it takes 448 px, and a 640 px
    window would leave a 144 px column. That is a limit of the settings window, not of this section. 150 % is drawn at 640
    (256 px column). Proposal: accept it here, and treat the sidebar at large text in its own issue.
-2. **Small text is not `legende`.** `legende` is the uppercase 11 px group title. Card lines, help, hints, « Prochaine
+2. **Small text is not `legende`**, as the first spec said. `legende` is the uppercase 11 px group title. Card lines, help, hints, « Prochaine
    référence » and status texts use `text-[0.75rem]/[1rem]`, as in Sauvegarde.
-3. **Hover of a card is `surface-separateur`, not `surface-survol`.** On `survol` the empty circle has a contrast of
+3. **Hover of a card is `surface-separateur`**, where the first spec had `surface-survol`. On `survol` the empty circle has a contrast of
    2.77:1 in light, under the 3:1 of AA. On `separateur` it has 3.13:1, and the kit buttons already use that hover.
 4. **Reset and scope sit side by side** when the card is at least 25.5rem wide, one under the other below. The custom form is shorter.
 5. **The status text of the footer wraps on two 1rem lines** beside the buttons: two lines are as high as a button, so the
@@ -75,7 +75,8 @@ Icons are Lucide (`lucide-react`), `strokeWidth={1.5}` and `aria-hidden`.
 ## Element to token or class
 
 `globals.css` resets Tailwind's type scale: `text-sm`, `text-xs` and `font-medium` produce nothing. Use the names below.
-Sizes in rem follow the text size; `gap-*`, `px-*` and `p-*` steps are fixed px.
+Sizes in rem follow the text size; `gap-*`, `px-*` and `p-*` steps are fixed px. Icons of 1rem and 0.875rem are `ICON` and
+`ICON_14` (`lib/controlClasses.ts`).
 
 ### Format card
 
@@ -90,7 +91,7 @@ Sizes in rem follow the text size; `gap-*`, `px-*` and `p-*` steps are fixed px.
 | Its mark | `size-[1rem]`, top right: `circle` in `text-input`; selected, `circle-check` in `text-primary` |
 | Selected | 2 px `border-primary` drawn inside, so that nothing moves (border plus 1 px inset ring, for example) |
 | Hover | `bg-surface-separateur` |
-| Focus | 2 px `--ring`, offset 2, outside the border |
+| Focus | `FOCUS_RING` (`lib/controlClasses.ts`): 2 px, offset 2, outside the border. Also for the chips and the stepper |
 | Summary line | `corps text-muted-foreground` |
 | Field « Modèle » | the kit `Input`, `h-[2.25rem] font-mono`; `border-destructive` when invalid |
 | Counter, hint | `text-[0.75rem]/[1rem] text-muted-foreground`, counter `tabular-nums`; `info` `size-[0.875rem]` |
@@ -107,11 +108,11 @@ Sizes in rem follow the text size; `gap-*`, `px-*` and `p-*` steps are fixed px.
 | « Prochaine référence » | `text-[0.75rem]/[1rem] text-muted-foreground` |
 | Reference | `font-mono text-[1.25rem]/[1.625rem] text-foreground select-text`, breaks anywhere |
 | Picker | the kit select, `h-[2.25rem] w-[15.5rem]`; under the reference and full width below 25.5rem |
-| Skeleton | `rounded bg-surface-separateur` |
+| Skeleton | the bars of `SkeletonRow` (`settings/SettingRow.tsx`) |
 | Warning | `Notice`, tone attention: `bg-statut-attention-fond`, `triangle-alert` in `text-statut-attention`, `ON_TINT_SECONDARY_BUTTON` under the text |
 | Failed call | `circle-alert` in `text-destructive`, `corps`, `SECONDARY_BUTTON` at the right |
 | Notice of the footer | `info` `text-muted-foreground`, `corps text-muted-foreground` |
-| Status text | `text-[0.75rem]/[1rem] text-muted-foreground`; saved: `check` `text-statut-succes`; failed: `circle-alert` and text in `text-destructive` |
+| Status text | `text-[0.75rem]/[1rem] text-muted-foreground`; saved: `SavedFeedback`; failed: `InlineError` with its `role="alert"` |
 | Footer buttons | `SECONDARY_BUTTON`, `PRIMARY_BUTTON`, `gap-2`; stacked at full width in larger text |
 | Number field | the kit `Input`, `h-[2rem] w-[8.75rem] max-w-full font-mono`, beside « Appliquer », `gap-2` |
 | Reason when disabled | `info`, `text-[0.75rem]/[1rem] text-foreground`; field and button at `opacity-50` |
