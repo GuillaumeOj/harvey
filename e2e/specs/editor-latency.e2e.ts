@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { $, browser, expect } from "@wdio/globals";
 import { createPacer } from "../../ui/e2e-pages/latency/pace.ts";
+import { navigateAndWait } from "../support/document.ts";
 import { byRole } from "../support/selectors.ts";
 
 const ARTIFACTS = join(dirname(fileURLToPath(import.meta.url)), "..", "artifacts", "editor-latency");
@@ -160,10 +161,10 @@ describe("editor latency (50-page note, focus mode)", () => {
 
   before(async () => {
     // Same app origin, allowed by the navigation lock-down; a script navigation needs no W3C « navigate to ».
-    await browser.execute((url) => window.location.assign(url), PAGE);
-    await browser.waitUntil(
+    await navigateAndWait(
+      PAGE,
       () => browser.execute(() => document.readyState === "complete" && window.__harveyLatency !== undefined),
-      { timeout: 30_000, interval: 100, timeoutMsg: "the long-note page did not load within 30 s" },
+      "the long-note page did not load within 30 s",
     );
     ({ blocks } = await browser.execute(async () => (await window.__harveyLatency?.ready()) ?? { blocks: 0 }));
 
