@@ -17,6 +17,7 @@ mod login_item;
 #[cfg(test)]
 mod maintenance_tests;
 mod matter;
+mod matter_party;
 mod mention;
 mod names;
 mod numbering;
@@ -139,6 +140,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 matter::matter_archive,
                 matter::matter_restore,
                 matter::matter_reference_preview,
+                matter_party::matter_party_list,
+                matter_party::matter_party_add,
+                matter_party::matter_party_update,
+                matter_party::matter_party_remove,
                 contact::contact_find_duplicates,
                 numbering::numbering_get,
                 numbering::numbering_update,

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-matter-party-list"
+description = "Enables the matter_party_list command without any pre-configured scope."
+commands.allow = ["matter_party_list"]
+
+[[permission]]
+identifier = "deny-matter-party-list"
+description = "Denies the matter_party_list command without any pre-configured scope."
+commands.deny = ["matter_party_list"]

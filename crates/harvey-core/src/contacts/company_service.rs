@@ -18,6 +18,7 @@ use crate::fields::clean;
 use crate::fold::phone_query;
 use crate::identifiers::compact;
 use crate::linked_data::{delete_refused, finish_hard_delete, prepare_hard_delete};
+use crate::matters::{party_roles_for, redact_matter_parties};
 use crate::richtext::{MentionEntity, MentionTarget};
 use crate::{Action, Change, CoreError, Id, LocalDate, UtcInstant, WriteTx, ensure_version};
 
@@ -156,7 +157,7 @@ impl ContactService {
     }
 
     /// Hard-deletes the company `id` (FR-08): the company and its points go, mentions of it read « élément
-    /// supprimé », and no `change_log` diff of the company or of any point or affiliation it ever had keeps a value.
+    /// supprimé », and no `change_log` diff of the company or of any point, affiliation or party it ever had keeps a value.
     ///
     /// # Errors
     ///
@@ -177,6 +178,7 @@ impl ContactService {
                     prepare_hard_delete(tx, target, links, HAS_LINKED_DATA).await?;
                     points::hard_delete(tx, Owner::Company(id), HAS_LINKED_DATA).await?;
                     redact_affiliations(tx, Owner::Company(id)).await?;
+                    redact_matter_parties(tx, Owner::Company(id)).await?;
                     repo::delete(tx.conn(), id)
                         .await
                         .map_err(|e| delete_refused(e, HAS_LINKED_DATA))?;
@@ -239,7 +241,8 @@ async fn load(conn: &mut SqliteConnection, id: Id, today: LocalDate) -> Result<C
     complete(conn, row, today).await
 }
 
-/// The company of `row` with its points, its affiliations, active or not on `today`, and its client record.
+/// The company of `row` with its points, its affiliations, active or not on `today`, its client record and its
+/// roles in matters.
 async fn complete(
     conn: &mut SqliteConnection,
     row: repo::CompanyRow,
@@ -249,7 +252,8 @@ async fn complete(
     let points = point_repo::list(conn, owner).await?;
     let affiliations = affiliations_of(conn, owner, today).await?;
     let client = link_of(conn, owner).await?;
-    Company::from_rows(row, points, affiliations, client)
+    let matter_roles = party_roles_for(conn, owner).await?;
+    Company::from_rows(row, points, affiliations, client, matter_roles)
 }
 
 /// Writes `after` over `before` (stamping `updated_at` / `updated_by`) and records the change as `action`. Returns the

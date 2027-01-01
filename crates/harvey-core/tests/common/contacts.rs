@@ -175,6 +175,11 @@ impl Fixture {
                  billing_address_line2, billing_postal_code, billing_city, billing_siren, billing_vat_number)",
             ),
             (
+                "matter_party",
+                "concat_ws('|', id, matter_id, person_id, company_id, free_name, role_id, court, chamber, case_number, \
+                 other_references, notes_json, notes_text, position, updated_at)",
+            ),
+            (
                 "change_log",
                 "concat_ws('|', entity, action, before_json, after_json)",
             ),

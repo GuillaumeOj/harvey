@@ -11,6 +11,7 @@ use super::affiliation::NamesById;
 use super::affiliation_types::Affiliation;
 use super::client_types::ClientLink;
 use super::shared::{contact_points, stored_notes};
+use crate::matters::MatterRole;
 use crate::richtext::RichTextDocument;
 use crate::settings::SortDirection;
 use crate::{CoreError, Id, LocalDate, UtcInstant, redacted_debug};
@@ -204,6 +205,9 @@ pub struct Person {
     pub affiliations: Vec<Affiliation>,
     /// The client or prospect record of the person, archived or not. Its changes do not move `updated_at`.
     pub client: Option<ClientLink>,
+    /// Their roles in matters, one per party: live matters first, then the latest opened. Read-only here: the
+    /// `matter_party_*` commands change them, without moving `updated_at`.
+    pub matter_roles: Vec<MatterRole>,
     pub archived_at: Option<UtcInstant>,
     pub created_at: UtcInstant,
     /// The version to send back as `expected_updated_at`.
@@ -213,7 +217,7 @@ pub struct Person {
 redacted_debug!(Person, id);
 
 impl Person {
-    /// The person of a stored row, its points, its affiliations and its client record.
+    /// The person of a stored row, its points, its affiliations, its client record and its roles in matters.
     ///
     /// # Errors
     ///
@@ -223,6 +227,7 @@ impl Person {
         points: Vec<ContactPointRow>,
         affiliations: Vec<Affiliation>,
         client: Option<ClientLink>,
+        matter_roles: Vec<MatterRole>,
     ) -> Result<Self, CoreError> {
         Ok(Self {
             id: row.id,
@@ -237,6 +242,7 @@ impl Person {
             contact_points: contact_points(points)?,
             affiliations,
             client,
+            matter_roles,
             archived_at: row.archived_at,
             created_at: row.created_at,
             updated_at: row.updated_at,

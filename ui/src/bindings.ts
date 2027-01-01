@@ -227,6 +227,14 @@ export const commands = {
 	matterRestore: (id: string, options?: InvokeOptions) => typedError<Matter_Serialize, AppError>(__TAURI_INVOKE("matter_restore", { id }, options)),
 	/**  The reference a matter created now for this client and this practice area would get, or what it lacks. It only reads. */
 	matterReferencePreview: (clientId: string | null, practiceAreaId: string | null, options?: InvokeOptions) => typedError<NumberingPreview_Serialize, AppError>(__TAURI_INVOKE("matter_reference_preview", { clientId, practiceAreaId }, options)),
+	/**  The parties of the matter `matter_id`, archived or not, by position. */
+	matterPartyList: (matterId: string, options?: InvokeOptions) => typedError<MatterParty_Serialize[], AppError>(__TAURI_INVOKE("matter_party_list", { matterId }, options)),
+	/**  Adds a party to the matter `matter_id`, after the others. */
+	matterPartyAdd: (matterId: string, input: MatterPartyCreate_Deserialize, options?: InvokeOptions) => typedError<MatterParty_Serialize, AppError>(__TAURI_INVOKE("matter_party_add", { matterId, input }, options)),
+	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the party. */
+	matterPartyUpdate: (id: string, patch: MatterPartyPatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<MatterParty_Serialize, AppError>(__TAURI_INVOKE("matter_party_update", { id, patch, expectedUpdatedAt }, options)),
+	/**  Removes the party `id`. */
+	matterPartyRemove: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("matter_party_remove", { id }, options)),
 	/**  The records that may be the one being typed, archived ones included; none for a draft too short to compare. */
 	contactFindDuplicates: (draft: DuplicateDraft_Deserialize, options?: InvokeOptions) => typedError<DuplicateCandidate[], AppError>(__TAURI_INVOKE("contact_find_duplicates", { draft }, options)),
 	/**  The active scheme of `target`, its next value and the presets. */
@@ -1326,6 +1334,11 @@ export type Company_Deserialize = {
 	affiliations: Affiliation_Deserialize[],
 	/**  The client or prospect record of the company, archived or not. Its changes do not move `updated_at`. */
 	client?: ClientLink_Deserialize | null,
+	/**
+	 *  Its roles in matters, one per party: live matters first, then the latest opened. Read-only here: the
+	 *  `matter_party_*` commands change them, without moving `updated_at`.
+	 */
+	matter_roles: MatterRole_Deserialize[],
 	archived_at?: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -1357,6 +1370,11 @@ export type Company_Serialize = {
 	affiliations: Affiliation_Serialize[],
 	/**  The client or prospect record of the company, archived or not. Its changes do not move `updated_at`. */
 	client: ClientLink_Serialize | null,
+	/**
+	 *  Its roles in matters, one per party: live matters first, then the latest opened. Read-only here: the
+	 *  `matter_party_*` commands change them, without moving `updated_at`.
+	 */
+	matter_roles: MatterRole_Serialize[],
 	archived_at: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -1956,6 +1974,133 @@ export type MatterPage_Serialize = {
 	total: number,
 };
 
+/**  A party of a matter. `Debug` shows the id only. */
+export type MatterParty = MatterParty_Serialize | MatterParty_Deserialize;
+
+/**  A new party. `Debug` shows no field. */
+export type MatterPartyCreate = MatterPartyCreate_Serialize | MatterPartyCreate_Deserialize;
+
+/**  A new party. `Debug` shows no field. */
+export type MatterPartyCreate_Deserialize = {
+	/**  Exactly one of `person_id`, `company_id` and `free_name` is given. */
+	person_id?: string | null,
+	company_id?: string | null,
+	/**  A blank one is given, and refused. */
+	free_name?: string | null,
+	role_id: string,
+	court?: string | null,
+	chamber?: string | null,
+	case_number?: string | null,
+	other_references?: string | null,
+	notes?: RichTextDocument | null,
+};
+
+/**  A new party. `Debug` shows no field. */
+export type MatterPartyCreate_Serialize = {
+	/**  Exactly one of `person_id`, `company_id` and `free_name` is given. */
+	person_id: string | null,
+	company_id: string | null,
+	/**  A blank one is given, and refused. */
+	free_name: string | null,
+	role_id: string,
+	court: string | null,
+	chamber: string | null,
+	case_number: string | null,
+	other_references: string | null,
+	notes: RichTextDocument | null,
+};
+
+/**  A change to a party. `None` leaves a field as it is, `Some("")` clears a text. `Debug` shows no field. */
+export type MatterPartyPatch = MatterPartyPatch_Serialize | MatterPartyPatch_Deserialize;
+
+/**  A change to a party. `None` leaves a field as it is, `Some("")` clears a text. `Debug` shows no field. */
+export type MatterPartyPatch_Deserialize = {
+	/**  At most one of `person_id`, `company_id` and `free_name` is given: it replaces the stored one, whatever its kind. */
+	person_id?: string | null,
+	company_id?: string | null,
+	/**  `Some("")` is refused. */
+	free_name?: string | null,
+	role_id?: string | null,
+	court?: string | null,
+	chamber?: string | null,
+	case_number?: string | null,
+	other_references?: string | null,
+	/**  An empty document clears them. */
+	notes?: RichTextDocument | null,
+};
+
+/**  A change to a party. `None` leaves a field as it is, `Some("")` clears a text. `Debug` shows no field. */
+export type MatterPartyPatch_Serialize = {
+	/**  At most one of `person_id`, `company_id` and `free_name` is given: it replaces the stored one, whatever its kind. */
+	person_id: string | null,
+	company_id: string | null,
+	/**  `Some("")` is refused. */
+	free_name: string | null,
+	role_id: string | null,
+	court: string | null,
+	chamber: string | null,
+	case_number: string | null,
+	other_references: string | null,
+	/**  An empty document clears them. */
+	notes: RichTextDocument | null,
+};
+
+/**  A party of a matter. `Debug` shows the id only. */
+export type MatterParty_Deserialize = {
+	id: string,
+	matter_id: string,
+	kind: PartyKind,
+	/**  Set exactly when `kind` is `person`. */
+	person_id?: string | null,
+	/**  Set exactly when `kind` is `company`. */
+	company_id?: string | null,
+	/**  « Prénom Nom », the company name, or the free name. */
+	display_name: string,
+	/**  Whether the person or the company is archived; `false` for a free name. */
+	archived: boolean,
+	role: RefTag_Deserialize,
+	court?: string | null,
+	chamber?: string | null,
+	/**  The n° RG, or any other number: free text. */
+	case_number?: string | null,
+	other_references?: string | null,
+	/**  `None` when empty. */
+	notes?: RichTextDocument | null,
+	/**  The order within the matter; there can be gaps. */
+	position: number,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**  A party of a matter. `Debug` shows the id only. */
+export type MatterParty_Serialize = {
+	id: string,
+	matter_id: string,
+	kind: PartyKind,
+	/**  Set exactly when `kind` is `person`. */
+	person_id: string | null,
+	/**  Set exactly when `kind` is `company`. */
+	company_id: string | null,
+	/**  « Prénom Nom », the company name, or the free name. */
+	display_name: string,
+	/**  Whether the person or the company is archived; `false` for a free name. */
+	archived: boolean,
+	role: RefTag_Serialize,
+	court: string | null,
+	chamber: string | null,
+	/**  The n° RG, or any other number: free text. */
+	case_number: string | null,
+	other_references: string | null,
+	/**  `None` when empty. */
+	notes: RichTextDocument | null,
+	/**  The order within the matter; there can be gaps. */
+	position: number,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
 /**  A change to a matter. `None` leaves a field as it is. `Debug` shows no field. */
 export type MatterPatch = MatterPatch_Serialize | MatterPatch_Deserialize;
 
@@ -1987,6 +2132,41 @@ export type MatterPatch_Serialize = {
 	reference: string | null,
 	/**  An empty document clears it. */
 	summary: RichTextDocument | null,
+};
+
+/**  A role of a person or a company in a matter, one per party. `Debug` shows the party's id only. */
+export type MatterRole = MatterRole_Serialize | MatterRole_Deserialize;
+
+/**  A role of a person or a company in a matter, one per party. `Debug` shows the party's id only. */
+export type MatterRole_Deserialize = {
+	/**  The party. A matter appears once per role, so this is the key of the line. */
+	party_id: string,
+	/**  The matter. */
+	matter_id: string,
+	/**  Its reference. */
+	reference: string,
+	/**  Its title. */
+	title: string,
+	/**  The role of the person or the company in it. */
+	role: RefTag_Deserialize,
+	/**  Whether the matter is archived. */
+	archived: boolean,
+};
+
+/**  A role of a person or a company in a matter, one per party. `Debug` shows the party's id only. */
+export type MatterRole_Serialize = {
+	/**  The party. A matter appears once per role, so this is the key of the line. */
+	party_id: string,
+	/**  The matter. */
+	matter_id: string,
+	/**  Its reference. */
+	reference: string,
+	/**  Its title. */
+	title: string,
+	/**  The role of the person or the company in it. */
+	role: RefTag_Serialize,
+	/**  Whether the matter is archived. */
+	archived: boolean,
 };
 
 /**  One line of a matter list. `Debug` shows the id only. */
@@ -2416,6 +2596,15 @@ export type OnboardingStepInfo_Serialize = {
 	needs_attention: boolean,
 };
 
+/**  What a party is. */
+export type PartyKind = 
+/**  A person of the contacts. */
+"person" | 
+/**  A company of the contacts. */
+"company" | 
+/**  A name alone. */
+"free";
+
 /**  A person with their contact points, by position, and their affiliations. `Debug` shows the id only. */
 export type Person = Person_Serialize | Person_Deserialize;
 
@@ -2606,6 +2795,11 @@ export type Person_Deserialize = {
 	affiliations: Affiliation_Deserialize[],
 	/**  The client or prospect record of the person, archived or not. Its changes do not move `updated_at`. */
 	client?: ClientLink_Deserialize | null,
+	/**
+	 *  Their roles in matters, one per party: live matters first, then the latest opened. Read-only here: the
+	 *  `matter_party_*` commands change them, without moving `updated_at`.
+	 */
+	matter_roles: MatterRole_Deserialize[],
 	archived_at?: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
@@ -2629,6 +2823,11 @@ export type Person_Serialize = {
 	affiliations: Affiliation_Serialize[],
 	/**  The client or prospect record of the person, archived or not. Its changes do not move `updated_at`. */
 	client: ClientLink_Serialize | null,
+	/**
+	 *  Their roles in matters, one per party: live matters first, then the latest opened. Read-only here: the
+	 *  `matter_party_*` commands change them, without moving `updated_at`.
+	 */
+	matter_roles: MatterRole_Serialize[],
 	archived_at: string | null,
 	created_at: string,
 	/**  The version to send back as `expected_updated_at`. */
