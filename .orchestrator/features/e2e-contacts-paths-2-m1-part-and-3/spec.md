@@ -20,15 +20,8 @@ already contains `main`. A rebase beats a merge commit here: this branch holds o
 not touch, so there is nothing to conflict, and its history stays « #68, then ours ». Taking #68 out again later is then
 a plain `rebase --onto`.
 
-- **You do the rebase.** My own rebase tool only goes onto `main`, and history here is not mine to rewrite with git.
-  Run this in your terminal **before you approve**:
-
-  ```sh
-  git -C ~/dev/harvey.worktrees/e2e-contacts-paths-2-m1-part-and-3/integration \
-    rebase orch/e2e-backup-restore-path-8-and-onboarding/integration
-  ```
-
-  I check that it is done before I create a task, and note here the commit of #68 we stand on.
+- **Done on 2027-01-01: we stand on `b9b7a52d`.** You ran the rebase, since my own rebase tool only goes onto `main`. This
+  is the commit to give to `rebase --onto` if #68 has to be taken out by hand.
 - **Later fixes in #68**: a rebase rewrites this branch, and the members' branches start from it. So I only ask for
   another one between two tasks, when every branch is merged, and only if a fix matters here.
 - **Few shared files**: new code goes in new files. Of the files of #68, only `contacts.ts`, `clients.ts`, `ipc.ts` and
