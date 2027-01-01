@@ -10,7 +10,7 @@ use harvey_db::repos::matter::{self as matters, MatterRow};
 use harvey_db::repos::matter_party::{
     self as repo, MatterPartyRow, Owner, PartyNameRow, PartyOwner,
 };
-use harvey_db::repos::{client as clients, company as companies, person as persons};
+use harvey_db::repos::{company as companies, person as persons};
 use harvey_db::{DbError, LATEST_SCHEMA_VERSION, MIGRATIONS};
 use sqlx::SqliteConnection;
 
@@ -37,13 +37,11 @@ async fn values(c: &mut SqliteConnection) -> Values {
     persons::insert(c, &contact).await.unwrap();
     let firm = company("Secretcompany");
     companies::insert(c, &firm).await.unwrap();
-    let client_status = add_value(c, "client_status", Some("active"), 0).await;
-    let record = client(Owner::Person(contact.id), client_status);
-    clients::insert(c, &record).await.unwrap();
+    let record = add_client(c, Owner::Person(contact.id)).await;
     let status = add_value(c, "matter_status", Some("open"), 0).await;
-    let row = matter(record.id, status, "SECRETREF");
+    let row = matter(record, status, "SECRETREF");
     Values {
-        client: record.id,
+        client: record,
         status,
         matter: add_matter(c, row).await,
         person: contact.id,
@@ -190,7 +188,10 @@ async fn a_contact_has_a_role_once_on_a_matter() {
     let v = values(&mut c).await;
     let other_role = add_value(&mut c, "party_role", None, 1).await;
     let other_matter = add_matter(&mut c, matter(v.client, v.status, "OTHER")).await;
-    for owner in [PartyOwner::Person(v.person), PartyOwner::Company(v.company)] {
+    for owner in [
+        PartyOwner::Contact(Owner::Person(v.person)),
+        PartyOwner::Contact(Owner::Company(v.company)),
+    ] {
         let row = party(v.matter, owner.clone(), v.role);
         assert_eq!(repo::has_duplicate(&mut c, &row).await, Ok(false));
         add(&mut c, &row).await;
@@ -242,15 +243,31 @@ async fn foreign_keys_refuse_unknown_and_used_rows() {
     let (_tmp, mut c) = latest().await;
     let v = values(&mut c).await;
     for unknown in [
-        party(Id::new(), PartyOwner::Person(v.person), v.role),
-        party(v.matter, PartyOwner::Person(Id::new()), v.role),
-        party(v.matter, PartyOwner::Company(Id::new()), v.role),
+        party(
+            Id::new(),
+            PartyOwner::Contact(Owner::Person(v.person)),
+            v.role,
+        ),
+        party(
+            v.matter,
+            PartyOwner::Contact(Owner::Person(Id::new())),
+            v.role,
+        ),
+        party(
+            v.matter,
+            PartyOwner::Contact(Owner::Company(Id::new())),
+            v.role,
+        ),
     ] {
         assert_eq!(code(repo::insert(&mut c, &unknown).await), FOREIGN_KEY);
     }
     add(
         &mut c,
-        &party(v.matter, PartyOwner::Company(v.company), v.role),
+        &party(
+            v.matter,
+            PartyOwner::Contact(Owner::Company(v.company)),
+            v.role,
+        ),
     )
     .await;
     for (table, id) in [
@@ -274,8 +291,8 @@ async fn round_trips_through_get_update_and_delete() {
 
     let other_role = add_value(&mut c, "party_role", None, 1).await;
     for owner in [
-        PartyOwner::Person(v.person),
-        PartyOwner::Company(v.company),
+        PartyOwner::Contact(Owner::Person(v.person)),
+        PartyOwner::Contact(Owner::Company(v.company)),
         PartyOwner::Free("Jeanne".into()),
     ] {
         row = MatterPartyRow {
@@ -326,11 +343,19 @@ async fn details_name_the_parties_of_a_matter_in_order() {
     let free = full(&v);
     let firm = MatterPartyRow {
         position: 1,
-        ..party(v.matter, PartyOwner::Company(v.company), v.role)
+        ..party(
+            v.matter,
+            PartyOwner::Contact(Owner::Company(v.company)),
+            v.role,
+        )
     };
     let human = MatterPartyRow {
         position: 0,
-        ..party(v.matter, PartyOwner::Person(v.person), v.role)
+        ..party(
+            v.matter,
+            PartyOwner::Contact(Owner::Person(v.person)),
+            v.role,
+        )
     };
     let tied = MatterPartyRow {
         position: 1,
@@ -340,7 +365,11 @@ async fn details_name_the_parties_of_a_matter_in_order() {
         add(&mut c, row).await;
     }
     let other = add_matter(&mut c, matter(v.client, v.status, "OTHER")).await;
-    add(&mut c, &party(other, PartyOwner::Person(v.person), v.role)).await;
+    add(
+        &mut c,
+        &party(other, PartyOwner::Contact(Owner::Person(v.person)), v.role),
+    )
+    .await;
     sqlx::query(
         "UPDATE company SET archived_at = '2026-01-02T00:00:00.000Z'; UPDATE ref_value SET active = 0",
     )
@@ -413,11 +442,19 @@ async fn the_roles_of_a_contact_live_matters_first() {
     ] {
         let row = MatterPartyRow {
             position,
-            ..party(matter_id, PartyOwner::Person(v.person), role_id)
+            ..party(
+                matter_id,
+                PartyOwner::Contact(Owner::Person(v.person)),
+                role_id,
+            )
         };
         add(&mut c, &row).await;
     }
-    add(&mut c, &party(old, PartyOwner::Company(v.company), v.role)).await;
+    add(
+        &mut c,
+        &party(old, PartyOwner::Contact(Owner::Company(v.company)), v.role),
+    )
+    .await;
 
     let roles = repo::roles_of(&mut c, Owner::Person(v.person))
         .await

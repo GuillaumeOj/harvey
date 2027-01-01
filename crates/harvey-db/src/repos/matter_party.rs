@@ -17,11 +17,10 @@ const COLUMNS: &str = "id, matter_id, person_id, company_id, free_name, role_id,
                        other_references, notes_json, notes_text, position, created_at, updated_at, created_by, \
                        updated_by";
 
-/// Who a party is: exactly one of the three owner columns. `Debug` never shows a free name.
+/// Who a party is: a person, a company or a free name. `Debug` never shows a free name.
 #[derive(Clone, PartialEq, Eq)]
 pub enum PartyOwner {
-    Person(Id),
-    Company(Id),
+    Contact(Owner),
     Free(String),
 }
 
@@ -30,8 +29,7 @@ impl PartyOwner {
     #[must_use]
     pub const fn contact(&self) -> Option<Owner> {
         match self {
-            Self::Person(id) => Some(Owner::Person(*id)),
-            Self::Company(id) => Some(Owner::Company(*id)),
+            Self::Contact(owner) => Some(*owner),
             Self::Free(_) => None,
         }
     }
@@ -39,29 +37,27 @@ impl PartyOwner {
     /// The three column values: `(person_id, company_id, free_name)`.
     fn columns(&self) -> (Option<Id>, Option<Id>, Option<&str>) {
         match self {
-            Self::Person(id) => (Some(*id), None, None),
-            Self::Company(id) => (None, Some(*id), None),
+            Self::Contact(owner) => {
+                let (person_id, company_id) = owner.ids();
+                (person_id, company_id, None)
+            }
             Self::Free(name) => (None, None, Some(name)),
         }
     }
 
     /// The owner of a row, whose `CHECK` guarantees exactly one of the three columns.
     fn from_row(row: &SqliteRow) -> Result<Self, DbError> {
-        if let Some(id) = row.try_get::<Option<Id>, _>("person_id")? {
-            return Ok(Self::Person(id));
-        }
-        if let Some(id) = row.try_get::<Option<Id>, _>("company_id")? {
-            return Ok(Self::Company(id));
-        }
-        Ok(Self::Free(row.try_get("free_name")?))
+        Ok(match row.try_get("free_name")? {
+            Some(name) => Self::Free(name),
+            None => Self::Contact(Owner::from_row(row)?),
+        })
     }
 }
 
 impl std::fmt::Debug for PartyOwner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Person(id) => f.debug_tuple("Person").field(id).finish(),
-            Self::Company(id) => f.debug_tuple("Company").field(id).finish(),
+            Self::Contact(owner) => owner.fmt(f),
             Self::Free(_) => f.write_str("Free(..)"),
         }
     }
@@ -149,10 +145,10 @@ impl PartyDetailRow {
     fn from_row(row: &SqliteRow) -> Result<Self, DbError> {
         let party = MatterPartyRow::from_row(row)?;
         let name = match &party.owner {
-            PartyOwner::Person(id) => {
+            PartyOwner::Contact(Owner::Person(id)) => {
                 PartyNameRow::Person(PersonName::from_row(row, *id, "person_archived_at")?)
             }
-            PartyOwner::Company(id) => {
+            PartyOwner::Contact(Owner::Company(id)) => {
                 PartyNameRow::Company(CompanyName::from_row(row, *id, "company_archived_at")?)
             }
             PartyOwner::Free(name) => PartyNameRow::Free(name.clone()),

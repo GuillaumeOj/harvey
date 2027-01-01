@@ -23,10 +23,7 @@ struct Values {
 async fn new_client(c: &mut SqliteConnection) -> Id {
     let contact = person("Dupont", "dupont");
     persons::insert(c, &contact).await.unwrap();
-    let status = add_value(c, "client_status", Some("active"), 0).await;
-    let row = client(Owner::Person(contact.id), status);
-    clients::insert(c, &row).await.unwrap();
-    row.id
+    add_client(c, Owner::Person(contact.id)).await
 }
 
 async fn values(c: &mut SqliteConnection) -> Values {
