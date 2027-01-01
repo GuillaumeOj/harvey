@@ -7,7 +7,6 @@ import { label } from "./labels.ts";
 import { fill, keepRecoveryKey, pickOtherFolder, press, RECOVERY_KEY_PREFIX, SLOW_MS, shown } from "./ui.ts";
 
 export const continueStep = () => press(byRole("button", label("onboarding.action.continue")));
-export const skipStep = () => press(byRole("button", label("onboarding.action.skip")));
 export const finishOnboarding = () => press(byRole("button", label("onboarding.action.start")));
 
 export async function passWelcome(): Promise<void> {

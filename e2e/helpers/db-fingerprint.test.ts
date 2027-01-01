@@ -54,6 +54,10 @@ Test', NULL);
     expect(new Set(hashes).size).toBe(values.length);
   });
 
+  test("reads a text past a NUL character", async () => {
+    expect(await hashOf("'a' || char(0) || 'b'")).not.toBe(await hashOf("'a' || char(0) || 'c'"));
+  });
+
   test("does not mix neighbouring cells, rows or columns", async () => {
     const of = async (sql: string) => (await fingerprint(await dataDirWith(sql))).t?.sha256;
     const first = await of("CREATE TABLE t (a, b); INSERT INTO t VALUES ('x,y', 'z');");
@@ -114,6 +118,8 @@ Test', NULL);
   test("reads a WAL database that another connection holds open, its last commit included", async () => {
     const dataDir = await emptyFolder();
     const writer = spawn("/usr/bin/sqlite3", ["-init", "/dev/null", "-batch", join(dataDir, "harvey.sqlite")]);
+    // Listened for from the start: a writer that dies early must not leave the clean-up waiting.
+    const exited = new Promise((done) => writer.once("exit", done));
     try {
       const ready = new Promise<void>((done, fail) => {
         writer.stdout.on("data", (chunk: Buffer) => chunk.toString().includes("ready") && done());
@@ -127,7 +133,6 @@ Test', NULL);
       expect(existsSync(join(dataDir, "harvey.sqlite-wal"))).toBe(true);
       expect((await fingerprint(dataDir)).t?.count).toBe(2);
     } finally {
-      const exited = new Promise((done) => writer.once("exit", done));
       writer.stdin.end();
       await exited;
     }
