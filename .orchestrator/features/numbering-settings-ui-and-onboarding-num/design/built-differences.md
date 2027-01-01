@@ -26,3 +26,13 @@ Compared in light and dark: 10, 11, 12a, 12b, 14a. 15b and the minimum width wer
 | 11, not drawn | With `{CLIENT}`, « Aperçu avec le code client d’exemple DUPONT. » under the reference | §5 |
 | 11, not drawn | « Appliquer » is disabled if maintenance begins under the dialog | §8. `ConfirmDialog` has a new `confirmDisabled` |
 | 12a, not drawn | If maintenance begins under the dialog, it becomes 12b | « Enregistrer » would be refused |
+
+## Onboarding step « Numérotation des dossiers » (task 866)
+
+Compared in light and dark: 16a, 16c, 16d, 17b, 18a, 18b, 19a, 19b, and the minimum window with a custom format. The
+focus ring of a row was looked at too. 19a was built over an empty dashboard.
+
+| Frame | Built | Why |
+| --- | --- | --- |
+| 17a, 17b | The padding of the rows and the gaps do not grow with the text | The spacing of the app is in px: only the type scales |
+| 16d | The sentence of the message slot depends on the error | The container's `errorSlot`, shared by every step |

@@ -2,4 +2,5 @@
 import "./Welcome";
 import "./FirmProfile";
 import "./Backup";
+import "./Numbering";
 import "./Done";

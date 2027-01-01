@@ -159,6 +159,7 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
   const busyRef = useRef(false);
   const payload = useRef<OnboardingPayload | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const primaryRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const textId = useId();
   useContainerShortcuts();
@@ -213,6 +214,7 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
       if (last) onFinished();
       else goTo(index + 1);
     } catch (error) {
+      if (def.retryOnFailure) primaryRef.current?.focus();
       const app = appErrorOf(error);
       if (error instanceof StepError) {
         setSlot({ kind: "error", title: t("onboarding.error.save"), detail: error.message });
@@ -278,6 +280,7 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
     state,
     Heading: StepHeading,
     error: stepError,
+    primaryLabel,
     setPayload,
     setDirty,
     setActions,
@@ -317,7 +320,13 @@ export function OnboardingContainer({ flow, mode, state, onFinished }: Onboardin
                   {t("onboarding.action.skip")}
                 </DirtyHintButton>
               )}
-              <Button type="button" aria-disabled={busy || undefined} onClick={primary} className={PRIMARY_BUTTON}>
+              <Button
+                ref={primaryRef}
+                type="button"
+                aria-disabled={busy || undefined}
+                onClick={primary}
+                className={PRIMARY_BUTTON}
+              >
                 {slow ? (
                   <>
                     <LoaderCircleIcon

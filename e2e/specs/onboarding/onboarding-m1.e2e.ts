@@ -1,4 +1,4 @@
-// The first run of M1 (#68): firm profile, backup folder, recovery key; then what Réglages and the main window show.
+// The first run of M1 (#68): firm profile, backup folder, recovery key, numbering; then what Réglages and the main window show.
 //
 // Run: bun run --cwd e2e build:app && bun run --cwd e2e test -- --spec specs/onboarding/onboarding-m1.e2e.ts
 
@@ -14,6 +14,7 @@ import {
   finishOnboarding,
   keepKey,
   onAllDoneStep,
+  onNumberingStep,
   passWelcome,
   recoveryKeyOnPage,
 } from "../../helpers/pages/onboarding.ts";
@@ -51,6 +52,9 @@ describe("onboarding M1", function () {
   });
 
   it("takes the key off the page once it is confirmed, and starts the app", async () => {
+    await continueStep();
+    await onNumberingStep();
+    expect(await recoveryKeyOnPage()).toBe(false);
     await continueStep();
     await onAllDoneStep();
     expect(await recoveryKeyOnPage()).toBe(false);

@@ -93,7 +93,11 @@ export function apply(state: OnboardingState, { step, payload }: Call): Onboardi
     return withState(s, "completed");
   });
   if (step === "done") steps = steps.map((s) => (s.state === "pending" ? withState(s, "skipped") : s));
-  const next = makeState(steps, { filevault: state.filevault, firm_profile: profile });
+  const next = makeState(steps, {
+    filevault: state.filevault,
+    firm_profile: profile,
+    numbering: state.numbering,
+  });
   return next;
 }
 

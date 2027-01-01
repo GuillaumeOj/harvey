@@ -13,6 +13,8 @@ export interface StepProps {
   Heading: ComponentType<{ children: ReactNode; className?: string }>;
   /** The error of the last primary action on this step, for a field-level display (validation). */
   error: unknown;
+  /** The label of the primary button, for a sentence that says what it will do. */
+  primaryLabel: string;
   /** What « Continuer » sends; without one, `{ kind: "complete" }`. */
   setPayload: (payload: OnboardingPayload | null) => void;
   /** The step holds typed values that « Passer » / « Retour » would drop (D15). */
@@ -67,6 +69,8 @@ export interface OnboardingStepDef {
   icon?: LucideIcon;
   /** `↩` with focus on the page runs the primary action (welcome, done: D10); a form step leaves it inert. */
   enterSubmits?: boolean;
+  /** A failed save puts the focus on the primary button, which is the retry (a step with no field to go back to). */
+  retryOnFailure?: boolean;
   component: ComponentType<StepProps>;
   /** Around the whole flow while it holds this step: what must outlive the step's screen. */
   Provider?: ComponentType<{ children: ReactNode }>;
