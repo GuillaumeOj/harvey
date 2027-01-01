@@ -19,6 +19,7 @@ use crate::fold::phone_query;
 use crate::linked_data::{
     LINKED_DATA, LinkedData, delete_refused, finish_hard_delete, prepare_hard_delete,
 };
+use crate::matters::{ArchiveHooks, MATTER_ARCHIVED_HOOKS};
 use crate::richtext::{MentionEntity, MentionTarget};
 use crate::{Action, Change, CoreError, Ctx, Id, LocalDate, UtcInstant, WriteTx, ensure_version};
 
@@ -35,16 +36,18 @@ pub struct ContactService {
     pub(super) ctx: Ctx,
     pub(super) links: &'static [LinkedData],
     pub(super) activity_sources: &'static [&'static str],
+    pub(super) archive_hooks: ArchiveHooks,
 }
 
 impl ContactService {
-    /// The service over [`LINKED_DATA`] and [`LAST_ACTIVITY_SOURCES`].
+    /// The service over [`LINKED_DATA`], [`LAST_ACTIVITY_SOURCES`] and [`MATTER_ARCHIVED_HOOKS`].
     #[must_use]
     pub fn new(ctx: Ctx) -> Self {
         Self {
             ctx,
             links: LINKED_DATA,
             activity_sources: LAST_ACTIVITY_SOURCES,
+            archive_hooks: MATTER_ARCHIVED_HOOKS,
         }
     }
 
@@ -64,6 +67,16 @@ impl ContactService {
     pub fn with_activity_sources(ctx: Ctx, activity_sources: &'static [&'static str]) -> Self {
         Self {
             activity_sources,
+            ..Self::new(ctx)
+        }
+    }
+
+    /// The service over other matter-archive hooks, for tests: [`MATTER_ARCHIVED_HOOKS`] is still empty.
+    #[cfg(any(test, feature = "test-util"))]
+    #[must_use]
+    pub fn with_archive_hooks(ctx: Ctx, archive_hooks: ArchiveHooks) -> Self {
+        Self {
+            archive_hooks,
             ..Self::new(ctx)
         }
     }

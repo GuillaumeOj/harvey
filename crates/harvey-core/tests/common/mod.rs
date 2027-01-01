@@ -10,7 +10,7 @@ use std::sync::Arc;
 use harvey_core::migrate::testing::migrated_to;
 use harvey_core::reference::{RefList, RefUsage, RefValue, ReferenceService};
 use harvey_core::{Actor, CoreError, Ctx, FakeClock, Id, UtcInstant};
-use harvey_db::{DataDir, MIGRATIONS, Migration};
+use harvey_db::{DataDir, Db, DbConfig, MIGRATIONS, Migration, OpenRole};
 
 pub const T0: UtcInstant = UtcInstant::from_millisecond_unchecked(1_780_000_000_000);
 
@@ -62,6 +62,18 @@ pub async fn ctx_with(
     let clock = FakeClock::new(T0);
     let ctx = Ctx::new(db, Arc::new(clock.clone()), Actor::app());
     (tmp, clock, ctx)
+}
+
+/// Another process on the database of [`migrated_with`], as `harvey-mcp` opens it.
+pub async fn second_process(ctx: &Ctx, clock: &FakeClock) -> Ctx {
+    let config = DbConfig::new(
+        ctx.db().data_dir().clone(),
+        OpenRole::Client {
+            expected_version: u32::try_from(MIGRATIONS.len()).unwrap() + 1,
+        },
+    );
+    let db = Arc::new(Db::open(config).await.unwrap());
+    Ctx::new(db, Arc::new(clock.clone()), Actor::mcp())
 }
 
 /// The value of `list` labelled `label`.

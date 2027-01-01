@@ -9,15 +9,14 @@ use std::sync::Arc;
 use NumberingReset::{Monthly, Never, Yearly};
 use NumberingScope::{Global, PracticeArea};
 use NumberingTarget::{Invoice, Matter};
-use common::{migrated_with, ref_value};
+use common::{migrated_with, ref_value, second_process};
 use harvey_core::numbering::{
     AllocateCtx, NumberingPreviewInput, NumberingReset, NumberingScope, NumberingService,
     NumberingSetNext, NumberingTarget, NumberingUpdate, PRESETS, ReferenceColumn,
     allocate_with_columns, creation_date,
 };
 use harvey_core::reference::{RefList, ReferenceService};
-use harvey_core::{Actor, Change, CoreError, Ctx, FakeClock, Id, UtcInstant};
-use harvey_db::{Db, DbConfig, MIGRATIONS, OpenRole};
+use harvey_core::{Change, CoreError, Ctx, FakeClock, Id, UtcInstant};
 use proptest::prelude::*;
 
 const TAKEN_SQL: &str = "CREATE TABLE ref_taken (reference TEXT NOT NULL) STRICT;";
@@ -533,14 +532,7 @@ async fn the_date_is_the_local_one() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_connections_allocate_without_a_duplicate_or_a_gap() {
     let env = Env::new().await;
-    let config = DbConfig::new(
-        env.ctx.db().data_dir().clone(),
-        OpenRole::Client {
-            expected_version: u32::try_from(MIGRATIONS.len()).unwrap() + 1,
-        },
-    );
-    let other = Arc::new(Db::open(config).await.unwrap());
-    let other = Ctx::new(other, Arc::new(env.clock.clone()), Actor::mcp());
+    let other = second_process(&env.ctx, &env.clock).await;
     let tasks: Vec<_> = [env.ctx.clone(), other]
         .into_iter()
         .map(|ctx| {

@@ -65,14 +65,7 @@ pub mod in_tx {
     /// `NotFound { entity: "ref_value" }` for an unknown id; a database error.
     pub async fn tag_of(conn: &mut SqliteConnection, id: Id) -> Result<RefTag, CoreError> {
         let row = repo::get(conn, id).await?.ok_or(NOT_FOUND)?;
-        RefTagRow {
-            id: row.id,
-            label: row.label,
-            color: row.color,
-            semantic: row.semantic,
-            active: row.active,
-        }
-        .try_into()
+        RefTagRow::from(row).try_into()
     }
 
     /// Checks the values a record newly refers to: each one is of its list, then each one is active. A column that

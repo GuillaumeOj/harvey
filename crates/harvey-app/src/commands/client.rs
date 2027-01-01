@@ -4,7 +4,9 @@
 //!
 //! The commands belong to the main window (`capabilities/main.json`).
 
-use harvey_core::contacts::{Client, ClientCreate, ClientListFilter, ClientPage, ClientPatch};
+use harvey_core::contacts::{
+    Client, ClientArchiveOptions, ClientCreate, ClientListFilter, ClientPage, ClientPatch,
+};
 use harvey_core::{Id, UtcInstant};
 use tauri::State;
 
@@ -58,7 +60,10 @@ pub async fn client_update(
 #[tauri::command]
 #[specta::specta]
 pub async fn client_archive(startup: State<'_, Startup>, id: Id) -> Result<Client, AppError> {
-    Ok(service(&startup).await?.client_archive(id).await?)
+    Ok(service(&startup)
+        .await?
+        .client_archive(id, ClientArchiveOptions::default())
+        .await?)
 }
 
 /// Restores the archived client or prospect `id`.

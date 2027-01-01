@@ -42,7 +42,7 @@ async fn values(c: &mut SqliteConnection) -> Values {
 fn full(v: &Values) -> MatterRow {
     MatterRow {
         title: "Secrettitle".into(),
-        search_title: "secrettitle secretref".into(),
+        search_title: "secrettitle\nsecretref".into(),
         practice_area_id: Some(v.area),
         closed_at: Some(at("2026-03-04T05:06:07.008Z")),
         summary_json: Some(r#"{"blocks":["Secretsummary"]}"#.into()),

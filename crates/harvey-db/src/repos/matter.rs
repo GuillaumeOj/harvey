@@ -12,7 +12,7 @@ pub use super::contact_point::Owner;
 pub use super::list_query::{Archived, Direction};
 use super::list_query::{SortKey, Window, fetch_page, non_empty, push_archived, push_in};
 pub use super::ref_value::RefTagRow;
-use super::ref_value::tag_columns;
+use super::ref_value::{RefValueRow, tag_columns};
 use crate::error::DbError;
 use crate::id::{Id, UserId};
 use crate::time::{LocalDate, UtcInstant};
@@ -28,7 +28,8 @@ pub struct MatterRow {
     pub reference: String,
     pub client_id: Id,
     pub title: String,
-    /// The folded `title reference`: what the search reads and the sort by title follows.
+    /// The folded title, a line feed, the folded reference: what the search reads and the sort by title follows. A line
+    /// feed sorts before any character of a title, so « Divorce » comes before « Divorce Martin ».
     pub search_title: String,
     pub practice_area_id: Option<Id>,
     pub status_id: Id,
@@ -78,6 +79,15 @@ pub struct AreaTagRow {
 }
 
 redacted_debug!(AreaTagRow { tag });
+
+impl From<RefValueRow> for AreaTagRow {
+    fn from(mut row: RefValueRow) -> Self {
+        Self {
+            code: row.code.take(),
+            tag: row.into(),
+        }
+    }
+}
 
 /// One row of a [`list`] page. `Debug` shows the id only.
 #[derive(Clone, PartialEq, Eq)]
@@ -138,7 +148,8 @@ pub enum MatterSort {
     Reference,
     Title,
     OpenedDate,
-    /// The contact's `search_name`: a person by last name then first name.
+    /// The contact's `search_name`: a person by last name then first name. The matters of two clients of one name are not
+    /// mixed.
     Client,
     /// The position of the status in its list.
     Status,
@@ -152,7 +163,7 @@ impl MatterSort {
         const BY_REFERENCE: &[SortKey] = &[SortKey::new("m.reference")];
         const BY_TITLE: &[SortKey] = &[TITLE];
         const BY_OPENED_DATE: &[SortKey] = &[SortKey::new("m.opened_date"), TITLE];
-        const BY_CLIENT: &[SortKey] = &[CLIENT_NAME, TITLE];
+        const BY_CLIENT: &[SortKey] = &[CLIENT_NAME, SortKey::new("m.client_id"), TITLE];
         // `st.id` keeps two values of one position apart, as `ref_value::list` orders them.
         const BY_STATUS: &[SortKey] = &[SortKey::new("st.position"), SortKey::new("st.id"), TITLE];
         match self {

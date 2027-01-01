@@ -53,6 +53,20 @@ pub(super) struct ActiveScheme {
     pub(super) scope: NumberingScope,
 }
 
+impl ActiveScheme {
+    /// Its pattern, parsed.
+    ///
+    /// # Errors
+    ///
+    /// `Internal` for one that does not parse: it was checked when it was stored.
+    pub(super) fn pattern(&self) -> Result<Pattern, CoreError> {
+        Pattern::parse(&self.row.pattern).map_err(|_| {
+            tracing::error!(id = %self.row.id, "stored numbering pattern refused");
+            CoreError::Internal
+        })
+    }
+}
+
 /// # Errors
 ///
 /// `NotFound { entity: "numbering_scheme" }` without one; `Internal` for a row the schema forbids.
@@ -114,10 +128,7 @@ async fn allocate_in(
     let (now, by) = (tx.now(), tx.actor().user_id);
     let conn = tx.conn();
     let scheme = active_scheme(conn, target).await?;
-    let pattern = Pattern::parse(&scheme.row.pattern).map_err(|_| {
-        tracing::error!(id = %scheme.row.id, "stored numbering pattern refused");
-        CoreError::Internal
-    })?;
+    let pattern = scheme.pattern()?;
     let code = area_code(conn, ctx.practice_area_id).await?;
     if scheme.scope == NumberingScope::PracticeArea && ctx.practice_area_id.is_none() {
         return Err(NumberingError::AreaCodeMissing.into());
