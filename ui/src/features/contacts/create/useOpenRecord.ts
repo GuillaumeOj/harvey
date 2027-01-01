@@ -1,5 +1,5 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { focusMainHeading } from "@/app/shell/focusHeading";
+import { focusMainHeading } from "@/lib/focus";
 import { ENTITY } from "../detail/entity";
 import type { RecordRef } from "../keys";
 
