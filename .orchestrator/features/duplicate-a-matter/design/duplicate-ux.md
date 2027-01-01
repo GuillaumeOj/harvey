@@ -172,18 +172,35 @@ The other-reference toast follows #73 §2.3: only when a preview was shown and t
 
 ### 7.2 Keys of #73 relied on
 
-`matters.column.title` (« Intitulé »), `matters.column.reference` (« Référence »), `matters.new.client_placeholder`,
-`matters.new.client_fixed`, `matters.new.no_client`, `matters.reference.waiting_client`, `.loading`, `.preview_hint`,
-`.preview_announce`, `.area_required`, `.open_lists`, `.open_client`, `.failed`, `matters.gone.text`,
-`validation.matter.client_archived`, `.title_required`, `.too_long`.
+Added by #73, same text. `front` takes them from the merged catalog.
+
+| Key | French |
+|-----|--------|
+| `matters.column.title` | Intitulé |
+| `matters.column.reference` | Référence |
+| `matters.new.client_placeholder` | Nom d’un client ou d’un prospect |
+| `matters.new.client_fixed` | Le client ne pourra pas être modifié ensuite. |
+| `matters.new.no_client` | Aucun client ni prospect ne correspond. |
+| `matters.reference.waiting_client` | Choisissez un client : la référence sera calculée. |
+| `matters.reference.loading` | Calcul de la référence… |
+| `matters.reference.preview_hint` | Aperçu. La référence définitive est attribuée à la création. |
+| `matters.reference.preview_announce` | Référence prévue : {reference}. |
+| `matters.reference.area_required` | Choisissez un domaine : la référence en dépend. |
+| `matters.reference.open_lists` | Ouvrir les listes de choix |
+| `matters.reference.open_client` | Ouvrir sa fiche |
+| `matters.reference.failed` | La référence n’a pas pu être calculée. |
+| `matters.gone.text` | Ce dossier a été supprimé ou n’existe pas. |
+| `validation.matter.client_archived` | La fiche de ce client est archivée. Restaurez-la pour ouvrir un dossier. |
+| `validation.matter.title_required` | Saisissez l’intitulé du dossier. |
+| `validation.matter.too_long` | Ce texte est trop long. |
 
 Not used: `matters.reference.area_without_code`, `.client_without_code`, `.enter`, `.edit_label`, `.manual_hint`, `.automatic`
 (they offer to type the reference).
 
-Already in the catalog or from #73's « Nouveau dossier » as they are: `clients.stage.client` (« Client »),
-`clients.column.area` (« Domaine »), `clients.create.change`, `nav.clients`, `nav.prospects`, the « Nouveau client » button,
-`quick_create.*`, `combobox.*`, `form.optional|required|too_long|counter`, `dashboard.card.retry` or the block's own
-« Réessayer », `error.*`, `validation.ref.*`.
+Already in the catalog: « Client » `clients.stage.client`, « Domaine » `clients.column.area`, « Changer »
+`clients.create.change`, « Réessayer » `table.error.retry` (keep the block's own key if #73 gave it one), and `nav.clients`,
+`nav.prospects`, `quick_create.*`, `combobox.*`, `form.*`, `error.*`, `validation.ref.*`. The « Nouveau client » button is the
+one of #73's client field, unchanged.
 
 ## 8. Kit and shared changes for `front`
 
