@@ -29,6 +29,11 @@ pub const REF_USAGES: &[RefUsage] = &[
     client("expected_area_id", RefList::PracticeArea),
     matter("status_id", RefList::MatterStatus),
     matter("practice_area_id", RefList::PracticeArea),
+    RefUsage {
+        table: "matter_party",
+        column: "role_id",
+        list: RefList::PartyRole,
+    },
 ];
 
 /// A column of the `client` table.

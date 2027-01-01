@@ -1,4 +1,5 @@
-//! The person or the company that owns rows: contact points, client records, and each side of an affiliation.
+//! The person or the company that owns rows: contact points, client records, each side of an affiliation, and parties
+//! of matters.
 
 use sqlx::sqlite::SqliteRow;
 use sqlx::{AssertSqlSafe, Row, SqliteConnection};
@@ -59,15 +60,34 @@ impl Owner {
 
 /// The ids of every `entity` row that `owner` has or had, removed ones included. Read from the `create` and `delete`
 /// rows of `change_log`, the ones that hold the owner id; rows already redacted by a hard delete hold nothing and are
-/// not found.
+/// not found. For entities whose owner never changes: see [`logged_ids_with_updates`] for the others.
 pub(super) async fn logged_ids(
     conn: &mut SqliteConnection,
     entity: &'static str,
     owner: Owner,
 ) -> Result<Vec<Id>, DbError> {
+    logged_ids_of(conn, entity, owner, "'create', 'delete'").await
+}
+
+/// [`logged_ids`] for an entity whose owner can change: an `update` row holds the owner it left, and the one it got.
+pub(super) async fn logged_ids_with_updates(
+    conn: &mut SqliteConnection,
+    entity: &'static str,
+    owner: Owner,
+) -> Result<Vec<Id>, DbError> {
+    logged_ids_of(conn, entity, owner, "'create', 'update', 'delete'").await
+}
+
+/// `actions` is a constant SQL list.
+async fn logged_ids_of(
+    conn: &mut SqliteConnection,
+    entity: &'static str,
+    owner: Owner,
+    actions: &'static str,
+) -> Result<Vec<Id>, DbError> {
     let (column, owner_id) = owner.column();
     let sql = format!(
-        "SELECT DISTINCT entity_id FROM change_log WHERE entity = ?1 AND action IN ('create', 'delete') \
+        "SELECT DISTINCT entity_id FROM change_log WHERE entity = ?1 AND action IN ({actions}) \
          AND (json_extract(before_json, '$.{column}') = ?2 OR json_extract(after_json, '$.{column}') = ?2) \
          ORDER BY entity_id"
     );
