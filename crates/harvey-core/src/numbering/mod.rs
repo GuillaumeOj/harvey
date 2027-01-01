@@ -6,7 +6,8 @@
 //! - [`render`]: the reference of one sequence value; [`period_key`] and [`scope_key`] name its counter.
 //! - [`PRESETS`]: the schemes offered to the user.
 //!
-//! Errors, logs and `Debug` output never carry a pattern, a reference or a code.
+//! Errors and logs never carry a pattern, a reference or a code, and `Debug` output never carries the user's (that of
+//! a [`NumberingPreset`] shows its built-in pattern).
 
 mod error;
 mod pattern;
