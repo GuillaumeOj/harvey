@@ -151,6 +151,19 @@ impl Fixture {
             .collect()
     }
 
+    /// The `action source` of the rows of `entity`.
+    pub async fn sources(&self, entity: &'static str) -> Vec<String> {
+        self.ctx
+            .read(|c| {
+                Box::pin(async move {
+                    let sql = "SELECT action || ' ' || source FROM change_log WHERE entity = ? ORDER BY id";
+                    Ok(sqlx::query_scalar(sql).bind(entity).fetch_all(c).await?)
+                })
+            })
+            .await
+            .unwrap()
+    }
+
     /// Every text of every table, one string.
     pub async fn dump(&self) -> String {
         let mut out = String::new();
@@ -173,6 +186,11 @@ impl Fixture {
                 "client",
                 "concat_ws('|', id, stage, lost_reason, short_code, billing_name, billing_address_line1, \
                  billing_address_line2, billing_postal_code, billing_city, billing_siren, billing_vat_number)",
+            ),
+            (
+                "matter_party",
+                "concat_ws('|', id, matter_id, person_id, company_id, free_name, role_id, court, chamber, case_number, \
+                 other_references, notes_json, notes_text, position, updated_at)",
             ),
             (
                 "change_log",
@@ -282,7 +300,7 @@ pub fn mention_doc(entity: &str, id: Id, label: &str) -> RichTextDocument {
     ] }]))
 }
 
-pub fn invalid(field: &'static str, key: &'static str) -> CoreError {
+pub const fn invalid(field: &'static str, key: &'static str) -> CoreError {
     CoreError::Validation { field, key }
 }
 
@@ -296,6 +314,10 @@ pub const NO_VALUE: CoreError = CoreError::NotFound {
 pub const NO_POINT: CoreError = CoreError::NotFound {
     entity: "contact_point",
 };
+
+pub const fn not_found(entity: &'static str) -> CoreError {
+    CoreError::NotFound { entity }
+}
 
 pub const fn conflict(key: &'static str) -> CoreError {
     CoreError::Conflict { key }

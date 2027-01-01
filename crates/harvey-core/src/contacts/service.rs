@@ -19,7 +19,7 @@ use crate::fold::phone_query;
 use crate::linked_data::{
     LINKED_DATA, LinkedData, delete_refused, finish_hard_delete, prepare_hard_delete,
 };
-use crate::matters::{ArchiveHooks, MATTER_ARCHIVED_HOOKS};
+use crate::matters::{ArchiveHooks, MATTER_ARCHIVED_HOOKS, party_roles_for, redact_matter_parties};
 use crate::richtext::{MentionEntity, MentionTarget};
 use crate::{Action, Change, CoreError, Ctx, Id, LocalDate, UtcInstant, WriteTx, ensure_version};
 
@@ -207,7 +207,7 @@ impl ContactService {
     }
 
     /// Hard-deletes the person `id` (FR-08): the person and their points go, mentions of them read « élément
-    /// supprimé », and no `change_log` diff of the person or of any point or affiliation they ever had keeps a value.
+    /// supprimé », and no `change_log` diff of the person or of any point, affiliation or party they ever had keeps a value.
     ///
     /// # Errors
     ///
@@ -228,6 +228,7 @@ impl ContactService {
                     prepare_hard_delete(tx, target, links, HAS_LINKED_DATA).await?;
                     points::hard_delete(tx, Owner::Person(id), HAS_LINKED_DATA).await?;
                     redact_affiliations(tx, Owner::Person(id)).await?;
+                    redact_matter_parties(tx, Owner::Person(id)).await?;
                     repo::delete(tx.conn(), id)
                         .await
                         .map_err(|e| delete_refused(e, HAS_LINKED_DATA))?;
@@ -291,7 +292,8 @@ async fn load(conn: &mut SqliteConnection, id: Id, today: LocalDate) -> Result<P
     complete(conn, row, today).await
 }
 
-/// The person of `row` with their points, their affiliations, active or not on `today`, and their client record.
+/// The person of `row` with their points, their affiliations, active or not on `today`, their client record and
+/// their roles in matters.
 async fn complete(
     conn: &mut SqliteConnection,
     row: repo::PersonRow,
@@ -301,7 +303,8 @@ async fn complete(
     let points = point_repo::list(conn, owner).await?;
     let affiliations = affiliations_of(conn, owner, today).await?;
     let client = link_of(conn, owner).await?;
-    Person::from_rows(row, points, affiliations, client)
+    let matter_roles = party_roles_for(conn, owner).await?;
+    Person::from_rows(row, points, affiliations, client, matter_roles)
 }
 
 /// Writes `after` over `before` (stamping `updated_at` / `updated_by`) and records the change as `action`. Returns the

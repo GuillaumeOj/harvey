@@ -13,7 +13,7 @@ use tauri::State;
 use crate::error::AppError;
 use crate::startup::Startup;
 
-async fn service(startup: &Startup) -> Result<MatterService, AppError> {
+pub(super) async fn service(startup: &Startup) -> Result<MatterService, AppError> {
     Ok(MatterService::new(startup.services().await?.ctx().await?))
 }
 

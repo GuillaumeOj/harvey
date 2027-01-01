@@ -1,7 +1,10 @@
-//! Owned by SPEC §3.3 Matters (#70): the matters (dossiers) of a client, their reference, their status and their archive.
+//! Owned by SPEC §3.3 Matters (#70): the matters (dossiers) of a client, their reference, their status, their archive and
+//! their parties (#71).
 //!
 //! - [`MatterService`]: list, create, update, archive, restore, and the preview of the next reference.
 //! - `service::create_matter`: a creation on an open transaction, which [`MatterService::create`] calls.
+//! - `party_service`: the party part of the service, and `add_party`, an addition on an open transaction; `party`: its
+//!   rules, and the roles that a person or a company shows.
 //! - [`MATTER_ARCHIVED_HOOKS`]: what runs in the transaction that archives a matter, whoever archives it.
 //! - [`MatterMentionSource`]: the current label of a mentioned matter.
 //!
@@ -11,12 +14,18 @@
 mod archive;
 mod matter;
 mod mentions;
+mod party;
+mod party_service;
+mod party_types;
 mod service;
 mod types;
 
 pub(crate) use archive::archive_open_matters;
 pub use archive::{ArchiveHooks, HookFuture, MATTER_ARCHIVED_HOOKS, MatterArchivedHook};
 pub use mentions::MatterMentionSource;
+pub(crate) use party::party_roles_for;
+pub(crate) use party_service::redact_matter_parties;
+pub use party_types::{MatterParty, MatterPartyCreate, MatterPartyPatch, MatterRole, PartyKind};
 pub use service::MatterService;
 pub use types::{
     AreaTag, Matter, MatterClient, MatterCreate, MatterListClient, MatterListFilter, MatterPage,
@@ -25,3 +34,5 @@ pub use types::{
 
 /// The `change_log.entity` of a matter.
 pub const MATTER: &str = "matter";
+/// The `change_log.entity` of a party of a matter.
+pub const MATTER_PARTY: &str = "matter_party";

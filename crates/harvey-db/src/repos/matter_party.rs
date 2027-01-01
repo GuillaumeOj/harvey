@@ -35,7 +35,8 @@ impl PartyOwner {
     }
 
     /// The three column values: `(person_id, company_id, free_name)`.
-    fn columns(&self) -> (Option<Id>, Option<Id>, Option<&str>) {
+    #[must_use]
+    pub fn columns(&self) -> (Option<Id>, Option<Id>, Option<&str>) {
         match self {
             Self::Contact(owner) => {
                 let (person_id, company_id) = owner.ids();

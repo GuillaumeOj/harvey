@@ -971,16 +971,7 @@ async fn changes_carry_the_source_of_their_actor() {
     let matter = matter.unwrap();
     f.matters().archive(matter.id).await.unwrap();
     mcp.restore(matter.id).await.unwrap();
-    let sources: Vec<String> = f
-        .ctx
-        .read(|c| {
-            Box::pin(async move {
-                let sql = "SELECT action || ' ' || source FROM change_log WHERE entity = 'matter' ORDER BY id";
-                Ok(sqlx::query_scalar(sql).fetch_all(c).await?)
-            })
-        })
-        .await
-        .unwrap();
+    let sources = f.sources("matter").await;
     assert_eq!(sources, ["create mcp", "archive app", "restore mcp"]);
     // An undo of a change made by Claude needs the whole text.
     let log = f.log().await;
