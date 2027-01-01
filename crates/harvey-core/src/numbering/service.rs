@@ -400,8 +400,8 @@ async fn plan_set_next(
     }))
 }
 
-/// `value` as the next value of a counter that stands at `current` (`None`: unknown, only the bounds count), else the message key of why not. What `set_next`
-/// accepts, and `preview` says of `start_at`.
+/// `value` as the next value of a counter that stands at `current` (`None`: unknown, only the bounds count), else the
+/// message key of why not. What `set_next` accepts, and `preview` says of `start_at`.
 fn checked_next(value: i64, current: Option<u32>) -> Result<u32, &'static str> {
     if value < 1 {
         return Err("numbering.next_below_one");

@@ -39,9 +39,6 @@ pub const ALLOWED_CORE_PERMISSIONS: &[&str] = &[
     "core:window:allow-start-dragging",
     // Double-click on a drag region zooms the window, as a macOS title bar does (Tauri's drag script calls it).
     "core:window:allow-internal-toggle-maximize",
-    // The settings window's close guard (#72): a page that listens to the close event holds the close, and closes the
-    // window itself. Granted to `settings` only, but not tied to it: the command takes a window label.
-    "core:window:allow-destroy",
 ];
 
 /// A permission entry: a plain identifier, or the object form `{ "identifier": …, "allow": … }`.
@@ -308,10 +305,7 @@ mod tests {
 
     /// The windows whose file grants `command`.
     fn windows_granting(files: &[Capability], command: &str) -> Vec<String> {
-        windows_with(files, &format!("allow-{}", command.replace('_', "-")))
-    }
-
-    fn windows_with(files: &[Capability], permission: &str) -> Vec<String> {
+        let permission = format!("allow-{}", command.replace('_', "-"));
         files
             .iter()
             .filter(|file| {
@@ -344,10 +338,10 @@ mod tests {
         }
     }
 
-    /// `main` must never destroy itself: closing it hides it.
+    /// `main` must never be closed this way: closing it hides it.
     #[test]
-    fn only_the_settings_window_may_destroy_itself() {
-        let windows = windows_with(&real_files(), "core:window:allow-destroy");
+    fn only_the_settings_window_may_close_itself() {
+        let windows = windows_granting(&real_files(), "settings_window_close");
         assert_eq!(windows, ["settings"]);
     }
 

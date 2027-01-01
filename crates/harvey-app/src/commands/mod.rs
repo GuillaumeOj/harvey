@@ -64,6 +64,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
                 settings::main__settings_get,
                 settings::main__settings_update,
                 settings_window::settings_window_open,
+                settings_window::settings_window_close,
                 settings_window::settings_about,
                 settings_window::maintenance_status,
                 settings_window::main__maintenance_status,

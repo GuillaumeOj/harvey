@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "main__settings_get",
     "main__settings_update",
     "settings_window_open",
+    "settings_window_close",
     "settings_about",
     "maintenance_status",
     "main__maintenance_status",

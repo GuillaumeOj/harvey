@@ -94,6 +94,23 @@ refreshes.
 ## Capabilities
 
 - `capabilities/main.json`: no change.
-- `capabilities/settings.json`: `core:window:allow-destroy` is added, for the close guard. Tauri holds the close while
-  the page listens to the close event, and the page then closes the window itself. The page listens only while it has
-  unsaved changes.
+- `capabilities/settings.json`: `allow-settings-window-close` is added, for the close guard. No core permission:
+  `core:window:allow-destroy` takes any window label, so it is **not** granted.
+
+## New command: `settings_window_close`
+
+No argument, no result (`commands.settingsWindowClose()`). It destroys the window `settings` and no other; a window that
+is gone already is a success. Granted to the settings window only.
+
+Tauri holds the close while the page listens to the close event. The page listens only while it has unsaved changes,
+with this call, and **`preventDefault()` on every request**, first and before any `await`: without it,
+`onCloseRequested` calls `destroy()` itself, which is refused.
+
+```ts
+const unlisten = await getCurrentWindow().onCloseRequested((event) => {
+  event.preventDefault();
+  // Ask; once the user saved or discards: commands.settingsWindowClose().
+});
+```
+
+Without a listener (nothing unsaved), the window closes as before. Do not call `destroy()` or `close()` from the page.

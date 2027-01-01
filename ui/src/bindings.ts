@@ -47,6 +47,12 @@ export const commands = {
 	 *  done step and reminder). The menu item calls the same function with none.
 	 */
 	settingsWindowOpen: (section: SettingsSection | null, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings_window_open", { section }, options)),
+	/**
+	 *  Destroys the settings window, for the page that holds its close while it has unsaved changes (#72): no close
+	 *  request is made again. No other window can be named, and one that is gone already is a success. Granted to the
+	 *  settings window only.
+	 */
+	settingsWindowClose: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings_window_close", undefined, options)),
 	/**  Version, build channel, schema version and FileVault status. Waits for startup like the other service commands. */
 	settingsAbout: (options?: InvokeOptions) => typedError<AboutInfo, AppError>(__TAURI_INVOKE("settings_about", undefined, options)),
 	/**  Whether a migration or a restore holds the database, and whether only a restart of Harvey can end it. */

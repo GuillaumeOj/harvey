@@ -714,18 +714,19 @@ The `numbering` step (#72) offers the three presets. The main window has no `num
 `onboarding_complete_step`, whose transaction holds the new scheme and the step's state.
 
 - The preset in force, and `preset: null` (a custom scheme), write no scheme and still record the step **completed**:
-  `StepDef::completes_unsatisfied` turns off the rule that records a step skipped when its `satisfied` check fails.
+  the step has no `StepDef::completes_when`, the check that records a completion as a skip when it fails.
 - A skipped step stops needing attention once the active matter scheme is not the seeded one, or a matter counter
   exists.
 - The new scheme reaches an open settings window through `entity_changed` (`numbering_scheme`), like any other change.
 
 ### Closing the settings window
 
-A page that listens to the window's close event holds the close: Tauri calls `prevent_close` for it, and the page then
-calls `destroy()` itself, which `capabilities/settings.json` allows (`core:window:allow-destroy`; `main` has no such
-permission). Tauri does not tie that permission to the caller's window: the command takes a label, so the settings page
-could destroy `main` too. The Rust handlers of `settings_window.rs` still run: the frame is saved at the request, even
-one that the user then cancels, and a pending restore is cancelled only when the window is destroyed.
+A page that listens to the window's close event holds the close: Tauri calls `prevent_close` for it. The page then
+closes the window with `settings_window_close`, which destroys `settings` and no other window. No core permission is
+granted for it: `core:window:allow-destroy` takes any window label, so the settings page could destroy `main`. So the
+page's `onCloseRequested` handler always calls `preventDefault()`: else the JS API calls `destroy()`, which is refused.
+The Rust handlers of `settings_window.rs` still run: the frame is saved at the request, even one that the user then
+cancels, and a pending restore is cancelled when the window is destroyed.
 
 ### Onboarding and dashboard backup facts
 
@@ -795,7 +796,7 @@ One file per window in `crates/harvey-app/capabilities/` (`main.json` and `setti
 1. Each file has exactly one window label, no glob, and no `remote` or `webviews` key. No two files share a label.
    Capability files are top-level `.json` files only (Tauri also loads `toml` and subfolders; the test refuses them).
 2. Permissions are `allow-<command>` or one of `ALLOWED_CORE_PERMISSIONS` (today `core:event:allow-listen`,
-   `core:event:allow-unlisten`, `core:window:allow-start-dragging`, `core:window:allow-internal-toggle-maximize` and `core:window:allow-destroy`). Any other `core:*`, plugin permissions, `deny-*` and unknown identifiers fail.
+   `core:event:allow-unlisten`, `core:window:allow-start-dragging` and `core:window:allow-internal-toggle-maximize`). Any other `core:*`, plugin permissions, `deny-*` and unknown identifiers fail.
    Widening the list is a reviewed change. There are no `tauri-plugin-*` crates.
 3. Every command is granted in exactly one file, and every `allow-*` names a command in `COMMANDS`.
 4. A `<window>__<base>` wrapper is granted only in the file of window `<window>`, and `<base>` exists.
