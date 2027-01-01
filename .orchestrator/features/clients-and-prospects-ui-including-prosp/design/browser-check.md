@@ -299,3 +299,24 @@ In a scratchpad of this machine, which can be cleared. `<t>` is `light` or `dark
 | Checking, checking again, creating, refused, « Abandonner la saisie ? » | `/private/tmp/claude-501/s/334095719972/scratchpad/cmp/states-<t>.png` |
 | Script | `/private/tmp/claude-501/s/334095719972/scratchpad/drv/dup.mjs` |
 | Fake backend | `/private/tmp/claude-501/s/334095719972/scratchpad/app/ui/src/scratch/fake.ts` |
+
+### After the fixes of D1 and D3
+
+Run on integration `2a455312`, same method, light and dark. No product code was changed. **D3 is right. D1 is right in the 12 tries, and still wrong with an open list.**
+
+| Check | Result |
+| --- | --- |
+| D1, the 12 tries (client with a person or a company, prospect with a person; one or two `Tab`; both sizes), scroll anchoring on and off | **right**: 0 px of movement at every frame, field always fully visible, focus kept, panel and its first row in view |
+| D1, the 6 tries with an open list (« Domaine envisagé », « Source »), anchoring on and off | **wrong**, see below |
+| Panel that comes, then goes, with the focus in a field under it, one and three candidates (light only) | right, 0 px. With three at 960 x 640, the first row can be out of view: the field wins, as intended |
+| Focus in the field above that completes the match, client, prospect and the two contact windows, anchoring on and off | right: field and first row in view |
+| Refused creation, the same four windows | right: banner in view, focus on « Créer quand même », a second `↩` creates |
+| D3, client and prospect: after « Utiliser ce contact » (person), and from the page of an archived person or company | right: « Archivée » after the name; nothing on a live contact |
+
+**D1 with an open list.** `Tab` to the list, `↩` at once, then the panel comes. The list and its field move by 69 to 184 px. In 5 of the 6 tries the field ends below the visible part (client with a company at 960 x 640 is the exception). After a choice or `Échap`, the focus goes back to that hidden field, and nothing scrolls it into view: the chosen value is not seen. The list moves under a still pointer, so a click can land on another line; seen in some tries, not in all. The movement is the same as before the fix: the first check called this case usable, without closing the list. Cause, read in the code: the focus is then in the list, outside the scrolled body, so `focusedFieldAfter` finds no field, and `scrollPanelIntoView` scrolls for the panel. Proposal, not tried: when the focus is in an open list, hold the field that opened it.
+
+Negligible: a field that `Tab` brings to the very bottom has the lower edge of its focus ring cut by the footer, before the panel comes as after.
+
+Not run: WKWebView, trackpad, VoiceOver, text at 150 %, the real backend, and everything else of this section.
+
+Pictures in `/private/tmp/claude-501/s/391925912631/scratchpad/shots/`: `d1-*`, `list-*` (open list), `above-*`, `refused2-*`, `d3-*`, each in `-light` and `-dark`. Script: `/private/tmp/claude-501/s/391925912631/scratchpad/drv/run.mjs` (`dup.mjs` plus the cases `d1`, `list`, `above`, `refused`, `d3`). This folder can be cleared.
