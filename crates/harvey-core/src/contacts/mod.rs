@@ -2,6 +2,7 @@
 //!
 //! - [`ContactService`]: `service` has its person part, `company_service` its company part, `affiliation_service` the
 //!   links between the two (#56), `client_service` its client part (#57).
+//! - `duplicate_service`: the records that may be the one being created (#60); its rules are in `duplicate`.
 //! - [`billing_profile`]: what an invoice of a client uses.
 //! - [`LAST_ACTIVITY_SOURCES`]: what the last activity of a client or prospect is read from.
 //! - [`PersonMentionSource`], [`CompanyMentionSource`]: the current label of a mentioned person or company.
@@ -20,6 +21,9 @@ mod client_types;
 mod company;
 mod company_service;
 mod company_types;
+mod duplicate;
+mod duplicate_service;
+mod duplicate_types;
 mod last_activity;
 mod mentions;
 mod person;
@@ -39,6 +43,7 @@ pub use client_types::{
 pub use company_types::{
     Company, CompanyCreate, CompanyListFilter, CompanyPage, CompanyPatch, CompanyRow, CompanySort,
 };
+pub use duplicate_types::{DuplicateCandidate, DuplicateCriterion, DuplicateDraft};
 pub use last_activity::LAST_ACTIVITY_SOURCES;
 pub use mentions::{CompanyMentionSource, PersonMentionSource};
 pub use service::ContactService;

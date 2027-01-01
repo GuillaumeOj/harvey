@@ -6,6 +6,23 @@ use sqlx::{AssertSqlSafe, Row, SqliteConnection};
 use crate::error::DbError;
 use crate::id::Id;
 
+/// Which of the two an owner is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnerKind {
+    Person,
+    Company,
+}
+
+impl OwnerKind {
+    /// The foreign-key column.
+    pub(super) const fn column(self) -> &'static str {
+        match self {
+            Self::Person => "person_id",
+            Self::Company => "company_id",
+        }
+    }
+}
+
 /// Who a row belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owner {
@@ -34,8 +51,8 @@ impl Owner {
     /// The foreign-key column and the owner's id.
     pub(super) const fn column(self) -> (&'static str, Id) {
         match self {
-            Self::Person(id) => ("person_id", id),
-            Self::Company(id) => ("company_id", id),
+            Self::Person(id) => (OwnerKind::Person.column(), id),
+            Self::Company(id) => (OwnerKind::Company.column(), id),
         }
     }
 }
