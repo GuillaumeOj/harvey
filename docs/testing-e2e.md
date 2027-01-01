@@ -116,7 +116,7 @@ Key.ArrowDown)`, and its items take a click. For a list (Radix `Select`), use `c
 (`Combobox`), `searchAndChoose`.
 
 A modal can have a field or a button of the same name as the page behind it (« Nom », « N° de TVA »): `fill`,
-`chooseOption`, `searchAndChoose` and `fieldError` find the modal's field. For its buttons use `submitModal`: `press` takes
+`fieldValue`, `chooseOption`, `searchAndChoose` and `fieldError` find the modal's field. For its buttons use `submitModal`: `press` takes
 the first of the page.
 
 To drag a kanban card, use `dragCard(name, status)`. For another drag, do as it does:

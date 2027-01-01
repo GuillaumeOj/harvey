@@ -56,8 +56,9 @@ export async function fill(field: string, value: string): Promise<void> {
 }
 
 export async function fieldValue(field: string): Promise<string> {
-  await shown(byField(field));
-  return $(byField(field)).getValue();
+  const control = currentField(field);
+  await shown(control);
+  return $(control).getValue();
 }
 
 /** What every recovery key starts with. */

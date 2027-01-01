@@ -23,5 +23,5 @@ test("a name is found inside a line, whatever its case and accents", async () =>
 });
 
 test("a missing log is a failure, not a clean log", async () => {
-  expect(namesInLog(["Dupré"], await emptyFolder())).rejects.toThrow("app.log");
+  await expect(namesInLog(["Dupré"], await emptyFolder())).rejects.toThrow("app.log");
 });
