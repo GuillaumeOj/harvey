@@ -1,12 +1,21 @@
 // Réglages › Sauvegarde. The settings window is the current one (`settings-window.ts`).
 
 import { $, $$, browser } from "@wdio/globals";
-import { byRole, byRoleStartingWith, byText, byTextStartingWith } from "../../support/selectors.ts";
+import {
+  byRole,
+  byRoleLabelledBy,
+  byRoleStartingWith,
+  byText,
+  byTextStartingWith,
+  within,
+} from "../../support/selectors.ts";
 import { label, labelPrefix } from "./labels.ts";
 import { keepRecoveryKey, pickOtherFolder, press, SLOW_MS, shown } from "./ui.ts";
 
 /** One « Restaurer… » per backup of the list, which shows the 5 newest. */
 const ROW_BUTTONS = byRoleStartingWith("button", labelPrefix("settings.backup.restore.open_label"));
+/** « Clé de secours ». « État » has an « Afficher la clé… » too, while the key is not confirmed. */
+const KEY_GROUP = byRoleLabelledBy("group", label("settings.backup.key.title"));
 const NOW_BUTTON = byRole("button", label("backup.now"));
 /** « Clé conservée le … ». */
 const KEY_CONFIRMED = byTextStartingWith(labelPrefix("settings.backup.key.confirmed.title"));
@@ -14,7 +23,7 @@ const KEY_CONFIRMED = byTextStartingWith(labelPrefix("settings.backup.key.confir
 export { pickOtherFolder as chooseBackupFolder };
 
 export async function confirmRecoveryKey(): Promise<void> {
-  await press(byRole("button", label("backup.key.show")));
+  await press(within(KEY_GROUP, byRole("button", label("backup.key.show"))));
   await shown(byRole("heading", label("backup.key.title")));
   await keepRecoveryKey();
   await press(byRole("button", label("backup.key.confirm")));
