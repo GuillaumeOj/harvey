@@ -1,6 +1,8 @@
 // The settings window: a second webview, whose handle is its Tauri label.
 
 import { browser } from "@wdio/globals";
+import { waitAcrossPageLoad } from "../../support/document.ts";
+import { appMounted } from "../../support/mounted.ts";
 import { byRole, byRoleStartingWith } from "../../support/selectors.ts";
 import { type LabelKey, label } from "./labels.ts";
 import { press, SLOW_MS, shown } from "./ui.ts";
@@ -16,6 +18,8 @@ export async function openSettingsWindow(): Promise<void> {
     timeoutMsg: "the settings window did not open",
   });
   await browser.switchToWindow("settings");
+  // A window opened just now is still loading its first document, where `#root` is not there yet.
+  await waitAcrossPageLoad(() => browser.execute(appMounted), "the settings window did not load");
   await shown(byRole("tab", label("settings.section.general")), SLOW_MS);
 }
 

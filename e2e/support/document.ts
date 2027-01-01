@@ -48,26 +48,40 @@ export async function waitAcrossPageLoad(condition: () => Promise<boolean>, time
   await withShortScriptTimeout(() => poll(condition, timeoutMsg));
 }
 
-/** Goes to `url` by script, then waits for `condition` on the new page, as `waitAcrossPageLoad` does. */
-export async function navigateAndWait(
-  url: string,
-  condition: () => Promise<boolean>,
-  timeoutMsg: string,
-): Promise<void> {
+/**
+ * Loads `url`, or reloads the page when it is `null`, then waits for `condition` on the new page, as
+ * `waitAcrossPageLoad` does. The load is started by a delayed script: the WebDriver « refresh » is a script that
+ * reloads at once, which can take its own result.
+ */
+async function loadAndWait(url: string | null, condition: () => Promise<boolean>, timeoutMsg: string): Promise<void> {
   await withShortScriptTimeout(async () => {
     try {
       await browser.execute(
         (target, delay) => {
-          setTimeout(() => window.location.assign(target), delay);
+          setTimeout(() => (target === null ? window.location.reload() : window.location.assign(target)), delay);
         },
         url,
         NAVIGATION_DELAY_MS,
       );
     } catch (error) {
       // The load can still take this script's result (or a busy page runs it late): the wait tells whether the
-      // navigation happened.
+      // load happened.
       if (!(error instanceof Error && error.name === "script timeout")) throw error;
     }
     await poll(condition, timeoutMsg);
   });
+}
+
+/** Goes to `url`, then waits for `condition`, which must be false on the old page. */
+export async function navigateAndWait(
+  url: string,
+  condition: () => Promise<boolean>,
+  timeoutMsg: string,
+): Promise<void> {
+  await loadAndWait(url, condition, timeoutMsg);
+}
+
+/** Reloads the page, then waits for `condition`, which must be false on the old page. */
+export async function reloadAndWait(condition: () => Promise<boolean>, timeoutMsg: string): Promise<void> {
+  await loadAndWait(null, condition, timeoutMsg);
 }

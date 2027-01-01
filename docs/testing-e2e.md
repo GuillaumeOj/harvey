@@ -121,8 +121,8 @@ Key.ArrowDown)`.
   (`byLabel`), by the field's label (`byField`), by shown text (`byText`), or by `data-testid`
   (`byTestId("app-info")`). Never by CSS class or DOM structure. Add a `data-testid`
   to the UI only when role and name are not enough: kebab-case, `<area>-<thing>`.
-- A wait that crosses a page load (a navigation, a reload, the first load) goes through `waitAcrossPageLoad` or
-  `navigateAndWait` (`e2e/support/document.ts`), never a bare `browser.waitUntil`: a script running during the load
+- A wait that crosses a page load (a navigation, a reload, the first load) goes through `waitAcrossPageLoad`,
+  `navigateAndWait` or `reloadAndWait` (`e2e/support/document.ts`; not `browser.refresh()`), never a bare `browser.waitUntil`: a script running during the load
   loses its result, and the driver then waits for it until the script timeout, which the helper shortens.
 - Keep the driver-capability spec (`driver.e2e.ts`) green: it is the regression check on the WebDriver plugin.
 
