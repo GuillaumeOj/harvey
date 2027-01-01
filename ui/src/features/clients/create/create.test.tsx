@@ -638,6 +638,15 @@ describe.each([
       expect(sent()[0]).not.toHaveProperty(`new_${c.kind}`);
     });
 
+    it("« Utiliser ce contact » says that the contact is archived, and it can be used", async () => {
+      app.contacts.change(c.id, { archived_at: "2026-01-01T00:00:00Z" });
+      const { user } = await openWithMatch({ archived: true });
+      await user.click(await findUse());
+      const chosen = within(dialog()).getByRole("group", { name: "Contact" });
+      expect(await within(chosen).findByText("Archivée")).toBeInTheDocument();
+      expect(button("Créer")).not.toHaveAttribute("aria-disabled");
+    });
+
     it("« Utiliser ce contact » shows the notice of a contact that has a record, archived too", async () => {
       app.contacts.change(c.id, {
         archived_at: "2026-01-01T00:00:00Z",
@@ -753,6 +762,20 @@ it("opens with a contact already chosen, on the first field of the record", asyn
   await waitFor(() => expect(list(/^Source/)).toHaveFocus());
   await user.click(button("Créer"));
   await waitFor(() => expect(sent()).toEqual([expect.objectContaining({ company_id: "c1" })]));
+});
+
+it.each([
+  ["an archived contact", "2026-01-01T00:00:00Z", 1],
+  ["a live contact", null, 0],
+])("opens for %s, and marks it only when it is archived", async (_label, archived_at, pills) => {
+  app.contacts.change("c1", { archived_at });
+  await renderContactsApp("/");
+  act(() => openNewClient("client", { kind: "company", id: "c1", name: "Aubry Conseil" }));
+  await screen.findByRole("dialog", { name: "Nouveau client" });
+  await waitFor(() => expect(app.contacts.of("company_get")).not.toEqual([]));
+  await pause(50);
+  const chosen = within(dialog()).getByRole("group", { name: "Contact" });
+  expect(within(chosen).queryAllByText("Archivée")).toHaveLength(pills);
 });
 
 it("is in the « + » menu, for clients and prospects", async () => {
