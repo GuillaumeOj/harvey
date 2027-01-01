@@ -9,9 +9,21 @@ use crate::settings::{FirmProfile, SettingsSection};
 pub struct Snapshot {
     /// The firm profile, when the `firm_profile` step is available.
     pub firm_profile: Option<FirmProfile>,
+    /// What the `backup` step has to set up.
+    pub backup: BackupSetup,
 }
 
-/// Whether a skipped step was done meanwhile, elsewhere (in Settings).
+/// Where the backup is set up (#66). Kept on the device, not in the database: the app reads it, without looking at the
+/// folder, and passes it in [`DeviceFacts`](super::DeviceFacts).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BackupSetup {
+    /// The user chose a folder.
+    pub folder_set: bool,
+    /// The user confirmed that the recovery key is saved.
+    pub key_saved: bool,
+}
+
+/// A check of a [`StepDef`] on the [`Snapshot`].
 pub type Satisfied = fn(&Snapshot) -> bool;
 
 /// One step of the registry.
@@ -27,6 +39,8 @@ pub struct StepDef {
     /// Whether a skipped step was done meanwhile; `None`: never. Only a step with a `settings_section` can need
     /// attention (welcome and done have nothing to catch up on).
     pub satisfied: Option<Satisfied>,
+    /// When the reminder lists the step while it needs attention; `None`: always.
+    pub remind_when: Option<Satisfied>,
 }
 
 /// The production registry. A later step flips `available` (and sets `satisfied`), adds its payload variant and its
@@ -37,36 +51,42 @@ pub static STEPS: &[StepDef] = &[
         available: true,
         settings_section: None,
         satisfied: None,
+        remind_when: None,
     },
     StepDef {
         step: OnboardingStep::FirmProfile,
         available: true,
         settings_section: Some(SettingsSection::General),
         satisfied: Some(firm_has_name),
+        remind_when: None,
     },
     StepDef {
         step: OnboardingStep::Backup,
-        available: false,
+        available: true,
         settings_section: Some(SettingsSection::Backup),
-        satisfied: None,
+        satisfied: Some(backup_set_up),
+        remind_when: Some(backup_folder_set),
     },
     StepDef {
         step: OnboardingStep::Calendar,
         available: false,
         settings_section: Some(SettingsSection::Calendar),
         satisfied: None,
+        remind_when: None,
     },
     StepDef {
         step: OnboardingStep::Numbering,
         available: false,
         settings_section: Some(SettingsSection::Numbering),
         satisfied: None,
+        remind_when: None,
     },
     StepDef {
         step: OnboardingStep::Done,
         available: true,
         settings_section: None,
         satisfied: None,
+        remind_when: None,
     },
 ];
 
@@ -77,4 +97,13 @@ fn firm_has_name(snapshot: &Snapshot) -> bool {
         .as_ref()
         .and_then(|p| p.name.as_deref())
         .is_some_and(|name| !name.trim().is_empty())
+}
+
+fn backup_set_up(snapshot: &Snapshot) -> bool {
+    snapshot.backup.folder_set && snapshot.backup.key_saved
+}
+
+/// Without a folder, the banner of the main window already says so.
+fn backup_folder_set(snapshot: &Snapshot) -> bool {
+    snapshot.backup.folder_set
 }

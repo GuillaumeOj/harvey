@@ -14,7 +14,8 @@
 //! # Adding a step
 //!
 //! 1. In [`STEPS`], set `available: true` on its entry (and its `satisfied` check, reading a field you add to
-//!    [`Snapshot`] and load in the service's `load_snapshot`).
+//!    [`Snapshot`] and load in the service's `load_snapshot`, or take from [`DeviceFacts`] when it is not in the database;
+//!    `remind_when` if the reminder should not always list it).
 //! 2. Add its payload variant to [`OnboardingPayload`], its arm in the service's `outcome_of`, and its handler arm
 //!    in [`OnboardingService::complete_step`] (a call into the feature's transaction-level service function).
 //! 3. If the UI needs data, add one `Option<…>` field to [`OnboardingState`], filled when the step is available.
@@ -25,11 +26,11 @@ mod registry;
 mod service;
 mod types;
 
-pub use registry::{STEPS, Satisfied, Snapshot, StepDef};
+pub use registry::{BackupSetup, STEPS, Satisfied, Snapshot, StepDef};
 pub use service::OnboardingService;
 pub use types::{
-    FileVaultStatus, OnboardingMode, OnboardingPayload, OnboardingState, OnboardingStep,
-    OnboardingStepInfo, RecordedState, StepRecord, StepRecords, StepState,
+    DeviceFacts, FileVaultStatus, OnboardingMode, OnboardingPayload, OnboardingState,
+    OnboardingStep, OnboardingStepInfo, RecordedState, StepRecord, StepRecords, StepState,
 };
 
 #[cfg(test)]

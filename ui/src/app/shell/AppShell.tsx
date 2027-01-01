@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QuickCreateHost, Toaster } from "@/components/ui-kit";
 import { AnnounceProvider } from "@/components/ui-kit/announce";
+import { BackupBanner } from "@/features/backup/BackupBanner";
+import { useBackupFailureToast } from "@/features/backup/failureToast";
 import { t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
 import { useSetting, useUpdateSetting } from "@/lib/settings";
@@ -97,6 +99,7 @@ export function AppShell() {
   useShortcutHandler("toggle_sidebar", sidebar.toggle);
 
   useHarveyNavigation();
+  useBackupFailureToast();
 
   const focusHeading = useCallback(() => mainRef.current?.querySelector<HTMLElement>("h1")?.focus(), []);
 
@@ -169,13 +172,13 @@ export function AppShell() {
             />
           )}
           <Toolbar sidebar={sidebar} search={search} />
-          <main
-            ref={mainRef}
-            aria-label={t("a11y.main")}
-            className="col-start-2 row-start-2 min-h-0 overflow-y-auto bg-background"
-          >
-            <Outlet />
-          </main>
+          {/* The strip is outside the scroll: it stays in view, and a navigation does not rebuild it. */}
+          <div className="col-start-2 row-start-2 flex min-h-0 flex-col bg-background">
+            <BackupBanner focusHeading={focusHeading} />
+            <main ref={mainRef} aria-label={t("a11y.main")} className="min-h-0 flex-1 overflow-y-auto bg-background">
+              <Outlet />
+            </main>
+          </div>
           {NAV_ITEMS.map((item) => (
             <GoShortcut key={item.id} item={item} go={go} />
           ))}

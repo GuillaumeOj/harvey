@@ -49,8 +49,9 @@ export const commands = {
 	settingsWindowOpen: (section: SettingsSection | null, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("settings_window_open", { section }, options)),
 	/**  Version, build channel, schema version and FileVault status. Waits for startup like the other service commands. */
 	settingsAbout: (options?: InvokeOptions) => typedError<AboutInfo, AppError>(__TAURI_INVOKE("settings_about", undefined, options)),
-	/**  Whether a migration or a restore holds the database. */
+	/**  Whether a migration or a restore holds the database, and whether only a restart of Harvey can end it. */
 	maintenanceStatus: (options?: InvokeOptions) => typedError<MaintenanceState, AppError>(__TAURI_INVOKE("maintenance_status", undefined, options)),
+	mainMaintenanceStatus: (options?: InvokeOptions) => typedError<MaintenanceState, AppError>(__TAURI_INVOKE("main__maintenance_status", undefined, options)),
 	/**  The values of `list` by position, inactive ones included. */
 	refList: (list: RefList, options?: InvokeOptions) => typedError<RefValue_Serialize[], AppError>(__TAURI_INVOKE("ref_list", { list }, options)),
 	mainRefList: (list: RefList, options?: InvokeOptions) => typedError<RefValue_Serialize[], AppError>(__TAURI_INVOKE("main__ref_list", { list }, options)),
@@ -82,6 +83,12 @@ export const commands = {
 	 *  caller's job: the UI chains its calls. Granted to the main window only.
 	 */
 	windowFocusFullscreen: (enter: boolean, options?: InvokeOptions) => typedError<FocusFullscreenState, AppError>(__TAURI_INVOKE("window_focus_fullscreen", { enter }, options)),
+	/**
+	 *  Asks macOS for the print panel of the calling window, as its sheet, and returns at once: whether the user prints is not
+	 *  known. What is printed is for the print CSS of the page to say.
+	 */
+	windowPrint: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("window_print", undefined, options)),
+	mainWindowPrint: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("main__window_print", undefined, options)),
 	/**  The onboarding, derived: what the main window shows, the steps and the reminder. */
 	onboardingState: (options?: InvokeOptions) => typedError<OnboardingState_Serialize, AppError>(__TAURI_INVOKE("onboarding_state", undefined, options)),
 	/**  Completes or skips `step` with `payload`; returns the new state. */
@@ -125,6 +132,14 @@ export const commands = {
 	backupRecoveryKeyExport: (mode: RecoveryKeyExportMode, options?: InvokeOptions) => typedError<RecoveryKeyExport, AppError>(__TAURI_INVOKE("backup_recovery_key_export", { mode }, options)),
 	/**  Records that the user saved the recovery key of this Mac's active key. A second call keeps the first date. */
 	backupRecoveryKeyConfirmSaved: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("backup_recovery_key_confirm_saved", undefined, options)),
+	mainBackupRecoveryKeyExport: (mode: RecoveryKeyExportMode, options?: InvokeOptions) => typedError<RecoveryKeyExport, AppError>(__TAURI_INVOKE("main__backup_recovery_key_export", { mode }, options)),
+	mainBackupRecoveryKeyConfirmSaved: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("main__backup_recovery_key_confirm_saved", undefined, options)),
+	/**
+	 *  Makes a new backup key when this Mac's is gone from the Keychain: `conflict { backup.key_present }` when it can be read,
+	 *  `permission_denied { backup_key }` when the Keychain refused or is locked. No key is deleted, and the new one is not
+	 *  confirmed yet: the older backups still need the old recovery key.
+	 */
+	backupKeyReplace: (options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("backup_key_replace", undefined, options)),
 	/**  Opens the native panel to pick a backup file. `null` when the user closed it. */
 	backupRestorePickFile: (options?: InvokeOptions) => typedError<PickedBackup | null, AppError>(__TAURI_INVOKE("backup_restore_pick_file", undefined, options)),
 	/**
@@ -168,8 +183,11 @@ export const commands = {
 	backupNow: (options?: InvokeOptions) => typedError<BackupOutcome, AppError>(__TAURI_INVOKE("backup_now", undefined, options)),
 	/**  The backups in the folder, newest first. */
 	backupList: (options?: InvokeOptions) => typedError<BackupFile[], AppError>(__TAURI_INVOKE("backup_list", undefined, options)),
-	/**  Lets the user choose the backup folder in the native panel. A refused folder keeps the previous one. */
-	backupPickFolder: (options?: InvokeOptions) => typedError<BackupFolderChoice, AppError>(__TAURI_INVOKE("backup_pick_folder", undefined, options)),
+	/**  Lets the user choose the backup folder in the native panel, which opens at `location`. A refused folder keeps the previous one. */
+	backupPickFolder: (location: BackupFolderLocation, options?: InvokeOptions) => typedError<BackupFolderChoice, AppError>(__TAURI_INVOKE("backup_pick_folder", { location }, options)),
+	mainBackupStatus: (options?: InvokeOptions) => typedError<BackupStatus_Serialize, AppError>(__TAURI_INVOKE("main__backup_status", undefined, options)),
+	mainBackupNow: (options?: InvokeOptions) => typedError<BackupOutcome, AppError>(__TAURI_INVOKE("main__backup_now", undefined, options)),
+	mainBackupPickFolder: (location: BackupFolderLocation, options?: InvokeOptions) => typedError<BackupFolderChoice, AppError>(__TAURI_INVOKE("main__backup_pick_folder", { location }, options)),
 	/**  Links a person to a company. */
 	affiliationCreate: (input: AffiliationCreate_Deserialize, options?: InvokeOptions) => typedError<Affiliation_Serialize, AppError>(__TAURI_INVOKE("affiliation_create", { input }, options)),
 	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the affiliation. */
@@ -198,8 +216,10 @@ export const commands = {
 
 /** Events */
 export const events = {
+	backupChanged: makeEvent<BackupChanged, BackupChanged>("backup-changed"),
 	backupFinished: makeEvent<BackupFinished, BackupFinished>("backup-finished"),
 	backupRestoreProgress: makeEvent<BackupRestoreProgress_Serialize, BackupRestoreProgress_Deserialize>("backup-restore-progress"),
+	backupRestored: makeEvent<BackupRestored, BackupRestored>("backup-restored"),
 	entityChanged: makeEvent<EntityChanged, EntityChanged>("entity-changed"),
 	exportProgress: makeEvent<ExportProgress, ExportProgress>("export-progress"),
 	focusFullscreenChanged: makeEvent<FocusFullscreenChanged, FocusFullscreenChanged>("focus-fullscreen-changed"),
@@ -353,6 +373,20 @@ export type ArchivedFilter =
 /**  Archived ones only. */
 "only";
 
+/**  What is wrong with the backups, the most serious first. */
+export type BackupAlert = 
+/**  The live database is damaged. */
+"integrity_failed" | 
+/**  The user chose no folder yet. */
+"folder_not_set" | 
+/**  The folder is missing, unmounted or read-only, or it does not answer. */
+"folder_unreachable" | 
+/**
+ *  The data was last known to be in a backup over 48 h ago, or never was and the last attempt failed. Never in
+ *  the 5 minutes after a start of the app or a wake of the Mac.
+ */
+"stale";
+
 /**  One attempt that ended. */
 export type BackupAttempt = {
 	/**  When it ended, or started if it was interrupted. */
@@ -360,6 +394,12 @@ export type BackupAttempt = {
 	/**  How it ended. */
 	outcome: BackupOutcome,
 };
+
+/**
+ *  What `backup_status` answers changed, beside the end of an attempt ([`BackupFinished`]): an attempt started, a folder was
+ *  chosen, or a key was confirmed, imported or replaced. No payload. To every window.
+ */
+export type BackupChanged = null;
 
 /**  Whether the content of a backup is on this Mac. Always `Local` outside iCloud. */
 export type BackupDownload = 
@@ -419,7 +459,9 @@ export type BackupFinished = {
 /**  What `backup_pick_folder` did. */
 export type BackupFolderChoice = 
 /**  The folder is the backup folder now. Nothing is written there yet. */
-{ kind: "chosen" } | 
+{ kind: "chosen"; 
+/**  Another folder was the backup folder before, and the earlier backups stay there. */
+moved: boolean } | 
 /**  The panel was closed: the previous folder stays. */
 { kind: "cancelled" };
 
@@ -439,6 +481,13 @@ export type BackupFolderKind =
 "local" | 
 /**  On a removable disk or a network volume. */
 "external";
+
+/**  Where the folder panel opens. The user may go anywhere from there. */
+export type BackupFolderLocation = 
+/**  In iCloud Drive. */
+"icloud" | 
+/**  Anywhere else: on this Mac or on another disk. */
+"other";
 
 /**  Whether the backup folder answers. */
 export type BackupFolderState = 
@@ -478,6 +527,52 @@ export type BackupRestoreProgress_Deserialize = RestoreProgress_Deserialize;
  */
 export type BackupRestoreProgress_Serialize = RestoreProgress_Serialize;
 
+/**
+ *  The content of a backup replaced the one of the database: drop everything read or typed before. No payload. To every
+ *  window, before the [`MaintenanceChanged`] that ends the maintenance.
+ */
+export type BackupRestored = null;
+
+/**
+ *  The « Sauvegarde » chip. Built without looking at the folder, which may take seconds: a folder that does not answer is
+ *  for `backup_status` to say.
+ */
+export type BackupSection = BackupSection_Serialize | BackupSection_Deserialize;
+
+/**
+ *  The « Sauvegarde » chip. Built without looking at the folder, which may take seconds: a folder that does not answer is
+ *  for `backup_status` to say.
+ */
+export type BackupSection_Deserialize = {
+	/**  The most serious problem. */
+	alert?: DashboardBackupAlert | null,
+	/**  The end of the last attempt that wrote a file. */
+	last_success_at?: string | null,
+	/**  The last attempt that ended failed. */
+	last_attempt_failed: boolean,
+	/**  The user confirmed that the recovery key is saved. */
+	recovery_key_saved: boolean,
+	/**  Always true: there is no other kind of backup. */
+	encrypted: boolean,
+};
+
+/**
+ *  The « Sauvegarde » chip. Built without looking at the folder, which may take seconds: a folder that does not answer is
+ *  for `backup_status` to say.
+ */
+export type BackupSection_Serialize = {
+	/**  The most serious problem. */
+	alert: DashboardBackupAlert | null,
+	/**  The end of the last attempt that wrote a file. */
+	last_success_at: string | null,
+	/**  The last attempt that ended failed. */
+	last_attempt_failed: boolean,
+	/**  The user confirmed that the recovery key is saved. */
+	recovery_key_saved: boolean,
+	/**  Always true: there is no other kind of backup. */
+	encrypted: boolean,
+};
+
 /**  The state of the backups on this Mac. */
 export type BackupStatus = BackupStatus_Serialize | BackupStatus_Deserialize;
 
@@ -503,6 +598,18 @@ export type BackupStatus_Deserialize = {
 	live_db_integrity: LiveDbIntegrity,
 	/**  When the user confirmed that the recovery key is saved. */
 	recovery_key_saved_at?: string | null,
+	/**
+	 *  When the data was last known to be in a backup: the end of the last attempt that ended `ok` or `skipped_no_change`,
+	 *  whatever came after. `alert` counts from it. An end in the future (the clock was set back) does not count.
+	 */
+	covered_at?: string | null,
+	/**
+	 *  The most serious problem. A failed last attempt alone is none while `covered_at` is at most 48 h old, and a
+	 *  recovery key that is not saved is never one.
+	 */
+	alert?: BackupAlert | null,
+	/**  iCloud Drive exists on this Mac. */
+	icloud_available: boolean,
 };
 
 /**  The state of the backups on this Mac. */
@@ -527,6 +634,18 @@ export type BackupStatus_Serialize = {
 	live_db_integrity: LiveDbIntegrity,
 	/**  When the user confirmed that the recovery key is saved. */
 	recovery_key_saved_at: string | null,
+	/**
+	 *  When the data was last known to be in a backup: the end of the last attempt that ended `ok` or `skipped_no_change`,
+	 *  whatever came after. `alert` counts from it. An end in the future (the clock was set back) does not count.
+	 */
+	covered_at: string | null,
+	/**
+	 *  The most serious problem. A failed last attempt alone is none while `covered_at` is at most 48 h old, and a
+	 *  recovery key that is not saved is never one.
+	 */
+	alert: BackupAlert | null,
+	/**  iCloud Drive exists on this Mac. */
+	icloud_available: boolean,
 };
 
 /**  A postal address to bill. `Debug` shows no field. */
@@ -1272,6 +1391,18 @@ export type ContactPoint_Serialize = {
 export type Dashboard = Dashboard_Serialize | Dashboard_Deserialize;
 
 /**
+ *  The `alert` of `backup_status`, without the folder that does not answer. Declared here: this module is built without
+ *  the `backup` feature too.
+ */
+export type DashboardBackupAlert = 
+/**  The live database is damaged. */
+"integrity_failed" | 
+/**  The user chose no folder yet. */
+"folder_not_set" | 
+/**  Nothing covered the data for too long. */
+"stale";
+
+/**
  *  The sections of the dashboard, one `Option` per card, in FR-120 order.
  * 
  *  Adding a card: see the module docs.
@@ -1286,6 +1417,8 @@ export type DashboardCards = DashboardCards_Serialize | DashboardCards_Deseriali
 export type DashboardCards_Deserialize = {
 	/**  `Some` while no row exists in `client` (archived ones included). */
 	welcome?: Welcome | null,
+	/**  The state of the backups (#66). `None` where the build has no backup, or when the section failed. */
+	backup?: BackupSection_Deserialize | null,
 };
 
 /**
@@ -1296,12 +1429,16 @@ export type DashboardCards_Deserialize = {
 export type DashboardCards_Serialize = {
 	/**  `Some` while no row exists in `client` (archived ones included). */
 	welcome: Welcome | null,
+	/**  The state of the backups (#66). `None` where the build has no backup, or when the section failed. */
+	backup: BackupSection_Serialize | null,
 };
 
 /**  Names a section, for [`Dashboard::failed`] and logs. */
 export type DashboardSection = 
 /**  [`DashboardCards::welcome`]. */
-"welcome";
+"welcome" | 
+/**  [`DashboardCards::backup`]. */
+"backup";
 
 /**  What `dashboard_get` returns. */
 export type Dashboard_Deserialize = {
@@ -1582,7 +1719,7 @@ export type LoginItemStatus =
 /**  A dev build, or not installed in `/Applications`. */
 "unavailable";
 
-/**  The maintenance state changed. The payload is the new [`MaintenanceState`], flat (`{ active }`). */
+/**  The maintenance state changed. The payload is the new [`MaintenanceState`], flat (`{ active, restart_required }`). */
 export type MaintenanceChanged = MaintenanceState;
 
 /**
@@ -1591,6 +1728,11 @@ export type MaintenanceChanged = MaintenanceState;
  */
 export type MaintenanceState = {
 	active: boolean,
+	/**
+	 *  The maintenance of a restore could not be ended: only the next start of Harvey can. `active` is then `true` until
+	 *  Harvey quits.
+	 */
+	restart_required: boolean,
 };
 
 /**  The entity a mention points at. */

@@ -9,8 +9,8 @@ const CONFIRM_COPY = {
 } as const satisfies Record<ConfirmReason, readonly [string, string]>;
 
 /**
- * The warning before an export to iCloud. It is shown whatever the section: the shortcuts and `settings_navigate` can
- * change it while the dialog or the native panel is open.
+ * The warning before an export to iCloud. It is shown whatever the section: the shortcuts can change it while the dialog
+ * or the native panel is open, and `settings_navigate` while the panel is (a section asked for waits for the dialog).
  */
 export function ExportConfirm({ focusSection }: { focusSection: () => void }) {
   const { confirm, dismissConfirm, start, buttonRef } = useExport();

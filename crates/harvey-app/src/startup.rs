@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use harvey_core::backup::restore::RestoreService;
 use harvey_core::backup::{
-    BackupOutcome, BackupRunner, BackupService, DestinationPlatform, KeyStore, PreMigrationCopy,
+    BackupEvent, BackupRunner, BackupService, DestinationPlatform, KeyStore, PreMigrationCopy,
 };
 use harvey_core::contacts::{CompanyMentionSource, PersonMentionSource};
 use harvey_core::onboarding::OnboardingService;
@@ -247,7 +247,7 @@ fn mention_registry() -> Arc<MentionRegistry> {
 /// Builds the settings service over the `local.json` of `local_dir` and the backup services over `platform`, empties the
 /// backup temp directory (the caller holds the app lock), opens the database in the App role, migrates it, recovers from
 /// a maintenance operation that crashed, seeds the lists and starts the change feed, which polls every `period` and
-/// passes its events to `emit`. `on_backup` gets the outcome of every backup attempt; none starts here. Only a migration
+/// passes its events to `emit`. `on_backup` gets what the windows must hear about the backups; none starts here. Only a migration
 /// asks for the backup key. `shell`
 /// is for the restores. A failure is logged by kind only.
 pub async fn boot<E, B>(
@@ -261,7 +261,7 @@ pub async fn boot<E, B>(
 ) -> Result<AppState, AppError>
 where
     E: Fn(EntityChanged) + Send + 'static,
-    B: Fn(BackupOutcome) + Send + Sync + 'static,
+    B: Fn(BackupEvent) + Send + Sync + 'static,
 {
     boot_db(
         data_dir, local_dir, platform, period, emit, on_backup, shell,
@@ -283,7 +283,7 @@ async fn boot_db<E, B>(
 ) -> Result<AppState, AppError>
 where
     E: Fn(EntityChanged) + Send + 'static,
-    B: Fn(BackupOutcome) + Send + Sync + 'static,
+    B: Fn(BackupEvent) + Send + Sync + 'static,
 {
     let clock = platform.clock;
     let settings = Arc::new(SettingsService::new(
@@ -359,18 +359,18 @@ where
 #[cfg(test)]
 pub(crate) mod testing {
     use std::path::{Path, PathBuf};
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use harvey_core::SystemClock;
-    use harvey_core::backup::{BackupOutcome, FakeKeyStore, FakePlatform};
+    use harvey_core::backup::{BackupEvent, BackupOutcome, FakeKeyStore, FakePlatform};
     use harvey_db::{DataDir, LocalDir};
     use tauri::test::{MockRuntime, mock_app};
     use tauri::{App, Manager};
 
     use super::{AppState, Platform, Startup, boot, take_app_lock};
     use crate::error::AppError;
-    use crate::events::EntityChanged;
+    use crate::events::{BackupChanged, BackupFinished, EntityChanged, notify_backup};
     use crate::export::Exporter;
     use crate::navigator::Navigator;
     use crate::restore::RestoreShell;
@@ -402,7 +402,7 @@ pub(crate) mod testing {
         root: &Path,
         platform: Platform,
         emit: impl Fn(EntityChanged) + Send + 'static,
-        on_backup: impl Fn(BackupOutcome) + Send + Sync + 'static,
+        on_backup: impl Fn(BackupEvent) + Send + Sync + 'static,
     ) -> Result<AppState, AppError> {
         boot(
             data_dir(root),
@@ -429,15 +429,36 @@ pub(crate) mod testing {
         app.manage(Arc::new(Exporter::platform(app.handle())));
     }
 
-    /// A mock app over a [`Startup`] that booted in `root`, so that the commands are called as they are.
+    /// The outcomes of the attempts, and the callback of [`boot`] that collects them.
+    pub fn outcomes() -> (
+        Arc<Mutex<Vec<BackupOutcome>>>,
+        impl Fn(BackupEvent) + Send + Sync + 'static,
+    ) {
+        let outcomes = Arc::<Mutex<Vec<_>>>::default();
+        let sink = Arc::clone(&outcomes);
+        let on_backup = move |event| {
+            if let BackupEvent::Finished(outcome) = event {
+                sink.lock().unwrap().push(outcome);
+            }
+        };
+        (outcomes, on_backup)
+    }
+
+    /// A mock app over a [`Startup`] that booted in `root`, so that the commands are called as they are. It emits the events
+    /// of the backups.
     pub(crate) async fn booted_app(
         root: &Path,
         platform: Platform,
         emit: impl Fn(EntityChanged) + Send + 'static,
     ) -> App<MockRuntime> {
         let startup = Startup::pending(take_app_lock(&data_dir(root)).unwrap());
-        startup.finish(boot_in(root, platform, emit, |_| {}).await);
         let app = mock_app();
+        tauri_specta::Builder::<MockRuntime>::new()
+            .events(tauri_specta::collect_events![BackupChanged, BackupFinished])
+            .mount_events(&app);
+        let handle = app.handle().clone();
+        let on_backup = move |event| notify_backup(&handle, event);
+        startup.finish(boot_in(root, platform, emit, on_backup).await);
         app.manage(startup);
         app
     }

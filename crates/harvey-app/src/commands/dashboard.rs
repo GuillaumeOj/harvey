@@ -13,9 +13,12 @@ use crate::startup::Startup;
 #[tauri::command]
 #[specta::specta]
 pub async fn dashboard_get(startup: State<'_, Startup>) -> Result<Dashboard, AppError> {
-    let service = DashboardService::new(startup.services().await?.ctx().await?);
+    let state = startup.services().await?;
+    let ctx = state.ctx().await?;
     let started = Instant::now();
-    let result = service.get(service.today()).await;
+    let backup = state.backup_runner().dashboard_section(&ctx).await;
+    let service = DashboardService::new(ctx);
+    let result = service.get(service.today(), backup.map(Some)).await;
     // Logged on failure too, so a slow `Storage` error can be measured.
     tracing::debug!(
         elapsed_ms = started.elapsed().as_millis(),

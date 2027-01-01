@@ -3,7 +3,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { createElement, type ReactNode } from "react";
-import type { Affiliation_Serialize, ContactPoint_Serialize, DuplicateCandidate, RefValue_Serialize } from "@/bindings";
+import type {
+  Affiliation_Serialize,
+  ContactPoint_Serialize,
+  DuplicateCandidate,
+  MaintenanceState,
+  RefValue_Serialize,
+} from "@/bindings";
 import type { Doc } from "@/components/editor/autosave/session";
 import { headOfficeOf } from "@/features/contacts/contactPoints";
 import { type Company, detailKey, type Person } from "@/features/contacts/keys";
@@ -139,6 +145,9 @@ export class FakeContacts {
   /** What the settings commands of the main window answer. */
   settings: Record<string, unknown> = { "ui.table_sorts": {}, "ui.sidebar_collapsed": false };
 
+  /** What `main__maintenance_status` answers. */
+  maintenance: MaintenanceState = { active: false, restart_required: false };
+
   constructor() {
     mockIPC((cmd, args) => this.handle(cmd, (args ?? {}) as Args), { shouldMockEvents: true });
   }
@@ -190,6 +199,7 @@ export class FakeContacts {
       return null;
     }
     if (cmd === "contact_find_duplicates") return structuredClone(this.duplicates);
+    if (cmd === "main__maintenance_status") return { ...this.maintenance };
     if (cmd === "main__ref_list") return structuredClone(this.roles);
     if (cmd === "rich_text_rebase") {
       const { base, unconfirmed, local, latest } = args as Record<string, Doc>;

@@ -35,6 +35,8 @@
     "allow-backup-status",
     "allow-backup-now",
     "allow-backup-list",
-    "allow-backup-pick-folder"
+    "allow-backup-pick-folder",
+    "allow-backup-key-replace",
+    "allow-window-print"
   ]
 }

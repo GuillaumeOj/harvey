@@ -5,6 +5,7 @@ import {
   formatDate,
   formatDateTime,
   formatDuration,
+  formatFileSize,
   formatInteger,
   formatMoney,
   formatPercentBp,
@@ -225,4 +226,16 @@ describe("Europe/Paris (fixed by the vitest config)", () => {
     expect(startOfWeek(asLocalDate("2026-03-30"))).toBe("2026-03-30");
     expect(startOfWeek(asLocalDate("2026-10-26"))).toBe("2026-10-26");
   });
+});
+
+describe("formatFileSize", () => {
+  it.each([
+    [0, "0\u00a0octets"],
+    [999, "999\u00a0octets"],
+    [1000, "1\u00a0ko"],
+    [999_949, "999,9\u00a0ko"],
+    [999_950, "1\u00a0Mo"],
+    [12_400_000, "12,4\u00a0Mo"],
+    [3_210_000_000, "3,2\u00a0Go"],
+  ])("%d", (bytes, text) => expect(formatFileSize(bytes)).toBe(text));
 });

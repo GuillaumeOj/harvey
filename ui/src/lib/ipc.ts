@@ -91,6 +91,17 @@ export function listenWhileActive<T>(
   };
 }
 
+/**
+ * For the events of a command, which carry no id: resolves once the listener is live, so that the command is sent after,
+ * or once it never will be, since the command works without. The caller unsubscribes when the command has answered.
+ */
+export function listenDuring<T>(event: Listenable<T>, name: string, listener: (payload: T) => void) {
+  return new Promise<() => void>((resolve) => {
+    const ready = () => resolve(off);
+    const off: () => void = listenWhileActive(event, name, listener, ready, ready);
+  });
+}
+
 type Commands = typeof commands;
 
 /** `appInfo` → `app_info`. */

@@ -1,9 +1,10 @@
 /**
  * The search, filters and archived switch of each list, kept while the app runs so going back finds them (spec #58
- * decision 11). In memory only: they hold what the user typed.
+ * decision 11). In memory only: they hold what the user typed. A restore forgets them (#66): the app starts afresh.
  */
 import { useCallback, useSyncExternalStore } from "react";
 import type { TableQuery } from "@/components/ui-kit/data-table/types";
+import { onDatabaseReplaced } from "@/lib/databaseReplaced";
 
 export type ListView = "contacts.persons" | "contacts.companies";
 export type ListViewState = Pick<TableQuery, "search" | "filters" | "showArchived">;
@@ -30,7 +31,9 @@ export function useListViewState(view: ListView): [ListViewState, (change: Parti
   return [state, update];
 }
 
-/** For tests. */
+/** Back to the defaults. No list is on screen: a restore unmounts the app first, and the tests between two renders. */
 export function resetListViewState(): void {
   states.clear();
 }
+
+onDatabaseReplaced(resetListViewState);

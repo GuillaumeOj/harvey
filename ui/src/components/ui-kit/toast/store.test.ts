@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IpcError } from "@/lib/ipc";
-import { getToasts, pauseToasts, resetToasts, resumeToasts, runUndo, subscribe, toast, toastUndo } from "./store";
+import {
+  getToasts,
+  pauseToasts,
+  resetToasts,
+  resumeToasts,
+  runAction,
+  runUndo,
+  subscribe,
+  toast,
+  toastUndo,
+} from "./store";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -183,5 +193,13 @@ describe("countdown", () => {
     await runUndo(id);
     vi.advanceTimersByTime(10_000);
     expect(messages()).toEqual([]);
+  });
+
+  it("clear drops every toast, the waiting ones included", () => {
+    for (const message of ["u1", "u2", "u3"]) toastUndo({ message, onUndo: () => undefined });
+    toast.info("en attente");
+    toast.clear();
+    expect(messages()).toEqual([]);
+    runAction("toast-1"); // gone: nothing to run
   });
 });

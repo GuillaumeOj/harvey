@@ -7,7 +7,7 @@ use harvey_core::Actor;
 use harvey_core::backup::SecretText;
 use harvey_core::backup::restore::{RestorePreview, RestoreSource};
 use serde::{Deserialize, Deserializer, Serialize};
-use tauri::{AppHandle, Runtime, State, WebviewWindow};
+use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 use tauri_specta::Event;
 
 use crate::error::AppError;
@@ -70,7 +70,10 @@ pub async fn backup_restore_prepare(
     startup: State<'_, Startup>,
     source: RestoreSource,
 ) -> Result<RestorePreview, AppError> {
-    prepare(&app, startup.services().await?, source).await
+    let state = startup.services().await?;
+    let preview = prepare(&app, state, source).await?;
+    keep_if_open(&app, state).await?;
+    Ok(preview)
 }
 
 /// Replaces the content of the live database with the prepared copy. It goes on to its end when the window closes.
@@ -100,9 +103,10 @@ pub async fn backup_recovery_key_import(
     text: TypedKey,
 ) -> Result<RecoveryKeyImport, AppError> {
     let state = startup.services().await?;
-    refuse_during_maintenance(state).await?;
+    state.db().refuse_during_maintenance().await?;
     let import = state.backup().import_recovery_key(Actor::app(), text.0);
     let active = import.await?.active;
+    state.backup_runner().announce_change();
     Ok(RecoveryKeyImport { active })
 }
 
@@ -116,7 +120,7 @@ async fn pick_file(
         .panel_slot()
         .take()
         .map_err(|_| AppError::conflict("backup.restore_in_progress"))?;
-    refuse_during_maintenance(state).await?;
+    state.db().refuse_during_maintenance().await?;
     let chosen = panel.choose().await.map_err(|PanelFailed| {
         tracing::warn!("the open panel failed");
         AppError::Storage
@@ -149,12 +153,14 @@ async fn prepare<R: Runtime>(
     Ok(prepared.await?)
 }
 
-/// For the commands that do not use the database. Another problem with it is not theirs.
-async fn refuse_during_maintenance(state: &AppState) -> Result<(), AppError> {
-    match state.db().in_maintenance().await {
-        Ok(true) => Err(AppError::Maintenance),
-        _ => Ok(()),
+/// A prepare that was asked for just before the window closed starts after the cancel of
+/// [`on_settings_closed`](crate::restore::on_settings_closed): nobody would delete its copy before it expires.
+async fn keep_if_open<R: Runtime>(app: &AppHandle<R>, state: &AppState) -> Result<(), AppError> {
+    if app.get_webview_window(SETTINGS_WINDOW).is_some() {
+        return Ok(());
     }
+    state.restore().cancel(Actor::app()).await?;
+    Err(AppError::conflict("backup.restore_cancelled"))
 }
 
 #[cfg(test)]

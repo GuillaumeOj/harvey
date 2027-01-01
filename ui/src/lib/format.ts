@@ -16,6 +16,7 @@ const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const UTC_INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))$/;
 
 const grouped = new Intl.NumberFormat("fr-FR", { useGrouping: true, maximumFractionDigits: 0 });
+const oneDigit = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
 const timeFormat = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
@@ -132,6 +133,21 @@ export function formatPercentBp(bp: number): string {
   const hundredths = pad(abs % 100).replace(/0+$/, "");
   const fraction = hundredths === "" ? "" : `,${hundredths}`;
   return `${bp < 0 ? MINUS : ""}${grouped.format(Math.trunc(abs / 100))}${fraction}${NARROW_NBSP}%`;
+}
+
+const SIZE_UNITS = ["octets", "ko", "Mo", "Go", "To"] as const;
+
+/** A file size in decimal units, as the Finder: « 12,4 Mo » (U+00A0 before the unit). */
+export function formatFileSize(bytes: number): string {
+  requireInteger(bytes, "bytes");
+  let value = bytes;
+  let unit = 0;
+  // 999,95 ko would round to « 1 000 ko ».
+  while (value >= (unit === 0 ? 1000 : 999.95) && unit < SIZE_UNITS.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  return `${oneDigit.format(value)}${NBSP}${SIZE_UNITS[unit]}`;
 }
 
 /** Weeks start on Monday (FR-142). */

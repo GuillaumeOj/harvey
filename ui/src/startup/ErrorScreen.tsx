@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
+import { MessageScreen } from "./MessageScreen";
 
 type Copy = { title: string; body: string };
 
@@ -21,19 +22,10 @@ export function ErrorScreen({ kind, onQuit }: { kind: string; onQuit: () => void
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => button.current?.focus(), []);
   return (
-    <main
-      data-tauri-drag-region
-      className="flex min-h-screen w-full flex-col items-center justify-center bg-background p-8"
-    >
-      <div role="alert" className="flex w-full max-w-120 flex-col items-center gap-8 text-center">
-        <div className="flex flex-col gap-3">
-          <h1 className="titre-page text-foreground">{title}</h1>
-          <p className="corps text-muted-foreground">{body}</p>
-        </div>
-        <Button ref={button} type="button" className="focus-visible:ring-ring" onClick={onQuit}>
-          {t("startup.quit")}
-        </Button>
-      </div>
-    </main>
+    <MessageScreen title={title} body={body} alert>
+      <Button ref={button} type="button" className="focus-visible:ring-ring" onClick={onQuit}>
+        {t("startup.quit")}
+      </Button>
+    </MessageScreen>
   );
 }
