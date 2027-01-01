@@ -84,7 +84,7 @@ Run, but not the same picture as the frame:
 - `prospects-45`: the pointer ended on « Perdu », not on the second converted column.
 - `record-43` (sheet of the six billing errors): each error was shown in the real dialog, on a prospect. Same texts, focus on the field in error. The marker « (facultatif) » is there, as in `record-40`; numbers typed without spaces were shown without spaces, the frame has them grouped.
 - `record-72`: only the dialog of a live record, not the one of an archived record.
-- `clients-63`: the warning about a similar contact (#60) is not in this build.
+- `clients-63`: the warning about a similar contact (#60) was not in the build that was checked. It is wired since, and covered by Vitest only: not yet compared with the frame in a browser.
 - `dashboard-90`, `91`: the backup pill did not appear with the fake backend, so it is not checked.
 - `record-81` to `83` and a few lists use other contacts or other counts than the frame.
 

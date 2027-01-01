@@ -54,10 +54,11 @@ function useLasting(pending: boolean, delay: number): boolean {
  *
  * While `paused`, no check starts and the candidates stay as they are, whatever is answered or invalidated: a record
  * being created must not show up as its own duplicate.
+ *
+ * `null` while nothing is being typed: no check, no candidates, even `paused`.
  */
-export function useDuplicateCheck(draft: DuplicateCheckDraft, { paused = false } = {}): DuplicateCheck {
-  const matchable = canMatch(draft);
-  const typed = matchable ? JSON.stringify(draft) : null;
+export function useDuplicateCheck(draft: DuplicateCheckDraft | null, { paused = false } = {}): DuplicateCheck {
+  const typed = draft !== null && canMatch(draft) ? JSON.stringify(draft) : null;
   const [settled, setSettled] = useState<string | null>(null);
   // Forgotten during the render, so a draft that can match again never brings the old answer back.
   if (typed === null && settled !== null) setSettled(null);
@@ -70,10 +71,10 @@ export function useDuplicateCheck(draft: DuplicateCheckDraft, { paused = false }
 
   const last = settled !== null ? (JSON.parse(settled) as DuplicateCheckDraft) : null;
   // A form that switches kind asks and keeps nothing of the other one.
-  const asked = last?.kind === draft.kind ? last : null;
+  const asked = last?.kind === draft?.kind ? last : null;
   // One cache entry per draft: an answer to an older one lands in its own entry, which nothing reads.
   const query = useQuery<DuplicateCandidate[], IpcError>({
-    queryKey: [draft.kind, "duplicates", asked],
+    queryKey: [draft?.kind ?? "person", "duplicates", asked],
     queryFn: () => unwrap(commands.contactFindDuplicates(asked as DuplicateCheckDraft)),
     enabled: asked !== null && !paused,
     gcTime: 0,
@@ -82,7 +83,7 @@ export function useDuplicateCheck(draft: DuplicateCheckDraft, { paused = false }
 
   const [previous, setPrevious] = useState(NONE);
   const answered = asked === null || query.isError ? NONE : (query.data ?? previous);
-  const candidates = paused ? previous : answered;
+  const candidates = paused && draft !== null ? previous : answered;
   if (candidates !== previous) setPrevious(candidates);
 
   const checking = useLasting(query.isFetching && !paused, CHECKING_DELAY_MS);
