@@ -21,9 +21,10 @@ import { byRole } from "../../support/selectors.ts";
 // Invented, each with a word that a log would not have by chance.
 const PERSON: Person = { lastName: "Test", firstName: "Éléonore" };
 const PERSON_NAME = `${PERSON.firstName} ${PERSON.lastName}`;
-const COMPANY = "Atelier Test Dupré";
+const COMPANY_WORD = "Dupré";
+const COMPANY = `Atelier Test ${COMPANY_WORD}`;
 const SIREN = "123456782";
-const VAT_NUMBER = "FR11123456782";
+const VAT_NUMBER = `FR11${SIREN}`;
 
 // Data of the app, as seeded.
 const ROLE = "Gérant";
@@ -77,6 +78,6 @@ describe("path 2 (M1): from a person and a company to a client", function () {
   });
 
   it("writes no name in app.log", async () => {
-    expect(await namesInLog([PERSON.firstName, "Dupré"])).toEqual([]);
+    expect(await namesInLog([PERSON.firstName, COMPANY_WORD])).toEqual([]);
   });
 });
