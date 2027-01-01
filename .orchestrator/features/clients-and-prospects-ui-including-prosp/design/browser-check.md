@@ -248,7 +248,7 @@ Same method as above, in windows of 1200 x 800 and 960 x 640, plus 1200 x 1200 f
 
 **D1.** At a normal pace: type the end of a phone number, `Tab` at once to « Domaine envisagé » or « Source ». The panel comes 300 ms later. In 11 of 12 tries (client and prospect, one or two `Tab`, both sizes) the focused field ended hidden or cut by the footer; the text typed then is not seen. With an open list, the list follows its field and stays usable. The panel itself is in view each time. The brief of #60 says « the field being typed in stays visible »: `scrollPanelIntoView` only protects a field above the panel, which was enough in the contact windows, where nothing follows it. Proposal, not tried: when the focused field is under the panel, scroll by what the panel added, so that the field does not move. Same result with Chromium's scroll anchoring turned off.
 
-**D2.** The line is in the bottom padding of the window, so under the fields of the record, 96 to 354 px below the visible part. It is right in the contact windows, except « Nouvelle personne » at 960 x 640, where it is also below. Nothing is lost but the information that a check runs, and only for a check longer than 200 ms.
+**D2.** The line is in the bottom padding of the window, so under the fields of the record, 96 to 338 px below the visible part. It is right in the contact windows, except « Nouvelle personne » at 960 x 640, where it is also below. Nothing is lost but the information that a check runs, and only for a check longer than 200 ms.
 
 **D3.** The search of the same window offers live contacts only, so this is the one way to choose an archived one. The backend accepts it (`api-contract.md` of the clients backend). To decide: the « Archivée » pill on the chosen contact, or nothing.
 
@@ -258,7 +258,7 @@ Same method as above, in windows of 1200 x 800 and 960 x 640, plus 1200 x 1200 f
 
 | Check | Result |
 | --- | --- |
-| Panel against `clients-63`, `people-81`, `people-82`, `companies-81`, `kit-80` (light and dark) | same box, icons, texts, pill, hairlines and buttons; window of `clients-63` 944 px high in both. The sample names differ |
+| Panel against `clients-63`, `people-81`, `people-82` (light and dark), `companies-81`, `kit-80` (light) | same box, icons, texts, pill, hairlines and buttons; window of `clients-63` 944 px high in both. The sample names differ |
 | One candidate, three with one archived, new company by SIREN with another name; client, prospect and the two contact windows | right title, rows and criteria; archived one last, with « Archivée » |
 | Panel in view, when the focus is in the field above that completes the match (email, phone, SIREN) | the body scrolls just enough; the field stays in view, the focus does not move. Three candidates with « Utiliser ce contact » at 960 x 640 are too tall: title and first row in view at least |
 | Number of candidates that changes | no scroll |
