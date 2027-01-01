@@ -17,11 +17,12 @@ import { BackupProvider } from "./backup/BackupProvider";
 import { ExportConfirm } from "./backup/ExportConfirm";
 import { ExportProvider } from "./backup/ExportProvider";
 import { RestoreWizard } from "./backup/restore/RestoreWizard";
-import { MaintenanceContext } from "./context";
+import { MaintenanceContext, type OpenSection, OpenSectionContext } from "./context";
 import { type Maintenance, useMaintenance } from "./maintenance";
 import { Notice } from "./Notice";
 import { SECTIONS, type SectionDef, sectionById } from "./sections";
 import { SectionBoundary } from "./sections/ReadError";
+import { setSessionList } from "./sections/ReferenceLists";
 
 const TAB_ITEM = `group flex min-h-(--coque-ligne-navigation) w-full items-center gap-2.5 rounded-(--rayon-petit) px-3 text-left corps text-foreground hover:bg-surface-survol active:bg-marque-primaire-teinte-appuye active:text-sidebar-accent-foreground aria-selected:bg-sidebar-accent aria-selected:corps-fort aria-selected:text-sidebar-accent-foreground aria-selected:hover:bg-sidebar-accent aria-selected:active:bg-marque-primaire-teinte-appuye in-data-[window-inactive]:aria-selected:text-muted-foreground ${FOCUS_RING}`;
 
@@ -178,6 +179,15 @@ export function SettingsApp() {
     [selected.id, update],
   );
 
+  /** A section asked for from inside the one on screen. */
+  const openSection = useCallback<OpenSection>(
+    (id, { list } = {}) => {
+      if (list) setSessionList(list);
+      select(id, true);
+    },
+    [select],
+  );
+
   /** The section asked for while a question was open: it shows once that is answered. */
   const asked = useRef<SettingsSection | null>(null);
   const showAsked = useEffectEvent(() => {
@@ -315,7 +325,9 @@ export function SettingsApp() {
                         onReset={errors.reset}
                         onRetry={() => void client.invalidateQueries()}
                       >
-                        <Section section={selected} />
+                        <OpenSectionContext value={openSection}>
+                          <Section section={selected} />
+                        </OpenSectionContext>
                       </SectionBoundary>
                     </div>
                   </div>

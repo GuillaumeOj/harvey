@@ -8,29 +8,33 @@ import type { SelectOption } from "./SelectField";
 
 export interface RadioOption extends SelectOption {
   /** A line under the label, read as the radio's description. */
-  help?: string;
+  help?: string | undefined;
+  /** This option cannot be chosen: only its radio dims, so that a `help` giving the reason stays readable. */
+  disabled?: boolean;
 }
 
 /**
  * The radios of a `RadioGroup` with their labels; also used outside a form. An option with a `help` line has no fixed
- * height, and its label and help are one click target.
+ * height, and its label and help are one click target. `dense`: no option has one, they are as high as their text.
  */
 export function RadioOptions({
   id,
   options,
   itemClassName,
+  dense = false,
 }: {
   /** Prefix of the radios' ids. */
   id: string | undefined;
   options: readonly RadioOption[];
   itemClassName?: string | undefined;
+  dense?: boolean;
 }) {
   return options.map((option) => {
     const itemId = `${id}-${option.value}`;
-    if (option.help === undefined) {
+    if (option.help === undefined && !dense) {
       return (
         <div key={option.value} className="flex h-7 items-center gap-2">
-          <RadioGroupItem id={itemId} value={option.value} className={itemClassName} />
+          <RadioGroupItem id={itemId} value={option.value} disabled={option.disabled} className={itemClassName} />
           <Label htmlFor={itemId} className="corps">
             {option.label}
           </Label>
@@ -43,8 +47,9 @@ export function RadioOptions({
           <RadioGroupItem
             id={itemId}
             value={option.value}
+            disabled={option.disabled}
             aria-labelledby={`${itemId}-label`}
-            aria-describedby={`${itemId}-help`}
+            aria-describedby={option.help === undefined ? undefined : `${itemId}-help`}
             className={itemClassName}
           />
         </span>
@@ -52,9 +57,11 @@ export function RadioOptions({
           <span id={`${itemId}-label`} className="corps block text-foreground">
             {option.label}
           </span>
-          <span id={`${itemId}-help`} className="mt-0.5 block text-[0.75rem]/[1rem] text-muted-foreground">
-            {option.help}
-          </span>
+          {option.help !== undefined && (
+            <span id={`${itemId}-help`} className="mt-0.5 block text-[0.75rem]/[1rem] text-muted-foreground">
+              {option.help}
+            </span>
+          )}
         </label>
       </div>
     );

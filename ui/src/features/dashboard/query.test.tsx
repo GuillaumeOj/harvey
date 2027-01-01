@@ -4,12 +4,11 @@ import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IpcError } from "@/lib/ipc";
+import { DAY_CHECK_MS } from "@/lib/query/dayRefresh";
 import {
-  DAY_CHECK_MS,
   dashboardQuery,
   formatDashboardDate,
   formatDashboardMonth,
-  msUntilNextMidnight,
   useDashboardFocusRefresh,
   useMidnightRefresh,
 } from "./query";
@@ -44,18 +43,6 @@ describe("dashboardQuery", () => {
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(IpcError);
     expect((error as IpcError).error).toEqual({ kind: "storage" });
-  });
-});
-
-describe("msUntilNextMidnight (Europe/Paris)", () => {
-  it("counts to the next local midnight", () => {
-    expect(msUntilNextMidnight(new Date(2026, 11, 21, 23, 59, 30))).toBe(30_000);
-    expect(msUntilNextMidnight(new Date(2026, 11, 21, 0, 0, 0))).toBe(24 * HOUR);
-  });
-
-  it("is 23 hours on the spring-forward day and 25 on the fall-back day", () => {
-    expect(msUntilNextMidnight(new Date(2026, 2, 29, 0, 0, 0))).toBe(23 * HOUR);
-    expect(msUntilNextMidnight(new Date(2026, 9, 25, 0, 0, 0))).toBe(25 * HOUR);
   });
 });
 

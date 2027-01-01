@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { RefList, SettingsSection } from "@/bindings";
 
 /** What the rows need to know about maintenance (spec decision 10). */
 export interface MaintenanceContextValue {
@@ -13,3 +14,10 @@ export interface MaintenanceContextValue {
 export const MaintenanceContext = createContext<MaintenanceContextValue>({ active: false, markActive: () => {} });
 
 export const useMaintenanceContext = (): MaintenanceContextValue => useContext(MaintenanceContext);
+
+/** Shows another section from inside one, and gives its tab the focus; `list` is the one Listes de choix opens on. */
+export type OpenSection = (section: SettingsSection, options?: { list?: RefList }) => void;
+
+export const OpenSectionContext = createContext<OpenSection>(() => {});
+
+export const useOpenSection = (): OpenSection => useContext(OpenSectionContext);

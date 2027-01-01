@@ -8,7 +8,7 @@ const TONES = {
   success: { box: "border-statut-succes/35 bg-statut-succes-fond", icon: "text-statut-succes" },
 } as const;
 
-/** A tinted block with an icon, a title and a body; `children` go under the text, aligned with it. */
+/** A tinted block with an icon, an optional title and a body; `children` go under the text, aligned with it. */
 export function Notice({
   tone,
   icon: Icon,
@@ -22,7 +22,7 @@ export function Notice({
 }: Omit<ComponentProps<"div">, "title"> & {
   tone: keyof typeof TONES;
   icon: LucideIcon;
-  title: string;
+  title?: string;
   body: string;
   titleId?: string;
   bodyId?: string;
@@ -32,9 +32,11 @@ export function Notice({
     <div {...props} className={cn("flex gap-2.5 rounded-(--rayon-moyen) border p-3", TONES[tone].box, className)}>
       <Icon className={cn(ICON, "mt-px", TONES[tone].icon)} strokeWidth={1.5} aria-hidden="true" />
       <div className="min-w-0 flex-1 text-foreground">
-        <p id={titleId} className="corps-fort">
-          {title}
-        </p>
+        {title && (
+          <p id={titleId} className="corps-fort">
+            {title}
+          </p>
+        )}
         <p id={bodyId} className="corps">
           {body}
         </p>

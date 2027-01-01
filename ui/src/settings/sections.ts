@@ -17,6 +17,7 @@ import type { MessageKey } from "@/i18n";
 import { About } from "./sections/About";
 import { Backup } from "./sections/Backup";
 import { General } from "./sections/General";
+import { Numbering } from "./sections/Numbering";
 import { Placeholder } from "./sections/Placeholder";
 import { ReferenceLists } from "./sections/ReferenceLists";
 import { Startup } from "./sections/Startup";
@@ -48,7 +49,7 @@ const section = (
 export const SECTIONS: readonly SectionDef[] = [
   section("general", SlidersHorizontal, General, { interactive: true }),
   section("reference_lists", List, ReferenceLists, { interactive: true }),
-  section("numbering", Hash),
+  section("numbering", Hash, Numbering, { interactive: true }),
   section("calendar", CalendarClock),
   section("time_billing", Receipt),
   section("backup", HardDrive, Backup, { interactive: true }),
