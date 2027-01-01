@@ -436,8 +436,8 @@ the Finder or in the open panel.
 - Harvey starts: restore a file of `<data dir>/snapshots/` like any backup, by choosing the file
   (`backup_restore_pick_file`). It is encrypted with this Mac's key.
 - Harvey does not start: quit Claude Desktop and Harvey, move `harvey.sqlite` with its `-wal` and `-shm` out of `<data dir>`,
-  start Harvey on a new database, then restore the same way. The high-water marks are still there, so no number comes
-  back.
+  start Harvey on a new database, then restore the same way. The high-water marks are still there, but they hold the
+  numbering counters only as of the last restore (see [High-water marks](#high-water-marks)).
 
 ## High-water marks
 

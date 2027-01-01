@@ -138,6 +138,30 @@ async fn every_check_refuses() {
     .await;
 }
 
+/// A restore copies schemes from a database it cannot trust: a refused row is left out, and is no error.
+#[tokio::test]
+async fn insert_if_absent_leaves_out_a_row_it_cannot_take() {
+    let (_tmp, mut c) = latest().await;
+    let seeded = repo::schemes(&mut c).await.unwrap().remove(0);
+    // The id is there already.
+    repo::insert_scheme_if_absent(&mut c, &seeded)
+        .await
+        .unwrap();
+
+    let mut copy = seeded.clone();
+    copy.id = harvey_db::id::Id::new();
+    copy.active = false;
+    let mut unknown_author = copy.clone();
+    unknown_author.created_by = harvey_db::id::UserId::new();
+    repo::insert_scheme_if_absent(&mut c, &unknown_author)
+        .await
+        .unwrap();
+    assert_eq!(repo::schemes(&mut c).await.unwrap(), [seeded]);
+
+    repo::insert_scheme_if_absent(&mut c, &copy).await.unwrap();
+    assert_eq!(repo::schemes(&mut c).await.unwrap().len(), 2);
+}
+
 #[tokio::test]
 async fn one_active_scheme_per_target() {
     let (_tmp, mut c) = latest().await;

@@ -59,16 +59,10 @@ pub async fn numbering_set_next(
 #[cfg(test)]
 mod tests {
     use serde_json::json;
-    use tauri::test::MockRuntime;
-    use tauri::{App, Manager};
 
     use super::*;
-    use crate::startup::testing::{booted_app, fake_platform};
+    use crate::commands::test_support::Fixture;
     use crate::test_support::parse;
-
-    async fn app(tmp: &tempfile::TempDir) -> App<MockRuntime> {
-        booted_app(tmp.path(), fake_platform(), |_| {}).await
-    }
 
     fn scheme(pattern: &str, reset: &str) -> NumberingUpdate {
         parse(json!({ "target": "matter", "pattern": pattern, "reset": reset, "scope": "global" }))
@@ -87,24 +81,23 @@ mod tests {
 
     #[tokio::test]
     async fn every_command_round_trips() {
-        let tmp = tempfile::tempdir().unwrap();
-        let app = app(&tmp).await;
+        let fx = Fixture::new().await;
 
-        let seeded = numbering_get(app.state(), NumberingTarget::Matter)
+        let seeded = numbering_get(fx.startup(), NumberingTarget::Matter)
             .await
             .unwrap();
         assert_eq!(seeded.scheme.pattern, "{YYYY}-{SEQ:4}");
         assert_eq!(seeded.next_value, 1);
 
-        let updated = numbering_update(app.state(), scheme("M{SEQ:3}", "never"))
+        let updated = numbering_update(fx.startup(), scheme("M{SEQ:3}", "never"))
             .await
             .unwrap();
         assert_eq!(updated.scheme.pattern, "M{SEQ:3}");
 
-        numbering_set_next(app.state(), next("matter", 7))
+        numbering_set_next(fx.startup(), next("matter", 7))
             .await
             .unwrap();
-        let preview = numbering_preview(app.state(), sample("M{SEQ:3}", "never"))
+        let preview = numbering_preview(fx.startup(), sample("M{SEQ:3}", "never"))
             .await
             .unwrap();
         assert_eq!(preview.reference.as_deref(), Some("M007"));
@@ -113,10 +106,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_rule_error_reaches_app_error_with_its_field_and_key() {
-        let tmp = tempfile::tempdir().unwrap();
-        let app = app(&tmp).await;
+        let fx = Fixture::new().await;
 
-        let refused = numbering_update(app.state(), scheme("{SEQ:4}", "yearly")).await;
+        let refused = numbering_update(fx.startup(), scheme("{SEQ:4}", "yearly")).await;
         assert_eq!(
             refused.err(),
             Some(AppError::validation(
@@ -124,21 +116,20 @@ mod tests {
                 "numbering.reset.requires_year"
             ))
         );
-        let refused = numbering_set_next(app.state(), next("matter", -1)).await;
+        let refused = numbering_set_next(fx.startup(), next("matter", -1)).await;
         assert_eq!(
             refused.err(),
             Some(AppError::validation("value", "numbering.next_below_one"))
         );
-        let none = numbering_get(app.state(), NumberingTarget::Invoice).await;
+        let none = numbering_get(fx.startup(), NumberingTarget::Invoice).await;
         assert_eq!(none.err(), Some(AppError::NotFound));
     }
 
     #[tokio::test]
     async fn the_preview_has_every_error_at_once() {
-        let tmp = tempfile::tempdir().unwrap();
-        let app = app(&tmp).await;
+        let fx = Fixture::new().await;
 
-        let preview = numbering_preview(app.state(), sample("{nope}", "monthly"))
+        let preview = numbering_preview(fx.startup(), sample("{nope}", "monthly"))
             .await
             .unwrap();
         assert_eq!(preview.reference, None);
