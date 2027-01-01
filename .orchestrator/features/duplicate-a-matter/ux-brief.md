@@ -7,7 +7,7 @@ Read first: `spec.md` (settled; tell `lead` if a decision does not work) and `ap
 modal must match:
 
 - `matters-ux.md`: §2 (« Nouveau dossier »), §3 (reference block), §4.2 (« … » menu), §15 (copy). It is not on our branch yet. Read
-  it with `git show orch/matters-ui-list-detail-page-creation-par/ux-1:.orchestrator/features/matters-ui-list-detail-page-creation-par/design/matters-ux.md`.
+  it with `git show orch/matters-ui-list-detail-page-creation-par/integration:.orchestrator/features/matters-ui-list-detail-page-creation-par/design/matters-ux.md`.
 - `kit-ux.md` of `shared-ui-components-data-table-quick-cr`: modal, toasts, form kit.
 
 **Same patterns here. Describe only what differs**, and reuse the catalog keys of #73 wherever the text is the same.
