@@ -113,7 +113,9 @@ describe("BackupBanner variants", () => {
     expect(within(region).getByRole("img", { name: "Attention" })).toBeInTheDocument();
     expect(labels()).toEqual(buttons);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(text));
-    expect((await axe.run(container, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+    expect(
+      (await act(() => axe.run(container, { rules: { "color-contrast": { enabled: false } } }))).violations,
+    ).toEqual([]);
   });
 
   it("nothing without an alert, while loading or when the status cannot be read", async () => {

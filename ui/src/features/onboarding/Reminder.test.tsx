@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { payload, renderDashboard } from "@/features/dashboard/testing";
@@ -77,7 +77,7 @@ describe("onboarding reminder", () => {
     await user.click(within(banner).getByRole("button", { name: "Masquer le rappel de configuration" }));
     await waitFor(() => expect(screen.queryByRole("group", { name: "Terminer la configuration" })).toBeNull());
     release();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(screen.queryByRole("group", { name: "Terminer la configuration" })).toBeNull();
   });
 

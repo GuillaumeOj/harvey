@@ -16,6 +16,7 @@ import { BACKUP_STATUS_KEY } from "@/lib/backup/status";
 import { events } from "@/lib/ipc";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { makeStatus } from "@/test/backup";
+import { DEFAULT_SETTINGS, defaultAnswer } from "@/test/defaults";
 import { teardownTauriMocks } from "@/test/tauri";
 import { registerQuickCreate } from "../quickCreate";
 import { createAppRouter } from "../routes";
@@ -41,12 +42,13 @@ let updates: unknown[] = [];
 function mockBackend() {
   mockIPC(
     (cmd, args) => {
-      if (cmd === "main__settings_get") return { "ui.sidebar_collapsed": stored };
+      if (cmd === "main__settings_get") return { ...DEFAULT_SETTINGS, "ui.sidebar_collapsed": stored };
       if (cmd === "main__settings_update") {
         updates.push(args);
         stored = (args as { value: boolean }).value;
         return null;
       }
+      return defaultAnswer(cmd);
     },
     { shouldMockEvents: true },
   );
@@ -258,7 +260,7 @@ describe("sidebar collapse", () => {
     vi.spyOn(label, "scrollWidth", "get").mockReturnValue(200);
     vi.spyOn(label, "clientWidth", "get").mockReturnValue(100);
     await user.hover(within(nav()).getByRole("link", { name: "Agenda" }));
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
     expect(screen.queryByRole("tooltip")).toBeNull();
     await user.hover(within(nav()).getByRole("link", { name: "Facturation" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Facturation⌘8");
@@ -524,17 +526,19 @@ describe("accessibility (axe)", () => {
   // jsdom computes no layout or colour: contrast is checked on the frames, not here. The toolbar is deliberately not
   // in a landmark (shell-ux.md §5.3: `role="toolbar"`, no extra banner), so `region` may only flag that node.
   const run = async () =>
-    (await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } })).violations.flatMap((v) => {
-      const isToolbar = (n: axe.NodeResult) =>
-        document.querySelector(String(n.target[0]))?.getAttribute("role") === "toolbar";
-      const nodes = v.nodes.filter((n) => !(v.id === "region" && isToolbar(n)));
-      return nodes.length ? [`${v.id}: ${nodes.map((n) => n.target.join(" ")).join(", ")}`] : [];
-    });
+    (await act(() => axe.run(document.body, { rules: { "color-contrast": { enabled: false } } }))).violations.flatMap(
+      (v) => {
+        const isToolbar = (n: axe.NodeResult) =>
+          document.querySelector(String(n.target[0]))?.getAttribute("role") === "toolbar";
+        const nodes = v.nodes.filter((n) => !(v.id === "region" && isToolbar(n)));
+        return nodes.length ? [`${v.id}: ${nodes.map((n) => n.target.join(" ")).join(", ")}`] : [];
+      },
+    );
 
-  /** The app once the dashboard has its answer, here an error: it must not land during the audit. */
+  /** The app once the dashboard has its answer, which the header's date shows: it must not land during the audit. */
   const renderAnswered = async () => {
     const app = await renderApp();
-    await screen.findByRole("alert");
+    await waitFor(() => expect(screen.getByRole("main").querySelector("time")).not.toBeNull());
     return app;
   };
 
@@ -591,9 +595,9 @@ describe("the backup alert (#66)", () => {
   it("sits between the toolbar and the page, outside its scroll, and a navigation keeps it", async () => {
     mockIPC(
       (cmd) => {
-        if (cmd === "main__settings_get") return { "ui.sidebar_collapsed": false };
         if (cmd === "main__backup_status")
           return makeStatus({ alert: "folder_not_set", folder: null, folder_state: "not_set" });
+        return defaultAnswer(cmd);
       },
       { shouldMockEvents: true },
     );
@@ -611,8 +615,8 @@ describe("the backup alert (#66)", () => {
     let alert: "integrity_failed" | null = null;
     mockIPC(
       (cmd) => {
-        if (cmd === "main__settings_get") return { "ui.sidebar_collapsed": false };
         if (cmd === "main__backup_status") return makeStatus({ alert });
+        return defaultAnswer(cmd);
       },
       { shouldMockEvents: true },
     );

@@ -71,7 +71,9 @@ describe("the contact", () => {
     expect(
       within(screen.getByRole("group", { name: "Sociétés" })).getByRole("option", { name: /Aubry Conseil.*société/ }),
     ).toBeInTheDocument();
-    expect((await axe.run(dialog(), { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+    expect(
+      (await act(() => axe.run(dialog(), { rules: { "color-contrast": { enabled: false } } }))).violations,
+    ).toEqual([]);
   });
 
   it("is required", async () => {
@@ -167,7 +169,7 @@ describe("the contact", () => {
     expect(await screen.findByText("Aucun contact ne correspond.")).toBeInTheDocument();
     await act(async () => {
       release();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     });
     expect(screen.getByText("Aucun contact ne correspond.")).toBeInTheDocument();
   });
@@ -583,7 +585,9 @@ describe.each([
       expect(button("Créer quand même")).toBeInTheDocument();
       expect(within(dialog()).queryByText("↩")).not.toBeInTheDocument();
       expect(field(/^Courriel/)).toHaveFocus();
-      expect((await axe.run(dialog(), { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+      expect(
+        (await act(() => axe.run(dialog(), { rules: { "color-contrast": { enabled: false } } }))).violations,
+      ).toEqual([]);
 
       await user.clear(field(/^Courriel/));
       expectNoPanel();

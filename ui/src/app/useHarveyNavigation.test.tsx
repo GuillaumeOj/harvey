@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HarveyEntity, NavigationTarget } from "@/bindings";
 import { useRichTextAutosave } from "@/components/editor/autosave/useRichTextAutosave";
 import { FocusMode } from "@/components/editor/focus/FocusMode";
@@ -19,6 +19,9 @@ import { BackupCommandsProvider, MAIN_BACKUP_COMMANDS } from "@/lib/backup/comma
 import { events } from "@/lib/ipc";
 import { MAIN_SETTINGS_COMMANDS, SettingsCommandsProvider } from "@/lib/settings";
 import { doc, texts } from "@/test/autosave";
+import { clientRecord } from "@/test/clients";
+import { company, person } from "@/test/contacts";
+import { defaultAnswer } from "@/test/defaults";
 import { typeAtEnd } from "@/test/editor";
 import { teardownTauriMocks } from "@/test/tauri";
 import { createAppRouter } from "./routes";
@@ -33,6 +36,10 @@ let takes = 0;
 let takeAnswer: () => unknown;
 let fullscreen: boolean[] = [];
 let onboarding = makeState([info("welcome", "completed"), info("done", "completed")]);
+
+// A link to a contact opens its page, whose notes are loaded on demand, with the editor: several seconds the first
+// time. Loaded before the tests, or the end of it would update the page outside `act`.
+beforeAll(() => import("@/features/contacts/detail/NotesSection"), 30_000);
 
 beforeEach(() => {
   window.innerWidth = 1200;
@@ -52,13 +59,18 @@ beforeEach(() => {
         takes += 1;
         return takeAnswer();
       }
-      if (cmd === "main__settings_get") return { "ui.sidebar_collapsed": false };
       if (cmd === "onboarding_state") return onboarding;
       if (cmd === "window_focus_fullscreen") {
         const { enter } = args as { enter: boolean };
         fullscreen.push(enter);
         return { fullscreen: enter, transition: false };
       }
+      // The record of the page a link leads to.
+      const { id } = (args ?? {}) as { id: string };
+      if (cmd === "person_get") return person({ id });
+      if (cmd === "company_get") return company({ id });
+      if (cmd === "client_get") return clientRecord({ id });
+      return defaultAnswer(cmd);
     },
     { shouldMockEvents: true },
   );

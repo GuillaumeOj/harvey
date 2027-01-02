@@ -10,6 +10,7 @@ import {
   grid,
   header,
   names,
+  pause,
   press,
   renderContactsApp,
   search,
@@ -36,7 +37,7 @@ afterEach(async () => {
 });
 
 /** The refetch of everything once `entity_changed` is listened to is done, so a queued failure is not its. */
-const settled = () => new Promise((resolve) => setTimeout(resolve, 200));
+const settled = () => pause(200);
 const heading = () => screen.getByRole("heading", { level: 1 });
 
 function seedPersons() {

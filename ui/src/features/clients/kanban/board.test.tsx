@@ -311,9 +311,11 @@ describe("at rest", () => {
     expect(link("full")).toHaveTextContent("Benali ConseilFamille02/03/2026Site webold");
     expect(link("cleo")).toHaveAccessibleName("Cléo, Personne");
     expect(link("cleo")).toHaveTextContent(/^Cléo$/);
-    const { violations } = await axe.run(document.body, {
-      rules: { "color-contrast": { enabled: false }, region: { enabled: false } },
-    });
+    const { violations } = await act(() =>
+      axe.run(document.body, {
+        rules: { "color-contrast": { enabled: false }, region: { enabled: false } },
+      }),
+    );
     expect(violations).toEqual([]);
   });
 

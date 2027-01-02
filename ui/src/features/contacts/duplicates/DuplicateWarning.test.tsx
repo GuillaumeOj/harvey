@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FORM_BANNER_ATTRIBUTE } from "@/components/ui-kit/FormBanner";
@@ -101,7 +101,7 @@ describe("DuplicateWarning", () => {
           <DuplicateChecking />
         </main>,
       );
-      const result = await axe.run(view.baseElement, { rules: { "color-contrast": { enabled: false } } });
+      const result = await act(() => axe.run(view.baseElement, { rules: { "color-contrast": { enabled: false } } }));
       expect(result.violations).toEqual([]);
       view.unmount();
     }

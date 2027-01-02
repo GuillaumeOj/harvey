@@ -512,7 +512,7 @@ describe("DashboardPage", () => {
     mockDashboard(() => payload({ ...ALL, reminders: { text: "x", empty: true } }));
     const { container } = renderDashboard();
     await screen.findByText("Agenda body");
-    const result = await axe.run(container, { rules: { region: { enabled: false } } });
+    const result = await act(() => axe.run(container, { rules: { region: { enabled: false } } }));
     expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
   });
 });

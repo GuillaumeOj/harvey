@@ -60,7 +60,8 @@ describe.each([
     // The audit also waits for the editor, which mounts late, and for what the dialogs read, which shows nowhere.
     await screen.findByRole("textbox", { name: "Notes" }, { timeout: 10_000 });
     await waitFor(() => expect(client.isFetching()).toBe(0));
-    expect((await axe.run(await section(), { rules: { "color-contrast": { enabled: false } } })).violations).toEqual(
+    const element = await section();
+    expect((await act(() => axe.run(element, { rules: { "color-contrast": { enabled: false } } }))).violations).toEqual(
       [],
     );
   });
