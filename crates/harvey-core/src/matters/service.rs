@@ -6,6 +6,7 @@ use harvey_db::repos::{client as client_repo, ref_value};
 use sqlx::SqliteConnection;
 
 use super::archive::{ArchiveHooks, MATTER_ARCHIVED_HOOKS, archive, restore};
+use super::duplicate::{DuplicatedHooks, MATTER_DUPLICATED_HOOKS};
 use super::matter::{merged, row_json, search_title};
 use super::types::{Matter, MatterClient, MatterCreate, MatterListFilter, MatterPage, MatterPatch};
 use super::{AreaTag, MATTER};
@@ -31,15 +32,17 @@ pub(super) const NOT_FOUND: CoreError = CoreError::NotFound { entity: MATTER };
 pub struct MatterService {
     pub(super) ctx: Ctx,
     hooks: ArchiveHooks,
+    pub(super) duplicated_hooks: DuplicatedHooks,
 }
 
 impl MatterService {
-    /// The service over [`MATTER_ARCHIVED_HOOKS`].
+    /// The service over [`MATTER_ARCHIVED_HOOKS`] and [`MATTER_DUPLICATED_HOOKS`].
     #[must_use]
     pub fn new(ctx: Ctx) -> Self {
         Self {
             ctx,
             hooks: MATTER_ARCHIVED_HOOKS,
+            duplicated_hooks: MATTER_DUPLICATED_HOOKS,
         }
     }
 
@@ -47,7 +50,20 @@ impl MatterService {
     #[cfg(any(test, feature = "test-util"))]
     #[must_use]
     pub fn with_archive_hooks(ctx: Ctx, hooks: ArchiveHooks) -> Self {
-        Self { ctx, hooks }
+        Self {
+            hooks,
+            ..Self::new(ctx)
+        }
+    }
+
+    /// The service over other duplication hooks, for tests: [`MATTER_DUPLICATED_HOOKS`] is still empty.
+    #[cfg(any(test, feature = "test-util"))]
+    #[must_use]
+    pub fn with_duplicated_hooks(ctx: Ctx, duplicated_hooks: DuplicatedHooks) -> Self {
+        Self {
+            duplicated_hooks,
+            ..Self::new(ctx)
+        }
     }
 
     /// One page of matters, and how many match. Filters of different kinds add up.
@@ -123,7 +139,7 @@ impl MatterService {
         self.ctx
             .write(|tx| {
                 Box::pin(async move {
-                    let row = create_matter(tx, clock, client_id, patch, summary).await?;
+                    let row = create_matter(tx, clock, client_id, patch, summary, false).await?;
                     complete(tx.conn(), row).await
                 })
             })
@@ -237,7 +253,7 @@ impl MatterService {
 
 /// Writes the new matter of `client_id` that `patch` and its parsed `summary` describe in the caller's transaction,
 /// with its `change_log` row: open unless a closed status is given, opened today unless a date is, and with the next
-/// reference unless one is. A reference given by hand never moves the counter.
+/// reference unless one is. A reference given by hand never moves the counter. `mcp_excluded` is written with the row.
 ///
 /// # Errors
 ///
@@ -250,6 +266,7 @@ pub(super) async fn create_matter(
     client_id: Id,
     patch: &MatterPatch,
     summary: &NotesPatch,
+    mcp_excluded: bool,
 ) -> Result<repo::MatterRow, CoreError> {
     let (today, now) = (creation_date(tx, clock), tx.now());
     let client = client(tx.conn(), client_id).await?;
@@ -258,6 +275,7 @@ pub(super) async fn create_matter(
     }
     let blank = blank_row(tx, client.id, today).await?;
     let mut row = merged(tx.conn(), &blank, patch, summary, now).await?;
+    row.mcp_excluded = mcp_excluded;
     if patch.reference.is_none() {
         let ctx = AllocateCtx {
             local_date: today,
@@ -278,14 +296,20 @@ pub(super) async fn create_matter(
 /// # Errors
 ///
 /// `NotFound { entity: "client" }`; a database error.
-async fn client(conn: &mut SqliteConnection, id: Id) -> Result<client_repo::ClientRow, CoreError> {
+pub(super) async fn client(
+    conn: &mut SqliteConnection,
+    id: Id,
+) -> Result<client_repo::ClientRow, CoreError> {
     client_repo::get(conn, id)
         .await?
         .ok_or(CoreError::NotFound { entity: CLIENT })
 }
 
 /// The matter of `row` with its client and its list values.
-async fn complete(conn: &mut SqliteConnection, row: repo::MatterRow) -> Result<Matter, CoreError> {
+pub(super) async fn complete(
+    conn: &mut SqliteConnection,
+    row: repo::MatterRow,
+) -> Result<Matter, CoreError> {
     let client = client(conn, row.client_id).await?;
     let practice_area = match row.practice_area_id {
         Some(id) => Some(area_tag(conn, id).await?),

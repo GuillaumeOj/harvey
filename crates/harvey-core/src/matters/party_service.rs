@@ -145,10 +145,22 @@ pub(super) async fn add_party(
     let blank = blank_row(tx, matter_id, owner, role_id, position);
     let row = merged(tx.conn(), &blank, None, patch, notes).await?;
     ensure_free(tx, &row).await?;
-    repo::insert(tx.conn(), &row).await?;
-    tx.record(Change::create(MATTER_PARTY, row.id, row_json(&row)).rich_text(&["notes"]))
-        .await?;
+    insert_party(tx, &row).await?;
     Ok(row.id)
+}
+
+/// Writes `row`, a new party, with its `change_log` row, and checks nothing: the caller has, or copies a stored party.
+///
+/// # Errors
+///
+/// A database error.
+pub(super) async fn insert_party(
+    tx: &mut WriteTx<'_>,
+    row: &MatterPartyRow,
+) -> Result<(), CoreError> {
+    repo::insert(tx.conn(), row).await?;
+    tx.record(Change::create(MATTER_PARTY, row.id, row_json(row)).rich_text(&["notes"]))
+        .await
 }
 
 /// The party part of the hard delete of `owner` (FR-08): nulls the diffs of every party they ever were, since who was
