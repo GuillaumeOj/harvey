@@ -29,7 +29,7 @@ function run(cmd: string[], cwd = repo, extra: Record<string, string> = {}) {
 
 function git(...args: string[]): string {
   const result = run([GIT, ...args]);
-  expect(result.stderr).not.toContain("fatal:");
+  expect(result, result.stderr).toMatchObject({ code: 0 });
   return result.stdout;
 }
 

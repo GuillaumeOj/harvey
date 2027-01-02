@@ -344,11 +344,19 @@ The script writes the LFS filter to the repository's config, shared by all its w
 `git-lfs`. Do not run `git lfs install` instead: it writes the global config, which a tool that has its own (an agent)
 does not read. `--worktree` sets up the current worktree only.
 
-The upload runs in the lefthook `pre-push` hook (step 5). `LEFTHOOK=0 git push` skips it, and the images are then
-missing on the server: send them with `git lfs push origin <branch>`.
+The upload runs in the lefthook `pre-push` hook (step 5). The images are not uploaded, and are then missing on the
+server, when:
 
-The first time the filter runs, git-lfs also adds `post-checkout`, `post-commit` and `post-merge` hooks of its own.
-They are for file locking, which this repository does not use.
+- `LEFTHOOK=0 git push` skips the hook;
+- the hook does not find lefthook (no `bun install` in the worktree): it prints `Can't find lefthook in PATH` and lets
+  the push go on;
+- the checkout you push from has a `lefthook.yml` without the `pre-push` entry (a branch, or a `main`, older than it).
+
+In each case, send them with `git lfs push origin <branch>`.
+
+With no `pre-push` hook yet, the first run of the filter makes git-lfs add hooks of its own: `pre-push`, which
+`bunx lefthook install` renames to `pre-push.old`, and `post-checkout`, `post-commit` and `post-merge`, which are for
+file locking and unused here. With lefthook's `pre-push` already there, it adds none.
 
 #### A branch with raw PNGs
 
