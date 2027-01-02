@@ -304,10 +304,10 @@ Résumé   Parties
 |-------|-------|
 | Empty | the editor's own placeholder |
 | Short | a few blocks, card at minimum height |
-| Very long | 50 pages: the header and tabs scroll away, editor toolbar and notices stay |
+| Very long | 50 pages: the header, the tabs and the save status scroll away; the notices stay (`matters-62b`) |
 | Saving | « Enregistrement… » (#52) |
 | Conflict, append and other change | the #52 notices, unchanged |
-| Refused (`rich_text.*`) | the #52 error notice with the message |
+| Refused (`rich_text.*`) | the status « Non enregistré », without the reason (`matters-63d`): the editor does not change |
 | Focus mode | #53, unchanged |
 
 Tab order: tabs → [notice buttons] → focus-mode button → editor. `Tab` inside the editor indents as in #50; `Échap`

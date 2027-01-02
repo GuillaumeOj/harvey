@@ -148,7 +148,7 @@ parties, search by n° RG (#81), filtering the client list by the areas of its m
 | 7 | front | Parties tab and dialog | 6 |
 | 8 | front | Client tab, client archive dialog, « Rôles dans les dossiers » | 7 |
 
-Tasks 5 to 8 are created only once you have validated the frames. Task 4 draws nothing, so it runs during the design. The
+Tasks 5 to 8 are created only once you have validated the frames (done on 2027-01-02, as drawn). Task 4 draws nothing, so it runs during the design. The
 front tasks follow one another: they share `fr.json` and the record machinery.
 
 **Ownership**: `back` owns `crates/**`, the generated `ui/src/bindings.ts` and the backend docs. Its task changes the type that
