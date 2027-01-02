@@ -53,30 +53,31 @@ export function MatterLinkRow({
           onPointerEnter={(event) => measure(event.currentTarget)}
           onFocus={(event) => measure(event.currentTarget)}
           className={cn(
-            "-mx-2 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-(--rayon-petit) px-2 py-2 hover:bg-surface-separateur",
+            "-mx-2 flex min-h-11 items-center gap-3 rounded-(--rayon-petit) px-2 py-2 hover:bg-surface-separateur",
             FOCUS_RING,
           )}
         >
           <span className="mono w-32 shrink-0 text-muted-foreground">{reference}</span>
-          <span className="flex min-w-0 flex-1 basis-40 items-center gap-2">
-            <span
-              data-title
-              className={cn(
-                "corps-fort min-w-0",
-                wrap ? "line-clamp-2 wrap-anywhere" : "truncate",
-                archived ? "text-muted-foreground" : "text-foreground",
-              )}
-            >
-              {title}
-            </span>
-            {archived && (
-              <span className="shrink-0">
-                <ArchivedPill feminine={false} />
+          {/* Beside the title, or under it in a narrow card. */}
+          <span className="flex min-w-0 flex-1 items-center gap-3 @max-[36rem]:flex-col @max-[36rem]:items-stretch @max-[36rem]:gap-1">
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              <span
+                data-title
+                className={cn(
+                  "corps-fort min-w-0",
+                  wrap ? "line-clamp-2 wrap-anywhere" : "truncate",
+                  archived ? "text-muted-foreground" : "text-foreground",
+                )}
+              >
+                {title}
               </span>
-            )}
-          </span>
-          <span className="flex max-w-full items-center gap-3 @max-[36rem]:basis-full @max-[36rem]:pl-35">
-            {children}
+              {archived && (
+                <span className="shrink-0">
+                  <ArchivedPill feminine={false} />
+                </span>
+              )}
+            </span>
+            <span className="flex max-w-full items-center gap-3">{children}</span>
           </span>
         </Link>
       </Tip>
