@@ -500,7 +500,8 @@ The matters offered first, by the dashboard now, and later by the timer (#84, #8
   command yet). An archived matter is refused (`matter.archived`). `Matter.pinned` says whether a matter is pinned.
 - **Recents**: `touch_recent` keeps the latest of the stored and the given instant, then the 20 latest matters. It also
   works on an open `WriteTx`, for the transaction that starts a timer (#84). `get(id, record_recent)` records an opening
-  after the read, in its own write: a failure is logged by its kind, and the matter is returned.
+  after the read, in its own write: a failure, or a database still busy after 1 s, is logged by its kind, and the
+  matter is returned.
 - **List**: `quick_matters(limit, privacy)` is one query: the pins, then the recent matters that are not pinned, the latest
   used first. Closed matters stay. With `DisplayPrivacy::ReferenceOnly`, the title and the client are `None`. The widget
   and the menu bar take their privacy from the setting `display.reference_only`, on by default; the dashboard card, in

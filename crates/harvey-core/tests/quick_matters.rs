@@ -5,6 +5,7 @@ mod common;
 
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use common::T0;
 use common::contacts::{Fixture, Log, invalid, not_found};
@@ -16,6 +17,7 @@ use harvey_core::matters::{
 use harvey_core::reference::RefList;
 use harvey_core::{CoreError, Id, UtcInstant, WriteTx};
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 
 const NO_MATTER: CoreError = not_found("matter");
 const MISMATCH: CoreError = invalid("ids", "matter.pins_mismatch");
@@ -378,6 +380,40 @@ async fn a_failed_recording_returns_the_matter_and_logs_its_kind_only() {
     for value in [id.as_str(), &matter.reference, "Divorce", "Dupont"] {
         assert!(!text.contains(value), "{value} in {text}");
     }
+}
+
+#[tokio::test]
+async fn a_busy_database_does_not_hold_up_the_matter() {
+    let w = World::new().await;
+    let matter = w.matter().await;
+    let (held, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let writing = tokio::spawn({
+        let (ctx, held, release) = (w.f.ctx.clone(), held.clone(), release.clone());
+        async move {
+            let done: Result<(), CoreError> = ctx
+                .write(|_| {
+                    let (held, release) = (held.clone(), release.clone());
+                    Box::pin(async move {
+                        held.notify_one();
+                        release.notified().await;
+                        Err(CoreError::Internal)
+                    })
+                })
+                .await;
+            done
+        }
+    });
+    held.notified().await;
+    // Without a limit of its own, the recording waits for more than 20 s.
+    let read = tokio::time::timeout(Duration::from_secs(10), w.matters.get(matter.id, true)).await;
+    assert!(read.expect("held up").unwrap() == matter);
+    release.notify_one();
+    assert_eq!(writing.await.unwrap(), Err(CoreError::Internal));
+    assert_eq!(w.recents().await, []);
+
+    // The writer still works.
+    w.matters.get(matter.id, true).await.unwrap();
+    assert_eq!(w.recents().await, [(matter.id, T0)]);
 }
 
 // --- the list -----------------------------------------------------------------------------------------------------

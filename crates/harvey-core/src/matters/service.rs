@@ -1,5 +1,7 @@
 //! [`MatterService`] (spec #70). Its party part is in `party_service`.
 
+use std::time::Duration;
+
 use harvey_db::DbError;
 use harvey_db::repos::matter::{self as repo, MatterQuery};
 use harvey_db::repos::{client as client_repo, quick_matter, ref_value};
@@ -25,6 +27,9 @@ use crate::{
 };
 
 pub(super) const NOT_FOUND: CoreError = CoreError::NotFound { entity: MATTER };
+
+/// How long a read waits for its opening to be recorded. A write waits for the lock far longer, and the page with it.
+const RECORDING_LIMIT: Duration = Duration::from_secs(1);
 
 /// The matters, their parties and the pinned and recent ones. Every mutation runs in one write transaction and records a
 /// change of each row it writes; a call that would change nothing writes nothing. A matter has no hard delete.
@@ -111,7 +116,8 @@ impl MatterService {
     }
 
     /// The matter `id`, archived or not. With `record_recent`, a live one is then recorded as opened now, in a write of
-    /// its own: when that fails, a warning is logged and the matter is returned all the same.
+    /// its own: when that fails, or takes more than a second, a warning is logged and the matter is returned
+    /// all the same.
     ///
     /// # Errors
     ///
@@ -126,11 +132,16 @@ impl MatterService {
                 })
             })
             .await?;
-        if record_recent
-            && matter.archived_at.is_none()
-            && let Err(error) = self.touch_recent(id, self.ctx.clock().now()).await
-        {
-            tracing::warn!(kind = error.kind(), "matter opening not recorded");
+        if record_recent && matter.archived_at.is_none() {
+            let recording = self.touch_recent(id, self.ctx.clock().now());
+            // Given up, it is rolled back.
+            let failure = match tokio::time::timeout(RECORDING_LIMIT, recording).await {
+                Ok(done) => done.err().map(|error| error.kind()),
+                Err(_) => Some("timeout"),
+            };
+            if let Some(kind) = failure {
+                tracing::warn!(kind, "matter opening not recorded");
+            }
         }
         Ok(matter)
     }
