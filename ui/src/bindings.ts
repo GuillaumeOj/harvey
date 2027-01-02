@@ -243,6 +243,16 @@ export const commands = {
 	matterPartyUpdate: (id: string, patch: MatterPartyPatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<MatterParty_Serialize, AppError>(__TAURI_INVOKE("matter_party_update", { id, patch, expectedUpdatedAt }, options)),
 	/**  Removes the party `id`. */
 	matterPartyRemove: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("matter_party_remove", { id }, options)),
+	/**  One page of the notes matching `filter`, the latest first. */
+	noteList: (filter: NoteListFilter_Deserialize, options?: InvokeOptions) => typedError<NotePage_Serialize, AppError>(__TAURI_INVOKE("note_list", { filter }, options)),
+	/**  The note `id`, with its body. */
+	noteGet: (id: string, options?: InvokeOptions) => typedError<Note_Serialize, AppError>(__TAURI_INVOKE("note_get", { id }, options)),
+	/**  Adds a note to a client, a matter or both. */
+	noteCreate: (input: NoteCreate_Deserialize, options?: InvokeOptions) => typedError<Note_Serialize, AppError>(__TAURI_INVOKE("note_create", { input }, options)),
+	/**  Applies `patch` if `expected_updated_at` is the stored version; returns the note. */
+	noteUpdate: (id: string, patch: NotePatch_Deserialize, expectedUpdatedAt: string, options?: InvokeOptions) => typedError<Note_Serialize, AppError>(__TAURI_INVOKE("note_update", { id, patch, expectedUpdatedAt }, options)),
+	/**  Deletes the note `id` for good. */
+	noteDelete: (id: string, options?: InvokeOptions) => typedError<null, AppError>(__TAURI_INVOKE("note_delete", { id }, options)),
 	/**  The records that may be the one being typed, archived ones included; none for a draft too short to compare. */
 	contactFindDuplicates: (draft: DuplicateDraft_Deserialize, options?: InvokeOptions) => typedError<DuplicateCandidate[], AppError>(__TAURI_INVOKE("contact_find_duplicates", { draft }, options)),
 	/**  The active scheme of `target`, its next value and the presets. */
@@ -2355,6 +2365,265 @@ export type NavigationTarget = {
 	id: string,
 };
 
+/**  A note. `Debug` shows the id only. */
+export type Note = Note_Serialize | Note_Deserialize;
+
+/**  The client a note names. `Debug` shows the id only. */
+export type NoteClient = {
+	/**  The id of the client record. */
+	id: string,
+	/**  « Prénom Nom », or the company name. */
+	display_name: string,
+};
+
+/**  A new note, attached to a client, a matter or both. `Debug` shows no field. */
+export type NoteCreate = NoteCreate_Serialize | NoteCreate_Deserialize;
+
+/**  A new note, attached to a client, a matter or both. `Debug` shows no field. */
+export type NoteCreate_Deserialize = {
+	client_id?: string | null,
+	matter_id?: string | null,
+	/**  The default of the list when left out. */
+	type_id?: string | null,
+	/**  Now when left out. */
+	occurred_at?: string | null,
+	/**  0 is none. */
+	duration_s?: Seconds | null,
+	title?: string | null,
+	body?: RichTextDocument | null,
+};
+
+/**  A new note, attached to a client, a matter or both. `Debug` shows no field. */
+export type NoteCreate_Serialize = {
+	client_id: string | null,
+	matter_id: string | null,
+	/**  The default of the list when left out. */
+	type_id: string | null,
+	/**  Now when left out. */
+	occurred_at: string | null,
+	/**  0 is none. */
+	duration_s: Seconds | null,
+	title: string | null,
+	body: RichTextDocument | null,
+};
+
+/**  Where a page stops: the last note it gave. */
+export type NoteCursor = {
+	occurred_at: string,
+	id: string,
+};
+
+/**  The filters and the page of a timeline. Keep the same filters from one page to the next. */
+export type NoteListFilter = NoteListFilter_Serialize | NoteListFilter_Deserialize;
+
+/**  The filters and the page of a timeline. Keep the same filters from one page to the next. */
+export type NoteListFilter_Deserialize = {
+	/**  The notes of one client; all by default. */
+	client_id?: string | null,
+	/**
+	 *  Only read with `client_id`. `true`, the default: the notes that name the client and those of its matters.
+	 *  `false`: the notes that name the client and no matter.
+	 */
+	include_matter_notes?: boolean,
+	/**  The notes of one matter. */
+	matter_id?: string | null,
+	/**  The type is any of these; none is all. */
+	type_ids?: string[],
+	/**  The first local day, `YYYY-MM-DD`. */
+	from_date?: string | null,
+	/**  The last local day, `YYYY-MM-DD`, included. */
+	to_date?: string | null,
+	/**  The `next_cursor` of the previous page; the first page when left out. */
+	cursor?: NoteCursor | null,
+	/**  The size of the page, 1 to 500; 50 by default. */
+	limit?: number,
+};
+
+/**  The filters and the page of a timeline. Keep the same filters from one page to the next. */
+export type NoteListFilter_Serialize = {
+	/**  The notes of one client; all by default. */
+	client_id: string | null,
+	/**
+	 *  Only read with `client_id`. `true`, the default: the notes that name the client and those of its matters.
+	 *  `false`: the notes that name the client and no matter.
+	 */
+	include_matter_notes: boolean,
+	/**  The notes of one matter. */
+	matter_id: string | null,
+	/**  The type is any of these; none is all. */
+	type_ids: string[],
+	/**  The first local day, `YYYY-MM-DD`. */
+	from_date: string | null,
+	/**  The last local day, `YYYY-MM-DD`, included. */
+	to_date: string | null,
+	/**  The `next_cursor` of the previous page; the first page when left out. */
+	cursor: NoteCursor | null,
+	/**  The size of the page, 1 to 500; 50 by default. */
+	limit: number,
+};
+
+/**  The matter a note names. `Debug` shows the id only. */
+export type NoteMatter = {
+	id: string,
+	reference: string,
+};
+
+/**  One page of a timeline. `Debug` shows the ids only. */
+export type NotePage = NotePage_Serialize | NotePage_Deserialize;
+
+/**  One page of a timeline. `Debug` shows the ids only. */
+export type NotePage_Deserialize = {
+	/**  The notes of the page, the latest first. */
+	rows: NoteRow_Deserialize[],
+	/**  `None` on the last page. */
+	next_cursor?: NoteCursor | null,
+};
+
+/**  One page of a timeline. `Debug` shows the ids only. */
+export type NotePage_Serialize = {
+	/**  The notes of the page, the latest first. */
+	rows: NoteRow_Serialize[],
+	/**  `None` on the last page. */
+	next_cursor: NoteCursor | null,
+};
+
+/**  A change to a note. `None` leaves a field as it is. `Debug` shows no field. */
+export type NotePatch = NotePatch_Serialize | NotePatch_Deserialize;
+
+/**  A change to a note. `None` leaves a field as it is. `Debug` shows no field. */
+export type NotePatch_Deserialize = {
+	/**  `Some("")` detaches the client. */
+	client_id?: string | null,
+	/**  `Some("")` detaches the matter. */
+	matter_id?: string | null,
+	type_id?: string | null,
+	occurred_at?: string | null,
+	/**  0 clears it. */
+	duration_s?: Seconds | null,
+	/**  `Some("")` clears it. */
+	title?: string | null,
+	/**  An empty document clears it. */
+	body?: RichTextDocument | null,
+};
+
+/**  A change to a note. `None` leaves a field as it is. `Debug` shows no field. */
+export type NotePatch_Serialize = {
+	/**  `Some("")` detaches the client. */
+	client_id: string | null,
+	/**  `Some("")` detaches the matter. */
+	matter_id: string | null,
+	type_id: string | null,
+	occurred_at: string | null,
+	/**  0 clears it. */
+	duration_s: Seconds | null,
+	/**  `Some("")` clears it. */
+	title: string | null,
+	/**  An empty document clears it. */
+	body: RichTextDocument | null,
+};
+
+/**  One note of a timeline, without its body. `Debug` shows the id only. */
+export type NoteRow = NoteRow_Serialize | NoteRow_Deserialize;
+
+/**  One note of a timeline, without its body. `Debug` shows the id only. */
+export type NoteRow_Deserialize = {
+	id: string,
+	type: NoteTypeTag_Deserialize,
+	client?: NoteClient | null,
+	matter?: NoteMatter | null,
+	occurred_at: string,
+	duration_s?: Seconds | null,
+	title: string,
+	/**  The first 300 characters of the plain text, line feeds included; empty without a body. */
+	excerpt: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**  One note of a timeline, without its body. `Debug` shows the id only. */
+export type NoteRow_Serialize = {
+	id: string,
+	type: NoteTypeTag_Serialize,
+	client: NoteClient | null,
+	matter: NoteMatter | null,
+	occurred_at: string,
+	duration_s: Seconds | null,
+	title: string,
+	/**  The first 300 characters of the plain text, line feeds included; empty without a body. */
+	excerpt: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**  The type of a note as the note shows it. `Debug` shows the id only. */
+export type NoteTypeTag = NoteTypeTag_Serialize | NoteTypeTag_Deserialize;
+
+/**  The type of a note as the note shows it. `Debug` shows the id only. */
+export type NoteTypeTag_Deserialize = {
+	/**  The id of the value. */
+	id: string,
+	/**  Its label. */
+	label: string,
+	/**  Always `None` today: note types have no code. */
+	code?: string | null,
+	/**  The colour of its badge. */
+	color: RefColor,
+	/**  Whether it is still offered for other notes. */
+	active: boolean,
+};
+
+/**  The type of a note as the note shows it. `Debug` shows the id only. */
+export type NoteTypeTag_Serialize = {
+	/**  The id of the value. */
+	id: string,
+	/**  Its label. */
+	label: string,
+	/**  Always `None` today: note types have no code. */
+	code: string | null,
+	/**  The colour of its badge. */
+	color: RefColor,
+	/**  Whether it is still offered for other notes. */
+	active: boolean,
+};
+
+/**  A note. `Debug` shows the id only. */
+export type Note_Deserialize = {
+	id: string,
+	type: NoteTypeTag_Deserialize,
+	/**  Only the client the note itself names: a note on a matter alone has none. */
+	client?: NoteClient | null,
+	matter?: NoteMatter | null,
+	occurred_at: string,
+	/**  Never 0. */
+	duration_s?: Seconds | null,
+	/**  Empty when the note has none. */
+	title: string,
+	/**  `None` when empty. */
+	body?: RichTextDocument | null,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
+/**  A note. `Debug` shows the id only. */
+export type Note_Serialize = {
+	id: string,
+	type: NoteTypeTag_Serialize,
+	/**  Only the client the note itself names: a note on a matter alone has none. */
+	client: NoteClient | null,
+	matter: NoteMatter | null,
+	occurred_at: string,
+	/**  Never 0. */
+	duration_s: Seconds | null,
+	/**  Empty when the note has none. */
+	title: string,
+	/**  `None` when empty. */
+	body: RichTextDocument | null,
+	created_at: string,
+	/**  The version to send back as `expected_updated_at`. */
+	updated_at: string,
+};
+
 /**  One [`NumberingError`] as the app gets it. */
 export type NumberingIssue = {
 	/**  The field the error is about. */
@@ -3432,6 +3701,9 @@ export type RestoreWarning_Serialize = {
  *  `ui/src/lib/richtext/document.ts`). `Debug` prints nothing of it.
  */
 export type RichTextDocument = unknown;
+
+/**  A duration in seconds. */
+export type Seconds = number;
 
 /**
  *  Show this section: emitted to the settings window only, when `settings_window_open(section)` finds it already

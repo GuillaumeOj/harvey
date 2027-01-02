@@ -61,7 +61,7 @@ impl ContactService {
         }
     }
 
-    /// The service over other last-activity sources, for tests: [`LAST_ACTIVITY_SOURCES`] is still empty.
+    /// The service over other last-activity sources than [`LAST_ACTIVITY_SOURCES`], for tests.
     #[cfg(any(test, feature = "test-util"))]
     #[must_use]
     pub fn with_activity_sources(ctx: Ctx, activity_sources: &'static [&'static str]) -> Self {

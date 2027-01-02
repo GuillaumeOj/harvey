@@ -1,6 +1,6 @@
-//! What the person tests (`contacts.rs`), the company tests (`companies.rs`), the client tests
-//! (`client_service.rs`) and the matter tests (`matters.rs`) share: the database, the lists, the audit rows, the contact
-//! points.
+//! What the person tests (`contacts.rs`), the company tests (`companies.rs`), the client tests (`client_service.rs`),
+//! the matter tests (`matters.rs`) and the note tests (`notes.rs`) share: the database, the lists, the audit rows, the
+//! contact points.
 
 use ContactPointKind::Address;
 use harvey_core::contacts::{
@@ -191,6 +191,11 @@ impl Fixture {
                 "matter_party",
                 "concat_ws('|', id, matter_id, person_id, company_id, free_name, role_id, court, chamber, case_number, \
                  other_references, notes_json, notes_text, position, updated_at)",
+            ),
+            (
+                "note",
+                "concat_ws('|', id, client_id, matter_id, type_id, occurred_at, duration_s, title, body_text, body_json, \
+                 updated_at)",
             ),
             (
                 "change_log",

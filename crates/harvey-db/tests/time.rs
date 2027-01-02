@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use harvey_db::time::fixtures::{self, MIDNIGHT_CROSSINGS};
 use harvey_db::time::{
-    Clock, FakeClock, LocalDate, SystemClock, TimeError, UtcInstant, local_date_of,
+    Clock, FakeClock, LocalDate, SystemClock, TimeError, UtcInstant, local_date_of, start_of_day,
 };
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -606,4 +606,36 @@ fn poisoned_fake_clock_still_works() {
     })
     .join();
     assert_eq!(clock.now(), UtcInstant::MAX);
+}
+
+// ---------- start_of_day ----------
+
+#[test]
+fn a_day_starts_at_local_midnight_whatever_its_length() {
+    let paris = fixtures::paris();
+    for crossing in MIDNIGHT_CROSSINGS {
+        let start = start_of_day(crossing.date_after, &paris);
+        assert_eq!(start, crossing.midnight, "{}", crossing.name);
+    }
+    for (day, next, hours) in [
+        ("2026-03-28", "2026-03-29", 24),
+        ("2026-03-29", "2026-03-30", 23),
+        ("2026-10-25", "2026-10-26", 25),
+    ] {
+        let start = |date: &str| start_of_day(date.parse().unwrap(), &paris);
+        let length = SignedDuration::from_hours(hours);
+        assert_eq!(start(day).checked_add(length), Some(start(next)), "{day}");
+    }
+    // Midnight does not exist there on that day: the clocks go from 23:59:59 to 01:00.
+    let cairo = TimeZone::get("Africa/Cairo").unwrap();
+    let skipped = start_of_day(LocalDate::constant(2026, 4, 24), &cairo);
+    assert_eq!(skipped, instant("2026-04-23T22:00:00.000Z"));
+}
+
+#[test]
+fn the_start_of_the_extreme_days_is_clamped() {
+    let paris = fixtures::paris();
+    assert_eq!(start_of_day(LocalDate::MIN, &paris), UtcInstant::MIN);
+    let behind = TimeZone::get("America/New_York").unwrap();
+    assert_eq!(start_of_day(LocalDate::MAX, &behind), UtcInstant::MAX);
 }

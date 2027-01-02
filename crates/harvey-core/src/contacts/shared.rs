@@ -158,10 +158,21 @@ pub(crate) fn list_text<'a>(
     if text.chars().count() > MAX_QUERY {
         return Err(invalid("query", too_long));
     }
-    if !(1..=MAX_LIMIT).contains(&limit) {
-        return Err(invalid("limit", limit_invalid));
-    }
+    ensure_limit(limit, limit_invalid)?;
     Ok(text)
+}
+
+/// Checks the page size of a list.
+///
+/// # Errors
+///
+/// `Validation { field: "limit", key }`.
+pub(crate) fn ensure_limit(limit: u32, key: &'static str) -> Result<(), CoreError> {
+    if (1..=MAX_LIMIT).contains(&limit) {
+        Ok(())
+    } else {
+        Err(invalid("limit", key))
+    }
 }
 
 /// The folded words of a search.

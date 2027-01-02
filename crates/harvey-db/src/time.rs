@@ -225,6 +225,18 @@ pub fn local_date_of(instant: UtcInstant, tz: &TimeZone) -> LocalDate {
     LocalDate(date.max(LocalDate::MIN.0))
 }
 
+/// The first instant of `date` in `tz`: midnight, or the first time after it when the clocks skip midnight. A day ends
+/// where the next one starts, which also holds for the days of 23 or 25 hours.
+///
+/// Clamped to [`UtcInstant::MIN`] and [`UtcInstant::MAX`] on the first and the last days of the range.
+#[must_use]
+pub fn start_of_day(date: LocalDate, tz: &TimeZone) -> UtcInstant {
+    tz.to_timestamp(date.0.at(0, 0, 0, 0))
+        .map_or(UtcInstant::MAX, |start| {
+            UtcInstant::from_timestamp(start).unwrap_or(UtcInstant::MIN)
+        })
+}
+
 /// The source of "now" and of the user's time zone.
 ///
 /// Object safe: services hold an `Arc<dyn Clock>`. [`SystemClock`] in the app, `FakeClock` (feature `test-util`)
