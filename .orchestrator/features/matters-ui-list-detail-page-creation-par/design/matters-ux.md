@@ -304,10 +304,10 @@ Résumé   Parties
 |-------|-------|
 | Empty | the editor's own placeholder |
 | Short | a few blocks, card at minimum height |
-| Very long | 50 pages: the header and tabs scroll away, editor toolbar and notices stay |
+| Very long | 50 pages: the header, the tabs and the save status scroll away; the notices stay (`matters-62b`) |
 | Saving | « Enregistrement… » (#52) |
 | Conflict, append and other change | the #52 notices, unchanged |
-| Refused (`rich_text.*`) | the #52 error notice with the message |
+| Refused (`rich_text.*`) | the status « Non enregistré », without the reason (`matters-63d`): the editor does not change |
 | Focus mode | #53, unchanged |
 
 Tab order: tabs → [notice buttons] → focus-mode button → editor. `Tab` inside the editor indents as in #50; `Échap`
@@ -635,7 +635,7 @@ The dialog title is `matters.reference.edit_label`; the menu item is `matters.ac
 | `matters.party.saved` | Partie enregistrée. |
 | `matters.party.removed` | Partie retirée. |
 | `matters.party.contact_created` | La fiche de {name} a été créée, mais la partie n’a pas été enregistrée. |
-| `matters.party.deleted_elsewhere` | Cette partie a été retirée ailleurs. |
+| `conflict.party.deleted_elsewhere` | Cette partie a été retirée ailleurs. |
 | `matters.party.remove_title` | Retirer cette partie ? |
 | `matters.party.remove_text.contact` | La partie « {name} » ({role}) sera retirée du dossier, avec ses informations de procédure et ses notes. La fiche est conservée. Cette action est irréversible. |
 | `matters.party.remove_text.free` | La partie « {name} » ({role}) sera retirée du dossier, avec ses informations de procédure et ses notes. Cette action est irréversible. |
@@ -677,8 +677,8 @@ The « Personne » and « Société » segments reuse `contacts.affiliation.fiel
 | `matter.reference_required` | `validation.matter.reference_required` | Saisissez la référence. |
 | `matter.opened_date_invalid` | `validation.matter.opened_date_invalid` | Saisissez la date d’ouverture au format jj/mm/aaaa. |
 | `matter.limit_invalid` | `validation.matter.limit_invalid` | La liste n’a pas pu être chargée. Réessayez. |
-| `numbering.area_code_missing` | `validation.numbering.area_code_missing` | La référence automatique demande un domaine qui a un code. Choisissez-en un, ou saisissez la référence. |
-| `numbering.client_short_code_missing` | `validation.numbering.client_short_code_missing` | La référence automatique demande le code court du client. Ajoutez-le sur sa fiche, ou saisissez la référence. |
+| `numbering.area_code_missing` | `validation.numbering.area_code_missing` | Ce domaine d’activité n’a pas de code. (text of #72, never shown here) |
+| `numbering.client_short_code_missing` | `validation.numbering.client_short_code_missing` | Ce client n’a pas de code. (text of #72, never shown here) |
 | `matter.reference_taken` | `conflict.matter.reference_taken` | Cette référence est déjà utilisée. |
 | `party.owner_required` | `validation.party.owner_required` | Indiquez la partie : une personne, une société ou un nom. |
 | `party.free_name_required` | `validation.party.free_name_required` | Saisissez le nom. |

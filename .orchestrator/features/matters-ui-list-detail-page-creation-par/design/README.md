@@ -6,6 +6,8 @@ and dark: dark uses the same classes, only the token values change.
 
 ## To validate first
 
+The user validated the frames as drawn on 2027-01-02, without the reason of a refused summary.
+
 These ten frames hold every new decision. The others are states of them.
 
 | # | Frame | What to decide |
