@@ -58,7 +58,7 @@ Outputs, all in `dist/`:
 With `HARVEY_CHANNEL=dev` the names become `Harvey Dev.app` and `Harvey-Dev-<version>-arm64-unsigned.zip`.
 
 In CI, the `build-macos` job (`.github/workflows/ci.yml`) runs the script on `macos-15` for every pull request and push
-to `main`. It uploads the zip and `SHA256SUMS` as the `harvey-macos-unsigned` artifact, kept 5 days. Signing and
+to `main`, last, once all the other jobs are green ([ci.md](ci.md#job-order)). It uploads the zip and `SHA256SUMS` as the `harvey-macos-unsigned` artifact, kept 5 days. Signing and
 notarization are not part of this job. The script's options, steps and checks are described in
 [`scripts/release/README.md`](../scripts/release/README.md).
 

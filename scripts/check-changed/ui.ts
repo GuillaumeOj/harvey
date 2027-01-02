@@ -27,7 +27,11 @@ export const GUARDS = [
 ];
 
 /** Files outside `scripts/` that a script test reads. */
-export const READ_BY_SCRIPT_TESTS = new Map([["lefthook.yml", "scripts/check-changed/lint.test.ts"]]);
+export const READ_BY_SCRIPT_TESTS = new Map([
+  ["lefthook.yml", "scripts/check-changed/lint.test.ts"],
+  [".github/workflows/ci.yml", "scripts/ci-jobs.test.ts"],
+  ["docs/ci.md", "scripts/ci-jobs.test.ts"],
+]);
 
 /** `import … from "x"` and `export … from "x"`; type-only statements load nothing. */
 const FROM = /^[ \t]*(?:import|export)(?![\w$])(?!\s+type\s+[\w${*])[^'";]*?\bfrom\s*["']([^"']+)["']/gm;

@@ -28,7 +28,7 @@ server can never ship.
   `HARVEY_DATA_DIR`, `HARVEY_LOCAL_DIR` and backup folder and a free loopback port, readiness polled on `GET /status`. Details and
   commands: [`docs/testing-e2e.md`](../testing-e2e.md).
 - CI: the `e2e` job in `.github/workflows/ci.yml` (`macos-15`, 30 min limit, SHA-pinned actions, no secret, own
-  `rust-cache` key). It builds the test app, runs every spec, and uploads `e2e/artifacts/**` on every run
+  `rust-cache` key), once the Ubuntu jobs and the Rust tests are green ([`docs/ci.md`](../ci.md#job-order)). It builds the test app, runs every spec, and uploads `e2e/artifacts/**` on every run
   (5 days). A failing spec file is retried once, in CI only.
 - Specs: `smoke.e2e.ts` (main window, title, heading, placeholder, version line, button) and `driver.e2e.ts`
   (the W3C matrix below, kept as a regression check: a plugin upgrade that breaks a command fails CI).

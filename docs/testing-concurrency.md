@@ -19,7 +19,7 @@ cargo test -p harvey-core --test concurrency --features concurrency-harness
 
 Once built, the whole target takes about 11 s locally (5 scenarios run in parallel; the longest, `three_writers`, is
 10 s; `restore_while_mcp_writes` takes about 7 s), and under 3 s at `HARVEY_CONCURRENCY_SCALE=0.2`. CI runs exactly this command in its own
-step on both `test-rust` legs (see [ci.md](ci.md)).
+step in both `test-rust` jobs (see [ci.md](ci.md)).
 
 Both the target and `harvey-writer` need the `concurrency-harness` feature (`test-util` + `migrate`, plus `backup` for the restore).
 Without it they are not built, so a plain `cargo test` and the CI coverage run leave the harness out.
@@ -200,7 +200,7 @@ Thanks to the floors on the holds and windows (see the variables table), `mainte
 on timing: a client checks every 25–50 ms and backs off 20 ms after a refusal, so a 1 s hold refuses it dozens of
 times.
 
-**Platforms.** CI runs the target on both `test-rust` legs (`macos-15`, `ubuntu-24.04`). The maintenance lock is
+**Platforms.** CI runs the target in both `test-rust` jobs (`macos-15`, `ubuntu-24.04`). The maintenance lock is
 `std` `File::try_lock`, which is `flock(2)` on both. No difference between BSD and Linux `flock` has shown up so far;
 record one here if a leg ever behaves differently.
 
