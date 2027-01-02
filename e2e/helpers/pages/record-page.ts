@@ -1,4 +1,4 @@
-// The page of a record: a person, a company, a client or a prospect.
+// The page of a record: a person, a company, a client, a prospect or a matter.
 
 import { $, browser } from "@wdio/globals";
 import { byRole } from "../../support/selectors.ts";
@@ -9,6 +9,7 @@ const ACTIONS = {
   personnes: ["contacts.person.actions"],
   societes: ["contacts.company.actions"],
   clients: ["clients.actions.client", "clients.actions.prospect"],
+  dossiers: ["matters.actions"],
 } as const satisfies Record<string, readonly LabelKey[]>;
 
 export type Section = keyof typeof ACTIONS;
@@ -18,7 +19,9 @@ export function recordPageShown(section?: Section): Promise<string> {
   return browser.waitUntil(
     async () => {
       const hash = await browser.execute(() => window.location.hash);
-      const [, shownSection, id] = /^#\/(personnes|societes|clients)\/([0-9a-f-]{36})$/.exec(hash) ?? [];
+      // A matter has the tab on screen at the end of its address, but for the first one.
+      const [, shownSection, id] =
+        /^#\/(personnes|societes|clients|dossiers)\/([0-9a-f-]{36})(?:\/[a-z-]+)?$/.exec(hash) ?? [];
       if (id === undefined || (section !== undefined && shownSection !== section)) return false;
       // The address changes before the page does.
       const actions = ACTIONS[shownSection as Section].map((name) => byRole("button", label(name)));

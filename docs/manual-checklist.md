@@ -44,6 +44,12 @@ Needs « Réglages › Numérotation » with its guard (#72).
 - [ ] Prepare a restore in Réglages › Sauvegarde, then close the window: the restore is cancelled, as before.
 - [ ] Quit Harvey (⌘Q) with unsaved changes: it quits without asking.
 
+## Matters
+
+- [ ] Copy a long text (about 50 pages, with headings) from Word or Pages, and paste it with ⌘V in the Résumé of a
+  matter: all of it appears, in order, with its headings. Once « Enregistré » has shown, quit Harvey, open it again: the
+  text is whole. (The e2e tests send the editor a paste event: they cannot press ⌘V or fill the clipboard.)
+
 ## Backup
 
 Run them in Réglages › Sauvegarde (⌘,), in a dev build (`bun run dev`). Dev data only: never the production database.

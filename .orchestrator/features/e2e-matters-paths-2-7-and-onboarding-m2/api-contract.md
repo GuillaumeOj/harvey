@@ -20,6 +20,13 @@ skipToNumbering(): Promise<void>;       // ends on « Numérotation des dossiers
 
 // settings-window.ts
 openSettings(section: Section): Promise<void>;   // openSettingsWindow, then goToSection
+
+// ui.ts, fields.ts
+fillControl(selector: string, value: string): Promise<void>; // `fill` for a control without a `<label>`
+optionShown(field: string, option: string): Promise<void>;   // the choice that a list shows
+
+// ipc.ts
+answerHolds(command: string, args: object, field: string, text: string): Promise<boolean>; // the answer stays in the page
 ```
 
 ## New
@@ -31,13 +38,17 @@ localYear(): string;                    // "2027", the local year now
 // helpers/matters.ts: through the IPC of the main window, like clients.ts
 createMatter(input: { client_id: string; title: string }): Promise<{ id: string; reference: string }>;
 
+// helpers/long-note.ts: no driver, so `bun test` covers it
+longNote(): { html: string; text: string; lastParagraph: string }; // from ui/tests/fixtures/long-note-50p.json
+
 // pages/numbering.ts: the presets, in the onboarding and in Réglages
 type Preset = "year" | "short_year" | "area_year";
 pickOnboardingPreset(preset: Preset): Promise<void>;     // `continueStep` saves it
 onboardingPresetShown(preset: Preset): Promise<void>;    // the one selected
 presetShown(preset: Preset): Promise<void>;              // Réglages: the card selected, with nothing left to save
 nextReferenceShown(reference: string): Promise<void>;    // « Prochaine référence »
-savePreset(preset: Preset): Promise<void>;               // picks the card, « Enregistrer », until it is saved
+savePreset(preset: Preset): Promise<void>;               // picks the card, « Enregistrer », until it is saved;
+                                                         // not for the preset already in force
 chooseSampleArea(area: string): Promise<void>;           // the area of the example, and of « Prochain numéro »
 setNextNumber(value: number, reference: string): Promise<void>; // « Appliquer », the question (which shows
                                                          // `reference`), « Appliquer », until it is stored
@@ -66,9 +77,9 @@ addParty(party: Party): Promise<void>;
 partyShown(party: Party): Promise<void>;
 
 // pages/summary.ts: the « Résumé » tab
-longNote(): { html: string; text: string };              // from ui/tests/fixtures/long-note-50p.json
-pasteInSummary(html: string): Promise<void>;
-summarySaved(matterId: string, lastText: string): Promise<void>; // polls `matter_get`
+pasteInSummary(html: string): Promise<void>;             // up to 90 s: give the test a longer timeout (Mocha: 60 s)
+summarySaved(matterId: string, lastText: string): Promise<void>; // polls `matter_get`; `lastText`: the
+                                                         // note's `lastParagraph`
 summaryText(): Promise<string>;                          // the whole text, white space made uniform, to compare
 ```
 

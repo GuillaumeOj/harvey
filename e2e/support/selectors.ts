@@ -10,6 +10,7 @@ const IMPLICIT_TAGS: Record<string, readonly string[]> = {
   button: ["button"],
   heading: ["h1", "h2", "h3", "h4", "h5", "h6"],
   textbox: ["input", "textarea"],
+  radio: ['input[@type="radio"]'],
   link: ["a"],
   navigation: ["nav"],
   main: ["main"],

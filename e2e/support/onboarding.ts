@@ -11,8 +11,8 @@ export async function onStep(title: string): Promise<void> {
   expect(await heading.getTagName()).toBe("h1");
 }
 
-/** Skips every step of the first run (welcome, firm profile, backup, numbering) and starts the app from the done step. */
-export async function skipOnboarding(): Promise<void> {
+/** Skips the steps before « Numérotation des dossiers » (welcome, firm profile, backup), and ends on it. */
+export async function skipToNumbering(): Promise<void> {
   await onStep("Bienvenue dans Harvey");
   await $(byRole("button", "Passer cette étape")).click();
   await onStep("Profil du cabinet");
@@ -20,6 +20,11 @@ export async function skipOnboarding(): Promise<void> {
   await onStep("Où enregistrer vos sauvegardes ?");
   await $(byRole("button", "Passer cette étape")).click();
   await onStep("Numérotation des dossiers");
+}
+
+/** Skips every step of the first run and starts the app from the done step. */
+export async function skipOnboarding(): Promise<void> {
+  await skipToNumbering();
   await $(byRole("button", "Passer cette étape")).click();
   await onStep("Presque terminé");
   await $(byRole("button", "Commencer")).click();
