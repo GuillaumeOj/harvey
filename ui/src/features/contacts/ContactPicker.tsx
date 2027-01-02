@@ -2,7 +2,6 @@
  * The search of a record and the row of the chosen one (clients-ux.md §11.1), shared by « Nouveau client », « Nouveau
  * dossier » and the party dialog (#73): searched, chosen, or created with what is being made.
  */
-import { CircleAlert } from "lucide-react";
 import { type ReactNode, type Ref, useId, useRef, useState } from "react";
 import { type FieldValues, useController, useFormContext } from "react-hook-form";
 import { ENTITY_ICONS } from "@/components/editor/mentions/entity-icons";
@@ -15,9 +14,9 @@ import {
   SEARCH_MAX_LENGTH,
 } from "@/components/ui-kit";
 import { SECONDARY_BUTTON, TEXT_BUTTON } from "@/components/ui-kit/buttons";
-import { useFieldControl, useFieldError } from "@/components/ui-kit/form/Field";
+import { ErrorLine, useFieldControl, useFieldError } from "@/components/ui-kit/form/Field";
 import { t } from "@/i18n";
-import { ARCHIVED_PILL, ICON, ICON_14 } from "@/lib/controlClasses";
+import { ARCHIVED_PILL, ICON } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import type { ContactEntity } from "./keys";
 import { SEARCH } from "./search";
@@ -37,8 +36,6 @@ interface SearchControlProps {
   onTextChange: (text: string) => void;
   search: (query: string) => Promise<ComboboxSearchResult>;
   onChoose: (option: ComboboxOption) => void;
-  /** What the open list says of no match; `null`: the list closes, and the caller says it. */
-  emptyText: string | null;
   /** The text that matched nothing (`""` in an empty database), `null` once something is found or a search fails. */
   onEmpty: (query: string | null) => void;
 }
@@ -48,7 +45,7 @@ function SearchControl({ name, search, onChoose, onEmpty, ...props }: SearchCont
   const { field } = useController({ control, name });
   /** The last text searched: an answer to an earlier one that arrives after it says nothing. */
   const latest = useRef("");
-  const { text, onTextChange, placeholder, emptyText } = props;
+  const { text, onTextChange, placeholder } = props;
   return (
     <Combobox
       {...useFieldControl()}
@@ -72,17 +69,39 @@ function SearchControl({ name, search, onChoose, onEmpty, ...props }: SearchCont
         if (latest.current === query) onEmpty(result.options.length === 0 ? query : null);
         return result;
       }}
-      emptyText={emptyText}
+      // Said under the field: an open list would cover what follows it.
+      emptyText={null}
     />
   );
 }
 
-/** The field of a search. */
-export function RecordSearch({ label, help, ...control }: SearchControlProps & { label: string; help?: string }) {
+interface RecordSearchProps extends Omit<SearchControlProps, "onEmpty"> {
+  label: string;
+  help?: string;
+  /** What is said under the field when nothing matches. */
+  noMatch: string;
+  /** Says it of a blank field too, in an empty database. Before anything is typed, that is no failed search. */
+  sayBlank?: boolean;
+  /** What follows, told whether that is said. */
+  children: (unmatched: boolean) => ReactNode;
+}
+
+/** The field of a search, what it says when nothing matches, then what is offered instead. */
+export function RecordSearch({ label, help, noMatch, sayBlank = false, children, ...control }: RecordSearchProps) {
+  /** The text that matched nothing. It outlives the open list, so that the buttons do not move under a click. */
+  const [emptyFor, setEmptyFor] = useState<string | null>(null);
+  const unmatched = emptyFor === control.text && (sayBlank || control.text.trim() !== "");
   return (
-    <Field name={control.name} label={label} required {...(help !== undefined && { help })}>
-      <SearchControl {...control} />
-    </Field>
+    <div className="flex flex-col gap-3">
+      <Field name={control.name} label={label} required {...(help !== undefined && { help })}>
+        <SearchControl {...control} onEmpty={setEmptyFor} />
+      </Field>
+      {/* Always there, so that the text is announced when it appears. */}
+      <p role="status" className="corps -my-1 text-muted-foreground empty:sr-only">
+        {unmatched ? noMatch : null}
+      </p>
+      {children(unmatched)}
+    </div>
   );
 }
 
@@ -128,40 +147,32 @@ interface ContactSearchProps {
 const BOTH: readonly ContactEntity[] = ["person", "company"];
 
 /** A person or a company, with the buttons that create one. */
-export function ContactSearch({ kinds = BOTH, noMatch, onChoose, onCreate, ...props }: ContactSearchProps) {
-  /** The text that matched nothing. It outlives the open list, so that the buttons do not move under a click. */
-  const [emptyFor, setEmptyFor] = useState<string | null>(null);
+export function ContactSearch({ kinds = BOTH, onChoose, onCreate, ...props }: ContactSearchProps) {
   return (
-    <div className="flex flex-col gap-3">
-      <RecordSearch
-        {...props}
-        search={(query) => searchContacts(kinds, query)}
-        onChoose={({ value, label }) => {
-          const [kind, id] = value.split(":") as [ContactEntity, string];
-          onChoose({ kind, id, name: label });
-        }}
-        emptyText={null}
-        onEmpty={setEmptyFor}
-      />
-      {/* Always there, so that the text is announced when it appears. */}
-      <p role="status" className="corps -my-1 text-muted-foreground empty:sr-only">
-        {/* Before anything is typed, an empty database is no failed search. */}
-        {emptyFor === props.text && props.text.trim() ? noMatch : null}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {kinds.map((kind) => (
-          <Button
-            key={kind}
-            type="button"
-            variant="outline"
-            className={SECONDARY_BUTTON}
-            onClick={() => onCreate(kind)}
-          >
-            {t(CONTACT_KINDS[kind].create)}
-          </Button>
-        ))}
-      </div>
-    </div>
+    <RecordSearch
+      {...props}
+      search={(query) => searchContacts(kinds, query)}
+      onChoose={({ value, label }) => {
+        const [kind, id] = value.split(":") as [ContactEntity, string];
+        onChoose({ kind, id, name: label });
+      }}
+    >
+      {() => (
+        <div className="flex flex-wrap gap-2">
+          {kinds.map((kind) => (
+            <Button
+              key={kind}
+              type="button"
+              variant="outline"
+              className={SECONDARY_BUTTON}
+              onClick={() => onCreate(kind)}
+            >
+              {t(CONTACT_KINDS[kind].create)}
+            </Button>
+          ))}
+        </div>
+      )}
+    </RecordSearch>
   );
 }
 
@@ -181,19 +192,9 @@ interface ChosenContactProps {
   buttonRef?: Ref<HTMLButtonElement>;
 }
 
-function FieldError({ id, name }: { id: string; name: string }): ReactNode {
+function ChosenError({ id, name }: { id: string; name: string }) {
   const error = useFieldError(name);
-  return (
-    error && (
-      <p id={id} className="corps flex items-start gap-1 text-destructive">
-        <CircleAlert className={cn(ICON_14, "mt-0.5")} aria-hidden="true" />
-        <span>
-          <span className="sr-only">{t("form.error_prefix")} </span>
-          {error}
-        </span>
-      </p>
-    )
-  );
+  return error && <ErrorLine id={id} error={error} />;
 }
 
 export function ChosenContact(props: ChosenContactProps) {
@@ -225,7 +226,7 @@ export function ChosenContact(props: ChosenContactProps) {
           {help}
         </p>
       )}
-      {field !== undefined && <FieldError id={`${id}-error`} name={field} />}
+      {field !== undefined && <ChosenError id={`${id}-error`} name={field} />}
     </div>
   );
 }

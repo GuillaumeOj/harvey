@@ -58,6 +58,13 @@ async function open() {
   return rendered;
 }
 
+/** Opened with « Hélène Aubry » already chosen, as from the client's page. */
+async function openWithClient() {
+  await renderContactsApp("/dossiers");
+  act(() => openNewMatter({ id: "k-a", name: "Hélène Aubry", stage: "client", kind: "person" }));
+  await screen.findByRole("dialog", { name: "Nouveau dossier" });
+}
+
 async function choose(user: User, name = /Hélène Aubry/) {
   await user.type(clientSearch(), "aubry");
   await user.click(await screen.findByRole("option", { name }));
@@ -94,9 +101,7 @@ describe("the client", () => {
   });
 
   it("gives the focus to the title when the same client is chosen again", async () => {
-    await renderContactsApp("/dossiers");
-    act(() => openNewMatter({ id: "k-a", name: "Hélène Aubry", stage: "client", kind: "person" }));
-    await screen.findByRole("dialog", { name: "Nouveau dossier" });
+    await openWithClient();
     const user = userEvent.setup();
     await user.click(button("Changer"));
     await choose(user);
@@ -136,9 +141,7 @@ describe("the client", () => {
   });
 
   it("is already chosen when the modal is opened with it, the focus on the title", async () => {
-    await renderContactsApp("/dossiers");
-    act(() => openNewMatter({ id: "k-a", name: "Hélène Aubry", stage: "client", kind: "person" }));
-    await screen.findByRole("dialog", { name: "Nouveau dossier" });
+    await openWithClient();
     expect(within(dialog()).getByRole("group", { name: "Client" })).toHaveTextContent("Hélène Aubry");
     await waitFor(() => expect(title()).toHaveFocus());
     expect(await within(dialog()).findByText("2026-0002")).toBeInTheDocument();

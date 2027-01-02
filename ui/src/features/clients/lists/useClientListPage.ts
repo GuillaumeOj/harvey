@@ -5,8 +5,8 @@ import type { FilterDef } from "@/components/ui-kit";
 import { filterOptions } from "@/lib/reference/filterOptions";
 import { useRefList } from "@/lib/reference/useRefList";
 import { listStatus } from "../../contacts/lists/ContactList";
-import { useSearchedRows } from "../../contacts/lists/useSearchedRows";
-import type { ListViewState } from "../../contacts/listViewState";
+import { searchStatus, useSearchedRows } from "../../contacts/lists/useSearchedRows";
+import { chosenIds, type ListViewState, NO_IDS } from "../../contacts/listViewState";
 import { type ClientRow, useClientList } from "../queries";
 import { clientColumns } from "./columns";
 
@@ -14,16 +14,10 @@ type RefValue = RefValue_Serialize;
 
 const NO_ROWS: readonly ClientRow[] = [];
 const NO_VALUES: readonly RefValue[] = [];
-const NO_IDS: string[] = [];
 
 /** Active, or deactivated but still in use. No prospect can have a `converted` status. */
 export const isOffered = (value: RefValue, stage: ClientStage): boolean =>
   (value.active || value.in_use) && !(stage === "prospect" && value.semantic === "converted");
-
-const chosenIds = (view: ListViewState, filter: string): string[] => {
-  const value = view.filters[filter];
-  return Array.isArray(value) ? value : NO_IDS;
-};
 
 export function useClientListPage(
   stage: ClientStage,
@@ -92,8 +86,7 @@ export function useClientListPage(
       searchPlaceholder: "clients.search",
       itemNoun: { one: `clients.noun.${stage}.one`, other: `clients.noun.${stage}.other` },
       ...read,
-      // The answer kept for another search is not one to show.
-      status: rows === undefined && status === "ready" ? "loading" : status,
+      status: searchStatus(rows, status),
       totalCount: inScope?.length,
       archivedCount,
     },

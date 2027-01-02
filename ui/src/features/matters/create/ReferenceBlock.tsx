@@ -6,9 +6,9 @@ import { openSettings } from "@/app/settingsWindow";
 import { Input } from "@/components/ui/input";
 import { useQuickCreateClose } from "@/components/ui-kit";
 import { TEXT_BUTTON } from "@/components/ui-kit/buttons";
-import { resolveFormMessage, useFieldError } from "@/components/ui-kit/form/Field";
+import { ErrorLine, useFieldError } from "@/components/ui-kit/form/Field";
 import { t } from "@/i18n";
-import { FOCUS_RING, ICON, ICON_14, ICON_SLOT } from "@/lib/controlClasses";
+import { ICON, ICON_14, ICON_SLOT, INLINE_LINK } from "@/lib/controlClasses";
 import { useLasting } from "@/lib/useLasting";
 import { cn } from "@/lib/utils";
 import type { MatterValues } from "./matterForm";
@@ -18,8 +18,6 @@ import type { Automatic, Missing, ReferenceState } from "./reference";
 export const LOADING_DELAY_MS = 400;
 export const ANNOUNCE_DELAY_MS = 400;
 const REFERENCE_MAX_LENGTH = 200;
-
-const LINK = cn("corps rounded-(--rayon-petit) text-marque-primaire underline", FOCUS_RING);
 
 function missingText(missing: Missing): string {
   switch (missing.kind) {
@@ -122,10 +120,8 @@ export function ReferenceBlock({ state, onRetry, onOpenClient }: ReferenceBlockP
     return () => clearTimeout(timer);
   }, [words]);
 
-  const setRef = (node: HTMLInputElement | HTMLButtonElement | null) => field.ref(node);
-
   const link = (label: string, onClick: () => void) => (
-    <button type="button" className={LINK} onClick={onClick}>
+    <button type="button" className={INLINE_LINK} onClick={onClick}>
       {label}
     </button>
   );
@@ -187,7 +183,7 @@ export function ReferenceBlock({ state, onRetry, onOpenClient }: ReferenceBlockP
           id={id}
           ref={(node) => {
             input.current = node;
-            setRef(node);
+            field.ref(node);
           }}
           className="mono"
           autoComplete="off"
@@ -220,7 +216,7 @@ export function ReferenceBlock({ state, onRetry, onOpenClient }: ReferenceBlockP
           <button
             ref={(node) => {
               button.current = node;
-              setRef(node);
+              field.ref(node);
             }}
             type="button"
             className={cn(TEXT_BUTTON, "ml-auto shrink-0")}
@@ -237,13 +233,7 @@ export function ReferenceBlock({ state, onRetry, onOpenClient }: ReferenceBlockP
           {hint}
         </div>
       ) : (
-        <p id={errorId} role="alert" className="corps flex items-start gap-1 text-destructive">
-          <CircleAlert className={cn(ICON_14, "mt-0.5")} aria-hidden="true" />
-          <span>
-            <span className="sr-only">{t("form.error_prefix")} </span>
-            {resolveFormMessage(error)}
-          </span>
-        </p>
+        <ErrorLine id={errorId} error={error} alert />
       )}
       {state.field && (
         <button type="button" className={cn(TEXT_BUTTON, "-ml-1 self-start")} onClick={revert}>

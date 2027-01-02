@@ -17,6 +17,14 @@ export type ListViewState = Pick<TableQuery, "search" | "filters" | "showArchive
   link?: string;
 };
 
+export const NO_IDS: string[] = [];
+
+/** The values chosen in a multiple choice filter; the same empty array while there are none. */
+export const chosenIds = (view: ListViewState, filter: string): string[] => {
+  const value = view.filters[filter];
+  return Array.isArray(value) ? value : NO_IDS;
+};
+
 const INITIAL: ListViewState = { search: "", filters: {}, showArchived: false };
 
 const states = new Map<ListView, ListViewState>();

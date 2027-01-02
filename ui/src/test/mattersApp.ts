@@ -1,5 +1,4 @@
 // The whole app on the matters, over `FakeMatters` beside the fakes of contacts and clients.
-import { mockIPC } from "@tauri-apps/api/mocks";
 import { registerMatterModal } from "@/features/matters/create/register";
 import { status } from "./clients";
 import { FakeApp, refValue, setUpClientsApp } from "./clientsApp";
@@ -24,16 +23,12 @@ export class FakeMattersApp extends FakeApp {
       refValue("practice_area", "family", "Famille", 0),
       refValue("practice_area", "rural", "Droit rural", 1),
     ];
-    // Last: it takes the place of the mocks of the three fakes.
-    mockIPC(
-      (cmd, args) => {
-        const values = (args ?? {}) as never;
-        if (cmd === "dashboard_get") return this.dashboard();
-        if (cmd.startsWith("matter_")) return this.matters.handle(cmd, values);
-        return (/^(client|prospect)_/.test(cmd) ? this.clients : this.contacts).handle(cmd, values);
-      },
-      { shouldMockEvents: true },
-    );
+    // Again: `matters` was built after the base class listened.
+    this.listen();
+  }
+
+  protected override route(cmd: string, args: never): unknown {
+    return cmd.startsWith("matter_") ? this.matters.handle(cmd, args) : super.route(cmd, args);
   }
 }
 

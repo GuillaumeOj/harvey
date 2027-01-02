@@ -8,6 +8,10 @@ interface Read<Row> {
   refetch: () => unknown;
 }
 
+/** The answer kept for another search is not one to show: with no rows yet, « ready » is still loading. */
+export const searchStatus = <S extends string>(rows: readonly unknown[] | undefined, status: S) =>
+  rows === undefined && status === "ready" ? "loading" : status;
+
 /**
  * The rows of a list read twice (contacts-ux.md §1.4): `all` has every record, archived ones included, for the counts
  * and for the table while nothing is searched; `found` has the server's answer to the search and the filters.

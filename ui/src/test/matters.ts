@@ -12,7 +12,7 @@ import type {
   RefValue_Serialize,
 } from "@/bindings";
 import { type Client, detailKey, type Matter } from "@/features/contacts/keys";
-import { clientRecord } from "./clients";
+import { among, clientRecord } from "./clients";
 import { role } from "./contacts";
 import { type Args, FakeBackend } from "./fakeBackend";
 
@@ -74,10 +74,6 @@ export function party(fields: Partial<MatterParty_Serialize> = {}): MatterParty_
     ...fields,
   };
 }
-
-/** No value asked for keeps everything. */
-const among = (asked: readonly string[] | undefined, value: string | null | undefined) =>
-  !asked?.length || (value != null && asked.includes(value));
 
 function matterRow(record: Matter): MatterRow_Serialize {
   const { id, kind, display_name } = record.client;

@@ -488,6 +488,11 @@ export function TableGrid<T>({
 
   const items = virtualizer.getVirtualItems();
 
+  /** The column emphasized and followed by the « Archivé » pill. */
+  const main = Math.max(
+    columns.findIndex((column) => column.main),
+    0,
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-(--rayon-moyen) border border-border bg-card">
       <div
@@ -561,10 +566,6 @@ export function TableGrid<T>({
               const selected = selection.has(id);
               const archived = isArchived?.(record) ?? false;
               const firstCellId = `${uid}-r${index}-c0`;
-              const main = Math.max(
-                columns.findIndex((column) => column.main),
-                0,
-              );
               return (
                 // biome-ignore lint/a11y/useKeyWithClickEvents: the rowgroup's onKeyDown handles the keyboard for every row.
                 <div

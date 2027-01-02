@@ -8,20 +8,14 @@ import { useRefList } from "@/lib/reference/useRefList";
 import { searchAllClients } from "../../clients/search";
 import { isNotFound } from "../../contacts/errors";
 import { listStatus } from "../../contacts/lists/ContactList";
-import { useSearchedRows } from "../../contacts/lists/useSearchedRows";
-import type { ListViewState } from "../../contacts/listViewState";
+import { searchStatus, useSearchedRows } from "../../contacts/lists/useSearchedRows";
+import { chosenIds, type ListViewState } from "../../contacts/listViewState";
 import { useRecord } from "../../contacts/queries";
 import { type MatterRow, useMatterList } from "../queries";
 import { matterColumns } from "./columns";
 
 const NO_ROWS: readonly MatterRow[] = [];
 const NO_VALUES: readonly RefValue_Serialize[] = [];
-const NO_IDS: string[] = [];
-
-const chosenIds = (view: ListViewState, filter: string): string[] => {
-  const value = view.filters[filter];
-  return Array.isArray(value) ? value : NO_IDS;
-};
 
 export function useMatterListPage(view: ListViewState) {
   const statusList = useRefList("matter_status");
@@ -101,7 +95,7 @@ export function useMatterListPage(view: ListViewState) {
     itemNoun: { one: "matters.noun.one", other: "matters.noun.other" },
     ...read,
     // The answer kept for another search is not one to show.
-    status: rows === undefined && status === "ready" ? "loading" : status,
+    status: searchStatus(rows, status),
     totalCount: inScope?.length,
     archivedCount,
   } as const;

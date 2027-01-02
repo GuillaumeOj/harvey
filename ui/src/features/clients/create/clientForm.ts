@@ -13,8 +13,6 @@ import { onFormField } from "../../contacts/create/submit";
 import { FRANCE } from "../../contacts/detail/points/countries";
 import type { Company, Person } from "../../contacts/keys";
 
-export type { ContactChoice };
-
 const base = z.object({
   /** Where the contact comes from: searched, chosen, or created with the record. */
   mode: z.enum(["search", "chosen", "new_person", "new_company"]),

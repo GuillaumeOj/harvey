@@ -102,12 +102,18 @@ const segment = (name: string) =>
 const openFilters = (user: User) => user.click(screen.getByRole("button", { name: /^Filtre/ }));
 const lastFilter = () => app.matters.of("matter_list").at(-1)?.filter;
 
+/** The list over `seed()`, once its rows are there. */
+async function openList() {
+  const rendered = await renderContactsApp("/dossiers");
+  await expectReferences("2026-10", "2026-9", "2025-3");
+  return rendered;
+}
+
 describe("the list of matters", () => {
   beforeEach(seed);
 
   it("shows the six columns, the latest reference first, and the count", async () => {
-    await renderContactsApp("/dossiers");
-    await expectReferences("2026-10", "2026-9", "2025-3");
+    await openList();
     expect(document.title).toBe("Dossiers · Harvey");
     expect(headers()).toEqual(["Référence", "Intitulé", "Client", "Statut", "Domaine", "Ouvert le"]);
     expect(screen.getByText("3 dossiers")).toBeInTheDocument();
@@ -131,8 +137,7 @@ describe("the list of matters", () => {
     ["Domaine", ["2026-9", "2026-10", "2025-3"]],
     ["Ouvert le", ["2025-3", "2026-10", "2026-9"]],
   ])("sorts by « %s »", async (column, expected) => {
-    const { user } = await renderContactsApp("/dossiers");
-    await expectReferences("2026-10", "2026-9", "2025-3");
+    const { user } = await openList();
     await user.click(header(column));
     await expectReferences(...expected);
   });
@@ -150,8 +155,7 @@ describe("the list of matters", () => {
   });
 
   it("filters on « Ouverts / Clos » from the toolbar, with the arrows, without a chip", async () => {
-    const { user } = await renderContactsApp("/dossiers");
-    await expectReferences("2026-10", "2026-9", "2025-3");
+    const { user } = await openList();
     expect(segment("Tous")).toBeChecked();
     await user.click(segment("Clos"));
     await expectReferences("2025-3");
@@ -168,8 +172,7 @@ describe("the list of matters", () => {
   });
 
   it("filters by status and area, combined: active values and those in use", async () => {
-    const { user } = await renderContactsApp("/dossiers");
-    await expectReferences("2026-10", "2026-9", "2025-3");
+    const { user } = await openList();
     await openFilters(user);
     const options = screen.getAllByRole("checkbox").map((box) => (box as HTMLButtonElement).labels?.[0]?.textContent);
     expect(options).toEqual(["Ouvert", "Audience fixée", "Clos", "Suspendu · désactivé", "Famille", "Droit rural"]);
@@ -183,8 +186,7 @@ describe("the list of matters", () => {
   });
 
   it("filters by one client, searched among all of them, archived ones marked", async () => {
-    const { user } = await renderContactsApp("/dossiers");
-    await expectReferences("2026-10", "2026-9", "2025-3");
+    const { user } = await openList();
     await openFilters(user);
     await user.type(screen.getByRole("combobox", { name: "Client" }), "ben");
     const option = await screen.findByRole("option", { name: /Benali Conseil/ });
@@ -199,8 +201,7 @@ describe("the list of matters", () => {
   });
 
   it("combines the segment, the search and the filters, and clears them all when nothing matches", async () => {
-    const { user } = await renderContactsApp("/dossiers");
-    await expectReferences("2026-10", "2026-9", "2025-3");
+    const { user } = await openList();
     await user.click(segment("Clos"));
     await user.type(search(), "bail");
     expect(await screen.findByText("Aucun résultat")).toBeInTheDocument();
@@ -211,8 +212,7 @@ describe("the list of matters", () => {
   });
 
   it("shows the archived ones on demand, muted, after their title", async () => {
-    const { user } = await renderContactsApp("/dossiers");
-    await expectReferences("2026-10", "2026-9", "2025-3");
+    const { user } = await openList();
     await user.click(archivedSwitch());
     await expectReferences("2026-10", "2026-9", "2025-3", "2024-1");
     const old = bodyRows()[3] as HTMLElement;
@@ -222,8 +222,7 @@ describe("the list of matters", () => {
   });
 
   it("restores the search, the filters and the sort on return, and opens a matter with ↩", async () => {
-    const { user, router } = await renderContactsApp("/dossiers");
-    await expectReferences("2026-10", "2026-9", "2025-3");
+    const { user, router } = await openList();
     await user.click(segment("Ouverts"));
     await user.click(header("Intitulé"));
     await user.type(search(), "ail");
@@ -238,16 +237,14 @@ describe("the list of matters", () => {
   });
 
   it("is read again on `entity_changed`", async () => {
-    await renderContactsApp("/dossiers");
-    await expectReferences("2026-10", "2026-9", "2025-3");
+    await openList();
     app.matters.change("b", { title: "Divorce Aubry et Martin" });
     await act(() => events.entityChanged.emit({ entity: "matter", ids: ["b"], source: "mcp" }));
     expect(await screen.findByText("Divorce Aubry et Martin")).toBeInTheDocument();
   });
 
   it("opens « Nouveau dossier » with ⌘N and with the button", async () => {
-    const { user } = await renderContactsApp("/dossiers");
-    await expectReferences("2026-10", "2026-9", "2025-3");
+    const { user } = await openList();
     press("n");
     const dialog = await screen.findByRole("dialog", { name: "Nouveau dossier" });
     await user.click(within(dialog).getByRole("button", { name: "Annuler" }));

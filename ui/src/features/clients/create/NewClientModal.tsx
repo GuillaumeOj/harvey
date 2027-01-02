@@ -6,12 +6,11 @@ import { type Resolver, useForm, useWatch } from "react-hook-form";
 import type { ClientLink_Serialize, ClientStage } from "@/bindings";
 import { FormBanner, QuickCreateModal, ShownError, toast } from "@/components/ui-kit";
 import { t } from "@/i18n";
-import { FOCUS_RING } from "@/lib/controlClasses";
+import { INLINE_LINK } from "@/lib/controlClasses";
 import { appErrorOf } from "@/lib/errors";
 import { IpcError } from "@/lib/ipc";
 import { useRefList } from "@/lib/reference/useRefList";
-import { cn } from "@/lib/utils";
-import { ChosenContact, ContactSearch, NewContactHeading } from "../../contacts/ContactPicker";
+import { ChosenContact, type ContactChoice, ContactSearch, NewContactHeading } from "../../contacts/ContactPicker";
 import { CompanyFields, companyDraft } from "../../contacts/create/NewCompanyModal";
 import { PersonFields, personDraft } from "../../contacts/create/NewPersonModal";
 import { useDuplicateAdvice } from "../../contacts/create/useDuplicateAdvice";
@@ -23,7 +22,6 @@ import { useCreateClient } from "../writes";
 import {
   type ClientValues,
   type ContactBilling,
-  type ContactChoice,
   clientInput,
   clientSchema,
   contactBilling,
@@ -62,13 +60,7 @@ function ExistingRecord({
       id={id}
       message={record.archived_at === null ? exists : `${exists} ${t("clients.create.exists.archived")}`}
     >
-      <Link
-        ref={linkRef}
-        to="/clients/$id"
-        params={{ id: record.id }}
-        onClick={onOpen}
-        className={cn("corps rounded-(--rayon-petit) text-marque-primaire underline", FOCUS_RING)}
-      >
+      <Link ref={linkRef} to="/clients/$id" params={{ id: record.id }} onClick={onOpen} className={INLINE_LINK}>
         {t("clients.open_record")}
       </Link>
     </FormBanner>
