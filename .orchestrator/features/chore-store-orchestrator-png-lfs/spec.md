@@ -59,6 +59,12 @@ Tested in a scratch repository with git 2.54 and `git-lfs` 3.8.1:
 - with the filter set by absolute path, the conversion works even when `git-lfs` is not in `PATH`;
 - a branch with raw PNGs rebases on the converted `main`, then needs the extra commit described above.
 
+Found after the conversion: a sandboxed agent can write neither `.git/lfs` nor the index, so `git status`, `git diff`
+and `bun run check` died when git had to read a PNG again. The filter now uses a storage under `$TMPDIR` in that case
+only; `scripts/setup-lfs.test.ts` simulates it with permission bits, not with the real sandbox. The user runs the script
+again once this is merged. There, git-lfs does not find the local images: a command that smudges (`git cat-file
+--filters`) cannot restore one.
+
 Not tested:
 
 - **the upload through lefthook**: `git push` is not allowed to agents. The push of this pull request is the first

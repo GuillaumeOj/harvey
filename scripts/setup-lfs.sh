@@ -32,9 +32,22 @@ fi
 escaped="'\\''" # a single quote inside single quotes; in a variable so that every bash reads it the same
 quoted="'${lfs//\'/$escaped}'"
 
-git config "$scope" filter.lfs.clean "$quoted clean -- %f"
-git config "$scope" filter.lfs.smudge "$quoted smudge -- %f"
-git config "$scope" filter.lfs.process "$quoted filter-process"
+# A sandboxed agent can write neither `.git/lfs` nor the index, and git-lfs needs a temp file there even to compare a
+# file, so `git status` would die. Then, and only then, its storage is a temporary folder: nothing can be staged, so no
+# pointer can be committed whose image is only there. The test is part of the config value, not a script of the
+# repository: git can run the filter before a checkout has written `scripts/`. git expands `%f` and `%%` in the value.
+read -r -d '' choose_storage <<'SH' || true
+c=$(git rev-parse --git-common-dir) i=$(git rev-parse --git-path index)
+if [ -e "$c/lfs" ] && [ ! -w "$c/lfs" ] && [ -e "$i" ] && [ ! -w "$i" ] && [ ! -w "${i%/*}" ]; then
+n=${GIT_CONFIG_COUNT:-0}
+export "GIT_CONFIG_KEY_$n=lfs.storage" "GIT_CONFIG_VALUE_$n=${TMPDIR:-/tmp}/git-lfs-read-only" "GIT_CONFIG_COUNT=$((n + 1))"
+fi
+SH
+
+for filter in "clean:clean -- %f" "smudge:smudge -- %f" "process:filter-process"; do
+  git config "$scope" --replace-all "filter.lfs.${filter%%:*}" "$choose_storage
+exec $quoted ${filter#*:}"
+done
 # A broken set-up then fails, instead of committing the image itself.
 git config "$scope" filter.lfs.required true
 
