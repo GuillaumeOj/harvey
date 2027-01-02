@@ -15,6 +15,7 @@ into `_Serialize` / `_Deserialize`.
 `matter_pin` on a pinned matter and `matter_unpin` on one that is not pinned return the matter and write nothing.
 
 `record_recent: true` records the opening. It never makes the read fail, and it does nothing for an archived matter.
+On a busy database, the matter is returned after 1 s at most and the opening is not recorded.
 
 ## Types
 
@@ -75,7 +76,8 @@ impl MatterService {
 }
 
 /// On an open transaction, for `timer_start` (#84).
-pub(crate) async fn touch_recent(tx: &mut WriteTx<'_>, id: Id, at: UtcInstant) -> Result<(), CoreError>;
+/// `false`: nothing was written, so the caller must have another change to record, or return `NOTHING_TO_DO`.
+pub(crate) async fn touch_recent(tx: &mut WriteTx<'_>, id: Id, at: UtcInstant) -> Result<bool, CoreError>;
 ```
 
 `touch_recent`: `not_found` for an unknown matter, nothing for an archived one. `QuickMatter`'s `Debug` shows the id only (NFR-02).
