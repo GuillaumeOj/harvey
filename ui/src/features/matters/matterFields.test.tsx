@@ -8,7 +8,7 @@ import { t } from "@/i18n";
 import { modelMarkdown, modelRebase, p, sameContent } from "@/test/autosave";
 import { wrapperOf } from "@/test/contacts";
 import { FakeMatters, matter } from "@/test/matters";
-import { teardownTauriMocks } from "@/test/tauri";
+import { teardownTauriMocks, unmount } from "@/test/tauri";
 import { resetFieldAutosaves } from "../contacts/autosave/fieldAutosave";
 import { useFieldAutosave } from "../contacts/autosave/useFieldAutosave";
 import type { Matter } from "../contacts/keys";
@@ -27,6 +27,7 @@ beforeEach(() => {
   vi.useFakeTimers();
 });
 afterEach(async () => {
+  unmount();
   resetFieldAutosaves();
   resetRegistry();
   await teardownTauriMocks();

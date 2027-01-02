@@ -71,8 +71,9 @@ export class FakeMattersApp extends FakeApp {
 export function setUpMattersApp(): () => Promise<void> {
   const tearDown = setUpClientsApp();
   const unregister = registerMatterModal();
-  return () => {
+  return async () => {
+    // First: it unmounts the page.
+    await tearDown();
     unregister();
-    return tearDown();
   };
 }

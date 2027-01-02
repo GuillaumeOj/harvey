@@ -33,8 +33,9 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  for (const remove of removals.splice(0)) remove();
+  // First: it unmounts the page.
   await tearDown();
+  for (const remove of removals.splice(0)) remove();
   vi.restoreAllMocks();
 });
 

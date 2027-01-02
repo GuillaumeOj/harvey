@@ -56,8 +56,9 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  unregister();
+  // First: it unmounts the page.
   await tearDown();
+  unregister();
   vi.restoreAllMocks();
 });
 
