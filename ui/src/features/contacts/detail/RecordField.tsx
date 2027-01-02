@@ -4,7 +4,16 @@
  */
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
-import { type ChangeEvent, type ComponentProps, type ReactNode, useId, useState } from "react";
+import {
+  type ChangeEvent,
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+  useId,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { fieldNotes, savedAnnouncement, useAnnounce } from "@/components/ui-kit";
 import { SaveFeedback } from "@/components/ui-kit/form/SaveFeedback";
@@ -54,6 +63,12 @@ export interface RecordFieldProps {
   children: (control: RecordControl) => ReactNode;
 }
 
+/**
+ * Where the `stacked` fields of a line of values put their errors and notices: under the line, each on a full-width line
+ * that starts with its field's name. Under the field itself they would widen its column or print over the next one.
+ */
+export const LineMessages = createContext<HTMLElement | null>(null);
+
 export function RecordField({
   label,
   binding,
@@ -66,6 +81,7 @@ export function RecordField({
 }: RecordFieldProps) {
   const id = useId();
   const { error, note, feedback, retry } = binding;
+  const below = useContext(LineMessages);
   const notes = note && fieldNotes(note, `${id}-note`, { disabled: false, onRetry: retry });
   const errorId = `${id}-error`;
   const helpId = `${id}-help`;
@@ -133,14 +149,20 @@ export function RecordField({
           {aside}
         </div>
         {help !== undefined && layout !== "title" && helpLine}
-        {layout === "stacked" ? (
-          // No width of their own, so that a message does not widen its column: it runs over the free room beside.
-          <div className="w-0 min-w-full">
-            <div className="flex w-56 flex-col gap-1">{messages}</div>
-          </div>
-        ) : (
-          messages
-        )}
+        {layout !== "stacked" && messages}
+        {layout === "stacked" &&
+          below &&
+          (notes || error !== undefined) &&
+          createPortal(
+            <div className="flex flex-col">
+              {/* Each message names its field: they are no longer next to it. */}
+              <p aria-hidden="true" className="legende px-2 text-muted-foreground">
+                {label}
+              </p>
+              {messages}
+            </div>,
+            below,
+          )}
       </div>
       {layout === "row" && <div className="flex h-9 items-center justify-end">{saved}</div>}
       {layout !== "row" && (

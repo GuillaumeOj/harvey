@@ -166,6 +166,26 @@ describe("the header", () => {
     expect(screen.queryByText(/Dossier clos le/)).not.toBeInTheDocument();
   });
 
+  it("puts each field error on its own line under the values, named and tied to its field", async () => {
+    const { user } = await open();
+    app.matters.fail("matter_update");
+    await choose(user, "Statut", "Audience fixée");
+    await user.clear(opened());
+    await user.type(opened(), "32/13/2027{Enter}");
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+    for (const [control, name] of [
+      [field("Statut"), "Statut"],
+      [opened(), "Ouvert le"],
+    ] as const) {
+      const message = document.getElementById(
+        control.getAttribute("aria-describedby")?.split(" ").at(-1) ?? "",
+      ) as HTMLElement;
+      expect(message).toHaveAttribute("role", "alert");
+      expect(message.previousElementSibling).toHaveTextContent(name);
+      expect(control.closest("div.relative")).not.toContainElement(message);
+    }
+  });
+
   it("shows the local day of a closing near midnight", async () => {
     // Whatever the zone but UTC, one of the two falls on another day than in the instant.
     for (const instant of ["2027-01-12T23:30:00.000Z", "2027-01-12T00:30:00.000Z"]) {
