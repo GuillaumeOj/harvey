@@ -6,17 +6,15 @@ import { Tip } from "@/components/ui-kit/Tip";
 import { DASHBOARD_ORDER, registerDashboardCard } from "@/features/dashboard/registry";
 import { t } from "@/i18n";
 import { FOCUS_RING, ICON_14 } from "@/lib/controlClasses";
-import { addDays, formatShortDate, todayLocalDate } from "@/lib/format";
+import { formatShortDate, recentDay } from "@/lib/format";
 import { useCutTexts } from "@/lib/useCutTexts";
 import { cn } from "@/lib/utils";
 
 /** « Aujourd’hui », « Hier », else « 16 déc. ». */
 function dayOf(at: string): string {
   const date = new Date(at);
-  const day = todayLocalDate(date);
-  const today = todayLocalDate();
-  if (day === today) return t("dashboard.recent_matters.today");
-  if (day === addDays(today, -1)) return t("dashboard.recent_matters.yesterday");
+  const day = recentDay(date);
+  if (day !== null) return t(`dashboard.recent_matters.${day}`);
   return formatShortDate(date);
 }
 

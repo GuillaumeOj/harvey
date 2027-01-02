@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QuickMatter_Serialize } from "@/bindings";
@@ -80,7 +80,6 @@ describe("the recent matters card", () => {
     vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
       return this.dataset.cut === cut ? 200 : 0;
     });
-    fireEvent.pointerEnter(link);
     act(() => link.focus());
     await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent(text));
   });

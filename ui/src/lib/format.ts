@@ -188,3 +188,11 @@ export function startOfWeek(d: LocalDate): LocalDate {
 export function todayLocalDate(now: Date = new Date()): LocalDate {
   return `${pad(now.getFullYear(), 4)}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}` as LocalDate;
 }
+
+/** Whether `date` is today or yesterday in the system zone; `null` for any other day. */
+export function recentDay(date: Date, now: Date = new Date()): "today" | "yesterday" | null {
+  const day = todayLocalDate(date);
+  const today = todayLocalDate(now);
+  if (day === today) return "today";
+  return day === addDays(today, -1) ? "yesterday" : null;
+}

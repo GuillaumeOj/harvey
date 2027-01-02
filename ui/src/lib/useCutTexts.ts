@@ -7,12 +7,14 @@ const isCut = (text: HTMLElement) => text.scrollWidth > text.clientWidth || text
  * handlers go on an element that holds them.
  */
 export function useCutTexts() {
-  const [cut, setCut] = useState<readonly string[]>([]);
+  // Joined: React then skips the render when a new measure finds the same texts.
+  const [cut, setCut] = useState("");
   const measure = ({ currentTarget }: { currentTarget: HTMLElement }) =>
     setCut(
       [...currentTarget.querySelectorAll<HTMLElement>("[data-cut]")]
         .filter(isCut)
-        .map((text) => text.dataset.cut ?? ""),
+        .map((text) => text.dataset.cut)
+        .join(" "),
     );
-  return [cut, { onPointerEnter: measure, onFocus: measure }] as const;
+  return [cut.split(" "), { onPointerEnter: measure, onFocus: measure }] as const;
 }
