@@ -542,6 +542,21 @@ describe("the pin button", () => {
     expect(unpin()).toBeInTheDocument();
   });
 
+  it("never shows the old state once the write is stored", async () => {
+    const { user } = await open();
+    const release = app.matters.hold("matter_pin");
+    await user.click(pin());
+    const renamed = vi.fn();
+    const observer = new MutationObserver(renamed);
+    observer.observe(unpin(), { attributeFilter: ["aria-label"] });
+    release();
+    // Outside `act`, which would render only once everything has settled.
+    await waitFor(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    observer.disconnect();
+    expect(renamed).not.toHaveBeenCalled();
+    expect(stored().pinned).toBe(true);
+  });
+
   it("goes back and says why when the command fails", async () => {
     const { user } = await open();
     const release = app.matters.hold("matter_pin", { kind: "validation", field: "matter_id", key: "matter.archived" });

@@ -1,5 +1,5 @@
 /** « Épingler » in the header of a matter (#74 decision 14). An archived matter cannot be pinned. */
-import { useQueryClient } from "@tanstack/react-query";
+import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import { Pin } from "lucide-react";
 import { useRef, useState } from "react";
 import { toastError } from "@/components/ui-kit";
@@ -25,7 +25,10 @@ function PinButton({ matter }: MatterProps) {
     void setMatterPinned(client, matter.id, !pinned)
       .catch(toastError)
       .finally(() => {
-        if (mine === asked.current) setWanted(undefined);
+        // After the cache has told the page: else the button shows the state from before the write meanwhile.
+        notifyManager.schedule(() => {
+          if (mine === asked.current) setWanted(undefined);
+        });
       });
   };
 
