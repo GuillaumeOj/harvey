@@ -17,7 +17,7 @@ import {
 } from "@/components/ui-kit/form/saveTiming";
 import { modelMarkdown, modelRebase, p, sameContent } from "@/test/autosave";
 import { company, FakeContacts, person, wrapperOf } from "@/test/contacts";
-import { teardownTauriMocks } from "@/test/tauri";
+import { teardownTauriMocks, unmount } from "@/test/tauri";
 import { companyFields, saveCompanyFields } from "../companyFields";
 import { resetGone } from "../gone";
 import { type Company, detailKey, type Person } from "../keys";
@@ -40,6 +40,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  unmount();
   resetFieldAutosaves();
   resetRegistry();
   resetGone();

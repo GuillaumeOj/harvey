@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { Rocket } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { inertAround } from "@/components/editor/focus/shell-inert";
 import { openQuickCreate, QuickCreateModal, registerQuickCreateModal, TextField, toast } from "@/components/ui-kit";
 import { useAnnounce } from "@/components/ui-kit/announce";
@@ -91,6 +91,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await teardownTauriMocks(); // unmounts (and unlistens) before the mocked event bus goes away
+  resetToasts();
 });
 
 describe("AppShell", () => {
@@ -178,7 +179,6 @@ describe("AppShell", () => {
     expect(screen.getByRole("region", { name: /Notifications/ })).toHaveTextContent("Client créé");
     fireEvent.keyDown(window, { key: "†", code: "KeyT", altKey: true, metaKey: true });
     expect(screen.getByRole("button", { name: "Fermer la notification" })).toHaveFocus();
-    resetToasts();
   });
 
   it("Réglages is an action, never active", async () => {
@@ -430,15 +430,12 @@ describe("quick create", () => {
   it("runs a registered entry, opened by ⌘N", async () => {
     const run = vi.fn();
     const off = registerQuickCreate({ id: "dossier", labelKey: "nav.dossiers", icon: Rocket, run });
-    try {
-      const { user } = await renderApp();
-      press("n");
-      const menu = await screen.findByRole("menu");
-      await user.click(within(menu).getByRole("menuitem", { name: "Dossiers" }));
-      expect(run).toHaveBeenCalledOnce();
-    } finally {
-      off();
-    }
+    onTestFinished(off);
+    const { user } = await renderApp();
+    press("n");
+    const menu = await screen.findByRole("menu");
+    await user.click(within(menu).getByRole("menuitem", { name: "Dossiers" }));
+    expect(run).toHaveBeenCalledOnce();
   });
 
   it("a registered quick-create modal opens from the « + » menu, focus on its first field", async () => {
@@ -447,18 +444,15 @@ describe("quick create", () => {
       labelKey: "nav.dossiers",
       render: (close) => <TestModal close={close} />,
     });
-    try {
-      const { user } = await renderApp();
-      press("n");
-      await user.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Dossiers" }));
-      const dialog = await screen.findByRole("dialog", { name: "Dossiers" });
-      await waitFor(() => expect(within(dialog).getByRole("textbox", { name: "Nom" })).toHaveFocus());
-      await user.keyboard("{Escape}");
-      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Dossiers" })).toBeNull());
-      await waitFor(() => expect(screen.getByRole("button", { name: "Nouveau (⌘N)" })).toHaveFocus());
-    } finally {
-      off();
-    }
+    onTestFinished(off);
+    const { user } = await renderApp();
+    press("n");
+    await user.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Dossiers" }));
+    const dialog = await screen.findByRole("dialog", { name: "Dossiers" });
+    await waitFor(() => expect(within(dialog).getByRole("textbox", { name: "Nom" })).toHaveFocus());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Dossiers" })).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Nouveau (⌘N)" })).toHaveFocus());
   });
 
   it("⌘N runs the page's handler instead when one is registered", async () => {
@@ -539,14 +533,21 @@ describe("accessibility (axe)", () => {
       return nodes.length ? [`${v.id}: ${nodes.map((n) => n.target.join(" ")).join(", ")}`] : [];
     });
 
+  /** The app once the dashboard has its answer, here an error: it must not land during the audit. */
+  const renderAnswered = async () => {
+    const app = await renderApp();
+    await screen.findByRole("alert");
+    return app;
+  };
+
   it("has no violation, expanded", async () => {
-    await renderApp();
+    await renderAnswered();
     expect(await run()).toEqual([]);
   });
 
   it("has no violation, collapsed and narrow with the overlay", async () => {
     window.innerWidth = 960;
-    const { user } = await renderApp();
+    const { user } = await renderAnswered();
     expect(await run()).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Afficher la barre latérale" }));
     expect(await run()).toEqual([]);
@@ -577,6 +578,7 @@ function Announces() {
 describe("announcements", () => {
   it("gives the main window a live region, outside the shell, that open modals announce into", async () => {
     const remove = registerQuickCreateModal({ id: "announces", labelKey: "nav.clients", render: () => <Announces /> });
+    onTestFinished(remove);
     const { user } = await renderApp();
     act(() => openQuickCreate("announces"));
     await user.click(screen.getByRole("button", { name: "Annoncer" }));
@@ -584,7 +586,6 @@ describe("announcements", () => {
     expect(region).toHaveAttribute("aria-live", "polite");
     expect(region.closest("[data-app-shell]")).toBeNull();
     await waitFor(() => expect(region).toHaveTextContent("Rattachement retiré."));
-    remove();
   });
 });
 

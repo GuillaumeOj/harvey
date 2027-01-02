@@ -1,4 +1,4 @@
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
   compareDefs,
@@ -40,13 +40,14 @@ describe("registry", () => {
   });
 
   it("adds and removes an entry", () => {
-    const { result, rerender } = renderHook(() => useDashboardDefs());
+    const { result } = renderHook(() => useDashboardDefs());
     const before = result.current.length;
-    const remove = registerDashboardCard(fixtureDef("agenda", "cards", 50));
-    rerender();
+    let remove = () => {};
+    act(() => {
+      remove = registerDashboardCard(fixtureDef("agenda", "cards", 50));
+    });
     expect(result.current).toHaveLength(before + 1);
-    remove();
-    rerender();
+    act(remove);
     expect(result.current).toHaveLength(before);
   });
 

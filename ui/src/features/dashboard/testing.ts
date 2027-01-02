@@ -11,7 +11,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import type { Dashboard, DashboardSection } from "@/bindings";
 import { createQueryClient } from "@/lib/query/client";
@@ -107,6 +107,6 @@ export async function renderInRouter(node: ReactNode) {
   const root = createRootRoute({ component: () => node });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ["/"] }) });
   const view = render(createElement(RouterProvider, { router: router as never }));
-  await router.load();
+  await act(() => router.load());
   return view;
 }
