@@ -141,6 +141,16 @@ describe("the prefill", () => {
     expect((await axe.run(dialog(), { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
   });
 
+  it("announces a preview that is already known as the modal opens", async () => {
+    const { user } = await open();
+    await within(dialog()).findByText("Référence prévue : 2026-0002.");
+    await user.click(button("Annuler"));
+    await user.click(await screen.findByRole("button", { name: "Actions sur le dossier" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Dupliquer le dossier" }));
+    await screen.findByRole("dialog", { name: "Dupliquer le dossier" });
+    expect(await within(dialog()).findByText("Référence prévue : 2026-0002.")).toBeInTheDocument();
+  });
+
   it("says that a long title was cut, until it is edited", async () => {
     source({ title: "a".repeat(200) });
     const { user } = await open();

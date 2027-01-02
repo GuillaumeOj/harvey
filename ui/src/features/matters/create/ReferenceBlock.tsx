@@ -99,9 +99,10 @@ export function ReferenceBlock({ state, onRetry, onOpenClient, editable = true }
   const loading = useLasting(automatic.kind === "loading", LOADING_DELAY_MS);
   const refreshing = useLasting(automatic.kind === "preview" && automatic.refreshing, LOADING_DELAY_MS);
 
-  // Said once the state has settled; what the block opens on is read with its field.
+  // Said once the state has settled; what the block opens on is read with its field. Without editing it has none, so
+  // what it opens on (a cached preview) is said too.
   const words = announced(state, editable);
-  const first = useRef(words);
+  const first = useRef(editable ? words : "");
   const [announcement, setAnnouncement] = useState("");
   useEffect(() => {
     if (words === "" || words === first.current) return;
