@@ -8,6 +8,7 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,7 @@ const SCRIPT = resolve(import.meta.dir, "setup-lfs.sh");
 const HOOK = resolve(import.meta.dir, "../.lefthook/pre-push/git-lfs.sh");
 const GIT = Bun.which("git") as string;
 const GIT_LFS = Bun.which("git-lfs") as string;
+if (!GIT_LFS) throw new Error("git-lfs not found: run `brew install git-lfs`");
 
 let dir: string;
 let repo: string;
@@ -63,7 +65,13 @@ beforeEach(() => {
   init(repo);
 });
 
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  Bun.spawnSync(["chmod", "-R", "u+w", dir]); // after `readOnly`
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** What a sandbox does to an agent, which only has the permission bits to simulate it: these mean nothing to root. */
+const readOnly = (path: string) => expect(run(["chmod", "-R", "a-w", path]).code).toBe(0);
 
 const filterKeys = (scope: string) => run([GIT, "config", scope, "--get-regexp", "^filter\\.lfs\\."]).stdout;
 
@@ -71,14 +79,14 @@ describe("setup-lfs.sh", () => {
   test("writes the filter to the repository config, with the absolute path of git-lfs", () => {
     expect(setup().code).toBe(0);
 
-    expect(filterKeys("--local").trim().split("\n")).toEqual([
-      `filter.lfs.clean '${GIT_LFS}' clean -- %f`,
-      `filter.lfs.smudge '${GIT_LFS}' smudge -- %f`,
-      `filter.lfs.process '${GIT_LFS}' filter-process`,
-      "filter.lfs.required true",
-    ]);
+    const value = (key: string) => git("config", "--local", "--get-all", `filter.lfs.${key}`).trimEnd();
+    expect(value("clean")).toEndWith(`\nexec '${GIT_LFS}' clean -- %f`);
+    expect(value("smudge")).toEndWith(`\nexec '${GIT_LFS}' smudge -- %f`);
+    expect(value("process")).toEndWith(`\nexec '${GIT_LFS}' filter-process`);
+    expect(value("required")).toBe("true");
     expect(existsSync(env.GIT_CONFIG_GLOBAL as string)).toBe(false);
     expect(existsSync(join(repo, ".git/hooks/pre-push"))).toBe(false);
+    expect(existsSync(join(repo, ".git/lfs"))).toBe(true);
   });
 
   test("asks for lefthook's hooks when there is no pre-push hook yet", () => {
@@ -173,6 +181,104 @@ describe("setup-lfs.sh", () => {
     git("commit", "--quiet", "-m", "pointers");
 
     expect(run([GIT, "lfs", "fsck", "--pointers", "HEAD"]).code).toBe(0);
+  });
+});
+
+describe.skipIf(process.getuid?.() === 0)("the filter, where `.git` cannot be written", () => {
+  const png = () => join(repo, "a.png");
+
+  /** A repository with the filter on and `a.png` committed as a pointer. */
+  function commitImage() {
+    expect(setup().code).toBe(0);
+    writeFileSync(join(repo, ".gitattributes"), "*.png filter=lfs -text\n");
+    writeFileSync(png(), "first image");
+    git("add", ".gitattributes", "a.png");
+    git("commit", "--quiet", "-m", "image");
+    env.TMPDIR = join(dir, "tmp");
+    mkdirSync(env.TMPDIR);
+  }
+
+  /** Makes git read the file again, whatever its index says. */
+  const touch = () => utimesSync(png(), new Date(0), new Date(0));
+  const status = () => run([GIT, "status", "--porcelain", "--untracked-files=no"]);
+
+  test("stores the object in `.git/lfs` when it can", () => {
+    commitImage();
+
+    const oid = new Bun.CryptoHasher("sha256").update("first image").digest("hex");
+    expect(existsSync(join(repo, ".git/lfs/objects", oid.slice(0, 2), oid.slice(2, 4), oid))).toBe(true);
+    expect(run([GIT, "lfs", "fsck"]).code).toBe(0);
+  });
+
+  test("shows a clean status for a file it has to read again", () => {
+    commitImage();
+    readOnly(".git");
+    touch();
+
+    expect(status()).toEqual({ code: 0, stdout: "", stderr: "" });
+  });
+
+  test("shows a change of the same size", () => {
+    commitImage();
+    readOnly(".git");
+    writeFileSync(png(), "other image");
+    touch();
+
+    expect(status()).toMatchObject({ code: 0, stdout: " M a.png\n" });
+    expect(run([GIT, "diff", "--stat"]).code).toBe(0);
+  });
+
+  test("still fails to stage where the index can be written but not `.git/lfs`", () => {
+    commitImage();
+    readOnly(".git/lfs");
+    writeFileSync(join(repo, "b.png"), "second image");
+
+    expect(run([GIT, "add", "b.png"]).code).not.toBe(0);
+    expect(git("ls-files", "b.png")).toBe("");
+  });
+
+  test("reads an image that is already in `.git/lfs`", () => {
+    commitImage();
+    readOnly(".git");
+
+    expect(run([GIT, "cat-file", "--filters", "HEAD:a.png"])).toMatchObject({ code: 0, stdout: "first image" });
+  });
+
+  test("adds the temporary storage to the config the environment passes", () => {
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
+    const stub = '#!/bin/sh\necho "$(git config lfs.storage) $(git config test.count) $(git config test.parameter)"\n';
+    writeFileSync(join(bin, "git-lfs"), stub, { mode: 0o755 });
+    expect(setup(repo, [], { PATH: `${bin}:${env.PATH}` }).code).toBe(0);
+    writeFileSync(join(repo, "a.txt"), "text");
+    git("add", "a.txt");
+    readOnly(".git");
+
+    // The clean command as git would run it: through a shell.
+    const clean = git("config", "filter.lfs.clean").replace("%f", "a.png");
+    const result = run(["sh", "-c", clean], repo, {
+      TMPDIR: "/scratch",
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "test.count",
+      GIT_CONFIG_VALUE_0: "kept",
+      GIT_CONFIG_PARAMETERS: "'test.parameter=kept'",
+    });
+
+    expect(result.stdout).toBe("/scratch/git-lfs-read-only kept kept\n");
+  });
+
+  test("lets git switch from a commit without `.gitattributes` and `scripts/`", () => {
+    git("commit", "--quiet", "--allow-empty", "-m", "before");
+    git("branch", "before");
+    git("add", "scripts");
+    commitImage();
+
+    git("switch", "--quiet", "before");
+    expect(existsSync(join(repo, "scripts"))).toBe(false);
+    git("switch", "--quiet", "main");
+
+    expect(readFileSync(png(), "utf8")).toBe("first image");
+    expect(status()).toMatchObject({ code: 0, stdout: "" });
   });
 });
 
