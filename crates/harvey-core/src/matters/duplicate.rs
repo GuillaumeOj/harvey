@@ -3,13 +3,11 @@
 use std::fmt;
 
 use harvey_db::repos::matter as repo;
-use harvey_db::repos::matter_party::{self as party_repo, MatterPartyRow};
 
 use super::archive::HookFuture;
-use super::party_service::insert_party;
+use super::party_service::copy_parties;
 use super::service::{MatterService, NOT_FOUND, client, complete, create_matter};
 use super::types::{Matter, MatterDuplicate, MatterPatch};
-use crate::contacts::shared::parse_notes;
 use crate::{CoreError, Id, WriteTx};
 
 /// What a duplication was asked to copy. Every hook gets both, whatever they are.
@@ -69,7 +67,6 @@ impl MatterService {
             practice_area_id: input.practice_area_id,
             ..MatterPatch::default()
         };
-        let summary = &parse_notes(None);
         let clock = self.ctx.clock().as_ref();
         let hooks = self.duplicated_hooks;
         self.ctx
@@ -80,7 +77,7 @@ impl MatterService {
                     let excluded = source.mcp_excluded
                         || (client_id != source.client_id
                             && client(tx.conn(), source.client_id).await?.mcp_excluded);
-                    let row = create_matter(tx, clock, client_id, patch, summary, excluded).await?;
+                    let row = create_matter(tx, clock, client_id, patch, &None, excluded).await?;
                     if options.copy_parties {
                         copy_parties(tx, source_id, row.id).await?;
                     }
@@ -92,27 +89,4 @@ impl MatterService {
             })
             .await
     }
-}
-
-/// Copies the parties of `source_id` to `new_id`, by position then id, each at its position, with a new id and new audit
-/// columns. It is no new choice: a deactivated role and an archived person or company are kept.
-///
-/// # Errors
-///
-/// A database error.
-async fn copy_parties(tx: &mut WriteTx<'_>, source_id: Id, new_id: Id) -> Result<(), CoreError> {
-    let (now, user) = (tx.now(), tx.actor().user_id);
-    for detail in party_repo::details_of_matter(tx.conn(), source_id).await? {
-        let row = MatterPartyRow {
-            id: Id::new(),
-            matter_id: new_id,
-            created_at: now,
-            updated_at: now,
-            created_by: user,
-            updated_by: user,
-            ..detail.party
-        };
-        insert_party(tx, &row).await?;
-    }
-    Ok(())
 }

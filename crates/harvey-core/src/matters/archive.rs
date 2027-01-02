@@ -10,7 +10,7 @@ use crate::contacts::shared::NOTHING_TO_DO;
 use crate::reference::{MatterSemantic, RefSemantic};
 use crate::{Action, CoreError, Id, WriteTx};
 
-/// The boxed future of a [`MatterArchivedHook`].
+/// The boxed future of a matter hook: a [`MatterArchivedHook`] or a `MatterDuplicatedHook`.
 pub type HookFuture<'a> = Pin<Box<dyn Future<Output = Result<(), CoreError>> + Send + 'a>>;
 
 /// What must happen with the archiving of a matter: stop its timer (#84), unpin it (#74).

@@ -154,13 +154,37 @@ pub(super) async fn add_party(
 /// # Errors
 ///
 /// A database error.
-pub(super) async fn insert_party(
-    tx: &mut WriteTx<'_>,
-    row: &MatterPartyRow,
-) -> Result<(), CoreError> {
+async fn insert_party(tx: &mut WriteTx<'_>, row: &MatterPartyRow) -> Result<(), CoreError> {
     repo::insert(tx.conn(), row).await?;
     tx.record(Change::create(MATTER_PARTY, row.id, row_json(row)).rich_text(&["notes"]))
         .await
+}
+
+/// Copies the parties of `source_id` to `new_id`, by position then id, each at its position, with a new id and new audit
+/// columns. It is no new choice: a deactivated role and an archived person or company are kept.
+///
+/// # Errors
+///
+/// A database error.
+pub(super) async fn copy_parties(
+    tx: &mut WriteTx<'_>,
+    source_id: Id,
+    new_id: Id,
+) -> Result<(), CoreError> {
+    let (now, user) = (tx.now(), tx.actor().user_id);
+    for detail in repo::details_of_matter(tx.conn(), source_id).await? {
+        let row = MatterPartyRow {
+            id: Id::new(),
+            matter_id: new_id,
+            created_at: now,
+            updated_at: now,
+            created_by: user,
+            updated_by: user,
+            ..detail.party
+        };
+        insert_party(tx, &row).await?;
+    }
+    Ok(())
 }
 
 /// The party part of the hard delete of `owner` (FR-08): nulls the diffs of every party they ever were, since who was
