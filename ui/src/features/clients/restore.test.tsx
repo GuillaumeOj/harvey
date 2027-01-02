@@ -57,10 +57,7 @@ async function restore(during: () => void = () => {}) {
   await maintenance(false);
   await tick(RESTORE_MIN_MS);
 }
-/**
- * Types as the user does, but without `user-event`: it sends a `change` of its own when a field it typed in loses the
- * focus. The restore takes the focus while `act` flushes, and that event would nest another `act` there.
- */
+/** Without `user-event`: see `type` in `contacts/restore.test.tsx`. */
 const fill = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
 const messages = () => getToasts().map((item) => item.message);
 const writes = () => app.clients.calls.filter(({ cmd }) => /update|convert|create|archive|delete/.test(cmd));

@@ -60,7 +60,7 @@ describe.each([
     expect(screen.queryByRole("button", { name: /Faire de ce contact/ })).toBeNull();
     const titles = headings();
     expect(titles.indexOf("Fiche client")).toBe(titles.indexOf(after) - 1);
-    // Nor must the editor, which mounts late, and what the page reads for its dialogs, which shows nowhere.
+    // The audit also waits for the editor, which mounts late, and for what the dialogs read, which shows nowhere.
     await screen.findByRole("textbox", { name: "Notes" }, { timeout: 10_000 });
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect((await axe.run(await section(), { rules: { "color-contrast": { enabled: false } } })).violations).toEqual(

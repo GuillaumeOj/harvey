@@ -75,7 +75,7 @@ const liftedStyle = () => document.querySelector<HTMLElement>("[data-lifted-card
 const labelOf = (key: string) => STATUSES.find((s) => s.id === key)?.label as string;
 const byPointer = async (_user: User, id: string, key: string) => {
   drop(id, key);
-  // A move that needs no answer of the server goes on at once: some callers hold it, so nothing common shows.
+  // Lets a move that needs no answer go on. Some callers hold the answer, so no visible end is common to all.
   await act(async () => {});
 };
 async function byMenu(user: User, id: string, key: string) {

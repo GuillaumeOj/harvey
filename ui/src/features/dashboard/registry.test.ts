@@ -40,16 +40,14 @@ describe("registry", () => {
   });
 
   it("adds and removes an entry", () => {
-    const { result, rerender } = renderHook(() => useDashboardDefs());
+    const { result } = renderHook(() => useDashboardDefs());
     const before = result.current.length;
     let remove = () => {};
     act(() => {
       remove = registerDashboardCard(fixtureDef("agenda", "cards", 50));
     });
-    rerender();
     expect(result.current).toHaveLength(before + 1);
     act(remove);
-    rerender();
     expect(result.current).toHaveLength(before);
   });
 

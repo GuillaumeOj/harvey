@@ -54,14 +54,13 @@ const restored = async (...records: Person[]) => {
   server.persons = new Map(records.map((record) => [record.id, record]));
   await emitRestored();
 };
-const field = (name = "Profession") => screen.getByRole("textbox", { name });
-const type = (text: string, name?: string) => fireEvent.change(field(name), { target: { value: text } });
-const patches = () => server.of("person_update").map((args) => args.patch);
+const field = (name: string | RegExp = "Profession") => screen.getByRole("textbox", { name });
 /**
- * Types as the user does, but without `user-event`: it sends a `change` of its own when a field it typed in loses the
- * focus. The restore takes the focus while `act` flushes, and that event would nest another `act` there.
+ * Without `user-event`, which sends a `change` of its own when a field it typed in loses the focus: the restore takes
+ * the focus while `act` flushes, and that event would nest another `act` there.
  */
-const fill = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+const type = (text: string, name?: string | RegExp) => fireEvent.change(field(name), { target: { value: text } });
+const patches = () => server.of("person_update").map((args) => args.patch);
 const messages = () => getToasts().map((item) => item.message);
 const old = () => person({ first_name: "Hélène", last_name: "Aubry", profession: "Ancienne" });
 const show = async (router: Awaited<ReturnType<typeof open>>["router"]) => {
@@ -248,7 +247,7 @@ it("a creation answered after the restore neither says so nor opens its page", a
     await user.keyboard("{Meta>}n{/Meta}");
     await screen.findByRole("dialog", { name: "Nouvelle personne" });
     release = server.hold("person_create");
-    fill(screen.getByRole("textbox", { name: /^Nom/ }), "Zola");
+    type("Zola", /^Nom/);
     await user.keyboard("{Enter}");
     await waitFor(() => expect(server.of("person_create")).toHaveLength(1));
   });
