@@ -1,5 +1,5 @@
 /** « Rôles dans les dossiers » of a person or a company: one line per party, in the server's order (matters-ux.md §11). */
-import { SettingGroup, StatusBadge } from "@/components/ui-kit";
+import { SettingGroup } from "@/components/ui-kit";
 import { t } from "@/i18n";
 import type { Person } from "../contacts/keys";
 import { MatterLinkRow, MatterLinks } from "./MatterLinkRow";
@@ -19,19 +19,9 @@ export function MatterRoles({ roles }: { roles: Person["matter_roles"] }) {
               reference={reference}
               title={title}
               archived={archived}
-              label={[
-                reference,
-                title,
-                archived && t("table.archived.badge"),
-                role.label,
-                !role.active && t("form.inactive"),
-              ]
-                .filter(Boolean)
-                .join(", ")}
+              tag={role}
               wrap
-            >
-              <StatusBadge color={role.color} label={role.label} inactive={!role.active} />
-            </MatterLinkRow>
+            />
           ))}
         </MatterLinks>
       )}

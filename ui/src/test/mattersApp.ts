@@ -60,14 +60,10 @@ export class FakeMattersApp extends FakeApp {
       matterIds?: string[];
     };
     if (cmd === "client_restore") {
-      for (const matterId of matterIds ?? []) this.matters.change(matterId, { archived_at: null });
+      this.matters.restoreAll(matterIds ?? []);
       return answer;
     }
-    const open = [...this.matters.matters.values()].filter(
-      (m) => archiveOpenMatters && m.client.id === id && m.status.semantic === "open" && m.archived_at === null,
-    );
-    for (const m of open) this.matters.change(m.id, { archived_at: "2027-01-12T09:30:00.000Z" });
-    return { ...(answer as object), matter_ids: open.map((m) => m.id) };
+    return { ...(answer as object), matter_ids: archiveOpenMatters ? this.matters.archiveOpen(id) : [] };
   }
 }
 

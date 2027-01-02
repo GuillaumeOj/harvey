@@ -1,7 +1,10 @@
 /** One matter in a list of another record's page: its reference and title, then what the list adds (matters-ux.md §10, §11). */
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
+import type { RefTag_Serialize } from "@/bindings";
+import { StatusBadge } from "@/components/ui-kit";
 import { Tip } from "@/components/ui-kit/Tip";
+import { t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
 import { cn } from "@/lib/utils";
 import { ArchivedPill } from "../contacts/detail/pills";
@@ -20,12 +23,14 @@ interface MatterLinkRowProps {
   reference: string;
   title: string;
   archived: boolean;
-  /** What the link is called: the row says it all in one go. */
-  label: string;
+  /** The status of the matter, or the role in it. */
+  tag: Pick<RefTag_Serialize, "label" | "color" | "active">;
+  /** What the link's name ends with, for what `children` show. */
+  said?: string;
   /** The title takes two lines before it is cut, else one. */
   wrap?: boolean;
-  /** At the end of the row; under the title when the card is narrow. */
-  children: ReactNode;
+  /** After the tag, at the end of the row; under the title when the card is narrow. */
+  children?: ReactNode;
 }
 
 export function MatterLinkRow({
@@ -33,7 +38,8 @@ export function MatterLinkRow({
   reference,
   title,
   archived,
-  label,
+  tag,
+  said,
   wrap = false,
   children,
 }: MatterLinkRowProps) {
@@ -43,13 +49,24 @@ export function MatterLinkRow({
     const text = row.querySelector<HTMLElement>("[data-title]");
     if (text) setCut(text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight);
   };
+  /** The row says it all in one go. */
+  const name = [
+    reference,
+    title,
+    archived && t("table.archived.badge"),
+    tag.label,
+    !tag.active && t("form.inactive"),
+    said,
+  ]
+    .filter(Boolean)
+    .join(", ");
   return (
     <li className="mx-4 border-border not-first:border-t">
       <Tip text={cut ? title : null}>
         <Link
           to="/dossiers/$id"
           params={{ id: matterId }}
-          aria-label={label}
+          aria-label={name}
           onPointerEnter={(event) => measure(event.currentTarget)}
           onFocus={(event) => measure(event.currentTarget)}
           className={cn(
@@ -77,7 +94,10 @@ export function MatterLinkRow({
                 </span>
               )}
             </span>
-            <span className="flex max-w-full items-center gap-3">{children}</span>
+            <span className="flex max-w-full items-center gap-3">
+              <StatusBadge color={tag.color} label={tag.label} inactive={!tag.active} />
+              {children}
+            </span>
           </span>
         </Link>
       </Tip>

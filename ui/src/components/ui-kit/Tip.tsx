@@ -39,3 +39,25 @@ export function Hidden({ id, text }: { id: string; text: string | null | undefin
     </span>
   );
 }
+
+/** Says `text` over the control and to a screen reader. The child has `aria-describedby={id}`. */
+export function Described({
+  id,
+  text,
+  side,
+  children,
+}: {
+  id: string;
+  text: string | null | undefined;
+  side?: "bottom" | undefined;
+  children: ReactElement;
+}) {
+  return (
+    <>
+      <Tip text={text} side={side}>
+        {children}
+      </Tip>
+      <Hidden id={id} text={text} />
+    </>
+  );
+}

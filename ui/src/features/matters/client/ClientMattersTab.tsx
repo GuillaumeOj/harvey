@@ -1,10 +1,9 @@
 /** Client › Dossiers (matters-ux.md §10): the open matters, then the closed ones, the latest opened first. */
-import { CircleAlert } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { SettingGroup, StatusBadge } from "@/components/ui-kit";
-import { CompactBlock } from "@/components/ui-kit/data-table/ListFrame";
+import { SettingGroup } from "@/components/ui-kit";
+import { ListErrorBlock, OnlyArchivedBlock } from "@/components/ui-kit/ListStates";
 import { t } from "@/i18n";
 import { FOCUS_RING } from "@/lib/controlClasses";
 import { formatReadError } from "@/lib/errors";
@@ -31,16 +30,11 @@ export function ClientMattersTab({ record }: { record: Client }) {
     const matters = query.data;
     if (!matters) {
       return query.isError ? (
-        <CompactBlock
-          alert
-          icon={<CircleAlert className="mb-2 size-[1.5rem] text-destructive" aria-hidden="true" />}
+        <ListErrorBlock
           title={t("table.error.title")}
           text={formatReadError(query.error)}
-          action={{
-            label: t("table.error.retry"),
-            // The button goes, whatever the answer: the tab takes the focus it had.
-            onClick: () => void query.refetch().then(() => focusAfter("tab")),
-          }}
+          // The button goes, whatever the answer: the tab takes the focus it had.
+          onRetry={() => void query.refetch().then(() => focusAfter("tab"))}
         />
       ) : (
         <SettingGroup divided={false} spaced={false}>
@@ -74,16 +68,11 @@ export function ClientMattersTab({ record }: { record: Client }) {
           </div>
         )}
         {visible.length === 0 ? (
-          <CompactBlock
-            title={t("table.empty.archived.title")}
-            text={t("table.empty.archived.text")}
-            action={{
-              label: t("table.archived.show"),
-              onClick: () => {
-                setShown(true);
-                // The button goes.
-                switchRef.current?.focus();
-              },
+          <OnlyArchivedBlock
+            onShow={() => {
+              setShown(true);
+              // The button goes.
+              switchRef.current?.focus();
             }}
           />
         ) : (
@@ -128,18 +117,9 @@ function ClientMatterRow({ matter }: { matter: MatterRow }) {
       reference={reference}
       title={title}
       archived={archived}
-      label={[
-        reference,
-        title,
-        archived && t("table.archived.badge"),
-        status.label,
-        !status.active && t("form.inactive"),
-        t("matters.client_tab.row_opened", { date: opened }),
-      ]
-        .filter(Boolean)
-        .join(", ")}
+      tag={status}
+      said={t("matters.client_tab.row_opened", { date: opened })}
     >
-      <StatusBadge color={status.color} label={status.label} inactive={!status.active} />
       <span className="corps w-20 shrink-0 text-muted-foreground tabular-nums">{opened}</span>
     </MatterLinkRow>
   );

@@ -220,14 +220,24 @@ export class FakeMatters extends FakeBackend {
     };
     if (cmd === "client_get") return structuredClone(record);
     if (cmd === "client_restore") {
-      for (const matterId of args.matterIds as string[]) this.change(matterId, { archived_at: null });
+      this.restoreAll(args.matterIds as string[]);
       return write(null);
     }
+    const matterIds = args.archiveOpenMatters ? this.archiveOpen(id) : [];
+    return { client: write(STAMP), matter_ids: matterIds };
+  }
+
+  /** The cascade of a client's archive: its live open matters; returns their ids. */
+  archiveOpen(clientId: string): string[] {
     const open = [...this.matters.values()].filter(
-      (m) => args.archiveOpenMatters && m.status.semantic === "open" && m.archived_at === null,
+      (m) => m.client.id === clientId && m.status.semantic === "open" && m.archived_at === null,
     );
     for (const m of open) this.change(m.id, { archived_at: STAMP });
-    return { client: write(STAMP), matter_ids: open.map((m) => m.id) };
+    return open.map((m) => m.id);
+  }
+
+  restoreAll(ids: readonly string[]): void {
+    for (const id of ids) this.change(id, { archived_at: null });
   }
 
   /** The parties in the server's order, then the id. */

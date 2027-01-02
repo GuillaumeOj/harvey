@@ -2,12 +2,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { LoaderCircle, MailIcon, PhoneIcon, UserCheckIcon } from "lucide-react";
-import { type ReactElement, type Ref, useId, useRef, useState } from "react";
+import { type Ref, useId, useRef, useState } from "react";
 import type { ContactPointKind } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ExternalLink, StatusBadge, TabList, TabPanel, toast, toastError } from "@/components/ui-kit";
 import { PRIMARY_BUTTON } from "@/components/ui-kit/buttons";
-import { Hidden, Tip } from "@/components/ui-kit/Tip";
+import { Described } from "@/components/ui-kit/Tip";
 import { t } from "@/i18n";
 import { ICON } from "@/lib/controlClasses";
 import { focusMainHeading } from "@/lib/focus";
@@ -158,16 +158,6 @@ function Header({ record }: { record: Client }) {
           })}
         </div>
       )}
-    </>
-  );
-}
-
-/** Says `text` over the button and to a screen reader. The child has `aria-describedby={id}`. */
-function Described({ id, text, children }: { id: string; text: string; children: ReactElement }) {
-  return (
-    <>
-      <Tip text={text}>{children}</Tip>
-      <Hidden id={id} text={text} />
     </>
   );
 }

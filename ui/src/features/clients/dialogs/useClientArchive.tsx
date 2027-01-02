@@ -3,7 +3,7 @@
  * archive them too. « Annuler » of the toast restores what was archived.
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ClientStage } from "@/bindings";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -24,24 +24,23 @@ interface ClientArchiveProps {
 
 export function useClientArchive({ stage, id, name, archived, onReturnFocus }: ClientArchiveProps) {
   const client = useQueryClient();
-  /** The open matters the dialog asks about; `null` when it is closed. */
-  const [count, setCount] = useState<number | null>(null);
+  /** `count`: the open matters it asks about, kept while it closes, so its words do not change on the way out. */
+  const [shown, setShown] = useState({ open: false, count: 0 });
   const [checked, setChecked] = useState(false);
   const asking = useRef(false);
   const reading = useRef(false);
   const checkboxId = useId();
   const helpId = useId();
 
-  const show = (next: number | null) => {
-    asking.current = next !== null;
-    setCount(next);
-  };
+  /** Opens the dialog on `count` open matters; without one, closes it. */
+  const show = useCallback((count?: number) => {
+    asking.current = count !== undefined;
+    setShown((last) => (count === undefined ? { ...last, open: false } : { open: true, count }));
+  }, []);
   // Archived elsewhere: there is nothing left to ask.
   useEffect(() => {
-    if (!archived) return;
-    asking.current = false;
-    setCount(null);
-  }, [archived]);
+    if (archived) show();
+  }, [archived, show]);
   /** As the cache has it now, which may be ahead of this render. */
   const isArchived = () => client.getQueryData<Client>(detailKey(clientRef(id)))?.archived_at != null;
 
@@ -76,14 +75,10 @@ export function useClientArchive({ stage, id, name, archived, onReturnFocus }: C
     }
   };
 
-  // Kept while the dialog closes: its words do not change on the way out.
-  const shownCount = useRef(0);
-  if (count !== null) shownCount.current = count;
-
   const dialog = (
     <ConfirmDialog
-      open={count !== null && !archived}
-      onOpenChange={(open) => !open && show(null)}
+      open={shown.open && !archived}
+      onOpenChange={(open) => !open && show()}
       tone="neutral"
       title={t(`clients.archive.title.${stage}`)}
       consequences={<p>{t("clients.archive.text", { name })}</p>}
@@ -99,7 +94,7 @@ export function useClientArchive({ stage, id, name, archived, onReturnFocus }: C
           />
           <div className="flex min-w-0 flex-col gap-1">
             <Label htmlFor={checkboxId} className="corps">
-              {tn("clients.archive.matters", shownCount.current)}
+              {tn("clients.archive.matters", shown.count)}
             </Label>
             <p id={helpId} className="corps text-muted-foreground">
               {t("clients.archive.matters_help")}
